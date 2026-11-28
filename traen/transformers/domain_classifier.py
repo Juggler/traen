@@ -97,6 +97,18 @@ _ABOVE_THRESHOLD_IR = 1.05
 DECOUPLING_BASIS_SPEED_HR = "speed_hr"
 DECOUPLING_BASIS_POWER_HR = "power_hr"
 
+#: Vocabulary of ``session_intent.intensity_ratio_basis`` — what the whole-session
+#: ``intensity_ratio`` IS, by the branch of ``garmin._whole_session_intensity_ratio`` that
+#: set it: a ride's normalised power (the stream's, or Garmin's normPower) or, on a summary
+#: with none, its average power over FTP; a run's average speed over threshold speed; else
+#: the average HR over the sport's LTHR. Written on both transform paths beside every ratio,
+#: absent when there is none and on every row transformed before item 29d
+#: (``analytics.efficiency.intensity_ratio_basis`` reads it, and that older row's basis).
+RATIO_BASIS_NP = "np/ftp"
+RATIO_BASIS_AVG_POWER = "avg_power/ftp"
+RATIO_BASIS_SPEED = "avg_speed/threshold_speed"
+RATIO_BASIS_HR = {"run": "avg_hr/lthr_run", "bike": "avg_hr/lthr_bike"}
+
 
 @dataclass
 class SessionIntent:

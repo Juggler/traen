@@ -17,10 +17,14 @@ executed intensity (``ActivityResult.intensity_ratio``, output vs threshold) we
 derive the session RPE that intensity would normally cost, and compare with what
 the athlete reported. The reported side is :func:`resolve_effort`, the one
 resolution every published read takes; the watch's own rating lowers confidence.
-The table is Friel's IF, so a session whose ratio is avg HR over LTHR gets no
-expected RPE at all: an HR fraction sits above the matching output fraction at
-easy and moderate intensity, and read as an IF it leans every delta towards
-headroom (bug hunt BH-43).
+Friel's table is read by Coggan's IF (NP over FTP), so an expected RPE reads only a
+ratio whose stored basis is NP over FTP or speed over threshold speed
+(:func:`intensity_ratio_basis`, E-S161). Average power over FTP reads the IF low (on
+the same samples AP ≤ NP: at VI 1.10 a point of RPE).
+An HR fraction sits above the matching output fraction at easy and moderate
+intensity, and read as an IF it leans every delta towards headroom (bug hunt BH-43,
+E-S142). A row transformed before the basis was stored reads by its work basis
+until the retransform.
 Garmin ``feel`` is deliberately NOT a fallback: it stores directWorkoutFeel on
 a 0-100 wellbeing scale (higher = felt better) — a different construct with
 the opposite direction, not an effort rating (PR #49 review finding).
@@ -32,13 +36,13 @@ not aerobic fitness: a week of intervals read "improving" against an easy base.
 Both sides of the week-vs-baseline comparison are now restricted to STEADY
 AEROBIC sessions (:func:`steady_aerobic_session`): the bout detector read one
 continuous effort, at least ``_EF_MIN_STEADY_MINUTES`` long, with the
-whole-session ``intensity_ratio`` inside the aerobic band for its basis
-(``_AEROBIC_IR_WINDOW``); runs use Garmin's grade-adjusted speed when the row
-stores one. A session's own ``efficiency_factor`` is the figure the trend would
-use for it, on the same basis, and ``ef_basis`` names that basis (BH-75): the two
-used to differ, unstated, on every run with a grade-adjusted speed. Its agent view
-also says whether the session enters the trend. Fewer than
-``_MIN_TREND_SESSIONS`` qualifying sessions on a side reads
+whole-session ``intensity_ratio`` inside the aerobic band for the ratio's own basis
+(``_AEROBIC_IR_WINDOW``, :func:`intensity_ratio_basis`); runs use Garmin's
+grade-adjusted speed when the row stores one. A session's own ``efficiency_factor``
+is the figure the trend would use for it, on the same basis, and ``ef_basis`` names
+that basis (BH-75): the two used to differ, unstated, on every run with a
+grade-adjusted speed. Its agent view also says whether the session enters the
+trend. Fewer than ``_MIN_TREND_SESSIONS`` qualifying sessions on a side reads
 ``insufficient_steady_sessions``, never a trend.
 
 **Decoupling has a per-sport basis (audit 2.10).** The stored column keeps its
@@ -68,7 +72,13 @@ from traen.db.models import ActivityResult
 from traen.db.session_report_models import SessionReport
 from traen.rpe import expected_session_rpe
 from traen.schemas.session_report import InternalLoad
-from traen.transformers.domain_classifier import DECOUPLING_BASIS_POWER_HR, DECOUPLING_BASIS_SPEED_HR
+from traen.transformers.domain_classifier import (
+    DECOUPLING_BASIS_POWER_HR,
+    DECOUPLING_BASIS_SPEED_HR,
+    RATIO_BASIS_HR,
+    RATIO_BASIS_NP,
+    RATIO_BASIS_SPEED,
+)
 from traen.zone_defaults import BIKE_POWER_DEFAULTS, RUN_HR_DEFAULTS, RUN_PACE_DEFAULTS
 
 # Product heuristic with no source (E-S08): a |median rpe_delta| ≥ 0.75 over the window reads as
@@ -117,39 +127,35 @@ def _zone_bounds(table: list[dict], name: str) -> tuple[float, float]:
 # "recovery" all the way down, so the floor is a product heuristic, not a zone.
 _HR_RECOVERY_FLOOR = 0.75
 
-# The aerobic window per intensity basis — where EF is a fitness signal rather
-# than a function of the day's intensity. `intensity_ratio` is one
-# whole-session figure whose basis follows the sport's resolved anchor (bike
-# NP/FTP, run avg speed/threshold speed, else avg HR/LTHR), so the window is
-# read off the same zone tables the dashboard draws:
-#   power       Coggan Z2 on NP/FTP                    (BIKE_POWER_DEFAULTS)
-#   speed       Friel run-pace Z2 on speed/threshold    (RUN_PACE_DEFAULTS)
-#   heart_rate  the recovery floor up to the 0.90 tempo split both HR tables
-#               share                                   (RUN_HR_DEFAULTS Z3 lower)
+# The aerobic window per intensity-ratio basis (`intensity_ratio_basis`) — where EF
+# is a fitness signal rather than a function of the day's intensity. `intensity_ratio`
+# is one whole-session figure, so the window is read off the same zone tables the
+# dashboard draws:
+#   np/ftp                     Coggan Z2 on NP/FTP                  (BIKE_POWER_DEFAULTS)
+#   avg_speed/threshold_speed  Friel run-pace Z2 on speed/threshold (RUN_PACE_DEFAULTS)
+#   avg_hr/lthr_run, _bike     the recovery floor up to the 0.90 tempo split both HR
+#                              tables share                         (RUN_HR_DEFAULTS Z3 lower)
+# A summary ride's average power over FTP has none: no summary row qualifies.
+_HR_AEROBIC_WINDOW = (_HR_RECOVERY_FLOOR, _zone_bounds(RUN_HR_DEFAULTS, "Z3")[0])
 _AEROBIC_IR_WINDOW: dict[str, tuple[float, float]] = {
-    "power": _zone_bounds(BIKE_POWER_DEFAULTS, "Z2"),
-    "speed": _zone_bounds(RUN_PACE_DEFAULTS, "Z2"),
-    "heart_rate": (_HR_RECOVERY_FLOOR, _zone_bounds(RUN_HR_DEFAULTS, "Z3")[0]),
+    RATIO_BASIS_NP: _zone_bounds(BIKE_POWER_DEFAULTS, "Z2"),
+    RATIO_BASIS_SPEED: _zone_bounds(RUN_PACE_DEFAULTS, "Z2"),
+    **dict.fromkeys(RATIO_BASIS_HR.values(), _HR_AEROBIC_WINDOW),
 }
-# Which basis the stored `intensity_ratio` is on, read off the metric half of
-# `session_intent.work_intensity_basis` ("avg_power/ftp", "avg_speed/
-# threshold_speed", "avg_hr/lthr_run", ...). That key is written only when the
-# detector's metric was actually OBSERVED on the stream, and the transformer's
-# whole-session ratio follows the same precedence (output over its threshold
-# when the output exists, else HR/LTHR) — so `upper_boundary_source` alone
-# would mislabel the cases where the anchor is on file but its stream is not
-# (an FTP athlete on a bike without a meter, a treadmill run without speed):
-# there the ratio is an HR ratio and must not be judged in the power or pace
-# window. Absent on summary-only rows and on rows with no anchor, whose
-# "continuous" structure is a placeholder rather than a verdict: those never
-# qualify.
-_BASIS_FOR_WORK_METRIC: dict[str, str] = {
-    "avg_power": "power",
-    "avg_speed": "speed",
-    "avg_hr": "heart_rate",
-}
-#: The bases an intensity ratio reads as an output IF on (E-S142): an expected RPE needs one.
-_OUTPUT_BASES = frozenset({"power", "speed"})
+# E-S142's reading of a ratio stored without its basis (every row transformed before
+# item 29d, until the retransform): the metric half of `session_intent.work_intensity_basis`
+# ("avg_power/ftp", "avg_speed/threshold_speed", "avg_hr/lthr_run", ...), the metric the
+# bout detector OBSERVED on the stream, whose precedence the stream's whole-session ratio
+# followed (output over its threshold when the output exists, else HR/LTHR; a ride's
+# output being its NP). `upper_boundary_source` alone would mislabel an anchor on file
+# whose stream is not (an FTP athlete on a bike without a meter, a treadmill run without
+# speed): there the ratio is an HR ratio. Summary rows and rows with no anchor carry no
+# work basis, so an older one has no known basis.
+_LEGACY_BASIS_FOR_WORK_METRIC: dict[str, str] = {"avg_power": RATIO_BASIS_NP, "avg_speed": RATIO_BASIS_SPEED}
+#: The bases a ratio reads as Coggan's IF (NP over FTP), which Friel's table is read by, on
+#: (E-S161): an expected RPE needs one. Never average power over FTP (on the same samples
+#: AP ≤ NP, so it reads the IF low) nor an HR ratio (E-S142).
+_IF_BASES = frozenset({RATIO_BASIS_NP, RATIO_BASIS_SPEED})
 
 #: Where a session's effort rating, or its feel, came from (OD-1, the owner's decision
 #: in the 2026-10 pipeline bug hunt): ``athlete`` is the post-session record, the
@@ -223,16 +229,22 @@ def decoupling_pct(a: ActivityResult) -> float | None:
 
 def served_session_intent(a: ActivityResult) -> dict | None:
     """The stored ``session_intent`` as a reader serves it whole (the dashboard's raw-data
-    panel): a copy whose ``decoupling_basis`` is :func:`decoupling_basis`, the basis of the
-    figure served beside it, present only when that is not None. A run written before item
-    29b stores ``"hr_speed"`` (or nothing) beside a figure served converted to ``speed_hr``.
+    panel): a copy whose ``decoupling_basis`` is :func:`decoupling_basis` and whose
+    ``intensity_ratio_basis`` is :func:`intensity_ratio_basis`, the bases of the figures
+    served beside them, each present only when it is not None. A run written before item
+    29b stores ``"hr_speed"`` (or nothing) beside a figure served converted to ``speed_hr``;
+    a row written before item 29d stores no ratio basis, and is served the one it reads by.
     """
     if not isinstance(a.session_intent, dict):
         return a.session_intent
-    served = {key: value for key, value in a.session_intent.items() if key != "decoupling_basis"}
-    basis = decoupling_basis(a)
-    if basis is not None:
+    served = {
+        key: value for key, value in a.session_intent.items()
+        if key not in ("decoupling_basis", "intensity_ratio_basis")
+    }
+    if (basis := decoupling_basis(a)) is not None:
         served["decoupling_basis"] = basis
+    if (ratio_basis := intensity_ratio_basis(a)) is not None:
+        served["intensity_ratio_basis"] = ratio_basis
     return served
 
 
@@ -299,35 +311,50 @@ def trend_efficiency_factor(a: ActivityResult) -> tuple[float, bool] | None:
     return None if ef is None else (ef, False)
 
 
-def _intensity_basis(a: ActivityResult) -> str | None:
+def intensity_ratio_basis(a: ActivityResult) -> str | None:
+    """What the stored ``intensity_ratio`` IS (``domain_classifier.RATIO_BASIS_*``), or None:
+    the one reader of its basis, for the expected RPE, the EF trend's aerobic window, the
+    raw-data panel (:func:`served_session_intent`) and the overview's implied references.
+
+    The transformer stores ``session_intent.intensity_ratio_basis`` beside every ratio
+    (E-S161). A row transformed before it carries none and reads by E-S142's work-basis
+    rule until the retransform (``_LEGACY_BASIS_FOR_WORK_METRIC``); reading only the key
+    would take the expected RPE off every stream row not yet retransformed. A row with no
+    ratio, or an older one with no work basis (a summary row), is None.
+    """
+    if a.intensity_ratio is None:
+        return None
     intent = a.session_intent if isinstance(a.session_intent, dict) else {}
+    if (stored := intent.get("intensity_ratio_basis")) is not None:
+        return stored
     work_basis = intent.get("work_intensity_basis")
     if not isinstance(work_basis, str) or "/" not in work_basis:
         return None
-    metric, _anchor = work_basis.split("/", 1)
-    return _BASIS_FOR_WORK_METRIC.get(metric)
+    metric = work_basis.split("/", 1)[0]
+    if metric == "avg_hr":
+        return RATIO_BASIS_HR.get(a.sport_type.value)
+    return _LEGACY_BASIS_FOR_WORK_METRIC.get(metric)
 
 
 def steady_aerobic_session(a: ActivityResult) -> bool:
     """Whether this session enters the EF trend (audit 2.9; module docstring).
 
     Three gates, all read off the stored row: the bout detector's own verdict
-    that this was ONE continuous effort (``session_intent.structure``, which is
-    a placeholder on rows the detector never saw — those fail the basis
-    lookup), at least ``_EF_MIN_STEADY_MINUTES``, and the whole-session
-    ``intensity_ratio`` inside ``_AEROBIC_IR_WINDOW`` for its basis — the
-    basis being the metric the detector actually observed
-    (``work_intensity_basis``, see ``_BASIS_FOR_WORK_METRIC``).
+    that this was ONE continuous effort (``session_intent.structure`` beside the
+    work portion it measured, ``work_intensity_basis``: on a summary row or a row
+    with no anchor, which the detector never saw, "continuous" is a placeholder), at
+    least ``_EF_MIN_STEADY_MINUTES``, and the whole-session ``intensity_ratio`` inside
+    ``_AEROBIC_IR_WINDOW`` for the ratio's own basis (:func:`intensity_ratio_basis`).
     """
     if not a.duration_minutes or a.duration_minutes < _EF_MIN_STEADY_MINUTES:
         return False
     intent = a.session_intent if isinstance(a.session_intent, dict) else {}
-    if intent.get("structure") != "continuous":
+    if intent.get("structure") != "continuous" or not intent.get("work_intensity_basis"):
         return False
-    basis = _intensity_basis(a)
-    if basis is None or a.intensity_ratio is None:
+    window = _AEROBIC_IR_WINDOW.get(intensity_ratio_basis(a))
+    if window is None:
         return False
-    low, high = _AEROBIC_IR_WINDOW[basis]
+    low, high = window
     return low <= a.intensity_ratio < high
 
 
@@ -532,10 +559,9 @@ def session_efficiency(
     column (a superseded log's carried rating) is read there only while the raw holds no
     record — so a caller passes the record whenever one exists (:func:`resolve_effort`).
 
-    An ``rpe_expected`` (and so an ``rpe_delta``) only when the stored ratio is known to be
-    output over threshold, power or speed (``_intensity_basis``): Friel's table is read by an
-    output IF, and an HR ratio sits above it below threshold (BH-43, E-S142). A ratio of unknown
-    basis (a summary row, an intent with no work portion) is often HR, and gets none.
+    An ``rpe_expected`` (and so an ``rpe_delta``) only on a ratio stored as Coggan's IF (NP over
+    FTP), which Friel's table is read by, or as speed over threshold speed
+    (:func:`intensity_ratio_basis`; the module docstring says why).
 
     ``provenance`` is ``(provider, activity_type_key, has_position)`` from
     ``db.scoped.activity_provenance_by_raw_id`` — passed in rather than queried,
@@ -553,12 +579,7 @@ def session_efficiency(
     exp: float | None = None
     delta: float | None = None
     confidence: Confidence = "insufficient_data"
-    if (
-        rpe_val is not None
-        and source is not None
-        and a.intensity_ratio is not None
-        and _intensity_basis(a) in _OUTPUT_BASES
-    ):
+    if rpe_val is not None and source is not None and intensity_ratio_basis(a) in _IF_BASES:
         exp = expected_session_rpe(a.intensity_ratio)
         delta = round(rpe_val - exp, 1)
         # The record and a self-report's own log are the same authored number, so
@@ -729,11 +750,11 @@ class EfficiencySummary(BaseModel):
                     "medians use STEADY AEROBIC sessions only: the bout detector read one "
                     f"continuous effort, >= {_EF_MIN_STEADY_MINUTES} min, whole-session "
                     "intensity_ratio inside the aerobic band for its basis (NP/FTP "
-                    f"{_AEROBIC_IR_WINDOW['power'][0]:.2f}-{_AEROBIC_IR_WINDOW['power'][1]:.2f}, "
+                    f"{_AEROBIC_IR_WINDOW[RATIO_BASIS_NP][0]:.2f}-{_AEROBIC_IR_WINDOW[RATIO_BASIS_NP][1]:.2f}, "
                     "run speed/threshold "
-                    f"{_AEROBIC_IR_WINDOW['speed'][0]:.2f}-{_AEROBIC_IR_WINDOW['speed'][1]:.2f}, "
+                    f"{_AEROBIC_IR_WINDOW[RATIO_BASIS_SPEED][0]:.2f}-{_AEROBIC_IR_WINDOW[RATIO_BASIS_SPEED][1]:.2f}, "
                     "HR/LTHR "
-                    f"{_AEROBIC_IR_WINDOW['heart_rate'][0]:.2f}-{_AEROBIC_IR_WINDOW['heart_rate'][1]:.2f}). "
+                    f"{_HR_AEROBIC_WINDOW[0]:.2f}-{_HR_AEROBIC_WINDOW[1]:.2f}). "
                     "n_week/n_baseline count those; *_not_steady_n are EF-derivable sessions the "
                     f"rule excluded; fewer than {_MIN_TREND_SESSIONS} on a side reads "
                     "insufficient_steady_sessions, never a trend. NOT implemented: the EF itself "

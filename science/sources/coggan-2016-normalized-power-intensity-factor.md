@@ -6,7 +6,9 @@
 - **Population:** n/a
 - **Access:** web page; **File:** none
 - **Read:** 2026-11-28, sport-science-reviewer, page through a fetch summary, quotes extracted; the page gives no TSS
-  formula
+  formula. Re-read 2026-11-28 for item 29d's post review: "IF is simply the ratio of the normalized power as
+  described above to your threshold power"; "the overall average power for a ride or part of a ride is often a
+  poor indicator of the actual intensity of the effort". The page makes no statement that NP ≥ AP.
 
 ## Key findings
 
@@ -22,4 +24,4 @@ Cycling; trained riders; whole-session NP.
 
 ## Used by
 
-E-S153
+E-S153, E-S161

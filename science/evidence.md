@@ -1301,7 +1301,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   E-S108
 - **Strength:** method definition (practitioner tables; the HR column is "approximate")
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T4 (pre)
-- **Used in:** `traen/analytics/efficiency.py` (`session_efficiency`, `_intensity_basis`); **Status:** current
+- **Used in:** `traen/analytics/efficiency.py` (`session_efficiency`, `intensity_ratio_basis`); **Status:** current;
+  narrowed by E-S161 (average power over FTP gets none)
 
 ### E-S143: An interval plan reads done-steady only on an output detector's continuous verdict
 - **Claim:** rule 6b needs four things: the stored detector ran on power or speed; it called the recording one
@@ -1496,6 +1497,23 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
 - **Used in:** `traen/transformers/garmin.py::_aerobic_decoupling`, `traen/analytics/efficiency.py::decoupling_pct`
   (a run's older cost-ratio figure converted); **Status:** current
+
+### E-S161: Coggan's IF is NP over FTP; an expected RPE reads only a ratio stored as NP or speed
+- **Claim:** "IF is simply the ratio of the normalized power ... to your threshold power" (Coggan); Friel's RPE
+  table (E-S108) is read through it, IF = √(TSS/h ÷ 100). Average power is not that IF. On the same samples
+  AP ≤ NP, so AP/FTP reads it low: at VI 1.10, 0.70 against 0.77 reads RPE 3.9 against 4.9, beyond
+  RPE_DELTA_BAND (0.75). Garmin's zero-excluding average can also sit above its NP (three archive rows,
+  `garmin._stream_weighted_power`). So an expected RPE reads only a whole-session ratio whose stored basis is
+  np/ftp or avg_speed/threshold_speed; never AP, never HR (E-S142). A row stored before the basis existed reads by
+  E-S142's work-basis rule until the retransform. A run's raw speed departs from TrainingPeaks' graded-pace IF on
+  hills (open).
+- **Source:** [Coggan 2016](sources/coggan-2016-normalized-power-intensity-factor.md),
+  [McGregor 2008](sources/mcgregor-2008-rtss-explained.md), E-S108, E-S142
+- **Strength:** method definition; arithmetic for the delta
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre) and item 29d post review
+- **Used in:** `traen/transformers/garmin.py::_whole_session_intensity_ratio` (writes
+  `session_intent.intensity_ratio_basis`; `domain_classifier.RATIO_BASIS_*`), `traen/analytics/efficiency.py`
+  (`intensity_ratio_basis`, `_IF_BASES`, `session_efficiency`); **Status:** current
 
 ### E-S162: Threshold, hard and race read at CSS; the swim effort ranks follow the fallback table's speeds
 - **Claim:** Swim Smooth's hard work is at CSS (E-S42), and the parse prompt times "threshold, CSS effort, hard
