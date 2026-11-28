@@ -112,9 +112,10 @@ def adverse_wellness_days(flags) -> dict[datetime.date, list]:
     beyond the band on any of seven channels counted, ordinary day-to-day noise marked most
     days adverse (59 % of the athlete's own last 12 months, 59-74 % in simulation), so the
     headroom gate never opened and the fatigue sign never closed. Either requirement alone
-    still left the gates shut in most months; together they hold ordinary noise to 1-3 % of
-    days (``b5ff3d60:scripts/eval/wellness_flag_noise.py``; the numbers are in
-    ``b5ff3d60:wiki/history/improvement-pipeline/CROSS_GAP_NOTES.md``).
+    still left the gates shut in most months; together they mark, in noise-only simulation,
+    1-3 % of days (``b5ff3d60:scripts/eval/wellness_flag_noise.py``; the numbers are in
+    ``b5ff3d60:wiki/history/improvement-pipeline/CROSS_GAP_NOTES.md``); a real athlete's share
+    is higher by the true episodes (E-S179).
     """
     by_day: dict[datetime.date, dict[str, list]] = defaultdict(lambda: defaultdict(list))
     for flag in flags:
