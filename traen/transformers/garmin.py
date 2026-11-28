@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, SkipValidation
 
+from traen.analytics.sanity import swim_speed_impossible
 from traen.clock_text import pace_per_km
 from traen.db.models import ActivityResult
 from traen.enums import HrLoadModel, LoadBasis, SportType
@@ -388,8 +389,8 @@ def _apply_swim_load(result: dict, normalized: dict) -> None:
 
     Elapsed, because the owner counts a swim's pauses and wall rests as the session; never
     ``movingDuration``. Distance, pace, CSS and heart rate are not read. Only the load takes
-    the elapsed time: ``duration_minutes`` and every other figure stay the timer's, and the pace is
-    over the swum clock (``swim_report.recorded_swum_seconds``, E-S175).
+    the elapsed time: ``duration_minutes`` and every other figure stay the timer's, and a pool swim's
+    pace is over its swum clock (:func:`_swum_seconds`, E-S175).
     Elapsed absent, the timer stands; neither, and there is no load.
     """
     seconds = swim_clock_seconds(_duration_seconds(normalized), normalized.get("elapsed_seconds"))
@@ -398,28 +399,28 @@ def _apply_swim_load(result: dict, normalized: dict) -> None:
         result["load_basis"] = LoadBasis.DURATION
 
 
-#: The fastest mean speed a recorded swim of :data:`SWIM_SPEED_BOUND_MIN_M` or more may show
-#: before it is a recording error, in m/s (E-S176): above every long-course record from 400 m
-#: up, so a watch with the wrong pool length set or a distance from nowhere reads as what it is.
-SWIM_MAX_SPEED_MS = 1.90
+#: The Garmin type key of a pool swim: the one whose moving time is the time between the walls,
+#: checked against its FIT lengths (E-S175). An open-water swim's moving time comes from GPS speed,
+#: which drops on every stroke, and is unchecked, so it and any other swim keep the timer.
+POOL_SWIM_TYPE_KEY = "lap_swimming"
 
-#: The shortest swim the bound reads (E-S176): under 400 m a sprint record sits near the bound,
-#: so a short swim is never called too fast.
-SWIM_SPEED_BOUND_MIN_M = 400.0
+
+def _swum_seconds(type_key: str, timer_s: float, moving_s: float | None) -> float:
+    """The clock a recorded swim's pace and speed bound read: a pool swim's swum clock
+    (``swim_report.recorded_swum_seconds``), any other swim's timer (:data:`POOL_SWIM_TYPE_KEY`)."""
+    return recorded_swum_seconds(timer_s, moving_s) if type_key == POOL_SWIM_TYPE_KEY else timer_s
 
 
 def _swim_too_fast(normalized: dict) -> bool:
-    """Whether a recorded swim of at least :data:`SWIM_SPEED_BOUND_MIN_M` covered its distance
-    faster than :data:`SWIM_MAX_SPEED_MS` over its swum clock, the clock its pace reads
-    (``swim_report.recorded_swum_seconds``; never the elapsed time). ``flag`` names it
-    ``unrealistic_speed``, one of the anomalies that keep a recording out of the thresholds."""
+    """Whether a recorded swim covered its distance faster than any swimmer can over its swum clock
+    (``swum_seconds``, the clock its pace reads; never the elapsed time): the bound is
+    ``sanity.swim_speed_impossible``. ``flag`` names it ``unrealistic_speed``, one of the anomalies
+    that keep a recording out of the thresholds."""
     distance_m = normalized.get("distance_m")
     if distance_m is None and normalized.get("distance_km"):
         distance_m = float(normalized["distance_km"]) * 1000.0
-    if not distance_m or distance_m < SWIM_SPEED_BOUND_MIN_M:
-        return False
-    swum_s = recorded_swum_seconds(_duration_seconds(normalized), _num(normalized, "moving_duration_s"))
-    return swum_s > 0 and distance_m / swum_s > SWIM_MAX_SPEED_MS
+    swum_s = normalized.get("swum_seconds")
+    return bool(distance_m and swum_s) and swim_speed_impossible(distance_m, swum_s)
 
 
 def _load_unmeasured(sport_type: SportType, load_basis: LoadBasis | None) -> bool:
@@ -2413,14 +2414,15 @@ class GarminTransformer(BaseTransformer):
         peak_power_5min = int(raw_data["maxAvgPower_300"]) if raw_data.get("maxAvgPower_300") else None
         peak_power_20min = int(raw_data["maxAvgPower_1200"]) if raw_data.get("maxAvgPower_1200") else None
 
-        # A swim's pace is over the time it swam, its moving time when shorter than the timer
-        # (`swim_report.recorded_swum_seconds`, E-S175); a run's over its timer.
-        pace_seconds = (
-            recorded_swum_seconds(duration_seconds, _num(raw_data, "movingDuration"))
-            if activity_type == SportType.SWIM else duration_seconds
+        # A pool swim's pace is over the time it swam, its moving time when shorter than the timer
+        # (`_swum_seconds`, E-S175); a run's and any other swim's over its timer.
+        swum_seconds = (
+            _swum_seconds(type_key, float(duration_seconds), _num(raw_data, "movingDuration"))
+            if activity_type == SportType.SWIM else None
         )
         avg_pace = (
-            pace_per_km(pace_seconds, distance_m) if activity_type in (SportType.RUN, SportType.SWIM) else None
+            pace_per_km(swum_seconds or duration_seconds, distance_m)
+            if activity_type in (SportType.RUN, SportType.SWIM) else None
         )
 
         # Garmin's HR time-in-zone (seconds per zone) when available. These are the
@@ -2453,6 +2455,8 @@ class GarminTransformer(BaseTransformer):
             "activity_type": activity_type,
             "started_at": started_at,
             "duration_seconds": float(duration_seconds),
+            # A swim's pace clock (`_swum_seconds`), read again by its speed bound; None off a swim.
+            "swum_seconds": swum_seconds,
             # Wall clock, pauses in: read by a swim's load alone (`_apply_swim_load`).
             "elapsed_seconds": _num(raw_data, "elapsedDuration"),
             "duration_minutes": duration_minutes,

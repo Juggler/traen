@@ -273,8 +273,12 @@ def _speed_listing(distance: float, **clocks) -> dict:
         (400.0, {"duration": 300.0, "movingDuration": 210.0}, True),  # the swum clock, as the pace reads it
         (5000.0, {"duration": 2480.0, "elapsedDuration": 3400.0}, True),  # never the elapsed time
         (399.0, {"duration": 150.0}, False),  # no bound under 400 m
+        (400.0, {"duration": 212.25}, False),  # the 400 m short-course record, 1.88 m/s
+        (1500.0, {"duration": 846.88}, False),  # the 1500 m short-course record, 1.77 m/s
+        (400.0, {"duration": 210.53}, False),  # 1.8999 m/s: at the bound, not over it
     ],
-    ids=["5 km over the bound", "400 m under it", "400 m over it", "moving time", "not elapsed", "under 400 m"],
+    ids=["5 km over the bound", "400 m under it", "400 m over it", "moving time", "not elapsed", "under 400 m",
+         "400 m short-course record", "1500 m short-course record", "at the bound"],
 )
 def test_a_swim_of_400_m_or_more_faster_than_1_90_m_per_s_is_an_unrealistic_speed(stream, distance, clocks, flagged):
     swim = _transformed(_speed_listing(distance, **clocks), stream=stream)
@@ -282,6 +286,18 @@ def test_a_swim_of_400_m_or_more_faster_than_1_90_m_per_s_is_an_unrealistic_spee
 
 
 def test_the_bound_is_a_swims_alone():
-    """A run keeps its own bound: 5 km in 2 480 s is a fast run, not an unrealistic one."""
+    """A run keeps its own bound: 5 km in 2 480 s is an ordinary run, not an unrealistic one."""
     run = _transformed({**_speed_listing(5000.0, duration=2480.0), "activityType": {"typeKey": "running"}})
     assert "unrealistic_speed" not in run.anomalies
+
+
+@pytest.mark.parametrize("type_key", ["open_water_swimming", "swimming"])
+def test_only_a_pool_swims_pace_and_bound_read_its_moving_time(type_key):
+    """An open-water swim's moving time comes from GPS speed, which drops on every stroke, and is
+    unchecked (E-S175): its pace and its speed bound stay on the timer, as any non-pool swim's do."""
+    from traen.clock_text import pace_per_km
+
+    listing = {**_listing(duration=2410.0, movingDuration=1525.0), "activityType": {"typeKey": type_key}}
+    assert _transformed(listing).avg_pace == pace_per_km(2410.0, 1500.0)
+    fast = {**_speed_listing(5000.0, duration=3400.0, movingDuration=2480.0), "activityType": {"typeKey": type_key}}
+    assert "unrealistic_speed" not in _transformed(fast).anomalies

@@ -1,8 +1,11 @@
 """World-record sanity thresholds for pace and speed observations.
 
 Single source of truth for "physically impossible" pace / speed values.
-Values are at the current world record — no margin. Anything strictly
-faster is reported as IMPOSSIBLE.
+The tables are at the world record, no margin: anything strictly faster is
+reported as IMPOSSIBLE. The transform's swim guard
+(:func:`swim_speed_impossible`, E-S176) is a whole-swim bound with a margin
+over both pool courses, since a recording it flags is kept out of the
+thresholds.
 """
 
 from __future__ import annotations
@@ -131,3 +134,22 @@ def check_speed(sport: str, meters_per_second: float) -> SanityVerdict:
     if meters_per_second > ceiling:
         return SanityVerdict.IMPOSSIBLE
     return SanityVerdict.OK
+
+
+#: The fastest mean speed a recorded swim of :data:`SWIM_SPEED_BOUND_MIN_M` or more may show before
+#: it is a recording error, in m/s (E-S176): above every 400 m and 1500 m freestyle world record,
+#: long and short course (the nearest is the 400 m short course, 1.88 m/s), so a watch with the
+#: wrong pool length set or a distance from nowhere reads as what it is.
+SWIM_MAX_SPEED_MS = 1.90
+
+#: The shortest swim :data:`SWIM_MAX_SPEED_MS` reads (E-S176): under 400 m the 200 m records
+#: (1.96 and 2.03 m/s) are faster than the bound, so a short swim is never called too fast.
+SWIM_SPEED_BOUND_MIN_M = 400.0
+
+
+def swim_speed_impossible(distance_m: float, swum_seconds: float) -> bool:
+    """Whether a recorded swim of at least :data:`SWIM_SPEED_BOUND_MIN_M` covered ``distance_m``
+    faster than :data:`SWIM_MAX_SPEED_MS` over ``swum_seconds``, the clock its pace reads."""
+    if distance_m < SWIM_SPEED_BOUND_MIN_M or swum_seconds <= 0:
+        return False
+    return distance_m / swum_seconds > SWIM_MAX_SPEED_MS
