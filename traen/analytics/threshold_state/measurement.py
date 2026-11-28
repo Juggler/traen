@@ -576,7 +576,7 @@ def interpret_change(
         protocol_id=protocol_id,
         error_basis=err.basis if err else None,
         decides=bool(err and err.decision_grade),
-        readout=_readout(detectability, worthwhileness, change_size(anchor_id, difference, difference_pct)),
+        readout=_readout(detectability, worthwhileness, change_size(anchor_id, from_value, to_value)),
     )
 
 
@@ -586,13 +586,19 @@ _BPM_ANCHORS = frozenset(
 )
 
 
-def change_size(anchor_id: AnchorId, difference: float, difference_pct: float) -> str:
-    """A change as a reader takes it: whole bpm with the percentage in brackets on a heart-rate
-    anchor ("+7 bpm (+4.1 %)", E-S174, the unit its error is published in), the percentage on any
-    other ("+3.3%")."""
+def change_size(anchor_id: AnchorId, from_value: float, to_value: float) -> str:
+    """A change as a reader takes it, in the unit its bar is said in (E-S174). On a heart-rate
+    anchor, whole bpm between the two values as they are shown (rounded), with the percentage on
+    the earlier result in brackets ("+7 bpm (+4.1 %)", the unit its error is published in); on a
+    speed anchor, seconds of pace with the pace's percentage
+    (:func:`~traen.analytics.threshold_state.formatters.format_pace_change`); on any other, the
+    percentage ("+3.3%")."""
+    from traen.analytics.threshold_state.formatters import format_pace_change
+
+    pct = (to_value - from_value) / (abs(from_value) if from_value else 1e-9) * 100.0
     if anchor_id in _BPM_ANCHORS:
-        return f"{difference:+.0f} bpm ({difference_pct:+.1f} %)"
-    return f"{difference_pct:+.1f}%"
+        return f"{round(to_value) - round(from_value):+d} bpm ({pct:+.1f} %)"
+    return format_pace_change(anchor_id, from_value, to_value) or f"{pct:+.1f}%"
 
 
 def _readout(detectability: Detectability, worthwhileness: Worthwhileness, size: str) -> str:

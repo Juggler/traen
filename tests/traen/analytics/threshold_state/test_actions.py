@@ -142,3 +142,26 @@ def test_the_readout_says_a_heart_rate_change_in_bpm():
     got = interpret_change(from_value=166, to_value=171, anchor_id=AnchorId.LTHR_RUNNING,
                            protocol_id="threshold_pace_30min")
     assert got.readout.startswith("+5 bpm (+3.0 %):")
+
+
+def test_a_pace_change_is_said_in_seconds_of_pace_beside_its_bar():
+    """3.61 to 3.62 m/s is 0.8 s per km faster: the change reads in the unit of the 2.8 s bar it is
+    held on, signed as a pace (minus is faster), never as a speed percentage beside seconds."""
+    (hold,) = [f for f in _repeat(AnchorId.THRESHOLD_PACE, "m/s", 3.61, 3.62, "threshold_pace_30min")
+               if f.action_type == ActionType.HOLD_ANCHOR]
+    assert "moved threshold_pace -0.8 s per km (-0.3 %), which is below the 2.8 s per km" in hold.rationale
+
+
+def test_a_css_change_is_said_in_seconds_per_100_m():
+    from traen.analytics.threshold_state.measurement import change_size
+
+    assert change_size(AnchorId.CSS, 1.25, 1.20) == "+3.3 s per 100 m (+4.2 %)"
+
+
+def test_a_heart_rate_change_is_the_difference_of_the_values_shown():
+    """The whole bpm are taken between the rounded values the rationale shows beside them
+    (166.4 shows as 166 and 170.6 as 171), never rounded from the raw difference."""
+    from traen.analytics.threshold_state.measurement import change_size
+
+    assert change_size(AnchorId.LTHR_RUNNING, 166.4, 170.6) == "+5 bpm (+2.5 %)"
+    assert change_size(AnchorId.LTHR_RUNNING, 166.4, 166.1) == "+0 bpm (-0.2 %)"

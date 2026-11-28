@@ -71,23 +71,23 @@ def _held(a: AuthoritativeAnchor) -> str | None:
     )
     if verdict.worthwhileness is Worthwhileness.TRIVIAL:
         return (
-            f"a repeat {a.protocol_id} moved {anchor_name(a.anchor_id)} {_size(a, verdict)}, "
+            f"a repeat {a.protocol_id} moved {anchor_name(a.anchor_id)} {_size(a)}, "
             f"which is below the {_bar(a, verdict.smallest_worthwhile_change)} worth acting on - too small "
             "to act on, so it does not call for adopting the new number"
         )
     if verdict.decides and verdict.detectability is Detectability.WITHIN_MEASUREMENT_ERROR:
         return (
-            f"a repeat {a.protocol_id} moved {anchor_name(a.anchor_id)} {_size(a, verdict)}, "
+            f"a repeat {a.protocol_id} moved {anchor_name(a.anchor_id)} {_size(a)}, "
             f"inside the {_bar(a, verdict.minimum_detectable_change)} this protocol's MEASURED repeat "
             "error can distinguish - the two results cannot be told apart"
         )
     return None
 
 
-def _size(a: AuthoritativeAnchor, verdict) -> str:
-    """The change in words: whole bpm and the percentage on a heart-rate anchor, the percentage on
-    any other (``measurement.change_size``, E-S174)."""
-    return change_size(a.anchor_id, verdict.difference, verdict.difference_pct)
+def _size(a: AuthoritativeAnchor) -> str:
+    """The change from the earlier result in words, in the unit its bar is said in
+    (``measurement.change_size``, E-S174)."""
+    return change_size(a.anchor_id, a.superseded_value, a.value)
 
 
 def _bar(a: AuthoritativeAnchor, amount: float) -> str:
@@ -154,7 +154,7 @@ def _promotion_rationale(a: AuthoritativeAnchor) -> str:
     )
     detail = (
         f"{base}; the earlier {a.protocol_id} gave {_shown(a, a.superseded_value)}, "
-        f"a change of {_size(a, verdict)}"
+        f"a change of {_size(a)}"
     )
     if verdict.minimum_detectable_change is None:
         # A valid protocol this table does not cover. Say so rather than implying
@@ -196,7 +196,7 @@ def _worthwhile_but_undetectable(a: AuthoritativeAnchor) -> str | None:
     if verdict.worthwhileness is not Worthwhileness.WORTHWHILE:
         return None
     return (
-        f"{anchor_name(a.anchor_id)} moved {_size(a, verdict)}, which is worth acting on and "
+        f"{anchor_name(a.anchor_id)} moved {_size(a)}, which is worth acting on and "
         f"too small to separate from {a.protocol_id}'s own repeat error - a further "
         "administration is what would settle it. This is not a staleness prompt"
     )
