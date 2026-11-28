@@ -96,3 +96,71 @@ def test_the_map_numbers_laps_as_the_graded_comparator_does():
     assert len(bounds) == len(bouts) == 4
     assert [order for order, _, _ in bounds] == [1, 2, 3, 5]
     assert bounds[0] == (1, 0, 1) and bounds[1] == (2, 0, 300) and bounds[3] == (5, 600, 900)
+
+
+# ── a graded ladder judged on its laps ──────────────────────────────────────
+
+#: An invented talk-test ride: a warm-up, five ascending stages at % of FTP and a long cool-down.
+_GRADED_INFO = {"workout_type": "test", "test_protocol_id": "lt1_power_talk"}
+_GRADED_FTP = 250.0
+
+
+def _graded_step(name: str, intent: str, seconds: int, percent: int | None = None) -> dict:
+    step = {"type": "segment", "name": name, "intent": intent,
+            "prescription": {"mode": "time", "time_minutes": seconds / 60}}
+    if percent is not None:
+        step["targets"] = {"intensity": {"percent": percent, "of": "ftp"}}
+    return step
+
+
+GRADED_PLAN = [
+    _graded_step("Warm-up", "warmup", 480),
+    *(_graded_step(f"Stage {n}", "work", 180, pct) for n, pct in enumerate((50, 60, 70, 80, 90), start=1)),
+    _graded_step("Cool-down", "cooldown", 1200),
+]
+
+#: The laps (seconds, watts): the warm-up, three stages, two short laps of an abandoned fourth
+#: stage, the cool-down, and the short lap a stop press leaves at the end.
+GRADED_LAPS = [(480, 100), (180, 125), (180, 150), (180, 175), (15, 195), (5, 200), (1100, 110), (20, 0)]
+
+
+def _graded_subject() -> SessionSubject:
+    from traen.analytics.adherence import stage_evidence
+    from traen.db.models import ActivitySplit
+
+    laps, clock = [], 0
+    for order, (seconds, watts) in enumerate(GRADED_LAPS):
+        laps.append(ActivitySplit(split_order=order, duration_seconds=seconds, stream_offset_s=clock,
+                                  avg_power=watts, split_type="unclassified"))
+        clock += seconds
+    activity = ActivityResult(sport_type=SportType.BIKE, duration_minutes=clock // 60, interval_analysis=None)
+    adherence = adherence_to_dict(classify(
+        SportType.BIKE, GRADED_PLAN, None, athlete_metrics={"ftp": _GRADED_FTP}, general_info=_GRADED_INFO,
+        laps=stage_evidence(laps),
+    ))
+    return SessionSubject(
+        activity=activity, raw=RawActivity(provider="garmin", provider_activity_id="graded-ride"),
+        activity_key="graded-ride", day=dt.date(2026, 10, 14), iso_week="2026-W42", stream=None,
+        coverage=no_stream_coverage(None), laps=laps, lengths=[], summary=None, entry=None, planned=None,
+        session_revision=None, general_info=_GRADED_INFO, all_planned=flatten_plan(SportType.BIKE, GRADED_PLAN),
+        adherence=adherence, adherence_failed=None, profile={"ftp": _GRADED_FTP}, zone_sets={},
+    )
+
+
+def test_a_graded_ladders_cooldown_is_the_lap_the_comparator_paired_with_it():
+    """The graded comparator aligns the whole plan to the laps and keeps only the stages and the
+    unpaired laps, so the lap it paired with the plan's cool-down reaches the map in no comparison.
+    The cool-down is that lap: the last lap after the last stage that no comparison names. Placed
+    after the last segment instead, it landed on the stop press's lap behind it, or on nothing, and
+    the cool-down lap had no segment at all."""
+    structure = build_structure(_graded_subject())
+    assert structure.alignment.basis == "comparator_laps"
+    by_id = {s.id: s for s in structure.segments}
+    assert [by_id[f"rep:{n}"].lap for n in (1, 2, 3)] == [1, 2, 3]
+    cooldown = by_id["cooldown"]
+    assert (cooldown.start_s, cooldown.end_s, cooldown.lap) == (1040, 2140, 6)
+    assert cooldown.target is not None and cooldown.target.duration_s == 1200
+    unmatched = sorted((s.start_s, s.end_s) for s in structure.segments if s.kind == "unmatched")
+    assert unmatched == [(1020, 1035), (1035, 1040), (2140, 2160)]
+    assert [s.id for s in structure.segments].count("cooldown") == 1
+    assert [m.outcome for m in structure.missing] == ["not_reached", "not_reached"]
