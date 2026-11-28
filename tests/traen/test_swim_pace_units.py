@@ -191,3 +191,113 @@ def test_the_dashboard_converts_a_stored_per_km_swim_pace_with_the_same_rounding
     run.splits = []
     shown = build_activity_detail_payload(run, key="r", stream_row=None, peaks=[], report=None)
     assert shown.headline.avg_pace == "5:00"
+
+
+# ── a recorded swim's pace is over the time it swam (E-S175) ─────────────────
+
+
+def _listing(**clocks) -> dict:
+    """A summary of a 1 500 m pool swim: invented clocks, no FIT unless the test adds one."""
+    return {
+        "activityId": 21500000307, "activityName": "Pool Swim", "startTimeGMT": "2026-10-14 05:30:00",
+        "activityType": {"typeKey": "lap_swimming"}, "distance": 1500.0, "poolLength": 25.0, **clocks,
+    }
+
+
+def _transformed(listing: dict, *, stream: bool = False, detail: dict | None = None):
+    from tests.traen.transformers.fit_factory import make_run_fit_data
+    from traen.transformers.garmin import GarminTransformer
+
+    fit = make_run_fit_data(duration_s=int(listing["duration"]), distance_m=1500.0) if stream else None
+    return GarminTransformer().transform(listing, {}, fit_data=fit, detail_data=detail)
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["summary", "stream"])
+def test_a_watch_swims_pace_is_over_its_moving_time_when_that_is_shorter_than_the_timer(stream):
+    """1 500 m swum in 1 525 s inside a 2 410 s timer: the pace is the swimming's, not the wall's."""
+    from traen.clock_text import pace_per_km
+
+    swim = _transformed(_listing(duration=2410.0, movingDuration=1525.0), stream=stream)
+    assert swim.avg_pace == pace_per_km(1525.0, 1500.0) == "16:57"
+    assert swim.duration_minutes == 40  # the timer's, as before
+
+
+@pytest.mark.parametrize(
+    "clocks",
+    [
+        {"duration": 2410.0},
+        {"duration": 2410.0, "movingDuration": 2410.0},
+        {"duration": 2410.0, "movingDuration": 2500.0},
+        {"duration": 2410.0, "movingDuration": 0.0},
+        {"duration": 2410.0, "elapsedDuration": 1525.0},  # never the elapsed time
+    ],
+    ids=["no moving time", "moving equals timer", "moving past timer", "moving zero", "elapsed only"],
+)
+def test_without_a_shorter_moving_time_a_watch_swims_pace_is_over_its_timer(clocks):
+    from traen.clock_text import pace_per_km
+
+    assert _transformed(_listing(**clocks)).avg_pace == pace_per_km(2410.0, 1500.0) == "26:47"
+
+
+def test_the_detail_fills_the_moving_time_a_swims_pace_reads():
+    from traen.clock_text import pace_per_km
+
+    swim = _transformed(_listing(duration=2410.0), detail={"summaryDTO": {"movingDuration": 1525.0}})
+    assert swim.avg_pace == pace_per_km(1525.0, 1500.0)
+
+
+def test_the_moving_pace_moves_no_load_and_no_run():
+    from traen.clock_text import pace_per_km
+    from traen.swim_load import swim_load
+
+    swim = _transformed(_listing(duration=2410.0, movingDuration=1525.0, elapsedDuration=2700.0))
+    assert swim.load_score == swim_load(2700.0)  # the full clock times the rate (D146)
+    run = _transformed({**_listing(duration=2410.0, movingDuration=1525.0), "activityType": {"typeKey": "running"}})
+    assert run.avg_pace == pace_per_km(2410.0, 1500.0)
+
+
+# ── a swim faster than any swimmer is a recording error (E-S176) ─────────────
+
+
+def _speed_listing(distance: float, **clocks) -> dict:
+    return {**_listing(**clocks), "distance": distance}
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["summary", "stream"])
+@pytest.mark.parametrize(
+    "distance, clocks, flagged",
+    [
+        (5000.0, {"duration": 3400.0, "movingDuration": 2480.0}, True),  # 2.02 m/s over the moving time
+        (400.0, {"duration": 219.96}, False),  # 1.82 m/s: under the bound
+        (400.0, {"duration": 210.0}, True),  # 1.90 m/s and a little over
+        (400.0, {"duration": 300.0, "movingDuration": 210.0}, True),  # the swum clock, as the pace reads it
+        (5000.0, {"duration": 2480.0, "elapsedDuration": 3400.0}, True),  # never the elapsed time
+        (399.0, {"duration": 150.0}, False),  # no bound under 400 m
+        (400.0, {"duration": 212.25}, False),  # the 400 m short-course record, 1.88 m/s
+        (1500.0, {"duration": 846.88}, False),  # the 1500 m short-course record, 1.77 m/s
+        (400.0, {"duration": 210.53}, False),  # 1.8999 m/s: at the bound, not over it
+    ],
+    ids=["5 km over the bound", "400 m under it", "400 m over it", "moving time", "not elapsed", "under 400 m",
+         "400 m short-course record", "1500 m short-course record", "at the bound"],
+)
+def test_a_swim_of_400_m_or_more_faster_than_1_90_m_per_s_is_an_unrealistic_speed(stream, distance, clocks, flagged):
+    swim = _transformed(_speed_listing(distance, **clocks), stream=stream)
+    assert ("unrealistic_speed" in swim.anomalies) is flagged
+
+
+def test_the_bound_is_a_swims_alone():
+    """A run keeps its own bound: 5 km in 2 480 s is an ordinary run, not an unrealistic one."""
+    run = _transformed({**_speed_listing(5000.0, duration=2480.0), "activityType": {"typeKey": "running"}})
+    assert "unrealistic_speed" not in run.anomalies
+
+
+@pytest.mark.parametrize("type_key", ["open_water_swimming", "swimming"])
+def test_only_a_pool_swims_pace_and_bound_read_its_moving_time(type_key):
+    """An open-water swim's moving time comes from GPS speed, which drops on every stroke, and is
+    unchecked (E-S175): its pace and its speed bound stay on the timer, as any non-pool swim's do."""
+    from traen.clock_text import pace_per_km
+
+    listing = {**_listing(duration=2410.0, movingDuration=1525.0), "activityType": {"typeKey": type_key}}
+    assert _transformed(listing).avg_pace == pace_per_km(2410.0, 1500.0)
+    fast = {**_speed_listing(5000.0, duration=3400.0, movingDuration=2480.0), "activityType": {"typeKey": type_key}}
+    assert "unrealistic_speed" not in _transformed(fast).anomalies

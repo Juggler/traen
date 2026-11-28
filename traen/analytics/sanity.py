@@ -1,8 +1,11 @@
 """World-record sanity thresholds for pace and speed observations.
 
 Single source of truth for "physically impossible" pace / speed values.
-Values are at the current world record — no margin. Anything strictly
-faster is reported as IMPOSSIBLE.
+The tables are at the world record, no margin: anything strictly faster is
+reported as IMPOSSIBLE. The transform's swim guard
+(``traen.transformers.garmin.SWIM_MAX_SPEED_MS``, E-S176) is a separate,
+whole-swim bound with a margin over both pool courses, since a recording it
+flags is kept out of the thresholds; it sits in the transform's own layer.
 """
 
 from __future__ import annotations
@@ -131,3 +134,4 @@ def check_speed(sport: str, meters_per_second: float) -> SanityVerdict:
     if meters_per_second > ceiling:
         return SanityVerdict.IMPOSSIBLE
     return SanityVerdict.OK
+
