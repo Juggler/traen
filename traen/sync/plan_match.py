@@ -11,18 +11,26 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date
+from typing import NamedTuple
 
 import structlog
 from sqlalchemy.orm import Session
 
-from traen.analytics.adherence import adherence_to_dict, classify, stage_evidence
+from traen.analytics.adherence import adherence_to_dict, classify, declares_test, stage_evidence
+from traen.analytics.session_analysis.segments import LAP_MATCH_TOLERANCE_S
 from traen.analytics.threshold_state.config import PROTOCOL_EXTRACTION_RULES
 from traen.analytics.zones_view import get_current_training_zones, to_resolver_dict
 from traen.db.errors import loggable_traceback, safe_text
-from traen.db.models import ActivityResult, RawActivity
+from traen.db.models import ActivityResult, ActivitySplit, RawActivity
+from traen.enums import SportType
 from traen.plan.match_source import prescribed_sessions_for_date
+from traen.schemas.interval_adherence import PlannedBout
 from traen.transformers.base import lap_splits
+from traen.transformers.fit_parser import FitData, watch_steps
+from traen.transformers.interval_detector import types_laps
 from traen.transformers.matching import match_session
+from traen.transformers.plan_flattener import flatten_plan
+from traen.transformers.session_parts import PRESSED
 
 logger = structlog.get_logger(__name__)
 
@@ -55,9 +63,16 @@ def match_and_score_adherence(
     *,
     commitment_shaped: Callable[[ActivityResult], bool],
     preset_link: str | None = None,
+    zone_sets: list | None = None,
+    steps: list[StepSpan] | None = None,
 ) -> None:
     """Match a freshly-transformed activity to a plan session and,
     when matched, compute interval-level adherence.
+
+    ``zone_sets`` are the transform's (E-S169) and ``steps`` the recording's watch steps
+    (:func:`watch_step_spans`): with them, an activity matched to a planned protocol test whose
+    sport the transform typed no lap for takes its lap types from its own structure
+    (:func:`type_protocol_test_laps`). Without them nothing is re-typed.
 
     ``preset_link`` is the session a manual log named for itself (the
     dashboard completed-click writes it into the payload). It answers *which*
@@ -111,6 +126,8 @@ def match_and_score_adherence(
             # leaves both fields at None, keeping the activity clean.
             activity.planned_session_id = matched["id"]
             activity.interval_adherence = adherence_to_dict(adherence)
+            if zone_sets is not None:
+                type_protocol_test_laps(activity, matched, zone_sets=zone_sets, steps=steps or [])
 
     except Exception as exc:
         logger.warning(
@@ -190,3 +207,109 @@ def _score_adherence(
         # athlete's own bands, as the live reads do (adherence.rep_plan).
         zone_sets=to_resolver_dict(get_current_training_zones(db, as_of=activity_date)),
     )
+
+
+# ── a planned protocol test with no anchor of its own (E-S169) ──────────────
+
+#: A watch step's kind as its lap's type: an active step is work, every other step its own kind
+#: (E-S122; the session parts read the steps the same way, ``session_parts``).
+_STEP_LAP_TYPE: dict[str, str] = {
+    "warmup": "warmup", "active": "work", "recovery": "recovery", "rest": "recovery", "cooldown": "cooldown",
+}
+#: A plan step's intent as its lap's type.
+_INTENT_LAP_TYPE: dict[str, str] = {"warmup": "warmup", "work": "work", "recovery": "recovery", "cooldown": "cooldown"}
+#: How far a pressed lap's distance may sit from a distance step's. A pool lap's distance is an
+#: exact multiple of the pool length; a metre is the CSS review's own tolerance (``CssReviewRule``).
+_LAP_MATCH_TOLERANCE_M = 1.0
+
+
+class StepSpan(NamedTuple):
+    """One watch step on the laps' time base (``stream_offset_s``, seconds from the first
+    record): its start, its end and its kind (``active``, ``warmup`` ...)."""
+
+    start_s: int
+    end_s: int
+    kind: str
+
+
+def watch_step_spans(fit_data: FitData | None) -> list[StepSpan]:
+    """The recording's watch steps (``fit_parser.watch_steps``, any sport) on the laps' time
+    base, or ``[]`` without step data, or when a step states no start."""
+    if fit_data is None or not fit_data.records:
+        return []
+    t0 = fit_data.records[0].timestamp
+    steps = watch_steps(fit_data)
+    if t0 is None or not steps or any(step.start is None for step in steps):
+        return []
+    spans = []
+    for step in steps:
+        start = round((step.start - t0).total_seconds())
+        end = round((step.end - t0).total_seconds()) + 1 if step.end is not None else start + round(step.timer_s)
+        spans.append(StepSpan(start, end, str(step.split_type).removeprefix("interval_")))
+    return spans
+
+
+def protocol_test_lap_types(laps: list[ActivitySplit], plan: list[PlannedBout], steps: list[StepSpan]) -> list[str]:
+    """The lap types of a planned protocol test whose sport has no anchor of its own to type
+    them on (E-S169), one per lap, in order:
+
+    1. with watch steps, the kind of the step each lap starts in: an active step is work, the
+       others their own kinds (E-S122);
+    2. else, with pressed laps, each lap the plan's next step matches takes that step's kind: a
+       timed step within ``LAP_MATCH_TOLERANCE_S`` of the lap's timer time, the segment map's
+       own tolerance (E-S131), a distance step within a metre of the lap's distance; so the
+       test effort is work;
+    3. else ``unclassified`` throughout: an auto-lapped test claims no structure, and no
+       candidate is read off it (E-S123).
+
+    The extractor's plausibility gates (E-S19, E-S141) still judge whatever is typed work."""
+    if steps:
+        types = []
+        for lap in laps:
+            kind = None
+            start = lap.stream_offset_s
+            if start is not None and start < steps[-1].end_s:
+                for step in steps:
+                    if step.start_s <= start + 1:  # a lap starts on its step's second, give or take one
+                        kind = step.kind
+            types.append(_STEP_LAP_TYPE.get(kind or "", "unclassified"))
+        return types
+    if any(lap.lap_trigger == PRESSED for lap in laps):
+        types, next_step = [], 0
+        for lap in laps:
+            kind = "unclassified"
+            for j in range(next_step, len(plan)):
+                if _lap_is_step(lap, plan[j]):
+                    kind = _INTENT_LAP_TYPE.get(plan[j].intent or "", "unclassified")
+                    next_step = j + 1
+                    break
+            types.append(kind)
+        return types
+    return ["unclassified"] * len(laps)
+
+
+def _lap_is_step(lap: ActivitySplit, step: PlannedBout) -> bool:
+    """Whether a pressed lap is this plan step: a timed step by the lap's timer time, a distance
+    step by the lap's distance (:func:`protocol_test_lap_types`)."""
+    if step.duration_seconds:
+        return abs(lap.duration_seconds - step.duration_seconds) <= LAP_MATCH_TOLERANCE_S
+    if step.distance_meters:
+        distance = lap.distance_meters
+        return distance is not None and abs(distance - step.distance_meters) <= _LAP_MATCH_TOLERANCE_M
+    return False
+
+
+def type_protocol_test_laps(activity: ActivityResult, matched: dict, *, zone_sets: list, steps: list[StepSpan]) -> None:
+    """Type the laps of an activity matched to a planned protocol test (``adherence.declares_test``)
+    whose sport has no anchor in the transform's zone sets from its own structure
+    (:func:`protocol_test_lap_types`, E-S169). Every other activity keeps the zone rule's types."""
+    generated = matched.get("generated_data") or {}
+    if not declares_test(generated.get("general_info") or {}):
+        return
+    sport = activity.sport_type
+    if sport not in (SportType.RUN, SportType.BIKE, SportType.SWIM) or types_laps(zone_sets, sport):
+        return
+    laps = sorted(lap_splits(activity.splits), key=lambda lap: lap.split_order)
+    plan = flatten_plan(sport, generated.get("session_structure") or [])
+    for lap, split_type in zip(laps, protocol_test_lap_types(laps, plan, steps), strict=True):
+        lap.split_type = split_type

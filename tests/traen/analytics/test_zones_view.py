@@ -488,6 +488,6 @@ def test_a_provisional_lthr_types_no_lap(db_session):
     assert metrics["lthr_run"] == pytest.approx(168.0, abs=0.5)
     assert not [z for z in zone_sets if z.sport == ZoneSport.RUN]
 
-    laps = [SplitResult(split_order=i, duration_seconds=600, avg_hr=hr)
-            for i, hr in enumerate((140, 163, 141, 165, 139))]
+    laps = [SplitResult(split_order=i, duration_seconds=600, avg_hr=hr, avg_pace=pace)
+            for i, (hr, pace) in enumerate(((140, "5:50"), (163, "4:40"), (141, "5:45"), (165, "4:35"), (139, "5:55")))]
     assert [s.split_type for s in classify_splits(laps, SportType.RUN, zone_sets)] == ["unclassified"] * 5

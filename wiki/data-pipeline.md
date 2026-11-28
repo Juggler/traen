@@ -71,7 +71,9 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
   LTHR, never the served zones (E-S169; `zones_view.py::transform_zone_sets`). A sport with no
   anchor there, and a sport outside bike, run and swim, which reads no sport's zones (heart rate
   differs between modes, E-S158), types no lap: every lap is `unclassified` (29b's D-12; one
-  selector, `zones.py::zone_set_for`).
+  selector, `zones.py::zone_set_for`). A planned protocol test of such a sport is typed from its
+  own structure once matched: its watch steps, else its pressed laps matched to the plan's steps,
+  else not at all (E-S169; `plan_match.py::protocol_test_lap_types`).
   A heart-rate lap is low below 90 % of LTHR (E-S169).
   A low lap is a warm-up, cool-down or recovery only when some lap is work; otherwise each zoned
   lap is `unclassified` (29b's D-5, E-S155; `interval_detector.py::classify_splits`).

@@ -45,6 +45,14 @@ def _zone_sets_tried(zone_sets, sport_type: SportType) -> list:
     return [zone_set for metric in metrics if (zone_set := zone_set_for(zone_sets, sport_type, metric)) is not None]
 
 
+
+def types_laps(zone_sets, sport_type: SportType) -> bool:
+    """Whether this sport's laps are typed at all: it has a zone set of its own among
+    ``zone_sets`` (the transform's, E-S169). False is the case :func:`classify_splits` types
+    every lap ``unclassified``, which a planned protocol test answers from its own structure
+    instead (``sync.plan_match``)."""
+    return bool(_zone_sets_tried(zone_sets, sport_type))
+
 def _get_metric_value(split: SplitResult, zone_set) -> float | None:
     """Extract the split's metric value for the given zone set's metric type."""
     mt = zone_set.metric_type

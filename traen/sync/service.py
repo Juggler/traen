@@ -41,7 +41,7 @@ from traen.db.identity import Athlete
 from traen.db.models import ActivityResult, RawActivity, SyncRun
 from traen.memo import analytics_memo
 from traen.sync.fetch import activity_date, sync_activities, sync_wellness_range
-from traen.sync.plan_match import keep_preset_link, match_and_score_adherence
+from traen.sync.plan_match import keep_preset_link, match_and_score_adherence, watch_step_spans
 from traen.sync.session_reports import pick_up_detached_report
 from traen.sync.strength_capture import restore_superseded_strength_capture
 from traen.sync.supersede import supersede_overlapping_manual
@@ -49,6 +49,7 @@ from traen.sync.transform import FitParseError, delete_results_for_raw, derive_w
 from traen.sync.wellness import WELLNESS_MAX_PULL_DAYS
 from traen.timezone import athlete_day, athlete_today, athlete_zone
 from traen.transformers.base import TransformerResult
+from traen.transformers.fit_parser import FitData
 from traen.transformers.garmin import GarminTransformer, parse_start_time_gmt, sport_of_type
 from traen.transformers.manual import ManualTransformer
 
@@ -538,7 +539,9 @@ class SyncService:
         # carries its link in the payload; log_activity rows go through the normal
         # date+sport matching.
         preset_link = keep_preset_link(activity, raw)
-        self._match_and_score_adherence(activity, athlete_metrics, preset_link=preset_link)
+        self._match_and_score_adherence(
+            activity, athlete_metrics, preset_link=preset_link, zone_sets=zone_sets, fit_data=fit_data
+        )
 
         # Device data wins: a freshly-synced activity replaces any overlapping
         # self-report of the same sport (the athlete logged it, then the watch
@@ -558,10 +561,13 @@ class SyncService:
     # --- Private: plan-file adherence matching ---
 
     def _match_and_score_adherence(
-        self, activity: ActivityResult, athlete_metrics: dict, preset_link: str | None = None
+        self, activity: ActivityResult, athlete_metrics: dict, preset_link: str | None = None, *,
+        zone_sets: list | None = None, fit_data: FitData | None = None,
     ) -> None:
         """:func:`traen.sync.plan_match.match_and_score_adherence` on the activity's day, with this run's
-        commitment filter. No-ops entirely when the service was built without ``match_plan``."""
+        commitment filter, the transform's zone sets and the recording's watch steps (which type a
+        planned protocol test's laps when the sport has no anchor of its own, E-S169). No-ops
+        entirely when the service was built without ``match_plan``."""
         if not self._match_plan:
             return
 
@@ -576,6 +582,8 @@ class SyncService:
             activity_date,
             commitment_shaped=self._commitment_shaped,
             preset_link=preset_link,
+            zone_sets=zone_sets,
+            steps=watch_step_spans(fit_data),
         )
 
     def _commitment_shaped(self, activity: ActivityResult) -> bool:
