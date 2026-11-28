@@ -554,6 +554,12 @@ it dates each value),
   above with a recovery of at least 10 % of the work (`bout_detector._two_bouts_are_reps`, which
   states the rule and its gaps). Otherwise it is one effort, `continuous`, as every two-bout
   session was before.
+- **A run's structure counts only its bouts at tempo or above** (E-S164). Three or more are read on
+  their durations, two are structured when they are two reps, and fewer make the run
+  `continuous`, so an easy run that dips under the lower boundary is one effort; strides that form
+  no bout of their own stay only in the watch's steps, where recorded. Only `structure` moves: the
+  bouts, their band minutes and the label stay as before. A ride is unchanged
+  (`bout_detector._structure`).
 - **A structured session reads the watch's own steps** (WP15). A run or ride whose FIT holds at
   least two `split` messages of the interval kinds (`fit_parser.watch_steps`; a free run's one
   whole-run `interval_active` is no structure) has those steps as its interval analysis's bouts:

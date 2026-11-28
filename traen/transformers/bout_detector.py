@@ -223,6 +223,10 @@ def detect_bouts(
     that stream: a CSS test's 400 m and 200 m maximal efforts, each its own lap,
     never became bouts at all, so the session read as unmatched against a plan
     it had executed exactly.
+
+    **A run's structure counts only its bouts at tempo or above** (E-S164,
+    :func:`_run_structure`); the bouts themselves, their band minutes and every reader of them
+    stay as the segmentation found them. A ride keeps its bouts' structure.
     """
     def with_boundary_provenance(result: BoutDetectorResult) -> BoutDetectorResult:
         result.lower_boundary_basis = thresholds.lower_basis
@@ -247,21 +251,22 @@ def detect_bouts(
     output = thresholds.metric in ("power", "speed")
 
     is_swim = sport_type == SportType.SWIM
+    is_run = sport_type == SportType.RUN
     has_typed_splits = bool(splits) and any(s.split_type for s in splits)
     has_manual = bool(splits) and any(s.lap_trigger == "manual" and s.split_type for s in splits)
 
     if has_typed_splits and (is_swim or has_manual):
-        result = _detect_from_manual_splits(stream, splits, cuts, masks, output=output and not is_swim)
+        result = _detect_from_manual_splits(stream, splits, cuts, masks, output=output and not is_swim, run=is_run)
         # Falling back to the stream is right when laps merely failed to
         # describe the session — but for a swim it would reinstate exactly the
         # signal this branch exists to avoid. A swim whose laps yield no work
         # is a continuous swim, and saying so is better than inventing structure
         # out of the least reliable stream we hold.
         if not result.work_bouts and not is_swim:
-            result = _detect_from_stream(stream, cuts, masks, output=output)
+            result = _detect_from_stream(stream, cuts, masks, output=output, run=is_run)
         return with_boundary_provenance(result)
 
-    return with_boundary_provenance(_detect_from_stream(stream, cuts, masks, output=output))
+    return with_boundary_provenance(_detect_from_stream(stream, cuts, masks, output=output, run=is_run))
 
 
 def bouts_from_watch_steps(
@@ -381,7 +386,7 @@ def _is_work_crossing(run: tuple[int, int, int, int]) -> bool:
     return at_or_above_lower >= _SUSTAINED_ABOVE_LOWER or above_upper >= _MIN_BOUT_DURATION
 
 
-def _detect_from_stream(stream, cuts: BandCuts, masks: _Masks = _NO_MASKS, *, output: bool = True):
+def _detect_from_stream(stream, cuts: BandCuts, masks: _Masks = _NO_MASKS, *, output: bool = True, run: bool = False):
     lower, upper = cuts.lower, cuts.upper
     n = len(stream)
     work_runs = [run for run in _crossing_runs(stream, lower, upper, masks) if _is_work_crossing(run)]
@@ -489,14 +494,29 @@ def _detect_from_stream(stream, cuts: BandCuts, masks: _Masks = _NO_MASKS, *, ou
         if bout.duration_seconds >= _MIN_BOUT_DURATION:
             bouts.append(bout)
 
-    two_reps = output and len(bouts) == 2 and _two_bouts_are_reps(bouts, stream, lower, masks)
-    structure = _classify_structure(bouts, upper, two_reps=two_reps)
+    structure = _structure(bouts, stream, cuts, masks, output=output, run=run)
     return BoutDetectorResult(
         work_bouts=bouts,
         structure=structure,
         warmup_seconds=warmup_seconds,
         cooldown_seconds=cooldown_seconds,
     )
+
+
+def _structure(bouts, stream, cuts: BandCuts, masks: _Masks, *, output: bool, run: bool) -> str:
+    """The session's structure from its bouts: a run's from those at tempo or above alone
+    (E-S164). An easy run whose pace or heart rate drifts across the lower boundary was cut into
+    "reps" at every dip, so it read as intervals and lost its decoupling figure, its place in the
+    EF trend and rule 6b's steady reading. Three or more such bouts are read on their durations,
+    two are structured when they are two reps (:func:`_two_bouts_are_reps`), and fewer make the run
+    continuous; strides that form no bout of their own stay only in the watch's steps, where
+    recorded. A ride, and the bouts themselves, are unchanged."""
+    if run:
+        bouts = [bout for bout in bouts if bout.dominant_band in _REP_BOUT_BANDS]
+    two_reps = output and len(bouts) == 2 and _two_bouts_are_reps(bouts, stream, cuts.lower, masks)
+    if run and len(bouts) < 3 and not two_reps:
+        return "continuous"
+    return _classify_structure(bouts, cuts.upper, two_reps=two_reps)
 
 
 def _readings_span(start: int, end: int, masks: _Masks) -> tuple[int, int]:
@@ -509,8 +529,9 @@ def _readings_span(start: int, end: int, masks: _Masks) -> tuple[int, int]:
     return start, end
 
 
-def _detect_from_manual_splits(stream, splits, cuts: BandCuts, masks: _Masks = _NO_MASKS, *, output: bool = False):
-    upper = cuts.upper
+def _detect_from_manual_splits(
+    stream, splits, cuts: BandCuts, masks: _Masks = _NO_MASKS, *, output: bool = False, run: bool = False
+):
     bouts = []
     warmup_seconds = 0
     cooldown_seconds = 0
@@ -557,8 +578,7 @@ def _detect_from_manual_splits(stream, splits, cuts: BandCuts, masks: _Masks = _
 
     # Two work laps are two reps on the same rule as two stream bouts (the laps' types are read
     # from heart-rate zones, so they state no more than the stream does).
-    two_reps = output and len(bouts) == 2 and _two_bouts_are_reps(bouts, stream, cuts.lower, masks)
-    structure = _classify_structure(bouts, upper, two_reps=two_reps)
+    structure = _structure(bouts, stream, cuts, masks, output=output, run=run)
     return BoutDetectorResult(
         work_bouts=bouts,
         structure=structure,

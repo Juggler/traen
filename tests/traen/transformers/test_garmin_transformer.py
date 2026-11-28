@@ -334,6 +334,65 @@ def _raw(type_key: str, fit_data: FitData, avg_hr: int) -> dict:
     }
 
 
+class TestARunsStructureIsItsBoutsAtTempo:
+    """E-S164: a run's structure counts only its bouts at tempo or above; the bouts, their band
+    minutes and so the label stay as they were. An easy run whose pace drifts across the lower
+    boundary was read as intervals at every dip and lost its decoupling figure. A ride is read as
+    before."""
+
+    # Invented anchors: threshold speed 4.25 m/s (lower boundary 3.315 m/s); FTP 260 W.
+    _RUN = {"threshold_speed": 4.25, "lthr_run": 171, "resting_hr": 49}
+    _BIKE = {"ftp": 260, "lthr_bike": 166, "resting_hr": 49}
+
+    def _intent(self, transformer, sport, segments, avg_hr, metrics):
+        fit_data = _fit(sport, segments)
+        computed = transformer.compute(transformer.normalize(_raw(sport, fit_data, avg_hr)), metrics, fit_data)
+        return computed, computed["session_intent"]
+
+    def test_an_easy_run_drifting_across_the_lower_boundary_is_one_effort(self, transformer):
+        """28 min between 0.72 and 0.80 of threshold speed, 90 s of every 4 min under the lower boundary."""
+        cycles = [(150, 146 if i < 4 else 149, 3.40, None) for i in range(7)]
+        segments = [seg for cycle in cycles for seg in (cycle, (90, cycle[1] - 3, 3.06, None))]
+        computed, intent = self._intent(transformer, "running", segments, 146, self._RUN)
+        assert intent["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] is not None
+        assert computed["interval_analysis"] is None
+        assert (intent["primary"], intent["label_source"]) == ("endurance", "bands")  # the label as before
+
+    def test_reps_at_threshold_with_jogs_stay_split(self, transformer):
+        """5 x 1 km at threshold speed with 400 m jogs at 0.70 of it."""
+        reps = [seg for _ in range(5) for seg in ((235, 166, 4.25, None), (134, 138, 2.975, None))]
+        segments = [(600, 128, 2.975, None), *reps, (400, 132, 2.975, None)]
+        _computed, intent = self._intent(transformer, "running", segments, 150, self._RUN)
+        assert (intent["primary"], intent["structure"]) == ("threshold", "long_intervals")
+
+    def test_strides_without_bouts_of_their_own_are_no_structure(self, transformer):
+        """Six 20 s strides inside the easy stretches of a run that dips under the lower boundary:
+        the strides form no bout of their own, so the run is one effort (the watch's steps carry
+        them where recorded)."""
+        easy = []
+        for _ in range(6):
+            easy += [(65, 145, 3.40, None), (20, 150, 4.89, None), (65, 146, 3.40, None), (90, 142, 3.06, None)]
+        segments = [(300, 138, 3.06, None), *easy, (300, 140, 3.06, None)]
+        computed, intent = self._intent(transformer, "running", segments, 144, self._RUN)
+        assert intent["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] is not None
+        assert intent["primary"] == "endurance"  # the label as before
+
+    def test_strides_that_form_their_own_bouts_stay_structured(self, transformer):
+        """6 x 20 s at 1.15 of threshold speed with easy running under the lower boundary between."""
+        strides = [seg for _ in range(6) for seg in ((20, 152, 4.89, None), (90, 141, 2.975, None))]
+        segments = [(900, 136, 2.975, None), *strides, (300, 136, 2.975, None)]
+        _computed, intent = self._intent(transformer, "running", segments, 140, self._RUN)
+        assert (intent["primary"], intent["structure"]) == ("recovery", "micro_intervals")
+
+    def test_a_ride_is_read_as_before(self, transformer):
+        ride = [seg for _ in range(7) for seg in ((150, 138, 8.5, 210), (90, 134, 7.5, 180))]
+        segments = [(300, 125, 7.5, 180), *ride, (300, 128, 7.5, 180)]
+        _computed, intent = self._intent(transformer, "cycling", segments, 134, self._BIKE)
+        assert (intent["primary"], intent["structure"]) == ("tempo", "short_intervals")
+
+
 class TestAerobicDecoupling:
     """Audit 2.10: `hr_pace_decoupling` is Friel's (EF1 - EF2) / EF1 on a continuous run
     (EF = speed / HR) and a continuous ride (EF = power / HR), over the bout detector's
