@@ -300,7 +300,8 @@ The product invariant (manual activities share the device write path) is in
   as the report above, and its swim report not at all (its words and parse survive in
   `swim_parse_jobs`).
 - **One pace unit**: every stored pace is per km, swims included; the screens show a swim per
-  100 m (`dashboard/activity_detail.py::shown_pace`, BH-13).
+  100 m (`dashboard/activity_detail.py::shown_pace`, BH-13). A recorded swim's pace is over the time
+  it swam, its moving time when shorter than the timer (`swim_report.recorded_swum_seconds`, E-S175).
 - `traen import-activities` loads an athlete's pre-device log through this same path.
 
 Stated in code: `sync/manual.py` (the claim in the INSERT; `refuse_a_day_ahead`; carried words),

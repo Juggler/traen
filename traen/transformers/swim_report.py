@@ -462,6 +462,16 @@ def pace_weighted_measure(report: SwimReport, resolved: list[ResolvedSet]) -> fl
     return round(total, 1)
 
 
+def recorded_swum_seconds(timer_s: float, moving_s: float | None) -> float:
+    """A recorded swim's swum clock: its moving time when the summary holds one between zero and its
+    timer, else its timer (E-S175). A pool watch runs its timer through every rest at the wall, and the
+    moving time is the time between the walls, so the pace of a swim is its distance over this clock.
+    Compared with the timer, never the elapsed time, which is the load's (``traen/swim_load.py``). The
+    one definition the stored pace (``garmin.py``'s ``normalize``), the volume gate's reading
+    (:func:`summary_pace_reading`) and the speed bound read."""
+    return moving_s if moving_s is not None and 0 < moving_s < timer_s else timer_s
+
+
 def summary_pace_reading(
     *, distance_m: float | None, timer_s: float, css_speed: float | None, moving_s: float | None = None
 ) -> float | None:
@@ -476,8 +486,8 @@ def summary_pace_reading(
     """
     if not css_speed or css_speed <= 0 or not distance_m or distance_m <= 0 or timer_s <= 0:
         return None
-    swum_s = moving_s if moving_s is not None and 0 < moving_s < timer_s else timer_s
-    ratio = min((distance_m / swum_s) / css_speed, MAX_PLAUSIBLE_SPEED_RATIO)
+    swum_s = recorded_swum_seconds(timer_s, moving_s)
+    ratio =min((distance_m / swum_s) / css_speed, MAX_PLAUSIBLE_SPEED_RATIO)
     reading = tss(swum_s / 3600.0, ratio, SWIM_LOAD_EXPONENT)
     reading += tss((timer_s - swum_s) / 3600.0, REST_SPEED_RATIO, SWIM_LOAD_EXPONENT)
     return round(reading, 1)

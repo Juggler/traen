@@ -60,7 +60,7 @@ from traen.transformers.peak_calculator import (
 )
 from traen.transformers.session_parts import PART_SPORTS, label_laps, session_parts
 from traen.transformers.stream_builder import build_stream_payload
-from traen.transformers.swim_report import summary_pace_reading
+from traen.transformers.swim_report import recorded_swum_seconds, summary_pace_reading
 from traen.transformers.threshold_resolver import (
     ResolvedThresholds,
     hr_thresholds,
@@ -388,7 +388,8 @@ def _apply_swim_load(result: dict, normalized: dict) -> None:
 
     Elapsed, because the owner counts a swim's pauses and wall rests as the session; never
     ``movingDuration``. Distance, pace, CSS and heart rate are not read. Only the load takes
-    the elapsed time: ``duration_minutes``, the pace and every other figure stay the timer's.
+    the elapsed time: ``duration_minutes`` and every other figure stay the timer's, and the pace is
+    over the swum clock (``swim_report.recorded_swum_seconds``, E-S175).
     Elapsed absent, the timer stands; neither, and there is no load.
     """
     seconds = swim_clock_seconds(_duration_seconds(normalized), normalized.get("elapsed_seconds"))
@@ -2388,8 +2389,14 @@ class GarminTransformer(BaseTransformer):
         peak_power_5min = int(raw_data["maxAvgPower_300"]) if raw_data.get("maxAvgPower_300") else None
         peak_power_20min = int(raw_data["maxAvgPower_1200"]) if raw_data.get("maxAvgPower_1200") else None
 
+        # A swim's pace is over the time it swam, its moving time when shorter than the timer
+        # (`swim_report.recorded_swum_seconds`, E-S175); a run's over its timer.
+        pace_seconds = (
+            recorded_swum_seconds(duration_seconds, _num(raw_data, "movingDuration"))
+            if activity_type == SportType.SWIM else duration_seconds
+        )
         avg_pace = (
-            pace_per_km(duration_seconds, distance_m) if activity_type in (SportType.RUN, SportType.SWIM) else None
+            pace_per_km(pace_seconds, distance_m) if activity_type in (SportType.RUN, SportType.SWIM) else None
         )
 
         # Garmin's HR time-in-zone (seconds per zone) when available. These are the

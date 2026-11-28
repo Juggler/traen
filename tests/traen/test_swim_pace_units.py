@@ -191,3 +191,66 @@ def test_the_dashboard_converts_a_stored_per_km_swim_pace_with_the_same_rounding
     run.splits = []
     shown = build_activity_detail_payload(run, key="r", stream_row=None, peaks=[], report=None)
     assert shown.headline.avg_pace == "5:00"
+
+
+# ── a recorded swim's pace is over the time it swam (E-S175) ─────────────────
+
+
+def _listing(**clocks) -> dict:
+    """A summary of a 1 500 m pool swim: invented clocks, no FIT unless the test adds one."""
+    return {
+        "activityId": 21500000307, "activityName": "Pool Swim", "startTimeGMT": "2026-10-14 05:30:00",
+        "activityType": {"typeKey": "lap_swimming"}, "distance": 1500.0, "poolLength": 25.0, **clocks,
+    }
+
+
+def _transformed(listing: dict, *, stream: bool = False, detail: dict | None = None):
+    from tests.traen.transformers.fit_factory import make_run_fit_data
+    from traen.transformers.garmin import GarminTransformer
+
+    fit = make_run_fit_data(duration_s=int(listing["duration"]), distance_m=1500.0) if stream else None
+    return GarminTransformer().transform(listing, {}, fit_data=fit, detail_data=detail)
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["summary", "stream"])
+def test_a_watch_swims_pace_is_over_its_moving_time_when_that_is_shorter_than_the_timer(stream):
+    """1 500 m swum in 1 525 s inside a 2 410 s timer: the pace is the swimming's, not the wall's."""
+    from traen.clock_text import pace_per_km
+
+    swim = _transformed(_listing(duration=2410.0, movingDuration=1525.0), stream=stream)
+    assert swim.avg_pace == pace_per_km(1525.0, 1500.0) == "16:57"
+    assert swim.duration_minutes == 40  # the timer's, as before
+
+
+@pytest.mark.parametrize(
+    "clocks",
+    [
+        {"duration": 2410.0},
+        {"duration": 2410.0, "movingDuration": 2410.0},
+        {"duration": 2410.0, "movingDuration": 2500.0},
+        {"duration": 2410.0, "movingDuration": 0.0},
+        {"duration": 2410.0, "elapsedDuration": 1525.0},  # never the elapsed time
+    ],
+    ids=["no moving time", "moving equals timer", "moving past timer", "moving zero", "elapsed only"],
+)
+def test_without_a_shorter_moving_time_a_watch_swims_pace_is_over_its_timer(clocks):
+    from traen.clock_text import pace_per_km
+
+    assert _transformed(_listing(**clocks)).avg_pace == pace_per_km(2410.0, 1500.0) == "26:47"
+
+
+def test_the_detail_fills_the_moving_time_a_swims_pace_reads():
+    from traen.clock_text import pace_per_km
+
+    swim = _transformed(_listing(duration=2410.0), detail={"summaryDTO": {"movingDuration": 1525.0}})
+    assert swim.avg_pace == pace_per_km(1525.0, 1500.0)
+
+
+def test_the_moving_pace_moves_no_load_and_no_run():
+    from traen.clock_text import pace_per_km
+    from traen.swim_load import swim_load
+
+    swim = _transformed(_listing(duration=2410.0, movingDuration=1525.0, elapsedDuration=2700.0))
+    assert swim.load_score == swim_load(2700.0)  # the full clock times the rate (D146)
+    run = _transformed({**_listing(duration=2410.0, movingDuration=1525.0), "activityType": {"typeKey": "running"}})
+    assert run.avg_pace == pace_per_km(2410.0, 1500.0)
