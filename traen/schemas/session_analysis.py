@@ -60,7 +60,7 @@ SegmentKind = Literal["warmup", "cooldown", "steady", "rep", "rest", "work", "re
 #: ``interval_analysis`` (the comparator's evidence); ``lap`` — a recorded lap
 #: (the graded-ladder path, or a lapped swim); ``length`` — a run of pool
 #: lengths (#319); ``bout_bounds`` — the stretch before the first / after the
-#: last bout; ``stream_bounds`` — the whole stored stream; ``activity_bounds``
+#: last bout, or between two detector sets; ``stream_bounds`` — the whole stored stream; ``activity_bounds``
 #: — the activity's duration, when no stream exists. A caller's own
 #: ``t:START-END`` span is resolved to offsets and is never a segment.
 SegmentSource = Literal["bout", "recovery", "lap", "length", "bout_bounds", "stream_bounds", "activity_bounds"]
