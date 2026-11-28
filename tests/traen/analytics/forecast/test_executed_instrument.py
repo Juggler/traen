@@ -97,7 +97,7 @@ def _reasons(reason: str | None) -> set[str]:
 
 
 def test_a_stale_admitted_pace_the_planning_profile_lacks_forecasts_runs_on_pace(db_session):
-    """Athlete 76847583's shape: no usable pace in the planning profile, yet its executed
+    """An athlete with no usable pace in the planning profile, whose executed
     runs score pace-first on a stale-admitted pace. Its HR-anchored runs forecast on pace."""
     _anchor(db_session, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 4.0, "m/s", STALE)
     _anchor(db_session, AnchorSport.RUNNING, AnchorId.LTHR_RUNNING, 170.0, "bpm", FRESH)
@@ -115,7 +115,7 @@ def test_a_stale_admitted_pace_the_planning_profile_lacks_forecasts_runs_on_pace
 
 
 def test_an_athlete_with_no_pace_at_all_forecasts_runs_on_the_hr_model(db_session):
-    """Athlete e17b5e96's shape: no threshold pace in any pass, so its runs score on HR,
+    """An athlete with no threshold pace in any pass, whose runs score on HR,
     and their HR-anchored bouts forecast on the HR model, at the observed resting HR."""
     _anchor(db_session, AnchorSport.RUNNING, AnchorId.LTHR_RUNNING, 170.0, "bpm", FRESH)
     _resting(db_session, AS_OF - timedelta(days=2), 50.0)

@@ -103,20 +103,20 @@ def test_include_stale_never_drops_a_fresh_anchor_over_an_old_disagreeing_test(d
     # pass returned. (Production 2026-03..09: the sync transform ran with
     # ftp/lthr_bike None while `thresholds()` showed both fresh and usable.)
     _seed(db_session, AnchorSport.CYCLING, AnchorId.FTP, 290.0, "W", date(2026, 6, 5))
-    _seed(db_session, AnchorSport.CYCLING, AnchorId.FTP, 315.0, "W", date(2026, 1, 15))
-    _seed(db_session, AnchorSport.CYCLING, AnchorId.LTHR_CYCLING, 180.0, "bpm", date(2026, 6, 5))
+    _seed(db_session, AnchorSport.CYCLING, AnchorId.FTP, 318.0, "W", date(2026, 1, 15))
+    _seed(db_session, AnchorSport.CYCLING, AnchorId.LTHR_CYCLING, 174.0, "bpm", date(2026, 6, 5))
     # And a run anchor only the stale fallback can supply (an LTHR cannot be
     # one: its stale band begins past the 365-day candidate window).
     _seed(db_session, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 4.2, "m/s", date(2026, 1, 15))
 
-    default = build_threshold_dict(db_session, as_of=datetime(2026, 6, 15))
+    default = build_threshold_dict(db_session, as_of=datetime(2026, 6, 19))
     assert default["ftp"] == 290.0
-    assert default["lthr_bike"] == 180.0
+    assert default["lthr_bike"] == 174.0
     assert default["threshold_speed"] is None, "stale run anchor stays out of the exporter view"
 
-    with_stale = build_threshold_dict(db_session, as_of=datetime(2026, 6, 15), include_stale=True)
+    with_stale = build_threshold_dict(db_session, as_of=datetime(2026, 6, 19), include_stale=True)
     assert with_stale["ftp"] == 290.0, "the fresh FTP must survive the stale-inclusive pass"
-    assert with_stale["lthr_bike"] == 180.0
+    assert with_stale["lthr_bike"] == 174.0
     assert with_stale["threshold_speed"] == 4.2, "the stale run anchor is what the fallback is for"
 
 

@@ -191,10 +191,10 @@ def seed(seed_coach_db, *, own_days: tuple[str, ...] = ("mon", "tue", "wed", "th
         _easy(db, key="wp19-bike-0521", sport=SportType.BIKE, day=dt.date(2026, 5, 21), sid=None, hr=141.0)
         _easy(db, key="wp19-bike-0525", sport=SportType.BIKE, day=dt.date(2026, 5, 25), sid=None, hr=142.0)
         # Stored evidence: FTP declared the day the in-window test was ridden, older FTPs, a pace, a CSS.
-        _stored(db, AnchorId.FTP, AnchorSport.CYCLING, 262.0, "W", dt.date(2026, 6, 10))
+        _stored(db, AnchorId.FTP, AnchorSport.CYCLING, 266.0, "W", dt.date(2026, 6, 10))
         _stored(db, AnchorId.FTP, AnchorSport.CYCLING, 255.0, "W", dt.date(2026, 3, 1))
         _stored(db, AnchorId.FTP, AnchorSport.CYCLING, 240.0, "W", dt.date(2025, 11, 20))
-        _stored(db, AnchorId.THRESHOLD_PACE, AnchorSport.RUNNING, 3.9, "m/s", dt.date(2026, 4, 15),
+        _stored(db, AnchorId.THRESHOLD_PACE, AnchorSport.RUNNING, 3.9, "m/s", dt.date(2026, 4, 16),
                 CandidateSourceType.MANUAL_ENTRY)
         _stored(db, AnchorId.CSS, AnchorSport.SWIMMING, 1.25, "m/s", dt.date(2026, 5, 20))
     add_own_days(own_days)
