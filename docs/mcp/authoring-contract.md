@@ -197,6 +197,52 @@ A swim `repeat` takes `send_off_seconds`, the clock each rep starts on:
 exactly the send-off, with no anchor needed, so write no rest step inside it: the
 rest is what the clock leaves (a timed child is taken out of the send-off).
 
+### Swim drills and kit
+
+The app titles a drill by its `drill_info` and shows a step's `equipment` as the
+kit for that set; neither is read from a name or a description.
+
+- `equipment`: a list on the step that uses it, or on a `repeat` for every rep
+  of it: `pull_buoy`, `paddles`, `fins`, `kickboard`, `snorkel`, `tempo_trainer`,
+  `band`.
+- `drill_info` on each drill step: `drill_name` (the drill, "Catch-up"),
+  `focus_cue` (what to feel) and optionally `drill_family`
+  (`body_position_and_balance`, `catch_and_water_feel`, `rotation_and_timing`,
+  `breathing_and_rhythm`, `stroke_rate_and_length_control`).
+- One drill per step: a set rotating drills is a `block` holding one `repeat`
+  per drill, each on its own send-off.
+
+```yaml
+- type: block
+  name: Drills
+  intent: technique
+  children:
+    - type: repeat
+      name: Catch-up
+      intent: technique
+      repeat: {count: 2, send_off_seconds: 70}
+      equipment: [fins, snorkel]
+      children:
+        - type: segment
+          name: 50 catch-up
+          intent: technique
+          activity: drill
+          prescription: {mode: distance, distance_meters: 50}
+          drill_info: {drill_name: Catch-up, focus_cue: reach long before the pull}
+    - type: repeat
+      name: Fist
+      intent: technique
+      repeat: {count: 2, send_off_seconds: 70}
+      equipment: [fins, snorkel]
+      children:
+        - type: segment
+          name: 50 fist
+          intent: technique
+          activity: drill
+          prescription: {mode: distance, distance_meters: 50}
+          drill_info: {drill_name: Fist, focus_cue: catch with the forearm}
+```
+
 ### One measure per bout — chosen by rule
 
 Each work bout carries ONE authored measure, picked by what the work is:
