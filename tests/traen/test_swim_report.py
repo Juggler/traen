@@ -200,7 +200,9 @@ def test_splits_cover_every_rep_and_rest():
     resolved = resolve_report(worked_example())
     splits = build_splits(resolved)
     work = [s for s in splits if s.split_type in ("work", "warmup", "cooldown")]
-    assert len(work) == 1 + 12 + 1 + 7 + 1 + 3 + 1
+    assert len(work) == 1 + 12 + 7 + 3 + 1
+    # The two easy swims between the work sets are recovery laps, with their distance.
+    assert [s.distance_meters for s in splits if s.split_type == "recovery" and s.distance_meters] == [50, 100]
     # Numbered from 0 and with the wall rests typed `recovery`, as a device's laps are (BH-81).
     assert [s.split_order for s in splits] == list(range(len(splits)))
     assert {s.split_type for s in splits if s.distance_meters is None} == {"recovery"}
@@ -1137,3 +1139,29 @@ def test_options_are_described_in_words_not_notation():
     assert describe_canonical("WU 600m") == "600 m"
     # An option that will not parse still reaches the athlete as itself.
     assert describe_canonical("not canonical at all") == "not canonical at all"
+
+
+def test_a_recovery_set_is_typed_recovery_like_a_devices_easy_lap_between_work():
+    """An easy swim between two work sets is the athlete's recovery: its lap is typed ``recovery``, as the
+    split classifier types a device's easy lap between work laps, and as a wall rest already is. It was
+    typed ``work``, and a work-split reader took it for one."""
+    report = SwimReport(
+        text="300 warm-up, 4x75 on 1:40, 150 easy, 6x50 on 1:05, 250 down", pool_length_m=25, total_minutes=30,
+        css_seconds_per_100m=CSS_1_20, confirmed=True,
+        sets=[
+            SwimSet(order=1, label="300 warm-up", intent="warmup", rep_distance_m=300, rep_seconds=330,
+                    stated=_stated("rep_distance_m")),
+            SwimSet(order=2, label="4x75 on 1:40", intent="work", reps=4, rep_distance_m=75, rep_seconds=70,
+                    send_off_seconds=100, stated=_stated("rep_distance_m", "send_off_seconds")),
+            SwimSet(order=3, label="150 easy", intent="recovery", rep_distance_m=150, rep_seconds=190,
+                    intensity=["easy"], stated=_stated("rep_distance_m", "intensity")),
+            SwimSet(order=4, label="6x50 on 1:05", intent="work", reps=6, rep_distance_m=50, rep_seconds=47,
+                    send_off_seconds=65, stated=_stated("rep_distance_m", "send_off_seconds")),
+            SwimSet(order=5, label="250 down", intent="cooldown", rep_distance_m=250, rep_seconds=290,
+                    stated=_stated("rep_distance_m")),
+        ],
+    )
+    splits = build_splits(resolve_report(report))
+    swum = [(s.split_type, s.distance_meters) for s in splits if s.distance_meters]
+    assert swum == [("warmup", 300), *[("work", 75)] * 4, ("recovery", 150), *[("work", 50)] * 6, ("cooldown", 250)]
+    assert {s.split_type for s in splits if s.distance_meters is None} == {"recovery"}

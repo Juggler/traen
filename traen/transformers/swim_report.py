@@ -325,14 +325,21 @@ def _pace_label(distance_m: float | None, duration_s: float) -> str | None:
     return clock_text(duration_s * 1000.0 / distance_m)
 
 
+#: A parsed set's intent as its laps' ``split_type``, the device's lap vocabulary (``build_splits``).
+_SPLIT_TYPE_FOR_INTENT: dict[str, str] = {"warmup": "warmup", "cooldown": "cooldown", "recovery": "recovery"}
+
+
 def build_splits(resolved: list[ResolvedSet]) -> list[SplitResult]:
     """One split per rep, plus one per rest interval — the lap list a device
     would have written, so ``activity_splits`` looks the same either way: numbered from
     0 and a wall rest typed ``recovery``, as the device's laps are and its split
-    classifier types a rest lap (BH-81; they were 1-based and typed ``rest``)."""
+    classifier types a rest lap (BH-81; they were 1-based and typed ``rest``). A set's laps
+    take its intent: a ``recovery`` set (an easy swim between work sets) is ``recovery``, as
+    the classifier types a device's easy lap between work laps; ``work`` and ``technique``
+    are ``work``, the sets :func:`build_interval_analysis` counts as bouts."""
     splits: list[SplitResult] = []
     for rs in resolved:
-        split_type = {"warmup": "warmup", "cooldown": "cooldown"}.get(rs.intent, "work")
+        split_type = _SPLIT_TYPE_FOR_INTENT.get(rs.intent, "work")
         for rep in rs.reps:
             splits.append(
                 SplitResult(
