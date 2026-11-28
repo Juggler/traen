@@ -208,13 +208,11 @@ def select_authoritative(
     # prescribing against, and the disagreement scorer already ignores those.
     # Never the selected result's own other row (a recorded test and its declaration,
     # `retest.same_administration`): what a test supersedes is an earlier administration.
-    superseded = next(
-        (
-            c for c in ranked
-            if c is not top and c.source_type in _TRUSTWORTHY_SOURCES and not same_administration(top, c)
-        ),
-        None,
-    )
+    # That administration's row is the one its own ranking takes (E-S173, `_ranked_by_quality`).
+    earlier = [c for c in ranked if c is not top and not same_administration(top, c)]
+    superseded = next((c for c in earlier if c.source_type in _TRUSTWORTHY_SOURCES), None)
+    if superseded is not None:
+        superseded = _ranked_by_quality(superseded, earlier)
 
     readiness = retest_readiness(anchor_id, candidates)
 
@@ -474,12 +472,14 @@ def _disagreement_against(
         and o.outlier_status == OutlierStatus.NONE
         and not same_administration(selected, o)
     ]
-    # One row per administration, the best ranked: an earlier test recorded and then declared
-    # is one earlier result, never two notes or two disagreements (review of item 16).
+    # One row per administration, the one its ranking takes (best ranked, by protocol quality first
+    # when its rows agree, E-S173): an earlier test recorded and then declared is one earlier result,
+    # never two notes or two disagreements (review of item 16).
     compared: list[AnchorCandidate] = []
-    for o in sorted(eligible, key=_rank_key):
+    ranked_eligible = sorted(eligible, key=_rank_key)
+    for o in ranked_eligible:
         if not any(same_administration(o, kept) for kept in compared):
-            compared.append(o)
+            compared.append(_ranked_by_quality(o, ranked_eligible))
     for o in compared:
         other_protocol = protocol_of(o)
         if selected_protocol is not None and other_protocol == selected_protocol:
