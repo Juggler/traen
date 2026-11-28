@@ -674,8 +674,10 @@ def record_declared_candidate(
         evidence_summary=evidence_summary,
         # Load-bearing, not merely absent: the rank key sorts on
         # -supporting_efforts_count, so leaving a SELF-REPORT at None keeps an
-        # automatic FIT extraction (count 1) ahead of it at equal staleness. A
-        # reviewed declaration is itself one verified window, so it carries 1.
+        # automatic FIT extraction (count 1) ahead of it at equal staleness,
+        # unless both are rows of one administration that agree within 1 %, which
+        # the selector ranks by protocol quality instead (E-S173). A reviewed
+        # declaration is itself one verified window, so it carries 1.
         supporting_efforts_count=supporting,
         protocol_quality=protocol_quality,
         outlier_status=OutlierStatus.NONE,

@@ -1564,6 +1564,21 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/efficiency.py` (`_IF_BASES`), `traen/analytics/execution_flags.py`
   (`flags_from_rows`); **Status:** current; narrows E-S161
 
+### E-S173: Rows of one administration that agree within 1 % share its best quality
+- **Claim:** Within one administration (same protocol, fewer than `MIN_SEPARATION_DAYS` apart, D187), the rows
+  rank by protocol quality first (HIGH > ACCEPTABLE > UNKNOWN > POOR), then as before, when every row sits within
+  1.0 % of the device-verified row (the extraction, else a reviewed declaration) and no row carries an outlier
+  flag. Why the lift is earned: a self-report's ACCEPTABLE is the athlete's attested protocol and intent, and the
+  extraction's UNKNOWN is verified execution, so agreeing rows hold both. Nothing is lifted when a row sits
+  further off (a note names both values), when no row is device-verified, or when any row carries an outlier
+  flag (a declaration stores none, so a lift would undo E-S141's hold). An earlier administration is
+  represented the same way. 1 % is below E-S139's 1.3-2.9 %.
+- **Source:** none; E-S139, E-S141
+- **Strength:** none (heuristic)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 C (pre and post)
+- **Used in:** `traen/analytics/threshold_state/selector.py` (`SAME_ADMINISTRATION_AGREEMENT`, `_ranked_by_quality`,
+  `_administration_note`, `select_authoritative`, `_disagreement_against`); **Status:** current
+
 ### E-S174: A change is said in the unit its bar is said in; an HR anchor's in whole bpm
 - **Claim:** HR error at threshold is 5.33 bpm (3.3 %) and 5.78 bpm (3.5 %), with a detectable change of about
   15 bpm (E-S135), and the bands are in bpm (E-S16). So each change is said against the earlier result
@@ -1664,6 +1679,15 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** cohort (elite athletes; abstract) for the illness rate; none (repo measurement) for the shuffle
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 K2 (pre and post)
 - **Used in:** `traen/analytics/execution_flags.py` (`adverse_wellness_days` docstring); **Status:** current
+
+### E-S181: Every candidate of an anchor ages by the same bands, however it entered
+- **Claim:** No source makes a threshold's validity depend on whether it was extracted automatically or declared:
+  one 365-day read, with `STALENESS_BANDS` deciding (E-S16). Parked: under D174 a longer read lets an undeclared
+  test up to a year old hold a fresh one LOW, so the disagreement rule needs an age limit first.
+- **Source:** none; E-S16
+- **Strength:** none
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 K1 (pre and post)
+- **Used in:** none (parked with K1); **Status:** current
 
 ### E-S182: A run, ride or swim within 80-120 % of its planned minutes or load reads done
 - **Claim:** status ladder rule 0 marks a matched run, ride or swim `completed` when either of two ratios is 0.8 to
