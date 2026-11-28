@@ -700,8 +700,10 @@ def test_threshold_pipeline_feeds_transformer(engine):
         svc = SyncService(session)
         # The transformer input dict carries the FTP selected as of the ride's day.
         assert svc._get_athlete_metrics(as_of=ride_day) == {"ftp": 268.0}
-        # And zone sets are derived from the same candidate (bike power zones).
-        zone_sets = svc._get_zone_sets(as_of=ride_day)
+        # And the transform's zone sets are built from the same set (bike power zones).
+        from traen.analytics.zones_view import transform_anchors, transform_zone_sets
+
+        zone_sets = transform_zone_sets(transform_anchors(session, as_of=ride_day))
         assert any(zs.threshold_value == 268.0 for zs in zone_sets)
         svc.sync(client, days=2)
 

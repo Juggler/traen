@@ -441,3 +441,53 @@ def test_transform_anchors_name_the_provisional_lthr(db_session):
     anchors = transform_anchors(db_session, as_of=LTHR_AS_OF)
     assert anchors["lthr_run"].status == "provisional_estimate"
     assert anchors["lthr_run"].value == pytest.approx(168.0, abs=0.5)
+
+
+# ── the transform's zone sets: one anchor set (E-S169) ──────────────────────
+
+
+def test_the_transforms_zone_sets_hold_the_stale_admitted_anchor_the_served_zones_drop(db_session):
+    """The transform types its laps on the anchors its load reads: a stale-admitted FTP, which
+    the served zones leave out, is a power set at the default fractions of that FTP."""
+    from traen.db.models import RawActivity
+    from traen.sync.service import SyncService
+    from traen.zone_defaults import BIKE_POWER_DEFAULTS
+
+    as_of = date(2026, 3, 11)
+    _seed(db_session, AnchorSport.CYCLING, AnchorId.FTP, 237.0, "W", date(2025, 11, 1))
+    db_session.flush()
+    assert (ZoneSport.BIKE, ZoneMetricType.POWER) not in get_current_training_zones(db_session, as_of=as_of)
+
+    raw = RawActivity(provider="garmin", provider_activity_id="stale-ftp-ride",
+                      raw_data={"startTimeGMT": "2026-03-11 07:00:00"})
+    metrics, zone_sets = SyncService(db_session).transform_inputs_for(raw)
+    assert metrics["ftp"] == 237.0
+    (power,) = [z for z in zone_sets if z.sport == ZoneSport.BIKE and z.metric_type == ZoneMetricType.POWER]
+    assert power.threshold_value == 237.0
+    assert [(b.name, b.lower, b.upper) for b in power.zones] == [
+        (b["name"], b["lower"], b["upper"]) for b in BIKE_POWER_DEFAULTS
+    ]
+
+
+def test_a_provisional_lthr_types_no_lap(db_session):
+    """E-S169: the provisional LTHR is a load and label input, never a lap typing one. A wrist-only
+    runner with no other run anchor gets no run zone set from the transform, so every lap is
+    ``unclassified``, while the metrics its load reads still carry the estimate."""
+    from traen.db.models import RawActivity
+    from traen.enums import SportType
+    from traen.sync.service import SyncService
+    from traen.transformers.base import SplitResult
+    from traen.transformers.interval_detector import classify_splits
+
+    seed_wrist_runs(db_session)
+    assert transform_anchors(db_session, as_of=LTHR_AS_OF)["lthr_run"].status == "provisional_estimate"
+
+    raw = RawActivity(provider="garmin", provider_activity_id="wrist-run",
+                      raw_data={"startTimeGMT": LTHR_AS_OF.strftime("%Y-%m-%d 06:00:00")})
+    metrics, zone_sets = SyncService(db_session).transform_inputs_for(raw)
+    assert metrics["lthr_run"] == pytest.approx(168.0, abs=0.5)
+    assert not [z for z in zone_sets if z.sport == ZoneSport.RUN]
+
+    laps = [SplitResult(split_order=i, duration_seconds=600, avg_hr=hr)
+            for i, hr in enumerate((140, 163, 141, 165, 139))]
+    assert [s.split_type for s in classify_splits(laps, SportType.RUN, zone_sets)] == ["unclassified"] * 5

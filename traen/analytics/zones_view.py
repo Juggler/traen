@@ -21,7 +21,7 @@ How it reads:
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from typing import Any, Literal
 
@@ -418,7 +418,9 @@ def build_threshold_dict(
     ``lthr_run`` then carry a low-confidence, floor-biased estimate so the HR load and
     session classification can run at all. The default pass exporters and
     prescriptions read never returns it, and `get_current_training_zones` never
-    projects it, so it cannot become a Garmin/Zwift target or an HR zone.
+    projects it, so it cannot become a Garmin/Zwift target or an HR zone: the
+    transform's own zone sets are this dictionary's anchors less it
+    (:func:`transform_zone_sets`, E-S169).
     ``sync._get_athlete_metrics`` hands this same dictionary to
     ``adherence.classify``, and every live adherence read scores a matched
     session on it too, on the session's own day
@@ -564,6 +566,31 @@ def transform_anchors(db: Session, *, as_of: date | datetime | None = None) -> d
             source=provenance.source if provenance is not None else None,
             source_date=provenance.date if provenance is not None else None,
         )
+    return out
+
+
+
+def transform_zone_sets(anchors: Mapping[str, TransformAnchor]) -> list[TrainingZones]:
+    """The sync transform's zone sets: per anchor of its stale-inclusive set (``anchors``,
+    :func:`transform_anchors`), the default fractions of that anchor (``zone_defaults``), one set
+    per sport and metric, LESS a ``provisional_estimate``: the provisional LTHR never types a lap
+    (E-S169).
+
+    One anchor set for the transform: its laps are typed (``interval_detector.classify_splits``)
+    and its bands read (``garmin._band_zones``) on the fresh and stale-admitted anchors its load
+    and label read. The provisional LTHR, a floor-biased estimate, stays a load and label input
+    only: typed on it, an easy run's laps read as work. Built from the anchors the caller already
+    holds, so it costs no pipeline pass. The served zones (:func:`get_current_training_zones`)
+    stay the targeting pass's: what the zone reads, the resolver and the exports read."""
+    out: list[TrainingZones] = []
+    for field, (sport, metric, store_unit) in THRESHOLD_TO_ZONE.items():
+        anchor = anchors.get(field)
+        if anchor is None or anchor.status == "provisional_estimate":
+            continue
+        out.append(TrainingZones(
+            sport=sport, metric_type=metric, threshold_value=float(anchor.value), threshold_unit=store_unit,
+            zones=_build_boundaries(get_defaults(sport.value, metric.value)),
+        ))
     return out
 
 

@@ -33,12 +33,13 @@ from sqlalchemy.orm import Session, undefer
 
 from traen.analytics.commitment_match import attribute_activities
 from traen.analytics.wellness_view import observed_resting_hr
-from traen.analytics.zones_view import build_threshold_dict, get_current_training_zones
+from traen.analytics.zones_view import build_threshold_dict, transform_anchors, transform_zone_sets
 from traen.config import get_settings
 from traen.db.context import current_athlete_id
 from traen.db.errors import error_fields, failure_text, loggable_traceback, safe_text
 from traen.db.identity import Athlete
 from traen.db.models import ActivityResult, RawActivity, SyncRun
+from traen.memo import analytics_memo
 from traen.sync.fetch import activity_date, sync_activities, sync_wellness_range
 from traen.sync.plan_match import keep_preset_link, match_and_score_adherence
 from traen.sync.session_reports import pick_up_detached_report
@@ -652,9 +653,16 @@ class SyncService:
         retransform after a declaration re-derive exactly the activities dated
         on or after it.
 
-        Memoised per distinct day for the run — one pipeline pass (three
+        The zone sets are the metrics' own anchors, at the default fractions, less a
+        provisional LTHR (``zones_view.transform_zone_sets``, E-S169): the laps are typed
+        on the fresh and stale-admitted anchors the load and the label read, never on the
+        served zones, which hold the targeting pass's anchors only. The zone sets read the
+        anchors' admission (``zones_view.transform_anchors``) under one memo with the metrics,
+        so the two reads are one.
+
+        Memoised per distinct day for the run — one pipeline pass (two
         `get_threshold_state` calls: `build_threshold_dict`'s default and stale
-        passes, plus the zone sets) per day, never per activity. The cost is
+        passes, which the zone sets share) per day, never per activity. The cost is
         therefore proportional to distinct DAYS, and a sync's days are few.
         Measured on a retransform of 24 rides spread over 6 days, local
         Postgres: 6 + 6 pipeline calls and 327 SQL statements in 0.19 s, against
@@ -678,7 +686,12 @@ class SyncService:
         day = self._activity_day(raw)
         inputs = self._inputs_by_day.get(day)
         if inputs is None:
-            inputs = (self._get_athlete_metrics(as_of=day), self._get_zone_sets(as_of=day))
+            # One memo for the day, as the forecast's read shares one: the zone sets' read of the
+            # anchors' admission is the same two pipeline passes the metrics' read just made.
+            with analytics_memo():
+                metrics = self._get_athlete_metrics(as_of=day)
+                zone_sets = transform_zone_sets(transform_anchors(self._db, as_of=day))
+            inputs = (metrics, zone_sets)
             self._inputs_by_day[day] = inputs
         return inputs
 
@@ -726,15 +739,6 @@ class SyncService:
         if rhr is not None:
             metrics["resting_hr"] = int(rhr.value)
         return metrics
-
-    def _get_zone_sets(self, *, as_of: date) -> list:
-        """The training zones (one per (sport, metric)) in force on ``as_of``.
-
-        Derived on read from threshold candidates via zones_view. Empty until
-        candidates exist — a later sync or `db retransform` reprocesses
-        activities with real zones once they do.
-        """
-        return list(get_current_training_zones(self._db, as_of=as_of).values())
 
     def _get_last_completed_window_end(self) -> date | None:
         """Latest window_end across sync runs that finished (local dates, see sync()).
