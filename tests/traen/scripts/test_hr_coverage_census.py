@@ -127,6 +127,52 @@ def test_the_census_lists_the_sessions_below_the_floor_as_stored_and_as_next_tra
     assert _stored() == before  # it reads; nothing changed
 
 
+SHORT_FIT_KEY, LONGER_SUMMARY_KEY, AS_RECORDED_KEY = "21600000005", "21600000006", "21600000007"
+
+
+def _edited(shape: ff.CensusFit, summary_s: float) -> ff.CensusFit:
+    """The shape under a summary whose timer was edited to ``summary_s``."""
+    listing = {**shape.listing, "duration": summary_s}
+    return ff.CensusFit(shape.fit_bytes, listing, summary_s, summary_s, shape.distance_m)
+
+
+@pytest.fixture()
+def stored_on_the_fits_clock(monkeypatch):
+    """An LTHR for runs; three runs with HR on every second, stored as the transform before E-S177 left
+    them, coverage and scaling on the FIT's own seconds: a 1500 s FIT under a 5100 s summary, a 2200 s FIT
+    under a 2500 s summary, and a 2200 s FIT whose summary states it as recorded."""
+    with use_athlete(DEFAULT_ATHLETE_ID), open_session() as s:
+        add_candidate(s, AnchorSport.RUNNING, AnchorId.LTHR_RUNNING, 172.0, "bpm", NOW.date() - dt.timedelta(days=21))
+    monkeypatch.setattr(garmin, "session_timer_s", lambda stream, _summary_s=None: float(len(stream)))
+    with use_athlete(DEFAULT_ATHLETE_ID), open_session() as s:
+        _store(s, SHORT_FIT_KEY, _edited(ff.run_with_partial_hr(timer_s=1500, hr_s=1500), 5100.0))
+        _store(s, LONGER_SUMMARY_KEY, _edited(ff.run_with_partial_hr(timer_s=2200, hr_s=2200), 2500.0))
+        _store(s, AS_RECORDED_KEY, ff.run_with_partial_hr(timer_s=2200, hr_s=2200))
+    monkeypatch.undo()
+
+
+def test_the_census_reads_the_summarys_longer_clock_and_lists_the_rows_it_rescales(stored_on_the_fits_clock):
+    """E-S177: the coverage, the timer and the longest gap are read over the longer of the FIT's seconds
+    and the summary's; a row above the floor is listed when that clock moves its load."""
+    before = _stored()
+    assert {before[key][1] for key in (SHORT_FIT_KEY, LONGER_SUMMARY_KEY, AS_RECORDED_KEY)} == {LoadBasis.HR}
+
+    rows = {row["activity_key"]: row for row in _census()["rows"]}
+    assert set(rows) == {SHORT_FIT_KEY, LONGER_SUMMARY_KEY}  # the run as recorded moves nothing
+
+    short = rows[SHORT_FIT_KEY]
+    assert short["hr_coverage"] == pytest.approx(1500 / 5100, abs=0.001)
+    assert (short["timer_minutes"], short["hr_minutes"], short["longest_gap_minutes"]) == (85.0, 25.0, 60.0)
+    assert (short["basis_stored"], short["basis_next"], short["changes"]) == ("hr", "duration", True)
+
+    longer = rows[LONGER_SUMMARY_KEY]
+    assert longer["hr_coverage"] == pytest.approx(0.88, abs=0.001)
+    assert (longer["timer_minutes"], longer["longest_gap_minutes"]) == (pytest.approx(41.7, abs=0.05), 5.0)
+    assert longer["basis_stored"] == longer["basis_next"] == "hr"
+    assert longer["load_next"] == pytest.approx(longer["load_stored"] * 2500 / 2200, abs=0.1)
+    assert longer["changes"] is True
+
+
 @pytest.mark.parametrize(
     ("coverage", "band"),
     [(0.0, "0.0-0.1"), (0.12, "0.1-0.2"), (0.7999, "0.7-0.8"), (0.8, "0.8-0.9"), (0.95, "0.9-1.0"), (1.0, "0.9-1.0")],
@@ -139,6 +185,8 @@ def test_the_longest_gap_counts_seconds_without_a_reading():
     assert longest_gap([150, None, None, 0, 151, None, 152]) == 3
     assert longest_gap([150, 151]) == 0
     assert longest_gap([]) == 0
+    assert longest_gap([150, None, None], unread_tail_s=300) == 302  # the summary's unrecorded tail continues the last
+    assert longest_gap([150, None, 151], unread_tail_s=1) == 1
 
 
 def test_a_failure_prints_the_type_and_sqlstate_never_the_text(monkeypatch, capsys):

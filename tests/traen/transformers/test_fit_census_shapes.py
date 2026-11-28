@@ -262,6 +262,29 @@ class TestHrCoverageFloor:
                                shape.distance_m)
         assert _transform(shorter, self.RUN_HR).hr_load_score == whole.hr_load_score
 
+    @pytest.mark.parametrize(("summary_s", "stands"), [(2000.0 / garmin.MIN_HR_COVERAGE, True),
+                                                       (2000.0 / garmin.MIN_HR_COVERAGE + 1, False)])
+    def test_the_floor_is_a_share_of_the_summarys_clock_when_that_is_longer(self, summary_s, stands):
+        """E-S177's boundary: a 2000 s FIT with HR on every second is exactly the floor of a summary
+        2000 / 0.80 s long, so the HR load stands; one second longer and the duration rung scores it."""
+        shape = ff.run_with_partial_hr(timer_s=2000, hr_s=2000)
+        edited = ff.CensusFit(shape.fit_bytes, {**shape.listing, "duration": summary_s}, summary_s, summary_s,
+                              shape.distance_m)
+        tr = _transform(edited, self.RUN_HR)
+        assert tr.load_basis == (LoadBasis.HR if stands else LoadBasis.DURATION)
+        assert (tr.hr_load_score is not None) is stands
+
+    def test_a_powerless_rides_floor_is_a_share_of_the_summarys_longer_clock(self):
+        """E-S177 on a ride: nine tenths of a 3600 s FIT read stand as an HR load; under a summary
+        stating 4300 s the same seconds are under 0.80 of the session, so the duration rung scores it."""
+        shape = ff.ride_with_strap_dropouts(timer_s=3600, dropouts=self.RIDE_DROPOUTS)
+        assert _transform(shape, self.RIDE_HR).load_basis == LoadBasis.HR
+        edited = ff.CensusFit(shape.fit_bytes, {**shape.listing, "duration": 4300.0}, 4300.0, 4300.0,
+                              shape.distance_m)
+        tr = _transform(edited, self.RIDE_HR)
+        assert tr.load_basis == LoadBasis.DURATION
+        assert tr.load_score == pytest.approx(round(4300 / 3600 * DURATION_FALLBACK_TSS_PER_HOUR[SportType.BIKE], 1))
+
     def test_an_elapsed_time_longer_than_the_timer_changes_no_coverage(self):
         """Timer against timer, never elapsed (E-S105): a 2580 s timer with 2080 s of heart rate covers
         0.806 of it, above the floor, and the 60 s the watch stood paused do not count against it."""

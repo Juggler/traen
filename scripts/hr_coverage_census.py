@@ -1,5 +1,6 @@
 """BH-126's census: the stored Garmin runs and rides whose heart rate covers less than the HR
-load's floor (``MIN_HR_COVERAGE``), with their load as stored and as the next transform stores it.
+load's floor (``MIN_HR_COVERAGE``), or whose HR load a summary timer longer than the FIT rescales
+(E-S177), with their load as stored and as the next transform stores it.
 What the owner reviews before approving a retransform of those rows. Nothing here repairs anything.
 
 The library is ``traen/sync/hr_coverage_census.py``; this file connects, scopes, calls and prints,
@@ -9,7 +10,7 @@ to stderr as counts only.
 
 The output is JSON keyed by athlete id: the floor, every stored run and ride with FIT records
 by the tenth of its HR coverage (``none``: no reading at all, which the floor never touches), and
-one row per activity below the floor with its activity key, day, timer and HR minutes, coverage,
+one row per activity below the floor (or rescaled above it) with its activity key, day, timer and HR minutes, coverage,
 longest gap, and its load, basis and HR load as stored and as next transformed. The transform runs
 in memory against the anchors in force on each activity's own day, as ``traen db retransform``
 runs it. It parses every stored run and ride's FIT once, so expect minutes per athlete. The

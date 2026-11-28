@@ -279,6 +279,25 @@ def test_an_hr_only_recording_below_eighty_percent_takes_the_rpe_then_the_durati
     assert unrated.load_basis.value == "duration"
 
 
+def test_under_a_correction_the_floor_is_a_share_of_the_summarys_longer_clock():
+    """E-S177 through the layer: 2700 measured seconds of a 3000 s FIT stand as an HR load and as the
+    measured-only load; under a summary stating 3500 s they are under 0.80 of the session, so neither does."""
+    from traen.hr_quality.layer import HrLayerInput
+    from traen.transformers.garmin import GarminTransformer
+
+    fit = sf.recording([None] * 3000, hr=sf.physiological_hr(sf.steady_power(3000)), speed=[None] * 3000)
+    metrics = {**METRICS, "ftp": None}
+    layer = HrLayerInput(corrections=[_withheld(0, 300)], reported_rpe=None)
+
+    def transform(summary_s: int):
+        return GarminTransformer().transform(_listing(summary_s), dict(metrics), copy.deepcopy(fit), hr_layer=layer)
+
+    recorded = transform(3000)
+    assert recorded.load_basis.value == "hr" and recorded.hr_layer["measured_hr_load"] is not None
+    edited = transform(3500)
+    assert edited.load_basis.value == "duration" and edited.hr_layer["measured_hr_load"] is None
+
+
 def test_the_stored_stream_carries_measured_seconds_only_under_a_correction():
     fit = _plateau_ride()
     base = _transform(fit)
