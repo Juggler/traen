@@ -247,40 +247,42 @@ def test_overreach_confirmation_requires_contemporaneous_hrv():
     assert next(f for f in far if f.flag == "overreach_candidate").state == "candidate"
 
 
-def test_the_window_reads_one_decoupling_formula():
+def test_a_block_of_rated_runs_raises_no_overreach_on_either_decoupling_formula():
     """Item 29b (E-S160): a run written before it stored the cost ratio EF1/EF2 - 1, which
-    reads 5.2 where Friel's (EF1 - EF2) / EF1 reads 4.94, under the 5 % gate. The window reads
-    every run through `decoupling_pct`, so an old 5.2 is no high-decoupling session and a
-    new 5.2 is one."""
+    reads 5.2 where Friel's (EF1 - EF2) / EF1 reads 4.94, under the 5 % gate; the window reads
+    every run through `decoupling_pct`. The overreach rule needs a median rpe_delta, and a run
+    has none (E-S168), so high-RPE, high-decoupling runs raise no overreach on either formula."""
 
-    def overreach(intent: dict) -> list:
-        rows = [
+    def run_rows(intent: dict) -> list[ActivityResult]:
+        return [
             _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=5.2, sport_type=SportType.RUN,
                  session_intent={"primary": "endurance", "structure": "continuous",
                                  "work_intensity_basis": "avg_speed/threshold_speed", **intent})
             for d in (6, 9, 12)
         ]
-        return [f for f in _clean(rows) if f.flag == "overreach_candidate"]
 
-    (new,) = overreach({"decoupling_basis": "speed_hr"})
-    assert [e.value for e in new.evidence if e.metric == "hr_pace_decoupling_pct"] == [5.2, 5.2, 5.2]
-    assert overreach({}) == [] and overreach({"decoupling_basis": "hr_speed"}) == []
+    cases = (({"decoupling_basis": "speed_hr"}, 5.2), ({}, 4.94), ({"decoupling_basis": "hr_speed"}, 4.94))
+    for intent, reads in cases:
+        rows = run_rows(intent)
+        assert {decoupling_pct(row) for row in rows} == {reads}
+        assert [f for f in _clean(rows) if f.flag == "overreach_candidate"] == []
 
 
 @pytest.mark.parametrize("legacy_intent", [{}, {"decoupling_basis": "hr_speed"}])
 @pytest.mark.parametrize(
-    ("stored", "basis", "reads", "flags"),
+    ("stored", "basis", "reads"),
     [
-        # 100 * 5.27 / 105.27 = 5.006: on the 5 % gate, so the session counts.
-        (5.27, "legacy", 5.01, True),
+        # 100 * 5.27 / 105.27 = 5.006: on the 5 % gate.
+        (5.27, "legacy", 5.01),
         # 100 * 5.25 / 105.25 = 4.988: under it, though the stored cost ratio is over.
-        (5.25, "legacy", 4.99, False),
-        (5.00, "speed_hr", 5.00, True),
+        (5.25, "legacy", 4.99),
+        (5.00, "speed_hr", 5.00),
     ],
 )
-def test_the_5_pct_edge_is_read_on_one_formula(legacy_intent, stored, basis, reads, flags):
+def test_the_5_pct_edge_is_read_on_one_formula(legacy_intent, stored, basis, reads):
     """At the gate's own edge (`_DECOUPLING_HIGH_PCT`), an older run's figure is converted
-    before it is compared, and a new one is compared as stored."""
+    before it is compared, and a new one is compared as stored. A run's block reaches no
+    overreach flag either way: it has no rpe_delta (E-S168)."""
     intent = legacy_intent if basis == "legacy" else {"decoupling_basis": basis}
     rows = [
         _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=stored, sport_type=SportType.RUN,
@@ -289,8 +291,7 @@ def test_the_5_pct_edge_is_read_on_one_formula(legacy_intent, stored, basis, rea
         for d in (6, 9, 12)
     ]
     assert {decoupling_pct(row) for row in rows} == {reads}
-    found = [f for f in _clean(rows) if f.flag == "overreach_candidate"]
-    assert bool(found) is flags
+    assert [f for f in _clean(rows) if f.flag == "overreach_candidate"] == []
 
 
 def test_interval_sessions_do_not_supply_decoupling_evidence():
@@ -363,19 +364,20 @@ def test_a_comparator_overshoot_is_evidence_in_percent_and_raises_headroom_and_a
 
 
 def test_a_comparator_undershoot_is_evidence_in_percent_and_supports_overreach():
-    """Three runs 8 % under their pace targets at RPE 9: under-target evidence, which the
-    overreach rule needs twice. As a stored fraction (-0.08) it never reached -3.0."""
-    adherence = stored_adherence([-0.08] * 4, of="threshold_pace", sport=SportType.RUN)
+    """Three rides 8 % under their power targets at RPE 9: under-target evidence, which the
+    overreach rule needs twice. As a stored fraction (-0.08) it never reached -3.0. (Rides: the
+    rule needs a median rpe_delta, which a run does not have, E-S168.)"""
+    adherence = stored_adherence([-0.08] * 4, of="ftp", sport=SportType.BIKE)
     assert adherence["sets"][0]["under_count"] == 4
     rows = [
-        _act(d, rpe=9, intensity_ratio=0.70, sport_type=SportType.RUN,
-             session_intent=_INTERVALS | {"work_intensity_basis": "avg_speed/threshold_speed"}, compared=adherence)
+        _act(d, rpe=9, intensity_ratio=0.70, sport_type=SportType.BIKE,
+             session_intent=_INTERVALS | {"work_intensity_basis": "avg_power/ftp"}, compared=adherence)
         for d in (6, 9, 12)
     ]
     flags = flags_from_rows(rows, adverse_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
                             completion_rate=None, comparisons=_compared(rows))
     over = next(f for f in flags if f.flag == "overreach_candidate")
-    assert over.sport == "run" and "3 under-target sessions" in over.summary
+    assert over.sport == "bike" and "3 under-target sessions" in over.summary
     assert {(e.metric, e.value, e.target) for e in over.evidence if e.metric == "target_delta_pct"} == {
         ("target_delta_pct", -8.0, -3.0)
     }
