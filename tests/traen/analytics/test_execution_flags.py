@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests.traen.adherence_fixtures import stored_adherence
-from traen.analytics.efficiency import decoupling_pct
+from traen.analytics.efficiency import decoupling_pct, session_efficiency
 from traen.analytics.execution_flags import (
     EvidenceRow,
     _adherence_aggregate,
@@ -218,7 +218,8 @@ def test_headroom_ignores_hr_fallback_targets():
 
 def test_overreach_confirmation_requires_contemporaneous_hrv():
     rows = [
-        _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=7.5, sport_type=SportType.RUN)
+        # Rides: only an NP ratio carries an rpe_delta, the overreach rule's rating leg (E-S168).
+        _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=7.5)
         for d in (6, 9, 12)
     ]
     hrv_row = [EvidenceRow(date=datetime.date(2026, 7, 10), metric="hrv_trend:concern_candidate", value=48.0)]
@@ -231,7 +232,7 @@ def test_overreach_confirmation_requires_contemporaneous_hrv():
         completion_rate=None,
     )
     over = next(f for f in near if f.flag == "overreach_candidate")
-    assert over.state == "confirmed" and over.sport == "run"
+    assert over.state == "confirmed" and over.sport == "bike"
     assert any(e.metric.startswith("hrv_trend:") for e in over.evidence)  # the confirming row is exposed
 
     far_row = EvidenceRow(
@@ -396,16 +397,16 @@ def _at(local: dtt) -> dtt:
     return local.astimezone(UTC).replace(tzinfo=None)
 
 
-def _steady_hard_run(local: dtt) -> ActivityResult:
-    """A steady hour run at RPE 9 for an output that costs about 4, drifting 7.5 %: the
-    overreach rule's rating and decoupling evidence, dated by the session."""
-    return _act(1, started_at=_at(local), sport_type=SportType.RUN, rpe=9, intensity_ratio=0.70,
-                hr_pace_decoupling=7.5)
+def _steady_hard_ride(local: dtt) -> ActivityResult:
+    """A steady hour ride at RPE 9 for an output that costs about 4, drifting 7.5 %: the
+    overreach rule's rating and decoupling evidence, dated by the session (a ride: only an NP
+    ratio carries an rpe_delta, E-S168)."""
+    return _act(1, started_at=_at(local), rpe=9, intensity_ratio=0.70, hr_pace_decoupling=7.5)
 
 
 def test_an_after_midnight_session_is_evidence_on_the_athletes_day_in_copenhagen():
     """00:30 on Monday 13 July in Copenhagen is 22:30 UTC on Sunday: the evidence is Monday's."""
-    rows = [_steady_hard_run(dtt(2026, 7, d, h, m, tzinfo=_CPH)) for d, h, m in ((13, 0, 30), (15, 7, 0), (17, 7, 0))]
+    rows = [_steady_hard_ride(dtt(2026, 7, d, h, m, tzinfo=_CPH)) for d, h, m in ((13, 0, 30), (15, 7, 0), (17, 7, 0))]
     with use_athlete_zone(_CPH):
         flags = flags_from_rows(rows, adverse_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
                                 completion_rate=None, comparisons=_compared(rows))
@@ -415,7 +416,7 @@ def test_an_after_midnight_session_is_evidence_on_the_athletes_day_in_copenhagen
 
 def test_an_evening_session_is_evidence_on_the_athletes_day_in_new_york():
     """21:00 on Sunday 12 July in New York is 01:00 UTC on Monday: the evidence is Sunday's."""
-    rows = [_steady_hard_run(dtt(2026, 7, d, h, 0, tzinfo=_NYC)) for d, h in ((12, 21), (14, 7), (16, 7))]
+    rows = [_steady_hard_ride(dtt(2026, 7, d, h, 0, tzinfo=_NYC)) for d, h in ((12, 21), (14, 7), (16, 7))]
     with use_athlete_zone(_NYC):
         flags = flags_from_rows(rows, adverse_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
                                 completion_rate=None, comparisons=_compared(rows))
@@ -496,3 +497,20 @@ def test_a_persistent_channel_counts_only_in_its_adverse_direction():
     good = [_flag("resting_hr", "low_mild"), _flag("sleep_duration", "high_strong")]
     assert adverse_wellness_days([_HRV, *good]) == {}
     assert adverse_wellness_days([*good]) == {}
+
+
+def test_a_runs_overshoot_reads_a_stale_anchor_on_the_overshoot_alone():
+    """A run has no rpe_delta (E-S168), so its anchor_stale_low reads the overshoot alone, as an
+    unrated window does: four runs 8 % over their pace targets at RPE 9 read the stale anchor,
+    and raise neither headroom nor overreach (both need a median delta)."""
+    adherence = stored_adherence([0.08] * 4, of="threshold_pace", sport=SportType.RUN)
+    rows = [
+        _act(d, rpe=9, intensity_ratio=0.95, compared=adherence, sport_type=SportType.RUN,
+             session_intent={"primary": "threshold", "structure": "short_intervals",
+                             "work_intensity_basis": "avg_speed/threshold_speed"})
+        for d in (6, 8, 13, 15)
+    ]
+    assert all(session_efficiency(a).rpe_delta is None for a in rows)
+    flags = {f.flag for f in _clean(rows)}
+    assert "anchor_stale_low" in flags
+    assert not flags & {"headroom_candidate", "overreach_candidate"}
