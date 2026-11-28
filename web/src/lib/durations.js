@@ -2,7 +2,7 @@
 // (wiki/ui-ux.md, Copy; m003 UX-002): "45 min" under an hour, "1:30 h" from an hour (`fmtDuration`),
 // never a bare "1:30" and never "45m", which reads as metres on a swim. A chart that names its unit
 // once may write bare h:mm (`hhmm`); a recording's clock is h:mm:ss (`hms`); a step of a session is
-// "45 s", "1.5 min" (`stepDuration`); the hours a week aims for are "8–9:30 h" (`hoursText`).
+// "45 s", "1:30 min", "10 min" (`stepDuration`); the hours a week aims for are "8–9:30 h" (`hoursText`).
 const DASH = "—";
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -49,11 +49,13 @@ export function hms(seconds) {
   return `${h}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
 }
 
-/** Seconds as a step of a session: "45 s" under a minute, then "1.5 min", "10 min". */
+/** Seconds as a step of a session: "45 s" under a minute, "10 min" or "1:30 min" under an hour,
+ *  "1:30 h" from an hour; never a decimal minute. The server's `duration_text` writes the same. */
 export function stepDuration(seconds) {
-  if (Math.round(seconds) < 60) return `${Math.round(seconds)} s`;
-  const m = seconds / 60;
-  return m >= 10 || Number.isInteger(m) ? `${Math.round(m)} min` : `${m.toFixed(1).replace(/\.0$/, "")} min`;
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} s`;
+  if (s < 3600) return s % 60 ? `${mmss(s)} min` : `${s / 60} min`;
+  return fmtDuration(s / 60);
 }
 
 // 9.5 hours reads 9:30, 8 reads 8: whole minutes first, so 8.999 is 9, never 8:60 (the server's ``_clock``).

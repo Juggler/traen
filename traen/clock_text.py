@@ -39,6 +39,23 @@ def clock_text(seconds: float, *, hours: bool = False, tenths: bool = False) -> 
     return f"{text}.{int(round(tenth * 10))}" if tenth else text
 
 
+def duration_text(seconds: float) -> str:
+    """``seconds`` as a duration read on its own, its unit beside it (``wiki/ui-ux.md``, Copy):
+    "20 s" under a minute, "10 min" or "1:20 min" under an hour, "1:30 h" from an hour (to the
+    minute). Every step, hold and rest of a planned session reads this way, never as a decimal
+    minute (a 20 s stride is authored as 0.3333 min, which read "0.3333 min"). The total is
+    rounded first, as in :func:`clock_text`, so 59.6 s reads "1 min". The dashboard's
+    ``stepDuration`` (``web/src/lib/durations.js``) writes the same text.
+    """
+    whole = int(round(seconds))
+    if whole < 60:
+        return f"{whole} s"
+    if whole < 3600:
+        return f"{whole // 60} min" if whole % 60 == 0 else f"{clock_text(whole)} min"
+    h, m = divmod(int(round(whole / 60)), 60)
+    return f"{h}:{m:02d} h"
+
+
 def pace_per_km(seconds: float, metres: float | None) -> str | None:
     """``metres`` covered in ``seconds`` as ``m:ss`` per km, or None without a positive distance
     and time: the one unit ``avg_pace`` is stored in, a swim's as a run's (the pipeline bug hunt's

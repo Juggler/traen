@@ -153,7 +153,9 @@ The `ui-copy-plurals` check enforces the count rule; the rest is review.
 - **Micro-formatting.** Dates: `Tue 14 May` (no year unless ambiguous). A duration read on its own
   carries its unit: `45 min` under an hour, `1:30 h` from an hour (`fmtDuration` in
   `web/src/lib/durations.js`), never a bare `1:30` and never `45m`, which reads as metres on a swim.
-  A chart's day labels may be bare `h:mm` when the chart names the unit once. Intervals:
+  A chart's day labels may be bare `h:mm` when the chart names the unit once. A step, hold or rest
+  of a session: `20 s` under a minute, then `1:30 min`, `10 min`, and `4:35 h` from an hour
+  (`duration_text`, `stepDuration`), never a decimal minute such as `0.33 min`. Intervals:
   `3 × 12 min`, `8 × 200 m`; recovery: `6 min easy`. Ranges: an en dash without spaces, low number
   first (`240–256 W`, `4:33–5:08 /km`), and an arrow between zones (`Z1 → Z2`). Paces: `4:18 /km`,
   `1:38 /100 m`. Power: `248 W`. Load: `96 TSS`.

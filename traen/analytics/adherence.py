@@ -85,7 +85,7 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
-from traen.clock_text import clock_seconds
+from traen.clock_text import clock_seconds, duration_text
 from traen.enums import SportType
 from traen.intensity_domains import band_at, domain_bands, zone_class
 from traen.intensity_resolver import IntensityTarget, anchor_zone_key, canonical_of, kind_for, offset_resolvable
@@ -600,7 +600,7 @@ def _not_applicable(sport_value: str, reason: str, notes: list[str] | None = Non
 
 def _prescribed_step(bout: PlannedBout) -> str:
     if bout.duration_seconds:
-        return f"one work step of {bout.duration_seconds / 60:g} min"
+        return f"one work step of {duration_text(bout.duration_seconds)}"
     if bout.distance_meters:
         return f"one work step of {bout.distance_meters:g} m"
     return "one open-ended work step"
