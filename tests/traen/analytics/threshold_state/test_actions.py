@@ -159,9 +159,9 @@ def test_a_css_change_is_said_in_seconds_per_100_m():
 
 
 def test_a_heart_rate_change_is_the_difference_of_the_values_shown():
-    """The whole bpm are taken between the rounded values the rationale shows beside them
-    (166.4 shows as 166 and 170.6 as 171), never rounded from the raw difference."""
+    """The whole bpm and their percentage are taken between the rounded values the rationale shows
+    beside them (166.4 shows as 166 and 170.6 as 171: +5 bpm, 5/166), never from the raw values."""
     from traen.analytics.threshold_state.measurement import change_size
 
-    assert change_size(AnchorId.LTHR_RUNNING, 166.4, 170.6) == "+5 bpm (+2.5 %)"
-    assert change_size(AnchorId.LTHR_RUNNING, 166.4, 166.1) == "+0 bpm (-0.2 %)"
+    assert change_size(AnchorId.LTHR_RUNNING, 166.4, 170.6) == "+5 bpm (+3.0 %)"
+    assert change_size(AnchorId.LTHR_RUNNING, 166.4, 166.1) == "+0 bpm (+0.0 %)"

@@ -1564,18 +1564,20 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/efficiency.py` (`_IF_BASES`), `traen/analytics/execution_flags.py`
   (`flags_from_rows`); **Status:** current; narrows E-S161
 
-### E-S174: An HR anchor's change is stated in bpm, percentage beside it; every bar in the anchor's unit
+### E-S174: A change is said in the unit its bar is said in; an HR anchor's in whole bpm
 - **Claim:** HR error at threshold is 5.33 bpm (3.3 %) and 5.78 bpm (3.5 %), with a detectable change of about
-  15 bpm (E-S135), and the bands are in bpm (E-S16). So an HR anchor's change is stated in whole bpm with the
-  percentage beside it, taken on the earlier result (E-S152). Every bar (smallest worthwhile, minimum
-  detectable) is stated in the unit the anchor is read in: W, bpm, or seconds of pace per km or per 100 m (to
-  first order, a fraction of speed is that fraction of pace). A presentation rule.
+  15 bpm (E-S135), and the bands are in bpm (E-S16). So each change is said against the earlier result
+  (E-S152), in the unit its bar is said in: an HR anchor in whole bpm between the shown values, with the
+  percentage beside it; a speed anchor in seconds of pace per km or per 100 m, signed as a pace (minus is
+  faster), with the pace's own percentage; any other anchor as a percentage. The bars (smallest worthwhile,
+  minimum detectable) are said in W, bpm or seconds of pace on the earlier result; to first order, a fraction
+  of speed is that fraction of pace. A presentation rule.
 - **Source:** E-S135
 - **Strength:** none (presentation)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 J (pre and post)
 - **Used in:** `traen/analytics/threshold_state/measurement.py` (`change_size`, `_readout`), `actions.py`
   (`_size`, `_bar`, read by `_held`, `_promotion_rationale`, `_worthwhile_but_undetectable`), `formatters.py`
-  (`format_change`); **Status:** current
+  (`format_change`, `format_pace_change`); **Status:** current
 
 ### E-S175: Swim pace is distance over swimming time, rest excluded; on a pool swim that is its moving time
 - **Claim:** sTSS takes speed over swimming time, rest excluded (E-S01). Garmin's Swim Time is "not including rest

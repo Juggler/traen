@@ -588,16 +588,17 @@ _BPM_ANCHORS = frozenset(
 
 def change_size(anchor_id: AnchorId, from_value: float, to_value: float) -> str:
     """A change as a reader takes it, in the unit its bar is said in (E-S174). On a heart-rate
-    anchor, whole bpm between the two values as they are shown (rounded), with the percentage on
-    the earlier result in brackets ("+7 bpm (+4.1 %)", the unit its error is published in); on a
+    anchor, whole bpm between the two values as they are shown (rounded), with the percentage of
+    those on the earlier one in brackets ("+7 bpm (+4.1 %)", the unit its error is published in); on a
     speed anchor, seconds of pace with the pace's percentage
     (:func:`~traen.analytics.threshold_state.formatters.format_pace_change`); on any other, the
     percentage ("+3.3%")."""
     from traen.analytics.threshold_state.formatters import format_pace_change
 
-    pct = (to_value - from_value) / (abs(from_value) if from_value else 1e-9) * 100.0
     if anchor_id in _BPM_ANCHORS:
-        return f"{round(to_value) - round(from_value):+d} bpm ({pct:+.1f} %)"
+        before, beats = round(from_value), round(to_value) - round(from_value)
+        return f"{beats:+d} bpm ({beats / (abs(before) or 1e-9) * 100.0:+.1f} %)"
+    pct = (to_value - from_value) / (abs(from_value) if from_value else 1e-9) * 100.0
     return format_pace_change(anchor_id, from_value, to_value) or f"{pct:+.1f}%"
 
 
