@@ -527,8 +527,8 @@ def recent_activities(
 #   (speed_hr, grade-blind: read grade_context) or ride (power_hr), and a ride figure
 #   without a basis is a pre-change value, retransform pending; rpe_delta is reported
 #   minus expected effort, positive overreach-side, negative headroom-side, and present only
-#   on an NP or speed intensity ratio (`efficiency.intensity_ratio_basis`): Friel's table cannot
-#   read average power, HR or an unknown basis.
+#   on an NP ratio (`efficiency.intensity_ratio_basis`, E-S168): not on average power, HR, a
+#   run's speed ratio or an unknown basis.
 # - Interval adherence compares each bout on the anchor its prescription names, and only
 #   where the plan prescribed repetitions to count (two or more work steps, a repeat, or a
 #   declared test); its `_pct` deltas are percents (5.0 is 5 % over). One continuous

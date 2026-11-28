@@ -1513,7 +1513,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre) and item 29d post review
 - **Used in:** `traen/transformers/garmin.py::_whole_session_intensity_ratio` (writes
   `session_intent.intensity_ratio_basis`; `domain_classifier.RATIO_BASIS_*`), `traen/analytics/efficiency.py`
-  (`intensity_ratio_basis`, `_IF_BASES`, `session_efficiency`); **Status:** current
+  (`intensity_ratio_basis`, `_IF_BASES`, `session_efficiency`); **Status:** narrowed by E-S168: an expected RPE
+  reads np/ftp alone, a run has none
 
 ### E-S162: Threshold, hard and race read at CSS; the swim effort ranks follow the fallback table's speeds
 - **Claim:** Swim Smooth's hard work is at CSS (E-S42), and the parse prompt times "threshold, CSS effort, hard
@@ -1538,6 +1539,30 @@ The checked claims traen's rules rest on. The rules for this file and the source
   by the reviewer from the fit)
 - **Used in:** `traen/analytics/execution.py` (`_reps_done_as_one_effort`, `_detector_sees`); **Status:** current
 
+### E-S167: A run speed ratio is an IF; Friel's table reads an easy run about two to three points high
+- **Claim:** rTSS reads NGP over threshold pace, and running's energy cost per metre is speed-independent on the
+  level (E-S163). So a run speed ratio is an IF, and only an average departs from NGP. A session at or below VT1 is
+  rated session RPE ≤ 4 (Seiler & Kjerland 2006, secondhand). Friel's table reads a run at 0.76 as 4.8 and at 0.83
+  as 5.9, because a run's endurance zones sit higher (0.78-0.88) than a ride's (0.55-0.75) (E-S130).
+- **Source:** [McGregor 2008](sources/mcgregor-2008-rtss-explained.md),
+  [Stöggl & Sperlich 2015](sources/stoggl-2015-training-intensity-distribution.md), E-S130, E-S163
+- **Strength:** method definition; review (the zone-1 cap, secondhand)
+- **Checked:** 2026-11-28, by sport-science-reviewer, round 3 D (pre and post)
+- **Used in:** why a run has no expected RPE (E-S168); **Status:** current
+
+### E-S168: No sourced mapping turns a run speed ratio into session RPE; a run has no expected RPE
+- **Claim:** Two readings were measured on the real-data copy's continuous rated runs, from one athlete. Friel's
+  table read directly put the median delta below −RPE_DELTA_BAND. A power-equivalent mapping (run
+  0.68/0.78/0.88/0.94/1.03/1.11 → bike 0.35/0.55/0.75/0.90/1.05/1.20) put zone 1 above +RPE_DELTA_BAND: 20 of 23
+  zone-1 runs mapped at or below Friel's RPE-1 row (IF 0.447), on a scale with no 0 (E-S37). Neither reading has a
+  source, so an expected RPE reads only np/ftp. A run raises neither overreach nor headroom, and its
+  anchor_stale_low reads overshoot alone. A run mapping comes back only with a source, or with a per-athlete
+  calibration the owner approves.
+- **Source:** none; E-S37, E-S108, E-S142, E-S148, E-S167
+- **Strength:** none (measured heuristic, rejected)
+- **Checked:** 2026-11-28, by sport-science-reviewer, round 3 D (pre, re-verdict, post)
+- **Used in:** `traen/analytics/efficiency.py` (`_IF_BASES`), `traen/analytics/execution_flags.py`
+  (`flags_from_rows`); **Status:** current; narrows E-S161
 ### E-S175: Swim pace is distance over swimming time, rest excluded; on a pool swim that is its moving time
 - **Claim:** sTSS takes speed over swimming time, rest excluded (E-S01). Garmin's Swim Time is "not including rest
   time"; its manual does not say what Average Pace is taken over, and users (not Garmin staff) report that it

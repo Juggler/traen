@@ -85,12 +85,13 @@ def test_garmins_normpower_below_its_average_still_reads_np_over_ftp():
     assert session_efficiency(ride).rpe_expected == 5.4
 
 
-def test_a_summary_run_with_a_threshold_speed_gets_its_expected_rpe():
-    """12 km in 3600 s against a threshold speed of 4.0 m/s."""
+def test_a_summary_run_stores_its_speed_basis_and_gets_no_expected_rpe():
+    """12 km in 3600 s against a threshold speed of 4.0 m/s: the ratio and its basis are stored, and
+    a run's speed ratio reads no expected RPE (E-S168)."""
     run = _summary("running", _RUN, distance=12_000.0, averageHR=150.0)
     assert run.intensity_ratio == 0.833
     assert run.session_intent["intensity_ratio_basis"] == "avg_speed/threshold_speed"
-    assert session_efficiency(run).rpe_expected == 5.9
+    assert session_efficiency(run).rpe_expected is None
 
 
 @pytest.mark.parametrize(("type_key", "metrics", "basis"), [
@@ -135,7 +136,7 @@ def test_a_stream_row_without_the_key_reads_as_e_s142(sport, work_basis, basis):
     off every one of them."""
     row = _stored(sport, _on(work_basis))
     assert intensity_ratio_basis(row) == basis
-    assert (session_efficiency(row).rpe_expected is not None) is (basis in ("np/ftp", "avg_speed/threshold_speed"))
+    assert (session_efficiency(row).rpe_expected is not None) is (basis == "np/ftp")
 
 
 def test_the_stored_key_wins_over_the_work_basis():

@@ -139,7 +139,7 @@ def test_a_DEVICE_session_gets_an_rpe_delta_only_from_the_record():
     """The hole gap 9 closes. `ActivityResult.rpe` is re-derived from the raw
     payload and a Garmin raw has no place for the athlete's rating, so before
     the record this activity could not produce an rpe_delta at all."""
-    device = _act(SportType.RUN, intensity_ratio=_IF_RPE[7], session_intent=_ON_SPEED)  # no rpe, no workout_rpe
+    device = _act(SportType.BIKE, intensity_ratio=_IF_RPE[7], session_intent=_ON_POWER)  # no rpe, no workout_rpe
     assert session_efficiency(device).rpe_delta is None
     with_record = session_efficiency(device, SessionReport(session_rpe=8))
     assert with_record.rpe_delta == 1.0 and with_record.rpe_source == "athlete"
@@ -209,7 +209,7 @@ def test_the_resolution_names_every_source_and_the_watch_beside_a_correction():
     pytest.param({"primary": "endurance", "structure": "continuous"}, False, id="no-basis"),
     pytest.param({"work_intensity_basis": "avg_hr/lthr_bike"}, False, id="heart-rate"),
     pytest.param({"work_intensity_basis": "avg_power/ftp"}, True, id="power"),
-    pytest.param({"work_intensity_basis": "avg_speed/threshold_speed"}, True, id="speed"),
+    pytest.param({"work_intensity_basis": "avg_speed/threshold_speed"}, False, id="speed"),
 ])
 def test_an_expected_rpe_needs_a_ratio_known_to_be_output_over_threshold(intent, expected):
     """T4 (A-5, E-S142): below threshold an HR fraction of LTHR sits 8-14 points above the output
@@ -222,11 +222,12 @@ def test_an_expected_rpe_needs_a_ratio_known_to_be_output_over_threshold(intent,
     assert (block.rpe_delta is not None) is expected
 
 
-def test_an_hr_basis_session_gets_no_expected_rpe_and_its_pace_twin_is_unchanged():
+def test_a_run_gets_no_expected_rpe_on_an_hr_ratio_nor_on_its_pace_twin():
     """`expected_session_rpe` reads Friel's table by an OUTPUT IF. With only an LTHR on
     file the stored ratio is avg HR / LTHR, which sits above the matching output fraction
     at easy intensity (the resting offset), so read as an IF it leaned every delta to the
-    headroom side — by 0.9 RPE on an easy hour, beyond the flags' ±0.75 band."""
+    headroom side — by 0.9 RPE on an easy hour, beyond the flags' ±0.75 band. A run's speed
+    ratio has no sourced reading as a session RPE either (E-S168), so its pace twin gets none."""
     report = SessionReport(session_rpe=3)
 
     def run(basis: str, ratio: float) -> ActivityResult:
@@ -239,13 +240,42 @@ def test_an_hr_basis_session_gets_no_expected_rpe_and_its_pace_twin_is_unchanged
     assert on_hr.rpe_reported == 3.0 and on_hr.rpe_source == "athlete"
     assert on_hr.rpe_expected is None and on_hr.rpe_delta is None
     on_pace = session_efficiency(pace_basis, report)
-    assert on_pace.rpe_expected is not None
-    assert on_pace.rpe_delta == round(3.0 - on_pace.rpe_expected, 1) and on_pace.confidence == "high"
-    # So the week's RPE-vs-output trend counts the pace-basis sessions only.
+    assert on_pace.rpe_reported == 3.0 and on_pace.rpe_expected is None and on_pace.rpe_delta is None
+    # So the week's RPE-vs-output trend reads no run at all.
     window = [run("avg_hr/lthr_run", 0.853) for _ in range(3)] + [run("avg_speed/threshold_speed", 0.80)
                                                                  for _ in range(3)]
     summary = weekly_efficiency_from_rows([], [], window, reports={a.raw_activity_id: report for a in window})
-    assert summary.rpe_vs_output["run"].n == 3
+    assert summary is None or "run" not in summary.rpe_vs_output
+
+
+# --- E-S168: a run has no expected RPE -------------------------------------------
+
+
+def test_a_continuous_run_on_its_pace_gets_no_expected_rpe_and_a_ride_on_np_keeps_its_own():
+    """A run's speed over threshold speed is an IF in rTSS's sense, but no sourced mapping reads it
+    as a session RPE on the athlete's scale (E-S168): read directly, Friel's table expected an easy
+    run about two points above the rating. The steadiest run read on its own speed gets neither an expected RPE nor a
+    delta; a ride on NP reads the table as before."""
+    steady_run = _act(SportType.RUN, rpe=2, data_tier="manual", intensity_ratio=0.81,
+                      session_intent={**_STEADY_RUN, "intensity_ratio_basis": "avg_speed/threshold_speed"})
+    block = session_efficiency(steady_run)
+    assert block.rpe_reported == 2.0 and block.rpe_source == "athlete_log"
+    assert block.rpe_expected is None and block.rpe_delta is None and block.confidence == "insufficient_data"
+    ride = session_efficiency(_act(SportType.BIKE, rpe=6, data_tier="manual", intensity_ratio=_IF_RPE[5],
+                                   session_intent={**_STEADY_BIKE, "intensity_ratio_basis": "np/ftp"}))
+    assert (ride.rpe_expected, ride.rpe_delta, ride.confidence) == (5.0, 1.0, "high")
+
+
+def test_the_weeks_rpe_vs_output_reads_no_run():
+    """week_review's RPE trend medians the deltas: three rated steady runs used to give the run a
+    direction, and now give it none, while three rides on NP still do."""
+    runs = [_act(SportType.RUN, rpe=2, data_tier="manual", intensity_ratio=0.81, session_intent=_STEADY_RUN)
+            for _ in range(3)]
+    rides = [_act(SportType.BIKE, rpe=4, data_tier="manual", intensity_ratio=_IF_RPE[6], session_intent=_ON_POWER)
+             for _ in range(3)]
+    summary = weekly_efficiency_from_rows([], [], runs + rides)
+    assert "run" not in summary.rpe_vs_output
+    assert summary.rpe_vs_output["bike"].n == 3 and summary.rpe_vs_output["bike"].direction == "below_expected"
 
 
 # --- BH-75: the run EF's clock and basis ---------------------------------------
@@ -511,11 +541,11 @@ def test_a_run_under_a_basis_no_writer_states_has_no_figure():
 
 
 def test_weekly_summary_needs_three_rpe_sessions_for_a_direction():
-    rpe_window = [_act(SportType.RUN, rpe=9, data_tier="manual", intensity_ratio=0.70, session_intent=_ON_SPEED)
+    rpe_window = [_act(SportType.BIKE, rpe=9, data_tier="manual", intensity_ratio=0.70, session_intent=_ON_POWER)
                   for _ in range(2)]
     summary = weekly_efficiency_from_rows([], [], rpe_window)
-    assert summary.rpe_vs_output["run"].direction == "insufficient_data"
-    assert summary.rpe_vs_output["run"].n == 2
+    assert summary.rpe_vs_output["bike"].direction == "insufficient_data"
+    assert summary.rpe_vs_output["bike"].n == 2
 
 
 def test_weekly_summary_none_when_nothing_derivable():

@@ -706,7 +706,7 @@ def _whole_session_intensity_ratio(
     swim speed stream is the least trustworthy signal this app ingests. Always
     the WHOLE session, warm-up and cool-down included; the work-portion figure
     the classifier sees lives in ``session_intent.work_intensity_ratio`` with its
-    basis. ``expected_session_rpe`` (only on an NP or speed ratio, E-S161) and the
+    basis. ``expected_session_rpe`` (only on an NP ratio, E-S161, E-S168) and the
     ``above_threshold_avg`` strain flag read this column and are calibrated to a
     whole-session ratio.
     """

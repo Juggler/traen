@@ -87,7 +87,7 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
   `hr_speed` or none), and every reader converts it exactly through one function, so the flag window
   reads one formula (29b, E-S160; `garmin.py::_aerobic_decoupling`, `efficiency.py::decoupling_pct`).
 - **The whole-session ratio stores its basis** (`session_intent.intensity_ratio_basis`, both paths). An
-  expected RPE reads only an NP or speed ratio, and the EF trend's aerobic window is the ratio's own basis;
+  expected RPE reads only an NP ratio (a run has none, E-S168), and the EF trend's aerobic window is the ratio's own basis;
   a row written before reads by its work basis until the retransform (29d, E-S161;
   `efficiency.py::intensity_ratio_basis`).
 - The stored `duration_minutes` is rounded half up (29b's Should 10; `garmin.py`'s `normalize`).
