@@ -203,6 +203,16 @@ class FitSplit:
 
 
 @dataclass
+class TimerEvent:
+    """One timer ``event`` message (``event`` timer): when the watch's timer started or stopped.
+    ``kind`` is the decoded ``event_type`` (``start``, ``stop``, ``stop_all``, ...). Mutable, as the
+    other timeline types are, so the clock cut can move it."""
+
+    when: datetime
+    kind: str
+
+
+@dataclass
 class FitSession:
     """Overall session summary from the FIT file."""
 
@@ -610,6 +620,7 @@ def parse_fit(fit_bytes: bytes) -> FitData:
     sessions: list[FitSession] = []
     device_infos: list[FitDeviceInfo] = []
     splits: list[FitSplit] = []
+    timer_events: list[TimerEvent] = []
     creator_manufacturer = None
 
     for message in fit_file.get_messages():
@@ -707,6 +718,12 @@ def parse_fit(fit_bytes: bytes) -> FitData:
                 )
             )
 
+        elif msg_type == "event":
+            values = {f.name: f.value for f in message.fields}
+            when = _as_datetime(values.get("timestamp"))
+            if _as_text(values.get("event")) == "timer" and when is not None:
+                timer_events.append(TimerEvent(when=when, kind=_as_text(values.get("event_type")) or ""))
+
         elif msg_type == "file_id":
             values = {f.name: f.value for f in message.fields}
             if creator_manufacturer is None:
@@ -759,7 +776,9 @@ def parse_fit(fit_bytes: bytes) -> FitData:
     elapsed_seconds = None
     if sessions and len(with_elapsed) == len(sessions):
         elapsed_seconds = sum(max(s.total_elapsed_s, s.total_time_s) for s in sessions)
-    clock_jump_s = _rebase_clock_jumps(records, laps, lengths, sessions, splits, elapsed_seconds=elapsed_seconds)
+    clock_jump_s = _rebase_clock_jumps(
+        records, laps, lengths, sessions, splits, elapsed_seconds=elapsed_seconds, timer_events=timer_events
+    )
 
     # Placed after the loop, so a summary-last file (the session message at the end) and a
     # summary-first one place their laps alike, and after the cut: a chained start adds real
@@ -797,7 +816,7 @@ def parse_fit(fit_bytes: bytes) -> FitData:
         _normalise_step_cadence(records, laps, session.sport)
 
     pause_seconds = _pause_budget_within_records(records, sessions, pause_seconds)
-    records = _fill_timestamp_gaps(records, pause_seconds=pause_seconds)
+    records = _fill_timestamp_gaps(records, pause_seconds=pause_seconds, stops=_timer_stops(timer_events))
 
     return FitData(
         records=records,
@@ -915,6 +934,7 @@ def _rebase_clock_jumps(
     splits: list[FitSplit],
     *,
     elapsed_seconds: float | None,
+    timer_events: list[TimerEvent] | None = None,
 ) -> int:
     """Cut a forward clock jump out of the timeline, in place; the seconds cut.
 
@@ -942,6 +962,8 @@ def _rebase_clock_jumps(
         split.end = _rebased(split.end, jumps)
     for session in sessions:
         session.start_time = _rebased(session.start_time, jumps)
+    for event in timer_events or ():
+        event.when = _rebased(event.when, jumps)
     cut_s = round(sum((jump.cut for jump in jumps), timedelta(0)).total_seconds())
     logger.warning("fit_parser.clock_jump", jumps=len(jumps), cut_s=cut_s, elapsed_s=elapsed_seconds)
     return cut_s
@@ -1075,16 +1097,84 @@ def _pause_budget_within_records(
     return min(pause_seconds, max(0, round(span_s - timer_s)))
 
 
+def _timer_stops(events: list[TimerEvent]) -> list[tuple[datetime, datetime | None]]:
+    """The spans the timer stood still, ``[stop, start)`` in file order of time; a stop with no
+    later start runs open (None). Every ``stop*`` kind stops the timer; a second stop while
+    stopped, or a start while running, changes nothing."""
+    stops: list[tuple[datetime, datetime | None]] = []
+    stopped_at: datetime | None = None
+    for event in sorted(events, key=lambda e: e.when):
+        if event.kind.startswith("stop"):
+            if stopped_at is None:
+                stopped_at = event.when
+        elif event.kind == "start" and stopped_at is not None:
+            stops.append((stopped_at, event.when))
+            stopped_at = None
+    if stopped_at is not None:
+        stops.append((stopped_at, None))
+    return stops
+
+
+def _stopped_seconds_by_gap(
+    records: list[FitRecord], gap_sizes: dict[int, int], stops: list[tuple[datetime, datetime | None]]
+) -> dict[int, int]:
+    """Per gap between two records (``gap_sizes``' keys), how many of its missing seconds lie in a
+    span the timer stood still (:func:`_timer_stops`)."""
+    out: dict[int, int] = {}
+    for i, missing in gap_sizes.items():
+        start = records[i].timestamp
+        seconds = 0
+        for stop, resume in stops:
+            first = max(1, round((stop - start).total_seconds()))
+            last = missing if resume is None else min(missing, round((resume - start).total_seconds()) - 1)
+            seconds += max(0, last - first + 1)
+        if seconds:
+            out[i] = min(seconds, missing)
+    return out
+
+
+def _allocate_pause(
+    gap_sizes: dict[int, int], budget: int, stopped: dict[int, int]
+) -> dict[int, int]:
+    """The pause budget per gap. The seconds the timer events place in a gap go first (``stopped``,
+    largest first), then the rest of those gaps (a stop's own edge second), then the largest gaps,
+    as before the events were read: with no event the budget goes to the largest gaps alone, and
+    so does any part of it the events do not place."""
+    pause_by_gap: dict[int, int] = {}
+    remaining = max(0, budget)
+    by_size = sorted(stopped.items(), key=lambda item: (-item[1], item[0]))
+    passes = (
+        [(i, seconds) for i, seconds in by_size],
+        [(i, gap_sizes[i]) for i, _ in by_size],
+        sorted(gap_sizes.items(), key=lambda item: (-item[1], item[0])),
+    )
+    for gaps in passes:
+        for i, upto in gaps:
+            if remaining <= 0:
+                return pause_by_gap
+            room = upto - pause_by_gap.get(i, 0)
+            if room > 0:
+                allocated = min(room, remaining)
+                pause_by_gap[i] = pause_by_gap.get(i, 0) + allocated
+                remaining -= allocated
+    return pause_by_gap
+
+
 def _fill_timestamp_gaps(
-    records: list[FitRecord], *, pause_seconds: int | None = None
+    records: list[FitRecord],
+    *,
+    pause_seconds: int | None = None,
+    stops: list[tuple[datetime, datetime | None]] | None = None,
 ) -> list[FitRecord]:
     """Build a positionally honest 1 Hz stream from timestamped FIT records.
 
     A duplicate stamp first moves into the empty second after it, or is dropped
     (:func:`_retime_duplicate_stamps`). Missing timestamp seconds can then mean
     a device pause, Garmin smart recording, or a recording hole.
-    ``total_elapsed_time - total_timer_time`` supplies the pause budget: the
-    largest gaps consume that budget and are filled with rest samples. What the
+    ``total_elapsed_time - total_timer_time`` supplies the pause budget, filled
+    with rest samples where the file's timer stop and start events put it
+    (``stops``, :func:`_allocate_pause`); what they do not place, and all of it in
+    a file without them, goes to the largest gaps. What the
     budget does not cover is linearly interpolated when it is at most
     :data:`MAX_INTERPOLATED_GAP_S` long, and filled with missing samples (every
     reading None, neither pause nor interpolated) when it is longer: a line
@@ -1114,15 +1204,10 @@ def _fill_timestamp_gaps(
     if pause_seconds is None:
         pause_by_gap = dict(gap_sizes)
     else:
-        remaining = max(0, pause_seconds)
-        # A real pause is overwhelmingly more likely to be the largest gap.
-        # Allocate the FIT-reported pause budget deterministically.
-        for i, missing in sorted(gap_sizes.items(), key=lambda item: (-item[1], item[0])):
-            if remaining <= 0:
-                break
-            allocated = min(missing, remaining)
-            pause_by_gap[i] = allocated
-            remaining -= allocated
+        # The timer events say where the watch stood still; without them, a real pause is
+        # overwhelmingly more likely to be the largest gap. Deterministic either way.
+        stopped = _stopped_seconds_by_gap(records, gap_sizes, stops) if stops else {}
+        pause_by_gap = _allocate_pause(gap_sizes, pause_seconds, stopped)
 
     filled: list[FitRecord] = []
     gap_count = 0

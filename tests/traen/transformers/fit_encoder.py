@@ -198,6 +198,11 @@ PROFILE: dict[str, MessageType] = {
         "enhanced_avg_speed": Field(124, UINT32, scale=1000),
         "enhanced_max_speed": Field(125, UINT32, scale=1000),
     }),
+    "event": MessageType(21, {
+        "timestamp": _ts(253),
+        "event": Field(0, ENUM),
+        "event_type": Field(1, ENUM),
+    }),
     # The FIT SDK 21.x profile's ``split``: fitparse 1.2.0 does not know it, so these names are
     # the SDK's, and the decoder hands the fields back as ``unknown_<number>`` raw values.
     "split": MessageType(312, {
