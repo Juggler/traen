@@ -14,14 +14,13 @@ How it reads:
   instant that ends an athlete-local day (`traen.timezone`), which is what a
   bound over `UTCDateTime` columns must be. See its docstring for why a
   day-number stamped with `time.max` was not that (issue #282).
-- The automatic Karvonen run-HR fallback is dropped: it required the app's
-  AthleteProfile (resting_hr / max_hr / date_of_birth), which has no traen
-  surface.
+- Every zone set's bounds are fractions of its anchor (the defaults in
+  `zone_defaults.py`); traen has no heart-rate-reserve (Karvonen) set, which
+  would need a resting and a maximum heart rate it has no surface for.
 """
 
 from __future__ import annotations
 
-import enum
 from collections.abc import Callable
 from datetime import date, datetime
 from typing import Any, Literal
@@ -141,18 +140,13 @@ ZONE_TO_ANCHOR_SPORT: dict[ZoneSport, AnchorSport] = {v: k for k, v in ANCHOR_TO
 
 
 class ZoneBoundary(BaseModel):
-    """A single zone band. Interpretation depends on the parent's basis."""
+    """A single zone band, its bounds fractions of the parent's ``threshold_value``."""
 
     model_config = ConfigDict(use_enum_values=False)
 
     name: str
     lower: float
     upper: float | None  # None = open-ended top zone
-
-
-class ZoneBasis(str, enum.Enum):
-    PERCENTAGE_OF_THRESHOLD = "percentage_of_threshold"  # standard Coggan/Friel/CSS
-    ABSOLUTE_BPM = "absolute_bpm"  # Karvonen — boundaries are bpm, not fractions
 
 
 class TrainingZones(BaseModel):
@@ -168,12 +162,9 @@ class TrainingZones(BaseModel):
     metric_type: ZoneMetricType
     threshold_value: float
     threshold_unit: str
-    basis: ZoneBasis
     zones: list[ZoneBoundary] = Field(default_factory=list)
     source_date: date | None = None
     source_type: CandidateSourceType | None = None
-    derived_heuristic: bool = False
-    karvonen_max_hr: int | None = None  # only set when basis == ABSOLUTE_BPM
 
 
 # ---------------------------------------------------------------------------
@@ -308,11 +299,9 @@ def _zones_from_anchor(
         metric_type=metric,
         threshold_value=float(anchor.value),
         threshold_unit=store_unit,
-        basis=ZoneBasis.PERCENTAGE_OF_THRESHOLD,
         zones=_build_boundaries(get_defaults(sport.value, metric.value)),
         source_date=anchor.source_date,
         source_type=anchor.source_type,
-        derived_heuristic=False,
     )
 
 
@@ -332,10 +321,6 @@ def get_current_training_zones(
     Pure projection over `get_threshold_state`. `sport` accepts the short
     ZoneSport aliases ("bike"/"run"/"swim"); when omitted, all five
     (sport, metric) zone surfaces are returned where data exists.
-
-    NOTE: the app's automatic Karvonen run-HR fallback (no LTHR_RUNNING anchor
-    + AthleteProfile resting_hr) is not ported — traen has no athlete-profile
-    surface.
     """
     when = normalise_as_of(as_of)
 

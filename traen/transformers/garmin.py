@@ -70,7 +70,6 @@ from traen.transformers.threshold_resolver import (
 from traen.transformers.title_generator import generate_title
 from traen.transformers.zones import (
     compute_split_zone_distribution,
-    is_bpm_set,
     value_to_zone,
     zone_fields,
     zone_set_for,
@@ -258,13 +257,11 @@ def _band_zones(zone_sets: list | None, sport: str, metric: str) -> list | None:
     zone system the one intensity table reads (session stimulus W4a) — or None for
     the sport's defaults.
 
-    The sport's own set (``zones.zone_set_for``), used only when it is a percent-of-threshold
-    set whose zone names the table knows; an absolute-bpm (Karvonen) set is not a fraction of
-    the anchor, so it falls to the defaults rather than banding bpm as fractions.
+    The sport's own set (``zones.zone_set_for``), used only when the table knows its zone names.
     """
     key = SCHEMA_FOR_STREAM.get((sport, metric))
     zone_set = zone_set_for(zone_sets, *key) if key is not None else None
-    if zone_set is None or is_bpm_set(zone_set):
+    if zone_set is None:
         return None
     names = [zone_fields(zone)[0] for zone in zone_set.zones]
     if names and all(name in DOMAIN_TABLE[key] for name in names):
@@ -1424,11 +1421,10 @@ def _load_anchors(sport_type: SportType, athlete_metrics: dict) -> _Anchors:
 
 def _sport_zone_tables(zone_sets: list | None, sport_type: SportType) -> tuple[list, list]:
     """``(hr_zones, power_zones)``: this sport's own zone boundaries (``zones.zone_set_for``), else
-    its defaults. Both are read as fractions of the sport's LTHR and FTP, so a Karvonen (bpm) HR
-    set is refused for the defaults, as ``_band_zones`` refuses it."""
+    its defaults, both read as fractions of the sport's LTHR and FTP."""
     hr_set = zone_set_for(zone_sets, sport_type, "heart_rate")
     power_set = zone_set_for(zone_sets, sport_type, "power")
-    if hr_set is not None and not is_bpm_set(hr_set):
+    if hr_set is not None:
         hr_zones = hr_set.zones
     else:
         hr_zones = RUN_HR_DEFAULTS if sport_type == SportType.RUN else BIKE_HR_DEFAULTS

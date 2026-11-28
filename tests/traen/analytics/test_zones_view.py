@@ -14,7 +14,6 @@ import pytest
 from tests.traen.analytics.threshold_state.evidence_fixtures import LTHR_AS_OF, seed_wrist_runs
 from tests.traen.candidate_fixtures import add_candidate
 from traen.analytics.zones_view import (
-    ZoneBasis,
     build_threshold_dict,
     get_current_training_zones,
     load_anchor_state,
@@ -148,7 +147,6 @@ def test_get_current_training_zones_projects_ftp(db_session):
     assert key in zones
     tz = zones[key]
     assert tz.threshold_value == 300.0
-    assert tz.basis == ZoneBasis.PERCENTAGE_OF_THRESHOLD
     assert tz.zones, "default Coggan boundaries expected"
     # Stale candidate excluded → no entry at a much later as_of
     later = get_current_training_zones(db_session, as_of=datetime(2026, 12, 1))

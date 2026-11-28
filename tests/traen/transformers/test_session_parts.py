@@ -8,10 +8,8 @@ and the title it gives, on synthetic lap and step shapes.
 from __future__ import annotations
 
 from dataclasses import replace
-from types import SimpleNamespace
 
 from tests.traen.transformers.test_interval_detector import HR_ZONES, PACE_ZONES, POWER_ZONES
-from traen.db.models import ZoneMetricType, ZoneSport
 from traen.enums import SportType
 from traen.transformers.base import SplitResult
 from traen.transformers.bout_detector import WatchStep
@@ -211,15 +209,6 @@ class TestTheHeartRateLine:
     def test_heart_rate_types_a_part_from_a_minute(self):
         assert _pressed(155, 59, [RUN_HR])[1] == "unclassified"
         assert _pressed(155, 60, [RUN_HR])[1] == "work"
-
-    def test_a_karvonen_set_keeps_its_own_line(self):
-        """The 0.90 line is of LTHR; a Karvonen set's bounds are of max heart rate, so its line stays."""
-        karvonen = SimpleNamespace(
-            sport=ZoneSport.RUN, metric_type=ZoneMetricType.HEART_RATE, threshold_value=1.0,
-            karvonen_max_hr=190, zones=[{"name": "Z1", "lower": 0, "upper": 150},
-                                        {"name": "Z2", "lower": 150, "upper": 168},
-                                        {"name": "Z3", "lower": 168, "upper": None}])
-        assert _pressed(160, 300, [karvonen])[1] == "work"  # Z2 tops at 0.88 of max HR, above 0.85
 
 
 class TestTheRepUnitOnATrack:

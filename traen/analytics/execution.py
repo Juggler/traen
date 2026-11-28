@@ -748,8 +748,7 @@ def _bout_zone_label(
     A percent-mode bout is labelled in the zone set of the anchor it NAMES
     (audit 2.8): 85 % of ``lthr_run`` is Z2 of the run HR zones, not a speed.
     Those zone bounds are fractions of that same anchor, so the percent is
-    looked up directly — and only when the athlete has the anchor at all, which
-    also keeps a Karvonen (absolute-bpm) set from being read as fractions.
+    looked up directly, and only when the athlete has the anchor at all.
     A swim offset is labelled by its fraction of CSS (the resolved speed over
     CSS), so it too needs the anchor.
     """

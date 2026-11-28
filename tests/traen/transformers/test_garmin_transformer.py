@@ -260,13 +260,12 @@ def test_run_selects_run_zone_set_not_first_hr_set(transformer, sample_garmin_ru
     assert computed["zone_distribution"] == {"RUN": 60.0}
 
 
-def _hr_set(sport, zones, **extra):
+def _hr_set(sport, zones):
     from types import SimpleNamespace
 
     from traen.db.models import ZoneMetricType
 
-    return SimpleNamespace(sport=sport, metric_type=ZoneMetricType.HEART_RATE, threshold_value=1.0, zones=zones,
-                           **extra)
+    return SimpleNamespace(sport=sport, metric_type=ZoneMetricType.HEART_RATE, threshold_value=1.0, zones=zones)
 
 
 _FRIEL_RUN_HR = [
@@ -298,21 +297,6 @@ def test_a_hike_reads_no_sports_zones(transformer):
     assert computed["zone_distribution"] is None
     assert [split.split_type for split in computed["splits"]] == ["unclassified"] * 3
     assert all(split.zone_hr is None for split in computed["splits"])
-
-
-def test_a_karvonen_hr_set_is_not_read_as_fractions_of_lthr(transformer, sample_garmin_run):
-    """Should 4 of the 29b pre-review: the zone minutes read a set's bounds as fractions of LTHR, so a
-    Karvonen set (bpm bounds) is refused for the sport's defaults. 153 bpm against LTHR 170 is 0.90:
-    the run defaults' Z3. Read as fractions, 0.90 sat below the set's first bound of 150 and read Z1."""
-    from traen.db.models import ZoneSport
-
-    karvonen = _hr_set(ZoneSport.RUN, [{"name": "Z1", "lower": 0, "upper": 150},
-                                       {"name": "Z2", "lower": 150, "upper": 168},
-                                       {"name": "Z3", "lower": 168, "upper": None}], karvonen_max_hr=190)
-    raw = {**sample_garmin_run, "averageHR": 153.0}
-    computed = transformer.compute(transformer.normalize(raw), {"lthr_run": 170, "resting_hr": 50},
-                                   fit_data=None, zone_sets=[karvonen])
-    assert computed["zone_distribution"] == {"Z3": 60.0}
 
 
 def _fit(sport: str, segments: list[tuple[int, int, float, int | None]]) -> FitData:
