@@ -127,16 +127,17 @@ def hr_coverage_census(db: Session, *, progress: Callable[[int, int], None] | No
     for done, stored in enumerate(candidates, start=1):
         if progress is not None and done % 100 == 0:
             progress(done, len(candidates))
-        fit_bytes = db.execute(
-            select(RawActivity.fit_data).where(RawActivity.id == stored.raw_activity_id)
-        ).scalar_one()
+        fit_bytes, listing = db.execute(
+            select(RawActivity.fit_data, RawActivity.raw_data).where(RawActivity.id == stored.raw_activity_id)
+        ).one()
         try:
             fit = parse_fit(fit_bytes)
         except ValueError:
             unreadable += 1
             continue
         stream = active_hr_stream(fit.records)
-        coverage = hr_coverage(stream)
+        summary_timer = (listing or {}).get("duration") if isinstance(listing, dict) else None
+        coverage = hr_coverage(stream, summary_timer if isinstance(summary_timer, (int, float)) else None)
         if coverage is None:
             continue  # no record message: the summary path, which has no stream to cover
         if coverage == 0:

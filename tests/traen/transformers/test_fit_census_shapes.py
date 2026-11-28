@@ -232,6 +232,30 @@ class TestHrCoverageFloor:
             assert tr.load_basis == LoadBasis.DURATION
             assert tr.hr_load_score is None
 
+    def test_a_summary_far_longer_than_its_fit_falls_under_the_floor_to_the_duration_load(self):
+        """E-S177: the summary's timer was edited to 85 min over a FIT that recorded 25 of them, every
+        second with a reading. The stream covers under a third of the session the summary states, so
+        its HR is no load for the whole: the duration fallback scores the summary's timer."""
+        shape = ff.run_with_partial_hr(timer_s=1500, hr_s=1500)
+        recorded = _transform(shape, self.RUN_HR)
+        assert recorded.load_basis == LoadBasis.HR  # the summary as recorded: the HR load stands
+        edited = ff.CensusFit(shape.fit_bytes, {**shape.listing, "duration": 5100.0}, 5100.0, 5100.0,
+                              shape.distance_m)
+        tr = _transform(edited, self.RUN_HR)
+        assert tr.load_basis == LoadBasis.DURATION and tr.hr_load_score is None
+        assert tr.load_score == pytest.approx(round(5100 / 3600 * DURATION_FALLBACK_TSS_PER_HOUR[SportType.RUN], 1))
+
+    def test_an_elapsed_time_longer_than_the_timer_changes_no_coverage(self):
+        """Timer against timer, never elapsed (E-S105): a 2580 s timer with 2080 s of heart rate covers
+        0.806 of it, above the floor, and the 60 s the watch stood paused do not count against it."""
+        shape = ff.run_with_partial_hr(timer_s=2580, hr_s=2080)
+        plain = _transform(shape, self.RUN_HR)
+        paused = ff.CensusFit(shape.fit_bytes, {**shape.listing, "elapsedDuration": 2640.0}, 2580.0, 2640.0,
+                              shape.distance_m)
+        tr = _transform(paused, self.RUN_HR)
+        assert tr.load_basis == plain.load_basis == LoadBasis.HR
+        assert tr.load_score == plain.load_score
+
     @pytest.mark.parametrize(
         ("metrics", "basis"),
         [({"lthr_bike": 160, "resting_hr": 50}, LoadBasis.DURATION),

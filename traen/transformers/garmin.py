@@ -217,9 +217,10 @@ PUBLISHED_HR_MODELS = frozenset({HrLoadModel.TRIMP_HRMAX_MEN, HrLoadModel.TRIMP_
 #: case) that select the women's weighting; anything else takes the men's.
 _WOMEN_PROFILE_VALUES = frozenset({"female", "f", "woman"})
 #: The least share of a session's timer seconds (every second but the pause-fill, a recording
-#: hole's included) that must carry a heart-rate reading for the stream TRIMP to score it
-#: (BH-126). The TRIMP sums the observed seconds and scales them to the timer (BH-02), so the
-#: seconds nobody read are assumed to look like the ones read. Below this share the HR load is
+#: hole's included, or the summary's ``duration`` where that is longer: :func:`hr_coverage`) that
+#: must carry a heart-rate reading for the stream TRIMP to score it (BH-126). The TRIMP sums the
+#: observed seconds and scales them to the timer (BH-02), so the seconds nobody read are assumed
+#: to look like the ones read. Below this share the HR load is
 #: None, so the load ladder's next rung scores the session: power, a run's pace, else the duration
 #: fallback, named as such. The value comes from a dropout simulation (BH-126; the rule is in
 #: ``wiki/data-pipeline.md``, "Load"): ten
@@ -535,12 +536,19 @@ def active_hr_stream(records: Sequence["FitRecord"]) -> list[int | None]:
     return [_observed_hr(r) for r in records if not r.is_pause]
 
 
-def hr_coverage(hr_stream: Sequence[int | None]) -> float | None:
+def hr_coverage(hr_stream: Sequence[int | None], summary_timer_s: float | None = None) -> float | None:
     """The share of a session's timer seconds that carry a heart-rate reading (None or 0 bpm is
-    none), or None for a stream with no second. ``MIN_HR_COVERAGE`` reads it."""
+    none), or None for a stream with no second. ``MIN_HR_COVERAGE`` reads it.
+
+    The timer is the longer of the stream's own (its non-pause seconds) and the summary's
+    ``duration`` when one is handed in (E-S177): a summary edited longer than its FIT states a
+    session the stream covers only part of, and the HR load must not scale that part up to stand
+    for it. Timer against timer, never the elapsed time, which holds the pauses (E-S105). A summary
+    shorter than its FIT changes nothing."""
     if not hr_stream:
         return None
-    return sum(1 for hr in hr_stream if hr is not None and hr > 0) / len(hr_stream)
+    timer_s = max(float(len(hr_stream)), float(summary_timer_s or 0.0))
+    return sum(1 for hr in hr_stream if hr is not None and hr > 0) / timer_s
 
 
 def _compute_hr_load_score(
@@ -550,6 +558,7 @@ def _compute_hr_load_score(
     *,
     model: HrLoadModel = HrLoadModel.TRIMP_LTHR,
     hr_max: float | None = None,
+    summary_timer_s: float | None = None,
 ) -> float | None:
     """HR-based load from one HR sample per active second: Banister's TRIMP under
     ``model`` (``hr_load_model`` picks it), normalised so one hour at LTHR = 100 — the
@@ -563,10 +572,11 @@ def _compute_hr_load_score(
     0 bpm took its share of the load away (BH-02). None when the observed seconds are fewer
     than ``MIN_HR_COVERAGE`` of the stream, since the scaling would then rest on a few
     readings standing in for the rest (BH-126), or when LTHR does not sit above resting HR,
-    so the caller's next load rung runs.
+    so the caller's next load rung runs. ``summary_timer_s`` is the summary's ``duration``, which
+    the coverage reads beside the stream's own timer (:func:`hr_coverage`, E-S177).
     """
     scale = _trimp_scale(lthr, resting_hr, model, hr_max)
-    coverage = hr_coverage(hr_stream)
+    coverage = hr_coverage(hr_stream, summary_timer_s)
     if scale is None or not coverage or coverage < MIN_HR_COVERAGE:
         return None
     observed = [hr for hr in hr_stream if hr is not None and hr > 0]
@@ -849,6 +859,7 @@ def _layer_summary(
     sport_type: SportType,
     bout_result: BoutDetectorResult | None,
     hr_load_inputs: tuple,
+    summary_timer_s: float | None = None,
 ) -> HrLayerSummary:
     """What a transform under a correction stores beside the figures (``HrLayerSummary``, WP47)."""
     timer = [t for t, r in enumerate(records) if not r.is_pause]
@@ -858,7 +869,9 @@ def _layer_summary(
     lthr, resting_hr, model, hr_max = hr_load_inputs
     measured_stream = [layer.values[t] if layer.provenance[t] is HrSecond.MEASURED else None for t in timer]
     measured_load = (
-        _compute_hr_load_score(measured_stream, lthr, resting_hr, model=model, hr_max=hr_max)
+        _compute_hr_load_score(
+            measured_stream, lthr, resting_hr, model=model, hr_max=hr_max, summary_timer_s=summary_timer_s
+        )
         if measured and lthr and lthr > 0 and resting_hr is not None
         else None
     )
@@ -1587,6 +1600,7 @@ def _from_stream(
             sport_type=sport_type,
             bout_result=bout_result,
             hr_load_inputs=(anchors.lthr, anchors.resting_hr, anchors.hr_model, anchors.hr_max),
+            summary_timer_s=_duration_seconds(normalized),
         ).model_dump(mode="json")
     return fields
 
@@ -1711,13 +1725,17 @@ def _stream_load(
     # the `load_basis` it took, and the ratio is decided separately, output
     # over threshold first.
     wp = weighted_power
+    # The summary's timer, which the HR coverage reads beside the stream's (E-S177).
+    summary_timer_s = _duration_seconds(normalized)
     avg_hr_stream = sum(series.valid_scored) / len(series.valid_scored) if series.valid_scored else None
     if sport_type == SportType.RUN:
         threshold_speed = athlete_metrics.get("threshold_speed")
         speeds = [r.speed for r in series.active_records if r.speed is not None]
         avg_speed = sum(speeds) / len(speeds) if speeds else None
         hr_load = (
-            _compute_hr_load_score(series.hr_stream, lthr, resting_hr, model=hr_model, hr_max=hr_max)
+            _compute_hr_load_score(
+                series.hr_stream, lthr, resting_hr, model=hr_model, hr_max=hr_max, summary_timer_s=summary_timer_s
+            )
             if series.hr_stream and lthr and lthr > 0 and resting_hr is not None
             else None
         )
@@ -1733,7 +1751,9 @@ def _stream_load(
             ladder["load_score"] = round(tss(duration_s / 3600, ir), 1)
             ladder["load_basis"] = LoadBasis.POWER
         elif series.hr_stream and lthr and lthr > 0 and resting_hr is not None:
-            hr_load = _compute_hr_load_score(series.hr_stream, lthr, resting_hr, model=hr_model, hr_max=hr_max)
+            hr_load = _compute_hr_load_score(
+                series.hr_stream, lthr, resting_hr, model=hr_model, hr_max=hr_max, summary_timer_s=summary_timer_s
+            )
             if hr_load is not None:
                 ladder["load_score"] = hr_load
                 ladder["load_basis"] = LoadBasis.HR
