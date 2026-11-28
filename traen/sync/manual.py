@@ -899,7 +899,7 @@ def _capture_with_kept_sets(
     }), restored
 
 
-def _completion_rows(session_id: str):
+def completion_rows(session_id: str):
     """The activities that already record this planned session (``session_id``, its ``s_`` id).
 
     Two ways in, and both are needed:
@@ -917,7 +917,12 @@ def _completion_rows(session_id: str):
 
     Ordered so a synced activity is seen FIRST. Both forms can match at once (a
     device row linked to the session plus a manual claim on it), and the device
-    lock has to win that whatever order Postgres would have returned.
+    lock has to win that whatever order Postgres would have returned. Then the
+    self-report holding the claim, then the oldest: a link may be many-to-one (a
+    second log the athlete confirmed separate, matched to the same session), and
+    the first self-report is the completion a capture upgrades and a swim report
+    is read from (``interactions/swim_jobs.py::existing_report``), never whichever
+    the scan meets first.
     """
     return (
         select(ActivityResult, RawActivity.provider, RawActivity.provider_activity_id)
@@ -928,7 +933,12 @@ def _completion_rows(session_id: str):
                 RawActivity.completion_claim == session_id,
             )
         )
-        .order_by((RawActivity.provider == "manual").asc())
+        .order_by(
+            (RawActivity.provider == "manual").asc(),
+            RawActivity.completion_claim.is_distinct_from(session_id).asc(),
+            RawActivity.ingested_at.asc(),
+            RawActivity.id.asc(),
+        )
     )
 
 
@@ -941,7 +951,7 @@ def _existing_completion(db: Session, session_id: str, apply_capture):
     payload, retransform) rather than conflicting. Raises when a SYNCED activity
     holds the session — device data is locked.
     """
-    for activity, provider, key in db.execute(_completion_rows(session_id)).all():
+    for activity, provider, key in db.execute(completion_rows(session_id)).all():
         if provider != "manual":
             raise ManualLogError(
                 "this session is already recorded by a synced activity — nothing to mark"
@@ -989,7 +999,7 @@ def completion_minutes(db: Session, session_id: str) -> int | None:
     if found is None or found[0]["session_type"] != SportType.SWIM.value:
         return None
     d, session = found
-    for activity, provider, _key in db.execute(_completion_rows(session_id)).all():
+    for activity, provider, _key in db.execute(completion_rows(session_id)).all():
         if provider != "manual":
             return None
         raw = db.get(RawActivity, activity.raw_activity_id)
@@ -1192,7 +1202,7 @@ def materialize_completion(
     existing = _existing_completion(db, session_id, apply_capture)
     if existing is None:
         # Unreachable by construction — the claim holder is live (the index
-        # excludes superseded rows) and `_completion_rows` finds a row by its
+        # excludes superseded rows) and `completion_rows` finds a row by its
         # claim even when its plan link did not survive. Kept because the
         # alternative to a truthful refusal here is returning None from a verb
         # whose callers all dereference the result.
@@ -1212,7 +1222,7 @@ def remove_completion(db: Session, session_id: str) -> dict | None:
     if find_plan_session(db, session_id) is None:
         raise NoPlanSession(f"no plan session with id {session_id!r}")
 
-    # Link OR claim, the pair `_completion_rows` reads — and here it is what keeps
+    # Link OR claim, the pair `completion_rows` reads — and here it is what keeps
     # the claim releasable: a row matching left without a link still holds its claim
     # (that is the point of the column), and matching only on the link would leave
     # the athlete unable to un-mark the session and unable to re-mark it either.

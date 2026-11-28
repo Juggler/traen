@@ -1334,3 +1334,37 @@ def test_the_same_words_again_show_the_load_that_was_stored(engine, seed_coach_d
     ))
     assert parsed is False
     assert view["gate"]["estimated_tss"] == stored.load_score
+
+
+@pytest.mark.fail_closed  # reaches the server (fail-closed-tests; tests/traen/conftest.py)
+def test_a_separate_swim_linked_to_the_session_breaks_neither_the_reuse_check_nor_the_next_report(
+    engine, seed_coach_db
+):
+    """A planned swim ticked with a report, then a second swim that day the athlete confirmed separate, which
+    the matcher links to the same session (a link may be many-to-one). The reuse check read the session's
+    report with ``scalar_one_or_none`` and raised on the two rows, so every later Send for the session failed.
+    It reads the row the report's write lands on, the session's completion (``completion_rows``)."""
+    from traen.interactions.swim_jobs import existing_report
+
+    _seed_swim(seed_coach_db, 60.0)
+    with use_athlete(DEFAULT_ATHLETE_ID), session_scope(engine) as session:
+        ticked = materialize_completion(session, "s_swim000001", swim_report=_long_report())
+    with use_athlete(DEFAULT_ATHLETE_ID), session_scope(engine) as session:
+        separate = log_manual_activity(session, ManualActivityLog(
+            sport="swim", title="Open water", date=dt.date(2026, 7, 7), duration_minutes=25, source="mcp",
+            confirmed_distinct=True,
+        ), match_plan=True, allow_duplicate=True)
+    with use_athlete(DEFAULT_ATHLETE_ID), session_scope(engine) as session:
+        links = session.execute(select(ActivityResult.planned_session_id)).scalars().all()
+        assert len(links) == 2 and set(links) == {"s_swim000001"}
+
+    with use_athlete(DEFAULT_ATHLETE_ID):
+        assert existing_report("s_swim000001").text == "40x100"
+    with use_athlete(DEFAULT_ATHLETE_ID), session_scope(engine) as session:
+        again = materialize_completion(session, "s_swim000001", swim_report=_swim_report())
+    assert again.activity_key == ticked.activity_key
+    with use_athlete(DEFAULT_ATHLETE_ID), session_scope(engine) as session:
+        payload = session.execute(
+            select(RawActivity.raw_data).where(RawActivity.provider_activity_id == separate.activity_key)
+        ).scalar_one()
+    assert payload.get("swim_report") is None and payload["duration_minutes"] == 25
