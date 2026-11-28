@@ -521,3 +521,17 @@ def test_a_reviewed_declaration_and_its_recording_select_the_reviewed_row_in_any
         sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
         assert sel.candidate.protocol_quality is ProtocolQuality.HIGH
         assert score_confidence(AnchorId.FTP, sel, cands, AS_OF).confidence_level is ConfidenceLevel.HIGH
+
+
+def test_an_earlier_administration_is_represented_by_the_row_its_ranking_takes():
+    """What a fresh test supersedes, and the pair a note names, is the earlier administration's
+    row by quality when its rows agree: its declaration, not its extraction."""
+    earlier_recorded = _test(240.0, 40, protocol_quality=ProtocolQuality.UNKNOWN, supporting_efforts_count=1,
+                             evidence_ref={"test_protocol_id": "ftp_20min", "activity_id": "a-earlier"})
+    earlier_declared = _test(240.5, 40, protocol_quality=ProtocolQuality.ACCEPTABLE,
+                             evidence_ref={"test_protocol_id": "ftp_20min", "self_reported": True})
+    cands = [_reviewed(247.0), _recorded(247.0), earlier_recorded, earlier_declared]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    assert sel.superseded_value == 240.5
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert any("from the earlier 240.5 W" in n for n in conf.measurement_notes), conf.measurement_notes
