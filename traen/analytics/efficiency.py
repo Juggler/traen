@@ -132,14 +132,23 @@ _HR_RECOVERY_FLOOR = 0.75
 # is one whole-session figure, so the window is read off the same zone tables the
 # dashboard draws:
 #   np/ftp                     Coggan Z2 on NP/FTP                  (BIKE_POWER_DEFAULTS)
-#   avg_speed/threshold_speed  Friel run-pace Z2 on speed/threshold (RUN_PACE_DEFAULTS)
+#   avg_speed/threshold_speed  `EF_RUN_SPEED_FLOOR` up to the top of Friel's run-pace Z2
+#                              on speed/threshold                   (RUN_PACE_DEFAULTS Z2 upper)
 #   avg_hr/lthr_run, _bike     the recovery floor up to the 0.90 tempo split both HR
 #                              tables share                         (RUN_HR_DEFAULTS Z3 lower)
 # A summary ride's average power over FTP has none: no summary row qualifies.
 _HR_AEROBIC_WINDOW = (_HR_RECOVERY_FLOOR, _zone_bounds(RUN_HR_DEFAULTS, "Z3")[0])
+
+#: The floor of the run window on speed over threshold speed (E-S165, E-S166), a named heuristic:
+#: the intensity an EF test runs at (about 0.70 of threshold speed) less one standard deviation
+#: of LT1 (about 0.05). Friel's run-pace Z2 floor (0.78) sat above the easy run that EF is
+#: measured on, so the steady runs that should form the trend fell below the window. The NP and
+#: HR windows keep their zone bounds.
+EF_RUN_SPEED_FLOOR = 0.65
+
 _AEROBIC_IR_WINDOW: dict[str, tuple[float, float]] = {
     RATIO_BASIS_NP: _zone_bounds(BIKE_POWER_DEFAULTS, "Z2"),
-    RATIO_BASIS_SPEED: _zone_bounds(RUN_PACE_DEFAULTS, "Z2"),
+    RATIO_BASIS_SPEED: (EF_RUN_SPEED_FLOOR, _zone_bounds(RUN_PACE_DEFAULTS, "Z2")[1]),
     **dict.fromkeys(RATIO_BASIS_HR.values(), _HR_AEROBIC_WINDOW),
 }
 # E-S142's reading of a ratio stored without its basis (every row transformed before

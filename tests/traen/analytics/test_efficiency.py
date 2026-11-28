@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from traen.analytics.efficiency import (
     _AEROBIC_IR_WINDOW,
     _EF_MIN_STEADY_MINUTES,
+    EF_RUN_SPEED_FLOOR,
     ResolvedEffort,
     decoupling_basis,
     decoupling_pct,
@@ -400,15 +401,31 @@ def test_the_basis_is_the_metric_the_detector_observed_not_the_anchor_on_file():
 
 
 def test_the_aerobic_window_follows_the_zone_tables():
-    """The bands are the dashboard's own zone tables, so they cannot drift apart."""
+    """The bands are the dashboard's own zone tables, so they cannot drift apart; the run window's
+    floor is its own named heuristic (E-S165, E-S166), its top the top of the run-pace Z2."""
     z2_power = next(z for z in BIKE_POWER_DEFAULTS if z["name"] == "Z2")
     z2_pace = next(z for z in RUN_PACE_DEFAULTS if z["name"] == "Z2")
     z3_hr = next(z for z in RUN_HR_DEFAULTS if z["name"] == "Z3")
     assert _AEROBIC_IR_WINDOW["np/ftp"] == (z2_power["lower"], z2_power["upper"])
-    assert _AEROBIC_IR_WINDOW["avg_speed/threshold_speed"] == (z2_pace["lower"], z2_pace["upper"])
+    assert _AEROBIC_IR_WINDOW["avg_speed/threshold_speed"] == (EF_RUN_SPEED_FLOOR, z2_pace["upper"])
     assert _AEROBIC_IR_WINDOW["avg_hr/lthr_run"][1] == _AEROBIC_IR_WINDOW["avg_hr/lthr_bike"][1] == z3_hr["lower"]
     # A summary ride's average power over FTP has no window.
     assert "avg_power/ftp" not in _AEROBIC_IR_WINDOW
+
+
+def test_an_easy_continuous_run_below_the_pace_z2_floor_enters_the_run_trend():
+    """The run window is [0.65, 0.88) of threshold speed (E-S165, E-S166). A steady easy run at
+    0.72 of threshold speed is the run EF is read on; with the run-pace Z2 floor (0.78) as the
+    window's floor it was not steady, and a block of such runs formed no trend at all."""
+    assert EF_RUN_SPEED_FLOOR == 0.65
+    assert steady_aerobic_session(_steady_run(intensity_ratio=0.72))
+    assert steady_aerobic_session(_steady_run(intensity_ratio=0.65))
+    assert not steady_aerobic_session(_steady_run(intensity_ratio=0.64))
+    assert not steady_aerobic_session(_steady_run(intensity_ratio=0.88))
+    week = [_steady_run(intensity_ratio=0.72, distance_km=10.6) for _ in range(3)]
+    baseline = [_steady_run(intensity_ratio=0.71, distance_km=10.0) for _ in range(3)]
+    run = weekly_efficiency_from_rows(week, baseline, []).by_sport["run"]
+    assert run.n_week == 3 and run.n_baseline == 3 and run.trend == "improving"
 
 
 def test_fewer_than_three_steady_sessions_on_a_side_is_insufficient_not_a_trend():
