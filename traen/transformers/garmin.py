@@ -1750,6 +1750,7 @@ def _lap_splits(fit_data: FitData, sport_type: SportType, zone_sets: list | None
     if fit_data.laps:
         stream_t0 = fit_data.records[0].timestamp if fit_data.records else None
         splits = _build_splits_from_laps(fit_data.laps, sport_type, stream_t0=stream_t0)
+        _recorded_lap_hr(splits, fit_data.records)
     else:
         splits = _build_fallback_splits(fit_data.records, sport_type)
 
@@ -1759,6 +1760,32 @@ def _lap_splits(fit_data: FitData, sport_type: SportType, zone_sets: list | None
     if splits:
         classify_splits(splits, sport_type=sport_type, zone_sets=zone_sets or [])
     return splits
+
+
+def _recorded_lap_hr(splits: list[SplitResult], records: list[FitRecord]) -> None:
+    """A lap whose own average heart rate its recorded seconds rule out takes theirs, in place.
+
+    The lap message's average can lie outside every reading its seconds hold: the watch summed a
+    stream its records do not carry, or counted a missing second as 0 bpm (``_beat_rate``: 0 is no
+    reading). Then the lap's average and maximum are the recorded ones, over its timer seconds'
+    readings alone, when they cover at least ``MEASURED_SHARE_FLOOR`` of the lap; otherwise, and
+    whenever the lap's own figure is possible, it stands. A lap is placed by its stream offset, to
+    the next lap's (``_set_split_zones``' window); without every offset none is read.
+    """
+    if not records or not splits or any(split.stream_offset_s is None for split in splits):
+        return
+    for i, split in enumerate(splits):
+        if split.avg_hr is None:
+            continue
+        end = splits[i + 1].stream_offset_s if i + 1 < len(splits) else len(records)
+        timer = [r for r in records[split.stream_offset_s:end] if not r.is_pause]
+        beats = [hr for r in timer if (hr := _observed_hr(r)) is not None]
+        if not beats or len(beats) / len(timer) < hr_config.MEASURED_SHARE_FLOOR:
+            continue
+        if min(beats) <= split.avg_hr <= max(beats):
+            continue
+        split.avg_hr = round(sum(beats) / len(beats))
+        split.max_hr = max(beats)
 
 
 def _intent_stream(fit_data: FitData, thresholds: ResolvedThresholds, layer: HrLayer | None) -> _IntentStream:
