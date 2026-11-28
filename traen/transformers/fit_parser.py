@@ -1064,7 +1064,7 @@ def _pause_budget_within_records(
     span less the timer. A watch left stopped after its last record (or before its first) states
     that wait in its elapsed time too, and the budget handed on whole went, largest gap first, to
     the smart-recording gaps the timer ran through, so timer seconds read as pause-fill. None stays
-    None (no elapsed time stated), and so does a file without two stamped records."""
+    None (no elapsed time stated); a file without two stamped records keeps its budget."""
     if pause_seconds is None:
         return None
     stamps = [r.timestamp for r in records if isinstance(r.timestamp, datetime)]
