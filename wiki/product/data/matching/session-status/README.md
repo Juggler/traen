@@ -7,18 +7,19 @@ depends_on: [claim-resolution, strength-set-log]
 
 # Session status
 
-Linked to an activity, a session is completed; otherwise planned, today or missed by its day. A completion is
+Linked to an activity, a session is completed, else planned, today or missed by its day. A completion is
 then judged on what the plan asked for:
 
-- **Strength** by its set log: partial under 85 % of planned sets done (a skip is not done); never minutes.
+- First, **within 20 %** of planned minutes or load is done ([page](done-within-20-percent/README.md)).
+- **Strength** by its set log: partial under 85 % of planned sets done (a skip is not done).
 - A **self-report** or a typed Garmin entry gets no minutes verdict.
-- **Minutes** count the steps but the warm-up and cool-down, or, if one is untimed, the estimate less each
-  end's estimate: partial under 85 %.
-- A **planned distance**, from steps covering all the ground (a rest needs none), is met at 90 %.
-- **Modified**: a set with no rep paired, over 25 % longer with no distance planned, or three or more reps
-  found as one effort. Partial wins over modified.
+- **Minutes** count the steps but the warm-up and cool-down (if one is untimed, the estimate less
+  the ends): partial under 85 %.
+- A **planned distance**, stated on every step that covers ground, is met at 90 %.
+- **Modified**: a set with no rep paired, over 25 % longer with no distance planned, or 3+ reps found
+  as one effort. Partial wins.
 
-No status is stored; every screen and tool reads one ladder (WP16, D38–D40).
+No status is stored; every screen and tool reads one ladder (D38–D40, D190).
 
 ## Works when
 

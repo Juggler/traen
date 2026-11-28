@@ -24,6 +24,11 @@ reaches every past week without a retransform. The first rung is the week review
 else ``planned``, ``today`` or ``missed``. A completion is then judged on what the plan asked
 for, in a measure the plan and the record share (:func:`_classify_completed`):
 
+0. **Done within 20 %** (the owner's rule, WORKLOG D190): a run, ride or swim whose minutes, or
+   whose load, is 80 to 120 % of the plan's estimate is ``completed``, whatever the rules below
+   would say; one of the two is enough. A swim that skipped one set and swam the distance
+   elsewhere reads done. Load is compared only where the plan's load is the prediction in force
+   (run, ride, swim), never an untimed partial sum. Strength is judged by its set log alone.
 1. **Strength** is judged by its set log: ``partial`` when the sets done (performed, or done as
    prescribed) are under 85 % of the sets planned; a skipped set is not done (WORKLOG D40).
    Minutes never judge it, and with no set log it stays completed.
@@ -147,6 +152,8 @@ from traen.transformers.plan_flattener import flatten_plan
 logger = logging.getLogger(__name__)
 
 # ── Status-ladder thresholds (the module docstring's rules) ─────────────────
+# Rule 0: minutes or load within this band of the plan's → COMPLETED (D190).
+_DONE_BAND = (0.8, 1.2)
 # Rule 1: the sets done (``logged_set_count``: performed or as prescribed; a skipped set is not
 # done) under this share of the planned sets → PARTIAL.
 _STRENGTH_DONE_SHARE = 0.85
@@ -582,6 +589,13 @@ def _reps_done_as_one_effort(
     return all(any(bout.intent == "recovery" for bout in reps[a + 1:b]) for a, b in zip(work, work[1:]))
 
 
+def _in_done_band(actual: float | None, planned: float | None) -> bool:
+    """Rule 0: whether ``actual`` is within :data:`_DONE_BAND` of a positive ``planned``."""
+    if not planned or planned <= 0 or actual is None:
+        return False
+    return _DONE_BAND[0] <= actual / planned <= _DONE_BAND[1]
+
+
 def _classify_completed(
     *,
     sport: str,
@@ -597,18 +611,23 @@ def _classify_completed(
     declared_test: bool = False,
     zone_sets: dict | None = None,
     profile: dict | None = None,
+    planned_load: float | None = None,
+    actual_load: float | None = None,
 ) -> ExecutionStatus:
     """Refine a matched completion into completed, partial or modified: the module docstring's
     status ladder, rule by rule. ``planned_min`` is the plan's estimate, ``plan`` its flattened
     steps, ``sets`` the comparator's live per-set roll-up and ``strength`` the set log's;
     ``session_intent`` is the recording's, and ``declared_test`` and ``zone_sets`` read the plan's
     reps as the comparator counts them; ``profile`` (the session day's anchors) times a warm-up or
-    cool-down given by distance (rule 3)."""
+    cool-down given by distance (rule 3); ``planned_load`` and ``actual_load`` (rule 0) are the
+    prediction's load and the recording's."""
     if sport == SportType.STRENGTH.value:
         if strength is None or not strength.planned_set_count:
             return ExecutionStatus.COMPLETED
         if strength.logged_set_count / strength.planned_set_count < _STRENGTH_DONE_SHARE:
             return ExecutionStatus.PARTIAL
+        return ExecutionStatus.COMPLETED
+    if _in_done_band(actual_min, planned_min) or _in_done_band(actual_load, planned_load):
         return ExecutionStatus.COMPLETED
 
     typed = data_tier in _TYPED_TIERS
@@ -996,11 +1015,12 @@ def _session_report(
         general_info = dump.get("general_info") or {}
         key = is_key_session(planned_session.sport, general_info)
         session_structure = dump.get("session_structure") or []
-        if not summary_only and planned_session.sport in PREDICTED_SPORTS:
+        if planned_session.sport in PREDICTED_SPORTS:
             # Scored against what was recorded (session stimulus W2c): the planned class
             # and load are the prediction in force at the activity's start, or "not
             # predicted", never a recomputation under today's anchors and tables. The one
             # exception is a swim's load on a record from before D146 (`_swim_planned_load`).
+            # Read on the summary too: the status ladder's rule 0 compares it.
             in_force = in_force or RecordInForce(reason="no plan revision on record")
             record = in_force.record if in_force.predicted else None
             note = in_force.reason
@@ -1109,6 +1129,9 @@ def _session_report(
             declared_test=declares_test(general_info),
             zone_sets=zone_sets,
             profile=profile,
+            planned_load=planned_load if planned_session is not None and planned_session.sport in PREDICTED_SPORTS
+            else None,
+            actual_load=activity.load_score,
         )
 
     if summary_only:
@@ -1369,7 +1392,8 @@ def _session_execution_reports(
 
     # The prediction records (session stimulus W2c): every revision of the week's sessions
     # in one read.
-    if revisions is None and not summary_only:
+    # Read on the summary too: the status ladder's rule 0 compares the prediction's load.
+    if revisions is None:
         revisions = session_revisions(db, [
             entry.id for entry in entries if entry.id in session_by_id
         ])
