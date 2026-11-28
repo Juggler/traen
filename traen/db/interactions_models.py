@@ -114,17 +114,12 @@ class Question(AthleteScopedMixin, Base):
     # One athlete-facing line: why this is being asked, shown under the prompt.
     # An athlete asked something personal is owed the reason.
     why: Mapped[str | None] = mapped_column(Text)
-    # Which injury a MONITORING check-in measures — the join that makes a rehab
-    # series possible (gap 9/15). A symptom question knows only its own free-text
-    # prompt ("Knee pain (0-10)"), so nothing could pair its answers with
-    # the exercises loading that structure.
-    #
-    # NOT a foreign key: it references an `i_…` id inside the plan macro's JSON.
-    # A dangling value degrades the series to "unlinked" and is never an error —
-    # the macro is edited far more often than this column.
+    # Which injury a MONITORING check-in measures: an `i_…` id inside the plan
+    # macro's JSON, so NOT a foreign key. Nothing writes or reads it now
+    # (``store.create_question`` takes none).
     injury_id: Mapped[str | None] = mapped_column(Text)
-    # Which ACTIVITY a question is about (#322). Nothing reads it, and no caller of
-    # ``store.create_question`` passes one. A real foreign key (unlike ``injury_id``,
+    # Which ACTIVITY a question is about (#322). Nothing writes or reads it now
+    # (``store.create_question`` takes none). A real foreign key (unlike ``injury_id``,
     # whose target is JSON inside the macro): the raw row is the durable activity
     # handle every other per-activity record keys on, and a deleted self-report
     # unlinks the question rather than failing the delete.

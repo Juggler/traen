@@ -65,6 +65,7 @@ import datetime
 import logging
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -193,7 +194,7 @@ _WEIGHTS_STEADY = {"duration": 0.5, "intensity": 0.5}
 def _enum_value(v: Any) -> Any:
     """Return .value for (str-)Enum members, pass plain values through.
 
-    The adherence detail arrives either as a fresh dataclass dump (enum
+    The adherence detail arrives either as a fresh ``adherence_to_dict`` dump (enum
     members) or as the stored JSON dict (plain strings) — normalise both.
     """
     return getattr(v, "value", v)
@@ -353,7 +354,7 @@ def _hr_vs_expected(
             continue
         try:
             bout = PlannedBout(**planned)
-        except TypeError:
+        except ValidationError:
             continue
         entry = by_order.get(bout.order)
         if entry is not None and entry.bout == bout_key(bout):

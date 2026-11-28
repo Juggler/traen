@@ -13,8 +13,8 @@ prescription analysis, the forecast and the expected response read:
   served zone systems' default bounds it is read against (``zone_defaults``), the
   stream-to-system map, and which system a sport's RPE, open and analysis readings band in
   (``audit.constants.DEFAULT_REFERENCE_FOR_SPORT``);
-- ``workout_type_table``: the compatibility table and the one map to intended stimulus
-  (:data:`traen.schemas.plan_vocabulary.WORKOUT_TYPE_TABLE`);
+- ``workout_type_table``: the compatibility table, each workout type's compatible computed
+  classes (:data:`traen.schemas.plan_vocabulary.WORKOUT_TYPE_TABLE`);
 - ``prescription_rules``: the analysis's own policy (structure-hard, the fallback budget,
   the threshold/VO2max seam) and the band reader's rules it runs (the session
   classifier's minutes, weights and volume gate, and W4a's vo2max effort rule with its

@@ -19,8 +19,13 @@ import time
 import pytest
 from pydantic import ValidationError
 
-from traen.schemas.segment_id import SEGMENT_ID_PATTERN
-from traen.schemas.session_analysis import SEGMENT_ID_RE, is_span_id, parse_span_id, validate_segment_id
+from traen.schemas.segment_id import (
+    SEGMENT_ID_PATTERN,
+    SEGMENT_ID_RE,
+    is_span_id,
+    parse_span_id,
+    validate_segment_id,
+)
 from traen.schemas.stat_vocabulary import (
     _BAND,
     _TEXT_RE,

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 from traen.analytics.session_analysis.subject import SessionSubject
 from traen.analytics.session_analysis.windows import Sample, bin_at, resolve_segment, samples_in
+from traen.schemas.segment_id import is_span_id
 from traen.schemas.session_analysis import (
     KineticsPoint,
     RecoveryDrop,
@@ -28,7 +29,6 @@ from traen.schemas.session_analysis import (
     RestRecovery,
     Segment,
     SessionStructure,
-    is_span_id,
 )
 
 __all__ = ["HRR_AFTER_S", "RECOVERY_CHANNEL", "REP_KINDS", "REST_END_GRACE_S", "REST_KINDS", "build_recovery",

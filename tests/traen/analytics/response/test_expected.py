@@ -249,7 +249,6 @@ def test_an_rpe_authored_bout_gets_an_approximate_pace():
     """A 20-min run rated 3-4: each rating read by the one RPE rule (``rpe_reading``). At
     20 min the bout table's load still holds, so RPE 3 reads Coggan's L3 (run tempo, 0.91)
     and RPE 4 L4 (threshold, 0.985); the forecast and the audit read the same numbers."""
-    from dataclasses import replace
 
     from traen.analytics.forecast.estimator import rpe_reading
 
@@ -258,7 +257,8 @@ def test_an_rpe_authored_bout_gets_an_approximate_pace():
     assert e.output.metric == "pace" and e.output.source == "rpe" and e.output.of == "threshold_speed"
     assert e.output.low == pytest.approx(0.91 * 4.0) and e.output.high == pytest.approx(0.985 * 4.0)
     for rating, end in ((3, e.output.low), (4, e.output.high)):
-        assert end == pytest.approx(rpe_reading(replace(b, rpe_min=rating, rpe_max=rating), "run", PROFILE, {}) * 4.0)
+        rated = b.model_copy(update={"rpe_min": rating, "rpe_max": rating})
+        assert end == pytest.approx(rpe_reading(rated, "run", PROFILE, {}) * 4.0)
 
 
 def test_a_long_rpe_swim_reads_the_all_day_floor():

@@ -87,7 +87,7 @@ describe("effectiveStatus — live date recompute", () => {
 describe("sessionState", () => {
   test("every state has a mark and a word", () => {
     expect(sessionState({ status: "completed" })).toEqual({ mark: "done", label: "Done" });
-    expect(sessionState({ status: "substituted" })).toEqual({ mark: "modified", label: "Substituted" });
+    expect(sessionState({ status: "modified" })).toEqual({ mark: "modified", label: "Modified" });
     expect(sessionState({ status: "missed" }).label).toBe("Missed");
     expect(sessionState({ status: "today" }).label).toBe("To do");
     expect(sessionState({ status: "anything else" }).label).toBe("Planned");
@@ -140,7 +140,7 @@ describe("dayStatus", () => {
     expect(dayStatus([{ status: "partial" }])).toBe("partial");
     expect(dayStatus([{ status: "completed" }, { status: "partial" }])).toBe("partial");
     expect(dayStatus([{ status: "modified" }])).toBe("modified");
-    expect(dayStatus([{ status: "completed" }, { status: "substituted" }])).toBe("modified");
+    expect(dayStatus([{ status: "completed" }, { status: "modified" }])).toBe("modified");
   });
 
   test("a completed session beside a missed one is a partial day, not missed", () => {

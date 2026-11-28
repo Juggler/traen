@@ -383,11 +383,10 @@ def test_an_rpe_4_hour_swim_reads_the_all_day_floor():
 
 def test_a_short_swim_bouts_rpe_reads_the_swim_zone_table():
     """E-S01: a short work bout and a warm-up read the swim zone table, a fraction of CSS."""
-    from dataclasses import replace
 
     work = _bout(seconds=600.0, of="css", rpe=7)
     assert bout_if(work, SWIM_PROFILE, {}, "swim") == (pytest.approx(1.05, abs=1e-3), "rpe_fallback")
-    warm_up = replace(_bout(seconds=900.0, of="css", rpe=3), intent="warmup")
+    warm_up = _bout(seconds=900.0, of="css", rpe=3).model_copy(update={"intent": "warmup"})
     assert bout_if(warm_up, SWIM_PROFILE, {}, "swim") == (pytest.approx(0.925, abs=1e-3), "rpe_fallback")
 
 
@@ -571,9 +570,8 @@ def test_an_offset_swim_derives_its_prescribed_minutes():
 
 def test_a_negative_offset_is_faster_than_css():
     bout = _bout(meters=100.0, of="css")
-    from dataclasses import replace
 
-    fast = replace(bout, intensity_offset="-5s/100m")
+    fast = bout.model_copy(update={"intensity_offset": "-5s/100m"})
     fraction, reason = bout_if(fast, _CSS_1_40, {}, "swim")
     assert reason is None
     # 100 m at 95 s: 100/95 of CSS.
@@ -583,12 +581,11 @@ def test_a_negative_offset_is_faster_than_css():
 def test_an_offset_without_css_stays_on_the_fallback_marked():
     """A timed offset bout without a usable CSS reads the open (or RPE) fallback, and says
     the offset needed a CSS."""
-    from dataclasses import replace
 
-    timed = replace(_bout(seconds=1800.0, of="css"), intensity_offset="+5s/100m")
+    timed = _bout(seconds=1800.0, of="css").model_copy(update={"intensity_offset": "+5s/100m"})
     assert bout_if(timed, {"css": None}, {}, "swim") == (0.65, "offset_anchor_unusable")
 
-    with_rpe = replace(timed, rpe_min=7, rpe_max=7)
+    with_rpe = timed.model_copy(update={"rpe_min": 7, "rpe_max": 7})
     fraction, reason = bout_if(with_rpe, {}, {}, "swim")
     # 30 min at RPE 7: Friel's 80 per hour (24 min at IF 1, his IF squared on every sport, R2 item 2) is
     # above the bout table's 20-min load (1.05 of CSS cubed, 23.2), read back as 0.928 of CSS.
@@ -600,9 +597,8 @@ def test_an_offset_on_a_power_anchor_falls_back_instead_of_reading_as_a_number()
     """Phase 1 review P1-04: "+5s/100m" off an FTP of 250 W used to resolve to 18.5 W,
     IF 0.074 at confidence ok. An offset is a pace band; on power it names nothing, so the
     bout falls back like a malformed offset."""
-    from dataclasses import replace
 
-    bout = replace(_bout(seconds=3600.0, of="ftp"), intensity_offset="+5s/100m")
+    bout = _bout(seconds=3600.0, of="ftp").model_copy(update={"intensity_offset": "+5s/100m"})
     tss, reason = estimate_bout_tss(bout, {"ftp": 250.0}, {}, "bike")
     assert reason == "open_fallback"
     assert tss == pytest.approx(0.65**2 * 100, abs=1e-6)
@@ -611,18 +607,16 @@ def test_an_offset_on_a_power_anchor_falls_back_instead_of_reading_as_a_number()
 def test_an_offset_off_a_run_threshold_pace_resolves_like_a_swim_one():
     """A threshold pace is a speed, so an offset reads against it: 4 m/s is 25 s per 100 m,
     and 5 s slower is 30 s per 100 m, 0.833 of it."""
-    from dataclasses import replace
 
-    bout = replace(_bout(seconds=3600.0, of="threshold_pace"), intensity_offset="+5s/100m")
+    bout = _bout(seconds=3600.0, of="threshold_pace").model_copy(update={"intensity_offset": "+5s/100m"})
     tss, reason = estimate_bout_tss(bout, {"threshold_speed": 4.0}, {}, "run")
     assert reason is None
     assert tss == pytest.approx((25 / 30) ** 2 * 100, abs=1e-6)
 
 
 def test_a_malformed_offset_falls_back_marked():
-    from dataclasses import replace
 
-    bad = replace(_bout(seconds=600.0, of="css"), intensity_offset="5 seconds slower")
+    bad = _bout(seconds=600.0, of="css").model_copy(update={"intensity_offset": "5 seconds slower"})
     assert bout_if(bad, _CSS_1_40, {}, "swim") == (0.65, "open_fallback")
 
 

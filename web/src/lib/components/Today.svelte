@@ -70,7 +70,7 @@
   });
   // A finished session reads as finished at a glance: its card in the done surface. A partial or
   // modified one keeps the plain card, its badge says which.
-  const finished = (s) => s.status === "completed" || s.status === "substituted";
+  const finished = (s) => s.status === "completed";
 
   // The month keeps a frosty photo off a summer's day.
   const month = $derived(today ? Number(today.slice(5, 7)) : undefined);

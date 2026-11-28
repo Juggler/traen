@@ -30,8 +30,6 @@ record froze that as the planned load (2026-10-04's first-Sunday audit).
 
 from __future__ import annotations
 
-from dataclasses import replace
-
 from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
 from traen.analytics.forecast.models import (
     AUTHORED_DURATION,
@@ -121,13 +119,13 @@ def send_off_rest_hours(bout: PlannedBout, swim_hours: float | None) -> float:
 
 def implicit_rest(bout: PlannedBout, hours: float) -> PlannedBout:
     """The rest step a send-off leaves after ``bout``, as an authored rest step would flatten."""
-    return replace(
-        bout, intent="recovery", name=f"{bout.name} (rest to the send-off)", duration_seconds=hours * 3600.0,
+    return bout.model_copy(update=dict(
+        intent="recovery", name=f"{bout.name} (rest to the send-off)", duration_seconds=hours * 3600.0,
         distance_meters=None, intensity_zone=None, intensity_percent=None, intensity_of=None,
         intensity_offset=None, rpe_min=None, rpe_max=None, cadence_min=None, cadence_max=None,
         recovery_seconds_after=None, recovery_style=None, send_off_share_seconds=None,
         activity="rest", own_recovery_style=None,
-    )
+    ))
 
 
 def bout_if(

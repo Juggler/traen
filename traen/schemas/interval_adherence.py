@@ -1,18 +1,34 @@
 """Data structures for the interval-adherence comparator.
 
-Plain frozen-dataclass containers. Used to compare planned interval structure
-(from a plan-file prescription's ``session_structure``) against actual
-execution (from ``ActivityResult.interval_analysis``).
+Frozen Pydantic models. Used to compare planned interval structure (from a
+plan-file prescription's ``session_structure``) against actual execution (from
+``ActivityResult.interval_analysis``). ``PlannedBout`` is what
+traen/transformers/plan_flattener.py builds; the rest back
+traen/analytics/adherence.py, whose ``adherence_to_dict`` is the stored
+``ActivityResult.interval_adherence``.
 
-Ported from app/schemas/interval_adherence.py. ``PlannedBout`` is the minimal
-closure also consumed by traen/transformers/plan_flattener.py; the rest of the
-containers back traen/analytics/adherence.py.
+A field copied from a source dict (the plan's step, the recording's bout, step
+or lap) is a :data:`Number`, an int or a float as the source holds it: a dump
+keeps the source's bytes (``400`` stays ``400``, never ``400.0``), and a
+fractional heart rate or power off a lap is taken, not refused. A field the
+comparator computes has its exact type.
 """
 
 from __future__ import annotations
 
 import enum
-from dataclasses import dataclass, field
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+#: A number as its source holds it (see the module docstring).
+Number = int | float
+
+#: A step's intent: the run and bike steps' vocabulary, plus the swim's ``activation``
+#: (``traen.plan.prescriptions``). The flattener reads a step with none as ``work``.
+StepIntent = Literal["warmup", "work", "recovery", "cooldown", "technique", "activation"]
+
+_CFG = ConfigDict(frozen=True, extra="forbid")
 
 
 class BoutOutcome(str, enum.Enum):
@@ -38,8 +54,7 @@ class AdherenceVerdict(str, enum.Enum):
     OFF_PLAN = "off_plan"  # very different from plan
 
 
-@dataclass(frozen=True)
-class PlannedBout:
+class PlannedBout(BaseModel):
     """A single work/recovery step extracted from a session plan,
     after expanding ``repeat`` blocks into a flat ordered list.
 
@@ -51,23 +66,25 @@ class PlannedBout:
     standalone PlannedBouts, so alignment can ignore recovery siblings.
     """
 
+    model_config = _CFG
+
     order: int
     set_id: int | None
-    intent: str  # "warmup" | "work" | "recovery" | "cooldown" | "technique"
+    intent: StepIntent
     name: str
 
     duration_seconds: float | None
-    distance_meters: float | None
+    distance_meters: Number | None
 
     intensity_zone: str | None
-    intensity_percent: float | None
+    intensity_percent: Number | None
     intensity_of: str | None  # "ftp" | "threshold_pace" | "lthr_run" | "lthr_bike" | "css"
 
-    rpe_min: int | None
-    rpe_max: int | None
+    rpe_min: Number | None
+    rpe_max: Number | None
 
-    cadence_min: float | None
-    cadence_max: float | None
+    cadence_min: Number | None
+    cadence_max: Number | None
 
     recovery_seconds_after: float | None
     recovery_style: str | None
@@ -95,31 +112,33 @@ class PlannedBout:
     own_recovery_style: str | None = None
 
 
-@dataclass(frozen=True)
-class ActualBout:
+class ActualBout(BaseModel):
     """Normalized view of one actual work bout pulled from
     ``ActivityResult.interval_analysis``.
     """
 
+    model_config = _CFG
+
     actual_set_order: int  # which IntervalSet it came from (1-indexed)
     order: int  # ordinal among work bouts in the activity
     duration_sec: int
-    distance_m: float | None
-    avg_speed: float | None  # m/s
-    avg_power: int | None  # watts
-    avg_hr: int | None  # bpm
-    recovery_sec_after: float | None  # duration of the following RecoveryAnalysis (None if last bout)
+    distance_m: Number | None
+    avg_speed: Number | None  # m/s
+    avg_power: Number | None  # watts
+    avg_hr: Number | None  # bpm
+    recovery_sec_after: Number | None  # duration of the following RecoveryAnalysis (None if last bout)
     # Where the bout sits in the activity, seconds from its first record (the stored
     # stream's bins are those seconds // step_s). None on a bout read from laps.
-    start_sec: int | None = None
-    end_sec: int | None = None
+    start_sec: Number | None = None
+    end_sec: Number | None = None
 
 
-@dataclass(frozen=True)
-class BoutComparison:
+class BoutComparison(BaseModel):
     """One aligned planned-vs-actual pair, or a solo planned (MISSED)
     or actual (EXTRA) when the rep counts don't match.
     """
+
+    model_config = _CFG
 
     outcome: BoutOutcome
     planned: PlannedBout | None  # None when outcome == EXTRA
@@ -131,13 +150,14 @@ class BoutComparison:
     within_tolerance: bool  # both duration and target (when present) inside tolerance
 
 
-@dataclass(frozen=True)
-class SetAdherence:
+class SetAdherence(BaseModel):
     """Per-set roll-up of bout comparisons. ``set_id`` matches
     ``PlannedBout.set_id``; ``None`` collects the top-level reps and the EXTRA bouts that
     had no planned counterpart. ``actual_count`` is the set's paired reps; extras are
     ``extra_count`` alone.
     """
+
+    model_config = _CFG
 
     set_id: int | None
     planned_count: int
@@ -155,12 +175,13 @@ class SetAdherence:
     not_reached_count: int = 0
 
 
-@dataclass(frozen=True)
-class IntervalAdherence:
+class IntervalAdherence(BaseModel):
     """Top-level result of comparing a planned session structure against
-    its actual execution. Applicable only to run/bike sessions with
-    structured interval plans and detected work bouts.
+    its actual execution. Applicable only to run, bike and swim sessions
+    (``adherence.classify``) with structured interval plans and detected work bouts.
     """
+
+    model_config = _CFG
 
     applicable: bool
     reason: str | None  # why ``applicable=False`` (e.g. "no_interval_analysis")
@@ -169,6 +190,6 @@ class IntervalAdherence:
     adherence_score: float | None  # 0–100; None when not applicable
     target_metric: str | None  # "power" | "speed" | "heart_rate" — None if no numeric comparison done
     used_thresholds: bool  # True when athlete thresholds enabled numeric comparison
-    bout_comparisons: list[BoutComparison] = field(default_factory=list)
-    sets: list[SetAdherence] = field(default_factory=list)
-    summary_notes: list[str] = field(default_factory=list)
+    bout_comparisons: list[BoutComparison] = Field(default_factory=list)
+    sets: list[SetAdherence] = Field(default_factory=list)
+    summary_notes: list[str] = Field(default_factory=list)

@@ -1,11 +1,11 @@
-"""The LLM cost ledger — one append-only row per (model run × model).
+"""The LLM cost ledger — one append-only row per bounded model call.
 
-Every server-side model spend (the swim parse; older rows hold the deleted coach
-chat's and routines') lands here via ``traen/llm/accounting.py`` — the one sanctioned
-wrapper around a model call (harness-enforced). The four query dimensions are plain
-indexed columns: time (``occurred_at``), consumer (``"swim:parse"``), model, and
-athlete (RLS, like every athlete-owned table). Token counts ride along so cost can be
-recomputed if the pricing table lags a new model.
+Every server-side model spend (the swim parse and the shoe pick; older rows hold the
+deleted coach chat's and routines') lands here via ``traen/llm/accounting.py`` — the one
+sanctioned wrapper around a model call (harness-enforced). The five query dimensions are
+plain indexed columns: time (``occurred_at``), consumer (``"swim:parse"``), provider,
+model, and athlete (RLS, like every athlete-owned table). Token counts ride along so cost
+can be recomputed if the pricing table lags a new model.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from traen.db.identity import AthleteScopedMixin
 
 
 class LLMCostEvent(AthleteScopedMixin, Base):
-    """One model's spend within one run."""
+    """One bounded call's spend."""
 
     __tablename__ = "llm_cost_events"
 
@@ -48,9 +48,10 @@ class LLMCostEvent(AthleteScopedMixin, Base):
     # `structured_model_echo_differs` with both ids when the echo disagrees.
     model: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
-    # Where cost_usd came from: "provider" (the SDK reported money), "computed" (we
-    # priced tokens through traen/llm/pricing.py), or "unknown" (no USD available and
-    # no rate card). A USD figure whose origin is ambiguous is one nobody can trust.
+    # Where cost_usd came from: "computed" (we priced tokens through
+    # traen/llm/pricing.py) or "unknown" (no rate card). Older rows may hold
+    # "provider" (the deleted agent loop's SDK reported money). A USD figure whose
+    # origin is ambiguous is one nobody can trust.
     cost_source: Mapped[str] = mapped_column(Text, nullable=False, server_default="unknown")
     # Which rate table produced a "computed" cost. Without it a recomputation later
     # cannot reproduce the number — and the tiered/dated cards exist precisely so it
@@ -68,9 +69,9 @@ class LLMCostEvent(AthleteScopedMixin, Base):
     reasoning_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cache_read_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
     cache_write_tokens: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    # The SDK session id — shared by every row of one run, so a multi-model run
-    # groups without a cross-table FK.
+    # The deleted agent loop's SDK session id, on older rows. Nothing writes or reads
+    # it now (``accounting.CostEvent`` has no session id).
     session_id: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # The raw per-model usage entry (or the aggregate usage dict on the fallback
-    # path) — preserves any field not columned above.
+    # The provider's raw usage payload (``TokenUsage.detail``) — preserves any field
+    # not columned above.
     detail: Mapped[dict | None] = mapped_column(NullableJSONB, nullable=True)

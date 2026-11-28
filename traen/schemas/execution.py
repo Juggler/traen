@@ -4,11 +4,9 @@ One versioned Pydantic shape per (session, week), assembled at read time by
 :mod:`traen.analytics.execution` and consumed unchanged by every surface:
 `week_review(detail)` and the dashboard plan payload.
 
-Phase note: ``partial`` and ``modified`` are derived by the assembler's
-status ladder (Phase 2). Nothing produces ``substituted``: matching is
-sport-strict (``traen.transformers.matching``), so the enum has no member for it;
-the string is still matched as an executed status, and the page schemas'
-``Literal``s (``traen/schemas/dashboard.py``) still admit it.
+``partial`` and ``modified`` are derived by the assembler's status ladder. There is no
+substituted status: matching is sport-strict (``traen.transformers.matching``), so a
+session done as another sport is not matched to it.
 """
 
 from __future__ import annotations
@@ -33,9 +31,8 @@ class ExecutionStatus(str, enum.Enum):
     PLANNED = "planned"
 
 
-#: The statuses that count as done. Nothing produces "substituted" (it has no member above);
-#: it stays here because the page schemas' ``Literal``s still admit it.
-EXECUTED_STATUSES: frozenset[str] = frozenset({"completed", "partial", "modified", "substituted"})
+#: The statuses that count as done.
+EXECUTED_STATUSES: frozenset[str] = frozenset({"completed", "partial", "modified"})
 
 
 class Provenance(str, enum.Enum):

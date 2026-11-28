@@ -11,7 +11,7 @@ Two things to know before reading it:
    (zone | percent | offset, plus `of`). The bridge produces plain dicts that
    are fed in as `IntensityTarget(**intensity_dict)`.
 
-2. `threshold_pace` -> `threshold_speed` normalisation  (CHALLENGE B).
+2. `threshold_pace` -> `threshold_speed` normalisation.
    The prescription models name the run-pace reference "threshold_pace"
    (BikeIntensityTarget.of / RunIntensityTarget.of Literal). The threshold
    pipeline (zones_view.build_threshold_dict / THRESHOLD_TO_ANCHOR) names the
@@ -19,11 +19,11 @@ Two things to know before reading it:
    the zone_sets keys. `IntensityTarget` normalises "threshold_pace" to
    "threshold_speed" on construction so resolution lines up with the profile.
 
-Profile dict keys (CHALLENGE B mapping) — supplied by
+Profile dict keys — supplied by
 `zones_view.build_threshold_dict`, whose keys used by this resolver include:
     ftp, lthr_bike, lthr_run, threshold_speed, css   (all float | None)
 
-zone_sets shape (CHALLENGE C) — supplied by `zones_view.to_resolver_dict`:
+zone_sets shape — supplied by `zones_view.to_resolver_dict`:
     dict[(sport_str, metric_str), list[{"name", "lower", "upper"}]]
 e.g. {("bike", "power"): [{"name": "Z2", "lower": 0.55, "upper": 0.75}, ...]}
 """

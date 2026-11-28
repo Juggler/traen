@@ -16,13 +16,8 @@ from __future__ import annotations
 
 import math
 
-from traen.schemas.session_analysis import (
-    Segment,
-    SessionStructure,
-    is_span_id,
-    parse_span_id,
-    validate_segment_id,
-)
+from traen.schemas.segment_id import is_span_id, parse_span_id, validate_segment_id
+from traen.schemas.session_analysis import Segment, SessionStructure
 from traen.schemas.streams import StreamPayload
 
 __all__ = ["Sample", "bin_at", "bins_in", "resolve_hull", "resolve_segment", "samples_in"]

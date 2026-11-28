@@ -42,13 +42,6 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from traen.schemas.plan_vocabulary import KEY_SESSION_RULE
-from traen.schemas.segment_id import (  # noqa: F401 — re-exported: the grammar's home is `segment_id`
-    SEGMENT_ID_RE,
-    SPAN_PREFIX,
-    is_span_id,
-    parse_span_id,
-    validate_segment_id,
-)
 from traen.schemas.streams import StreamCoverage
 
 _CFG = ConfigDict(extra="forbid")
@@ -58,8 +51,8 @@ _CFG = ConfigDict(extra="forbid")
 _FLAGGED = "Present only when this recording is flagged as a glitch: how to read its values."
 
 # ── the addressing grammar ──────────────────────────────────────────────────
-# Defined in ``traen.schemas.segment_id``, which the tool that publishes the
-# grammar imports too; re-exported here so every import path holds.
+# The id grammar itself (the matcher, the span and validation helpers) lives in
+# ``traen.schemas.segment_id``; import it from there. These are the segments it names.
 
 SegmentKind = Literal["warmup", "cooldown", "steady", "rep", "rest", "work", "recovery", "unmatched"]
 

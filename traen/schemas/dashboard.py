@@ -613,7 +613,7 @@ class WeekRollup(BaseModel):
     key_count: int = 0
     by_sport: list[SportHours] = Field(default_factory=list)
     # Completed-vs-planned headline (0/None until the week has executions).
-    done_count: int = 0               # completed + partial + modified + substituted
+    done_count: int = 0               # completed + partial + modified
     missed_count: int = 0
     executed_hours: float | None = None  # matched-activity hours actually recorded
     mean_score: float | None = None      # mean composite execution score
@@ -780,7 +780,7 @@ class SessionView(BaseModel):
     purpose: str
     workout_type: str | None = None
     difficulty: int | None = None
-    status: Literal["today", "planned", "completed", "partial", "modified", "substituted", "missed"]
+    status: Literal["today", "planned", "completed", "partial", "modified", "missed"]
     key: bool = Field(default=False, description=f"A key session: {KEY_SESSION_RULE}.")
     export_to_garmin: bool = True
     duration_min: float | None = None
@@ -974,7 +974,7 @@ class SessionSummary(BaseModel):
     description: str = ""
     workout_type: str | None = None
     difficulty: int | None = None
-    status: Literal["today", "planned", "completed", "partial", "modified", "substituted", "missed"]
+    status: Literal["today", "planned", "completed", "partial", "modified", "missed"]
     key: bool = False
     export_to_garmin: bool = True
     duration_min: float | None = None

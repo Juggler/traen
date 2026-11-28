@@ -141,11 +141,10 @@ def test_planned_intensity_label():
 def test_an_offset_bout_is_labelled_in_the_swim_pace_zones():
     """W3d: a swim offset resolves against CSS (1:40 + 5 s = 0.952 of CSS: the
     default swim set's Threshold band); without CSS it gets no label."""
-    from dataclasses import replace
 
     from traen.zone_defaults import SWIM_PACE_DEFAULTS
 
-    bout = replace(_planned(percent=None, of="css"), intensity_offset="+5s/100m")
+    bout = _planned(percent=None, of="css").model_copy(update={"intensity_offset": "+5s/100m"})
     zone_sets = {("swim", "pace"): SWIM_PACE_DEFAULTS}
     assert _bout_zone_label(bout, {"css": 1.0}, zone_sets) == "THRESHOLD"
     assert _bout_zone_label(bout, {"css": None}, zone_sets) is None

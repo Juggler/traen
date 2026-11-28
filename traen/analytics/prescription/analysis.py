@@ -78,7 +78,7 @@ leaves the label's word standing too.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT, FALLBACK_BUDGET, LOOSE_INTENTS
 from traen.analytics.forecast.estimator import (
@@ -214,7 +214,7 @@ def _resolved(bout: PlannedBout, sport: str, profile: dict, zone_sets: dict) -> 
     send-off (``estimator.session_duration_minutes``)."""
     if bout.send_off_share_seconds is None or bout.duration_seconds is not None:
         return [_resolve(bout, sport, profile, zone_sets)]
-    without = replace(bout, send_off_share_seconds=None)
+    without = bout.model_copy(update={"send_off_share_seconds": None})
     if bout_duration_hours(without, bout_if(without, profile, zone_sets, sport)[0], profile, sport) is None:
         return [_resolve(without, sport, profile, zone_sets)]
     resolved = _resolve(bout, sport, profile, zone_sets)
