@@ -5,7 +5,9 @@
   // reads as one line ("8 × 100 m", 1:55 /100 m, 20 s rest between); an irregular one lists its
   // steps under its name. The main effort's step is marked by its number. Every number is a
   // structured field the server wrote (StepView), never a description; the expected line (session
-  // stimulus W2b) sits under the target it predicts, never in its place.
+  // stimulus W2b) sits under the target it predicts, never in its place. A swim drill is titled by
+  // the drill itself, its focus under it ("2 × 50 m", Catch-up, "Focus: …"), and the kit a set
+  // needs is a row of chips on that set, not fine print.
   import ExpectedLine from "./ExpectedLine.svelte";
   import { amountOf, extraTargets, restWords, setSummary, targetParts } from "../sessionView.js";
   import { targetWords } from "../words.js";
@@ -13,12 +15,15 @@
   /** `main` is the index of the top-level step that holds the session's main effort, or null. */
   let { steps = [], main = null } = $props();
 
+  /** A regular set's kit, said once: the set's own and what its effort and rest name. */
+  const setKit = (group, set) => [...new Set([
+    ...(group.equipment ?? []), ...(set.effort.equipment ?? []), ...(set.rest?.equipment ?? []),
+  ])];
   const isRest = (step) => step.kind === "rest" || step.intent === "recovery" || step.intent === "rest";
-  /** The step's fine print: its cue, stroke, kit and other targets; its RPE when a target leads. */
+  /** The step's fine print: its cue, stroke and other targets; its RPE when a target leads. */
   const meta = (step, withRpe) => [
     step.cue,
     step.stroke && !/^free/i.test(step.stroke) ? step.stroke.replace(/_/g, " ") : null,
-    ...(step.equipment ?? []),
     ...extraTargets(step),
     withRpe ? step.rpe : null,
   ].filter(Boolean);
@@ -32,9 +37,23 @@
     </p>
   {:else if step.rpe}
     <p class="target"><span class="tv tnum">{step.rpe}</span></p>
-  {:else if !isRest(step)}
+  {:else if !isRest(step) && !step.drill}
     <p class="target none">No target</p>
   {/if}
+{/snippet}
+
+{#snippet kit(items)}
+  {#if items?.length}
+    <ul class="kit" aria-label="Kit">
+      {#each [...new Set(items)] as item (item)}<li class="chip">{item[0].toUpperCase() + item.slice(1)}</li>{/each}
+    </ul>
+  {/if}
+{/snippet}
+
+{#snippet drillHead(drill, name, amount)}
+  <p class="line"><span class="nm">{drill.name}<span class="tag">Drill</span></span><span class="amt tnum">{amount ?? ""}</span></p>
+  {#if name && name !== drill.name}<p class="sub">{name}</p>{/if}
+  {#if drill.focus}<p class="focus">Focus: {drill.focus}</p>{/if}
 {/snippet}
 
 {#snippet fine(step)}
@@ -47,7 +66,12 @@
   <li class="row" class:main={isMain} class:inner={no == null} class:rest={isRest(step)}>
     {#if no != null}<span class="no tnum">{no}</span>{/if}
     <div class="cell">
-      <p class="line"><span class="nm">{step.name}</span><span class="amt tnum">{amountOf(step) ?? ""}</span></p>
+      {#if step.drill}
+        {@render drillHead(step.drill, step.name, amountOf(step))}
+      {:else}
+        <p class="line"><span class="nm">{step.name}</span><span class="amt tnum">{amountOf(step) ?? ""}</span></p>
+      {/if}
+      {@render kit(step.equipment)}
       {@render target(step)}
       {@render fine(step)}
     </div>
@@ -59,12 +83,17 @@
   <li class="row" class:main={isMain} class:inner={no == null}>
     {#if no != null}<span class="no tnum">{no}</span>{/if}
     <div class="cell">
-      <p class="line">
-        <span class="nm">{group.name || set?.effortName || "Set"}</span>
-        <span class="amt tnum">{set ? set.amount : group.count > 1 ? `${group.count} rounds` : group.set_total ?? ""}</span>
-      </p>
+      {#if set?.effort.drill}
+        {@render drillHead(set.effort.drill, set.effortName || group.name, set.amount)}
+      {:else}
+        <p class="line">
+          <span class="nm">{group.name || set?.effortName || "Set"}</span>
+          <span class="amt tnum">{set ? set.amount : group.count > 1 ? `${group.count} rounds` : group.set_total ?? ""}</span>
+        </p>
+      {/if}
       {#if set}
-        {#if set.effortName}<p class="sub">{set.effortName}</p>{/if}
+        {#if set.effortName && !set.effort.drill}<p class="sub">{set.effortName}</p>{/if}
+        {@render kit(setKit(group, set))}
         {@render target(set.effort)}
         {#if set.rest}
           {@const at = targetWords(set.rest.intensity_target)}
@@ -74,6 +103,7 @@
         {#if group.send_off}<p class="between tnum">On {group.send_off} (each rep starts on the clock)</p>{/if}
         {@render fine(set.effort)}
       {:else}
+        {@render kit(group.equipment)}
         {#if group.set_total && group.count > 1}<p class="sub tnum">{group.set_total} in all{#if group.send_off}, on {group.send_off}{/if}</p>{/if}
         <ol class="steps">
           {#each group.children as child, i (i)}
@@ -120,4 +150,10 @@
   .between { margin: var(--space-1) 0 0; padding-left: var(--space-2); border-left: 2px solid var(--border-2);
              font: 500 var(--fs-small)/1.4 var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-1); }
   .whole { white-space: nowrap; }
+  .tag { margin-left: var(--space-2); padding: 1px var(--space-2); border-radius: var(--r-chip); vertical-align: 1px;
+         background: var(--accent-chip-bg); font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--accent-text); }
+  .focus { margin: 0; font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
+  .kit { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  .chip { font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-1); background: var(--surface-2);
+          border-radius: var(--r-chip); padding: 2px var(--space-2); }
 </style>

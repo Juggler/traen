@@ -65,6 +65,7 @@ from traen.schemas.dashboard import (
     CommitmentDayView,
     CompletionSummary,
     DeltaView,
+    DrillView,
     ExecutionView,
     ExerciseView,
     ExpectedStepView,
@@ -244,6 +245,13 @@ def fmt_format(fmt: dict | None) -> str | None:
 
 def _humanize(value: str) -> str:
     return value.replace("_", " ")
+
+
+def _drill(info: dict | None) -> DrillView | None:
+    """A swim step's ``drill_info`` as the step's title and focus; None without a drill name."""
+    if not info or not (info.get("drill_name") or "").strip():
+        return None
+    return DrillView(name=info["drill_name"].strip(), focus=(info.get("focus_cue") or "").strip() or None)
 
 
 def _step_kind(step: dict) -> str:
@@ -587,6 +595,7 @@ def _normalize_step(
             label=rep.get("label"),
             set_total=fmt_distance_m(total_m) if total_m else None,
             send_off=clock_text(send_off) if send_off and send_off > 0 else None,
+            equipment=[_humanize(e) for e in (step.get("equipment") or [])],
             children=[
                 _normalize_step(c, sport=sport, thresholds=thresholds, zone_sets=zone_sets, expect=expect,
                                 send_off_share=shares.get(id(c)))
@@ -604,6 +613,7 @@ def _normalize_step(
         equipment=[_humanize(e) for e in (step.get("equipment") or [])],
         stroke=step.get("stroke"),
         cue=(step.get("description") or None),
+        drill=_drill(step.get("drill_info")),
         intensity_target=intensity_target,
         profile=_profile_segment(
             step, sport=sport, intensity=fraction, thresholds=thresholds, zone_sets=zone_sets,

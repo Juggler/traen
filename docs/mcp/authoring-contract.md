@@ -151,17 +151,13 @@ fuelling:
   notes: "start in hour 1; gels he has trained with"
 ```
 
-Rates per hour, never session totals, and at least one dose (a notes-only block
-asserts nothing). The during-session dose only: no pre-session meals, daily
-intake or recovery nutrition.
+Rates per hour, never session totals, and at least one dose. The during-session
+dose only: no pre-session meals, daily intake or recovery nutrition.
 
 ### Intensity targets — exactly one of zone / percent / offset
 
-The three modes are ALTERNATIVES, never siblings: a `targets` that repeats
-`intensity` is refused where the YAML is parsed, before any schema runs — one
-mode would otherwise silently win and the others be dropped.
-
-Zone mode, for easy and steady work:
+The modes are alternatives: a repeated `intensity` is refused. Zone mode, for
+easy and steady work:
 
 ```yaml
 targets:
@@ -196,6 +192,13 @@ A swim `repeat` takes `send_off_seconds`, the clock each rep starts on:
 `repeat: {count: 8, send_off_seconds: 205}` is "8 × 200 on 3:25". One round lasts
 exactly the send-off, with no anchor needed, so write no rest step inside it: the
 rest is what the clock leaves (a timed child is taken out of the send-off).
+
+### Swim drills and kit
+
+Kit is a step's `equipment` (`pull_buoy`, `paddles`, `fins`, `kickboard`,
+`snorkel`, `tempo_trainer`, `band`), or a `repeat`'s for every rep; a drill step
+names its drill in `drill_info: {drill_name, focus_cue}`. The app shows these.
+Rotating drills: a `block` of one `repeat` each.
 
 ### One measure per bout — chosen by rule
 

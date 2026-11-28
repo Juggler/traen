@@ -50,6 +50,7 @@ The code-quality project (D179) makes what exists correct, simple and fast where
 
 ## Next
 - **Estimated distance** (D191, feature development): a run or ride still to come shows its distance read off the athlete's own recent laps. Still to see: the estimates on production against the next week's real runs and rides.
+- **Swim drills and kit** (D190, feature development): the contract names a swim step's kit and drill, and the session screen shows them. Still to see: the planner's next swim written with them, on the screen.
 - **Still to read on production, each with its first use** (package 1): a write id with the planner's next plan write; an `answer_history` row with the next changed answer; `tool_calls` rows with the next calls (the client-family markers for Claude Code and ChatGPT are guesses); the change list on a real session as he sees it (built read-only with the deployed code on 11-19 for 78 real sessions: every one carries a list, every author has a label, none lacks a reason; the look is the owner's). The recorder is proven on production only where its insert is refused (the read-only role: swallowed, quiet); the undo is proven in tests only.
 - **Package 3, not yet seen:** the Plan page on real items (the import wrote 150 on 11-23), the response-time budget row (needs readable logs), the owner's look.
 - **Package 3 follow-ups, open:** the dashboard's HRV 7-day average (D130; the printers share `weight_measures.py` below the pages, package 5 put the W/kg there), and a removed session's history.
