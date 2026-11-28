@@ -49,7 +49,7 @@ from traen.analytics.threshold_state.models import (
     ConditionFindingStatus,
     RetestConditions,
 )
-from traen.db.models import OutlierStatus, ProtocolQuality
+from traen.db.models import CandidateSourceType, OutlierStatus, ProtocolQuality
 
 #: The anchors whose tests are swum, the only ones a pool length applies to.
 _SWIM_ANCHORS = frozenset({AnchorId.CSS, AnchorId.LT1_PACE_SWIM})
@@ -61,9 +61,11 @@ __all__ = [
     "RetestReadiness",
     "condition_findings",
     "conditions_of",
+    "effective_source_type",
     "protocol_of",
     "retest_readiness",
     "same_administration",
+    "source_label",
 ]
 
 #: MATHEMATICAL, not a preference. Two administrations give exactly ONE difference, and one
@@ -130,6 +132,33 @@ def protocol_of(candidate: AnchorCandidate) -> str | None:
         return None
     protocol_id = ref.get("test_protocol_id")
     return protocol_id if isinstance(protocol_id, str) else None
+
+
+def _protocol_not_recorded(candidate) -> bool:
+    return candidate.source_type == CandidateSourceType.PROTOCOL_TEST and protocol_of(candidate) is None
+
+
+def effective_source_type(candidate) -> CandidateSourceType:
+    """The source a candidate is trusted as: its own, except a ``protocol_test`` that names no
+    protocol (:func:`protocol_of` is None), which reads as a ``manual_entry`` (E-S170).
+
+    Such a row is a number carried over or declared without the test behind it (a re-dated
+    backfill, say), so it is evidence of a bare statement and no more. It is the source every
+    decision reads: the selector's rank, status, trust, disagreement and corroboration, the
+    outlier cap, whether it holds the provisional LTHR off, and the action flags. The stored row
+    keeps its ``protocol_test``, and a reader shows it as such, labelled (:func:`source_label`).
+    Takes any row with ``source_type`` and ``evidence_ref`` (a candidate or a stored row)."""
+    if _protocol_not_recorded(candidate):
+        return CandidateSourceType.MANUAL_ENTRY
+    return candidate.source_type
+
+
+def source_label(candidate) -> str:
+    """A candidate's source as a reader sees it: the stored source, with "(protocol not
+    recorded)" after a ``protocol_test`` that names no protocol (:func:`effective_source_type`)."""
+    if _protocol_not_recorded(candidate):
+        return f"{candidate.source_type.value} (protocol not recorded)"
+    return candidate.source_type.value
 
 
 def same_administration(a: AnchorCandidate, b: AnchorCandidate) -> bool:

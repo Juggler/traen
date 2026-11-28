@@ -24,6 +24,9 @@ def _c(**k):
         staleness_band=StalenessBand.FRESH,
     )
     base.update(k)
+    # A protocol test names its protocol: one that names none is trusted as a manual entry (E-S170).
+    if base.get("source_type") == CandidateSourceType.PROTOCOL_TEST and "evidence_ref" not in k:
+        base["evidence_ref"] = {"test_protocol_id": "ftp_20min"}
     return AnchorCandidate(**base)
 
 

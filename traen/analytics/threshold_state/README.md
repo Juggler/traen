@@ -162,6 +162,10 @@ lab_test  >  protocol_test  >  race_derived  >  workout_derived
           >  submax_model   >  vendor_estimate  >  manual_entry
 ```
 
+Every decision reads a candidate's source through `retest.effective_source_type`: a
+`protocol_test` that names no protocol is a `manual_entry` there (E-S170), and shows as stored,
+labelled "protocol not recorded".
+
 ### Hierarchy inversion
 
 A fresh, qualified `race_derived` candidate can outrank a stale or very stale

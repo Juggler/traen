@@ -1,4 +1,5 @@
 # tests/traen/analytics/threshold_state/test_scenarios.py
+import itertools
 from datetime import date, datetime
 from pathlib import Path
 
@@ -23,6 +24,18 @@ from traen.db.models import OutlierStatus, ProtocolQuality
 FIXTURES = sorted(Path(__file__).parent.glob("fixtures/scenarios/*.yaml"))
 
 
+#: A scenario's protocol test that names no protocol gets one of its own, distinct per row: a
+#: protocol_test naming none is trusted as a manual entry (E-S170), and a protocol shared by two rows
+#: would make them one administration or one protocol's repeat, which no scenario here describes.
+_UNNAMED_PROTOCOLS = itertools.count(1)
+
+
+def _evidence_ref(d: dict) -> dict | None:
+    if "evidence_ref" in d or d["source_type"] != CandidateSourceType.PROTOCOL_TEST.value:
+        return d.get("evidence_ref")
+    return {"test_protocol_id": f"scenario_protocol_{next(_UNNAMED_PROTOCOLS)}"}
+
+
 def _build_candidate(d: dict, as_of: datetime) -> AnchorCandidate:
     anchor_id = AnchorId(d["anchor_id"])
     value = float(d["value"])
@@ -41,7 +54,7 @@ def _build_candidate(d: dict, as_of: datetime) -> AnchorCandidate:
         recency_days=recency,
         staleness_band=_staleness_band_for(anchor_id, recency),
         derivation_method=d.get("derivation_method"),
-        evidence_ref=d.get("evidence_ref"),
+        evidence_ref=_evidence_ref(d),
         protocol_quality=ProtocolQuality(d.get("protocol_quality", "unknown")),
         outlier_status=OutlierStatus(d.get("outlier_status", "none")),
         supporting_efforts_count=d.get("supporting_efforts_count"),

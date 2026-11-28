@@ -29,7 +29,8 @@ from traen.db.models import (
 
 def _insert_ftp_only(session, source_date):
     add_candidate(session, AnchorSport.CYCLING, AnchorId.FTP, 300.0, "W", source_date,
-                  derivation_method="test fixture", evidence_ref={"test_id": "fixture"}, evidence_summary="fixture",
+                  derivation_method="test fixture", evidence_ref={"test_protocol_id": "ftp_20min"},
+                  evidence_summary="fixture",
                   protocol_quality=ProtocolQuality.ACCEPTABLE)
     session.commit()
 
@@ -62,7 +63,8 @@ def test_service_returns_authoritative_ftp_for_cyclist(db_session):
 
 def test_overall_confidence_uses_set_zones_anchor(db_session):
     add_candidate(db_session, AnchorSport.CYCLING, AnchorId.FTP, 300.0, "W", date(2026, 4, 5),
-                  derivation_method="test fixture", evidence_ref={"test_id": "fixture"}, evidence_summary="fixture",
+                  derivation_method="test fixture", evidence_ref={"test_protocol_id": "ftp_20min"},
+                  evidence_summary="fixture",
                   protocol_quality=ProtocolQuality.ACCEPTABLE)
     db_session.commit()
 
@@ -102,7 +104,8 @@ def test_severe_domain_falls_back_to_ftp_when_cp_missing(db_session):
 
 def test_severe_domain_emitted_for_running(db_session):
     add_candidate(db_session, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 4.0, "m/s", date(2026, 4, 5),
-                  derivation_method="test fixture", evidence_ref={"test_id": "fixture"}, evidence_summary="fixture",
+                  derivation_method="test fixture", evidence_ref={"test_protocol_id": "threshold_pace_30min"},
+                  evidence_summary="fixture",
                   protocol_quality=ProtocolQuality.ACCEPTABLE)
     db_session.commit()
     result = get_threshold_state(

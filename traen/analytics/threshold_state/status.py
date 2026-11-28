@@ -159,7 +159,12 @@ class AnchorStanding(BaseModel):
         t = self.targeting
         if self.status is not AnchorStatus.STALE or not _selected(t):
             return None
-        source = t.source_type.value if t.source_type else "unknown"
+        if t.candidate is not None:
+            from traen.analytics.threshold_state.retest import source_label
+
+            source = source_label(t.candidate)
+        else:
+            source = t.source_type.value if t.source_type else "unknown"
         shown = f"{t.display_value} {t.display_unit or ''}".strip()
         day = t.source_date.isoformat() if t.source_date else "undated"
         return f"{source} {shown} ({day}) not selected"

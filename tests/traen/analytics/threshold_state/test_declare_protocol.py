@@ -343,8 +343,9 @@ def test_every_mapped_anchor_belongs_to_its_mapped_sport():
 
 
 def _seed(session, value: float, **kw):
+    kw = {"evidence_ref": {"fixture": True}} | kw
     add_candidate(session, AnchorSport.CYCLING, AnchorId.FTP, value, "W", date.today(), derivation_method="fixture",
-                  evidence_ref={"fixture": True}, evidence_summary="fixture", **kw)
+                  evidence_summary="fixture", **kw)
 
 
 def test_lab_test_still_outranks_a_declared_protocol_result(db_session):
@@ -381,6 +382,8 @@ def test_device_verified_extraction_outranks_a_same_day_self_report(db_session):
         source_type=CandidateSourceType.PROTOCOL_TEST,
         protocol_quality=ProtocolQuality.UNKNOWN,
         supporting_efforts_count=1,
+        # The extraction names its protocol and its recording, as `candidates._candidate_on` writes it.
+        evidence_ref={"test_protocol_id": "ftp_20min", "activity_id": "fixture-activity"},
     )
     record_declared_candidate(
         db_session, via="test_fixture",

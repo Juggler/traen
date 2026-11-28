@@ -94,7 +94,8 @@ def day(still_clock) -> dt.date:
             return dt.datetime.combine(d, dt.time(hour, 0))
 
         add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 250.0, "W", today - dt.timedelta(days=5),
-                      derivation_method="test fixture", evidence_ref={"recorded_via": "test"},
+                      derivation_method="test fixture",
+                      evidence_ref={"recorded_via": "test", "test_protocol_id": "ftp_20min"},
                       protocol_quality=ProtocolQuality.ACCEPTABLE)
         _add(s, "honestride", SportType.BIKE, at(6), 60, distance_km=30.0, avg_hr=140, max_hr=170, avg_power=200,
              weighted_power=210, peak_power_20min=240, peak_power_5min=270, vo2max=50.0, title="Ride")
@@ -328,7 +329,8 @@ def test_activity_detail_names_a_threshold_declared_from_the_flagged_recording(d
     """Science post review of #669, Must 1: the declaration stays, and the sentence says which."""
     with use_athlete(resolve_athlete_id(SUBJECT)), open_session() as s:
         add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 380.0, "W", day, evidence_ref={
-            "declared_via": "test_review", "activity_keys": ["glitchride"], "self_reported": False})
+            "declared_via": "test_review", "activity_keys": ["glitchride"], "self_reported": False,
+            "test_protocol_id": "ftp_20min"})
         s.commit()
     _set_flag("glitchride", True)
     with use_subject(SUBJECT):

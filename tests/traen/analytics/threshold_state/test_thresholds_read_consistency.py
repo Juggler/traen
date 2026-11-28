@@ -211,7 +211,8 @@ class TestAConfirmedLevelAndHeartRateError:
 
     def test_an_older_test_without_a_protocol_is_superseded_by_a_confirmed_level(self):
         """The shape of the survey's lthr_bike: a fresh 177 bpm, an 180 bpm from an earlier
-        ftp_20min, and an older 170 bpm that names no protocol (7 bpm off, bpm bands)."""
+        ftp_20min, and an older 170 bpm that names no protocol. That row is a manual entry
+        (E-S170): it disagrees with nothing, so no note names it."""
         cands = [
             self._lthr(177.0, date(2026, 10, 28)),
             self._lthr(180.0, date(2026, 8, 19)),
@@ -220,9 +221,7 @@ class TestAConfirmedLevelAndHeartRateError:
         state = _state(AnchorId.LTHR_CYCLING, cands)
         conf = state.confidence.per_anchor[0]
         assert conf.usable_for_zone_setting is True
-        assert "earlier protocol_test 170 bpm (2026-04-15); a repeated result since confirms the change" in (
-            conf.measurement_notes
-        )
+        assert not any("170 bpm" in note for note in conf.measurement_notes)
         (promote,) = [
             f for f in state.interpretation.action_flags if f.action_type is ActionType.PROMOTE_CANDIDATE
         ]

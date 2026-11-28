@@ -32,6 +32,7 @@ from traen.analytics.threshold_state.models import (
     SelectionStatus,
     StalenessBand,
 )
+from traen.analytics.threshold_state.retest import effective_source_type, source_label
 from traen.analytics.threshold_state.status import AnchorStanding, AnchorStatus, sport_standings
 from traen.analytics.threshold_state.status import standings as status_standings
 from traen.analytics.threshold_state.vocabulary import anchor_for, anchor_name, sport_word
@@ -77,10 +78,17 @@ def distinct_evidence(candidates: Iterable) -> list:
 
 def _evidence_rank(c) -> tuple:
     return (
-        SOURCE_TIER[c.source_type],
+        SOURCE_TIER[effective_source_type(c)],
         _QUALITY_RANK.get(c.protocol_quality, 2),
         c.outlier_status is not OutlierStatus.NONE,
     )
+
+
+def _anchor_source(a) -> str:
+    """A selected anchor's source in words, labelled as its candidate is (``retest.source_label``)."""
+    if a.candidate is not None:
+        return source_label(a.candidate)
+    return a.source_type.value if a.source_type else "unknown"
 
 
 def _newer_candidate_notes(a, state) -> list[str]:
@@ -98,7 +106,7 @@ def _newer_candidate_notes(a, state) -> list[str]:
         if (c.source_date, c.display_value, c.display_unit) == (a.source_date, a.display_value, a.display_unit):
             continue  # the selected result, however many rows carry it
         notes.append(
-            f"{c.source_type.value} {c.display_value} {c.display_unit} ({c.source_date.isoformat()}) not selected"
+            f"{source_label(c)} {c.display_value} {c.display_unit} ({c.source_date.isoformat()}) not selected"
         )
     return notes[:3]
 
@@ -456,7 +464,7 @@ def action_flag_rows(result, stale_result=None) -> list[dict]:
                 row = _flag_row(sport_enum, flag)
                 row["on_file"] = (
                     f"{anchor.display_value} {anchor.display_unit or ''}".rstrip()
-                    + f" ({anchor.source_type.value if anchor.source_type else 'unknown'}, "
+                    + f" ({_anchor_source(anchor)}, "
                     f"{anchor.source_date.isoformat() if anchor.source_date else 'undated'})"
                 )
                 rows.append(row)

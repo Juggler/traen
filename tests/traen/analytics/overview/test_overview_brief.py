@@ -109,7 +109,8 @@ def _seed(athlete: uuid.UUID, *, days: int = 120) -> None:
                     source_kind=source_kind, evidence_tier=tier, quality={}, source_endpoint="test",
                 ))
         add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 287.0, "W", today - dt.timedelta(days=10),
-                      derivation_method="test fixture", evidence_ref={"recorded_via": "test"},
+                      derivation_method="test fixture",
+                      evidence_ref={"recorded_via": "test", "test_protocol_id": "ftp_20min"},
                       protocol_quality=ProtocolQuality.ACCEPTABLE)
         s.add(PlanMacro(
             athlete_profile={"name": FORBIDDEN["profile"], "dob": "1990-01-01", "weight_kg": 70},

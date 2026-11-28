@@ -682,6 +682,8 @@ def _ftp_candidate(value: float, source_date: date) -> ThresholdAnchorCandidate:
         unit="W",
         source_type=CandidateSourceType.PROTOCOL_TEST,
         source_date=source_date,
+        # A protocol test names its protocol; one naming none is a manual entry (E-S170).
+        evidence_ref={"test_protocol_id": "ftp_20min"},
         protocol_quality=ProtocolQuality.HIGH,
         outlier_status=OutlierStatus.NONE,
         sport_specificity_ok=True,

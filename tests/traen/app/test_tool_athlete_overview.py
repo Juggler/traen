@@ -255,7 +255,7 @@ def test_a_stale_anchor_gives_reference_bounds_labelled_as_stale(athlete):
     with use_athlete(athlete), open_session() as s:
         add_candidate(s, AnchorSport.SWIMMING, AnchorId.CSS, 100 / 90.0, "m/s",
                       athlete_today() - dt.timedelta(days=120), derivation_method="test fixture",
-                      evidence_ref={"recorded_via": "test"})
+                      evidence_ref={"recorded_via": "test", "test_protocol_id": "css_400_200"})
     text = _call(sections=["thresholds"])["text"]
     line = next(line for line in text.splitlines() if line.startswith("swim pace, of: css"))
     assert "CSS 1:30 /100 m, stale — reference only, not a current anchor" in line

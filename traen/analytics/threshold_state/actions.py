@@ -20,6 +20,7 @@ from traen.analytics.threshold_state.models import (
     SelectionStatus,
     StalenessBand,
 )
+from traen.analytics.threshold_state.retest import effective_source_type
 from traen.analytics.threshold_state.vocabulary import anchor_name
 
 _GOLD_STANDARD_SOURCES = {
@@ -35,6 +36,11 @@ _UPPER_BOUNDARY = {
     AnchorId.CRITICAL_SPEED,
     AnchorId.CSS,
 }
+
+
+def _source(a: AuthoritativeAnchor) -> CandidateSourceType | None:
+    """The source the selected candidate is trusted as (``retest.effective_source_type``, E-S170)."""
+    return effective_source_type(a.candidate) if a.candidate is not None else a.source_type
 
 
 def _held(a: AuthoritativeAnchor) -> str | None:
@@ -283,7 +289,7 @@ def build_action_flags(
         if (
             a.selection_status == SelectionStatus.AUTHORITATIVE
             and c.usable_for_zone_setting
-            and a.source_type in _GOLD_STANDARD_SOURCES
+            and _source(a) in _GOLD_STANDARD_SOURCES
             and a.staleness_band == StalenessBand.FRESH
             and a.other_administrations >= 1
         ):
@@ -321,7 +327,7 @@ def build_action_flags(
         # stale), and `disagreeing_results` is set only on that one.
         if (
             a.selection_status == SelectionStatus.AUTHORITATIVE
-            and a.source_type in _GOLD_STANDARD_SOURCES
+            and _source(a) in _GOLD_STANDARD_SOURCES
             and a.staleness_band == StalenessBand.FRESH
             and c.confidence_level == ConfidenceLevel.LOW
             and c.disagreeing_results

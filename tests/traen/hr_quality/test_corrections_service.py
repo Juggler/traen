@@ -104,6 +104,7 @@ def mirror(monkeypatch):
         s.add(ThresholdAnchorCandidate(  # sanctioned direct insert: test seeding only
             sport=AnchorSport.CYCLING, anchor_id=AnchorId.LTHR_CYCLING, value=162.0, unit="bpm",
             source_type=CandidateSourceType.PROTOCOL_TEST, source_date=DAY - dt.timedelta(days=20),
+            evidence_ref={"test_protocol_id": "ftp_20min"},
             protocol_quality=ProtocolQuality.HIGH, outlier_status=OutlierStatus.NONE, sport_specificity_ok=True,
         ))
         for key, n in ((RIDE, 2700), (SHORT, 1100)):

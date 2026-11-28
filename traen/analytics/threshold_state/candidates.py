@@ -50,6 +50,7 @@ from traen.analytics.threshold_state.models import (
     RetestConditions,
     StalenessBand,
 )
+from traen.analytics.threshold_state.retest import effective_source_type
 from traen.analytics.threshold_state.vocabulary import SPORT_TYPES
 from traen.db.models import (
     ATHLETE_FLAGGED,
@@ -643,7 +644,8 @@ def run_course_is_credible(split: ActivitySplit) -> bool:
 
 
 #: The stored sources a derived test is held against: one more than ``HIGH_OUTLIER_RATIO`` above
-#: the highest of them is a possible high outlier.
+#: the highest of them is a possible high outlier. Read as each row is trusted
+#: (``effective_source_type``, E-S170): a protocol_test naming no protocol sets no cap.
 _CAP_SOURCES = (CandidateSourceType.PROTOCOL_TEST, CandidateSourceType.LAB_TEST)
 
 
@@ -655,15 +657,17 @@ def _stored_cap_rows(db: Session) -> list[tuple[AnchorSport, AnchorId, float, da
         if bulk_memo_reads():
             return [
                 (row.sport, row.anchor_id, row.value, row.source_date)
-                for row in stored_candidate_rows(db) if row.source_type in _CAP_SOURCES
+                for row in stored_candidate_rows(db) if effective_source_type(row) in _CAP_SOURCES
             ]
         return [
-            tuple(row)
+            (row.sport, row.anchor_id, row.value, row.source_date)
             for row in db.execute(
                 select(ThresholdAnchorCandidate.sport, ThresholdAnchorCandidate.anchor_id,
-                       ThresholdAnchorCandidate.value, ThresholdAnchorCandidate.source_date)
+                       ThresholdAnchorCandidate.value, ThresholdAnchorCandidate.source_date,
+                       ThresholdAnchorCandidate.source_type, ThresholdAnchorCandidate.evidence_ref)
                 .where(ThresholdAnchorCandidate.source_type.in_(_CAP_SOURCES))
             ).all()
+            if effective_source_type(row) in _CAP_SOURCES
         ]
 
     return memoized(("stored_protocol_cap_rows", tenant_key()), _read)
@@ -1073,7 +1077,8 @@ def holds_off_provisional_lthr(candidate: AnchorCandidate) -> bool:
     costed per hour while ``declare_threshold`` answered that a bare number sets no zones, session
     targets or load (WP42, F43, and its science post-review's vendor case;
     ``tests/traen/analytics/test_zones_view.py``)."""
-    return candidate.source_type not in _BELOW_THE_PROVISIONAL_LTHR
+    # A protocol_test naming no protocol is a manual entry here too (E-S170).
+    return effective_source_type(candidate) not in _BELOW_THE_PROVISIONAL_LTHR
 
 
 #: The stored sources the provisional LTHR outranks and that never score load: they do not hold it off.

@@ -104,10 +104,11 @@ class TestSameProtocolIsReliabilityNotDisagreement:
         assert any("ftp_20min vs ftp_ramp" in n for n in conf.measurement_notes)
 
     def test_a_candidate_with_no_protocol_is_unaffected(self):
-        """No protocol means no yardstick — the old bands still apply, unchanged."""
+        """No protocol means no yardstick — the old bands still apply, unchanged. Two lab tests: a
+        protocol_test naming no protocol is a manual entry and disagrees with nothing (E-S170)."""
         _sel, conf = _score(
             [
-                _ftp(250, None, 30),
+                _ftp(250, None, 30, source_type=CandidateSourceType.LAB_TEST),
                 _ftp(340, None, 10, source_type=CandidateSourceType.LAB_TEST),
             ]
         )

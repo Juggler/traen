@@ -21,9 +21,11 @@ from traen.analytics.threshold_state.models import (
 )
 from traen.analytics.threshold_state.retest import (
     MIN_SEPARATION_DAYS,
+    effective_source_type,
     protocol_of,
     retest_readiness,
     same_administration,
+    source_label,
 )
 from traen.analytics.threshold_state.status import HR_MAX_ANCHORS, SELECTED_STATUSES
 from traen.db.models import OutlierStatus, ProtocolQuality
@@ -59,8 +61,10 @@ def _filter_candidates(cands: list[AnchorCandidate]) -> list[AnchorCandidate]:
 
 
 def _rank_key(c: AnchorCandidate) -> tuple:
+    # The source it is trusted as (E-S170): a protocol_test naming no protocol ranks as a manual
+    # entry. Every source decision below reads `effective_source_type` the same way.
     return (
-        SOURCE_TIER[c.source_type],
+        SOURCE_TIER[effective_source_type(c)],
         _STALENESS_RANK[c.staleness_band],
         -(c.supporting_efforts_count or 0),
         c.recency_days,
@@ -92,23 +96,21 @@ def select_authoritative(
     top = ranked[0]
 
     # Hierarchy inversion: a qualified fresh race can supersede stale formal evidence.
-    if top.source_type in (CandidateSourceType.PROTOCOL_TEST, CandidateSourceType.LAB_TEST) and top.staleness_band in (
-        StalenessBand.STALE,
-        StalenessBand.VERY_STALE,
-    ):
+    formal = effective_source_type(top) in (CandidateSourceType.PROTOCOL_TEST, CandidateSourceType.LAB_TEST)
+    if formal and top.staleness_band in (StalenessBand.STALE, StalenessBand.VERY_STALE):
         for cand in ranked[1:]:
             if (
                 cand.staleness_band == StalenessBand.FRESH
-                and cand.source_type == CandidateSourceType.RACE_DERIVED
+                and effective_source_type(cand) == CandidateSourceType.RACE_DERIVED
                 and cand.protocol_quality in (ProtocolQuality.HIGH, ProtocolQuality.ACCEPTABLE)
             ):
                 top = cand
                 break
 
     # selection_status
-    if top.source_type in _LOW_TRUST_SOURCES:
+    if effective_source_type(top) in _LOW_TRUST_SOURCES:
         status = SelectionStatus.PROVISIONAL
-        reason = f"best available source is {top.source_type.value}"
+        reason = f"best available source is {source_label(top)}"
         # A provisional LTHR read out of ordinary sessions (audit §2.5) is the
         # one low-trust source a coach cannot judge from its type alone — the
         # candidate's own sentence (what it is, what it must never be used for,
@@ -132,7 +134,7 @@ def select_authoritative(
     superseded = next(
         (
             c for c in ranked
-            if c is not top and c.source_type in _TRUSTWORTHY_SOURCES and not same_administration(top, c)
+            if c is not top and effective_source_type(c) in _TRUSTWORTHY_SOURCES and not same_administration(top, c)
         ),
         None,
     )
@@ -227,7 +229,7 @@ def _confirmed_since(
     nothing)."""
     return any(
         r is not older
-        and r.source_type in _TRUSTWORTHY_SOURCES
+        and effective_source_type(r) in _TRUSTWORTHY_SOURCES
         and r.source_date > older.source_date
         and abs((r.source_date - selected.source_date).days) >= MIN_SEPARATION_DAYS
         and _within_reach(selected, r, anchor_id)
@@ -391,7 +393,7 @@ def _disagreement_against(
     eligible = [
         o
         for o in others
-        if o.source_type in _TRUSTWORTHY_SOURCES
+        if effective_source_type(o) in _TRUSTWORTHY_SOURCES
         and o.outlier_status == OutlierStatus.NONE
         and not same_administration(selected, o)
     ]
@@ -413,7 +415,7 @@ def _disagreement_against(
             selected, o, compared, anchor_id
         ):
             notes.append(
-                f"earlier {o.source_type.value} {o.display_value} {o.display_unit} "
+                f"earlier {source_label(o)} {o.display_value} {o.display_unit} "
                 f"({o.source_date.isoformat()}); a repeated result since confirms the change"
             )
             continue
@@ -432,7 +434,7 @@ def _disagreement_against(
 
 
 def _result(c: AnchorCandidate) -> str:
-    return f"{c.source_type.value} {c.display_value} {c.display_unit} ({c.source_date.isoformat()})"
+    return f"{source_label(c)} {c.display_value} {c.display_unit} ({c.source_date.isoformat()})"
 
 
 def _disagreeing(selected: AnchorCandidate, other: AnchorCandidate) -> str:
@@ -477,7 +479,7 @@ def score_confidence(
 
     # vendor-disagreement signal (does NOT drop confidence; only annotates)
     if sel_cand is not None and any(
-        o.source_type == CandidateSourceType.VENDOR_ESTIMATE
+        effective_source_type(o) == CandidateSourceType.VENDOR_ESTIMATE
         and abs(o.value - sel_cand.value) / max(sel_cand.value, 1e-9) > DISAGREEMENT_BANDS_PERCENT["mild"]
         for o in others
     ):
@@ -495,10 +497,11 @@ def score_confidence(
     # produce one note.
     measurement_notes = list(dict.fromkeys(raw_notes))
 
-    # bands
-    if selected.source_type in _LOW_TRUST_SOURCES:
+    # bands, on the source the selected candidate is trusted as (E-S170)
+    selected_source = effective_source_type(sel_cand) if sel_cand is not None else selected.source_type
+    if selected_source in _LOW_TRUST_SOURCES:
         level = ConfidenceLevel.LOW
-        limiting.append(f"best source is {selected.source_type.value}")
+        limiting.append(f"best source is {source_label(sel_cand) if sel_cand is not None else selected_source.value}")
     elif selected.staleness_band == StalenessBand.VERY_STALE:
         level = ConfidenceLevel.LOW
         limiting.append("evidence is very stale")
@@ -511,7 +514,7 @@ def score_confidence(
                 f"{_change(sel_cand, disagreeing)}, {_yardstick(sel_cand, disagreeing, anchor_id)}"
             )
     elif (
-        selected.source_type
+        selected_source
         in (
             CandidateSourceType.LAB_TEST,
             CandidateSourceType.PROTOCOL_TEST,
@@ -536,7 +539,7 @@ def score_confidence(
         # test's own declaration (`retest.same_administration`) is the same result again, and an
         # unchosen possible high outlier disagrees with nothing, so it corroborates nothing.
         if sel_cand is None or not any(
-            c.source_type in _TRUSTWORTHY_SOURCES
+            effective_source_type(c) in _TRUSTWORTHY_SOURCES
             and c.outlier_status == OutlierStatus.NONE
             and not same_administration(sel_cand, c)
             for c in others

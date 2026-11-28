@@ -436,7 +436,9 @@ def test_selector_never_lets_a_fresher_provisional_outrank_a_trustworthy_source(
     provisional = _candidate(
         CandidateSourceType.SUBMAX_MODEL, 182.0, 3, protocol_quality=ProtocolQuality.POOR, supporting_efforts_count=12
     )
-    test = _candidate(trusted, 171.0, 60, supporting_efforts_count=1)
+    # A protocol test names its protocol: one that names none is a manual entry (E-S170).
+    test = _candidate(trusted, 171.0, 60, supporting_efforts_count=1,
+                      evidence_ref={"test_protocol_id": "threshold_pace_30min"})
     selected = select_authoritative(AnchorId.LTHR_RUNNING, [provisional, test], LTHR_AS_OF)
     assert selected.source_type == trusted
     assert selected.value == 171.0
