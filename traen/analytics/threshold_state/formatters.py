@@ -46,6 +46,21 @@ def format_change(anchor_id: AnchorId, value: float, fraction: float, unit: str)
     return f"{_amount(abs(value) * fraction)} {unit}".rstrip()
 
 
+def format_pace_change(anchor_id: AnchorId, from_value: float, to_value: float) -> str | None:
+    """A speed anchor's change as seconds of pace, signed as a pace is ("-10 s per km" is faster),
+    with the pace's own percentage beside it, so it reads in the unit of its bar
+    (:func:`format_change`, E-S174). None for any other anchor, or a speed at or below zero."""
+    if anchor_id not in _PACE_PER_KM and anchor_id not in _PACE_PER_100M:
+        return None
+    if from_value <= 0 or to_value <= 0:
+        return None
+    per, label = (1000.0, "km") if anchor_id in _PACE_PER_KM else (100.0, "100 m")
+    before = per / from_value
+    seconds = per / to_value - before
+    sign = "-" if seconds < 0 else "+"
+    return f"{sign}{_amount(abs(seconds))} s per {label} ({seconds / before * 100.0:+.1f} %)"
+
+
 def _amount(x: float) -> str:
     """One decimal below 10, whole numbers above, no trailing ``.0``."""
     text = f"{x:.1f}" if abs(x) < 10 else f"{x:.0f}"
