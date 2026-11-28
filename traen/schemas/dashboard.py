@@ -714,6 +714,15 @@ class ProfileSegmentView(BaseModel):
         return self
 
 
+class DrillView(BaseModel):
+    """A swim drill step's ``drill_info``: the drill by name and its focus cue, shown as the
+    step's own title (the step's name, often a rep scheme, goes under it)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    focus: str | None = None
+
+
 class StepView(BaseModel):
     model_config = ConfigDict(extra="forbid")
     kind: Literal["work", "rest", "group"]
@@ -723,9 +732,12 @@ class StepView(BaseModel):
     measure: str | None = None        # "100 m", "32 min", "20 s"
     rpe: str | None = None            # "RPE 3–4"
     targets: list[str] = Field(default_factory=list)  # extra chips (intensity/cadence/...)
+    #: The kit a step names, humanised ("pull buoy"); on a group, the kit its own ``equipment``
+    #: names for the whole set (a child's own kit stays on the child).
     equipment: list[str] = Field(default_factory=list)
     stroke: str | None = None
     cue: str | None = None            # short description
+    drill: DrillView | None = None    # a swim step's drill_info
     #: The expected line (W2b): on an upcoming session's work steps only.
     expected: ExpectedStepView | None = None
     # work and rest only (m003 TASK-008); the snapshot sets ``profile`` on every one.
