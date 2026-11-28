@@ -146,7 +146,7 @@ def long_sessions(seed_coach_db):
         add_activity(s, dt.date(2026, 9, 15), sport=SportType.RUN, minutes=130)
         add_activity(s, dt.date(2026, 9, 22), sport=SportType.RUN, minutes=70)
         add_activity(s, dt.date(2026, 9, 24), sport=SportType.RUN, minutes=45)
-        add_activity(s, dt.date(2026, 9, 26), sport=SportType.BIKE, minutes=200)
+        add_activity(s, dt.date(2026, 9, 26), sport=SportType.BIKE, minutes=205)
     return snapshot()
 
 
