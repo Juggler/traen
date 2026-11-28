@@ -1565,12 +1565,15 @@ The checked claims traen's rules rest on. The rules for this file and the source
   (`flags_from_rows`); **Status:** current; narrows E-S161
 
 ### E-S173: Rows of one administration that agree within 1 % share its best quality
-- **Claim:** Within one administration (same protocol, fewer than `MIN_SEPARATION_DAYS` apart, D187), when every
-  row sits within 1.0 % of the device-verified row (the extraction, else a reviewed declaration), the rows rank by
-  protocol quality first (HIGH > ACCEPTABLE > UNKNOWN > POOR), then as before. A row further off, or no
-  device-verified row, lifts nothing, and a note names both values. An earlier administration (the result a new
-  test supersedes, and a note's pair) is represented the same way. 1 % is below E-S139's 1.3-2.9 %.
-- **Source:** none; E-S139
+- **Claim:** Within one administration (same protocol, fewer than `MIN_SEPARATION_DAYS` apart, D187), the rows
+  rank by protocol quality first (HIGH > ACCEPTABLE > UNKNOWN > POOR), then as before, when every row sits within
+  1.0 % of the device-verified row (the extraction, else a reviewed declaration) and no row carries an outlier
+  flag. Why the lift is earned: a self-report's ACCEPTABLE is the athlete's attested protocol and intent, and the
+  extraction's UNKNOWN is verified execution, so agreeing rows hold both. Nothing is lifted when a row sits
+  further off (a note names both values), when no row is device-verified, or when any row carries an outlier
+  flag (a declaration stores none, so a lift would undo E-S141's hold). An earlier administration is
+  represented the same way. 1 % is below E-S139's 1.3-2.9 %.
+- **Source:** none; E-S139, E-S141
 - **Strength:** none (heuristic)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 C (pre and post)
 - **Used in:** `traen/analytics/threshold_state/selector.py` (`SAME_ADMINISTRATION_AGREEMENT`, `_ranked_by_quality`,
@@ -1626,12 +1629,10 @@ The checked claims traen's rules rest on. The rules for this file and the source
   `_layer_summary`, `_stream_load`), `traen/sync/hr_coverage_census.py` (`hr_coverage_census`, `longest_gap`: the census lists the rows the longer clock rescales); **Status:** current
 
 ### E-S178: Every candidate of an anchor ages by the same bands, however it entered
-- **Claim:** No source makes a threshold's validity depend on whether it was extracted automatically or declared.
-  Recorded protocol tests are read over the same 365 days as the stored candidates, and `STALENESS_BANDS` alone
-  ages either (E-S16). The provisional LTHR keeps its own 90-day pool, because that pool is the sessions an
-  estimate is read from, not a test's age.
+- **Claim:** No source makes a threshold's validity depend on whether it was extracted automatically or declared:
+  one 365-day read, with `STALENESS_BANDS` deciding (E-S16). Parked: under D174 a longer read lets an undeclared
+  test up to a year old hold a fresh one LOW, so the disagreement rule needs an age limit first.
 - **Source:** none; E-S16
 - **Strength:** none
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 K1 (pre and post)
-- **Used in:** `traen/analytics/threshold_state/config.py` (`PROTOCOL_LOOKBACK_DAYS`, `PROVISIONAL_LTHR_LOOKBACK_DAYS`),
-  read by `candidates.py`; **Status:** current
+- **Used in:** none (parked with K1); **Status:** current
