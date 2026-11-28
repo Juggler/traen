@@ -92,6 +92,11 @@ describe("weekFigures", () => {
                      intensity_target: { relative: "50% FTP", is_relative: false, value: "125", unit: "W" } }];
     expect(rowTarget({ status: "completed", structure: { kind: "endurance", steps } })).toBe("planned 125 W");
     expect(rowTarget({ status: "planned", structure: { kind: "endurance", steps } })).toBe("125 W");
+    // A run or ride still to come adds its estimated distance; a done one keeps the plan's target only.
+    expect(rowTarget({ status: "planned", estimated_distance_label: "32 km", structure: { kind: "endurance", steps } }))
+      .toBe("125 W · ≈ 32 km");
+    expect(rowTarget({ status: "completed", estimated_distance_label: "32 km", structure: { kind: "endurance", steps } }))
+      .toBe("planned 125 W");
   });
 
   test("done is the time the done sessions took, else their plan when nothing was recorded", () => {

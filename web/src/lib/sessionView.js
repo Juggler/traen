@@ -41,6 +41,19 @@ export function planDistance(session) {
 }
 
 /**
+ * A run's or ride's distance where the plan states none, before it is done: the server's estimate
+ * from the athlete's own recent laps ("≈ 5.6 km"; `estimated_distance_label`), else null. The plan
+ * stays in minutes; this is only read beside it.
+ */
+export function estimatedDistance(session) {
+  if (!session?.estimated_distance_label || planDistance(session)) return null;
+  return `≈ ${session.estimated_distance_label}`;
+}
+
+/** The distance a session's small print says: the plan's own, else its estimate, else null. */
+export const distanceLine = (session) => planDistance(session) ?? estimatedDistance(session);
+
+/**
  * A done distance (a DeltaView, its `actual` in km) in the plan's unit: a swim planned in metres reads
  * "1,800 m" done, never "1.8 km" beside "1,800 m" (UX-002), from the number, never its label rounded
  * to a tenth of a km. Else the server's label.
@@ -105,6 +118,7 @@ export function keyFigures(session) {
   }
   push(durationParts(session.duration_min), ["Duration"], "duration");
   push(splitAmount(planDistance(session)), ["Distance"], "distance");
+  if (estimatedDistance(session)) push(splitAmount(session.estimated_distance_label), ["Distance", "estimated"], "distance");
   return out;
 }
 

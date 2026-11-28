@@ -22,6 +22,7 @@
   import { interactions, toggleCompletion } from "../interactions.svelte.js";
   import { inbox } from "../inbox.svelte.js";
   import { photoFor } from "../photos.js";
+  import { distanceLine } from "../sessionView.js";
   import { hoursAimed, quietDay, weekFigures } from "../weekView.js";
   import { asLine, displayTitle, SPORT_LABEL, WEEK_ROLE } from "../words.js";
   import { fmtDate, localToday } from "../dates.js";
@@ -62,7 +63,7 @@
   const eyebrow = (s) => [SPORT_LABEL[s.sport] ?? "Session", s.part, s.key ? "Key session" : null]
     .filter(Boolean).join(" · ");
   // What a card says under its title before it is done: its target or distance, else its shoe.
-  const subline = (s) => [s.distance_label, s.shoe ? shoeLine(s.shoe, shoeWrites.sessions[s.id]) : null]
+  const subline = (s) => [distanceLine(s), s.shoe ? shoeLine(s.shoe, shoeWrites.sessions[s.id]) : null]
     .filter(Boolean).join(" · ");
   // A shoe line shows this tab's own choice until the payload carries it, then the payload's (shoes.svelte.js).
   $effect(() => {
@@ -170,7 +171,7 @@
               <span class="next-what">{displayTitle(next.title)}</span>
               <span class="next-when">
                 {#if nextTime}<FigureBlock value={nextTime.value} unit={nextTime.unit} size="normal" />{/if}
-                <span class="next-date">{fmtDate(next.date)}{#if next.distance_label} · {next.distance_label}{/if}</span>
+                <span class="next-date">{fmtDate(next.date)}{#if distanceLine(next)} · {distanceLine(next)}{/if}</span>
                 {#if next.shoe}<span class="next-date">{shoeLine(next.shoe, shoeWrites.sessions[next.id])}</span>{/if}
               </span>
             </div>
