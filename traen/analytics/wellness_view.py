@@ -62,6 +62,20 @@ COLUMN_NAMES: dict[str, str] = {
     "endurance_score": "endurance_score",
 }
 
+#: The decimals a served figure of a metric keeps where the view rounds one: its rolling means
+#: (one by default), its medians (two) and its window summary (one). The 0-1 sleep efficiency
+#: keeps three everywhere: at one decimal a week between 0.95 and 0.98 read as a 7-day mean of
+#: 1.0 and its window as mean 1.0, stddev 0.0. The z-scores keep three for every metric.
+_RATIO_DECIMALS: dict[str, int] = {WellnessMetric.SLEEP_EFFICIENCY.value: 3}
+
+
+def _rounded(metric: str, value: float | None, decimals: int) -> float | None:
+    """``value`` to ``decimals`` places, or to the metric's own (``_RATIO_DECIMALS``) when more."""
+    if value is None:
+        return None
+    return round(value, max(decimals, _RATIO_DECIMALS.get(metric, 0)))
+
+
 #: Garmin's WHOLE-DAY aggregates. Stress and Body Battery low are computed over the
 #: athlete's whole calendar day, so a value keyed to a day covers that day's sessions and
 #: its evening, and the athlete's today holds only the day so far. Two rules read them:
@@ -1374,17 +1388,17 @@ def get_wellness_view(
             baselines[m] = MetricBaseline(
                 status=BaselineStatus.PARTIAL_DAY if so_far else comp.status,
                 observed_value=obs.value if so_far else comp.observed_value,
-                chronic_median=round(comp.chronic_median, 2) if comp.chronic_median is not None else None,
+                chronic_median=_rounded(m, comp.chronic_median, 2),
                 chronic_n=comp.chronic_n,
-                acute_median=round(comp.acute_median, 2) if comp.acute_median is not None else None,
+                acute_median=_rounded(m, comp.acute_median, 2),
                 acute_n=comp.acute_n,
                 z_chronic=round(comp.z_chronic, 3) if comp.z_chronic is not None else None,
                 z_acute=round(comp.z_acute, 3) if comp.z_acute is not None else None,
                 deviation_chronic=comp.deviation_chronic,
                 deviation_acute=comp.deviation_acute,
-                rolling_3d_mean=round(comp.rolling_3d_mean, 1) if comp.rolling_3d_mean is not None else None,
+                rolling_3d_mean=_rounded(m, comp.rolling_3d_mean, 1),
                 rolling_3d_n=comp.rolling_3d_n,
-                rolling_7d_mean=round(comp.rolling_7d_mean, 1) if comp.rolling_7d_mean is not None else None,
+                rolling_7d_mean=_rounded(m, comp.rolling_7d_mean, 1),
                 rolling_7d_n=comp.rolling_7d_n,
                 gap_counts=comp.gap_counts,
             )
@@ -1415,11 +1429,11 @@ def get_wellness_view(
         vals = all_values[m]
         if vals:
             summary[display] = {
-                "mean": round(statistics.mean(vals), 1),
-                "median": round(statistics.median(vals), 1),
-                "min": round(min(vals), 1),
-                "max": round(max(vals), 1),
-                "stddev": round(statistics.pstdev(vals), 1) if len(vals) >= 2 else 0.0,
+                "mean": _rounded(m, statistics.mean(vals), 1),
+                "median": _rounded(m, statistics.median(vals), 1),
+                "min": _rounded(m, min(vals), 1),
+                "max": _rounded(m, max(vals), 1),
+                "stddev": _rounded(m, statistics.pstdev(vals), 1) if len(vals) >= 2 else 0.0,
                 "n": len(vals),
             }
         else:

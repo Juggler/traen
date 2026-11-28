@@ -230,13 +230,14 @@ def select_anchor(
     """Return the authoritative anchor for one (sport, anchor_id, as_of).
 
     Wraps `get_threshold_state` so callers inherit the lazy workout-derived
-    candidates, stale filtering, 5-most-recent candidate cap, and selector
-    ordering. Returns None when no anchor is selected (status
+    candidates, the provisional LTHR, stale filtering and selector ordering
+    (the candidate cap bounds only the evidence a caller asks to see, never
+    selection). Returns None when no anchor is selected (status
     WITHHELD/UNSUPPORTED or value missing).
 
     Use this instead of calling `load_stored_candidates` + `select_authoritative`
-    directly — those helpers miss workout-derived candidates and do not apply the
-    same recency cap as the full pipeline.
+    directly — those helpers miss the derived candidates and the stale filtering
+    the full pipeline applies.
     """
     when = normalise_as_of(as_of)
     result = get_threshold_state(

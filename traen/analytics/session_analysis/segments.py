@@ -248,9 +248,11 @@ def _segment(
 def _bounds_segments(
     segments: list[Segment], total_s: int, subject: SessionSubject, lap_bounds: list[tuple[int, int, int]]
 ) -> list[Segment]:
-    """``warmup`` before the first and ``cooldown`` after the last executed segment."""
+    """``warmup`` before the first and ``cooldown`` after the last executed segment, the cool-down
+    unless the alignment already placed it (a graded ladder's cool-down lap, :func:`_graded_cooldown`)."""
     if not segments:
         return []
+    placed = {s.id for s in segments}
     ordered = sorted(segments, key=lambda s: (s.start_s, s.end_s))
     out: list[Segment] = []
     first_start = ordered[0].start_s
@@ -262,7 +264,7 @@ def _bounds_segments(
             target=_target(subject, warm, rep_index=None)
             if warm is not None else None,
         ))
-    if last_end < total_s:
+    if last_end < total_s and "cooldown" not in placed:
         cool = _first_with_intent(subject, "cooldown", last=True)
         out.append(_segment(
             "cooldown", "cooldown", None, last_end, total_s, "bout_bounds", lap_bounds=lap_bounds,
@@ -349,13 +351,15 @@ def _comparator_bouts(
 def _comparator_laps(
     subject: SessionSubject, lap_bounds: list[tuple[int, int, int]]
 ) -> tuple[list[Segment], list[MissingStep]]:
-    """The graded-ladder path: the comparator aligned the plan's stages to the RECORDED LAPS."""
+    """The graded-ladder path: the comparator aligned the plan's stages to the RECORDED LAPS, and
+    the lap it paired with the plan's cool-down is the ``cooldown`` (:func:`_graded_cooldown`)."""
     adherence = subject.adherence or {}
     work_index = {b.order: i + 1 for i, b in enumerate(subject.planned_work)}
     by_order = {b.order: b for b in subject.all_planned}
     segments: list[Segment] = []
     missing: list[MissingStep] = []
     unmatched = 0
+    named: set[int] = set()
     for comparison in adherence.get("bout_comparisons") or []:
         planned = comparison.get("planned")
         actual = comparison.get("actual")
@@ -373,6 +377,7 @@ def _comparator_laps(
         order = int(actual["order"])
         if not 0 < order <= len(lap_bounds):
             continue
+        named.add(order)
         lap_order, start_s, end_s = lap_bounds[order - 1]
         summary = BoutSummary(
             duration_s=int(actual.get("duration_sec") or 0), distance_m=actual.get("distance_m"),
@@ -390,7 +395,34 @@ def _comparator_laps(
                 f"unmatched:{unmatched}", "unmatched", unmatched, start_s, end_s, "lap", lap_bounds=lap_bounds,
                 lap=lap_order, bout=summary, outcome="extra",
             ))
-    return segments, missing
+    return segments + _graded_cooldown(subject, lap_bounds, segments, named), missing
+
+
+def _graded_cooldown(
+    subject: SessionSubject, lap_bounds: list[tuple[int, int, int]], segments: list[Segment], named: set[int]
+) -> list[Segment]:
+    """The lap the graded comparator paired with the plan's cool-down, as ``cooldown``.
+
+    That comparator aligns the whole plan to the laps but keeps only the stages and the laps it
+    paired with nothing (``adherence.classify``), so the cool-down's lap is in no comparison: it is
+    the last lap after the last stage that no comparison names (``named``, places in
+    ``lap_bounds``). Bounded after the last segment instead, the cool-down fell on the short lap a
+    stop press leaves behind it, or on nothing, and the cool-down's own lap had no segment. None
+    when the plan has no cool-down step, or no stage was done."""
+    cool = _first_with_intent(subject, "cooldown", last=True)
+    reps = [s for s in segments if s.kind == "rep"]
+    if cool is None or not reps:
+        return []
+    last_stage_end = max(s.end_s for s in reps)
+    after = [bounds for place, bounds in enumerate(lap_bounds, start=1)
+             if place not in named and bounds[1] >= last_stage_end]
+    if not after:
+        return []
+    lap_order, start_s, end_s = after[-1]
+    return [_segment(
+        "cooldown", "cooldown", None, start_s, end_s, "lap", lap_bounds=lap_bounds, lap=lap_order,
+        target=_target(subject, cool, rep_index=None),
+    )]
 
 
 def _bouts_only(subject: SessionSubject, lap_bounds: list[tuple[int, int, int]]) -> list[Segment]:

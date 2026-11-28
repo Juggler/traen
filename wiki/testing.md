@@ -354,6 +354,8 @@ copy are untracked leftovers run by nothing.
 - **Even a test that opens no database needs Postgres up**: `_pg_schema`
   (`tests/traen/conftest.py`) is a session-scoped autouse fixture.
 - **On Windows, set `PYTHONIOENCODING=utf-8`.**
+- **On Windows, Git Bash drops `TZ` before it starts `python.exe`**, so `TZ=Europe/Copenhagen traen …`
+  silently runs in Windows' fixed offset: set `os.environ["TZ"]` inside Python, or run from PowerShell.
 - **The browser smoke needs a built SPA and a browser**: `npm --prefix web run build` (again
   whenever `web/src` changes) and `python -m playwright install chromium`.
 - The full harness can also run in a Linux container mirroring CI (Ubuntu, Postgres 16,
