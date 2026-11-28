@@ -370,15 +370,19 @@ def flagged_keys(data: OverviewData, prep: Prepared, *, since: dt.date | None = 
     ]
 
 
+def speed_artefact(a: Any) -> bool:
+    """A run whose speed stream sets no best, as the duration curve rules (``duration_curve._efforts``):
+    a GPS spike past ``RUN_MAX_CREDIBLE_SPEED_MS``, or a blocking anomaly, a glitch flag among them."""
+    if (a.max_speed_ms or 0.0) > RUN_MAX_CREDIBLE_SPEED_MS:
+        return True
+    anomalies = a.anomalies if isinstance(a.anomalies, list) else []
+    return any(str(item) in BLOCKING_ANOMALIES for item in anomalies)
+
+
 def credible_run(data: OverviewData, a: Any) -> bool:
     """An outdoor run whose speed stream the duration curve would trust: not an indoor
     run (the watch or a foot pod estimates that speed), no GPS spike, no flagged artefact."""
-    if indoor_run(data, a):
-        return False
-    if (a.max_speed_ms or 0.0) > RUN_MAX_CREDIBLE_SPEED_MS:
-        return False
-    anomalies = a.anomalies if isinstance(a.anomalies, list) else []
-    return not any(str(item) in BLOCKING_ANOMALIES for item in anomalies)
+    return not indoor_run(data, a) and not speed_artefact(a)
 
 
 def days_between(start: dt.date, end: dt.date) -> Iterable[dt.date]:

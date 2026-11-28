@@ -626,7 +626,7 @@ FLAG_READERS: dict[str, str] = {
     "analytics/duration_curve.py::_efforts": "BLOCKING_ANOMALIES",
     "pages/dashboard/bests.py::_farthest": "athlete_flagged",
     "analytics/overview/prepare.py::period_totals": "athlete_flagged",
-    "analytics/overview/prepare.py::credible_run": "BLOCKING_ANOMALIES",
+    "analytics/overview/prepare.py::speed_artefact": "BLOCKING_ANOMALIES",
     "analytics/overview/sections_context.py::_hr_maxima": "athlete_flagged",
     "analytics/overview/sections_context.py::test_session_lines": "athlete_flagged",
     "analytics/overview/sections_training.py::performance": "athlete_flagged",
