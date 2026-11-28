@@ -604,7 +604,7 @@ def test_a_filled_report_replays_through_the_transform_as_it_was_frozen():
     again = ManualTransformer().transform(payload)
     assert first.load_score == again.load_score == swim_load(60 * 60.0)
     assert first.distance_km == 1.8
-    rests = [s.duration_seconds for s in first.splits if s.split_type == "recovery"]
+    rests = [s.duration_seconds for s in first.splits if s.split_type == "recovery" and s.distance_meters is None]
     assert rests == [36] * 15 + [253]  # the sprints' rests, then the break after their set
 
 
