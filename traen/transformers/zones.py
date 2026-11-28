@@ -11,8 +11,7 @@ from __future__ import annotations
 
 #: The sports with a zone surface of their own. Heart rate differs between exercise modes at
 #: maximal and submaximal intensities alike (E-S158), so an activity of any other sport (a hike,
-#: rowing, hand cycling) reads no sport's zones: no zone minutes, and its laps go to the zone-free
-#: rule.
+#: rowing, hand cycling) reads no sport's zones: no zone minutes, and no lap typed.
 ZONED_SPORTS = frozenset({"bike", "run", "swim"})
 
 

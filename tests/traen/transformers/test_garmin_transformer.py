@@ -1131,13 +1131,15 @@ def test_paused_bike_interval_analysis_not_inverted_end_to_end():
     )
 
 
-def test_bike_splits_zonefree_when_only_another_sports_zones_exist():
+def test_bike_splits_read_the_rides_own_anchor_never_another_sports_zones():
     """2026-08-19 incident seam: zone_sets non-empty (swim CSS only) must not
-    force a bike ride down the zoned path into all-unclassified laps — the
-    per-sport selection inside classify_splits falls back to zonefree.
+    type a ride's laps. With no anchor of its own the ride types no lap (E-S169);
+    with its FTP in the transform's set, a stale-admitted one included, the
+    20-minute test lap is its one work lap, the shape the auto-FTP gate reads.
     """
     from dataclasses import dataclass
 
+    from traen.analytics.zones_view import TransformAnchor, transform_zone_sets
     from traen.db.models import ZoneMetricType, ZoneSport
     from traen.transformers.fit_parser import FitData, FitLap, FitRecord, FitSession
 
@@ -1208,8 +1210,10 @@ def test_bike_splits_zonefree_when_only_another_sports_zones_exist():
     athlete_metrics = {"resting_hr": 50, "max_hr": 190}
 
     computed = GarminTransformer().compute(normalized, athlete_metrics, fit_data, zone_sets=[swim_css])
+    assert [s.split_type for s in computed["splits"]] == ["unclassified"] * 5
 
-    assert [s.split_type for s in computed["splits"]] == ["warmup", "work", "recovery", "work", "cooldown"]
+    own = [swim_css, *transform_zone_sets({"ftp": TransformAnchor(value=318.0, status="stale_admitted")})]
+    computed = GarminTransformer().compute(normalized, {**athlete_metrics, "ftp": 318.0}, fit_data, zone_sets=own)
     # The auto-FTP gate's shape: exactly one work lap at 1200±30 s
     work_in_window = [s for s in computed["splits"] if s.split_type == "work" and abs(s.duration_seconds - 1200) <= 30]
     assert len(work_in_window) == 1

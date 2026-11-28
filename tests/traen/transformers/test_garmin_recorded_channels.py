@@ -28,6 +28,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from tests.traen.transformers import fit_factory as ff
+from traen.analytics.zones_view import TransformAnchor, transform_zone_sets
 from traen.enums import LoadBasis, SportType
 from traen.transformers.fit_parser import FitData, FitLap, FitRecord, FitSession, parse_fit
 from traen.transformers.garmin import (
@@ -366,7 +367,10 @@ def test_a_rep_keeps_its_laps_timer_across_an_auto_pause(pause_fill):
     listing = _listing("running", type_id=1, parent_type_id=17, duration_s=2760.0, distance_m=8260.0,
                        average_hr=150.0)
 
-    result = GarminTransformer().transform(listing, RUN_METRICS, fit)
+    # The zone sets the sync hands the transform: its metrics' own anchors (E-S169).
+    zone_sets = transform_zone_sets({field: TransformAnchor(value=value, status="fresh")
+                                     for field, value in RUN_METRICS.items()})
+    result = GarminTransformer().transform(listing, RUN_METRICS, fit, zone_sets)
 
     bouts = [bout for interval_set in result.interval_analysis["sets"] for bout in interval_set["bouts"]]
     assert len(bouts) == 4

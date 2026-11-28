@@ -130,8 +130,9 @@ def _effort_lap(
     """The one lap that IS this effort, by its distance.
 
     A pool lap's distance is an exact multiple of the pool length, so distance
-    identifies the effort where a work label cannot — the zone-free classifier
-    marks every lap of a two-lap file ``unclassified``. When several laps share
+    identifies the effort where a work label cannot: a swim with no CSS of its own
+    types no lap (E-S169), and the laps of a file none of whose laps is in a work
+    zone stay ``unclassified``. When several laps share
     the distance (a 400 m warm-up swim beside the 400 m test) the classifier's
     own ``work`` label breaks the tie, and only a single one does; otherwise the
     effort is ambiguous and refused rather than guessed.

@@ -66,13 +66,15 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
 - A FIT lap or length starts at its `start_time`; without one, where the one before it ended (its
   start plus its elapsed time), the first at the session's start; else unknown, never at its own
   timestamp, which is its end (29b's D-7, E-S157; `fit_parser.py::_chain_starts`).
-- Split classification is sport-scoped: each sport is classified on its own zones, and "zone-free"
-  is the floor when a sport has none. A sport outside bike, run and swim reads no sport's zones
-  (heart rate differs between modes, E-S158): no zone minutes, and its laps are unclassified
-  (29b's D-12; one selector, `zones.py::zone_set_for`).
+- Split classification is sport-scoped: each sport is classified on its own zones, which are the
+  transform's own anchors, its stale-inclusive set at the default fractions less a provisional
+  LTHR, never the served zones (E-S169; `zones_view.py::transform_zone_sets`). A sport with no
+  anchor there, and a sport outside bike, run and swim, which reads no sport's zones (heart rate
+  differs between modes, E-S158), types no lap: every lap is `unclassified` (29b's D-12; one
+  selector, `zones.py::zone_set_for`).
+  A heart-rate lap is low below 90 % of LTHR (E-S169).
   A low lap is a warm-up, cool-down or recovery only when some lap is work; otherwise each zoned
-  lap is `unclassified` (29b's D-5, E-S155; `interval_detector.py::classify_splits`). The
-  zone-free median rule is unchanged.
+  lap is `unclassified` (29b's D-5, E-S155; `interval_detector.py::classify_splits`).
 - **A summary-only run or ride is labelled from its average heart rate** against the sport's LTHR,
   read through the one intensity table, recovery only by the volume gate; without that zone it is
   `unclassified`, and so is a swim without a pace reading (29b's D-1, E-S153; the rule is

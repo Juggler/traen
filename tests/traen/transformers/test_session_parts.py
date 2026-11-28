@@ -241,15 +241,16 @@ class TestTheRepUnitOnATrack:
 
 
 class TestNoZones:
-    def test_pressed_strides_are_reps_without_zones(self):
-        """Without zones the median rule types the parts, from the same 10 s as the zoned rule."""
+    def test_pressed_strides_are_not_typed_without_zones(self):
+        """Without a zone set of its own no part is typed (E-S169): the median rule that typed
+        the faster half of the parts work is gone."""
         laps = [_lap(0, 1200, 3500.0, "5:43", 140, "manual")]
         for rep in range(4):
             laps.append(_lap(1 + 2 * rep, 20, 92.0, "3:37", 141, "manual"))
             laps.append(_lap(2 + 2 * rep, 60, 150.0, "6:40", 146, "manual"))
         laps[-1] = _lap(8, 300, 810.0, "6:10", 142, "session_end")
         parts = session_parts(SportType.RUN, laps, [], [])
-        assert [p.split_type for p in parts.parts].count("work") == 4
+        assert {p.split_type for p in parts.parts} == {"unclassified"}
 
 
 class TestAfterTheWorkout:

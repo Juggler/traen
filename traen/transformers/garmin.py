@@ -1827,8 +1827,8 @@ def _lap_splits(fit_data: FitData, sport_type: SportType, zone_sets: list | None
         splits = _build_fallback_splits(fit_data.records, sport_type)
 
     # Classify splits. Zone selection is per-sport inside classify_splits:
-    # a sport with no usable zone set falls back to the zone-free
-    # heuristic even when other sports do have zones.
+    # a sport with no zone set of its own types no lap, even when other
+    # sports do have zones.
     if splits:
         classify_splits(splits, sport_type=sport_type, zone_sets=zone_sets or [])
     return splits

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import statistics
 from typing import Any
 
 from traen.clock_text import clock_seconds
@@ -40,8 +39,8 @@ _MIN_DURATION = 30
 def _zone_sets_tried(zone_sets, sport_type: SportType) -> list:
     """The athlete's sets a lap of this sport is typed against, in the order tried: the sport's
     preferred metric, then its heart rate, each only the sport's own (``zones.zone_set_for``).
-    Empty for a sport with no zone surface, and for one with no set of its own: the zone-free
-    rule types its laps instead."""
+    Empty for a sport with no zone surface, and for one with no set of its own: its laps are
+    then not typed."""
     metrics = (_PREFERRED_METRIC[sport_type], ZoneMetricType.HEART_RATE) if sport_type in _PREFERRED_METRIC else ()
     return [zone_set for metric in metrics if (zone_set := zone_set_for(zone_sets, sport_type, metric)) is not None]
 
@@ -139,11 +138,12 @@ def classify_splits(
 ) -> list[SplitResult]:
     """Classify each split's dominant_zone and split_type using training zones.
 
-    Zone sets should be the current TrainingZones view objects (or duck-typed
-    equivalents with sport, metric_type, threshold_value, and zones attributes).
-    Only sets belonging to the activity's own sport are used; when none apply,
-    falls through to classify_splits_zonefree — another sport's zones say
-    nothing about this activity, but the median heuristic still can.
+    Zone sets are the transform's (``zones_view.transform_zone_sets``: its stale-inclusive
+    anchors at the default fractions), or duck-typed equivalents with sport, metric_type,
+    threshold_value and zones attributes. Only sets belonging to the activity's own sport are
+    used; when none apply, every split is ``unclassified`` (E-S169): another sport's zones say
+    nothing about this activity, and the median rule that typed the faster half of the laps
+    work typed an easy session's laps as reps.
 
     Mutates and returns the same list with dominant_zone and split_type populated.
 
@@ -151,15 +151,16 @@ def classify_splits(
     rule above. ``min_duration`` is the shortest split zoned at all, ``hr_min_duration`` the
     shortest zoned by heart rate (HR lags a short effort by about a minute, E-S63), and
     ``hr_low_upper`` replaces the heart-rate low line (E-S119: HR Z2 is the aerobic zone).
-    Without zones for the sport, the
-    median rule takes ``min_duration`` too.
     """
     if not splits:
         return splits
 
     zone_sets_tried = _zone_sets_tried(zone_sets, sport_type)
     if not zone_sets_tried:
-        return classify_splits_zonefree(splits, sport_type, min_duration=min_duration)
+        for split in splits:
+            split.dominant_zone = None
+            split.split_type = "unclassified"
+        return splits
 
     # --- Pass 1: Assign dominant_zone, and remember which set named it ---
     # A zone name means something only inside its own set: HR Z2 (81-90 % of LTHR) is
@@ -223,95 +224,6 @@ def classify_splits(
             split.split_type = "recovery"
 
     # --- Pass 3: Reclassify recovery not adjacent to work ---
-    for i, split in enumerate(splits):
-        if split.split_type != "recovery":
-            continue
-        prev_is_work = i > 0 and splits[i - 1].split_type == "work"
-        next_is_work = i < len(splits) - 1 and splits[i + 1].split_type == "work"
-        if not (prev_is_work or next_is_work):
-            split.split_type = "unclassified"
-
-    return splits
-
-
-def classify_splits_zonefree(
-    splits: list[SplitResult],
-    sport_type: SportType,
-    *,
-    min_duration: int = _MIN_DURATION,
-) -> list[SplitResult]:
-    """Classify splits without training zones using a median-based heuristic.
-
-    Uses avg_power for BIKE, avg_pace (converted to speed) for RUN/SWIM.
-    Mutates and returns the same list with split_type populated.
-    """
-    if not splits:
-        return splits
-
-    # --- Select metric extractor based on sport ---
-    def _extract_metric(split: SplitResult) -> float | None:
-        if sport_type == SportType.BIKE:
-            return float(split.avg_power) if split.avg_power is not None else None
-        elif sport_type in (SportType.RUN, SportType.SWIM):
-            if split.avg_pace is None:
-                return None
-            sec_per_km = clock_seconds(split.avg_pace)
-            if sec_per_km is None or sec_per_km <= 0:
-                return None
-            return 1000.0 / sec_per_km  # speed m/s — higher = harder
-        return None
-
-    # Collect metric values from qualifying splits
-    metric_values: list[float] = []
-    for split in splits:
-        if split.duration_seconds >= min_duration:
-            val = _extract_metric(split)
-            if val is not None:
-                metric_values.append(val)
-
-    # Guard: need at least 3 values with variation
-    if len(metric_values) < 3 or len(set(metric_values)) <= 1:
-        for s in splits:
-            s.split_type = "unclassified"
-        return splits
-
-    median_val = statistics.median(metric_values)
-
-    # --- Pass 1: high/low classification ---
-    for split in splits:
-        if split.duration_seconds < min_duration:
-            split.dominant_zone = None
-            split.split_type = None
-            continue
-
-        val = _extract_metric(split)
-        if val is None:
-            split.dominant_zone = None
-            split.split_type = None
-            continue
-
-        split.dominant_zone = "high" if val > median_val else "low"
-
-    # --- Pass 2: positional split_type ---
-    for i, split in enumerate(splits):
-        if split.dominant_zone is None:
-            split.split_type = "unclassified"
-            continue
-
-        is_low = split.dominant_zone == "low"
-        is_first = i == 0
-        is_last = i == len(splits) - 1
-
-        if is_first and is_low:
-            split.split_type = "warmup"
-        elif is_last and is_low:
-            split.split_type = "cooldown"
-        elif is_low:
-            split.split_type = "recovery"
-        else:
-            split.split_type = "work"
-
-    # --- Pass 3: orphaned recovery reclassification ---
     for i, split in enumerate(splits):
         if split.split_type != "recovery":
             continue

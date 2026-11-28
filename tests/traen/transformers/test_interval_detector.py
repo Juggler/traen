@@ -10,7 +10,7 @@ from traen.db.models import ZoneMetricType, ZoneSport
 from traen.enums import SportType
 from traen.transformers.base import SplitResult
 from traen.transformers.bout_detector import detect_bouts
-from traen.transformers.interval_detector import classify_splits, classify_splits_zonefree
+from traen.transformers.interval_detector import classify_splits
 from traen.transformers.threshold_resolver import ResolvedThresholds
 from traen.zone_defaults import BIKE_HR_DEFAULTS, RUN_HR_DEFAULTS
 
@@ -403,7 +403,7 @@ class TestTheSetThatNamedTheZone:
 
 class TestEdgeCases:
     def test_no_zone_sets_single_split_unclassified(self):
-        """No zone sets delegates to zonefree, which can't rank a lone split."""
+        """No zone set of its own: the split is not typed."""
         splits = [
             SplitResult(split_order=0, duration_seconds=300, avg_hr=170),
         ]
@@ -435,8 +435,9 @@ class TestPerSportZoneScoping:
     rides took the zoned path, matched nothing, and every lap came out
     unclassified — including the 20-minute FTP-test lap that the automatic
     candidate extraction needs (exactly one work lap at 1200±30 s,
-    threshold_state/candidates.py). The correct behavior is falling through
-    to the zone-free heuristic for the zoneless sport.
+    threshold_state/candidates.py). The transform's zone sets now hold its
+    stale-inclusive anchors (E-S169), so such a ride is typed on its FTP; a sport
+    with no anchor in that set at all types every lap ``unclassified``.
     """
 
     @staticmethod
@@ -450,24 +451,37 @@ class TestPerSportZoneScoping:
             SplitResult(split_order=4, duration_seconds=300, avg_power=100, avg_hr=115),
         ]
 
-    def test_bike_with_only_swim_zones_falls_back_to_zonefree(self):
+    def test_a_ride_typed_on_its_own_ftp_has_its_one_test_lap(self):
         splits = self._ftp_test_splits()
-        classify_splits(splits, SportType.BIKE, [CSS_ZONES])
-        assert [s.split_type for s in splits] == ["warmup", "work", "recovery", "work", "cooldown"]
-        # Zone-free path: median-relative labels, not zone names
-        assert all(s.dominant_zone in ("high", "low") for s in splits)
+        classify_splits(splits, SportType.BIKE, [CSS_ZONES, POWER_ZONES])
         # The gate the incident could never satisfy: exactly one work lap at 1200±30 s
         in_window = [s for s in splits if s.split_type == "work" and abs(s.duration_seconds - 1200) <= 30]
         assert len(in_window) == 1
 
-    def test_no_zone_sets_at_all_falls_back_to_zonefree(self):
+    @pytest.mark.parametrize("zone_sets", [[], [CSS_ZONES]], ids=["no set", "another sport's set"])
+    def test_a_ride_with_no_anchor_of_its_own_types_no_lap(self, zone_sets):
+        """E-S169: with no anchor of its sport in the transform's set, no lap is typed. The median
+        rule typed the faster half of an easy ride's laps work."""
         splits = self._ftp_test_splits()
-        classify_splits(splits, SportType.BIKE, [])
-        assert [s.split_type for s in splits] == ["warmup", "work", "recovery", "work", "cooldown"]
+        classify_splits(splits, SportType.BIKE, zone_sets)
+        assert [s.split_type for s in splits] == ["unclassified"] * 5
+        assert [s.dominant_zone for s in splits] == [None] * 5
+
+    def test_a_swim_without_a_css_types_no_lap(self):
+        splits = [SplitResult(split_order=i, duration_seconds=300, avg_pace=pace, avg_hr=hr)
+                  for i, (pace, hr) in enumerate([("14:00", 120), ("11:00", 160), ("14:30", 125), ("11:10", 158)])]
+        classify_splits(splits, SportType.SWIM, [POWER_ZONES, HR_ZONES, BIKE_HR_ZONES])
+        assert [s.split_type for s in splits] == ["unclassified"] * 4
+
+    def test_a_run_with_no_anchor_types_no_lap(self):
+        splits = [SplitResult(split_order=i, duration_seconds=600, avg_pace=pace)
+                  for i, pace in enumerate(["5:40", "5:10", "5:35", "5:05", "5:45"])]
+        classify_splits(splits, SportType.RUN, [])
+        assert [s.split_type for s in splits] == ["unclassified"] * 5
 
     def test_bike_does_not_classify_against_another_sports_hr_zones(self):
         """HR-only bike laps + a RUN HR set: lthr_run != lthr_bike, so no zoned
-        classification — and with no power either, zonefree honestly can't tell."""
+        classification, and no lap is typed."""
         splits = [
             SplitResult(split_order=0, duration_seconds=300, avg_hr=120),
             SplitResult(split_order=1, duration_seconds=300, avg_hr=170),
@@ -502,7 +516,7 @@ class TestPerSportZoneScoping:
 
     def test_a_sport_without_its_own_zones_reads_none(self):
         """D-12, E-S158: heart rate differs between exercise modes, so a strength session or a hike
-        borrows no sport's HR set. Its laps go to the zone-free rule, which types none."""
+        borrows no sport's HR set, and types no lap."""
         for sport in (SportType.STRENGTH, SportType.OTHER):
             splits = [
                 SplitResult(split_order=0, duration_seconds=300, avg_hr=120),
@@ -526,70 +540,3 @@ class TestPerSportZoneScoping:
             assert [s.dominant_zone for s in splits] == ["Z1", "Z2", "Z1"]
 
 
-# ---------------------------------------------------------------------------
-# Zone-free fallback classifier
-# ---------------------------------------------------------------------------
-
-
-class TestZoneFreeClassifier:
-    """Tests for classify_splits_zonefree — median-based heuristic."""
-
-    def test_zonefree_bike_intervals_classified(self):
-        """Classic bike interval session: WU, 3×work with recovery, CD."""
-        splits = [
-            SplitResult(split_order=0, duration_seconds=300, avg_power=100),  # WU
-            SplitResult(split_order=1, duration_seconds=600, avg_power=280),  # work
-            SplitResult(split_order=2, duration_seconds=180, avg_power=120),  # recovery
-            SplitResult(split_order=3, duration_seconds=600, avg_power=290),  # work
-            SplitResult(split_order=4, duration_seconds=180, avg_power=110),  # recovery
-            SplitResult(split_order=5, duration_seconds=600, avg_power=275),  # work
-            SplitResult(split_order=6, duration_seconds=300, avg_power=105),  # CD
-        ]
-        classify_splits_zonefree(splits, sport_type=SportType.BIKE)
-        assert splits[0].split_type == "warmup"
-        assert splits[1].split_type == "work"
-        assert splits[2].split_type == "recovery"
-        assert splits[3].split_type == "work"
-        assert splits[4].split_type == "recovery"
-        assert splits[5].split_type == "work"
-        assert splits[6].split_type == "cooldown"
-
-    def test_zonefree_all_same_power_unclassified(self):
-        """All splits at identical power — no variation → all unclassified."""
-        splits = [SplitResult(split_order=i, duration_seconds=300, avg_power=200) for i in range(5)]
-        classify_splits_zonefree(splits, sport_type=SportType.BIKE)
-        for s in splits:
-            assert s.split_type == "unclassified"
-
-    def test_zonefree_no_metric_unclassified(self):
-        """Splits with no avg_power or avg_pace → all unclassified."""
-        splits = [SplitResult(split_order=i, duration_seconds=300) for i in range(4)]
-        classify_splits_zonefree(splits, sport_type=SportType.BIKE)
-        for s in splits:
-            assert s.split_type == "unclassified"
-
-    def test_zonefree_run_pace_intervals(self):
-        """Run session with fast work and slow recovery paces."""
-        splits = [
-            SplitResult(split_order=0, duration_seconds=300, avg_pace="6:00"),  # slow → WU
-            SplitResult(split_order=1, duration_seconds=300, avg_pace="4:30"),  # fast → work
-            SplitResult(split_order=2, duration_seconds=180, avg_pace="6:00"),  # slow → recovery
-            SplitResult(split_order=3, duration_seconds=300, avg_pace="4:30"),  # fast → work
-            SplitResult(split_order=4, duration_seconds=300, avg_pace="6:00"),  # slow → CD
-        ]
-        classify_splits_zonefree(splits, sport_type=SportType.RUN)
-        assert splits[0].split_type == "warmup"
-        assert splits[1].split_type == "work"
-        assert splits[2].split_type == "recovery"
-        assert splits[3].split_type == "work"
-        assert splits[4].split_type == "cooldown"
-
-    def test_zonefree_two_splits_unchanged(self):
-        """Only 2 splits — fewer than 3, so all unclassified."""
-        splits = [
-            SplitResult(split_order=0, duration_seconds=300, avg_power=100),
-            SplitResult(split_order=1, duration_seconds=300, avg_power=280),
-        ]
-        classify_splits_zonefree(splits, sport_type=SportType.BIKE)
-        for s in splits:
-            assert s.split_type == "unclassified"
