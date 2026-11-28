@@ -582,12 +582,26 @@ def generate_title(
     if parts is not None:
         if parts.source == "steady" or not parts.parts:
             return _fallback_title(sport_type, duration_minutes, session_intent, avg_power, avg_pace)
-        return _render(list(parts.parts), sport_type, duration_minutes, session_intent, avg_power, avg_pace,
-                       guarded=False)
+        shown = [part for part in parts.parts if not _skipped_step(part, sport_type)]
+        return _render(shown, sport_type, duration_minutes, session_intent, avg_power, avg_pace, guarded=False)
 
     if not splits:
         return _fallback_title(sport_type, duration_minutes, session_intent, avg_power, avg_pace)
     return _render(splits, sport_type, duration_minutes, session_intent, avg_power, avg_pace, guarded=True)
+
+
+#: A work part shorter than this names no rep set: the watch's step of a second or so that the
+#: athlete pressed through.
+_MIN_REP_SECONDS = 2
+
+
+def _skipped_step(part: SplitResult, sport_type: SportType) -> bool:
+    """A work part no rep was run in: under :data:`_MIN_REP_SECONDS`, or a run's that covered
+    0 m (a ride may record no distance at all, so 0 m says nothing there). It names no rep set in
+    the title; the stored lap labels are not read from the title."""
+    if part.split_type != "work":
+        return False
+    return part.duration_seconds < _MIN_REP_SECONDS or (sport_type == SportType.RUN and part.distance_meters == 0)
 
 
 def _render(
