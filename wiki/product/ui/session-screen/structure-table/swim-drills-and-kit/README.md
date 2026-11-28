@@ -19,5 +19,5 @@ description (WORKLOG D190); a drill written before them reads as it did.
   verified: tests/traen/pages/dashboard/test_swim_drills_and_kit.py::test_each_drill_is_titled_by_its_drill_and_its_set_carries_the_kit
 - AC-2: WHEN a swim step or set names its kit THEN the session's Gear line lists it.
   verified: tests/traen/pages/dashboard/test_swim_drills_and_kit.py::test_the_sessions_gear_includes_a_sets_own_kit
-- AC-3: WHEN the contract's drill example is written THEN it passes the write gates, timed by its send-offs.
+- AC-3: WHEN a rotating drill set is written as the contract says THEN it passes the write gates, timed by its send-offs.
   verified: tests/traen/pages/dashboard/test_swim_drills_and_kit.py::test_the_contracts_drill_block_passes_the_write_gates, tests/traen/pages/dashboard/test_swim_drills_and_kit.py::test_the_contracts_drill_block_is_a_valid_swim_timed_by_its_send_offs

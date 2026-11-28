@@ -151,22 +151,13 @@ fuelling:
   notes: "start in hour 1; gels he has trained with"
 ```
 
-Rates per hour, never session totals, and at least one dose (a notes-only block
-asserts nothing). The during-session dose only: no pre-session meals, daily
-intake or recovery nutrition.
+Rates per hour, never session totals, and at least one dose. The during-session
+dose only: no pre-session meals, daily intake or recovery nutrition.
 
 ### Intensity targets — exactly one of zone / percent / offset
 
-The three modes are ALTERNATIVES, never siblings: a `targets` that repeats
-`intensity` is refused where the YAML is parsed, before any schema runs — one
-mode would otherwise silently win and the others be dropped.
-
-Zone mode, for easy and steady work:
-
-```yaml
-targets:
-  intensity: {zone: Z2, of: ftp}
-```
+The modes are alternatives: a repeated `intensity` is refused. Zone mode, for easy and steady work:
+`intensity: {zone: Z2, of: ftp}`.
 
 Percent mode, for precise intervals: `intensity: {percent: 106.0, of: ftp}`.
 Offset mode, for swim pace bands: `intensity: {offset: "+5s/100m", of: css}`.
@@ -199,49 +190,10 @@ rest is what the clock leaves (a timed child is taken out of the send-off).
 
 ### Swim drills and kit
 
-The app titles a drill by its `drill_info` and shows a step's `equipment` as the
-kit for that set; neither is read from a name or a description.
-
-- `equipment`: a list on the step that uses it, or on a `repeat` for every rep
-  of it: `pull_buoy`, `paddles`, `fins`, `kickboard`, `snorkel`, `tempo_trainer`,
-  `band`.
-- `drill_info` on each drill step: `drill_name` (the drill, "Catch-up"),
-  `focus_cue` (what to feel) and optionally `drill_family`
-  (`body_position_and_balance`, `catch_and_water_feel`, `rotation_and_timing`,
-  `breathing_and_rhythm`, `stroke_rate_and_length_control`).
-- One drill per step: a set rotating drills is a `block` holding one `repeat`
-  per drill, each on its own send-off.
-
-```yaml
-- type: block
-  name: Drills
-  intent: technique
-  children:
-    - type: repeat
-      name: Catch-up
-      intent: technique
-      repeat: {count: 2, send_off_seconds: 70}
-      equipment: [fins, snorkel]
-      children:
-        - type: segment
-          name: 50 catch-up
-          intent: technique
-          activity: drill
-          prescription: {mode: distance, distance_meters: 50}
-          drill_info: {drill_name: Catch-up, focus_cue: reach long before the pull}
-    - type: repeat
-      name: Fist
-      intent: technique
-      repeat: {count: 2, send_off_seconds: 70}
-      equipment: [fins, snorkel]
-      children:
-        - type: segment
-          name: 50 fist
-          intent: technique
-          activity: drill
-          prescription: {mode: distance, distance_meters: 50}
-          drill_info: {drill_name: Fist, focus_cue: catch with the forearm}
-```
+Kit is a step's `equipment` (`pull_buoy`, `paddles`, `fins`, `kickboard`,
+`snorkel`, `tempo_trainer`, `band`), or a `repeat`'s for all its reps; a drill
+step names its drill in `drill_info: {drill_name, focus_cue}`. The app shows
+these, not names or descriptions. Rotating drills: a `block` of one `repeat` each.
 
 ### One measure per bout — chosen by rule
 
