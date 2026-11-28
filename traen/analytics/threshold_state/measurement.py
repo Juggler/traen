@@ -61,6 +61,7 @@ __all__ = [
     "no_established_repeat_error",
     "minimum_detectable_change",
     "smallest_worthwhile_change",
+    "change_size",
     "construct_relation",
     "interpret_change",
 ]
@@ -575,20 +576,40 @@ def interpret_change(
         protocol_id=protocol_id,
         error_basis=err.basis if err else None,
         decides=bool(err and err.decision_grade),
-        readout=_readout(detectability, worthwhileness, difference_pct),
+        readout=_readout(detectability, worthwhileness, change_size(anchor_id, from_value, to_value)),
     )
 
 
-def _readout(
-    detectability: Detectability, worthwhileness: Worthwhileness, difference_pct: float
-) -> str:
+#: The anchors read in bpm, whose change a reader takes in beats (E-S174).
+_BPM_ANCHORS = frozenset(
+    {AnchorId.LTHR_CYCLING, AnchorId.LTHR_RUNNING, AnchorId.HR_MAX_CYCLING, AnchorId.HR_MAX_RUNNING}
+)
+
+
+def change_size(anchor_id: AnchorId, from_value: float, to_value: float) -> str:
+    """A change as a reader takes it, in the unit its bar is said in (E-S174). On a heart-rate
+    anchor, whole bpm between the two values as they are shown (rounded), with the percentage of
+    those on the earlier one in brackets ("+7 bpm (+4.1 %)", the unit its error is published in); on a
+    speed anchor, seconds of pace with the pace's percentage
+    (:func:`~traen.analytics.threshold_state.formatters.format_pace_change`); on any other, the
+    percentage ("+3.3%")."""
+    from traen.analytics.threshold_state.formatters import format_pace_change
+
+    if anchor_id in _BPM_ANCHORS:
+        before, beats = round(from_value), round(to_value) - round(from_value)
+        return f"{beats:+d} bpm ({beats / (abs(before) or 1e-9) * 100.0:+.1f} %)"
+    pct = (to_value - from_value) / (abs(from_value) if from_value else 1e-9) * 100.0
+    return format_pace_change(anchor_id, from_value, to_value) or f"{pct:+.1f}%"
+
+
+def _readout(detectability: Detectability, worthwhileness: Worthwhileness, size: str) -> str:
     """One sentence per quadrant. ASCII-safe: CLI output must stay inside cp1252.
 
     These strings are asserted by tests, not merely their enum values — gap 2's
     coverage model was correct while its CLI printed "measured", and gap 9 shipped
-    a model that said the right thing behind a UI that erased data.
+    a model that said the right thing behind a UI that erased data. ``size`` is the change in
+    words (:func:`change_size`).
     """
-    size = f"{difference_pct:+.1f}%"
 
     if detectability is Detectability.NO_REPEATABILITY_EVIDENCE:
         if worthwhileness is Worthwhileness.WORTHWHILE:

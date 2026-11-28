@@ -76,7 +76,7 @@ class TestATrivialRepeatIsHeldAndTheZonesFollowTheSelection:
 
         assert ActionType.PROMOTE_CANDIDATE not in {f.action_type for f in flags}
         (held,) = [f for f in flags if f.action_type is ActionType.HOLD_ANCHOR and "repeat" in f.rationale]
-        assert "below the 2.5 worth acting on" in held.rationale
+        assert "below the 2.5 W worth acting on" in held.rationale
         assert "zones" not in held.rationale, "the flag says nothing about zones, which follow the value"
         held.rationale.encode("cp1252")
 
