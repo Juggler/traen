@@ -1591,3 +1591,23 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/transformers/garmin.py` (`SWIM_MAX_SPEED_MS`, `SWIM_SPEED_BOUND_MIN_M`, `_swim_too_fast`, read
   by `flag` for `unrealistic_speed`; `traen/analytics/sanity.py` points to it); blocking through
   `threshold_state/candidates.py` (`BLOCKING_ANOMALIES`); **Status:** current
+
+### E-S177: HR coverage and the HR load's scaling read the session's longer timer clock
+- **Claim:** `MIN_HR_COVERAGE`'s share (bug hunt BH-126) is taken over the session's timer: the longer of the FIT's
+  non-pause seconds and the summary's `duration`, timer against timer, never elapsed (E-S105). The stream TRIMP
+  is scaled to that same clock, as BH-126's bound assumes. A Garmin Connect trim edits the summary's time and
+  stats. With HR on every FIT second, the HR load gives way only when the summary exceeds 1.25 × the FIT; partial
+  HR narrows that margin. Above the floor, a short FIT's load is scaled up to the summary's clock: within BH-126's
+  bound if the missing part was like the rest, high (the cautious side) if it was easy. Below the floor the
+  duration fallback scores a run at 51.8/h (IF 0.72) and a ride at 42.25/h, so a run harder than that reads lower
+  on it. A summary shorter than its FIT (a trim) changes nothing, so the trimmed seconds stay in the HR load
+  (owner's note: cutting them needs the trimmed span). A `clock_mismatch` flag at a gap above max(5 %, 5 s) was
+  proposed and is the owner's call; not built. Measured on the real-data copy: 6 runs move from HR to the
+  duration fallback, each with HR on under 80 % of the longer clock and none with clocks within max(5 %, 5 s);
+  8 summary-longer rows rescale, one by 24 % (an edited row), seven by under 0.5 %.
+- **Source:** [Garmin 2019](sources/garmin-2019-activity-trimming.md); E-S105; bug hunt BH-126 (simulation,
+  private archive)
+- **Strength:** none (rule); practitioner (the trim)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 H (pre and post)
+- **Used in:** `traen/transformers/garmin.py` (`session_timer_s`, `hr_coverage`, `_compute_hr_load_score`,
+  `_layer_summary`, `_stream_load`), `traen/sync/hr_coverage_census.py` (`hr_coverage_census`, `longest_gap`: the census lists the rows the longer clock rescales); **Status:** current

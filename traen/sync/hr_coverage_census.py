@@ -1,6 +1,7 @@
 """The read-only census behind BH-126's repair: the stored Garmin runs and rides whose heart rate
-covers less than ``MIN_HR_COVERAGE`` of their timer, with their load as stored and as the next
-transform stores it (``b5ff3d60:wiki/overall-project/bughunt-2026-10/findings.md``). It repairs nothing.
+covers less than ``MIN_HR_COVERAGE`` of their timer, or whose HR load the summary's longer timer
+rescales (E-S177), with their load as stored and as the next transform stores it
+(``b5ff3d60:wiki/overall-project/bughunt-2026-10/findings.md``). It repairs nothing.
 
 BH-02 made the stream TRIMP sum the seconds with an HR reading and scale them to the timer, with
 no floor, so the full retransform (R1) stores an HR load extrapolated from whatever share the
@@ -31,7 +32,7 @@ from traen.enums import LoadBasis, SportType
 from traen.sync.service import SyncService
 from traen.timezone import athlete_day, athlete_zone
 from traen.transformers.fit_parser import parse_fit
-from traen.transformers.garmin import MIN_HR_COVERAGE, active_hr_stream, hr_coverage
+from traen.transformers.garmin import MIN_HR_COVERAGE, active_hr_stream, hr_coverage, session_timer_s
 
 _CFG = ConfigDict(extra="forbid")
 
@@ -43,18 +44,22 @@ NO_READING = "none"
 
 
 class HrCoverageRow(BaseModel):
-    """One stored run or ride whose heart rate covers less than the floor, as stored and as the
-    next transform stores it."""
+    """One stored run or ride whose heart rate covers less than the floor, or whose HR load the next
+    transform rescales to a summary timer longer than its FIT (E-S177), as stored and as the next
+    transform stores it."""
 
     model_config = _CFG
 
     activity_key: str
     day: str  # on the athlete's calendar
     sport: str
-    timer_minutes: float  # the active (non-pause) seconds the coverage is a share of
+    #: The timer the coverage is a share of: the longer of the FIT's active (non-pause) seconds and the
+    #: summary's ``duration`` (``garmin.session_timer_s``, E-S177).
+    timer_minutes: float
     hr_minutes: float  # the seconds with a reading
     hr_coverage: float
-    longest_gap_minutes: float  # the longest stretch of timer seconds without a reading
+    #: The longest stretch of that timer without a reading, the summary's unrecorded tail included.
+    longest_gap_minutes: float
     load_stored: float | None
     basis_stored: str | None
     hr_load_stored: float | None  # a run's HR load beside its pace load; None on a ride
@@ -71,7 +76,9 @@ class HrCoverageCensus(BaseModel):
     #: Every stored Garmin run and ride with FIT records, by its HR coverage's tenth
     #: (``"0.0-0.1"`` ... ``"0.9-1.0"``); ``"none"`` read no heart rate at all.
     coverage_bands: dict[str, int]
-    rows: list[HrCoverageRow]  # below the floor, with at least one reading
+    #: Below the floor, with at least one reading; above it, the ones whose load the summary's longer
+    #: timer moves (E-S177).
+    rows: list[HrCoverageRow]
     changing: int  # the rows whose load, basis or HR load the next transform moves
     load_stored_total: float  # the rows' load as stored
     load_next_total: float  # and as the next transform stores it
@@ -85,13 +92,15 @@ def coverage_band(coverage: float) -> str:
     return f"{tenth / 10:.1f}-{(tenth + 1) / 10:.1f}"
 
 
-def longest_gap(hr_stream: Sequence[int | None]) -> int:
-    """The longest stretch of seconds without a reading (None or 0 bpm), in seconds."""
+def longest_gap(hr_stream: Sequence[int | None], *, unread_tail_s: float = 0) -> float:
+    """The longest stretch of seconds without a reading (None or 0 bpm), in seconds.
+    ``unread_tail_s`` are the summary's timer seconds past the stream's end (E-S177): read by no strap,
+    they continue the stream's last stretch."""
     longest = current = 0
     for hr in hr_stream:
         current = current + 1 if hr is None or hr <= 0 else 0
         longest = max(longest, current)
-    return longest
+    return max(longest, current + unread_tail_s)
 
 
 def _basis(basis: LoadBasis | None) -> str | None:
@@ -99,8 +108,9 @@ def _basis(basis: LoadBasis | None) -> str | None:
 
 
 def hr_coverage_census(db: Session, *, progress: Callable[[int, int], None] | None = None) -> HrCoverageCensus:
-    """The stored Garmin runs and rides whose HR covers less than the floor, as stored and as the
-    next transform stores them. ``progress(done, total)`` is called every 100 activities."""
+    """The stored Garmin runs and rides whose HR covers less than the floor, and those above it whose
+    load the summary's longer timer moves, as stored and as the next transform stores them.
+    ``progress(done, total)`` is called every 100 activities."""
     zone = athlete_zone()
     service = SyncService(db)
     candidates = db.execute(
@@ -127,24 +137,27 @@ def hr_coverage_census(db: Session, *, progress: Callable[[int, int], None] | No
     for done, stored in enumerate(candidates, start=1):
         if progress is not None and done % 100 == 0:
             progress(done, len(candidates))
-        fit_bytes = db.execute(
-            select(RawActivity.fit_data).where(RawActivity.id == stored.raw_activity_id)
-        ).scalar_one()
+        fit_bytes, listing = db.execute(
+            select(RawActivity.fit_data, RawActivity.raw_data).where(RawActivity.id == stored.raw_activity_id)
+        ).one()
         try:
             fit = parse_fit(fit_bytes)
         except ValueError:
             unreadable += 1
             continue
         stream = active_hr_stream(fit.records)
-        coverage = hr_coverage(stream)
+        summary_timer = listing.get("duration") if isinstance(listing, dict) else None
+        summary_timer_s = summary_timer if isinstance(summary_timer, (int, float)) else None
+        coverage = hr_coverage(stream, summary_timer_s)
         if coverage is None:
             continue  # no record message: the summary path, which has no stream to cover
         if coverage == 0:
             bands[NO_READING] += 1
             continue
         bands[coverage_band(coverage)] += 1
-        if coverage >= MIN_HR_COVERAGE:
-            continue
+        timer_s = session_timer_s(stream, summary_timer_s)
+        if coverage >= MIN_HR_COVERAGE and timer_s <= len(stream):
+            continue  # the HR load stands, scaled to the FIT's own seconds as before
         raw = db.get(RawActivity, stored.raw_activity_id)
         try:
             metrics, zone_sets = service.transform_inputs_for(raw)
@@ -156,23 +169,29 @@ def hr_coverage_census(db: Session, *, progress: Callable[[int, int], None] | No
             db.expunge(raw)
         if derived is None:
             continue  # a superseded self-report; a Garmin raw is never one
+        changes = (stored.load_score, stored.load_basis, stored.hr_load_score) != (
+            derived.load_score,
+            derived.load_basis,
+            derived.hr_load_score,
+        )
+        if coverage >= MIN_HR_COVERAGE and not changes:
+            continue  # above the floor, a rescale too small to move the rounded load
         observed = sum(1 for hr in stream if hr is not None)
         row = HrCoverageRow(
             activity_key=stored.provider_activity_id,
             day=athlete_day(stored.started_at, zone).isoformat(),
             sport=stored.sport_type.value,
-            timer_minutes=round(len(stream) / 60, 1),
+            timer_minutes=round(timer_s / 60, 1),
             hr_minutes=round(observed / 60, 1),
             hr_coverage=round(coverage, 3),
-            longest_gap_minutes=round(longest_gap(stream) / 60, 1),
+            longest_gap_minutes=round(longest_gap(stream, unread_tail_s=timer_s - len(stream)) / 60, 1),
             load_stored=stored.load_score,
             basis_stored=_basis(stored.load_basis),
             hr_load_stored=stored.hr_load_score,
             load_next=derived.load_score,
             basis_next=_basis(derived.load_basis),
             hr_load_next=derived.hr_load_score,
-            changes=(stored.load_score, stored.load_basis, stored.hr_load_score)
-            != (derived.load_score, derived.load_basis, derived.hr_load_score),
+            changes=changes,
         )
         rows.append(row)
     return HrCoverageCensus(
