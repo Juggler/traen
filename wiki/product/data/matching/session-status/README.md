@@ -19,7 +19,7 @@ then judged on what the plan asked for:
 - **Modified**: a set with no rep paired, over 25 % longer with no distance planned, or 3+ reps found
   as one effort. Partial wins.
 
-No status is stored; every screen and tool reads one ladder (D38–D40, D191).
+No status is stored; every screen and tool reads one ladder (D38–D40, D192).
 
 ## Works when
 

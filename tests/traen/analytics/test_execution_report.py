@@ -219,7 +219,7 @@ def test_a_warm_up_left_unrecorded_is_no_shortfall(tmp_path, monkeypatch):
 
 def test_interval_done_as_steady_at_the_planned_minutes_is_done(tmp_path, monkeypatch):
     """3 planned work bouts, zero detected, at the planned minutes: done by the status ladder's
-    rule 0 (minutes within 20 %, D191), still scored on duration only and its reason kept."""
+    rule 0 (minutes within 20 %, D192), still scored on duration only and its reason kept."""
     _setup_week(tmp_path, monkeypatch, run_analysis={"sets": []}, seed_swim=False)
 
     report = week_report(ISO_WEEK)

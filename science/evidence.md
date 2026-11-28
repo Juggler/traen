@@ -1319,7 +1319,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T1 (pre) and post review
 - **Used in:** `traen/analytics/execution.py` (`_classify_completed`, rule 6b; `_reps_done_as_one_effort`,
   `_detector_sees`);
-  **Status:** current; narrowed by E-S178 (rule 0 precedes it: only a session outside 80-120 % of the estimate's minutes and of its load reaches this rule)
+  **Status:** current; narrowed by E-S182 (rule 0 precedes it: only a session outside 80-120 % of the estimate's minutes and of its load reaches this rule)
 
 ### E-S144: HRR60 is the HR fall within 60 s after exercise; CV about 25 %
 - **Claim:** HRR60s is "HR recovery within 60 s following exercise", CV ~25 % (HRRtau ~35 %), SWC ~+7 %, beats
@@ -1365,7 +1365,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T2 (pre) and post review
 - **Used in:** `traen/analytics/execution.py` (`_judged_minutes`, `_step_minutes`, `_whole_distance_m`,
   `_rests_in_place`, `_classify_completed`);
-  **Status:** current; narrowed by E-S178 (rule 0 precedes it: only a session outside 80-120 % of the estimate's minutes and of its load reaches this rule)
+  **Status:** current; narrowed by E-S182 (rule 0 precedes it: only a session outside 80-120 % of the estimate's minutes and of its load reaches this rule)
 
 ### E-S147: An unplanned previous week has no planned figures; the week-over-week ratio is withheld, not computed on its commitments
 - **Claim:** when the week before the audited one holds no stored session, the ramp's total and every sport's prev_week_minutes, authored/commitment splits and wow_ratio are None (BH-87, per sport). The ratio is descriptive context only: the week-to-week ratio showed no association with injury (E-S20), and the single-session spike (E-S07) reads executed history and is unaffected. An empty stored week cannot be told from a planned rest week; the 28-day executed baseline carries what was done. The construct is the repo's.
@@ -1563,6 +1563,22 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, round 3 D (pre, re-verdict, post)
 - **Used in:** `traen/analytics/efficiency.py` (`_IF_BASES`), `traen/analytics/execution_flags.py`
   (`flags_from_rows`); **Status:** current; narrows E-S161
+
+### E-S174: A change is said in the unit its bar is said in; an HR anchor's in whole bpm
+- **Claim:** HR error at threshold is 5.33 bpm (3.3 %) and 5.78 bpm (3.5 %), with a detectable change of about
+  15 bpm (E-S135), and the bands are in bpm (E-S16). So each change is said against the earlier result
+  (E-S152), in the unit its bar is said in: an HR anchor in whole bpm between the shown values, with the
+  percentage beside it; a speed anchor in seconds of pace per km or per 100 m, signed as a pace (minus is
+  faster), with the pace's own percentage; any other anchor as a percentage. The bars (smallest worthwhile,
+  minimum detectable) are said in W, bpm or seconds of pace on the earlier result; to first order, a fraction
+  of speed is that fraction of pace. A presentation rule.
+- **Source:** E-S135
+- **Strength:** none (presentation)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 J (pre and post)
+- **Used in:** `traen/analytics/threshold_state/measurement.py` (`change_size`, `_readout`), `actions.py`
+  (`_size`, `_bar`, read by `_held`, `_promotion_rationale`, `_worthwhile_but_undetectable`), `formatters.py`
+  (`format_change`, `format_pace_change`); **Status:** current
+
 ### E-S175: Swim pace is distance over swimming time, rest excluded; on a pool swim that is its moving time
 - **Claim:** sTSS takes speed over swimming time, rest excluded (E-S01). Garmin's Swim Time is "not including rest
   time"; its manual does not say what Average Pace is taken over, and users (not Garmin staff) report that it
@@ -1612,7 +1628,44 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/transformers/garmin.py` (`session_timer_s`, `hr_coverage`, `_compute_hr_load_score`,
   `_layer_summary`, `_stream_load`), `traen/sync/hr_coverage_census.py` (`hr_coverage_census`, `longest_gap`: the census lists the rows the longer clock rescales); **Status:** current
 
-### E-S178: A run, ride or swim within 80-120 % of its planned minutes or load reads done
+### E-S178: A walking step covers about 1.4 m/s, and a run lap below the walk-run transition is a walk
+- **Claim:** a planned walk is estimated at 1.4 m/s. Healthy adults' comfortable walking speed is 1.36-1.43 m/s
+  (men) and 1.31-1.39 m/s (women) from 20 to 59 years, 1.24-1.34 at 60-69. Run laps below 1.8 m/s are left out
+  of the speed book: the preferred walk-run transition is 2.06 m/s (1.89-2.16 across studies), so slower laps are
+  walking, already counted at 1.4 m/s.
+- **Source:** [Bohannon & Andrews 2011](sources/bohannon-2011-normal-walking-speed.md),
+  [Hreljac 1993](sources/hreljac-1993-gait-transition-speed.md)
+- **Strength:** meta-analysis (walk speed); lab study (transition, abstract only)
+- **Checked:** 2026-11-28, by sport-science-reviewer, planned-distance estimate (post)
+- **Used in:** `traen/analytics/forecast/distance.py` (`WALK_SPEED_MPS`, `_PLAUSIBLE_SPEED`); **Status:** current
+
+### E-S179: A planned run's or ride's distance is its bouts' time at the athlete's own lap speeds; the windows are heuristics
+- **Claim:** display only. A pace-targeted run bout runs at its fraction of threshold speed (E-S167). An
+  FTP-targeted ride bout reads the duration-weighted median speed of laps within ±0.05 (then ±0.10) of its fraction
+  of today's FTP, the same absolute watts; ride speed depends on watts, gradient, drag and rolling resistance
+  (Martin 1998), on the flat about as P^(1/3), so ±5 % power is about ±1.7 % speed, and with no lap that near each
+  lap is scaled by that cube root. One athlete's equal-power Zwift hours spread about ±12 % in distance by route,
+  so a ride's estimate is shown to the kilometre. An RPE, HR or untargeted bout compares only its intensity label
+  with the laps' labels, since no sourced mapping turns a run RPE into a speed (E-S168); an HR bout's label assumes
+  the HR and pace zone systems coincide. Average power counts coasting at 0 W, so outdoor laps read long. The
+  windows (90 days, 365 under 30 min), the 10-min rung and the 15 s lap floor are product heuristics with no source.
+- **Source:** [Martin 1998](sources/martin-1998-road-cycling-power-model.md), E-S167, E-S168
+- **Strength:** lab study (power model, abstract only); none for the constants
+- **Checked:** 2026-11-28, by sport-science-reviewer, planned-distance estimate (post)
+- **Used in:** `traen/analytics/forecast/distance.py`; **Status:** current
+
+### E-S180: Illness is common in elite athletes, so an adverse-day share is not a noise rate
+- **Claim:** 142 athletes over 40 weeks registered 329 illnesses (about 3.0 per athlete-year, repo arithmetic).
+  At any time 36 % had a health problem and 15 % a substantial one. traen's 1-3 % is a noise-only simulated
+  rate, not an expected share of days. Shuffling an athlete's own nights by week within the year, per channel,
+  gave noise-only means of about 0-3 % (20 shuffles, two athletes, six year-windows), and the real share was
+  higher in 4 of the 6 windows. The rule stands: keep at 3 % or under, re-review at 4.5 % or more.
+- **Source:** [Clarsen 2014](sources/clarsen-2014-ostrc-health-problems.md)
+- **Strength:** cohort (elite athletes; abstract) for the illness rate; none (repo measurement) for the shuffle
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 K2 (pre and post)
+- **Used in:** `traen/analytics/execution_flags.py` (`adverse_wellness_days` docstring); **Status:** current
+
+### E-S182: A run, ride or swim within 80-120 % of its planned minutes or load reads done
 - **Claim:** status ladder rule 0 marks a matched run, ride or swim `completed` when either of two ratios is 0.8 to
   1.2 inclusive; either one is enough, and rule 0 runs before rules 2 to 6b. One ratio is recorded minutes over the
   plan's whole estimate. The other is recorded load over the prediction in force, and only when that prediction
@@ -1622,8 +1675,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   published measure; no source defines done-of-planned (E-S91). Cost: a session of the planned volume done another
   way (reps run as one effort, a set skipped) reads done, so rules 3 to 6b (E-S143, E-S146) judge only outside the
   band. Status is shown and never feeds load.
-- **Source:** none (WORKLOG D191; E-S91)
+- **Source:** none (WORKLOG D192; E-S91)
 - **Strength:** none (owner's convention)
-- **Checked:** 2026-11-28, by sport-science-reviewer, for D191 (post)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for D192 (post)
 - **Used in:** `traen/analytics/execution.py` (`_DONE_BAND`, `_in_done_band`, `_COMPARABLE_LOAD_BASES`,
   `_comparable_load`, `_load_may_decide`, `_classify_completed` rule 0, `_session_report`); **Status:** current

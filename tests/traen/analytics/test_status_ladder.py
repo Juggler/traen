@@ -64,7 +64,7 @@ STRIDES = ([_bout("work", minutes=30)]
            + [_bout("cooldown", minutes=5)])
 
 
-# ── rule 0: minutes or load within 20 % is done (D191) ─────────────────────────
+# ── rule 0: minutes or load within 20 % is done (D192) ─────────────────────────
 
 
 def test_a_swim_that_skipped_a_set_but_swam_its_minutes_is_done():

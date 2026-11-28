@@ -383,7 +383,7 @@ def test_the_role_view_clips_long_text_and_reads_an_inverted_phase_as_none():
 
 @pytest.mark.parametrize(("minutes", "reads"), [(32, False), (20, True)])
 def test_today_reads_the_prediction_only_where_rule_0s_load_may_decide(seed_coach_db, monkeypatch, minutes, reads):
-    """Rule 0 (WORKLOG D191): within 20 % of its minutes a run is done and Today reads no revision;
+    """Rule 0 (WORKLOG D192): within 20 % of its minutes a run is done and Today reads no revision;
     outside, a measured load may still make it done, so Today reads that session's prediction, the
     one the full report compares. Before, Today never read it and could disagree with the Plan."""
     from traen.analytics import execution
