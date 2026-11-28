@@ -112,11 +112,9 @@ def test_the_fixture_holds_every_kind_of_threshold_evidence(seed_coach_db):
         stored = stored_candidates_for_sport(db, AnchorSport.CYCLING, today)
         lthr = {sport: derive_provisional_lthr_candidates(db, sport, today, stored_anchor_ids=frozenset())
                 for sport in (AnchorSport.CYCLING, AnchorSport.RUNNING)}
-    # In today's window, the year stored candidates are read from (E-S178): the 2026-06-10 test,
-    # beside the FTP declared that day, and the 2026-02-04 test; the flagged 2026-06-24 test refused.
-    # 2026-03-01's window holds only the 2026-02-04 test.
-    assert [c.evidence_ref["activity_id"] for c in bike] == [
-        str(fx.activity_id(fx.FTP_IN_WINDOW_KEY)), str(fx.activity_id("wp19-ftp-0204"))]
+    # In today's window: the 2026-06-10 test, beside the FTP declared that day; the flagged
+    # 2026-06-24 test refused; the 2026-02-04 test outside it, inside 2026-03-01's.
+    assert [c.evidence_ref["activity_id"] for c in bike] == [str(fx.activity_id(fx.FTP_IN_WINDOW_KEY))]
     assert dt.date(2026, 6, 10) in {c.source_date for c in stored if c.anchor_id == AnchorId.FTP}
     assert [c.source_date for c in replayed] == [dt.date(2026, 2, 4)]
     # Admitted by the athlete's record alone.

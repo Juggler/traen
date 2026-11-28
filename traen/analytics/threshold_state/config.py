@@ -64,11 +64,7 @@ CS_VS_THRESHOLD_PACE_GAP: dict[str, float] = {"moderate": 0.03, "major": 0.05}
 
 # Only explicit, completed protocols can emit automatic upper-anchor evidence.
 # Ordinary workouts never become thresholds merely because they were steady.
-# The automatic extraction reads the same year the stored candidates are loaded from
-# (`candidates.load_stored_candidates`), so a recorded test and its declaration age alike and
-# STALENESS_BANDS alone retires either (E-S178). At 90 days an undeclared test left selection while
-# FTP's bands still called it aging (to 98 days) and stale (to 168).
-PROTOCOL_LOOKBACK_DAYS = 365
+PROTOCOL_LOOKBACK_DAYS = 90
 MIN_PROTOCOL_RPE = 8
 MIN_PROTOCOL_STREAM_COVERAGE = 0.90
 
@@ -180,7 +176,7 @@ PROVISIONAL_LTHR_LOW_FRACTION_OF_PEAK = 0.82
 # with no stored LTHR candidate, so it decodes only the hardest sessions by
 # whole-session average HR rather than every stream of the window (a long ride
 # with one hard block inside an easy day can be missed; accepted, and said in
-# the candidate's evidence). Over its own 90 days (PROVISIONAL_LTHR_LOOKBACK_DAYS).
+# the candidate's evidence). Same 90-day window as the protocol scan.
 #
 # The pool is ordered by WHOLE-SESSION mean HR, which is a proxy for "hardest"
 # that interval sessions win and steady sessions lose: a 4x4 with long floats
@@ -193,8 +189,7 @@ PROVISIONAL_LTHR_LOW_FRACTION_OF_PEAK = 0.82
 # median of the best three of a page, not of the first three that qualify), and
 # a well-behaved athlete stops there — the deeper pages exist for the athlete
 # whose hardest sessions are all intervals.
-# Its own window, not the protocol scan's: the sessions an estimate is read from (E-S178).
-PROVISIONAL_LTHR_LOOKBACK_DAYS = 90
+PROVISIONAL_LTHR_LOOKBACK_DAYS = PROTOCOL_LOOKBACK_DAYS
 PROVISIONAL_LTHR_MIN_SESSION_MINUTES = 30
 PROVISIONAL_LTHR_SCAN_LIMIT = 12
 PROVISIONAL_LTHR_MAX_SCAN = 48

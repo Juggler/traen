@@ -252,10 +252,9 @@ def test_a_flagged_ftp_test_is_scored_without_the_ftp_it_set(engine, seed_coach_
     flagged = _scored(engine, FTP_TEST)
     assert flagged[-1] is True
     assert flagged[5].value != "power" and not flagged[4]  # no FTP rests on anything else: no power load
-    # The test's own day, and today too while the test is inside the protocol scan's year (E-S178).
-    changes = [(c.as_of, c.anchor, c.before, c.after) for c in outcome.thresholds_changed]
-    assert (FTP_DAY, "ftp", 285.0, None) in changes
-    assert {change[1:] for change in changes} == {("ftp", 285.0, None)}
+    assert [(c.as_of, c.anchor, c.before, c.after) for c in outcome.thresholds_changed] == [
+        (FTP_DAY, "ftp", 285.0, None),
+    ]
 
     _unflag(engine, FTP_TEST)
     assert _scored(engine, FTP_TEST) == start

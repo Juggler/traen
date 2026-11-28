@@ -513,17 +513,3 @@ def test_a_reading_is_held_against_the_tests_known_on_the_day_it_is_read(db_sess
         (285.0, OutlierStatus.POSSIBLE_HIGH_OUTLIER), (285.0, OutlierStatus.NONE),
     ]
     assert [cap[(AnchorSport.CYCLING, AnchorId.FTP)] for cap in caps] == [250.0, 300.0]
-
-
-def test_a_recorded_test_is_read_for_the_year_stored_candidates_are_and_aged_by_its_band(db_session):
-    """The extraction read only the last 90 days, so a test never declared left selection while
-    the FTP bands still called it aging; it now reads the stored candidates' year and the band
-    alone ages it (E-S178). The provisional LTHR keeps its own 90 days."""
-    from traen.analytics.threshold_state import config
-
-    protocol_activity(db_session, sport=SportType.BIKE, protocol_id="ftp_20min", main_duration_seconds=1200,
-                      channel="power", main_value=280, started_at=datetime(2025, 9, 3, 17, 0))
-    (stale,) = derive_workout_candidates(db_session, AnchorSport.CYCLING, as_of=datetime(2026, 1, 15))
-    assert (stale.value, stale.staleness_band.value) == (266, "stale")
-    assert derive_workout_candidates(db_session, AnchorSport.CYCLING, as_of=datetime(2026, 9, 20)) == []
-    assert config.PROVISIONAL_LTHR_LOOKBACK_DAYS == 90
