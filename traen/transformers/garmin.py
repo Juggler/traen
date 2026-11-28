@@ -217,7 +217,7 @@ PUBLISHED_HR_MODELS = frozenset({HrLoadModel.TRIMP_HRMAX_MEN, HrLoadModel.TRIMP_
 #: case) that select the women's weighting; anything else takes the men's.
 _WOMEN_PROFILE_VALUES = frozenset({"female", "f", "woman"})
 #: The least share of a session's timer seconds (every second but the pause-fill, a recording
-#: hole's included, or the summary's ``duration`` where that is longer: :func:`hr_coverage`) that
+#: hole's included, or the summary's ``duration`` where that is longer: :func:`hr_coverage`, E-S177) that
 #: must carry a heart-rate reading for the stream TRIMP to score it (BH-126). The TRIMP sums the
 #: observed seconds and scales them to the timer (BH-02), so the seconds nobody read are assumed
 #: to look like the ones read. Below this share the HR load is
@@ -547,8 +547,13 @@ def hr_coverage(hr_stream: Sequence[int | None], summary_timer_s: float | None =
     shorter than its FIT changes nothing."""
     if not hr_stream:
         return None
-    timer_s = max(float(len(hr_stream)), float(summary_timer_s or 0.0))
-    return sum(1 for hr in hr_stream if hr is not None and hr > 0) / timer_s
+    return sum(1 for hr in hr_stream if hr is not None and hr > 0) / session_timer_s(hr_stream, summary_timer_s)
+
+
+def session_timer_s(hr_stream: Sequence[int | None], summary_timer_s: float | None = None) -> float:
+    """The session's timer seconds the HR coverage and the HR load's scaling both read (E-S177): the
+    longer of the stream's own (one sample per non-pause second) and the summary's ``duration``."""
+    return max(float(len(hr_stream)), float(summary_timer_s or 0.0))
 
 
 def _compute_hr_load_score(
@@ -566,14 +571,16 @@ def _compute_hr_load_score(
     LTHR zones.
 
     A second without a reading (None or 0: a strap dropout, lost skin contact) is unknown,
-    not rest. The per-second weight is summed over the observed seconds and scaled by
-    active seconds over observed seconds, so a dropout costs the load nothing, as on the
-    summary path, which holds Garmin's average for the whole clock. Counting a dropout as
-    0 bpm took its share of the load away (BH-02). None when the observed seconds are fewer
-    than ``MIN_HR_COVERAGE`` of the stream, since the scaling would then rest on a few
+    not rest. The per-second weight is summed over the observed seconds and scaled by the
+    session's timer seconds over observed seconds, so a dropout costs the load nothing, as on
+    the summary path, which holds Garmin's average for the whole clock. Counting a dropout as
+    0 bpm took its share of the load away (BH-02). The session's timer is the clock the
+    coverage reads (:func:`session_timer_s`: the longer of the stream's and the summary's
+    ``duration``, ``summary_timer_s``; E-S177), so a summary longer than its FIT is scored over
+    the whole session it states, as BH-126's bound assumes. None when the observed seconds are
+    fewer than ``MIN_HR_COVERAGE`` of that timer, since the scaling would then rest on a few
     readings standing in for the rest (BH-126), or when LTHR does not sit above resting HR,
-    so the caller's next load rung runs. ``summary_timer_s`` is the summary's ``duration``, which
-    the coverage reads beside the stream's own timer (:func:`hr_coverage`, E-S177).
+    so the caller's next load rung runs.
     """
     scale = _trimp_scale(lthr, resting_hr, model, hr_max)
     coverage = hr_coverage(hr_stream, summary_timer_s)
@@ -581,7 +588,8 @@ def _compute_hr_load_score(
         return None
     observed = [hr for hr in hr_stream if hr is not None and hr > 0]
     top, at_lthr = scale
-    total = sum(_trimp_weight(hr, resting_hr, top, model) for hr in observed) * len(hr_stream) / len(observed)
+    timer_s = session_timer_s(hr_stream, summary_timer_s)
+    total = sum(_trimp_weight(hr, resting_hr, top, model) for hr in observed) * timer_s / len(observed)
     return round(total / (at_lthr * 3600) * 100, 1)
 
 

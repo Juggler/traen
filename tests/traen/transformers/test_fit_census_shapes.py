@@ -245,6 +245,23 @@ class TestHrCoverageFloor:
         assert tr.load_basis == LoadBasis.DURATION and tr.hr_load_score is None
         assert tr.load_score == pytest.approx(round(5100 / 3600 * DURATION_FALLBACK_TSS_PER_HOUR[SportType.RUN], 1))
 
+    def test_a_summary_somewhat_longer_than_its_fit_scales_the_hr_load_to_the_summarys_clock(self):
+        """E-S177 and BH-126: a 2200 s FIT with HR on every second under a summary stating 2500 s
+        covers 0.88 of the session, above the floor, so the HR load stands, and it is scaled to the
+        whole session the summary states, as the dropout bound assumes, not to the FIT's seconds.
+        A summary shorter than its FIT leaves the load as the FIT scores it."""
+        shape = ff.run_with_partial_hr(timer_s=2200, hr_s=2200)
+        whole = _transform(shape, self.RUN_HR)
+        assert whole.load_basis == LoadBasis.HR
+        longer = ff.CensusFit(shape.fit_bytes, {**shape.listing, "duration": 2500.0}, 2500.0, 2500.0,
+                              shape.distance_m)
+        tr = _transform(longer, self.RUN_HR)
+        assert tr.load_basis == LoadBasis.HR
+        assert tr.load_score == tr.hr_load_score == pytest.approx(whole.load_score * 2500 / 2200, abs=0.1)
+        shorter = ff.CensusFit(shape.fit_bytes, {**shape.listing, "duration": 1900.0}, 1900.0, 1900.0,
+                               shape.distance_m)
+        assert _transform(shorter, self.RUN_HR).hr_load_score == whole.hr_load_score
+
     def test_an_elapsed_time_longer_than_the_timer_changes_no_coverage(self):
         """Timer against timer, never elapsed (E-S105): a 2580 s timer with 2080 s of heart rate covers
         0.806 of it, above the floor, and the 60 s the watch stood paused do not count against it."""
