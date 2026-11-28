@@ -230,6 +230,30 @@ def test_coverage_names_a_channel_not_carried_and_never_serves_a_zero_series():
     assert coverage.samples == 12 and coverage.step_s == 5
 
 
+def test_a_recording_without_speed_carries_no_distance():
+    """The distance channel is the recorded speed summed, so a recording with no speed reading at
+    all (a strength or yoga session, a watch that wrote no speed) has no distance to carry: summed
+    as 0 m/s it read "distance present" in the coverage block and offered a distance axis on which
+    the whole session sat at 0 m. A pause's rest sample (0 m/s by construction) is no reading."""
+    start = datetime(2026, 3, 2, 18, 0, tzinfo=timezone.utc)
+    recorded = [*range(40), *range(70, 130)]  # a 30 s device pause in the middle
+    records = [
+        FitRecord(timestamp=start + timedelta(seconds=t), hr=120 + (t % 4), power=None, speed=None,
+                  cadence=None, position=None, altitude=None)
+        for t in recorded
+    ]
+    filled = _fill_timestamp_gaps(records, pause_seconds=30)
+    assert any(r.is_pause for r in filled)
+    payload, _ = build_stream_payload(filled, step_s=5)
+    coverage = stream_coverage(payload, hr_source=HrSource.WRIST_OPTICAL)
+
+    assert "speed" not in payload.channels
+    assert "distance" not in payload.channels
+    assert coverage.channels["distance"] is ChannelState.NOT_CARRIED
+    assert "distance" not in coverage.channels_present
+    assert payload.channels["hr"]  # the heart rate is still carried
+
+
 def test_coverage_keeps_carried_empty_apart_from_not_carried():
     payload = StreamPayload(step_s=5, channels={"hr": [140.0, 141.0], "power": [None, None]})
     coverage = stream_coverage(payload, hr_source=None)
