@@ -743,7 +743,8 @@ def parse_fit(fit_bytes: bytes) -> FitData:
 
     # The pause budget is the whole file's: every leg's elapsed minus timer.
     # The main leg's alone would leave the other legs' pauses to be
-    # interpolated as if the athlete had kept moving.
+    # interpolated as if the athlete had kept moving. Only the share inside the
+    # records' span is placed (`_pause_budget_within_records`).
     with_elapsed = [s for s in sessions if s.total_elapsed_s is not None]
     pause_seconds = None
     if with_elapsed:
@@ -795,6 +796,7 @@ def parse_fit(fit_bytes: bytes) -> FitData:
     else:
         _normalise_step_cadence(records, laps, session.sport)
 
+    pause_seconds = _pause_budget_within_records(records, sessions, pause_seconds)
     records = _fill_timestamp_gaps(records, pause_seconds=pause_seconds)
 
     return FitData(
@@ -1052,6 +1054,25 @@ def _interpolated_sample(rec: FitRecord, next_rec: FitRecord, offset: int, delta
         step_length=_interpolate(rec.step_length, next_rec.step_length, fraction),
         is_interpolated=True,
     )
+
+
+def _pause_budget_within_records(
+    records: list[FitRecord], sessions: list[FitSession], pause_seconds: int | None
+) -> int | None:
+    """The share of the pause budget (every leg's elapsed − timer) that lies between the first
+    and the last record, which is all :func:`_fill_timestamp_gaps` can place: at most the records'
+    span less the timer. A watch left stopped after its last record (or before its first) states
+    that wait in its elapsed time too, and the budget handed on whole went, largest gap first, to
+    the smart-recording gaps the timer ran through, so timer seconds read as pause-fill. None stays
+    None (no elapsed time stated), and so does a file without two stamped records."""
+    if pause_seconds is None:
+        return None
+    stamps = [r.timestamp for r in records if isinstance(r.timestamp, datetime)]
+    if len(stamps) < 2:
+        return pause_seconds
+    span_s = (max(stamps) - min(stamps)).total_seconds() + 1
+    timer_s = sum(float(s.total_time_s or 0) for s in sessions)
+    return min(pause_seconds, max(0, round(span_s - timer_s)))
 
 
 def _fill_timestamp_gaps(
