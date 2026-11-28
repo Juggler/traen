@@ -532,3 +532,13 @@ def test_an_earlier_administration_is_represented_by_the_row_its_ranking_takes()
     assert sel.superseded_value == 240.5
     conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
     assert any("from the earlier 240.5 W" in n for n in conf.measurement_notes), conf.measurement_notes
+
+
+def test_a_declaration_does_not_lift_past_a_possible_high_outlier():
+    """A declaration stores no outlier status, so lifting one that agrees with an extraction held as
+    a possible high outlier would undo that hold (E-S141): nothing is lifted, the hold stands."""
+    cands = [_recorded(280.0, outlier_status=OutlierStatus.POSSIBLE_HIGH_OUTLIER), _self_report(281.0)]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    assert sel.value == 280.0
+    assert sel.selection_status is SelectionStatus.PROVISIONAL
+    assert "possible high outlier" in sel.selection_reason

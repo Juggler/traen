@@ -115,9 +115,11 @@ def _ranked_by_quality(top: AnchorCandidate, ranked: list[AnchorCandidate]) -> A
     of better quality. When every row sits within 1 % of the device-verified row, the rows are
     ranked by protocol quality first (HIGH > ACCEPTABLE > UNKNOWN > POOR), then as before. When
     any row is further off, or none was read off the recording, nothing is lifted:
-    :func:`_administration_note` names the two values instead."""
+    :func:`_administration_note` names the two values instead. Nor when any row carries an outlier
+    flag: a declaration stores none, so lifting it would undo the possible-high-outlier hold on the
+    extraction it agrees with (E-S141)."""
     group = _administration(top, ranked)
-    if len(group) < 2:
+    if len(group) < 2 or any(c.outlier_status is not OutlierStatus.NONE for c in group):
         return top
     ref = _verified_reference(group)
     if ref is None or _off_reference(group, ref):
