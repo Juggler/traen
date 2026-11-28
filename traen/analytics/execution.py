@@ -28,7 +28,8 @@ for, in a measure the plan and the record share (:func:`_classify_completed`):
    whose load, is 80 to 120 % of the plan's estimate is ``completed``, whatever the rules below
    would say; one of the two is enough. A swim that skipped one set and swam the distance
    elsewhere reads done. Load is compared only where the plan's load is the prediction in force
-   (run, ride, swim), never an untimed partial sum. Strength is judged by its set log alone.
+   (run, ride, swim), never an untimed partial sum, and only a measured or stated recorded load
+   (:data:`_COMPARABLE_LOAD_BASES`, E-S178). Strength is judged by its set log alone.
 1. **Strength** is judged by its set log: ``partial`` when the sets done (performed, or done as
    prescribed) are under 85 % of the sets planned; a skipped set is not done (WORKLOG D40).
    Minutes never judge it, and with no set log it stays completed.
@@ -121,7 +122,7 @@ from traen.analytics.zones_view import (
 )
 from traen.db.errors import loggable_traceback
 from traen.db.models import ActivityResult, ActivitySplit, ActivityStream
-from traen.enums import SportType
+from traen.enums import LoadBasis, SportType
 from traen.intensity_resolver import anchor_value, anchor_zone_key
 from traen.memo import memoized, tenant_key
 from traen.plan.commitment_read import list_commitments
@@ -596,6 +597,33 @@ def _in_done_band(actual: float | None, planned: float | None) -> bool:
     return _DONE_BAND[0] <= actual / planned <= _DONE_BAND[1]
 
 
+#: Rule 0's recorded loads: measured or stated ones. A tick's ``planned`` load is the plan's own
+#: estimate, a run's or ride's flat per-hour ``duration`` fallback measures nothing, and a NULL or
+#: retired ``css`` basis is of unknown scale; a swim's ``duration`` load is its rule on both sides
+#: (``traen/swim_load.py``, E-S178).
+_COMPARABLE_LOAD_BASES = frozenset({LoadBasis.POWER, LoadBasis.HR, LoadBasis.PACE, LoadBasis.RPE, LoadBasis.EXPLICIT})
+
+
+def _comparable_load(sport: str, activity: ActivityResult) -> float | None:
+    """The recording's load for rule 0, or None when it cannot judge against the plan's
+    (:data:`_COMPARABLE_LOAD_BASES`)."""
+    basis = activity.load_basis
+    if basis in _COMPARABLE_LOAD_BASES or (basis is LoadBasis.DURATION and sport == SportType.SWIM.value):
+        return activity.load_score
+    return None
+
+
+def _load_may_decide(entry: PlannedSessionEntry, activity: ActivityResult | None) -> bool:
+    """Whether rule 0's load arm can change a matched session's status: a predicted sport whose
+    minutes fall outside the band and whose recording carries a comparable load."""
+    return (
+        activity is not None and entry.sport in PREDICTED_SPORTS
+        and not _in_done_band(float(activity.duration_minutes) if activity.duration_minutes is not None else None,
+                              entry.duration_minutes)
+        and _comparable_load(entry.sport, activity) is not None
+    )
+
+
 def _classify_completed(
     *,
     sport: str,
@@ -1020,7 +1048,7 @@ def _session_report(
             # and load are the prediction in force at the activity's start, or "not
             # predicted", never a recomputation under today's anchors and tables. The one
             # exception is a swim's load on a record from before D146 (`_swim_planned_load`).
-            # Read on the summary too: the status ladder's rule 0 compares it.
+            # Read on the summary too, where rule 0 may need it (`_load_may_decide`).
             in_force = in_force or RecordInForce(reason="no plan revision on record")
             record = in_force.record if in_force.predicted else None
             note = in_force.reason
@@ -1131,7 +1159,7 @@ def _session_report(
             profile=profile,
             planned_load=planned_load if planned_session is not None and planned_session.sport in PREDICTED_SPORTS
             else None,
-            actual_load=activity.load_score,
+            actual_load=_comparable_load(entry.sport, activity),
         )
 
     if summary_only:
@@ -1392,12 +1420,22 @@ def _session_execution_reports(
 
     # The prediction records (session stimulus W2c): every revision of the week's sessions
     # in one read.
-    # Read on the summary too: the status ladder's rule 0 compares the prediction's load.
-    if revisions is None:
+    if revisions is None and not summary_only:
         revisions = session_revisions(db, [
             entry.id for entry in entries if entry.id in session_by_id
         ])
     revisions = revisions or {}
+    if summary_only:
+        # Rule 0's load arm (D190) reads the prediction in force, and only where its minutes arm
+        # did not already decide: on a summary (Today, Stats) that is rarely any session, so the
+        # common read stays free of the revisions query.
+        lacking = [
+            entry.id for entry in entries
+            if entry.id in session_by_id and entry.id not in revisions
+            and _load_may_decide(entry, act_by_id.get(entry.matched_activity_id or ""))
+        ]
+        if lacking:
+            revisions = {**revisions, **session_revisions(db, lacking)}
     zone = athlete_zone()
     profile = {k: v for k, v in metrics.items() if v is not None}
     # Each matched session is judged on the anchors and zone sets in force on its OWN day

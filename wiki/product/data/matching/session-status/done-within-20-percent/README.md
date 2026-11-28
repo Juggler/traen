@@ -9,7 +9,8 @@ depends_on: [session-status]
 
 A matched run, ride or swim is completed when its minutes, or its load, is 80 to 120 % of what the
 plan estimated; one of the two is enough, and it wins over every partial or modified rule. The load
-compared is the plan's prediction, and only when it timed the whole plan. Strength keeps its set log.
+compared is the plan's prediction, only when it timed the whole plan, against a measured or stated load
+(never a tick's copy of the plan's, nor a run's or ride's flat per-hour fallback). Strength keeps its set log.
 A session of the planned length done otherwise therefore reads done; its comparison still shows how
 (WORKLOG D190).
 

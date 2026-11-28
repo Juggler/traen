@@ -14,10 +14,10 @@ import uuid
 
 import pytest
 
-from traen.analytics.execution import _anchor_reads, _classify_completed, _session_report
+from traen.analytics.execution import _anchor_reads, _classify_completed, _comparable_load, _session_report
 from traen.analytics.week import PlannedSessionEntry
 from traen.db.models import ActivityResult
-from traen.enums import SportType
+from traen.enums import LoadBasis, SportType
 from traen.plan.schema import PlannedSession
 from traen.schemas.execution import ExecutionStatus, SetView
 from traen.schemas.interval_adherence import PlannedBout
@@ -93,6 +93,18 @@ def test_load_within_the_band_is_enough_on_its_own():
         sport="run", planned_min=60, actual_min=42, plan=plan, actual_distance_km=None, data_tier="full",
         sets=[], adherence_reason=None, strength=None, planned_load=50, actual_load=39,
     ) is PARTIAL
+
+
+@pytest.mark.parametrize(("sport", "basis", "compared"), [
+    ("run", LoadBasis.PACE, True), ("bike", LoadBasis.POWER, True), ("swim", LoadBasis.DURATION, True),
+    ("run", LoadBasis.PLANNED, False), ("bike", LoadBasis.DURATION, False), ("run", None, False),
+    ("swim", LoadBasis.CSS, False),
+])
+def test_rule_0_compares_only_a_load_on_the_plans_scale(sport, basis, compared):
+    """A tick's load is the plan's own estimate, and a ride's flat per-hour fallback is not on its
+    planned load's scale: neither judges. A swim's flat rate is its rule."""
+    activity = ActivityResult(sport_type=SportType(sport), load_score=50.0, load_basis=basis)
+    assert (_comparable_load(sport, activity) == 50.0) is compared
 
 
 def test_the_band_never_overrides_a_strength_set_log():

@@ -55,7 +55,7 @@ The code-quality project (D179) makes what exists correct, simple and fast where
 - **Package 3 follow-ups, open:** the dashboard's HRV 7-day average (D130; the printers share `weight_measures.py` below the pages, package 5 put the W/kg there), and a removed session's history.
 - **After package 4:** the opening-read test (section 8, test 7, the recorder's four weeks) and the owner's two-hour hand test, another day; `tool_calls` counts both refusals once in use.
 - **Package 5:** a PR that removes `traen plan carry-over`, now that it has run (D166); then **package 6,** another assistant (call 6 is decided there).
-- **Carried through the build:** a security review in every package that adds tables, changes row-level security or grants, or brings stored text to a model or the browser; every migration only adds and sets a lock timeout. Next free evidence ids: E-A100 and E-S139.
+- **Carried through the build:** a security review in every package that adds tables, changes row-level security or grants, or brings stored text to a model or the browser; every migration only adds and sets a lock timeout. Next free evidence ids: E-A100 and E-S179.
 
 ## Waiting for the owner
 1. **His own look at a real session's changes on its screen** (the labels are the orchestrator's: Your Claude, Another assistant, Earlier in-app coach, By hand, Other source), and whether the call record keeps a call's duration (D127; he was told, and can have it removed).
