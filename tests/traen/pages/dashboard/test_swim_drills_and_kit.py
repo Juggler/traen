@@ -15,7 +15,8 @@ import yaml
 
 from traen.analytics.forecast.estimator import session_duration_minutes
 from traen.pages.dashboard import plan_view as pv
-from traen.plan.schema import PlannedSession
+from traen.plan.schema import PlannedSession, WeekFile
+from traen.plan.validation import check_structure_in_prose, submission_blockers
 
 _CONTRACT = Path(__file__).resolve().parents[4] / "docs" / "mcp" / "authoring-contract.md"
 
@@ -30,10 +31,16 @@ def _contract_drill_block() -> dict:
 
 def _swim(structure: list[dict]) -> PlannedSession:
     info = {"title": "Swim", "purpose": "p", "workout_type": "drill", "difficulty": 3}
-    return PlannedSession.model_validate({
-        "id": "s_drillkit01", "day": "2026-12-01", "sport": "swim", "title": "Swim", "purpose": "p",
-        "prescription": {"description": "d", "general_info": info, "session_structure": structure},
-    })
+    return PlannedSession.model_validate(
+        {
+            "id": "s_drillkit01",
+            "day": "2026-12-01",
+            "sport": "swim",
+            "title": "Swim",
+            "purpose": "p",
+            "prescription": {"description": "d", "general_info": info, "session_structure": structure},
+        }
+    )
 
 
 def test_the_contracts_drill_block_is_a_valid_swim_timed_by_its_send_offs():
@@ -53,9 +60,14 @@ def test_each_drill_is_titled_by_its_drill_and_its_set_carries_the_kit():
 
 
 def test_a_step_without_a_drill_name_has_no_drill():
-    step = {"type": "segment", "name": "50 drill", "intent": "technique", "activity": "drill",
-            "prescription": {"mode": "distance", "distance_meters": 50.0},
-            "drill_info": {"drill_name": " ", "focus_cue": "x"}}
+    step = {
+        "type": "segment",
+        "name": "50 drill",
+        "intent": "technique",
+        "activity": "drill",
+        "prescription": {"mode": "distance", "distance_meters": 50.0},
+        "drill_info": {"drill_name": " ", "focus_cue": "x"},
+    }
     (out,) = pv.normalize_steps([step], sport="swim")
     assert out.drill is None
 
@@ -65,11 +77,7 @@ def test_the_sessions_gear_includes_a_sets_own_kit():
     assert pv._collect_equipment([block]) == ["fins", "snorkel"]
 
 
-
 def test_the_contracts_drill_block_passes_the_write_gates():
-    from traen.plan.schema import WeekFile
-    from traen.plan.validation import check_structure_in_prose, submission_blockers
-
     session = _swim([_contract_drill_block()])
     assert submission_blockers([session], where="week:2026-W49") == []
     assert check_structure_in_prose([WeekFile(iso_week="2026-W49", sessions=[session])]) == []

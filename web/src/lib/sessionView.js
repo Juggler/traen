@@ -196,11 +196,12 @@ export function isEffort(step) {
 const targetKey = (t) => (t ? `${t.relative}|${t.value ?? ""}|${t.unit ?? ""}` : "");
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** Two steps prescribe the same thing: amount, target, effort, cue, kit and expected line. Names may differ. */
+/** Two steps prescribe the same thing: amount, target, effort, cue, kit, drill and expected line. Names may differ. */
 function sameStep(a, b) {
   return a.kind === b.kind && amountOf(a) === amountOf(b) && targetKey(a.intensity_target) === targetKey(b.intensity_target)
     && (a.rpe ?? null) === (b.rpe ?? null) && (a.cue ?? null) === (b.cue ?? null) && (a.stroke ?? null) === (b.stroke ?? null)
-    && same(extraTargets(a), extraTargets(b)) && same(a.equipment ?? [], b.equipment ?? []) && same(a.expected, b.expected);
+    && same(extraTargets(a), extraTargets(b)) && same(a.equipment ?? [], b.equipment ?? []) && same(a.drill, b.drill)
+    && same(a.expected, b.expected);
 }
 
 /**

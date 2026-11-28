@@ -45,7 +45,7 @@
 {#snippet kit(items)}
   {#if items?.length}
     <ul class="kit" aria-label="Kit">
-      {#each items as item (item)}<li class="chip">{item}</li>{/each}
+      {#each [...new Set(items)] as item (item)}<li class="chip">{item[0].toUpperCase() + item.slice(1)}</li>{/each}
     </ul>
   {/if}
 {/snippet}
@@ -84,7 +84,7 @@
     {#if no != null}<span class="no tnum">{no}</span>{/if}
     <div class="cell">
       {#if set?.effort.drill}
-        {@render drillHead(set.effort.drill, group.name || set.effortName, set.amount)}
+        {@render drillHead(set.effort.drill, set.effortName || group.name, set.amount)}
       {:else}
         <p class="line">
           <span class="nm">{group.name || set?.effortName || "Set"}</span>
@@ -156,5 +156,4 @@
   .kit { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
   .chip { font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-1); background: var(--surface-2);
           border-radius: var(--r-chip); padding: 2px var(--space-2); }
-  .chip::first-letter { text-transform: uppercase; }
 </style>
