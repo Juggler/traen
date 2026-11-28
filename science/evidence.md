@@ -1628,7 +1628,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/transformers/garmin.py` (`session_timer_s`, `hr_coverage`, `_compute_hr_load_score`,
   `_layer_summary`, `_stream_load`), `traen/sync/hr_coverage_census.py` (`hr_coverage_census`, `longest_gap`: the census lists the rows the longer clock rescales); **Status:** current
 
-### E-S178: Every candidate of an anchor ages by the same bands, however it entered
+### E-S181: Every candidate of an anchor ages by the same bands, however it entered
 - **Claim:** No source makes a threshold's validity depend on whether it was extracted automatically or declared:
   one 365-day read, with `STALENESS_BANDS` deciding (E-S16). Parked: under D174 a longer read lets an undeclared
   test up to a year old hold a fresh one LOW, so the disagreement rule needs an age limit first.
