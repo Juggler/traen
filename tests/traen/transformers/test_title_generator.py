@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import pytest
+
 from traen.enums import SportType
 from traen.transformers.base import SplitResult
-from traen.transformers.title_generator import generate_title
+from traen.transformers.title_generator import _format_duration, generate_title
 
 
 class TestStrengthAndOther:
@@ -209,6 +211,49 @@ class TestContinuousSessions:
             avg_power=250,
         )
         assert "x" not in result
+
+
+class TestDurationText:
+    """D-3: a duration prints as measured: seconds under a minute, whole minutes within 2 s of
+    one (a watch's ±1 s at each end, E-S131), m:ss under 10 min, whole minutes half up from 10."""
+
+    @pytest.mark.parametrize(
+        ("seconds", "text"),
+        [
+            (59, "59s"),
+            (60, "1 min"),
+            (61, "1 min"),
+            (90, "1:30"),
+            (150, "2:30"),
+            (210, "3:30"),
+            (297, "4:57"),
+            (298, "5 min"),
+            (302, "5 min"),
+            # The 10 min edge: m:ss up to 2 s short of it, whole minutes from there.
+            (595, "9:55"),
+            (599, "10 min"),
+            (629, "10 min"),
+            (630, "11 min"),
+        ],
+    )
+    def test_a_duration_prints_as_measured(self, seconds, text):
+        assert _format_duration(seconds) == text
+
+    def test_ninety_second_reps_print_as_ninety_seconds(self):
+        splits = [_split(split_type="warmup", duration_seconds=900, avg_power=150)]
+        for _ in range(6):
+            splits += [
+                _split(split_type="work", duration_seconds=90, avg_power=400),
+                _split(split_type="recovery", duration_seconds=90, avg_power=110),
+            ]
+        result = generate_title(
+            sport_type=SportType.BIKE,
+            duration_minutes=33,
+            splits=splits,
+            session_intent={"primary": "vo2max", "structure": "short_intervals", "confidence": 0.8},
+        )
+        assert "6x1:30" in result
+        assert "P. 1:30" in result
 
 
 class TestStructuredSessions:

@@ -209,16 +209,22 @@ def _list(named: list[str], *, conjunction: str) -> str:
 
 
 def anchorless_note(
-    sports_in_window: Iterable[str], anchorless: Iterable[str], *, when: str = "today"
+    sports_in_window: Iterable[str],
+    anchorless: Iterable[str],
+    *,
+    no_lthr: Iterable[str] = (),
+    when: str = "today",
 ) -> str | None:
     """The line an anchorless athlete's reads owe them (audit §2.5): for the
     sports present in the window that have no usable anchor —
     ``zones_view.load_anchor_state().anchorless`` says which — "no usable run
     anchors today — load is duration-based; see thresholds()". A swim without a
     CSS loses no load (``traen/swim_load.py``), so its line is its own and says
-    what it does lose: the classification and a pace target's pace. None when
-    every sport in the window has an anchor, or when the window has none of the
-    three anchor sports.
+    what it does lose: the class and a pace target's pace. A run or ride anchored
+    by its output alone (``no_lthr``) loses the class of its summary-only sessions,
+    which are read on average heart rate against the LTHR. None when every sport
+    in the window has an anchor, or when the window has none of the three anchor
+    sports.
 
     ``when`` dates the claim, and is not decoration. The anchor state is ONE
     snapshot, taken at the read's ``as_of``, while a transform selects each
@@ -234,8 +240,14 @@ def anchorless_note(
         )
     if "swim" in named:
         parts.append(
-            f"no usable swim anchors {when} — a swim's pace cannot inform its class and a pace target has no pace "
+            f"no usable swim anchors {when} — a swim has no class and a pace target has no pace "
             "(a swim's load needs no CSS); see thresholds()"
+        )
+    if lthrless := _named(sports_in_window, set(no_lthr) - set(named)):
+        sports = _list(lthrless, conjunction="or")
+        parts.append(
+            f"no {sports} LTHR {when} — a {sports} with only a summary (data_tier partial) is unclassified; "
+            "see thresholds()"
         )
     return "; ".join(parts) or None
 

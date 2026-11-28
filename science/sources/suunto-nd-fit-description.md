@@ -15,4 +15,4 @@ Suunto's description, not Garmin's FIT profile; the page places the session elap
 heading.
 
 ## Used by
-E-S105
+E-S105, E-S157

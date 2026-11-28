@@ -296,6 +296,29 @@ def watch_steps(fit: FitData) -> list[FitSplit]:
     return steps
 
 
+def _chain_starts(summaries: list, elapsed: list[object], first_start: datetime | None) -> None:
+    """Give each lap (or length) without a ``start_time`` the start the file implies (D-7, E-S157).
+
+    A FIT summary message spans ``start_time`` to ``start_time + total_elapsed_time``, and its
+    ``timestamp`` is when the message was written, which bounds nothing: as a start it placed a
+    lap one lap late. Laps (and lengths) are sequential and non-overlapping, so one without a
+    start begins where the one before it ended, its stated start plus its elapsed time (pauses
+    included); the first begins at ``first_start``, the session's ``start_time`` (a multisport
+    file's earliest leg's for a lap, its swim leg's for a length). With no such chain the start
+    stays None, and so does the stream offset read from it. ``elapsed`` holds each summary's
+    ``total_elapsed_time``, in order.
+    """
+    for i, summary in enumerate(summaries):
+        if summary.start is not None:
+            continue
+        if i == 0:
+            summary.start = first_start
+            continue
+        before, before_elapsed = summaries[i - 1].start, elapsed[i - 1]
+        if before is not None and isinstance(before_elapsed, (int, float)):
+            summary.start = before + timedelta(seconds=before_elapsed)
+
+
 def _as_datetime(value: object) -> datetime | None:
     """Coerce a raw FIT date_time field value to a datetime, or None.
 
@@ -581,6 +604,9 @@ def parse_fit(fit_bytes: bytes) -> FitData:
     records: list[FitRecord] = []
     laps: list[FitLap] = []
     lengths: list[FitLength] = []
+    # Each lap's and length's `total_elapsed_time`, in order, for `_chain_starts`.
+    lap_elapsed: list[object] = []
+    length_elapsed: list[object] = []
     sessions: list[FitSession] = []
     device_infos: list[FitDeviceInfo] = []
     splits: list[FitSplit] = []
@@ -632,9 +658,11 @@ def parse_fit(fit_bytes: bytes) -> FitData:
             raw_max_power = values.get("max_power")
             max_power = int(raw_max_power) if raw_max_power is not None else None
 
+            lap_elapsed.append(values.get("total_elapsed_time"))
             laps.append(
                 FitLap(
-                    start=_as_datetime(values.get("start_time") or values.get("timestamp")),
+                    # The stated start only; a lap without one is placed by `_chain_starts`.
+                    start=_as_datetime(values.get("start_time")),
                     # Rounded, as the pool lengths beside it are: truncating biased
                     # short reps fast (a 200 m in 40.9 s stored 40 s) and moved a CSS
                     # computed from two laps by up to about 0.5 % (BH-66).
@@ -668,9 +696,10 @@ def parse_fit(fit_bytes: bytes) -> FitData:
             # and `_as_text` makes both comparable.
             values = {f.name: f.value for f in message.fields}
             strokes = values.get("total_strokes")
+            length_elapsed.append(values.get("total_elapsed_time"))
             lengths.append(
                 FitLength(
-                    start=_as_datetime(values.get("start_time") or values.get("timestamp")),
+                    start=_as_datetime(values.get("start_time")),
                     duration_s=float(values.get("total_timer_time") or 0.0),
                     length_type=_as_text(values.get("length_type")),
                     swim_stroke=_as_text(values.get("swim_stroke")),
@@ -730,6 +759,19 @@ def parse_fit(fit_bytes: bytes) -> FitData:
     if sessions and len(with_elapsed) == len(sessions):
         elapsed_seconds = sum(max(s.total_elapsed_s, s.total_time_s) for s in sessions)
     clock_jump_s = _rebase_clock_jumps(records, laps, lengths, sessions, splits, elapsed_seconds=elapsed_seconds)
+
+    # Placed after the loop, so a summary-last file (the session message at the end) and a
+    # summary-first one place their laps alike, and after the cut: a chained start adds real
+    # elapsed time to a stated one, so it is a time on the repaired clock, and a stated start
+    # on the jumped clock would carry the jump into every lap chained from it.
+    first_start = min((leg.start_time for leg in sessions if leg.start_time is not None), default=None)
+    _chain_starts(laps, lap_elapsed, first_start)
+    # Lengths are a pool swim's, so their chain starts at the swim leg's start.
+    swim_start = min(
+        (leg.start_time for leg in sessions if leg.sport == "swimming" and leg.start_time is not None),
+        default=first_start,
+    )
+    _chain_starts(lengths, length_elapsed, swim_start)
 
     owners = [_owner_of(r.timestamp, sessions) for r in records] if len(sessions) > 1 else []
     session = _main_session(sessions, owners)

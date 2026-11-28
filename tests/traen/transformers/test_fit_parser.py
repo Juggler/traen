@@ -959,3 +959,100 @@ class TestTheClockCutKeepsEverySample:
         _assert_every_sample_kept(data, 1200)
         assert len(data.records) == 1200
         assert None not in _starts_on(data, [lap.start for lap in data.laps])
+
+
+# ---------------------------------------------------------------------------
+# A summary without a start_time (D-7, E-S157)
+# ---------------------------------------------------------------------------
+
+
+def _without_start(message: ff.Message) -> ff.Message:
+    """``message`` with its ``start_time`` left out, as some third-party exporters write it."""
+    name, values = message
+    return name, {k: v for k, v in values.items() if k != "start_time"}
+
+
+def _start_offsets(data: FitData, summaries) -> list[float | None]:
+    t0 = data.records[0].timestamp
+    return [None if x.start is None else (x.start - t0).total_seconds() for x in summaries]
+
+
+class TestASummaryWithoutAStartTime:
+    """A lap or length without ``start_time`` starts where the one before it ended (its start plus
+    its elapsed time), the first at the session's start; never at its own timestamp, which is
+    when it was written: the lap's end."""
+
+    @staticmethod
+    def _run(*, summary_first: bool = False, session_start: bool = True) -> FitData:
+        """Two 600 s laps, a 60 s pause at the end of the first, no lap stating its start."""
+        stamps = [*range(600), *range(660, 1260)]
+        laps = [_without_start(ff.fit_lap(0, 600, elapsed_s=660)), _without_start(ff.fit_lap(660, 600))]
+        session = ff.fit_session("running", timer_s=1200, elapsed_s=1260, distance_m=3600.0)
+        if not session_start:
+            session = _without_start(session)
+        body = _tagged(stamps) + laps
+        messages = [session, *body] if summary_first else [*body, session]
+        return parse_fit(ff.encode_census_fit(ff.garmin_watch_header() + messages))
+
+    def test_laps_chain_their_starts_and_carry_a_pause(self):
+        data = self._run()
+        assert _start_offsets(data, data.laps) == [0, 660]
+
+    def test_a_summary_first_file_places_its_laps_alike(self):
+        data = self._run(summary_first=True)
+        assert _start_offsets(data, data.laps) == [0, 660]
+
+    def test_no_chain_leaves_the_start_unknown(self):
+        data = self._run(session_start=False)
+        assert [lap.start for lap in data.laps] == [None, None]
+
+    def test_a_stated_start_still_wins(self):
+        stamps = list(range(1200))
+        data = parse_fit(ff.encode_census_fit(ff.garmin_watch_header() + _tagged(stamps) + [
+            ff.fit_lap(0, 500), _without_start(ff.fit_lap(500, 200)), ff.fit_lap(720, 480),
+            ff.fit_session("running", timer_s=1180, elapsed_s=1200, distance_m=3600.0),
+        ]))
+        assert _start_offsets(data, data.laps) == [0, 500, 720]
+
+    def test_pool_lengths_chain_within_the_session(self):
+        stamps = list(range(300))
+        lengths = [_without_start(("length", {
+            "timestamp": ff.FIT_T0 + timedelta(seconds=30 * (i + 1)), "start_time": None,
+            "total_elapsed_time": 30.0, "total_timer_time": 30.0, "total_strokes": 20,
+            "swim_stroke": ff.sim_fit.SWIM_STROKE["freestyle"],
+            "length_type": ff.sim_fit.LENGTH_TYPE["idle" if i == 4 else "active"],
+        })) for i in range(10)]
+        data = parse_fit(ff.encode_census_fit(ff.garmin_watch_header() + _tagged(stamps) + lengths + [
+            ff.fit_lap(0, 300),
+            ff.fit_session("swimming", timer_s=300, elapsed_s=300, distance_m=225.0, sub_sport="lap_swimming",
+                           pool_length=25.0),
+        ]))
+        assert _start_offsets(data, data.lengths) == [30.0 * i for i in range(10)]
+
+    def test_a_chained_start_is_a_time_on_the_repaired_clock(self):
+        """A session from 0, the clock jumping +2 h at 30 min, three 20 min laps of which only the
+        first states its start. A chained start adds real elapsed time, so it is chained after the
+        clock is repaired: chained before, the third lap's 40 min was read as a time on the jumped
+        clock and moved back to the jump, 30 min."""
+        stamps = [*range(1800), *range(1800 + 2 * _H, 3600 + 2 * _H)]
+        data = parse_fit(ff.encode_census_fit(ff.garmin_watch_header() + _tagged(stamps) + [
+            ff.fit_lap(0, 1200), _without_start(ff.fit_lap(1200, 1200)), _without_start(ff.fit_lap(2400, 1200)),
+            ff.fit_session("running", timer_s=3600, elapsed_s=3600, distance_m=10800.0),
+        ]))
+        assert data.clock_jump_s == 2 * _H
+        assert _start_offsets(data, data.laps) == [0, 1200, 2400]
+
+    def test_lengths_start_at_the_swim_leg_of_a_multisport_file(self):
+        """A ride leg, then a pool swim leg whose lengths state no start: the first length starts
+        at the swim leg's start, not the file's."""
+        stamps = list(range(900))
+        lengths = [_without_start(("length", {
+            "timestamp": ff.FIT_T0 + timedelta(seconds=600 + 30 * (i + 1)),
+            "total_elapsed_time": 30.0, "total_timer_time": 30.0, "total_strokes": 20,
+            "swim_stroke": ff.sim_fit.SWIM_STROKE["freestyle"], "length_type": ff.sim_fit.LENGTH_TYPE["active"],
+        })) for i in range(10)]
+        data = parse_fit(ff.encode_census_fit(ff.garmin_watch_header() + _tagged(stamps) + lengths + [
+            ff.fit_lap(0, 600), ff.fit_lap(600, 300),
+            _leg("cycling", 0, 600, 600), _leg("swimming", 600, 300, 300),
+        ]))
+        assert _start_offsets(data, data.lengths) == [600.0 + 30 * i for i in range(10)]

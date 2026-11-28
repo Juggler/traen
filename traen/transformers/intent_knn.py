@@ -2,7 +2,9 @@
 
 Loads per-sport reference data (``intent_reference/``) on first call, then classifies
 new sessions via cosine-similarity nearest-neighbour voting with
-distance-weighted ballots (weight = similarity^2).
+distance-weighted ballots (weight = similarity^2), counted over the stored labels: a
+``long_endurance`` reference votes ``endurance``, so the confidence is the stored label's whole
+share and the runner-up is another label (:func:`knn_classify`, E-S154).
 
 The composite served as ``session_intent`` (:func:`classify_session_knn`) —
 the rule-based :func:`classify_session` always runs and always supplies
@@ -35,6 +37,12 @@ the rule-based :func:`classify_session` always runs and always supplies
   and is the better instrument there. Below ``_FALLBACK_CONFIDENCE`` it
   still defers to the rule-based verdict, whose ``label_source`` is then
   ``bands`` or ``volume_gate`` (too little deliberate work to read a band).
+
+An unmeasured load (a run's or ride's duration fallback, or none; ``garmin._load_unmeasured``)
+does not change who owns the label. Every reference row holds 0 in the load column (feature 30)
+and the drift column (27), so a query's load or drift only scales every similarity alike and
+moves no vote (E-S156). What must not read such a load is the volume gate
+(``garmin._volume_gate_reading``).
 
 Session stimulus W4a (2026-09-29) replaced the band reader's one generic ratio
 table (tempo from 0.82, near-threshold 0.95–1.05, the edges quoted above) with each
@@ -224,9 +232,8 @@ def _load_sport(sport: str) -> _SportIndex:
 class KnnPrediction:
     """Raw k-NN result before merging with rule-based fields."""
 
-    label: str  # mapped to 7-label space
-    raw_label: str  # original 8-class label
-    confidence: float  # 0.0 – 1.0
+    label: str  # in the stored 7-label space (long_endurance folded into endurance)
+    confidence: float  # 0.0 – 1.0, the label's share of the folded vote
     runner_up: str | None
 
 
@@ -254,7 +261,6 @@ def knn_classify(
     if sport not in VALID_SPORTS:
         return KnnPrediction(
             label="unclassified",
-            raw_label="unclassified",
             confidence=_LOW_CONFIDENCE,
             runner_up=None,
         )
@@ -263,7 +269,6 @@ def knn_classify(
     if vec.shape != (32,) or np.all(vec == 0):
         return KnnPrediction(
             label="unclassified",
-            raw_label="unclassified",
             confidence=_LOW_CONFIDENCE,
             runner_up=None,
         )
@@ -276,7 +281,6 @@ def knn_classify(
     if norm < 1e-10:
         return KnnPrediction(
             label="unclassified",
-            raw_label="unclassified",
             confidence=_LOW_CONFIDENCE,
             runner_up=None,
         )
@@ -287,23 +291,27 @@ def knn_classify(
     top_k_idx = np.argpartition(sims, -k)[-k:]
     top_k_sims = sims[top_k_idx]
 
-    # Distance-weighted voting
+    # Distance-weighted voting over the stored labels: a reference's label is folded
+    # (long_endurance into endurance) before its ballot is counted, so a stored label's
+    # confidence is its whole vote share and the runner-up is another stored label. Folding
+    # after the argmax counted the endurance family as two halves: it understated confidence,
+    # let secondary equal primary and could hand the win to a smaller label (D-4, E-S154).
     weights: dict[str, float] = {}
     for i, s in zip(top_k_idx, top_k_sims):
         lbl = str(idx.labels[i])
+        lbl = _LABEL_MAP.get(lbl, lbl)
         weights[lbl] = weights.get(lbl, 0.0) + s * s
 
     total_weight = sum(weights.values())
     if total_weight < 1e-12:
         return KnnPrediction(
             label="unclassified",
-            raw_label="unclassified",
             confidence=_LOW_CONFIDENCE,
             runner_up=None,
         )
 
     sorted_labels = sorted(weights.items(), key=lambda x: -x[1])
-    raw_label = sorted_labels[0][0]
+    label = sorted_labels[0][0]
     confidence = sorted_labels[0][1] / total_weight
 
     runner_up: str | None = None
@@ -311,12 +319,10 @@ def knn_classify(
         ru_label = sorted_labels[1][0]
         ru_conf = sorted_labels[1][1] / total_weight
         if ru_conf >= confidence * 0.5:
-            runner_up = _LABEL_MAP.get(ru_label, ru_label)
+            runner_up = ru_label
 
-    mapped_label = _LABEL_MAP.get(raw_label, raw_label)
     return KnnPrediction(
-        label=mapped_label,
-        raw_label=raw_label,
+        label=label,
         confidence=round(confidence, 3),
         runner_up=runner_up,
     )

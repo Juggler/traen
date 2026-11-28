@@ -218,10 +218,11 @@ def test_six_minutes_of_timer_in_seventy_eight_still_score_sixty_five():
     assert _transform(_swim(timer=360.0, elapsedDuration=4680.0)).load_score == 65.0
 
 
-def test_a_swim_with_no_css_still_gets_a_class():
-    """What the anchor line may not deny: without CSS a swim is classed, on no pace."""
+def test_a_swim_with_no_css_has_no_class():
+    """Without a CSS a summary swim has no pace to read and its flat load measures no intensity,
+    so it is unclassified, as the anchor line says (29b's D-1 and Must 2, E-S153)."""
     result = GarminTransformer().transform(_swim(timer=2700.0, distance=2000.0, averageHR=135.0), {})
-    assert result.session_intent["primary"] != "unclassified"
+    assert result.session_intent["primary"] == "unclassified"
 
 
 def test_a_swim_with_no_timer_scores_its_elapsed_time():
@@ -275,11 +276,12 @@ def test_an_elapsed_time_moves_no_other_sport(stream, type_key, metrics):
 
 #: A summary swim with an average HR, by CSS, timer minutes and Garmin's moving share of the
 #: timer: main's label at 0.65, 0.8, 1.0 and 1.11 of CSS over the moving time (r recovery,
-#: e endurance), computed on 11d8b3143.
+#: e endurance), computed on 11d8b3143. Without a CSS a summary swim is unclassified (u) since
+#: 29b (D-1, Must 2, E-S153): it used to read its duration alone.
 LABELS_BEFORE_THE_FLAT_LOAD = {
-    (None, 45, None): "rrrr", (None, 45, 0.7): "rrrr", (None, 45, 1.0): "rrrr",
-    (None, 55, None): "rrrr", (None, 55, 0.7): "rrrr", (None, 55, 1.0): "rrrr",
-    (None, 75, None): "eeee", (None, 75, 0.7): "eeee", (None, 75, 1.0): "eeee",
+    (None, 45, None): "uuuu", (None, 45, 0.7): "uuuu", (None, 45, 1.0): "uuuu",
+    (None, 55, None): "uuuu", (None, 55, 0.7): "uuuu", (None, 55, 1.0): "uuuu",
+    (None, 75, None): "uuuu", (None, 75, 0.7): "uuuu", (None, 75, 1.0): "uuuu",
     (CSS_SPEED, 45, None): "rree", (CSS_SPEED, 45, 0.7): "rree", (CSS_SPEED, 45, 1.0): "rree",
     (CSS_SPEED, 55, None): "reee", (CSS_SPEED, 55, 0.7): "rree", (CSS_SPEED, 55, 1.0): "reee",
     (CSS_SPEED, 75, None): "eeee", (CSS_SPEED, 75, 0.7): "eeee", (CSS_SPEED, 75, 1.0): "eeee",
@@ -298,7 +300,7 @@ def test_a_recorded_swims_label_is_what_it_was_before_the_flat_load(css, minutes
     payload = _swim(timer=timer, distance=ratio * (moving or 1.0) * timer, averageHR=140.0, **extra)
     metrics = {"lthr_bike": 165, "lthr_run": 170, "resting_hr": 48, **({"css": css} if css else {})}
     result = _transform(payload, metrics)
-    assert result.session_intent["primary"] == {"r": "recovery", "e": "endurance"}[label]
+    assert result.session_intent["primary"] == {"r": "recovery", "e": "endurance", "u": "unclassified"}[label]
     assert result.load_score == swim_load(timer)  # the gate's reading is never the load
 
 

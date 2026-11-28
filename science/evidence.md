@@ -1415,6 +1415,88 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/threshold_state/selector.py` (`_reference`, `_fraction`, `_mdc`, `_band_level`,
   `_within_reach`), `measurement.py` (`interpret_change`); **Status:** current
 
+### E-S153: A summary-only session's label is its average's zone in the one table; recovery only by the gate; no anchor, no label
+- **Claim:** a run or ride with no stream reads its average HR's zone (Friel: run Z1 < 85, Z2 85-89, Z3 90-94, Z4
+  95-99, Z5a 100-102 % of LTHR; bike Z1 < 81, Z2 81-89, Z3 90-93) through DOMAIN_TABLE: Z1-Z2 endurance, Z3 tempo,
+  Z4-Z5a threshold, Z5b-c vo2max. Below the lower boundary (0.85 / 0.81 × LTHR, E-S16) it is easy. Recovery comes
+  only from the volume gate (≤ 60 min, measured load ≤ 40, < 5 min above the lower boundary; the whole duration
+  counts above it when the average does). With no HR zone and a gate reading of None or the duration fallback, the
+  label is unclassified. HR is the instrument because whole-session NP/FTP is not on the zone scale (Coggan:
+  endurance rides IF 0.75-0.85). An average is coarse (warm-up included, intervals averaged), so confidence stays
+  0.35.
+- **Source:** [Friel nd](sources/friel-nd-quick-guide-zones.md), [Coggan 2016](sources/coggan-2016-normalized-power-intensity-factor.md),
+  E-S16, E-S107, E-S119
+- **Strength:** method definition (zones); none (averaging, gate)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
+- **Used in:** `traen/transformers/domain_classifier.py::classify_summary_average`,
+  `traen/transformers/garmin.py::_summary_label`; **Status:** current
+
+### E-S154: A k-NN vote is counted over the labels it stores
+- **Claim:** a stored label's confidence is its folded vote share (long_endurance into endurance before the vote);
+  folding after the argmax understated confidence, let secondary equal primary and can change the winner. Folded,
+  the endurance family is 274 of 1022 run references (27 %) against at most 155 (15 %) for any other label, so the
+  labelled set is re-measured on every change.
+- **Source:** none (arithmetic on the classifier's definition)
+- **Strength:** method definition
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
+- **Used in:** `traen/transformers/intent_knn.py::knn_classify`; **Status:** current
+
+### E-S155: A lap is a warm-up or cool-down only beside a work lap
+- **Claim:** a low first or last lap is warm-up or cool-down only when some lap of the activity is work (above the
+  low line, E-S119); with no work lap there are no warm-up, cool-down or recovery laps. This is the lap-side twin of
+  E-S132. The zone-free median split needs its own spread rule.
+- **Source:** none directly; E-S119, E-S132
+- **Strength:** none (convention)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
+- **Used in:** `traen/transformers/interval_detector.py::classify_splits`; **Status:** current
+
+### E-S156: A session label never reads the duration fallback
+- **Claim:** the fallback (rate × duration, basis DURATION) carries no intensity, so the volume gate reads None in
+  its place, as it does for a swim without a CSS. The fallback is applied before the label on both paths, so their
+  order cannot change it. The summary path used to read the fallback, which made the gate's load ≤ 40 a duration cap
+  (a run at 46 min at 51.8/h, a ride at 57 min at 42.25/h). The k-NN needs no rule here. Its load feature (30) is 0
+  in all 1022 run, 1092 bike and 951 swim references (normalisation mean 0, std 1). So a query's load only scales
+  every cosine alike and moves no label, confidence or runner-up. A load-based reason to withhold its label would
+  need references that carry load.
+- **Source:** none; E-S94, E-S107
+- **Strength:** none (rule); arithmetic for the k-NN
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre; the k-NN clause corrected in the
+  post review)
+- **Used in:** `traen/transformers/garmin.py` (`_load_unmeasured`, `_volume_gate_reading`, `_session_label`,
+  `_summary_label`); **Status:** current
+
+### E-S157: A FIT lap or length spans start_time to start_time + total_elapsed_time; its timestamp bounds nothing
+- **Claim:** a summary message's timestamp is when it was written and "should not be used to determine the start or
+  end time"; end = start_time + total_elapsed_time (pauses included). Laps are sequential and non-overlapping. So a
+  lap with no start_time starts at the previous lap's start plus its elapsed time, the first at the session's
+  start_time, else unknown.
+- **Source:** [Garmin 2023](sources/garmin-2023-fit-summary-message-timing.md),
+  [Garmin nd](sources/garmin-nd-fit-activity-file.md), [Suunto nd](sources/suunto-nd-fit-description.md)
+- **Strength:** method definition (file format)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
+- **Used in:** `traen/transformers/fit_parser.py` (lap and length `start`, `_chain_starts`); **Status:** current
+
+### E-S158: Heart rate differs between exercise modes; a sport's HR zones do not carry to another
+- **Claim:** in cycling and running, heart rate "is different between the two activities both for maximal and
+  submaximal intensities" and VO2max is "specific to the exercise modality". An activity of a sport with no zone
+  surface of its own (walking, hiking, rowing, hand cycling, …) is zoned against none. Extending this to modes the
+  review did not study is inference.
+- **Source:** [Millet, Vleck & Bentley 2009](sources/millet-2009-cycling-running-differences.md)
+- **Strength:** review (abstract only)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
+- **Used in:** the one zone-set selector `traen/transformers/zones.py::zone_set_for` (read by
+  `interval_detector.classify_splits`, `garmin._band_zones`, `garmin._sport_zone_tables`); **Status:** current
+
+### E-S160: Decoupling is the first-half EF less the second-half EF over the first-half EF, on runs and rides
+- **Claim:** decoupling = (EF1 − EF2)/EF1 × 100, EF = NP / avg HR (ride), NGS / avg HR (run), on a fully aerobic
+  steady effort. The cost ratio EF1/EF2 − 1 reads 5.26 at Friel's 5.00 and 11.1 at 10. traen's inputs depart from
+  Friel's: raw speed and mean power per half.
+- **Source:** [Friel 2011](sources/friel-2011-efficiency-factor-decoupling.md), E-S117
+- **Strength:** method definition (practitioner)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
+- **Used in:** `traen/transformers/garmin.py::_aerobic_decoupling`, `traen/analytics/efficiency.py::decoupling_pct`
+  (a run's older cost-ratio figure converted); **Status:** current
+
 ### E-S162: Threshold, hard and race read at CSS; the swim effort ranks follow the fallback table's speeds
 - **Claim:** Swim Smooth's hard work is at CSS (E-S42), and the parse prompt times "threshold, CSS effort, hard
   repeats" at CSS pace × 1.0; no source defines "race" (E-S145). So race = hard = threshold = 1.0 of CSS speed. The

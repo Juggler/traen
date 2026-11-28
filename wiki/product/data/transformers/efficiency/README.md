@@ -13,8 +13,8 @@ The efficiency factor is output per heartbeat: weighted power over heart rate on
 rate on a run, grade-adjusted where Garmin sends it. A swim or strength session has none. Its trend
 compares only steady aerobic sessions of 30 minutes or more, since intervals read high, three a side.
 
-Decoupling is how far heart rate drifts against output between the halves of a continuous effort: heart
-rate against speed on a run, power per heartbeat on a ride. A structured session or a swim has none.
+Decoupling is how far output per heartbeat falls between the halves of a continuous effort: speed per
+heartbeat on a run, power per heartbeat on a ride. A structured session or a swim has none.
 
 The reported [effort](../../intensity/perceived-effort/README.md) is set against what that session's
 output usually costs: a higher cost reads as possible overreach, a lower as headroom. A session measured
@@ -29,3 +29,6 @@ only by heart rate gets no expected effort.
   verified: tests/traen/analytics/test_efficiency.py::test_a_week_of_intervals_no_longer_reads_improving_against_an_easy_base
 - AC-3: WHEN a side holds fewer than three steady sessions THEN no trend is claimed.
   verified: tests/traen/analytics/test_efficiency.py::test_fewer_than_three_steady_sessions_on_a_side_is_insufficient_not_a_trend
+- AC-4: WHEN a run's decoupling was stored on the older formula THEN it reads the figure today's formula
+  gives.
+  verified: tests/traen/analytics/test_efficiency.py::test_a_legacy_run_and_a_new_run_read_the_same_decoupling

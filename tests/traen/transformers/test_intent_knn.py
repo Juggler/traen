@@ -14,6 +14,7 @@ from traen.transformers.intent_knn import (
     KnnPrediction,
     _bands_own_the_label,
     _load_sport,
+    _read_reference,
     classify_session_knn,
     knn_classify,
 )
@@ -112,16 +113,58 @@ class TestKnnClassify:
         assert p1.label == p2.label
         assert p1.confidence == p2.confidence
 
-    def test_long_endurance_folds_into_endurance(self):
-        """The stored vocabulary has no long_endurance: a run the k-NN calls long_endurance is stored
-        as endurance, and only its raw label keeps the eighth class."""
+    def test_long_endurance_mapped(self):
+        """The long_endurance reference rows, as queries, read endurance: never long_endurance,
+        which is no stored label."""
         idx = _load_sport("run")
-        references = [i for i, lbl in enumerate(idx.labels) if lbl == "long_endurance"]
-        predictions = [knn_classify(idx.features_l2[i] * idx.std + idx.mean, "run") for i in references]
-        folded = [pred for pred in predictions if pred.raw_label == "long_endurance"]
-        assert len(folded) > len(references) // 2, "the run references should mostly classify as long_endurance"
-        assert {pred.label for pred in folded} == {"endurance"}
-        assert "long_endurance" not in {pred.label for pred in predictions}
+        le_indices = [i for i, lbl in enumerate(idx.labels) if lbl == "long_endurance"]
+        if not le_indices:
+            pytest.skip("no long_endurance samples in run reference set")
+        got = [knn_classify(idx.features_l2[i] * idx.std + idx.mean, "run").label for i in le_indices]
+        assert "long_endurance" not in got
+        assert got.count("endurance") > len(got) / 2
+
+    def test_the_vote_is_counted_over_the_stored_labels(self, monkeypatch):
+        """D-4 (E-S154): 2 endurance, 2 long_endurance and 3 tempo neighbours at equal similarity
+        are 4 of 7 endurance. Folding after the argmax counted 2 + 2 against 3 and picked tempo."""
+        labels = ["endurance"] * 2 + ["long_endurance"] * 2 + ["tempo"] * 3
+        unit = np.zeros(32)
+        unit[0] = 1.0
+        stub = intent_knn._SportIndex(
+            labels=np.array(labels),
+            features_l2=np.tile(unit, (len(labels), 1)),
+            mean=np.zeros(32),
+            std=np.ones(32),
+        )
+        monkeypatch.setattr(intent_knn, "_load_sport", lambda _sport: stub)
+        pred = knn_classify(unit, "run")
+        assert (pred.label, pred.confidence, pred.runner_up) == ("endurance", 0.571, "tempo")
+        intent = classify_session_knn(unit, "run", bout_result=_empty_bout_result(), total_duration_s=3600,
+                                      load_score=50.0)
+        assert (intent.primary, intent.confidence, intent.secondary) == ("endurance", 0.57, "tempo")
+
+    @pytest.mark.parametrize("sport", VALID_SPORTS)
+    def test_no_reference_row_is_its_own_runner_up(self, sport):
+        """D-4: the runner-up is another stored label, never the winner again."""
+        idx = _load_sport(sport)
+        for row in idx.features_l2:
+            pred = knn_classify(row * idx.std + idx.mean, sport)
+            assert pred.runner_up != pred.label
+
+    @pytest.mark.parametrize("sport", VALID_SPORTS)
+    def test_the_knn_reads_no_load(self, sport):
+        """E-S156: every reference holds 0 in the load column (30) and the drift column (27), so a
+        query's load or drift only scales every similarity alike and moves no answer."""
+        _labels, raw = _read_reference(sport)
+        for row in raw[::50]:
+            answers = set()
+            for load in (0.0, np.log1p(40.0), np.log1p(200.0)):
+                for drift in (0.0, 10.0):
+                    query = row.copy()
+                    query[30], query[27] = load, drift
+                    pred = knn_classify(query, sport)
+                    answers.add((pred.label, float(pred.confidence), pred.runner_up))
+            assert len(answers) == 1, answers
 
     def test_wrong_shape_returns_unclassified(self):
         pred = knn_classify(np.ones(16), "run")  # wrong dim
@@ -210,7 +253,7 @@ def _knn_says(monkeypatch, label: str, confidence: float) -> None:
     monkeypatch.setattr(
         intent_knn,
         "knn_classify",
-        lambda *_a, **_k: KnnPrediction(label=label, raw_label=label, confidence=confidence, runner_up=None),
+        lambda *_a, **_k: KnnPrediction(label=label, confidence=confidence, runner_up=None),
     )
 
 

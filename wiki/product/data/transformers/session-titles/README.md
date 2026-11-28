@@ -14,8 +14,8 @@ other session gives its duration only.
 
 A run's or ride's parts come from what the recording states: the watch's workout steps, else the laps
 the athlete pressed, else one steady part. The watch's auto-laps are never reps. Reps are written by
-time when they agree more closely in time than in distance ("6x21s" strides). A title is at most 200
-characters.
+time when they agree more closely in time than in distance ("6x21s" strides). A duration under 10 minutes
+reads as measured ("6x1:30"). A title is at most 200 characters.
 
 ## Works when
 

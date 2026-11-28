@@ -7,9 +7,43 @@ Functions accept zone boundaries as either:
 For Karvonen rows (basis=ABSOLUTE_BPM in the parent TrainingZones), boundaries
 are absolute bpm and the parent's threshold_value is 1.0, so the standard
 `pct = value / threshold` math still produces the right zone mapping.
+
+:func:`zone_set_for` is the one rule for which of the athlete's zone sets an activity reads.
 """
 
 from __future__ import annotations
+
+#: The sports with a zone surface of their own. Heart rate differs between exercise modes at
+#: maximal and submaximal intensities alike (E-S158), so an activity of any other sport (a hike,
+#: rowing, hand cycling) reads no sport's zones: no zone minutes, and its laps go to the zone-free
+#: rule.
+ZONED_SPORTS = frozenset({"bike", "run", "swim"})
+
+
+def zone_set_for(zone_sets, sport: str, metric: str):
+    """The athlete's zone set for the activity's own ``sport`` and ``metric`` (``power``,
+    ``heart_rate`` or ``pace``; a ``SportType`` or ``ZoneSport`` compares as its word), or None.
+
+    The one selector the transform's zone readers share: the lap typing
+    (``interval_detector.classify_splits``), the band reader's set (``garmin._band_zones``) and the
+    zone minutes (``garmin._sport_zone_tables``). Own sport only: an FTP says nothing about a swim
+    and ``lthr_bike`` is not ``lthr_run``, and a sport outside :data:`ZONED_SPORTS` gets none. The
+    first set of the pair wins (the zones view holds one per sport and metric).
+
+    A Karvonen set (:func:`is_bpm_set`) is returned as it is: its bounds are bpm, so a reader that
+    takes bounds as fractions of an anchor refuses it, and only the lap typing reads it, in bpm.
+    """
+    if sport not in ZONED_SPORTS:
+        return None
+    for zone_set in zone_sets or ():
+        if zone_set.sport == sport and zone_set.metric_type == metric:
+            return zone_set
+    return None
+
+
+def is_bpm_set(zone_set) -> bool:
+    """Whether a zone set is a Karvonen set, its bounds absolute bpm (``karvonen_max_hr`` set)."""
+    return getattr(zone_set, "karvonen_max_hr", None) is not None
 
 
 def zone_fields(zone) -> tuple[str, float, float | None]:
@@ -48,32 +82,6 @@ def compute_zone_distribution(stream: list[int], threshold: int, zones: list) ->
     """Time in zone from second-by-second data, in minutes per zone: the seconds of
     :func:`compute_split_zone_distribution`, to the tenth of a minute."""
     return {z: round(s / 60, 1) for z, s in compute_split_zone_distribution(stream, threshold, zones).items()}
-
-
-def compute_zone_percentages(zone_dist: dict[str, float]) -> dict[str, float]:
-    """Convert zone minutes to percentages.
-
-    Adds composite keys for low-intensity (Z1+Z2) and high-intensity grouping.
-    Works with any zone naming scheme.
-    """
-    total = sum(zone_dist.values())
-    if total == 0:
-        return {}
-
-    result: dict[str, float] = {}
-    for zone, minutes in zone_dist.items():
-        result[zone] = round((minutes / total) * 100, 1)
-
-    # Composite keys — sum whatever Z1/Z2 zones exist
-    z1 = result.get("Z1", 0.0)
-    z2 = result.get("Z2", 0.0)
-    result["Z1+Z2"] = round(z1 + z2, 1)
-
-    # High intensity: Z4+ for power, Z4+Z5a-Z5c for HR
-    high = sum(v for k, v in result.items() if k.startswith(("Z4", "Z5", "Z6")) and "+" not in k)
-    result["Z4+"] = round(high, 1)
-
-    return result
 
 
 def compute_split_zone_distribution(stream: list[int], threshold: int | float, zones: list) -> dict[str, int]:

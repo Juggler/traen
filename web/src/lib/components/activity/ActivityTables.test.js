@@ -136,6 +136,16 @@ describe("the numbers, written the app's one way", () => {
     expect(run).toContain("5:00 /km");
   });
 
+  test("the overview's decoupling is captioned with the basis served beside it", () => {
+    const drawn = (sport, basis) => text(render(ActivityOverview, { props: { payload: { sport,
+      headline: { hr_pace_decoupling: 5.2 }, session_intent: basis ? { decoupling_basis: basis } : null } } }).body);
+    expect(drawn("run", "speed_hr")).toContain("Decoupling 5.2 % speed per heartbeat");
+    expect(drawn("bike", "power_hr")).toContain("Decoupling 5.2 % power per heartbeat");
+    const older = drawn("bike", null);
+    expect(older).toContain("Decoupling 5.2 %");
+    expect(older).not.toMatch(/per heartbeat|raw pace/);
+  });
+
   test("the overview's steps have the app's thousands separator", () => {
     const body = text(render(ActivityOverview, { props: { payload: { sport: "run", headline: { steps: 12345 } } } }).body);
     expect(body).toContain("12,345");

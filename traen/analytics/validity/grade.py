@@ -1,11 +1,11 @@
 """What a gradient-blind drift metric could not see (gap 8 SS2.4; measured since #319).
 
-On a RUN, `hr_pace_decoupling` is HR / raw speed per temporal half of the
+On a RUN, `hr_pace_decoupling` is raw speed / HR per temporal half of the
 continuous work portion (warm-up and cool-down stripped by the bout detector's
-boundaries; None when the session was structured), reported as the percentage
-change between the halves (`transformers/garmin.py`). The construct is standard
-- Billat, Palacin, Correa & Pycke (*Front Psychol* 2020;10:3026) use exactly
-"cardiac cost (CC: HR divided by running velocity)" as an index of
+boundaries; None when the session was structured), reported as Friel's
+(EF1 - EF2) / EF1 (`transformers/garmin.py`, E-S160). The construct is standard
+- Billat, Palacin, Correa & Pycke (*Front Psychol* 2020;10:3026) use its
+reciprocal, "cardiac cost (CC: HR divided by running velocity)", as an index of
 cardiovascular drift - and this module does not touch it. On a RIDE the same
 column holds Pw:Hr (power per heartbeat) drift, which the terrain does not
 confound because the power already carries it, so this module is consulted

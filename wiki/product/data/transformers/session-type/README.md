@@ -13,7 +13,7 @@ recovery adding up to a tenth of the work time or more, or with the work at thre
 
 Any other session, one steady effort or several with no real rest between them, has no structure to
 read. Its type is named by its likeness to a set of reference sessions for its sport: its spread of
-intensity, duration, load and drift are compared, and the closest references vote. When that reading is
+intensity, duration and load are compared, and the closest references vote. When that reading is
 less than 40 % sure, the band label stands. Every label says which reader gave it.
 
 ## Open questions

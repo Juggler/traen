@@ -7,7 +7,9 @@ from dataclasses import dataclass, replace
 from traen.db.models import ZoneMetricType, ZoneSport
 from traen.enums import SportType
 from traen.transformers.base import SplitResult
+from traen.transformers.bout_detector import detect_bouts
 from traen.transformers.interval_detector import classify_splits, classify_splits_zonefree
+from traen.transformers.threshold_resolver import ResolvedThresholds
 
 # --- Fake zone set (duck-types the TrainingZones view for classify_splits) ---
 
@@ -20,8 +22,8 @@ class FakeZoneSet:
     zones: list[dict]
 
 
-# Standard HR zones (threshold 165 bpm). Zone selection is sport-scoped, so
-# bike tests use BIKE_HR_ZONES; unmapped sports (OTHER/STRENGTH) take any HR set.
+# Standard HR zones (threshold 165 bpm), a run's set. Zone selection is sport-scoped, so
+# bike tests use BIKE_HR_ZONES, and a sport without zones of its own reads none.
 HR_ZONES = FakeZoneSet(
     sport=ZoneSport.RUN,
     metric_type=ZoneMetricType.HEART_RATE,
@@ -83,7 +85,7 @@ class TestZoneResolution:
             SplitResult(split_order=1, duration_seconds=300, avg_hr=156),  # 0.945 -> Z4
             SplitResult(split_order=2, duration_seconds=300, avg_hr=175),  # 1.06 -> Z5c
         ]
-        classified = classify_splits(splits, SportType.OTHER, [HR_ZONES])
+        classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
         assert classified[0].dominant_zone == "Z1"
         assert classified[1].dominant_zone == "Z4"
         assert classified[2].dominant_zone == "Z5c"
@@ -120,7 +122,7 @@ class TestZoneResolution:
         splits = [
             SplitResult(split_order=0, duration_seconds=300, avg_hr=200),  # 1.21 -> Z5c (upper=None)
         ]
-        classified = classify_splits(splits, SportType.OTHER, [HR_ZONES])
+        classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
         assert classified[0].dominant_zone == "Z5c"
 
 
@@ -173,7 +175,7 @@ class TestSplitTypeDerivation:
             SplitResult(split_order=5, duration_seconds=180, avg_hr=168),  # Z5a -> work
             SplitResult(split_order=6, duration_seconds=300, avg_hr=115),  # Z1 last -> cooldown
         ]
-        classified = classify_splits(splits, SportType.OTHER, [HR_ZONES])
+        classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
         assert classified[0].split_type == "warmup"
         assert classified[1].split_type == "work"
         assert classified[2].split_type == "recovery"
@@ -191,33 +193,77 @@ class TestSplitTypeDerivation:
             SplitResult(split_order=3, duration_seconds=300, avg_hr=172),  # Z5b
             SplitResult(split_order=4, duration_seconds=300, avg_hr=162),  # Z4
         ]
-        classified = classify_splits(splits, SportType.OTHER, [HR_ZONES])
+        classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
         for s in classified:
             assert s.split_type == "work"
 
     def test_recovery_not_adjacent_to_work_becomes_unclassified(self):
-        """Low-zone splits not adjacent to work become unclassified."""
+        """A low split between two others that are not work is no recovery."""
         splits = [
-            SplitResult(split_order=0, duration_seconds=300, avg_hr=120),  # Z1
-            SplitResult(split_order=1, duration_seconds=300, avg_hr=125),  # Z1
-            SplitResult(split_order=2, duration_seconds=300, avg_hr=118),  # Z1
+            SplitResult(split_order=0, duration_seconds=300, avg_hr=120),  # Z1 -> warmup
+            SplitResult(split_order=1, duration_seconds=300, avg_hr=125),  # Z1, beside no work
+            SplitResult(split_order=2, duration_seconds=300, avg_hr=118),  # Z1, beside no work
+            SplitResult(split_order=3, duration_seconds=300, avg_hr=170),  # Z5a -> work
         ]
-        classified = classify_splits(splits, SportType.OTHER, [HR_ZONES])
-        assert classified[0].split_type == "warmup"
-        assert classified[2].split_type == "cooldown"
-        # Middle split: low zone, not adjacent to work -> unclassified
-        assert classified[1].split_type == "unclassified"
+        classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
+        assert [s.split_type for s in classified] == ["warmup", "unclassified", "recovery", "work"]
+
 
     def test_short_split_unclassified(self):
         splits = [
             SplitResult(split_order=0, duration_seconds=20, avg_hr=175),
             SplitResult(split_order=1, duration_seconds=180, avg_hr=170),
         ]
-        classified = classify_splits(splits, SportType.OTHER, [HR_ZONES])
+        classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
         assert classified[0].split_type == "unclassified"
         assert classified[0].dominant_zone is None
         assert classified[1].split_type == "work"
 
+
+class TestNoWorkNoFrame:
+    """D-5 (E-S155): a low lap is a warm-up, cool-down or recovery only when some lap of the
+    activity is work; otherwise it is "unclassified", never None."""
+
+    def test_one_easy_lap_is_no_warmup(self):
+        splits = [SplitResult(split_order=0, duration_seconds=3000, avg_hr=120)]  # 50 min Z1
+        assert [s.split_type for s in classify_splits(splits, SportType.RUN, [HR_ZONES])] == ["unclassified"]
+
+    def test_ten_easy_laps_have_no_warmup_cooldown_or_recovery(self):
+        splits = [SplitResult(split_order=i, duration_seconds=300, avg_hr=118 + i) for i in range(10)]  # Z1
+        classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
+        assert [s.split_type for s in classified] == ["unclassified"] * 10
+        assert all(s.dominant_zone == "Z1" for s in classified)
+
+    def test_easy_laps_framing_work_are_warmup_work_cooldown(self):
+        splits = [
+            SplitResult(split_order=0, duration_seconds=600, avg_hr=120),  # Z1
+            SplitResult(split_order=1, duration_seconds=1200, avg_hr=152),  # Z3
+            SplitResult(split_order=2, duration_seconds=600, avg_hr=118),  # Z1
+        ]
+        classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
+        assert [s.split_type for s in classified] == ["warmup", "work", "cooldown"]
+
+    def test_a_steady_easy_pool_swim_has_no_warmup_or_cooldown_seconds(self):
+        """A steady recovery-zone pool swim with manual laps: the manual-lap detector reads its
+        warm-up and cool-down seconds off these types, and there are none."""
+        laps = [
+            SplitResult(split_order=i, duration_seconds=400, distance_meters=400.0, avg_pace="16:40",
+                        lap_trigger="manual")
+            for i in range(5)
+        ]  # 1.0 m/s against a 1.389 m/s CSS: Z1
+        classified = classify_splits(laps, SportType.SWIM, [CSS_ZONES])
+        assert all(s.split_type == "unclassified" for s in classified)
+        thresholds = ResolvedThresholds(
+            lower_boundary=1.18,
+            upper_boundary=1.389,
+            metric="speed",
+            sport="swim",
+            upper_source="css",
+            lower_source="test_fraction_proxy",
+            lower_basis="fixed_fraction_proxy",
+        )
+        result = detect_bouts([1.0] * 2000, thresholds, splits=classified, sport_type=SportType.SWIM)
+        assert (result.warmup_seconds, result.cooldown_seconds) == (0, 0)
 
 class TestPerMetricLowZoneThreshold:
     """Verify that per-metric thresholds correctly classify tempo as work."""
@@ -244,16 +290,14 @@ class TestPerMetricLowZoneThreshold:
 
     def test_bike_endurance_power_is_low(self):
         """Bike Z2 (endurance, 55-75% FTP) should still be classified as low."""
-        # FTP = 280W.  All at 180W (Z2, 64% FTP)
+        # FTP = 280W.  Z2 at 180W (64% FTP) around one Z4 lap at 270W
         splits = [
             SplitResult(split_order=0, duration_seconds=600, avg_power=180),  # Z2 -> warmup
-            SplitResult(split_order=1, duration_seconds=600, avg_power=185),  # Z2 -> unclassified
+            SplitResult(split_order=1, duration_seconds=600, avg_power=270),  # Z4 -> work
             SplitResult(split_order=2, duration_seconds=600, avg_power=175),  # Z2 -> cooldown
         ]
         classified = classify_splits(splits, SportType.BIKE, [POWER_ZONES, BIKE_HR_ZONES])
-        assert classified[0].split_type == "warmup"
-        assert classified[1].split_type == "unclassified"  # low, not adjacent to work
-        assert classified[2].split_type == "cooldown"
+        assert [s.split_type for s in classified] == ["warmup", "work", "cooldown"]
 
     def test_run_tempo_pace_is_work(self):
         """Run Z3 pace (88-94% threshold speed) should be work.
@@ -283,7 +327,7 @@ class TestPerMetricLowZoneThreshold:
             SplitResult(split_order=1, duration_seconds=1200, avg_hr=143),  # Z2 (87%) -> work
             SplitResult(split_order=2, duration_seconds=600, avg_hr=115),  # Z1 (70%) -> cooldown
         ]
-        classified = classify_splits(splits, SportType.OTHER, [HR_ZONES])
+        classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
         assert classified[0].split_type == "warmup"
         assert classified[1].split_type == "work"
         assert classified[2].split_type == "cooldown"
@@ -332,12 +376,12 @@ class TestEdgeCases:
         splits = [
             SplitResult(split_order=0, duration_seconds=300, avg_hr=None, avg_power=None, avg_pace=None),
         ]
-        classified = classify_splits(splits, SportType.OTHER, [HR_ZONES])
+        classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
         assert classified[0].split_type == "unclassified"
         assert classified[0].dominant_zone is None
 
     def test_empty_splits_returns_empty(self):
-        assert classify_splits([], SportType.OTHER, [HR_ZONES]) == []
+        assert classify_splits([], SportType.RUN, [HR_ZONES]) == []
 
 
 # ---------------------------------------------------------------------------
@@ -417,17 +461,30 @@ class TestPerSportZoneScoping:
         assert [s.dominant_zone for s in splits] == ["Z2", "Z5b", "Z2"]
         assert [s.split_type for s in splits] == ["warmup", "work", "cooldown"]
 
-    def test_unmapped_sport_still_borrows_any_hr_zones(self):
-        """Sports with no zone surface of their own (strength, hike, ...) keep
-        HR-zone classification from whichever sport has an HR set."""
-        splits = [
-            SplitResult(split_order=0, duration_seconds=300, avg_hr=120),
-            SplitResult(split_order=1, duration_seconds=300, avg_hr=170),
-            SplitResult(split_order=2, duration_seconds=300, avg_hr=125),
-        ]
-        classify_splits(splits, SportType.STRENGTH, [HR_ZONES])
-        assert [s.split_type for s in splits] == ["warmup", "work", "cooldown"]
-        assert splits[1].dominant_zone == "Z5b"
+    def test_a_sport_without_its_own_zones_reads_none(self):
+        """D-12, E-S158: heart rate differs between exercise modes, so a strength session or a hike
+        borrows no sport's HR set. Its laps go to the zone-free rule, which types none."""
+        for sport in (SportType.STRENGTH, SportType.OTHER):
+            splits = [
+                SplitResult(split_order=0, duration_seconds=300, avg_hr=120),
+                SplitResult(split_order=1, duration_seconds=300, avg_hr=170),
+                SplitResult(split_order=2, duration_seconds=300, avg_hr=125),
+            ]
+            classify_splits(splits, sport, [HR_ZONES, BIKE_HR_ZONES])
+            assert [s.split_type for s in splits] == ["unclassified"] * 3
+            assert [s.dominant_zone for s in splits] == [None] * 3
+
+    def test_a_run_with_both_hr_sets_reads_its_own(self):
+        """The run set's Z2 (0.81-0.90 of 165) holds 140 bpm; the bike set, shifted to 0.85, would
+        not: the run reads its own set whichever comes first."""
+        shifted_bike = replace(BIKE_HR_ZONES, zones=[
+            {"name": "Z1", "lower": 0.0, "upper": 0.85}, *BIKE_HR_ZONES.zones[2:],
+        ])
+        for sets in ([shifted_bike, HR_ZONES], [HR_ZONES, shifted_bike]):
+            splits = [SplitResult(split_order=i, duration_seconds=300, avg_hr=hr)
+                      for i, hr in enumerate([120, 140, 120])]
+            classify_splits(splits, SportType.RUN, sets)
+            assert [s.dominant_zone for s in splits] == ["Z1", "Z2", "Z1"]
 
 
 # ---------------------------------------------------------------------------

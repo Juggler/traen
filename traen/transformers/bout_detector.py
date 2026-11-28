@@ -567,7 +567,7 @@ def _detect_from_manual_splits(stream, splits, cuts: BandCuts, masks: _Masks = _
     )
 
 
-def _classify_band(value, cuts: BandCuts) -> str:
+def classify_band(value, cuts: BandCuts) -> str:
     """One sample's band: ``easy`` below the lower boundary, else the band of the
     served zone its fraction of the anchor falls in (half-open, :func:`band_cuts`)."""
     if value < cuts.lower:
@@ -588,7 +588,7 @@ def _create_bout(stream, start, end, cuts: BandCuts, masks: _Masks = _NO_MASKS):
     segment = [stream[i] for i in range(start, end) if masks.is_sample(i)]
     band_seconds = dict.fromkeys(_BANDS, 0)
 
-    bands = [_classify_band(val, cuts) for val in segment]
+    bands = [classify_band(val, cuts) for val in segment]
     for band in bands:
         band_seconds[band] += 1
 

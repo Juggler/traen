@@ -12,7 +12,8 @@ work bouts), ``volume_gate`` (this module — too little deliberate work to read
 band, so duration and load decide recovery vs endurance — on a swim a pace-weighted
 reading in the load's place — or ``unclassified`` without even a duration),
 ``knn`` (:mod:`traen.transformers.intent_knn`, archetype similarity) or
-``zone_distribution`` (the summary-only fallback below). Which instrument owns a stream-backed session is decided in
+``zone_distribution`` (a summary-only run or ride, :func:`classify_summary_average`). Which
+instrument owns a stream-backed session is decided in
 :func:`traen.transformers.intent_knn.classify_session_knn`.
 """
 
@@ -20,9 +21,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from traen.transformers.bout_detector import BoutDetectorResult
+from traen.transformers.bout_detector import BoutDetectorResult, band_cuts, classify_band
 from traen.transformers.threshold_resolver import ResolvedThresholds
-from traen.transformers.zones import compute_zone_percentages
 
 BAND_WEIGHTS: dict[str, float] = {
     "easy": 1.0,
@@ -78,9 +78,9 @@ _SECONDARY_THRESHOLD = 0.15
 _MIXED_THRESHOLD = 0.10
 _MIXED_MIN_SECOND_MINUTES = 10.0
 _STOCHASTIC_CONFIDENCE_CAP = 0.5
-# A zone histogram has no bout structure to corroborate its label, so the
-# summary-only path reports one fixed confidence — below the k-NN's 0.40
-# fallback bar, so no reader mistakes it for a stream-backed verdict.
+# A summary's average has no bout structure to corroborate its label (warm-up included,
+# intervals averaged), so the summary-only path reports one fixed confidence — below the
+# k-NN's 0.40 fallback bar, so no reader mistakes it for a stream-backed verdict.
 _ZONE_DIST_CONFIDENCE = 0.35
 _HR_FALLBACK_PENALTY = 0.15
 _SPRINT_HR_PENALTY = 0.20
@@ -88,11 +88,13 @@ _HR_DRIFT_THRESHOLD = 5.0
 _ABOVE_THRESHOLD_IR = 1.05
 
 #: Vocabulary of ``SessionIntent.decoupling_basis`` — what the transformer's
-#: ``hr_pace_decoupling`` IS (audit 2.10): HR against raw speed on a run, power
-#: per heartbeat on a ride. Written by the transformer beside the figure so a
-#: reader can tell this writer's number from a pre-2026-09-03 whole-session
-#: HR:speed one, which carries no basis.
-DECOUPLING_BASIS_HR_SPEED = "hr_speed"
+#: ``hr_pace_decoupling`` IS (audit 2.10): raw speed per heartbeat on a run, power
+#: per heartbeat on a ride, each Friel's (EF1 − EF2) / EF1 (E-S160). Written by the
+#: transformer beside the figure so a reader can tell this writer's number from an
+#: older one: a pre-2026-09-03 whole-session figure carries no basis, and a run's
+#: cost-ratio figure from before item 29b carries ``"hr_speed"``
+#: (``analytics.efficiency.decoupling_pct`` reads both).
+DECOUPLING_BASIS_SPEED_HR = "speed_hr"
 DECOUPLING_BASIS_POWER_HR = "power_hr"
 
 
@@ -162,10 +164,9 @@ def classify_session(
     intensity_ratio: float | None = None,
     hr_pace_decoupling: float | None = None,
     is_hr_fallback: bool = False,
-    zone_dist_fallback: dict[str, float] | None = None,
     load_score: float | None = None,
 ) -> SessionIntent:
-    """Label a session from its detected bouts (or a zone distribution when there are none).
+    """Label a session from its detected bouts.
 
     ``primary`` never reads ``race``: nothing observable in a device file says a
     session was a competition, so this classifier does not pretend to know. A race
@@ -177,18 +178,6 @@ def classify_session(
         "lower_boundary_source": bout_result.lower_boundary_source,
         "upper_boundary_source": bout_result.upper_boundary_source,
     }
-
-    if zone_dist_fallback and not bout_result.work_bouts:
-        result = _classify_from_zone_dist(
-            zone_dist_fallback,
-            bout_result.structure,
-            intensity_ratio,
-            hr_pace_decoupling,
-        )
-        result.lower_boundary_basis = bout_result.lower_boundary_basis
-        result.lower_boundary_source = bout_result.lower_boundary_source
-        result.upper_boundary_source = bout_result.upper_boundary_source
-        return result
 
     band_minutes = _aggregate_band_minutes(bout_result)
 
@@ -408,50 +397,39 @@ def _compute_strain(
     return None
 
 
-def _classify_from_zone_dist(
-    zone_dist: dict[str, float],
-    structure: str,
+def classify_summary_average(
+    avg_hr: float,
+    thresholds: ResolvedThresholds,
+    *,
+    zones: list | None,
+    total_duration_s: int,
+    load_score: float | None,
     intensity_ratio: float | None,
-    hr_pace_decoupling: float | None,
 ) -> SessionIntent:
-    pct = compute_zone_percentages(zone_dist)
-    if not pct:
-        return SessionIntent(
-            primary="unclassified",
-            secondary=None,
-            structure=structure,
-            confidence=0.1,
-            strain=None,
-            intensity_band_summary={},
-            label_source="zone_distribution",
-        )
+    """A summary-only run's or ride's label (E-S153): the band of its average heart rate, read as
+    one sample of the stream path's band reader, so the one intensity table decides it.
 
-    z1 = pct.get("Z1", 0.0)
-    z1_z2 = pct.get("Z1+Z2", 0.0)
-    z3 = pct.get("Z3", 0.0)
-    z4 = pct.get("Z4", 0.0)
-    z4_plus = pct.get("Z4+", 0.0)
-
-    if z1 > 80:
+    ``thresholds`` are the sport's heart-rate boundaries (``threshold_resolver.hr_thresholds``)
+    and ``zones`` its own percent-of-LTHR set, else None for the defaults
+    (``garmin._band_zones``). Below the lower boundary the average is ``easy``; otherwise Friel's
+    Z1-Z2 read endurance, Z3 tempo, Z4-Z5a threshold and Z5b-c vo2max. Recovery comes only from
+    the volume gate (:func:`_is_recovery`), the whole duration counting above the lower boundary
+    when the average does, and ``load_score`` is the gate's reading (``garmin._volume_gate_reading``).
+    Heart rate is the instrument because a whole-session NP / FTP is not on the zone scale (an
+    endurance ride's IF is 0.75-0.85). An average is coarse, so the confidence stays
+    :data:`_ZONE_DIST_CONFIDENCE`, and the stored band summary stays empty: an estimate, not
+    measured minutes. A run or ride with no heart-rate zone takes no label here at all.
+    """
+    band = classify_band(avg_hr, band_cuts(thresholds, zones))
+    primary = band_to_product_label(band)
+    if primary == "endurance" and _is_recovery({band: total_duration_s / 60.0}, total_duration_s, load_score):
         primary = "recovery"
-    elif z1_z2 > 70:
-        primary = "endurance"
-    elif z4_plus > 25:
-        primary = "vo2max"
-    elif z4 > 20 or z3 + z4 > 40:
-        primary = "threshold"
-    elif z3 > 30:
-        primary = "tempo"
-    else:
-        primary = "mixed"
-
-    strain = _compute_strain(hr_pace_decoupling, intensity_ratio)
     return SessionIntent(
         primary=primary,
         secondary=None,
-        structure=structure,
+        structure="continuous",
         confidence=_ZONE_DIST_CONFIDENCE,
-        strain=strain,
+        strain=_compute_strain(None, intensity_ratio),
         intensity_band_summary={},
         label_source="zone_distribution",
     )

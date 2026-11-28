@@ -6,20 +6,18 @@ import statistics
 from typing import Any
 
 from traen.clock_text import clock_seconds
-from traen.db.models import ZoneMetricType, ZoneSport
+from traen.db.models import ZoneMetricType
 from traen.enums import SportType
 from traen.transformers.base import SplitResult
-from traen.transformers.zones import zone_fields
+from traen.transformers.zones import zone_fields, zone_set_for
 
-# Sports with a zone surface of their own. An activity of one of these sports
-# may only be classified against its own sport's zone sets — an FTP says
-# nothing about a swim, and lthr_bike != lthr_run. Sports outside this map
-# (strength, hike, ...) never get their own sets and may borrow any sport's
-# HR set: HR is the only metric whose meaning survives the crossing.
-_SPORT_TO_ZONE_SPORT: dict[SportType, ZoneSport] = {
-    SportType.BIKE: ZoneSport.BIKE,
-    SportType.RUN: ZoneSport.RUN,
-    SportType.SWIM: ZoneSport.SWIM,
+#: The metric each zoned sport's laps are typed on first; heart rate is every one's fallback.
+#: A sport outside this map has no zone surface of its own and reads no zones
+#: (``zones.zone_set_for``).
+_PREFERRED_METRIC: dict[SportType, ZoneMetricType] = {
+    SportType.BIKE: ZoneMetricType.POWER,
+    SportType.RUN: ZoneMetricType.PACE,
+    SportType.SWIM: ZoneMetricType.PACE,
 }
 
 # Zone upper boundary at or below this fraction is considered "low" (recovery/endurance).
@@ -37,44 +35,13 @@ _LOW_ZONE_UPPER: dict[ZoneMetricType, float] = {
 _MIN_DURATION = 30
 
 
-def _select_zone_sets(zone_sets, sport_type: SportType):
-    """Pick preferred and fallback zone set for the activity's own sport.
-
-    Selection is sport-scoped: the all-sport projection otherwise leaks one
-    sport's zones onto another's activities (a run HR set classifying a bike
-    ride), and a lone swim CSS set used to force every bike ride down the
-    zoned path to come out all-unclassified. Sports without their own zone
-    surface (see _SPORT_TO_ZONE_SPORT) still take any sport's HR set.
-
-    Returns (preferred, fallback) — either may be None.
-    """
-    own_zone_sport = _SPORT_TO_ZONE_SPORT.get(sport_type)
-
-    by_metric = {}
-    for zs in zone_sets:
-        if own_zone_sport is not None:
-            zs_sport = zs.sport if not isinstance(zs.sport, str) else ZoneSport(zs.sport)
-            if zs_sport != own_zone_sport:
-                continue
-        mt = zs.metric_type
-        if isinstance(mt, str):
-            mt = ZoneMetricType(mt)
-        by_metric[mt] = zs
-
-    preferred_metric = {
-        SportType.BIKE: ZoneMetricType.POWER,
-        SportType.RUN: ZoneMetricType.PACE,
-        SportType.SWIM: ZoneMetricType.PACE,
-    }.get(sport_type)
-
-    preferred = by_metric.get(preferred_metric) if preferred_metric else None
-    fallback = by_metric.get(ZoneMetricType.HEART_RATE)
-
-    # If no preferred metric defined for this sport, use HR as primary
-    if preferred is None and fallback is not None:
-        return fallback, None
-
-    return preferred, fallback
+def _zone_sets_tried(zone_sets, sport_type: SportType) -> list:
+    """The athlete's sets a lap of this sport is typed against, in the order tried: the sport's
+    preferred metric, then its heart rate, each only the sport's own (``zones.zone_set_for``).
+    Empty for a sport with no zone surface, and for one with no set of its own: the zone-free
+    rule types its laps instead."""
+    metrics = (_PREFERRED_METRIC[sport_type], ZoneMetricType.HEART_RATE) if sport_type in _PREFERRED_METRIC else ()
+    return [zone_set for metric in metrics if (zone_set := zone_set_for(zone_sets, sport_type, metric)) is not None]
 
 
 def _get_metric_value(split: SplitResult, zone_set) -> float | None:
@@ -196,9 +163,8 @@ def classify_splits(
     if not splits:
         return splits
 
-    preferred, fallback = _select_zone_sets(zone_sets, sport_type)
-
-    if preferred is None and fallback is None:
+    zone_sets_tried = _zone_sets_tried(zone_sets, sport_type)
+    if not zone_sets_tried:
         return classify_splits_zonefree(splits, sport_type, min_duration=min_duration)
 
     # --- Pass 1: Assign dominant_zone, and remember which set named it ---
@@ -215,9 +181,7 @@ def classify_splits(
         zone_name = None
 
         # Try preferred metric, then fall back to HR if it didn't resolve.
-        for zone_set in (preferred, fallback):
-            if zone_set is None:
-                continue
+        for zone_set in zone_sets_tried:
             if split.duration_seconds < hr_min_duration and _is_hr_set(zone_set):
                 continue
             val = _get_metric_value(split, zone_set)
@@ -230,16 +194,15 @@ def classify_splits(
         split.dominant_zone = zone_name
 
     # --- Pass 2: Derive split_type from dominant_zone + position ---
+    low: dict[int, bool] = {}
     for i, split in enumerate(splits):
         if split.dominant_zone is None:
-            split.split_type = "unclassified"
             continue
-
         zone_set = zoning_set[i]
         metric = zone_set.metric_type
         if isinstance(metric, str):
             metric = ZoneMetricType(metric)
-        is_low = _is_low_zone(
+        low[i] = _is_low_zone(
             split.dominant_zone,
             zone_set.zones,
             metric,
@@ -249,17 +212,25 @@ def classify_splits(
             # heart rate, so it keeps its own line.
             hr_low_upper=None if getattr(zone_set, "karvonen_max_hr", None) else hr_low_upper,
         )
-        is_first = i == 0
-        is_last = i == len(splits) - 1
-
-        if is_first and is_low:
-            split.split_type = "warmup"
-        elif is_last and is_low:
-            split.split_type = "cooldown"
-        elif is_low:
-            split.split_type = "recovery"
-        else:
+    # A low split is a warm-up, cool-down or recovery only beside work: with no work split in
+    # the activity there is nothing to warm up for, and each zoned split is "unclassified"
+    # (E-S155, the lap-side twin of E-S132). Never None: a swim whose laps carry no type
+    # reads its swim-speed stream instead (``bout_detector.detect_bouts``). A single easy lap
+    # was a "warmup" and ten easy laps a warm-up, eight blanks and a cool-down (D-5).
+    some_work = not all(low.values())
+    for i, split in enumerate(splits):
+        if i not in low:
+            split.split_type = "unclassified"
+        elif not low[i]:
             split.split_type = "work"
+        elif not some_work:
+            split.split_type = "unclassified"
+        elif i == 0:
+            split.split_type = "warmup"
+        elif i == len(splits) - 1:
+            split.split_type = "cooldown"
+        else:
+            split.split_type = "recovery"
 
     # --- Pass 3: Reclassify recovery not adjacent to work ---
     for i, split in enumerate(splits):

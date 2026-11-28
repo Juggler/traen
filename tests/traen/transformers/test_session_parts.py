@@ -145,7 +145,7 @@ class TestTheWatchsSteps:
         assert parts.source == "watch_steps"
         title = _title(SportType.RUN, 45, laps, parts)
         assert title.startswith("Run: 34 min WU, 6x22s @")
-        assert title.endswith(", P. 1:00, 4 min CD")
+        assert title.endswith(", P. 1:00, 3:52 CD")  # the 232 s cool-down as measured (D-3)
         label_laps(laps, parts)
         assert [lap.split_type for lap in laps[:6]] == ["warmup"] * 6
         assert [lap.split_type for lap in laps[7:9]] == ["work", "recovery"]

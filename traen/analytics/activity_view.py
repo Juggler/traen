@@ -44,7 +44,13 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import String, cast, select
 from sqlalchemy.orm import Session
 
-from traen.analytics.efficiency import EffortSource, decoupling_basis, resolve_effort, session_efficiency
+from traen.analytics.efficiency import (
+    EffortSource,
+    decoupling_basis,
+    decoupling_pct,
+    resolve_effort,
+    session_efficiency,
+)
 from traen.analytics.load_basis import run_load_gap
 from traen.analytics.streams import read_stream
 from traen.analytics.threshold_state.candidates import athlete_flagged
@@ -549,12 +555,13 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
         "interval_adherence": interval_adherence_view(_matched_comparison(session, a)),
         "anomalies": a.anomalies,
         # Bidirectional efficiency signals: stored decoupling, sport-specific
-        # EF, and RPE-vs-output. The decoupling column holds HR:speed drift on
-        # a run and Pw:Hr drift on a ride (audit 2.10), so its basis travels
+        # EF, and RPE-vs-output. The decoupling column holds speed-per-beat drift
+        # on a run and Pw:Hr drift on a ride (audit 2.10), read through
+        # `decoupling_pct` (an older run's figure converted), so its basis travels
         # beside the number — and a ride figure with no basis is a pre-change
         # whole-session HR:speed value, which `decoupling_basis` refuses to
         # label Pw:Hr.
-        "hr_pace_decoupling": a.hr_pace_decoupling,
+        "hr_pace_decoupling": decoupling_pct(a),
         "decoupling_basis": decoupling_basis(a),
         "efficiency": session_efficiency(a, report, provenance).agent_view() or None,
         # The athlete's own words and effort rating — the highest-value
@@ -650,12 +657,12 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
         detail["stream"] = read.coverage.model_dump(mode="json")
         # What the drift number could not see (gap 8). Only worth saying when
         # there IS a drift number to qualify — a caveat on an absent metric is
-        # noise — and only on the HR:speed basis: a ride's Pw:Hr already has
+        # noise — and only on a run's speed basis: a ride's Pw:Hr already has
         # the terrain in the power. With the derived grade channel this is a
         # per-half MEASUREMENT; without it, a within-activity share (never
         # metres — the channel's summed deltas disagree with the stored
         # elevation columns by a per-athlete factor).
-        if decoupling_basis(a) == "hr_speed":
+        if decoupling_basis(a) == "speed_hr":
             channels = read.payload.channels
             ctx = grade_context(channels.get("altitude"), channels.get("grade"))
             detail["grade_context"] = ctx.model_dump(mode="json") if ctx else None

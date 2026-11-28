@@ -23,6 +23,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests.traen.adherence_fixtures import stored_adherence
+from traen.analytics.efficiency import decoupling_pct
 from traen.analytics.execution_flags import (
     EvidenceRow,
     _adherence_aggregate,
@@ -244,6 +245,52 @@ def test_overreach_confirmation_requires_contemporaneous_hrv():
         completion_rate=None,
     )
     assert next(f for f in far if f.flag == "overreach_candidate").state == "candidate"
+
+
+def test_the_window_reads_one_decoupling_formula():
+    """Item 29b (E-S160): a run written before it stored the cost ratio EF1/EF2 - 1, which
+    reads 5.2 where Friel's (EF1 - EF2) / EF1 reads 4.94, under the 5 % gate. The window reads
+    every run through `decoupling_pct`, so an old 5.2 is no high-decoupling session and a
+    new 5.2 is one."""
+
+    def overreach(intent: dict) -> list:
+        rows = [
+            _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=5.2, sport_type=SportType.RUN,
+                 session_intent={"primary": "endurance", "structure": "continuous",
+                                 "work_intensity_basis": "avg_speed/threshold_speed", **intent})
+            for d in (6, 9, 12)
+        ]
+        return [f for f in _clean(rows) if f.flag == "overreach_candidate"]
+
+    (new,) = overreach({"decoupling_basis": "speed_hr"})
+    assert [e.value for e in new.evidence if e.metric == "hr_pace_decoupling_pct"] == [5.2, 5.2, 5.2]
+    assert overreach({}) == [] and overreach({"decoupling_basis": "hr_speed"}) == []
+
+
+@pytest.mark.parametrize("legacy_intent", [{}, {"decoupling_basis": "hr_speed"}])
+@pytest.mark.parametrize(
+    ("stored", "basis", "reads", "flags"),
+    [
+        # 100 * 5.27 / 105.27 = 5.006: on the 5 % gate, so the session counts.
+        (5.27, "legacy", 5.01, True),
+        # 100 * 5.25 / 105.25 = 4.988: under it, though the stored cost ratio is over.
+        (5.25, "legacy", 4.99, False),
+        (5.00, "speed_hr", 5.00, True),
+    ],
+)
+def test_the_5_pct_edge_is_read_on_one_formula(legacy_intent, stored, basis, reads, flags):
+    """At the gate's own edge (`_DECOUPLING_HIGH_PCT`), an older run's figure is converted
+    before it is compared, and a new one is compared as stored."""
+    intent = legacy_intent if basis == "legacy" else {"decoupling_basis": basis}
+    rows = [
+        _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=stored, sport_type=SportType.RUN,
+             session_intent={"primary": "endurance", "structure": "continuous",
+                             "work_intensity_basis": "avg_speed/threshold_speed", **intent})
+        for d in (6, 9, 12)
+    ]
+    assert {decoupling_pct(row) for row in rows} == {reads}
+    found = [f for f in _clean(rows) if f.flag == "overreach_candidate"]
+    assert bool(found) is flags
 
 
 def test_interval_sessions_do_not_supply_decoupling_evidence():

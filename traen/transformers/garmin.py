@@ -35,9 +35,10 @@ from traen.transformers.base import (
 )
 from traen.transformers.bout_detector import BoutDetectorResult, WatchStep, bouts_from_watch_steps, detect_bouts
 from traen.transformers.domain_classifier import (
-    DECOUPLING_BASIS_HR_SPEED,
     DECOUPLING_BASIS_POWER_HR,
+    DECOUPLING_BASIS_SPEED_HR,
     classify_session,
+    classify_summary_average,
     work_portion_intensity_ratio,
 )
 from traen.transformers.fit_parser import FitData, FitRecord, classify_hr_source, watch_steps
@@ -58,13 +59,17 @@ from traen.transformers.stream_builder import build_stream_payload
 from traen.transformers.swim_report import summary_pace_reading
 from traen.transformers.threshold_resolver import (
     ResolvedThresholds,
+    hr_thresholds,
     reference_feature_thresholds,
     resolve_thresholds,
 )
 from traen.transformers.title_generator import generate_title
 from traen.transformers.zones import (
     compute_split_zone_distribution,
+    is_bpm_set,
     value_to_zone,
+    zone_fields,
+    zone_set_for,
 )
 from traen.transformers.zones import (
     compute_zone_distribution as _compute_zone_distribution,
@@ -249,21 +254,17 @@ def _band_zones(zone_sets: list | None, sport: str, metric: str) -> list | None:
     zone system the one intensity table reads (session stimulus W4a) — or None for
     the sport's defaults.
 
-    A set is used only when it is a percent-of-threshold set whose zone names the
-    table knows; an absolute-bpm (Karvonen) set is not a fraction of the anchor, so
-    it falls to the defaults rather than banding bpm as fractions.
+    The sport's own set (``zones.zone_set_for``), used only when it is a percent-of-threshold
+    set whose zone names the table knows; an absolute-bpm (Karvonen) set is not a fraction of
+    the anchor, so it falls to the defaults rather than banding bpm as fractions.
     """
     key = SCHEMA_FOR_STREAM.get((sport, metric))
-    if key is None or not zone_sets:
+    zone_set = zone_set_for(zone_sets, *key) if key is not None else None
+    if zone_set is None or is_bpm_set(zone_set):
         return None
-    for zs in zone_sets:
-        zs_sport = zs.sport if isinstance(zs.sport, str) else zs.sport.value
-        zs_metric = zs.metric_type if isinstance(zs.metric_type, str) else zs.metric_type.value
-        if (zs_sport, zs_metric) != key or getattr(zs, "karvonen_max_hr", None) is not None:
-            continue
-        names = [z["name"] if isinstance(z, dict) else z.name for z in zs.zones]
-        if names and all(name in DOMAIN_TABLE[key] for name in names):
-            return list(zs.zones)
+    names = [zone_fields(zone)[0] for zone in zone_set.zones]
+    if names and all(name in DOMAIN_TABLE[key] for name in names):
+        return list(zone_set.zones)
     return None
 
 
@@ -395,16 +396,29 @@ def _apply_swim_load(result: dict, normalized: dict) -> None:
         result["load_basis"] = LoadBasis.DURATION
 
 
+def _load_unmeasured(sport_type: SportType, load_basis: LoadBasis | None) -> bool:
+    """Whether a session's load measures no intensity: a run's, ride's or other sport's that is the
+    duration fallback or none at all (E-S156). The fallback is a rate times the clock, so a label
+    that read it would rest on duration alone. A swim's flat load is its rule, not a gap: its gate
+    reads its pace and its k-NN no load (:func:`_volume_gate_reading`, :func:`_intent_features`)."""
+    return sport_type != SportType.SWIM and load_basis in (LoadBasis.DURATION, None)
+
+
 def _volume_gate_reading(
-    sport_type: SportType, load_score: float | None, normalized: dict, athlete_metrics: dict
+    sport_type: SportType,
+    load_score: float | None,
+    load_basis: LoadBasis | None,
+    normalized: dict,
+    athlete_metrics: dict,
 ) -> float | None:
-    """What both transform paths hand the volume gate as ``load_score``: the session's load,
-    except on a swim. A swim's load is its clock times one rate and says nothing about
-    intensity, so the gate reads its pace instead (``swim_report.summary_pace_reading``),
-    against the CSS of its day, and nothing without a CSS or a distance.
+    """What both transform paths hand the volume gate as ``load_score``: the session's load when it
+    is measured, else None (:func:`_load_unmeasured`, E-S156), which the gate skips, as for a swim
+    without a CSS. A swim's load is its clock times one rate and says nothing about intensity, so
+    the gate reads its pace instead (``swim_report.summary_pace_reading``), against the CSS of its
+    day, and nothing without a CSS or a distance.
     """
     if sport_type != SportType.SWIM:
-        return load_score
+        return None if _load_unmeasured(sport_type, load_basis) else load_score
     distance_m = normalized.get("distance_m")
     if distance_m is None and normalized.get("distance_km"):
         distance_m = float(normalized["distance_km"]) * 1000.0
@@ -655,17 +669,24 @@ def _whole_session_intensity_ratio(
 
 
 # Aerobic decoupling — the `hr_pace_decoupling` column (audit 2.10). The drift
-# between the first and second half of ONE continuous work portion, on the
-# sport's own basis, which is written into `session_intent.decoupling_basis`
-# beside the figure (`analytics.efficiency.decoupling_basis` reads it back):
-#   run   HR : speed — (HR/speed)_h2 against (HR/speed)_h1; positive = HR rose for
-#         the same raw speed. Raw, not grade-adjusted: no per-second GAP exists
-#         and the altitude channel is forbidden as a gradient source
-#         (analytics/validity/grade.py), so `grade_context` travels beside it.
-#   bike  Pw:Hr — (power/HR)_h1 against (power/HR)_h2; positive = power per
-#         heartbeat fell (Friel; Allen & Coggan). Needs a power stream: HR
-#         against road speed is meaningless outdoors (the archive held
+# between the first and second half of ONE continuous work portion, Friel's
+# (EF1 − EF2) / EF1 × 100 with EF = output / HR per half on both sports (E-S160);
+# positive = output per heartbeat fell. The sport's basis is written into
+# `session_intent.decoupling_basis` beside the figure (`analytics.efficiency`
+# reads it back, `decoupling_pct` the figure):
+#   run   speed_hr — EF = speed / HR (Friel's Pa:HR). Until item 29b a run stored the
+#         cost ratio (HR/speed)_h2 / (HR/speed)_h1 − 1 = EF1/EF2 − 1, which reads
+#         5.26 at Friel's 5.00; that row's basis is "hr_speed" or none, and
+#         `efficiency.decoupling_pct` converts it exactly. Raw speed, not grade-adjusted:
+#         no per-second GAP exists and the altitude channel is forbidden as a
+#         gradient source (analytics/validity/grade.py), so `grade_context` travels
+#         beside it.
+#   bike  power_hr — EF = power / HR (Pw:Hr; Friel; Allen & Coggan). Needs a power
+#         stream: HR against road speed is meaningless outdoors (the archive held
 #         -100 … +290 % on rides).
+# Two departures from Friel, who takes NGS / HR on a run and NP / HR on a ride: the
+# run reads raw speed (no grade-adjusted speed per second, above), and the ride
+# reads mean power over its HR-paired samples per half, not NP.
 #   swim, strength, other — None: swim HR is unreliable in water and there is
 #         no continuous output to hold HR against.
 # None when the detector read structure (intervals make the figure a function
@@ -685,7 +706,7 @@ def _whole_session_intensity_ratio(
 DECOUPLING_MIN_PAIRS_PER_HALF = 300  # 5 min of valid 1 Hz pairs per half
 
 DECOUPLING_BASIS_FOR_SPORT: dict[SportType, str] = {
-    SportType.RUN: DECOUPLING_BASIS_HR_SPEED,
+    SportType.RUN: DECOUPLING_BASIS_SPEED_HR,
     SportType.BIKE: DECOUPLING_BASIS_POWER_HR,
 }
 
@@ -747,10 +768,7 @@ def _aerobic_decoupling(
     (hr_1, out_1), (hr_2, out_2) = halves
     if out_1 <= 0 or out_2 <= 0:
         return None
-    if sport_type == SportType.RUN:
-        cost_1, cost_2 = hr_1 / out_1, hr_2 / out_2  # beats per m/s
-        return round((cost_2 - cost_1) / cost_1 * 100, 2)
-    ef_1, ef_2 = out_1 / hr_1, out_2 / hr_2  # watts per beat
+    ef_1, ef_2 = out_1 / hr_1, out_2 / hr_2  # m/s or watts per beat
     return round((ef_1 - ef_2) / ef_1 * 100, 2)
 
 
@@ -1349,6 +1367,20 @@ def _blank_result() -> dict:
     }
 
 
+def _unanchored_intent() -> dict:
+    """The ``session_intent`` of a session with no anchor to read its intensity against: a run or
+    ride without the sport's threshold, a swim without a CSS, any other sport. A label never rests
+    on duration alone (E-S107), so it is ``unclassified``, on either path."""
+    return {
+        "primary": "unclassified",
+        "secondary": None,
+        "structure": "continuous",
+        "confidence": 0.1,
+        "strain": None,
+        "intensity_band_summary": {},
+    }
+
+
 def _load_anchors(sport_type: SportType, athlete_metrics: dict) -> _Anchors:
     """The sport's own LTHR, FTP, resting HR and observed HRmax, and the HR load model they select."""
     lthr = _sport_lthr(sport_type, athlete_metrics)
@@ -1372,35 +1404,16 @@ def _load_anchors(sport_type: SportType, athlete_metrics: dict) -> _Anchors:
 
 
 def _sport_zone_tables(zone_sets: list | None, sport_type: SportType) -> tuple[list, list]:
-    """``(hr_zones, power_zones)``: this sport's own zone boundaries, else its defaults."""
-    # Resolve only this sport's zone boundaries. The all-sport projection is
-    # ordered bike-first, so selecting merely the first HR row contaminates
-    # every run with bike zones.
-    hr_zones = None
-    power_zones = None
-    if zone_sets:
-        from traen.db.models import ZoneMetricType as ZMT
-        from traen.db.models import ZoneSport
-
-        wanted_sport = {
-            SportType.BIKE: ZoneSport.BIKE,
-            SportType.RUN: ZoneSport.RUN,
-            SportType.SWIM: ZoneSport.SWIM,
-        }.get(sport_type)
-
-        for zs in zone_sets:
-            mt = zs.metric_type if not isinstance(zs.metric_type, str) else ZMT(zs.metric_type)
-            zs_sport = zs.sport if not isinstance(zs.sport, str) else ZoneSport(zs.sport)
-            if zs_sport != wanted_sport:
-                continue
-            if mt == ZMT.HEART_RATE and hr_zones is None:
-                hr_zones = zs.zones
-            elif mt == ZMT.POWER and power_zones is None:
-                power_zones = zs.zones
-    if hr_zones is None:
+    """``(hr_zones, power_zones)``: this sport's own zone boundaries (``zones.zone_set_for``), else
+    its defaults. Both are read as fractions of the sport's LTHR and FTP, so a Karvonen (bpm) HR
+    set is refused for the defaults, as ``_band_zones`` refuses it."""
+    hr_set = zone_set_for(zone_sets, sport_type, "heart_rate")
+    power_set = zone_set_for(zone_sets, sport_type, "power")
+    if hr_set is not None and not is_bpm_set(hr_set):
+        hr_zones = hr_set.zones
+    else:
         hr_zones = RUN_HR_DEFAULTS if sport_type == SportType.RUN else BIKE_HR_DEFAULTS
-    if power_zones is None:
-        power_zones = BIKE_POWER_DEFAULTS
+    power_zones = power_set.zones if power_set is not None else BIKE_POWER_DEFAULTS
     return hr_zones, power_zones
 
 
@@ -1424,6 +1437,9 @@ def _from_stream(
     hr_dropouts_detected = _hr_dropouts_detected(series.active_hr, series.valid_hr)
     weighted_power = _stream_weighted_power(normalized, series.valid_power)
     load = _stream_load(sport_type, normalized, athlete_metrics, anchors, series, weighted_power, hr_layer)
+    # The flat per-hour fallback scores what no rung did before anything reads the load, as on the
+    # summary path; the label reads only a measured load either way (`_load_unmeasured`).
+    load = _with_duration_fallback(load, normalized, sport_type)
     zone_distribution, power_zone_distribution, intensity_histogram = _stream_distributions(
         sport_type, series, anchors.lthr, anchors.ftp, hr_zones, power_zones
     )
@@ -1459,14 +1475,7 @@ def _from_stream(
         )
     else:
         bout_result = analysis_bouts = hr_pace_decoupling = None
-        session_intent = {
-            "primary": "unclassified",
-            "secondary": None,
-            "structure": "continuous",
-            "confidence": 0.1,
-            "strain": None,
-            "intensity_band_summary": {},
-        }
+        session_intent = _unanchored_intent()
 
     interval_analysis = _interval_analysis(
         thresholds, analysis_bouts, series.measured_records, athlete_metrics, sport_type
@@ -1484,7 +1493,6 @@ def _from_stream(
     built = build_stream_payload(series.measured_records)
     stream_payload, stream_start = built if built is not None else (None, None)
 
-    load = _with_duration_fallback(load, normalized, sport_type)
     fields = {
         "weighted_power": weighted_power,
         "load_score": load.load_score,
@@ -1882,9 +1890,7 @@ def _session_label(
         intensity_ratio=load.intensity_ratio,
         hr_pace_decoupling=classifier_decoupling,
         is_hr_fallback=intent.is_hr_fallback,
-        load_score=_volume_gate_reading(
-            sport_type, load.load_score, normalized, athlete_metrics
-        ),
+        load_score=_volume_gate_reading(sport_type, load.load_score, load.load_basis, normalized, athlete_metrics),
     )
     # The work-portion figure (warm-up/cool-down stripped, on the
     # detector's metric) travels in the payload; `intensity_ratio`
@@ -2104,7 +2110,12 @@ def _with_duration_fallback(load: _Load, normalized: dict, sport_type: SportType
 
 
 def _from_summary(
-    normalized: dict, athlete_metrics: dict, sport_type: SportType, anchors: _Anchors, hr_zones: list
+    normalized: dict,
+    athlete_metrics: dict,
+    zone_sets: list | None,
+    sport_type: SportType,
+    anchors: _Anchors,
+    hr_zones: list,
 ) -> dict:
     """The fields Garmin's summary alone derives (a historical activity, or no FIT records to read)."""
     avg_hr = normalized.get("avg_hr")
@@ -2125,7 +2136,7 @@ def _from_summary(
     load = _with_duration_fallback(load, normalized, sport_type)
 
     session_intent, interval_summary = _summary_label(
-        sport_type, normalized, athlete_metrics, load, zone_distribution, data_tier
+        sport_type, normalized, athlete_metrics, zone_sets, anchors, load, data_tier
     )
     return {
         "weighted_power": weighted_power,
@@ -2234,11 +2245,21 @@ def _summary_label(
     sport_type: SportType,
     normalized: dict,
     athlete_metrics: dict,
+    zone_sets: list | None,
+    anchors: _Anchors,
     load: _Load,
-    zone_distribution: dict | None,
     data_tier: str,
 ) -> tuple[dict, str]:
-    """``(session_intent, interval_summary)`` from the summary: none on a volume-only row, else its zone estimate's."""
+    """``(session_intent, interval_summary)`` from the summary: none on a volume-only row, else its label.
+
+    A run or ride is labelled from its average heart rate against the sport's LTHR
+    (``domain_classifier.classify_summary_average``, E-S153), and is ``unclassified`` without that
+    zone, whatever load its output scored: a whole-session pace or power load is no zone reading
+    (the 29b pre-review's Should 3). Any other row's label is the volume gate's on its reading
+    (``_volume_gate_reading``: a swim's is its pace), and with no reading (a swim without a CSS or a
+    distance, a strength session on the duration fallback) it is ``unclassified``: a label never
+    rests on duration alone (E-S107, E-S156).
+    """
     # Volume-only: skip classification entirely
     if data_tier == "volume_only":
         session_intent = {
@@ -2259,19 +2280,31 @@ def _summary_label(
         )
         return session_intent, interval_summary
 
-    # Summary-only enrichment: session intent from zone distribution
-    zone_dist = zone_distribution or {}
-    empty_bout_result = BoutDetectorResult(work_bouts=[], structure="continuous")
-    classified = classify_session(
-        empty_bout_result,
-        total_duration_s=normalized.get("duration_minutes", 0) * 60,
-        intensity_ratio=load.intensity_ratio,
-        zone_dist_fallback=zone_dist if zone_dist else None,
-        load_score=_volume_gate_reading(
-            sport_type, load.load_score, normalized, athlete_metrics
-        ),
-    )
-    session_intent = classified.to_dict()
+    total_duration_s = normalized.get("duration_minutes", 0) * 60
+    gate_reading = _volume_gate_reading(sport_type, load.load_score, load.load_basis, normalized, athlete_metrics)
+    avg_hr = normalized.get("avg_hr")
+    if sport_type in (SportType.RUN, SportType.BIKE):
+        if avg_hr and anchors.lthr and anchors.lthr > 0:
+            sport = _sport_to_resolver_key(sport_type)
+            session_intent = classify_summary_average(
+                avg_hr,
+                hr_thresholds(sport, anchors.lthr),
+                zones=_band_zones(zone_sets, sport, "heart_rate"),
+                total_duration_s=total_duration_s,
+                load_score=gate_reading,
+                intensity_ratio=load.intensity_ratio,
+            ).to_dict()
+        else:
+            session_intent = _unanchored_intent()
+    elif gate_reading is not None:
+        session_intent = classify_session(
+            BoutDetectorResult(work_bouts=[], structure="continuous"),
+            total_duration_s=total_duration_s,
+            intensity_ratio=load.intensity_ratio,
+            load_score=gate_reading,
+        ).to_dict()
+    else:
+        session_intent = _unanchored_intent()
     interval_summary = generate_title(
         sport_type=sport_type,
         duration_minutes=normalized["duration_minutes"],
@@ -2312,7 +2345,9 @@ class GarminTransformer(BaseTransformer):
         activity_type, type_key_unmapped = sport_of_type(activity_type_dto)
 
         duration_seconds = raw_data.get("duration", 0)
-        duration_minutes = round(duration_seconds / 60)
+        # Half up, floor(x + 0.5): Python's round goes half to even and stored 60:30 as 60 min,
+        # inside the volume gate's 60 min recovery cap (science pre-review 29b, Should 10).
+        duration_minutes = math.floor(duration_seconds / 60 + 0.5)
 
         distance_m = raw_data.get("distance")
         distance_km = round(distance_m / 1000, 2) if distance_m else None
@@ -2430,7 +2465,7 @@ class GarminTransformer(BaseTransformer):
             )
         else:
             # --- Summary-only computation (historical or FIT parse failure) ---
-            result.update(_from_summary(normalized, athlete_metrics, sport_type, anchors, hr_zones))
+            result.update(_from_summary(normalized, athlete_metrics, zone_sets, sport_type, anchors, hr_zones))
         return result
 
     def flag(self, normalized: dict, computed: dict) -> list[str]:

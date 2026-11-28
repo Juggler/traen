@@ -42,14 +42,16 @@ also says whether the session enters the trend. Fewer than
 ``insufficient_steady_sessions``, never a trend.
 
 **Decoupling has a per-sport basis (audit 2.10).** The stored column keeps its
-name, ``hr_pace_decoupling``, but holds HR:speed drift on a run and Pw:Hr
-(power per heartbeat) drift on a ride — both over the continuous work portion
-only, None on structured sessions and swims, and None for an athlete with no
-threshold on file for the sport. The transformer writes the basis into
-``session_intent.decoupling_basis`` beside the figure; :func:`decoupling_basis`
-reads it back for the readers that serve the number, and a ride figure with
-NO basis is a pre-change whole-session HR:speed value (every ride transformed
-before 2026-09-03, until a ``db retransform``).
+name, ``hr_pace_decoupling``, but holds Friel's (EF1 − EF2) / EF1 drift of speed per
+heartbeat on a run and of power per heartbeat (Pw:Hr) on a ride (E-S160) — both over
+the continuous work portion only, None on structured sessions and swims, and None for
+an athlete with no threshold on file for the sport. The transformer writes the basis
+into ``session_intent.decoupling_basis`` beside the figure. Every reader takes the
+figure from :func:`decoupling_pct` and its basis from :func:`decoupling_basis`: a run
+written before item 29b holds the cost ratio EF1/EF2 − 1 (basis ``"hr_speed"`` or
+none), which :func:`decoupling_pct` converts exactly, so a window of runs never mixes
+the two formulas; a ride figure with NO basis is a pre-change whole-session HR:speed
+value (every ride transformed before 2026-09-03, until a ``db retransform``).
 """
 
 from __future__ import annotations
@@ -66,7 +68,7 @@ from traen.db.models import ActivityResult
 from traen.db.session_report_models import SessionReport
 from traen.rpe import expected_session_rpe
 from traen.schemas.session_report import InternalLoad
-from traen.transformers.domain_classifier import DECOUPLING_BASIS_HR_SPEED, DECOUPLING_BASIS_POWER_HR
+from traen.transformers.domain_classifier import DECOUPLING_BASIS_POWER_HR, DECOUPLING_BASIS_SPEED_HR
 from traen.zone_defaults import BIKE_POWER_DEFAULTS, RUN_HR_DEFAULTS, RUN_PACE_DEFAULTS
 
 # Product heuristic with no source (E-S08): a |median rpe_delta| ≥ 0.75 over the window reads as
@@ -158,35 +160,80 @@ _OUTPUT_BASES = frozenset({"power", "speed"})
 EffortSource = Literal["athlete", "athlete_log", "watch"]
 Confidence = Literal["high", "medium", "insufficient_data"]
 _RPE_CONFIDENCE: dict[str, Confidence] = {"athlete": "high", "athlete_log": "high", "watch": "medium"}
-DecouplingBasis = Literal["hr_speed", "power_hr"]
+DecouplingBasis = Literal["speed_hr", "power_hr"]
+#: The basis a run's figure carried before item 29b: the cost ratio
+#: (HR/speed)_h2 / (HR/speed)_h1 − 1. Read (:func:`decoupling_pct`), never written.
+_LEGACY_RUN_DECOUPLING_BASIS = "hr_speed"
 #: What a session's ``efficiency_factor`` is output OF: a ride's weighted power, or a
 #: run's speed — Garmin's grade-adjusted figure when stored, else the raw speed.
 EfBasis = Literal["weighted_power", "grade_adjusted_speed", "raw_speed"]
 EfTrend = Literal["improving", "stable", "declining", "insufficient_steady_sessions"]
 
 
-def decoupling_basis(a: ActivityResult) -> DecouplingBasis | None:
-    """What this row's stored ``hr_pace_decoupling`` IS (audit 2.10), or None.
+def _stored_decoupling_basis(a: ActivityResult) -> str | None:
+    intent = a.session_intent if isinstance(a.session_intent, dict) else {}
+    return intent.get("decoupling_basis")
 
-    Read off ``session_intent.decoupling_basis``, which the transformer writes
-    beside the figure. A run is ``hr_speed`` regardless — HR against raw speed,
-    blind to gradient, so the grade caveat applies — because that was true of
-    the old writer too. A ride is ``power_hr`` (power per heartbeat, which
-    terrain does not confound) ONLY when the key says so: a ride figure with no
-    basis was written before the basis existed and is a whole-session HR:speed
-    value (-100 … +290 % in the archive), which must not be served as a
-    confident Pw:Hr drift — retransform pending. Every other sport, and every
-    row without a figure, is None.
+
+def decoupling_basis(a: ActivityResult) -> DecouplingBasis | None:
+    """What the figure :func:`decoupling_pct` serves for this row IS (audit 2.10), or None.
+
+    A run is ``speed_hr`` whenever :func:`decoupling_pct` serves a figure — raw speed
+    per heartbeat, blind to gradient, so the grade caveat applies — because that is the
+    formula it serves every run's figure on, an older row's converted. A ride is
+    ``power_hr`` (power per heartbeat, which terrain does not confound) ONLY when the
+    stored key says so: a ride figure with no basis was written before the basis existed
+    and is a whole-session HR:speed value (-100 … +290 % in the archive), which must not
+    be served as a confident Pw:Hr drift — retransform pending. Every other sport, and
+    every row without a served figure, is None.
     """
     if a.hr_pace_decoupling is None:
         return None
     sport = a.sport_type.value
     if sport == "run":
-        return DECOUPLING_BASIS_HR_SPEED
+        return DECOUPLING_BASIS_SPEED_HR if decoupling_pct(a) is not None else None
     if sport == "bike":
-        intent = a.session_intent if isinstance(a.session_intent, dict) else {}
-        return DECOUPLING_BASIS_POWER_HR if intent.get("decoupling_basis") == DECOUPLING_BASIS_POWER_HR else None
+        return DECOUPLING_BASIS_POWER_HR if _stored_decoupling_basis(a) == DECOUPLING_BASIS_POWER_HR else None
     return None
+
+
+def decoupling_pct(a: ActivityResult) -> float | None:
+    """This row's aerobic decoupling in percent, on the formula the transformer writes today:
+    (EF1 − EF2) / EF1 × 100 (E-S160). The one reader of the stored ``hr_pace_decoupling``.
+
+    A run written before item 29b (its basis ``"hr_speed"``, or none) stored the cost ratio
+    X = EF1/EF2 − 1 in percent, which reads 5.26 at Friel's 5.00. It is converted exactly,
+    100·X / (100 + X), so the 28-day flag window and every served figure read one formula
+    until the retransform rewrites the row. A run under any other basis is no figure this
+    formula knows, and reads None. Any other sport's figure is returned as stored.
+    """
+    value = a.hr_pace_decoupling
+    if value is None:
+        return None
+    if a.sport_type.value != "run":
+        return value
+    basis = _stored_decoupling_basis(a)
+    if basis == DECOUPLING_BASIS_SPEED_HR:
+        return value
+    if basis is None or basis == _LEGACY_RUN_DECOUPLING_BASIS:
+        # EF1/EF2 > 0, so a stored cost ratio is above -100 %; a value that is not is no ratio.
+        return round(100 * value / (100 + value), 2) if value > -100 else None
+    return None
+
+
+def served_session_intent(a: ActivityResult) -> dict | None:
+    """The stored ``session_intent`` as a reader serves it whole (the dashboard's raw-data
+    panel): a copy whose ``decoupling_basis`` is :func:`decoupling_basis`, the basis of the
+    figure served beside it, present only when that is not None. A run written before item
+    29b stores ``"hr_speed"`` (or nothing) beside a figure served converted to ``speed_hr``.
+    """
+    if not isinstance(a.session_intent, dict):
+        return a.session_intent
+    served = {key: value for key, value in a.session_intent.items() if key != "decoupling_basis"}
+    basis = decoupling_basis(a)
+    if basis is not None:
+        served["decoupling_basis"] = basis
+    return served
 
 
 def _run_seconds(a: ActivityResult) -> float | None:
@@ -429,9 +476,9 @@ class SessionEfficiency(BaseModel):
     #: session's EF is never read against the trend; the rule itself lives in
     #: the `activity_detail` tool docstring, not in every payload.
     ef_trend_eligible: bool | None = None
-    #: % drift over the continuous work portion; None on structured sessions,
-    #: swims, and every session of an athlete with no threshold on file for the
-    #: sport. `decoupling_basis` says what it is: HR:speed on a run (grade-blind
+    #: % drift over the continuous work portion (`decoupling_pct`); None on structured
+    #: sessions, swims, and every session of an athlete with no threshold on file for the
+    #: sport. `decoupling_basis` says what it is: speed per heartbeat on a run (grade-blind
     #: — read grade_context), Pw:Hr on a ride; a ride figure with NO basis is a
     #: pre-change whole-session HR:speed value (retransform pending).
     hr_pace_decoupling: float | None = None
@@ -521,7 +568,7 @@ def session_efficiency(
         efficiency_factor=round(ef, 3 if sport == "bike" else 4) if ef is not None else None,
         ef_basis=ef_basis,
         ef_trend_eligible=steady_aerobic_session(a) if ef is not None else None,
-        hr_pace_decoupling=a.hr_pace_decoupling,
+        hr_pace_decoupling=decoupling_pct(a),
         decoupling_basis=decoupling_basis(a),
         rpe_reported=rpe_val,
         rpe_source=source,
