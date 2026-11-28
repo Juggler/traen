@@ -7,7 +7,7 @@ import { DOW_LONG, DOW_STRIP, MON, addDays, dayNumber, fmtDate, isoWeekLabel, is
 import { durationParts, fmtDuration, hoursRange } from "./durations.js";
 import { doneAsPlanned, isExecuted } from "./status.js";
 import { SPORT_LABEL } from "./words.js";
-import { mainSet, planDistance } from "./sessionView.js";
+import { estimatedDistance, mainSet, planDistance } from "./sessionView.js";
 
 /** A week the plan does not store: nothing planned, nothing recorded against it. */
 export function emptyWeek(monday) {
@@ -145,7 +145,9 @@ export function keySession(week) {
 export function rowTarget(session) {
   const target = mainTarget(session);
   // Once a session is done, its target is the plan, not the result, and says so (as Session does).
-  return target && isExecuted(session?.status) ? `planned ${target}` : target;
+  if (isExecuted(session?.status)) return target ? `planned ${target}` : target;
+  // Before it, a run's or ride's estimated distance follows its target ("RPE 2–3 · ≈ 5.6 km").
+  return [target, estimatedDistance(session)].filter(Boolean).join(" · ") || null;
 }
 
 function mainTarget(session) {

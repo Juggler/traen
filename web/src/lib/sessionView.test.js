@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { amountOf, deltaRows, doneDistance, extraTargets, keyFigures, mainSet, outcomeSummary, planDistance, restWords, scoreCaption, scoreParts, sessionActions, setSummary, splitAmount, strengthCounts, targetParts, untimedDistance } from "./sessionView.js";
+import { amountOf, deltaRows, distanceLine, doneDistance, estimatedDistance, extraTargets, keyFigures, mainSet, outcomeSummary, planDistance, restWords, scoreCaption, scoreParts, sessionActions, setSummary, splitAmount, strengthCounts, targetParts, untimedDistance } from "./sessionView.js";
 import { statusTag } from "./status.js";
 import { asLine, capitalised, noteParagraphs, targetWords } from "./words.js";
 
@@ -216,6 +216,17 @@ describe("the session card's figures, true in every state (UX-003, UX-008)", () 
       { value: "1:00", unit: "h", caption: ["Duration"], size: "hero", metric: "duration", done: false }]);
     expect(keyFigures({ ...ride, distance_label: "1,800 m" })[1]).toEqual(
       { value: "1,800", unit: "m", caption: ["Distance"], size: "normal", metric: "distance", done: false });
+  });
+
+  it("shows a run's or ride's estimated distance where the plan states none, and says it is estimated", () => {
+    const est = { ...ride, estimated_distance_label: "32.4 km" };
+    expect(keyFigures(est)[1]).toEqual(
+      { value: "32.4", unit: "km", caption: ["Distance", "estimated"], size: "normal", metric: "distance", done: false });
+    expect(distanceLine(est)).toBe("≈ 32.4 km");
+    // The plan's own distance wins; the estimate is not shown beside it.
+    expect(keyFigures({ ...est, distance_label: "30 km" }).map((f) => f.caption)).toEqual([["Duration"], ["Distance"]]);
+    expect(distanceLine({ ...est, distance_label: "30 km" })).toBe("30 km");
+    expect(estimatedDistance(ride)).toBeNull();
   });
 
   it("states the result once: the done duration alone, with the plan as its caption", () => {

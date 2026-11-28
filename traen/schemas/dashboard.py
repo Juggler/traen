@@ -785,6 +785,9 @@ class SessionView(BaseModel):
     export_to_garmin: bool = True
     duration_min: float | None = None
     distance_label: str | None = None
+    #: A run or ride still to come with no distance of its own: its distance read off the
+    #: athlete's recent laps ("5.6 km"; ``analytics.forecast.distance``), else None.
+    estimated_distance_label: str | None = None
     pool_length: str | None = None
     equipment: list[str] = Field(default_factory=list)
     rpe_overall: str | None = None
@@ -980,6 +983,8 @@ class SessionSummary(BaseModel):
     duration_min: float | None = None
     actual_duration_min: float | None = None
     distance_label: str | None = None
+    #: As ``SessionView.estimated_distance_label``.
+    estimated_distance_label: str | None = None
     preview: SessionPreview = Field(default_factory=SessionPreview)
     execution: CompletionSummary | None = None
     activity_key: str | None = None

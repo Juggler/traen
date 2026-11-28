@@ -24,6 +24,12 @@ from traen.analytics.execution import build_matched_session_report, build_week_e
 
 # The estimator's own per-bout resolution, reused rather than copied: the profile's
 # durations and the plan's derived session duration must come from one bout model.
+from traen.analytics.forecast.distance import (
+    ESTIMATED_SPORTS,
+    SpeedBook,
+    estimate_distance_km,
+    load_speed_book,
+)
 from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, send_off_rest_hours
 from traen.analytics.prediction.models import PredictionRecord
 from traen.analytics.prediction.scoring import RevisionStamp, record_in_force, session_revisions
@@ -131,6 +137,26 @@ def fmt_distance_label(sport: str, general_info: dict) -> str | None:
         return fmt_distance_m(m) if m is not None else None
     km = general_info.get("estimated_distance_km")
     return fmt_km(km) if km is not None else None
+
+
+def estimated_distance_label(
+    ps: PlannedSession, general_info: dict, status: str, book: SpeedBook | None, metrics: dict | None,
+    zone_sets: dict | None,
+) -> str | None:
+    """A run or ride still to come, with no distance of its own: its distance estimated from
+    the athlete's recent laps (``analytics.forecast.distance``), as a label; else None. The screen shows the plan's own
+    distance first, its steps' metres summed among them (``planDistance``), so this is read only
+    where the plan states none."""
+    if book is None or status not in ("today", "planned") or fmt_distance_label(ps.sport, general_info):
+        return None
+    try:
+        km = estimate_distance_km(ps, book, metrics or {}, zone_sets or {})
+    except SQLAlchemyError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - an estimate must never break the page
+        log_swallowed(logger, "dashboard distance estimate failed; the session shows none", exc, session_id=ps.id)
+        return None
+    return fmt_km(km) if km else None
 
 
 def _range(lo, hi, unit: str = "") -> str:
@@ -1110,10 +1136,13 @@ def build_session_detail(session: Session, *, as_of: dt.date, iso_week: str, ses
             if row[1] == "manual" and row[2]:
                 swim_reports[report.matched_activity_id] = row[2]
     progressions = build_strength_progressions(session, as_of=as_of) if ps.sport == "strength" else {}
+    to_come = ps.sport in ESTIMATED_SPORTS and monday + dt.timedelta(days=day_of_week(ps.day)) >= as_of
+    book = load_speed_book(session, as_of=as_of, profile=metrics, zone_sets=zone_sets) if to_come else None
     view = build_session_view(
         monday, ps, report, as_of, activity_key_by_uuid=activity_keys,
         swim_report_by_uuid=swim_reports, strength_progressions=progressions,
         prediction=_latest_record(revisions, ps.id), metrics=metrics, zone_sets=zone_sets, executed=executed,
+        speed_book=book,
     )
     # The session's changes, from the revisions read above for the prediction: the page only.
     view.changes = session_changes(revisions.get(ps.id, []))
@@ -1205,6 +1234,12 @@ def build_plan_payload(
     # threshold read this payload makes is one batch.
     prime_target_context(session, as_of=as_of, own_day_weeks=[w.iso_week for w in weeks if in_window(w)])
     metrics, zone_sets = target_context(session)
+    # The laps a run or ride still to come reads its distance from: one read for the payload.
+    to_come = any(
+        ps.sport in ESTIMATED_SPORTS and week_monday(w.iso_week) + dt.timedelta(days=day_of_week(ps.day)) >= as_of
+        for w in weeks for ps in w.sessions
+    )
+    speed_book = load_speed_book(session, as_of=as_of, profile=metrics, zone_sets=zone_sets) if to_come else None
     # Standing commitments (gap 22): expected occurrences for today and future
     # days only. Past days are the activity mirror's business — an executed leg
     # arrives below as a commitment-attributed unplanned row, and a leg that
@@ -1266,7 +1301,7 @@ def build_plan_payload(
                 view = build_session_summary(
                     monday, ps, report_by_id.get(ps.id), as_of,
                     activity_key_by_uuid=activity_key_by_uuid, metrics=metrics, zone_sets=zone_sets,
-                    executed=ps.id in executed,
+                    executed=ps.id in executed, speed_book=speed_book,
                 )
             else:
                 view = build_session_view(monday, ps, report_by_id.get(ps.id), as_of,
@@ -1274,7 +1309,8 @@ def build_plan_payload(
                                          swim_report_by_uuid=swim_report_by_uuid,
                                          strength_progressions=progressions,
                                          prediction=_latest_record(revisions, ps.id),
-                                         metrics=metrics, zone_sets=zone_sets, executed=ps.id in executed)
+                                         metrics=metrics, zone_sets=zone_sets, executed=ps.id in executed,
+                                         speed_book=speed_book)
             sessions_out.append(view)
         week_view = WeekSummaryView if summary_only else WeekView
         weeks_out.append(week_view(
@@ -1302,7 +1338,7 @@ def build_session_summary(
     monday: dt.date, ps: PlannedSession,
     report: SessionExecutionReport | None, today: dt.date, *,
     activity_key_by_uuid: dict[str, str], metrics: dict[str, float | None], zone_sets: dict,
-    executed: bool = False,
+    executed: bool = False, speed_book: SpeedBook | None = None,
 ) -> SessionSummary:
     """Project the same prescribed targets and completion ladder into Today's card. ``executed``:
     with no report, whether the week's summary saw the session done (``executed_week_sessions``)."""
@@ -1323,18 +1359,20 @@ def build_session_summary(
     if report is not None and report.provenance is not Provenance.NONE:
         execution = CompletionSummary(provenance=report.provenance.value,
                                       no_device_data="no_device_data" in report.flags)
+    status = report.status.value if report else status_on(sdate, executed, today)
     return SessionSummary(
         id=ps.id, date=sdate,
         weekday=weekday_abbr(sdate), part=_part_from_title(ps.title),
         sport=ps.sport, title=ps.title, purpose=ps.purpose,
         description=dump.get("description") or "", workout_type=gi.get("workout_type"),
         difficulty=gi.get("difficulty"),
-        status=report.status.value if report else status_on(sdate, executed, today),
+        status=status,
         key=is_key_session(ps.sport, gi), export_to_garmin=ps.export_to_garmin,
         duration_min=gi.get("estimated_duration_minutes") or dump.get("duration_minutes"),
         actual_duration_min=next((d.actual for d in report.deltas if d.metric == "duration_min"), None)
         if report else None,
         distance_label=fmt_distance_label(ps.sport, gi),
+        estimated_distance_label=estimated_distance_label(ps, gi, status, speed_book, metrics, zone_sets),
         preview=SessionPreview(
             steps=[compact(s) for s in steps],
             profile_unresolved="strength" if ps.sport == "strength" else None if steps else "no_steps",
@@ -1355,6 +1393,7 @@ def build_session_view(
     metrics: dict[str, float | None] | None = None,
     zone_sets: dict | None = None,
     executed: bool = False,
+    speed_book: SpeedBook | None = None,
 ) -> SessionView:
     """One session's view. ``prediction`` is the prediction record on the session's latest
     revision, the one the athlete will execute: with it, an upcoming run, bike or swim
@@ -1401,6 +1440,7 @@ def build_session_view(
         export_to_garmin=ps.export_to_garmin,
         duration_min=duration_min,
         distance_label=fmt_distance_label(ps.sport, gi),
+        estimated_distance_label=estimated_distance_label(ps, gi, status, speed_book, metrics, zone_sets),
         pool_length=gi.get("pool_length"),
         equipment=equipment,
         rpe_overall=_rpe_overall(structure.steps) if structure.kind == "endurance" else None,
