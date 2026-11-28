@@ -197,7 +197,9 @@ def build_stream_payload(
     seconds the device recorded and a bin wholly inside a pause carries no
     value (BH-17). The payload says so (``pause_masked``). Distance holds still
     through the pause and altitude carries on. A heart rate at or below 0 is
-    never binned, whatever built the records.
+    never binned, whatever built the records. Distance is the recorded speed
+    summed, so a recording without a single speed reading carries no distance
+    (``not_carried``), never a series of 0 m.
 
     A recording hole's seconds (``fit_parser._missing_sample``: on the timeline,
     every reading None) are None on every channel but distance, which sums
@@ -230,11 +232,15 @@ def build_stream_payload(
     }
     for name in PAUSE_MASKED_CHANNELS:
         series[name] = [None if r.is_pause else value for r, value in zip(records, series[name], strict=True)]
-    cum = 0.0
-    distance: list[float | None] = []
-    for r in records:
-        cum += r.speed or 0.0  # m/s at 1 Hz
-        distance.append(round(cum, 1))
+    # Distance is the recorded speed summed, so without one speed reading (the pause-fill's 0 m/s
+    # is none) there is no distance to carry: summed as 0 m/s it read as a recorded 0 m.
+    distance: list[float | None] = [None] * len(records)
+    if any(value is not None for value in series["speed"]):
+        cum = 0.0
+        distance = []
+        for r in records:
+            cum += r.speed or 0.0  # m/s at 1 Hz
+            distance.append(round(cum, 1))
     series["distance"] = distance
 
     n_bins = (len(records) + step_s - 1) // step_s
