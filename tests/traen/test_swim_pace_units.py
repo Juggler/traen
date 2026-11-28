@@ -254,3 +254,34 @@ def test_the_moving_pace_moves_no_load_and_no_run():
     assert swim.load_score == swim_load(2700.0)  # the full clock times the rate (D146)
     run = _transformed({**_listing(duration=2410.0, movingDuration=1525.0), "activityType": {"typeKey": "running"}})
     assert run.avg_pace == pace_per_km(2410.0, 1500.0)
+
+
+# ── a swim faster than any swimmer is a recording error (E-S176) ─────────────
+
+
+def _speed_listing(distance: float, **clocks) -> dict:
+    return {**_listing(**clocks), "distance": distance}
+
+
+@pytest.mark.parametrize("stream", [False, True], ids=["summary", "stream"])
+@pytest.mark.parametrize(
+    "distance, clocks, flagged",
+    [
+        (5000.0, {"duration": 3400.0, "movingDuration": 2480.0}, True),  # 2.02 m/s over the moving time
+        (400.0, {"duration": 219.96}, False),  # 1.82 m/s: under the bound
+        (400.0, {"duration": 210.0}, True),  # 1.90 m/s and a little over
+        (400.0, {"duration": 300.0, "movingDuration": 210.0}, True),  # the swum clock, as the pace reads it
+        (5000.0, {"duration": 2480.0, "elapsedDuration": 3400.0}, True),  # never the elapsed time
+        (399.0, {"duration": 150.0}, False),  # no bound under 400 m
+    ],
+    ids=["5 km over the bound", "400 m under it", "400 m over it", "moving time", "not elapsed", "under 400 m"],
+)
+def test_a_swim_of_400_m_or_more_faster_than_1_90_m_per_s_is_an_unrealistic_speed(stream, distance, clocks, flagged):
+    swim = _transformed(_speed_listing(distance, **clocks), stream=stream)
+    assert ("unrealistic_speed" in swim.anomalies) is flagged
+
+
+def test_the_bound_is_a_swims_alone():
+    """A run keeps its own bound: 5 km in 2 480 s is a fast run, not an unrealistic one."""
+    run = _transformed({**_speed_listing(5000.0, duration=2480.0), "activityType": {"typeKey": "running"}})
+    assert "unrealistic_speed" not in run.anomalies

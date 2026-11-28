@@ -398,6 +398,30 @@ def _apply_swim_load(result: dict, normalized: dict) -> None:
         result["load_basis"] = LoadBasis.DURATION
 
 
+#: The fastest mean speed a recorded swim of :data:`SWIM_SPEED_BOUND_MIN_M` or more may show
+#: before it is a recording error, in m/s (E-S176): above every long-course record from 400 m
+#: up, so a watch with the wrong pool length set or a distance from nowhere reads as what it is.
+SWIM_MAX_SPEED_MS = 1.90
+
+#: The shortest swim the bound reads (E-S176): under 400 m a sprint record sits near the bound,
+#: so a short swim is never called too fast.
+SWIM_SPEED_BOUND_MIN_M = 400.0
+
+
+def _swim_too_fast(normalized: dict) -> bool:
+    """Whether a recorded swim of at least :data:`SWIM_SPEED_BOUND_MIN_M` covered its distance
+    faster than :data:`SWIM_MAX_SPEED_MS` over its swum clock, the clock its pace reads
+    (``swim_report.recorded_swum_seconds``; never the elapsed time). ``flag`` names it
+    ``unrealistic_speed``, one of the anomalies that keep a recording out of the thresholds."""
+    distance_m = normalized.get("distance_m")
+    if distance_m is None and normalized.get("distance_km"):
+        distance_m = float(normalized["distance_km"]) * 1000.0
+    if not distance_m or distance_m < SWIM_SPEED_BOUND_MIN_M:
+        return False
+    swum_s = recorded_swum_seconds(_duration_seconds(normalized), _num(normalized, "moving_duration_s"))
+    return swum_s > 0 and distance_m / swum_s > SWIM_MAX_SPEED_MS
+
+
 def _load_unmeasured(sport_type: SportType, load_basis: LoadBasis | None) -> bool:
     """Whether a session's load measures no intensity: a run's, ride's or other sport's that is the
     duration fallback or none at all (E-S156). The fallback is a rate times the clock, so a label
@@ -2527,6 +2551,8 @@ class GarminTransformer(BaseTransformer):
                 anomalies.append("unrealistic_speed")
             if normalized["activity_type"] == SportType.BIKE and speed_kmh > 80:
                 anomalies.append("unrealistic_speed")
+        if normalized["activity_type"] == SportType.SWIM and _swim_too_fast(normalized):
+            anomalies.append("unrealistic_speed")
 
         if computed.get("power_spikes_detected"):
             anomalies.append("power_spikes")
