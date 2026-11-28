@@ -1319,7 +1319,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T1 (pre) and post review
 - **Used in:** `traen/analytics/execution.py` (`_classify_completed`, rule 6b; `_reps_done_as_one_effort`,
   `_detector_sees`);
-  **Status:** current
+  **Status:** current; narrowed by E-S182 (rule 0 precedes it: only a session outside 80-120 % of the estimate's minutes and of its load reaches this rule)
 
 ### E-S144: HRR60 is the HR fall within 60 s after exercise; CV about 25 %
 - **Claim:** HRR60s is "HR recovery within 60 s following exercise", CV ~25 % (HRRtau ~35 %), SWC ~+7 %, beats
@@ -1365,7 +1365,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T2 (pre) and post review
 - **Used in:** `traen/analytics/execution.py` (`_judged_minutes`, `_step_minutes`, `_whole_distance_m`,
   `_rests_in_place`, `_classify_completed`);
-  **Status:** current
+  **Status:** current; narrowed by E-S182 (rule 0 precedes it: only a session outside 80-120 % of the estimate's minutes and of its load reaches this rule)
 
 ### E-S147: An unplanned previous week has no planned figures; the week-over-week ratio is withheld, not computed on its commitments
 - **Claim:** when the week before the audited one holds no stored session, the ramp's total and every sport's prev_week_minutes, authored/commitment splits and wow_ratio are None (BH-87, per sport). The ratio is descriptive context only: the week-to-week ratio showed no association with injury (E-S20), and the single-session spike (E-S07) reads executed history and is unaffected. An empty stored week cannot be told from a planned rest week; the 28-day executed baseline carries what was done. The construct is the repo's.
@@ -1688,3 +1688,19 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 K1 (pre and post)
 - **Used in:** none (parked with K1); **Status:** current
+
+### E-S182: A run, ride or swim within 80-120 % of its planned minutes or load reads done
+- **Claim:** status ladder rule 0 marks a matched run, ride or swim `completed` when either of two ratios is 0.8 to
+  1.2 inclusive; either one is enough, and rule 0 runs before rules 2 to 6b. One ratio is recorded minutes over the
+  plan's whole estimate. The other is recorded load over the prediction in force, and only when that prediction
+  timed the whole plan. The recorded load must be measured or stated (power, HR, pace, RPE, explicit), or be a
+  swim's flat-rate load (D146, E-S107, on both sides). The plan's own estimate frozen on a tick, or minutes times a
+  flat rate on a run or ride, never counts: neither measures what was done. The band is the owner's, not a
+  published measure; no source defines done-of-planned (E-S91). Cost: a session of the planned volume done another
+  way (reps run as one effort, a set skipped) reads done, so rules 3 to 6b (E-S143, E-S146) judge only outside the
+  band. Status is shown and never feeds load.
+- **Source:** none (WORKLOG D192; E-S91)
+- **Strength:** none (owner's convention)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for D192 (post)
+- **Used in:** `traen/analytics/execution.py` (`_DONE_BAND`, `_in_done_band`, `_COMPARABLE_LOAD_BASES`,
+  `_comparable_load`, `_load_may_decide`, `_classify_completed` rule 0, `_session_report`); **Status:** current

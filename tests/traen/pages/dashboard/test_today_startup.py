@@ -379,3 +379,27 @@ def test_the_role_view_clips_long_text_and_reads_an_inverted_phase_as_none():
     assert len(view.phase_title) == TITLE_CHARS and (view.phase_week, view.phase_weeks) == (2, 4)
     alone = _view(week, [inverted])
     assert (alone.phase_title, alone.phase_week, alone.phase_weeks) == (None, None, None)
+
+
+@pytest.mark.parametrize(("minutes", "reads"), [(32, False), (20, True)])
+def test_today_reads_the_prediction_only_where_rule_0s_load_may_decide(seed_coach_db, monkeypatch, minutes, reads):
+    """Rule 0 (WORKLOG D192): within 20 % of its minutes a run is done and Today reads no revision;
+    outside, a measured load may still make it done, so Today reads that session's prediction, the
+    one the full report compares. Before, Today never read it and could disagree with the Plan."""
+    from traen.analytics import execution
+    from traen.enums import LoadBasis
+
+    seed_coach_db(weeks={"2026-W27": run_week("2026-W27", "s_today00001")})
+    with open_session() as db:
+        day_activity(db, minutes=minutes, sid="s_today00001", key="current").load_basis = LoadBasis.PACE
+    asked: list[list[str]] = []
+    original = execution.session_revisions
+
+    def spy(db, ids):
+        asked.append(sorted(ids))
+        return original(db, ids)
+
+    monkeypatch.setattr(execution, "session_revisions", spy)
+    with open_session() as db, analytics_memo():
+        build_today_payload(db, as_of=TODAY, generated_at=NOW)
+    assert asked == ([["s_today00001"]] if reads else [])

@@ -14,10 +14,10 @@ import uuid
 
 import pytest
 
-from traen.analytics.execution import _anchor_reads, _classify_completed, _session_report
+from traen.analytics.execution import _anchor_reads, _classify_completed, _comparable_load, _session_report
 from traen.analytics.week import PlannedSessionEntry
 from traen.db.models import ActivityResult
-from traen.enums import SportType
+from traen.enums import LoadBasis, SportType
 from traen.plan.schema import PlannedSession
 from traen.schemas.execution import ExecutionStatus, SetView
 from traen.schemas.interval_adherence import PlannedBout
@@ -62,6 +62,57 @@ STRIDES = ([_bout("work", minutes=30)]
            + [b for _ in range(4) for b in (_bout("work", minutes=20 / 60, set_id=1),
                                             _bout("recovery", minutes=1, set_id=1))]
            + [_bout("cooldown", minutes=5)])
+
+
+# ── rule 0: minutes or load within 20 % is done (D192) ─────────────────────────
+
+
+def test_a_swim_that_skipped_a_set_but_swam_its_minutes_is_done():
+    """The owner's swim: 1:40 against 1:30 (111 %), the 4 x 50 skipped and 300 m swum elsewhere.
+    Rule 5 read the unpaired set as modified."""
+    sets = [SetView(set_id=2, planned_count=4, actual_count=0, missed_count=4)]
+    assert _status(sport="swim", planned=90, actual=100, tier="manual", sets=sets) is COMPLETED
+
+
+@pytest.mark.parametrize(("actual", "status"), [(32, COMPLETED), (31.9, PARTIAL), (48, COMPLETED),
+                                                (48.1, MODIFIED)])
+def test_the_band_edges_are_80_and_120_percent(actual, status):
+    """Outside the band the rest of the ladder judges: short is partial, unpaired is modified."""
+    sets = [SetView(set_id=1, planned_count=4, actual_count=0)]
+    assert _status(planned=40, actual=actual, plan=[_bout("work", minutes=40)], sets=sets) is status
+
+
+def test_load_within_the_band_is_enough_on_its_own():
+    """Minutes 30 % short, load at 90 %: one of the two suffices."""
+    plan = [_bout("work", minutes=60)]
+    assert _classify_completed(
+        sport="run", planned_min=60, actual_min=42, plan=plan, actual_distance_km=None, data_tier="full",
+        sets=[], adherence_reason=None, strength=None, planned_load=50, actual_load=45,
+    ) is COMPLETED
+    assert _classify_completed(
+        sport="run", planned_min=60, actual_min=42, plan=plan, actual_distance_km=None, data_tier="full",
+        sets=[], adherence_reason=None, strength=None, planned_load=50, actual_load=39,
+    ) is PARTIAL
+
+
+@pytest.mark.parametrize(("sport", "basis", "compared"), [
+    ("run", LoadBasis.PACE, True), ("bike", LoadBasis.POWER, True), ("swim", LoadBasis.DURATION, True),
+    ("run", LoadBasis.PLANNED, False), ("bike", LoadBasis.DURATION, False), ("run", None, False),
+    ("swim", LoadBasis.CSS, False),
+])
+def test_rule_0_compares_only_a_load_on_the_plans_scale(sport, basis, compared):
+    """A tick's load is the plan's own estimate, and a ride's flat per-hour fallback is not on its
+    planned load's scale: neither judges. A swim's flat rate is its rule."""
+    activity = ActivityResult(sport_type=SportType(sport), load_score=50.0, load_basis=basis)
+    assert (_comparable_load(sport, activity) == 50.0) is compared
+
+
+def test_the_band_never_overrides_a_strength_set_log():
+    """Strength minutes are typed with a tick and its load is its minutes: the set log judges."""
+    assert _classify_completed(
+        sport="strength", planned_min=22, actual_min=22, plan=[], actual_distance_km=None, data_tier="manual",
+        sets=[], adherence_reason=None, strength=_log(10, 6), planned_load=11, actual_load=11,
+    ) is PARTIAL
 
 
 # ── rule 1: strength is judged by its set log ──────────────────────────────────
@@ -122,9 +173,10 @@ def test_a_garmin_summary_with_heart_rate_is_a_recording():
 
 
 def test_a_typed_entry_with_a_set_unpaired_is_done_differently():
-    """A logged swim whose parsed sets do not pair with the plan's: done, but not as written."""
+    """A logged swim whose parsed sets do not pair with the plan's, outside rule 0's band: done,
+    but not as written."""
     sets = [SetView(set_id=1, planned_count=5, actual_count=0)]
-    assert _status(sport="swim", planned=60, actual=50, tier="manual", sets=sets) is MODIFIED
+    assert _status(sport="swim", planned=60, actual=73, tier="manual", sets=sets) is MODIFIED
 
 
 # ── rule 3: minutes on the steps a recording covers ────────────────────────────
@@ -146,7 +198,7 @@ def test_the_minutes_edge_is_85_percent_of_the_judged_minutes(actual, status):
 def test_recoveries_count_in_the_judged_minutes():
     plan = [b for _ in range(4) for b in (_bout("work", minutes=4, set_id=1), _bout("recovery", minutes=2, set_id=1))]
     assert _status(planned=24, actual=21, plan=plan) is COMPLETED  # 21 of 24
-    assert _status(planned=24, actual=20, plan=plan) is PARTIAL  # 20 of 24
+    assert _status(planned=24, actual=19, plan=plan) is PARTIAL  # 19 of 24, under rule 0's band too
 
 
 def test_a_plan_timing_nothing_but_its_walks_judges_its_estimate_less_the_walks():
@@ -194,9 +246,10 @@ def test_a_recording_with_no_distance_is_judged_by_its_minutes():
 
 
 def test_a_set_with_no_rep_paired_reads_done_differently_when_the_minutes_are_met():
-    """The strides run done as prescribed, its strides too short for the comparator to pair."""
+    """The strides run, its strides too short for the comparator to pair, 24 % longer than planned
+    (outside rule 0's band, inside rule 6's)."""
     sets = [SetView(set_id=None, planned_count=1, actual_count=0), SetView(set_id=1, planned_count=4, actual_count=0)]
-    assert _status(planned=40.3, actual=40, plan=STRIDES, sets=sets) is MODIFIED
+    assert _status(planned=40.3, actual=50, plan=STRIDES, sets=sets) is MODIFIED
 
 
 def test_a_set_with_no_rep_paired_is_still_partial_on_a_shortfall():
@@ -210,10 +263,11 @@ def test_a_set_partly_paired_is_not_this_rule():
 
 
 def test_an_interval_plan_done_as_one_steady_effort_is_done_differently():
-    """Three planned work bouts and none detected; one bout is not an interval plan."""
+    """Three planned work bouts and none detected, outside rule 0's band; one bout is not an
+    interval plan."""
     reps = [_bout("work", minutes=4, set_id=1) for _ in range(3)]
-    assert _status(planned=40, actual=40, plan=reps, reason="no_work_bouts_detected") is MODIFIED
-    assert _status(planned=40, actual=40, plan=reps[:1], reason="no_work_bouts_detected") is COMPLETED
+    assert _status(planned=40, actual=50, plan=reps, reason="no_work_bouts_detected") is MODIFIED
+    assert _status(planned=40, actual=50, plan=reps[:1], reason="no_work_bouts_detected") is COMPLETED
 
 
 # ── rule 6: modified by minutes only when longer and no distance is planned ────
@@ -294,12 +348,12 @@ def _session(session: PlannedSession, *, minutes: float, km: float | None, tier:
 def test_a_distance_only_in_the_prose_is_never_read(summary_only):
     """The plan says 5 km in its title, its text and its estimate, and prescribes 30 minutes:
     5.1 km in 24 minutes is judged on the minutes, the measure the plan structured (D38). The
-    same run written as a 5,000 m step is done."""
+    same run written as a 5,000 m step is done. 23 minutes is under rule 0's band too."""
     prose = _run([_step("Easy run", "work", "run", mode="time", time_minutes=30.0)], minutes=30.0,
                  title="Easy 5 km", description="Easy 5 km on the flat, about 30 minutes.", estimated_distance_km=5.0)
-    assert _report(prose, minutes=24, km=5.1, summary_only=summary_only) is PARTIAL
+    assert _report(prose, minutes=23, km=5.1, summary_only=summary_only) is PARTIAL
     structured = _run([_step("Easy run", "work", "run", mode="distance", distance_meters=5000.0)], minutes=30.0)
-    assert _report(structured, minutes=24, km=5.1, summary_only=summary_only) is COMPLETED
+    assert _report(structured, minutes=23, km=5.1, summary_only=summary_only) is COMPLETED
 
 
 @pytest.mark.parametrize("summary_only", [False, True])
@@ -578,7 +632,7 @@ def test_rule_6b_without_an_analysis_needs_run_reps_on_threshold_pace(session, m
 @pytest.mark.parametrize("summary_only", [False, True])
 def test_rule_6b_reads_800s_on_threshold_pace_as_one_effort(summary_only):
     session = _eight_hundreds({"intensity": {"percent": 105, "of": "threshold_pace"}})
-    assert _report(session, minutes=50, km=None, intent=_STEADY_ON_SPEED, summary_only=summary_only) is MODIFIED
+    assert _report(session, minutes=67, km=None, intent=_STEADY_ON_SPEED, summary_only=summary_only) is MODIFIED
 
 
 @pytest.mark.parametrize("summary_only", [False, True])
@@ -591,7 +645,7 @@ def test_the_last_rep_needs_no_recovery_after_it(summary_only):
                     _repeat(5, rep, _step("Jog", "recovery", "jog", mode="time", time_minutes=1.5, recovery="jog")),
                     rep, _step("Cool-down", "cooldown", "jog", mode="time", time_minutes=10.0)],
                    minutes=55.0, title="6 x 800", workout_type="threshold")
-    assert _report(session, minutes=50, km=None, intent=_STEADY_ON_SPEED, summary_only=summary_only) is MODIFIED
+    assert _report(session, minutes=67, km=None, intent=_STEADY_ON_SPEED, summary_only=summary_only) is MODIFIED
 
 
 _STEADY_ON_POWER = _STEADY_ON_SPEED | {"upper_boundary_source": "ftp"}
@@ -611,7 +665,7 @@ def test_rule_6b_on_a_ride_reads_any_stated_target(targets, status, summary_only
                          _step("Spin", "recovery", "easy_spin", mode="time", time_minutes=2.0, recovery="easy_spin")),
                  _step("Cool-down", "cooldown", "ride", mode="time", time_minutes=10.0)],
                 minutes=55.0, sport="bike", title="5 x 4 min", workout_type="vo2max")
-    assert _report(ride, minutes=55, km=None, intent=_STEADY_ON_POWER, summary_only=summary_only) is status
+    assert _report(ride, minutes=67, km=None, intent=_STEADY_ON_POWER, summary_only=summary_only) is status
 
 
 @pytest.mark.parametrize("summary_only", [False, True])

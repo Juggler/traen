@@ -217,15 +217,15 @@ def test_a_warm_up_left_unrecorded_is_no_shortfall(tmp_path, monkeypatch):
     assert run["status"] == "completed"
 
 
-def test_modified_status_interval_done_as_steady(tmp_path, monkeypatch):
-    """3 planned work bouts, zero detected → the interval session was run
-    as a steady effort: MODIFIED, scored on duration only."""
+def test_interval_done_as_steady_at_the_planned_minutes_is_done(tmp_path, monkeypatch):
+    """3 planned work bouts, zero detected, at the planned minutes: done by the status ladder's
+    rule 0 (minutes within 20 %, D192), still scored on duration only and its reason kept."""
     _setup_week(tmp_path, monkeypatch, run_analysis={"sets": []}, seed_swim=False)
 
     report = week_report(ISO_WEEK)
     run = next(s for s in report["sessions"] if s["sport"] == "run")
 
-    assert run["status"] == "modified"
+    assert run["status"] == "completed"
     assert run["adherence_applicable"] is False
     assert run["adherence_reason"] == "no_work_bouts_detected"
     # No zone data resolvable in the empty test DB → duration carries all weight.
