@@ -167,7 +167,7 @@ def test_a_move_beyond_the_measured_bar_promotes_on_this_athletes_error():
     assert sel.retest.conditions_confirmed is True
     promote = next(f for f in flags if f.action_type is ActionType.PROMOTE_CANDIDATE)
     assert "the earlier ftp_20min gave 250 W, a change of +12.0%" in promote.rationale
-    assert "beyond the 1.6 this protocol's measured repeat error can distinguish" in promote.rationale
+    assert "beyond the 1.6 W this protocol's measured repeat error can distinguish" in promote.rationale
     assert "not measured" not in promote.rationale
     promote.rationale.encode("cp1252")
 

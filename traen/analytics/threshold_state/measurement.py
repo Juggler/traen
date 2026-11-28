@@ -61,6 +61,7 @@ __all__ = [
     "no_established_repeat_error",
     "minimum_detectable_change",
     "smallest_worthwhile_change",
+    "change_size",
     "construct_relation",
     "interpret_change",
 ]
@@ -575,20 +576,33 @@ def interpret_change(
         protocol_id=protocol_id,
         error_basis=err.basis if err else None,
         decides=bool(err and err.decision_grade),
-        readout=_readout(detectability, worthwhileness, difference_pct),
+        readout=_readout(detectability, worthwhileness, change_size(anchor_id, difference, difference_pct)),
     )
 
 
-def _readout(
-    detectability: Detectability, worthwhileness: Worthwhileness, difference_pct: float
-) -> str:
+#: The anchors read in bpm, whose change a reader takes in beats (E-S174).
+_BPM_ANCHORS = frozenset(
+    {AnchorId.LTHR_CYCLING, AnchorId.LTHR_RUNNING, AnchorId.HR_MAX_CYCLING, AnchorId.HR_MAX_RUNNING}
+)
+
+
+def change_size(anchor_id: AnchorId, difference: float, difference_pct: float) -> str:
+    """A change as a reader takes it: whole bpm with the percentage in brackets on a heart-rate
+    anchor ("+7 bpm (+4.1 %)", E-S174, the unit its error is published in), the percentage on any
+    other ("+3.3%")."""
+    if anchor_id in _BPM_ANCHORS:
+        return f"{difference:+.0f} bpm ({difference_pct:+.1f} %)"
+    return f"{difference_pct:+.1f}%"
+
+
+def _readout(detectability: Detectability, worthwhileness: Worthwhileness, size: str) -> str:
     """One sentence per quadrant. ASCII-safe: CLI output must stay inside cp1252.
 
     These strings are asserted by tests, not merely their enum values — gap 2's
     coverage model was correct while its CLI printed "measured", and gap 9 shipped
-    a model that said the right thing behind a UI that erased data.
+    a model that said the right thing behind a UI that erased data. ``size`` is the change in
+    words (:func:`change_size`).
     """
-    size = f"{difference_pct:+.1f}%"
 
     if detectability is Detectability.NO_REPEATABILITY_EVIDENCE:
         if worthwhileness is Worthwhileness.WORTHWHILE:

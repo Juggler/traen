@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from traen.analytics.threshold_state.formatters import format_display
+from traen.analytics.threshold_state.formatters import format_change, format_display
 from traen.analytics.threshold_state.measurement import (
     Detectability,
     Worthwhileness,
+    change_size,
     interpret_change,
     no_established_repeat_error,
 )
@@ -70,17 +71,31 @@ def _held(a: AuthoritativeAnchor) -> str | None:
     )
     if verdict.worthwhileness is Worthwhileness.TRIVIAL:
         return (
-            f"a repeat {a.protocol_id} moved {anchor_name(a.anchor_id)} {verdict.difference_pct:+.1f}%, "
-            f"which is below the {verdict.smallest_worthwhile_change:.3g} worth acting on - too small "
+            f"a repeat {a.protocol_id} moved {anchor_name(a.anchor_id)} {_size(a, verdict)}, "
+            f"which is below the {_bar(a, verdict.smallest_worthwhile_change)} worth acting on - too small "
             "to act on, so it does not call for adopting the new number"
         )
     if verdict.decides and verdict.detectability is Detectability.WITHIN_MEASUREMENT_ERROR:
         return (
-            f"a repeat {a.protocol_id} moved {anchor_name(a.anchor_id)} {verdict.difference_pct:+.1f}%, "
-            f"inside the {verdict.minimum_detectable_change:.3g} this protocol's MEASURED repeat "
+            f"a repeat {a.protocol_id} moved {anchor_name(a.anchor_id)} {_size(a, verdict)}, "
+            f"inside the {_bar(a, verdict.minimum_detectable_change)} this protocol's MEASURED repeat "
             "error can distinguish - the two results cannot be told apart"
         )
     return None
+
+
+def _size(a: AuthoritativeAnchor, verdict) -> str:
+    """The change in words: whole bpm and the percentage on a heart-rate anchor, the percentage on
+    any other (``measurement.change_size``, E-S174)."""
+    return change_size(a.anchor_id, verdict.difference, verdict.difference_pct)
+
+
+def _bar(a: AuthoritativeAnchor, amount: float) -> str:
+    """A bar (a smallest worthwhile or a minimum detectable change, in the anchor's canonical unit)
+    in the unit the athlete reads the anchor in: W, bpm, or seconds of pace (``format_change``),
+    taken on the earlier result, the one ``interpret_change`` takes it on."""
+    base = a.superseded_value
+    return format_change(a.anchor_id, base, abs(amount) / max(abs(base), 1e-9), a.unit or "")
 
 
 def _measured_error_pct(a: AuthoritativeAnchor) -> float | None:
@@ -139,7 +154,7 @@ def _promotion_rationale(a: AuthoritativeAnchor) -> str:
     )
     detail = (
         f"{base}; the earlier {a.protocol_id} gave {_shown(a, a.superseded_value)}, "
-        f"a change of {verdict.difference_pct:+.1f}%"
+        f"a change of {_size(a, verdict)}"
     )
     if verdict.minimum_detectable_change is None:
         # A valid protocol this table does not cover. Say so rather than implying
@@ -149,7 +164,7 @@ def _promotion_rationale(a: AuthoritativeAnchor) -> str:
         return f"{detail} ({no_established_repeat_error(a.protocol_id)})"
     if verdict.decides:
         return (
-            f"{detail}, beyond the {verdict.minimum_detectable_change:.3g} this protocol's "
+            f"{detail}, beyond the {_bar(a, verdict.minimum_detectable_change)} this protocol's "
             "measured repeat error can distinguish"
         )
     return (
@@ -181,7 +196,7 @@ def _worthwhile_but_undetectable(a: AuthoritativeAnchor) -> str | None:
     if verdict.worthwhileness is not Worthwhileness.WORTHWHILE:
         return None
     return (
-        f"{anchor_name(a.anchor_id)} moved {verdict.difference_pct:+.1f}%, which is worth acting on and "
+        f"{anchor_name(a.anchor_id)} moved {_size(a, verdict)}, which is worth acting on and "
         f"too small to separate from {a.protocol_id}'s own repeat error - a further "
         "administration is what would settle it. This is not a staleness prompt"
     )
