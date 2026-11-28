@@ -24,7 +24,7 @@ reaches every past week without a retransform. The first rung is the week review
 else ``planned``, ``today`` or ``missed``. A completion is then judged on what the plan asked
 for, in a measure the plan and the record share (:func:`_classify_completed`):
 
-0. **Done within 20 %** (the owner's rule, WORKLOG D190): a run, ride or swim whose minutes, or
+0. **Done within 20 %** (the owner's rule, WORKLOG D191): a run, ride or swim whose minutes, or
    whose load, is 80 to 120 % of the plan's estimate is ``completed``, whatever the rules below
    would say; one of the two is enough. A swim that skipped one set and swam the distance
    elsewhere reads done. Load is compared only where the plan's load is the prediction in force
@@ -153,7 +153,7 @@ from traen.transformers.plan_flattener import flatten_plan
 logger = logging.getLogger(__name__)
 
 # ── Status-ladder thresholds (the module docstring's rules) ─────────────────
-# Rule 0: minutes or load within this band of the plan's → COMPLETED (D190).
+# Rule 0: minutes or load within this band of the plan's → COMPLETED (D191).
 _DONE_BAND = (0.8, 1.2)
 # Rule 1: the sets done (``logged_set_count``: performed or as prescribed; a skipped set is not
 # done) under this share of the planned sets → PARTIAL.
@@ -1426,7 +1426,7 @@ def _session_execution_reports(
         ])
     revisions = revisions or {}
     if summary_only:
-        # Rule 0's load arm (D190) reads the prediction in force, and only where its minutes arm
+        # Rule 0's load arm (D191) reads the prediction in force, and only where its minutes arm
         # did not already decide: on a summary (Today, Stats) that is rarely any session, so the
         # common read stays free of the revisions query.
         lacking = [

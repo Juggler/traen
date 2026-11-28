@@ -12,7 +12,7 @@ plan estimated; one of the two is enough, and it wins over every partial or modi
 compared is the plan's prediction, only when it timed the whole plan, against a measured or stated load
 (never a tick's copy of the plan's, nor a run's or ride's flat per-hour fallback). Strength keeps its set log.
 A session of the planned length done otherwise therefore reads done; its comparison still shows how
-(WORKLOG D190).
+(WORKLOG D191).
 
 ## Works when
 

@@ -1622,8 +1622,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   published measure; no source defines done-of-planned (E-S91). Cost: a session of the planned volume done another
   way (reps run as one effort, a set skipped) reads done, so rules 3 to 6b (E-S143, E-S146) judge only outside the
   band. Status is shown and never feeds load.
-- **Source:** none (WORKLOG D190; E-S91)
+- **Source:** none (WORKLOG D191; E-S91)
 - **Strength:** none (owner's convention)
-- **Checked:** 2026-11-28, by sport-science-reviewer, for D190 (post)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for D191 (post)
 - **Used in:** `traen/analytics/execution.py` (`_DONE_BAND`, `_in_done_band`, `_COMPARABLE_LOAD_BASES`,
   `_comparable_load`, `_load_may_decide`, `_classify_completed` rule 0, `_session_report`); **Status:** current
