@@ -164,3 +164,67 @@ def test_a_graded_ladders_cooldown_is_the_lap_the_comparator_paired_with_it():
     assert unmatched == [(1020, 1035), (1035, 1040), (2140, 2160)]
     assert [s.id for s in structure.segments].count("cooldown") == 1
     assert [m.outcome for m in structure.missing] == ["not_reached", "not_reached"]
+
+
+# ── the rest between two detector sets ─────────────────────────────────────
+
+#: An invented ride the detector stored as two sets of two 5-min bouts at FTP, 3 min easy inside
+#: each set, and a 7-min easy spell between the sets, which no set holds.
+_SETS = [((300, 600), (780, 1080)), ((1500, 1800), (1980, 2280))]
+_SETS_TOTAL_S = 2580
+
+
+def _two_set_analysis() -> dict:
+    sets, order = [], 0
+    for set_order, bouts in enumerate(_SETS, start=1):
+        stored = []
+        for start, end in bouts:
+            order += 1
+            stored.append({"order": order, "start_sec": start, "end_sec": end, "duration_sec": end - start,
+                           "avg_power": 250.0})
+        recoveries = [{"order": i + 1, "start_sec": a["end_sec"], "end_sec": b["start_sec"],
+                       "duration_sec": b["start_sec"] - a["end_sec"], "avg_power": 120.0}
+                      for i, (a, b) in enumerate(zip(stored, stored[1:]))]
+        sets.append({"set_order": set_order, "bouts": stored, "recoveries": recoveries})
+    return {"sets": sets}
+
+
+def _two_set_subject(*, planned: bool) -> SessionSubject:
+    from tests.traen.adherence_fixtures import rep_structure
+
+    analysis = _two_set_analysis()
+    plan = rep_structure((0.0, 0.0), (0.0, 0.0)) if planned else []
+    adherence = (
+        adherence_to_dict(classify(SportType.BIKE, plan, analysis, athlete_metrics={"ftp": 250.0}))
+        if planned else None
+    )
+    activity = ActivityResult(
+        sport_type=SportType.BIKE, duration_minutes=_SETS_TOTAL_S // 60, interval_analysis=analysis,
+    )
+    return SessionSubject(
+        activity=activity, raw=RawActivity(provider="garmin", provider_activity_id="two-sets"),
+        activity_key="two-sets", day=dt.date(2026, 10, 14), iso_week="2026-W42", stream=None,
+        coverage=no_stream_coverage(None), laps=[], lengths=[], summary=None, entry=None, planned=None,
+        session_revision=None, general_info={}, all_planned=flatten_plan(SportType.BIKE, plan) if planned else [],
+        adherence=adherence, adherence_failed=None, profile={"ftp": 250.0}, zone_sets={},
+    )
+
+
+def test_the_rest_between_two_detector_sets_is_the_rest_after_the_sets_last_rep():
+    """The detector stores a recovery only inside its set, so the easy spell between two sets was in
+    no segment, and no read could address it. Aligned to the plan, it is ``rest:N`` after the
+    set's last rep N, with the plan's recovery after that rep as its target."""
+    structure = build_structure(_two_set_subject(planned=True))
+    assert structure.alignment.basis == "comparator"
+    rests = {s.id: (s.start_s, s.end_s, s.source) for s in structure.segments if s.kind == "rest"}
+    assert rests == {"rest:1": (600, 780, "recovery"), "rest:2": (1080, 1500, "bout_bounds"),
+                     "rest:3": (1800, 1980, "recovery")}
+    set_rest = next(s for s in structure.segments if s.id == "rest:2")
+    assert set_rest.bout is None and set_rest.target is not None
+
+
+def test_the_rest_between_two_detector_sets_is_a_recovery_without_a_plan():
+    structure = build_structure(_two_set_subject(planned=False))
+    assert structure.alignment.basis == "bouts_only"
+    recoveries = {s.id: (s.start_s, s.end_s) for s in structure.segments if s.kind == "recovery"}
+    assert recoveries == {"recovery:1": (600, 780), "recovery:2": (1080, 1500), "recovery:3": (1800, 1980)}
