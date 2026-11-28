@@ -762,6 +762,24 @@ class TestClockJump:
         assert data.clock_jump_s == 0
         assert len(data.records) == 7800 and sum(r.is_pause for r in data.records) == 7200
 
+    def test_a_watch_left_stopped_after_its_last_record_pauses_no_timer_second(self):
+        """A smart-recording run (a record every 3 s) with one 120 s pause, then the watch left
+        stopped for 1000 s before it was saved: elapsed − timer is 1120 s, but only the pause lies
+        between two records. The rest of the budget used to go to the smart-recording gaps, the
+        largest first, so two thirds of the timer read as pause-fill and left the load, the zone
+        minutes and the peaks. The records' span holds the pause and nothing more."""
+        recorded = (*range(0, 600, 3), *range(720, 1200, 3))
+        timer = 600 + 480
+        messages = ff.garmin_watch_header() + [
+            ff.fit_record(t, heart_rate=140, enhanced_speed=3.0) for t in recorded
+        ] + [ff.fit_session("running", timer_s=timer, elapsed_s=1200 + 1000, distance_m=3240.0)]
+        data = parse_fit(ff.encode_census_fit(messages))
+        assert data.clock_jump_s == 0
+        assert len(data.records) == 1198  # the records' span, 0 to 1197 s
+        assert sum(not r.is_pause for r in data.records) == timer
+        paused = [i for i, r in enumerate(data.records) if r.is_pause]
+        assert paused == list(range(598, 598 + 118))  # inside the one long gap, 597 to 720 s
+
     @pytest.mark.parametrize(("pause_s", "jump_s"), [(300, 6 * 3600), (1800, 600)])
     def test_a_jump_beside_a_pause_leaves_the_pause_where_it_was(self, pause_s, jump_s):
         """Both on one file, the jump the larger or the pause the larger: the pause stays in its

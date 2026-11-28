@@ -712,26 +712,20 @@ def _planned_pool_in_scope(athlete_id: uuid.UUID, session_id: str) -> int | None
 
 
 def existing_report(session_id: str) -> SwimReport | None:
-    """The report already stored against this session, if any."""
-    from sqlalchemy import select
-
-    from traen.db.models import ActivityResult, RawActivity
+    """The report already stored against this session, if any: on the self-report a report's write
+    lands on, the session's completion (``sync/manual.py::completion_rows``, the first manual row).
+    A link may be many-to-one, so a second swim the matcher linked to the session is no reason to fail."""
+    from traen.db.models import RawActivity
     from traen.schemas.manual_activity import ManualActivityLog
+    from traen.sync.manual import completion_rows
 
     with open_session() as s:
-        # The manual row a swim report lands on is linked by the session's id
-        # (traen/sync/manual.py, traen/plan/match_source.py).
-        row = s.execute(
-            select(RawActivity)
-            .join(ActivityResult, ActivityResult.raw_activity_id == RawActivity.id)
-            .where(
-                ActivityResult.planned_session_id == session_id,
-                RawActivity.provider == "manual",
-            )
-        ).scalar_one_or_none()
-        if row is None:
-            return None
-        return ManualActivityLog.model_validate(row.raw_data).swim_report
+        for activity, provider, _key in s.execute(completion_rows(session_id)).all():
+            if provider != "manual":
+                continue
+            raw = s.get(RawActivity, activity.raw_activity_id)
+            return ManualActivityLog.model_validate(raw.raw_data).swim_report
+        return None
 
 
 async def submit_or_reuse(*, athlete_id: uuid.UUID, session_id: str, text: str) -> tuple[dict, bool]:

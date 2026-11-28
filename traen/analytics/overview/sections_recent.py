@@ -17,7 +17,7 @@ from traen.analytics.flagged_recording import (
 from traen.analytics.overview.collect import OverviewData
 from traen.analytics.overview.fmt import SPORT_CODE, clip, mmss, pace_per_100m, pace_per_km, r0, r1, r2, tsv
 from traen.analytics.overview.models import OverviewDepth, OverviewSection
-from traen.analytics.overview.prepare import TEST_TITLE, Prepared, kind_of, moving_seconds, sport_of
+from traen.analytics.overview.prepare import TEST_TITLE, Prepared, kind_of, moving_seconds, speed_artefact, sport_of
 from traen.analytics.overview.sections_training import wellness_value
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.timezone import athlete_local
@@ -70,8 +70,9 @@ def _pace(a: Any) -> str | None:
 
 
 def _best(data: OverviewData, a: Any, distance: float) -> float | None:
-    """A run's fastest ``distance`` inside it; None for a recording flagged as a glitch (WP34)."""
-    if athlete_flagged(a.anomalies):
+    """A run's fastest ``distance`` inside it; None for a recording flagged as a glitch (WP34), and for
+    one whose speed stream sets no best (``speed_artefact``: a GPS spike fabricates a fast one)."""
+    if athlete_flagged(a.anomalies) or speed_artefact(a):
         return None
     return (data.run_peaks.get(a.id) or {}).get(distance)
 
