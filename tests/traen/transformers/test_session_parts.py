@@ -165,6 +165,24 @@ class TestTheWatchsSteps:
         assert _title(SportType.RUN, 55, laps, session_parts(SportType.RUN, laps, steps, RUN_ZONES),
                       avg_pace="5:45") == "Run: 55 min @5:45/km"
 
+    def test_a_skipped_step_names_no_rep_set(self):
+        """Pressing through the workout's last steps writes active steps of a second or so that
+        covered 0 m: no rep was run there, so the title names none ("2x0m" before)."""
+        steps = [WatchStep("warmup", 0, 600, 600, 1600.0)]
+        t = 600
+        for _ in range(3):
+            steps += [WatchStep("active", t, t + 90, 90, 400.0), WatchStep("recovery", t + 90, t + 150, 60, 100.0)]
+            t += 150
+        for seconds in (1, 2):  # skipped: under 2 s, and 2 s covering no ground
+            steps += [WatchStep("active", t, t + seconds, seconds, 0.0),
+                      WatchStep("recovery", t + seconds, t + seconds + 1, 1, 0.0)]
+            t += seconds + 1
+        steps.append(WatchStep("cooldown", t, t + 300, 300, 800.0))
+        laps = [_lap(i, step.duration_seconds, step.distance_m, "4:00", 150, "manual", offset=step.start_sec)
+                for i, step in enumerate(steps)]
+        parts = session_parts(SportType.RUN, laps, steps, RUN_ZONES)
+        assert _title(SportType.RUN, 30, laps, parts) == "Run: 10 min WU, 3x400m @3:45/km, P. 1:00, 5 min CD"
+
     def test_an_other_step_claims_no_work(self):
         steps = [WatchStep("other", 0, 300, 300), WatchStep("recovery", 300, 360, 60)]
         assert [p.split_type for p in parts_from_watch_steps(steps)] == ["unclassified", "recovery"]
