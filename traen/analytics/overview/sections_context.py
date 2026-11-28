@@ -8,6 +8,7 @@ import re
 from collections import Counter, defaultdict
 from typing import Any
 
+from traen.analytics.efficiency import intensity_ratio_basis
 from traen.analytics.flagged_recording import FLAGGED_MARK, flagged_count_sentence, flagged_row_legend
 from traen.analytics.overview.collect import OverviewData
 from traen.analytics.overview.fmt import clip, mean, mmss, r0, r1, tsv
@@ -32,6 +33,12 @@ from traen.hr_quality.reads import measured_max_hr
 from traen.intensity_resolver import canonical_of
 from traen.swim_load import SWIM_TSS_PER_HOUR
 from traen.timezone import athlete_local
+from traen.transformers.domain_classifier import (
+    RATIO_BASIS_AVG_POWER,
+    RATIO_BASIS_HR,
+    RATIO_BASIS_NP,
+    RATIO_BASIS_SPEED,
+)
 
 #: Sync findings about the PLAN (a planned session nothing was recorded for) are
 #: plan compliance, which the overview leaves out; the rest are data quality.
@@ -499,21 +506,33 @@ def thresholds(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Over
 
 
 def _implied_reference(a: Any) -> tuple[str, float] | None:
-    """The reference a session's stored IF implies: IF = NP/FTP for a power-scored
-    ride, avg HR/LTHR for an HR-scored session, speed/threshold speed for a
-    pace-scored run — so the reference is the measured value over the IF."""
-    basis = a.load_basis.value if a.load_basis else None
+    """The reference a session's stored IF implies, the measured value over the IF, on the
+    ratio's own basis (``efficiency.intensity_ratio_basis``): FTP from NP, or from a summary
+    ride's average power; threshold speed from the run's speed; LTHR from the average HR. A
+    row whose ratio has no known basis (a summary row written before item 29d) reads by its
+    load basis: power NP/FTP, pace speed/threshold speed, hr avg HR/LTHR."""
     ratio = a.intensity_ratio
     if not ratio or ratio <= 0:
         return None
-    if basis == "power" and a.weighted_power:
+    basis = intensity_ratio_basis(a) or _load_ratio_basis(a)
+    if basis == RATIO_BASIS_NP and a.weighted_power:
         return "ftp", a.weighted_power / ratio
-    if basis == "hr" and a.avg_hr:
+    if basis == RATIO_BASIS_AVG_POWER and a.avg_power:
+        return "ftp", a.avg_power / ratio
+    if basis in RATIO_BASIS_HR.values() and a.avg_hr:
         return "lthr", a.avg_hr / ratio
-    if basis == "pace" and a.distance_km and moving_seconds(a):
+    if basis == RATIO_BASIS_SPEED and a.distance_km and moving_seconds(a):
         speed = a.distance_km * 1000 / moving_seconds(a)
         return "thr_pace", speed / ratio
     return None
+
+
+def _load_ratio_basis(a: Any) -> str | None:
+    """The ratio basis a row's load basis stands for, read only where the ratio's own is unknown."""
+    load_basis = a.load_basis.value if a.load_basis else None
+    if load_basis == "hr":
+        return RATIO_BASIS_HR.get(a.sport_type.value)
+    return {"power": RATIO_BASIS_NP, "pace": RATIO_BASIS_SPEED}.get(load_basis)
 
 
 def yardstick_text(data: OverviewData, prep: Prepared) -> str:

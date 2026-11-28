@@ -293,6 +293,8 @@ def test_a_ride_without_a_power_meter_is_classified_on_its_hr():
     assert without_ftp["primary"] == "threshold"
     assert with_ftp["primary"] == without_ftp["primary"]
     assert with_ftp["work_intensity_basis"] == "avg_hr/lthr_bike"
+    # No meter, so the whole-session ratio is HR / LTHR, and is stored as such (item 29d).
+    assert with_ftp["intensity_ratio_basis"] == "avg_hr/lthr_bike"
     assert with_ftp["intensity_band_summary"] == without_ftp["intensity_band_summary"]
 
 
@@ -317,6 +319,7 @@ def test_a_run_without_a_speed_channel_is_classified_on_its_hr():
     assert without_pace["primary"] not in ("recovery", "unclassified")
     assert with_pace["primary"] == without_pace["primary"]
     assert with_pace["work_intensity_basis"] == "avg_hr/lthr_run"
+    assert with_pace["intensity_ratio_basis"] == "avg_hr/lthr_run"
 
 
 # --- BH-19 and BH-46: a rep read off its lap, across an auto-pause ----------------

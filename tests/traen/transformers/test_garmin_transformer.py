@@ -1470,6 +1470,7 @@ def test_a_detected_warmup_no_longer_hands_the_label_back_to_the_band_reader(tra
     assert intent["work_intensity_basis"] == "avg_speed/threshold_speed"
     # intensity_ratio stays the whole session: (300 x 2.6 + 2400 x 3.4) / 2700 / 4.0.
     assert computed["intensity_ratio"] == pytest.approx(3.3111 / 4.0, abs=0.001)
+    assert intent["intensity_ratio_basis"] == "avg_speed/threshold_speed"  # item 29d, E-S161
 
 
 def test_a_session_the_detector_split_is_labelled_from_its_bands_not_the_knn(transformer, monkeypatch):
@@ -1680,6 +1681,8 @@ def test_bike_intensity_ratio_is_whole_session_np_over_ftp_and_the_main_set_trav
     assert intent["work_intensity_ratio"] == pytest.approx(266.67 / 280, abs=0.001)
     assert intent["work_intensity_basis"] == "avg_power/ftp"
     assert intent["work_intensity_ratio"] != computed["intensity_ratio"]
+    # The whole-session ratio is the ride's NP over FTP, and says so (item 29d, E-S161).
+    assert intent["intensity_ratio_basis"] == "np/ftp"
     assert intent["label_source"] == "bands"  # two work laps: the detector split the ride
 
 
@@ -1752,6 +1755,7 @@ def test_swim_has_no_whole_session_intensity_ratio_but_the_intent_carries_the_ma
 
     assert computed["intensity_ratio"] is None
     intent = computed["session_intent"]
+    assert "intensity_ratio_basis" not in intent  # no ratio, no basis (item 29d)
     assert intent["work_intensity_ratio"] == pytest.approx(1.3 / 1.389, abs=0.001)
     assert intent["work_intensity_basis"] == "avg_speed/css"
 

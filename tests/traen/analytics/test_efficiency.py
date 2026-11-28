@@ -404,9 +404,11 @@ def test_the_aerobic_window_follows_the_zone_tables():
     z2_power = next(z for z in BIKE_POWER_DEFAULTS if z["name"] == "Z2")
     z2_pace = next(z for z in RUN_PACE_DEFAULTS if z["name"] == "Z2")
     z3_hr = next(z for z in RUN_HR_DEFAULTS if z["name"] == "Z3")
-    assert _AEROBIC_IR_WINDOW["power"] == (z2_power["lower"], z2_power["upper"])
-    assert _AEROBIC_IR_WINDOW["speed"] == (z2_pace["lower"], z2_pace["upper"])
-    assert _AEROBIC_IR_WINDOW["heart_rate"][1] == z3_hr["lower"]
+    assert _AEROBIC_IR_WINDOW["np/ftp"] == (z2_power["lower"], z2_power["upper"])
+    assert _AEROBIC_IR_WINDOW["avg_speed/threshold_speed"] == (z2_pace["lower"], z2_pace["upper"])
+    assert _AEROBIC_IR_WINDOW["avg_hr/lthr_run"][1] == _AEROBIC_IR_WINDOW["avg_hr/lthr_bike"][1] == z3_hr["lower"]
+    # A summary ride's average power over FTP has no window.
+    assert "avg_power/ftp" not in _AEROBIC_IR_WINDOW
 
 
 def test_fewer_than_three_steady_sessions_on_a_side_is_insufficient_not_a_trend():

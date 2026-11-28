@@ -7,6 +7,7 @@ Through the handler ``/mcp`` runs, on a Copenhagen-zoned clock.
   ``week_review(detail)``'s percent for the same rep.
 - BH-13, read side: a lap ``avg_pace`` is a bare "m:ss"; the payload now names its unit.
 - BH-43: no expected RPE, so no ``rpe_delta``, on an HR-basis intensity ratio.
+- Item 29d: the ratio's stored basis decides it: NP over FTP or speed, never AP or HR (E-S161).
 - BH-75: the session's EF names its basis, the one the week trend uses for it.
 """
 
@@ -108,6 +109,21 @@ def test_an_hr_basis_session_publishes_no_rpe_delta_and_its_pace_twin_does(athle
     assert "rpe_expected" not in on_hr and "rpe_delta" not in on_hr
     on_pace = _mcp("activity_detail", activity_key="21000000307")["efficiency"]
     assert on_pace["rpe_delta"] == round(3.0 - on_pace["rpe_expected"], 1)
+
+
+def test_the_ratios_stored_basis_decides_the_published_rpe_delta(athlete):
+    """Item 29d (E-S161): an expected RPE reads only a ratio stored as NP over FTP or speed over
+    threshold speed, whatever metric the detector ran on, and a summary row (no work basis) with
+    an NP ratio gets one."""
+    for key, intent in (("21000000308", {"structure": "continuous", "intensity_ratio_basis": "np/ftp"}),
+                        ("21000000309", {"structure": "continuous", "work_intensity_basis": "avg_power/ftp",
+                                         "intensity_ratio_basis": "avg_hr/lthr_bike"})):
+        _seed(athlete, key, sport=SportType.BIKE, avg_hr=140, weighted_power=200, intensity_ratio=0.8,
+              workout_rpe=60, session_intent=intent)
+    on_np = _mcp("activity_detail", activity_key="21000000308")["efficiency"]
+    assert (on_np["rpe_expected"], on_np["rpe_delta"]) == (5.4, 0.6)
+    on_hr = _mcp("activity_detail", activity_key="21000000309")["efficiency"]
+    assert on_hr["rpe_reported"] == 6.0 and "rpe_expected" not in on_hr and "rpe_delta" not in on_hr
 
 
 def test_the_sessions_ef_names_its_basis(athlete):

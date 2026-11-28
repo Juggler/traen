@@ -37,6 +37,10 @@ from traen.transformers.bout_detector import BoutDetectorResult, WatchStep, bout
 from traen.transformers.domain_classifier import (
     DECOUPLING_BASIS_POWER_HR,
     DECOUPLING_BASIS_SPEED_HR,
+    RATIO_BASIS_AVG_POWER,
+    RATIO_BASIS_HR,
+    RATIO_BASIS_NP,
+    RATIO_BASIS_SPEED,
     classify_session,
     classify_summary_average,
     work_portion_intensity_ratio,
@@ -643,29 +647,33 @@ def _peak_powers(power: list[int | None]) -> dict[str, PeakWindow | None]:
 
 
 def _whole_session_intensity_ratio(
+    sport_type: SportType,
     *,
     output: float | None,
+    output_basis: str,
     output_threshold: float | None,
     avg_hr: float | None,
     lthr: float | int | None,
-) -> float | None:
-    """ONE whole-session intensity ratio per sport — the ``intensity_ratio`` column.
+) -> tuple[float | None, str | None]:
+    """``(ratio, basis)``: ONE whole-session intensity ratio per sport — the ``intensity_ratio``
+    column — and what it is, ``session_intent.intensity_ratio_basis`` (``RATIO_BASIS_*``).
 
-    Output over its threshold when both exist — bike: NP / FTP (the stream path
-    computes NP itself when Garmin sent none; only the summary-only path falls
-    back to average power), run: average speed / threshold speed — else
-    average HR / the sport's LTHR, else None. Swims get none: the per-second
+    Output over its threshold when both exist, on ``output_basis`` — bike: NP / FTP (the
+    stream path computes NP itself when Garmin sent none; only the summary-only path falls
+    back to average power, ``avg_power/ftp``), run: average speed / threshold speed — else
+    average HR / the sport's LTHR, else ``(None, None)``. Swims get none: the per-second
     swim speed stream is the least trustworthy signal this app ingests. Always
     the WHOLE session, warm-up and cool-down included; the work-portion figure
     the classifier sees lives in ``session_intent.work_intensity_ratio`` with its
-    basis. ``expected_session_rpe`` and the ``above_threshold_avg`` strain flag read this
-    column and are calibrated to a whole-session ratio.
+    basis. ``expected_session_rpe`` (only on an NP or speed ratio, E-S161) and the
+    ``above_threshold_avg`` strain flag read this column and are calibrated to a
+    whole-session ratio.
     """
     if output and output_threshold and output_threshold > 0:
-        return round(output / output_threshold, 3)
+        return round(output / output_threshold, 3), output_basis
     if avg_hr and lthr and lthr > 0:
-        return round(avg_hr / lthr, 3)
-    return None
+        return round(avg_hr / lthr, 3), RATIO_BASIS_HR[sport_type.value]
+    return None, None
 
 
 # Aerobic decoupling — the `hr_pace_decoupling` column (audit 2.10). The drift
@@ -1303,6 +1311,8 @@ class _Load(BaseModel):
     hr_load_score: SkipValidation[float | None]
     hr_load_model: SkipValidation[HrLoadModel | None]
     intensity_ratio: SkipValidation[float | None]
+    #: What ``intensity_ratio`` is (``RATIO_BASIS_*``), None beside no ratio.
+    intensity_ratio_basis: SkipValidation[str | None]
 
 
 class _IntentStream(BaseModel):
@@ -1379,6 +1389,15 @@ def _unanchored_intent() -> dict:
         "strain": None,
         "intensity_band_summary": {},
     }
+
+
+def _with_ratio_basis(session_intent: dict, load: _Load) -> dict:
+    """``session_intent`` with the whole-session ratio's basis beside it, ``intensity_ratio_basis``
+    (``RATIO_BASIS_*``, E-S161): on both paths, whichever instrument labelled the session, and
+    absent beside no ratio. ``analytics.efficiency.intensity_ratio_basis`` reads it."""
+    if load.intensity_ratio_basis is None:
+        return session_intent
+    return {**session_intent, "intensity_ratio_basis": load.intensity_ratio_basis}
 
 
 def _load_anchors(sport_type: SportType, athlete_metrics: dict) -> _Anchors:
@@ -1476,6 +1495,7 @@ def _from_stream(
     else:
         bout_result = analysis_bouts = hr_pace_decoupling = None
         session_intent = _unanchored_intent()
+    session_intent = _with_ratio_basis(session_intent, load)
 
     interval_analysis = _interval_analysis(
         thresholds, analysis_bouts, series.measured_records, athlete_metrics, sport_type
@@ -1642,7 +1662,7 @@ def _stream_load(
     lthr, ftp, resting_hr = anchors.lthr, anchors.ftp, anchors.resting_hr
     hr_max, hr_model = anchors.hr_max, anchors.hr_model
     ladder = _unscored_load()
-    intensity_ratio = None
+    intensity_ratio = intensity_ratio_basis = None
     # Load Score, then the ONE whole-session Intensity Ratio
     # (`_whole_session_intensity_ratio`). Load keeps its own precedence —
     # runs: grade-adjusted pace first, then HR, with the HR figure kept
@@ -1662,8 +1682,9 @@ def _stream_load(
             else None
         )
         _apply_run_load(ladder, _run_pace_load(normalized, avg_speed, threshold_speed), hr_load)
-        intensity_ratio = _whole_session_intensity_ratio(
-            output=avg_speed, output_threshold=threshold_speed, avg_hr=avg_hr_stream, lthr=lthr
+        intensity_ratio, intensity_ratio_basis = _whole_session_intensity_ratio(
+            sport_type, output=avg_speed, output_basis=RATIO_BASIS_SPEED, output_threshold=threshold_speed,
+            avg_hr=avg_hr_stream, lthr=lthr,
         )
     elif sport_type == SportType.BIKE:
         if wp and ftp and ftp > 0:
@@ -1676,8 +1697,9 @@ def _stream_load(
             if hr_load is not None:
                 ladder["load_score"] = hr_load
                 ladder["load_basis"] = LoadBasis.HR
-        intensity_ratio = _whole_session_intensity_ratio(
-            output=wp, output_threshold=ftp, avg_hr=avg_hr_stream, lthr=lthr
+        intensity_ratio, intensity_ratio_basis = _whole_session_intensity_ratio(
+            sport_type, output=wp, output_basis=RATIO_BASIS_NP, output_threshold=ftp, avg_hr=avg_hr_stream,
+            lthr=lthr,
         )
     elif sport_type == SportType.SWIM:
         # The summary's clocks, not the stream; the intensity ratio stays None for swims.
@@ -1685,7 +1707,7 @@ def _stream_load(
     if series.layer is not None:
         _rpe_rung(ladder, normalized, sport_type, hr_layer.reported_rpe)
     _name_hr_model(ladder, hr_model)
-    return _Load(**ladder, intensity_ratio=intensity_ratio)
+    return _Load(**ladder, intensity_ratio=intensity_ratio, intensity_ratio_basis=intensity_ratio_basis)
 
 
 def _stream_distributions(
@@ -2138,6 +2160,7 @@ def _from_summary(
     session_intent, interval_summary = _summary_label(
         sport_type, normalized, athlete_metrics, zone_sets, anchors, load, data_tier
     )
+    session_intent = _with_ratio_basis(session_intent, load)
     return {
         "weighted_power": weighted_power,
         "load_score": load.load_score,
@@ -2172,7 +2195,7 @@ def _summary_load(
     lthr, ftp, resting_hr = anchors.lthr, anchors.ftp, anchors.resting_hr
     hr_max, hr_model = anchors.hr_max, anchors.hr_model
     ladder = _unscored_load()
-    intensity_ratio = None
+    intensity_ratio = intensity_ratio_basis = None
     # Load keeps its precedence — runs: grade-adjusted pace first, then
     # HR, with the HR figure kept beside it (D3, `_apply_run_load`); never
     # cycling FTP; swims: the flat rate on the full time — every branch records
@@ -2188,8 +2211,9 @@ def _summary_load(
             else None
         )
         _apply_run_load(ladder, _run_pace_load(normalized, avg_speed, threshold_speed), hr_load)
-        intensity_ratio = _whole_session_intensity_ratio(
-            output=avg_speed, output_threshold=threshold_speed, avg_hr=avg_hr, lthr=lthr
+        intensity_ratio, intensity_ratio_basis = _whole_session_intensity_ratio(
+            sport_type, output=avg_speed, output_basis=RATIO_BASIS_SPEED, output_threshold=threshold_speed,
+            avg_hr=avg_hr, lthr=lthr,
         )
     elif sport_type == SportType.BIKE:
         # Garmin's NP when the summary carries it, else average power.
@@ -2206,15 +2230,16 @@ def _summary_load(
             if hr_load is not None:
                 ladder["load_score"] = hr_load
                 ladder["load_basis"] = LoadBasis.HR
-        intensity_ratio = _whole_session_intensity_ratio(
-            output=output_power, output_threshold=ftp, avg_hr=avg_hr, lthr=lthr
+        intensity_ratio, intensity_ratio_basis = _whole_session_intensity_ratio(
+            sport_type, output=output_power, output_basis=RATIO_BASIS_NP if wp else RATIO_BASIS_AVG_POWER,
+            output_threshold=ftp, avg_hr=avg_hr, lthr=lthr,
         )
     elif sport_type == SportType.SWIM:
         # 398 of 409 archive swims arrive here (one lap, no stream); the
         # intensity ratio stays None for swims.
         _apply_swim_load(ladder, normalized)
     _name_hr_model(ladder, hr_model)
-    return _Load(**ladder, intensity_ratio=intensity_ratio)
+    return _Load(**ladder, intensity_ratio=intensity_ratio, intensity_ratio_basis=intensity_ratio_basis)
 
 
 def _summary_zone_distribution(
