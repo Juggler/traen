@@ -104,16 +104,10 @@ def _is_low_zone(
     zones: list,
     metric_type: ZoneMetricType,
     *,
-    karvonen_max_hr: int | None = None,
     hr_low_upper: float | None = None,
 ) -> bool:
-    """Check if a zone is 'low' (upper boundary <= metric-specific threshold).
-
-    For PERCENTAGE_OF_THRESHOLD zones the upper bound is already a fraction
-    and compares directly. For ABSOLUTE_BPM (Karvonen) zones the upper bound
-    is in bpm; we normalise by `karvonen_max_hr` before comparing to the
-    fractional cutoff.
-    """
+    """Check if a zone is 'low': its upper bound, a fraction of the set's anchor, at or below
+    the metric's line (``hr_low_upper`` replaces the heart-rate one)."""
     threshold = _LOW_ZONE_UPPER.get(metric_type, 0.85)
     if hr_low_upper is not None and metric_type == ZoneMetricType.HEART_RATE:
         threshold = hr_low_upper
@@ -123,8 +117,6 @@ def _is_low_zone(
             continue
         if upper is None:
             return False
-        if karvonen_max_hr is not None and karvonen_max_hr > 0:
-            return (upper / karvonen_max_hr) <= threshold
         return upper <= threshold
     return False
 
@@ -156,8 +148,8 @@ def classify_splits(
     The keywords are the session parts' (``session_parts``), and their defaults are the lap
     rule above. ``min_duration`` is the shortest split zoned at all, ``hr_min_duration`` the
     shortest zoned by heart rate (HR lags a short effort by about a minute, E-S63), and
-    ``hr_low_upper`` replaces the heart-rate low line of a threshold-percentage set (E-S119: HR
-    Z2 is the aerobic zone; a Karvonen set keeps its line). Without zones for the sport, the
+    ``hr_low_upper`` replaces the heart-rate low line (E-S119: HR Z2 is the aerobic zone).
+    Without zones for the sport, the
     median rule takes ``min_duration`` too.
     """
     if not splits:
@@ -206,11 +198,7 @@ def classify_splits(
             split.dominant_zone,
             zone_set.zones,
             metric,
-            # Karvonen rows carry karvonen_max_hr; legacy/percentage rows do not.
-            karvonen_max_hr=getattr(zone_set, "karvonen_max_hr", None),
-            # The override is a fraction of LTHR (E-S119); a Karvonen set's bounds are of max
-            # heart rate, so it keeps its own line.
-            hr_low_upper=None if getattr(zone_set, "karvonen_max_hr", None) else hr_low_upper,
+            hr_low_upper=hr_low_upper,
         )
     # A low split is a warm-up, cool-down or recovery only beside work: with no work split in
     # the activity there is nothing to warm up for, and each zoned split is "unclassified"

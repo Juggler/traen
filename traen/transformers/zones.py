@@ -4,10 +4,6 @@ Functions accept zone boundaries as either:
 - a list of dicts (legacy): [{"name": "Z1", "lower": 0.0, "upper": 0.55}, ...]
 - a list of `ZoneBoundary` Pydantic objects (current).
 
-For Karvonen rows (basis=ABSOLUTE_BPM in the parent TrainingZones), boundaries
-are absolute bpm and the parent's threshold_value is 1.0, so the standard
-`pct = value / threshold` math still produces the right zone mapping.
-
 :func:`zone_set_for` is the one rule for which of the athlete's zone sets an activity reads.
 """
 
@@ -29,9 +25,6 @@ def zone_set_for(zone_sets, sport: str, metric: str):
     zone minutes (``garmin._sport_zone_tables``). Own sport only: an FTP says nothing about a swim
     and ``lthr_bike`` is not ``lthr_run``, and a sport outside :data:`ZONED_SPORTS` gets none. The
     first set of the pair wins (the zones view holds one per sport and metric).
-
-    A Karvonen set (:func:`is_bpm_set`) is returned as it is: its bounds are bpm, so a reader that
-    takes bounds as fractions of an anchor refuses it, and only the lap typing reads it, in bpm.
     """
     if sport not in ZONED_SPORTS:
         return None
@@ -39,11 +32,6 @@ def zone_set_for(zone_sets, sport: str, metric: str):
         if zone_set.sport == sport and zone_set.metric_type == metric:
             return zone_set
     return None
-
-
-def is_bpm_set(zone_set) -> bool:
-    """Whether a zone set is a Karvonen set, its bounds absolute bpm (``karvonen_max_hr`` set)."""
-    return getattr(zone_set, "karvonen_max_hr", None) is not None
 
 
 def zone_fields(zone) -> tuple[str, float, float | None]:
@@ -60,7 +48,7 @@ def value_to_zone(value: int | float, threshold: int | float, zones: list) -> st
     ``zones`` run low to high. A value no zone holds goes to the highest zone whose lower
     bound it reaches: below the first zone's lower bound, the first zone; in a gap between
     two zones, the zone below the gap; above every bound, the last. Every shipped default
-    starts at 0.0 with no gaps, but a Karvonen-style or custom set does not, and the open
+    starts at 0.0 with no gaps, but a set passed in need not, and the open
     top zone used to take a warm-up's HR below its first zone (BH-70).
     """
     if threshold <= 0:

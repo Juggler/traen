@@ -230,16 +230,13 @@ class TestTheBandReaderPerSport:
 
 
 class TestTheTransformerPassesTheServedZoneSet:
-    def _set(self, sport, metric, zones, **extra):
-        return SimpleNamespace(sport=sport, metric_type=metric, zones=zones, **extra)
+    def _set(self, sport, metric, zones):
+        return SimpleNamespace(sport=sport, metric_type=metric, zones=zones)
 
     def test_the_matching_percent_set_is_used(self):
         zones = [dict(z) for z in _DEFAULTS_MAP[("run", "pace")]]
         sets = [self._set("bike", "power", []), self._set("run", "pace", zones)]
         assert _band_zones(sets, "run", "speed") == zones
 
-    def test_no_set_or_an_absolute_bpm_set_reads_the_defaults(self):
+    def test_no_set_reads_the_defaults(self):
         assert _band_zones(None, "run", "speed") is None
-        karvonen = [{"name": "Light", "lower": 110, "upper": 130}]
-        sets = [self._set("run", "heart_rate", karvonen, karvonen_max_hr=190)]
-        assert _band_zones(sets, "run", "heart_rate") is None

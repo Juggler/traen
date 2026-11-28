@@ -177,7 +177,7 @@ class _Bout:
 
 def _bands(key: ZoneSchemaKey, zone_sets: dict) -> tuple[tuple[DomainBand, ...], list | None]:
     """The served zone system for ``key`` and the athlete's zone list to hand the band
-    reader; a declared set the table cannot key (a Karvonen set) reads the defaults."""
+    reader; a set whose zone names the table does not know reads the defaults."""
     declared = (zone_sets or {}).get(key)
     try:
         return domain_bands(key, zone_sets), (declared or None)
