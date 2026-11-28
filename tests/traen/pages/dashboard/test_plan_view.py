@@ -42,10 +42,8 @@ def test_plan_payload_round_trips_and_nests():
 
 def test_formatting_helpers():
     assert pv.fmt_distance_m(2300) == "2,300 m"
-    assert pv.fmt_minutes(32.0) == "32 min"
-    assert pv.fmt_minutes(1.5) == "1.5 min"
-    assert pv.fmt_seconds(20.0) == "20 s"
-    assert pv.fmt_rest(120.0) == "rest 2:00"
+    assert pv.fmt_rest(120.0) == "rest 2 min"
+    assert pv.fmt_rest(90.0) == "rest 1:30 min"
     assert pv.fmt_rest(45.0) == "rest 45 s"
     assert pv.fmt_count(1, "leg") == "1 leg"
     assert pv.fmt_count(2, "demand") == "2 demands"
@@ -61,13 +59,25 @@ def test_rpe_and_dose_load_effort_labels():
     assert pv.fmt_dose({"mode": "reps", "sets": 3, "reps": {"min": 6, "max": 8}, "side": "bilateral"}) == "3 \xd7 6–8"
     assert pv.fmt_dose({"mode": "reps", "sets": 3, "reps": {"min": 5, "max": 5}, "side": "bilateral"}) == "3 \xd7 5"
     assert pv.fmt_dose({"mode": "time", "sets": 2, "seconds": 30.0, "side": "each_side"}) == "2 \xd7 30 s/side"
+    assert pv.fmt_dose({"mode": "time", "sets": 3, "seconds": 90.0, "side": "bilateral"}) == "3 \xd7 1:30 min"
     assert pv.fmt_load({"mode": "kg", "min": 67.5, "max": 72.5}) == "67.5–72.5 kg"
     assert pv.fmt_load({"mode": "bodyweight"}) == "Bodyweight"
     assert pv.fmt_load({"mode": "assisted", "note": "Light band"}) == "Light band"
     assert pv.fmt_effort({"mode": "rir", "min": 3, "max": 3}) == "RIR 3"
     assert pv.fmt_format(
         {"kind": "superset", "rounds": 2, "rest_between_rounds_seconds": 60.0}
-    ) == "Superset \xb7 2 rounds \xb7 60 s between"
+    ) == "Superset \xb7 2 rounds \xb7 1 min between"
+
+
+def test_a_timed_step_reads_in_seconds_or_minutes_and_seconds_never_a_decimal_minute():
+    """A run's step is timed in minutes only, so a 20 s stride is authored as 0.3333 min; the
+    screen wrote "0.3333 min" (the owner, 2026-11-28)."""
+    def step(minutes):
+        return {"type": "segment", "name": "Stride", "activity": "run", "intent": "work",
+                "prescription": {"mode": "time", "time_minutes": minutes}}
+
+    out = pv.normalize_steps([step(0.3333), step(1.5), step(32.0), step(275.0)], sport="run")
+    assert [s.measure for s in out] == ["20 s", "1:30 min", "32 min", "4:35 h"]
 
 
 def test_endurance_structure_normalizer():
@@ -139,7 +149,7 @@ def test_strength_block_normalizer():
     assert ex.dose_label == "3 \xd7 6–8"
     assert ex.load_label == "67.5–72.5 kg"
     assert ex.effort_label == "RIR 3"
-    assert ex.rest_label == "rest 2:00"
+    assert ex.rest_label == "rest 2 min"
     assert ex.priority == "must_do"
 
 
@@ -218,7 +228,7 @@ def test_build_session_view_execution_join():
         ("duration", 100.0, 0.5), ("intensity", 88.0, 0.5),
     ]
     deltas = {d.metric: d for d in ex.deltas}
-    assert deltas["duration"].planned_label == "62 min"
+    assert deltas["duration"].planned_label == "1:02 h"  # the app's one duration format, as the screen writes it
     assert deltas["duration"].actual_label == "58 min"
     assert deltas["duration"].delta_label == "−4 min"
     assert deltas["distance"].planned_label is None

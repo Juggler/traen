@@ -12,7 +12,7 @@ from __future__ import annotations
 import pytest
 
 from traen.analytics.benchmarks import _work_pace_seconds
-from traen.clock_text import clock_seconds, clock_text, pace_per_km
+from traen.clock_text import clock_seconds, clock_text, duration_text, pace_per_km
 from traen.db.models import ActivitySplit
 
 
@@ -114,3 +114,19 @@ def test_a_stored_pace_is_per_km_and_none_without_a_distance_or_a_time():
     assert pace_per_km(203, 400) == clock_text(203 / 400 * 1000) == "8:27"  # the half second, this order
     for seconds, metres in ((300, None), (300, 0), (300, -5), (0, 1000), (-1, 1000)):
         assert pace_per_km(seconds, metres) is None
+
+
+@pytest.mark.parametrize(("seconds", "text"), [
+    (0.3333 * 60, "20 s"),  # a 20 s stride as a run's step authors it; it read "0.3333 min"
+    (45, "45 s"),
+    (59.6, "1 min"),  # rounded first, never "60 s"
+    (60, "1 min"),
+    (80, "1:20 min"),
+    (90, "1:30 min"),  # never "1.5 min"
+    (630, "10:30 min"),
+    (3599.6, "1:00 h"),
+    (3600, "1:00 h"),
+    (275 * 60, "4:35 h"),
+])
+def test_a_duration_reads_in_seconds_minutes_and_seconds_or_hours_never_a_decimal_minute(seconds, text):
+    assert duration_text(seconds) == text

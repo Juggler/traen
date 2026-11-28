@@ -43,7 +43,7 @@ from traen.analytics.zones_view import (
     normalise_as_of,
     to_resolver_dict,
 )
-from traen.clock_text import clock_text
+from traen.clock_text import clock_text, duration_text
 from traen.db.errors import log_swallowed
 from traen.enums import SportType
 from traen.intensity_resolver import (
@@ -112,19 +112,8 @@ def fmt_km(km: float) -> str:
     return f"{int(km)} km" if float(km).is_integer() else f"{km:.1f} km"
 
 
-def fmt_minutes(minutes: float) -> str:
-    return f"{int(minutes)} min" if float(minutes).is_integer() else f"{minutes:g} min"
-
-
-def fmt_seconds(seconds: float) -> str:
-    return f"{int(round(seconds))} s"
-
-
 def fmt_rest(seconds: float) -> str:
-    s = int(round(seconds))
-    if s >= 60:
-        return f"rest {clock_text(s)}"
-    return f"rest {s} s"
+    return f"rest {duration_text(seconds)}"
 
 
 def fmt_count(n: int, noun: str) -> str:
@@ -192,7 +181,7 @@ def fmt_dose(dose: dict | None) -> str | None:
     side_sfx = "/side" if side == "each_side" else ""
     if dose.get("mode") == "time":
         secs = dose.get("seconds")
-        base = f"{fmt_seconds(secs)}" if secs is not None else ""
+        base = duration_text(secs) if secs is not None else ""
         return f"{sets} \xd7 {base}{side_sfx}".strip()
     reps = dose.get("reps") or {}
     rep_str = _range(reps.get("min"), reps.get("max"))
@@ -239,7 +228,7 @@ def fmt_format(fmt: dict | None) -> str | None:
         parts.append(f"{rounds} rounds")
     rbr = fmt.get("rest_between_rounds_seconds")
     if rbr:
-        parts.append(f"{int(rbr)} s between")
+        parts.append(f"{duration_text(rbr)} between")
     return " \xb7 ".join(p for p in parts if p)
 
 
@@ -269,9 +258,9 @@ def _measure(step: dict) -> str | None:
         return fmt_distance_m(p["distance_meters"])
     if mode == "time":
         if p.get("time_seconds") is not None:
-            return fmt_seconds(p["time_seconds"])
+            return duration_text(p["time_seconds"])
         if p.get("time_minutes") is not None:
-            return fmt_minutes(p["time_minutes"])
+            return duration_text(p["time_minutes"] * 60)
     if mode == "open":
         return p.get("open_instruction") or "open"
     return None
@@ -770,7 +759,7 @@ def _signed_label(delta: float | None, unit: str, *, decimals: int = 0) -> str |
 
 _DELTA_FMT = {
     # metric on the report → (view metric, label, value formatter, unit, decimals)
-    "duration_min": ("duration", "Duration", fmt_minutes, "min", 0),
+    "duration_min": ("duration", "Duration", lambda m: duration_text(m * 60), "min", 0),
     "distance_km": ("distance", "Distance", fmt_km, "km", 1),
     "load": ("load", "Load", lambda v: _num(round(v)), "", 0),
 }

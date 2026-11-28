@@ -84,7 +84,7 @@ describe("the intensity profile's geometry (m003 FEAT-005, UX-006)", () => {
   });
 
   it("writes a duration under a minute in seconds", () => {
-    expect([stepDuration(20), stepDuration(45), stepDuration(90), stepDuration(600)]).toEqual(["20 s", "45 s", "1.5 min", "10 min"]);
+    expect([stepDuration(20), stepDuration(45), stepDuration(90), stepDuration(600)]).toEqual(["20 s", "45 s", "1:30 min", "10 min"]);
     const strides = [group("Strides", 6, [step("Stride", 20, 1.15), step("Walk back", 40, 0.4, null, "rest")])];
     expect(lbls(strides)[0].value).toBe("6 × 20 s / 40 s");
   });

@@ -39,10 +39,15 @@ describe("a duration in each of its other forms", () => {
     expect(hms(null)).toBe("—");
   });
 
-  it("a step's: seconds under a minute, then minutes", () => {
+  it("a step's: seconds under a minute, then minutes and seconds, never a decimal minute", () => {
     expect(stepDuration(45)).toBe("45 s");
-    expect(stepDuration(90)).toBe("1.5 min");
+    expect(stepDuration(0.3333 * 60)).toBe("20 s");
+    expect(stepDuration(59.6)).toBe("1 min");
+    expect(stepDuration(90)).toBe("1:30 min");
+    expect(stepDuration(80)).toBe("1:20 min");
     expect(stepDuration(600)).toBe("10 min");
+    expect(stepDuration(630)).toBe("10:30 min");
+    expect(stepDuration(275 * 60)).toBe("4:35 h");
   });
 
   it("the hours a week aims for", () => {
