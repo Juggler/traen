@@ -1563,6 +1563,20 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, round 3 D (pre, re-verdict, post)
 - **Used in:** `traen/analytics/efficiency.py` (`_IF_BASES`), `traen/analytics/execution_flags.py`
   (`flags_from_rows`); **Status:** current; narrows E-S161
+
+### E-S174: An HR anchor's change is stated in bpm, percentage beside it; every bar in the anchor's unit
+- **Claim:** HR error at threshold is 5.33 bpm (3.3 %) and 5.78 bpm (3.5 %), with a detectable change of about
+  15 bpm (E-S135), and the bands are in bpm (E-S16). So an HR anchor's change is stated in whole bpm with the
+  percentage beside it, taken on the earlier result (E-S152). Every bar (smallest worthwhile, minimum
+  detectable) is stated in the unit the anchor is read in: W, bpm, or seconds of pace per km or per 100 m (to
+  first order, a fraction of speed is that fraction of pace). A presentation rule.
+- **Source:** E-S135
+- **Strength:** none (presentation)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 J (pre and post)
+- **Used in:** `traen/analytics/threshold_state/measurement.py` (`change_size`, `_readout`), `actions.py`
+  (`_size`, `_bar`, read by `_held`, `_promotion_rationale`, `_worthwhile_but_undetectable`), `formatters.py`
+  (`format_change`); **Status:** current
+
 ### E-S175: Swim pace is distance over swimming time, rest excluded; on a pool swim that is its moving time
 - **Claim:** sTSS takes speed over swimming time, rest excluded (E-S01). Garmin's Swim Time is "not including rest
   time"; its manual does not say what Average Pace is taken over, and users (not Garmin staff) report that it
@@ -1611,3 +1625,14 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 H (pre and post)
 - **Used in:** `traen/transformers/garmin.py` (`session_timer_s`, `hr_coverage`, `_compute_hr_load_score`,
   `_layer_summary`, `_stream_load`), `traen/sync/hr_coverage_census.py` (`hr_coverage_census`, `longest_gap`: the census lists the rows the longer clock rescales); **Status:** current
+
+### E-S179: Illness is common in elite athletes, so an adverse-day share is not a noise rate
+- **Claim:** 142 athletes over 40 weeks registered 329 illnesses (about 3.0 per athlete-year, repo arithmetic).
+  At any time 36 % had a health problem and 15 % a substantial one. traen's 1-3 % is a noise-only simulated
+  rate, not an expected share of days. Shuffling an athlete's own nights by week within the year, per channel,
+  gave noise-only means of about 0-3 % (20 shuffles, two athletes, six year-windows), and the real share was
+  higher in 4 of the 6 windows. The rule stands: keep at 3 % or under, re-review at 4.5 % or more.
+- **Source:** [Clarsen 2014](sources/clarsen-2014-ostrc-health-problems.md)
+- **Strength:** cohort (elite athletes; abstract) for the illness rate; none (repo measurement) for the shuffle
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 K2 (pre and post)
+- **Used in:** `traen/analytics/execution_flags.py` (`adverse_wellness_days` docstring); **Status:** current

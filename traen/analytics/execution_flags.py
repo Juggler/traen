@@ -114,7 +114,8 @@ def adverse_wellness_days(flags) -> dict[datetime.date, list]:
     headroom gate never opened and the fatigue sign never closed. Either requirement alone
     still left the gates shut in most months; together they mark, in noise-only simulation,
     1-3 % of days (``b5ff3d60:scripts/eval/wellness_flag_noise.py``; the numbers are in
-    ``b5ff3d60:wiki/history/improvement-pipeline/CROSS_GAP_NOTES.md``); a real athlete's share
+    ``b5ff3d60:wiki/history/improvement-pipeline/CROSS_GAP_NOTES.md``); shuffling an athlete's
+    own nights by week within the year gave about 0-3 % (round 3), and a real athlete's share
     is higher by the true episodes (E-S179).
     """
     by_day: dict[datetime.date, dict[str, list]] = defaultdict(lambda: defaultdict(list))
