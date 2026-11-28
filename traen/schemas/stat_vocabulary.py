@@ -206,11 +206,11 @@ def _finite(text: str, name: str) -> float:
 class StatSpec(BaseModel):
     """One requested statistic, with its parameter when it takes one."""
 
-    # Every optional field is nullable so the spec publishes under OpenAI's strict
-    # dialect (omission is null there). A parameter on a member that takes none, or
-    # a missing parameter on one that needs it, is refused here — before any stream
-    # is read. The docstring is the schema's description, re-sent inside every tool
-    # that takes a spec (and inside every citation of one), so it stays one line.
+    # The object form is internal: the toolkit's Python callers build it, and a tool
+    # publishes the TEXT form instead (:data:`StatText`, ``{"type": "string"}``), so
+    # neither this docstring nor the field descriptions below reach a model; they are
+    # code docs. A parameter on a member that takes none, or a missing parameter on one
+    # that needs it, is refused here — before any stream is read.
     model_config = ConfigDict(extra="forbid")
 
     stat: StatName = Field(description="One member of the closed vocabulary.")

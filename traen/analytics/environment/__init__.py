@@ -17,14 +17,12 @@ from traen.analytics.environment.models import (
     SeriesConditions,
 )
 from traen.analytics.environment.resolve import (
-    NOT_OUTDOOR_TYPE_KEYS,
     conditions_from_rows,
     resolve_activity_conditions,
     summarise_series_conditions,
 )
 
 __all__ = [
-    "NOT_OUTDOOR_TYPE_KEYS",
     "ConditionsState",
     "ObservedConditions",
     "SeriesConditions",

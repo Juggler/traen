@@ -5,10 +5,10 @@
 
 import { count } from "./words.js";
 
-// Statuses meaning "this session was executed". The device-classified
-// variants (partial / modified / substituted) are richer forms of done —
+// Statuses meaning "this session was executed". The status ladder's
+// variants (partial / modified) are richer forms of done —
 // treat them as done everywhere completion is counted or colored.
-export const EXECUTED_STATUSES = new Set(["completed", "partial", "modified", "substituted"]);
+export const EXECUTED_STATUSES = new Set(["completed", "partial", "modified"]);
 export const isExecuted = (status) => EXECUTED_STATUSES.has(status);
 
 // Whether a session's completion is device-owned and therefore NOT the athlete's
@@ -102,7 +102,7 @@ export function dayStatus(sessions) {
   if (ss.every((s) => isExecuted(s.status))) {
     if (ss.some((s) => s.status === "partial")) return "partial";
     // Done, but not as planned: its own mark, never a plain tick.
-    if (ss.some((s) => s.status === "modified" || s.status === "substituted")) return "modified";
+    if (ss.some((s) => s.status === "modified")) return "modified";
     return "done";
   }
   const anyDone = ss.some((s) => isExecuted(s.status));
@@ -139,7 +139,7 @@ export function outcomeTone(outcome) {
 }
 
 // What "done" counts in every "N of M done" (Today's day, the week meter, the Week screen's
-// "Sessions done"): the sessions done as planned. Partial, modified and substituted ones are executed
+// "Sessions done"): the sessions done as planned. Partial and modified ones are executed
 // (`isExecuted`) but said apart, on their rows and beside the count.
 export const doneAsPlanned = (session) => session.status === "completed";
 
@@ -158,7 +158,6 @@ const STATUS = {
   completed: { label: "Done", mark: "done", tone: "done" },
   partial: { label: "Partial", mark: "partial", tone: "partial" },
   modified: { label: "Modified", mark: "modified", tone: "partial" },
-  substituted: { label: "Substituted", mark: "modified", tone: "neutral" },
   missed: { label: "Missed", mark: "missed", tone: "missed" },
   today: { label: "To do", mark: "todo", tone: "neutral" },
   planned: { label: "Planned", mark: "planned", tone: "neutral" },

@@ -2,9 +2,8 @@
 
 ``warmup | cooldown | steady | rep:N | rest:N | work:N | recovery:N |
 unmatched:N | t:START-END`` — every toolkit read takes these ids. The tool module
-that publishes the grammar and the toolkit's result models share this one
-definition; ``session_analysis.py`` re-exports the matcher and the span and
-validation helpers (import from either).
+that publishes the grammar and the toolkit's readers share this one
+definition; import the matcher and the span and validation helpers from here.
 
 **One pattern, two readers** (the toolkit evaluation's item 5, 2026-10-17):
 :data:`SEGMENT_ID_PATTERN` is the text :func:`validate_segment_id` full-matches and

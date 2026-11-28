@@ -102,7 +102,8 @@ def test_normalize_conditions_agree_with_the_environment_reader(transformer):
     """The stored column and every reader decide from ONE set (`NOT_OUTDOOR_TYPE_KEYS`):
     a type the transform stores as indoor is exactly a type the environment reader
     resolves as NOT_OUTDOOR, whatever the weather payload says."""
-    from traen.analytics.environment import NOT_OUTDOOR_TYPE_KEYS, ConditionsState, resolve_activity_conditions
+    from traen.analytics.environment import ConditionsState, resolve_activity_conditions
+    from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS
 
     for type_key in sorted(NOT_OUTDOOR_TYPE_KEYS) + ["running", "cycling", "open_water_swimming"]:
         stored_indoor = transformer.normalize(_raw_of_type(type_key))["conditions"] == {"indoor": True}

@@ -15,13 +15,13 @@ import pytest
 from pydantic import ValidationError
 
 from traen.analytics.environment import (
-    NOT_OUTDOOR_TYPE_KEYS,
     ConditionsState,
     ObservedConditions,
     conditions_from_rows,
     resolve_activity_conditions,
     summarise_series_conditions,
 )
+from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS
 
 _FULL = {
     "temp_c": 26.7, "apparent_temp_c": 27.8, "dew_point_c": 18.3,
@@ -105,7 +105,7 @@ def test_a_manual_self_report_is_no_lookup_and_is_not_a_miss():
 
 
 def test_an_unknown_type_key_defaults_to_OUTDOOR():
-    """The complement, not an allow-list (gap 21's `_UNGATED_FOCI`).
+    """Outdoor is the complement of `NOT_OUTDOOR_TYPE_KEYS`, not an allow-list.
 
     A new Garmin type reads as outdoor, so its missing weather counts AGAINST
     coverage rather than being dropped from the denominator. Under-claiming

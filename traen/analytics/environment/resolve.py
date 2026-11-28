@@ -37,11 +37,10 @@ from traen.analytics.environment.models import (
     SeriesConditions,
 )
 
-# The one "no outdoor environment" set. It is DEFINED beside `ConditionsState`
+# The one "no outdoor environment" set. It is defined beside `ConditionsState`
 # in `traen/schemas/conditions.py` (with its rationale) so the sync transform —
 # which writes `activity_results.conditions` and sits below this layer — decides
-# from the same set every reader here does; re-exported so readers keep importing
-# it from this module.
+# from the same set this reader does; import it from there.
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS
 
 

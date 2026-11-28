@@ -203,10 +203,10 @@ def test_a_blank_link_is_no_link_and_the_schema_refuses_it():
         parse_week_text(week_yaml("2026-W41", [_ride("s_keys000008", link="  ")]))
 
 
-# ── a stale link warns and never blocks an edit ───────────────────────────────
+# ── a stale link never blocks an edit ─────────────────────────────────────────
 
 
-def test_a_stale_link_warns_and_a_daily_easing_of_that_session_still_lands(aid):
+def test_a_stale_link_keeps_its_key_status_and_a_daily_easing_of_that_session_still_lands(aid):
     _put([_easy(), _ride()], rules=RULES)
     # The block re-words the entry the ride is linked to while the block runs.
     with _as("routine:block"):

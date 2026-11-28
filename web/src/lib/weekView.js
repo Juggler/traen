@@ -89,10 +89,10 @@ export function doneMinutes(session) {
  *
  * - `planned`: the planned time; `untimed`: the sessions with no minutes, said beside it;
  * - `done`: the training done, over the same days the week strip draws as done: the time the
- *   sessions done (completed, partial, modified, substituted) took, and every activity no session
+ *   sessions done (completed, partial, modified) took, and every activity no session
  *   matched;
  * - `sessions`; `completed`: the sessions done as planned (status `completed`, "Done" on their
- *   rows); `partial`, `modified` (modified and substituted) and `missed` are said beside it;
+ *   rows); `partial`, `modified` and `missed` are said beside it;
  *   `key`;
  * - `bySport`: each sport's planned time, in the rollup's order, the sport named.
  */
@@ -113,7 +113,7 @@ export function weekFigures(week) {
     sessions: sessions.length,
     completed: sessions.filter(doneAsPlanned).length,
     partial: sessions.filter((s) => s.status === "partial").length,
-    modified: sessions.filter((s) => s.status === "modified" || s.status === "substituted").length,
+    modified: sessions.filter((s) => s.status === "modified").length,
     missed: sessions.filter((s) => s.status === "missed").length,
     key: sessions.filter((s) => s.key).length,
     bySport: SPORT_ORDER.filter((sport) => sports.has(sport)).map((sport) => ({

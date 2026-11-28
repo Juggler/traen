@@ -14,7 +14,6 @@ from __future__ import annotations
 import datetime as dt
 import re
 from collections.abc import Callable
-from dataclasses import replace
 
 import structlog
 from sqlalchemy.exc import SQLAlchemyError
@@ -420,7 +419,7 @@ def _profile_segment(
     bouts = flatten_plan(SportType(sport), [step])
     if not bouts:  # not a timed segment at all
         return ProfileSegmentView(intensity=shown, unresolved="open_step")
-    bout = replace(bouts[0], send_off_share_seconds=send_off_share)
+    bout = bouts[0].model_copy(update={"send_off_share_seconds": send_off_share})
     pace_if = intensity if intensity is not None else bout_if(bout, thresholds, zone_sets, sport)[0]
     hours = bout_duration_hours(bout, pace_if, thresholds, sport)
     if hours is None:

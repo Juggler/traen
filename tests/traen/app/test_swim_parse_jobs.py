@@ -30,7 +30,9 @@ from tests.traen.swim_report_fixtures import (
     press,
     settle,
 )
+from traen import job_queue
 from traen.db.context import use_athlete
+from traen.db.interactions_models import SwimParseJob
 from traen.db.session import get_engine, open_session
 from traen.db.tenancy import resolve_athlete_id
 from traen.interactions import swim_jobs
@@ -378,7 +380,8 @@ def test_a_stale_running_job_is_adopted_but_a_live_one_is_not(client, swim_athle
             sa_text("UPDATE swim_parse_jobs SET heartbeat_at = now() - interval '10 minutes' WHERE id = :id"),
             {"id": stale.id},
         )
-        assert set(swim_jobs.orphan_ids(s)) == {stale.id, waiting.id}
+        orphans = job_queue.orphan_ids(s, SwimParseJob, stale_s=swim_jobs.STALE_S)
+        assert set(orphans) == {stale.id, waiting.id}
         # A second claim on the live row is refused; on the stale one it is an adoption.
         assert swim_jobs.claim(s, live.id) is None
         assert swim_jobs.claim(s, stale.id) == 2

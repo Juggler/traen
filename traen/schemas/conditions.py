@@ -93,7 +93,7 @@ INDOOR_RUN_TYPE_KEYS: frozenset[str] = frozenset(
 #: recorded on **zero** rows from any source in this system.
 #:
 #: Lives beside ``ConditionsState`` rather than in ``analytics/environment/``
-#: (its original home; ``resolve.py`` still re-exports it) because the sync
+#: (its original home) because the sync
 #: transform writes ``activity_results.conditions`` from it, and
 #: ``traen/transformers`` sits below ``traen/analytics`` in the dependency
 #: direction — the stored column and every reader must decide from ONE set, and

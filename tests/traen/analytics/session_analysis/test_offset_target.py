@@ -41,9 +41,8 @@ def test_an_offset_step_without_css_has_no_anchor_not_no_target():
 def test_an_offset_on_a_power_anchor_is_no_target():
     """Phase 1 review P1-04: an offset is a pace band; off an FTP it names nothing to
     resolve, so the step carries no target, never 18.5 W."""
-    from dataclasses import replace
 
-    bout = replace(_offset_bout(), intensity_of="ftp")
+    bout = _offset_bout().model_copy(update={"intensity_of": "ftp"})
     target = prescribed_target(bout, rep_index=1, profile={"ftp": 250.0}, zone_sets={})
     assert target.resolution == "no_target"
     assert target.resolved is None
@@ -53,15 +52,14 @@ def test_an_offset_swim_signs_its_targeting_mode():
     """Phase 1 review P1-03: the structure signature names the offset mode, so an offset
     swim neither matches an untargeted swim of the same shape nor stops matching itself
     when an RPE cue rides beside the offset."""
-    from dataclasses import replace
 
     from traen.analytics.session_analysis.signature import signature_from_plan
 
-    reps = [replace(_offset_bout(), order=i) for i in range(4)]
+    reps = [_offset_bout().model_copy(update={"order": i}) for i in range(4)]
     signed = signature_from_plan("swim", "threshold_css", reps)
     assert signed.targeting == "offset:css"
     assert signed.string.endswith("|target=offset:css")
-    with_cue = [replace(rep, rpe_min=6, rpe_max=7) for rep in reps]
+    with_cue = [rep.model_copy(update={"rpe_min": 6, "rpe_max": 7}) for rep in reps]
     assert signature_from_plan("swim", "threshold_css", with_cue).string == signed.string
-    untargeted = [replace(rep, intensity_offset=None) for rep in reps]
+    untargeted = [rep.model_copy(update={"intensity_offset": None}) for rep in reps]
     assert signature_from_plan("swim", "threshold_css", untargeted).targeting == "none"

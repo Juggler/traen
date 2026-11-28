@@ -91,7 +91,7 @@ def test_the_values_are_the_ones_every_copy_held():
     assert _card.MEASURES == (("hours", "Hours"), ("km", "Km"), ("tss", "TSS"))
     assert _card.MEASURE_UNIT == {"hours": "h", "km": "km", "tss": "TSS"}
     assert feedback_store.KINDS == ("idea", "bug", "other")
-    assert execution.EXECUTED_STATUSES == frozenset({"completed", "partial", "modified", "substituted"})
+    assert execution.EXECUTED_STATUSES == frozenset({"completed", "partial", "modified"})
     assert audit_constants.FALLBACK_BUDGET == 0.15
     assert intensity_domains.SUB_ZONE_SUFFIXES == ("-low", "-mid", "-high")
 

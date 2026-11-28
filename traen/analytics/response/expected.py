@@ -46,7 +46,6 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from types import MappingProxyType
 
 from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
@@ -333,8 +332,10 @@ def _rpe_output(bout: PlannedBout, sport: str, profile: Mapping, zone_sets: Mapp
     ratings = sorted(r for r in (bout.rpe_min, bout.rpe_max) if r is not None)
     if not ratings:
         return None
-    readings = [rpe_reading(replace(bout, rpe_min=r, rpe_max=r), sport, dict(profile), dict(zone_sets))
-                for r in (ratings[0], ratings[-1])]
+    readings = [
+        rpe_reading(bout.model_copy(update={"rpe_min": r, "rpe_max": r}), sport, dict(profile), dict(zone_sets))
+        for r in (ratings[0], ratings[-1])
+    ]
     if any(f is None for f in readings):
         return None
     return _output(sport, readings[0], readings[-1], profile, "rpe")

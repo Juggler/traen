@@ -1,6 +1,6 @@
 """IntensityTarget and resolve (``traen.intensity_resolver``), with coverage for the
-threshold_pace -> threshold_speed normalisation (CHALLENGE B) and the explicit
-watt-band the exporter consumes (CHALLENGE B/C)."""
+threshold_pace -> threshold_speed normalisation and the explicit watt-band the
+exporter consumes."""
 
 import pytest
 
@@ -25,7 +25,7 @@ def _make_profile(**kwargs):
 
 
 def _make_zone_sets():
-    """Minimal zone set dicts in the to_resolver_dict shape (CHALLENGE C)."""
+    """Minimal zone set dicts in the to_resolver_dict shape."""
     return {
         ("bike", "power"): [
             {"name": "Z1", "lower": 0.0, "upper": 0.55},
@@ -99,7 +99,7 @@ class TestResolveMissingThreshold:
 
 
 class TestThresholdPaceNormalisation:
-    """CHALLENGE B: prescription models say `threshold_pace`; the threshold
+    """Prescription models say `threshold_pace`; the threshold
     pipeline says `threshold_speed`. The resolver normalises the former so it
     lines up with the profile dict + zone_sets keys."""
 
@@ -124,7 +124,7 @@ class TestThresholdPaceNormalisation:
 
 
 class TestExporterWattBand:
-    """CHALLENGE B/C: the exact band a zone-mode FTP target yields for the
+    """The exact band a zone-mode FTP target yields for the
     exporter, with profile ftp=250 + a zone set."""
 
     def test_zone_z4_yields_expected_watt_band(self):

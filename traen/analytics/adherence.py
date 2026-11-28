@@ -2,7 +2,7 @@
 
 Pure compute — no DB. A sync ``classify`` method takes already-loaded data
 (planned ``session_structure`` + ``interval_analysis`` + resolved thresholds)
-and returns a frozen :class:`IntervalAdherence` dataclass.
+and returns a frozen :class:`IntervalAdherence` model.
 
 The planned ``session_structure`` is the snake_case dump of a traen plan-file
 prescription (``prescription.model_dump()``); ``flatten_plan`` reads those
@@ -83,7 +83,6 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import asdict, replace
 from typing import Any
 
 from traen.clock_text import clock_seconds
@@ -499,7 +498,7 @@ def rep_plan(all_planned: list[PlannedBout], zone_sets: dict[Any, Any] | None = 
                 continue
             if bout.set_id is not None or not prescribes_low_intensity(bout, zone_sets):
                 break
-            out[i] = replace(bout, intent=intent)
+            out[i] = bout.model_copy(update={"intent": intent})
     return out
 
 
@@ -573,11 +572,12 @@ def planned_target(planned: PlannedBout, profile: dict[str, Any] | None) -> tupl
 def adherence_to_dict(result: IntervalAdherence) -> dict[str, Any]:
     """Serialise an IntervalAdherence to the JSON-column dict shape.
 
-    ``dataclasses.asdict`` recurses through the nested bout/set dataclasses;
-    the str-Enum members serialise to their string values. This is exactly
-    what is stored on ``ActivityResult.interval_adherence``.
+    ``model_dump`` recurses through the nested bout/set models and keeps each
+    number as its source held it (the schema's ``Number``); the str-Enum members
+    serialise to their string values. This is exactly what is stored on
+    ``ActivityResult.interval_adherence``.
     """
-    return asdict(result)
+    return result.model_dump()
 
 
 # -------------------- helpers --------------------
@@ -852,7 +852,7 @@ def _apply_stopping_condition(
             continue
         if out[i].outcome != BoutOutcome.MISSED:
             break
-        out[i] = replace(out[i], outcome=BoutOutcome.NOT_REACHED)
+        out[i] = out[i].model_copy(update={"outcome": BoutOutcome.NOT_REACHED})
     return out
 
 

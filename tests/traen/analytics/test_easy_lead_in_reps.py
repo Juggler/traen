@@ -163,7 +163,7 @@ class TestLowIntensity:
         (_bout(intensity_percent=75, intensity_of="threshold_pace"), True),
         (_bout(intensity_percent=95, intensity_of="threshold_pace"), False),
         (_bout(intensity_zone="Z2", intensity_of="ftp"), True),
-        (_bout(intensity_offset=5, intensity_of="css"), False),
+        (_bout(intensity_offset="+5s/100m", intensity_of="css"), False),
         (_bout(), False),
         (_bout(intensity_zone="NotAZone", intensity_of="ftp"), False),
     ])
@@ -269,14 +269,15 @@ class TestDurationTolerance:
         assert self._outcome(5.0, 330) == BoutOutcome.ON_TARGET
         assert self._outcome(5.0, 331) == BoutOutcome.OVER
 
+    # A recorded bout's duration is whole seconds (``ActualBout.duration_sec``, cast by each builder).
     @pytest.mark.parametrize(("planned_s", "actual_s", "outcome"), [
-        (20.0, 22.0, BoutOutcome.ON_TARGET),
-        (20.0, 22.1, BoutOutcome.OVER),
-        (19.998, 22.0, BoutOutcome.ON_TARGET),  # 0.3333 min, authored as 20 s
-        (30.0, 33.0, BoutOutcome.ON_TARGET),  # 10 % and 3 s: the wider band
-        (30.0, 33.1, BoutOutcome.OVER),
-        (15.0, 17.0, BoutOutcome.ON_TARGET),
-        (15.0, 12.9, BoutOutcome.UNDER),
+        (20.0, 22, BoutOutcome.ON_TARGET),
+        (20.0, 23, BoutOutcome.OVER),
+        (19.998, 22, BoutOutcome.ON_TARGET),  # 0.3333 min, authored as 20 s
+        (30.0, 33, BoutOutcome.ON_TARGET),  # 10 % and 3 s: the wider band
+        (30.0, 34, BoutOutcome.OVER),
+        (15.0, 17, BoutOutcome.ON_TARGET),
+        (15.0, 12, BoutOutcome.UNDER),
     ])
     def test_the_band_at_its_edges(self, planned_s, actual_s, outcome):
         planned = _bout(duration_seconds=planned_s, rpe_min=6, rpe_max=7, set_id=1)

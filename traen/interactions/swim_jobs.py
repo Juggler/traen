@@ -241,11 +241,6 @@ def settle_drafts(s: Session, session_id: str, result: dict) -> int:
     return len(rows)
 
 
-def orphan_ids(s: Session) -> list[str]:
-    """Jobs nobody is driving: queued, or running with a stale heartbeat; oldest first."""
-    return job_queue.orphan_ids(s, SwimParseJob, stale_s=STALE_S)
-
-
 def _iso(value: dt.datetime | None) -> str | None:
     # UTCDateTime reads back naive UTC; say so on the wire.
     return None if value is None else value.replace(tzinfo=dt.timezone.utc).isoformat().replace("+00:00", "Z")
