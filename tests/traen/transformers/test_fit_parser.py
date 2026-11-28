@@ -724,6 +724,55 @@ class TestLongHoles:
         assert len(hole) == 198 and not any(r.is_interpolated for r in filled)
 
 
+class TestPausesWhereTheTimerStopped:
+    """The file's timer stop and start events say where it was paused. Given to the largest gaps
+    instead, a short stop's seconds went to a longer smart-recording gap the athlete ran through,
+    and the stop itself was interpolated as running."""
+
+    #: A smart-recording run (a record every 3 s, 0..900 s): a 12 s recording gap with no stop at
+    #: 300, a 9 s stop from 403 to 412 inside an 11 s gap, and a 60 s stop from 600 to 660.
+    DECOY = (300, 313)
+    SHORT_STOP = (403, 412)
+    LONG_STOP = (600, 660)
+
+    def _messages(self, *, events: bool):
+        stamps = sorted({*range(0, 301, 3), *range(313, 401, 3), *range(412, 601, 3), 600, *range(660, 901, 3)})
+        messages = ff.garmin_watch_header()
+        messages += [ff.fit_record(t, heart_rate=150, enhanced_speed=3.0, cadence=85) for t in stamps]
+        if events:
+            timer, kind = ff.sim_fit.EVENT["timer"], ff.sim_fit.EVENT_TYPE
+            for start, end in (self.SHORT_STOP, self.LONG_STOP):
+                messages.append(("event", {"timestamp": ff.FIT_T0 + timedelta(seconds=start),
+                                           "event": timer, "event_type": kind["stop_all"]}))
+                messages.append(("event", {"timestamp": ff.FIT_T0 + timedelta(seconds=end),
+                                           "event": timer, "event_type": kind["start"]}))
+        stopped = sum(end - start for start, end in (self.SHORT_STOP, self.LONG_STOP))
+        elapsed = 900
+        messages.append(ff.fit_lap(0, elapsed - stopped, elapsed_s=elapsed,
+                                   lap_trigger=ff.sim_fit.LAP_TRIGGER["session_end"]))
+        messages.append(ff.fit_session("running", timer_s=elapsed - stopped, elapsed_s=elapsed))
+        return messages, stopped
+
+    @staticmethod
+    def _paused_in(data: FitData, span: tuple[int, int]) -> int:
+        return sum(1 for r in data.records[span[0] + 1 : span[1]] if r.is_pause)
+
+    def test_each_stop_is_paused_where_the_timer_stopped(self):
+        messages, stopped = self._messages(events=True)
+        data = parse_fit(ff.encode_census_fit(messages))
+        assert self._paused_in(data, self.DECOY) == 0
+        assert self._paused_in(data, (400, 412)) == 10  # the stop's 9 s, and the second it had over
+        assert self._paused_in(data, self.LONG_STOP) == 59  # every second the gap holds
+        assert sum(r.is_pause for r in data.records) == stopped
+
+    def test_without_timer_events_the_largest_gaps_take_the_budget(self):
+        messages, stopped = self._messages(events=False)
+        data = parse_fit(ff.encode_census_fit(messages))
+        assert self._paused_in(data, self.LONG_STOP) == 59
+        assert self._paused_in(data, self.DECOY) == stopped - 59
+        assert self._paused_in(data, (400, 412)) == 0
+
+
 class TestClockJump:
     """BH-07: a forward jump of the watch clock was interpolated into hours of moving samples,
     because elapsed equals timer and so no pause budget absorbed it. The stream now never runs
