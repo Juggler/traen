@@ -10,7 +10,6 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, SkipValidation
 
-from traen.analytics.sanity import swim_speed_impossible
 from traen.clock_text import pace_per_km
 from traen.db.models import ActivityResult
 from traen.enums import HrLoadModel, LoadBasis, SportType
@@ -399,6 +398,25 @@ def _apply_swim_load(result: dict, normalized: dict) -> None:
         result["load_basis"] = LoadBasis.DURATION
 
 
+#: The fastest mean speed a recorded swim of :data:`SWIM_SPEED_BOUND_MIN_M` or more may show before
+#: it is a recording error, in m/s (E-S176): above every 400 m and 1500 m freestyle world record,
+#: long and short course (the nearest is the 400 m short course, 1.88 m/s), so a watch with the
+#: wrong pool length set or a distance from nowhere reads as what it is.
+SWIM_MAX_SPEED_MS = 1.90
+
+#: The shortest swim :data:`SWIM_MAX_SPEED_MS` reads (E-S176): under 400 m the 200 m records
+#: (1.96 and 2.03 m/s) are faster than the bound, so a short swim is never called too fast.
+SWIM_SPEED_BOUND_MIN_M = 400.0
+
+
+def _swim_speed_impossible(distance_m: float, swum_seconds: float) -> bool:
+    """Whether a recorded swim of at least :data:`SWIM_SPEED_BOUND_MIN_M` covered ``distance_m``
+    faster than :data:`SWIM_MAX_SPEED_MS` over ``swum_seconds``, the clock its pace reads."""
+    if distance_m < SWIM_SPEED_BOUND_MIN_M or swum_seconds <= 0:
+        return False
+    return distance_m / swum_seconds > SWIM_MAX_SPEED_MS
+
+
 #: The Garmin type key of a pool swim: the one whose moving time is the time between the walls,
 #: checked against its FIT lengths (E-S175). An open-water swim's moving time comes from GPS speed,
 #: which drops on every stroke, and is unchecked, so it and any other swim keep the timer.
@@ -414,13 +432,13 @@ def _swum_seconds(type_key: str, timer_s: float, moving_s: float | None) -> floa
 def _swim_too_fast(normalized: dict) -> bool:
     """Whether a recorded swim covered its distance faster than any swimmer can over its swum clock
     (``swum_seconds``, the clock its pace reads; never the elapsed time): the bound is
-    ``sanity.swim_speed_impossible``. ``flag`` names it ``unrealistic_speed``, one of the anomalies
+    :func:`_swim_speed_impossible`. ``flag`` names it ``unrealistic_speed``, one of the anomalies
     that keep a recording out of the thresholds."""
     distance_m = normalized.get("distance_m")
     if distance_m is None and normalized.get("distance_km"):
         distance_m = float(normalized["distance_km"]) * 1000.0
     swum_s = normalized.get("swum_seconds")
-    return bool(distance_m and swum_s) and swim_speed_impossible(distance_m, swum_s)
+    return bool(distance_m and swum_s) and _swim_speed_impossible(distance_m, swum_s)
 
 
 def _load_unmeasured(sport_type: SportType, load_basis: LoadBasis | None) -> bool:

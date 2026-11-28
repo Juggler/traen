@@ -1563,6 +1563,6 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Wikipedia 2026](sources/wikipedia-2026-freestyle-world-records.md)
 - **Strength:** practitioner (record lists, secondary)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 G(c) (pre and post)
-- **Used in:** `traen/analytics/sanity.py` (`SWIM_MAX_SPEED_MS`, `SWIM_SPEED_BOUND_MIN_M`, `swim_speed_impossible`),
-  read by `traen/transformers/garmin.py::_swim_too_fast` for `flag`'s `unrealistic_speed`; blocking through
+- **Used in:** `traen/transformers/garmin.py` (`SWIM_MAX_SPEED_MS`, `SWIM_SPEED_BOUND_MIN_M`, `_swim_too_fast`, read
+  by `flag` for `unrealistic_speed`; `traen/analytics/sanity.py` points to it); blocking through
   `threshold_state/candidates.py` (`BLOCKING_ANOMALIES`); **Status:** current
