@@ -14,8 +14,9 @@ Two decisions live here rather than in the readers:
   (``analytics.week._build_planned_summary``: by fit, not arrival, plus the
   same-day inference) decides, exactly as ``plan_compare`` and the dashboard
   see it — never the raw ``planned_session_id`` column alone. The week asked
-  is the one the stored link names (a DATE_SHIFTED match can live in the
-  neighbouring week); with no link, the activity's own week.
+  is the one the stored link names, then the activity's own week. Matching is
+  week-local (``traen.transformers.matching``), so a DATE_SHIFTED match names a
+  session of the activity's own week, never of the neighbouring one.
 - **Which anchors.** Targets resolve against the athlete's anchors AS OF THE
   SESSION'S DAY (``build_threshold_dict(as_of=day)``), not the clock: what a
   "100 % of FTP" rep meant on the day it was ridden is a fact about that day,
