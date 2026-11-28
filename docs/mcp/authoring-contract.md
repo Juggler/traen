@@ -156,8 +156,13 @@ dose only: no pre-session meals, daily intake or recovery nutrition.
 
 ### Intensity targets — exactly one of zone / percent / offset
 
-The modes are alternatives: a repeated `intensity` is refused. Zone mode, for easy and steady work:
-`intensity: {zone: Z2, of: ftp}`.
+The modes are alternatives: a repeated `intensity` is refused. Zone mode, for
+easy and steady work:
+
+```yaml
+targets:
+  intensity: {zone: Z2, of: ftp}
+```
 
 Percent mode, for precise intervals: `intensity: {percent: 106.0, of: ftp}`.
 Offset mode, for swim pace bands: `intensity: {offset: "+5s/100m", of: css}`.
@@ -191,9 +196,9 @@ rest is what the clock leaves (a timed child is taken out of the send-off).
 ### Swim drills and kit
 
 Kit is a step's `equipment` (`pull_buoy`, `paddles`, `fins`, `kickboard`,
-`snorkel`, `tempo_trainer`, `band`), or a `repeat`'s for all its reps; a drill
-step names its drill in `drill_info: {drill_name, focus_cue}`. The app shows
-these, not names or descriptions. Rotating drills: a `block` of one `repeat` each.
+`snorkel`, `tempo_trainer`, `band`), or a `repeat`'s for every rep; a drill step
+names its drill in `drill_info: {drill_name, focus_cue}`. The app shows these.
+Rotating drills: a `block` of one `repeat` each.
 
 ### One measure per bout — chosen by rule
 
