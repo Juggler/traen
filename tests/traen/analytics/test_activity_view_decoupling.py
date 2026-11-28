@@ -1,7 +1,7 @@
 """``activity_detail`` serves the decoupling basis beside the number (audit 2.10).
 
 The stored column keeps its name whatever sport wrote it, so the reader is
-what tells an agent that a run's figure is HR:speed (grade-blind) and a
+what tells an agent that a run's figure is speed per heartbeat (grade-blind) and a
 ride's is Pw:Hr — and that the grade caveat belongs to the first only.
 """
 
@@ -25,11 +25,19 @@ def _activity(
 
 
 _THIS_WRITER = {"structure": "continuous", "decoupling_basis": "power_hr"}
+_THIS_RUN_WRITER = {"structure": "continuous", "decoupling_basis": "speed_hr"}
 
 
 def test_the_detail_names_the_basis_only_beside_a_number(db_session):
-    run = activity_detail_view(_activity(db_session, sport=SportType.RUN, decoupling=4.2), db_session)
-    assert run["hr_pace_decoupling"] == 4.2 and run["decoupling_basis"] == "hr_speed"
+    run = activity_detail_view(
+        _activity(db_session, sport=SportType.RUN, decoupling=4.2, intent=_THIS_RUN_WRITER), db_session
+    )
+    assert run["hr_pace_decoupling"] == 4.2 and run["decoupling_basis"] == "speed_hr"
+    assert run["efficiency"]["hr_pace_decoupling"] == 4.2
+
+    # A run written before item 29b stored the cost ratio EF1/EF2 - 1: served converted.
+    legacy_run = activity_detail_view(_activity(db_session, sport=SportType.RUN, decoupling=4.2), db_session)
+    assert legacy_run["hr_pace_decoupling"] == 4.03 and legacy_run["decoupling_basis"] == "speed_hr"
 
     ride = activity_detail_view(
         _activity(db_session, sport=SportType.BIKE, decoupling=3.1, intent=_THIS_WRITER), db_session
@@ -60,8 +68,8 @@ def _with_altitude(session, row: ActivityResult) -> None:
     session.flush()
 
 
-def test_the_grade_caveat_is_served_on_the_hr_speed_basis_only(db_session):
-    """A run's HR:speed figure is blind to gradient; a ride's Pw:Hr already
+def test_the_grade_caveat_is_served_on_the_runs_speed_basis_only(db_session):
+    """A run's speed-per-beat figure is blind to gradient; a ride's Pw:Hr already
     carries the terrain in the power, so the same altitude stream qualifies the
     one and must not decorate the other."""
     run = _activity(db_session, sport=SportType.RUN, decoupling=4.2)

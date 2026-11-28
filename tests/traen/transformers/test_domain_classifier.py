@@ -9,9 +9,10 @@ from traen.transformers.domain_classifier import (
     _ZONE_DIST_CONFIDENCE,
     SessionIntent,
     classify_session,
+    classify_summary_average,
     work_portion_intensity_ratio,
 )
-from traen.transformers.threshold_resolver import ResolvedThresholds
+from traen.transformers.threshold_resolver import ResolvedThresholds, hr_thresholds
 
 
 def _make_bout(
@@ -149,9 +150,8 @@ class TestConfidence:
         assert intent.confidence <= 0.5
 
     def test_summary_only_capped(self):
-        intent = classify_session(
-            _make_result([]),
-            zone_dist_fallback={"Z1": 30.0, "Z2": 20.0, "Z3": 5.0},
+        intent = classify_summary_average(
+            150, hr_thresholds("run", 170), zones=None, total_duration_s=3300, load_score=50.0, intensity_ratio=0.88
         )
         assert intent.confidence <= 0.4
         # One fixed, named value — it used to be written `min(0.4, 0.35)`, which
@@ -159,6 +159,16 @@ class TestConfidence:
         # fallback bar so a histogram verdict never passes for a stream-backed one.
         assert intent.confidence == _ZONE_DIST_CONFIDENCE == 0.35
         assert intent.label_source == "zone_distribution"
+
+    @pytest.mark.parametrize(("avg_hr", "primary"), [(187, "tempo"), (188, "threshold")])
+    def test_a_summary_ride_is_classed_on_the_bike_hr_table(self, avg_hr, primary):
+        """Friel's bike table at LTHR 200: Z3 (tempo) runs from 90 % to under 94 % of LTHR, so
+        187 bpm (93.5 %) is tempo and 188 bpm (94 %, Z4) threshold."""
+        intent = classify_summary_average(
+            avg_hr, hr_thresholds("bike", 200), zones=None, total_duration_s=3600, load_score=80.0,
+            intensity_ratio=None,
+        )
+        assert intent.primary == primary
 
     def test_hr_fallback_reduces_confidence(self):
         result = _make_result([_make_bout(600, "near_threshold")])

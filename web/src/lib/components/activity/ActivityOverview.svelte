@@ -51,6 +51,11 @@
   const prov = $derived(h.hr_provenance);
   const sensorKey = $derived(prov ? (prov.source ?? "unclassified") : null);
 
+  // What the decoupling figure drifts in: the basis served beside it (session_intent's,
+  // `efficiency.served_session_intent`), so a ride's Pw:Hr is never captioned as a run's
+  // speed figure, and a figure with no basis (an older ride) carries no caption.
+  const DECOUPLING_BASIS_LABEL = { speed_hr: "speed per heartbeat", power_hr: "power per heartbeat" };
+
   const heartPower = $derived([
     { label: "Avg HR", value: h.avg_hr, unit: " bpm" },
     { label: "Max HR", value: h.max_hr, unit: " bpm" },
@@ -62,7 +67,8 @@
           accent: prov.state !== "observed_trusted",
         }
       : null,
-    { label: "Decoupling", value: h.hr_pace_decoupling != null ? fmtNum(h.hr_pace_decoupling, 1) : null, unit: " %", sub: "HR : raw pace" },
+    { label: "Decoupling", value: h.hr_pace_decoupling != null ? fmtNum(h.hr_pace_decoupling, 1) : null, unit: " %",
+      sub: DECOUPLING_BASIS_LABEL[payload.session_intent?.decoupling_basis] ?? null },
     { label: "Avg power", value: h.avg_power, unit: " W" },
     { label: "NP", value: h.weighted_power, unit: " W", sub: "normalized" },
     { label: "Max power", value: h.max_power, unit: " W" },

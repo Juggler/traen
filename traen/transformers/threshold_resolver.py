@@ -113,15 +113,7 @@ def _resolve_bike(
         )
     lthr = metrics.get("lthr_bike")
     if lthr and lthr > 0 and _recorded(channels, "heart_rate"):
-        return ResolvedThresholds(
-            lower_boundary=lthr * _LOWER_PROXY_FRACTION_BIKE_HR,
-            upper_boundary=lthr,
-            metric="heart_rate",
-            sport="bike",
-            upper_source="lthr_bike",
-            lower_source="lthr_bike_fraction_0.81",
-            lower_basis="fixed_fraction_proxy",
-        )
+        return hr_thresholds("bike", lthr)
     return None
 
 
@@ -148,16 +140,25 @@ def _resolve_run(
         )
     lthr = metrics.get("lthr_run")
     if lthr and lthr > 0 and _recorded(channels, "heart_rate"):
-        return ResolvedThresholds(
-            lower_boundary=lthr * _LOWER_PROXY_FRACTION_RUN_HR,
-            upper_boundary=lthr,
-            metric="heart_rate",
-            sport="run",
-            upper_source="lthr_run",
-            lower_source="lthr_run_fraction_0.85",
-            lower_basis="fixed_fraction_proxy",
-        )
+        return hr_thresholds("run", lthr)
     return None
+
+
+def hr_thresholds(sport: Literal["bike", "run"], lthr: float | int) -> ResolvedThresholds:
+    """A ride's or run's heart-rate boundaries on the sport's LTHR: the lower one at the labelled
+    proxy fraction (0.81 bike, 0.85 run), there being no individual LT1 heart-rate anchor. The
+    stream's heart-rate fallback reads them (:func:`resolve_thresholds`) and so does a summary-only
+    session's label (``domain_classifier.classify_summary_average``)."""
+    fraction = _LOWER_PROXY_FRACTION_BIKE_HR if sport == "bike" else _LOWER_PROXY_FRACTION_RUN_HR
+    return ResolvedThresholds(
+        lower_boundary=lthr * fraction,
+        upper_boundary=lthr,
+        metric="heart_rate",
+        sport=sport,
+        upper_source=f"lthr_{sport}",
+        lower_source=f"lthr_{sport}_fraction_{fraction:.2f}",
+        lower_basis="fixed_fraction_proxy",
+    )
 
 
 def _resolve_swim(metrics: dict[str, float | int | None]) -> ResolvedThresholds | None:

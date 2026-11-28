@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from traen.analytics.efficiency import decoupling_basis
+from traen.analytics.efficiency import decoupling_basis, decoupling_pct, served_session_intent
 from traen.analytics.streams import read_stream
 from traen.analytics.validity import (
     grade_context,
@@ -199,14 +199,14 @@ def _intervals(a: "ActivityResult") -> IntervalAnalysis | None:
 
 def _headline(a: "ActivityResult", read: "StreamRead | None" = None) -> ActivityHeadline:
     # The grade caveat only exists when there is a decoupling number to qualify,
-    # only on the HR:speed basis — a ride's Pw:Hr already carries the terrain in
+    # only on a run's speed basis — a ride's Pw:Hr already carries the terrain in
     # the power (audit 2.10) — and only when an altitude channel exists (gap 8).
     # With the derived grade channel (#319) it is a per-half measurement.
     grade = None
     dropout = None
     if read is not None:
         channels = read.payload.channels
-        if decoupling_basis(a) == "hr_speed":
+        if decoupling_basis(a) == "speed_hr":
             grade = grade_context(channels.get("altitude"), channels.get("grade"))
         # The dropout check needs a SECOND signal to adjudicate against and is
         # silent without one — it never reports "clean" from HR alone (gap 8 §2.6).
@@ -228,7 +228,7 @@ def _headline(a: "ActivityResult", read: "StreamRead | None" = None) -> Activity
         avg_power=a.avg_power, weighted_power=a.weighted_power,
         max_power=a.max_power_activity, intensity_ratio=a.intensity_ratio,
         load_score=a.load_score, garmin_load=a.garmin_load,
-        hr_pace_decoupling=a.hr_pace_decoupling,
+        hr_pace_decoupling=decoupling_pct(a),
         aerobic_te=a.aerobic_te, anaerobic_te=a.anaerobic_te,
         te_label=a.te_label, te_label_human=humanize_enum(a.te_label),
         aerobic_te_message_human=humanize_enum(a.aerobic_te_message),
@@ -382,7 +382,7 @@ def build_activity_detail_payload(
         streams=_streams(stream_row, read),
         peaks=_peaks(peaks), intervals=_intervals(activity), execution=_execution(report),
         dynamics=_dynamics(activity), anomalies=activity.anomalies or [],
-        session_intent=activity.session_intent,
+        session_intent=served_session_intent(activity),
         conditions=_conditions(activity, raw_row),
         generated_by=activity.generated_by,
         strength_sets=activity.strength_sets or [],

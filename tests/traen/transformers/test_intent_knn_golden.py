@@ -10,8 +10,8 @@ as a changed prediction. Per sport the queries are:
 - ``INTERPOLATED`` points on the line between two random reference rows, which is
   where neighbours of different labels sit close to a tie.
 
-Each query is put through ``knn_classify`` (``label``, ``raw_label``, the served
-``confidence`` as its ``repr``, ``runner_up``) and through ``classify_session_knn``
+Each query is put through ``knn_classify`` (``label``, the served ``confidence`` as its
+``repr``, ``runner_up``) and through ``classify_session_knn``
 with one easy work bout, so the k-NN owns the label (``primary``, ``secondary``,
 ``confidence``, ``label_source``). The served confidence is rounded (3 dp in
 ``knn_classify``, 2 dp in the composite), and comparing it exactly is not flaky
@@ -93,7 +93,7 @@ def _record(sport: str) -> dict:
     composite: list[str] = []
     for q in queries:
         p = knn_classify(q, sport)
-        knn.append(f"{p.label} {p.raw_label} {float(p.confidence)!r} {p.runner_up or '-'}")
+        knn.append(f"{p.label} {float(p.confidence)!r} {p.runner_up or '-'}")
         c = classify_session_knn(q, sport, bout_result=bouts, total_duration_s=3600, load_score=50.0)
         composite.append(f"{c.primary} {c.secondary or '-'} {float(c.confidence)!r} {c.label_source}")
     return {

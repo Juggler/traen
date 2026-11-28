@@ -25,7 +25,7 @@ from traen.intensity_domains import (
     domain_bands,
     zone_class,
 )
-from traen.transformers.bout_detector import _classify_band, band_cuts, detect_bouts
+from traen.transformers.bout_detector import band_cuts, classify_band, detect_bouts
 from traen.transformers.garmin import _band_zones
 from traen.transformers.threshold_resolver import ResolvedThresholds, resolve_thresholds
 from traen.zone_defaults import _DEFAULTS_MAP
@@ -138,7 +138,7 @@ def _thresholds(sport: str, metric: str, upper: float, lower_fraction: float) ->
 
 
 def _band(thresholds: ResolvedThresholds, fraction: float) -> str:
-    return _classify_band(thresholds.upper_boundary * fraction, band_cuts(thresholds))
+    return classify_band(thresholds.upper_boundary * fraction, band_cuts(thresholds))
 
 
 class TestTheBandReaderPerSport:
@@ -197,9 +197,9 @@ class TestTheBandReaderPerSport:
         thresholds = resolve_thresholds("bike", {"ftp": 300.0, "lt1_power": 210.0})
         assert thresholds is not None and thresholds.lower_basis == "individual_first_threshold_anchor"
         cuts = band_cuts(thresholds)
-        assert _classify_band(205.0, cuts) == "easy"
-        assert _classify_band(216.0, cuts) == "endurance"  # 0.72 of FTP: Z2, above LT1
-        assert _classify_band(230.0, cuts) == "tempo"
+        assert classify_band(205.0, cuts) == "easy"
+        assert classify_band(216.0, cuts) == "endurance"  # 0.72 of FTP: Z2, above LT1
+        assert classify_band(230.0, cuts) == "tempo"
 
     def test_a_relative_stream_bands_like_an_absolute_one(self):
         """The plan side renders a stream in relative units (1.0 = the anchor)."""
@@ -225,8 +225,8 @@ class TestTheBandReaderPerSport:
             {"name": "Z5", "lower": 1.05, "upper": 1.20},
             {"name": "Z6", "lower": 1.20, "upper": None},
         ]
-        assert _classify_band(176.0, band_cuts(bike)) == "tempo"
-        assert _classify_band(176.0, band_cuts(bike, moved)) == "near_threshold"
+        assert classify_band(176.0, band_cuts(bike)) == "tempo"
+        assert classify_band(176.0, band_cuts(bike, moved)) == "near_threshold"
 
 
 class TestTheTransformerPassesTheServedZoneSet:

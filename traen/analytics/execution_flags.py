@@ -29,7 +29,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from traen.analytics.efficiency import RPE_DELTA_BAND, session_efficiency
+from traen.analytics.efficiency import RPE_DELTA_BAND, decoupling_pct, session_efficiency
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.wellness_view import (
     HRV_TREND_MIN_SAMPLES,
@@ -60,7 +60,7 @@ _MIN_ADVERSE_SESSIONS = 2
 _HEADROOM_COMPLETION = 0.90
 _MAX_EVIDENCE_ROWS = 6
 # Decoupling is only meaningful on steady work. Since audit 2.10 the transformer
-# itself stores the figure only for a continuous run (HR:speed) or ride (Pw:Hr)
+# itself stores the figure only for a continuous run (speed per beat) or ride (Pw:Hr)
 # over its work portion, so the STRUCTURE half of `_is_steady` is now redundant
 # with the writer — kept because rows transformed before 2026-09-03 hold the old
 # whole-session, every-sport figure until a `db retransform`, and because a
@@ -546,16 +546,14 @@ def flags_from_rows(
                 rpe_rows.append(
                     EvidenceRow(date=date, metric="rpe_delta", value=eff.rpe_delta, target=0.0)
                 )
-            if (
-                _is_steady(a)
-                and a.hr_pace_decoupling is not None
-                and a.hr_pace_decoupling >= _DECOUPLING_HIGH_PCT
-            ):
+            # One formula across the window: an older run's figure is converted (`decoupling_pct`).
+            decoupling = decoupling_pct(a)
+            if _is_steady(a) and decoupling is not None and decoupling >= _DECOUPLING_HIGH_PCT:
                 decoupling_rows.append(
                     EvidenceRow(
                         date=date,
                         metric="hr_pace_decoupling_pct",
-                        value=round(float(a.hr_pace_decoupling), 1),
+                        value=round(float(decoupling), 1),
                         target=_DECOUPLING_HIGH_PCT,
                     )
                 )

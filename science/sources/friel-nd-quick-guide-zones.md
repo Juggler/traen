@@ -13,4 +13,4 @@ Run HR % LTHR: Z1 < 85, Z2 85-89, Z3 90-94, Z4 95-99, Z5a 100-102, Z5b 103-106, 
 Practitioner convention; no validation data; zone names not on this page.
 
 ## Used by
-E-S119, E-S142
+E-S119, E-S142, E-S153

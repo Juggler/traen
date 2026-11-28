@@ -227,3 +227,29 @@ def test_a_self_report_with_no_plan_is_named_by_its_stored_title():
         run = _run(s)
         run.title = "Riverside Running"
         assert build_activity_index_entry(run, key="4410").title == "6 × 1 km"
+
+
+@pytest.mark.parametrize(
+    ("sport", "stored", "intent", "figure", "basis"),
+    [
+        # A run written before item 29b: its cost ratio is served converted, on speed_hr.
+        (SportType.RUN, 5.26, {"structure": "continuous", "decoupling_basis": "hr_speed"}, 5.0, "speed_hr"),
+        (SportType.RUN, 5.26, {"structure": "continuous"}, 5.0, "speed_hr"),
+        (SportType.RUN, 5.0, {"structure": "continuous", "decoupling_basis": "speed_hr"}, 5.0, "speed_hr"),
+        # A ride figure with no basis is served with none (`efficiency.decoupling_basis`).
+        (SportType.BIKE, 41.0, {"structure": "continuous"}, 41.0, None),
+        (SportType.BIKE, 3.1, {"structure": "continuous", "decoupling_basis": "power_hr"}, 3.1, "power_hr"),
+    ],
+)
+def test_the_raw_panels_decoupling_basis_is_the_served_figures(sport, stored, intent, figure, basis):
+    """The raw-data panel shows the stored session intent whole, beside the headline's
+    decoupling: its basis is the one the served figure is on, never a legacy run's stored
+    ``hr_speed`` beside a figure converted to speed per heartbeat. The rest is as stored."""
+    with open_session() as s:
+        ar = add_activity(s, datetime(2026, 7, 3, 7, 0, tzinfo=UTC), sport=sport, minutes=60,
+                          hr_pace_decoupling=stored, session_intent=intent)
+        p = build_activity_detail_payload(ar, key="k", stream_row=None, peaks=[], report=None)
+        assert p.headline.hr_pace_decoupling == figure
+        assert p.session_intent.get("decoupling_basis") == basis
+        assert {k: v for k, v in p.session_intent.items() if k != "decoupling_basis"} == {"structure": "continuous"}
+        assert ar.session_intent == intent  # the stored row is unchanged

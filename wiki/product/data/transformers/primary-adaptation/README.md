@@ -8,16 +8,15 @@ depends_on: [bout-detector]
 # Primary adaptation detector
 
 The detector reads the [bout detector's](../bout-detector/README.md) minutes of work in each band and
-names the main stimulus: endurance, tempo, threshold, VO2max or sprint. A harder
-band's minutes weigh more, and a band needs 3 minutes to lead. A second stimulus is named when it holds
-enough time; two bands within a tenth in weighted minutes, the second with 10 minutes or more, read as
-mixed.
+names the main stimulus: endurance, tempo, threshold, VO2max or sprint. A harder band's minutes weigh
+more; a band needs 3 minutes to lead. A second stimulus is named when it holds enough time; two bands
+within a tenth in weighted minutes, the second with 10 minutes or more, are mixed.
 
-Above-threshold time inside one unbroken effort longer than 8 minutes counts as threshold for the label,
-as VO2max intensity lasts only minutes; the stored minutes stay as measured. An easy session of
-at most an hour, with low load and under 5 minutes above the lower boundary, is recovery; with too
-little work to read a band, the rest is endurance. A race is never inferred. Which sessions take this
-label: [session type](../session-type/README.md).
+Above-threshold time inside one unbroken effort over 8 minutes counts as threshold for the label, as
+VO2max intensity lasts only minutes; the stored minutes stay as measured. An easy session of at most an
+hour, a load of at most 40 where one was measured and under 5 minutes above the lower boundary is
+recovery; with too little work to read a band, the rest is endurance. A race is never inferred. Which
+sessions take it: [session type](../session-type/README.md).
 
 ## Works when
 

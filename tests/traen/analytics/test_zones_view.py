@@ -370,6 +370,19 @@ def test_the_anchorless_sports_are_the_transform_passes_own_verdict(db_session):
     assert load_anchor_state(db_session, as_of=LTHR_AS_OF).anchorless == {"swim"}
 
 
+def test_a_sport_anchored_by_its_output_alone_has_no_lthr_for_its_summaries(db_session):
+    """29b's Should 3: a summary-only run or ride is read on average heart rate against the
+    LTHR, so an FTP or a threshold pace alone leaves it unclassified. Such a sport is not
+    anchorless (its recorded sessions are classed and costed), and `no_lthr` names it."""
+    from traen.enums import SportType
+
+    _seed(db_session, AnchorSport.CYCLING, AnchorId.FTP, 268.0, "W", date(2026, 8, 30))
+    state = load_anchor_state(db_session, as_of=LTHR_AS_OF)
+    assert state.anchorless == {"run", "swim"} and state.no_lthr == {"bike"}
+    seed_wrist_runs(db_session, sport=SportType.BIKE)  # the pipeline's estimated bike LTHR
+    assert load_anchor_state(db_session, as_of=LTHR_AS_OF).no_lthr == frozenset()
+
+
 def test_load_anchor_state_separates_no_anchor_from_an_estimated_one(db_session):
     """The three states the reads report, from one pipeline pass: the run is
     anchored by the pipeline's own estimate (so it is NOT anchorless, and the

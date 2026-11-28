@@ -119,10 +119,14 @@ LOAD_ANCHOR_FIELDS_BY_SPORT: dict[str, tuple[str, ...]] = {
 }
 # Which fields give a sport's sessions an anchor at all, for load or for
 # classification: the load anchors, and the CSS a swim's class reads its pace on.
-# A run or ride with none of them is `unclassified`; a swim without CSS is still
-# classed, on no pace. `load_anchor_state` is the one place "none of them" is
-# derived — from the pipeline's own pass, never from candidates.
+# A run or ride with none of them is `unclassified`, and so is a swim without CSS.
+# `load_anchor_state` is the one place "none of them" is derived — from the
+# pipeline's own pass, never from candidates.
 SESSION_ANCHOR_FIELDS_BY_SPORT: dict[str, tuple[str, ...]] = {**LOAD_ANCHOR_FIELDS_BY_SPORT, "swim": ("css",)}
+# The field a run's or ride's summary-only session is classed on: its average heart rate
+# against the LTHR (`domain_classifier.classify_summary_average`). Without it that session is
+# `unclassified` even when an output anchor classes the sport's recorded ones.
+SUMMARY_ANCHOR_FIELD_BY_SPORT: dict[str, str] = {"bike": "lthr_bike", "run": "lthr_run"}
 
 # AnchorSport -> ZoneSport, used to align the two enum families: a zone sport is its activity
 # sport's word (``vocabulary.SPORT_WORDS``).
@@ -483,17 +487,20 @@ class LoadAnchorState(BaseModel):
 
     Three states, from one pipeline pass: ``anchorless`` — no load or
     classification anchor at all, so a run or ride is left ``unclassified`` and
-    costed on the flat duration fallback, while a swim is classed on no pace (and its
+    costed on the flat duration fallback, and a swim is ``unclassified`` too (its
     load needs no anchor, ``traen/swim_load.py``); ``provisional`` — the
     sport's ONLY anchor is the estimated LTHR the pipeline reads out of ordinary
     sessions (audit §2.5), so its load and classification exist but rest on an
-    estimate; and the unnamed remainder, anchored by something measured.
+    estimate; and the unnamed remainder, anchored by something measured. Beside
+    them, ``no_lthr``: a run or ride anchored by its output alone, whose
+    summary-only sessions are ``unclassified`` (``SUMMARY_ANCHOR_FIELD_BY_SPORT``).
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     anchorless: frozenset[str] = Field(default_factory=frozenset)
     provisional: frozenset[str] = Field(default_factory=frozenset)
+    no_lthr: frozenset[str] = Field(default_factory=frozenset)
 
 
 def load_anchor_state(
@@ -533,7 +540,13 @@ def load_anchor_state(
             # Nothing measured anchors this sport — an FTP beside a provisional
             # LTHR means the bike's load is power-based and says nothing here.
             provisional.add(sport)
-    return LoadAnchorState(anchorless=frozenset(anchorless), provisional=frozenset(provisional))
+    no_lthr = {
+        sport for sport, field in SUMMARY_ANCHOR_FIELD_BY_SPORT.items()
+        if sport not in anchorless and values.get(field) is None
+    }
+    return LoadAnchorState(
+        anchorless=frozenset(anchorless), provisional=frozenset(provisional), no_lthr=frozenset(no_lthr)
+    )
 
 
 class TransformAnchor(BaseModel):

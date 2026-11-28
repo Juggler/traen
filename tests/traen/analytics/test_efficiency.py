@@ -11,6 +11,7 @@ from traen.analytics.efficiency import (
     _EF_MIN_STEADY_MINUTES,
     ResolvedEffort,
     decoupling_basis,
+    decoupling_pct,
     efficiency_factor,
     internal_load,
     reported_rpe,
@@ -448,8 +449,10 @@ def test_the_definitions_state_the_steady_only_rule():
 
 
 def test_the_session_view_names_the_decoupling_basis_and_the_trend_eligibility():
-    run = session_efficiency(_steady_run(hr_pace_decoupling=4.0)).agent_view()
-    assert run["hr_pace_decoupling"] == 4.0 and run["decoupling_basis"] == "hr_speed"
+    run = session_efficiency(
+        _steady_run(hr_pace_decoupling=4.0, session_intent={**_STEADY_RUN, "decoupling_basis": "speed_hr"})
+    ).agent_view()
+    assert run["hr_pace_decoupling"] == 4.0 and run["decoupling_basis"] == "speed_hr"
     assert run["ef_trend_eligible"] is True
     assert "ef_trend_rule" not in run  # the rule lives in the tool docstring, not in every payload
 
@@ -471,11 +474,38 @@ def test_a_ride_figure_without_a_basis_is_never_served_as_power_hr():
     assert decoupling_basis(legacy_ride) is None
     view = session_efficiency(legacy_ride).agent_view()
     assert view["hr_pace_decoupling"] == 41.0 and "decoupling_basis" not in view
-    # The run figure was HR:speed under both writers.
-    assert decoupling_basis(_act(SportType.RUN, hr_pace_decoupling=4.0)) == "hr_speed"
+    # Every run figure is served on the speed-per-beat formula, an older one converted.
+    assert decoupling_basis(_act(SportType.RUN, hr_pace_decoupling=4.0)) == "speed_hr"
     # Never for a sport the transformer stores nothing for, even on a legacy row.
     assert decoupling_basis(_act(SportType.SWIM, hr_pace_decoupling=35.0)) is None
     assert decoupling_basis(_act(SportType.BIKE, hr_pace_decoupling=None)) is None
+
+
+def test_a_legacy_run_and_a_new_run_read_the_same_decoupling():
+    """Item 29b (E-S160): halves with EF2/EF1 = 0.95. The old writer stored the cost ratio
+    EF1/EF2 - 1 = 5.26 (no basis, or "hr_speed"), the new one Friel's 5.00 ("speed_hr");
+    `decoupling_pct` reads both as 5.0, so the flag window never mixes the two formulas."""
+    new = _act(SportType.RUN, hr_pace_decoupling=5.0, session_intent={"decoupling_basis": "speed_hr"})
+    for legacy_intent in (None, {"structure": "continuous"}, {"decoupling_basis": "hr_speed"}):
+        legacy = _act(SportType.RUN, hr_pace_decoupling=5.26, session_intent=legacy_intent)
+        assert decoupling_pct(legacy) == decoupling_pct(new) == 5.0
+        assert session_efficiency(legacy).hr_pace_decoupling == 5.0
+    # EF2/EF1 = 0.90: 11.11 then, 10.0 now; a higher second half stays negative.
+    assert decoupling_pct(_act(SportType.RUN, hr_pace_decoupling=11.11)) == 10.0
+    assert decoupling_pct(_act(SportType.RUN, hr_pace_decoupling=-4.76)) == -5.0
+    # A ride's figure is read as stored, whatever its basis.
+    ride = _act(SportType.BIKE, hr_pace_decoupling=5.26, session_intent={"decoupling_basis": "power_hr"})
+    assert decoupling_pct(ride) == 5.26
+    assert decoupling_pct(_act(SportType.RUN, hr_pace_decoupling=None)) is None
+
+
+def test_a_run_under_a_basis_no_writer_states_has_no_figure():
+    """Only a run's two known formulas are read: Friel's (``speed_hr``) as stored, and the
+    older cost ratio (``hr_speed``, or no basis) converted. A run under any other basis,
+    such as a ride's ``power_hr``, is neither, so it serves no figure and no basis."""
+    odd = _act(SportType.RUN, hr_pace_decoupling=5.26, session_intent={"decoupling_basis": "power_hr"})
+    assert decoupling_pct(odd) is None and decoupling_basis(odd) is None
+    assert session_efficiency(odd).hr_pace_decoupling is None
 
 
 def test_weekly_summary_needs_three_rpe_sessions_for_a_direction():

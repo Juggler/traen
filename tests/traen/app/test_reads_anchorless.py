@@ -32,6 +32,7 @@ from traen.schemas.streams import StreamPayload, encode_stream
 
 SUBJECT = "github|alice"
 RUN_LINE = "no usable run anchors today — load is duration-based; see thresholds()"
+BIKE_LTHR_LINE = "no bike LTHR today — a bike with only a summary (data_tier partial) is unclassified; see thresholds()"
 PROVISIONAL_RUN_LINE = (
     "run load and classification rest on a PROVISIONAL LTHR (estimated from ordinary sessions, "
     "low confidence — not a training target); see thresholds()"
@@ -162,12 +163,15 @@ def test_an_anchored_sport_gets_no_line_and_the_anchorless_one_still_does():
     assert every["ftp"]["use"] == "load uses it"
     assert every["threshold_pace"]["use"].endswith("so run load is duration-based")
     assert not any("no usable" in n for n in benchmarks_bike.get("notes", []))
+    # An FTP alone classes the bike's recorded rides, not a summary-only one: that is read on
+    # average heart rate against the LTHR (29b's Should 3), and the line says so.
+    assert BIKE_LTHR_LINE in benchmarks_bike["notes"]
     # The run four days ago lands in this week only late in the week; either
-    # way the bike says nothing and the run, when present, says its line.
+    # way the bike says only its LTHR line and the run, when present, says its line.
     if "run" not in totals["by_sport"]:
-        assert "load_basis_note" not in totals
+        assert totals["load_basis_note"] == BIKE_LTHR_LINE
     else:
-        assert totals["load_basis_note"].endswith(RUN_LINE)
+        assert totals["load_basis_note"].endswith(f"{RUN_LINE}; {BIKE_LTHR_LINE}")
 
 
 def test_thresholds_shows_the_provisional_lthr_and_the_run_line_goes_away():

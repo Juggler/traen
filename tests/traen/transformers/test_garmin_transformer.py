@@ -64,6 +64,12 @@ def test_normalize_returns_sport_type_enum(transformer, sample_garmin_run):
     assert result["activity_type"] == SportType.RUN
 
 
+@pytest.mark.parametrize(("seconds", "minutes"), [(3629, 60), (3630, 61), (150, 3), (90, 2), (89, 1)])
+def test_normalize_rounds_the_stored_minutes_half_up(transformer, sample_garmin_run, seconds, minutes):
+    """Should 10: half to even stored 60:30 as 60 min, which the 60 min recovery cap reads."""
+    assert transformer.normalize({**sample_garmin_run, "duration": float(seconds)})["duration_minutes"] == minutes
+
+
 def test_normalize_bike(transformer, sample_garmin_bike):
     result = transformer.normalize(sample_garmin_bike)
     assert result["activity_type"] == SportType.BIKE
@@ -253,6 +259,61 @@ def test_run_selects_run_zone_set_not_first_hr_set(transformer, sample_garmin_ru
     assert computed["zone_distribution"] == {"RUN": 60.0}
 
 
+def _hr_set(sport, zones, **extra):
+    from types import SimpleNamespace
+
+    from traen.db.models import ZoneMetricType
+
+    return SimpleNamespace(sport=sport, metric_type=ZoneMetricType.HEART_RATE, threshold_value=1.0, zones=zones,
+                           **extra)
+
+
+_FRIEL_RUN_HR = [
+    {"name": "Z1", "lower": 0.0, "upper": 0.85}, {"name": "Z2", "lower": 0.85, "upper": 0.90},
+    {"name": "Z3", "lower": 0.90, "upper": 0.95}, {"name": "Z4", "lower": 0.95, "upper": 1.0},
+    {"name": "Z5a", "lower": 1.0, "upper": 1.03}, {"name": "Z5b", "lower": 1.03, "upper": 1.06},
+    {"name": "Z5c", "lower": 1.06, "upper": None},
+]
+
+
+def test_a_hike_reads_no_sports_zones(transformer):
+    """D-12, E-S158: a hike with the athlete's run and bike HR sets on file borrows neither. It
+    gets no zone minutes, and its laps (easy, hard, easy by a run's zones) are all unclassified."""
+    from traen.db.models import ZoneSport
+
+    start = datetime(2026, 3, 19, 6, 0, 0, tzinfo=timezone.utc)
+    records, laps = [], []
+    for hr in (120, 165, 120):
+        laps.append(FitLap(start=start + timedelta(seconds=len(records)), duration_s=600, distance_m=800.0,
+                           avg_hr=hr, max_hr=hr + 5, avg_power=None, avg_cadence=None, trigger="manual"))
+        records += [FitRecord(timestamp=start + timedelta(seconds=len(records) + i), hr=hr, power=None,
+                              speed=1.3, cadence=None, position=None, altitude=None) for i in range(600)]
+    fit_data = FitData(records=records, laps=laps,
+                       session=FitSession(sport="hiking", total_time_s=1800, total_distance_m=2400.0))
+    sets = [_hr_set(ZoneSport.RUN, _FRIEL_RUN_HR), _hr_set(ZoneSport.BIKE, _FRIEL_RUN_HR)]
+    metrics = {"lthr_run": 170, "lthr_bike": 165, "resting_hr": 50}
+    computed = transformer.compute(transformer.normalize(_raw("hiking", fit_data, 135)), metrics, fit_data,
+                                   zone_sets=sets)
+    assert computed["zone_distribution"] is None
+    assert [split.split_type for split in computed["splits"]] == ["unclassified"] * 3
+    assert all(split.zone_hr is None for split in computed["splits"])
+
+
+def test_a_karvonen_hr_set_is_not_read_as_fractions_of_lthr(transformer, sample_garmin_run):
+    """Should 4 of the 29b pre-review: the zone minutes read a set's bounds as fractions of LTHR, so a
+    Karvonen set (bpm bounds) is refused for the sport's defaults. 153 bpm against LTHR 170 is 0.90:
+    the run defaults' Z3. Read as fractions, 0.90 sat below the set's first bound of 150 and read Z1."""
+    from traen.db.models import ZoneSport
+
+    karvonen = _hr_set(ZoneSport.RUN, [{"name": "Z1", "lower": 0, "upper": 150},
+                                       {"name": "Z2", "lower": 150, "upper": 168},
+                                       {"name": "Z3", "lower": 168, "upper": None}], karvonen_max_hr=190)
+    raw = {**sample_garmin_run, "averageHR": 153.0}
+    computed = transformer.compute(transformer.normalize(raw), {"lthr_run": 170, "resting_hr": 50},
+                                   fit_data=None, zone_sets=[karvonen])
+    assert computed["zone_distribution"] == {"Z3": 60.0}
+
+
 def _fit(sport: str, segments: list[tuple[int, int, float, int | None]]) -> FitData:
     """Per-second records from ``(seconds, hr, speed, power)`` segments; no laps,
     so the transformer builds fallback splits and the bout detector reads the
@@ -289,9 +350,9 @@ def _raw(type_key: str, fit_data: FitData, avg_hr: int) -> dict:
 
 
 class TestAerobicDecoupling:
-    """Audit 2.10: `hr_pace_decoupling` is HR:speed drift on a continuous run
-    and Pw:Hr drift on a continuous ride, over the bout detector's work portion
-    — never a structured session, a swim, or a ride without power."""
+    """Audit 2.10: `hr_pace_decoupling` is Friel's (EF1 - EF2) / EF1 on a continuous run
+    (EF = speed / HR) and a continuous ride (EF = power / HR), over the bout detector's
+    work portion — never a structured session, a swim, or a ride without power."""
 
     # threshold speed 4.0 m/s -> the detector's lower boundary is 3.12 m/s.
     _RUN = {"threshold_speed": 4.0, "lthr_run": 172, "resting_hr": 48}
@@ -311,14 +372,33 @@ class TestAerobicDecoupling:
 
     def test_a_steady_run_excludes_the_warm_up(self, transformer):
         """10 min easy below the lower anchor, then 40 min steady with HR
-        drifting 150 -> 153 at constant pace: exactly +2.0 % on the work
+        drifting 150 -> 153 at constant pace: 1 - 150/153 = 1.96 % on the work
         portion. The whole-session figure would put the warm-up's low HR and
         slow pace into the first half and read something else entirely."""
         fit_data = _fit("running", [(600, 120, 2.5, None), (1200, 150, 3.6, None), (1200, 153, 3.6, None)])
         computed = self._compute(transformer, "running", fit_data, self._RUN, 145)
         assert computed["session_intent"]["structure"] == "continuous"
-        assert computed["hr_pace_decoupling"] == pytest.approx(2.0, abs=0.01)
-        assert computed["session_intent"]["decoupling_basis"] == "hr_speed"
+        assert computed["hr_pace_decoupling"] == pytest.approx(100 * (1 - 150 / 153), abs=0.01)
+        assert computed["session_intent"]["decoupling_basis"] == "speed_hr"
+
+    @pytest.mark.parametrize(
+        ("ef_ratio", "stored"), [(0.95, 5.0), (0.90, 10.0), (1 / 0.95, -5.26)],
+    )
+    @pytest.mark.parametrize("sport", ["running", "cycling"])
+    def test_both_sports_store_friels_decoupling(self, transformer, sport, ef_ratio, stored):
+        """E-S160: halves with EF2/EF1 = 0.95 store 5.00 on a run as on a ride (a run stored the
+        cost ratio EF1/EF2 - 1 = 5.26 before), 0.90 stores 10.00, and a higher second-half EF
+        a negative figure. Constant HR; the output changes between the halves."""
+        if sport == "running":
+            halves = [(1800, 150, 3.6, None), (1800, 150, 3.6 * ef_ratio, None)]
+            metrics, basis = self._RUN, "speed_hr"
+        else:
+            halves = [(1800, 140, 8.3, 200), (1800, 140, 8.3, 200 * ef_ratio)]
+            metrics, basis = self._BIKE, "power_hr"
+        computed = self._compute(transformer, sport, _fit(sport, halves), metrics, 150)
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] == pytest.approx(stored, abs=0.005)
+        assert computed["session_intent"]["decoupling_basis"] == basis
 
     def test_a_ride_with_power_stores_power_hr_drift(self, transformer):
         """Constant 200 W and speed, HR 140 -> 147: Pw:Hr falls by 4.76 %
@@ -1350,7 +1430,7 @@ def _knn_says(monkeypatch, label: str, confidence: float) -> None:
     monkeypatch.setattr(
         intent_knn,
         "knn_classify",
-        lambda *_a, **_k: KnnPrediction(label=label, raw_label=label, confidence=confidence, runner_up=None),
+        lambda *_a, **_k: KnnPrediction(label=label, confidence=confidence, runner_up=None),
     )
 
 
@@ -1888,3 +1968,32 @@ def test_a_two_rep_sweet_spot_ride_has_its_reps_and_no_decoupling(transformer):
     reps = [bout for interval_set in computed["interval_analysis"]["sets"] for bout in interval_set["bouts"]]
     assert [round(bout["duration_sec"] / 60) for bout in reps] == [18, 18]
     assert computed["hr_pace_decoupling"] is None
+
+
+def test_an_unmeasured_load_never_decides_a_label(transformer, monkeypatch):
+    """D-6, E-S156: a 45 min ride with no power and its strap reading 70 % of the timer has no
+    measured load (the HR load needs 80 %), so it stores the duration fallback. The volume gate
+    reads none in its place, so the label is the same whether the fallback is applied before the
+    label or after it. The k-NN reads no load: its references' load column is 0."""
+    from tests.traen.transformers import fit_factory as ff
+    from traen.transformers import garmin
+    from traen.transformers.fit_parser import parse_fit
+
+    shape = ff.ride_with_strap_dropouts(timer_s=2700, dropouts=[(1890, 810)])
+    metrics = {"lthr_bike": 165, "resting_hr": 50}
+
+    def computed():
+        fit_data = parse_fit(shape.fit_bytes)
+        return transformer.compute(transformer.normalize(shape.listing), metrics, fit_data)
+
+    after = computed()
+    assert after["load_basis"] == LoadBasis.DURATION
+    stream_load = garmin._stream_load
+    monkeypatch.setattr(
+        garmin, "_stream_load",
+        lambda sport_type, normalized, *a: garmin._with_duration_fallback(
+            stream_load(sport_type, normalized, *a), normalized, sport_type
+        ),
+    )
+    before = computed()
+    assert before["session_intent"] == after["session_intent"]

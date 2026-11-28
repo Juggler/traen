@@ -241,12 +241,13 @@ class ActivityResult(AthleteScopedMixin, UUIDPrimaryKeyMixin, TimestampMixin, Ba
     zone_distribution: Mapped[dict | None] = mapped_column(NullableJSON, nullable=True)
     power_zone_distribution: Mapped[dict | None] = mapped_column(NullableJSON, nullable=True)
     # Aerobic decoupling over the continuous work portion, per sport (audit
-    # 2.10): a run stores HR:speed drift (positive = HR rose for the same raw
-    # speed; grade-blind), a ride stores Pw:Hr drift (positive = power per
-    # heartbeat fell; needs a power stream), swims and everything else store
-    # NULL, as do structured sessions of any sport. The column keeps its
-    # pre-audit name; `analytics.efficiency.decoupling_basis` names the basis
-    # for readers. Rows transformed before 2026-09-03 hold the old
+    # 2.10): (EF1 - EF2) / EF1 of raw speed per heartbeat on a run (grade-blind)
+    # and of power per heartbeat on a ride (needs a power stream); positive =
+    # output per beat fell. Swims and everything else store NULL, as do
+    # structured sessions of any sport. The column keeps its pre-audit name;
+    # readers take it through `analytics.efficiency.decoupling_pct` (a run written
+    # before item 29b holds the cost ratio and is converted) and its basis from
+    # `decoupling_basis`. Rows transformed before 2026-09-03 hold the old
     # whole-session HR:speed figure for every sport until a `db retransform`.
     hr_pace_decoupling: Mapped[float | None] = mapped_column(Float, nullable=True)
     rpe: Mapped[int | None] = mapped_column(Integer, nullable=True)

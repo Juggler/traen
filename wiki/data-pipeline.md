@@ -63,8 +63,30 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
   derived yet"; never backfill such a column from an older one.
 - A FIT sample means what the session recorded: a pause is a gap in the stored stream
   (`StreamPayload.pause_masked`), and a clock jump is cut, never stretched (`FitData.clock_jump_s`).
+- A FIT lap or length starts at its `start_time`; without one, where the one before it ended (its
+  start plus its elapsed time), the first at the session's start; else unknown, never at its own
+  timestamp, which is its end (29b's D-7, E-S157; `fit_parser.py::_chain_starts`).
 - Split classification is sport-scoped: each sport is classified on its own zones, and "zone-free"
-  is the floor when a sport has none.
+  is the floor when a sport has none. A sport outside bike, run and swim reads no sport's zones
+  (heart rate differs between modes, E-S158): no zone minutes, and its laps are unclassified
+  (29b's D-12; one selector, `zones.py::zone_set_for`).
+  A low lap is a warm-up, cool-down or recovery only when some lap is work; otherwise each zoned
+  lap is `unclassified` (29b's D-5, E-S155; `interval_detector.py::classify_splits`). The
+  zone-free median rule is unchanged.
+- **A summary-only run or ride is labelled from its average heart rate** against the sport's LTHR,
+  read through the one intensity table, recovery only by the volume gate; without that zone it is
+  `unclassified`, and so is a swim without a pace reading (29b's D-1, E-S153; the rule is
+  `domain_classifier.py::classify_summary_average`, the branches `garmin.py::_summary_label`).
+- **A label reads only a measured load.** The duration fallback is applied before the label on both
+  paths, and the volume gate reads none in its place (29b's D-6, E-S156; `garmin.py::_load_unmeasured`).
+- **The k-NN's vote is counted over the stored labels** (`long_endurance` votes `endurance`), so its
+  confidence is that label's whole share and its runner-up another label (29b's D-4, E-S154;
+  `intent_knn.py::knn_classify`). The labelled runs read 41/50 before and after.
+- **Decoupling is Friel's (EF1 − EF2) / EF1 on runs and rides**, EF = speed or power per heartbeat per
+  half; a run's basis is `speed_hr`. A run written before stored the cost ratio EF1/EF2 − 1 (basis
+  `hr_speed` or none), and every reader converts it exactly through one function, so the flag window
+  reads one formula (29b, E-S160; `garmin.py::_aerobic_decoupling`, `efficiency.py::decoupling_pct`).
+- The stored `duration_minutes` is rounded half up (29b's Should 10; `garmin.py`'s `normalize`).
 - A set's band is the one most of its efforts were in, a tie going to the band seen first; a
   Python `set`'s order, which changes per process, never decides it
   (`interval_analytics.py::most_common_band`, a swim report's sets too; WORKLOG D43).
@@ -75,7 +97,7 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
   stamped unflagged (`db/models.py::ActivityFlag`, `activity-flag-kept`).
 
 Stated in code: `transformers/fit_parser.py` (zeros, holes, the clock cut, step cadence,
-`classify_hr_source`), `interval_detector.py::_SPORT_TO_ZONE_SPORT`,
+`classify_hr_source`), `zones.py::zone_set_for`,
 `intent_knn.py::_bands_own_the_label`, `bout_detector.py::detect_bouts`,
 `threshold_resolver.py::resolve_thresholds`, `transformers/garmin.py` (type keys, anomalies,
 NP and peak gaps), `analytics/zones_view.py::build_threshold_dict`, `db/base.py::NullableJSONB`.
@@ -546,6 +568,9 @@ it dates each value),
   (`session_parts.py` states the order). On a stepped session the stored lap labels take their
   step's kind, set after the bout detector; without steps they stay the zone rule's, which the
   threshold-test match and benchmarks read. Swims and multisport files keep the lap path.
+- **A title prints a duration as measured**: seconds under a minute, whole minutes within 2 s of
+  one, `m:ss` under 10 min, whole minutes half up from 10 (29b's D-3; E-S131's ±1 s each end;
+  `title_generator.py::_format_duration`).
 - The audit's prescription section stays at most 2,500 characters for a ten-session week, as sent.
 
 Stated in code: `audit/dated.py` (two clocks; three finding lists; a draft overlays the prior

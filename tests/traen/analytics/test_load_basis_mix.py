@@ -90,12 +90,12 @@ def test_anchorless_note_names_only_the_windows_sports_that_have_no_anchor():
     )
     assert anchorless_note(["swim", "bike", "strength"], {"bike", "run", "swim"}) == (
         "no usable bike anchors today — load is duration-based; see thresholds(); "
-        "no usable swim anchors today — a swim's pace cannot inform its class and a pace target has no pace "
+        "no usable swim anchors today — a swim has no class and a pace target has no pace "
         "(a swim's load needs no CSS); see thresholds()"
     )
     assert anchorless_note(["run", "swim", "bike"], {"bike", "run", "swim"}) == (
         "no usable bike or run anchors today — load is duration-based; see thresholds(); "
-        "no usable swim anchors today — a swim's pace cannot inform its class and a pace target has no pace "
+        "no usable swim anchors today — a swim has no class and a pace target has no pace "
         "(a swim's load needs no CSS); see thresholds()"
     )
     # A swim without a CSS loses no load: its line claims none.
@@ -105,6 +105,15 @@ def test_anchorless_note_names_only_the_windows_sports_that_have_no_anchor():
     assert anchorless_note(["run"], {"run"}, when="as of 2026-08-30") == (
         "no usable run anchors as of 2026-08-30 — load is duration-based; see thresholds()"
     )
+    # A run or ride anchored by its output alone loses the class of a summary-only session
+    # (29b's Should 3): the window's such sports, after the anchorless ones.
+    assert anchorless_note(["run", "bike", "swim"], {"swim"}, no_lthr={"bike", "run"}) == (
+        "no usable swim anchors today — a swim has no class and a pace target has no pace "
+        "(a swim's load needs no CSS); see thresholds(); "
+        "no bike or run LTHR today — a bike or run with only a summary (data_tier partial) is unclassified; "
+        "see thresholds()"
+    )
+    assert anchorless_note(["swim"], set(), no_lthr={"run"}) is None
     # Anchored sports, sports with no anchor concept, and an empty window say nothing.
     assert anchorless_note(["run"], {"bike"}) is None
     assert anchorless_note(["strength", "other"], {"bike", "run", "swim"}) is None

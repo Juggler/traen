@@ -149,7 +149,8 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 # - totals.load_basis_mix: the share of load and the session count per basis.
 #   totals.load_basis_note appears when part of the load is on the duration basis (every
 #   swim is), a plan's estimate or not derived yet, and says in the same sentence when a
-#   sport has no usable anchor or rests on the pipeline's provisional LTHR.
+#   sport has no usable anchor, no LTHR for its summary-only sessions, or rests on the
+#   pipeline's provisional LTHR.
 # - detail=true lays the execution report over the planned sessions
 #   (`traen.analytics.execution.with_execution_detail`): a status refined into partial or
 #   modified, deltas, zones, sets and bouts, the prediction and `hr_vs_expected`, the
@@ -213,7 +214,9 @@ def week_review(
         as_of = min(summary.end_date, today)
         anchors = load_anchor_state(session, as_of=_anchor_horizon(as_of))
     notes = (
-        anchorless_note(summary.totals.by_sport, anchors.anchorless, when=_anchor_as_of(as_of, today)),
+        anchorless_note(
+            summary.totals.by_sport, anchors.anchorless, no_lthr=anchors.no_lthr, when=_anchor_as_of(as_of, today)
+        ),
         provisional_anchor_note(summary.totals.by_sport, anchors.provisional),
     )
     if any(notes):
@@ -404,7 +407,8 @@ def wellness(
 
 # Needs intent-classified sessions (the sync transform classifies them against the
 # sport's anchors): `notes` says when the sport has no usable anchor, which is why
-# nothing was classified, or when its intents rest on the pipeline's provisional LTHR.
+# nothing was classified, no LTHR, which leaves its summary-only sessions unclassified, or
+# when its intents rest on the pipeline's provisional LTHR.
 def benchmarks(
     sport: Annotated[Sport, Field(description="The sport to profile.")],
 ) -> dict:
@@ -423,7 +427,7 @@ def benchmarks(
     added = [
         note
         for note in (
-            anchorless_note([sport], anchors.anchorless),
+            anchorless_note([sport], anchors.anchorless, no_lthr=anchors.no_lthr),
             provisional_anchor_note([sport], anchors.provisional),
         )
         if note is not None
@@ -520,7 +524,7 @@ def recent_activities(
 #   grade-adjusted speed when Garmin stored one, else raw speed over moving time), with
 #   ef_trend_eligible (whether week_review's trend uses this session: one continuous
 #   effort, >= 30 min, aerobic band); hr_pace_decoupling only for one continuous run
-#   (hr_speed, grade-blind: read grade_context) or ride (power_hr), and a ride figure
+#   (speed_hr, grade-blind: read grade_context) or ride (power_hr), and a ride figure
 #   without a basis is a pre-change value, retransform pending; rpe_delta is reported
 #   minus expected effort, positive overreach-side, negative headroom-side, and present only
 #   on a power or speed intensity ratio: Friel's table cannot read an HR or unknown basis.

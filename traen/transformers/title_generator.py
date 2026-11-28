@@ -33,10 +33,16 @@ def _sport_name(sport_type: SportType) -> str:
 
 
 def _format_duration(seconds: int) -> str:
-    if seconds >= 60:
-        minutes = round(seconds / 60)
+    """A measured duration as a title prints it: under a minute, ``Ns``; within 2 s of a whole
+    minute, ``N min`` (a watch records each end to ±1 s, E-S131); otherwise under 10 min, ``m:ss``
+    (as a rest prints); from 10 min, whole minutes rounded half up. A whole-minute rounding under
+    10 min printed a 90 s rep as "2 min", a third long (D-3)."""
+    if seconds < 60:
+        return f"{seconds}s"
+    minutes = (seconds + 30) // 60
+    if seconds >= 600 or abs(seconds - minutes * 60) <= 2:
         return f"{minutes} min"
-    return f"{seconds}s"
+    return clock_text(seconds)
 
 
 def _format_distance(meters: float) -> str:
