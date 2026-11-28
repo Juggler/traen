@@ -249,9 +249,9 @@ def test_overreach_confirmation_requires_contemporaneous_hrv():
 
 def test_a_block_of_rated_runs_raises_no_overreach_on_either_decoupling_formula():
     """Item 29b (E-S160): a run written before it stored the cost ratio EF1/EF2 - 1, which
-    reads 5.2 where Friel's (EF1 - EF2) / EF1 reads 4.94, under the 5 % gate; the window reads
-    every run through `decoupling_pct`. The overreach rule needs a median rpe_delta, and a run
-    has none (E-S168), so high-RPE, high-decoupling runs raise no overreach on either formula."""
+    reads 5.2 where Friel's (EF1 - EF2) / EF1 reads 4.94, under the 5 % gate. The overreach rule
+    needs a median rpe_delta, and a run has none (E-S168), so high-RPE, high-decoupling runs raise
+    no overreach on either formula."""
 
     def run_rows(intent: dict) -> list[ActivityResult]:
         return [

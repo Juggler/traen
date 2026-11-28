@@ -20,11 +20,11 @@ resolution every published read takes; the watch's own rating lowers confidence.
 Friel's table is read by Coggan's IF (NP over FTP), so an expected RPE reads only a
 ratio whose stored basis is NP over FTP (:func:`intensity_ratio_basis`, E-S161, E-S168).
 Average power over FTP reads the IF low (on the same samples AP ≤ NP: at VI 1.10 a point
-of RPE). A run's speed over threshold speed is not on the IF scale, and no sourced mapping
-puts it there: read directly, the table expected an easy run about two points above what
-was rated, and a mapping onto the power scale read it about one point below, either one a
-false signal to a trend that reads the median against a band. So a run has no expected RPE
-and no delta (E-S168).
+of RPE). A run's speed ratio is an IF in rTSS's sense (E-S167), but no sourced mapping reads
+it as a session RPE on the athlete's scale: read directly, the table expected an easy run about
+two points above what was rated, and a mapping onto the power scale read it about one point
+below what was rated, either one a false signal to a trend that reads the median against a
+band. So a run has no expected RPE and no delta (E-S168).
 An HR fraction sits above the matching output fraction at easy and moderate
 intensity, and read as an IF it leans every delta towards headroom (bug hunt BH-43,
 E-S142). A row transformed before the basis was stored reads by its work basis
@@ -159,7 +159,7 @@ _LEGACY_BASIS_FOR_WORK_METRIC: dict[str, str] = {"avg_power": RATIO_BASIS_NP, "a
 #: The basis a ratio reads as Coggan's IF (NP over FTP), which Friel's table is read by, on
 #: (E-S161): an expected RPE needs it. Never average power over FTP (on the same samples
 #: AP ≤ NP, so it reads the IF low), an HR ratio (E-S142), or a run's speed over threshold
-#: speed, which is not on the IF scale (E-S168).
+#: speed, an IF in rTSS's sense that no sourced mapping reads as a session RPE (E-S168).
 _IF_BASES = frozenset({RATIO_BASIS_NP})
 
 #: Where a session's effort rating, or its feel, came from (OD-1, the owner's decision

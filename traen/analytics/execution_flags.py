@@ -237,7 +237,7 @@ class ExecutionFlagsResult(BaseModel):
                 ),
                 "overreach_candidate": "sessions cost more than their output justifies, with adverse execution",
                 "headroom_candidate": (
-                    "power- or pace-anchored prescriptions repeatedly beaten at low perceived cost, wellness clean "
+                    "power-anchored prescriptions repeatedly beaten at low perceived cost, wellness clean "
                     "(no day with two wellness channels persistently off)"
                 ),
                 "anchor_stale_low": "the overshoot concentrates on prescribed targets — zones are likely set low",
@@ -514,7 +514,10 @@ def flags_from_rows(
 
     ``reports`` maps ``raw_activity_id`` to a post-session record and is passed
     in rather than queried, so this stays session-free. It is what makes the
-    RPE-delta evidence available on a device-synced session at all.
+    RPE-delta evidence available on a device-synced session at all. A run has no
+    ``rpe_delta`` (E-S168), so it raises neither overreach_candidate nor
+    headroom_candidate, and its anchor_stale_low reads overshoot alone, as an unrated
+    window does (``med_rpe is None``).
 
     A session's evidence is dated on the ATHLETE'S calendar (``athlete_day``), the
     calendar the wellness rows, the window and the plan already speak: on the UTC

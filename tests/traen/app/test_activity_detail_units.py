@@ -99,7 +99,7 @@ def test_lap_paces_travel_with_their_unit(athlete):
 def test_a_run_publishes_no_rpe_delta_on_an_hr_ratio_nor_on_its_pace_twin(athlete):
     """BH-43: with only an LTHR on file a run's ratio is avg HR / LTHR, which Friel's
     table (read by an output IF) turns into an expected RPE about a point too high. A run's
-    speed ratio is not on the IF scale either (E-S168): neither publishes one."""
+    speed ratio has no sourced reading as a session RPE either (E-S168): neither publishes one."""
     for key, basis, ratio in (("21000000306", "avg_hr/lthr_run", 0.853),
                               ("21000000307", "avg_speed/threshold_speed", 0.80)):
         _seed(athlete, key, sport=SportType.RUN, distance_km=12.0, avg_hr=145, intensity_ratio=ratio,

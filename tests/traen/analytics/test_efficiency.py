@@ -227,7 +227,7 @@ def test_a_run_gets_no_expected_rpe_on_an_hr_ratio_nor_on_its_pace_twin():
     file the stored ratio is avg HR / LTHR, which sits above the matching output fraction
     at easy intensity (the resting offset), so read as an IF it leaned every delta to the
     headroom side — by 0.9 RPE on an easy hour, beyond the flags' ±0.75 band. A run's speed
-    ratio is not on the IF scale either (E-S168), so its pace twin gets none."""
+    ratio has no sourced reading as a session RPE either (E-S168), so its pace twin gets none."""
     report = SessionReport(session_rpe=3)
 
     def run(basis: str, ratio: float) -> ActivityResult:
@@ -252,9 +252,9 @@ def test_a_run_gets_no_expected_rpe_on_an_hr_ratio_nor_on_its_pace_twin():
 
 
 def test_a_continuous_run_on_its_pace_gets_no_expected_rpe_and_a_ride_on_np_keeps_its_own():
-    """A run's speed over threshold speed is not on the IF scale Friel's table is read by, and no
-    sourced mapping puts it there (E-S168): read directly it expected an easy run about two points
-    above the rating. The steadiest run read on its own speed gets neither an expected RPE nor a
+    """A run's speed over threshold speed is an IF in rTSS's sense, but no sourced mapping reads it
+    as a session RPE on the athlete's scale (E-S168): read directly, Friel's table expected an easy
+    run about two points above the rating. The steadiest run read on its own speed gets neither an expected RPE nor a
     delta; a ride on NP reads the table as before."""
     steady_run = _act(SportType.RUN, rpe=2, data_tier="manual", intensity_ratio=0.81,
                       session_intent={**_STEADY_RUN, "intensity_ratio_basis": "avg_speed/threshold_speed"})
