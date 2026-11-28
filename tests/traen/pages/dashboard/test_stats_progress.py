@@ -340,7 +340,7 @@ def test_endurance_score_is_daily_and_vo2max_is_each_activitys_reading():
     assert vo2.takeaway == "Up from 50 on 12 Nov 2025."
 
 
-@pytest.mark.parametrize(("first", "said"), [(6200.0, "Down from 6,200"), (6120.0, "Level with 6,120")])
+@pytest.mark.parametrize(("first", "said"), [(6300.0, "Down from 6,300"), (6120.0, "Level with 6,120")])
 def test_the_aerobic_sentence_says_which_way_it_moved(first, said):
     with open_session() as s:
         add_wellness(s, dt.date(2025, 10, 1), WellnessMetric.ENDURANCE_SCORE, first)
