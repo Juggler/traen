@@ -29,10 +29,11 @@ from traen.db.tenancy import provision_user
 #: had already read). Today's is one more since package 3 (PR A): the read of the present week's role
 #: (the plan's week item), and one more since PR B: the Plan tab's flag (one EXISTS). Fewer since activity
 #: links name the session by its id (2026-11, measured: today 27 to 24, session 23 to 20, snapshot 40 to 39,
-#: shoes 16 to 15).
-WITH_SHOES = {"today": 24, "session": 20, "snapshot": 39, "shoes": 15}
+#: shoes 16 to 15). Today and a session still to come read one more since the estimated distance
+#: (D191): one read of the year's run and ride laps.
+WITH_SHOES = {"today": 25, "session": 21, "snapshot": 39, "shoes": 15}
 #: The same pages for an athlete with no shoes.
-NO_SHOES = {"today": 20, "session": 17, "snapshot": 27, "shoes": 5}
+NO_SHOES = {"today": 21, "session": 18, "snapshot": 27, "shoes": 5}
 
 PAGES = {"today": "/api/today", "session": "/api/plan/sessions/s_fri0000042", "snapshot": "/api/snapshot",
          "shoes": "/api/shoes"}
