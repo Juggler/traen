@@ -1628,6 +1628,32 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/transformers/garmin.py` (`session_timer_s`, `hr_coverage`, `_compute_hr_load_score`,
   `_layer_summary`, `_stream_load`), `traen/sync/hr_coverage_census.py` (`hr_coverage_census`, `longest_gap`: the census lists the rows the longer clock rescales); **Status:** current
 
+### E-S178: A walking step covers about 1.4 m/s, and a run lap below the walk-run transition is a walk
+- **Claim:** a planned walk is estimated at 1.4 m/s. Healthy adults' comfortable walking speed is 1.36-1.43 m/s
+  (men) and 1.31-1.39 m/s (women) from 20 to 59 years, 1.24-1.34 at 60-69. Run laps below 1.8 m/s are left out
+  of the speed book: the preferred walk-run transition is 2.06 m/s (1.89-2.16 across studies), so slower laps are
+  walking, already counted at 1.4 m/s.
+- **Source:** [Bohannon & Andrews 2011](sources/bohannon-2011-normal-walking-speed.md),
+  [Hreljac 1993](sources/hreljac-1993-gait-transition-speed.md)
+- **Strength:** meta-analysis (walk speed); lab study (transition, abstract only)
+- **Checked:** 2026-11-28, by sport-science-reviewer, planned-distance estimate (post)
+- **Used in:** `traen/analytics/forecast/distance.py` (`WALK_SPEED_MPS`, `_PLAUSIBLE_SPEED`); **Status:** current
+
+### E-S179: A planned run's or ride's distance is its bouts' time at the athlete's own lap speeds; the windows are heuristics
+- **Claim:** display only. A pace-targeted run bout runs at its fraction of threshold speed (E-S167). An
+  FTP-targeted ride bout reads the duration-weighted median speed of laps within ±0.05 (then ±0.10) of its fraction
+  of today's FTP, the same absolute watts; ride speed depends on watts, gradient, drag and rolling resistance
+  (Martin 1998), on the flat about as P^(1/3), so ±5 % power is about ±1.7 % speed, and with no lap that near each
+  lap is scaled by that cube root. One athlete's equal-power Zwift hours spread about ±12 % in distance by route,
+  so a ride's estimate is shown to the kilometre. An RPE, HR or untargeted bout compares only its intensity label
+  with the laps' labels, since no sourced mapping turns a run RPE into a speed (E-S168); an HR bout's label assumes
+  the HR and pace zone systems coincide. Average power counts coasting at 0 W, so outdoor laps read long. The
+  windows (90 days, 365 under 30 min), the 10-min rung and the 15 s lap floor are product heuristics with no source.
+- **Source:** [Martin 1998](sources/martin-1998-road-cycling-power-model.md), E-S167, E-S168
+- **Strength:** lab study (power model, abstract only); none for the constants
+- **Checked:** 2026-11-28, by sport-science-reviewer, planned-distance estimate (post)
+- **Used in:** `traen/analytics/forecast/distance.py`; **Status:** current
+
 ### E-S181: Every candidate of an anchor ages by the same bands, however it entered
 - **Claim:** No source makes a threshold's validity depend on whether it was extracted automatically or declared:
   one 365-day read, with `STALENESS_BANDS` deciding (E-S16). Parked: under D174 a longer read lets an undeclared
