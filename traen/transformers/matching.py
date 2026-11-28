@@ -5,6 +5,12 @@ Returns the matched session's id (a ``SessionMatch``). A candidate is:
 - DATE_SHIFTED: ±1 day, same sport (confidence 0.7, a reschedule)
 and an activity with neither is unplanned (a different sport is never a candidate).
 
+Week-local: the candidates are the sessions of the activity's own ISO week, the
+only week the callers hand in (``traen.plan.match_source.prescribed_sessions_for_date``),
+so ±1 day never crosses a week boundary. A Sunday session done on the Monday after,
+or a Monday session done the Sunday before, is no candidate, and the week reader,
+which claims only its own week's activities (``traen.analytics.week``), agrees.
+
 Sport-strict: an activity can only match a plan session of the same sport.
 A run never matches a swim plan session; if a swim was planned and a run was
 executed instead, the swim is MISSED and the run is UNPLANNED.

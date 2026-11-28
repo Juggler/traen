@@ -156,15 +156,34 @@ def _first_with_intent(subject: SessionSubject, intent: str, *, last: bool = Fal
 
 def _bout_rows(interval_analysis: dict[str, Any] | None) -> list[dict[str, Any]]:
     """Every stored work bout in the comparator's global order, each with the
-    recovery that follows it inside its set (``recovery`` key, or None)."""
+    recovery that follows it inside its set (``recovery`` key, or None) and, when
+    none does, the span to the next stored bout (``set_rest``, or None): the rest
+    between two sets, which the detector stores in neither."""
     rows: list[dict[str, Any]] = []
     for set_dict in (interval_analysis or {}).get("sets", []) or []:
         bouts = set_dict.get("bouts", []) or []
         recoveries = set_dict.get("recoveries", []) or []
         for i, bout in enumerate(bouts):
             recovery = recoveries[i] if i < len(recoveries) else None
-            rows.append({"bout": bout, "recovery": recovery, "set_order": set_dict.get("set_order")})
+            rows.append({"bout": bout, "recovery": recovery, "set_rest": None, "set_order": set_dict.get("set_order")})
+    for row, following in zip(rows, rows[1:]):
+        start, end = row["bout"].get("end_sec"), following["bout"].get("start_sec")
+        if row["recovery"] is None and start is not None and end is not None and end > start:
+            row["set_rest"] = {"start_sec": start, "end_sec": end}
     return rows
+
+
+def _rest_after(row: dict[str, Any], total_s: int) -> tuple[tuple[int, int], str, BoutSummary | None] | None:
+    """The span after a row's bout, its source and summary: the recovery stored after it, else the
+    rest between its set and the next (``set_rest``, bounded by the two bouts, with no summary of
+    its own); None when there is neither."""
+    recovery = row["recovery"]
+    if recovery:
+        bounds = _offsets(recovery, total_s)
+        return (bounds, "recovery", _summary(recovery)) if bounds is not None else None
+    gap = row.get("set_rest")
+    bounds = _offsets(gap, total_s) if gap else None
+    return (bounds, "bout_bounds", None) if bounds is not None else None
 
 
 def _step_rows(interval_analysis: dict[str, Any] | None) -> list[dict[str, Any]]:
@@ -336,12 +355,12 @@ def _comparator_bouts(
             ))
             rest_id, rest_kind, rest_index = f"recovery:{unmatched}", "recovery", unmatched
             rest_step, rest_style = None, None
-        recovery = row["recovery"]
-        rest_bounds = _offsets(recovery, total_s) if recovery else None
-        if rest_bounds is not None:
+        rest = _rest_after(row, total_s)
+        if rest is not None:
+            rest_bounds, rest_source, rest_summary = rest
             segments.append(_segment(
-                rest_id, rest_kind, rest_index, *rest_bounds, "recovery", lap_bounds=lap_bounds,
-                bout=_summary(recovery),
+                rest_id, rest_kind, rest_index, *rest_bounds, rest_source, lap_bounds=lap_bounds,
+                bout=rest_summary,
                 target=_target(subject, rest_step, rep_index=None, recovery_style=rest_style)
                 if rest_step is not None else None,
             ))
@@ -435,12 +454,11 @@ def _bouts_only(subject: SessionSubject, lap_bounds: list[tuple[int, int, int]])
         segments.append(
             _segment(f"work:{n}", "work", n, *bounds, "bout", lap_bounds=lap_bounds, bout=_summary(row["bout"]))
         )
-        recovery = row["recovery"]
-        rest_bounds = _offsets(recovery, total_s) if recovery else None
-        if rest_bounds is not None:
+        rest = _rest_after(row, total_s)
+        if rest is not None:
+            rest_bounds, rest_source, rest_summary = rest
             segments.append(_segment(
-                f"recovery:{n}", "recovery", n, *rest_bounds, "recovery", lap_bounds=lap_bounds,
-                bout=_summary(recovery),
+                f"recovery:{n}", "recovery", n, *rest_bounds, rest_source, lap_bounds=lap_bounds, bout=rest_summary,
             ))
     return segments
 
