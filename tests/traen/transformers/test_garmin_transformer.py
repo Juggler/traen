@@ -449,6 +449,42 @@ def test_compute_splits_from_laps(transformer, sample_garmin_run, athlete_metric
     assert splits[9].split_order == 9
 
 
+def test_a_lap_hr_its_recorded_seconds_rule_out_reads_the_recorded_figures(
+    transformer, sample_garmin_run, athlete_metrics
+):
+    """A lap's own message can state an average its recorded seconds rule out (the watch summed a
+    different stream, or counted missing seconds as 0 bpm). Outside their lowest and highest
+    reading, the lap takes the recorded average and maximum, a missing second being no reading,
+    when the recorded heart rate covers at least 80 % of the lap; otherwise, and whenever the lap's
+    figure is possible, the lap keeps it."""
+    fit = make_run_fit_data(duration_s=1800, num_laps=3, avg_hr=150, hr_variance=5)
+    fit.laps[0].avg_hr, fit.laps[0].max_hr = 95, 110  # no recorded second reads that low
+    for record in fit.records[600:660]:  # a tenth of the second lap unread ...
+        record.hr = None
+    fit.laps[1].avg_hr = 135  # ... and its average counted it as 0 bpm
+    for record in fit.records[1200:1400]:  # a third of the last lap unread: too little to stand for it
+        record.hr = None
+    fit.laps[2].avg_hr = 100
+
+    def recorded(start, end):
+        beats = [r.hr for r in fit.records[start:end] if r.hr]
+        return round(sum(beats) / len(beats)), max(beats)
+
+    computed = transformer.compute(transformer.normalize(sample_garmin_run), athlete_metrics, fit)
+    laps = lap_splits(computed["splits"])
+    assert (laps[0].avg_hr, laps[0].max_hr) == recorded(0, 600)
+    assert (laps[1].avg_hr, laps[1].max_hr) == recorded(600, 1200)
+    assert (laps[2].avg_hr, laps[2].max_hr) == (100, fit.laps[2].max_hr)
+
+
+def test_a_possible_lap_hr_is_kept_as_the_lap_states_it(transformer, sample_garmin_run, athlete_metrics):
+    fit = make_run_fit_data(duration_s=1200, num_laps=2, avg_hr=150, hr_variance=5)
+    fit.laps[0].avg_hr, fit.laps[0].max_hr = 146, 160  # inside the recorded range, if not their mean
+    computed = transformer.compute(transformer.normalize(sample_garmin_run), athlete_metrics, fit)
+    first = lap_splits(computed["splits"])[0]
+    assert (first.avg_hr, first.max_hr) == (146, 160)
+
+
 # --- Compute without FIT data (fallback) ---
 
 
