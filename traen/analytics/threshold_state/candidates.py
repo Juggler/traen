@@ -202,7 +202,8 @@ def prime_threshold_reads(
     the set costs a fixed number of statements however many days there are:
 
     - on a bounded screen, one read per source over every horizon's own window (each still
-      gets its exact 365-, 120- and 90-day bounds; under the snapshot's whole-table memo
+      gets its exact bounds: 365 days for stored candidates and protocol tests, 120 for the
+      presence count, 90 for the provisional LTHR's pool; under the snapshot's whole-table memo
       these are one read each already);
     - the plan links of every window's linked activities, once;
     - one batch of evidence (:func:`_read_evidence`): every protocol test in any window, and
