@@ -23,11 +23,13 @@ _PREFERRED_METRIC: dict[SportType, ZoneMetricType] = {
 # Zone upper boundary at or below this fraction is considered "low" (recovery/endurance).
 # Per-metric thresholds align with VT1/aerobic threshold relative to VT2/FTP/LTHR/CSS.
 # Power: Z1+Z2 (< 75% FTP) are low; Z3 tempo (76%+) is work.
-# HR:    Z1 (< 81-85% LTHR) is low; Z2+ is work (≥85% LTHR = meaningful effort).
+# HR:    Z1+Z2 (< 90% LTHR, Friel's Z2 the aerobic zone, E-S119) are low; Z3+ is work. At 85% a
+#        steady easy run's laps flipped between work and low a few beats either side of the
+#        line (E-S169); 90% is the line the session parts draw (``session_parts``).
 # Pace:  Z1+Z2 (< 88% threshold speed) are low; Z3 tempo+ is work.
 _LOW_ZONE_UPPER: dict[ZoneMetricType, float] = {
     ZoneMetricType.POWER: 0.76,
-    ZoneMetricType.HEART_RATE: 0.85,
+    ZoneMetricType.HEART_RATE: 0.90,
     ZoneMetricType.PACE: 0.89,
 }
 

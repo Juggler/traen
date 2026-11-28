@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+import pytest
+
 from traen.db.models import ZoneMetricType, ZoneSport
 from traen.enums import SportType
 from traen.transformers.base import SplitResult
 from traen.transformers.bout_detector import detect_bouts
 from traen.transformers.interval_detector import classify_splits, classify_splits_zonefree
 from traen.transformers.threshold_resolver import ResolvedThresholds
+from traen.zone_defaults import BIKE_HR_DEFAULTS, RUN_HR_DEFAULTS
 
 # --- Fake zone set (duck-types the TrainingZones view for classify_splits) ---
 
@@ -315,16 +318,16 @@ class TestPerMetricLowZoneThreshold:
         assert classified[1].split_type == "work"
         assert classified[2].split_type == "cooldown"
 
-    def test_hr_z2_is_work_when_primary(self):
-        """HR Z2 (81-90% LTHR) is above the HR threshold (0.85), so it's work.
+    def test_hr_z3_is_work_when_primary(self):
+        """HR Z3 (90-94% LTHR) is above the HR line (0.90, E-S169), so it's work; Z2 is low.
 
-        When HR is the primary metric (no power/pace available), Z2 HR
-        represents meaningful effort (85%+ LTHR).
+        When HR is the primary metric (no power/pace available), Z3 HR is the first
+        zone of meaningful effort.
         """
-        # LTHR = 165. Z2 HR at 143 bpm = 86.7% LTHR
+        # LTHR = 165. Z3 HR at 152 bpm = 92.1% LTHR
         splits = [
             SplitResult(split_order=0, duration_seconds=600, avg_hr=120),  # Z1 (73%) -> warmup
-            SplitResult(split_order=1, duration_seconds=1200, avg_hr=143),  # Z2 (87%) -> work
+            SplitResult(split_order=1, duration_seconds=1200, avg_hr=152),  # Z3 (92%) -> work
             SplitResult(split_order=2, duration_seconds=600, avg_hr=115),  # Z1 (70%) -> cooldown
         ]
         classified = classify_splits(splits, SportType.RUN, [HR_ZONES])
@@ -333,29 +336,65 @@ class TestPerMetricLowZoneThreshold:
         assert classified[2].split_type == "cooldown"
 
 
+class TestHeartRateLowLine:
+    """E-S169: a heart-rate lap is low below 90 % of LTHR (the top of Friel's Z2), the line the
+    session parts already draw. At 85 % a steady easy run's laps flipped between work and low on a
+    few beats either side of the line."""
+
+    LTHR = 150.0
+    RUN = FakeZoneSet(sport=ZoneSport.RUN, metric_type=ZoneMetricType.HEART_RATE, threshold_value=LTHR,
+                      zones=RUN_HR_DEFAULTS)
+    BIKE = FakeZoneSet(sport=ZoneSport.BIKE, metric_type=ZoneMetricType.HEART_RATE, threshold_value=LTHR,
+                       zones=BIKE_HR_DEFAULTS)
+
+    @staticmethod
+    def _laps(*hrs: int) -> list[SplitResult]:
+        return [SplitResult(split_order=i, duration_seconds=600, avg_hr=hr) for i, hr in enumerate(hrs)]
+
+    @pytest.mark.parametrize(("sport", "zone_set"), [(SportType.RUN, RUN), (SportType.BIKE, BIKE)])
+    def test_laps_from_84_to_89_percent_of_lthr_are_all_unclassified(self, sport, zone_set):
+        laps = classify_splits(self._laps(126, 129, 132, 133), sport, [zone_set])  # 0.84 .. 0.89 of LTHR
+        assert [s.split_type for s in laps] == ["unclassified"] * 4
+
+    @pytest.mark.parametrize(("sport", "zone_set"), [(SportType.RUN, RUN), (SportType.BIKE, BIKE)])
+    def test_one_lap_at_91_percent_is_work_and_its_neighbours_frame_it(self, sport, zone_set):
+        laps = classify_splits(self._laps(129, 137, 132, 126, 133), sport, [zone_set])  # 137 is 0.91
+        assert [s.split_type for s in laps] == ["warmup", "work", "recovery", "unclassified", "cooldown"]
+
+
 class TestTheSetThatNamedTheZone:
     """BH-20: a lap's zone is checked against the set that produced it. On a ride without
-    a power meter by an athlete with an FTP, every lap's zone comes from the HR set (Friel
-    Z2 is 81-90 % of LTHR, work by the HR rule) but was looked up in the power set, where
-    Z2 (55-75 % of FTP) is low: the reps read as recovery and dropped out as bouts."""
+    a power meter by an athlete with an FTP, every lap's zone comes from the HR set but was
+    looked up in the power set: a zone name that is work in the HR set and low in the power
+    set (here an HR set whose Z2 runs past the HR line, against power Z2 at 55-75 % of FTP)
+    read the reps as recovery, and they dropped out as bouts."""
+
+    #: An HR set whose Z2 reaches 93 % of LTHR, above the HR line: Z2 is work in it.
+    WIDE_Z2_HR = replace(BIKE_HR_ZONES, zones=[
+        {"name": "Z1", "lower": 0.0, "upper": 0.81},
+        {"name": "Z2", "lower": 0.81, "upper": 0.93},
+        {"name": "Z3", "lower": 0.93, "upper": 1.0},
+        {"name": "Z4", "lower": 1.0, "upper": None},
+    ])
 
     @staticmethod
     def _commute_laps() -> list[SplitResult]:
         return [
             SplitResult(split_order=i, duration_seconds=180, distance_meters=1000.0, avg_hr=hr, lap_trigger="manual")
-            for i, hr in enumerate([118, 145, 146, 147, 160, 145, 120])
+            for i, hr in enumerate([118, 150, 151, 152, 160, 150, 120])
         ]
 
     def test_hr_zoned_laps_of_a_ride_without_power_are_work(self):
-        both = classify_splits(self._commute_laps(), SportType.BIKE, [POWER_ZONES, BIKE_HR_ZONES])
-        hr_only = classify_splits(self._commute_laps(), SportType.BIKE, [BIKE_HR_ZONES])
+        both = classify_splits(self._commute_laps(), SportType.BIKE, [POWER_ZONES, self.WIDE_Z2_HR])
+        hr_only = classify_splits(self._commute_laps(), SportType.BIKE, [self.WIDE_Z2_HR])
+        assert [s.dominant_zone for s in both][1:4] == ["Z2"] * 3
         assert [s.split_type for s in both] == [s.split_type for s in hr_only]
         assert [s.split_type for s in both][1:6] == ["work"] * 5
 
     def test_a_power_zoned_lap_still_reads_the_power_set(self):
         laps = [
             SplitResult(split_order=0, duration_seconds=600, avg_power=120, avg_hr=150),  # power Z1 -> low
-            SplitResult(split_order=1, duration_seconds=600, avg_power=None, avg_hr=140),  # HR Z2 (85 %) -> work
+            SplitResult(split_order=1, duration_seconds=600, avg_power=None, avg_hr=152),  # HR Z3 (92 %) -> work
             SplitResult(split_order=2, duration_seconds=600, avg_power=100, avg_hr=150),  # power Z1 -> low
         ]
         classified = classify_splits(laps, SportType.BIKE, [POWER_ZONES, BIKE_HR_ZONES])
