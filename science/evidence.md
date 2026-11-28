@@ -1563,6 +1563,19 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, round 3 D (pre, re-verdict, post)
 - **Used in:** `traen/analytics/efficiency.py` (`_IF_BASES`), `traen/analytics/execution_flags.py`
   (`flags_from_rows`); **Status:** current; narrows E-S161
+
+### E-S173: Rows of one administration that agree within 1 % share its best quality
+- **Claim:** Within one administration (same protocol, fewer than `MIN_SEPARATION_DAYS` apart, D187), when every
+  row sits within 1.0 % of the device-verified row (the extraction, else a reviewed declaration), the rows rank by
+  protocol quality first (HIGH > ACCEPTABLE > UNKNOWN > POOR), then as before. A row further off, or no
+  device-verified row, lifts nothing, and a note names both values. An earlier administration (the result a new
+  test supersedes, and a note's pair) is represented the same way. 1 % is below E-S139's 1.3-2.9 %.
+- **Source:** none; E-S139
+- **Strength:** none (heuristic)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 C (pre and post)
+- **Used in:** `traen/analytics/threshold_state/selector.py` (`SAME_ADMINISTRATION_AGREEMENT`, `_ranked_by_quality`,
+  `_administration_note`, `select_authoritative`, `_disagreement_against`); **Status:** current
+
 ### E-S175: Swim pace is distance over swimming time, rest excluded; on a pool swim that is its moving time
 - **Claim:** sTSS takes speed over swimming time, rest excluded (E-S01). Garmin's Swim Time is "not including rest
   time"; its manual does not say what Average Pace is taken over, and users (not Garmin staff) report that it
@@ -1611,3 +1624,14 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 H (pre and post)
 - **Used in:** `traen/transformers/garmin.py` (`session_timer_s`, `hr_coverage`, `_compute_hr_load_score`,
   `_layer_summary`, `_stream_load`), `traen/sync/hr_coverage_census.py` (`hr_coverage_census`, `longest_gap`: the census lists the rows the longer clock rescales); **Status:** current
+
+### E-S178: Every candidate of an anchor ages by the same bands, however it entered
+- **Claim:** No source makes a threshold's validity depend on whether it was extracted automatically or declared.
+  Recorded protocol tests are read over the same 365 days as the stored candidates, and `STALENESS_BANDS` alone
+  ages either (E-S16). The provisional LTHR keeps its own 90-day pool, because that pool is the sessions an
+  estimate is read from, not a test's age.
+- **Source:** none; E-S16
+- **Strength:** none
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 K1 (pre and post)
+- **Used in:** `traen/analytics/threshold_state/config.py` (`PROTOCOL_LOOKBACK_DAYS`, `PROVISIONAL_LTHR_LOOKBACK_DAYS`),
+  read by `candidates.py`; **Status:** current
