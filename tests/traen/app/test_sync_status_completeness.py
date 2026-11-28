@@ -174,7 +174,7 @@ def test_a_declaration_queues_a_rescore_and_the_mirror_stays_complete(athlete):
 
     with use_subject(SUBJECT):
         before = tools.sync_status()
-        tools.declare_threshold("run", "threshold_pace", "4:15/km", protocol="threshold_pace_30min")
+        tools.declare_threshold("run", "threshold_pace", "4:21/km", protocol="threshold_pace_30min")
         after = tools.sync_status()
 
     with use_athlete(athlete), open_session() as s:

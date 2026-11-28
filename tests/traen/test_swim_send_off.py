@@ -3,7 +3,7 @@
 "8 x 200 on 3:25" is how a pool set is written: each rep starts on the clock, so one round lasts
 the send-off with no pace anchor needed. Before D178 the planned timing never read
 ``repeat.send_off_seconds``; a distance swim for an athlete with no usable CSS counted only its
-timed rest steps, and 60- and 90-minute camp swims were stored as 5.5 to 11 minutes (2026-11-27).
+timed rest steps, and 60- and 90-minute camp swims were stored as 5.5 to 11 minutes.
 The science review (pre, REVISE) asked that, with a usable CSS, the swim keep its pace-derived
 time and the rest the clock leaves read as a rest step, so a send-off set reads as the same set
 written with explicit rests.

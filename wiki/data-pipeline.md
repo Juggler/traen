@@ -371,8 +371,9 @@ Thresholds are read only through the selection pipeline (`traen/analytics/thresh
   alone pushes a gate over, the refusal names the coasting share and says to retest on a trainer,
   a flat road or a steady climb. A window more than 10 % at 0 W (`MAX_ZERO_SHARE`) is refused as
   not a sustained effort. A wrong FTP is worse than none.
-- Before moving a `max_cv` or `MAX_MINUTE_BLOCK_CV`, re-run the test pinned on the real
-  2026-08-19 FTP test; never merge the two bounds.
+- Before moving a `max_cv` or `MAX_MINUTE_BLOCK_CV`, re-run the tests pinned on a real FTP
+  test's shape (`tests/traen/analytics/threshold_state/test_output_review.py`); never merge
+  the two bounds.
 - `declare_threshold` queues its sport's last 180 athlete-days for re-scoring at the next sync
   (`declare.py::RESCORE_WINDOW_DAYS`; `sync_status` shows `RESCORE_QUEUED` until then); older rows
   need `traen db retransform --since`.
