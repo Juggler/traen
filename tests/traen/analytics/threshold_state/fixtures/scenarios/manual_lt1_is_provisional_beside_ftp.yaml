@@ -1,0 +1,24 @@
+name: a manually entered LT1 is provisional beside an authoritative FTP
+description: A protocol-test FTP selects as authoritative; a manual_entry LT1_POWER beside it stays provisional.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: ftp
+    value: 260
+    unit: W
+    source_type: protocol_test
+    source_date: "2026-03-20"
+    protocol_quality: high
+  - anchor_id: lt1_power
+    value: 180
+    unit: W
+    source_type: manual_entry
+    source_date: "2026-03-20"
+expected:
+  authoritative:
+    ftp:
+      value: 260
+      selection_status: authoritative
+    lt1_power:
+      selection_status: provisional
+  reasoning_summary: The manual LT1 is low-trust, so it is provisional; the FTP test is authoritative.

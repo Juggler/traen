@@ -1,0 +1,28 @@
+name: setup scw
+description: >-
+  Install the Scaleway CLI at a pinned version, verified against a SHA-256 recorded here
+  rather than one fetched beside the binary (milestone m002). Its two users, the deploy
+  and the restore drill, authenticate through the SCW_* environment variables their jobs
+  set from the production environment's secrets (infra.yml runs Terraform, not the CLI).
+inputs:
+  version:
+    description: The scaleway-cli release, without the leading v.
+    default: "2.62.0"
+  sha256:
+    description: SHA-256 of scaleway-cli_<version>_linux_amd64. Change it with the version.
+    default: 7638c385c1a43a5d9022a63791769fd464e14314032a51411726f062f3053e67
+runs:
+  using: composite
+  steps:
+    - name: Install scw ${{ inputs.version }}
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+      run: |
+        set -euo pipefail
+        bin="scaleway-cli_${VERSION}_linux_amd64"
+        curl -sSfL -o "$RUNNER_TEMP/$bin" "https://github.com/scaleway/scaleway-cli/releases/download/v${VERSION}/${bin}"
+        echo "${SHA256}  $RUNNER_TEMP/$bin" | sha256sum -c -
+        sudo install -m 0755 "$RUNNER_TEMP/$bin" /usr/local/bin/scw
+        scw version | head -1

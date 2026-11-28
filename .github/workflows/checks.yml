@@ -1,0 +1,479 @@
+name: checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # The default three plus ready_for_review: the gate skips drafts, so a PR opened as a draft
+    # and later marked ready needs a run of its own, or it sits with only skipped checks and
+    # auto-merge never sees a green one (#124).
+    types: [opened, synchronize, reopened, ready_for_review]
+  # Manual deploy lever: the full gate and a deploy of main's tip, no nudge commit needed (a merge
+  # made with the default GITHUB_TOKEN starts no run). `force_failed_migration` proves the deploy
+  # fails closed (m002 TEST-006).
+  workflow_dispatch:
+    inputs:
+      force_failed_migration:
+        description: "m002 TEST-006: the migration forced to fail (the job must go red before any roll)"
+        type: boolean
+        default: false
+  # Nightly full suite on main, never a deploy. 23:15 UTC on purpose: from 23:00 to 24:00 UTC the
+  # UTC and Copenhagen dates differ all year, where a test pairing a UTC clock with the athlete's
+  # calendar goes red (two of September's false reds). `main health` files a red night.
+  schedule:
+    - cron: "15 23 * * *"
+
+# Each job asks for what it needs; everything else reads.
+permissions:
+  contents: read
+
+# A newer push to a PR cancels its older run; main never cancels, so a run that can deploy
+# finishes (the deploy keeps its own `scaleway-deploy` group). The nightly and a dispatch get
+# groups of their own: a group keeps one pending run and a newer one replaces it, which twice
+# cancelled m002's first deploy on 2026-10-03. A draft's run gets its own group too, or a late
+# draft-payload run cancels the PR's ready run and then skips its own jobs
+# (tests/traen/scripts/test_ci_concurrency.py renders every group).
+concurrency:
+  group: >-
+    ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' ||
+    github.event_name == 'workflow_dispatch' && 'dispatch' || github.ref }}${{
+    github.event_name == 'pull_request' && github.event.pull_request.draft && '-draft' || '' }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Two answers about the diff, decided once:
+  #   app  - does this warrant a deploy? (`deploy`)
+  #   full - the tier: the whole gate, or ruff and the guards (`--fast`)
+  changes:
+    name: detect deploy-relevant changes
+    runs-on: ubuntu-latest
+    # paths-filter lists a PR's files through the API (pull-requests: read); the `deployed` and
+    # `tier` steps read runs and artifacts (actions: read, a private repo).
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
+    outputs:
+      # A dispatch always deploys (no diff to filter); the nightly never does (its merge shipped).
+      app: ${{ github.event_name == 'workflow_dispatch' && 'true' || github.event_name == 'schedule' && 'false' || steps.filter.outputs.app }}
+      full: ${{ steps.tier.outputs.full }}
+      tree: ${{ steps.tier.outputs.tree }}
+    steps:
+      # The whole history, without file contents: the token leaves with the checkout, so no later
+      # step can fetch, and both filters compare with a commit before this one (the last deployed,
+      # or the push's `before`). paths-filter fetches a base it lacks and fails without a token
+      # (2026-11-27, the first push after #900); a tree diff needs commits and trees only.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      # On a push, `app` asks about everything since the commit production runs (the one whose roll
+      # completed last), not only this push: main's group keeps one pending run and a newer push replaces it, so on
+      # 2026-11-10 #646's image change was replaced, pending, by #648's wiki-only run. The script
+      # prints `base=<sha>` or, on any doubt, `base=` (paths-filter's default, the push's `before`);
+      # it never fails the run. `gate` keeps this push's own diff.
+      - name: Find the last commit that was deployed
+        id: deployed
+        if: github.event_name == 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          out=$(bash scripts/ci/last_deployed_sha.sh) || out=base=
+          echo "$out" >> "$GITHUB_OUTPUT"
+      # Only a push or a PR has a diff; a trigger added later needs its own line in the outputs
+      # above, or its `gate` renders empty and the run takes the fast tier.
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad  # v3.0.4
+        id: filter
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        with:
+          base: ${{ steps.deployed.outputs.base }}
+          # What the image bakes in or its build reads: kept equal to the Dockerfile's COPY lines
+          # (deploy-filter-lockstep).
+          filters: |
+            app:
+              - 'traen/**'
+              - 'web/**'
+              - 'alembic/**'
+              - 'alembic.ini'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'docs/mcp/**'
+              - 'cron/**'
+              - 'Dockerfile'
+              - '.dockerignore'
+      # `gate` is default-deny and needs its own step: a filter ORs its patterns by default, so
+      # `'**'` plus `!` exclusions matches every file unless `predicate-quantifier: every` makes a
+      # file match ALL of them (#170 shipped without it and `gate` was always true). The quantifier
+      # is step-wide and `app` must stay OR, hence two steps (gate-filter-polarity holds both).
+      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad  # v3.0.4
+        id: gatefilter
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        with:
+          predicate-quantifier: 'every'
+          # Everything is gate-relevant unless listed here as prose nothing in the suite reads
+          # (tests/traen/scripts/test_ci_gate_filter.py holds which). The guards run in both tiers,
+          # so a path only a guard reads (the product wiki, wiki/agent-patterns.md) may be listed;
+          # a path the suite reads may not. `**` covers dotted paths (picomatch `dot: true`).
+          filters: |
+            gate:
+              - '**'
+              - '!wiki/**'
+              - '!README.md'
+              - '!CLAUDE.md'
+              - '!AGENTS.md'
+              - '!WORKLOG.md'
+              - '!science/**'
+      # GATE: a dispatch and the nightly run the full gate (no diff), and so does a run that deploys:
+      # on a push `app` can reach back past this push (the `deployed` step), and a wiki-only push
+      # that ships an earlier image change must run the suite on that tree first. On one diff `app`
+      # implies `gate` anyway (gate-filter-polarity: no inert path is a deploy path).
+      # Full when GATE says so, except on a push to main whose tree is byte-identical to one its
+      # PR's green run already tested (scripts/ci/pr_tested_tree.sh; `repo-harness` uploads the
+      # tree a PR run tested). In September 2026 the push runs re-tested a just-passed PR on every
+      # merge, 42% of all CI minutes. Two green PRs that conflict once squashed make a tree neither
+      # tested, so that case always runs the full suite. Any doubt in the lookup means full.
+      - name: Choose the tier (the whole gate, or ruff and the guards)
+        id: tier
+        env:
+          GATE: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && 'true' || steps.filter.outputs.app == 'true' && 'true' || steps.gatefilter.outputs.gate }}
+          EVENT: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+          full="$GATE"
+          tree=$(git rev-parse 'HEAD^{tree}')
+          if [ "$full" = "true" ] && [ "$EVENT" = "push" ]; then
+            if tested_in=$(bash scripts/ci/pr_tested_tree.sh "$tree"); then
+              full=false
+              echo "Tree \`$tree\` was tested green on its PR ($tested_in): this push runs ruff and the guards, not the suite again." | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          echo "full=$full" >> "$GITHUB_OUTPUT"
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+
+  # ruff and the guards in both tiers; in the full tier also the dashboard's vitest suite
+  # (`web-tests`) and `terraform-valid`. Everything check_repo.py runs but pytest.
+  guards:
+    name: harness guards
+    needs: changes
+    # Drafts are skipped (agents push to them repeatedly). A push or dispatch has no PR payload, so
+    # `draft == false` alone would read null == false and skip them.
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FULL: ${{ needs.changes.outputs.full }}
+      HARNESS_REPORT: harness-report-guards.md
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # For `terraform-valid` (m002): infra/scaleway stays formatted, initialisable and valid before
+      # it merges. The guard fails without the binary rather than passing by not running.
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd  # v3.1.2
+        if: env.FULL == 'true'
+        with:
+          terraform_version: "~1.16.0"
+          terraform_wrapper: false
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d  # v10.0.1
+        with:
+          version: "0.13.7"  # the image's uv (tests/traen/scripts/test_ci_workflow_pins.py)
+          enable-cache: true
+      # LOCKED, like the image: CI tests exactly the versions production runs, and a new version
+      # arrives only through a `uv lock` in a PR (a floating install tested a stack nothing
+      # deployed in September 2026). The venv goes on PATH so every later `python` is this one.
+      - name: Install the locked dependencies (exactly what the image ships)
+        run: |
+          uv sync --locked --extra dev
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - uses: actions/setup-node@v4
+        if: env.FULL == 'true'
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install the dashboard's dev dependencies
+        if: env.FULL == 'true'
+        run: npm --prefix web ci
+      # Each verdict prints as it finishes; the summary goes to the run page and $HARNESS_REPORT.
+      - name: Run the guards (and, in the full tier, the web tests and terraform)
+        run: |
+          set -euo pipefail
+          if [ "$FULL" = "true" ]; then
+            python scripts/harness/check_repo.py --skip pytest
+          else
+            echo "Fast tier (no harness-relevant path changed, or the tree was tested on its PR): ruff and the guards."
+            python scripts/harness/check_repo.py --fast
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name != 'pull_request'
+        with:
+          name: harness-report-guards
+          path: harness-report-guards.md
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The suite, split over four jobs by test file (tests/traen/shards.py), full tier only. Each runs
+  # `check_repo.py --only pytest` with TRAEN_TEST_SHARD=I/4 on two xdist workers.
+  pytest:
+    name: pytest ${{ matrix.shard }}/${{ strategy.job-total }}
+    needs: changes
+    if: >-
+      needs.changes.outputs.full == 'true' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    # A shard takes minutes; anything past this is a hang, and pytest-timeout fails a single stuck
+    # test after five minutes long before it.
+    timeout-minutes: 30
+    strategy:
+      # Every shard finishes, so a red run lists all its failures at once.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      TRAEN_TEST_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+      HARNESS_REPORT: harness-report-pytest-${{ matrix.shard }}.md
+    # A real Postgres. The service boots with the `postgres` superuser; the step below creates
+    # `traen` as a NON-superuser owning `traen` and `traen_test` (scripts/test_db.sql).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        # `-U postgres`: bare pg_isready connects as root, which logged a missing role every 10 s.
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # fsync off: the database is thrown away with the runner, and on a slow-disk runner a
+      # checkpoint's fsyncs took 10-35 s (September 2026's 85-133 min runs). All three reload live.
+      # The role and databases: scripts/test_db.sql, which says why each attribute.
+      - name: Create traen role + databases (non-superuser, so FORCE RLS applies)
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 <<'SQL'
+          ALTER SYSTEM SET fsync = off;
+          ALTER SYSTEM SET synchronous_commit = off;
+          ALTER SYSTEM SET full_page_writes = off;
+          SELECT pg_reload_conf();
+          SQL
+          psql -X -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/test_db.sql
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d  # v10.0.1
+        with:
+          version: "0.13.7"  # the image's uv (tests/traen/scripts/test_ci_workflow_pins.py)
+          enable-cache: true
+      - name: Install the locked dependencies (exactly what the image ships)
+        run: |
+          uv sync --locked --extra dev
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      # The browser smoke (tests/traen/e2e) loads the BUILT SPA, the bundle the image ships, and
+      # drives chromium (`--with-deps`: the runner does not promise its shared libraries).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the dashboard SPA (the browser smoke loads web/dist)
+        run: |
+          npm --prefix web ci
+          npm --prefix web run build
+      - name: Install the browser the smoke drives
+        run: python -m playwright install --with-deps chromium
+      # The suite never writes the tree it reads. A guard test plants its code in the
+      # `scratch_tree` copy (tests/traen/conftest.py); mounted read-only, a test that writes here
+      # fails with EROFS at its own line, on the PR that added it. Since the serial `source-tree`
+      # xdist group went (2026-11-27) this mount is the only thing that stops a writer racing the
+      # tests that walk the tree, so it covers every folder they read. A bind mount, not chmod
+      # (shutil.copy carries a mode into a copy). Compiled first, so no import writes a .pyc.
+      - name: Mount the source read-only for the suite
+        run: |
+          python -m compileall -q traen scripts alembic tests
+          for dir in traen scripts alembic docs tests web/src .claude wiki infra cron \
+                     plugins .claude-plugin .github .githooks; do
+            sudo mount --bind "$PWD/$dir" "$PWD/$dir"
+            sudo mount -o remount,bind,ro "$PWD/$dir"
+          done
+      - name: Run the suite's shard
+        run: python scripts/harness/check_repo.py --only pytest
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name != 'pull_request'
+        with:
+          name: harness-report-pytest-${{ matrix.shard }}
+          path: harness-report-pytest-${{ matrix.shard }}.md
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The one verdict, under the name auto-merge.yml requires and `deploy` needs: green only when
+  # the guards passed and, in the full tier, every shard did. It always runs (unless the run was
+  # cancelled or is a draft's), because a skipped job concludes `skipped` and auto-merge would
+  # leave the PR green but unmerged (#124); so its `if:` never reads the tier (gate-filter-polarity).
+  repo-harness:
+    name: repo harness
+    needs: [changes, guards, pytest]
+    if: >-
+      !cancelled() &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part of the gate passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          GUARDS: ${{ needs.guards.result }}
+          PYTEST: ${{ needs.pytest.result }}
+          FULL: ${{ needs.changes.outputs.full }}
+        run: |
+          echo "changes: $CHANGES, guards: $GUARDS, pytest: $PYTEST (full tier: $FULL)"
+          [ "$CHANGES" = success ] && [ "$GUARDS" = success ] || exit 1
+          if [ "$FULL" = true ]; then [ "$PYTEST" = success ]; else [ "$PYTEST" = skipped ]; fi
+      # The tree a green full-tier PR run tested, for the push its merge makes (the `tier` step).
+      - name: Record the tree this run tested
+        if: github.event_name == 'pull_request' && needs.changes.outputs.full == 'true'
+        env:
+          TREE: ${{ needs.changes.outputs.tree }}
+        run: echo "$TREE" > tested-tree.txt
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && needs.changes.outputs.full == 'true'
+        with:
+          name: tested-tree
+          path: tested-tree.txt
+          retention-days: 7
+
+  # Auto-deploy to Scaleway (m002 ARCH-007), the app's only deploy: a push to main or a dispatch on
+  # it, after `repo harness` is green, when a deploy-relevant path changed since the last deployed
+  # commit. `main health` and automerge-gate-lockstep key on the id. A dispatch main has moved past
+  # rolls nothing (the `current` step). The image is built once, tagged with the SHA;
+  # scripts/infra/deploy_scaleway.py migrates first, rolls the Job and the container only when
+  # that succeeded, then smoke-tests GET /me. scripts/ci/last_deployed_sha.sh reads the roll
+  # step's name.
+  deploy:
+    name: deploy to scaleway
+    needs: [changes, repo-harness]
+    # The verdict is named, not left to the implicit success(): a skipped shard (the fast tier)
+    # upstream of `repo harness` would otherwise skip the deploy too.
+    if: >-
+      !cancelled() && needs.repo-harness.result == 'success' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main' &&
+      needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # The Scaleway key lives in the `production` environment, which only `main` may use
+    # (wiki/operations.md, "Secrets and keys"): a workflow edited on a branch cannot read it.
+    environment: production
+    concurrency:
+      group: scaleway-deploy
+      cancel-in-progress: false
+    # For `main health`: whether this run rolled, or found main moved on and rolled nothing.
+    outputs:
+      roll: ${{ steps.current.outputs.roll }}
+    env:
+      SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+      SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+      SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
+      SCW_DEFAULT_REGION: fr-par
+      IMAGE: rg.fr-par.scw.cloud/traen-8bbfed42/app:${{ github.sha }}
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # First, inside the group: a dispatch whose commit is no longer main's head would roll an
+      # older image over a newer one (scripts/ci/deploy_current.sh). Every later step waits on it.
+      - name: Check this run still deploys main's newest commit
+        id: current
+        env:
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/deploy_current.sh >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/setup-scw
+        if: steps.current.outputs.roll == 'true'
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3.12.0
+        if: steps.current.outputs.roll == 'true'
+      - name: Log in to the Scaleway registry
+        if: steps.current.outputs.roll == 'true'
+        run: printf '%s' "$SCW_SECRET_KEY" | docker login rg.fr-par.scw.cloud --username nologin --password-stdin
+      - name: Build and push the image
+        if: steps.current.outputs.roll == 'true'
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6.19.2
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}
+          # BUILD_COMMIT names the build in every prediction record it issues (W2c).
+          build-args: BUILD_COMMIT=${{ github.sha }}
+          cache-from: type=gha,scope=scaleway-app
+          cache-to: type=gha,mode=max,scope=scaleway-app
+      - name: Migrate, roll, smoke-test
+        if: steps.current.outputs.roll == 'true'
+        env:
+          FORCE: ${{ inputs.force_failed_migration }}
+        run: |
+          if [ "$FORCE" = "true" ]; then
+            python3 scripts/infra/deploy_scaleway.py --image "$IMAGE" --force-failed-migration
+          else
+            python3 scripts/infra/deploy_scaleway.py --image "$IMAGE" --smoke-url https://traen.org/me
+          fi
+
+  # A red main has to be said where a person looks: on 2026-09-20 a date time-bomb kept main red
+  # for 86 hours (#376). Two alarms, ONE open issue each, opened or commented on by every red main
+  # run (a merge, a dispatch, the nightly) and closed by the next green one: `main-red` for the
+  # gate, `deploy-red` for production, which only a deploy that rolled closes (a nightly never
+  # deploys). scripts/ci/main_health.sh says which result moves which.
+  main-health:
+    name: main health
+    needs: [repo-harness, deploy]
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+      # Each gate job's report; absent when a job never reached its gate (the issue then carries
+      # the run link alone).
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: harness-report-*
+          merge-multiple: true
+      - name: Open, update or close the main-red and deploy-red issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          HARNESS: ${{ needs.repo-harness.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+          ROLL: ${{ needs.deploy.outputs.roll }}
+          FORCED: ${{ inputs.force_failed_migration }}
+        run: bash scripts/ci/main_health.sh

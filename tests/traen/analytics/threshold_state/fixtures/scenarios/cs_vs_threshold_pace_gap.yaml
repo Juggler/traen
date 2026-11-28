@@ -1,0 +1,24 @@
+name: CS vs threshold pace moderate gap
+description: 3–5% gap between critical_speed and threshold_pace fires consistency flag.
+as_of: "2026-04-06T09:00:00Z"
+sport: running
+candidates:
+  - anchor_id: threshold_pace
+    value: 4.10
+    unit: m/s
+    source_type: protocol_test
+    source_date: "2026-03-20"
+    protocol_quality: high
+  - anchor_id: critical_speed
+    value: 4.25
+    unit: m/s
+    source_type: race_derived
+    source_date: "2026-03-20"
+    protocol_quality: high
+    supporting_efforts_count: 3
+expected:
+  consistency_flags:
+    must_contain:
+      - flag_id: cs_vs_threshold_pace_gap
+        severity: info
+  reasoning_summary: ~3.7% gap between CS and threshold pace — moderate.

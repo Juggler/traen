@@ -1,0 +1,472 @@
+from datetime import date, datetime, timedelta
+
+from traen.analytics.threshold_state.models import (
+    AnchorCandidate,
+    AnchorId,
+    CandidateSourceType,
+    ConfidenceLevel,
+    SelectionStatus,
+    StalenessBand,
+)
+from traen.analytics.threshold_state.selector import score_confidence, select_authoritative
+from traen.db.models import OutlierStatus, ProtocolQuality
+
+
+def _c(**k):
+    base = dict(
+        unit="W",
+        display_value="x",
+        display_unit="W",
+        protocol_quality=ProtocolQuality.HIGH,
+        outlier_status=OutlierStatus.NONE,
+        sport_specificity_ok=True,
+        recency_days=10,
+        staleness_band=StalenessBand.FRESH,
+    )
+    base.update(k)
+    return AnchorCandidate(**base)
+
+
+AS_OF = datetime(2026, 4, 6)
+
+
+def test_protocol_test_beats_vendor_estimate():
+    cands = [
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=289,
+            source_type=CandidateSourceType.VENDOR_ESTIMATE,
+            source_date=date(2026, 3, 29),
+            protocol_quality=ProtocolQuality.UNKNOWN,
+        ),
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=268,
+            source_type=CandidateSourceType.PROTOCOL_TEST,
+            source_date=date(2026, 2, 23),
+            recency_days=42,
+            staleness_band=StalenessBand.AGING,
+        ),
+    ]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    assert sel.value == 268
+    assert sel.selection_status == SelectionStatus.AUTHORITATIVE
+
+
+def test_unsupported_when_no_candidates():
+    sel = select_authoritative(AnchorId.FTP, [], AS_OF)
+    assert sel.selection_status == SelectionStatus.UNSUPPORTED
+
+
+def test_only_outlier_returns_withheld():
+    cands = [
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=400,
+            source_type=CandidateSourceType.WORKOUT_DERIVED,
+            source_date=date(2026, 4, 1),
+            outlier_status=OutlierStatus.SENSOR_ARTIFACT_SUSPECTED,
+        )
+    ]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    assert sel.selection_status == SelectionStatus.WITHHELD
+
+
+def test_workout_observation_does_not_displace_protocol_test():
+    cands = [
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=255,
+            source_type=CandidateSourceType.PROTOCOL_TEST,
+            source_date=date(2025, 11, 1),
+            recency_days=156,
+            staleness_band=StalenessBand.VERY_STALE,
+        ),
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=270,
+            source_type=CandidateSourceType.WORKOUT_DERIVED,
+            source_date=date(2026, 3, 30),
+            recency_days=7,
+            protocol_quality=ProtocolQuality.ACCEPTABLE,
+        ),
+    ]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    assert sel.value == 255
+
+
+def test_workout_observation_alone_is_low_confidence_and_not_usable():
+    candidates = [
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=270,
+            source_type=CandidateSourceType.WORKOUT_DERIVED,
+            source_date=date(2026, 3, 30),
+            protocol_quality=ProtocolQuality.ACCEPTABLE,
+        )
+    ]
+    selected = select_authoritative(AnchorId.FTP, candidates, AS_OF)
+    confidence = score_confidence(AnchorId.FTP, selected, candidates, AS_OF)
+    assert selected.selection_status == SelectionStatus.PROVISIONAL
+    assert confidence.confidence_level == ConfidenceLevel.LOW
+    assert confidence.usable_for_zone_setting is False
+    assert confidence.usable_for_session_targeting is False
+
+
+def test_confidence_high_requires_corroboration():
+    cands = [
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=268,
+            source_type=CandidateSourceType.PROTOCOL_TEST,
+            source_date=date(2026, 4, 1),
+            recency_days=5,
+        ),
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=270,
+            source_type=CandidateSourceType.LAB_TEST,
+            source_date=date(2026, 3, 28),
+            recency_days=9,
+        ),
+    ]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert conf.confidence_level == ConfidenceLevel.HIGH
+
+
+def test_unknown_quality_caps_at_moderate():
+    cands = [
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=268,
+            source_type=CandidateSourceType.PROTOCOL_TEST,
+            source_date=date(2026, 4, 1),
+            recency_days=5,
+            protocol_quality=ProtocolQuality.UNKNOWN,
+        ),
+    ]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert conf.confidence_level == ConfidenceLevel.MODERATE
+    assert "evidence quality unknown" in conf.limiting_factors
+
+
+def test_acceptable_quality_still_high():
+    cands = [
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=268,
+            source_type=CandidateSourceType.PROTOCOL_TEST,
+            source_date=date(2026, 4, 1),
+            recency_days=5,
+            protocol_quality=ProtocolQuality.ACCEPTABLE,
+        ),
+    ]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert conf.confidence_level == ConfidenceLevel.HIGH
+
+
+def test_poor_quality_caps_at_moderate_with_poor_factor():
+    cands = [
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=268,
+            source_type=CandidateSourceType.PROTOCOL_TEST,
+            source_date=date(2026, 4, 1),
+            recency_days=5,
+            protocol_quality=ProtocolQuality.POOR,
+        ),
+    ]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert conf.confidence_level == ConfidenceLevel.MODERATE
+    assert "evidence quality is poor" in conf.limiting_factors
+
+
+def test_vendor_disagreement_does_not_drop_to_low():
+    cands = [
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=268,
+            source_type=CandidateSourceType.PROTOCOL_TEST,
+            source_date=date(2026, 2, 23),
+            recency_days=42,
+            staleness_band=StalenessBand.AGING,
+        ),
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=289,
+            source_type=CandidateSourceType.VENDOR_ESTIMATE,
+            source_date=date(2026, 3, 29),
+            recency_days=8,
+            protocol_quality=ProtocolQuality.UNKNOWN,
+            outlier_status=OutlierStatus.POSSIBLE_HIGH_OUTLIER,
+        ),
+    ]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert conf.confidence_level == ConfidenceLevel.MODERATE
+    assert "recent vendor disagreement" in conf.limiting_factors
+
+
+def test_low_confidence_manual_anchor_is_not_usable_for_prescription():
+    candidates = [
+        _c(
+            anchor_id=AnchorId.FTP,
+            value=250,
+            source_type=CandidateSourceType.MANUAL_ENTRY,
+            source_date=date(2026, 4, 1),
+            protocol_quality=ProtocolQuality.UNKNOWN,
+        )
+    ]
+    selected = select_authoritative(AnchorId.FTP, candidates, AS_OF)
+
+    confidence = score_confidence(AnchorId.FTP, selected, candidates, AS_OF)
+
+    assert confidence.confidence_level == ConfidenceLevel.LOW
+    assert confidence.usable_for_zone_setting is False
+    assert confidence.usable_for_session_targeting is False
+
+
+def test_confidence_is_scored_on_the_candidate_selection_chose():
+    """Two rows of one day, type and value (a recorded test and its declaration): selection ranks
+    the one with a supporting effort first, and the confidence is that row's (survey C-8). It used
+    to re-find the selected candidate by type, day and value, take the first such row, the
+    poor-quality one, and score the anchor moderate on a quality the selection never chose."""
+    poor = _c(
+        anchor_id=AnchorId.FTP, value=280, source_type=CandidateSourceType.PROTOCOL_TEST,
+        source_date=date(2026, 4, 4), recency_days=2, protocol_quality=ProtocolQuality.POOR,
+    )
+    chosen = _c(
+        anchor_id=AnchorId.FTP, value=280, source_type=CandidateSourceType.PROTOCOL_TEST,
+        source_date=date(2026, 4, 4), recency_days=2, protocol_quality=ProtocolQuality.HIGH,
+        supporting_efforts_count=1,
+    )
+    cands = [poor, chosen]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    assert sel.candidate is chosen
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert conf.confidence_level == ConfidenceLevel.HIGH
+    assert "evidence quality is poor" not in conf.limiting_factors
+
+
+# ── The science review of 2026-11-28 (round 2, item 16) ─────────────────────────────────────────
+
+
+def _test(value, days_ago, protocol="ftp_20min", **k):
+    """One FTP result, ``days_ago`` before AS_OF, shown as its watts."""
+    day = AS_OF.date() - timedelta(days=days_ago)
+    fields = dict(
+        anchor_id=AnchorId.FTP, value=value, display_value=f"{value:g}", source_type=CandidateSourceType.PROTOCOL_TEST,
+        source_date=day, recency_days=days_ago, evidence_ref={"test_protocol_id": protocol} if protocol else None,
+        staleness_band=StalenessBand.FRESH if days_ago <= 42 else StalenessBand.AGING,
+    )
+    return _c(**(fields | k))
+
+
+def _confidence(cands):
+    return score_confidence(AnchorId.FTP, select_authoritative(AnchorId.FTP, cands, AS_OF), cands, AS_OF)
+
+
+def test_a_placeholder_error_confirms_no_change_s1():
+    """S1: ``ftp_20min``'s error is a placeholder (bar 13.9 %), so whether a later result confirms
+    the selected level is read on the 5 % band. A 247 W test does not confirm 280 W over an
+    older 250 W ramp."""
+    conf = _confidence([_test(280, 2), _test(250, 60, "ftp_ramp"), _test(247, 30)])
+    assert conf.confidence_level is ConfidenceLevel.LOW
+    assert conf.disagreeing_results.startswith(
+        "protocol_test 250 W (2026-02-05) to protocol_test 280 W (2026-04-04) is a change of +12.0%"
+    )
+    # Inside the placeholder's bar, outside the band: still no confirmation.
+    conf = _confidence([_test(280, 2), _test(230, 60, "ftp_ramp"), _test(262, 30)])
+    assert conf.confidence_level is ConfidenceLevel.LOW
+    assert "protocol_test 230 W (2026-02-05) to the selected 280 W (2026-04-04) is a change of +21.7%" in (
+        conf.limiting_factors
+    )
+
+
+def test_a_confirming_result_is_nearer_the_new_level_than_the_old():
+    """280 W, then 267 W beside an older 260 W: 267 W is inside the band of 280 W but nearer 260 W,
+    so it confirms nothing."""
+    conf = _confidence([_test(280, 2), _test(260, 60, "ftp_ramp"), _test(267, 30)])
+    assert conf.confidence_level is ConfidenceLevel.LOW
+    confirmed = _confidence([_test(280, 2), _test(260, 60, "ftp_ramp"), _test(277, 30)])
+    assert confirmed.confidence_level is ConfidenceLevel.HIGH
+    assert any("a repeated result since confirms the change" in n for n in confirmed.measurement_notes)
+
+
+def test_a_placeholder_pair_claims_no_measurement_and_one_claim_with_the_promotion_s1():
+    """C-3: the note said the two agree within the protocol's measurement error while the promotion
+    beside it said the error is not measured. Both now say it is not measured, and both give the
+    pair one percentage, of the earlier result (the note said 10.7 % beside the promotion's +12.0 %)."""
+    from traen.analytics.threshold_state.actions import build_action_flags
+
+    cands = [_test(280, 2), _test(250, 40)]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert conf.confidence_level is ConfidenceLevel.HIGH
+    assert conf.measurement_notes == [
+        "a second ftp_20min differs by 12.0%, within the 13.9% a change from the earlier 250 W must exceed to "
+        "be real, at the typical error assumed for ftp_20min (not measured); whether that is test error or a "
+        "change is not known"
+    ]
+    (promote,) = [f for f in build_action_flags([sel], [conf], []) if f.action_type.value == "promote_candidate"]
+    assert "ftp_20min's repeat error is not measured" in promote.rationale
+    assert "a change of +12.0%" in promote.rationale
+
+
+def test_a_measured_error_says_the_pair_agrees_and_decides_confirmation(monkeypatch):
+    """With a decision-grade error the note may claim agreement, and its bar decides confirmation."""
+    from traen.analytics.threshold_state import measurement
+
+    monkeypatch.setitem(measurement.PROTOCOL_TYPICAL_ERROR, ("ftp_20min", AnchorId.FTP), measurement.ProtocolError(
+        typical_error_pct=0.05, basis="literature_test_retest", citation="fixture", what_it_is_about="fixture",
+    ))
+    assert _confidence([_test(280, 2), _test(265, 30)]).measurement_notes == [
+        "a second ftp_20min agrees to within the protocol's measurement error"
+    ]
+    conf = _confidence([_test(280, 2), _test(230, 60, "ftp_ramp"), _test(262, 30)])
+    assert conf.confidence_level is ConfidenceLevel.HIGH
+    # Beyond it, the yardstick names the band that decided and the published bar, never "measured".
+    assert _confidence([_test(280, 2), _test(230, 30)]).disagreeing_results == (
+        "protocol_test 230 W (2026-03-07) to protocol_test 280 W (2026-04-04) is a change of +21.7%, beyond the "
+        "5% disagreement band (and the 13.9% a change from the earlier 230 W would need at ftp_20min's published "
+        "typical error)"
+    )
+
+
+def test_the_worst_disagreement_counts_in_every_order_s2():
+    """S2: a mild result listed first masked a moderate one (HIGH where it is MODERATE), and the
+    result named beside a major disagreement was the first major one, not the furthest."""
+    from itertools import permutations
+
+    selected, mild, moderate = _test(250, 2), _test(252, 20, "ftp_ramp"), _test(260, 30, "ftp_ramp")
+    assert {_confidence(list(order)).confidence_level for order in permutations([selected, mild, moderate])} == {
+        ConfidenceLevel.MODERATE
+    }
+    near, far = _test(270, 20, "ftp_ramp"), _test(290, 30, "ftp_ramp")
+    named = {
+        _confidence(list(order)).disagreeing_results for order in permutations([_test(250, 2), near, far])
+    }
+    assert named == {
+        "protocol_test 290 W (2026-03-07) to protocol_test 250 W (2026-04-04) is a change of -13.8%, "
+        "beyond the 5% disagreement band"
+    }
+
+
+def test_what_selection_excludes_moves_no_confidence_s3():
+    """S3: another sport's result, a suspected sensor artifact and a possible high outlier the
+    selector did not choose leave the confidence exactly as it is without them."""
+    lab = _test(250, 2, None, source_type=CandidateSourceType.LAB_TEST)
+    alone = _confidence([lab])
+    for excluded in (
+        _test(300, 10, outlier_status=OutlierStatus.SENSOR_ARTIFACT_SUSPECTED),
+        _test(300, 10, sport_specificity_ok=False),
+        _test(300, 10, outlier_status=OutlierStatus.POSSIBLE_HIGH_OUTLIER),
+    ):
+        assert _confidence([lab, excluded]) == alone, excluded
+    # And where the single-source and vendor checks run (an aging lab test, MODERATE): an
+    # unchosen possible high outlier counted as a second source (review of item 16).
+    aging = _test(270, 60, None, source_type=CandidateSourceType.LAB_TEST)
+    alone = _confidence([aging])
+    assert alone.limiting_factors == ["evidence is aging", "single-source evidence"]
+    vendor = dict(source_type=CandidateSourceType.VENDOR_ESTIMATE, protocol_quality=ProtocolQuality.UNKNOWN)
+    for excluded in (
+        _test(320, 10, outlier_status=OutlierStatus.SENSOR_ARTIFACT_SUSPECTED),
+        _test(320, 10, sport_specificity_ok=False),
+        _test(320, 10, outlier_status=OutlierStatus.POSSIBLE_HIGH_OUTLIER),
+        _test(320, 10, None, outlier_status=OutlierStatus.SENSOR_ARTIFACT_SUSPECTED, **vendor),
+        _test(320, 10, None, sport_specificity_ok=False, **vendor),
+    ):
+        assert _confidence([aging, excluded]) == alone, excluded
+
+
+def test_a_test_and_its_declaration_are_one_administration_s4():
+    """S4 (C-2): the recorded test was what its own declaration superseded, so the promotion
+    compared the test with itself (+0.1 %) and held. The earlier test is what it supersedes."""
+    from traen.analytics.threshold_state.actions import build_action_flags
+
+    cands = [
+        _test(280, 2, supporting_efforts_count=1),
+        _test(279.75, 2, protocol_quality=ProtocolQuality.UNKNOWN, supporting_efforts_count=1),
+        _test(250, 40),
+    ]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert (sel.value, sel.superseded_value) == (280, 250)
+    (promote,) = [f for f in build_action_flags([sel], [conf], []) if f.action_type.value == "promote_candidate"]
+    assert "the earlier ftp_20min gave 250 W, a change of +12.0%" in promote.rationale
+    assert not any("0.1%" in n for n in conf.measurement_notes)
+
+
+def test_two_protocols_a_day_apart_are_two_results_s4():
+    """A Saturday ramp and a Sunday 20-minute test are two administrations: still a major spread."""
+    conf = _confidence([_test(260, 2), _test(300, 3, "ftp_ramp")])
+    assert conf.confidence_level is ConfidenceLevel.LOW
+
+
+def test_a_test_and_its_declaration_are_a_single_source_s4():
+    conf = _confidence([
+        _test(280, 60, supporting_efforts_count=1),
+        _test(279.75, 60, protocol_quality=ProtocolQuality.UNKNOWN, supporting_efforts_count=1),
+    ])
+    assert conf.confidence_level is ConfidenceLevel.MODERATE
+    assert "single-source evidence" in conf.limiting_factors
+
+
+# ── The reviews of the item 16 diff (2026-11-28) ────────────────────────────────────────────────
+
+
+def _flags(cands):
+    from traen.analytics.threshold_state.actions import build_action_flags
+
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    flags = build_action_flags([sel], [score_confidence(AnchorId.FTP, sel, cands, AS_OF)], [])
+    return [f.action_type.value for f in flags]
+
+
+def test_a_first_test_recorded_and_declared_replaces_nothing():
+    """The promotion counted rows: an athlete's first test, recorded at 280 W and declared at
+    279.75 W, read "ftp is now 280 W ... zones and targets already use it", and so did a test
+    beside only a suspected sensor artifact. It counts the other administrations selection
+    chose among."""
+    recorded = _test(280, 2, supporting_efforts_count=1)
+    declared = _test(279.75, 2, protocol_quality=ProtocolQuality.UNKNOWN, supporting_efforts_count=1)
+    assert "promote_candidate" not in _flags([recorded, declared])
+    artifact = _test(250, 40, outlier_status=OutlierStatus.SENSOR_ARTIFACT_SUSPECTED)
+    assert "promote_candidate" not in _flags([recorded, artifact])
+    # A result it does replace still raises it: an earlier test, or a vendor estimate.
+    assert "promote_candidate" in _flags([recorded, declared, _test(250, 40)])
+    vendor = _test(
+        289, 9, None, source_type=CandidateSourceType.VENDOR_ESTIMATE, protocol_quality=ProtocolQuality.UNKNOWN
+    )
+    assert "promote_candidate" in _flags([recorded, vendor])
+    sel = select_authoritative(AnchorId.FTP, [recorded, declared, artifact], AS_OF)
+    assert (sel.selected_from_n_candidates, sel.other_administrations) == (3, 0)
+
+
+def test_an_earlier_administration_held_twice_is_one_result():
+    """An earlier ftp_20min recorded at 270 W and declared at 269.75 W made two notes beside a
+    300 W test: one administration is one result."""
+    conf = _confidence([
+        _test(300, 2, supporting_efforts_count=1),
+        _test(270, 30, supporting_efforts_count=1),
+        _test(269.75, 30, protocol_quality=ProtocolQuality.UNKNOWN, supporting_efforts_count=1),
+    ])
+    assert conf.confidence_level is ConfidenceLevel.HIGH
+    assert len(conf.measurement_notes) == 1, conf.measurement_notes
+
+
+def test_a_pair_is_banded_on_the_earlier_result():
+    """The bands read a change from the earlier result (E-S152): 250 then 262.6 W is +5.04 %,
+    major; 262.6 then 250 W is -4.80 %, moderate. Two methods, so the bands alone decide."""
+    rise = _confidence([_test(262.6, 2), _test(250, 30, "ftp_ramp")])
+    assert rise.confidence_level is ConfidenceLevel.LOW
+    assert "protocol_test 250 W (2026-03-07) to the selected 262.6 W (2026-04-04) is a change of +5.0%" in (
+        rise.limiting_factors
+    )
+    fall = _confidence([_test(250, 2), _test(262.6, 30, "ftp_ramp")])
+    assert fall.confidence_level is ConfidenceLevel.MODERATE
+    assert "major disagreement between trustworthy sources" not in fall.limiting_factors

@@ -1,0 +1,23 @@
+{
+  "note": "Equipment across three sets (buoy+paddles, pull, fins) — each widens the plausible speed band differently, and only the 6x100 carries a stated send-off.",
+  "css_seconds_per_100m": 84.0,
+  "text": "42 min\n400 swim\n300 pull with buoy and paddles\n6x100 pull on 1:45\n400 kick with fins\n200 easy",
+  "expected": {
+    "sets": [
+      {
+        "order": 3,
+        "reps": 6,
+        "rep_distance_m": 100.0,
+        "send_off_seconds": 105.0
+      }
+    ],
+    "swum_seconds_range": [
+      1650,
+      2580
+    ],
+    "estimated_tss_range": [
+      22,
+      55
+    ]
+  }
+}

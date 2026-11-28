@@ -1,0 +1,3654 @@
+{
+ "about": "Photo renditions for the app (m003 ARCH-006). Written by scripts/images/renditions.py from the design-direction image library; do not edit by hand.",
+ "images": [
+  {
+   "id": "bike-coastal-tempo",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "coastal",
+    "tempo",
+    "cycling"
+   ],
+   "alt": "A man in an orange helmet riding a road bicycle beside the coast.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-coastal-tempo-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "bike-coastal-tempo-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "bike-coastal-tempo-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "bike-coastal-tempo-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "bike-coastal-tempo-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-dawn-country-ride",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "dawn",
+    "endurance",
+    "countryside"
+   ],
+   "alt": "A woman in an orange helmet riding a road bicycle on a misty lane at dawn.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-dawn-country-ride-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "bike-dawn-country-ride-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "bike-dawn-country-ride-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "bike-dawn-country-ride-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "bike-dawn-country-ride-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-endurance-country-female",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "endurance",
+    "countryside",
+    "road"
+   ],
+   "alt": "A woman in an orange helmet riding a road bicycle on a country road.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-endurance-country-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "bike-endurance-country-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "bike-endurance-country-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "bike-endurance-country-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "bike-endurance-country-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-gravel-forest",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "gravel",
+    "forest",
+    "cycling"
+   ],
+   "alt": "A woman riding an orange gravel bicycle on a forest track.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-gravel-forest-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "bike-gravel-forest-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "bike-gravel-forest-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "bike-gravel-forest-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "bike-gravel-forest-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-hill-climb",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "hill",
+    "climbing",
+    "cycling"
+   ],
+   "alt": "A woman riding an orange road bicycle up a countryside road above a lake.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-hill-climb-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "bike-hill-climb-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "bike-hill-climb-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "bike-hill-climb-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "bike-hill-climb-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-hills-road-male",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "hill",
+    "climb",
+    "coastal",
+    "road"
+   ],
+   "alt": "A man in an orange helmet climbing a winding road above the sea.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-hills-road-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "bike-hills-road-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "bike-hills-road-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "bike-hills-road-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "bike-hills-road-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-indoor-trainer",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "indoor",
+    "trainer",
+    "intervals"
+   ],
+   "alt": "A man riding hard on an indoor trainer beside an orange fan.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-indoor-trainer-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "bike-indoor-trainer-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "bike-indoor-trainer-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "bike-indoor-trainer-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "bike-indoor-trainer-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-long-distance-male",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "long ride",
+    "endurance",
+    "countryside",
+    "road"
+   ],
+   "alt": "A man in an orange helmet on a long ride above a lake.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-long-distance-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "bike-long-distance-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "bike-long-distance-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "bike-long-distance-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "bike-long-distance-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-parked-cafe-stop",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "rest stop",
+    "equipment",
+    "cycling"
+   ],
+   "alt": "A road bicycle against a bench outside a country café, an orange helmet on the bench.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-parked-cafe-stop-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "bike-parked-cafe-stop-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "bike-parked-cafe-stop-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "bike-parked-cafe-stop-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "bike-parked-cafe-stop-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-recovery-flat-female",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "recovery",
+    "easy",
+    "lakeside",
+    "road"
+   ],
+   "alt": "A woman riding an orange bicycle easily on a lakeside road.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-recovery-flat-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "bike-recovery-flat-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "bike-recovery-flat-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "bike-recovery-flat-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "bike-recovery-flat-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-road-endurance",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "road",
+    "endurance",
+    "cycling"
+   ],
+   "alt": "A woman in an orange helmet riding a road bicycle on a country lane.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-road-endurance-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "bike-road-endurance-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "bike-road-endurance-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "bike-road-endurance-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "bike-road-endurance-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-sprint-road-male",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "sprint",
+    "road"
+   ],
+   "alt": "A man sprinting low on an orange road bicycle beside a lake.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-sprint-road-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "bike-sprint-road-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "bike-sprint-road-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "bike-sprint-road-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "bike-sprint-road-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-tempo-coastal-male",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "tempo",
+    "coastal",
+    "road"
+   ],
+   "alt": "A man in an orange helmet riding a road bicycle along a coastal road.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-tempo-coastal-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "bike-tempo-coastal-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "bike-tempo-coastal-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "bike-tempo-coastal-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "bike-tempo-coastal-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-threshold-trainer-female",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "threshold",
+    "indoor",
+    "trainer"
+   ],
+   "alt": "A woman riding hard on an indoor trainer, an orange towel on the bars.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-threshold-trainer-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "bike-threshold-trainer-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "bike-threshold-trainer-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "bike-threshold-trainer-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "bike-threshold-trainer-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-training-pair",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "pair",
+    "endurance",
+    "road"
+   ],
+   "alt": "Two cyclists riding in single file on a country road, the leader in an orange helmet.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-training-pair-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "bike-training-pair-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "bike-training-pair-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "bike-training-pair-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "bike-training-pair-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-urban-easy-spin",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "recovery",
+    "urban",
+    "focused athlete"
+   ],
+   "alt": "A man riding an orange road bicycle along an urban waterfront.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-urban-easy-spin-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "bike-urban-easy-spin-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "bike-urban-easy-spin-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "bike-urban-easy-spin-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "bike-urban-easy-spin-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-vo2max-climb-female",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "vo2max",
+    "intervals",
+    "climb",
+    "road"
+   ],
+   "alt": "A woman in an orange helmet climbing a country road out of the saddle.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-vo2max-climb-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "bike-vo2max-climb-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "bike-vo2max-climb-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "bike-vo2max-climb-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "bike-vo2max-climb-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "bike-wet-country-road",
+   "sport": "bike",
+   "category": "cycling",
+   "tags": [
+    "rain",
+    "winter",
+    "road cycling"
+   ],
+   "alt": "A man in an orange jacket riding a road bicycle on a wet winter road.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "bike-wet-country-road-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "bike-wet-country-road-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "bike-wet-country-road-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "bike-wet-country-road-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "bike-wet-country-road-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "nature-coastal-path",
+   "sport": null,
+   "category": "environment",
+   "tags": [
+    "coastal",
+    "path",
+    "long run",
+    "background"
+   ],
+   "alt": "An empty coastal path through dunes, an orange life ring on a post.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "nature-coastal-path-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "nature-coastal-path-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "nature-coastal-path-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "nature-coastal-path-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "nature-coastal-path-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "nature-country-cycling-road",
+   "sport": null,
+   "category": "environment",
+   "tags": [
+    "road",
+    "countryside",
+    "cycling",
+    "background"
+   ],
+   "alt": "An empty country road between hedges, with an orange reflector post.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "nature-country-cycling-road-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "nature-country-cycling-road-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "nature-country-cycling-road-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "nature-country-cycling-road-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "nature-country-cycling-road-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "nature-lake-morning",
+   "sport": null,
+   "category": "environment",
+   "tags": [
+    "lake",
+    "open water",
+    "morning",
+    "background"
+   ],
+   "alt": "A still lake at dawn with a timber jetty and one orange buoy.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "nature-lake-morning-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "nature-lake-morning-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "nature-lake-morning-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "nature-lake-morning-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "nature-lake-morning-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "nature-pine-running-path",
+   "sport": null,
+   "category": "environment",
+   "tags": [
+    "forest",
+    "trail",
+    "quiet",
+    "background"
+   ],
+   "alt": "An empty gravel path through pine forest beside water, an orange mark on a tree.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "nature-pine-running-path-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "nature-pine-running-path-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "nature-pine-running-path-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "nature-pine-running-path-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 74
+    },
+    {
+     "file": "nature-pine-running-path-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "nature-rain-wet-park-path",
+   "sport": null,
+   "category": "environment",
+   "tags": [
+    "rain",
+    "park",
+    "road",
+    "weather",
+    "background"
+   ],
+   "alt": "An empty wet park path with puddles and an orange bench.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "nature-rain-wet-park-path-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "nature-rain-wet-park-path-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "nature-rain-wet-park-path-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "nature-rain-wet-park-path-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "nature-rain-wet-park-path-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "nature-rolling-hill-trail",
+   "sport": null,
+   "category": "environment",
+   "tags": [
+    "hill",
+    "trail",
+    "outdoor",
+    "background"
+   ],
+   "alt": "An empty dirt trail over grassy hills, marked by an orange post.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "nature-rolling-hill-trail-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "nature-rolling-hill-trail-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "nature-rolling-hill-trail-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "nature-rolling-hill-trail-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "nature-rolling-hill-trail-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "nature-winter-gravel-lane",
+   "sport": null,
+   "category": "environment",
+   "tags": [
+    "winter",
+    "gravel",
+    "cold",
+    "background"
+   ],
+   "alt": "An empty gravel lane between frosted fields, an orange snow pole at its edge.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "nature-winter-gravel-lane-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "nature-winter-gravel-lane-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "nature-winter-gravel-lane-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "nature-winter-gravel-lane-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "nature-winter-gravel-lane-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "recovery-mobility-mat",
+   "sport": "strength",
+   "category": "preparation",
+   "tags": [
+    "mobility",
+    "recovery",
+    "indoor"
+   ],
+   "alt": "A woman doing seated mobility work on an orange mat.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "recovery-mobility-mat-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "recovery-mobility-mat-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "recovery-mobility-mat-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "recovery-mobility-mat-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "recovery-mobility-mat-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-city-recovery",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "recovery run",
+    "urban",
+    "focused athlete"
+   ],
+   "alt": "A man in an orange beanie jogging along a city waterfront.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-city-recovery-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-city-recovery-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-city-recovery-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-city-recovery-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-city-recovery-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-coastal-long-run",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "long run",
+    "coastal",
+    "outdoor"
+   ],
+   "alt": "A man in orange shorts running on a gravel path beside the sea.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-coastal-long-run-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-coastal-long-run-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-coastal-long-run-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-coastal-long-run-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-coastal-long-run-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-country-lane-easy",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "running",
+    "country road",
+    "easy run"
+   ],
+   "alt": "A woman in orange shorts running on a winding country lane.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-country-lane-easy-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-country-lane-easy-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-country-lane-easy-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-country-lane-easy-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-country-lane-easy-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-endurance-forest-female",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "easy",
+    "endurance",
+    "forest",
+    "trail"
+   ],
+   "alt": "A woman in orange shorts running easily on a forest trail, seen from behind.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-endurance-forest-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "run-endurance-forest-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "run-endurance-forest-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "run-endurance-forest-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 66
+    },
+    {
+     "file": "run-endurance-forest-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-forest-easy-pace",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "easy run",
+    "forest",
+    "morning"
+   ],
+   "alt": "A woman in an orange cap running on a forest gravel path, seen from behind.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-forest-easy-pace-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-forest-easy-pace-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-forest-easy-pace-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-forest-easy-pace-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-forest-easy-pace-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-hills-trail-female",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "hill",
+    "trail",
+    "forest"
+   ],
+   "alt": "A woman in an orange cap running uphill on a rocky forest trail.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-hills-trail-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "run-hills-trail-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "run-hills-trail-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "run-hills-trail-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 74
+    },
+    {
+     "file": "run-hills-trail-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-lit-evening-path",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "evening",
+    "urban",
+    "reflective"
+   ],
+   "alt": "A woman in an orange reflective vest running on a lamp-lit path at dusk.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-lit-evening-path-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-lit-evening-path-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-lit-evening-path-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-lit-evening-path-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-lit-evening-path-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-long-coastal-female",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "long run",
+    "coastal",
+    "trail"
+   ],
+   "alt": "A woman in orange shorts on a long run along a wet coastal path.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-long-coastal-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "run-long-coastal-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "run-long-coastal-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "run-long-coastal-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "run-long-coastal-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-park-after-rain",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "running",
+    "park",
+    "rain",
+    "weather"
+   ],
+   "alt": "A woman in orange shorts running on a wet park path after rain.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-park-after-rain-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-park-after-rain-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-park-after-rain-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-park-after-rain-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-park-after-rain-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-park-training-pair",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "social run",
+    "easy",
+    "park"
+   ],
+   "alt": "A man and a woman in an orange cap jogging side by side on a park path.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-park-training-pair-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-park-training-pair-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-park-training-pair-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-park-training-pair-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-park-training-pair-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-rainy-road",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "rain",
+    "road",
+    "weather"
+   ],
+   "alt": "A woman in a rain jacket and an orange cap running on a wet path in the rain.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-rainy-road-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-rainy-road-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-rainy-road-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-rainy-road-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-rainy-road-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-recovery-park-female",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "recovery",
+    "easy",
+    "lakeside",
+    "path"
+   ],
+   "alt": "A woman in an orange beanie jogging gently on a lakeside path.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-recovery-park-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "run-recovery-park-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "run-recovery-park-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "run-recovery-park-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "run-recovery-park-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-sprint-track-male",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "sprint",
+    "speed",
+    "track"
+   ],
+   "alt": "A man in orange shorts sprinting on an athletics track.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-sprint-track-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "run-sprint-track-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "run-sprint-track-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "run-sprint-track-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "run-sprint-track-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-tempo-road-male",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "tempo",
+    "coastal",
+    "road"
+   ],
+   "alt": "A man in orange shorts running at a strong pace on a coastal road.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-tempo-road-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "run-tempo-road-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "run-tempo-road-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "run-tempo-road-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "run-tempo-road-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-threshold-track-female",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "threshold",
+    "track"
+   ],
+   "alt": "A woman in orange shorts running hard on an athletics track.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-threshold-track-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "run-threshold-track-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "run-threshold-track-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "run-threshold-track-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "run-threshold-track-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-track-intervals",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "intervals",
+    "track",
+    "speed"
+   ],
+   "alt": "A woman in orange shorts running fast around the bend of an athletics track.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-track-intervals-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-track-intervals-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-track-intervals-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-track-intervals-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-track-intervals-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-trail-uphill",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "trail",
+    "hill",
+    "climbing"
+   ],
+   "alt": "A man in orange shorts running uphill on a rocky trail.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-trail-uphill-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-trail-uphill-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-trail-uphill-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-trail-uphill-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-trail-uphill-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-treadmill-indoor",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "indoor",
+    "treadmill",
+    "running"
+   ],
+   "alt": "A man running on a treadmill by a window, an orange towel on its rail.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-treadmill-indoor-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-treadmill-indoor-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-treadmill-indoor-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-treadmill-indoor-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-treadmill-indoor-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-vo2max-intervals-male",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "vo2max",
+    "intervals",
+    "riverside"
+   ],
+   "alt": "A man in orange shorts running fast on a riverside path by a town.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-vo2max-intervals-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "run-vo2max-intervals-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "run-vo2max-intervals-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "run-vo2max-intervals-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "run-vo2max-intervals-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-winter-gravel",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "winter",
+    "gravel",
+    "easy run"
+   ],
+   "alt": "A woman in an orange headband running on a gravel road past frosted fields.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-winter-gravel-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-winter-gravel-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-winter-gravel-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-winter-gravel-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-winter-gravel-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "run-woodland-finish",
+   "sport": "run",
+   "category": "running",
+   "tags": [
+    "cooldown",
+    "recovery",
+    "woodland"
+   ],
+   "alt": "A woman cooling down on a woodland path, an orange jacket tied at her waist.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "run-woodland-finish-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "run-woodland-finish-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "run-woodland-finish-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "run-woodland-finish-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "run-woodland-finish-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "strength-calf-raise",
+   "sport": "strength",
+   "category": "preparation",
+   "tags": [
+    "strength",
+    "calf",
+    "indoor"
+   ],
+   "alt": "A man doing a single-leg calf raise on an orange step beside a wall.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "strength-calf-raise-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "strength-calf-raise-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "strength-calf-raise-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "strength-calf-raise-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "strength-calf-raise-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "strength-core-female",
+   "sport": "strength",
+   "category": "strength",
+   "tags": [
+    "core",
+    "plank",
+    "indoor"
+   ],
+   "alt": "A woman holding a forearm plank on an orange mat.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "strength-core-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "strength-core-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "strength-core-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "strength-core-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "strength-core-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "strength-full-body-female",
+   "sport": "strength",
+   "category": "strength",
+   "tags": [
+    "full body",
+    "squat",
+    "indoor"
+   ],
+   "alt": "A woman doing a goblet squat with an orange dumbbell in a bright studio.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "strength-full-body-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "strength-full-body-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "strength-full-body-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "strength-full-body-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "strength-full-body-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "strength-lower-body-female",
+   "sport": "strength",
+   "category": "strength",
+   "tags": [
+    "lower body",
+    "split squat",
+    "indoor"
+   ],
+   "alt": "A woman doing a split squat with her back foot on a bench, holding orange dumbbells.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "strength-lower-body-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "strength-lower-body-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "strength-lower-body-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "strength-lower-body-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "strength-lower-body-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "strength-mobility-male",
+   "sport": "strength",
+   "category": "strength",
+   "tags": [
+    "mobility",
+    "stretch",
+    "indoor"
+   ],
+   "alt": "A man in a kneeling hip flexor stretch on an orange mat.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "strength-mobility-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "strength-mobility-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "strength-mobility-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "strength-mobility-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "strength-mobility-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "strength-split-squat",
+   "sport": "strength",
+   "category": "preparation",
+   "tags": [
+    "strength",
+    "bodyweight",
+    "indoor"
+   ],
+   "alt": "A woman doing a bodyweight split squat in a bright studio beside an orange mat.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "strength-split-squat-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "strength-split-squat-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "strength-split-squat-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "strength-split-squat-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "strength-split-squat-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "strength-upper-body-male",
+   "sport": "strength",
+   "category": "strength",
+   "tags": [
+    "upper body",
+    "band",
+    "indoor"
+   ],
+   "alt": "A man doing a standing row with an orange resistance band.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "strength-upper-body-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "strength-upper-body-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "strength-upper-body-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "strength-upper-body-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "strength-upper-body-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-empty-lap-pool",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "pool",
+    "venue",
+    "background"
+   ],
+   "alt": "An empty indoor lap pool with an orange kickboard on the deck.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-empty-lap-pool-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "swim-empty-lap-pool-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "swim-empty-lap-pool-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "swim-empty-lap-pool-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "swim-empty-lap-pool-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-endurance-pool-female",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "endurance",
+    "freestyle",
+    "pool",
+    "indoor"
+   ],
+   "alt": "A woman in an orange cap swimming freestyle in an indoor pool.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-endurance-pool-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "swim-endurance-pool-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "swim-endurance-pool-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "swim-endurance-pool-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "swim-endurance-pool-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-lane-water-level",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "pool",
+    "freestyle",
+    "water level"
+   ],
+   "alt": "A man in an orange cap breathing during freestyle, seen at water level.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-lane-water-level-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "swim-lane-water-level-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "swim-lane-water-level-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "swim-lane-water-level-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "swim-lane-water-level-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-long-pool-female",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "long swim",
+    "endurance",
+    "freestyle",
+    "pool"
+   ],
+   "alt": "A woman in an orange cap swimming freestyle beside a lane rope, seen from above.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-long-pool-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "swim-long-pool-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "swim-long-pool-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "swim-long-pool-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "swim-long-pool-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-open-water-male",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "open water",
+    "lake",
+    "wetsuit"
+   ],
+   "alt": "A man in a wetsuit and orange cap swimming freestyle in a lake.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-open-water-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "swim-open-water-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "swim-open-water-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "swim-open-water-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "swim-open-water-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-open-water-parallel-shore",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "open water",
+    "lake",
+    "endurance"
+   ],
+   "alt": "A man in a wetsuit swimming in a lake, towing an orange float.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-open-water-parallel-shore-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "swim-open-water-parallel-shore-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "swim-open-water-parallel-shore-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "swim-open-water-parallel-shore-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "swim-open-water-parallel-shore-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-pool-freestyle",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "pool",
+    "freestyle",
+    "swimming"
+   ],
+   "alt": "A woman in an orange cap swimming freestyle in an indoor pool.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-pool-freestyle-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "swim-pool-freestyle-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "swim-pool-freestyle-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "swim-pool-freestyle-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "swim-pool-freestyle-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-pool-kick-set",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "pool",
+    "kick set",
+    "technique"
+   ],
+   "alt": "A woman kicking with an orange kickboard in a lap lane.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-pool-kick-set-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "swim-pool-kick-set-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "swim-pool-kick-set-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "swim-pool-kick-set-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "swim-pool-kick-set-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-pool-wall-recovery",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "pool",
+    "recovery",
+    "intervals"
+   ],
+   "alt": "A woman in an orange cap resting at the wall of an indoor pool.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-pool-wall-recovery-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "swim-pool-wall-recovery-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "swim-pool-wall-recovery-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "swim-pool-wall-recovery-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "swim-pool-wall-recovery-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-recovery-pool-female",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "recovery",
+    "easy",
+    "pool",
+    "outdoor"
+   ],
+   "alt": "A woman in an orange cap swimming easy breaststroke in an outdoor pool.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-recovery-pool-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "swim-recovery-pool-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "swim-recovery-pool-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "swim-recovery-pool-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "swim-recovery-pool-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-sprint-pool-male",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "sprint",
+    "freestyle",
+    "pool",
+    "indoor"
+   ],
+   "alt": "A man in an orange cap sprinting freestyle in an indoor pool.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-sprint-pool-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "swim-sprint-pool-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "swim-sprint-pool-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "swim-sprint-pool-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "swim-sprint-pool-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-technique-kick-female",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "technique",
+    "kick set",
+    "kickboard",
+    "pool"
+   ],
+   "alt": "A woman kicking with an orange kickboard in an outdoor pool.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-technique-kick-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "swim-technique-kick-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "swim-technique-kick-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "swim-technique-kick-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "swim-technique-kick-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-tempo-pool-male",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "tempo",
+    "freestyle",
+    "pool",
+    "outdoor"
+   ],
+   "alt": "A man in an orange cap swimming freestyle in an outdoor pool.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-tempo-pool-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "swim-tempo-pool-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "swim-tempo-pool-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "swim-tempo-pool-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "swim-tempo-pool-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-threshold-pool-female",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "threshold",
+    "intervals",
+    "pool",
+    "wall"
+   ],
+   "alt": "A woman in an orange cap resting at the wall of an outdoor pool.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-threshold-pool-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "swim-threshold-pool-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "swim-threshold-pool-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "swim-threshold-pool-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "swim-threshold-pool-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-vo2max-intervals-female",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "vo2max",
+    "intervals",
+    "freestyle",
+    "pool"
+   ],
+   "alt": "A woman in an orange cap swimming fast freestyle in an outdoor pool.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-vo2max-intervals-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "swim-vo2max-intervals-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "swim-vo2max-intervals-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "swim-vo2max-intervals-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "swim-vo2max-intervals-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "swim-wetsuit-lakeside-preparation",
+   "sport": "swim",
+   "category": "swimming",
+   "tags": [
+    "open water",
+    "preparation",
+    "wetsuit"
+   ],
+   "alt": "A woman in a wetsuit and orange cap adjusting her goggles by a lake.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "swim-wetsuit-lakeside-preparation-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "swim-wetsuit-lakeside-preparation-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "swim-wetsuit-lakeside-preparation-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "swim-wetsuit-lakeside-preparation-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "swim-wetsuit-lakeside-preparation-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "venue-running-track-curve",
+   "sport": null,
+   "category": "environment",
+   "tags": [
+    "track",
+    "intervals",
+    "venue",
+    "background"
+   ],
+   "alt": "The empty curve of an athletics track with one orange hurdle.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "venue-running-track-curve-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 320,
+     "quality": 60
+    },
+    {
+     "file": "venue-running-track-curve-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 320,
+     "quality": 78
+    },
+    {
+     "file": "venue-running-track-curve-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 533,
+     "quality": 60
+    },
+    {
+     "file": "venue-running-track-curve-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 533,
+     "quality": 78
+    },
+    {
+     "file": "venue-running-track-curve-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "yoga-flow-warrior-male",
+   "sport": "strength",
+   "category": "yoga",
+   "tags": [
+    "yoga",
+    "mobility",
+    "flow"
+   ],
+   "alt": "A man holding a warrior pose on an orange yoga mat.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "yoga-flow-warrior-male-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "yoga-flow-warrior-male-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "yoga-flow-warrior-male-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "yoga-flow-warrior-male-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 74
+    },
+    {
+     "file": "yoga-flow-warrior-male-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "yoga-recovery-low-lunge-female",
+   "sport": "strength",
+   "category": "yoga",
+   "tags": [
+    "yoga",
+    "mobility",
+    "recovery",
+    "stretch"
+   ],
+   "alt": "A woman in a low lunge on an orange yoga mat.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "yoga-recovery-low-lunge-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "yoga-recovery-low-lunge-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "yoga-recovery-low-lunge-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "yoga-recovery-low-lunge-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "yoga-recovery-low-lunge-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  },
+  {
+   "id": "yoga-restorative-childs-pose-female",
+   "sport": "strength",
+   "category": "yoga",
+   "tags": [
+    "yoga",
+    "recovery",
+    "restorative"
+   ],
+   "alt": "A woman resting in child's pose on an orange yoga mat.",
+   "decorative": false,
+   "renditions": [
+    {
+     "file": "yoga-restorative-childs-pose-female-480.avif",
+     "format": "avif",
+     "width": 480,
+     "height": 720,
+     "quality": 60
+    },
+    {
+     "file": "yoga-restorative-childs-pose-female-480.webp",
+     "format": "webp",
+     "width": 480,
+     "height": 720,
+     "quality": 78
+    },
+    {
+     "file": "yoga-restorative-childs-pose-female-800.avif",
+     "format": "avif",
+     "width": 800,
+     "height": 1200,
+     "quality": 60
+    },
+    {
+     "file": "yoga-restorative-childs-pose-female-800.webp",
+     "format": "webp",
+     "width": 800,
+     "height": 1200,
+     "quality": 78
+    },
+    {
+     "file": "yoga-restorative-childs-pose-female-1200.avif",
+     "format": "avif",
+     "width": 1200,
+     "height": 1800,
+     "quality": 60
+    }
+   ]
+  }
+ ]
+}

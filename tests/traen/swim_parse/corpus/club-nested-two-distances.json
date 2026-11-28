@@ -1,0 +1,24 @@
+{
+  "note": "Synthetic, written 2026-09-25 in the style of a real athlete's club-swim notes (send-offs as 'start'/'st.', pauses as 'P0:10'/'sek pause', per-100 pace blocks, nested repeats). A two-part bracketed round with a send-off on each part.",
+  "css_seconds_per_100m": 80.0,
+  "text": "500 warm up\n4x25 fast @0:17, st 0:35\n2x(3x100 @1:25 st 1:40, 2x50 @0:40 st 0:50)\n100 easy\n5x200 pull @3:05. 15 sec pause\n200 easy\nTotal time 65 min",
+  "expected": {
+    "total_distance_m": 2700,
+    "sets": [
+      {
+        "label": "4x25",
+        "reps": 4,
+        "rep_distance_m": 25.0,
+        "rep_seconds": 17.0,
+        "send_off_seconds": 35.0
+      },
+      {
+        "label": "5x200",
+        "reps": 5,
+        "rep_distance_m": 200.0,
+        "rep_seconds": 185.0,
+        "rest_seconds": 15.0
+      }
+    ]
+  }
+}

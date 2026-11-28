@@ -1,0 +1,212 @@
+"""Honest estimates (the agent design's G5, card 14).
+
+"Done when": the audit has no ACWR, the running spike check runs, and CTL, ATL,
+TSB and FTP carry their labels. One section per clause.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from pathlib import Path
+from typing import get_args
+
+import pytest
+
+from scripts.harness import domain_rules
+from tests.traen.activity_fixtures import add_activity
+from tests.traen.analytics.threshold_state.test_measurement_surfaces import _four_path_result
+from tests.traen.audit_yaml import endurance_session, week_before, week_yaml
+from tests.traen.plan_rows import parse_week_text
+from traen.analytics.audit.baselines import SportBaselines
+from traen.analytics.audit.models import FlagCode, SportRamp
+from traen.analytics.audit.ramp import build_ramp_section
+from traen.analytics.estimate_labels import ESTIMATE_LABELS, FTP_LABEL
+from traen.analytics.forecast.models import ForecastResult, SeedState
+from traen.analytics.forecast.projection import assemble_forecast
+from traen.analytics.load import get_load_history
+from traen.analytics.threshold_state.view import agent_view
+from traen.db.session import open_session
+from traen.enums import LoadBasis, SportType
+from traen.plan.dates import session_date
+from traen.timezone import use_athlete_zone
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _run_week(minutes: float, *, iso: str = "2026-W28", workout_type: str = "long"):
+    return parse_week_text(week_yaml(iso, [
+        endurance_session(sport="run", day="sat", minutes=minutes, workout_type=workout_type, sid="s_honest0001"),
+    ]))
+
+
+def _base(avg: float, *, longest_30d=None, longest_90d=None) -> dict[str, SportBaselines]:
+    return {"run": SportBaselines(
+        sport="run", weekly_avg_minutes_28d=avg, weekly_avg_load_28d=avg,
+        longest_minutes_30d=longest_30d, longest_minutes_90d=longest_90d,
+    )}
+
+
+def _ramp(week, baselines, prev_week=None):
+    return build_ramp_section(
+        week=week, prev_week=prev_week or week_before(week), baselines=baselines, estimates=[],
+    )
+
+
+# ── the audit has no ACWR ────────────────────────────────────────────────────
+
+
+def test_the_audit_vocabulary_and_ramp_carry_no_acute_chronic_ratio():
+    assert not {c for c in get_args(FlagCode) if "CHRONIC" in c or "ACWR" in c}
+    assert not {f for f in SportRamp.model_fields if "chronic" in f or "acwr" in f}
+
+
+def test_a_week_far_above_the_28_day_average_draws_no_ratio_flag_and_keeps_the_average_as_context():
+    """Planned 360 min on a 240 min/wk average used to read `1.5x` and warn."""
+    section, flags = _ramp(_run_week(360, workout_type="easy"), _base(240.0, longest_30d=360.0))
+    assert flags == []
+    run = next(s for s in section.sports if s.sport == "run")
+    assert run.baseline_weekly_minutes_28d == 240.0
+
+
+def test_week_to_week_change_is_descriptive_context_never_an_injury_predictor():
+    prev = _run_week(300, iso="2026-W27", workout_type="easy")
+    section, flags = _ramp(_run_week(360, workout_type="easy"), _base(300.0, longest_30d=400.0), prev_week=prev)
+    assert flags == []
+    assert next(s for s in section.sports if s.sport == "run").wow_ratio == 1.2
+
+
+def test_the_harness_check_passes_on_the_audit_and_fails_on_a_planted_ratio(tmp_path):
+    assert domain_rules.check_audit_has_no_acwr().ok
+    (tmp_path / "ramp.py").write_text(
+        "def build(planned, base):\n"
+        "    chronic_ratio = planned / base.weekly_avg_minutes_28d\n"
+        "    return chronic_ratio\n",
+        encoding="utf-8",
+    )
+    result = domain_rules.check_audit_has_no_acwr(tmp_path)
+    assert not result.ok and "chronic_ratio" in result.detail
+    (tmp_path / "ramp.py").write_text("from traen.analytics.load import compute_load_curve\n", encoding="utf-8")
+    result = domain_rules.check_audit_has_no_acwr(tmp_path)
+    assert not result.ok and "traen.analytics.load" in result.detail
+
+
+AUDIT_ENTRY = "traen/coach/audit_read.py"
+
+
+@pytest.mark.parametrize("plant, finding", [
+    ("\nacwr = 1.3\n", "traen/coach/audit_read.py:"),
+    ("\nfrom traen.analytics.load import seed_state\n", "traen/coach/audit_read.py:"),
+    ("\nimport traen.analytics.load\n", "imports traen.analytics.load"),
+    # the package-level and the relative from-import, and a ratio named by an async def (round 2's
+    # survey, K-10)
+    ("\nfrom traen.analytics import load\n", "imports traen.analytics.load"),
+    ("\nfrom ..analytics import load\n", "imports traen.analytics.load"),
+    ("\nasync def chronic_ramp_of(week):\n    return None\n", "chronic_ramp_of"),
+])
+def test_the_audits_db_entry_is_the_audits_code(scratch_tree, plant, finding):
+    """The entry left `traen/analytics/audit/` for `traen/coach/` (code-quality piece 13): the
+    guard follows it, by the assembler it calls, so a ratio or the load model there fails too."""
+    assert domain_rules.check_audit_has_no_acwr().ok
+    path = scratch_tree / AUDIT_ENTRY
+    path.write_text(path.read_text(encoding="utf-8") + plant, encoding="utf-8")
+    result = domain_rules.check_audit_has_no_acwr()
+    assert not result.ok and finding in result.detail, result.detail
+
+
+@pytest.mark.parametrize("source", [
+    "from traen.analytics.audit.dated import assemble_dated_audit\n",
+    "from traen.analytics.audit import dated\n\nCALL = dated.assemble_dated_audit\n",
+], ids=["by-name", "off-the-module"])
+def test_any_module_calling_the_audits_assembler_is_held_to_the_rule(scratch_tree, source):
+    (scratch_tree / "traen/pages/_probe_audit.py").write_text(
+        "from traen.analytics.load import seed_state\n" + source, encoding="utf-8",
+    )
+    result = domain_rules.check_audit_has_no_acwr()
+    assert not result.ok and "traen/pages/_probe_audit.py:1: imports traen.analytics.load" in result.detail
+
+
+def test_an_audit_entry_the_check_cannot_find_fails(scratch_tree):
+    """Renamed or moved without the assembler, the entry would leave the guard silently."""
+    (scratch_tree / AUDIT_ENTRY).write_text("def build_dated_audit():\n    return None\n", encoding="utf-8")
+    result = domain_rules.check_audit_has_no_acwr()
+    assert not result.ok and "teach this check" in result.detail, result.detail
+
+
+# ── the running spike check runs ─────────────────────────────────────────────
+
+
+def test_the_spike_check_runs_on_a_return_from_a_break():
+    """Thin recent history used to silence the spike rule — the one case where a
+    single long run is most likely to be a spike (Frandsen et al. 2025)."""
+    section, flags = _ramp(_run_week(60), _base(10.0, longest_30d=40.0))
+    (flag,) = [f for f in flags if f.code == "LONG_RUN_SPIKE"]
+    assert flag.severity == "warning" and "1.50x" in flag.message
+    assert any("return-from-break" in n for n in section.notes)
+
+
+def test_a_run_with_no_reference_says_the_spike_check_had_nothing_to_compare():
+    """No run in the last 30 days: an info says so instead of a comparison (science pre-review R1
+    item 9), and with none in 90 the note says so too."""
+    section, flags = _ramp(_run_week(60), _base(0.0))
+    (flag,) = [f for f in flags if f.code == "LONG_RUN_SPIKE"]
+    assert flag.severity == "info" and "no run on record in the last 30 days" in flag.message
+    assert any("spike check has no reference" in n for n in section.notes)
+
+
+def test_the_spike_check_is_for_running_only():
+    week = parse_week_text(week_yaml("2026-W28", [
+        endurance_session(sport="bike", day="sat", minutes=300, workout_type="endurance", sid="s_honest0002"),
+    ]))
+    baselines = {"bike": SportBaselines(sport="bike", weekly_avg_minutes_28d=100.0, weekly_avg_load_28d=100.0,
+                                        longest_minutes_30d=60.0)}
+    _, flags = _ramp(week, baselines)
+    assert not [f for f in flags if f.code == "LONG_RUN_SPIKE"]
+
+
+# ── CTL, ATL, TSB and FTP carry their labels ─────────────────────────────────
+
+
+def test_the_labels_say_description_and_anchor_not_measure_or_prediction():
+    for key in ("ctl", "atl", "tsb"):
+        assert "description" in ESTIMATE_LABELS[key] and "not" in ESTIMATE_LABELS[key]
+    assert "not a prediction" in ESTIMATE_LABELS["ctl"]
+    assert "training anchor" in FTP_LABEL and "not a measured threshold" in FTP_LABEL
+    assert "lactate steady state" in ESTIMATE_LABELS["css"]
+
+
+def _seed_bike(session, day: dt.date) -> None:
+    add_activity(session, dt.datetime.combine(day, dt.time(12, 0), tzinfo=dt.timezone.utc), sport=SportType.BIKE,
+                 minutes=60, load_score=60.0, load_basis=LoadBasis.EXPLICIT)
+
+
+def test_training_load_labels_ctl_atl_and_tsb():
+    end = dt.date(2026, 9, 5)
+    with open_session() as s:
+        for i in range(14):
+            _seed_bike(s, end - dt.timedelta(days=i))
+    with use_athlete_zone(dt.timezone.utc), open_session() as s:
+        result = get_load_history(s, granularity="week", periods=2, end_date=end, sports=["bike"])
+    for key in ("ctl", "atl", "tsb"):
+        assert result.definitions[key] == ESTIMATE_LABELS[key]
+    assert "prediction" in result.definitions["per_sport_state"]
+
+
+def test_the_forecast_labels_its_load_model_and_the_ftp_it_used():
+    assert {"ctl", "atl", "tsb"} <= set(ForecastResult(seed=SeedState(anchor_date=dt.date(2026, 6, 15))).labels)
+    week = _run_week(60, iso="2026-W25", workout_type="easy")
+    result = assemble_forecast(
+        anchor_date=dt.date(2026, 6, 15), seed_ctl=50.0, seed_atl=50.0,
+        profile={"ftp": 250.0, "threshold_speed": 4.0}, zone_sets={},
+        sessions=[(session_date(week.iso_week, s.day), s) for s in week.sessions],
+    )
+    assert result.labels == {k: ESTIMATE_LABELS[k] for k in ("ctl", "atl", "tsb", "ftp")}
+
+
+def test_the_threshold_read_labels_ftp_once():
+    view = agent_view(_four_path_result())
+    assert view["labels"] == {"ftp": FTP_LABEL}
+
+
+@pytest.mark.parametrize("key", ["ctl", "atl", "tsb", "ftp", "css"])
+def test_every_label_is_one_line_of_plain_text(key):
+    assert "\n" not in ESTIMATE_LABELS[key] and len(ESTIMATE_LABELS[key]) < 260

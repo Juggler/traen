@@ -1,0 +1,29 @@
+{
+  "note": "One session carrying both interval conventions — a send-off set ('on 0:50') and a rest set ('30 seconds rest between'). Converting either into the other silently is the classic misread.",
+  "css_seconds_per_100m": 80.0,
+  "text": "48 min total\n500 warm up\n10x50 on 0:50\n6x100, 30 seconds rest between\n400 pull\n200 down",
+  "expected": {
+    "sets": [
+      {
+        "order": 2,
+        "reps": 10,
+        "rep_distance_m": 50.0,
+        "send_off_seconds": 50.0
+      },
+      {
+        "order": 3,
+        "reps": 6,
+        "rep_distance_m": 100.0,
+        "rest_seconds": 30.0
+      }
+    ],
+    "swum_seconds_range": [
+      1900,
+      2940
+    ],
+    "estimated_tss_range": [
+      28,
+      62
+    ]
+  }
+}

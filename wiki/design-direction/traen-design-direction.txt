@@ -1,0 +1,99 @@
+TRAEN DESIGN DIRECTION
+
+Purpose of this brief
+
+This brief defines the broad design direction for Traen, an endurance-training app for running, cycling and triathlon. It is intended for designers, product teams and AI coding assistants who need to create a coherent interface without access to earlier design conversations.
+
+The direction has been approved. It establishes the intended experience and the relationships between imagery, training data, layout and coaching. Font families, colour values, spacing scales, component measurements and implementation choices remain to be developed.
+
+The central idea
+
+Traen combines the precision of a training instrument with the photographic character of an endurance field guide.
+
+The interface should feel capable, physical and considered. It is comfortable presenting serious technical information while keeping the athlete connected to the experience of training: the road, the pool, the effort, the conditions and the moment of preparation.
+
+Strong numbers and carefully chosen images are equally important parts of this identity. Numbers establish precision. Images bring context, atmosphere and a recognisable relationship to the sport. Their composition should make them feel like parts of the same object.
+
+The intended experience
+
+Traen serves athletes who want to understand their training and act on it. The app should feel useful before a session, clear during preparation and informative afterwards.
+
+The experience is calm and confident. Craft is expressed through clear hierarchy, deliberate composition, readable detail and controls that feel easy to use. The reference to Apple concerns the quality and coherence of the product experience: apparent simplicity, careful handling of complexity and a strong sense that each element belongs.
+
+The athlete should quickly understand what matters now and be able to explore the detail that supports it. The design should accommodate tired eyes, brief visits and deeper analysis with the same visual language.
+
+Information and numerical hierarchy
+
+Training information carries the main hierarchy. Duration, pace, power, distance, repetitions, recovery periods and prescribed intensity should be prominent when they determine what the athlete needs to do.
+
+Give important figures visual weight and place their units and meaning close to them. Supporting labels, tables and annotations should make technical information easy to interpret. Dense information is welcome where it helps the athlete understand a session or assess completed work.
+
+Organise screens around a clear sequence: the session or question at hand, the relevant target or result, the explanation, and the available action. Provide further detail through understandable layers. Essential workout structure should be visible in the session itself.
+
+Charts should behave as useful analytical objects. Their labels, units, comparisons and highlighted points must help explain the information. A short interpretation or access to the coach should connect a technical view to the athlete's practical question.
+
+Photography and the physical experience
+
+Photography is part of the product interface. It should show credible endurance-training situations: a runner on an appropriate path, a cyclist on a road, a swimmer in a pool or open water, and the ordinary preparation and equipment involved in training.
+
+Choose images that relate to the sport, session or context on the screen. A variety of everyday environments is valuable, including indoor training. The visual world should feel inhabited and believable.
+
+The photographic casting direction (revised by the owner on 2026-11-22) is fit, sporty adults aged 25-40 from a wide range of backgrounds, about 60 % women and 40 % men across the set. They are absorbed in the training, unposed and unglamorous: nobody poses, smiles for or looks at the camera. The training situation remains the main subject. Clothing and equipment suit the activity and conditions, with a relaxed athletic fit. Every photograph is a light-silver black-and-white image with exactly one small item, a piece of kit or equipment, in a muted tone of the interface's orange accent, so the photographs and the screens share one colour. These are fictional casting intentions for generated imagery.
+
+Integrate imagery into the composition through curved crops, shaped openings and surfaces that flow around it. A photograph can share a session area with a title and key figures, giving the whole object a distinctive silhouette. Keep text, targets and controls clearly readable.
+
+Image prominence changes with the task. Home and session views can carry stronger photographic presence. Analytical screens use smaller contextual images and give most of their attention to numbers, plots and comparisons. The interface should retain its identity on screens where photography has little or no role.
+
+Composition and graphic character
+
+The overall composition is light, clear and predominantly neutral, with strong contrast where the athlete needs to read, compare or act. Photography supplies much of the natural variation and atmosphere. Accent treatment is selective and consistent, giving emphasis to actions, selected states and relevant data.
+
+Surfaces have a softly sculpted character. Organic curves, gently interrupted edges and occasional shaped transitions give the interface personality. Apply these gestures selectively, allowing tables, charts and controls to remain orderly and easy to read.
+
+The graphic language draws from terrain, routes and training profiles. Fine contour lines and carefully constructed curves can connect photographs, surfaces and data. They should have a quiet supporting role.
+
+An intensity or session profile is a recurring visual device. Its shape should communicate the actual structure of the work: preparation, sustained effort, repetitions, recovery and completion. This gives the product a recognisable motif with a practical purpose.
+
+Coaching within the interface
+
+Coaching is connected to the object the athlete is viewing. On Home it may explain today's choice. In a session it may explain the purpose or what to watch. On a statistics page it may open as a contextual conversation while the relevant chart remains visible.
+
+The voice is direct, specific and respectful. It explains what the athlete should understand or do, the reason behind a decision, and the implications of a change. Technical detail is translated into ordinary language where that helps comprehension.
+
+When a plan changes, make the change understandable through a clear comparison: what was prescribed, what is proposed or updated, and what has been retained. Conversation and structured information should work together.
+
+Applying the direction to the main screens
+
+Home centres on today's training, its key targets, a concise coaching explanation and a clear next action. Relevant photography gives the session presence. The week and other sessions provide supporting context.
+
+An opened session presents the exact work in a readable structure. Important targets, interval patterns, recoveries and duration belong together. A session profile helps the athlete grasp the shape of the workout before reading every step.
+
+Completed-activity views and Stats give strong numerical summaries, useful comparisons and legible charts. Photography becomes a smaller contextual element. The athlete can ask about the information without losing their place.
+
+The weekly plan makes the shape of all seven days easy to understand, including rest, key work and completed sessions. Its density supports planning and comparison.
+
+Coach conversations preserve the relevant session or chart context and give structured decisions a clear place alongside messages.
+
+Interaction and continuity
+
+The same design language should remain recognisable across immediate actions, detailed analysis and conversation. Navigation, hierarchy and interaction behaviour should feel consistent throughout the app.
+
+Controls should feel tactile, precise and dependable. Movement can clarify a transition, a selection or a change in training. It should support orientation and preserve a stable reading experience.
+
+The app is designed around mobile use, with the same principles carried into larger screens. Accessibility, readable contrast and usable controls are part of the intended quality.
+
+Judging the result
+
+A successful design makes the following qualities apparent:
+
+- The main training target or result is easy to find and understand.
+- Technical information has enough depth to be useful.
+- Photography feels relevant and integrated into the interface.
+- Sculpted forms give the product character while preserving clarity.
+- Coaching is connected to the session, decision or data being discussed.
+- The athlete can recognise the next action.
+- Different screens feel like parts of one coherent product.
+
+Use this brief to develop a family of designs rather than a single repeated layout. Each screen should express the same balance of technical precision, photographic presence and practical clarity in a way that suits its task.
+
+The design references are illustrative explorations. Their sample numbers, chart geometry, photographs and individual controls are examples of the intended composition; they do not establish live training prescriptions or final product specifications.

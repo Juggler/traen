@@ -1,0 +1,24 @@
+{
+  "note": "A genuinely sloppy real-world note: one run-on paragraph, hedged numbers ('abt', 'maybe', 'think'), an unquantified trailing set. The send-off DISAMBIGUATES the pace — 2:05 cannot be per-100 on a 150 leaving on 2:45, so it is per rep.",
+  "css_seconds_per_100m": 92.0,
+  "text": "swim today, abt 45 min. warmed up abt 500, then main set was 6 x 150 off 2:45 felt ok, avg maybe 2:05. finished w some easy 100s, think 3 of them. plus a bit of kick at the end",
+  "expected": {
+    "sets": [
+      {
+        "order": 2,
+        "reps": 6,
+        "rep_distance_m": 150.0,
+        "rep_seconds": 125.0,
+        "send_off_seconds": 165.0
+      }
+    ],
+    "swum_seconds_range": [
+      1600,
+      2760
+    ],
+    "estimated_tss_range": [
+      25,
+      68
+    ]
+  }
+}

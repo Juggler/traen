@@ -1,0 +1,98 @@
+"""The segment map on a recording with the watch's own steps (WP15).
+
+The comparator pairs such a recording on its steps, and a comparison's ``actual.order`` is then a
+place among the watch's steps, not among the stored work bouts; the map must read the same list,
+or ``rep:1`` (the easy block, which the watch recorded as its warm-up) would land on a stride.
+The subject is built in memory: the map is a projection of the stored rows plus the plan.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from traen.analytics.adherence import adherence_to_dict, classify
+from traen.analytics.session_analysis.segments import build_structure
+from traen.analytics.session_analysis.subject import SessionSubject, no_stream_coverage
+from traen.db.models import ActivityResult, RawActivity
+from traen.enums import SportType
+from traen.transformers.plan_flattener import flatten_plan
+
+
+def _timed(name: str, intent: str, minutes: float) -> dict:
+    return {"type": "segment", "name": name, "intent": intent,
+            "prescription": {"mode": "time", "time_minutes": minutes}}
+
+
+PLAN = [
+    _timed("Easy", "work", 30),
+    {"type": "repeat", "name": "Strides", "repeat": {"count": 4},
+     "children": [_timed("Stride", "work", 0.3333), _timed("Jog", "recovery", 1)]},
+    _timed("Easy finish", "cooldown", 5),
+]
+
+#: The watch's steps: warm-up, 4 strides with a jog between each, cool-down (the last jog skipped).
+STEPS = [("warmup", 1800), ("active", 21), ("recovery", 60), ("active", 21), ("recovery", 60), ("active", 21),
+         ("recovery", 60), ("active", 21), ("cooldown", 337)]
+
+
+def _interval_analysis() -> dict:
+    stored, clock = [], 0
+    for order, (kind, seconds) in enumerate(STEPS, start=1):
+        stored.append({"order": order, "kind": kind, "start_sec": clock, "end_sec": clock + seconds,
+                       "duration_sec": seconds, "distance_m": None, "avg_speed": None, "avg_power": None,
+                       "avg_hr": None})
+        clock += seconds
+    bouts = [dict(s) for s in stored if s["kind"] == "active"]
+    recoveries = [{"order": i + 1, "start_sec": a["end_sec"], "end_sec": b["start_sec"],
+                   "duration_sec": b["start_sec"] - a["end_sec"]} for i, (a, b) in enumerate(zip(bouts, bouts[1:]))]
+    return {"sets": [{"set_order": 1, "bouts": bouts, "recoveries": recoveries}], "watch_steps": stored}
+
+
+def _subject() -> SessionSubject:
+    analysis = _interval_analysis()
+    total_min = sum(seconds for _, seconds in STEPS) // 60 + 1
+    activity = ActivityResult(sport_type=SportType.RUN, duration_minutes=total_min, interval_analysis=analysis)
+    adherence = adherence_to_dict(classify(SportType.RUN, PLAN, analysis))
+    return SessionSubject(
+        activity=activity, raw=RawActivity(provider="garmin", provider_activity_id="steps-run"),
+        activity_key="steps-run", day=dt.date(2026, 10, 14), iso_week="2026-W42", stream=None,
+        coverage=no_stream_coverage(None), laps=[], lengths=[], summary=None, entry=None, planned=None,
+        session_revision=None, general_info={}, all_planned=flatten_plan(SportType.RUN, PLAN),
+        adherence=adherence, adherence_failed=None, profile={}, zone_sets={},
+    )
+
+
+def test_each_rep_is_the_watch_step_the_comparator_paired_it_with():
+    structure = build_structure(_subject())
+    reps = {s.id: (s.start_s, s.end_s) for s in structure.segments if s.kind == "rep"}
+    assert reps == {"rep:1": (0, 1800), "rep:2": (1800, 1821), "rep:3": (1881, 1902), "rep:4": (1962, 1983),
+                    "rep:5": (2043, 2064)}
+    assert structure.missing == []
+
+
+def test_the_rest_after_a_stride_is_the_watch_recovery_step_and_the_last_has_none():
+    structure = build_structure(_subject())
+    rests = {s.id: (s.start_s, s.end_s) for s in structure.segments if s.kind == "rest"}
+    assert rests == {"rest:2": (1821, 1881), "rest:3": (1902, 1962), "rest:4": (1983, 2043)}
+    cooldown = next(s for s in structure.segments if s.kind == "cooldown")
+    assert (cooldown.start_s, cooldown.end_s) == (2064, structure.total_s)
+
+
+def test_the_map_numbers_laps_as_the_graded_comparator_does():
+    """A graded ladder's ``actual.order`` is a place among the laps with a duration
+    (``adherence._lap_bouts``); ``segments._lap_bounds`` is indexed by it, so it must keep every
+    such lap. Two laps clamped to stream offset 0 (the transform clamps laps before the stream's
+    start) left the first with no extent, and dropping it moved every later stage onto its
+    neighbour's lap (survey C-14)."""
+    from types import SimpleNamespace
+
+    from traen.analytics.adherence import _lap_bouts
+    from traen.analytics.session_analysis.segments import _lap_bounds
+
+    laps = [SimpleNamespace(split_order=n, duration_seconds=seconds, stream_offset_s=offset)
+            for n, seconds, offset in [(1, 60, 0), (2, 300, 0), (3, 300, 300), (4, 0, 600), (5, 300, 600)]]
+    bounds = _lap_bounds(laps)
+    bouts = _lap_bouts([{"duration_seconds": lap.duration_seconds} for lap in laps])
+    assert len(bounds) == len(bouts) == 4
+    assert [order for order, _, _ in bounds] == [1, 2, 3, 5]
+    assert bounds[0] == (1, 0, 1) and bounds[1] == (2, 0, 300) and bounds[3] == (5, 600, 900)

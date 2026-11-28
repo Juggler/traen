@@ -1,0 +1,147 @@
+"""The post-session record's write — one upsert for every surface.
+
+Three surfaces write a record (the dashboard form, ``record_session_report``, and
+``log_activity`` for the session it creates) and **none of them picks a store**:
+there is one upsert, and whether the raw is manual or device-synced is this module's
+problem, not the surface's. The reads are ``traen.interactions.session_report``.
+
+**No question is minted here.** A form on a session the athlete has just opened
+is the same affordance as the comment box and the completion toggle: nothing
+appears unbidden, and a skipped record produces no follow-up ask.
+"""
+
+from __future__ import annotations
+
+from sqlalchemy.orm import Session
+
+from traen.db.models import RawActivity
+from traen.db.session_report_models import SessionReport
+from traen.interactions.session_report import build_view, raw_for_key, report_for_raw
+from traen.schemas.session_report import SessionReportPatch, SessionReportView
+
+#: The record's word fields: the three a self-report's payload also holds (and a recording's
+#: result may hold a carried copy of), as against the fuelling fields only a record has.
+_WORD_FIELDS = frozenset({"session_rpe", "feel", "notes"})
+
+
+def _blank_patch_clears_the_manual_raw(raw: RawActivity, patch: SessionReportPatch) -> bool:
+    """Is an all-null patch against no record a CLEAR rather than a blank form?
+
+    A manual log can carry RPE / feel / notes in its own payload before any
+    record exists (``log_activity`` wrote them there), and the record mirrors
+    into it. An explicit null on one of those fields, when the payload holds a
+    value, is the athlete clearing it — the no-create guard must let it through
+    or a logged RPE becomes impossible to retract. A device raw's own payload
+    holds none of these; a copy its RESULT carries from a superseded self-report
+    is the other clear a blank patch can be (``traen.sync.manual.carried_words``,
+    which ``put_session_report`` asks first).
+    """
+    if raw.provider != "manual" or raw.superseded_by is not None:
+        return False
+    from traen.schemas.manual_activity import ManualActivityLog
+
+    log = ManualActivityLog.model_validate(raw.raw_data)
+    held = {"session_rpe": log.rpe, "feel": log.feel, "notes": log.notes}
+    return any(held[name] is not None for name in patch.model_fields_set if name in held)
+
+
+def put_session_report(
+    db: Session,
+    activity_key: str,
+    patch: SessionReportPatch,
+    *,
+    source: str = "dashboard",
+    updated_by: str | None = None,
+) -> SessionReportView | None:
+    """Upsert one athlete's account of one session.
+
+    ``source`` says who ENTERED the record and is stamped on creation only; a later
+    write never rewrites it (the agent design's G2: a daily relaying a check-in
+    answer into a report the athlete typed on the dashboard does not relabel it).
+    ``updated_by`` (default: ``source``) names the latest writer.
+
+    Fields the caller mentioned are written; fields it did not are left alone;
+    an explicit ``null`` clears. Does not commit — the caller's session does.
+
+    **A patch that carries no value must not CREATE a row.** A dashboard
+    autosaving an untouched form would otherwise mint a blank record on every
+    session the athlete merely opened, and those phantom rows land straight in
+    the adoption counters this gap is measured by (§8.4). The guard is on
+    *blankness* (:meth:`SessionReportPatch.is_blank`), not on *emptiness*: the
+    first cut tested ``is_empty`` — "no field mentioned" — and no client sent
+    that shape. Both real writers serialised every field they own on every save
+    (the card still does), so a blank strength tail on the completed-click and a
+    blank card autosave arrived as explicit nulls, and four of production's first six
+    records were minted that way. Against an EXISTING record the same nulls are clears and
+    are written, because that is the athlete saying so — and so are nulls that
+    clear a value a manual log already holds in its own payload
+    (:func:`_blank_patch_clears_the_manual_raw`), which is the one case a blank
+    patch with no record is a clear and not a form. Returns ``None`` when there
+    is nothing to show.
+
+    **The manual mirror writes only the fields the caller actually mentioned**
+    (``session_rpe``, ``feel``, ``notes``). Running it on every field broke the tri-state
+    contract the patch model exists to provide: a notes-only patch against a manual
+    activity logged at RPE 8 passed ``None`` down and rewrote the row to no RPE,
+    dropping its load from 64 to the 35 sport-default. An explicit null still
+    clears, because that is the athlete saying so.
+
+    **On a recording, a word field the patch mentions takes over from a carried copy.**
+    A device row may hold an RPE, feel or notes carried from a self-report it superseded,
+    when no record had them (``strength_capture.apply_strength_capture``). Writing that field
+    here — a value or a clear — releases the copy (``traen.sync.manual.carried_words`` /
+    ``release_carried_words``), and a CLEAR of it is a write even with no record yet: it
+    leaves a record row with the field empty, which also ends the rating resolver's read of
+    the carried RPE.
+
+    **A recording's raw is locked before its record whenever the write may race a sync** —
+    a release, or a recording's first record (``traen.sync.manual.lock_recording``): the
+    sync's own order, recording raw, then record, then result.
+    """
+    from traen.sync.manual import (
+        carried_words,
+        lock_recording,
+        mirror_report_into_manual_raw,
+        release_carried_words,
+    )
+
+    raw = raw_for_key(db, activity_key)
+    # Asked before the record is read or written: when it finds a carried copy it takes the
+    # recording raw's lock, and the sync takes that lock before the record.
+    carried = carried_words(db, raw, frozenset(patch.model_fields_set) & _WORD_FIELDS)
+    report = report_for_raw(db, raw.id)
+    if report is None:
+        if patch.is_blank() and not carried and not _blank_patch_clears_the_manual_raw(raw, patch):
+            return None
+        if raw.provider == "garmin" and not carried:
+            # A recording's first record: its raw first, as the sync takes it, and look again
+            # under the lock — a sync may just have re-pointed a self-report's record onto it.
+            lock_recording(db, raw)
+            report = report_for_raw(db, raw.id)
+    if report is None:
+        report = SessionReport(raw_activity_id=raw.id, source=source)
+        db.add(report)
+    elif patch.is_empty():
+        return build_view(db, raw, report)
+    report.updated_by = updated_by or source
+
+    for name, value in patch.assignments().items():
+        setattr(report, name, value)
+    db.flush()
+    if carried:
+        release_carried_words(db, raw, carried)
+
+    # All three subjective fields the manual payload also carries, and the SET of
+    # names the caller mentioned — so an explicit null clears the raw as well as
+    # the record. Mirroring RPE alone let a cleared feel/notes survive on the
+    # RawActivity, and `execution.py` falls back to the activity whenever the
+    # record's field is null, so the old value reappeared downstream.
+    mirrored = patch.model_fields_set & _WORD_FIELDS
+    if mirrored:
+        mirror_report_into_manual_raw(
+            db, raw,
+            session_rpe=report.session_rpe, feel=report.feel, notes=report.notes,
+            fields=frozenset(mirrored),
+        )
+        db.flush()
+    return build_view(db, raw, report)

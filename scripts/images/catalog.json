@@ -1,0 +1,2002 @@
+{
+  "title": "Traen image library",
+  "count": 74,
+  "generation_method": "Codex built-in image_gen, one call per picture (2026-11-22)",
+  "status": "Reusable app image assets",
+  "format": "PNG",
+  "dimensions": {
+    "width": 1536,
+    "height": 1024
+  },
+  "usage": "Contextual and decorative images for training screens; not records of real athletes, locations, sessions or results. Final crops and placements are chosen in the application.",
+  "images": [
+    {
+      "id": 1,
+      "file": "run-forest-easy-pace.png",
+      "title": "Easy forest run",
+      "category": "running",
+      "tags": [
+        "easy run",
+        "forest",
+        "morning"
+      ],
+      "alt": "A woman in an orange cap running on a forest gravel path, seen from behind.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1153074,
+      "sha256": "50a3df80d73f22d5dc23708cf3cfaf2237eed5162f89ac573970ef4ed8cbf5d3",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 28,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the running cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 2,
+      "file": "run-coastal-long-run.png",
+      "title": "Coastal long run",
+      "category": "running",
+      "tags": [
+        "long run",
+        "coastal",
+        "outdoor"
+      ],
+      "alt": "A man in orange shorts running on a gravel path beside the sea.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 985963,
+      "sha256": "fa13f0eaae0eec7b8ad77dd4c614f30e65101f040c4e9e87e734f58732a8bbd4",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 37,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 3,
+      "file": "run-track-intervals.png",
+      "title": "Track interval session",
+      "category": "running",
+      "tags": [
+        "intervals",
+        "track",
+        "speed"
+      ],
+      "alt": "A woman in orange shorts running fast around the bend of an athletics track.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 957387,
+      "sha256": "13e507185e3ddb724e27cb58264ed3de72867cd58ef6a778f731137af08de26c",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 26,
+            "background": "East Asian"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 4,
+      "file": "run-city-recovery.png",
+      "title": "Urban recovery jog",
+      "category": "running",
+      "tags": [
+        "recovery run",
+        "urban",
+        "focused athlete"
+      ],
+      "alt": "A man in an orange beanie jogging along a city waterfront.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 855709,
+      "sha256": "c70fa49e429dce704321f46d9c68a563c3b2350951d09dfb6312689d811aa28a",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 33,
+            "background": "South Asian"
+          }
+        ],
+        "orange_item": "the knitted beanie",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 5,
+      "file": "run-rainy-road.png",
+      "title": "Road run in light rain",
+      "category": "running",
+      "tags": [
+        "rain",
+        "road",
+        "weather"
+      ],
+      "alt": "A woman in a rain jacket and an orange cap running on a wet path in the rain.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 954820,
+      "sha256": "f1cc62df01d6fe686307cae4d43a265a57867d39f098f14e008ef4dfd044a593",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 31,
+            "background": "Latina"
+          }
+        ],
+        "orange_item": "the running cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 6,
+      "file": "run-trail-uphill.png",
+      "title": "Uphill trail effort",
+      "category": "running",
+      "tags": [
+        "trail",
+        "hill",
+        "climbing"
+      ],
+      "alt": "A man in orange shorts running uphill on a rocky trail.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 985121,
+      "sha256": "408223ff2815dd0efb0b4c6c8de728c0d4114d4061a58fbc00ec57e1405fd734",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 39,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 7,
+      "file": "run-park-training-pair.png",
+      "title": "Easy run with a training partner",
+      "category": "running",
+      "tags": [
+        "social run",
+        "easy",
+        "park"
+      ],
+      "alt": "A man and a woman in an orange cap jogging side by side on a park path.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1053917,
+      "sha256": "2c897857c5476f6fbb2960179da2a3e59c2faa96107e8c65fd47551f3d2a7d56",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 29,
+            "background": "Southeast Asian"
+          },
+          {
+            "gender": "man",
+            "age": 34,
+            "background": "Middle Eastern"
+          }
+        ],
+        "orange_item": "the woman's running cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 9,
+      "file": "run-lit-evening-path.png",
+      "title": "Evening run on a lit path",
+      "category": "running",
+      "tags": [
+        "evening",
+        "urban",
+        "reflective"
+      ],
+      "alt": "A woman in an orange reflective vest running on a lamp-lit path at dusk.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1078493,
+      "sha256": "b2b113454481658968a1977d7e0f9f4506cf8de34fafe51f0c2e392005335ff6",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 27,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the reflective safety vest",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 10,
+      "file": "run-treadmill-indoor.png",
+      "title": "Indoor treadmill run",
+      "category": "running",
+      "tags": [
+        "indoor",
+        "treadmill",
+        "running"
+      ],
+      "alt": "A man running on a treadmill by a window, an orange towel on its rail.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 887725,
+      "sha256": "e61d20b08556f850d9efc3e0e91089d44110c28e835ba187e9654fbe64e6993f",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 35,
+            "background": "East Asian"
+          }
+        ],
+        "orange_item": "the small towel hanging on the treadmill rail",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 11,
+      "file": "run-winter-gravel.png",
+      "title": "Cool-weather gravel run",
+      "category": "running",
+      "tags": [
+        "winter",
+        "gravel",
+        "easy run"
+      ],
+      "alt": "A woman in an orange headband running on a gravel road past frosted fields.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1102279,
+      "sha256": "6b9a8f69ad7904fb4847848c6e091b251eb75489ee6b51128049d863a02778c7",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 34,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the knitted headband",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 12,
+      "file": "run-woodland-finish.png",
+      "title": "Easy cooldown after a run",
+      "category": "running",
+      "tags": [
+        "cooldown",
+        "recovery",
+        "woodland"
+      ],
+      "alt": "A woman cooling down on a woodland path, an orange jacket tied at her waist.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1158804,
+      "sha256": "f83dfd3c04729267be7f9f40ef51feb87f70bd2da50f80ff0e7577210cfea139",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 38,
+            "background": "South Asian"
+          }
+        ],
+        "orange_item": "the running jacket tied around her waist",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 13,
+      "file": "bike-road-endurance.png",
+      "title": "Steady road endurance ride",
+      "category": "cycling",
+      "tags": [
+        "road",
+        "endurance",
+        "cycling"
+      ],
+      "alt": "A woman in an orange helmet riding a road bicycle on a country lane.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1036822,
+      "sha256": "952dfc5dfcb799976802687ecb1702277aea72f9f4c9156274a909ce3a3c47fb",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 29,
+            "background": "Middle Eastern"
+          }
+        ],
+        "orange_item": "the bicycle helmet",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 14,
+      "file": "bike-coastal-tempo.png",
+      "title": "Coastal tempo ride",
+      "category": "cycling",
+      "tags": [
+        "coastal",
+        "tempo",
+        "cycling"
+      ],
+      "alt": "A man in an orange helmet riding a road bicycle beside the coast.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1017362,
+      "sha256": "acb74694fd927241e7d5f5bd04493c15680d5dc8c90ebdcdc302562019b09d6e",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 32,
+            "background": "Latino"
+          }
+        ],
+        "orange_item": "the bicycle helmet",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 15,
+      "file": "bike-hill-climb.png",
+      "title": "Seated road hill climb",
+      "category": "cycling",
+      "tags": [
+        "hill",
+        "climbing",
+        "cycling"
+      ],
+      "alt": "A woman riding an orange road bicycle up a countryside road above a lake.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1057006,
+      "sha256": "91708ffeb6d5203f56c18b735952376f6df3ff465ec20ef17c4f5bfc3047f1ee",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 36,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the bicycle frame",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 16,
+      "file": "bike-indoor-trainer.png",
+      "title": "Indoor cycling trainer session",
+      "category": "cycling",
+      "tags": [
+        "indoor",
+        "trainer",
+        "intervals"
+      ],
+      "alt": "A man riding hard on an indoor trainer beside an orange fan.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1013819,
+      "sha256": "ccf68435b734e5c5e719b746c9f915025a5bd58e089e0872d00298f8844b5d75",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 30,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the electric fan",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 17,
+      "file": "bike-gravel-forest.png",
+      "title": "Forest gravel ride",
+      "category": "cycling",
+      "tags": [
+        "gravel",
+        "forest",
+        "cycling"
+      ],
+      "alt": "A woman riding an orange gravel bicycle on a forest track.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1179427,
+      "sha256": "1a038e51d50c6a7466a4c4557dbbeba08a01a38c5b3c6df540a9a8a221e278bb",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 25,
+            "background": "East Asian"
+          }
+        ],
+        "orange_item": "the bicycle frame",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 18,
+      "file": "bike-urban-easy-spin.png",
+      "title": "Easy spin beside the city",
+      "category": "cycling",
+      "tags": [
+        "recovery",
+        "urban",
+        "focused athlete"
+      ],
+      "alt": "A man riding an orange road bicycle along an urban waterfront.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1077765,
+      "sha256": "b79fc2b4cae0b1ac248975844b592dee920798f8c4e506707136dfb67c5b9888",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 40,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the bicycle frame",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 19,
+      "file": "bike-training-pair.png",
+      "title": "Two-rider endurance ride",
+      "category": "cycling",
+      "tags": [
+        "pair",
+        "endurance",
+        "road"
+      ],
+      "alt": "Two cyclists riding in single file on a country road, the leader in an orange helmet.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1092358,
+      "sha256": "b07b94b360ec4e31f695a86a4d7e77b5382a871a1e8616b7cc7324d339d4086e",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 33,
+            "background": "white Scandinavian"
+          },
+          {
+            "gender": "man",
+            "age": 36,
+            "background": "South Asian"
+          }
+        ],
+        "orange_item": "the leading rider's helmet",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 20,
+      "file": "bike-wet-country-road.png",
+      "title": "Cool-weather road cycling",
+      "category": "cycling",
+      "tags": [
+        "rain",
+        "winter",
+        "road cycling"
+      ],
+      "alt": "A man in an orange jacket riding a road bicycle on a wet winter road.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1115362,
+      "sha256": "8f9257b067f87c3faaf9fd3e14c36b6d1934ce606aebb17c1d96becfafcf225c",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 31,
+            "background": "Middle Eastern"
+          }
+        ],
+        "orange_item": "the cycling jacket",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 23,
+      "file": "bike-dawn-country-ride.png",
+      "title": "Early morning endurance ride",
+      "category": "cycling",
+      "tags": [
+        "dawn",
+        "endurance",
+        "countryside"
+      ],
+      "alt": "A woman in an orange helmet riding a road bicycle on a misty lane at dawn.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1060501,
+      "sha256": "43e9c510791d31b66af56bc2cca20f6721be8ce7f5748f5cdf4931bcddd97cfe",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 28,
+            "background": "Latina"
+          }
+        ],
+        "orange_item": "the bicycle helmet",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 24,
+      "file": "bike-parked-cafe-stop.png",
+      "title": "Bicycle at a quiet rest stop",
+      "category": "cycling",
+      "tags": [
+        "rest stop",
+        "equipment",
+        "cycling"
+      ],
+      "alt": "A road bicycle against a bench outside a country café, an orange helmet on the bench.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1578981,
+      "sha256": "cfdd3cd782349ff7cbdd921041f1c78e8929990899291d21f638a979e3f0fe1a",
+      "casting_intent": {
+        "people": [],
+        "orange_item": "the cycling helmet",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 25,
+      "file": "swim-pool-freestyle.png",
+      "title": "Pool freestyle training",
+      "category": "swimming",
+      "tags": [
+        "pool",
+        "freestyle",
+        "swimming"
+      ],
+      "alt": "A woman in an orange cap swimming freestyle in an indoor pool.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1175693,
+      "sha256": "68fab8e460bf2f8e19731e32907caea3d685b66a1c35fb48318918ac090d01e0",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 27,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 26,
+      "file": "swim-lane-water-level.png",
+      "title": "Freestyle at water level",
+      "category": "swimming",
+      "tags": [
+        "pool",
+        "freestyle",
+        "water level"
+      ],
+      "alt": "A man in an orange cap breathing during freestyle, seen at water level.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 982530,
+      "sha256": "ae967518b801f5babf6fed716779205658b0114af27a3f4c9cd39a06c1de5af9",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 35,
+            "background": "East Asian"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 27,
+      "file": "swim-pool-wall-recovery.png",
+      "title": "Recovery at the pool wall",
+      "category": "swimming",
+      "tags": [
+        "pool",
+        "recovery",
+        "intervals"
+      ],
+      "alt": "A woman in an orange cap resting at the wall of an indoor pool.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1195503,
+      "sha256": "b71f29b7864acac803f350d5edee1ebf16dfbbbd790720a066d3c55969b1221c",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 32,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 28,
+      "file": "swim-open-water-parallel-shore.png",
+      "title": "Open-water endurance swim",
+      "category": "swimming",
+      "tags": [
+        "open water",
+        "lake",
+        "endurance"
+      ],
+      "alt": "A man in a wetsuit swimming in a lake, towing an orange float.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 781586,
+      "sha256": "09c9c023f98234ee657f6e4f64736eca52707eff3b68fc79979daf669e553fd0",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 38,
+            "background": "Latino"
+          }
+        ],
+        "orange_item": "the tow float",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 29,
+      "file": "swim-wetsuit-lakeside-preparation.png",
+      "title": "Lakeside swim preparation",
+      "category": "swimming",
+      "tags": [
+        "open water",
+        "preparation",
+        "wetsuit"
+      ],
+      "alt": "A woman in a wetsuit and orange cap adjusting her goggles by a lake.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1048754,
+      "sha256": "9b74ccd5dcfa699a8267c360592d53db5b41ca2fb46ecaf1608681951ad9b1c0",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 30,
+            "background": "South Asian"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 30,
+      "file": "swim-empty-lap-pool.png",
+      "title": "Quiet lap pool",
+      "category": "swimming",
+      "tags": [
+        "pool",
+        "venue",
+        "background"
+      ],
+      "alt": "An empty indoor lap pool with an orange kickboard on the deck.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1297576,
+      "sha256": "b778623e980b139487af4979a0d8496986e275885c43a70b74896155f1e86717",
+      "casting_intent": {
+        "people": [],
+        "orange_item": "one kickboard lying on the pool deck",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 32,
+      "file": "swim-pool-kick-set.png",
+      "title": "Pool kick-set practice",
+      "category": "swimming",
+      "tags": [
+        "pool",
+        "kick set",
+        "technique"
+      ],
+      "alt": "A woman kicking with an orange kickboard in a lap lane.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1100806,
+      "sha256": "0c5da478cfd611cbb68bde4f5b20992822dadc5c430fb813cf709c5de199db7a",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 26,
+            "background": "Southeast Asian"
+          }
+        ],
+        "orange_item": "the kickboard",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 33,
+      "file": "nature-pine-running-path.png",
+      "title": "Pine forest running path",
+      "category": "environment",
+      "tags": [
+        "forest",
+        "trail",
+        "quiet",
+        "background"
+      ],
+      "alt": "An empty gravel path through pine forest beside water, an orange mark on a tree.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1956817,
+      "sha256": "4c2b01377dd29f68cb5392ce4107aee4f49d4c602a0b9c43f11cff5d99caab4f",
+      "casting_intent": {
+        "people": [],
+        "orange_item": "one small painted trail marker on a tree trunk",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 34,
+      "file": "nature-coastal-path.png",
+      "title": "Coastal training path",
+      "category": "environment",
+      "tags": [
+        "coastal",
+        "path",
+        "long run",
+        "background"
+      ],
+      "alt": "An empty coastal path through dunes, an orange life ring on a post.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1434522,
+      "sha256": "9c7de2fa53f0c9a9bb042ba209881a2607c1db5b2f530671397e62b01f8f6816",
+      "casting_intent": {
+        "people": [],
+        "orange_item": "one life ring on a wooden post",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 35,
+      "file": "run-country-lane-easy.png",
+      "title": "Easy run on a country lane",
+      "category": "running",
+      "tags": [
+        "running",
+        "country road",
+        "easy run"
+      ],
+      "alt": "A woman in orange shorts running on a winding country lane.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1118569,
+      "sha256": "715ffd3c2744baff4c5d7ba52dcd2994a9ea587e9fb9be1ecdb47bb31431d724",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 33,
+            "background": "mixed-race"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 36,
+      "file": "venue-running-track-curve.png",
+      "title": "Athletics track curve",
+      "category": "environment",
+      "tags": [
+        "track",
+        "intervals",
+        "venue",
+        "background"
+      ],
+      "alt": "The empty curve of an athletics track with one orange hurdle.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1360879,
+      "sha256": "db0ef589943a8515769617d37b9b6231ebc513a0b6e85a8ccb53e70aeb5adb18",
+      "casting_intent": {
+        "people": [],
+        "orange_item": "one training hurdle on the track",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 37,
+      "file": "nature-lake-morning.png",
+      "title": "Sheltered lake at morning",
+      "category": "environment",
+      "tags": [
+        "lake",
+        "open water",
+        "morning",
+        "background"
+      ],
+      "alt": "A still lake at dawn with a timber jetty and one orange buoy.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 785489,
+      "sha256": "4702a6453096ff820bfdb60492edb989a24d329152133eb502d6ad561cdd5465",
+      "casting_intent": {
+        "people": [],
+        "orange_item": "one small round swim buoy on the water",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 38,
+      "file": "nature-rolling-hill-trail.png",
+      "title": "Rolling hillside trail",
+      "category": "environment",
+      "tags": [
+        "hill",
+        "trail",
+        "outdoor",
+        "background"
+      ],
+      "alt": "An empty dirt trail over grassy hills, marked by an orange post.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1411350,
+      "sha256": "db6531fa9590fc0ba9eb259b92346a40a2059d366e7c5b7afcf3ace9a045e942",
+      "casting_intent": {
+        "people": [],
+        "orange_item": "one waymark post",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 39,
+      "file": "run-park-after-rain.png",
+      "title": "Park run after rain",
+      "category": "running",
+      "tags": [
+        "running",
+        "park",
+        "rain",
+        "weather"
+      ],
+      "alt": "A woman in orange shorts running on a wet park path after rain.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1069569,
+      "sha256": "b89790f1e8bcec5b907bcd513d487291c264704e2db223538f3c61b8e0d9796f",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 29,
+            "background": "North African"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 40,
+      "file": "nature-winter-gravel-lane.png",
+      "title": "Winter gravel lane",
+      "category": "environment",
+      "tags": [
+        "winter",
+        "gravel",
+        "cold",
+        "background"
+      ],
+      "alt": "An empty gravel lane between frosted fields, an orange snow pole at its edge.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1563462,
+      "sha256": "760831d716b6ac0898f9fb4a99330878e757a7d352d0ced96d03abfb70e8697d",
+      "casting_intent": {
+        "people": [],
+        "orange_item": "one roadside snow pole",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 42,
+      "file": "strength-split-squat.png",
+      "title": "Strength session split squat",
+      "category": "preparation",
+      "tags": [
+        "strength",
+        "bodyweight",
+        "indoor"
+      ],
+      "alt": "A woman doing a bodyweight split squat in a bright studio beside an orange mat.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 887871,
+      "sha256": "617fd74dea821aec2c8c59cfb9e5e801588483c8114b59665dad3bab68dbe627",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 31,
+            "background": "East Asian"
+          }
+        ],
+        "orange_item": "the exercise mat on the floor beside her",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 43,
+      "file": "strength-calf-raise.png",
+      "title": "Calf strength exercise",
+      "category": "preparation",
+      "tags": [
+        "strength",
+        "calf",
+        "indoor"
+      ],
+      "alt": "A man doing a single-leg calf raise on an orange step beside a wall.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1105545,
+      "sha256": "be10cd4b1b8b3fb04a8627db8f055cd14b9f7754685935789937b81620fb86b6",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 37,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the low step",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 44,
+      "file": "recovery-mobility-mat.png",
+      "title": "Gentle mobility after training",
+      "category": "preparation",
+      "tags": [
+        "mobility",
+        "recovery",
+        "indoor"
+      ],
+      "alt": "A woman doing seated mobility work on an orange mat.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 955369,
+      "sha256": "da3f37f1fc0b2dd8b239037f11a5aaaea1880ca84341ecc16356c9e76445fa24",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 35,
+            "background": "Middle Eastern"
+          }
+        ],
+        "orange_item": "the exercise mat",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 46,
+      "file": "nature-country-cycling-road.png",
+      "title": "Empty country cycling road",
+      "category": "environment",
+      "tags": [
+        "road",
+        "countryside",
+        "cycling",
+        "background"
+      ],
+      "alt": "An empty country road between hedges, with an orange reflector post.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1272988,
+      "sha256": "f46a8f222ae1038ac7ff9b422a63dd6a3396396e9947e2ef7fad4b3480263e56",
+      "casting_intent": {
+        "people": [],
+        "orange_item": "one roadside reflector post",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 47,
+      "file": "nature-rain-wet-park-path.png",
+      "title": "Empty park path after rain",
+      "category": "environment",
+      "tags": [
+        "rain",
+        "park",
+        "road",
+        "weather",
+        "background"
+      ],
+      "alt": "An empty wet park path with puddles and an orange bench.",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 1524106,
+      "sha256": "347950093040c1cb6bd2815fe99a2cceb1bf61a2cad4d3d4c778feb91a8eb73d",
+      "casting_intent": {
+        "people": [],
+        "orange_item": "one park bench",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 48,
+      "file": "run-endurance-forest-female.png",
+      "title": "Easy forest run",
+      "category": "running",
+      "tags": [
+        "easy",
+        "endurance",
+        "forest",
+        "trail"
+      ],
+      "alt": "A woman in orange shorts running easily on a forest trail, seen from behind.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1365841,
+      "sha256": "3cd1e02f5893d17de174fe4cd93131119909ee482c011b0ec20958dd53d6f4eb",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 30,
+            "background": "East Asian"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 49,
+      "file": "run-recovery-park-female.png",
+      "title": "Recovery run by the lake",
+      "category": "running",
+      "tags": [
+        "recovery",
+        "easy",
+        "lakeside",
+        "path"
+      ],
+      "alt": "A woman in an orange beanie jogging gently on a lakeside path.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1089351,
+      "sha256": "cab3ba877e21a9a14c428d4cd360d392f3bda72a925ef3d2289f9eba5f022132",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 37,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the knitted beanie",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 50,
+      "file": "run-tempo-road-male.png",
+      "title": "Coastal tempo run",
+      "category": "running",
+      "tags": [
+        "tempo",
+        "coastal",
+        "road"
+      ],
+      "alt": "A man in orange shorts running at a strong pace on a coastal road.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1020269,
+      "sha256": "2a5fc383788697b61d881133c12b6fd39b70af4d382a2db0d2ac3f82b79cfa79",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 34,
+            "background": "Latino"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 51,
+      "file": "run-threshold-track-female.png",
+      "title": "Threshold run on the track",
+      "category": "running",
+      "tags": [
+        "threshold",
+        "track"
+      ],
+      "alt": "A woman in orange shorts running hard on an athletics track.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 974505,
+      "sha256": "0386b5668f5c181f42df0b9602850e985dce7eaf17b526ee575afc2f1fd27ffa",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 27,
+            "background": "South Asian"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 52,
+      "file": "run-vo2max-intervals-male.png",
+      "title": "Riverside intervals",
+      "category": "running",
+      "tags": [
+        "vo2max",
+        "intervals",
+        "riverside"
+      ],
+      "alt": "A man in orange shorts running fast on a riverside path by a town.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1088088,
+      "sha256": "69ba48473e4b34d463d4df8d13e932bc216b4501069b0ccb638f4944c428500f",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 29,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 53,
+      "file": "run-sprint-track-male.png",
+      "title": "Track sprint",
+      "category": "running",
+      "tags": [
+        "sprint",
+        "speed",
+        "track"
+      ],
+      "alt": "A man in orange shorts sprinting on an athletics track.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1090783,
+      "sha256": "42aebec7b86b26e69011f4e157a1444d0651d6b469df1315e8c2ed5e1aacf0f6",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 31,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 54,
+      "file": "run-long-coastal-female.png",
+      "title": "Long coastal run",
+      "category": "running",
+      "tags": [
+        "long run",
+        "coastal",
+        "trail"
+      ],
+      "alt": "A woman in orange shorts on a long run along a wet coastal path.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1164881,
+      "sha256": "1ae5f4295cafbebcd19ee589348905ed3ec9f3cf8bbc67700d1c37c314bce784",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 31,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the running shorts",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 55,
+      "file": "run-hills-trail-female.png",
+      "title": "Hill run on a forest trail",
+      "category": "running",
+      "tags": [
+        "hill",
+        "trail",
+        "forest"
+      ],
+      "alt": "A woman in an orange cap running uphill on a rocky forest trail.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1313668,
+      "sha256": "3d713ae590366292ebf5598ff65c515641915ee51b980a2a693ac01f2204415d",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 39,
+            "background": "Middle Eastern"
+          }
+        ],
+        "orange_item": "the running cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 56,
+      "file": "bike-endurance-country-female.png",
+      "title": "Endurance ride in the country",
+      "category": "cycling",
+      "tags": [
+        "endurance",
+        "countryside",
+        "road"
+      ],
+      "alt": "A woman in an orange helmet riding a road bicycle on a country road.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1077427,
+      "sha256": "b951ce2a6b4daf348878c0af6aa1c46494e0bec21b5e0ae2256d120d6fede277",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 28,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the bicycle helmet",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 57,
+      "file": "bike-recovery-flat-female.png",
+      "title": "Easy spin by the lake",
+      "category": "cycling",
+      "tags": [
+        "recovery",
+        "easy",
+        "lakeside",
+        "road"
+      ],
+      "alt": "A woman riding an orange bicycle easily on a lakeside road.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 992776,
+      "sha256": "40b18d834949d705b20cd88cba404a2bb713a0336be75998b797ad5dc0bc02a9",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 35,
+            "background": "South Asian"
+          }
+        ],
+        "orange_item": "the bicycle frame",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 58,
+      "file": "bike-tempo-coastal-male.png",
+      "title": "Coastal tempo ride",
+      "category": "cycling",
+      "tags": [
+        "tempo",
+        "coastal",
+        "road"
+      ],
+      "alt": "A man in an orange helmet riding a road bicycle along a coastal road.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1057298,
+      "sha256": "1548075042d6f3eccbb2a21cf351eeb7953f3c3d708f593c36998f211f11ad58",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 38,
+            "background": "East Asian"
+          }
+        ],
+        "orange_item": "the bicycle helmet",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 59,
+      "file": "bike-threshold-trainer-female.png",
+      "title": "Threshold on the trainer",
+      "category": "cycling",
+      "tags": [
+        "threshold",
+        "indoor",
+        "trainer"
+      ],
+      "alt": "A woman riding hard on an indoor trainer, an orange towel on the bars.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1099680,
+      "sha256": "b8926abf461fe93a19cec811c296cffda5685244c7f37cb0ce28fb7578281dfc",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 31,
+            "background": "Latina"
+          }
+        ],
+        "orange_item": "the towel draped over the handlebars",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 60,
+      "file": "bike-vo2max-climb-female.png",
+      "title": "Hard climb",
+      "category": "cycling",
+      "tags": [
+        "vo2max",
+        "intervals",
+        "climb",
+        "road"
+      ],
+      "alt": "A woman in an orange helmet climbing a country road out of the saddle.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1032003,
+      "sha256": "7da2807870e33b58f7aa240685c3f174666aba5d179f3d8cced5e13983058127",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 27,
+            "background": "East Asian"
+          }
+        ],
+        "orange_item": "the bicycle helmet",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 61,
+      "file": "bike-sprint-road-male.png",
+      "title": "Road sprint",
+      "category": "cycling",
+      "tags": [
+        "sprint",
+        "road"
+      ],
+      "alt": "A man sprinting low on an orange road bicycle beside a lake.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1178526,
+      "sha256": "66b3a35038dd56dc5ece8a32948062ecdb9f58247ae57a3cd5c5acb8caaaaebf",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 29,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the bicycle frame",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 62,
+      "file": "bike-long-distance-male.png",
+      "title": "Long ride",
+      "category": "cycling",
+      "tags": [
+        "long ride",
+        "endurance",
+        "countryside",
+        "road"
+      ],
+      "alt": "A man in an orange helmet on a long ride above a lake.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1045687,
+      "sha256": "6154195a48977eb1db6ddc855e3b8062270211575ef8475d873adfc21cb584df",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 40,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the bicycle helmet",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 63,
+      "file": "bike-hills-road-male.png",
+      "title": "Coastal hill road",
+      "category": "cycling",
+      "tags": [
+        "hill",
+        "climb",
+        "coastal",
+        "road"
+      ],
+      "alt": "A man in an orange helmet climbing a winding road above the sea.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1053028,
+      "sha256": "27a125bb547fb36bb4c2d2505f673473bb72c7a65c52288056641bea71652b99",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 33,
+            "background": "North African"
+          }
+        ],
+        "orange_item": "the bicycle helmet",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 64,
+      "file": "swim-endurance-pool-female.png",
+      "title": "Steady freestyle",
+      "category": "swimming",
+      "tags": [
+        "endurance",
+        "freestyle",
+        "pool",
+        "indoor"
+      ],
+      "alt": "A woman in an orange cap swimming freestyle in an indoor pool.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 954604,
+      "sha256": "46c839e2e8f771df94a1738e1e3bc4307b2ba1b99543133fb93e13f752d41eb5",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 29,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 65,
+      "file": "swim-recovery-pool-female.png",
+      "title": "Easy pool swim",
+      "category": "swimming",
+      "tags": [
+        "recovery",
+        "easy",
+        "pool",
+        "outdoor"
+      ],
+      "alt": "A woman in an orange cap swimming easy breaststroke in an outdoor pool.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 936921,
+      "sha256": "57eeffc7ea27711b1b6bc54ea2ffe1430c824ed9ed4dac22c9bff42b35d38cc7",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 36,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 66,
+      "file": "swim-tempo-pool-male.png",
+      "title": "Tempo freestyle",
+      "category": "swimming",
+      "tags": [
+        "tempo",
+        "freestyle",
+        "pool",
+        "outdoor"
+      ],
+      "alt": "A man in an orange cap swimming freestyle in an outdoor pool.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 927211,
+      "sha256": "5e19f30ce99ba2172433bf2ee4a817879a339a64461176f00b6823c829352cac",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 30,
+            "background": "Southeast Asian"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 67,
+      "file": "swim-threshold-pool-female.png",
+      "title": "At the wall between repeats",
+      "category": "swimming",
+      "tags": [
+        "threshold",
+        "intervals",
+        "pool",
+        "wall"
+      ],
+      "alt": "A woman in an orange cap resting at the wall of an outdoor pool.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 989148,
+      "sha256": "5623f5459f3eec63621b13f089e94341d17de02b645a8945c1731308908a4beb",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 32,
+            "background": "Latina"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 68,
+      "file": "swim-technique-kick-female.png",
+      "title": "Kick set",
+      "category": "swimming",
+      "tags": [
+        "technique",
+        "kick set",
+        "kickboard",
+        "pool"
+      ],
+      "alt": "A woman kicking with an orange kickboard in an outdoor pool.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1223027,
+      "sha256": "0742aeab080f11e826ec489a74423f5f1cc43e712d9f05e4e3d6ccf1812bf58e",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 25,
+            "background": "East Asian"
+          }
+        ],
+        "orange_item": "the kickboard",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 69,
+      "file": "swim-open-water-male.png",
+      "title": "Lake swim",
+      "category": "swimming",
+      "tags": [
+        "open water",
+        "lake",
+        "wetsuit"
+      ],
+      "alt": "A man in a wetsuit and orange cap swimming freestyle in a lake.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 964038,
+      "sha256": "c60761184633e73080529a91806cb896f9e9b0a6d9ed63d14ad2bfe4b9ba6f68",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 37,
+            "background": "Middle Eastern"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 70,
+      "file": "strength-full-body-female.png",
+      "title": "Goblet squat",
+      "category": "strength",
+      "tags": [
+        "full body",
+        "squat",
+        "indoor"
+      ],
+      "alt": "A woman doing a goblet squat with an orange dumbbell in a bright studio.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 820657,
+      "sha256": "274480804ea14717b1b3bf29bbc3738147bbe2c8e9731b62ee7bbbed96ad59d0",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 34,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the dumbbell",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 71,
+      "file": "strength-lower-body-female.png",
+      "title": "Split squat",
+      "category": "strength",
+      "tags": [
+        "lower body",
+        "split squat",
+        "indoor"
+      ],
+      "alt": "A woman doing a split squat with her back foot on a bench, holding orange dumbbells.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1073614,
+      "sha256": "33fa308c4b476db789bb02ea4545da0058bde8253c5cbfa54186d84bed93e881",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 29,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the pair of dumbbells",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 72,
+      "file": "strength-upper-body-male.png",
+      "title": "Band row",
+      "category": "strength",
+      "tags": [
+        "upper body",
+        "band",
+        "indoor"
+      ],
+      "alt": "A man doing a standing row with an orange resistance band.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1032408,
+      "sha256": "071b8b621be5a90edddd67fe1927e637f44396d761592487db65d8746c22b423",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 36,
+            "background": "East Asian"
+          }
+        ],
+        "orange_item": "the resistance band",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 73,
+      "file": "strength-core-female.png",
+      "title": "Plank",
+      "category": "strength",
+      "tags": [
+        "core",
+        "plank",
+        "indoor"
+      ],
+      "alt": "A woman holding a forearm plank on an orange mat.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1022110,
+      "sha256": "3f18fa2ca74462ee5b5927f565cf0528f1b26bd86a9e601135db14895798eb5c",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 38,
+            "background": "Latina"
+          }
+        ],
+        "orange_item": "the exercise mat",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 74,
+      "file": "strength-mobility-male.png",
+      "title": "Hip flexor stretch",
+      "category": "strength",
+      "tags": [
+        "mobility",
+        "stretch",
+        "indoor"
+      ],
+      "alt": "A man in a kneeling hip flexor stretch on an orange mat.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1138537,
+      "sha256": "b7821a8e906da2fdde617f2fb833937c0d3888f2ddccb7ac021920d03a8f680d",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 32,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the exercise mat",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 75,
+      "file": "yoga-recovery-low-lunge-female.png",
+      "title": "Low lunge",
+      "category": "yoga",
+      "tags": [
+        "yoga",
+        "mobility",
+        "recovery",
+        "stretch"
+      ],
+      "alt": "A woman in a low lunge on an orange yoga mat.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1125425,
+      "sha256": "f2adaa7f97bd86a89998b616d0db07812e7a1533da6fedf97a33ab1f15a0f903",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 31,
+            "background": "Southeast Asian"
+          }
+        ],
+        "orange_item": "the yoga mat",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 76,
+      "file": "yoga-flow-warrior-male.png",
+      "title": "Warrior pose",
+      "category": "yoga",
+      "tags": [
+        "yoga",
+        "mobility",
+        "flow"
+      ],
+      "alt": "A man holding a warrior pose on an orange yoga mat.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1248928,
+      "sha256": "52ae2792aa5244b527450ee9f0c435e5945691e5770b32df8d5c1348b7ba28fa",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 34,
+            "background": "South Asian"
+          }
+        ],
+        "orange_item": "the yoga mat",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 77,
+      "file": "yoga-restorative-childs-pose-female.png",
+      "title": "Child's pose",
+      "category": "yoga",
+      "tags": [
+        "yoga",
+        "recovery",
+        "restorative"
+      ],
+      "alt": "A woman resting in child's pose on an orange yoga mat.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 926989,
+      "sha256": "743d5f35374abccb4c9dbcb6bb5985833a9c3e21d9a776538417af8d5fa7ba6b",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 27,
+            "background": "Middle Eastern"
+          }
+        ],
+        "orange_item": "the yoga mat",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 78,
+      "file": "swim-vo2max-intervals-female.png",
+      "title": "Hard pool repeats",
+      "category": "swimming",
+      "tags": [
+        "vo2max",
+        "intervals",
+        "freestyle",
+        "pool"
+      ],
+      "alt": "A woman in an orange cap swimming fast freestyle in an outdoor pool.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1047573,
+      "sha256": "dff6429edfa3d99f16b2dcb61a5ac8fc5e97e83f05650441369be7797fd1e02c",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 28,
+            "background": "South Asian"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 79,
+      "file": "swim-sprint-pool-male.png",
+      "title": "Pool sprint",
+      "category": "swimming",
+      "tags": [
+        "sprint",
+        "freestyle",
+        "pool",
+        "indoor"
+      ],
+      "alt": "A man in an orange cap sprinting freestyle in an indoor pool.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1030488,
+      "sha256": "41b51b46083c579bed7395e257a0d903582759d3be602a0b6a8b9ae075c125d8",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "man",
+            "age": 33,
+            "background": "white Scandinavian"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    },
+    {
+      "id": 80,
+      "file": "swim-long-pool-female.png",
+      "title": "Long pool swim",
+      "category": "swimming",
+      "tags": [
+        "long swim",
+        "endurance",
+        "freestyle",
+        "pool"
+      ],
+      "alt": "A woman in an orange cap swimming freestyle beside a lane rope, seen from above.",
+      "width": 1024,
+      "height": 1536,
+      "bytes": 1118179,
+      "sha256": "cdb2833dfdd63e818b3494dbf04670b3a478808021ffa4f7a8da5e6f690cfd42",
+      "casting_intent": {
+        "people": [
+          {
+            "gender": "woman",
+            "age": 39,
+            "background": "Black"
+          }
+        ],
+        "orange_item": "the swim cap",
+        "status": "Generation intent"
+      }
+    }
+  ],
+  "casting_direction": {
+    "date": "2026-11-22",
+    "by": "the owner",
+    "people": "Fit, sporty adults aged 25-40 from a wide range of backgrounds; 40 women and 26 men across the 66 people shown (about 60/40). Absorbed in the training, unposed, unglamorous: no posing, smiling for or looking at the camera, no sensual emphasis. Opaque technical sportswear with a relaxed fit; plain athletic swimwear in the water.",
+    "style": "Light-silver black-and-white editorial sports photograph, ink blacks with full shadow detail, soft directional light, subtle grain, a little motion blur; exactly one small item in a muted tone of the accent orange #F24E0D. After generation everything outside that item is forced to neutral grey, and the item is toned to 55 % of the accent over its own grey shading (variants.py, the owner's pick of 2026-11-22).",
+    "casting_context": "Fictional adults",
+    "provenance": "casting.py, prompts/ and variants.py with the masters"
+  },
+  "portraits": {
+    "count": 33,
+    "dimensions": {
+      "width": 1024,
+      "height": 1536
+    },
+    "added": "2026-10-04",
+    "usage": "Portrait 2:3 session photos, one athlete each, by sport and session type, for the session card's tall crop (m003 TASK-011, the owner's decision of 2026-10-04)."
+  }
+}

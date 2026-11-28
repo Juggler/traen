@@ -1,0 +1,562 @@
+"""The brief (package 2, PR 6): its size on the peak day, its order, its cuts, and what it derives.
+
+**The size test** (P2-FORMATS-SPEC §6.3, D130; the owner's mark of 2026-11-21) renders a made-up
+fixture shaped like paper test 1's second pass, by its counts and lengths only: 38 rules in force
+holding 7,646 characters of text, 2 episodes holding 1,049, 9 asks holding 1,243, and 20 items due
+on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 3) for the peak day and for a
+day with nothing due, and asserts the mark of 18,000 on two peak days (the day with nothing
+due is the peak day less its due lines). Made-up text only.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import re
+import sys
+
+import time_machine
+import yaml
+from sqlalchemy import func
+
+from tests.traen.audit_yaml import endurance_session, week_yaml
+from tests.traen.plan_items.examples import MINIMAL
+from tests.traen.plan_items.seed import seed_item
+from tests.traen.plan_seed import seed_week
+from traen.analytics import plan_measures as pm
+from traen.coach.items.brief import CUT_ORDER, FIXED_MARK_CHARS, build_brief
+from traen.coach.items.write import put_items
+from traen.db.session import session_scope
+from traen.db.tool_call_models import ToolCall
+from traen.interactions.store import create_check_in
+from traen.schemas.plan_items import ItemPut
+
+#: The peak day: a Sunday, every one of the 20 due items falls due on it.
+PEAK = dt.date(2026, 11, 29)
+#: Six days before: nothing is due yet; the asks still wait.
+QUIET = dt.date(2026, 11, 23)
+#: The specification's estimate for the day with nothing due (§6.3), made against the owner's first
+#: mark of 13,000, which he re-set to 16,000 on the peak day (2026-11-21): printed beside the
+#: measured figure, not asserted.
+QUIET_ESTIMATE_CHARS = 13_000
+
+RULES_TEXT, EPISODES_TEXT, ASKS_TEXT = 7_646, 1_049, 1_243
+
+_FILL = "made up words for the size fixture only, nothing an athlete said "
+
+
+def _text(n: int) -> str:
+    """Made-up text of exactly ``n`` characters, ending on a letter."""
+    text = (_FILL * (n // len(_FILL) + 1))[:n]
+    return text[:-1] + "x" if text.endswith(" ") else text
+
+
+def _id(n: int) -> str:
+    return f"i_{n:012d}"
+
+
+def _rule_lengths() -> list[dict[str, int]]:
+    """38 rules, 12 of them restrictions, whose texts (title included) sum to ``RULES_TEXT``."""
+    out = []
+    for n in range(38):
+        restriction = n < 12
+        lengths = {"title": 36 + n % 9, "limit": 52 + (n * 7) % 31, "reason": 30 + (n * 5) % 23,
+                   "lifts_when": 24 + n % 13}
+        if restriction:
+            lengths |= {"protects": 18 + n % 7, "missing_report": 20 + n % 5}
+        out.append(lengths)
+    excess = sum(sum(x.values()) for x in out) - RULES_TEXT
+    out[-1]["limit"] -= excess
+    assert sum(sum(x.values()) for x in out) == RULES_TEXT
+    return out
+
+
+def seed_peak_fixture(session, *, labelled: bool = False) -> dict[str, list[str]]:
+    """The second pass's shape: 38 rules, 2 episodes on their facts, 9 asks, a phase with 3 gates, 2
+    hypotheses; 13 rule reviews, 3 gates, 2 hypothesis checks and 2 episode checks fall due on
+    ``PEAK``. The other rules are standing or reviewed later.
+
+    ``labelled``: the same rules, episodes and asks, none of them due; the 20 items due on ``PEAK`` are
+    kinds whose due line carries a label, each near the line's cap: 7 gates and 6 goals with titles
+    of 120 characters, 7 hypotheses with claims of 400."""
+    ids: dict[str, list[str]] = {"rule": [], "episode": [], "ask": [], "due": []}
+    n = 0
+
+    def nxt() -> str:
+        nonlocal n
+        n += 1
+        return _id(n)
+
+    phase = nxt()
+    seed_item(session, phase, {**MINIMAL["phase"], "starts_on": "2026-11-02", "ends_on": "2026-12-27"})
+    for index, lengths in enumerate(_rule_lengths()):
+        rule_id = nxt()
+        due = index < 13 and not labelled
+        content = {
+            "kind": "rule", "status": "in_force", "rule_class": "restriction" if "protects" in lengths else "plan",
+            "set_by": ("athlete", "clinician", "planner")[index % 3],
+            "sports": ["run", "bike"] if index % 2 else "all",
+            "review_on": PEAK.isoformat() if due else ("standing" if index % 2 else "2027-01-31"),
+            **{name: _text(length) for name, length in lengths.items()},
+        }
+        seed_item(session, rule_id, content)
+        ids["rule"].append(rule_id)
+        if due:
+            ids["due"].append(rule_id)
+    sites, states = 26, EPISODES_TEXT // 2 - 26
+    for index in range(2):
+        fact_id, episode_id = nxt(), nxt()
+        seed_item(session, fact_id, {**MINIMAL["fact"], "quote": _text(80)})
+        state = states + (EPISODES_TEXT - 2 * (sites + states) if index == 1 else 0)
+        seed_item(session, episode_id, {
+            **MINIMAL["episode"], "site": _text(sites), "rests_on": fact_id,
+            "next_check_on": "2027-01-15" if labelled else PEAK.isoformat(), "current_state": _text(state)})
+        ids["episode"].append(episode_id)
+        if not labelled:
+            ids["due"].append(episode_id)
+    for index in range(9):
+        ask_id = nxt()
+        length = ASKS_TEXT // 9 + (ASKS_TEXT % 9 if index == 8 else 0)
+        seed_item(session, ask_id, {**MINIMAL["ask"], "question": _text(length),
+                                    "waits_on": ("athlete", "clinician", "other")[index % 3]})
+        ids["ask"].append(ask_id)
+    if labelled:
+        for _ in range(7):
+            gate_id = nxt()
+            seed_item(session, gate_id, {**MINIMAL["gate"], "about": phase, "title": _text(120),
+                                         "due_on": PEAK.isoformat(), "check": _text(200)})
+            ids["due"].append(gate_id)
+        for _ in range(7):
+            hypothesis_id = nxt()
+            seed_item(session, hypothesis_id, {**MINIMAL["hypothesis"], "claim": _text(400),
+                                               "check_on": PEAK.isoformat()})
+            ids["due"].append(hypothesis_id)
+        for _ in range(6):
+            goal_id = nxt()
+            seed_item(session, goal_id, {**MINIMAL["goal"], "title": _text(120), "on": PEAK.isoformat()})
+            ids["due"].append(goal_id)
+        assert len(ids["due"]) == 20
+        return ids
+    for _ in range(3):
+        gate_id = nxt()
+        seed_item(session, gate_id, {**MINIMAL["gate"], "about": phase, "title": _text(60),
+                                     "due_on": PEAK.isoformat(), "check": _text(200)})
+        ids["due"].append(gate_id)
+    for _ in range(2):
+        hypothesis_id = nxt()
+        seed_item(session, hypothesis_id, {**MINIMAL["hypothesis"], "claim": _text(120),
+                                           "check_on": PEAK.isoformat()})
+        ids["due"].append(hypothesis_id)
+    assert len(ids["due"]) == 20
+    return ids
+
+
+def _brief(engine, today: dt.date, max_chars: int = 20_000):
+    with session_scope(engine) as s:
+        return build_brief(s, max_chars=max_chars, today=today, measure_reader=pm.print_measure)
+
+
+def _fixed(brief) -> str:
+    return brief.text[: brief.fixed_chars]
+
+
+# ── the size ─────────────────────────────────────────────────────────────────
+
+
+def test_the_never_cut_part_fits_the_owners_mark_on_the_peak_day_and_the_quiet_day(engine):
+    with session_scope(engine) as s:
+        ids = seed_peak_fixture(s)
+    peak, quiet = _brief(engine, PEAK), _brief(engine, QUIET)
+    print(f"fixed_chars: peak day {peak.fixed_chars:,} (mark {FIXED_MARK_CHARS:,}); nothing due "
+          f"{quiet.fixed_chars:,} (the specification's estimate {QUIET_ESTIMATE_CHARS:,})", file=sys.stderr)
+    # Every rule and episode is in the never-cut part whole, every ask by its line (cut at 160).
+    for item_id in ids["rule"] + ids["episode"] + ids["ask"]:
+        assert item_id in _fixed(peak) and item_id in _fixed(quiet)
+    due_section = _fixed(peak).split("== rules in force")[0]
+    assert sum(item_id in due_section for item_id in ids["due"]) == 20
+    assert not any(item_id in _fixed(quiet).split("== rules in force")[0]
+                   for item_id in ids["due"] if item_id not in ids["ask"])
+    assert peak.fixed_chars <= FIXED_MARK_CHARS
+    assert quiet.fixed_chars <= peak.fixed_chars
+    assert not peak.over_budget and peak.chars <= 20_000
+
+
+def test_over_the_budget_the_never_cut_part_prints_whole_and_says_so(engine):
+    with session_scope(engine) as s:
+        ids = seed_peak_fixture(s)
+    brief = _brief(engine, PEAK, max_chars=4_000)
+    assert brief.over_budget and brief.chars > 4_000
+    assert "over budget: the never-cut part alone is" in brief.text.splitlines()[2]
+    for item_id in ids["rule"] + ids["episode"] + ids["ask"] + ids["due"]:
+        assert item_id in _fixed(brief)
+    # Straight to the fallback: nothing is rendered only to be cut.
+    assert brief.cut == ["the rest to the index counts"]
+
+
+def test_with_the_never_cut_part_over_the_budget_what_falls_due_soon_keeps_its_ids(engine):
+    with session_scope(engine) as s:
+        ids = seed_peak_fixture(s)
+    brief = _brief(engine, QUIET, max_chars=4_000)  # the 20 due on PEAK fall due in 6 days
+    assert brief.over_budget and brief.cut == ["the rest to the index counts"]
+    coming = brief.text.split("== due in the next 14 days ==\n")[1].split("\n\n")[0].splitlines()
+    for item_id in ids["due"]:
+        assert any(item_id in line for line in coming), item_id
+    # A rule or an episode the never-cut part prints whole is named by its id alone; a gate or a
+    # hypothesis, printed nowhere else here, carries its label.
+    for item_id in ids["due"][:13]:
+        assert f"2026-11-29 {item_id} rule review" in coming, item_id
+    for item_id in ids["due"][13:15]:
+        assert f"2026-11-29 {item_id} episode next check" in coming, item_id
+    for item_id in ids["due"][15:]:
+        (line,) = [line for line in coming if item_id in line]
+        assert " · made up words" in line, line
+
+
+# Measured 17,229 on 2026-11-21, each of the 20 due lines near its 160-character cap: the extreme day
+# the mark of 18,000 was set against (WORKLOG D138).
+def test_the_label_heavy_peak_day_fits_the_owners_mark(engine):
+    with session_scope(engine) as s:
+        ids = seed_peak_fixture(s, labelled=True)
+    peak = _brief(engine, PEAK)
+    print(f"fixed_chars: label-heavy peak day {peak.fixed_chars:,} (mark {FIXED_MARK_CHARS:,})", file=sys.stderr)
+    due_section = _fixed(peak).split("== rules in force")[0]
+    assert sum(item_id in due_section for item_id in ids["due"]) == 20
+    assert peak.fixed_chars <= FIXED_MARK_CHARS
+
+
+# ── the order and what each part holds ───────────────────────────────────────
+
+
+def _yaml(content: dict) -> str:
+    return yaml.safe_dump(content, sort_keys=False)
+
+
+def _create(engine, *contents: dict, clock: dt.datetime) -> list[str]:
+    with time_machine.travel(clock, tick=False):
+        result = put_items(engine, [ItemPut(item_yaml=_yaml(c), base_revision="new") for c in contents],
+                           reason="made-up reason", author="mcp", stamp_measures=pm.stamp,
+                           print_measure=pm.print_measure)
+    return [o.id for o in result.items]
+
+
+CLOCK = dt.datetime(2026, 11, 25, 12, 0, tzinfo=dt.UTC)
+TODAY = dt.date(2026, 11, 25)
+
+
+def test_the_parts_come_in_order_and_a_rule_of_a_phase_not_current_goes_to_the_index(engine):
+    phase, later = _create(engine, MINIMAL["phase"], {**MINIMAL["phase"], "title": "Build", "starts_on": "2026-12-21",
+                                                      "ends_on": "2027-01-17"}, clock=CLOCK)
+    goal, kept, tied, ask, week = _create(
+        engine, {**MINIMAL["goal"], "on": "2026-12-20"},
+        {**MINIMAL["rule"], "title": "Current rule", "phase": phase},
+        {**MINIMAL["rule"], "title": "Later rule", "limit": "later limit", "phase": later, "review_on": "standing"},
+        {**MINIMAL["ask"], "question": "made-up question?"},
+        MINIMAL["week"], clock=CLOCK)
+    text = _brief(engine, TODAY).text
+    headings = [line for line in text.splitlines() if line.startswith("== ")]
+    assert headings == [
+        "== due and waiting ==", "== rules in force and open episodes ==", "== goals ==", "== current phase ==",
+        "== this week and next ==", "== open hypotheses ==", "== due in the next 14 days ==", "== drift ==",
+        "== last changes ==", "== index ==",
+    ]
+    sections = dict(zip(headings, text.split("\n== ")[1:], strict=True))
+    assert ask in sections["== due and waiting =="]
+    assert kept in sections["== rules in force and open episodes =="]
+    assert tied not in sections["== rules in force and open episodes =="] and tied in sections["== index =="]
+    assert "later limit" not in text  # the index line holds the title, not the rule
+    assert goal in sections["== goals =="] and phase in sections["== current phase =="]
+    assert f"{week} hold" in sections["== this week and next =="]
+    assert later in sections["== index =="]
+
+
+def test_due_lines_run_oldest_first_and_an_unanswered_check_in_is_listed(engine):
+    gate_late, gate_early = "i_dddddddddd01", "i_dddddddddd02"
+    with session_scope(engine) as s:
+        seed_item(s, "i_aaaaaaaaaaa1", MINIMAL["phase"])
+        seed_item(s, gate_late, {**MINIMAL["gate"], "about": "i_aaaaaaaaaaa1", "due_on": "2026-11-24"})
+        seed_item(s, gate_early, {**MINIMAL["gate"], "about": "i_aaaaaaaaaaa1", "due_on": "2026-11-20"})
+        seed_item(s, "i_dddddddddd03", {**MINIMAL["gate"], "about": "i_aaaaaaaaaaa1", "due_on": "2026-11-26"})
+        question, _ = create_check_in(s, prompt="made-up check-in?", kind="bool", active_from="2026-11-20",
+                                      active_to="2026-11-30", why=None, source="mcp", today=TODAY)
+    due = _brief(engine, TODAY).text.split("== rules in force")[0]
+    assert due.index(gate_early) < due.index(gate_late)
+    assert "i_dddddddddd03" not in due  # due tomorrow: in the next 14 days, not due
+    assert f"{question.id} check-in · no answer today" in due
+
+
+def test_part_one_names_the_previous_brief_and_the_writes_since(engine):
+    _create(engine, MINIMAL["note"], clock=CLOCK)
+    assert "previous plan_brief call: none recorded" in _brief(engine, TODAY).text
+    # A revision's ts is the database's clock (WORKLOG D136), so the recorded call takes it too.
+    with session_scope(engine) as s:
+        s.add(ToolCall(tool="plan_brief", called_at=func.clock_timestamp(), duration_ms=5, outcome="ok",
+                       caller="mcp"))
+    _create(engine, {**MINIMAL["note"], "title": "Second"}, {**MINIMAL["note"], "title": "Third"},
+            clock=CLOCK + dt.timedelta(hours=2))
+    _create(engine, {**MINIMAL["note"], "title": "Fourth"}, clock=CLOCK + dt.timedelta(hours=3))
+    assert re.search(r"previous plan_brief call: \d{4}-\d\d-\d\dT\d\d:\d\dZ · plan writes since: 2\n",
+                     _brief(engine, TODAY).text)
+
+
+def test_a_week_written_before_its_phase_moved_is_drift_until_confirmed(engine):
+    phase, week = _create(engine, MINIMAL["phase"], MINIMAL["week"], clock=CLOCK)
+    drift = _brief(engine, TODAY).text.split("== drift ==")[1].split("== last changes")[0]
+    assert week not in drift
+    with session_scope(engine) as s:
+        from traen.plan.items_read import item_token_for
+
+        token = item_token_for(s, phase)
+    moved = {**MINIMAL["phase"], "id": phase, "ends_on": "2026-12-27"}
+    with time_machine.travel(CLOCK + dt.timedelta(hours=1), tick=False):
+        put_items(engine, [ItemPut(item_yaml=_yaml(moved), base_revision=token)], reason="longer base",
+                  author="mcp", stamp_measures=pm.stamp, print_measure=pm.print_measure)
+    drift = _brief(engine, TODAY).text.split("== drift ==")[1].split("== last changes")[0]
+    assert f"written before its parent changed: {week} week was last written before {phase}'s dates changed" in drift
+    with time_machine.travel(CLOCK + dt.timedelta(hours=2), tick=False):
+        put_items(engine, [], reason="the week stands", author="mcp", stamp_measures=pm.stamp,
+                  print_measure=pm.print_measure, confirm=[week])
+    drift = _brief(engine, TODAY).text.split("== drift ==")[1].split("== last changes")[0]
+    assert week not in drift
+
+
+def test_cuts_are_made_from_the_end_inward_and_a_cut_item_keeps_its_id(engine):
+    with session_scope(engine) as s:
+        seed_item(s, "i_aaaaaaaaaaa1", {**MINIMAL["phase"], "method": {"run": _text(3_800)}})
+        for n in range(30):
+            seed_item(s, _id(500 + n), {**MINIMAL["note"], "title": f"Note {n}", "text": _text(50)})
+    whole = _brief(engine, TODAY, max_chars=24_000)
+    assert whole.cut == [] and _text(3_800) in whole.text
+    cut = _brief(engine, TODAY, max_chars=4_000)
+    assert cut.cut == list(CUT_ORDER[: len(cut.cut)]) and "phase method to the index" in cut.cut
+    assert _text(3_800) not in cut.text and "i_aaaaaaaaaaa1" in cut.text
+    assert cut.chars <= 4_000 and not cut.over_budget
+
+
+def test_the_index_is_cut_before_the_phase_s_method_the_goals_and_the_weeks(engine):
+    """What a Claude can list again with plan_items goes first; what it plans from stays (D154)."""
+    with session_scope(engine) as s:
+        seed_item(s, "i_aaaaaaaaaaa1", {**MINIMAL["phase"], "method": {"run": _text(2_000)}})
+        for n in range(60):
+            seed_item(s, _id(800 + n), {**MINIMAL["note"], "title": f"Note {n} {_text(60)}", "text": _text(50)})
+    cut = _brief(engine, TODAY, max_chars=7_000)
+    assert cut.cut == ["index to its counts"]
+    assert _text(2_000) in cut.text and cut.chars <= 7_000
+
+
+# ── session writes beside the items ─────────────────────────────────────────
+
+
+def _sessions_week(sid: str) -> None:
+    seed_week(week_yaml("2026-W49", [endurance_session(sport="run", day="wed", minutes=40, workout_type="easy",
+                                                       sid=sid, title="Easy")]))
+
+
+def test_a_session_write_after_the_previous_brief_counts_among_the_writes_since(engine):
+    with session_scope(engine) as s:
+        s.add(ToolCall(tool="plan_brief", called_at=func.clock_timestamp(), duration_ms=5, outcome="ok",
+                       caller="mcp"))
+    _sessions_week("s_briefsince")
+    about = _brief(engine, TODAY).text.split("\n\n")[0]
+    assert re.search(r"plan writes since: [1-9]", about), about
+
+
+def test_a_session_written_before_its_phase_moved_is_drift(engine):
+    _sessions_week("s_briefdrift")
+    (phase,) = _create(engine, MINIMAL["phase"], clock=CLOCK)
+    with session_scope(engine) as s:
+        from traen.plan.items_read import item_token_for
+
+        token = item_token_for(s, phase)
+    with time_machine.travel(CLOCK + dt.timedelta(hours=1), tick=False):
+        put_items(engine, [ItemPut(item_yaml=_yaml({**MINIMAL["phase"], "id": phase, "ends_on": "2026-12-27"}),
+                                   base_revision=token)], reason="longer base", author="mcp",
+                  stamp_measures=pm.stamp, print_measure=pm.print_measure)
+    drift = _brief(engine, TODAY).text.split("== drift ==")[1].split("== last changes")[0]
+    assert f"s_briefdrift session on 2026-12-02 was last written before {phase}'s dates changed" in drift
+
+
+def test_a_stored_session_whose_day_reads_as_no_date_leaves_the_drift_read_standing(engine):
+    """``day`` is free text in storage: a row no date can be read from names no phase span, and
+    must not take the whole brief down with a ValueError."""
+    from sqlalchemy import update
+
+    from traen.db.coach_models import PlanSession
+
+    _sessions_week("s_briefdrift")
+    # A later week than the brief's now and next, whose loads read every session of their weeks.
+    seed_week(week_yaml("2026-W51", [endurance_session(sport="run", day="fri", minutes=40, workout_type="easy",
+                                                       sid="s_briefbadd1", title="Easy")]))
+    with session_scope(engine) as s:
+        s.execute(update(PlanSession).where(PlanSession.id == "s_briefbadd1").values(day="not-a-day"))
+    (phase,) = _create(engine, MINIMAL["phase"], clock=CLOCK)
+    with session_scope(engine) as s:
+        from traen.plan.items_read import item_token_for
+
+        token = item_token_for(s, phase)
+    with time_machine.travel(CLOCK + dt.timedelta(hours=1), tick=False):
+        put_items(engine, [ItemPut(item_yaml=_yaml({**MINIMAL["phase"], "id": phase, "ends_on": "2026-12-27"}),
+                                   base_revision=token)], reason="longer base", author="mcp",
+                  stamp_measures=pm.stamp, print_measure=pm.print_measure)
+    drift = _brief(engine, TODAY).text.split("== drift ==")[1].split("== last changes")[0]
+    assert f"s_briefdrift session on 2026-12-02 was last written before {phase}'s dates changed" in drift
+    assert "s_briefbadd1" not in drift
+
+
+def test_an_item_that_no_longer_parses_is_named_in_the_never_cut_part(engine):
+    from sqlalchemy import update
+
+    from traen.db.plan_item_models import PlanItem
+
+    with session_scope(engine) as s:
+        for n in range(22):
+            seed_item(s, _id(600 + n), MINIMAL["note"] | {"title": f"Note {n}"})
+            s.execute(update(PlanItem).where(PlanItem.id == _id(600 + n)).values(content={"title": 7}))
+        seed_item(s, "i_unreadable01", MINIMAL["note"])  # content that is no JSON object at all
+        s.execute(update(PlanItem).where(PlanItem.id == "i_unreadable01").values(content=[1, 2]))
+        seed_item(s, "i_unreadable02", MINIMAL["note"] | {"status": "closed"})
+        s.execute(update(PlanItem).where(PlanItem.id == "i_unreadable02").values(content={"title": 7}))
+    brief = _brief(engine, TODAY, max_chars=4_000)
+    named = ", ".join(_id(600 + n) for n in range(20))
+    assert f"23 open items unreadable (their content no longer parses): {named} +3" in _fixed(brief)
+    assert "1 closed or withdrawn items unreadable" in _fixed(brief)
+    assert "i_unreadable02" not in _fixed(brief)
+
+
+def _drift(brief) -> list[str]:
+    return brief.text.split("== drift ==\n")[1].split("\n\n")[0].splitlines()
+
+
+def test_the_drift_list_cut_down_keeps_its_first_findings_in_words_and_counts_the_rest(engine):
+    from traen.coach.items.brief import DRIFT_CUT_CHARS, DRIFT_POINTER, DRIFT_SHOWN
+
+    with session_scope(engine) as s:
+        seed_item(s, "i_aaaaaaaaaaa1", {**MINIMAL["phase"], "method": {"run": _text(3_900)}})
+        for n in range(12):  # with the four weeks that have no week item: 16 gaps, over DRIFT_SHOWN
+            seed_item(s, f"i_goalnophas{n:02d}", {**MINIMAL["goal"], "title": f"Race {n}", "on": "2027-03-01"})
+    whole = _drift(_brief(engine, TODAY, max_chars=24_000))
+    assert whole[0] == DRIFT_POINTER and len(whole) == DRIFT_SHOWN + 2
+    assert "gap: i_goalnophas00 goal on 2027-03-01 lies in no phase" in whole
+    assert whole[-1] == f"+{16 - DRIFT_SHOWN} more: gap {16 - DRIFT_SHOWN}"
+    cut = _brief(engine, TODAY, max_chars=4_000)
+    assert "drift list to its first findings" in cut.cut
+    pointer, *lines = _drift(cut)
+    assert pointer == DRIFT_POINTER and lines[0] == whole[1]
+    assert sum(len(line) + 1 for line in lines[:-1]) <= DRIFT_CUT_CHARS
+    assert lines[-1] == f"+{16 - len(lines[:-1])} more: gap {16 - len(lines[:-1])}"
+
+
+def test_the_index_cut_to_its_counts_counts_open_items_and_the_reviews_apart(engine):
+    with session_scope(engine) as s:
+        for n in range(60):
+            seed_item(s, _id(700 + n), {**MINIMAL["note"], "title": f"Note {n} {_text(60)}", "text": _text(50)})
+        seed_item(s, "i_reviewxxxxx1", {**MINIMAL["review"], "deviations": [{"cause": "life", "note": "made up"}]})
+    full = _brief(engine, TODAY, max_chars=24_000)
+    assert "i_reviewxxxxx1 review" in full.text.split("== index ==")[1]
+    cut = _brief(engine, TODAY, max_chars=4_000)
+    assert "index to its counts" in cut.cut
+    assert cut.text.split("== index ==\n")[1].strip() == (
+        "60 more open items: note 60; written reviews: 1 (plan_items lists them by kind)")
+
+
+def test_an_ask_due_soon_is_listed_once(engine):
+    (ask,) = _create(engine, {**MINIMAL["ask"], "due_on": "2026-11-28"}, clock=CLOCK)
+    assert _brief(engine, TODAY).text.split("== last changes ==")[0].count(ask) == 1
+
+
+def test_over_the_budget_after_every_cut_is_said_from_the_length_as_rendered(engine):
+    with session_scope(engine) as s:
+        seed_item(s, "i_aaaaaaaaaaa1", MINIMAL["phase"])
+        for n in range(40):  # due in 5 days: their coming-due lines are never cut
+            seed_item(s, _id(900 + n), {**MINIMAL["gate"], "about": "i_aaaaaaaaaaa1", "title": _text(120),
+                                         "due_on": "2026-11-30"})
+    brief = _brief(engine, TODAY, max_chars=4_000)
+    assert brief.fixed_chars < 4_000 < brief.chars and brief.over_budget
+    assert brief.cut[-1] == "the rest to the index counts"
+    assert "over budget: with every cut made the brief is above max_chars 4,000" in _fixed(brief)
+
+
+def test_coming_due_leaves_out_what_its_own_part_prints_whole(engine):
+    phase, goal, hypothesis, rule = _create(
+        engine, MINIMAL["phase"], {**MINIMAL["goal"], "on": "2026-11-30"},
+        {**MINIMAL["hypothesis"], "check_on": "2026-11-30"}, {**MINIMAL["rule"], "review_on": "2026-11-30"},
+        clock=CLOCK)
+    gate = _create(engine, {**MINIMAL["gate"], "about": phase, "due_on": "2026-11-30"}, clock=CLOCK)[0]
+    coming = _brief(engine, TODAY).text.split("== due in the next 14 days ==\n")[1].split("\n\n")[0]
+    for printed_whole in (goal, hypothesis, gate):
+        assert printed_whole not in coming
+    assert coming == f"2026-11-30 {rule} rule review"
+
+
+def test_the_drift_list_prints_its_first_findings_by_kind_and_counts_the_rest():
+    from traen.coach.items.brief import DRIFT_CUT_CHARS, DRIFT_POINTER, DRIFT_SHOWN, drift_list
+
+    drift = ([("loose end", f"{_id(n)} note links {_id(n + 100)} rule, which is lifted") for n in range(3)]
+             + [("gap", f"no phase from 2027-03-01 to 2027-03-07, between {_id(n)} and {_id(n + 1)}")
+                for n in range(60)])
+    whole = drift_list(drift)
+    assert whole[0] == DRIFT_POINTER and len(whole) == DRIFT_SHOWN + 2
+    assert all(line.startswith("gap: no phase") for line in whole[1:-1])  # the kinds' order, not the list's
+    assert whole[-1] == f"+{63 - DRIFT_SHOWN} more: gap {60 - DRIFT_SHOWN}, loose end 3"
+    cut = drift_list(drift, cut=True)
+    assert sum(len(line) + 1 for line in cut[1:-1]) <= DRIFT_CUT_CHARS < sum(len(line) + 1 for line in whole[1:-1])
+    assert cut[-1] == f"+{63 - (len(cut) - 2)} more: gap {60 - (len(cut) - 2)}, loose end 3"
+    assert drift_list(drift[:2]) == [DRIFT_POINTER] + [f"loose end: {line}" for _, line in drift[:2]]
+
+
+def test_every_kind_of_drift_is_listed_or_counted(engine):
+    from traen.analytics.threshold_state.declare import record_declared_candidate
+    from traen.db.models import AnchorId, AnchorSport
+
+    _sessions_week("s_onelinedft")
+    with session_scope(engine) as s:
+        record_declared_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 280.0, dt.date(2026, 10, 1),
+                                  protocol_id="ftp_20min", via="test_fixture")
+    (phase,) = _create(engine, {**MINIMAL["phase"], "method": {"run": _text(3_900)}}, clock=CLOCK)
+    goal, refuted = _create(
+        engine, {**MINIMAL["goal"], "measures": [{"measure": "threshold", "anchor": "ftp"}]},
+        {**MINIMAL["hypothesis"], "status": "refuted", "outcome": "made-up outcome"}, clock=CLOCK)
+    (ask,) = _create(engine, {**MINIMAL["ask"], "hypotheses": [refuted]}, clock=CLOCK)
+    with session_scope(engine) as s:
+        from traen.plan.items_read import item_token_for
+
+        token = item_token_for(s, phase)
+        record_declared_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 300.0, dt.date(2026, 11, 20),
+                                  protocol_id="ftp_20min", via="test_fixture")
+    with time_machine.travel(CLOCK + dt.timedelta(hours=1), tick=False):
+        put_items(engine, [ItemPut(item_yaml=_yaml({**MINIMAL["phase"], "method": {"run": _text(3_900)},
+                                                    "id": phase, "ends_on": "2026-12-27"}), base_revision=token)],
+                  reason="longer base", author="mcp", stamp_measures=pm.stamp, print_measure=pm.print_measure)
+    lines = _drift(_brief(engine, TODAY, max_chars=24_000))
+    for kind in ("gap", "written before its parent changed", "measure moved", "loose end"):
+        assert any(line.startswith(f"{kind}: ") for line in lines) or f"{kind} " in lines[-1], lines
+    assert any(line.startswith("written before its parent changed: s_onelinedft session on ") for line in lines)
+    assert any(line.startswith(f"measure moved: {goal} goal · threshold ftp") for line in lines), lines
+    loose = f"loose end: {ask} ask links {refuted} hypothesis, which is refuted"
+    assert loose in lines or "loose end 1" in lines[-1], lines
+
+
+def test_stock_texts_and_silences_no_write_settles_are_no_loose_end(engine):
+    """What the import left: texts shared by design across items (an exit gate's "move on", a rule's
+    "when met", a context shared by facts said together, a gate titled as the rule it is about) and
+    "not stated" where the format allows it and no write settles it."""
+    (rule,) = _create(engine, {**MINIMAL["rule"], "title": "Base exit", "lifts_when": "when met",
+                               "review_on": "not stated", "set_by": "not stated", "reason": "not stated"},
+                      clock=CLOCK)
+    _create(engine,
+            {**MINIMAL["rule"], "title": "Build exit", "lifts_when": "when met", "sports": "not stated"},
+            {**MINIMAL["gate"], "about": rule, "title": "Base exit", "if_pass": "move on", "if_not": "not stated"},
+            {**MINIMAL["gate"], "about": rule, "title": "Build exit", "if_pass": "move on"},
+            {**MINIMAL["fact"], "context": "carried over", "said_on": "not stated"},
+            {**MINIMAL["fact"], "quote": "other made-up words", "context": "carried over"},
+            {**MINIMAL["goal"], "target": "not stated"}, clock=CLOCK)
+    drift = _brief(engine, TODAY, max_chars=24_000).text.split("== drift ==\n")[1].split("\n\n")[0]
+    assert "loose end" not in drift, drift
+
+
+def test_an_item_written_twice_and_a_check_never_due_are_loose_ends(engine):
+    first, second, other_kind, hypothesis = _create(
+        engine, {**MINIMAL["rule"], "title": "No hills"}, {**MINIMAL["rule"], "title": "No hills", "limit": "x"},
+        {**MINIMAL["note"], "title": "No hills"}, {**MINIMAL["hypothesis"], "check_on": "not stated"}, clock=CLOCK)
+    lines = _drift(_brief(engine, TODAY, max_chars=24_000))
+    assert f"loose end: {max(first, second)} rule: the same title as {min(first, second)}" in lines
+    assert not any(other_kind in line for line in lines)
+    assert f"loose end: {hypothesis} hypothesis: check_on not stated, so it never comes due" in lines

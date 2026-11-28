@@ -1,0 +1,24 @@
+name: CP vs FTP moderate gap
+description: 4–7% difference between CP and FTP fires moderate consistency flag.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: ftp
+    value: 268
+    unit: W
+    source_type: protocol_test
+    source_date: "2026-03-20"
+    protocol_quality: high
+  - anchor_id: critical_power
+    value: 282
+    unit: W
+    source_type: race_derived
+    source_date: "2026-03-20"
+    protocol_quality: high
+    supporting_efforts_count: 3
+expected:
+  consistency_flags:
+    must_contain:
+      - flag_id: cp_vs_ftp_gap
+        severity: info
+  reasoning_summary: 5.2% gap — moderate cp_vs_ftp flag.

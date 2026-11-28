@@ -1,0 +1,31 @@
+---
+summary: "A planned run's shoe, named on Today's card and confirmed or changed in one tap on the session page."
+intent: active
+built: done
+depends_on: [shoes-card]
+---
+
+# A planned run's shoe
+
+A run still to come names its shoe in a line on Today's card (D161), and shows it at the head of the session's structure: the
+shoe's name and type, and for a pick the athlete has not made, the line of the rule that chose it ("Easy
+run → max-cushion shoe") and "Not confirmed". One tap confirms it; a control puts another active shoe on
+the run or takes it off. A run with no shoe says "No shoe yet", and a test with none says "Pick the shoe
+you test in." When the shoe has reached the limit set, its sentence shows here too. The athlete's own
+choice carries no rule line and is never overwritten. A change shows at once and is taken back, with the
+reason, when the server refuses it. A run already done shows its shoe on the activity instead.
+
+## Works when
+
+- AC-1: WHEN a run carries a pick the athlete has not made THEN it shows its rule line and "Not confirmed",
+  and one tap makes it the athlete's.
+  verified: tests/traen/e2e/test_shoe_screens.py::test_a_planned_runs_shoe_is_confirmed_changed_and_a_refusal_taken_back
+- AC-2: WHEN the server refuses a change THEN the screen takes it back and says why.
+  verified: tests/traen/e2e/test_shoe_screens.py::test_a_planned_runs_shoe_is_confirmed_changed_and_a_refusal_taken_back
+- AC-3: WHEN a test has no shoe THEN it says "Pick the shoe you test in."
+  verified: tests/traen/e2e/test_shoe_screens.py::test_a_test_asks_for_its_shoe_and_an_athletes_pick_has_no_rule_line
+- AC-4: WHEN the picked shoe was since retired THEN the run shows no shoe.
+  verified: tests/traen/pages/test_shoe_pages.py::test_a_pick_of_a_shoe_since_retired_reads_as_no_shoe
+- AC-5: WHEN the athlete owns no shoe of the kind's first type THEN the line names the type picked and calls it
+  a stand-in ("Easy run → max-cushion shoe; you have none, so: daily shoe (stand-in)").
+  verified: tests/traen/pages/test_shoe_pages.py::test_a_fallback_pick_names_the_shoe_type_it_picked

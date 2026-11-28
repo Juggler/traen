@@ -1,0 +1,59 @@
+__pycache__/
+*.pyc
+.env
+.venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.worktrees/
+
+# A dashboard snapshot an old `traen dashboard export` left here (the command is gone): athlete data, never commit
+output/
+
+# Per-developer Claude Code config
+.claude/settings.local.json
+
+# Claude Code worktrees (linked working trees; never part of the parent index)
+.claude/worktrees/
+
+# Old local athlete data from before Postgres; nothing writes it now. NO athlete data
+# lives in git: all of it is in the one Postgres database.
+athlete/
+
+# Garmin token cache — credentials, do not commit
+.garmin_tokens/
+
+# Same leftover from the removed `traen dashboard export --out`: athlete data, never commit
+web/public/data/dashboard.json
+
+# Vite build output and node_modules (web/.gitignore also covers these)
+web/dist/
+web/node_modules/
+
+# Browser-smoke failure artifacts (screenshot + DOM + console per failed test)
+.smoke-artifacts/
+
+# The m003 screen gallery (`pytest -m gallery`): screenshots, request logs, contact sheet
+.gallery/
+
+# Local tooling / agent artifacts — never source
+.claire/
+.playwright-mcp/
+.wrangler/
+*.log
+logs/
+heat-square.png
+
+# Terraform (infra/scaleway): provider cache, local state and plan files never land in
+# git. State lives in the Scaleway bucket; plans can hold secrets in cleartext.
+# .terraform.lock.hcl IS committed (pins provider hashes).
+infra/**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log
+
+# The product wiki's viewer (`python -m scripts.productmap build`): built, never committed
+wiki/product/_build/

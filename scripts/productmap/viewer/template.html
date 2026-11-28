@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<meta name="color-scheme" content="light dark">
+<title>traen product map</title>
+<style>
+/*__CSS__*/
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header class="bar">
+<button id="tree-toggle" class="toggle" type="button" aria-expanded="false" aria-controls="sidebar">Pages</button>
+<p class="brand">traen product map</p>
+</header>
+<div class="layout">
+<nav id="sidebar" class="sidebar" aria-label="Pages">
+<label class="search-label" for="search">Find a page by ID or title</label>
+<input id="search" class="search" type="search" autocomplete="off" spellcheck="false">
+<p id="search-status" class="search-status" role="status"></p>
+<ul id="tree" class="tree" role="tree" aria-label="Pages"></ul>
+</nav>
+<main id="main" class="main" tabindex="-1">
+<nav class="crumbs" aria-label="Breadcrumb"><ol id="crumbs"></ol></nav>
+<article id="page" class="page"></article>
+</main>
+</div>
+<script type="application/json" id="map-data">__MAP_DATA__</script>
+<script>
+/*__JS__*/
+</script>
+</body>
+</html>

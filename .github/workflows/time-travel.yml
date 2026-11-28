@@ -1,0 +1,219 @@
+name: time-travel canary
+
+# Run the suite as if it were days or weeks from now, to find the tests that will turn
+# main red BY THEMSELVES when the calendar reaches them — before it does.
+#
+# September 2026's worst CI outage was one: test_claims.py pinned TODAY to
+# 2026-09-19 but compared it with the database's now(), so main went red at
+# 00:34 UTC on Sep 20 with no commit to blame and stayed red for 86 hours (#376),
+# failing six runs that had nothing wrong with them. A date horizon rots silently;
+# the only way to see it early is to move the clock.
+#
+# Two probes, one per schedule ("Pick the future moment" maps each to its horizon):
+#   - every day, 7 days ahead: each calendar day is probed once, a week before it
+#     arrives, so a failure that comes and goes is seen too. One look 45 days out
+#     cannot see that kind: on 2026-10-04 main went red for a 22-day window (a
+#     fixture race against the race calendar) that closed 27 days after the commit
+#     that created it;
+#   - every Monday, 45 days ahead: a test that stays red once a date has passed is
+#     named about six weeks before it turns main red.
+#
+# Both clocks move, by the same offset, to (today + DAYS) at 23:15 UTC — the hour
+# when the UTC and Copenhagen dates differ all year round, which is where the other
+# class of date bug lives:
+#   - Postgres runs under libfaketime, so now() / CURRENT_DATE shift in SQL;
+#   - Python runs under time-machine (tests/traen/conftest.py, pytest_configure,
+#     keyed on TRAEN_TEST_CLOCK_OFFSET_SECONDS), so datetime.now(), date.today()
+#     and time.time() shift in the suite. Not libfaketime for Python: 0.9.10 breaks
+#     Python 3.12's time.sleep (clock_nanosleep EINVAL, or a hang when the
+#     monotonic clock is faked).
+#
+# What this setup cannot run is left out (see the suite step). Each scheduled probe
+# keeps ONE open issue under its own label (scripts/ci/track_issue.sh): opened or
+# commented on while tests fail on its future date, closed when they pass —
+# `time-bomb-7d` for the daily probe, `time-bomb` for Mondays. The labels must
+# differ: the script keeps one issue per label, so a shared label would let a green
+# run of one probe close the issue the other had opened. A dispatch only reports on
+# its own run page. Both probes share the concurrency group below, so on Mondays the
+# later run waits for the earlier one.
+#
+# Run it locally (Linux, PG16 from apt): the recipe is in
+# wiki/testing.md — stop the cluster, start it
+# with the pg_ctl + libfaketime command below, run the pytest line with the same
+# offset in TRAEN_TEST_CLOCK_OFFSET_SECONDS, then put the normal cluster back.
+
+on:
+  schedule:
+    - cron: "30 3 * * *"
+    - cron: "30 2 * * 1"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "How many days ahead to run the suite (the clock lands at 23:15 UTC that day)"
+        required: false
+        default: "45"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: time-travel
+  cancel-in-progress: false
+
+jobs:
+  canary:
+    name: suite on a future date
+    # Pinned, not ubuntu-latest: "Start the runner's PostgreSQL 16" uses the PostgreSQL 16
+    # the 24.04 image ships installed but stopped. ubuntu-latest became the 26.04 image
+    # in November 2026, which has no /usr/lib/postgresql/16, and every run from then on
+    # died before the suite (exit 127). tests/traen/scripts/test_ci_time_travel.py pins this.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d  # v10.0.1
+        with:
+          version: "0.13.7"  # the image's uv (tests/traen/scripts/test_ci_workflow_pins.py)
+          enable-cache: true
+      - name: Install the locked dependencies
+        run: |
+          uv sync --locked --extra dev
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Install libfaketime (for Postgres only)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq faketime
+
+      # Which probe this run is. A schedule names its horizon and its issue; a dispatch
+      # looks `days` ahead and reports only on its run page. A schedule this case does
+      # not name stops the run: falling back to a default would turn a renamed daily
+      # cron into a second Monday probe, filed under the Monday probe's issue, and
+      # nothing would say so. tests/traen/scripts/test_ci_time_travel.py runs this step for
+      # every schedule above.
+      - name: Pick the future moment
+        id: when
+        env:
+          SCHEDULE: ${{ github.event.schedule }}
+          DAYS_INPUT: ${{ inputs.days }}
+        run: |
+          set -euo pipefail
+          case "$SCHEDULE" in
+            "30 3 * * *") days=7 label=time-bomb-7d title="Tests that will fail on main within a week" ;;
+            "30 2 * * 1") days=45 label=time-bomb title="Tests that will fail on main by themselves" ;;
+            "") days=${DAYS_INPUT:-45} label="" title="" ;;
+            *) echo "::error::No probe for the schedule '$SCHEDULE': add it to this step's case."; exit 1 ;;
+          esac
+          day=$(date -u -d "+${days} days" +%F)
+          target=$(date -u -d "$day 23:15:00 UTC" +%s)
+          offset=$(( target - $(date -u +%s) ))
+          {
+            echo "offset=$offset"
+            echo "fake=$day 23:15 UTC"
+            echo "label=$label"
+            echo "title=$title"
+          } >> "$GITHUB_OUTPUT"
+          echo "Running the suite at $day 23:15 UTC (+$offset s)${label:+, tracked by the '$label' issue}."
+
+      # The runner image (ubuntu-24.04, pinned above) ships PostgreSQL 16 installed but stopped. It is started
+      # here by hand rather than with systemctl so LD_PRELOAD reaches the server.
+      # fsync off for the same reason as checks.yml: a throwaway cluster.
+      - name: Start the runner's PostgreSQL 16 on the future clock
+        env:
+          OFFSET: ${{ steps.when.outputs.offset }}
+        run: |
+          set -euo pipefail
+          sudo install -d -m 2775 -o postgres -g postgres /var/run/postgresql
+          sudo -u postgres env \
+            LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 \
+            FAKETIME="+$OFFSET" FAKETIME_DONT_FAKE_MONOTONIC=1 \
+            /usr/lib/postgresql/16/bin/pg_ctl -D /var/lib/postgresql/16/main -w -t 60 \
+            -l /tmp/postgres.log \
+            -o "-c config_file=/etc/postgresql/16/main/postgresql.conf -c fsync=off -c synchronous_commit=off -c full_page_writes=off" \
+            start
+
+      # scripts/test_db.sql says why each attribute; the clock read shows the future it runs on.
+      - name: Create the traen role + databases (non-superuser, so FORCE RLS applies)
+        run: |
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 < scripts/test_db.sql
+          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c 'SELECT now() AS postgres_now'
+
+      # Two things are left out because this setup cannot run them, not because of
+      # a date: the browser smoke (the browser's clock is its own), and the tests
+      # that wait for a Postgres-side timeout. Under libfaketime Postgres's timers
+      # never fire — it intercepts timer_settime, and there is no switch to turn that
+      # off — so a 1 s lock_timeout waited out a 6 s holder and a 1 s
+      # statement_timeout let pg_sleep(4) finish (verified 2026-09-24). Every test
+      # that waits for lock_timeout or statement_timeout inside a pytest.raises, or
+      # shortens the plan writes' LOCK_WAIT, belongs on the --deselect list below;
+      # tests/traen/scripts/test_ci_time_travel_timers.py fails when one is missing (the
+      # canary went red on 2026-10-17 for the second).
+      - name: Run the suite on the future clock
+        id: suite
+        env:
+          TRAEN_TEST_CLOCK_OFFSET_SECONDS: ${{ steps.when.outputs.offset }}
+          # pytest writes into a pipe here (tee), which Python block-buffers.
+          PYTHONUNBUFFERED: "1"
+        run: |
+          set -o pipefail
+          python -m pytest tests/traen -q -p no:cacheprovider --ignore=tests/traen/e2e \
+            --deselect tests/traen/db/test_locks.py::test_second_holder_times_out_loudly \
+            --deselect tests/traen/analytics/threshold_state/test_declare_protocol.py::test_an_overlapping_replay_waits_for_the_first_and_is_recognised \
+            --deselect tests/traen/app/test_plan_release_blockers.py::test_a_held_week_lock_makes_a_session_restore_busy_within_the_bound \
+            --deselect tests/traen/test_repredict.py::test_one_athletes_lock_wait_running_out_is_its_own_busy_error \
+            -n auto --timeout=300 \
+            2>&1 | tee pytest.log
+
+      - name: Show the Postgres log
+        if: failure()
+        run: sudo tail -n 200 /tmp/postgres.log || true
+
+      # The probe's own issue: its label and title come from "Pick the future moment".
+      # A suite that never ran because a step before it failed is red too: the probe is
+      # blind, and from 2026-11-16 (or earlier) it was blind for a week with no issue
+      # saying so. Only a cancelled run gives no verdict.
+      - name: Open, update or close the time-bomb issue
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          OUTCOME: ${{ steps.suite.outcome }}
+          JOB_STATUS: ${{ job.status }}
+          FAKE: ${{ steps.when.outputs.fake }}
+          LABEL: ${{ steps.when.outputs.label }}
+          TITLE: ${{ steps.when.outputs.title }}
+        run: |
+          set -euo pipefail
+          case "$OUTCOME" in
+            success) state=green ;;
+            failure) state=red ;;
+            *)
+              if [ "$JOB_STATUS" != failure ]; then
+                echo "The suite step was $OUTCOME — no verdict from this run."; exit 0
+              fi
+              if [ -z "$LABEL" ]; then
+                echo "::error::The canary failed before it picked a probe: no issue to file under."; exit 0
+              fi
+              {
+                echo "The canary could not run the suite: a step before it failed, so nothing was probed for **${FAKE:-its future date}**. Until a run is green again this probe is blind."
+                echo
+                echo "$RUN_URL"
+              } > "$RUNNER_TEMP/body.md"
+              bash scripts/ci/track_issue.sh "$LABEL" "$TITLE" red "$RUNNER_TEMP/body.md"
+              exit 0
+              ;;
+          esac
+          {
+            echo "These tests fail with both clocks set to **$FAKE** (Postgres under libfaketime, Python under time-machine) — they will fail on \`main\` by themselves when that date arrives, or sooner:"
+            echo
+            echo '```'
+            grep -E '^(FAILED|ERROR) ' pytest.log || echo "(no FAILED/ERROR lines; see the run log)"
+            echo '```'
+            echo
+            echo "$RUN_URL"
+          } > "$RUNNER_TEMP/body.md"
+          bash scripts/ci/track_issue.sh "$LABEL" "$TITLE" "$state" "$RUNNER_TEMP/body.md"

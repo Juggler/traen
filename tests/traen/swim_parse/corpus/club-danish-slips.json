@@ -1,0 +1,30 @@
+{
+  "note": "Synthetic, written 2026-09-25 in the style of a real athlete's club-swim notes (send-offs as 'start'/'st.', pauses as 'P0:10'/'sek pause', per-100 pace blocks, nested repeats). Danish slips mid-English: opvarmning, pr 400m, sek pause, ned.",
+  "css_seconds_per_100m": 90.0,
+  "text": "400 opvarmning\n8x50 @0:45 st. 1:00\n2x400 with paddles, 6:20 pr 400m. 20 sek pause\n4x100 kick with board st. 2:10\n200 ned\nTotal 60 min",
+  "expected": {
+    "total_distance_m": 2200,
+    "sets": [
+      {
+        "label": "8x50",
+        "reps": 8,
+        "rep_distance_m": 50.0,
+        "rep_seconds": 45.0,
+        "send_off_seconds": 60.0
+      },
+      {
+        "label": "2x400",
+        "reps": 2,
+        "rep_distance_m": 400.0,
+        "rep_seconds": 380.0,
+        "rest_seconds": 20.0
+      },
+      {
+        "label": "4x100 kick",
+        "reps": 4,
+        "rep_distance_m": 100.0,
+        "send_off_seconds": 130.0
+      }
+    ]
+  }
+}

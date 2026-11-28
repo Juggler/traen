@@ -1,0 +1,74 @@
+@import "./lib/tokens.css";
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+/* iOS Safari enlarges text when a phone is turned sideways unless told not to,
+   and the Stats reel's immersive mode is exactly a phone turned sideways. 100%,
+   never none: none would also block the reader's own text zoom. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* Global backstop: the app is a single-origin mobile-first SPA that must never
+   scroll horizontally — the layout is always locked to the viewport width. clip
+   (not hidden) leaves vertical page-scroll untouched and does not create a scroll
+   container, so position: sticky keeps working. Individual page roots still size
+   themselves correctly (see .page width: 100% in Today/Profile/Suggest); this
+   only catches a stray wide descendant so a single overflow can't zoom the page out. */
+html, body { overflow-x: clip; }
+/* On a phone the document scrolls and the bottom navigation is fixed over its foot (BottomNav):
+   a control the keyboard focuses, or a script scrolls into view, stops above the navigation,
+   not under it (WCAG 2.4.11). 64px is the navigation's height above the safe area. */
+@media (max-width: 720px) {
+  html { scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+}
+body {
+  background: var(--app-bg);
+  color: var(--ink-1);
+  font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+}
+/* Global backstop: iOS Safari auto-zooms the page whenever a focused text field's
+   (or dropdown's) computed font-size is under 16px, and it does not zoom back out — the athlete is
+   left panned into a half-visible layout mid-sentence. 16px on every control that
+   opens a keyboard is the only fix that doesn't also disable pinch-zoom (Safari has
+   ignored `user-scalable=no` since iOS 10). Coarse pointer only, so desktop keeps the
+   denser 13-14px controls the design system is tuned for. !important because Svelte's
+   scoped selectors — and the `font:` shorthands components use — outrank a bare element
+   selector here. Components may still set their own 16px; this only
+   catches the ones that drift below it. A <select> zooms exactly like a text field
+   (it was missing here, and every dropdown in the app was 14px). Checkbox/radio/
+   range/color/button inputs are excluded: they open no keyboard and are often
+   sized deliberately. ios.test.js keeps this list whole. */
+@media (pointer: coarse) {
+  textarea,
+  select,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="submit"]):not([type="button"]):not([type="file"]) {
+    font-size: 16px !important;
+  }
+}
+/* Utility: force tabular figures on metric numbers. !important because component
+   `font:` shorthands (and Svelte's scoped, higher-specificity selectors) otherwise
+   reset font-variant-numeric to normal. */
+.tnum { font-variant-numeric: tabular-nums !important; }
+/* A caption inside a card or a module (m003 UX-002, UX-013): sentence case at a named size, as the
+   Session screen's ("Sets, planned and done"), and the one definition of it: uppercase belongs to
+   the screen title and the wordmark. A module's own heading is SectionHeader's. A component adds
+   only its layout to it. `.serif` keeps its name for the prose blocks that use it; the text is
+   Archivo. */
+.cap { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
+.serif { color: var(--ink-1); line-height: 1.5; }
+.mono { font-family: var(--font-mono); color: var(--ink-3); }
+/* The one card (wiki/ui-ux.md, non-negotiables 1 and 4): `--surface` on the page, the quiet radius and
+   the card's own shadow, never a line around it. A screen's scoped `.card` rule adds only its padding and
+   layout (a scoped selector outranks this one, so a recessed state such as Inbox's folded card still
+   wins). */
+.card { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-card); min-width: 0; }
+/* Text for a screen reader only: kept in the reading order, drawn nowhere. The one copy every component
+   uses (`class="sr"`); `clip-path` hides it in current browsers and `clip` in older ones. A component
+   that needs it on a condition (Calendar's sport words in a narrow card) writes it in its own rule. */
+.sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden;
+      clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
+/* Motion only orients (UX-015), and under reduced motion there is none, whatever a component sets. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important; scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,789 @@
+"""Read tools — the athlete's training state, agent-optimized (step 3b).
+
+Each mirrors a `traen` read command's core call, returns the same agent view the
+CLI `--json` emits, and runs inside ``athlete_context`` so RLS scopes it.
+
+Signatures carry the full input contract (Literal vocabularies, bounds, per-
+parameter descriptions) — ``traen.app.mcp.toolspec`` publishes them as the tool
+schema, so an agent discovers valid values without failing first.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import Annotated, Literal, get_args
+
+from pydantic import Field, WithJsonSchema
+
+from traen.db.tenancy import athlete_context
+from traen.enums import SportName, SportWord
+from traen.output import tsv_table
+from traen.plan.dates import monday_of
+from traen.refusal import Refused
+from traen.schemas.plan_sessions import PlanDraft
+
+_GRANULARITIES = ("day", "week", "month")
+
+
+def _anchor_horizon(day: dt.date) -> dt.datetime:
+    """The athlete-local ``day``, as the naive-UTC instant that ENDS it — what a
+    pipeline horizon over ``started_at`` must actually bind.
+
+    The threshold pipeline's ``as_of`` is a filter bound compared against
+    ``UTCDateTime`` columns (naive UTC, #209), while the day handed to it here is
+    a day on the ATHLETE'S calendar. ``normalise_as_of`` bridges a bare date by
+    stamping ``time.max`` onto it, which reads that local day-number as a UTC
+    one: for a NEGATIVE offset that lands the horizon |offset| hours before the
+    athlete's local midnight, so an anchor derived from their own evening session
+    is invisible until the next UTC day (America/New_York: every read between
+    20:00 and midnight local). Converting through the zone puts the bound where
+    the athlete's day actually ends, on either side of UTC and across a DST
+    change, because each date converts with its own offset."""
+    from traen.timezone import utc_bounds_for_local_days
+
+    _, upper = utc_bounds_for_local_days(day, day)
+    # Aware UTC in, naive UTC out — the shape `normalise_as_of` passes through
+    # untouched and the columns compare against.
+    return upper.replace(tzinfo=None)
+
+
+def _anchor_as_of(when: dt.date, today: dt.date) -> str:
+    """How the anchorless line dates itself. The anchor state is a snapshot at
+    one date, never a property of the window's rows — a transform selects each
+    activity's anchors as of its OWN day — so the line says which day it speaks
+    for: "today", or "as of <date>" for a week that has already closed."""
+    return "today" if when >= today else f"as of {when.isoformat()}"
+
+
+def _periods_covering(days: int, granularity: str, today: dt.date) -> int:
+    """How many calendar periods, the running one included, ``training_load`` needs so
+    its window holds the ``days`` whole days before ``today`` — rounded up to whole
+    periods, with today's partial day on top.
+
+    The rows are calendar periods ending with the running one, so ``days // 7`` weeks
+    was ONE week for ``days=7``: on a Monday, a single day of data (BH-76). The window
+    now reaches back to ``today - days`` at least: last week and this one on any day."""
+    first = today - dt.timedelta(days=days)
+    if granularity == "day":
+        return days + 1
+    if granularity == "week":
+        return (monday_of(today) - monday_of(first)).days // 7 + 1
+    return (today.year - first.year) * 12 + today.month - first.month + 1
+
+
+_LOAD_TSV_COLUMNS = [
+    ("period", "period"),
+    ("load", "load_score"),
+    ("hours", "duration_h"),
+    ("session_count_per_sport", "session_count_by_sport"),
+    ("ctl", "ctl"),
+    ("atl", "atl"),
+    ("tsb", "tsb"),
+    ("load_change_pct", "load_change_pct"),
+    ("acwr", "acwr"),
+    ("monotony", "monotony"),
+    ("strain", "strain"),
+    ("session_intent_distribution", "session_count_by_intent"),
+]
+
+_ACTIVITY_TSV_COLUMNS = [
+    # The durable handle, and the only one: every activity read and write takes it,
+    # and it survives a retransform. The analytics row's id, which every transform
+    # re-mints, is published by no tool (activity_detail stopped echoing it with the
+    # toolkit evaluation's #1); only the CLI prints it.
+    "activity_key",
+    "date",
+    "sport",
+    "title",
+    "duration_min",
+    "distance_km",
+    "load_score",
+    "data_tier",
+    "intervals",
+    "rpe",
+    "rpe_source",
+    "has_notes",
+    "may_double_count",
+    "hr_sensor",
+]
+
+Sport = SportWord
+ActivitySport = SportName
+WellnessMetricName = Literal[
+    "overnight_hrv",
+    "hrv_7day_avg",
+    "resting_hr",
+    "sleep_duration",
+    "sleep_efficiency",
+    "sleep_score",
+    "stress_score",
+    "body_battery_high",
+    "body_battery_low",
+    "weight",
+    "endurance_score",
+]
+
+
+def _filter(schema: dict, description: str) -> WithJsonSchema:
+    """One of recent_activities' optional filters as ``/mcp`` publishes it: one object, null
+    beside its type, the definition budget's form of ``X | None``, whose anyOf costs some 20
+    characters more a parameter (the toolkit evaluation's budget; record_session_report's
+    report fields take the same form). The annotation's own type validates the call. The
+    description goes inside: beside ``WithJsonSchema``, a ``Field`` description reaches the
+    tool's input model but not Pydantic's own rendering of the signature, which
+    ``test_tool_contract`` holds the two to."""
+    return WithJsonSchema({**schema, "description": description})
+
+
+# What the published description leaves to the payload, which states it where it applies:
+#
+# - Activities are named by their durable `activity_key` and planned sessions by their
+#   `s_` id; the transient ActivityResult id is not published (`WeekSummary.review_view`).
+#   Each planned session is listed once.
+# - efficiency: EF against a trailing 8-week baseline over steady aerobic sessions only
+#   (continuous, >= 30 min, aerobic band; fewer than 3 on a side reads
+#   insufficient_steady_sessions), and the 21-day RPE-vs-output trend. Overreach reads
+#   above_expected, headroom below_expected; both need corroboration.
+# - execution_flags: the 28-day roll-up (overreach_candidate / headroom_candidate /
+#   anchor_stale_low / neutral) with the evidence rows behind each flag.
+# - totals.load_basis_mix: the share of load and the session count per basis.
+#   totals.load_basis_note appears when part of the load is on the duration basis (every
+#   swim is), a plan's estimate or not derived yet, and says in the same sentence when a
+#   sport has no usable anchor or rests on the pipeline's provisional LTHR.
+# - detail=true lays the execution report over the planned sessions
+#   (`traen.analytics.execution.with_execution_detail`): a status refined into partial or
+#   modified, deltas, zones, sets and bouts, the prediction and `hr_vs_expected`, the
+#   strength and fuelling records and the athlete's own `report` (RPE, feel, notes), and
+#   the week's planned-vs-actual roll-up. The report's separate unplanned list is not
+#   repeated; a standing commitment's leg is labelled on its day (the commute stays
+#   operator configuration, runbook §1.5).
+def week_review(
+    iso_week: Annotated[
+        str | None,
+        Field(description='"YYYY-Www", or "last" for the last complete week. Omit for this week.'),
+    ] = None,
+    detail: Annotated[
+        bool,
+        Field(description="true adds each session's planned-vs-done match and the week's roll-up."),
+    ] = False,
+) -> dict:
+    """A week planned against done: each day's activities by activity_key, each planned
+    session once (session_id, date, status, adherence), totals with load basis, wellness
+    flags, efficiency and 28-day execution_flags. detail=true adds per-session deltas,
+    zones, sets, prediction, hr_vs_expected and the athlete's report, plus the week
+    roll-up. Start here for a week; activity_detail for one session."""
+    from traen.analytics.execution import athlete_words, with_execution_detail
+    from traen.analytics.execution_flags import build_execution_flags
+    from traen.analytics.load_basis import anchorless_note, load_notes_paragraph, provisional_anchor_note
+    from traen.analytics.week import activity_keys, current_iso_week, get_week_summary, last_complete_iso_week
+    from traen.analytics.zones_view import load_anchor_state
+    from traen.db.session import open_session
+    from traen.memo import analytics_memo, bounded_reads
+    from traen.timezone import athlete_today
+
+    with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
+        # WHICH week "this week" is, resolved INSIDE the scope: both helpers
+        # anchor on `athlete_today()`, and outside the scope that falls through
+        # to the process zone — so a Sunday-evening read for an athlete already
+        # into Monday reviewed the week they had just left.
+        if iso_week is None:
+            iso_week = current_iso_week()
+        elif iso_week == "last":
+            iso_week = last_complete_iso_week()
+        summary = get_week_summary(session, iso_week)
+        today = athlete_today()
+        keys = activity_keys(session, [a.activity_id for day in summary.days for a in day.activities])
+        report = _execution_report(session, summary.week, today=today, detail=detail)
+        payload = summary.review_view(keys=keys, today=today, report=report)
+        if detail:
+            payload = with_execution_detail(payload, report, keys, words=athlete_words(session, report))
+        # Chronic roll-up over the trailing window ending with this week, or today while
+        # the week is still running: the builder reads a later day as the athlete's today
+        # (BH-22). Tool-layer assembly: the builder reads memoized week summaries.
+        payload["execution_flags"] = build_execution_flags(
+            session, as_of=summary.end_date
+        ).agent_view()
+        # The anchor state the week's load was costed under (audit §2.5) —
+        # tool-layer like the flags above, and as of the same week end, so the
+        # dashboard's per-week summaries never pay a pipeline pass each. The
+        # CURRENT week's end_date is up to six days ahead, and the pipeline's
+        # `as_of` is a horizon, not a label: asking it about next Sunday both
+        # reads forward and mints a second memo key for the same answer
+        # `training_load` already asked for. Clamped to the athlete's today.
+        as_of = min(summary.end_date, today)
+        anchors = load_anchor_state(session, as_of=_anchor_horizon(as_of))
+    notes = (
+        anchorless_note(summary.totals.by_sport, anchors.anchorless, when=_anchor_as_of(as_of, today)),
+        provisional_anchor_note(summary.totals.by_sport, anchors.provisional),
+    )
+    if any(notes):
+        totals = payload["totals"]
+        totals["load_basis_note"] = load_notes_paragraph(totals.get("load_basis_note"), *notes)
+    return payload
+
+
+def _execution_report(session, iso_week: str, *, today: dt.date, detail: bool):
+    """``iso_week``'s execution report, read as of the athlete's ``today``: each matched
+    session judged on the anchors and zones in force on its own day, as
+    ``session_structure`` and the activity page judge it (bug hunt BH-24). Every review
+    takes its sessions' adherence from it; ``detail`` builds it whole, with a missed or
+    coming session read on today's anchors, the reading the ``plan_compare`` tool pinned
+    before it merged into ``week_review`` (``builtin_reads.plan_compare``), and laid over
+    the review (``with_execution_detail``). The report itself is the core of the
+    dashboard's too."""
+    from traen.analytics.execution import build_week_execution_report, week_summary_report
+    from traen.analytics.zones_view import build_threshold_dict, get_current_training_zones, to_resolver_dict
+
+    if not detail:
+        # The summary report: the live adherence of each matched session, nothing read for the
+        # rest; the one build the flags behind the review read too.
+        return week_summary_report(session, iso_week, as_of=today)
+    return build_week_execution_report(
+        session,
+        iso_week,
+        as_of=today,
+        metrics=build_threshold_dict(session, as_of=today),
+        zone_sets=to_resolver_dict(get_current_training_zones(session, as_of=today)),
+    )
+
+
+# Every row is aggregated over a calendar period but modelled through today: the newest
+# week or month is normally still running, so `partial_period` names it and how deep its
+# evidence goes (`observed_through`, `observed_days` of `period_days`). A part-week is a
+# smaller sample, not a lighter week. `coverage` is a different claim: how many periods hold
+# any activity at all.
+#
+# load_basis_mix is the share of load and the session count per basis (power = NP/FTP,
+# hr = HR TRIMP, pace = run speed/threshold speed, css = a swim on the retired pace rule, rpe /
+# planned / explicit = the self-report ladder, duration = a flat per-hour rate: every swim, and
+# a session with nothing measured, not_derived = transformed before the basis existed).
+# `notes` says in words when a share is on the duration basis or not derived yet.
+#
+# `anchors` (the toolkit evaluation's item 9): for each sport in the window, each anchor its
+# load can be scored on (bike ftp and lthr_bike, run threshold_pace and lthr_run), and a swim's
+# css, said to be no load anchor, with its one status today (``threshold_state.status``:
+# current, provisional, stale,
+# unsupported — the word thresholds, plan_audit, training_forecast and athlete_overview state
+# it in) and what the load model does with it (``status.LOAD_USE``, from the sync transform's
+# own anchor set): a stale test it still scores with says so ("load uses it as a fallback"),
+# and a sport with no anchor at all says its load is duration-based. A transform costs each
+# activity against the anchors of ITS OWN day, so older rows in the window may have been
+# costed under another anchor state: the statement is today's. Such a window's CTL is not a
+# measured load where the basis mix says duration.
+def training_load(
+    days: Annotated[int, Field(ge=1, le=730, description="Lookback in days.")] = 90,
+    granularity: Annotated[
+        Literal["day", "week", "month"],
+        Field(description="Row period. Elapsed weekly rows add monotony and strain."),
+    ] = "week",
+    sports: Annotated[
+        list[ActivitySport] | None,
+        Field(description="Only these sports, in every column. Omit for all."),
+    ] = None,
+) -> dict:
+    """CTL, ATL, TSB, load change, ACWR, monotony and strain per period, newest first, as a
+    table with a definitions block. The newest period is usually still running
+    (`partial_period`). `load_basis_mix`, `notes` and `anchors` (each load anchor's status
+    and what the load does with it) say how much of the load is measured. Model outputs for
+    context, never readiness thresholds on their own."""
+    from traen.analytics.load import get_load_history, load_columns
+    from traen.analytics.threshold_state.status import anchor_statuses
+    from traen.analytics.zones_view import transform_anchors
+    from traen.db.session import open_session
+    from traen.memo import analytics_memo
+    from traen.timezone import athlete_today
+
+    if granularity not in _GRANULARITIES:  # direct-call guard; the schema enforces it on the wire
+        raise Refused(f"unknown granularity {granularity!r} (choose day, week, or month)")
+    # One request memo: the anchor status and the transform's anchor set are four pipeline
+    # passes over one day, which then share their candidate reads and their workout scans.
+    with athlete_context(), analytics_memo(), open_session() as session:
+        periods = _periods_covering(days, granularity, athlete_today())
+        result = get_load_history(session, granularity=granularity, periods=periods, sports=sports)
+        if result is not None:
+            # The window ends today, so this is the pipeline's day-granular as_of — the same
+            # one `week_review` clamps to, so both reads share the memo's keys.
+            horizon = _anchor_horizon(athlete_today())
+            statuses = anchor_statuses(session, as_of=horizon)
+            scored_with = transform_anchors(session, as_of=horizon)
+    shown = [(source, output) for source, output in _LOAD_TSV_COLUMNS if source in load_columns(granularity)]
+    if result is None:
+        return {
+            "rows": tsv_table([], columns=[output for _, output in shown]),
+            "note": "no activities in the requested window",
+        }
+    payload = result.agent_view()
+    payload["rows"] = tsv_table(
+        [{output: row.get(source) for source, output in shown} for row in payload["rows"]],
+        columns=[output for _, output in shown],
+    )
+    # The window's sports, as the rows saw them (LOAD_COLUMNS' own key — the
+    # TSV column is renamed on the way out).
+    present = {sport for row in result.rows for sport in (row.get("session_count_per_sport") or {})}
+    anchors = _load_anchor_uses(present, statuses, scored_with)
+    if anchors:
+        payload["anchors"] = anchors
+    return payload
+
+
+def _load_anchor_uses(present, statuses, scored_with) -> list[dict]:
+    """Each load anchor of the window's sports, as ``training_load`` states it: the anchor's
+    one status and what the load does with it (``status.LOAD_USE``, read off the transform's
+    own anchor set ``scored_with``)."""
+    from traen.analytics.threshold_state.status import LOAD_USE, SWIM_LOAD_USE
+    from traen.analytics.zones_view import RESOLVER_TO_ANCHOR, SESSION_ANCHOR_FIELDS_BY_SPORT
+
+    uses: list[dict] = []
+    for sport in ("bike", "run", "swim"):
+        if sport not in present:
+            continue
+        fields = SESSION_ANCHOR_FIELDS_BY_SPORT[sport]
+        anchorless = not any(field in scored_with for field in fields)
+        for field in fields:
+            standing = statuses.get(RESOLVER_TO_ANCHOR[field][1])
+            if standing is None:
+                continue
+            transform = scored_with.get(field)
+            use = LOAD_USE[transform.status if transform is not None else None]
+            if sport == "swim":
+                use = SWIM_LOAD_USE
+            elif anchorless:
+                use += f"; no {sport} anchor scores load, so {sport} load is duration-based"
+            uses.append(standing.use(use).model_dump(mode="json", exclude_none=True))
+    return uses
+
+
+def zone_distribution(
+    lookback: Annotated[
+        int,
+        Field(ge=1, le=52, description="Periods to cover: 8 with week is 8 weeks, with month 8 months."),
+    ] = 8,
+    aggregation: Annotated[Literal["week", "month"], Field(description="Period size.")] = "week",
+    sports: Annotated[list[ActivitySport] | None, Field(description="Only these sports. Omit for all.")] = None,
+) -> dict:
+    """Executed intensity by sport: HR-zone and power-zone minutes per week or month,
+    with session-intent counts. How easy or hard the training actually was; it reads no
+    plan."""
+    from traen.analytics.distribution import get_training_distribution
+    from traen.db.session import open_session
+    from traen.memo import analytics_memo, bounded_reads
+
+    with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
+        result = get_training_distribution(session, sports=sports, lookback=lookback, aggregation=aggregation)
+    return result.agent_view() if result else {"periods": [], "note": "no activities in the requested window"}
+
+
+# `hrv_trend` is the HRV signal: the 7-day ln-HRV trend against a non-overlapping prior
+# 28-day reference. The `hrv_7day_avg` row is Garmin's own weekly average (the figure on
+# the athlete's watch), context for what they saw and never a second HRV signal.
+# `unobserved` is each hole's RECORDED sync reason (not worn / worn, no signal / not
+# available in source / unknown): what the sync wrote, never a fact about the athlete.
+def wellness(
+    days: Annotated[int, Field(ge=1, le=365, description="Lookback in days.")] = 28,
+    metrics: Annotated[
+        list[WellnessMetricName] | None, Field(description="Only these metrics. Omit for all.")
+    ] = None,
+    detail: Annotated[
+        bool,
+        Field(description="true: every day's values and baselines instead of the summary."),
+    ] = False,
+) -> dict:
+    """HRV, sleep, resting HR, stress, Body Battery, weight and endurance score against the
+    athlete's own baselines: the 7-day HRV trend against the prior 28 days, and one row
+    per metric. A concern or alarm candidate needs an independent second signal before it
+    means anything. `unobserved` says why each gap has no data."""
+    from traen.analytics.wellness_view import get_wellness_view
+    from traen.db.session import open_session
+
+    with athlete_context(), open_session() as session:
+        result = get_wellness_view(session, days=days, metrics=metrics)
+    if not result:
+        return {"days": days, "note": "no wellness observations in the window"}
+    return result.agent_view() if detail else result.summary_view()
+
+
+# Needs intent-classified sessions (the sync transform classifies them against the
+# sport's anchors): `notes` says when the sport has no usable anchor, which is why
+# nothing was classified, or when its intents rest on the pipeline's provisional LTHR.
+def benchmarks(
+    sport: Annotated[Sport, Field(description="The sport to profile.")],
+) -> dict:
+    """Typical outputs per training intent (recovery, endurance, tempo, threshold, vo2max,
+    sprint): median power, pace and HR with quartiles, count, confidence and recency.
+    Answers whether today's number is normal for this athlete."""
+    from traen.analytics.benchmarks import get_benchmarks
+    from traen.analytics.load_basis import anchorless_note, provisional_anchor_note
+    from traen.analytics.zones_view import load_anchor_state
+    from traen.db.session import open_session
+    from traen.timezone import athlete_today
+
+    with athlete_context(), open_session() as session:
+        payload = get_benchmarks(session, sport=sport).agent_view()
+        anchors = load_anchor_state(session, as_of=_anchor_horizon(athlete_today()))
+    added = [
+        note
+        for note in (
+            anchorless_note([sport], anchors.anchorless),
+            provisional_anchor_note([sport], anchors.provisional),
+        )
+        if note is not None
+    ]
+    if added:
+        payload["notes"] = [*payload.get("notes", []), *added]
+    return payload
+
+
+# `activity_key` is a Garmin activity id or a `man_…` key: the handle every activity read
+# and write takes, and the one that survives a retransform. `date` is the session's day on
+# the ATHLETE'S calendar (the one week_review, the load days and plan matching use), not
+# the UTC date of its start. `rpe` is 1-10, from the first of the athlete's post-session
+# record (`rpe_source` athlete), a self-reported activity's own log, also as carried onto
+# the recording that superseded it while no record exists (athlete_log), and the watch's
+# prompt (watch) — `efficiency.resolve_effort`; `has_notes` is set by notes on the row or
+# in the record. `may_double_count` is the activity_key of the row this one may count twice
+# with: a self-report and a watch recording of its sport that both stand, because nothing said
+# they were one session (WP8's supersession rule); both rows name each other, and
+# sync_status's MANUAL_OVERLAP_KEPT lists the recent pairs to ask the athlete about. Blank on
+# every other row. `hr_sensor` is paired_sensor / wrist_optical / unknown /
+# unclassified, blank only without heart rate; `hr_sensor_note` appears when more than one
+# sensor is listed, because their HR readings are not interchangeable (gap 8).
+#
+# The filters (the toolkit evaluation's gap: finding a 19 August FTP test took 130 rows) run in
+# the query, before `limit`, and combine: `since` / `until` are days on the athlete's calendar,
+# inclusive (the days the `date` column prints), `sport` the sport words the table prints, and
+# `title` a case-insensitive part of the title, its % and _ matched as written.
+def recent_activities(
+    limit: Annotated[int, Field(ge=1, le=200, description="Rows, newest first.")] = 20,
+    since: Annotated[dt.date | None, _filter({"format": "date", "type": ["string", "null"]}, "From this day.")] = None,
+    until: Annotated[dt.date | None, _filter({"format": "date", "type": ["string", "null"]}, "To this day.")] = None,
+    sport: Annotated[
+        ActivitySport | None,
+        _filter({"enum": [*get_args(ActivitySport), None], "type": ["string", "null"]}, "Only this sport."),
+    ] = None,
+    title: Annotated[str | None, _filter({"type": ["string", "null"]}, "Part of the title, any case.")] = None,
+) -> dict:
+    """The athlete's activities as a table, newest first: activity_key (the handle the other
+    activity tools take; activity_detail reads one), local date, sport, title, minutes, km, load,
+    rpe, has_notes and may_double_count. since and until are the athlete's days, inclusive.
+    `hr_sensor_note` appears when rows used HR sensors that are not comparable."""
+    from traen.analytics.activity_view import hr_sensor_note, list_recent_activities
+    from traen.db.session import open_session
+
+    if since is not None and until is not None and since > until:
+        raise Refused(f"since {since.isoformat()} is after until {until.isoformat()}: no day is in between")
+    with athlete_context(), open_session() as session:
+        rows = list_recent_activities(session, limit, since=since, until=until, sport=sport, title=title)
+    table_rows = [
+        {
+            "activity_key": row.activity_key,
+            "date": row.date,
+            "sport": row.sport,
+            "title": row.title,
+            "duration_min": row.minutes,
+            "distance_km": row.km,
+            "load_score": row.load,
+            "data_tier": row.tier,
+            "intervals": row.intervals,
+            # 3, not 3.0: the scale is 1-10 and a whole rating reads as one.
+            "rpe": f"{row.rpe:g}" if row.rpe is not None else None,
+            "rpe_source": row.rpe_source,
+            "has_notes": row.has_notes or "",
+            "may_double_count": row.may_double_count,
+            "hr_sensor": (
+                (row.hr_source.value if row.hr_source else "unclassified")
+                if row.has_hr else ""
+            ),
+        }
+        for row in rows
+    ]
+    out = {"activities": tsv_table(table_rows, columns=_ACTIVITY_TSV_COLUMNS)}
+    # Only when it says something — see hr_source_mix. This is the sentence that
+    # stops a cross-session HR comparison being made silently (gap 8).
+    if (note := hr_sensor_note(rows)) is not None:
+        out["hr_sensor_note"] = note
+    return out
+
+
+# What the published description leaves to the payload, field by field:
+#
+# - `lengths`: a pool swim's FIT lengths (`length` swum, `length_idle` rest at the wall),
+#   the rows that make a rep addressable when the swim has one lap.
+# - `stream`: for every channel the 5 s stream can carry, whether it is present, derived at
+#   read, carried_empty or not_carried. not_carried means no sensor, not zero.
+# - The athlete's ratings: `rpe` 1-10 and `feel` 1-5, each with its source (athlete = the
+#   post-session record, athlete_log = a self-reported activity's own log, carried onto
+#   the recording that superseded it while no record exists, watch = the watch's prompt;
+#   `efficiency.resolve_effort`), and `watch_rpe` beside `rpe` when the
+#   watch said something else. The raw device encodings (workout_rpe 10-100, feel 0-100)
+#   are not served. `pace_unit` is the unit of every lap `avg_pace`.
+# - efficiency: EF on the basis `ef_basis` names (a ride's weighted power, a run's
+#   grade-adjusted speed when Garmin stored one, else raw speed over moving time), with
+#   ef_trend_eligible (whether week_review's trend uses this session: one continuous
+#   effort, >= 30 min, aerobic band); hr_pace_decoupling only for one continuous run
+#   (hr_speed, grade-blind: read grade_context) or ride (power_hr), and a ride figure
+#   without a basis is a pre-change value, retransform pending; rpe_delta is reported
+#   minus expected effort, positive overreach-side, negative headroom-side, and present only
+#   on a power or speed intensity ratio: Friel's table cannot read an HR or unknown basis.
+# - Interval adherence compares each bout on the anchor its prescription names, and only
+#   where the plan prescribed repetitions to count (two or more work steps, a repeat, or a
+#   declared test); its `_pct` deltas are percents (5.0 is 5 % over). One continuous
+#   effort reads applicable=false / continuous_prescription, a statement and not missing
+#   data. A declared graded test is judged stage by stage on the activity's own laps.
+# - load_basis: power (NP/FTP), hr (HR TRIMP), pace (run speed/threshold speed;
+#   load_basis_note says when Garmin's grade-adjusted speed was the input), css (a swim on
+#   the retired pace rule), rpe / planned / explicit (self-report), duration (a flat per-hour
+#   rate: every swim, and a fallback elsewhere); absent is not derived yet. A run is scored
+#   pace-first; hr_load_score is its HR load beside it, never in CTL, and run_load_gap reads the two against each other.
+#   hr_load_model names the TRIMP behind any HR figure (1 h at LTHR = 100).
+# - intensity_ratio is whole-session, warm-up included; session_intent.work_intensity_ratio
+#   is the main set's, and session_intent.label_source names the classifier.
+# - One handle and one load (the toolkit evaluation's #1 and #6, `activity_view.published_detail`):
+#   `activity_key` is the only identifier served, never the analytics row's uuid; `load` is
+#   traen's load and `zone_distribution` / `power_zone_distribution` its zones, with Garmin's
+#   own training load and time in its own zones left out (they stay stored, and the dashboard
+#   shows them). Garmin's training effect has no traen counterpart and is served as
+#   `garmin_training_effect` (aerobic, anaerobic, label and the two messages).
+def activity_detail(
+    activity_key: Annotated[
+        str,
+        Field(description="The activity_key from recent_activities or week_review."),
+    ],
+) -> dict:
+    """Everything computed for one activity: zones, intervals and adherence to its planned
+    session, load and its basis, Garmin's summary stats, the athlete's RPE and notes, laps
+    (`splits`), pool lengths, stream channel coverage (`stream`: not_carried means no
+    sensor) and efficiency (EF, decoupling, rpe_delta). An absent field was not observed
+    or not derived."""
+    from traen.analytics.session_analysis.builtin_reads import activity_detail as read_detail
+    from traen.db.session import open_session
+    from traen.memo import analytics_memo, bounded_reads
+
+    # Under one memo, its reads bounded: the adherence reads the week's matching and the day's anchors.
+    with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
+        # The CLI keeps an explicit-null, fixed-shape contract, while this surface
+        # serves presence = observed / derived.
+        return read_detail(session, activity_key=activity_key)
+
+
+def thresholds(
+    sport: Annotated[Sport | None, Field(description="bike, run or swim; omit for all three.")] = None,
+) -> dict:
+    """Each threshold anchor's status (current, provisional, stale, unsupported), value, source,
+    confidence and whether it sets zones; the training zones that session targets name, with
+    their bounds; and the actions due (retest, promote, data gap). Read it before writing
+    intensity targets. declare_threshold records a new value (test_review first for a recorded
+    test)."""
+    # Never assume a threshold: this is the one read of the selection pipeline's answer.
+    # `status` is the anchor's one status (``threshold_state.status``), from the targeting pass
+    # and the stale-inclusive one below, the same word training_load, plan_audit,
+    # training_forecast and athlete_overview state it in; a stale anchor's row names the stale
+    # evidence and sets nothing. Anchors and sports are the plan's words (lthr_bike, bike).
+    # `zones` is the SERVED zone system — the names put_sessions validates a target's zone
+    # against (TARGET_ZONE_UNKNOWN) and the bounds its minutes and load are derived from,
+    # through zones_view — never the pipeline's own zone schemas, whose names differ.
+    # `actions` are the pipeline's action flags, which it always computed and this read
+    # used to drop; `hold_anchor` is left out because it asks for nothing. The three
+    # pipeline passes share one request memo, so the candidate reads and the 90-day
+    # workout scan run once.
+    from traen.analytics.threshold_state.models import AnchorSport
+    from traen.analytics.threshold_state.service import get_threshold_state
+    from traen.analytics.threshold_state.status import standings as anchor_standings
+    from traen.analytics.threshold_state.view import action_flag_rows, served_zone_rows
+    from traen.analytics.threshold_state.view import agent_view as threshold_agent_view
+    from traen.analytics.zones_view import get_current_training_zones, normalise_as_of
+    from traen.db.session import open_session
+    from traen.memo import analytics_memo, bounded_reads
+
+    sport_map = {"bike": AnchorSport.CYCLING, "run": AnchorSport.RUNNING, "swim": AnchorSport.SWIMMING}
+    if sport is not None and sport not in sport_map:  # direct-call guard
+        raise Refused(f"unknown sport {sport!r} (choose bike, run, or swim)")
+    sports_filter = [sport_map[sport]] if sport else None
+
+    with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
+        # End of today, the same day-granular `as_of` every other consumer of the
+        # pipeline gets (zones_view, the CLI, the dashboard). A bare `datetime.now()`
+        # was a microsecond-unique memo key: the request memo's (sport, as_of) entries
+        # for the stored-candidate read and the 90-day workout scan could never hit.
+        as_of = normalise_as_of(None)
+        result = get_threshold_state(
+            sports=sports_filter,
+            anchor_ids=None,
+            anchor_families=None,
+            as_of=as_of,
+            # Candidates feed the view's `newer_candidates` transparency notes
+            # (a fresher non-selected value must never vanish silently); the
+            # view emits only newer-than-selected ones, so the cost is tiny.
+            include_candidates=True,
+            max_candidates_per_anchor=5,
+            include_stale_candidates=False,
+            session=session,
+        )
+        # An anchor whose best evidence has gone stale leaves the read above (unsupported, or
+        # provisional on a bare number), and with it the retest it is due; this pass finds
+        # those (`action_flag_rows`) and is the stale half of every anchor's status.
+        stale = get_threshold_state(
+            sports=sports_filter,
+            anchor_ids=None,
+            anchor_families=None,
+            as_of=as_of,
+            include_candidates=False,
+            max_candidates_per_anchor=5,
+            include_stale_candidates=True,
+            session=session,
+            include_execution_flags=False,
+        )
+        # The same instant, not a second `normalise_as_of(None)`: across the athlete's
+        # midnight the two would bound two different days.
+        served = get_current_training_zones(session, sport=sport, as_of=as_of)
+    standings = anchor_standings(result, stale)
+    view = threshold_agent_view(result, standings)
+    view["zones"] = served_zone_rows(served, [sport] if sport else list(sport_map), standings)
+    actions = action_flag_rows(result, stale)
+    if actions:
+        view["actions"] = actions
+    return view
+
+
+def duration_curve(
+    sport: Annotated[
+        Literal["bike", "run"],
+        Field(description="bike (power over durations) or run (time over distances). No swim."),
+    ],
+    lookback_weeks: Annotated[int, Field(ge=1, le=104, description="Weeks of history to scan.")] = 12,
+) -> dict:
+    """Best observed efforts at standard anchors (bike: 5 s to 60 min power; run: 400 m to
+    10 km time), as a table with the date of each. Observed maxima for setting interval
+    targets and reading fitness trends, not modelled capabilities."""
+    from traen.analytics.duration_curve import get_duration_curve
+    from traen.db.session import open_session
+
+    if sport not in ("bike", "run"):  # direct-call guard
+        raise Refused(f"unknown sport {sport!r} (choose bike or run; swim is not supported)")
+    with athlete_context(), open_session() as session:
+        result = get_duration_curve(session, sport=sport, lookback_weeks=lookback_weeks)
+    return result.agent_view() if result else {"sport": sport, "rows": "", "note": "no peak-effort data in the window"}
+
+
+# Read before trusting an empty-looking window: it tells "the athlete did nothing" from
+# "the data never arrived". `ok` is sync health only (the toolkit evaluation's #10,
+# `sync_health.ADHERENCE_CODES`): it was false for a skipped session, which is adherence.
+#
+# `findings`, the sync's: SILENT_SYNC (wellness fetched with nothing observed: do not read
+# those days as rested), MIRROR_STALE / SYNC_FAILING (the pull is not completing: recent days
+# are missing, not empty), TRANSFORM_BACKLOG (ingested but absent from every read), and two at
+# information level, which leave `ok` true because they are the sync pipeline working:
+# RESCORE_QUEUED (activities a threshold declaration or a retransform queued to be re-scored;
+# every read serves their current results until a sync re-derives them) and LATE_ARRIVAL
+# (uploads the listing lookback rescued days late).
+#
+# `adherence`, the athlete's sessions, apart and never in `ok`: PLANNED_NOT_RECORDED (a planned
+# session with no activity past the upload lag: skipped or never uploaded, so ask) and
+# MANUAL_OVERLAP_KEPT (a self-report and a watch recording of its sport that both stand in the
+# last two weeks, both counted in load: the pairs by day and both keys, so Claude asks the
+# athlete whether each was one session; recent_activities marks the rows `may_double_count`).
+#
+# The description has room for the sync's warning codes and the pointer to sync_now only (394
+# of its 400 characters), so a finding it does not name says what it means, and what to do, in
+# its own `detail`. `latest_wellness` is the newest day a WATCH channel was observed at a real
+# value (`sync_health.watch_reading`), the readings SILENT_SYNC counts, so the two cannot
+# disagree. An empty `findings` with `ok: true` means the mirror is believed complete. `today`,
+# `iso_week` and `timezone` are the athlete's calendar, the one every read keys its days on.
+def sync_status() -> dict:
+    """The athlete's today, ISO week and timezone; the last sync; the newest activity and
+    wellness days. `ok` and `findings` are sync health: SILENT_SYNC (no watch data), MIRROR_STALE
+    or SYNC_FAILING (recent days missing, not empty), TRANSFORM_BACKLOG. `adherence`: sessions to
+    ask about, planned but unrecorded or maybe counted twice. Read it before trusting an empty
+    window; sync_now pulls new data."""
+    from sqlalchemy import func, select
+
+    from traen.analytics.sync_health import check_sync_health, watch_reading
+    from traen.analytics.week import current_iso_week
+    from traen.coach.athlete import read_athlete_timezone
+    from traen.db.models import ActivityResult, SyncRun, WellnessObservation
+    from traen.db.session import open_session
+    from traen.timezone import athlete_day, athlete_local, athlete_today
+
+    with athlete_context(), open_session() as session:
+        # The athlete's calendar, resolved inside their scope like every other read:
+        # what "today" and "this week" mean in every date this surface hands back.
+        calendar = {
+            "today": athlete_today().isoformat(),
+            "iso_week": current_iso_week(),
+            "timezone": read_athlete_timezone(session).effective_zone,
+        }
+        last_window_end, last_completed = session.execute(
+            select(func.max(SyncRun.window_end), func.max(SyncRun.completed_at))
+        ).one()
+        activity_count, latest_activity = session.execute(
+            select(func.count(ActivityResult.id), func.max(ActivityResult.started_at))
+        ).one()
+        # The newest day the watch OBSERVED a value on. The sync writes a row per metric
+        # for every day it fetches, observed or not, so the newest row of any status is
+        # the newest day fetched: a watch left in a drawer read "current" beside the
+        # SILENT_SYNC finding below saying it had recorded nothing (BH-23). And only the
+        # watch's channels at a real value, the readings SILENT_SYNC counts
+        # (`watch_reading`): a morning weigh-in on the scale read today as current beside
+        # "SILENT_SYNC: 6 days", and so did a legacy stress row at the -1 sentinel.
+        wellness_latest = session.execute(
+            select(func.max(WellnessObservation.date)).where(watch_reading())
+        ).scalar()
+        # No `as_of`: the core anchors on `athlete_today()` (#198), and it is
+        # inside this scope that the athlete's zone is known. Passing a date
+        # computed out here was the defect — a host-local anchor overriding an
+        # athlete-local default, so `checked_on` and every staleness window in
+        # it named the server's day (issue #206).
+        health = check_sync_health(session)
+        # The newest activity's day on the ATHLETE'S calendar, not the UTC
+        # instant's: a 23:00-local session is "yesterday" in UTC, and this
+        # figure is read beside `latest_wellness`, which is already a local
+        # calendar date.
+        latest_activity_day = athlete_day(latest_activity) if latest_activity else None
+        # The last sync's instant on the athlete's clock WITH its offset, inside the
+        # scope that knows their zone. The column reads back naive UTC, and an ISO time
+        # without an offset asserts local time, so every sync read 1-2 hours early
+        # (BH-38). The same instant, stated whole.
+        last_completed_at = athlete_local(last_completed).isoformat() if last_completed else None
+
+    payload: dict = {**calendar, "activities": activity_count}
+    if last_window_end:
+        payload["last_sync_window_end"] = last_window_end.isoformat()
+    if last_completed_at:
+        payload["last_sync_completed_at"] = last_completed_at
+    if latest_activity_day:
+        payload["latest_activity"] = latest_activity_day.isoformat()
+    if wellness_latest:
+        payload["latest_wellness"] = wellness_latest.isoformat()
+    if latest_activity is None and wellness_latest is None:
+        payload["note"] = "no data has ever synced for this athlete — do not coach off an empty mirror"
+    payload.update(health.agent_view())
+    return payload
+
+
+# The load projection (the MCP pivot, WP3b; ``traen.analytics.forecast.projection``): from
+# the athlete's today to the last planned session, stored or drafted, with the standing
+# commitments' expected load beside the sessions' (D1, option B). It needs no season plan,
+# and blocks and races decorate nothing. The week-over-week ramp, ACWR and TSB are numbers,
+# never flags: a threshold on the ramp is the 10 % rule D4 dropped (``forecast/models.py``).
+def training_forecast(
+    draft: Annotated[
+        PlanDraft | None,
+        Field(description="Sessions to project as put_sessions would leave them; nothing is written."),
+    ] = None,
+) -> dict:
+    """Projects CTL, ATL and TSB week by week from today to the last planned session, from
+    each session's estimated load and the standing commitments' expected load, with
+    per-session estimate confidence. Pass draft to see a change before put_sessions writes
+    it. ACWR and TSB describe the load; they are not targets."""
+    from traen.coach.forecast_read import build_forecast
+    from traen.db.session import open_session
+    from traen.memo import analytics_memo, bounded_reads
+    from traen.timezone import athlete_today
+
+    # One request memo: the estimates' anchor read and the anchors' status read are four
+    # pipeline passes over one day, which then share their candidate reads and workout scans.
+    with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
+        # Today on the athlete's calendar, resolved inside the scope that knows their zone.
+        result = build_forecast(
+            session, anchor_date=athlete_today(), draft=None if draft is None else PlanDraft.model_validate(draft),
+        )
+    return result.model_dump(mode="json", exclude_none=True)

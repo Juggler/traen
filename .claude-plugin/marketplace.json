@@ -1,0 +1,15 @@
+{
+  "name": "traen",
+  "owner": {
+    "name": "Luka Dalum"
+  },
+  "description": "The traen plugin: traen's coaching tools in Claude.",
+  "plugins": [
+    {
+      "name": "traen",
+      "source": "./plugins/traen",
+      "description": "traen's coaching tools in Claude: your training data, plan, thresholds, check-ins and session reports, behind your traen sign-in.",
+      "version": "3.0.0"
+    }
+  ]
+}

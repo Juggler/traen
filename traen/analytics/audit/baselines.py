@@ -1,0 +1,282 @@
+"""Per-sport executed-history baselines for the plan audit.
+
+Pure aggregation over ActivityResult-shaped rows (only sport_type, started_at
+and duration_minutes/load_score are touched, so tests can duck-type). The
+caller passes end_date = the day before the audited week's Monday — history
+never includes the week being audited.
+
+**A projected baseline** (E-S137, WORKLOG D175): when ``end_date`` is on or after the
+athlete's ``today`` (the audited week starts after today), the windows reach days that have
+not happened. Those days hold no activity, and counting them as zero shrank the 28-day
+average and the 30-day longest run of every week ahead. So days up to and including
+``today`` read the executed activities, and the plan (:class:`PlannedExposure`: the
+authored sessions from ``today`` on that no activity has matched yet, and the standing
+commitments' occurrences after it) counts as if done as written. A planned day before
+``today`` that was not done never counts. The 30-day longest run takes authored planned
+runs only, never a commitment's occurrence; ``planned_days`` says how many of the 28 days
+are planned. The 52-week series stays on completed executed ISO weeks before ``today``'s
+week.
+
+Every activity is keyed on the athlete's day (``athlete_day``), as the audited weeks
+are: on its UTC date a run in the audited Monday's first local hours counted as history
+before the week, and west of UTC a Sunday-evening run moved into the next week (BH-28).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from typing import Sequence
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from traen.db.models import ActivityResult
+from traen.plan.dates import monday_of
+from traen.timezone import athlete_day, athlete_zone
+
+_CFG = ConfigDict(extra="forbid")
+
+_28D_DAYS = 28
+_30D_DAYS = 30
+_90D_DAYS = 90
+_SERIES_WEEKS = 52
+
+
+class SportBaselines(BaseModel):
+    """Executed-history comparators for one sport, as of an end date."""
+
+    model_config = _CFG
+    sport: str
+    weekly_avg_minutes_28d: float
+    weekly_avg_load_28d: float
+    longest_minutes_30d: float | None = None
+    longest_minutes_90d: float | None = None
+    # ISO Mon-Sun weekly minute totals for the 52 weeks before the audited
+    # week, oldest -> newest; leading pre-history zero weeks trimmed.
+    weekly_minutes_52w: list[float] = Field(default_factory=list)
+    #: Projected only (None on executed history alone): how many of the 28 days are planned
+    #: rather than executed, and the longest authored planned run in the 30-day window, with
+    #: its day — the run the spike reference depends on being done.
+    planned_days: int | None = None
+    longest_executed_minutes_30d: float | None = None
+    longest_planned_minutes_30d: float | None = None
+    longest_planned_day_30d: dt.date | None = None
+
+
+class PlannedExposure(BaseModel):
+    """One planned exposure a projected baseline counts: an authored session (``authored``)
+    or a standing commitment's occurrence, with its minutes and its estimated load."""
+
+    model_config = _CFG
+    day: dt.date
+    sport: str
+    minutes: float
+    load: float
+    authored: bool
+
+
+def compute_baselines(
+    activities: Sequence[ActivityResult],
+    *,
+    end_date: dt.date,
+    sports: Sequence[str],
+    zone: dt.tzinfo | None = None,
+    today: dt.date | None = None,
+    planned: Sequence[PlannedExposure] = (),
+) -> dict[str, SportBaselines]:
+    """Aggregate history per sport over windows of the athlete's days ending at end_date
+    (inclusive). ``zone`` defaults to the athlete's (``athlete_zone``).
+
+    With ``today`` on or before ``end_date`` the baseline is projected (the module's
+    docstring): ``planned`` holds the exposures to count, already limited to the days from
+    ``today`` on and to the sessions no activity has matched. Otherwise ``planned`` is
+    ignored and the result is the executed history alone."""
+    zone = zone or athlete_zone()
+    if today is not None and today <= end_date:
+        return _projected(activities, end_date=end_date, sports=sports, zone=zone, today=today, planned=planned)
+    start_28d = end_date - dt.timedelta(days=_28D_DAYS - 1)
+    start_30d = end_date - dt.timedelta(days=_30D_DAYS - 1)
+    start_90d = end_date - dt.timedelta(days=_90D_DAYS - 1)
+    # The audited week starts the day after end_date; series buckets are the
+    # 52 ISO weeks immediately before it.
+    anchor_monday = monday_of(end_date + dt.timedelta(days=1))
+    series_start = anchor_monday - dt.timedelta(weeks=_SERIES_WEEKS)
+
+    out: dict[str, SportBaselines] = {}
+    for sport in sports:
+        minutes_28d = 0.0
+        load_28d = 0.0
+        longest_30d: float | None = None
+        longest_90d: float | None = None
+        buckets = [0.0] * _SERIES_WEEKS
+        any_activity = False
+
+        for a in activities:
+            if a.sport_type.value != sport:
+                continue
+            d = athlete_day(a.started_at, zone)
+            if d > end_date:
+                continue
+            minutes = float(a.duration_minutes or 0)
+            if start_28d <= d:
+                minutes_28d += minutes
+                load_28d += float(a.load_score or 0.0)
+            if start_30d <= d:
+                longest_30d = max(longest_30d or 0.0, minutes)
+            if start_90d <= d:
+                longest_90d = max(longest_90d or 0.0, minutes)
+            # Whole weeks only: an end_date mid-week (today's) leaves its week out.
+            if series_start <= d < anchor_monday:
+                buckets[(d - series_start).days // 7] += minutes
+                any_activity = True
+
+        series = buckets if any_activity else []
+        # Trim weeks before the first recorded activity — they are pre-history,
+        # not zero-training weeks.
+        while series and series[0] == 0.0:
+            series = series[1:]
+
+        out[sport] = SportBaselines(
+            sport=sport,
+            weekly_avg_minutes_28d=round(minutes_28d / (_28D_DAYS / 7), 1),
+            weekly_avg_load_28d=round(load_28d / (_28D_DAYS / 7), 1),
+            longest_minutes_30d=longest_30d,
+            longest_minutes_90d=longest_90d,
+            weekly_minutes_52w=series,
+        )
+    return out
+
+
+def _projected(
+    activities: Sequence[ActivityResult],
+    *,
+    end_date: dt.date,
+    sports: Sequence[str],
+    zone: dt.tzinfo,
+    today: dt.date,
+    planned: Sequence[PlannedExposure],
+) -> dict[str, SportBaselines]:
+    """The projected baseline: executed through ``today``, ``planned`` after it.
+
+    A session planned today counts only while no activity of its sport is on record today:
+    once one is, today is the executed side's, whatever the matcher made of it. The 90-day
+    longest (it gates only the "no run in 90 days" note) is the executed runs of the 90 days
+    ending today, so the note speaks of what the athlete has run."""
+    start_28d = end_date - dt.timedelta(days=_28D_DAYS - 1)
+    start_30d = end_date - dt.timedelta(days=_30D_DAYS - 1)
+    start_90d_today = today - dt.timedelta(days=_90D_DAYS - 1)
+    ran_today = {a.sport_type.value for a in activities if athlete_day(a.started_at, zone) == today}
+    counted = [
+        p for p in planned
+        if today <= p.day <= end_date and not (p.day == today and p.sport in ran_today)
+    ]
+    # Every window day after today is planned, a planned rest day too; today is, per sport,
+    # when a session of that sport on it is still to be done.
+    days_after = (end_date - max(today, start_28d - dt.timedelta(days=1))).days
+    # The 52-week rank reads completed executed weeks only: those before today's ISO week.
+    executed = compute_baselines(
+        activities, end_date=monday_of(today) - dt.timedelta(days=1), sports=sports, zone=zone
+    )
+
+    out: dict[str, SportBaselines] = {}
+    for sport in sports:
+        minutes_28d = load_28d = 0.0
+        longest_30d: float | None = None
+        longest_90d: float | None = None
+        for a in activities:
+            if a.sport_type.value != sport:
+                continue
+            d = athlete_day(a.started_at, zone)
+            if d > today:
+                continue
+            minutes = float(a.duration_minutes or 0)
+            if start_28d <= d:
+                minutes_28d += minutes
+                load_28d += float(a.load_score or 0.0)
+            if start_30d <= d:
+                longest_30d = max(longest_30d or 0.0, minutes)
+            if start_90d_today <= d:
+                longest_90d = max(longest_90d or 0.0, minutes)
+        longest_executed = longest_30d
+        longest_planned: PlannedExposure | None = None
+        for p in sorted(counted, key=lambda p: p.day):
+            if p.sport != sport:
+                continue
+            if start_28d <= p.day:
+                minutes_28d += p.minutes
+                load_28d += p.load
+            if p.authored and start_30d <= p.day and (longest_planned is None or p.minutes > longest_planned.minutes):
+                longest_planned = p
+        if longest_planned is not None and longest_planned.minutes > 0:
+            longest_30d = max(longest_30d or 0.0, longest_planned.minutes)
+        else:
+            longest_planned = None
+        out[sport] = SportBaselines(
+            sport=sport,
+            weekly_avg_minutes_28d=round(minutes_28d / (_28D_DAYS / 7), 1),
+            weekly_avg_load_28d=round(load_28d / (_28D_DAYS / 7), 1),
+            longest_minutes_30d=longest_30d,
+            longest_minutes_90d=longest_90d,
+            weekly_minutes_52w=executed[sport].weekly_minutes_52w,
+            planned_days=days_after + (
+                1 if start_28d <= today and any(p.day == today and p.sport == sport for p in counted) else 0
+            ),
+            longest_executed_minutes_30d=longest_executed,
+            longest_planned_minutes_30d=longest_planned.minutes if longest_planned else None,
+            longest_planned_day_30d=longest_planned.day if longest_planned else None,
+        )
+    return out
+
+
+#: The longest-session window: 30 days counting the day it ends on (E-S07, sourced for running only;
+#: E-S92).
+LONGEST_SESSION_DAYS = _30D_DAYS
+
+
+class LongestOne(BaseModel):
+    """One session, by its analytics id (a reader resolves its durable key), its day, distance and
+    minutes."""
+
+    model_config = _CFG
+    activity_id: str
+    day: dt.date
+    distance_km: float | None = None
+    minutes: int
+
+
+class LongestSession(BaseModel):
+    """A sport's longest session over a window, twice: by distance and by duration."""
+
+    model_config = _CFG
+    by_distance: LongestOne | None = None
+    by_duration: LongestOne | None = None
+
+
+def longest_session_30d(
+    activities: Sequence[ActivityResult],
+    *,
+    end_date: dt.date,
+    sport: str,
+    zone: dt.tzinfo | None = None,
+) -> LongestSession:
+    """The longest ``sport`` session over the 30 athlete days ending on ``end_date`` (inclusive): by
+    distance and by duration, each with its day. Unlike :func:`compute_baselines`' minutes, this keeps
+    the distance and the day, and leaves nothing out (flagged and self-reported sessions count): it is
+    the plan store's ``longest_session`` printer's read. Of equal sessions the oldest wins."""
+    zone = zone or athlete_zone()
+    start = end_date - dt.timedelta(days=LONGEST_SESSION_DAYS - 1)
+    by_distance: LongestOne | None = None
+    by_duration: LongestOne | None = None
+    for a in sorted(activities, key=lambda a: a.started_at):
+        if a.sport_type.value != sport:
+            continue
+        d = athlete_day(a.started_at, zone)
+        if not start <= d <= end_date:
+            continue
+        one = LongestOne(
+            activity_id=str(a.id), day=d, distance_km=a.distance_km, minutes=int(a.duration_minutes or 0)
+        )
+        if one.distance_km is not None and (by_distance is None or one.distance_km > by_distance.distance_km):
+            by_distance = one
+        if by_duration is None or one.minutes > by_duration.minutes:
+            by_duration = one
+    return LongestSession(by_distance=by_distance, by_duration=by_duration)

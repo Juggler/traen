@@ -1,0 +1,14 @@
+name: running sport with no recent candidates — data gap flag
+description: No candidates at all for running triggers sport_data_gap and data_gap action.
+as_of: "2026-04-06T09:00:00Z"
+sport: running
+candidates: []
+expected:
+  consistency_flags:
+    must_contain:
+      - flag_id: sport_data_gap
+        severity: major
+  action_flags:
+    must_contain:
+      - action_type: data_gap
+  reasoning_summary: Running sport with nothing in the window — flag and act.

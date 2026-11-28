@@ -1,0 +1,16 @@
+{
+  "note": "Synthetic, written 2026-11-04 for WP13: the stated distance pins a count given as a word. 'A lot of' is many, and the table's 16 would make 1600 m; the total is the athlete's number and outranks the table, so the fill makes it 20.",
+  "css_seconds_per_100m": 95.0,
+  "text": "a lot of 100s steady, 2000 m total",
+  "expected": {
+    "total_distance_m": 2000,
+    "sets": [
+      {
+        "label": "100s",
+        "count_word": "many",
+        "reps": 20,
+        "rep_distance_m": 100.0
+      }
+    ]
+  }
+}

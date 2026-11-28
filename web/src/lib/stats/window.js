@@ -1,0 +1,106 @@
+// What a chart draws of a plot at a range (traen/schemas/dashboard.py). The wire carries long series
+// as columns from a start, built once at the card's longest range; this reads them back into the
+// points, weeks and days the chart kit draws, and keeps the part from where the chosen range starts.
+// Nothing here computes a number or a sentence: those are the server's, per range (D27).
+import { addDays, isoWeekLabel, mondayOf } from "../dates.js";
+
+/** A week-bars plot's weeks: past before `current`, the current one, drafted after it. */
+export function weeksOf(plot) {
+  const state = (i) => (i < plot.current ? "past" : i === plot.current ? "current" : "drafted");
+  return (plot.done ?? []).map((done, i) => {
+    const start = addDays(plot.start, 7 * i);
+    return { iso_week: isoWeekLabel(mondayOf(start)), start, state: state(i), done, planned: plot.planned?.[i] ?? null };
+  });
+}
+
+/** An intensity plot's weeks, the last the current one. */
+export function intensityWeeksOf(plot) {
+  const last = (plot.low ?? []).length - 1;
+  return (plot.low ?? []).map((low, i) => {
+    const start = addDays(plot.start, 7 * i);
+    return {
+      iso_week: isoWeekLabel(mondayOf(start)), start, state: i === last ? "current" : "past",
+      low, moderate: plot.moderate[i], high: plot.high[i], unread: plot.unread[i],
+    };
+  });
+}
+
+/** A day series of CTL, ATL and TSB as days. */
+export function loadDaysOf(series) {
+  if (!series?.start) return [];
+  return series.ctl.map((ctl, i) => ({ date: addDays(series.start, i), ctl, atl: series.atl[i], tsb: series.tsb[i] }));
+}
+
+/** A trend's readings as points, and its average and baseline beside them. */
+export function trendPointsOf(plot) {
+  const step = plot.step === "week" ? 7 : 1;
+  const dates = plot.sparse
+    ? (plot.days ?? []).map((d) => addDays(plot.start, d))
+    : (plot.values ?? []).map((_v, i) => addDays(plot.start, step * i));
+  const along = (series) => (series ? series.map((value, i) => ({ date: dates[i], value })) : null);
+  return { points: along(plot.values) ?? [], average: along(plot.averages), baseline: along(plot.baselines) };
+}
+
+/** The threshold steps a window from `start` draws: the one in effect at its start, from there. */
+export function stepsFrom(steps, start) {
+  const before = (steps ?? []).filter((s) => s.date <= start);
+  const after = (steps ?? []).filter((s) => s.date > start);
+  const held = before.length ? [{ ...before[before.length - 1], date: start }] : [];
+  return [...held, ...after];
+}
+
+/**
+ * The plot a chart draws: the wire's columns read back, cut to `range` (a RangeChip: its key and its
+ * start), or whole with none. Every kind not listed is drawn as it comes.
+ */
+export function plotAt(plot, range = null) {
+  const start = range?.start ?? null;
+  const from = (rows, key = "start") => (start ? rows.filter((r) => r[key] >= start) : rows);
+  switch (plot?.kind) {
+    case "week_bars":
+      return { ...plot, weeks: from(weeksOf(plot)) };
+    case "intensity_weeks":
+      return { ...plot, weeks: from(intensityWeeksOf(plot)) };
+    case "load_trajectory":
+      return {
+        ...plot, start: start && start > plot.start ? start : plot.start,
+        history: from(loadDaysOf(plot.past), "date"), projection: loadDaysOf(plot.ahead),
+      };
+    case "trend": {
+      // Further back than the readings reach: each week's mean, a week a point, where the plot has them.
+      if (start && start < plot.start && plot.weeks) {
+        const points = plot.weeks.values
+          .map((value, i) => ({ date: addDays(plot.weeks.start, 7 * i), value }))
+          .filter((p) => addDays(p.date, 6) >= start); // from the week holding the range's start
+        return {
+          kind: "trend", unit: plot.unit, start: points[0]?.date ?? start, end: plot.end, sparse: false, weekly: true,
+          weeklyMeans: true, points, average: null, baseline: null,
+        };
+      }
+      const { points, average, baseline } = trendPointsOf(plot);
+      const keep = (series) => (series ? from(series, "date") : null);
+      const drawn = keep(points);
+      // The week still running is left out at a range that holds a whole week with a reading: one that
+      // starts on or before the newest such week (the server's newest_whole_week), as its number is.
+      if (plot.newest_whole_week && (start ?? plot.start) <= plot.newest_whole_week && drawn.length) {
+        drawn[drawn.length - 1] = { ...drawn[drawn.length - 1], value: null };
+      }
+      return {
+        kind: "trend", unit: plot.unit, start: start && start > plot.start ? start : plot.start, end: plot.end,
+        sparse: plot.sparse, weekly: plot.step === "week",
+        points: drawn, average: keep(average), baseline: keep(baseline),
+      };
+    }
+    case "threshold_steps":
+      return start && start > plot.start ? { ...plot, start, steps: stepsFrom(plot.steps, start) } : plot;
+    case "best_curve": {
+      // The chosen range's curve against all time; the chart names the first as the recent one.
+      const ranged = plot.curves.filter((c) => c.period !== "all");
+      const chosen = ranged.find((c) => c.period === range?.key) ?? ranged[0] ?? null;
+      const ever = plot.curves.find((c) => c.period === "all") ?? null;
+      return { ...plot, curves: [...(chosen ? [{ ...chosen, period: "recent" }] : []), ...(ever ? [ever] : [])] };
+    }
+    default:
+      return plot;
+  }
+}

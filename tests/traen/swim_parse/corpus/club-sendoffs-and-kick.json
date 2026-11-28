@@ -1,0 +1,30 @@
+{
+  "note": "Synthetic, written 2026-09-25 in the style of a real athlete's club-swim notes (send-offs as 'start'/'st.', pauses as 'P0:10'/'sek pause', per-100 pace blocks, nested repeats). Every work set states both a rep time and a send-off; a kick set states only a pause.",
+  "css_seconds_per_100m": 85.0,
+  "text": "500 warm up\n6x50 kick with board, 15 sek pause\n8x100 @1:28, start 1:45\n100 easy\n4x200 with paddles at 2:58, starting 3:20\n200 swim down\nTotal time was 55 min",
+  "expected": {
+    "total_distance_m": 2700,
+    "sets": [
+      {
+        "label": "6x50 kick",
+        "reps": 6,
+        "rep_distance_m": 50.0,
+        "rest_seconds": 15.0
+      },
+      {
+        "label": "8x100",
+        "reps": 8,
+        "rep_distance_m": 100.0,
+        "rep_seconds": 88.0,
+        "send_off_seconds": 105.0
+      },
+      {
+        "label": "4x200",
+        "reps": 4,
+        "rep_distance_m": 200.0,
+        "rep_seconds": 178.0,
+        "send_off_seconds": 200.0
+      }
+    ]
+  }
+}

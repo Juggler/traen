@@ -1,0 +1,22 @@
+{
+  "note": "Synthetic, written 2026-09-25 in the style of a real athlete's club-swim notes (send-offs as 'start'/'st.', pauses as 'P0:10'/'sek pause', per-100 pace blocks, nested repeats). One long timed continuous swim is ONE rep whose time is the whole swim.",
+  "css_seconds_per_100m": 85.0,
+  "text": "300 easy\n1500 steady. Time 23:45\n4x50 backstroke easy, 20 sek pause\n200 swim down",
+  "expected": {
+    "total_distance_m": 2200,
+    "sets": [
+      {
+        "label": "1500 steady",
+        "reps": 1,
+        "rep_distance_m": 1500.0,
+        "rep_seconds": 1425.0
+      },
+      {
+        "label": "4x50 back",
+        "reps": 4,
+        "rep_distance_m": 50.0,
+        "rest_seconds": 20.0
+      }
+    ]
+  }
+}

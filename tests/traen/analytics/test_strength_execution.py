@@ -1,0 +1,351 @@
+"""Strength set validation and planned-vs-actual comparison."""
+
+import datetime as dt
+import uuid
+
+import pytest
+from pydantic import ValidationError
+
+from traen.analytics.execution import _session_report
+from traen.analytics.strength_execution import (
+    build_planned_strength_rows,
+    build_strength_execution,
+    performed_set_count,
+)
+from traen.analytics.week import PlannedSessionEntry
+from traen.db.models import ActivityResult
+from traen.enums import SportType
+from traen.plan.schema import PlannedSession
+from traen.schemas.execution import ExecutionStatus
+from traen.schemas.strength import StrengthCompletionLog, StrengthSetActual
+
+
+def _session() -> PlannedSession:
+    return PlannedSession.model_validate({
+        "id": "s_1234567890",
+        "day": "mon",
+        "sport": "strength",
+        "title": "Lower strength",
+        "purpose": "Maintain force capacity",
+        "export_to_garmin": False,
+        "prescription": {
+            "description": "Two precise working sets",
+            "general_info": {
+                "title": "Lower strength",
+                "purpose": "Maintain force capacity",
+                "workout_type": "lower",
+                "estimated_duration_minutes": 45,
+                "equipment_needed": ["barbell"],
+                "difficulty": 6,
+            },
+            "blocks": [{
+                "block_type": "main",
+                "title": "Main lift",
+                "format": {"kind": "straight_sets"},
+                "items": [{
+                    "type": "exercise",
+                    "title": "Back squat",
+                    "program_exercise_id": "back-squat",
+                    "prescription_id": "lower-a-squat",
+                    "dose": {
+                        "mode": "reps",
+                        "sets": 2,
+                        "reps": {"min": 5, "max": 6},
+                        "side": "bilateral",
+                    },
+                    "load_prescription": {"mode": "kg", "min": 80, "max": 85},
+                    "effort_target": {"mode": "rir", "min": 2, "max": 2},
+                    "priority": "must_do",
+                }],
+            }],
+        },
+    })
+
+
+def _actual(set_index: int, **updates) -> dict:
+    value = {
+        "block_index": 0,
+        "item_index": 0,
+        "set_index": set_index,
+        "title": "Back squat",
+        "program_exercise_id": "back-squat",
+        "prescription_id": "lower-a-squat",
+        "mode": "reps",
+        "actual_reps": 5,
+        "actual_load": 82.5,
+        "load_unit": "kg",
+        "load_semantics": "external",
+        "side": "bilateral",
+        "status": "done",
+    }
+    value.update(updates)
+    return value
+
+
+def test_planned_rows_materialize_each_set_with_stable_identity():
+    rows = build_planned_strength_rows(_session())
+    assert [row.set_index for row in rows] == [1, 2]
+    assert rows[0].target_reps_min == 5
+    assert rows[0].target_load_max == 85
+    assert rows[0].target_effort.value == 2
+    assert rows[0].program_exercise_id == "back-squat"
+
+
+def test_comparison_classifies_and_calculates_same_exercise_volume():
+    summary = build_strength_execution(
+        _session(),
+        [_actual(1), _actual(2, actual_reps=4, actual_load=82.5)],
+    )
+    assert summary is not None
+    assert [row.outcome for row in summary.exercises[0].sets] == ["on_target", "under"]
+    assert summary.exercises[0].volume_load == 742.5
+    assert summary.exercises[0].load_unit == "kg"
+    assert summary.exercises[0].top_set_label == "82.5 kg × 5"
+    assert summary.statement == "Completed 2 of 2 planned sets — 1 at target."
+
+
+def test_as_prescribed_is_honest_and_has_no_invented_volume():
+    summary = build_strength_execution(
+        _session(),
+        [{
+            **_actual(1),
+            "status": "as_prescribed",
+            "actual_reps": None,
+            "actual_load": None,
+        }],
+    )
+    assert summary is not None
+    assert summary.as_prescribed_count == 1
+    assert summary.exercises[0].sets[0].outcome == "on_target"
+    assert summary.exercises[0].volume_load is None
+
+
+def test_the_summary_counts_the_planned_sets_and_the_exercise_counts_its_extras():
+    """B-10: a set beyond the plan read "2 logged of 2 planned" at the top and "3 exact" beside
+    it. Every summary count is over the planned sets now; the exercise row counts the extra in
+    its ``logged_set_count``, as its field says."""
+    summary = build_strength_execution(
+        _session(),
+        [_actual(1), _actual(2), _actual(3), {**_actual(4), "status": "as_prescribed", "actual_reps": None,
+                                              "actual_load": None}],
+    )
+    assert summary is not None
+    assert [row.outcome for row in summary.exercises[0].sets][-2:] == ["extra", "extra"]
+    assert (summary.planned_set_count, summary.logged_set_count) == (2, 2)
+    assert (summary.exact_set_count, summary.as_prescribed_count) == (2, 0)
+    assert (summary.exercises[0].planned_set_count, summary.exercises[0].logged_set_count) == (2, 4)
+    assert summary.statement == "Completed 2 of 2 planned sets — 2 at target, 2 extra recorded."
+
+
+def test_set_boundary_rejects_ambiguous_or_incompatible_actuals():
+    with pytest.raises(ValidationError, match="requires actual_reps"):
+        StrengthSetActual.model_validate({**_actual(1), "actual_reps": None})
+    with pytest.raises(ValidationError, match="incompatible"):
+        StrengthSetActual.model_validate({
+            **_actual(1),
+            "load_unit": "bodyweight",
+            "load_semantics": "external",
+        })
+    with pytest.raises(ValidationError, match="cannot carry invented"):
+        StrengthSetActual.model_validate({**_actual(1), "status": "skipped"})
+    with pytest.raises(ValidationError, match="coordinates must be unique"):
+        StrengthCompletionLog.model_validate({"sets": [_actual(1), _actual(1)]})
+
+
+def test_invalid_exact_plan_effort_degrades_without_breaking_rows():
+    raw = _session().model_dump(mode="json")
+    raw["prescription"]["blocks"][0]["items"][0]["effort_target"] = {
+        "mode": "rir", "min": 12, "max": 12,
+    }
+    rows = build_planned_strength_rows(PlannedSession.model_validate(raw))
+    assert len(rows) == 2
+    assert rows[0].target_effort is None
+
+
+def test_stable_identity_survives_rename_and_reorder():
+    summary = build_strength_execution(
+        _session(),
+        [_actual(1, title="Barbell back squat", item_index=2)],
+    )
+    assert summary is not None
+    assert len(summary.exercises) == 1
+    assert [row.outcome for row in summary.exercises[0].sets] == ["on_target", "pending"]
+    assert all(row.outcome != "extra" for row in summary.exercises[0].sets)
+
+
+def test_identity_mismatch_is_separate_extra_and_never_cross_sums_volume():
+    summary = build_strength_execution(
+        _session(),
+        [_actual(1, title="Deadlift", program_exercise_id="deadlift", prescription_id="deadlift-a")],
+    )
+    assert summary is not None
+    assert len(summary.exercises) == 2
+    planned, extra = summary.exercises
+    assert planned.title == "Back squat" and planned.volume_load is None
+    assert extra.title == "Deadlift" and extra.planned_set_count == 0
+    assert extra.volume_load == 412.5
+
+
+def test_outcomes_cover_over_adjusted_and_time_directions():
+    reps = build_strength_execution(
+        _session(),
+        [_actual(1, actual_reps=7), _actual(2, actual_reps=4, actual_load=90)],
+    )
+    assert reps is not None
+    assert [row.outcome for row in reps.exercises[0].sets] == ["over", "adjusted"]
+
+    raw = _session().model_dump(mode="json")
+    item = raw["prescription"]["blocks"][0]["items"][0]
+    item["dose"] = {"mode": "time", "sets": 2, "seconds": 30, "side": "bilateral"}
+    item["load_prescription"] = {"mode": "bodyweight"}
+    timed = build_strength_execution(
+        PlannedSession.model_validate(raw),
+        [
+            {**_actual(1), "mode": "time", "actual_reps": None, "actual_seconds": 20,
+             "actual_load": None, "load_unit": "bodyweight", "load_semantics": "bodyweight"},
+            {**_actual(2), "mode": "time", "actual_reps": None, "actual_seconds": 40,
+             "actual_load": None, "load_unit": "bodyweight", "load_semantics": "bodyweight"},
+        ],
+    )
+    assert timed is not None
+    assert timed.exercises[0].sets[0].target_seconds == 30
+    assert [row.outcome for row in timed.exercises[0].sets] == ["under", "over"]
+
+
+def _assisted_session() -> PlannedSession:
+    """An assisted pull-up: 2 x 8 with 20-25 kg of assistance (`load_prescription.mode: assisted`)."""
+    raw = _session().model_dump(mode="json")
+    item = raw["prescription"]["blocks"][0]["items"][0]
+    item.update(title="Assisted pull-up", program_exercise_id="assisted-pull-up", prescription_id="upper-a-pull")
+    item["dose"] = {"mode": "reps", "sets": 2, "reps": {"min": 8, "max": 8}, "side": "bilateral"}
+    item["load_prescription"] = {"mode": "assisted", "min": 20, "max": 25}
+    return PlannedSession.model_validate(raw)
+
+
+def _assisted(set_index: int, **updates) -> dict:
+    values = dict(title="Assisted pull-up", program_exercise_id="assisted-pull-up", prescription_id="upper-a-pull",
+                  actual_reps=8, load_unit="assisted", load_semantics="assistance")
+    values.update(updates)
+    return _actual(set_index, **values)
+
+
+def test_more_assistance_is_an_easier_set_and_scores_under():
+    """BH-16, the hunt's P8 inverted: assistance subtracts from the load, so 35 kg of help
+    against 20-25 kg prescribed is under the prescription, and 10 kg is over it."""
+    summary = build_strength_execution(
+        _assisted_session(), [_assisted(1, actual_load=35), _assisted(2, actual_load=10)],
+    )
+    assert summary is not None
+    assert [row.outcome for row in summary.exercises[0].sets] == ["under", "over"]
+
+    # Both directions together still read as adjusted: more reps, but with more help.
+    mixed = build_strength_execution(
+        _assisted_session(), [_assisted(1, actual_reps=10, actual_load=35), _assisted(2, actual_load=22.5)],
+    )
+    assert mixed is not None
+    assert [row.outcome for row in mixed.exercises[0].sets] == ["adjusted", "on_target"]
+
+
+def test_each_side_volume_and_top_set_are_explicit_per_side():
+    raw = _session().model_dump(mode="json")
+    raw["prescription"]["blocks"][0]["items"][0]["dose"]["side"] = "each_side"
+    summary = build_strength_execution(
+        PlannedSession.model_validate(raw),
+        [_actual(1, side="each_side"), _actual(2, side="each_side")],
+    )
+    assert summary is not None
+    assert summary.exercises[0].volume_load == 1650
+    assert summary.exercises[0].top_set_label == "82.5 kg × 5/side"
+
+
+def test_skips_and_extras_do_not_inflate_planned_completion_count():
+    skipped = {**_actual(1), "status": "skipped", "actual_reps": None, "actual_load": None}
+    extra = _actual(1, item_index=3, title="Carry", program_exercise_id="carry", prescription_id="carry-a")
+    summary = build_strength_execution(_session(), [skipped, _actual(2), extra])
+    assert summary is not None
+    assert summary.logged_set_count == 1
+    assert summary.skipped_count == 1
+    assert summary.statement == (
+        "Completed 1 of 2 planned sets — 1 at target, 1 skipped, 1 extra recorded."
+    )
+
+
+def test_invalid_stored_actual_is_ignored_instead_of_crashing_read_surface():
+    summary = build_strength_execution(_session(), [{**_actual(1), "actual_reps": None}])
+    assert summary is not None
+    assert summary.logged_set_count == 0
+    assert summary.statement == "Completed 0 of 2 planned sets."
+
+
+def _skipped(set_index: int) -> dict:
+    return {**_actual(set_index), "status": "skipped", "actual_reps": None, "actual_load": None}
+
+
+@pytest.mark.parametrize("summary_only", [False, True])
+@pytest.mark.parametrize(("minutes", "sets", "status"), [
+    # One of the 2 planned sets done, the other skipped or never logged: a skip is not done (D40).
+    (45, [_skipped(1), _actual(2)], ExecutionStatus.PARTIAL),
+    (45, [_actual(1)], ExecutionStatus.PARTIAL),
+    # None done: every set skipped, or one skipped and one never logged.
+    (45, [_skipped(1), _skipped(2)], ExecutionStatus.PARTIAL),
+    (45, [_skipped(1)], ExecutionStatus.PARTIAL),
+    # Both done: the set log decides, never the minutes (the estimate, twice it, a third of it).
+    (45, [_actual(1), _actual(2)], ExecutionStatus.COMPLETED),
+    (90, [_actual(1), _actual(2)], ExecutionStatus.COMPLETED),
+    (15, [_actual(1), _actual(2)], ExecutionStatus.COMPLETED),
+])
+def test_execution_report_judges_strength_by_its_set_log(summary_only, minutes, sets, status):
+    day = dt.date(2026, 7, 6)
+    entry = PlannedSessionEntry(
+        id=_session().id,
+        date=day,
+        weekday="Monday",
+        sport="strength",
+        title="Lower strength",
+        purpose="Maintain force capacity",
+        duration_minutes=45,
+        executed=True,
+    )
+    activity = ActivityResult(
+        raw_activity_id=uuid.uuid4(),
+        sport_type=SportType.STRENGTH,
+        started_at=dt.datetime(2026, 7, 6, 8, 0),
+        duration_minutes=minutes,
+        load_score=30,
+        generated_by="test",
+        data_tier="manual",
+        strength_sets=sets,
+    )
+    report = _session_report(
+        entry,
+        _session(),
+        activity,
+        as_of=day,
+        metrics={},
+        profile={},
+        zone_sets={},
+        summary_only=summary_only,
+    )
+    assert report.status is status
+    assert "athlete_reported_strength_sets" in report.flags
+    assert "no_device_data" not in report.flags
+
+
+def _as_prescribed(set_index: int) -> dict:
+    return {**_actual(set_index), "status": "as_prescribed", "actual_reps": None, "actual_load": None}
+
+
+@pytest.mark.parametrize(("log", "done"), [
+    ([_actual(1), _actual(2)], 2),
+    ([_as_prescribed(1), _skipped(2)], 1),  # as prescribed is done; a skip is not (D40)
+    ([_skipped(1), _skipped(2)], 0),
+    ([{**_actual(1), "actual_reps": None}, _actual(2)], 1),  # a malformed stored entry counts for nothing
+    ([], 0),
+    (None, 0),
+])
+def test_the_sets_done_are_counted_once(log, done):
+    """The week's claim ranks two hand logs by ``performed_set_count`` (WP17, WORKLOG D43): the
+    count the status ladder reads, ``logged_set_count``, on a log of the plan's sets."""
+    assert performed_set_count(log) == done
+    summary = build_strength_execution(_session(), log)
+    assert (summary.logged_set_count if summary is not None else 0) == done

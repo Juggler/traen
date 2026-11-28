@@ -1,0 +1,23 @@
+---
+summary: "Every change to the plan above the sessions, newest first, with who, why, and before and after."
+intent: active
+built: done
+---
+
+# Changes
+
+Each change to a goal, phase, week, gate, rule or hypothesis shows its day, who made it (named as on a
+session's changes: "Your Claude" for the athlete's own Claude, "By hand" for a person at the command
+line, else "Other source"), the item, the reason given and, for each named field it changed, the
+value before (struck through and said as "before") and after. Ten show; "All changes" shows up to fifty,
+and says how many there are in all.
+
+## Works when
+
+- AC-1: WHEN a week's role changes THEN the change shows the role before and after, and the reason.
+  verified: tests/traen/pages/dashboard/test_plan_page.py::test_every_section_on_invented_items
+- AC-2: WHEN there are more than fifty changes THEN fifty are carried and the total is counted.
+  verified: tests/traen/pages/dashboard/test_plan_page.py::test_the_changes_carry_fifty_and_count_the_rest
+- AC-3: WHEN a change was stored by a known author THEN it reads the label a session's changes give that
+  author, and an author the screen cannot name reads "Other source".
+  verified: tests/traen/pages/dashboard/test_plan_page.py::test_each_stored_author_reads_as_a_sessions_changes_name_it

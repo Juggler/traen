@@ -1,0 +1,76 @@
+"""Small shared helpers for the audit section builders."""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from traen.plan.dates import session_date
+from traen.plan.schema import PlannedSession, WeekFile
+
+
+def dated_sessions(week: WeekFile) -> list[tuple[dt.date, PlannedSession]]:
+    """Sessions with resolved dates, in (date, authored-order) order."""
+    pairs = [(session_date(week.iso_week, s.day), s) for s in week.sessions]
+    return sorted(pairs, key=lambda p: p[0])
+
+
+def session_minutes(session: PlannedSession) -> float:
+    """Planned duration proxy — general_info.estimated_duration_minutes.
+
+    An UNRESOLVED duration counts as 0.0, so the caller's total is a LOWER BOUND
+    rather than an exception. `estimated_duration_minutes` is `float | None`:
+    it is derived from `session_structure` at write time and left None when that
+    derivation cannot resolve (validation raises DURATION_UNRESOLVED, a warning,
+    so such a session reaches the store).
+
+    Without the guard this raised `TypeError` and took the WHOLE audit report
+    down — availability, ramp, recovery and spacing all call this, and
+    `distribution.py` was the only caller that guarded. One live session
+    (2026-W30) had an unresolved duration, so `plan_audit` for that week
+    returned nothing at all.
+
+    Zero is not a claim that the session is free, so a total built on it says it is a
+    lower bound: the week's ``DURATION_UNRESOLVED`` note (``dated._week_audit``) names
+    the sessions it counts as 0.
+
+    The ``other`` sport has no ``general_info`` at all — its prescription carries
+    a flat ``duration_minutes`` (the plan validator's own rule,
+    ``_session_duration_minutes``). Reading ``general_info`` unguarded raised
+    ``AttributeError`` from every audit section and, through the week writer's
+    availability fit (gone since WP29 step 6c), refused to author ANY week holding a yoga
+    or mobility session into a plan with a declared budget (found by #307's fixture).
+    """
+    minutes = planned_minutes(session)
+    return 0.0 if minutes is None else minutes
+
+
+def planned_minutes(session: PlannedSession) -> float | None:
+    """The planned minutes as authored or derived, or None when unresolved —
+    run/bike/swim/strength from ``general_info.estimated_duration_minutes``,
+    ``other`` from its flat ``duration_minutes``. The one rule behind
+    :func:`session_minutes` and :func:`unresolved_duration`."""
+    info = getattr(session.prescription, "general_info", None)
+    value = (
+        getattr(info, "estimated_duration_minutes", None)
+        if info is not None
+        else getattr(session.prescription, "duration_minutes", None)
+    )
+    return None if value is None else float(value)
+
+
+def unresolved_duration(session: PlannedSession) -> bool:
+    """True when this session's planned duration could not be derived.
+
+    The companion to `session_minutes`' zero: it lets a caller distinguish
+    "this day holds nothing" from "this day holds something of unknown size".
+    """
+    return planned_minutes(session) is None
+
+
+def workout_type(session: PlannedSession) -> str | None:
+    """The prescription's closed workout_type — None for the ``other`` sport,
+    whose prescription carries no vocabulary (an ``effort`` and a free
+    ``activity_type`` instead). Every membership test in the audit treats None
+    as "not one of these", which is the truthful answer for yoga."""
+    info = getattr(session.prescription, "general_info", None)
+    return getattr(info, "workout_type", None)

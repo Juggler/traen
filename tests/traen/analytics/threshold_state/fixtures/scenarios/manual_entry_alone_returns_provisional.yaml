@@ -1,0 +1,17 @@
+name: manual_entry only — provisional with low confidence
+description: Manual_entry is low-trust; selection_status=provisional, confidence=low.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: ftp
+    value: 250
+    unit: W
+    source_type: manual_entry
+    source_date: "2026-03-25"
+expected:
+  authoritative:
+    ftp:
+      selection_status: provisional
+      confidence_level: low
+      limiting_factors_contains: ["best source is manual_entry"]
+  reasoning_summary: Unsourced manual number gives only provisional / low.

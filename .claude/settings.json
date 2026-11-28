@@ -1,0 +1,40 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(//c/Users/lukad/.claude/**)"
+    ],
+    "defaultMode": "bypassPermissions",
+    "additionalDirectories": [
+      "C:\\Users\\lukad\\Documents\\GitHub"
+    ]
+  },
+  "skipDangerousModePermissionPrompt": true,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "d=\"${CLAUDE_PROJECT_DIR:-.}\"; g=\"$d/scripts/infra_guard.py\"; [ -f \"$g\" ] || exit 0; j=$(cat); case $j in *[sS][cC][wW]*|*[sS][cC][aA][lL][eE][wW][aA][yY]*|*[tT][eE][rR][rR][aA][fF][oO][rR][mM]*|*[tT][oO][fF][uU]*|*[tT][fF].[sS][hH]*) ;; *) exit 0 ;; esac; p=$(command -v python || command -v python3) || exit 0; printf '%s' \"$j\" | \"$p\" \"$g\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "command": "bash scripts/session_hydrate.sh",
+            "timeout": 600,
+            "statusMessage": "Traen: preparing the session..."
+          }
+        ]
+      }
+    ]
+  }
+}

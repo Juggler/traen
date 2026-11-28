@@ -1,0 +1,64 @@
+name: cyclist with recent FTP test, newer race-derived CP, disagreeing vendor
+description: |
+  Deep-dive Example A. Protocol FTP outranks newer vendor estimate,
+  race-derived CP is selected, and cp_vs_ftp_gap fires at moderate severity.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: critical_power
+    value: 280
+    unit: W
+    source_type: race_derived
+    source_date: "2026-03-16"
+    derivation_method: "3-point CP fit from 4.5/8.2/15.1 min efforts"
+    protocol_quality: high
+    outlier_status: none
+    supporting_efforts_count: 3
+  - anchor_id: ftp
+    value: 268
+    unit: W
+    source_type: protocol_test
+    source_date: "2026-02-08"
+    derivation_method: "95% of 20-min mean power"
+    protocol_quality: high
+    outlier_status: none
+    supporting_efforts_count: 1
+  - anchor_id: ftp
+    value: 289
+    unit: W
+    source_type: vendor_estimate
+    source_date: "2026-03-29"
+    protocol_quality: unknown
+    outlier_status: none
+    supporting_efforts_count: 0
+  - anchor_id: lthr_cycling
+    value: 171
+    unit: bpm
+    source_type: protocol_test
+    source_date: "2026-02-23"
+    protocol_quality: high
+expected:
+  authoritative:
+    critical_power:
+      value: 280
+      selection_status: authoritative
+      staleness_band: fresh
+      confidence_level: high
+    ftp:
+      value: 268
+      selection_status: authoritative
+      staleness_band: aging
+      confidence_level: moderate
+      limiting_factors_contains: ["recent vendor disagreement"]
+  consistency_flags:
+    must_contain:
+      - flag_id: cp_vs_ftp_gap
+        severity: info
+  action_flags:
+    must_contain:
+      - action_type: hold_anchor
+        about_anchor: ftp
+    must_not_contain:
+      - action_type: retest_recommended
+  reasoning_summary: |
+    Use FTP for long threshold work, CP for severe intervals; ignore vendor jump.

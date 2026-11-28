@@ -1,0 +1,431 @@
+"""The item write's checks: the refusals with their codes, and the three warnings (P2-FORMATS-SPEC §3).
+
+Each check reads one item (or two contents of it, before and after) and returns a :class:`Fault`, or
+None; the write (``traen.coach.items.write``) runs them in a fixed order, names the item, adds the
+repair and refuses the whole call on the first fault. Codes are stable: tests and the athlete's Claude
+read them. What each code means is the specification's table; here, which check owns it:
+
+- ``MEASURE_NOT_ON_LIST``, and a missing ``rests_on`` (``EPISODE_NO_FACT``): :func:`raw_faults`, on
+  the raw content BEFORE the format parses it (the format would answer either with ``FORMAT``).
+- ``VERDICT_NO_EVIDENCE``, ``REQUIRED_TEXT``, ``TEXT_CAP``: :func:`required_texts`, from the formats'
+  ``missing_texts`` and ``text_faults``. A verdict text that is missing or blank is
+  ``VERDICT_NO_EVIDENCE`` (the more specific code wins over ``REQUIRED_TEXT``); a text over its cap is
+  ``TEXT_CAP`` only when no required text is missing. The exact string "not stated" is a text like
+  any other, so it passes every required text (science must 8).
+- ``PHASE_WEEKS``: :func:`phase_bounds`. ``PHASE_OVERLAP``: :func:`phase_overlap`, over the state
+  after the whole call.
+- ``UNKNOWN_ID``: :func:`refs_exist` (inside the athlete's scope: another athlete's id is unknown).
+- ``EPISODE_NO_FACT``: :func:`episode_fact`.
+- ``SEALED``: :func:`sealed` and :func:`closing_dated`. ``VERDICT_REWRITTEN``: :func:`verdict_rewritten`.
+  All run before the frozen guard (``traen.coach.items.frozen``), whose refusal is ``FROZEN_PAST``.
+
+Warnings never refuse: ``RESTATES_THRESHOLD`` (:func:`restates_threshold`), ``INTERVAL_PATTERN``
+(:func:`interval_patterns`, the session gate's own patterns) and ``DUPLICATE_TEXT``
+(:func:`duplicate_texts`).
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterable, Iterator, Mapping
+from datetime import date, timedelta
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from traen.clock_text import clock_seconds
+from traen.db.coach_models import PlanRevision, PlanSession
+from traen.db.plan_item_models import PlanItem
+from traen.plan.dates import monday_of
+from traen.plan.validation import interval_pattern
+from traen.schemas.plan_items import (
+    MEASURE_NAMES,
+    NOT_STATED,
+    PHASE_MAX_DAYS,
+    VERDICT_STATUSES,
+    VERDICT_TEXTS,
+    ItemFormat,
+    item_texts,
+    measure_faults,
+    missing_texts,
+    text_faults,
+)
+from traen.schemas.plan_vocabulary import is_session_id, session_ids_in
+
+Code = Literal[
+    "FORMAT", "NO_BRIEF", "STALE_BRIEF", "STALE_ITEM", "UNKNOWN_ID", "MEASURE_NOT_ON_LIST", "PHASE_WEEKS",
+    "PHASE_OVERLAP", "SEALED", "VERDICT_NO_EVIDENCE", "VERDICT_REWRITTEN", "EPISODE_NO_FACT",
+    "REQUIRED_TEXT", "FROZEN_PAST", "TEXT_CAP", "UNDO_CHAIN",
+    "BUSY",
+]
+WarningCode = Literal["RESTATES_THRESHOLD", "INTERVAL_PATTERN", "DUPLICATE_TEXT"]
+
+_ITEM_ID = re.compile(r"^i_[a-z0-9]{12}$")
+_ITEM_ID_TOKEN = re.compile(r"(?<!\w)i_[a-z0-9]{12}(?!\w)")
+
+
+class Fault(BaseModel):
+    """One refusal: its code and what is wrong, in words. The write names the item and the repair."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: Code
+    message: str
+
+
+class ItemWarning(BaseModel):
+    """One warning: the item stays written. ``path`` is the text's dotted path."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: WarningCode
+    index: int | None = None
+    id: str | None = None
+    path: str
+    message: str
+
+
+# ── before the format: on the raw content ────────────────────────────────────
+
+
+#: At most this many off-list measures are named in one refusal.
+MEASURE_FAULTS_SHOWN = 5
+
+
+def raw_faults(raw: dict) -> Fault | None:
+    """``MEASURE_NOT_ON_LIST`` for a measure off the closed list (an excluded name says so, a test
+    protocol with no review rule names the threshold instead); ``EPISODE_NO_FACT`` for an episode
+    with no ``rests_on``. Read on the raw content, before ``parse_item``."""
+    found = measure_faults(raw)
+    if found:
+        # The list itself is named once, by the refusal's repair.
+        listed = f": {', '.join(MEASURE_NAMES)}"
+        lines = [f"measures[{fault.index}]: {fault.message.removesuffix(listed)}" for fault in found]
+        shown = lines[:MEASURE_FAULTS_SHOWN] + (
+            [f"{len(lines) - MEASURE_FAULTS_SHOWN} more"] if len(lines) > MEASURE_FAULTS_SHOWN else [])
+        return Fault(code="MEASURE_NOT_ON_LIST", message="; ".join(shown))
+    if raw.get("kind") == "episode" and raw.get("rests_on") in (None, ""):
+        return Fault(code="EPISODE_NO_FACT", message="an episode rests on a fact: rests_on names it")
+    return None
+
+
+# ── one item, as parsed ──────────────────────────────────────────────────────
+
+
+def required_texts(item: ItemFormat) -> Fault | None:
+    """The texts the item must state, and every text's cap. A verdict's ``evidence`` or ``outcome``
+    left out or blank is ``VERDICT_NO_EVIDENCE``; any other required text left out or blank (a
+    restriction's own texts, an answered ask's answer, a required text sent empty) is
+    ``REQUIRED_TEXT``; a text over its cap is ``TEXT_CAP``."""
+    faults = text_faults(item)
+    blank = [fault.path for fault in faults if fault.fault == "empty"]
+    missing = missing_texts(item)
+    verdict = VERDICT_TEXTS.get(item.kind) if item.status in VERDICT_STATUSES.get(item.kind, ()) else None
+    if verdict is not None and (verdict in missing or verdict in blank):
+        return Fault(code="VERDICT_NO_EVIDENCE", message=(
+            f"a {item.kind} that is {item.status} states its {verdict}"))
+    lacking = list(dict.fromkeys([*missing, *blank]))
+    if lacking:
+        whose = " (a restriction states what it protects and what a missing report means)" if (
+            item.kind == "rule" and item.rule_class == "restriction"
+            and any(name in ("protects", "missing_report") for name in lacking)) else ""
+        return Fault(code="REQUIRED_TEXT", message=f"{', '.join(lacking)} left out or empty{whose}")
+    over = [fault for fault in faults if fault.fault == "over_cap"]
+    if over:
+        return Fault(code="TEXT_CAP", message="; ".join(
+            f"{fault.path} is {fault.length} characters, over its cap of {fault.cap}" for fault in over))
+    return None
+
+
+def phase_bounds(item: ItemFormat) -> Fault | None:
+    """A phase is whole weeks: ``starts_on`` a Monday, ``ends_on`` a Sunday, not before it, and at
+    most ``PHASE_MAX_DAYS`` days. The message names the nearest Monday and Sunday."""
+    if item.kind != "phase":
+        return None
+    starts_on, ends_on = item.starts_on, item.ends_on
+    problems: list[str] = []
+    if starts_on.weekday() != 0:
+        before = monday_of(starts_on)
+        problems.append(f"starts_on {starts_on} is not a Monday (nearest: {before} or {before + timedelta(days=7)})")
+    if ends_on.weekday() != 6:
+        before = monday_of(ends_on) - timedelta(days=1)
+        problems.append(f"ends_on {ends_on} is not a Sunday (nearest: {before} or {before + timedelta(days=7)})")
+    if ends_on < starts_on:
+        problems.append(f"ends_on {ends_on} is before starts_on {starts_on}")
+    elif (days := (ends_on - starts_on).days + 1) > PHASE_MAX_DAYS:
+        problems.append(f"it spans {days} days, over the {PHASE_MAX_DAYS} a phase may")
+    return Fault(code="PHASE_WEEKS", message="; ".join(problems)) if problems else None
+
+
+#: Every field of a format (or a model nested in one) that names another item or a session, or holds
+#: models that do: :func:`refs_exist` walks these by name.
+REF_FIELDS = (
+    "about", "episode", "phase", "superseded_by", "rests_on", "hypotheses", "facts", "changed", "session",
+    "goal", "deviations", "lessons", "measures",
+)
+
+
+def _refs(model: BaseModel, fields: tuple[str, ...]) -> Iterator[str]:
+    for name in type(model).model_fields:
+        value = getattr(model, name)
+        values = value if isinstance(value, list) else [value]
+        for entry in values:
+            if isinstance(entry, BaseModel):
+                yield from _refs(entry, fields)
+            elif name in fields and isinstance(entry, str):
+                yield entry
+
+
+def ref_ids(item: ItemFormat, fields: tuple[str, ...]) -> tuple[list[str], list[str]]:
+    """The item ids and session ids ``item`` names in ``fields``, each once, in order."""
+    refs = list(dict.fromkeys(_refs(item, fields)))
+    return [ref for ref in refs if _ITEM_ID.match(ref)], [ref for ref in refs if is_session_id(ref)]
+
+
+def known_sessions(session: Session, ids: Iterable[str]) -> set[str]:
+    """The ids among ``ids`` that name a session of this athlete: live, or with a revision (a removed
+    session lives only there)."""
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return set()
+    known = set(session.execute(select(PlanSession.id).where(PlanSession.id.in_(ids))).scalars())
+    known |= set(session.execute(select(PlanRevision.entity_id).where(
+        PlanRevision.entity_kind == "session", PlanRevision.entity_id.in_(ids))).scalars())
+    return known
+
+
+class ReasonRefs(BaseModel):
+    """The ids a write's reason names, resolved against this athlete's plan (:func:`reason_refs`)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    #: Every id it names, as ``reason_links`` stores them: ``{"kind": "session" | "item", "id": …}`` in
+    #: order of first appearance; None when it names none.
+    links: list[dict] | None = None
+    #: The ids shaped like a session's, and like an item's, that name none of this athlete's, in order.
+    unknown_sessions: list[str] = []
+    unknown_items: list[str] = []
+
+
+def reason_refs(session: Session, reason: str, *, creating: Iterable[str] = ()) -> ReasonRefs:
+    """The session and plan-item ids ``reason`` names (``plan_vocabulary.session_ids_in``,
+    :func:`item_ids_in`), each resolved: a session id must name a session of this athlete, live or with
+    a revision (a removed session lives only there), or be among ``creating`` (an id the same write
+    gives a session); an item id must name an item of this athlete. Inside the athlete's scope, so
+    row-level security keeps another athlete's ids unknown. Ids only ever become known (a revision and
+    an item are never deleted), so one resolution ahead of a write's transaction holds at commit.
+
+    The one resolution both trails' writes make; each refuses an unknown id in its own words
+    (``traen.coach.write.txn.reason_links``, ``traen.coach.items.write.reason_links``)."""
+    sessions, items = session_ids_in(reason), item_ids_in(reason)
+    if not sessions and not items:
+        return ReasonRefs()
+    known = known_sessions(session, sessions) | (set(creating) & set(sessions))
+    known_ids = known_items(session, items)
+    named = sorted([*sessions, *items], key=reason.find)
+    return ReasonRefs(
+        links=[{"kind": "item" if token in items else "session", "id": token} for token in named],
+        unknown_sessions=[token for token in sessions if token not in known],
+        unknown_items=[token for token in items if token not in known_ids],
+    )
+
+
+def item_ids_in(text: str | None) -> list[str]:
+    """The whole words of ``text`` shaped like an item id, in order of first appearance, each once:
+    what a reason's links are read from, an item write's and a session write's alike."""
+    return list(dict.fromkeys(_ITEM_ID_TOKEN.findall(text or "")))
+
+
+def known_items(session: Session, ids: Iterable[str]) -> dict[str, str]:
+    """``{id: kind}`` for the ids among ``ids`` that name an item of this athlete."""
+    ids = list(dict.fromkeys(ids))
+    if not ids:
+        return {}
+    return dict(session.execute(select(PlanItem.id, PlanItem.kind).where(PlanItem.id.in_(ids))).all())
+
+
+def refs_exist(session: Session, item: ItemFormat) -> list[str]:
+    """The ids ``item`` names (an item in ``about``, ``episode``, ``phase``, ``superseded_by``,
+    ``rests_on``, ``hypotheses``, ``facts``, a lesson's ``changed``; a session in a deviation or a
+    measure's ``session``; a measure's ``goal``) that name nothing of this athlete: ``UNKNOWN_ID``.
+    Row-level security keeps another athlete's ids unknown."""
+    items, sessions = ref_ids(item, REF_FIELDS)
+    have_items = known_items(session, items)
+    have_sessions = known_sessions(session, sessions)
+    return [ref for ref in items if ref not in have_items] + [ref for ref in sessions if ref not in have_sessions]
+
+
+def born_before_today(item: ItemFormat, *, today: date) -> Fault | None:
+    """A fact that declares ``born_on`` declares a day before the athlete's ``today``
+    (``FORMAT``); the format holds it after 1900-01-01. Here, not in the format, so a stored
+    fact never reads differently as the clock moves."""
+    declared = getattr(item, "declares", None)
+    if declared is not None and declared.name == "born_on" and not declared.value < today:
+        return Fault(code="FORMAT", message=f"declares born_on {declared.value.isoformat()}: a day of birth "
+                                            "lies before today")
+    return None
+
+
+def episode_fact(session: Session, item: ItemFormat) -> Fault | None:
+    """An episode's ``rests_on`` names a fact (``EPISODE_NO_FACT``); an unknown id is
+    :func:`refs_exist`'s."""
+    if item.kind != "episode":
+        return None
+    kind = known_items(session, [item.rests_on]).get(item.rests_on)
+    if kind is not None and kind != "fact":
+        return Fault(code="EPISODE_NO_FACT", message=f"rests_on {item.rests_on} is a {kind}, not a fact")
+    return None
+
+
+# ── two contents of one item: before and after ──────────────────────────────
+
+#: A fact's words and who said them when; a hypothesis's claim. Sealed from creation.
+SEALED_FIELDS: Mapping[str, tuple[str, ...]] = {
+    "fact": ("quote", "said_on", "said_by", "relayed"),
+    "hypothesis": ("claim",),
+}
+
+
+def sealed(before: dict, after: dict, *, kind: str) -> Fault | None:
+    """``SEALED`` when a sealed field changed. The repair is a new item: a new fact with
+    ``superseded_by`` on the old one, a new hypothesis that links the old."""
+    changed = [name for name in SEALED_FIELDS.get(kind, ()) if before.get(name) != after.get(name)]
+    if changed:
+        return Fault(code="SEALED", message=f"a {kind}'s {', '.join(changed)} is sealed from its creation")
+    return None
+
+
+def closing_dated(before: dict, after: dict, *, kind: str) -> Fault | None:
+    """``FORMAT`` when an episode's stated closing day is replaced by "not stated", which fills a
+    silence only. ``SEALED`` when an episode's undated closing (``closed_on`` "not stated") gets a day or is
+    taken out: a day learned later makes a new fact (E-S106). Not :func:`sealed`'s, whose fields are
+    sealed from creation: this one is sealed once written, so the undo of the write that wrote it
+    may still put back what stood before, and does not run this check."""
+    if kind == "episode" and after.get("closed_on") == NOT_STATED and before.get("closed_on") not in (
+            None, NOT_STATED):
+        return Fault(code="FORMAT", message='closed_on states a day, which "not stated" never replaces')
+    if kind == "episode" and before.get("closed_on") == NOT_STATED and after.get("closed_on") != NOT_STATED:
+        return Fault(code="SEALED", message=(
+            "an episode's undated closing is sealed; a day learned later makes a new fact"))
+    return None
+
+
+def verdict_rewritten(before: dict, after: dict, *, kind: str) -> Fault | None:
+    """``VERDICT_REWRITTEN`` when a closed gate or hypothesis has its status, evidence or outcome
+    changed. (An undo of the write that closed it may reopen it: the undo's own exemption.)"""
+    if kind not in VERDICT_TEXTS or before.get("status") == "open":
+        return None
+    changed = [name for name in ("status", VERDICT_TEXTS[kind]) if before.get(name) != after.get(name)]
+    if changed:
+        return Fault(code="VERDICT_REWRITTEN", message=(
+            f"this {kind} is {before.get('status')}; its {' and '.join(changed)} stay as decided"))
+    return None
+
+
+# ── over the state after the call ────────────────────────────────────────────
+
+
+class PhaseSpan(BaseModel):
+    """A phase with status ``set``, as the state after the call holds it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str
+    starts_on: date
+    ends_on: date
+
+
+def phase_overlap(phase: PhaseSpan, others: Iterable[PhaseSpan]) -> Fault | None:
+    """``PHASE_OVERLAP`` when ``phase`` shares a day with another set phase."""
+    for other in sorted(others, key=lambda p: (p.starts_on, p.id)):
+        if other.id != phase.id and other.starts_on <= phase.ends_on and phase.starts_on <= other.ends_on:
+            return Fault(code="PHASE_OVERLAP", message=(
+                f"it overlaps phase {other.id} ({other.starts_on} to {other.ends_on})"))
+    return None
+
+
+# ── warnings ─────────────────────────────────────────────────────────────────
+
+
+class AnchorShown(BaseModel):
+    """A selected threshold as it is displayed (``display_value``, ``display_unit``)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    anchor: str
+    display_value: str
+    display_unit: str
+
+
+_CLOCK = r"([0-9]{1,2}:[0-9]{2})"  # ASCII digits only, as `clock_seconds` reads them
+_NUMBER = r"(\d+(?:\.\d+)?)"
+#: How a number in each display unit is written in a text.
+_UNIT_PATTERNS: Mapping[str, str] = {
+    "W": rf"(?<![\d.]){_NUMBER}\s*(?:W|watts?)\b",
+    "bpm": rf"(?<![\d.]){_NUMBER}\s*bpm\b",
+    "min/km": rf"(?<![\d:]){_CLOCK}\s*(?:min\s*)?/\s*km\b",
+    "min/100m": rf"(?<![\d:]){_CLOCK}\s*(?:min\s*)?/\s*100\s*m\b",
+}
+
+
+def _number(text: str) -> float | None:
+    if ":" in text:
+        return clock_seconds(text)
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+#: A text's number "restates" a threshold within this share of its display value. A text-match
+#: tolerance (J), not the smallest worthwhile change (E-S29): it catches a threshold copied into
+#: prose, where the stored value moves on and the text does not.
+RESTATES_TOLERANCE = 0.01
+
+
+def restates_threshold(item: ItemFormat, anchors: Iterable[AnchorShown]) -> list[ItemWarning]:
+    """``RESTATES_THRESHOLD``: a text holds a number within ±1 % of a selected anchor's display
+    value, written in that anchor's unit."""
+    out: list[ItemWarning] = []
+    anchors = list(anchors)
+    for path, text in item_texts(item):
+        for anchor in anchors:
+            target = _number(anchor.display_value)
+            pattern = _UNIT_PATTERNS.get(
+                anchor.display_unit, rf"(?<![\d.]){_NUMBER}\s*{re.escape(anchor.display_unit)}")
+            if not target:
+                continue
+            for match in re.finditer(pattern, text, re.IGNORECASE):
+                value = _number(match.group(1))
+                if value is not None and abs(value - target) <= RESTATES_TOLERANCE * target:
+                    out.append(ItemWarning(code="RESTATES_THRESHOLD", path=path, message=(
+                        f"{path} restates {anchor.anchor} ({anchor.display_value} {anchor.display_unit}); name "
+                        "the measure (threshold) so the brief prints it then and now")))
+                    break
+    return out
+
+
+def interval_patterns(item: ItemFormat) -> list[ItemWarning]:
+    """``INTERVAL_PATTERN``: a text matches the session gate's set or rest pattern
+    (``traen.plan.validation.interval_pattern``); a set belongs in a session's structure."""
+    out: list[ItemWarning] = []
+    for path, text in item_texts(item):
+        found = interval_pattern(text)
+        if found is not None:
+            what = "a set (NxM)" if found == "set" else "a prescribed rest"
+            out.append(ItemWarning(code="INTERVAL_PATTERN", path=path, message=(
+                f"{path} reads as {what}; a session's sets and rests go in its structure (put_sessions)")))
+    return out
+
+
+def duplicate_texts(item: ItemFormat, others: Mapping[str, str]) -> list[ItemWarning]:
+    """``DUPLICATE_TEXT``: a text equal to a text of another open item (``others``: text to that
+    item's id). The exact "not stated" is left out: it is the one text meant to repeat."""
+    out: list[ItemWarning] = []
+    for path, text in item_texts(item):
+        other = others.get(text.strip())
+        if other is not None and other != item.id and text.strip() != NOT_STATED:
+            out.append(ItemWarning(code="DUPLICATE_TEXT", path=path, message=f"{path} repeats a text of {other}"))
+    return out

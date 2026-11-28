@@ -1,0 +1,29 @@
+{
+  "note": "Four strokes in one session plus a drill set. 'IM order' is a stroke, not an intensity; the fly drill is technique intent, not work.",
+  "css_seconds_per_100m": 82.0,
+  "text": "35 min\n300 free warm up\n4x100 IM order, 2:15 send off\n8x25 fly drill, 10 sec rest\n200 backstroke easy\n200 free down",
+  "expected": {
+    "sets": [
+      {
+        "order": 2,
+        "reps": 4,
+        "rep_distance_m": 100.0,
+        "send_off_seconds": 135.0
+      },
+      {
+        "order": 3,
+        "reps": 8,
+        "rep_distance_m": 25.0,
+        "rest_seconds": 10.0
+      }
+    ],
+    "swum_seconds_range": [
+      1300,
+      2160
+    ],
+    "estimated_tss_range": [
+      12,
+      38
+    ]
+  }
+}

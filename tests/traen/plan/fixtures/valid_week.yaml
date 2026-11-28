@@ -1,0 +1,43 @@
+iso_week: "2026-W25"
+
+sessions:
+  - day: tue
+    sport: bike
+    title: Z2 Endurance Ride
+    purpose: aerobic base
+    export_to_garmin: true
+    export_zwo: false
+    prescription:
+      description: Easy Z2 ride, stay below 75% FTP.
+      general_info:
+        title: Z2 Endurance Ride
+        purpose: aerobic base
+        workout_type: endurance
+        estimated_duration_minutes: 60.0
+        difficulty: 3
+      session_structure:
+        - type: segment
+          name: Warmup
+          intent: warmup
+          activity: easy_spin
+          prescription:
+            mode: time
+            time_minutes: 10.0
+        - type: segment
+          name: Steady Z2
+          intent: work
+          activity: ride
+          prescription:
+            mode: time
+            time_minutes: 45.0
+          targets:
+            intensity:
+              zone: Z2
+              of: ftp
+        - type: segment
+          name: Cooldown
+          intent: cooldown
+          activity: easy_spin
+          prescription:
+            mode: time
+            time_minutes: 5.0

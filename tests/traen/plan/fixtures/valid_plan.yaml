@@ -1,0 +1,16 @@
+goal_races:
+  - name: "Sprint Triathlon"
+    date: "2026-08-15"
+    priority: A
+    sport: triathlon
+
+blocks:
+  - name: "Base"
+    start_date: "2026-06-16"
+    end_date: "2026-07-13"
+    focus: aerobic_base
+
+weekly_availability:
+  mon: 1.0
+  wed: 1.5
+  sat: 3.0

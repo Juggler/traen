@@ -1,0 +1,23 @@
+{
+  "note": "No stated total, so TOTAL_UNSTATED is the only envelope finding and dead time is honestly unknown. A tight send-off (1:35 on 100s at CSS 1:22) leaves 13 s rest — the send-off must not be read as the rest.",
+  "css_seconds_per_100m": 82.0,
+  "text": "600 warm up\n12x100 on 1:35\n300 easy",
+  "expected": {
+    "sets": [
+      {
+        "order": 2,
+        "reps": 12,
+        "rep_distance_m": 100.0,
+        "send_off_seconds": 95.0
+      }
+    ],
+    "swum_seconds_range": [
+      1750,
+      2700
+    ],
+    "estimated_tss_range": [
+      28,
+      60
+    ]
+  }
+}

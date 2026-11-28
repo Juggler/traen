@@ -1,0 +1,17 @@
+name: all candidates flagged as sensor artifact — withheld
+description: Selector returns WITHHELD when every candidate is sensor-artifact-suspected.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: ftp
+    value: 520
+    unit: W
+    source_type: protocol_test
+    source_date: "2026-03-20"
+    outlier_status: sensor_artifact_suspected
+expected:
+  authoritative:
+    ftp:
+      selection_status: withheld
+      confidence_level: insufficient
+  reasoning_summary: No usable evidence remains after filtering sensor artifacts.

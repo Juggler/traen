@@ -1,0 +1,13 @@
+{
+  "note": "No stated total, so dead time is unknowable and TOTAL_UNSTATED must fire. Also the smallest possible report — one continuous swim, nothing to disambiguate. It is the case with the LEAST to check field-wise and the most riding on inference, which is why it needs the bounds below: a live run parsed it as 2000 m in 2:30 and scored 573.6 TSS while reps and distance were both perfectly right, so field fidelity called it a clean 100%.",
+  "css_seconds_per_100m": 88.0,
+  "text": "2000 straight swim, steady",
+  "expected": {
+    "sets": [
+      {"order": 1, "reps": 1, "rep_distance_m": 2000.0}
+    ],
+    "_bounds_note": "Steady 2000 m at CSS 1:28 is roughly 1:30–1:55/100 — deliberately wide, since the band only has to exclude the impossible, not pin the guess.",
+    "swum_seconds_range": [1500, 2600],
+    "estimated_tss_range": [25, 75]
+  }
+}

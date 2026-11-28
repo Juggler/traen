@@ -1,0 +1,22 @@
+{
+  "note": "Short recovery swim with distance and total both stated in one sentence. Tests that a single continuous rep gets a DURATION, not a per-100 pace, in rep_seconds.",
+  "css_seconds_per_100m": 86.0,
+  "text": "30 min easy recovery swim, about 1500m",
+  "expected": {
+    "sets": [
+      {
+        "order": 1,
+        "reps": 1,
+        "rep_distance_m": 1500.0
+      }
+    ],
+    "swum_seconds_range": [
+      1350,
+      1860
+    ],
+    "estimated_tss_range": [
+      15,
+      40
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "note": "Synthetic, written 2026-09-25 in the style of a real athlete's club-swim notes (send-offs as 'start'/'st.', pauses as 'P0:10'/'sek pause', per-100 pace blocks, nested repeats). One line states a send-off and a pace PER 100 m for the block below it; each set must scale both to its own distance.",
+  "css_seconds_per_100m": 85.0,
+  "text": "600 easy\nAll with paddles, start 1:45 per 100m. Held 1:27 pace for them all\n1x500\n2x300\n3x100\nThen 6x50 fast at 0:38, start 0:55\n300 easy swim down\nTotal time was 1 hour. Some small breaks between sets",
+  "expected": {
+    "total_distance_m": 2600,
+    "sets": [
+      {
+        "label": "1x500",
+        "reps": 1,
+        "rep_distance_m": 500.0,
+        "rep_seconds": 435.0,
+        "send_off_seconds": 525.0
+      },
+      {
+        "label": "2x300",
+        "reps": 2,
+        "rep_distance_m": 300.0,
+        "rep_seconds": 261.0,
+        "send_off_seconds": 315.0
+      },
+      {
+        "label": "3x100",
+        "reps": 3,
+        "rep_distance_m": 100.0,
+        "rep_seconds": 87.0,
+        "send_off_seconds": 105.0
+      },
+      {
+        "label": "6x50",
+        "reps": 6,
+        "rep_distance_m": 50.0,
+        "rep_seconds": 38.0,
+        "send_off_seconds": 55.0
+      }
+    ]
+  }
+}

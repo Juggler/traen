@@ -1,0 +1,38 @@
+{
+  "note": "An athlete who logged every clock reading. Nothing is inferred, so the canonical form is assertable end to end and a structural miss is unambiguous.",
+  "css_seconds_per_100m": 84.0,
+  "text": "40 min\n400 warm up in 8:00\n8x100 on 1:45, all at 1:28\n200 easy in 4:00\n4x50 sprint on 1:00, 0:32 each\n200 down in 4:10",
+  "expected": {
+    "sets": [
+      {
+        "order": 1,
+        "reps": 1,
+        "rep_distance_m": 400.0,
+        "rep_seconds": 480.0
+      },
+      {
+        "order": 2,
+        "reps": 8,
+        "rep_distance_m": 100.0,
+        "rep_seconds": 88.0,
+        "send_off_seconds": 105.0
+      },
+      {
+        "order": 4,
+        "reps": 4,
+        "rep_distance_m": 50.0,
+        "rep_seconds": 32.0,
+        "send_off_seconds": 60.0
+      }
+    ],
+    "canonical": "WU 400m @8:00\nWORK 8x100m @1:28 st1:45\nEZ 200m @4:00 !easy@set\nWORK 4x50m @0:32 st1:00 !sprint@set\nCD 200m @4:10",
+    "swum_seconds_range": [
+      1900,
+      2160
+    ],
+    "estimated_tss_range": [
+      30,
+      46
+    ]
+  }
+}

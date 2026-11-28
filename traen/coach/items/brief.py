@@ -1,0 +1,1016 @@
+"""The brief: the plan above the sessions, as one plain text, built by code at read (P2-FORMATS-SPEC §6).
+
+:func:`build_brief` assembles, in this order:
+
+1. **about itself**: when it was built, the previous ``plan_brief`` call (the latest answered
+   ``tool_calls`` row) and the plan writes since (distinct write ids in both revision tables);
+2. **due and waiting**, one line each, oldest first (:func:`due_lines`): every open item due on or
+   before today, every open ask, every active check-in with no answer for today;
+3. **every rule in force, in full**, but one tied to a phase that is not current, which the index
+   names by id (:func:`rules_in_force`), and **every open episode in full** (:func:`open_episodes`);
+4. **goals**, each with its measures then (its latest stamp) and now (:func:`goals`);
+5. **the current phase in full**, with its gates and their measures (:func:`current_phase`);
+6. **this ISO week and the next** (:func:`weeks_now_and_next`): role, hours, intent, planned and
+   done minutes per sport, the planned load beside the previous week's, the fact windows over them
+   (:func:`facts_in_window`);
+7. **the rest**: open hypotheses (:func:`open_hypotheses`), what falls due in the next 14 days, the
+   drift list (:func:`drift_list`: one finding a line, its kind first, at most ``DRIFT_SHOWN`` and
+   the rest counted per kind; what each kind means and what resolves it is the contract's "Drift")
+   and the last ten changes (:func:`last_changes`);
+8. **the index**: one line per open item not shown above, and the latest reviews (:func:`index`).
+
+**Parts 1 to 3 are never cut** (the mark: at most 18,000 characters on the peak day, WORKLOG
+D138); ``fixed_chars`` is their size. When they alone pass ``max_chars`` they print whole,
+``over_budget`` is true and part 1 says so. **Over the budget the rest is cut from the end inward**
+(:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase or a hypothesis cut down keeps its
+id. **The index cut and the fallback keep one line, id and label, for every rule in force, every open
+gate and every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
+and count the rest, the reviews included, naming ``plan_items``. Whenever the fallback runs, part 1
+says what it left out (:data:`LEFT_OUT`), so a cut brief never reads as an empty plan.
+
+It states facts and gives no instructions. **Injected, never imported:** ``measure_reader`` is
+``traen.analytics.plan_measures.print_measure`` (the module docstring of ``write.py`` says why); the
+week numbers are its ``done_of_planned``. The session is the caller's, scoped to the athlete
+(row-level security); ``today`` is the athlete's day, read by the caller.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections import Counter
+from collections.abc import Callable, Iterable
+from typing import Protocol
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from traen.analytics.weight_measures import w_per_kg_text
+from traen.db.coach_models import PlanRevision, PlanSession
+from traen.db.plan_item_models import PlanItem, PlanItemRevision
+from traen.db.tool_call_models import ToolCall
+from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday
+from traen.plan.items_read import StoredItems, revision_count
+from traen.schemas.plan_items import (
+    NOT_STATED,
+    DoneOfPlannedMeasure,
+    ItemFormat,
+    parse_item,
+)
+from traen.timezone import athlete_day, naive_utc
+
+#: The brief's size in characters: the default (the owner, D130), the least and the most a caller asks.
+DEFAULT_CHARS = 20_000
+MIN_CHARS = 4_000
+MAX_CHARS = 24_000
+#: The mark for the never-cut part (parts 1 to 3) on the peak day: 18,000, set by the orchestrator on
+#: 2026-11-21 (the owner left the number to him; WORKLOG D138).
+FIXED_MARK_CHARS = 18_000
+#: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
+LINE_MAX = 160
+#: What falls due within these days after today is listed in part 7.
+COMING_DAYS = 14
+#: How many changes part 7 lists, and how many reviews the index carries.
+CHANGES_SHOWN = 10
+REVIEWS_SHOWN = 5
+#: The coming ISO weeks (this one included) the drift list checks for a week item.
+WEEKS_AHEAD = 4
+
+#: The cuts, in the order they are made over the budget: from the end inward, the index (part 8) first,
+#: since plan_items lists it again by kind, while the goals, the phase's method and the weeks are what
+#: a plan is written from. What holds now keeps its line through that cut (:func:`_always_listed`;
+#: WORKLOG D154; P2 §6.3 had the index last).
+CUT_ORDER = (
+    "index to its counts",
+    "changes to one line",
+    "drift list to its first findings",
+    "hypotheses to one line each",
+    "weeks to their role lines",
+    "phase method to the index",
+    "goals to one line each",
+)
+#: What part 1 says whenever the fallback ran.
+LEFT_OUT = ("left out to fit: goals, current phase, this week and next, open hypotheses, drift and last changes; "
+            "the index keeps rules in force, open gates and fact windows by id and counts the rest")
+
+
+class MeasureReader(Protocol):
+    """``traen.analytics.plan_measures.print_measure``: one measure printed for a day."""
+
+    def __call__(self, session: Session, ref, *, on: dt.date, items=None) -> BaseModel: ...
+
+
+class Brief(BaseModel):
+    """The brief as plain text. ``fixed_chars`` is the never-cut part (parts 1 to 3); ``cut`` names
+    each cut made to fit ``max_chars``; ``stamp`` is the athlete's item revision count read in the
+    same transaction, what the brief token signs."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    text: str
+    chars: int
+    fixed_chars: int
+    over_budget: bool
+    cut: list[str]
+    stamp: int
+
+
+# ── the store as the brief reads it ──────────────────────────────────────────
+
+
+class _Item:
+    """One stored item: its row's columns and its parsed content."""
+
+    __slots__ = ("id", "kind", "status", "is_open", "due_on", "created_at", "updated_at", "item")
+
+    def __init__(self, row: PlanItem, item: ItemFormat) -> None:
+        self.id, self.kind, self.status, self.is_open = row.id, row.kind, row.status, row.is_open
+        self.due_on, self.created_at, self.updated_at = row.due_on, row.created_at, row.updated_at
+        self.item = item
+
+
+class _Context:
+    """What every part reads: the session, the day, the items, each item's latest stamp, the
+    injected printer, and the ids already shown (the index lists the rest)."""
+
+    def __init__(self, session: Session, today: dt.date, measure_reader: MeasureReader) -> None:
+        self.session, self.today, self.measure_reader = session, today, measure_reader
+        self.source = StoredItems(session)
+        self.items: dict[str, _Item] = {}
+        #: Stored items whose content no longer parses as their kind's format (or is no JSON object):
+        #: the open ones named in part 1, the closed ones counted.
+        self.unreadable: list[str] = []
+        self.unreadable_closed = 0
+        for row in session.execute(select(PlanItem).order_by(PlanItem.id)).scalars():
+            try:
+                item = parse_item({**row.content, "id": row.id, "kind": row.kind, "status": row.status})
+            except (ValidationError, TypeError):
+                if row.is_open:
+                    self.unreadable.append(row.id)
+                else:
+                    self.unreadable_closed += 1
+                continue
+            self.items[row.id] = _Item(row, item)
+        stamped = session.execute(
+            select(PlanItemRevision.item_id, PlanItemRevision.measures)
+            .where(PlanItemRevision.measures.is_not(None))
+            .distinct(PlanItemRevision.item_id)
+            .order_by(PlanItemRevision.item_id, PlanItemRevision.revision.desc())
+        ).all()
+        self.stamps: dict[str, dict] = {item_id: measures for item_id, measures in stamped}
+        self.shown: set[str] = set()
+        self._printed: dict[str, dict] = {}
+        self.current_phase: _Item | None = next(
+            (i for i in self.of_kind("phase", open_only=True)
+             if i.item.starts_on <= today <= i.item.ends_on), None)
+
+    def of_kind(self, kind: str, *, open_only: bool = False) -> list[_Item]:
+        return [i for i in self.items.values() if i.kind == kind and (i.is_open or not open_only)]
+
+    def now(self, ref) -> dict:
+        """``ref`` printed for today, once per brief."""
+        key = ref.model_dump_json()
+        if key not in self._printed:
+            self._printed[key] = self.measure_reader(
+                self.session, ref, on=self.today, items=self.source).model_dump(mode="json")
+        return self._printed[key]
+
+
+# ── rendering ────────────────────────────────────────────────────────────────
+
+
+def _one_line(text: object) -> str:
+    return " ".join(str(text).split())
+
+
+def _clip(line: str, limit: int = LINE_MAX) -> str:
+    return line if len(line) <= limit else line[: limit - 1] + "…"
+
+
+def _text(label: str, text: str | None) -> str | None:
+    """A labelled text, whole; every kind of line break in it is kept and indented, so no stored text
+    starts a line as a header or an item's does."""
+    if text is None:
+        return None
+    return f"{label}: " + "\n  ".join(text.strip().splitlines())
+
+
+def _day(value: object) -> str:
+    return value.isoformat() if isinstance(value, dt.date) else str(value)
+
+
+def _stated(day: object) -> str:
+    """A day that may be unknown (``said_on``, ``closed_on``): as written, or "date not stated",
+    never another day in its place (E-S106)."""
+    return "date not stated" if day == NOT_STATED else _day(day)
+
+
+def _label(entry: _Item) -> str:
+    """An item's short handle: its title, else the text that names it."""
+    item = entry.item
+    for name in ("title", "question", "claim", "site", "quote"):
+        value = getattr(item, name, None)
+        if isinstance(value, str):
+            return _one_line(value)
+    if entry.kind == "week":
+        return f"{item.week} {item.role}"
+    if entry.kind == "review":
+        return f"review of {item.about} on {item.on.isoformat()}"
+    return entry.kind
+
+
+def _sports(value: object) -> str:
+    return ", ".join(value) if isinstance(value, list) else str(value)
+
+
+def _measure_name(ref: dict) -> str:
+    args = [str(v) for k, v in ref.items() if k != "measure"]
+    return _one_line(ref["measure"] + (f" {' '.join(args)}" if args else ""))
+
+
+def _threshold_text(value: dict) -> str:
+    if not value.get("available") or value.get("value") is None:
+        return f"{value.get('standing', 'unsupported')}, no value"
+    shown = f"{value.get('display_value')} {value.get('display_unit') or ''}".strip()
+    source = " ".join(str(v) for v in (value.get("source_type"), value.get("source_date")) if v)
+    return f"{shown} ({source}; {value.get('standing')})"
+
+
+_QUIET = frozenset({"available", "missing", "measure", "label", "source", "planned_load_label", "anchor"})
+
+
+def _flat(value: object, prefix: str = "") -> list[str]:
+    out: list[str] = []
+    if isinstance(value, dict):
+        for key, sub in value.items():
+            if key in _QUIET or sub in (None, [], {}):
+                continue
+            out += _flat(sub, f"{prefix}{key} " if not isinstance(sub, dict | list) else f"{prefix}{key}.")
+    elif isinstance(value, list):
+        out.append(f"{prefix.rstrip('.')} ×{len(value)}")
+    else:
+        out.append(f"{prefix}{value}")
+    return out
+
+
+def _value_text(value: dict | None) -> str:
+    """One printed measure, short and on one line (a printed prompt or key is stored text): what it
+    stands at, or why it cannot be printed."""
+    return _one_line(_value_words(value))
+
+
+def _value_words(value: dict | None) -> str:
+    if value is None:
+        return "not stamped"
+    if not value.get("available") and value.get("measure") != "w_per_kg":
+        return f"not available: {value.get('missing')}"
+    if value.get("measure") == "threshold":
+        return _threshold_text(value)
+    if value.get("measure") == "w_per_kg":
+        weight = value.get("weight") or {}
+        ratio = w_per_kg_text(value["w_per_kg"]) if value.get("w_per_kg") is not None else "no ratio"
+        return (f"{ratio} · {value.get('anchor')} {_threshold_text(value.get('threshold') or {})} · weight "
+                f"{weight.get('mean_kg')} kg n {weight.get('n', 0)}")
+    return _clip("; ".join(_flat(value)), 240)
+
+
+def _then(entry: _Item, ctx: _Context, ref: dict) -> tuple[dict | None, str | None]:
+    """The value ``ref`` held in the item's latest stamp, and that stamp's day."""
+    stamp = ctx.stamps.get(entry.id)
+    if stamp is None:
+        return None, None
+    for pair in stamp.get("values", []):
+        if pair.get("ref") == ref:
+            return pair.get("value"), stamp.get("athlete_today")
+    return None, stamp.get("athlete_today")
+
+
+def _measure_lines(entry: _Item, ctx: _Context, measures: Iterable) -> list[str]:
+    lines: list[str] = []
+    for model in measures:
+        ref = model.model_dump(mode="json", exclude_none=True)
+        then, on = _then(entry, ctx, ref)
+        if entry.item.after_the_fact:
+            then_text = "recorded after the fact: no stamp"
+        else:
+            then_text = f"{_value_text(then)}" + (f" ({on})" if on else "")
+        lines.append(f"  {_measure_name(ref)}: then {then_text} · now {_value_text(ctx.now(model))}")
+    return lines
+
+
+# ── part 2: due and waiting ──────────────────────────────────────────────────
+
+
+def due_lines(ctx: _Context) -> list[str]:
+    """Every open item due on or before today (a rule's ``review_on``, a hypothesis's ``check_on``, an
+    episode's ``next_check_on``, a gate's or a goal's date), every open ask (who it ``waits_on``, the
+    ``hypotheses`` it tests) and every active check-in with no answer for today: one line each,
+    oldest first, the undated asks last."""
+    dated: list[tuple[dt.date, str, str]] = []
+    undated: list[tuple[dt.datetime, str, str]] = []
+    for entry in ctx.items.values():
+        item = entry.item
+        if not entry.is_open:
+            continue
+        if entry.kind == "ask":
+            line = f"{entry.id} ask · waits on {item.waits_on}"
+            if item.hypotheses:
+                line += f" · tests {', '.join(item.hypotheses)}"
+            line += f" · {_one_line(item.question)}"
+            if item.due_on is not None:
+                dated.append((item.due_on, entry.id, f"{item.due_on.isoformat()} {line}"))
+            else:
+                undated.append((entry.created_at, entry.id, line))
+            ctx.shown.add(entry.id)
+            continue
+        if entry.due_on is None or entry.due_on > ctx.today:
+            continue
+        # The day a line shows is the item's own: the column ``due_on`` is derived from it.
+        day, what = {
+            "rule": lambda i: (i.review_on, "rule review"),
+            "hypothesis": lambda i: (i.check_on, "hypothesis check"),
+            "episode": lambda i: (i.next_check_on, "episode next check"),
+        }.get(entry.kind, lambda i: (entry.due_on, entry.kind))(item)
+        line = f"{_day(day)} {entry.id} {what}"
+        # A rule or an episode part 3 prints whole is named by its id alone; any other by its title.
+        if not (entry.kind == "episode" or (entry.kind == "rule" and _rule_in_full(ctx, item))):
+            line += f" · {_label(entry)}"
+        dated.append((entry.due_on, entry.id, line))
+        ctx.shown.add(entry.id)
+    lines = [_clip(line) for _, _, line in sorted(dated)]
+    lines += [_clip(line) for _, _, line in sorted(undated)]
+    lines += _check_ins_unanswered(ctx)
+    return lines
+
+
+def _check_ins_unanswered(ctx: _Context) -> list[str]:
+    """Every check-in active today with no answer dated today."""
+    from traen.interactions.athlete_input import list_interactions
+
+    view = list_interactions(ctx.session, since=ctx.today, today=ctx.today)
+    answered = {a.question_id for a in view.answers if a.date == ctx.today.isoformat()}
+    return [
+        _clip(f"{ctx.today.isoformat()} {c.id} check-in · no answer today · {_one_line(c.prompt)}")
+        for c in sorted(view.check_ins, key=lambda c: c.id)
+        if c.status == "active" and c.id not in answered
+    ]
+
+
+# ── part 3: rules in force, open episodes ────────────────────────────────────
+
+
+def _rule_in_full(ctx: _Context, rule) -> bool:
+    """Whether part 3 prints this rule whole: unless it is tied to a phase that is not current."""
+    current = ctx.current_phase.id if ctx.current_phase is not None else None
+    return rule.phase is None or rule.phase == current
+
+
+def rules_in_force(ctx: _Context) -> list[str]:
+    """Every rule in force, whole: a header (id, ``rule_class``, ``set_by``, ``sports``, review day,
+    title, its ``episode`` and ``phase`` when set), then each text on its own line. A rule tied to a
+    ``phase`` that is not current is left to the index, never because of its class."""
+    lines: list[str] = []
+    for entry in sorted(ctx.of_kind("rule", open_only=True), key=lambda e: e.id):
+        rule = entry.item
+        if not _rule_in_full(ctx, rule):
+            continue
+        header = (f"{entry.id} {rule.rule_class} · {rule.set_by} · {_sports(rule.sports)} · "
+                  f"review {_day(rule.review_on)} · {_one_line(rule.title)}")
+        if rule.episode is not None:
+            header += f" · episode {rule.episode}"
+        if rule.phase is not None:
+            header += f" · phase {rule.phase}"
+        lines.append(header)
+        lines += [t for t in (
+            _text("limit", rule.limit), _text("why", rule.reason), _text("lifts", rule.lifts_when),
+            _text("protects", rule.protects), _text("if no report", rule.missing_report),
+        ) if t is not None]
+        ctx.shown.add(entry.id)
+    return lines
+
+
+def open_episodes(ctx: _Context) -> list[str]:
+    """Every open episode, whole: its ``episode_type``, site, ``onset``, next check, status and the
+    fact it rests on, its ``closed_on`` when stated, then its current state."""
+    lines: list[str] = []
+    for entry in sorted(ctx.of_kind("episode", open_only=True), key=lambda e: e.id):
+        episode = entry.item
+        onset = _one_line(_day(episode.onset))
+        header = (f"{entry.id} {episode.episode_type} · {_one_line(episode.site)} · onset {onset} · "
+                  f"next check {_day(episode.next_check_on)} · {entry.status} · fact {episode.rests_on}")
+        if episode.closed_on is not None:
+            header += f" · closed {_stated(episode.closed_on)}"
+        lines += [header, _text("state", episode.current_state)]
+        ctx.shown.add(entry.id)
+    return lines
+
+
+# ── part 4: goals ────────────────────────────────────────────────────────────
+
+
+def goals(ctx: _Context, *, short: bool = False) -> list[str]:
+    """Every planned goal by ``priority`` then day (``on``): its header and texts, then each of its
+    ``measures`` then (its latest stamp) and now. ``short``: one line per goal."""
+    lines: list[str] = []
+    for entry in sorted(ctx.of_kind("goal", open_only=True), key=lambda e: (e.item.priority, e.item.on, e.id)):
+        goal = entry.item
+        header = f"{entry.id} goal {goal.priority} · {goal.on.isoformat()} · {_one_line(goal.title)}"
+        ctx.shown.add(entry.id)
+        if short:
+            lines.append(_clip(header))
+            continue
+        lines.append(header)
+        lines += [t for t in (_text("target", goal.target), _text("role", goal.role), _text("course", goal.course),
+                              _text("sources", goal.sources)) if t is not None]
+        lines += _measure_lines(entry, ctx, goal.measures)
+    return lines
+
+
+# ── part 5: the current phase ────────────────────────────────────────────────
+
+
+def current_phase(ctx: _Context, *, method: bool = True) -> list[str]:
+    """The phase whose ``starts_on`` … ``ends_on`` holds today, whole (its ``method`` per sport unless
+    cut), then the gates ``about`` it: an open one whole with its ``measures`` then and now, a decided
+    one on one line."""
+    entry = ctx.current_phase
+    if entry is None:
+        return ["no phase holds today"]
+    phase = entry.item
+    lines = [f"{entry.id} phase · {phase.starts_on.isoformat()} to {phase.ends_on.isoformat()} · "
+             f"{_one_line(phase.title)}"]
+    lines += [t for t in (_text("purpose", phase.purpose), _text("rhythm", phase.rhythm),
+                          _text("fuelling", phase.fuelling), _text("tests", phase.planned_tests)) if t is not None]
+    if method:
+        lines += [_text(f"method {sport}", text) for sport, text in phase.method.items()]
+    else:
+        lines.append(f"method: not printed here (cut to fit); {len(phase.method)} sports in {entry.id}")
+    ctx.shown.add(entry.id)
+    for gate_entry in sorted(ctx.of_kind("gate"), key=lambda e: e.id):
+        gate = gate_entry.item
+        if gate.about != entry.id or gate_entry.status == "withdrawn":
+            continue
+        due = f" · due {gate.due_on.isoformat()}" if gate.due_on is not None else ""
+        header = f"{gate_entry.id} gate {gate_entry.status}{due} · {_one_line(gate.title)}"
+        ctx.shown.add(gate_entry.id)
+        if gate_entry.status != "open":
+            lines.append(_clip(header))
+            continue
+        lines.append(header)
+        lines += [_text("check", gate.check), _text("if pass", gate.if_pass), _text("if not", gate.if_not)]
+        lines += _measure_lines(gate_entry, ctx, gate.measures)
+    return lines
+
+
+# ── part 6: this week and the next ───────────────────────────────────────────
+
+
+def _planned_load(ctx: _Context, iso_week: str) -> tuple[float | None, dict]:
+    value = ctx.now(DoneOfPlannedMeasure(measure="done_of_planned", iso_week=iso_week))
+    return value.get("planned_load_forecast"), value
+
+
+def weeks_now_and_next(ctx: _Context, *, numbers: bool = True) -> list[str]:
+    """This ISO week and the next: each ``week`` item's ``role``, ``hours`` (``min`` to ``max``) and
+    intent, or "no week item"; beside them (unless cut) the planned and done minutes per sport and
+    the planned load beside the previous week's (``done_of_planned``, no verdict on the role); then
+    every standing fact whose ``window`` (``starts_on`` … ``ends_on``, its ``sports_closed``)
+    overlaps either week."""
+    this_week = iso_week_of(ctx.today)
+    next_week = iso_week_of(ctx.today + dt.timedelta(days=7))
+    week_items = {e.item.week: e for e in ctx.of_kind("week", open_only=True)}
+    lines: list[str] = []
+    for name, iso_week in (("this week", this_week), ("next week", next_week)):
+        entry = week_items.get(iso_week)
+        if entry is None:
+            lines.append(f"{iso_week} {name}: no week item")
+        else:
+            week = entry.item
+            hours = f" · {week.hours.min:g}-{week.hours.max:g} h" if week.hours is not None else ""
+            lines.append(f"{iso_week} {name}: {entry.id} {week.role}{hours}")
+            if numbers:
+                lines.append(_text("intent", week.intent))
+            ctx.shown.add(entry.id)
+        if not numbers:
+            continue
+        load, value = _planned_load(ctx, iso_week)
+        previous, _ = _planned_load(ctx, iso_week_of(week_monday(iso_week) - dt.timedelta(days=7)))
+        for sport, row in (value.get("by_sport") or {}).items():
+            lines.append(
+                f"  {sport}: planned {row.get('planned_minutes') or 0} min · done so far: training "
+                f"{(row.get('done_minutes') or 0) + row.get('unplanned_minutes', 0)} min; commitments "
+                f"{row.get('commitment_minutes', 0)} min · sessions {row.get('completed_sessions', 0)} of "
+                f"{row.get('planned_sessions', 0)}, missed {row.get('missed_sessions', 0)}")
+        lines.append(f"  planned load {load if load is not None else 'none'} (forecast) · previous week "
+                     f"{previous if previous is not None else 'none'}")
+    if numbers:
+        # An undated fact sorts last: it is neither the newest nor the oldest.
+        for entry in sorted(ctx.of_kind("fact", open_only=True), key=lambda e: (e.item.said_on == NOT_STATED, e.id)):
+            window = entry.item.window
+            if window is None:
+                continue
+            if _over_these_weeks(ctx, window):
+                closed = ", ".join(window.sports_closed) or "none"
+                span = f"{window.starts_on.isoformat()} to {window.ends_on.isoformat() if window.ends_on else 'open'}"
+                lines.append(f"  window {span}, closed: {closed} · " + facts_in_window(ctx, [entry])[0])
+    return lines
+
+
+def _over_these_weeks(ctx: _Context, window) -> bool:
+    """Whether a fact's window (``starts_on`` … ``ends_on``, open-ended without one) lies over this
+    ISO week or the next."""
+    first = monday_of(ctx.today)
+    last = first + dt.timedelta(days=13)
+    return window.starts_on <= last and first <= (window.ends_on or dt.date.max)
+
+
+def facts_in_window(ctx: _Context, entries: Iterable[_Item]) -> list[str]:
+    """One line per fact: its id, when it was said (``said_on``) and by whom (``said_by``), marked
+    relayed when the words are a paraphrase as ``relayed``, and its quote."""
+    out: list[str] = []
+    for entry in entries:
+        fact = entry.item
+        relayed = ", relayed" if fact.relayed else ""
+        gap = "," if fact.said_on == NOT_STATED else ""
+        out.append(f"{entry.id} fact, {fact.said_by}{gap} {_stated(fact.said_on)}{relayed}: {_one_line(fact.quote)}")
+        ctx.shown.add(entry.id)
+    return out
+
+
+# ── part 7: hypotheses, coming due, drift, changes ───────────────────────────
+
+
+def open_hypotheses(ctx: _Context, *, short: bool = False) -> list[str]:
+    """Every open hypothesis: its claim, check day, evidence and what would change, the asks that
+    test it (derived from each ask's ``hypotheses``), and its ``measures`` then and now. ``short``:
+    one line each."""
+    tested_by: dict[str, list[str]] = {}
+    for ask in ctx.of_kind("ask", open_only=True):
+        for target in ask.item.hypotheses:
+            tested_by.setdefault(target, []).append(ask.id)
+    lines: list[str] = []
+    for entry in sorted(ctx.of_kind("hypothesis", open_only=True), key=lambda e: e.id):
+        hypothesis = entry.item
+        header = f"{entry.id} hypothesis · check {_day(hypothesis.check_on)} · {_one_line(hypothesis.claim)}"
+        ctx.shown.add(entry.id)
+        if short:
+            lines.append(_clip(header))
+            continue
+        lines.append(header)
+        lines += [_text("evidence", hypothesis.evidence), _text("would change", hypothesis.would_change)]
+        if entry.id in tested_by:
+            lines.append(f"asks: {', '.join(tested_by[entry.id])}")
+        lines += _measure_lines(entry, ctx, hypothesis.measures)
+    return lines
+
+
+def _coming_due(ctx: _Context) -> list[_Item]:
+    """Open items due after today and within ``COMING_DAYS``, soonest first; an ask is left out (part 2
+    lists every open ask, dated or not)."""
+    end = ctx.today + dt.timedelta(days=COMING_DAYS)
+    rows = sorted((e for e in ctx.items.values()
+                   if e.is_open and e.kind != "ask" and e.due_on is not None and ctx.today < e.due_on <= end),
+                  key=lambda e: (e.due_on, e.id))
+    ctx.shown.update(e.id for e in rows)
+    return rows
+
+
+#: What a coming-due line names for an item part 3 prints whole (by its id alone, as ``due_lines``).
+_DUE_WHAT = {"rule": "rule review", "episode": "episode next check"}
+
+
+def _coming_lines(rows: list[_Item], *, whole: set[str], in_full: set[str]) -> list[str]:
+    """The coming-due lines: an item another part prints in full (``in_full``: a goal, an open gate,
+    a hypothesis) is left out; a rule or an episode part 3 prints whole (``whole``) is named by its id
+    alone; any other carries its label."""
+    out: list[str] = []
+    for e in rows:
+        if e.id in in_full:
+            continue
+        line = f"{e.due_on.isoformat()} {e.id} {_DUE_WHAT.get(e.kind, e.kind)}"
+        if e.id not in whole or e.kind not in _DUE_WHAT:
+            line += f" · {_label(e)}"
+        out.append(_clip(line))
+    return out
+
+
+def drift_gaps(ctx: _Context) -> list[str]:
+    """Gaps: a planned goal no set phase covers (its ``on`` outside every ``starts_on`` …
+    ``ends_on``), a gap between two set phases that has not passed, and each of the coming ISO weeks
+    with no ``week`` item."""
+    phases = sorted((e.item.starts_on, e.item.ends_on, e.id) for e in ctx.of_kind("phase", open_only=True))
+    out: list[str] = []
+    for entry in sorted(ctx.of_kind("goal", open_only=True), key=lambda e: e.id):
+        if not any(start <= entry.item.on <= end for start, end, _ in phases):
+            out.append(f"{entry.id} goal on {entry.item.on.isoformat()} lies in no phase")
+    for (_, end, first), (start, _, second) in zip(phases, phases[1:], strict=False):
+        if (start - end).days > 1 and start - dt.timedelta(days=1) >= ctx.today:  # its last day not passed
+            out.append(f"no phase from {(end + dt.timedelta(days=1)).isoformat()} to "
+                       f"{(start - dt.timedelta(days=1)).isoformat()}, between {first} and {second}")
+    weeks = {e.item.week for e in ctx.of_kind("week", open_only=True)}
+    for ahead in range(WEEKS_AHEAD):
+        iso_week = iso_week_of(ctx.today + dt.timedelta(days=7 * ahead))
+        if iso_week not in weeks:
+            out.append(f"{iso_week} has no week item")
+    return out
+
+
+def _changed_at(ctx: _Context, entry: _Item) -> dt.datetime | None:
+    """When a goal's day or a phase's dates last changed: the ts of the latest revision whose dates
+    differ from the revision before it; None when they never changed."""
+    fields = ("on",) if entry.kind == "goal" else ("starts_on", "ends_on")
+    revisions = ctx.session.execute(
+        select(PlanItemRevision.content, PlanItemRevision.ts).where(PlanItemRevision.item_id == entry.id)
+        .order_by(PlanItemRevision.revision)).all()
+    changed: dt.datetime | None = None
+    for (before, _), (after, ts) in zip(revisions, revisions[1:], strict=False):
+        if any(before.get(name) != after.get(name) for name in fields):
+            changed = ts
+    return changed
+
+
+def _span_of(entry: _Item) -> tuple[dt.date, dt.date]:
+    if entry.kind == "goal":
+        return entry.item.on, entry.item.on
+    return entry.item.starts_on, entry.item.ends_on
+
+
+def _written_before_parent(ctx: _Context) -> list[str]:
+    """Week items in a parent's span, gates about it, and a phase's sessions from today on, last
+    written before the parent's dates changed (a ``confirm`` clears the mark)."""
+    out: list[str] = []
+    parents = ctx.of_kind("goal", open_only=True) + ctx.of_kind("phase", open_only=True)
+    for parent in sorted(parents, key=lambda e: e.id):
+        changed = _changed_at(ctx, parent)
+        if changed is None:
+            continue
+        start, end = _span_of(parent)
+        stale = [e for e in ctx.of_kind("week", open_only=True)
+                 if week_monday(e.item.week) <= end and start <= week_monday(e.item.week) + dt.timedelta(days=6)
+                 and e.updated_at < changed]
+        stale += [e for e in ctx.of_kind("gate", open_only=True)
+                  if e.item.about == parent.id and e.updated_at < changed]
+        on = athlete_day(changed).isoformat()
+        for e in sorted(stale, key=lambda e: e.id):
+            out.append(f"{e.id} {e.kind} was last written before {parent.id}'s dates changed ({on})")
+        if parent.kind == "phase":
+            out += _sessions_before(ctx, parent, start, end, changed)
+    return out
+
+
+def _instant(text: str) -> dt.datetime:
+    """A session revision's ``ts`` (ISO text, ``traen.timezone.utc_stamp``) as the database's own
+    instants read back: naive UTC (``UTCDateTime``), so the two compare."""
+    return naive_utc(dt.datetime.fromisoformat(text))
+
+
+def _sessions_before(ctx: _Context, parent: _Item, start: dt.date, end: dt.date, changed: dt.datetime) -> list[str]:
+    sessions: dict[str, dt.date] = {}
+    for row in ctx.session.execute(select(PlanSession.id, PlanSession.iso_week, PlanSession.day).where(
+            PlanSession.iso_week >= iso_week_of(ctx.today), PlanSession.day.is_not(None))).all():
+        try:
+            sessions[row.id] = session_date(row.iso_week, row.day)
+        except ValueError:  # a stored day no date can be read from names no span (the write logs it)
+            continue
+    inside = sorted(sid for sid, day in sessions.items() if day >= ctx.today and start <= day <= end)
+    if not inside:
+        return []
+    # ``max(ts)`` over text is the latest instant only because every writer stores ``ts`` as UTC ISO
+    # text of one shape (``traen.timezone.utc_stamp``: ``datetime.now(timezone.utc).isoformat()``); a
+    # writer that stored another zone or form would sort wrong here.
+    last = dict(ctx.session.execute(
+        select(PlanRevision.entity_id, func.max(PlanRevision.ts))
+        .where(PlanRevision.entity_kind == "session", PlanRevision.entity_id.in_(inside))
+        .group_by(PlanRevision.entity_id)).all())
+    out = []
+    for sid in inside:
+        ts = last.get(sid)
+        if ts is not None and _instant(ts) < changed:
+            out.append(f"{sid} session on {sessions[sid].isoformat()} was last written before "
+                       f"{parent.id}'s dates changed")
+    return out
+
+
+#: The day that brings an open item of these kinds back to be checked. Said "not stated", the item
+#: never comes due, so the drift list names it. Every other "not stated" fills a silence the format
+#: allows and is acted on where it is read (a rule's ``set_by``, ``sports`` and ``review_on``, whose
+#: review may be an event its ``reason`` names; a restriction's texts), or is sealed (a fact's
+#: ``said_on``, a resolved episode's ``closed_on``: E-S106), so no write resolves it.
+CHECK_DAY_FIELDS = {"hypothesis": "check_on", "episode": "next_check_on"}
+#: The text that names an item, the first of these it has, which a second open item of its kind
+#: repeats only when one item was written twice. Other texts repeat by design (a gate's "move on",
+#: a ``context`` shared by facts said together).
+NAMING_TEXTS = ("title", "question", "claim", "quote", "site")
+
+_MOVED = ("value", "source_date", "source_type", "protocol_id")
+
+
+def _moved_measures(ctx: _Context) -> list[str]:
+    """A threshold (alone or under a W/kg) newly selected, or a test review that changed, under an
+    open item: its stamp against now."""
+    out: list[str] = []
+    for entry in sorted(ctx.items.values(), key=lambda e: e.id):
+        if not entry.is_open or entry.item.after_the_fact:
+            continue
+        for model in getattr(entry.item, "measures", None) or []:
+            if model.measure not in ("threshold", "w_per_kg", "test_result"):
+                continue
+            ref = model.model_dump(mode="json", exclude_none=True)
+            then, _ = _then(entry, ctx, ref)
+            if then is None:
+                continue
+            now = ctx.now(model)
+            if model.measure == "test_result":
+                if then != now:
+                    out.append(f"{entry.id} {entry.kind} · {_measure_name(ref)}: the review changed since the stamp")
+                continue
+            then_t, now_t = (then.get("threshold", then), now.get("threshold", now))
+            if any(then_t.get(k) != now_t.get(k) for k in _MOVED):
+                out.append(f"{entry.id} {entry.kind} · {_measure_name(ref)}: {ref['anchor']} then "
+                           f"{_threshold_text(then_t)} · now {_threshold_text(now_t)}")
+    return out
+
+
+def drift_loose_ends(ctx: _Context) -> list[str]:
+    """Loose ends, each something a write resolves: an open item linking an item that is closed (a
+    superseded fact whose ``superseded_by`` is no standing fact included), an open item whose naming
+    text (:data:`NAMING_TEXTS`) an open item of its kind already has, and an open hypothesis or
+    episode whose check day (:data:`CHECK_DAY_FIELDS`: ``check_on``, ``next_check_on``) is not stated."""
+    out: list[str] = []
+    for entry in sorted(ctx.items.values(), key=lambda e: e.id):
+        item = entry.item
+        links: list[str] = []
+        if entry.is_open:
+            links += [v for v in (getattr(item, "about", None), getattr(item, "episode", None),
+                                  getattr(item, "phase", None), getattr(item, "rests_on", None)) if v]
+            links += list(getattr(item, "hypotheses", None) or [])
+        if entry.kind == "fact" and entry.status == "superseded" and item.superseded_by:
+            links.append(item.superseded_by)
+        for target in links:
+            linked = ctx.items.get(target) if isinstance(target, str) else None
+            if linked is not None and not linked.is_open:
+                out.append(f"{entry.id} {entry.kind} links {linked.id} {linked.kind}, which is {linked.status}")
+    seen: dict[tuple[str, str], str] = {}
+    for entry in sorted(ctx.items.values(), key=lambda e: e.id):
+        field = next((name for name in NAMING_TEXTS if isinstance(getattr(entry.item, name, None), str)), None)
+        if not entry.is_open or field is None or getattr(entry.item, field).strip() == NOT_STATED:
+            continue
+        first = seen.setdefault((entry.kind, getattr(entry.item, field).strip()), entry.id)
+        if first != entry.id:
+            out.append(f"{entry.id} {entry.kind}: the same {field} as {first}")
+    for entry in sorted(ctx.items.values(), key=lambda e: e.id):
+        field = CHECK_DAY_FIELDS.get(entry.kind)
+        if entry.is_open and field is not None and getattr(entry.item, field) == NOT_STATED:
+            out.append(f"{entry.id} {entry.kind}: {field} not stated, so it never comes due")
+    return out
+
+
+def last_changes(ctx: _Context) -> list[str]:
+    """The last ten item changes, newest first, one row per item revision (a write of five items is
+    five rows): its day, write id, kind, a review's day (``on``), item id and the reason's first
+    120 characters."""
+    rows = ctx.session.execute(
+        select(PlanItemRevision.write_id, PlanItemRevision.item_id, PlanItemRevision.reason, PlanItemRevision.ts)
+        .order_by(PlanItemRevision.ts.desc(), PlanItemRevision.item_id).limit(CHANGES_SHOWN)).all()
+    out: list[str] = []
+    for write_id, item_id, reason, ts in rows:
+        entry = ctx.items.get(item_id)
+        kind = entry.kind if entry is not None else "item"
+        on = f" {entry.item.on.isoformat()}" if entry is not None and entry.kind == "review" else ""
+        out.append(_clip(f"{athlete_day(ts).isoformat()} {write_id} {kind}{on} {item_id} · {_one_line(reason)[:120]}"))
+    return out
+
+
+# ── part 8: the index ────────────────────────────────────────────────────────
+
+
+def _index_open(ctx: _Context) -> list[_Item]:
+    """The open items no part above showed, by kind and id."""
+    return sorted((e for e in ctx.items.values() if e.is_open and e.id not in ctx.shown), key=lambda e: (e.kind, e.id))
+
+
+def _index_line(entry: _Item) -> str:
+    due = f" · due {entry.due_on.isoformat()}" if entry.due_on is not None else ""
+    on = f" · {entry.item.on.isoformat()}" if entry.kind == "note" and entry.item.on is not None else ""
+    return _clip(f"{entry.id} {entry.kind} {entry.status}{due}{on} · {_label(entry)}")
+
+
+def index(ctx: _Context) -> list[str]:
+    """One line per open item not shown above (id, kind, status, due day, title; a note's day
+    ``on``), then the latest reviews with their ``deviations`` counted by ``cause``."""
+    out = [_index_line(entry) for entry in _index_open(ctx)]
+    reviews = sorted((e for e in ctx.of_kind("review") if e.status == "written"),
+                     key=lambda e: (e.item.on, e.id), reverse=True)[:REVIEWS_SHOWN]
+    for entry in reviews:
+        causes = Counter(d.cause for d in entry.item.deviations)
+        counted = ", ".join(f"{cause} {n}" for cause, n in sorted(causes.items())) or "no deviations"
+        out.append(_clip(f"{entry.id} review {entry.item.on.isoformat()} of {entry.item.about} · {counted}"))
+    return out
+
+
+def _always_listed(ctx: _Context, entry: _Item) -> bool:
+    """What holds now and so is never only counted (WORKLOG D154): a rule in force, an open gate, a
+    standing fact whose window lies over this week or the next. Read over the open items alone."""
+    if entry.kind in ("rule", "gate"):
+        return True
+    return entry.kind == "fact" and entry.item.window is not None and _over_these_weeks(ctx, entry.item.window)
+
+
+def _index_counts(ctx: _Context) -> list[str]:
+    """The index cut to its counts: a line for each item :func:`_always_listed` keeps, then the other
+    open items not shown, per kind, and the written reviews (never open, so counted apart)."""
+    rest = _index_open(ctx)
+    kept = [_index_line(entry) for entry in rest if _always_listed(ctx, entry)]
+    kinds = Counter(entry.kind for entry in rest if not _always_listed(ctx, entry))
+    reviews = sum(1 for entry in ctx.of_kind("review") if entry.status == "written")
+    counted = []
+    if kinds:
+        per_kind = ", ".join(f"{kind} {n}" for kind, n in sorted(kinds.items()))
+        counted.append(f"{sum(kinds.values())} more open items: {per_kind}")
+    if reviews:
+        counted.append(f"written reviews: {reviews}")
+    return kept + ([f"{'; '.join(counted)} (plan_items lists them by kind)"] if counted else [])
+
+
+# ── the whole ────────────────────────────────────────────────────────────────
+
+
+def _section(title: str, lines: list[str]) -> str:
+    return f"== {title} ==\n" + ("\n".join(lines) if lines else "none")
+
+
+def _about(ctx: _Context, built: dt.datetime) -> list[str]:
+    lines = [f"plan brief · built {built.strftime('%Y-%m-%dT%H:%MZ')} · athlete's day {ctx.today.isoformat()}"]
+    if ctx.unreadable:
+        named = ", ".join(ctx.unreadable[:UNREADABLE_NAMED])
+        more = len(ctx.unreadable) - UNREADABLE_NAMED
+        lines.append(f"{len(ctx.unreadable)} open items unreadable (their content no longer parses): {named}"
+                     + (f" +{more}" if more > 0 else ""))
+    if ctx.unreadable_closed:
+        lines.append(f"{ctx.unreadable_closed} closed or withdrawn items unreadable")
+    # The last one answered: a refused or failed call was never read.
+    last = ctx.session.execute(
+        select(func.max(ToolCall.called_at)).where(ToolCall.tool == "plan_brief", ToolCall.outcome == "ok")
+    ).scalar()
+    if last is None:
+        lines.append("previous plan_brief call: none recorded")
+        return lines
+    writes = set(ctx.session.execute(select(PlanItemRevision.write_id).where(PlanItemRevision.ts > last)).scalars())
+    # The text pre-filter on ``plan_revisions.ts`` (a day's prefix, then the exact instant in Python)
+    # holds because every writer stores ``ts`` as UTC ISO text (``traen.timezone.utc_stamp``:
+    # ``datetime.now(timezone.utc).isoformat()``); another zone or form would be compared wrongly.
+    for write_id, ts in ctx.session.execute(select(PlanRevision.write_id, PlanRevision.ts).where(
+            PlanRevision.write_id.is_not(None), PlanRevision.ts >= last.date().isoformat())).all():
+        if _instant(ts) > last:
+            writes.add(write_id)
+    lines.append(f"previous plan_brief call: {last.strftime('%Y-%m-%dT%H:%MZ')} · plan writes since: {len(writes)}")
+    return lines
+
+
+#: The most findings the drift list prints whole; the rest are counted per kind.
+DRIFT_SHOWN = 10
+#: The drift list cut down: its first findings within this length, the rest counted per kind.
+DRIFT_CUT_CHARS = 4 * LINE_MAX
+#: The most unreadable open items part 1 names.
+UNREADABLE_NAMED = 20
+
+#: The drift list's kinds of finding, in the order printed; the contract's "Drift" says each.
+DRIFT_KINDS = ("gap", "written before its parent changed", "measure moved", "loose end")
+#: The drift list's first line: where its kinds are said, once.
+DRIFT_POINTER = 'each kind and what resolves it: read_authoring_contract, "Drift"'
+
+
+def drift_list(drift: list[tuple[str, str]], *, cut: bool = False) -> list[str]:
+    """The drift list: :data:`DRIFT_POINTER`, then one finding a line, its kind first, in the order
+    of :data:`DRIFT_KINDS`: at most :data:`DRIFT_SHOWN`, or ``cut``, as many as fit
+    :data:`DRIFT_CUT_CHARS` (one at least); then the rest counted per kind."""
+    rows = sorted(drift, key=lambda finding: DRIFT_KINDS.index(finding[0]))
+    lines: list[str] = []
+    for kind, line in rows[:DRIFT_SHOWN]:
+        line = _clip(f"{kind}: {line}")
+        if cut and lines and sum(len(x) + 1 for x in lines) + len(line) > DRIFT_CUT_CHARS:
+            break
+        lines.append(line)
+    rest = Counter(kind for kind, _ in rows[len(lines):])
+    if rest:
+        counted = ", ".join(f"{kind} {rest[kind]}" for kind in DRIFT_KINDS if rest[kind])
+        lines.append(f"+{sum(rest.values())} more: {counted}")
+    return [DRIFT_POINTER, *lines]
+
+
+def build_brief(
+    session: Session, *, max_chars: int = DEFAULT_CHARS, today: dt.date, measure_reader: MeasureReader,
+) -> Brief:
+    """The brief for the athlete the session is scoped to, on ``today``, cut to ``max_chars``
+    (the module docstring). ``max_chars`` lies in ``MIN_CHARS`` … ``MAX_CHARS``."""
+    if not MIN_CHARS <= max_chars <= MAX_CHARS:
+        raise ValueError(f"max_chars is {max_chars}; it lies in {MIN_CHARS} to {MAX_CHARS}")
+    built = dt.datetime.now(dt.UTC)
+    # The stamp first: a write landing while the brief is read moves the count past it, so the
+    # token this brief yields is refused rather than let a write pass against a brief that missed it.
+    stamp = revision_count(session)
+    ctx = _Context(session, today, measure_reader)
+
+    due = due_lines(ctx)
+    standing = rules_in_force(ctx) + open_episodes(ctx)
+    fixed_body = _section("due and waiting", due) + "\n\n" + _section("rules in force and open episodes", standing)
+    about = _about(ctx, built)
+    shown_never_cut = set(ctx.shown)
+    coming_rows = _coming_due(ctx)
+    shown_fixed = set(ctx.shown)
+
+    def fixed_part(note: str | None) -> str:
+        return "\n".join(about + ([note] if note else [])) + "\n\n" + fixed_body
+
+    builders: dict[str, Callable[[set[str]], list[str]]] = {
+        "goals": lambda cuts: goals(ctx, short="goals to one line each" in cuts),
+        "phase": lambda cuts: current_phase(ctx, method="phase method to the index" not in cuts),
+        "weeks": lambda cuts: weeks_now_and_next(ctx, numbers="weeks to their role lines" not in cuts),
+        "hypotheses": lambda cuts: open_hypotheses(ctx, short="hypotheses to one line each" in cuts),
+    }
+    # Each part is built once per form (whole or cut) and kept with the ids it showed; a render
+    # starts from the ids the never-cut part and the coming-due list showed, so the index lists the
+    # rest. The printers run once per measure (``_Context.now``).
+    cache: dict[tuple[str, bool], tuple[list[str], set[str]]] = {}
+    part_cut = {"goals": "goals to one line each", "phase": "phase method to the index",
+                "weeks": "weeks to their role lines", "hypotheses": "hypotheses to one line each"}
+
+    def part(name: str, cuts: set[str]) -> list[str]:
+        key = (name, part_cut[name] in cuts)
+        if key not in cache:
+            before = set(ctx.shown)
+            lines = builders[name](cuts)
+            cache[key] = (lines, ctx.shown - before)
+        lines, ids = cache[key]
+        ctx.shown |= ids
+        return lines
+
+    def printed_in_full(cuts: set[str]) -> set[str]:
+        """The goals, open gates and hypotheses this render prints whole in their own parts: every
+        open goal unless goals are cut to one line, every open hypothesis unless hypotheses are,
+        and every open gate about the current phase (the phase's cut leaves its gates whole)."""
+        out: set[str] = set()
+        if "goals to one line each" not in cuts:
+            out |= {e.id for e in ctx.of_kind("goal", open_only=True)}
+        if "hypotheses to one line each" not in cuts:
+            out |= {e.id for e in ctx.of_kind("hypothesis", open_only=True)}
+        if ctx.current_phase is not None:
+            out |= {e.id for e in ctx.of_kind("gate", open_only=True) if e.item.about == ctx.current_phase.id}
+        return out
+
+    def render(fixed: str, cuts: set[str]) -> str:
+        ctx.shown = set(shown_fixed)
+        parts = [
+            _section("goals", part("goals", cuts)),
+            _section("current phase", part("phase", cuts)),
+            _section("this week and next", part("weeks", cuts)),
+            _section("open hypotheses", part("hypotheses", cuts)),
+            _section(f"due in the next {COMING_DAYS} days",
+                     _coming_lines(coming_rows, whole=shown_never_cut, in_full=printed_in_full(cuts))),
+            _section("drift", drift_list(drift, cut="drift list to its first findings" in cuts) if drift else []),
+            _section("last changes", [f"{len(changes)} changes, newest {changes[0].split(' ')[1]}"] if changes and
+                     "changes to one line" in cuts else changes),
+        ]
+        rest = _index_counts(ctx) if "index to its counts" in cuts else index(ctx)
+        parts.append(_section("index", rest))
+        return fixed + "\n\n" + "\n\n".join(parts)
+
+    def fallback(fixed: str) -> str:
+        # Every cut made, or the never-cut part alone over the budget: what is due in the next days
+        # keeps its lines (each with its id), what holds now its index line, and the rest is counted.
+        ctx.shown = set(shown_never_cut)
+        ctx.shown |= {e.id for e in coming_rows}
+        coming = _coming_lines(coming_rows, whole=shown_never_cut, in_full=set())
+        return (fixed + "\n\n" + _section(f"due in the next {COMING_DAYS} days", coming) + "\n\n"
+                + _section("index", _index_counts(ctx)))
+
+    cuts: list[str] = []
+    if len(fixed_part(None)) > max_chars:  # the never-cut part alone is over: straight to the fallback
+        cuts = ["the rest to the index counts"]
+        note = (f"over budget: the never-cut part alone is {len(fixed_part(None)):,} characters, above "
+                f"max_chars {max_chars:,}; printed whole")
+        fixed = fixed_part(f"{note}\n{LEFT_OUT}")
+        text = fallback(fixed)
+    else:
+        drift = ([("gap", line) for line in drift_gaps(ctx)]
+                 + [("written before its parent changed", line) for line in _written_before_parent(ctx)]
+                 + [("measure moved", line) for line in _moved_measures(ctx)]
+                 + [("loose end", line) for line in drift_loose_ends(ctx)])
+        changes = last_changes(ctx)
+        fixed = fixed_part(None)
+        text = render(fixed, set())
+        for step in CUT_ORDER:
+            if len(text) <= max_chars:
+                break
+            cuts.append(step)
+            text = render(fixed, set(cuts))
+        if len(text) > max_chars:
+            cuts.append("the rest to the index counts")
+            fixed = fixed_part(LEFT_OUT)
+            text = fallback(fixed)
+            if len(text) > max_chars:  # said from the length as rendered
+                fixed = fixed_part(
+                    f"over budget: with every cut made the brief is above max_chars {max_chars:,}\n{LEFT_OUT}")
+                text = fallback(fixed)
+    return Brief(text=text, chars=len(text), fixed_chars=len(fixed), over_budget=len(text) > max_chars,
+                 cut=cuts, stamp=stamp)

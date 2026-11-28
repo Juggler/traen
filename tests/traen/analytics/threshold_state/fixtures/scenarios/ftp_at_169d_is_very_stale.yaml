@@ -1,0 +1,23 @@
+name: FTP at 169 days is very_stale
+description: Just past stale_max 168 — power anchor enters very_stale band.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: ftp
+    value: 260
+    unit: W
+    source_type: protocol_test
+    source_date: "2025-10-19"
+    protocol_quality: high
+expected:
+  authoritative:
+    ftp:
+      staleness_band: very_stale
+      selection_status: authoritative
+      confidence_level: low
+      limiting_factors_contains: ["evidence is very stale"]
+  action_flags:
+    must_contain:
+      - action_type: retest_recommended
+        about_anchor: ftp
+  reasoning_summary: Very-stale evidence triggers retest and low-confidence limiter.

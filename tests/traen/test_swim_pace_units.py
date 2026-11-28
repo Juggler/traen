@@ -1,0 +1,193 @@
+"""A swim's pace has one stored unit — min:sec per km, the column's convention — and the
+dashboard shows it per 100 m (the bug hunt's BH-13, BH-65 and BH-81).
+
+The Garmin transformer always wrote swim paces per km (``title_generator`` reads them that
+way, and ``adherence._speed_from_pace`` assumes it); the swim-report and
+manual writers wrote per 100 m into the same columns, so the dashboard printed every watch
+swim ten times slow under its "/100m" label and the graded comparator read a reported swim's
+laps ten times fast. A reported swim's splits now also look like a device's laps: numbered
+from 0, a wall rest typed ``recovery``. Every pace string rounds its total seconds before
+splitting them, so 119.6 s reads 2:00, never 1:60.
+
+Fixtures: a summary-only Garmin pool swim (the census's ``lap_swimming`` listing keys) and a
+confirmed swim report of the same pace, and FIT laps built as ``FitLap`` directly.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import pytest
+from sqlalchemy import select
+
+from traen.analytics.adherence import _lap_bouts
+from traen.db.context import DEFAULT_ATHLETE_ID, use_athlete
+from traen.db.models import ActivityResult, RawActivity
+from traen.db.session import open_session
+from traen.enums import SportType
+from traen.llm.swim_parse import build_user_prompt
+from traen.pages.dashboard.activity_detail import build_activity_detail_payload
+from traen.schemas.manual_activity import ManualActivityLog
+from traen.schemas.swim_report import SwimReport, SwimSet
+from traen.sync.manual import log_manual_activity
+from traen.sync.service import SyncService
+from traen.transformers.fit_parser import FitLap
+from traen.transformers.garmin import _build_splits_from_laps
+from traen.transformers.manual import ManualTransformer
+from traen.transformers.swim_report import build_splits, resolve_report
+
+pytestmark = pytest.mark.usefixtures("copenhagen_midday")
+
+
+def _report() -> SwimReport:
+    """10 x 100 m at 2:00 straight through, then 4 x 50 m at 2:00/100 m with 15 s at the wall:
+    1 200 m in 1 440 s of swimming, so 2:00 per 100 m and 20:00 per km."""
+    return SwimReport(
+        text="10x100 steady 2:00\n4x50 15 sec rest",
+        total_minutes=26,
+        pool_length_m=25,
+        css_seconds_per_100m=100.0,
+        confirmed=True,
+        sets=[
+            SwimSet(order=1, label="10x100 steady 2:00", intent="work", reps=10, rep_distance_m=100,
+                    rep_seconds=120, stated=["rep_distance_m", "rep_seconds"]),
+            SwimSet(order=2, label="4x50 15 sec rest", intent="work", reps=4, rep_distance_m=50,
+                    rep_seconds=60, rest_seconds=15, stated=["rep_distance_m", "rest_seconds"]),
+        ],
+    )
+
+
+def _pool_swim_listing() -> dict:
+    """The device's summary of the same swim: 1 200 m in 1 440 s, no FIT."""
+    return {
+        "activityId": 21500000201,
+        "activityName": "Pool Swim",
+        "startTimeGMT": "2026-10-13 05:30:00",
+        "activityType": {"typeKey": "lap_swimming"},
+        "duration": 1440.0,
+        "movingDuration": 1440.0,
+        "distance": 1200.0,
+        "poolLength": 25.0,
+        "calories": 260.0,
+        "manualActivity": False,
+    }
+
+
+def test_a_device_pool_swim_and_a_reported_swim_of_the_same_pace_store_one_unit():
+    with use_athlete(DEFAULT_ATHLETE_ID), open_session() as s:
+        reported = log_manual_activity(s, ManualActivityLog(
+            sport="swim", title="Club swim", date=dt.date(2026, 10, 12), duration_minutes=26,
+            swim_report=_report(), source="dashboard",
+        ))
+        raw = RawActivity(provider="garmin", provider_activity_id="21500000201", raw_data=_pool_swim_listing(),
+                          generated_by="sync", processed=False)
+        s.add(raw)
+        s.flush()
+        SyncService(s).transform_one(raw)
+
+    with use_athlete(DEFAULT_ATHLETE_ID), open_session() as s:
+        by_key = {
+            key: a for a, key in s.execute(
+                select(ActivityResult, RawActivity.provider_activity_id)
+                .join(RawActivity, RawActivity.id == ActivityResult.raw_activity_id)
+            ).all()
+        }
+        manual, device = by_key[reported.activity_key], by_key["21500000201"]
+        # One unit in the column: per km, from either writer.
+        assert manual.avg_pace == device.avg_pace == "20:00"
+        laps = sorted(manual.splits, key=lambda split: split.split_order)
+        assert {lap.avg_pace for lap in laps if lap.distance_meters} == {"20:00"}
+
+        # The dashboard shows a swim per 100 m, which is what its "/100m" label says.
+        for activity, key in ((manual, reported.activity_key), (device, "21500000201")):
+            payload = build_activity_detail_payload(activity, key=key, stream_row=None, peaks=[], report=None)
+            assert payload.headline.avg_pace == "2:00", key
+        laps_shown = build_activity_detail_payload(
+            manual, key=reported.activity_key, stream_row=None, peaks=[], report=None,
+        ).laps
+        assert {lap.avg_pace for lap in laps_shown if lap.distance_m} == {"2:00"}
+
+
+def test_a_reported_rep_and_a_device_lap_of_the_same_pace_read_as_the_same_speed():
+    """The graded comparator turns a lap's pace back into speed per km: it must get the
+    same 0.83 m/s from a watch lap and a reported rep, not ten times that from the rep."""
+    device = _build_splits_from_laps(
+        [FitLap(start=None, duration_s=120, distance_m=100.0, avg_hr=None, max_hr=None, avg_power=None,
+                avg_cadence=None)],
+        SportType.SWIM,
+    )
+    reported = [split for split in build_splits(resolve_report(_report())) if split.distance_meters == 100]
+    assert device[0].avg_pace == reported[0].avg_pace == "20:00"
+
+    def speeds(splits):
+        return [b.avg_speed for b in _lap_bouts(
+            [{"duration_seconds": x.duration_seconds, "distance_meters": x.distance_meters, "avg_pace": x.avg_pace}
+             for x in splits]
+        )]
+
+    assert speeds(device) == speeds(reported[:1]) == [pytest.approx(100 / 120)]
+
+
+def test_a_reported_swims_splits_are_numbered_and_typed_like_a_devices_laps():
+    splits = build_splits(resolve_report(_report()))
+    assert [split.split_order for split in splits] == list(range(len(splits)))  # 0-based, as device laps
+    rests = [split for split in splits if split.distance_meters is None]
+    assert len(rests) == 3 and {split.split_type for split in rests} == {"recovery"}
+    assert all(split.split_type != "rest" for split in splits)
+
+
+# ── one formatter: round the total seconds, then split them ─────────────────
+
+
+@pytest.mark.parametrize("seconds, text", [(119.6, "2:00"), (1199.6, "20:00"), (59.5, "1:00"), (83.4, "1:23")])
+def test_a_pace_clock_rounds_before_it_splits(seconds, text):
+    from traen.clock_text import clock_text as pace_clock
+
+    assert pace_clock(seconds) == text
+
+
+def test_a_rep_of_119_96_seconds_per_100_m_never_reads_m_60():
+    report = SwimReport(
+        text="1x100 hard", total_minutes=5, pool_length_m=25, css_seconds_per_100m=100.0, confirmed=True,
+        sets=[SwimSet(order=1, label="1x100 hard", intent="work", reps=1, rep_distance_m=100,
+                      rep_seconds=119.96, stated=["rep_distance_m", "rep_seconds"])],
+    )
+    [split] = build_splits(resolve_report(report))
+    assert split.avg_pace == "20:00"
+    transformed = ManualTransformer().transform({
+        "sport": "swim", "title": "Pool", "date": "2026-10-12", "duration_minutes": 5, "source": "chat",
+        "swim_report": report.model_dump(mode="json"),
+    })
+    assert transformed.avg_pace == "20:00"
+
+
+def test_a_manual_runs_pace_rounds_its_seconds():
+    """7 km in 33 minutes is 282.9 s per km: 4:43, not the truncated 4:42."""
+    transformed = ManualTransformer().transform({
+        "sport": "run", "title": "Tempo", "date": "2026-10-12", "duration_minutes": 33, "distance_km": 7.0,
+        "source": "chat",
+    })
+    assert transformed.avg_pace == "4:43"
+
+
+def test_the_swim_parse_prompt_states_the_css_rounded():
+    prompt = build_user_prompt("400 easy", css_seconds_per_100m=119.6, constants=None)
+    assert "Athlete CSS: 2:00 per 100 m." in prompt
+
+
+def test_the_dashboard_converts_a_stored_per_km_swim_pace_with_the_same_rounding():
+    """19:56 per km is 119.6 s per 100 m, which the dashboard shows as 2:00."""
+    activity = ActivityResult(
+        sport_type=SportType.SWIM, started_at=dt.datetime(2026, 10, 12, 6, 0), duration_minutes=24,
+        distance_km=1.2, avg_pace="19:56", data_tier="full", generated_by="sync",
+    )
+    activity.splits = []
+    payload = build_activity_detail_payload(activity, key="k", stream_row=None, peaks=[], report=None)
+    assert payload.headline.avg_pace == "2:00"
+    run = ActivityResult(
+        sport_type=SportType.RUN, started_at=dt.datetime(2026, 10, 12, 6, 0), duration_minutes=40,
+        distance_km=8.0, avg_pace="5:00", data_tier="full", generated_by="sync",
+    )
+    run.splits = []
+    shown = build_activity_detail_payload(run, key="r", stream_row=None, peaks=[], report=None)
+    assert shown.headline.avg_pace == "5:00"

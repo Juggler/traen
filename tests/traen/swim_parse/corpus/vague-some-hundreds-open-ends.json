@@ -1,0 +1,21 @@
+{
+  "note": "Synthetic, written 2026-11-04 for WP13: a stated send-off on a count given as a word, and a warm-up and cool-down with no distance. Filled: 8 x 100 on the stated 1:45; the warm-up and cool-down share the 1700 m left equally (no word counts as some), in whole lengths. No breaks are mentioned, so time left over stays dead time.",
+  "css_seconds_per_100m": 90.0,
+  "text": "warm up, then some 100s hard on 1:45, cool down. 2500 m in 50 min.",
+  "expected": {
+    "total_distance_m": 2500,
+    "sets": [
+      {
+        "label": "100s",
+        "count_word": "some",
+        "reps": 8,
+        "rep_distance_m": 100.0,
+        "send_off_seconds": 105.0
+      }
+    ],
+    "swum_seconds_range": [
+      2700,
+      3000
+    ]
+  }
+}

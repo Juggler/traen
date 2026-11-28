@@ -1,0 +1,24 @@
+name: protocol test outranks fresh vendor estimate
+description: Source-tier ordering — protocol_test always beats vendor_estimate.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: ftp
+    value: 250
+    unit: W
+    source_type: protocol_test
+    source_date: "2026-03-25"
+    protocol_quality: high
+  - anchor_id: ftp
+    value: 275
+    unit: W
+    source_type: vendor_estimate
+    source_date: "2026-04-01"
+    protocol_quality: unknown
+expected:
+  authoritative:
+    ftp:
+      value: 250
+      selection_status: authoritative
+      staleness_band: fresh
+  reasoning_summary: Tier 2 beats tier 6 regardless of recency.

@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Pre-push gate — refuse to push a RED `main`. Only `main` is guarded; pushes to
+# claude/* branches and worktrees flow freely (CI guards those). Runs the FAST
+# harness (ruff + architecture guards; no pytest/Postgres, about 20 s).
+#
+# It judges the WORKING TREE, not the commits being pushed: an uncommitted edit (another
+# agent's, in a shared checkout) can pass a red commit or fail a green one. Checking the
+# exact pushed commit would need a worktree per push, too slow for a hook; CI judges the
+# commit.
+#
+# The interpreter is the checkout's own venv (`.venv/bin/python`, or under Git Bash on
+# Windows `.venv/Scripts/python.exe`), which holds the dev extras the guards import; a
+# bare `python` only when no venv interpreter runs (Smart App Control blocks the venv's
+# at times on the owner's PC).
+#
+# Wired by `git config core.hooksPath .githooks` (set at SessionStart by
+# scripts/session_hydrate.sh). Git runs a hook from the top of the working tree.
+# Bypass a single push with `git push --no-verify`.
+set -uo pipefail
+
+pushing_main=0
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  [ "${remote_ref:-}" = "refs/heads/main" ] && pushing_main=1
+done
+[ "$pushing_main" -eq 0 ] && exit 0
+
+py=""
+for candidate in .venv/bin/python .venv/Scripts/python.exe python; do
+  if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c "" >/dev/null 2>&1; then
+    py=$candidate
+    break
+  fi
+done
+if [ -z "$py" ]; then
+  echo "pre-push: no Python runs here (no venv, no python) — skipping the main gate (CI still runs the full suite)." >&2
+  exit 0
+fi
+
+echo "pre-push: guarding main -> fast harness (ruff + architecture guards) with $py, on the working tree..." >&2
+if "$py" scripts/harness/check_repo.py --fast >&2; then
+  exit 0
+fi
+
+cat >&2 <<'MSG'
+
+x pre-push blocked — the fast harness failed, so this would leave main in the red.
+  Fix the failures above, or push to a claude/* branch and let CI + auto-merge land it.
+  To bypass this one push:  git push --no-verify
+MSG
+exit 1

@@ -1,0 +1,1890 @@
+from dataclasses import replace
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from tests.traen.transformers.fit_factory import make_bike_fit_data, make_run_fit_data
+from traen.enums import LoadBasis, SportType
+from traen.swim_load import swim_load
+from traen.transformers import intent_knn
+from traen.transformers.base import LENGTH_IDLE_SPLIT_TYPE, LENGTH_SPLIT_TYPE, lap_splits, length_splits
+from traen.transformers.fit_parser import FitData, FitLap, FitLength, FitRecord, FitSession
+from traen.transformers.garmin import (
+    GarminTransformer,
+    _build_splits_from_laps,
+    _compute_hr_load_score,
+    _compute_weighted_power,
+)
+from traen.transformers.intent_knn import KnnPrediction
+
+
+@pytest.fixture
+def transformer():
+    return GarminTransformer()
+
+
+@pytest.fixture
+def sample_garmin_run():
+    return {
+        "activityId": 12345,
+        "activityName": "Morning Run",
+        "activityType": {"typeKey": "running"},
+        "startTimeGMT": "2026-03-19T06:00:00.0",
+        "duration": 3600.0,
+        "distance": 10000.0,
+        "averageHR": 145.0,
+        "maxHR": 165.0,
+    }
+
+
+@pytest.fixture
+def sample_garmin_bike():
+    return {
+        "activityId": 200,
+        "activityType": {"typeKey": "cycling"},
+        "startTimeGMT": "2026-03-19T07:00:00.0",
+        "duration": 3600.0,
+        "distance": 30000.0,
+        "averageHR": 140.0,
+        "maxHR": 160.0,
+        "avgPower": 200.0,
+    }
+
+
+@pytest.fixture
+def athlete_metrics():
+    return {"lthr": 172, "ftp": 250, "resting_hr": 48}
+
+
+# --- Normalize ---
+
+
+def test_normalize_returns_sport_type_enum(transformer, sample_garmin_run):
+    result = transformer.normalize(sample_garmin_run)
+    assert result["activity_type"] == SportType.RUN
+
+
+def test_normalize_bike(transformer, sample_garmin_bike):
+    result = transformer.normalize(sample_garmin_bike)
+    assert result["activity_type"] == SportType.BIKE
+    assert result["avg_power"] == 200
+
+
+def _raw_of_type(type_key: str) -> dict:
+    return {
+        "activityType": {"typeKey": type_key},
+        "startTimeGMT": "2026-03-19T06:00:00.0",
+        "duration": 1800.0,
+        "distance": 5000.0,
+    }
+
+
+@pytest.mark.parametrize(
+    "type_key", ["treadmill_running", "indoor_cycling", "virtual_ride", "lap_swimming", "strength_training"]
+)
+def test_normalize_marks_every_not_outdoor_type_indoor(transformer, type_key):
+    """`conditions` used to name two type keys and missed all 510 Zwift `virtual_ride` rows."""
+    assert transformer.normalize(_raw_of_type(type_key))["conditions"] == {"indoor": True}
+
+
+@pytest.mark.parametrize("type_key", ["running", "cycling", "trail_running", "open_water_swimming", "unseen_type"])
+def test_normalize_outdoor_types_carry_no_conditions(transformer, type_key):
+    assert transformer.normalize(_raw_of_type(type_key))["conditions"] is None
+
+
+def test_normalize_conditions_agree_with_the_environment_reader(transformer):
+    """The stored column and every reader decide from ONE set (`NOT_OUTDOOR_TYPE_KEYS`):
+    a type the transform stores as indoor is exactly a type the environment reader
+    resolves as NOT_OUTDOOR, whatever the weather payload says."""
+    from traen.analytics.environment import NOT_OUTDOOR_TYPE_KEYS, ConditionsState, resolve_activity_conditions
+
+    for type_key in sorted(NOT_OUTDOOR_TYPE_KEYS) + ["running", "cycling", "open_water_swimming"]:
+        stored_indoor = transformer.normalize(_raw_of_type(type_key))["conditions"] == {"indoor": True}
+        reader = resolve_activity_conditions(
+            type_key=type_key, provider="garmin", weather={"temp_c": 21.0}, has_gps=True
+        )
+        assert stored_indoor == (reader.state is ConditionsState.NOT_OUTDOOR), type_key
+
+
+# --- Compute with FIT data ---
+
+
+def test_compute_weighted_power_from_fit(transformer, sample_garmin_bike, athlete_metrics):
+    normalized = transformer.normalize(sample_garmin_bike)
+    fit_data = make_bike_fit_data(avg_power=200, power_variance=30)
+    computed = transformer.compute(normalized, athlete_metrics, fit_data)
+
+    assert computed["weighted_power"] is not None
+    # Weighted power should be >= avg power due to variability penalty
+    assert computed["weighted_power"] >= 200
+
+
+def test_compute_load_score_power_based(transformer, sample_garmin_bike, athlete_metrics):
+    normalized = transformer.normalize(sample_garmin_bike)
+    fit_data = make_bike_fit_data(avg_power=200, power_variance=10)
+    computed = transformer.compute(normalized, athlete_metrics, fit_data)
+
+    assert computed["load_score"] is not None
+    assert computed["load_score"] > 0
+    assert computed["intensity_ratio"] is not None
+
+
+def test_compute_load_score_hr_based(transformer, sample_garmin_run, athlete_metrics):
+    normalized = transformer.normalize(sample_garmin_run)
+    fit_data = make_run_fit_data(avg_hr=145, duration_s=3600)
+    computed = transformer.compute(normalized, athlete_metrics, fit_data)
+
+    assert computed["load_score"] is not None
+    assert computed["load_score"] > 0
+
+
+def test_hr_load_calibration_1hr_at_lthr(transformer, athlete_metrics):
+    """1 hour at LTHR should yield ~100 Load Score (HR load calibration)."""
+    lthr = athlete_metrics["lthr"]  # 172
+    fit_data = make_run_fit_data(avg_hr=lthr, hr_variance=0, duration_s=3600)
+    normalized = {
+        "activity_type": SportType.RUN,
+        "duration_minutes": 60,
+        "avg_hr": lthr,
+        "max_hr": lthr,
+        "distance_km": 10.0,
+        "avg_power": None,
+        "avg_pace": "6:00",
+        "conditions": None,
+    }
+    computed = transformer.compute(normalized, athlete_metrics, fit_data)
+    assert computed["load_score"] == pytest.approx(100.0, abs=1.0)
+
+
+def test_hr_load_easy_run_lower_than_threshold(transformer, athlete_metrics):
+    """An easy Z2 run should produce Load Score well below 100."""
+    lthr = athlete_metrics["lthr"]
+    easy_hr = int(lthr * 0.82)
+    fit_data = make_run_fit_data(avg_hr=easy_hr, hr_variance=2, duration_s=3600)
+    normalized = {
+        "activity_type": SportType.RUN,
+        "duration_minutes": 60,
+        "avg_hr": easy_hr,
+        "max_hr": easy_hr + 2,
+        "distance_km": 10.0,
+        "avg_power": None,
+        "avg_pace": "6:00",
+        "conditions": None,
+    }
+    computed = transformer.compute(normalized, athlete_metrics, fit_data)
+    assert computed["load_score"] is not None
+    assert 20 < computed["load_score"] < 80
+
+
+def test_hr_load_fallback_without_resting_hr(transformer):
+    """When resting_hr missing, estimate as 0.5 * LTHR, still produce valid Load Score."""
+    metrics = {"lthr": 172, "ftp": 250}  # no resting_hr
+    lthr = metrics["lthr"]
+    fit_data = make_run_fit_data(avg_hr=lthr, hr_variance=0, duration_s=3600)
+    normalized = {
+        "activity_type": SportType.RUN,
+        "duration_minutes": 60,
+        "avg_hr": lthr,
+        "max_hr": lthr,
+        "distance_km": 10.0,
+        "avg_power": None,
+        "avg_pace": "6:00",
+        "conditions": None,
+    }
+    computed = transformer.compute(normalized, metrics, fit_data)
+    assert computed["load_score"] == pytest.approx(100.0, abs=1.0)
+
+
+def test_run_uses_run_lthr_when_bike_lthr_also_exists(transformer):
+    metrics = {"lthr_bike": 170, "lthr_run": 175, "resting_hr": 50}
+    fit_data = make_run_fit_data(avg_hr=170, hr_variance=0, duration_s=3600)
+    normalized = {
+        "activity_type": SportType.RUN,
+        "duration_minutes": 60,
+        "avg_hr": 170,
+        "max_hr": 170,
+        "distance_km": 10.0,
+        "avg_power": None,
+        "avg_pace": "6:00",
+        "conditions": None,
+    }
+    computed = transformer.compute(normalized, metrics, fit_data)
+    assert computed["load_score"] == pytest.approx(88.9, abs=0.1)
+    assert computed["intensity_ratio"] == pytest.approx(170 / 175, abs=0.001)
+
+
+def test_legitimate_sprint_power_is_not_clamped_to_ftp():
+    assert _compute_weighted_power([800] * 30) == 800
+
+
+def test_compute_zone_distribution_from_hr_stream(transformer, sample_garmin_run, athlete_metrics):
+    normalized = transformer.normalize(sample_garmin_run)
+    fit_data = make_run_fit_data(avg_hr=145, duration_s=3600)
+    computed = transformer.compute(normalized, athlete_metrics, fit_data)
+
+    zones = computed["zone_distribution"]
+    assert zones is not None
+    # All time should be accounted for (roughly 60 minutes)
+    total_minutes = sum(zones.values())
+    assert total_minutes == pytest.approx(60.0, abs=1.0)
+
+
+def test_run_selects_run_zone_set_not_first_hr_set(transformer, sample_garmin_run):
+    from types import SimpleNamespace
+
+    from traen.db.models import ZoneMetricType, ZoneSport
+
+    bike = SimpleNamespace(
+        sport=ZoneSport.BIKE,
+        metric_type=ZoneMetricType.HEART_RATE,
+        zones=[{"name": "BIKE", "lower": 0.0, "upper": None}],
+    )
+    run = SimpleNamespace(
+        sport=ZoneSport.RUN,
+        metric_type=ZoneMetricType.HEART_RATE,
+        zones=[{"name": "RUN", "lower": 0.0, "upper": None}],
+    )
+    computed = transformer.compute(
+        transformer.normalize(sample_garmin_run),
+        {"lthr_bike": 170, "lthr_run": 175, "resting_hr": 50},
+        fit_data=None,
+        zone_sets=[bike, run],
+    )
+    assert computed["zone_distribution"] == {"RUN": 60.0}
+
+
+def _fit(sport: str, segments: list[tuple[int, int, float, int | None]]) -> FitData:
+    """Per-second records from ``(seconds, hr, speed, power)`` segments; no laps,
+    so the transformer builds fallback splits and the bout detector reads the
+    stream."""
+    start = datetime(2026, 3, 19, 6, 0, 0, tzinfo=timezone.utc)
+    records: list[FitRecord] = []
+    for seconds, hr, speed, power in segments:
+        for _ in range(seconds):
+            records.append(
+                FitRecord(
+                    timestamp=start + timedelta(seconds=len(records)),
+                    hr=hr,
+                    power=power,
+                    speed=speed,
+                    cadence=None,
+                    position=None,
+                    altitude=None,
+                )
+            )
+    distance = sum(seconds * speed for seconds, _hr, speed, _power in segments)
+    session = FitSession(sport=sport, total_time_s=len(records), total_distance_m=distance)
+    return FitData(records=records, laps=[], session=session)
+
+
+def _raw(type_key: str, fit_data: FitData, avg_hr: int) -> dict:
+    return {
+        "activityType": {"typeKey": type_key},
+        "startTimeGMT": "2026-03-19T06:00:00.0",
+        "duration": float(len(fit_data.records)),
+        "distance": fit_data.session.total_distance_m,
+        "averageHR": float(avg_hr),
+        "maxHR": float(avg_hr + 20),
+    }
+
+
+class TestAerobicDecoupling:
+    """Audit 2.10: `hr_pace_decoupling` is HR:speed drift on a continuous run
+    and Pw:Hr drift on a continuous ride, over the bout detector's work portion
+    — never a structured session, a swim, or a ride without power."""
+
+    # threshold speed 4.0 m/s -> the detector's lower boundary is 3.12 m/s.
+    _RUN = {"threshold_speed": 4.0, "lthr_run": 172, "resting_hr": 48}
+    # FTP 250 W -> lower boundary 187.5 W.
+    _BIKE = {"ftp": 250, "lthr_bike": 165, "resting_hr": 48}
+
+    def _compute(self, transformer, type_key, fit_data, metrics, avg_hr):
+        return transformer.compute(transformer.normalize(_raw(type_key, fit_data, avg_hr)), metrics, fit_data)
+
+    def test_a_structured_run_stores_no_decoupling(self, transformer):
+        reps = [(180, 170, 4.6, None), (120, 130, 2.0, None)] * 5
+        fit_data = _fit("running", [(600, 120, 2.5, None), *reps, (600, 125, 2.5, None)])
+        computed = self._compute(transformer, "running", fit_data, self._RUN, 150)
+        assert computed["session_intent"]["structure"] != "continuous"
+        assert computed["hr_pace_decoupling"] is None
+        assert "decoupling_basis" not in computed["session_intent"]  # no figure, no basis
+
+    def test_a_steady_run_excludes_the_warm_up(self, transformer):
+        """10 min easy below the lower anchor, then 40 min steady with HR
+        drifting 150 -> 153 at constant pace: exactly +2.0 % on the work
+        portion. The whole-session figure would put the warm-up's low HR and
+        slow pace into the first half and read something else entirely."""
+        fit_data = _fit("running", [(600, 120, 2.5, None), (1200, 150, 3.6, None), (1200, 153, 3.6, None)])
+        computed = self._compute(transformer, "running", fit_data, self._RUN, 145)
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] == pytest.approx(2.0, abs=0.01)
+        assert computed["session_intent"]["decoupling_basis"] == "hr_speed"
+
+    def test_a_ride_with_power_stores_power_hr_drift(self, transformer):
+        """Constant 200 W and speed, HR 140 -> 147: Pw:Hr falls by 4.76 %
+        (1 - 140/147). HR:speed over the same ride would say 5.0 % — the two
+        conventions are told apart by the number itself."""
+        fit_data = _fit("cycling", [(1800, 140, 8.3, 200), (1800, 147, 8.3, 200)])
+        computed = self._compute(transformer, "cycling", fit_data, self._BIKE, 143)
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] == pytest.approx(100 * (1 - 140 / 147), abs=0.01)
+        # The basis is written beside the figure — the only thing that tells a
+        # reader this ride's number from a pre-change whole-session one.
+        assert computed["session_intent"]["decoupling_basis"] == "power_hr"
+
+    def test_a_ride_without_a_power_stream_stores_no_decoupling(self, transformer):
+        fit_data = _fit("cycling", [(1800, 140, 8.3, None), (1800, 147, 8.3, None)])
+        computed = self._compute(transformer, "cycling", fit_data, self._BIKE, 143)
+        assert computed["hr_pace_decoupling"] is None
+        assert "decoupling_basis" not in computed["session_intent"]
+
+    def test_a_swim_stores_no_decoupling(self, transformer):
+        fit_data = _fit("swimming", [(1200, 135, 1.2, None), (1200, 145, 1.2, None)])
+        computed = self._compute(transformer, "lap_swimming", fit_data, {"css": 1.3, "resting_hr": 48}, 140)
+        assert computed["hr_pace_decoupling"] is None
+
+    def test_no_anchor_means_no_detector_run_and_no_decoupling(self, transformer):
+        """Without an anchor the bout detector never runs, so neither the
+        steadiness verdict nor the warm-up boundary exists to compute on."""
+        fit_data = _fit("running", [(1200, 150, 3.6, None), (1200, 153, 3.6, None)])
+        computed = self._compute(transformer, "running", fit_data, {"resting_hr": 48}, 151)
+        assert computed["hr_pace_decoupling"] is None
+
+
+@pytest.mark.parametrize(
+    "metrics, source",
+    [
+        pytest.param({"threshold_speed": 4.0, "lthr_run": 172, "resting_hr": 48}, "threshold_speed", id="speed"),
+        pytest.param({"lthr_run": 172, "resting_hr": 48}, "lthr_run", id="lthr-only"),
+    ],
+)
+def test_a_steady_run_stores_the_fields_rule_6b_reads(transformer, metrics, source):
+    """The status ladder's rule 6b, with no interval analysis stored, reads a run as reps done
+    as one effort only from two stored fields the stream path alone writes: ``structure`` and
+    ``upper_boundary_source`` (``execution._reps_done_as_one_effort``). A steady FIT run stores
+    ``continuous`` on the anchor the detector read, threshold speed when it is on file and the
+    run LTHR when it is the only anchor, and no interval analysis."""
+    fit_data = _fit("running", [(600, 120, 2.5, None), (1200, 150, 3.6, None), (1200, 153, 3.6, None)])
+    result = transformer.transform(_raw("running", fit_data, 145), metrics, fit_data)
+    assert result.data_tier == "full"
+    assert result.session_intent["structure"] == "continuous"
+    assert result.session_intent["upper_boundary_source"] == source
+    assert result.interval_analysis is None
+
+
+def test_compute_splits_from_laps(transformer, sample_garmin_run, athlete_metrics):
+    normalized = transformer.normalize(sample_garmin_run)
+    fit_data = make_run_fit_data(num_laps=10)
+    computed = transformer.compute(normalized, athlete_metrics, fit_data)
+
+    splits = computed["splits"]
+    assert len(splits) == 10
+    assert all(hasattr(s, "split_order") for s in splits)
+    assert splits[0].split_order == 0
+    assert splits[9].split_order == 9
+
+
+# --- Compute without FIT data (fallback) ---
+
+
+def test_compute_without_fit_uses_summary(transformer, sample_garmin_run, athlete_metrics):
+    normalized = transformer.normalize(sample_garmin_run)
+    computed = transformer.compute(normalized, athlete_metrics, fit_data=None)
+
+    # Should still compute Load Score from avg HR
+    assert computed["load_score"] is not None
+    assert computed["splits"] == []
+
+
+# --- Flag ---
+
+
+def test_flag_uses_enum_comparison(transformer):
+    """Verify the bug fix: flag() compares SportType enum, not strings."""
+    normalized = {
+        "activity_type": SportType.RUN,
+        "duration_minutes": 30,
+        "distance_km": 500.0,  # impossibly fast
+        "avg_hr": 145,
+    }
+    anomalies = transformer.flag(normalized, {})
+    assert "unrealistic_speed" in anomalies
+
+
+def test_flag_power_spikes(transformer):
+    normalized = {"activity_type": SportType.BIKE, "duration_minutes": 60, "avg_hr": 140}
+    computed = {"power_spikes_detected": True}
+    anomalies = transformer.flag(normalized, computed)
+    assert "power_spikes" in anomalies
+
+
+def test_flag_hr_dropouts(transformer):
+    normalized = {"activity_type": SportType.RUN, "duration_minutes": 60, "avg_hr": 145}
+    computed = {"hr_dropouts_detected": True}
+    anomalies = transformer.flag(normalized, computed)
+    assert "hr_dropouts" in anomalies
+
+
+def test_flag_np_below_avg(transformer):
+    """A normalised power below the average power is impossible; three archive
+    rows carry it from Garmin's normPower on paused rides (audit 2.15)."""
+    normalized = {"activity_type": SportType.BIKE, "duration_minutes": 60, "avg_hr": 140, "avg_power": 230}
+    impossible = {**normalized, "weighted_power": 221}
+    assert "np_below_avg" in transformer.flag(impossible, {"weighted_power": 221})
+    # The stored NP repaired from the stream still records that Garmin's was impossible.
+    assert "np_below_avg" in transformer.flag(impossible, {"weighted_power": 240})
+    assert "np_below_avg" not in transformer.flag({**normalized, "weighted_power": 245}, {"weighted_power": 245})
+    assert "np_below_avg" not in transformer.flag({**normalized, "avg_power": None}, {"weighted_power": 221})
+    assert transformer.flag(impossible, {"weighted_power": 221}).count("np_below_avg") == 1
+
+
+def test_garmin_np_below_average_yields_to_the_stream_np(transformer, sample_garmin_bike, athlete_metrics):
+    fit_data = make_bike_fit_data(avg_power=200, power_variance=30)
+
+    impossible = {**sample_garmin_bike, "normPower": 150.0}  # avgPower is 200
+    result = transformer.transform(impossible, athlete_metrics, fit_data)
+    assert result.weighted_power is not None and result.weighted_power >= 200
+    assert "np_below_avg" in (result.anomalies or [])
+
+    plausible = {**sample_garmin_bike, "normPower": 215.0}
+    result = transformer.transform(plausible, athlete_metrics, fit_data)
+    assert result.weighted_power == 215
+    assert "np_below_avg" not in (result.anomalies or [])
+
+
+def test_summary_only_np_below_average_is_kept_and_flagged(transformer, sample_garmin_bike, athlete_metrics):
+    """Without a stream there is nothing better than Garmin's number; the flag is
+    what tells a reader the pair is inconsistent."""
+    result = transformer.transform({**sample_garmin_bike, "normPower": 150.0}, athlete_metrics, fit_data=None)
+    assert result.weighted_power == 150
+    assert "np_below_avg" in (result.anomalies or [])
+
+
+# --- Full pipeline ---
+
+
+def test_full_transform_with_fit(transformer, sample_garmin_run, athlete_metrics):
+    fit_data = make_run_fit_data(avg_hr=145, duration_s=3600)
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
+
+    assert result.sport_type == SportType.RUN
+    assert result.load_score is not None
+    assert result.zone_distribution is not None
+    assert len(result.splits) > 0
+
+
+def test_full_transform_without_fit(transformer, sample_garmin_run, athlete_metrics):
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data=None)
+
+    assert result.sport_type == SportType.RUN
+    assert result.load_score is not None
+    assert result.splits == []
+
+
+# --- Enrichment ---
+
+
+def test_transform_enriches_splits_with_type(transformer, sample_garmin_run, athlete_metrics):
+    """FIT-based activity should have split_type populated on splits when zone_sets provided."""
+    from dataclasses import dataclass
+
+    from traen.db.models import ZoneMetricType, ZoneSport
+
+    @dataclass
+    class _ZS:
+        sport: ZoneSport
+        metric_type: ZoneMetricType
+        threshold_value: float
+        zones: list
+
+    zone_sets = [
+        _ZS(
+            sport=ZoneSport.RUN,
+            metric_type=ZoneMetricType.HEART_RATE,
+            threshold_value=172.0,
+            zones=[
+                {"name": "Z1", "lower": 0.0, "upper": 0.81},
+                {"name": "Z2", "lower": 0.81, "upper": 0.90},
+                {"name": "Z3", "lower": 0.90, "upper": 0.94},
+                {"name": "Z4", "lower": 0.94, "upper": 1.0},
+                {"name": "Z5a", "lower": 1.0, "upper": 1.03},
+                {"name": "Z5b", "lower": 1.03, "upper": 1.06},
+                {"name": "Z5c", "lower": 1.06, "upper": None},
+            ],
+        )
+    ]
+    fit_data = make_run_fit_data(avg_hr=145, duration_s=3600, num_laps=10)
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data, zone_sets=zone_sets)
+
+    assert len(result.splits) == 10
+    for split in result.splits:
+        assert split.split_type is not None
+        assert split.split_type in ("work", "recovery", "warmup", "cooldown", "unclassified")
+
+
+def test_transform_computes_peak_powers(transformer, sample_garmin_bike, athlete_metrics):
+    """FIT cycling activity should have peak power values."""
+    fit_data = make_bike_fit_data(avg_power=200, power_variance=30, duration_s=3600)
+    result = transformer.transform(sample_garmin_bike, athlete_metrics, fit_data)
+
+    # With 3600s of data, 5s and 1min windows should definitely be populated
+    assert result.peak_power_5s is not None
+    assert result.peak_power_1min is not None
+    assert result.peak_power_5s > 0
+    assert result.peak_power_1min > 0
+    # Peak efforts list should contain power entries
+    power_efforts = [e for e in result.peak_efforts if e["effort_type"] == "power"]
+    assert len(power_efforts) >= 2
+
+
+def test_transform_computes_session_intent(transformer, sample_garmin_run, athlete_metrics):
+    """FIT activity should return a valid session intent dict."""
+    fit_data = make_run_fit_data(avg_hr=145, duration_s=3600)
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
+
+    assert result.session_intent is not None
+    assert isinstance(result.session_intent, dict)
+    assert result.session_intent["primary"] in (
+        "recovery",
+        "endurance",
+        "vo2max",
+        "threshold",
+        "tempo",
+        "mixed",
+        "unclassified",
+        "sprint",
+    )
+    assert "confidence" in result.session_intent
+    assert "structure" in result.session_intent
+
+
+# --- Data tier ---
+
+
+def test_transformer_result_has_data_tier_and_load_basis():
+    """TransformerResult should include data_tier and load_basis fields; no load
+    derived means no basis."""
+    from datetime import datetime, timezone
+
+    from traen.enums import SportType
+    from traen.transformers.base import TransformerResult
+
+    result = TransformerResult(
+        sport_type=SportType.RUN,
+        started_at=datetime.now(timezone.utc),
+        duration_minutes=60,
+    )
+    assert result.data_tier == "full"
+    assert result.load_basis is None
+
+
+def test_data_tier_full_with_fit(transformer, sample_garmin_run, athlete_metrics):
+    """Activity with FIT data and HR stream should be tier 'full'."""
+    fit_data = make_run_fit_data(avg_hr=145, duration_s=3600)
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
+    assert result.data_tier == "full"
+    assert result.load_basis == LoadBasis.HR  # HR load, not measured power
+
+
+def test_data_tier_partial_summary_with_hr(transformer, athlete_metrics):
+    """Activity with avg_hr but no FIT data should be tier 'partial'."""
+    raw = {
+        "activityType": {"typeKey": "running"},
+        "startTimeGMT": "2026-03-19T06:00:00.0",
+        "duration": 3600.0,
+        "distance": 10000.0,
+        "averageHR": 145.0,
+        "maxHR": 165.0,
+    }
+    result = transformer.transform(raw, athlete_metrics, fit_data=None)
+    assert result.data_tier == "partial"
+    assert result.load_basis == LoadBasis.HR
+    assert result.load_score is not None
+
+
+def test_data_tier_partial_summary_with_garmin_zones(transformer):
+    """Activity with Garmin HR time-in-zone but no avg_hr should be tier 'partial'."""
+    raw = {
+        "activityType": {"typeKey": "running"},
+        "startTimeGMT": "2026-03-19T06:00:00.0",
+        "duration": 3600.0,
+        "distance": 10000.0,
+        "hrTimeInZone_1": 1200.0,
+        "hrTimeInZone_2": 1800.0,
+        "hrTimeInZone_3": 600.0,
+    }
+    result = transformer.transform(raw, {}, fit_data=None)
+    assert result.data_tier == "partial"
+
+
+def test_data_tier_volume_only_no_hr_no_fit(transformer):
+    """Activity with only duration and distance should be tier 'volume_only'."""
+    raw = {
+        "activityType": {"typeKey": "lap_swimming"},
+        "startTimeGMT": "2026-03-19T08:00:00.0",
+        "duration": 2700.0,
+        "distance": 2000.0,
+    }
+    result = transformer.transform(raw, {}, fit_data=None)
+    assert result.data_tier == "volume_only"
+    assert result.load_basis == LoadBasis.DURATION
+    assert result.load_score is not None
+
+
+def test_volume_only_skips_classification(transformer):
+    """Volume-only activities should have unclassified intent with confidence 0.0."""
+    raw = {
+        "activityType": {"typeKey": "lap_swimming"},
+        "startTimeGMT": "2026-03-19T08:00:00.0",
+        "duration": 2700.0,
+        "distance": 2000.0,
+    }
+    result = transformer.transform(raw, {}, fit_data=None)
+    assert result.session_intent["primary"] == "unclassified"
+    assert result.session_intent["confidence"] == 0.0
+    assert result.session_intent["structure"] is None
+    assert result.session_intent["intensity_band_summary"] is None
+
+
+def test_transform_without_fit_estimates_intent(transformer, sample_garmin_run, athlete_metrics):
+    """Summary-only path should still produce a session_intent dict."""
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data=None)
+
+    assert result.session_intent is not None
+    assert isinstance(result.session_intent, dict)
+    assert result.session_intent["primary"] in (
+        "recovery",
+        "endurance",
+        "vo2max",
+        "threshold",
+        "tempo",
+        "mixed",
+        "unclassified",
+        "sprint",
+    )
+    assert "confidence" in result.session_intent
+
+
+# --- Duration-based load estimation (volume-only) ---
+
+
+def test_duration_load_swim_1hr(transformer):
+    """A 1-hour volume-only swim is the hour at the flat swim rate (E-S107)."""
+    raw = {
+        "activityType": {"typeKey": "lap_swimming"},
+        "startTimeGMT": "2026-03-19T08:00:00.0",
+        "duration": 3600.0,
+        "distance": 3000.0,
+    }
+    result = transformer.transform(raw, {}, fit_data=None)
+    assert result.load_score == swim_load(3600.0)
+    assert result.load_basis == LoadBasis.DURATION
+
+
+def test_duration_load_run_45min(transformer):
+    """45-min volume-only run: (45/60) * 0.72^2 * 100 ≈ 38.9."""
+    raw = {
+        "activityType": {"typeKey": "running"},
+        "startTimeGMT": "2026-03-19T06:00:00.0",
+        "duration": 2700.0,
+        "distance": 7000.0,
+    }
+    result = transformer.transform(raw, {}, fit_data=None)
+    assert result.load_score == pytest.approx(38.9, abs=0.1)
+    assert result.load_basis == LoadBasis.DURATION
+
+
+def test_duration_load_bike_1hr(transformer):
+    """1-hour volume-only bike: (60/60) * 0.65^2 * 100 ≈ 42.3."""
+    raw = {
+        "activityType": {"typeKey": "cycling"},
+        "startTimeGMT": "2026-03-19T07:00:00.0",
+        "duration": 3600.0,
+        "distance": 25000.0,
+    }
+    result = transformer.transform(raw, {}, fit_data=None)
+    assert result.load_score == pytest.approx(42.3, abs=0.1)
+    assert result.load_basis == LoadBasis.DURATION
+
+
+def test_duration_load_strength_uses_conservative_default(transformer):
+    """Garmin strength uses the same conservative 30 TSS/h manual default."""
+    raw = {
+        "activityType": {"typeKey": "strength_training"},
+        "startTimeGMT": "2026-03-19T07:00:00.0",
+        "duration": 3600.0,
+    }
+    result = transformer.transform(raw, {}, fit_data=None)
+    assert result.data_tier == "volume_only"
+    assert result.load_score == 30.0
+    assert result.load_basis == LoadBasis.DURATION
+
+
+def test_partial_run_without_threshold_gets_estimated_fallback(transformer):
+    raw = {
+        "activityType": {"typeKey": "running"},
+        "startTimeGMT": "2026-03-19T06:00:00.0",
+        "duration": 3600.0,
+        "distance": 10000.0,
+        "averageHR": 145.0,
+    }
+    result = transformer.transform(raw, {}, fit_data=None)
+    assert result.data_tier == "partial"
+    assert result.load_score == pytest.approx(51.8, abs=0.1)
+    assert result.load_basis == LoadBasis.DURATION
+
+
+def test_swim_with_fit_without_threshold_gets_the_flat_rate(transformer):
+    raw = {
+        "activityType": {"typeKey": "lap_swimming"},
+        "startTimeGMT": "2026-03-19T08:00:00.0",
+        "duration": 3600.0,
+        "distance": 3000.0,
+    }
+    result = transformer.transform(raw, {}, fit_data=make_run_fit_data(duration_s=3600))
+    assert result.data_tier == "full"
+    assert result.load_score == swim_load(3600.0)  # with or without a CSS
+    assert result.load_basis == LoadBasis.DURATION
+
+
+def test_missing_power_samples_keep_peak_windows_positionally_aligned(transformer, sample_garmin_bike, athlete_metrics):
+    fit_data = make_bike_fit_data(avg_power=200, power_variance=0, duration_s=60)
+    for i, record in enumerate(fit_data.records):
+        if i % 2:
+            record.power = None
+    result = transformer.transform(sample_garmin_bike, athlete_metrics, fit_data)
+    assert result.peak_power_1min == 100
+
+
+def test_partial_tier_does_not_estimate_load(transformer, athlete_metrics):
+    """Partial tier with HR should use HR-based load, not duration estimate."""
+    raw = {
+        "activityType": {"typeKey": "running"},
+        "startTimeGMT": "2026-03-19T06:00:00.0",
+        "duration": 3600.0,
+        "distance": 10000.0,
+        "averageHR": 145.0,
+        "maxHR": 165.0,
+    }
+    result = transformer.transform(raw, athlete_metrics, fit_data=None)
+    assert result.data_tier == "partial"
+    assert result.load_basis == LoadBasis.HR
+    assert result.load_score is not None
+
+
+def test_run_gets_pace_based_load_score_without_hr():
+    """Pace fallback should produce a non-None load_score when no LTHR/resting_hr is available."""
+    fit = make_run_fit_data(duration_s=3600, distance_m=10000, avg_hr=145)
+    transformer = GarminTransformer()
+    normalized = {
+        "activity_type": SportType.RUN,
+        "duration_minutes": 60,
+        "avg_hr": None,
+        "max_hr": None,
+        "distance_km": 10.0,
+        "avg_power": None,
+        "avg_pace": "6:00",
+        "conditions": None,
+    }
+    # No lthr_run / resting_hr so the HR-based path is skipped; pace fallback must set load_score
+    result = transformer.compute(normalized, {"threshold_speed": 3.3}, fit)
+    assert result["load_score"] is not None
+    assert result["load_score"] > 0
+    assert result["intensity_ratio"] is not None
+
+
+def test_full_pipeline_volume_only_swim(transformer):
+    """Full transform of a manual swim entry: volume_only tier, estimated load, unclassified intent."""
+    raw = {
+        "activityType": {"typeKey": "lap_swimming"},
+        "startTimeGMT": "2026-04-04T07:00:00.0",
+        "duration": 2700.0,  # 45 minutes
+        "distance": 2000.0,
+    }
+    result = transformer.transform(raw, {}, fit_data=None)
+
+    # Tier and load
+    assert result.data_tier == "volume_only"
+    assert result.load_basis == LoadBasis.DURATION
+    assert result.load_score == swim_load(2700.0)
+
+    # Classification bypassed
+    assert result.session_intent["primary"] == "unclassified"
+    assert result.session_intent["confidence"] == 0.0
+    assert result.session_intent["intensity_band_summary"] is None
+
+    # Basic fields still populated
+    assert result.sport_type == SportType.SWIM
+    assert result.duration_minutes == 45
+    assert result.distance_km == 2.0
+    assert result.avg_pace is not None  # pace computed from distance/duration
+
+    # No splits, no peaks
+    assert result.splits == []
+    assert result.peak_efforts == []
+
+
+def test_build_splits_from_laps_tags_stream_offset_from_timestamps():
+    """stream_offset_s is the lap's wall-clock START index in the gap-filled per-second
+    stream (from the lap start timestamp), NOT cumulative timer duration. On a paused
+    ride the warm-up timer (600s) is shorter than its wall-clock span (900s), so later
+    laps' offsets must follow their start timestamps, keeping bout windows aligned."""
+    t0 = datetime(2026, 6, 1, 7, 0, 0)
+    laps = [
+        FitLap(
+            start=t0,
+            duration_s=600,
+            distance_m=None,
+            avg_hr=120,
+            max_hr=130,
+            avg_power=160,
+            avg_cadence=85,
+            trigger="manual",
+        ),
+        FitLap(
+            start=t0 + timedelta(seconds=900),
+            duration_s=480,
+            distance_m=None,
+            avg_hr=170,
+            max_hr=180,
+            avg_power=299,
+            avg_cadence=95,
+            trigger="manual",
+        ),
+        FitLap(
+            start=t0 + timedelta(seconds=1380),
+            duration_s=120,
+            distance_m=None,
+            avg_hr=140,
+            max_hr=150,
+            avg_power=150,
+            avg_cadence=80,
+            trigger="manual",
+        ),
+    ]
+    splits = _build_splits_from_laps(laps, SportType.BIKE, stream_t0=t0)
+    assert [s.stream_offset_s for s in splits] == [0, 900, 1380]
+
+    # Without stream_t0 (no timestamps), offsets are None -> cumulative-duration fallback.
+    splits_no_t0 = _build_splits_from_laps(laps, SportType.BIKE)
+    assert all(s.stream_offset_s is None for s in splits_no_t0)
+
+
+def test_build_splits_from_laps_handles_non_datetime_lap_start():
+    """Regression: fitparse leaves a lap's FIT date_time field as a raw int when the
+    value is 'system time' (seconds since device boot, not wall-clock). Subtracting
+    that int from a datetime stream_t0 raised
+    'TypeError: unsupported operand type(s) for -: int and datetime.datetime'
+    and aborted the entire sync (seen on a 2023 BIKE activity). Such a lap has no
+    resolvable stream offset, so its stream_offset_s must be None -- and the rest of
+    the splits must still build rather than crash."""
+    t0 = datetime(2023, 4, 4, 19, 2, 17)
+    laps = [
+        FitLap(
+            start=t0,
+            duration_s=600,
+            distance_m=None,
+            avg_hr=120,
+            max_hr=130,
+            avg_power=160,
+            avg_cadence=85,
+            trigger="manual",
+        ),
+        # fitparse left this lap's start as a raw int (FIT "system time")
+        FitLap(
+            start=1234,
+            duration_s=480,
+            distance_m=None,
+            avg_hr=170,
+            max_hr=180,
+            avg_power=299,
+            avg_cadence=95,
+            trigger="manual",
+        ),
+    ]
+    splits = _build_splits_from_laps(laps, SportType.BIKE, stream_t0=t0)
+    assert splits[0].stream_offset_s == 0
+    assert splits[1].stream_offset_s is None
+
+
+def test_paused_bike_interval_analysis_not_inverted_end_to_end():
+    """End-to-end seam regression for the paused-ride work/recovery inversion.
+
+    Drives the FULL compute() chain on a paused 4x8 bike interval ride:
+    timestamp gap -> _fill_timestamp_gaps pads to wall-clock -> _build_splits_from_laps
+    tags stream_offset_s -> classify_splits -> detect_bouts (offset-aligned) ->
+    compute_interval_analytics. interval_analysis must report work power (299W) above
+    recovery power (150W), not the inverted windows the desync used to produce.
+    """
+    from dataclasses import dataclass
+
+    from traen.db.models import ZoneMetricType, ZoneSport
+    from traen.transformers.fit_parser import FitData, FitLap, FitRecord, FitSession, _fill_timestamp_gaps
+
+    @dataclass
+    class _ZS:
+        sport: ZoneSport
+        metric_type: ZoneMetricType
+        threshold_value: float
+        zones: list
+
+    power_zones = _ZS(
+        sport=ZoneSport.BIKE,
+        metric_type=ZoneMetricType.POWER,
+        threshold_value=280.0,
+        zones=[
+            {"name": "Z1", "lower": 0.0, "upper": 0.55},
+            {"name": "Z2", "lower": 0.55, "upper": 0.75},
+            {"name": "Z3", "lower": 0.75, "upper": 0.90},
+            {"name": "Z4", "lower": 0.90, "upper": 1.05},
+            {"name": "Z5", "lower": 1.05, "upper": 1.20},
+            {"name": "Z6", "lower": 1.20, "upper": None},
+        ],
+    )
+
+    t0 = datetime(2026, 6, 1, 7, 0, 0)
+    # (power, wall-clock seconds, is_pause). A 300s pause after warm-up emits NO records
+    # (a real timestamp gap), which _fill_timestamp_gaps later pads with rest records.
+    segments = [(160, 600, False), (0, 300, True)]
+    for _ in range(4):
+        segments += [(299, 480, False), (150, 120, False)]
+    segments.append((150, 600, False))
+
+    records = []
+    wall = 0
+    for power, secs, is_pause in segments:
+        for _s in range(secs):
+            if not is_pause:
+                records.append(
+                    FitRecord(
+                        timestamp=t0 + timedelta(seconds=wall),
+                        hr=150,
+                        power=power,
+                        speed=8.0,
+                        cadence=90,
+                        position=None,
+                        altitude=100.0,
+                    )
+                )
+            wall += 1
+    records = _fill_timestamp_gaps(records)  # parse_fit pads the gap to wall-clock
+    assert len(records) == 3900
+
+    # Manual laps with REAL start timestamps; durations are timer time (warm-up excludes pause).
+    lap_specs = [
+        (0, 600, 160),
+        (900, 480, 299),
+        (1380, 120, 150),
+        (1500, 480, 299),
+        (1980, 120, 150),
+        (2100, 480, 299),
+        (2580, 120, 150),
+        (2700, 480, 299),
+        (3180, 120, 150),
+        (3300, 600, 150),
+    ]
+    laps = [
+        FitLap(
+            start=t0 + timedelta(seconds=off),
+            duration_s=dur,
+            distance_m=None,
+            avg_hr=150,
+            max_hr=160,
+            avg_power=pw,
+            avg_cadence=90,
+            trigger="manual",
+        )
+        for (off, dur, pw) in lap_specs
+    ]
+    fit_data = FitData(
+        records=records,
+        laps=laps,
+        session=FitSession(sport="cycling", total_time_s=3300, total_distance_m=30000.0),
+    )
+    normalized = {
+        "activity_type": SportType.BIKE,
+        "duration_minutes": 65,
+        "avg_hr": 150,
+        "max_hr": 175,
+        "distance_km": 30.0,
+        "avg_power": 250,
+        "avg_pace": None,
+        "conditions": None,
+    }
+    athlete_metrics = {"ftp": 280, "resting_hr": 50, "max_hr": 190}
+
+    computed = GarminTransformer().compute(normalized, athlete_metrics, fit_data, zone_sets=[power_zones])
+
+    assert computed["splits"][1].zone_power == {"Z5": 480}
+    assert computed["splits"][2].zone_power == {"Z1": 120}
+
+    ia = computed["interval_analysis"]
+    assert ia is not None, "expected interval_analysis for a 4x8 interval ride"
+    work_powers = [b["avg_power"] for s in ia["sets"] for b in s["bouts"]]
+    recovery_powers = [r["avg_power"] for s in ia["sets"] for r in s["recoveries"]]
+    assert work_powers and all(p >= 290 for p in work_powers), (
+        f"work bouts should read the 299W segments, got {work_powers}"
+    )
+    assert recovery_powers and all(p <= 200 for p in recovery_powers), (
+        f"recoveries should read the 150W segments, got {recovery_powers}"
+    )
+
+
+def test_bike_splits_zonefree_when_only_another_sports_zones_exist():
+    """2026-08-19 incident seam: zone_sets non-empty (swim CSS only) must not
+    force a bike ride down the zoned path into all-unclassified laps — the
+    per-sport selection inside classify_splits falls back to zonefree.
+    """
+    from dataclasses import dataclass
+
+    from traen.db.models import ZoneMetricType, ZoneSport
+    from traen.transformers.fit_parser import FitData, FitLap, FitRecord, FitSession
+
+    @dataclass
+    class _ZS:
+        sport: ZoneSport
+        metric_type: ZoneMetricType
+        threshold_value: float
+        zones: list
+
+    swim_css = _ZS(
+        sport=ZoneSport.SWIM,
+        metric_type=ZoneMetricType.PACE,
+        threshold_value=1.389,
+        zones=[
+            {"name": "Z1", "lower": 0.0, "upper": 0.78},
+            {"name": "Z2", "lower": 0.78, "upper": 0.88},
+            {"name": "Z3", "lower": 0.88, "upper": 0.94},
+            {"name": "Z4", "lower": 0.94, "upper": 1.01},
+            {"name": "Z5", "lower": 1.01, "upper": None},
+        ],
+    )
+
+    t0 = datetime(2026, 8, 19, 17, 0, 0)
+    # FTP-test-shaped ride: warmup, opener, recovery, 20-min test, cooldown.
+    lap_specs = [(0, 600, 140), (600, 300, 260), (900, 300, 120), (1200, 1200, 305), (2400, 300, 100)]
+    records = [
+        FitRecord(
+            timestamp=t0 + timedelta(seconds=off + s),
+            hr=140,
+            power=pw,
+            speed=9.0,
+            cadence=90,
+            position=None,
+            altitude=100.0,
+        )
+        for (off, dur, pw) in lap_specs
+        for s in range(dur)
+    ]
+    laps = [
+        FitLap(
+            start=t0 + timedelta(seconds=off),
+            duration_s=dur,
+            distance_m=None,
+            avg_hr=140,
+            max_hr=165,
+            avg_power=pw,
+            avg_cadence=90,
+            trigger="manual",
+        )
+        for (off, dur, pw) in lap_specs
+    ]
+    fit_data = FitData(
+        records=records,
+        laps=laps,
+        session=FitSession(sport="cycling", total_time_s=2700, total_distance_m=24300.0),
+    )
+    normalized = {
+        "activity_type": SportType.BIKE,
+        "duration_minutes": 45,
+        "avg_hr": 140,
+        "max_hr": 165,
+        "distance_km": 24.3,
+        "avg_power": 210,
+        "avg_pace": None,
+        "conditions": None,
+    }
+    athlete_metrics = {"resting_hr": 50, "max_hr": 190}
+
+    computed = GarminTransformer().compute(normalized, athlete_metrics, fit_data, zone_sets=[swim_css])
+
+    assert [s.split_type for s in computed["splits"]] == ["warmup", "work", "recovery", "work", "cooldown"]
+    # The auto-FTP gate's shape: exactly one work lap at 1200±30 s
+    work_in_window = [s for s in computed["splits"] if s.split_type == "work" and abs(s.duration_seconds - 1200) <= 30]
+    assert len(work_in_window) == 1
+
+
+# --- Rich-sync summary extraction (2026-07 spec) ---
+
+
+RICH_RUN_SUMMARY = {
+    "activityType": {"typeKey": "running"},
+    "startTimeGMT": "2026-05-13 07:14:09",
+    "duration": 2046.0,
+    "distance": 5874.0,
+    "averageHR": 148,
+    "maxHR": 163,
+    "activityTrainingLoad": 63.41,
+    "aerobicTrainingEffect": 2.6,
+    "anaerobicTrainingEffect": 0.0,
+    "trainingEffectLabel": "AEROBIC_BASE",
+    "aerobicTrainingEffectMessage": "MAINTAINING_AEROBIC_FITNESS_1",
+    "anaerobicTrainingEffectMessage": "NO_ANAEROBIC_BENEFIT_0",
+    "vO2MaxValue": 49.0,
+    "calories": 447.0,
+    "bmrCalories": 51.0,
+    "waterEstimated": 612.0,
+    "avgRespirationRate": 31.84,
+    "maxRespirationRate": 40.62,
+    "minRespirationRate": 22.97,
+    "elevationGain": 31.0,
+    "elevationLoss": 29.0,
+    "minElevation": 12.6,
+    "maxElevation": 27.8,
+    "avgElevation": 19.47,
+    "avgGroundContactTime": 247.6,
+    "avgGroundContactBalance": 50.42,
+    "avgVerticalOscillation": 8.86,
+    "avgVerticalRatio": 8.4,
+    "avgStrideLength": 104.92,
+    "avgGradeAdjustedSpeed": 2.884,
+    "averageRunningCadenceInStepsPerMinute": 164.25,
+    "maxRunningCadenceInStepsPerMinute": 171.0,
+    "maxPower": 412.0,
+    "maxSpeed": 3.318,
+    "movingDuration": 2039.18,
+    "steps": 5583,
+    "moderateIntensityMinutes": 2,
+    "vigorousIntensityMinutes": 31,
+    "locationName": "Riverside",
+    "hrTimeInZone_1": 141.312,
+    "hrTimeInZone_2": 1608.0,
+    "hrTimeInZone_3": 296.688,
+    "powerTimeInZone_4": 1752.0,
+    "splitSummaries": [{"splitType": "INTERVAL_ACTIVE", "totalAscent": 31.0}],
+}
+
+
+def test_rich_summary_fields_flow_to_result(transformer, athlete_metrics):
+    tr = transformer.transform(RICH_RUN_SUMMARY, athlete_metrics)
+    assert tr.garmin_load == 63.41
+    assert tr.aerobic_te == 2.6 and tr.anaerobic_te == 0.0
+    assert tr.te_label == "AEROBIC_BASE"
+    assert tr.vo2max == 49.0
+    assert tr.calories == 447 and tr.bmr_calories == 51
+    assert tr.water_estimated_ml == 612
+    assert tr.avg_respiration == 31.84 and tr.min_respiration == 22.97
+    assert tr.elevation_gain_m == 31.0 and tr.elevation_loss_m == 29.0
+    assert tr.avg_gct_ms == 247.6 and tr.gct_balance_pct == 50.42
+    assert tr.avg_vertical_oscillation_cm == 8.86 and tr.avg_stride_length_cm == 104.92
+    assert tr.avg_cadence == 164.25 and tr.max_cadence == 171.0
+    assert tr.max_power_activity == 412 and tr.max_speed_ms == 3.318
+    assert tr.moving_duration_s == 2039.18 and tr.steps == 5583
+    assert tr.location_name == "Riverside"
+    assert tr.garmin_hr_zones == {"Z1": 2.4, "Z2": 26.8, "Z3": 4.9}
+    assert tr.garmin_power_zones == {"Z4": 29.2}
+    assert tr.split_summaries == RICH_RUN_SUMMARY["splitSummaries"]
+    assert tr.feel is None and tr.workout_rpe is None and tr.weather is None
+
+
+def test_bike_cadence_source_and_missing_fields_null(transformer, athlete_metrics):
+    raw = {
+        "activityType": {"typeKey": "cycling"},
+        "startTimeGMT": "2026-03-31 18:54:55",
+        "duration": 2700.0,
+        "averageBikingCadenceInRevPerMinute": 84.0,
+        "maxBikingCadenceInRevPerMinute": 117.0,
+    }
+    tr = transformer.transform(raw, athlete_metrics)
+    assert tr.avg_cadence == 84.0 and tr.max_cadence == 117.0
+    assert tr.avg_gct_ms is None and tr.vo2max is None  # honestly absent
+
+
+def test_detail_and_weather_extras(transformer, athlete_metrics):
+    detail = {"summaryDTO": {"directWorkoutFeel": 75, "directWorkoutRpe": 30}}
+    weather = {
+        "temp": 64,
+        "apparentTemp": 62,
+        "dewPoint": 51,
+        "relativeHumidity": 58,
+        "windDirection": 230,
+        "windDirectionCompassPoint": "sw",
+        "windSpeed": 9,
+        "windGust": None,
+        "weatherTypeDTO": {"desc": "Partly Cloudy"},
+    }
+    tr = transformer.transform(RICH_RUN_SUMMARY, athlete_metrics, detail_data=detail, weather_data=weather)
+    assert tr.feel == 75 and tr.workout_rpe == 30
+    assert tr.weather["temp_c"] == 17.8
+    assert tr.weather["wind_speed_ms"] == 4.0
+    assert tr.weather["wind_gust_ms"] is None
+    assert tr.weather["humidity_pct"] == 58
+    assert tr.weather["wind_direction"] == "sw"
+    assert tr.weather["description"] == "Partly Cloudy"
+
+
+def test_lap_splits_carry_elevation_and_dynamics():
+    from datetime import timezone
+
+    lap = FitLap(
+        start=datetime(2026, 5, 13, 7, 14, 9, tzinfo=timezone.utc),
+        duration_s=341,
+        distance_m=1000.0,
+        avg_hr=141,
+        max_hr=152,
+        avg_power=297,
+        avg_cadence=164,
+        trigger="manual",
+        max_power=351,
+        total_ascent=12.0,
+        total_descent=7.0,
+        avg_stance_time=247.0,
+        avg_vertical_oscillation=88.0,
+        avg_step_length=1049.0,
+        max_cadence=171,
+        normalized_power=301,
+    )
+    (split,) = _build_splits_from_laps([lap], SportType.RUN)
+    assert split.elevation_gain_m == 12.0
+    assert split.elevation_loss_m == 7.0
+    assert split.avg_gct_ms == 247.0
+    assert split.avg_vertical_oscillation_cm == 8.8  # mm -> cm
+    assert split.avg_stride_length_cm == 104.9  # mm -> cm
+    assert split.max_cadence == 171
+    assert split.normalized_power == 301
+
+
+# --- Peak effort offsets (gap 3) ---
+# Where a peak sat inside its activity is unrecoverable once the stream is gone,
+# and it is what makes two peaks comparable: a 20-minute best at minute 15 and
+# one at hour 3 are observations of different capacities. These assert the
+# transformer captures it, on the active clock, and never invents one.
+
+
+def _peak(result, *, effort_type, duration_seconds=None, distance_meters=None):
+    for pe in result.peak_efforts:
+        if (
+            pe["effort_type"] == effort_type
+            and pe.get("duration_seconds") == duration_seconds
+            and pe.get("distance_meters") == distance_meters
+        ):
+            return pe
+    raise AssertionError(
+        f"no {effort_type} peak at {duration_seconds or distance_meters} in "
+        f"{[(p['effort_type'], p.get('duration_seconds'), p.get('distance_meters')) for p in result.peak_efforts]}"
+    )
+
+
+def test_power_peak_carries_its_start_offset(transformer, sample_garmin_bike, athlete_metrics):
+    fit_data = make_bike_fit_data(duration_s=1800, avg_power=200, power_variance=0)
+    for i in range(900, 930):
+        fit_data.records[i].power = 500
+
+    result = transformer.transform(sample_garmin_bike, athlete_metrics, fit_data)
+
+    peak = _peak(result, effort_type="power", duration_seconds=30)
+    assert peak["value"] == 500.0
+    assert peak["start_offset_s"] == 900
+
+
+def test_peak_offset_counts_active_seconds_not_wall_clock(transformer, sample_garmin_bike, athlete_metrics):
+    """A device pause is not preceding work, so it is not in the offset.
+
+    This is the property that separates start_offset_s from
+    ActivitySplit.stream_offset_s, which is wall-clock in the gap-filled stream.
+    """
+    fit_data = make_bike_fit_data(duration_s=1800, avg_power=200, power_variance=0)
+    for i in range(900, 930):
+        fit_data.records[i].power = 500
+    paused = [replace(fit_data.records[0], power=0, is_pause=True) for _ in range(300)]
+    fit_data.records[0:0] = paused
+
+    result = transformer.transform(sample_garmin_bike, athlete_metrics, fit_data)
+
+    peak = _peak(result, effort_type="power", duration_seconds=30)
+    # 1200 samples of wall clock precede the effort; 900 seconds of work do.
+    assert peak["start_offset_s"] == 900
+
+
+def test_pace_peak_carries_its_start_offset(transformer, sample_garmin_run, athlete_metrics):
+    """1000s slow then 1000s fast — the best 1km sits in the fast half."""
+    fit_data = make_run_fit_data(duration_s=2000, distance_m=6000.0, speeds=[1.0])
+    for i in range(1000, 2000):
+        fit_data.records[i].speed = 5.0
+
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
+
+    peak = _peak(result, effort_type="pace", distance_meters=1000.0)
+    assert peak["value"] == 200  # 1000 m at 5 m/s
+    assert peak["start_offset_s"] >= 999
+
+
+def test_no_stream_produces_no_peak_efforts_and_therefore_no_offsets(transformer, sample_garmin_run, athlete_metrics):
+    """Absent must stay absent: a summary-only sync fabricates no position.
+
+    The capability ledger reads a NULL offset as UNKNOWN prior work, which is
+    the honest answer; a zero would assert the effort was fresh.
+    """
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data=None)
+    assert result.peak_efforts == []
+
+
+# --- Session-intent ownership + the ONE whole-session intensity ratio (audit 2026-09-02, §2.2/§2.7) ---
+
+
+def _run_with_warmup(*, warmup_s: int, warmup_speed: float, main_s: int, main_speed: float, hr: int = 150) -> FitData:
+    """A run that starts slow, then holds one steady effort — one work bout after a stream-detected warm-up."""
+    t0 = datetime(2026, 6, 1, 7, 0, 0)
+    speeds = [warmup_speed] * warmup_s + [main_speed] * main_s
+    records = [
+        FitRecord(
+            timestamp=t0 + timedelta(seconds=i), hr=hr, power=None, speed=s, cadence=170, position=None, altitude=None
+        )
+        for i, s in enumerate(speeds)
+    ]
+    session = FitSession(sport="running", total_time_s=len(speeds), total_distance_m=sum(speeds))
+    return FitData(records=records, laps=[], session=session)
+
+
+def _knn_says(monkeypatch, label: str, confidence: float) -> None:
+    monkeypatch.setattr(
+        intent_knn,
+        "knn_classify",
+        lambda *_a, **_k: KnnPrediction(label=label, raw_label=label, confidence=confidence, runner_up=None),
+    )
+
+
+def test_a_detected_warmup_no_longer_hands_the_label_back_to_the_band_reader(transformer, monkeypatch):
+    """Audit §2.2. A 5 min jog then 40 min at 0.85 of threshold pace: the detector strips
+    the jog as warm-up and finds ONE work bout, so the k-NN owns the label. The band
+    reader called the same bout 'tempo' until its generic ratio table gave way to the
+    run's own zones (session stimulus W4a: 0.85 is Z2, endurance), and until 2026-09-02 the transformer re-ran it
+    over the k-NN verdict whenever a warm-up second was detected."""
+    fit_data = _run_with_warmup(warmup_s=300, warmup_speed=2.6, main_s=2400, main_speed=3.4)
+    metrics = {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}
+    normalized = {
+        "activity_type": SportType.RUN,
+        "duration_minutes": 45,
+        "duration_seconds": 2700.0,
+        "avg_hr": 150,
+        "max_hr": 160,
+        "distance_km": 8.94,
+        "avg_power": None,
+        "avg_pace": "5:02",
+        "conditions": None,
+    }
+    _knn_says(monkeypatch, "endurance", 0.9)
+
+    computed = transformer.compute(normalized, metrics, fit_data)
+
+    intent = computed["session_intent"]
+    assert intent["primary"] == "endurance"
+    assert intent["label_source"] == "knn"
+    assert intent["confidence"] == 0.9
+    # The band reader still supplies the metadata — and reads the bout in the run's Z2.
+    assert intent["structure"] == "continuous"
+    assert intent["intensity_band_summary"]["endurance"] == pytest.approx(40.0, abs=0.5)
+    # The warm-up WAS detected and stripped from the work-portion figure only.
+    assert intent["work_portion_s"] == 2400
+    assert intent["work_intensity_ratio"] == pytest.approx(3.4 / 4.0, abs=0.001)
+    assert intent["work_intensity_basis"] == "avg_speed/threshold_speed"
+    # intensity_ratio stays the whole session: (300 x 2.6 + 2400 x 3.4) / 2700 / 4.0.
+    assert computed["intensity_ratio"] == pytest.approx(3.3111 / 4.0, abs=0.001)
+
+
+def test_a_session_the_detector_split_is_labelled_from_its_bands_not_the_knn(transformer, monkeypatch):
+    """Eight 45 s reps above threshold after a jog: vo2max by band. A confident k-NN
+    'sprint' gets no vote once the detector has isolated more than one work period."""
+    t0 = datetime(2026, 6, 1, 7, 0, 0)
+    speeds = [2.6] * 300
+    for _ in range(8):
+        speeds += [4.6] * 45 + [2.0] * 120
+    records = [
+        FitRecord(
+            timestamp=t0 + timedelta(seconds=i), hr=165, power=None, speed=s, cadence=180, position=None, altitude=None
+        )
+        for i, s in enumerate(speeds)
+    ]
+    fit_data = FitData(
+        records=records,
+        laps=[],
+        session=FitSession(sport="running", total_time_s=len(speeds), total_distance_m=sum(speeds)),
+    )
+    normalized = {
+        "activity_type": SportType.RUN,
+        "duration_minutes": len(speeds) // 60,
+        "duration_seconds": float(len(speeds)),
+        "avg_hr": 165,
+        "max_hr": 185,
+        "distance_km": round(sum(speeds) / 1000, 2),
+        "avg_power": None,
+        "avg_pace": "6:00",
+        "conditions": None,
+    }
+    _knn_says(monkeypatch, "sprint", 1.0)
+
+    computed = transformer.compute(normalized, {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}, fit_data)
+
+    intent = computed["session_intent"]
+    assert intent["primary"] == "vo2max"
+    assert intent["label_source"] == "bands"
+    assert intent["structure"] == "short_intervals"
+
+
+def _steady_run(*, seconds: int, speed: float, stop_at: int | None = None, stop_s: int = 40, hr: int = 150) -> FitData:
+    """One steady effort from the first second — optionally interrupted by a standing stop
+    (``stop_s`` seconds at 0 m/s with the watch still recording) ``stop_at`` seconds in."""
+    speeds = [speed] * seconds
+    if stop_at is not None:
+        speeds[stop_at : stop_at + stop_s] = [0.0] * stop_s
+    t0 = datetime(2026, 6, 1, 7, 0, 0)
+    records = [
+        FitRecord(
+            timestamp=t0 + timedelta(seconds=i),
+            hr=hr,
+            power=None,
+            speed=s,
+            cadence=170 if s else 0,
+            position=None,
+            altitude=None,
+        )
+        for i, s in enumerate(speeds)
+    ]
+    session = FitSession(sport="running", total_time_s=seconds, total_distance_m=sum(speeds))
+    return FitData(records=records, laps=[], session=session)
+
+
+def _normalized_run(fit_data: FitData, *, hr: int = 150) -> dict:
+    seconds = len(fit_data.records)
+    distance_m = sum(r.speed or 0.0 for r in fit_data.records)
+    pace_s = seconds / (distance_m / 1000)
+    return {
+        "activity_type": SportType.RUN,
+        "duration_minutes": round(seconds / 60),
+        "duration_seconds": float(seconds),
+        "avg_hr": hr,
+        "max_hr": hr + 10,
+        "distance_km": round(distance_m / 1000, 2),
+        "avg_power": None,
+        "avg_pace": f"{int(pace_s // 60)}:{int(pace_s % 60):02d}",
+        "conditions": None,
+    }
+
+
+def test_one_standing_stop_does_not_hand_a_steady_run_to_the_band_reader(transformer):
+    """Reviewer probe on audit §2.2, against the real reference set. 92 min at 0.86 of
+    threshold pace: the k-NN calls it 'endurance' (0.73), as the band reader now does too
+    (0.86 is the run's Z2 since session stimulus W4a; the generic table read it 'tempo'),
+    and the k-NN owns a single steady effort. One 40 s standing stop at minute 50 splits
+    it into two work bouts with 0.7 % recovery between them — a stop, not a structure —
+    and the label must not move. Until the rest-fraction gate (2026-09-02) two bouts
+    alone handed the label to the bands and the stop flipped it to 'tempo'."""
+    metrics = {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}
+    steady = _steady_run(seconds=5520, speed=3.44)
+    stopped = _steady_run(seconds=5520, speed=3.44, stop_at=3000, stop_s=40)
+
+    uninterrupted = transformer.compute(_normalized_run(steady), metrics, steady)["session_intent"]
+    interrupted = transformer.compute(_normalized_run(stopped), metrics, stopped)["session_intent"]
+
+    assert uninterrupted["primary"] == "endurance"
+    assert uninterrupted["label_source"] == "knn"
+    assert interrupted["primary"] == uninterrupted["primary"]
+    assert interrupted["label_source"] == "knn"
+    # The band reader still split the run and reads both bouts in Z2 — it just does not own the label.
+    assert interrupted["intensity_band_summary"]["endurance"] == pytest.approx(5480 / 60, abs=0.5)
+    # Nor is it two reps: the structure stays one effort, so its decoupling stands (D163).
+    assert interrupted["structure"] == "continuous"
+
+
+def _interval_run(
+    *, count: int, work_s: int, work_speed: float, jog_s: int, jog_speed: float, threshold_speed: float = 4.0
+) -> FitData:
+    """A 5 min jog, ``count`` reps of ``work_s`` at ``work_speed`` with ``jog_s`` at ``jog_speed``
+    between them, a 5 min cool-down. HR follows the pace so the HR-based load is plausible."""
+    speeds = [0.65 * threshold_speed] * 300
+    for _ in range(count):
+        speeds += [work_speed] * work_s + [jog_speed] * jog_s
+    speeds += [0.60 * threshold_speed] * 300
+    t0 = datetime(2026, 6, 1, 7, 0, 0)
+    records = [
+        FitRecord(
+            timestamp=t0 + timedelta(seconds=i),
+            hr=int(min(185, 100 + 55 * s / threshold_speed)),
+            power=None,
+            speed=s,
+            cadence=175,
+            position=None,
+            altitude=None,
+        )
+        for i, s in enumerate(speeds)
+    ]
+    session = FitSession(sport="running", total_time_s=len(speeds), total_distance_m=sum(speeds))
+    return FitData(records=records, laps=[], session=session)
+
+
+def test_cruise_intervals_with_short_jogs_stay_the_band_readers(transformer):
+    """Round-2 review probe on audit §2.2, against the real reference set. 4 x 8 min at 1.02 of
+    threshold pace with 60 s jogs: near-threshold work by band (0.95–1.05 -> 'threshold'), but
+    the k-NN's archetypes call it 'vo2max' (1.0). The recovery is 9.4 % of the work — under the
+    rest-fraction floor — so the round-1 gate handed the label to the k-NN and a planned
+    threshold session would have read as executed vo2max. A band verdict at or above the upper
+    anchor now keeps the label with the bands whatever the recovery."""
+    metrics = {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}
+    fit_data = _interval_run(count=4, work_s=480, work_speed=4.08, jog_s=60, jog_speed=2.2)
+
+    intent = transformer.compute(_normalized_run(fit_data), metrics, fit_data)["session_intent"]
+
+    assert intent["primary"] == "threshold"
+    assert intent["label_source"] == "bands"
+    assert intent["structure"] == "long_intervals"
+    assert intent["intensity_band_summary"]["near_threshold"] == pytest.approx(32.0, abs=0.5)
+
+
+def test_bike_intensity_ratio_is_whole_session_np_over_ftp_and_the_main_set_travels_in_the_intent(transformer):
+    """Audit §2.7. FTP-test-shaped ride with manual laps (warm-up, opener, recovery, 20 min
+    test, cool-down): `intensity_ratio` is NP / FTP over the WHOLE ride; the warm-up- and
+    cool-down-stripped mean the classifier works from is `session_intent.work_intensity_ratio`
+    with its basis — not written over the column, as it was until 2026-09-02."""
+    t0 = datetime(2026, 8, 19, 17, 0, 0)
+    lap_specs = [(0, 600, 140), (600, 300, 260), (900, 300, 120), (1200, 1200, 305), (2400, 300, 100)]
+    records = [
+        FitRecord(
+            timestamp=t0 + timedelta(seconds=off + s),
+            hr=140,
+            power=pw,
+            speed=9.0,
+            cadence=90,
+            position=None,
+            altitude=100.0,
+        )
+        for (off, dur, pw) in lap_specs
+        for s in range(dur)
+    ]
+    laps = [
+        FitLap(
+            start=t0 + timedelta(seconds=off),
+            duration_s=dur,
+            distance_m=None,
+            avg_hr=140,
+            max_hr=165,
+            avg_power=pw,
+            avg_cadence=90,
+            trigger="manual",
+        )
+        for (off, dur, pw) in lap_specs
+    ]
+    fit_data = FitData(
+        records=records, laps=laps, session=FitSession(sport="cycling", total_time_s=2700, total_distance_m=24300.0)
+    )
+    normalized = {
+        "activity_type": SportType.BIKE,
+        "duration_minutes": 45,
+        "duration_seconds": 2700.0,
+        "avg_hr": 140,
+        "max_hr": 165,
+        "distance_km": 24.3,
+        "avg_power": 210,
+        "avg_pace": None,
+        "conditions": None,
+    }
+
+    computed = transformer.compute(normalized, {"ftp": 280, "resting_hr": 50}, fit_data)
+
+    np_whole_ride = _compute_weighted_power([r.power for r in records])
+    assert computed["weighted_power"] == np_whole_ride
+    assert computed["intensity_ratio"] == pytest.approx(np_whole_ride / 280, abs=0.001)
+    assert computed["load_score"] == pytest.approx((2700 / 3600) * (np_whole_ride / 280) ** 2 * 100, abs=0.1)
+    intent = computed["session_intent"]
+    # Warm-up lap (600 s) and cool-down lap (300 s) stripped: (300x260 + 300x120 + 1200x305) / 1800 / 280.
+    assert intent["work_portion_s"] == 1800
+    assert intent["work_intensity_ratio"] == pytest.approx(266.67 / 280, abs=0.001)
+    assert intent["work_intensity_basis"] == "avg_power/ftp"
+    assert intent["work_intensity_ratio"] != computed["intensity_ratio"]
+    assert intent["label_source"] == "bands"  # two work laps: the detector split the ride
+
+
+def test_run_intensity_ratio_is_pace_based_when_a_threshold_pace_exists_even_with_hr(transformer, sample_garmin_run):
+    """Audit §2.7. Output over threshold first: a run with HR AND a threshold pace reads
+    avg speed / threshold speed; load is pace-first too (D3), with the HR load kept beside it."""
+    fit_data = make_run_fit_data(avg_hr=145, duration_s=3600, distance_m=10000.0)  # 2.78 m/s
+    normalized = transformer.normalize(sample_garmin_run)
+
+    computed = transformer.compute(normalized, {"lthr_run": 172, "resting_hr": 48, "threshold_speed": 3.5}, fit_data)
+
+    assert computed["intensity_ratio"] == pytest.approx(2.78 / 3.5, abs=0.001)  # not 145 / 172
+    assert computed["hr_load_score"] == _compute_hr_load_score([r.hr for r in fit_data.records], 172, 48)
+    assert computed["load_basis"] == LoadBasis.PACE
+
+
+def test_summary_run_intensity_ratio_is_pace_based_when_a_threshold_pace_exists(transformer):
+    """The summary-only path follows the same rule: 6:00/km = 2.778 m/s over 3.5 m/s."""
+    normalized = {
+        "activity_type": SportType.RUN,
+        "duration_minutes": 60,
+        "avg_hr": 145,
+        "max_hr": 165,
+        "distance_km": 10.0,
+        "avg_power": None,
+        "avg_pace": "6:00",
+        "conditions": None,
+    }
+
+    computed = transformer.compute(normalized, {"lthr_run": 172, "resting_hr": 48, "threshold_speed": 3.5}, None)
+
+    assert computed["intensity_ratio"] == pytest.approx(2.7778 / 3.5, abs=0.001)
+    assert computed["load_score"] == pytest.approx((2.7778 / 3.5) ** 2 * 100, abs=0.1)  # pace first (D3)
+    assert computed["load_basis"] == LoadBasis.PACE
+    assert computed["hr_load_score"] is not None and computed["hr_load_score"] > 0  # the HR load beside it
+
+
+def test_swim_has_no_whole_session_intensity_ratio_but_the_intent_carries_the_main_set(transformer):
+    """A swim never gets an `intensity_ratio` (the per-second swim speed stream is the least
+    trustworthy signal ingested); the CSS-relative main-set figure still reaches the payload."""
+    t0 = datetime(2026, 6, 1, 7, 0, 0)
+    records = [
+        FitRecord(
+            timestamp=t0 + timedelta(seconds=i),
+            hr=None,
+            power=None,
+            speed=1.3,
+            cadence=None,
+            position=None,
+            altitude=None,
+        )
+        for i in range(1200)
+    ]
+    fit_data = FitData(
+        records=records, laps=[], session=FitSession(sport="swimming", total_time_s=1200, total_distance_m=1560.0)
+    )
+    normalized = {
+        "activity_type": SportType.SWIM,
+        "duration_minutes": 20,
+        "duration_seconds": 1200.0,
+        "avg_hr": None,
+        "max_hr": None,
+        "distance_km": 1.56,
+        "avg_power": None,
+        "avg_pace": None,
+        "conditions": None,
+    }
+
+    computed = transformer.compute(normalized, {"css": 1.389}, fit_data)
+
+    assert computed["intensity_ratio"] is None
+    intent = computed["session_intent"]
+    assert intent["work_intensity_ratio"] == pytest.approx(1.3 / 1.389, abs=0.001)
+    assert intent["work_intensity_basis"] == "avg_speed/css"
+
+
+def _smart_recorded(fit_data, every: int = 2):
+    """Mark every `every`-th record as gap-fill interpolation, as parse_fit would."""
+    for i, rec in enumerate(fit_data.records):
+        rec.is_interpolated = bool(i % every)
+    fit_data.interpolated_seconds = sum(1 for r in fit_data.records if r.is_interpolated)
+    return fit_data
+
+
+def test_smart_recording_peaks_fall_back_to_the_larger_garmin_summary_value(
+    transformer, sample_garmin_bike, athlete_metrics
+):
+    """Half the stream interpolated flattens the short windows; the summary
+    columns take the larger of the stream peak and Garmin's maxAvgPower_N,
+    while peak_efforts stay stream-derived (they carry a start offset)."""
+    fit_data = _smart_recorded(make_bike_fit_data(duration_s=1800, avg_power=200, power_variance=0))
+    raw = {**sample_garmin_bike, "maxAvgPower_5": 610.0, "maxAvgPower_60": 250.0, "maxAvgPower_300": 150.0}
+
+    result = transformer.transform(raw, athlete_metrics, fit_data)
+
+    assert result.peak_power_5s == 610
+    assert result.peak_power_1min == 250
+    assert result.peak_power_5min == 200  # the stream stands where it is the larger
+    assert result.peak_power_20min == 200  # no summary value: the stream
+    assert _peak(result, effort_type="power", duration_seconds=5)["value"] == 200.0
+
+
+def test_one_hz_recording_keeps_the_stream_peaks_over_a_higher_summary_value(
+    transformer, sample_garmin_bike, athlete_metrics
+):
+    fit_data = make_bike_fit_data(duration_s=1800, avg_power=200, power_variance=0)  # nothing interpolated
+    raw = {**sample_garmin_bike, "maxAvgPower_5": 610.0}
+
+    result = transformer.transform(raw, athlete_metrics, fit_data)
+
+    assert result.peak_power_5s == 200
+
+
+def test_light_interpolation_is_not_material(transformer, sample_garmin_bike, athlete_metrics):
+    """A 1 Hz file with a few dropped seconds (here 5 %) keeps its stream peaks."""
+    fit_data = make_bike_fit_data(duration_s=1800, avg_power=200, power_variance=0)
+    for i, rec in enumerate(fit_data.records):
+        rec.is_interpolated = i % 20 == 0
+    fit_data.interpolated_seconds = 90
+    raw = {**sample_garmin_bike, "maxAvgPower_5": 610.0}
+
+    result = transformer.transform(raw, athlete_metrics, fit_data)
+
+    assert result.peak_power_5s == 200
+
+
+# ---------------------------------------------------------------------------
+# #319 — pool lengths become splits after the laps; the two dynamics channels
+# ---------------------------------------------------------------------------
+
+
+def _pool_swim_fit_data(*, with_lengths: bool) -> FitData:
+    """600 s in a 25 m pool at 1.1 m/s: two laps and, when asked, ten FIT
+    lengths — two sets of four swum lengths, each followed by a rest at the wall."""
+    start = datetime(2026, 9, 1, 6, 30, tzinfo=timezone.utc)
+    records = [
+        FitRecord(timestamp=start + timedelta(seconds=i), hr=135 + (i % 5), power=None,
+                  speed=1.1, cadence=None, position=None, altitude=None)
+        for i in range(600)
+    ]
+    laps = [
+        FitLap(start=start, duration_s=300, distance_m=330.0, avg_hr=136, max_hr=142,
+               avg_power=None, avg_cadence=None, trigger="manual"),
+        FitLap(start=start + timedelta(seconds=300), duration_s=300, distance_m=330.0, avg_hr=138,
+               max_hr=144, avg_power=None, avg_cadence=None, trigger="manual"),
+    ]
+    lengths: list[FitLength] = []
+    if with_lengths:
+        t = 0
+        for _set in range(2):
+            for _ in range(4):
+                lengths.append(FitLength(
+                    start=start + timedelta(seconds=t), duration_s=30.0,
+                    length_type="active", swim_stroke="freestyle", stroke_count=20,
+                ))
+                t += 30
+            lengths.append(FitLength(
+                start=start + timedelta(seconds=t), duration_s=20.0,
+                length_type="idle", swim_stroke=None, stroke_count=None,
+            ))
+            t += 20
+    session = FitSession(sport="swimming", total_time_s=600, total_distance_m=660.0, pool_length_m=25.0)
+    return FitData(records=records, laps=laps, session=session, lengths=lengths)
+
+
+_POOL_SWIM_RAW = {
+    "activityId": 319,
+    "activityType": {"typeKey": "lap_swimming"},
+    "startTimeGMT": "2026-09-01T06:30:00.0",
+    "duration": 600.0,
+    "distance": 660.0,
+    "averageHR": 137.0,
+    "maxHR": 144.0,
+}
+
+
+def test_pool_swim_lengths_become_one_split_each_after_the_laps(transformer):
+    """The measurable claim (#319): a pool-swim FIT with lengths yields one
+    split per length — after the laps, which keep their positions."""
+    result = transformer.transform(_POOL_SWIM_RAW, {"css": 1.2}, _pool_swim_fit_data(with_lengths=True))
+
+    laps, lengths = lap_splits(result.splits), length_splits(result.splits)
+    assert len(laps) == 2 and len(lengths) == 10
+    assert [s.split_order for s in laps] == [0, 1]
+    assert [s.split_order for s in lengths] == list(range(2, 12))
+    swum = [s for s in lengths if s.split_type == LENGTH_SPLIT_TYPE]
+    rests = [s for s in lengths if s.split_type == LENGTH_IDLE_SPLIT_TYPE]
+    assert len(swum) == 8 and len(rests) == 2
+    assert all(s.distance_meters == 25.0 and s.stroke_count == 20 and s.swim_stroke == "freestyle" for s in swum)
+    assert all(s.duration_seconds == 30 and s.avg_pace == "20:00" for s in swum)  # 30 s per 25 m
+    assert all(s.distance_meters is None and s.stroke_count is None and s.swim_stroke is None for s in rests)
+    assert all(s.duration_seconds == 20 and s.lap_trigger is None for s in rests)
+    # Positioned in the stream exactly as a lap is: the fifth length (the
+    # first rest) starts at 120 s.
+    assert lengths[4].stream_offset_s == 120
+    # A length never receives a lap classification or a per-lap zone split.
+    assert all(s.dominant_zone is None and s.zone_hr is None for s in lengths)
+
+
+def test_lengths_do_not_change_the_lap_based_answers(transformer):
+    """Every lap consumer runs over the laps alone: the same swim with and
+    without its lengths gives the same laps, title, intent, classification and
+    per-lap zones."""
+    metrics = {"css": 1.2, "lthr": 165, "resting_hr": 50}
+    with_lengths = transformer.transform(_POOL_SWIM_RAW, metrics, _pool_swim_fit_data(with_lengths=True))
+    without = transformer.transform(_POOL_SWIM_RAW, metrics, _pool_swim_fit_data(with_lengths=False))
+
+    assert length_splits(without.splits) == [] and len(length_splits(with_lengths.splits)) == 10
+    assert lap_splits(with_lengths.splits) == lap_splits(without.splits)
+    assert with_lengths.interval_summary == without.interval_summary
+    assert with_lengths.session_intent == without.session_intent
+    assert with_lengths.interval_analysis == without.interval_analysis
+    assert with_lengths.load_score == without.load_score
+    assert with_lengths.hr_pace_decoupling == without.hr_pace_decoupling
+    assert with_lengths.zone_distribution == without.zone_distribution
+
+
+def test_a_length_without_a_pool_length_carries_no_distance(transformer):
+    """The message has no distance of its own; without the session's pool
+    length the strokes are still the strokes and the distance is honestly None."""
+    fit = _pool_swim_fit_data(with_lengths=True)
+    fit.session.pool_length_m = None
+    result = transformer.transform(_POOL_SWIM_RAW, {}, fit)
+    swum = [s for s in length_splits(result.splits) if s.split_type == LENGTH_SPLIT_TYPE]
+    assert swum and all(s.distance_meters is None and s.avg_pace is None for s in swum)
+    assert all(s.stroke_count == 20 for s in swum)
+
+
+def test_the_two_dynamics_channels_reach_the_stream_after_transform(transformer, sample_garmin_run, athlete_metrics):
+    """`stance_time_balance` and `vertical_ratio` were parsed into FitRecord
+    and dropped before the stream; now they are channels, beside a derived
+    grade and the interpolation count."""
+    fit_data = make_run_fit_data(avg_hr=145, duration_s=600)
+    for i, r in enumerate(fit_data.records):
+        r.stance_time_balance = 49.4 + (i % 2) * 0.4
+        r.vertical_ratio = 8.6
+        r.altitude = 50.0 + 0.05 * i
+    result = transformer.transform(sample_garmin_run, athlete_metrics, fit_data)
+    payload = result.stream_payload
+    assert payload.channels["stance_time_balance"][0] == pytest.approx(49.56, abs=0.01)
+    assert payload.channels["vertical_ratio"][0] == pytest.approx(8.6)
+    assert "grade" in payload.channels
+    assert payload.interpolated_seconds == 0
+
+
+def test_a_two_rep_sweet_spot_ride_has_its_reps_and_no_decoupling(transformer):
+    """WORKLOG D163. 12 min warm-up, 2 x 18 min at 0.88 FTP with a 5 min spin, 5 min cool-down,
+    no laps and no watch steps: the interval analysis holds the two reps, and no decoupling is read
+    across the recovery. Before, the two bouts made the ride ``continuous``: no reps, and a
+    decoupling over the whole work portion, recovery included."""
+    ftp = 300
+    shape = [(720, 160, 120), (1080, 264, 163), (300, 165, 142), (1080, 264, 165), (300, 150, 125)]
+    t0 = datetime(2026, 11, 18, 17, 0, 0)
+    records, second = [], 0
+    for seconds, watts, hr in shape:
+        for _ in range(seconds):
+            records.append(
+                FitRecord(
+                    timestamp=t0 + timedelta(seconds=second),
+                    hr=hr,
+                    power=watts,
+                    speed=9.5,
+                    cadence=85,
+                    position=None,
+                    altitude=None,
+                )
+            )
+            second += 1
+    session = FitSession(sport="cycling", total_time_s=second, total_distance_m=9.5 * second)
+    fit_data = FitData(records=records, laps=[], session=session)
+    normalized = {
+        "activity_type": SportType.BIKE,
+        "duration_minutes": round(second / 60),
+        "duration_seconds": float(second),
+        "avg_hr": 149,
+        "max_hr": 171,
+        "distance_km": round(9.5 * second / 1000, 2),
+        "avg_power": 219,
+        "avg_pace": None,
+        "conditions": None,
+    }
+
+    computed = transformer.compute(normalized, {"ftp": ftp, "resting_hr": 50}, fit_data)
+
+    assert computed["session_intent"]["structure"] == "long_intervals"
+    reps = [bout for interval_set in computed["interval_analysis"]["sets"] for bout in interval_set["bouts"]]
+    assert [round(bout["duration_sec"] / 60) for bout in reps] == [18, 18]
+    assert computed["hr_pace_decoupling"] is None

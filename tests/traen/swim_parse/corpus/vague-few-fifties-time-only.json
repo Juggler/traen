@@ -1,0 +1,15 @@
+{
+  "note": "Synthetic, written 2026-11-04 for WP13: a count given as a word with only a time stated. 'A few' is 4. With no stated distance the easy swimming has nothing to take metres from, so it stays without one: the fill never guesses metres, and the gate asks about the unaccounted time.",
+  "css_seconds_per_100m": 100.0,
+  "text": "45 minutes: a few 50s fast, plenty of easy swimming between them",
+  "expected": {
+    "sets": [
+      {
+        "label": "50s",
+        "count_word": "few",
+        "reps": 4,
+        "rep_distance_m": 50.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "note": "Everything stated, nothing to infer: one continuous rep whose distance AND time the athlete gave. If a parse cannot get this exactly right, the rep_seconds contract is not understood. The effort is labelled `race` because 'time trial' IS an effort word — a coach records a TT as maximal for the distance, and an earlier label that left intensity off was under-specified rather than neutral.",
+  "css_seconds_per_100m": 100.0,
+  "text": "Straight 1500 time trial, 24:10",
+  "expected": {
+    "sets": [
+      {
+        "order": 1,
+        "reps": 1,
+        "rep_distance_m": 1500.0,
+        "rep_seconds": 1450.0
+      }
+    ],
+    "canonical": "WORK 1500m @24:10 !race@set",
+    "swum_seconds_range": [
+      1400,
+      1520
+    ],
+    "estimated_tss_range": [
+      38,
+      50
+    ]
+  }
+}

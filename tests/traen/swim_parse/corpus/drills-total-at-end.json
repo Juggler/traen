@@ -1,0 +1,29 @@
+{
+  "note": "The total arrives in the LAST line rather than the first, and a named drill ('catch-up') sits between two sets. Tests that the envelope is found wherever it is written.",
+  "css_seconds_per_100m": 78.0,
+  "text": "800 warm up with drills\n4x50 catch-up drill, 15 sec rest\n16x50 on 0:55\n200 easy\nSession was 45 minutes",
+  "expected": {
+    "sets": [
+      {
+        "order": 2,
+        "reps": 4,
+        "rep_distance_m": 50.0,
+        "rest_seconds": 15.0
+      },
+      {
+        "order": 3,
+        "reps": 16,
+        "rep_distance_m": 50.0,
+        "send_off_seconds": 55.0
+      }
+    ],
+    "swum_seconds_range": [
+      1800,
+      2760
+    ],
+    "estimated_tss_range": [
+      23,
+      55
+    ]
+  }
+}

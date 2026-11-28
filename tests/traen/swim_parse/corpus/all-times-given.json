@@ -1,0 +1,31 @@
+{
+  "note": "Every time stated, no total. A pull set on a send-off with the held pace given, so rest is derived and must not be double-counted.",
+  "css_seconds_per_100m": 92.0,
+  "text": "500 warm up 10:00\n3x400 pull on 7:30, holding 6:40\n200 easy 4:00",
+  "expected": {
+    "sets": [
+      {
+        "order": 1,
+        "reps": 1,
+        "rep_distance_m": 500.0,
+        "rep_seconds": 600.0
+      },
+      {
+        "order": 2,
+        "reps": 3,
+        "rep_distance_m": 400.0,
+        "rep_seconds": 400.0,
+        "send_off_seconds": 450.0
+      }
+    ],
+    "canonical": "WU 500m @10:00\nWORK 3x400m @6:40 st7:30 ~pull\nEZ 200m @4:00 !easy@set",
+    "swum_seconds_range": [
+      2050,
+      2250
+    ],
+    "estimated_tss_range": [
+      36,
+      50
+    ]
+  }
+}

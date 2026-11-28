@@ -1,0 +1,26 @@
+name: two trustworthy FTP tests disagreeing — confidence drops to low
+description: |
+  Two fresh protocol tests disagree by > 5% (major trust disagreement).
+  Top candidate remains authoritative but confidence is scored LOW.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: ftp
+    value: 260
+    unit: W
+    source_type: protocol_test
+    source_date: "2026-03-25"
+    protocol_quality: high
+  - anchor_id: ftp
+    value: 290
+    unit: W
+    source_type: protocol_test
+    source_date: "2026-03-20"
+    protocol_quality: high
+expected:
+  authoritative:
+    ftp:
+      selection_status: authoritative
+      confidence_level: low
+      limiting_factors_contains: ["major disagreement between trustworthy sources"]
+  reasoning_summary: Major disagreement between trustworthy sources degrades confidence, not status.

@@ -1,0 +1,127 @@
+"""``training_forecast(draft?)`` — the load projection without the season plan (the MCP
+pivot, WP3b).
+
+Driven through the handler ``/mcp`` runs. The projection runs from the athlete's today to
+the last planned session, stored or drafted; a draft is laid over the stored sessions as
+``put_sessions`` would leave them and nothing is written; blocks and races decorate
+nothing; the standing commitments' expected load stays (D1, option B).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import json
+
+import pytest
+import time_machine
+from sqlalchemy import select
+
+from tests.traen.analytics.prescription.builders import seg, session_dict
+from tests.traen.audit_yaml import endurance_session, week_yaml
+from tests.traen.mcp_calls import ToolError, mcp_call
+from tests.traen.plan_seed import seed_week
+from traen.app import tools
+from traen.app.mcp.toolspec import description_for, schema_for
+from traen.coach.commitments import put_commitment
+from traen.db.coach_models import PlanSession
+from traen.db.context import use_athlete
+from traen.db.session import open_session
+from traen.db.tenancy import provision_user, use_subject
+from traen.plan.commitments import StandingCommitment
+
+SUBJECT = "github|forecast-dated"
+#: Wednesday 2026-10-14 (2026-W42), midday.
+CLOCK = dt.datetime(2026, 10, 14, 12, 0, tzinfo=dt.timezone.utc)
+TODAY = CLOCK.date()
+RUN, RIDE, LONG = "s_forecast01", "s_forecast02", "s_forecast03"
+
+
+@pytest.fixture(autouse=True)
+def _plan():
+    provision_user(SUBJECT)
+    with time_machine.travel(CLOCK, tick=False), use_subject(SUBJECT):
+        seed_week(week_yaml("2026-W43", [
+            endurance_session(sport="run", day="tue", minutes=45, workout_type="easy", sid=RUN, title="Easy run"),
+            endurance_session(sport="bike", day="thu", minutes=60, workout_type="endurance", sid=RIDE,
+                              title="Endurance ride"),
+        ]))
+        seed_week(week_yaml("2026-W44", [
+            endurance_session(sport="run", day="sat", minutes=90, workout_type="long", sid=LONG, title="Long run"),
+        ]))
+
+
+def _forecast(**args) -> dict:
+    return mcp_call(SUBJECT, "training_forecast", args, clock=CLOCK)
+
+
+def _week(payload: dict, iso: str) -> dict:
+    return next(w for w in payload["weeks"] if w["iso_week"] == iso)
+
+
+def test_the_published_definition_is_a_draft_within_its_budget():
+    schema = schema_for(tools.training_forecast)
+    assert set(schema["properties"]) == {"draft"}
+    description = description_for(tools.training_forecast)
+    assert len(description) <= 400
+    assert len(schema["properties"]["draft"]["description"]) <= 100
+    assert len(description) + len(json.dumps(schema, ensure_ascii=False)) <= 1_000
+    for gone in ("put_week", "week_yaml", "macro", "anchor_date"):
+        assert gone not in description
+
+
+def test_it_needs_no_season_plan_and_runs_from_today_to_the_last_planned_session():
+    payload = _forecast()
+    assert payload["seed"]["anchor_date"] == TODAY.isoformat()
+    assert [w["iso_week"] for w in payload["weeks"]] == ["2026-W42", "2026-W43", "2026-W44"]
+    assert payload["coverage"] == "projected 2026-W42 - 2026-W44, to 2026-10-31"
+    for week in payload["weeks"]:
+        assert "block" not in week and "block_focus" not in week
+        assert "flag_codes" not in week  # the ramp is a number, never a flag (D4's principle)
+    assert "flags" not in payload
+    assert "days" not in payload  # the dashboard's daily points are in no published output
+    assert _week(payload, "2026-W44")["ramp_pct"] is not None
+    assert _week(payload, "2026-W42")["planned_tss"] == 0.0
+    assert _week(payload, "2026-W43")["session_tss"] > 0 and _week(payload, "2026-W44")["session_tss"] > 0
+
+
+def test_a_draft_is_projected_as_put_sessions_would_leave_it_and_nothing_is_written():
+    with use_athlete(provision_user(SUBJECT)), open_session() as s:
+        before = {r.id: (r.iso_week, r.day, r.revision) for r in s.execute(select(PlanSession)).scalars()}
+    later = session_dict("run", "easy", seg(min_=60, pct=70), sid="s_forecast04", day="2026-11-04", title="Later")
+    longer = _forecast(draft={"items": [json.dumps(later)]})
+    assert [w["iso_week"] for w in longer["weeks"]][-1] == "2026-W45"
+    assert longer["coverage"].endswith("to 2026-11-04")
+    shorter = _forecast(draft={"remove": [LONG]})
+    assert [w["iso_week"] for w in shorter["weeks"]] == ["2026-W42", "2026-W43"]
+    assert shorter["coverage"].endswith("to 2026-10-22")  # the ride, now the last session
+    with use_athlete(provision_user(SUBJECT)), open_session() as s:
+        after = {r.id: (r.iso_week, r.day, r.revision) for r in s.execute(select(PlanSession)).scalars()}
+    assert after == before
+
+
+def test_a_draft_that_cannot_be_laid_over_the_plan_is_refused():
+    with pytest.raises(ToolError, match="not on record"):
+        _forecast(draft={"remove": ["s_nosuchxxxx"]})
+
+
+def test_with_nothing_planned_ahead_there_is_nothing_to_project():
+    payload = _forecast(draft={"remove": [RUN, RIDE, LONG]})
+    assert payload["weeks"] == []
+    assert payload["coverage"] == "nothing planned after 2026-10-14"
+
+
+def test_the_commute_load_stays_beside_the_sessions():
+    with use_athlete(provision_user(SUBJECT)), open_session() as s:
+        put_commitment(s, StandingCommitment.model_validate({
+            "id": "c_00000000aa", "label": "Bike commute", "sport": "bike", "active_from": "2026-01-01",
+            "recurrence": {"days": ["mon", "tue", "wed", "thu", "fri"], "times_per_day": 2},
+            "expected": {"duration_minutes": 30.0, "distance_km": 13.0, "estimated_load": 17.0},
+            "load_basis": "device", "consumes_availability": False,
+            "match_rule": {"duration_minutes_min": 20, "duration_minutes_max": 45},
+        }), today=TODAY)
+    payload = _forecast()
+    # W42: Thursday and Friday after today; W43: all five weekdays; W44: to Saturday.
+    assert _week(payload, "2026-W42")["commitment_tss"] == pytest.approx(2 * 2 * 17.0)
+    w43 = _week(payload, "2026-W43")
+    assert w43["commitment_tss"] == pytest.approx(5 * 2 * 17.0)
+    assert w43["planned_tss"] == pytest.approx(w43["session_tss"] + w43["commitment_tss"])

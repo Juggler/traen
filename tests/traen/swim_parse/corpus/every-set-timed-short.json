@@ -1,0 +1,31 @@
+{
+  "note": "A short session with every set timed, including a send-off set whose per-rep time is stated. Small enough that a single misread moves the load visibly.",
+  "css_seconds_per_100m": 76.0,
+  "text": "22 min\n300 wu in 5:45\n10x50 on 0:50, each in 0:36\n200 down in 3:50",
+  "expected": {
+    "sets": [
+      {
+        "order": 1,
+        "reps": 1,
+        "rep_distance_m": 300.0,
+        "rep_seconds": 345.0
+      },
+      {
+        "order": 2,
+        "reps": 10,
+        "rep_distance_m": 50.0,
+        "rep_seconds": 36.0,
+        "send_off_seconds": 50.0
+      }
+    ],
+    "canonical": "WU 300m @5:45\nWORK 10x50m @0:36 st0:50\nCD 200m @3:50",
+    "swum_seconds_range": [
+      1000,
+      1320
+    ],
+    "estimated_tss_range": [
+      14,
+      26
+    ]
+  }
+}

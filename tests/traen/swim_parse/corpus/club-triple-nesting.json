@@ -1,0 +1,41 @@
+{
+  "note": "Synthetic, written 2026-09-25 in the style of a real athlete's club-swim notes (send-offs as 'start'/'st.', pauses as 'P0:10'/'sek pause', per-100 pace blocks, nested repeats). The shape that failed in production: two levels of brackets with a per-rep pause, an easy swim 'after each round', and a per-100 paced block.",
+  "css_seconds_per_100m": 85.0,
+  "text": "500 easy. 6x25 @0:19. St. 0:35\n2x(3x(100m @1:30. P0:10, 50m @0:43. P0:15)) 50 easy after each round\nAll next is with pull buoy, start 1:50 per 100m. Held 1:33 pace\n1x300\n2x200\nThen 4x50 without buoy at 0:41, start 0:55\n200 easy swim down\nTotal time was 1 hour 15 min. There were some small breaks here and there",
+  "expected": {
+    "total_distance_m": [
+      2750,
+      2950
+    ],
+    "sets": [
+      {
+        "label": "6x25",
+        "reps": 6,
+        "rep_distance_m": 25.0,
+        "rep_seconds": 19.0,
+        "send_off_seconds": 35.0
+      },
+      {
+        "label": "1x300",
+        "reps": 1,
+        "rep_distance_m": 300.0,
+        "rep_seconds": 279.0,
+        "send_off_seconds": 330.0
+      },
+      {
+        "label": "2x200",
+        "reps": 2,
+        "rep_distance_m": 200.0,
+        "rep_seconds": 186.0,
+        "send_off_seconds": 220.0
+      },
+      {
+        "label": "4x50",
+        "reps": 4,
+        "rep_distance_m": 50.0,
+        "rep_seconds": 41.0,
+        "send_off_seconds": 55.0
+      }
+    ]
+  }
+}

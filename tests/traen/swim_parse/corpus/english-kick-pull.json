@@ -1,0 +1,21 @@
+{
+  "note": "Plain English, no Danish, no typos. Deliberately unlike the development example: kick and pull equipment, a descending set, and a rest-based (not send-off) interval.",
+  "css_seconds_per_100m": 80.0,
+  "text": "45 min total\n400 warm up\n8x50 kick with board, 15 sec rest\n4x200 pull, descend 1-4, 3:10 send off\n200 easy swim down",
+  "expected": {
+    "sets": [
+      {
+        "order": 2,
+        "reps": 8,
+        "rep_distance_m": 50.0,
+        "rest_seconds": 15.0
+      },
+      {
+        "order": 3,
+        "reps": 4,
+        "rep_distance_m": 200.0,
+        "send_off_seconds": 190.0
+      }
+    ]
+  }
+}

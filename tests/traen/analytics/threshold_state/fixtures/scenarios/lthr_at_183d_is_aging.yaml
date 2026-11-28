@@ -1,0 +1,17 @@
+name: LTHR at 183 days is aging
+description: LTHR fresh_max=182 — 183d is aging; its stale band begins past the 365-day candidate window.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: lthr_cycling
+    value: 168
+    unit: bpm
+    source_type: protocol_test
+    source_date: "2025-10-05"
+    protocol_quality: high
+expected:
+  authoritative:
+    lthr_cycling:
+      staleness_band: aging
+      selection_status: authoritative
+  reasoning_summary: LTHR drifts slowly — still only aging half a year after the test.

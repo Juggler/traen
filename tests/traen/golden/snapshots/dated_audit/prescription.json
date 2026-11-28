@@ -1,0 +1,229 @@
+{
+ "start": "2026-07-06",
+ "end": "2026-07-12",
+ "evidence_date": "2026-07-06",
+ "weeks": [
+  {
+   "iso_week": "2026-W28",
+   "ramp": {
+    "exposure_scope": "authored_and_commitments",
+    "total_planned_minutes": 260.0,
+    "total_planned_tss": 230.0,
+    "total_authored_minutes": 260.0,
+    "total_commitment_minutes": 0.0,
+    "sports": [
+     {
+      "sport": "run",
+      "planned_minutes": 170.0,
+      "planned_tss": 166.6,
+      "session_count": 3,
+      "authored_minutes": 170.0,
+      "commitment_minutes": 0.0,
+      "authored_session_count": 3,
+      "commitment_occurrence_count": 0,
+      "commitment_minutes_on_budget": 0.0,
+      "baseline_weekly_minutes_28d": 60.0,
+      "longest_planned_minutes": 75.0,
+      "longest_executed_minutes_30d": 60.0,
+      "weeks_higher_in_52": 0
+     },
+     {
+      "sport": "bike",
+      "planned_minutes": 90.0,
+      "planned_tss": 63.4,
+      "session_count": 1,
+      "authored_minutes": 90.0,
+      "commitment_minutes": 0.0,
+      "authored_session_count": 1,
+      "commitment_occurrence_count": 0,
+      "commitment_minutes_on_budget": 0.0,
+      "baseline_weekly_minutes_28d": 0.0,
+      "longest_planned_minutes": 90.0
+     }
+    ],
+    "notes": [
+     "bike: little recent history (28d avg 0 min/wk < 30) — treat progression as return-from-break.",
+     "2026-W27 has no stored session, so prev_week_total_minutes is unknown rather than 0; what was run then is in each sport's 28-day baseline."
+    ]
+   },
+   "distribution": {
+    "exposure_scope": "authored_only",
+    "sports": [
+     {
+      "sport": "run",
+      "zones": [
+       {
+        "zone": "Z1",
+        "minutes": 142.0
+       },
+       {
+        "zone": "Z4",
+        "minutes": 10.0
+       },
+       {
+        "zone": "Z5b",
+        "minutes": 18.0
+       }
+      ],
+      "low_minutes": 142.0,
+      "mid_minutes": 10.0,
+      "high_minutes": 18.0,
+      "unresolved_minutes": 0.0
+     },
+     {
+      "sport": "bike",
+      "zones": [
+       {
+        "zone": "Z2",
+        "minutes": 90.0
+       }
+      ],
+      "low_minutes": 90.0,
+      "mid_minutes": 0.0,
+      "high_minutes": 0.0,
+      "unresolved_minutes": 0.0
+     }
+    ],
+    "low_share": 0.892,
+    "mid_share": 0.038,
+    "high_share": 0.069,
+    "excluded_minutes": 0.0,
+    "confidence": "ok",
+    "notes": []
+   },
+   "prescription": {
+    "exposure_scope": "authored_only",
+    "sessions": [
+     {
+      "session_id": "s_chrpr00001",
+      "day": "tue",
+      "workout_type": "hills",
+      "computed": "threshold",
+      "resolution": "clean",
+      "check": "not_checkable",
+      "effective": "hard by both",
+      "minutes": "low 30 mid 10; endurance 30 threshold 10; 75/25/0%",
+      "work": "10x1min@0.95 ~4:26/km r1min",
+      "note": "terrain sets the load, not pace",
+      "key": "hard type hills"
+     },
+     {
+      "session_id": "s_chrpr00002",
+      "day": "thu",
+      "workout_type": "tempo",
+      "computed": "vo2max",
+      "resolution": "clean",
+      "check": "mismatch",
+      "effective": "hard by structure",
+      "minutes": "low 37 high 18; endurance 37 vo2max 18; 67/0/33%",
+      "work": "6x3min@1.07 r2min",
+      "key": "hard by structure: class vo2max"
+     },
+     {
+      "session_id": "s_chrpr00003",
+      "day": "sat",
+      "workout_type": "endurance",
+      "computed": "endurance",
+      "resolution": "clean",
+      "check": "compatible",
+      "effective": "easy by both",
+      "minutes": "low 90; endurance 90; 100/0/0%",
+      "work": "90min@0.65"
+     },
+     {
+      "session_id": "s_chrpr00004",
+      "day": "sun",
+      "workout_type": "long",
+      "computed": "endurance",
+      "resolution": "clean",
+      "check": "compatible",
+      "effective": "easy by both",
+      "minutes": "low 75; endurance 75; 100/0/0%",
+      "work": "75min@0.75"
+     }
+    ]
+   },
+   "spacing": {
+    "exposure_scope": "authored_only",
+    "hard_sessions": [
+     {
+      "session_id": "s_chrpr00001",
+      "title": "HR hills",
+      "sport": "run",
+      "date": "2026-07-07",
+      "workout_type": "hills",
+      "from_previous_week": false
+     },
+     {
+      "session_id": "s_chrpr00002",
+      "title": "Tempo Thursday",
+      "sport": "run",
+      "date": "2026-07-09",
+      "workout_type": "tempo",
+      "from_previous_week": false
+     }
+    ],
+    "seam_considered": false,
+    "notes": []
+   },
+   "recovery": {
+    "exposure_scope": "authored_only",
+    "rest_days": 3,
+    "easy_days": 2,
+    "rest_days_with_commitments": 0,
+    "max_consecutive_training_days": 2,
+    "hard_count_total": 2,
+    "hard_count_by_sport": {
+     "run": 2
+    },
+    "quality_count_total": 2,
+    "quality_count_by_sport": {
+     "run": 2
+    },
+    "vo2_count_total": 1,
+    "planned_monotony": 1.1,
+    "planned_strain": 251.1,
+    "notes": []
+   },
+   "flags": [
+    {
+     "code": "LONG_RUN_SPIKE",
+     "severity": "warning",
+     "message": "longest planned run 75 min (AUTHORED sessions only — a standing commitment is never the week's long run) is 1.25x the longest run in the last 30 days (60 min), by minutes. Frandsen 2025 measured distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the injury rate of runs within 10 % (observational, recreational runners). Minutes are traen's proxy.",
+     "session_ids": []
+    },
+    {
+     "code": "HR_TARGET_UNSUITABLE",
+     "severity": "info",
+     "message": "'HR hills' (tue) targets heart rate on 'step' (short rep).",
+     "session_ids": [
+      "s_chrpr00001"
+     ]
+    },
+    {
+     "code": "WORKOUT_TYPE_MISMATCH",
+     "severity": "warning",
+     "message": "'Tempo Thursday' (thu) is labelled tempo, but 18 of its 18 work minutes sit at 1.07 of threshold (vo2max).",
+     "session_ids": [
+      "s_chrpr00002"
+     ]
+    },
+    {
+     "code": "STALE_ANCHOR_TARGETS",
+     "severity": "warning",
+     "message": "1 bike session(s) prescribe intensity of ftp, and ftp is stale — percent targets inherit that error; retest (or declare_threshold) before precision work leans on it.",
+     "session_ids": [
+      "s_chrpr00003"
+     ]
+    }
+   ],
+   "notes": [
+    "2 session(s) load-estimated at low confidence: HR hills (hr_mapped_to_pace,open_fallback), Tempo Thursday (open_fallback)"
+   ]
+  }
+ ],
+ "warnings": [],
+ "submission_blockers": [],
+ "anchors": [],
+ "notes": []
+}

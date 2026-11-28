@@ -1,0 +1,80 @@
+// The dashboard's route table: every route's hash, read (`parseAppHash`) and written (`routeHash`)
+// here and nowhere else, and the pages the navigation reaches (`PAGES`). Pure, so it imports
+// cleanly under the node test env.
+//
+//   #/today · #/calendar[/<monday>] · #/plan · #/stats[/<viewId>]
+//   #/profile[/zones|/suggest] · #/session/<id>
+//   #/activity/<key> · #/activities
+//
+// A query is split off BEFORE the path is split on "/", so a route that carries
+// one ("#/stats/load.pmc?x=1") still parses by its path. Anything unrecognised
+// lands on Today — among it a retired #/coach… link (a bookmark, an old push or a
+// card's "talk it through"): the in-app coach chat is gone. So does the retired
+// components page, #/design; a retired Profile page (the coach log, the wiki, the
+// owner's admin page) lands on the Profile overview. #/reel is the legacy Stats URL.
+
+/** The pages the navigation reaches, in its order, each with the name its tab and title say. Plan
+ *  is shown only with a plan above the sessions (P3-SPEC decision 1), but always reachable by its link. */
+export const PAGES = [
+  { id: "today", label: "Today" },
+  { id: "calendar", label: "Calendar" },
+  { id: "plan", label: "Plan" },
+  { id: "stats", label: "Stats" },
+  { id: "profile", label: "Profile" },
+];
+
+// The navigation's destinations; anything unrecognised lands on "today".
+export const MODES = new Set(PAGES.map((p) => p.id));
+
+const PROFILE_SUBS = ["zones", "suggest"];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Parse a location hash into one route object.
+ *
+ * @param {string} hash e.g. "#/stats/load.pmc"
+ * @returns {{kind:"activity",key:string}
+ *          |{kind:"activities"}
+ *          |{kind:"session",id:string}
+ *          |{kind:"stats",viewId:string|null}
+ *          |{kind:"profile",sub:string}
+ *          |{kind:"calendar",week:string}
+ *          |{kind:"mode",mode:string}}
+ */
+export function parseAppHash(hash) {
+  const [path] = (hash || "").split("?");
+  const [seg, param] = path.replace(/^#\/?/, "").split("/");
+
+  if (seg === "activity" && param) return { kind: "activity", key: param };
+  if (seg === "activities") return { kind: "activities" };
+  if (seg === "session" && param) return { kind: "session", id: param };
+  if (seg === "stats" || seg === "reel") {
+    return { kind: "stats", viewId: (seg === "stats" && param) || null };
+  }
+  // #/calendar/2026-09-28: the Week screen on the week holding that date (m003 TASK-012), so a
+  // refresh, a link or the way back from a session keeps the week. A bare #/calendar is this week.
+  if (seg === "calendar" && ISO_DAY.test(param ?? "")) return { kind: "calendar", week: param };
+  if (seg === "profile") {
+    return { kind: "profile", sub: PROFILE_SUBS.includes(param) ? param : "overview" };
+  }
+  return { kind: "mode", mode: MODES.has(seg) ? seg : "today" };
+}
+
+/** The hash a route is written as: the one `parseAppHash` reads back. A Calendar route without a
+ *  week is this week, a Profile route without a sub-page (or "overview") the overview. */
+export function routeHash(route) {
+  switch (route.kind) {
+    case "activity": return `#/activity/${route.key}`;
+    case "activities": return "#/activities";
+    case "session": return `#/session/${route.id}`;
+    case "stats": return route.viewId ? `#/stats/${route.viewId}` : "#/stats";
+    case "profile": return route.sub && route.sub !== "overview" ? `#/profile/${route.sub}` : "#/profile";
+    case "calendar": return route.week ? `#/calendar/${route.week}` : "#/calendar";
+    default: return `#/${route.mode}`;
+  }
+}
+
+/** Go to a route: a real navigation, which the app's hash listener applies. */
+export function goTo(route) {
+  window.location.hash = routeHash(route);
+}

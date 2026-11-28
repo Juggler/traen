@@ -1,0 +1,22 @@
+name: possible high outlier demotes the top candidate to provisional
+description: Outlier flag on the selected candidate demotes selection_status to provisional.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: ftp
+    value: 305
+    unit: W
+    source_type: protocol_test
+    source_date: "2026-03-20"
+    protocol_quality: high
+    outlier_status: possible_high_outlier
+expected:
+  authoritative:
+    ftp:
+      selection_status: provisional
+      staleness_band: fresh
+  action_flags:
+    must_contain:
+      - action_type: reject_candidate
+        about_anchor: ftp
+  reasoning_summary: Top candidate flagged outlier — downgrade and emit reject action.

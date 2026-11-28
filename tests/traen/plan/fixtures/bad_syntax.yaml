@@ -1,0 +1,8 @@
+iso_week: "2026-W25"
+sessions:
+  - day: tue
+    sport: bike
+    title: Bad YAML
+    prescription:
+      description: ok
+        bad_indent: this will cause a parse error

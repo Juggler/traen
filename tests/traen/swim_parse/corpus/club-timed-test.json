@@ -1,0 +1,41 @@
+{
+  "note": "Synthetic, written 2026-09-25 in the style of a real athlete's club-swim notes (send-offs as 'start'/'st.', pauses as 'P0:10'/'sek pause', per-100 pace blocks, nested repeats). A test session: every swim timed, pauses on their own lines.",
+  "css_seconds_per_100m": 85.0,
+  "text": "400m easy. Time 8:20\n6x50 build. Time per rep 44 sec. P 0:20\nPause 3 min\n400m all out. Time 5:28\nPause 5 min\n200m all out. Time 2:36\n300m easy. Time 6:30",
+  "expected": {
+    "total_distance_m": 1600,
+    "sets": [
+      {
+        "label": "400m easy",
+        "reps": 1,
+        "rep_distance_m": 400.0,
+        "rep_seconds": 500.0
+      },
+      {
+        "label": "6x50 build",
+        "reps": 6,
+        "rep_distance_m": 50.0,
+        "rep_seconds": 44.0,
+        "rest_seconds": 20.0
+      },
+      {
+        "label": "400m all out",
+        "reps": 1,
+        "rep_distance_m": 400.0,
+        "rep_seconds": 328.0
+      },
+      {
+        "label": "200m all out",
+        "reps": 1,
+        "rep_distance_m": 200.0,
+        "rep_seconds": 156.0
+      },
+      {
+        "label": "300m easy",
+        "reps": 1,
+        "rep_distance_m": 300.0,
+        "rep_seconds": 390.0
+      }
+    ]
+  }
+}

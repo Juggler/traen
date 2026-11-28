@@ -1,0 +1,280 @@
+{
+ "start": "2026-07-06",
+ "end": "2026-07-12",
+ "evidence_date": "2026-07-06",
+ "weeks": [
+  {
+   "iso_week": "2026-W28",
+   "ramp": {
+    "exposure_scope": "authored_and_commitments",
+    "total_planned_minutes": 350.0,
+    "total_planned_tss": 489.4,
+    "total_authored_minutes": 350.0,
+    "total_commitment_minutes": 0.0,
+    "prev_week_total_minutes": 45.0,
+    "sports": [
+     {
+      "sport": "run",
+      "planned_minutes": 80.0,
+      "planned_tss": 133.4,
+      "session_count": 2,
+      "authored_minutes": 80.0,
+      "commitment_minutes": 0.0,
+      "authored_session_count": 2,
+      "commitment_occurrence_count": 0,
+      "commitment_minutes_on_budget": 0.0,
+      "baseline_weekly_minutes_28d": 0.0,
+      "longest_planned_minutes": 40.0
+     },
+     {
+      "sport": "bike",
+      "planned_minutes": 180.0,
+      "planned_tss": 281.0,
+      "session_count": 3,
+      "authored_minutes": 180.0,
+      "commitment_minutes": 0.0,
+      "authored_session_count": 3,
+      "commitment_occurrence_count": 0,
+      "commitment_minutes_on_budget": 0.0,
+      "baseline_weekly_minutes_28d": 0.0,
+      "longest_planned_minutes": 60.0
+     },
+     {
+      "sport": "swim",
+      "planned_minutes": 90.0,
+      "planned_tss": 75.0,
+      "session_count": 2,
+      "authored_minutes": 90.0,
+      "commitment_minutes": 0.0,
+      "authored_session_count": 2,
+      "commitment_occurrence_count": 0,
+      "commitment_minutes_on_budget": 0.0,
+      "prev_week_minutes": 45.0,
+      "prev_week_authored_minutes": 45.0,
+      "prev_week_commitment_minutes": 0.0,
+      "wow_ratio": 2.0,
+      "baseline_weekly_minutes_28d": 0.0,
+      "longest_planned_minutes": 45.0
+     }
+    ],
+    "notes": [
+     "run: little recent history (28d avg 0 min/wk < 30) — treat progression as return-from-break.",
+     "run: no run in the last 90 days, so the single-session spike check has no reference — treat every planned run as a return.",
+     "bike: little recent history (28d avg 0 min/wk < 30) — treat progression as return-from-break.",
+     "swim: little recent history (28d avg 0 min/wk < 30) — treat progression as return-from-break."
+    ]
+   },
+   "distribution": {
+    "exposure_scope": "authored_only",
+    "sports": [
+     {
+      "sport": "run",
+      "zones": [
+       {
+        "zone": "Z4",
+        "minutes": 80.0
+       }
+      ],
+      "low_minutes": 0.0,
+      "mid_minutes": 80.0,
+      "high_minutes": 0.0,
+      "unresolved_minutes": 0.0
+     },
+     {
+      "sport": "bike",
+      "zones": [
+       {
+        "zone": "Z4",
+        "minutes": 180.0
+       }
+      ],
+      "low_minutes": 0.0,
+      "mid_minutes": 180.0,
+      "high_minutes": 0.0,
+      "unresolved_minutes": 0.0
+     },
+     {
+      "sport": "swim",
+      "zones": [
+       {
+        "zone": "Recovery",
+        "minutes": 90.0
+       }
+      ],
+      "low_minutes": 90.0,
+      "mid_minutes": 0.0,
+      "high_minutes": 0.0,
+      "unresolved_minutes": 0.0
+     }
+    ],
+    "low_share": 0.257,
+    "mid_share": 0.743,
+    "high_share": 0.0,
+    "excluded_minutes": 0.0,
+    "confidence": "ok",
+    "notes": []
+   },
+   "prescription": {
+    "exposure_scope": "authored_only",
+    "sessions": [
+     {
+      "session_id": "s_chrsb00001",
+      "day": "mon",
+      "workout_type": "sweet_spot",
+      "computed": "threshold",
+      "resolution": "clean",
+      "check": "compatible",
+      "effective": "quality by label",
+      "minutes": "mid 60; threshold 60; 0/100/0%",
+      "work": "60min@0.90"
+     },
+     {
+      "session_id": "s_chrsb00002",
+      "day": "tue",
+      "workout_type": "threshold",
+      "computed": "threshold",
+      "resolution": "clean",
+      "check": "compatible",
+      "effective": "hard by both",
+      "minutes": "mid 60; threshold 60; 0/100/0%",
+      "work": "60min@1.00",
+      "key": "hard type threshold"
+     },
+     {
+      "session_id": "s_chrsb00003",
+      "day": "wed",
+      "workout_type": "over_under",
+      "computed": "threshold",
+      "resolution": "clean",
+      "check": "compatible",
+      "effective": "hard by both",
+      "minutes": "mid 60; threshold 60; 0/100/0%",
+      "work": "60min@1.00",
+      "key": "hard type over_under"
+     },
+     {
+      "session_id": "s_chrsb00004",
+      "day": "wed",
+      "workout_type": "hills",
+      "computed": "threshold",
+      "resolution": "clean",
+      "check": "not_checkable",
+      "effective": "hard by both",
+      "minutes": "mid 40; threshold 40; 0/100/0%",
+      "work": "40min@1.00",
+      "note": "terrain sets the load, not pace",
+      "key": "hard type hills"
+     },
+     {
+      "session_id": "s_chrsb00005",
+      "day": "thu",
+      "workout_type": "hills",
+      "computed": "threshold",
+      "resolution": "clean",
+      "check": "not_checkable",
+      "effective": "hard by both",
+      "minutes": "mid 40; threshold 40; 0/100/0%",
+      "work": "40min@1.00",
+      "note": "terrain sets the load, not pace",
+      "key": "hard type hills"
+     },
+     {
+      "session_id": "s_chrsb00006",
+      "day": "thu",
+      "workout_type": "aerobic_endurance",
+      "computed": "recovery",
+      "resolution": "clean",
+      "check": "compatible",
+      "effective": "easy by both",
+      "minutes": "low 45; endurance 45; 100/0/0%",
+      "work": "45min@0.70"
+     },
+     {
+      "session_id": "s_chrsb00007",
+      "day": "sat",
+      "workout_type": "aerobic_endurance",
+      "computed": "recovery",
+      "resolution": "clean",
+      "check": "compatible",
+      "effective": "easy by both",
+      "minutes": "low 45; endurance 45; 100/0/0%",
+      "work": "45min@0.70"
+     }
+    ]
+   },
+   "spacing": {
+    "exposure_scope": "authored_only",
+    "hard_sessions": [
+     {
+      "session_id": "s_chrsb00002",
+      "title": "bike threshold",
+      "sport": "bike",
+      "date": "2026-07-07",
+      "workout_type": "threshold",
+      "from_previous_week": false
+     },
+     {
+      "session_id": "s_chrsb00003",
+      "title": "bike over_under",
+      "sport": "bike",
+      "date": "2026-07-08",
+      "workout_type": "over_under",
+      "from_previous_week": false
+     },
+     {
+      "session_id": "s_chrsb00004",
+      "title": "run hills",
+      "sport": "run",
+      "date": "2026-07-08",
+      "workout_type": "hills",
+      "from_previous_week": false
+     },
+     {
+      "session_id": "s_chrsb00005",
+      "title": "run hills",
+      "sport": "run",
+      "date": "2026-07-09",
+      "workout_type": "hills",
+      "from_previous_week": false
+     }
+    ],
+    "seam_considered": true,
+    "notes": []
+   },
+   "recovery": {
+    "exposure_scope": "authored_only",
+    "rest_days": 2,
+    "easy_days": 1,
+    "rest_days_with_commitments": 0,
+    "max_consecutive_training_days": 4,
+    "hard_count_total": 4,
+    "hard_count_by_sport": {
+     "bike": 2,
+     "run": 2
+    },
+    "quality_count_total": 5,
+    "quality_count_by_sport": {
+     "bike": 3,
+     "run": 2
+    },
+    "vo2_count_total": 0,
+    "planned_monotony": 1.2,
+    "planned_strain": 604.9,
+    "notes": []
+   },
+   "flags": [
+    {
+     "code": "LONG_RUN_SPIKE",
+     "severity": "info",
+     "message": "longest planned run 40 min (AUTHORED sessions only — a standing commitment is never the week's long run): no run on record in the last 30 days, so the single-session spike check has no reference.",
+     "session_ids": []
+    }
+   ],
+   "notes": []
+  }
+ ],
+ "warnings": [],
+ "submission_blockers": [],
+ "anchors": [],
+ "notes": []
+}

@@ -1,0 +1,24 @@
+{
+  "note": "Nested repeat stated unambiguously in words ('3 rounds of 4x50'), so unlike 3x4x25 there is nothing to guess — rounds=3, reps=4, and a parse that swaps them is simply wrong rather than ambiguous.",
+  "css_seconds_per_100m": 85.0,
+  "text": "35 min\n400 wu\n3 rounds of 4x50 on 1:00\n300 pull\n200 cd",
+  "expected": {
+    "sets": [
+      {
+        "order": 2,
+        "rounds": 3,
+        "reps": 4,
+        "rep_distance_m": 50.0,
+        "send_off_seconds": 60.0
+      }
+    ],
+    "swum_seconds_range": [
+      1350,
+      2160
+    ],
+    "estimated_tss_range": [
+      18,
+      48
+    ]
+  }
+}

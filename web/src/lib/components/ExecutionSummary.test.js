@@ -1,0 +1,54 @@
+import { describe, expect, it } from "vitest";
+import { render } from "svelte/server";
+import ExecutionSummary from "./ExecutionSummary.svelte";
+
+// A missed session's payload says it was missed and nothing about the plan after it: no
+// revision, no make-up session, no "absorbed" field (traen/schemas/dashboard.py).
+const MISSED = { status: "missed", execution: null };
+
+describe("the session result", () => {
+  it("a missed session says it was not completed and claims nothing about the plan", () => {
+    const html = render(ExecutionSummary, { props: MISSED }).body;
+    expect(html).toContain("Not completed.");
+    expect(html).not.toMatch(/absorb|make-up/i);
+  });
+
+  const logged = (sport) => ({ sport, status: "completed",
+    execution: { executed: true, no_device_data: true, components: [], deltas: [] } });
+
+  it("a logged swim claims only its duration as the athlete's: the load is estimated from it", () => {
+    const html = render(ExecutionSummary, { props: logged("swim") }).body;
+    expect(html).toContain("the duration is what you reported and the load is estimated from it");
+    expect(html).not.toContain("load are what you reported");
+  });
+
+  it("another sport's logged session keeps both as reported", () => {
+    const html = render(ExecutionSummary, { props: logged("run") }).body;
+    expect(html).toContain("the duration and load are what you reported");
+  });
+
+  // The score's parts: one part named in the caption, several listed, each by what it measures.
+  const scored = (components) => render(ExecutionSummary, { props: { status: "completed",
+    execution: { executed: true, score: 88, components, deltas: [] } } }).body;
+
+  it("a score of one part names it in its caption and lists no parts", () => {
+    const html = scored([{ name: "duration", value: 88, weight: 1 }]);
+    expect(html).toContain("duration only");
+    expect(html).not.toContain("Duration on plan");
+  });
+
+  it("a score of several parts lists each, out of 100", () => {
+    const html = scored([{ name: "duration", value: 90, weight: 0.5 }, { name: "intensity", value: 86, weight: 0.5 }]);
+    expect(html).toContain("Duration on plan");
+    expect(html).toContain("Intensity on plan");
+    expect(html).not.toContain("duration only");
+  });
+
+  it("fills a distance the comparison has no plan for from the plan's own distance", () => {
+    const html = render(ExecutionSummary, { props: { status: "completed", plannedDistance: "1,800 m",
+      execution: { executed: true, components: [], deltas: [
+        { metric: "distance", label: "Distance", planned_label: null, actual_label: "1.8 km", actual: 1.75 }] } } }).body;
+    expect(html).toContain("1,800 m");
+    expect(html).toContain("1,750 m");
+  });
+});

@@ -1,0 +1,137 @@
+name: infra
+
+# Terraform for infra/scaleway, run by CI with the deployer key (milestone m002, TASK-008,
+# ARCH-008, SEC-009). The key reaches project traen only and holds no IAM rights, so IAM
+# stays out of Terraform. Two jobs share one serialize group, both in the `production`
+# environment, which holds the deployer key and which only `main` may use, so a workflow
+# edited on a branch never reads the key (wiki/operations.md, "Secrets and keys"). A pull
+# request therefore does not plan: the merge gate's `terraform-valid` check formats, inits
+# without a backend and validates it, and `apply` plans and guards again before applying.
+#
+#   apply  On every push to main touching it: plan, which must pass
+#          scripts/infra/plan_guard.py (it fails any delete or replace of the database,
+#          registry, secrets or buckets), then apply exactly that plan. The plan is
+#          printed in the job log, with Terraform masking sensitive values.
+#   drift  Nightly, and on dispatch from main: `plan -detailed-exitcode`. Changes found, or a
+#          plan that could not run, open or update ONE `infra-drift` issue; a clean plan
+#          closes it (scripts/ci/drift_issue.sh). The issue names the changed resources only.
+#
+# The binary plan holds secrets in cleartext, so it never leaves the runner: no artifact,
+# and it is deleted when the job ends. The deploy pipeline owns the container's and the
+# Jobs' images (`ignore_changes`), so a deploy is never drift.
+
+on:
+  push:
+    branches: [main]
+    # What the plan reads, not the folder: a README or tf.sh edit must not apply.
+    paths:
+      - "infra/scaleway/**/*.tf"
+      - "infra/scaleway/.terraform.lock.hcl"
+      - "scripts/infra/plan_guard.py"
+      - ".github/workflows/infra.yml"
+  # 05:50 UTC: clear of the freshener's grants (0 */8) and the syncs (20 */8).
+  schedule:
+    - cron: "50 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scaleway-infra
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: "1"
+  TF_INPUT: "0"
+  CHECKPOINT_DISABLE: "1"
+
+jobs:
+  apply:
+    name: apply (main)
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    env:
+      SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+      SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+      SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
+      # The S3 state backend reads the same key pair under AWS's names.
+      AWS_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.SCW_SECRET_KEY }}
+      # variables.tf's alert_email has no default; an unset secret arrives empty, which its
+      # validation refuses, so a missing secret fails the plan rather than clearing the contact.
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+    defaults:
+      run:
+        working-directory: infra/scaleway
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd  # v3.1.2
+        with:
+          terraform_version: "~1.16.0"
+          terraform_wrapper: false
+      - run: terraform init -lockfile=readonly -no-color
+      - run: terraform plan -lock-timeout=5m -no-color -out=tfplan
+      - name: Plan guard
+        run: |
+          terraform show -json tfplan > plan.json
+          python3 ../../scripts/infra/plan_guard.py plan.json
+      - name: Apply the guarded plan
+        run: terraform apply -lock-timeout=5m -no-color tfplan
+      - if: always()
+        run: rm -f tfplan plan.json
+
+  drift:
+    name: drift (nightly)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+      SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+      SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+      SCW_DEFAULT_ORGANIZATION_ID: ${{ secrets.SCW_DEFAULT_ORGANIZATION_ID }}
+      # The S3 state backend reads the same key pair under AWS's names.
+      AWS_ACCESS_KEY_ID: ${{ secrets.SCW_ACCESS_KEY }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.SCW_SECRET_KEY }}
+      # variables.tf's alert_email has no default; an unset secret arrives empty, which its
+      # validation refuses, so a missing secret fails the plan rather than clearing the contact.
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd  # v3.1.2
+        with:
+          terraform_version: "~1.16.0"
+          terraform_wrapper: false
+      - run: terraform -chdir=infra/scaleway init -lockfile=readonly -no-color
+      - name: Plan for drift
+        id: plan
+        run: |
+          set +e
+          terraform -chdir=infra/scaleway plan -lock-timeout=5m -no-color -detailed-exitcode > drift.txt 2>&1
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ "$code" -eq 1 ]; then cat drift.txt; exit 1; fi
+          grep -E '^  # .* (will be|must be)|^Plan:|^No changes' drift.txt || true
+      # Also after a failed init or plan (`!cancelled()`): a plan that cannot run is an alarm too.
+      - name: Open, update or close the drift issue
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          CODE: ${{ steps.plan.outputs.code }}
+        run: bash scripts/ci/drift_issue.sh "$CODE" drift.txt
+      - if: always()
+        run: rm -f drift.txt

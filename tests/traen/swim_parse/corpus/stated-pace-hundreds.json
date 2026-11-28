@@ -1,0 +1,24 @@
+{
+  "note": "Send-off and held pace both stated on the work set — the two numbers that reach load and CSS. Rest is the remainder (1:40 - 1:25 = 15 s) and must not be invented separately.",
+  "css_seconds_per_100m": 85.0,
+  "text": "50 min total\n1000 warm up mixed\n10x100 free on 1:40, holding 1:25\n400 cool down",
+  "expected": {
+    "sets": [
+      {
+        "order": 2,
+        "reps": 10,
+        "rep_distance_m": 100.0,
+        "rep_seconds": 85.0,
+        "send_off_seconds": 100.0
+      }
+    ],
+    "swum_seconds_range": [
+      2100,
+      3060
+    ],
+    "estimated_tss_range": [
+      32,
+      68
+    ]
+  }
+}

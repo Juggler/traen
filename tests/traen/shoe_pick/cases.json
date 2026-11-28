@@ -1,0 +1,1825 @@
+[
+ {
+  "name": "easy",
+  "expected": "easy",
+  "tags": [],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Morning jog, conversational",
+   "purpose": "aerobic base",
+   "prescription": {
+    "description": "Chatting pace all the way",
+    "general_info": {
+     "title": "Morning jog, conversational",
+     "purpose": "aerobic base",
+     "workout_type": "easy",
+     "difficulty": 5,
+     "estimated_duration_minutes": 45.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Run",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 45.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z2",
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "recovery-danish",
+  "expected": "easy",
+  "tags": [
+   "danish"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Restitutionsløb",
+   "purpose": "restitution",
+   "prescription": {
+    "description": "Rolig jog dagen efter intervaller",
+    "general_info": {
+     "title": "Restitutionsløb",
+     "purpose": "restitution",
+     "workout_type": "recovery",
+     "difficulty": 5,
+     "estimated_duration_minutes": 30.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Jog",
+      "intent": "work",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 30.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z1",
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "easy-strides",
+  "expected": "easy",
+  "tags": [
+   "strides"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Easy + 6 strides",
+   "purpose": "aerobic base and leg speed",
+   "prescription": {
+    "description": "Relaxed running, then some quick accelerations",
+    "general_info": {
+     "title": "Easy + 6 strides",
+     "purpose": "aerobic base and leg speed",
+     "workout_type": "easy",
+     "difficulty": 5,
+     "estimated_duration_minutes": 50.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Run",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 40.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z2",
+        "of": "threshold_pace"
+       }
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Strides",
+      "repeat": {
+       "count": 6
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "Stride",
+        "intent": "work",
+        "activity": "strides",
+        "prescription": {
+         "mode": "distance",
+         "distance_meters": 100.0
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Walk back",
+        "intent": "recovery",
+        "activity": "walk",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 1.0
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "easy-strides-danish",
+  "expected": "easy",
+  "tags": [
+   "danish",
+   "strides"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Rolig tur med stigningsløb",
+   "purpose": "aerob base",
+   "prescription": {
+    "description": "Roligt tempo, 4 stigningsløb til sidst",
+    "general_info": {
+     "title": "Rolig tur med stigningsløb",
+     "purpose": "aerob base",
+     "workout_type": "easy",
+     "difficulty": 5,
+     "estimated_duration_minutes": 42.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Løb",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 35.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z2",
+        "of": "threshold_pace"
+       }
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Stigningsløb",
+      "repeat": {
+       "count": 4
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "Stigning",
+        "intent": "work",
+        "activity": "strides",
+        "prescription": {
+         "mode": "distance",
+         "distance_meters": 80.0
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "easy-free-text",
+  "expected": "easy",
+  "tags": [
+   "free_text",
+   "danish"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Bare ud og løbe lidt",
+   "purpose": "holde benene i gang",
+   "prescription": {
+    "description": "Ingen ur, bare en tur",
+    "general_info": {
+     "title": "Bare ud og løbe lidt",
+     "purpose": "holde benene i gang",
+     "workout_type": "easy",
+     "difficulty": 5,
+     "estimated_duration_minutes": 30.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Tur",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 30.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "shakeout",
+  "expected": "easy",
+  "tags": [
+   "free_text"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Shakeout before Saturday",
+   "purpose": "loosen up",
+   "prescription": {
+    "description": "A few easy kilometres to stay loose",
+    "general_info": {
+     "title": "Shakeout before Saturday",
+     "purpose": "loosen up",
+     "workout_type": "recovery",
+     "difficulty": 5,
+     "estimated_duration_minutes": 20.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Shakeout",
+      "intent": "work",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 20.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "treadmill-easy",
+  "expected": "easy",
+  "tags": [
+   "treadmill"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Treadmill easy run",
+   "purpose": "aerobic base",
+   "prescription": {
+    "description": "On the treadmill at 1% incline",
+    "general_info": {
+     "title": "Treadmill easy run",
+     "purpose": "aerobic base",
+     "workout_type": "easy",
+     "difficulty": 5,
+     "estimated_duration_minutes": 40.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Run",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 40.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z2",
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "long",
+  "expected": "long",
+  "tags": [],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Sunday distance",
+   "purpose": "endurance",
+   "prescription": {
+    "description": "Steady and relaxed from start to end",
+    "general_info": {
+     "title": "Sunday distance",
+     "purpose": "endurance",
+     "workout_type": "long",
+     "difficulty": 5,
+     "estimated_duration_minutes": 100.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Long run",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 100.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z2",
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "long-danish",
+  "expected": "long",
+  "tags": [
+   "danish"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Langtur langs havnen",
+   "purpose": "udholdenhed",
+   "prescription": {
+    "description": "Roligt hele vejen",
+    "general_info": {
+     "title": "Langtur langs havnen",
+     "purpose": "udholdenhed",
+     "workout_type": "long",
+     "difficulty": 5,
+     "estimated_duration_minutes": 110.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Langtur",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 110.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z2",
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "long-fast-finish",
+  "expected": "long_quality",
+  "tags": [
+   "fast_finish"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Sunday distance, last 20 min hard",
+   "purpose": "endurance with a strong close",
+   "prescription": {
+    "description": "Closing 20 minutes at threshold",
+    "general_info": {
+     "title": "Sunday distance, last 20 min hard",
+     "purpose": "endurance with a strong close",
+     "workout_type": "long",
+     "difficulty": 5,
+     "estimated_duration_minutes": 100.0,
+     "effective_intensity": "quality"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Easy",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 80.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z2",
+        "of": "threshold_pace"
+       }
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Finish",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 20.0
+      },
+      "targets": {
+       "intensity": {
+        "percent": 95.0,
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "long-fast-finish-danish",
+  "expected": "long_quality",
+  "tags": [
+   "danish",
+   "fast_finish",
+   "free_text"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Langtur med hurtig afslutning",
+   "purpose": "udholdenhed",
+   "prescription": {
+    "description": "Sidste 3 km i maratonfart",
+    "general_info": {
+     "title": "Langtur med hurtig afslutning",
+     "purpose": "udholdenhed",
+     "workout_type": "long",
+     "difficulty": 5,
+     "estimated_duration_minutes": 105.0
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Rolig del",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 90.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z2",
+        "of": "threshold_pace"
+       }
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Afslutning",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "distance",
+       "distance_meters": 3000.0
+      },
+      "description": "maratonfart"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "tempo",
+  "expected": "tempo",
+  "tags": [],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Tempo 3 x 10 min",
+   "purpose": "lactate clearance",
+   "prescription": {
+    "description": "Comfortably hard",
+    "general_info": {
+     "title": "Tempo 3 x 10 min",
+     "purpose": "lactate clearance",
+     "workout_type": "tempo",
+     "difficulty": 5,
+     "estimated_duration_minutes": 61.0,
+     "effective_intensity": "quality"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Tempo",
+      "repeat": {
+       "count": 3
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "Tempo",
+        "intent": "work",
+        "activity": "run",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 10.0
+        },
+        "targets": {
+         "intensity": {
+          "percent": 92.0,
+          "of": "threshold_pace"
+         }
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Jog",
+        "intent": "recovery",
+        "activity": "jog",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 2.0
+        }
+       }
+      ]
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "threshold-danish",
+  "expected": "tempo",
+  "tags": [
+   "danish"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Tærskeltræning 4 × 8 min",
+   "purpose": "tærskel",
+   "prescription": {
+    "description": "Ved tærskelfart",
+    "general_info": {
+     "title": "Tærskeltræning 4 × 8 min",
+     "purpose": "tærskel",
+     "workout_type": "threshold",
+     "difficulty": 5,
+     "estimated_duration_minutes": 65.0,
+     "effective_intensity": "quality"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Tærskel",
+      "repeat": {
+       "count": 4
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "Interval",
+        "intent": "work",
+        "activity": "run",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 8.0
+        },
+        "targets": {
+         "intensity": {
+          "percent": 100.0,
+          "of": "threshold_pace"
+         }
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Jog",
+        "intent": "recovery",
+        "activity": "jog",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 2.0
+        }
+       }
+      ]
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "fartlek-danish",
+  "expected": "tempo",
+  "tags": [
+   "danish",
+   "free_text"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Fartleg i parken",
+   "purpose": "fartskift",
+   "prescription": {
+    "description": "Skift fart efter lyst",
+    "general_info": {
+     "title": "Fartleg i parken",
+     "purpose": "fartskift",
+     "workout_type": "fartlek",
+     "difficulty": 5,
+     "estimated_duration_minutes": 55.0,
+     "effective_intensity": "quality"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Fartleg",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 30.0
+      },
+      "description": "1-3 min hurtigt"
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "vo2-path",
+  "expected": "fast_intervals",
+  "tags": [],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "VO2max 5 x 1000 m",
+   "purpose": "aerobic power",
+   "prescription": {
+    "description": "On the flat path by the lakes",
+    "general_info": {
+     "title": "VO2max 5 x 1000 m",
+     "purpose": "aerobic power",
+     "workout_type": "vo2max",
+     "difficulty": 5,
+     "estimated_duration_minutes": 55.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Main",
+      "repeat": {
+       "count": 5
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "1000 m",
+        "intent": "work",
+        "activity": "run",
+        "prescription": {
+         "mode": "distance",
+         "distance_meters": 1000.0
+        },
+        "targets": {
+         "intensity": {
+          "percent": 108.0,
+          "of": "threshold_pace"
+         }
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Jog",
+        "intent": "recovery",
+        "activity": "jog",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 2.0
+        }
+       }
+      ]
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "speed-road",
+  "expected": "fast_intervals",
+  "tags": [],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "200 m repeats",
+   "purpose": "leg speed",
+   "prescription": {
+    "description": "On a quiet road",
+    "general_info": {
+     "title": "200 m repeats",
+     "purpose": "leg speed",
+     "workout_type": "speed",
+     "difficulty": 5,
+     "estimated_duration_minutes": 50.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Repeats",
+      "repeat": {
+       "count": 10
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "200 m",
+        "intent": "work",
+        "activity": "run",
+        "prescription": {
+         "mode": "distance",
+         "distance_meters": 200.0
+        },
+        "targets": {
+         "intensity": {
+          "percent": 120.0,
+          "of": "threshold_pace"
+         }
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Walk",
+        "intent": "recovery",
+        "activity": "walk",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 1.5
+        }
+       }
+      ]
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "vo2-treadmill",
+  "expected": "fast_intervals",
+  "tags": [
+   "treadmill"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Treadmill 6 x 3 min",
+   "purpose": "aerobic power",
+   "prescription": {
+    "description": "On the treadmill, 1% incline",
+    "general_info": {
+     "title": "Treadmill 6 x 3 min",
+     "purpose": "aerobic power",
+     "workout_type": "vo2max",
+     "difficulty": 5,
+     "estimated_duration_minutes": 55.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Main",
+      "repeat": {
+       "count": 6
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "3 min",
+        "intent": "work",
+        "activity": "run",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 3.0
+        },
+        "targets": {
+         "intensity": {
+          "percent": 108.0,
+          "of": "threshold_pace"
+         }
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Jog",
+        "intent": "recovery",
+        "activity": "jog",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 2.0
+        }
+       }
+      ]
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "track",
+  "expected": "track_intervals",
+  "tags": [
+   "track"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Track: 8 x 400 m",
+   "purpose": "aerobic power",
+   "prescription": {
+    "description": "Lane 1, timed by the coach",
+    "general_info": {
+     "title": "Track: 8 x 400 m",
+     "purpose": "aerobic power",
+     "workout_type": "vo2max",
+     "difficulty": 5,
+     "estimated_duration_minutes": 50.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Main",
+      "repeat": {
+       "count": 8
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "400 m",
+        "intent": "work",
+        "activity": "run",
+        "prescription": {
+         "mode": "distance",
+         "distance_meters": 400.0
+        },
+        "targets": {
+         "intensity": {
+          "percent": 112.0,
+          "of": "threshold_pace"
+         }
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Jog",
+        "intent": "recovery",
+        "activity": "jog",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 1.5
+        }
+       }
+      ]
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "track-danish",
+  "expected": "track_intervals",
+  "tags": [
+   "track",
+   "danish"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Bane 6 × 800 m",
+   "purpose": "iltoptagelse",
+   "prescription": {
+    "description": "På stadion",
+    "general_info": {
+     "title": "Bane 6 × 800 m",
+     "purpose": "iltoptagelse",
+     "workout_type": "vo2max",
+     "difficulty": 5,
+     "estimated_duration_minutes": 60.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Hovedsæt",
+      "repeat": {
+       "count": 6
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "800 m",
+        "intent": "work",
+        "activity": "run",
+        "prescription": {
+         "mode": "distance",
+         "distance_meters": 800.0
+        },
+        "targets": {
+         "intensity": {
+          "percent": 108.0,
+          "of": "threshold_pace"
+         }
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Jog",
+        "intent": "recovery",
+        "activity": "jog",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 2.0
+        }
+       }
+      ]
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "track-speed",
+  "expected": "track_intervals",
+  "tags": [
+   "track"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Speed at the track: 10 x 200 m",
+   "purpose": "leg speed",
+   "prescription": {
+    "description": "Track session",
+    "general_info": {
+     "title": "Speed at the track: 10 x 200 m",
+     "purpose": "leg speed",
+     "workout_type": "speed",
+     "difficulty": 5,
+     "estimated_duration_minutes": 50.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Main",
+      "repeat": {
+       "count": 10
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "200 m",
+        "intent": "work",
+        "activity": "run",
+        "prescription": {
+         "mode": "distance",
+         "distance_meters": 200.0
+        },
+        "targets": {
+         "intensity": {
+          "percent": 120.0,
+          "of": "threshold_pace"
+         }
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Walk",
+        "intent": "recovery",
+        "activity": "walk",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 1.5
+        }
+       }
+      ]
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "hills",
+  "expected": "hills_mixed",
+  "tags": [],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Hill repeats 8 x 60 s",
+   "purpose": "strength",
+   "prescription": {
+    "description": "On the long hill",
+    "general_info": {
+     "title": "Hill repeats 8 x 60 s",
+     "purpose": "strength",
+     "workout_type": "hills",
+     "difficulty": 5,
+     "estimated_duration_minutes": 45.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Hills",
+      "repeat": {
+       "count": 8
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "Up",
+        "intent": "work",
+        "activity": "hill_rep",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 1.0
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Jog down",
+        "intent": "recovery",
+        "activity": "jog",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 1.5
+        }
+       }
+      ]
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "mixed",
+  "expected": "hills_mixed",
+  "tags": [],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Drills and mixed paces",
+   "purpose": "running form",
+   "prescription": {
+    "description": "Drills, then a little of each pace",
+    "general_info": {
+     "title": "Drills and mixed paces",
+     "purpose": "running form",
+     "workout_type": "mixed",
+     "difficulty": 5,
+     "estimated_duration_minutes": 55.0,
+     "effective_intensity": "quality"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Drills",
+      "intent": "technique",
+      "activity": "drill",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Mixed",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 20.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z3",
+        "of": "threshold_pace"
+       }
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "trail",
+  "expected": "trail",
+  "tags": [
+   "trail"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Trail run in the forest",
+   "purpose": "aerobic base",
+   "prescription": {
+    "description": "Forest trails, roots and mud",
+    "general_info": {
+     "title": "Trail run in the forest",
+     "purpose": "aerobic base",
+     "workout_type": "easy",
+     "difficulty": 5,
+     "estimated_duration_minutes": 60.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Trail",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 60.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z2",
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "trail-long-danish",
+  "expected": "trail",
+  "tags": [
+   "trail",
+   "danish"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Lang tur på stierne",
+   "purpose": "udholdenhed",
+   "prescription": {
+    "description": "Skovstier og grus, ingen asfalt",
+    "general_info": {
+     "title": "Lang tur på stierne",
+     "purpose": "udholdenhed",
+     "workout_type": "long",
+     "difficulty": 5,
+     "estimated_duration_minutes": 120.0,
+     "effective_intensity": "easy"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Tur",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 120.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z2",
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "trail-hills-danish",
+  "expected": "trail",
+  "tags": [
+   "trail",
+   "danish"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Trailløb med bakker",
+   "purpose": "styrke",
+   "prescription": {
+    "description": "I terrænet, op og ned ad bakkerne",
+    "general_info": {
+     "title": "Trailløb med bakker",
+     "purpose": "styrke",
+     "workout_type": "hills",
+     "difficulty": 5,
+     "estimated_duration_minutes": 70.0,
+     "effective_intensity": "quality"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Trail",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 70.0
+      },
+      "targets": {
+       "intensity": {
+        "zone": "Z3",
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "race-pace",
+  "expected": "race",
+  "tags": [],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Race pace 3 x 3 km",
+   "purpose": "race rehearsal",
+   "prescription": {
+    "description": "At goal 10 km pace",
+    "general_info": {
+     "title": "Race pace 3 x 3 km",
+     "purpose": "race rehearsal",
+     "workout_type": "race_prep",
+     "difficulty": 5,
+     "estimated_duration_minutes": 70.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "repeat",
+      "name": "Race pace",
+      "repeat": {
+       "count": 3
+      },
+      "children": [
+       {
+        "type": "segment",
+        "name": "3 km",
+        "intent": "work",
+        "activity": "run",
+        "prescription": {
+         "mode": "distance",
+         "distance_meters": 3000.0
+        },
+        "targets": {
+         "intensity": {
+          "percent": 102.0,
+          "of": "threshold_pace"
+         }
+        }
+       },
+       {
+        "type": "segment",
+        "name": "Jog",
+        "intent": "recovery",
+        "activity": "jog",
+        "prescription": {
+         "mode": "time",
+         "time_minutes": 3.0
+        }
+       }
+      ]
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "race-title-half",
+  "expected": "race",
+  "tags": [
+   "race_in_title"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "City Half Marathon",
+   "purpose": "the A race",
+   "prescription": {
+    "description": "Start 09:00",
+    "general_info": {
+     "title": "City Half Marathon",
+     "purpose": "the A race",
+     "workout_type": "tempo",
+     "difficulty": 5,
+     "estimated_duration_minutes": 105.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Half marathon",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "distance",
+       "distance_meters": 21097.0
+      },
+      "targets": {
+       "intensity": {
+        "percent": 95.0,
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "race-title-danish",
+  "expected": "race",
+  "tags": [
+   "race_in_title",
+   "danish"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "DM 10 km landevej",
+   "purpose": "mesterskab",
+   "prescription": {
+    "description": "Start kl. 11",
+    "general_info": {
+     "title": "DM 10 km landevej",
+     "purpose": "mesterskab",
+     "workout_type": "vo2max",
+     "difficulty": 5,
+     "estimated_duration_minutes": 55.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "segment",
+      "name": "10 km",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "distance",
+       "distance_meters": 10000.0
+      },
+      "targets": {
+       "intensity": {
+        "percent": 104.0,
+        "of": "threshold_pace"
+       }
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "test",
+  "expected": "test",
+  "tags": [
+   "test"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "5 km time trial",
+   "purpose": "fitness check",
+   "prescription": {
+    "description": "All out, even pacing",
+    "general_info": {
+     "title": "5 km time trial",
+     "purpose": "fitness check",
+     "workout_type": "test",
+     "difficulty": 5,
+     "estimated_duration_minutes": 50.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Time trial",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "distance",
+       "distance_meters": 5000.0
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "test-danish",
+  "expected": "test",
+  "tags": [
+   "test",
+   "danish"
+  ],
+  "session": {
+   "id": "s_eval000000",
+   "day": "sat",
+   "sport": "run",
+   "title": "Tærskeltest 30 min",
+   "purpose": "tærskelmåling",
+   "prescription": {
+    "description": "30 min så hårdt som muligt",
+    "general_info": {
+     "title": "Tærskeltest 30 min",
+     "purpose": "tærskelmåling",
+     "workout_type": "test",
+     "difficulty": 5,
+     "estimated_duration_minutes": 55.0,
+     "effective_intensity": "hard"
+    },
+    "session_structure": [
+     {
+      "type": "segment",
+      "name": "Warm-up",
+      "intent": "warmup",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 15.0
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Test",
+      "intent": "work",
+      "activity": "run",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 30.0
+      }
+     },
+     {
+      "type": "segment",
+      "name": "Cool-down",
+      "intent": "cooldown",
+      "activity": "jog",
+      "prescription": {
+       "mode": "time",
+       "time_minutes": 10.0
+      }
+     }
+    ]
+   }
+  }
+ }
+]

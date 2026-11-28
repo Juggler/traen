@@ -1,0 +1,123 @@
+{
+  "activity_result_id": "5b2d0edcb5924afc8cb08d541e6cec1e",
+  "athlete_thresholds": {
+    "threshold_speed_mps": 3.922,
+    "threshold_pace_per_km": "4:14",
+    "lthr_run": 173,
+    "max_hr": 192,
+    "resting_hr": 42
+  },
+  "summary": {
+    "duration_minutes": 10,
+    "distance_km": 2.01,
+    "avg_hr": 150,
+    "max_hr_seen": 163,
+    "avg_pace_per_km": "4:56",
+    "load_score": 11.0,
+    "intensity_ratio": 0.884,
+    "hr_pace_decoupling_pct": null,
+    "hr_zone_distribution_pct": {
+      "Z1": 0.8,
+      "Z2": 4.1,
+      "Z3": 2.3,
+      "Z4": 2.8
+    },
+    "power_zone_distribution_pct": {
+      "Z1": 0.1,
+      "Z3": 0.0,
+      "Z4": 0.1,
+      "Z5": 2.8,
+      "Z6": 7.0
+    },
+    "peak_power_5s": 468,
+    "peak_power_1min": 445,
+    "peak_power_5min": 416,
+    "peak_power_20min": null
+  },
+  "splits": [
+    {
+      "split_order": 0,
+      "duration_seconds": 127,
+      "distance_meters": 400.0,
+      "avg_hr": 129,
+      "max_hr": 149,
+      "avg_power": 357,
+      "avg_cadence": 81,
+      "avg_pace": "5:17",
+      "split_type": "warmup",
+      "lap_trigger": "unknown",
+      "max_power": 483,
+      "dominant_zone": "Z2"
+    },
+    {
+      "split_order": 1,
+      "duration_seconds": 120,
+      "distance_meters": 400.0,
+      "avg_hr": 151,
+      "max_hr": 152,
+      "avg_power": 391,
+      "avg_cadence": 83,
+      "avg_pace": "5:00",
+      "split_type": "recovery",
+      "lap_trigger": "unknown",
+      "max_power": 431,
+      "dominant_zone": "Z2"
+    },
+    {
+      "split_order": 2,
+      "duration_seconds": 115,
+      "distance_meters": 400.0,
+      "avg_hr": 153,
+      "max_hr": 158,
+      "avg_power": 404,
+      "avg_cadence": 85,
+      "avg_pace": "4:47",
+      "split_type": "work",
+      "lap_trigger": "unknown",
+      "max_power": 459,
+      "dominant_zone": "Z3"
+    },
+    {
+      "split_order": 3,
+      "duration_seconds": 115,
+      "distance_meters": 400.0,
+      "avg_hr": 160,
+      "max_hr": 163,
+      "avg_power": 420,
+      "avg_cadence": 85,
+      "avg_pace": "4:47",
+      "split_type": "work",
+      "lap_trigger": "unknown",
+      "max_power": 470,
+      "dominant_zone": "Z3"
+    },
+    {
+      "split_order": 4,
+      "duration_seconds": 113,
+      "distance_meters": 400.0,
+      "avg_hr": 160,
+      "max_hr": 162,
+      "avg_power": 415,
+      "avg_cadence": 85,
+      "avg_pace": "4:42",
+      "split_type": "work",
+      "lap_trigger": "unknown",
+      "max_power": 468,
+      "dominant_zone": "Z3"
+    },
+    {
+      "split_order": 5,
+      "duration_seconds": 4,
+      "distance_meters": 10.0,
+      "avg_hr": 160,
+      "max_hr": 160,
+      "avg_power": 450,
+      "avg_cadence": 85,
+      "avg_pace": "6:40",
+      "split_type": "unclassified",
+      "lap_trigger": "unknown",
+      "max_power": 455,
+      "dominant_zone": null
+    }
+  ]
+}

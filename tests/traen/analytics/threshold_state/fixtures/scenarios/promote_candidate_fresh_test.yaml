@@ -1,0 +1,40 @@
+name: fresh protocol test supersedes prior aging FTP
+description: |
+  An athlete's previously recorded FTP (264 W from a protocol test ~50 days ago)
+  is superseded by a fresh protocol test reading 268 W (~1.5% gain — within the
+  mild disagreement band, so confidence stays high). The selector picks the
+  fresh test as authoritative; build_action_flags emits promote_candidate so the
+  coach must explicitly adopt the new value into the working plan rather than
+  having it silently swap.
+as_of: "2026-04-06T09:00:00Z"
+sport: cycling
+candidates:
+  - anchor_id: ftp
+    value: 268
+    unit: W
+    source_type: protocol_test
+    source_date: "2026-03-30"
+    derivation_method: "95% of 20-min mean power"
+    protocol_quality: high
+    supporting_efforts_count: 1
+  - anchor_id: ftp
+    value: 264
+    unit: W
+    source_type: protocol_test
+    source_date: "2026-02-15"
+    derivation_method: "95% of 20-min mean power"
+    protocol_quality: high
+    supporting_efforts_count: 1
+expected:
+  authoritative:
+    ftp:
+      value: 268
+      selection_status: authoritative
+      staleness_band: fresh
+      confidence_level: high
+  action_flags:
+    must_contain:
+      - action_type: promote_candidate
+        about_anchor: ftp
+      - action_type: hold_anchor
+        about_anchor: ftp

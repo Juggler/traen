@@ -1,0 +1,47 @@
+# Build context for the app image (Dockerfile) — the ONE ignore file, so the context
+# is the same on every builder path (CI's build and a local `docker build`).
+#
+# Keep only what the app needs at build/runtime; drop everything heavy or secret.
+
+# VCS, virtualenvs, worktrees
+.git
+.github
+.venv
+.worktrees
+.clone
+
+# Secrets & athlete data — must NEVER enter an image
+.env
+.env.*
+athlete/
+.garmin_tokens/
+*.db
+
+# Caches, logs, and build artifacts (the SPA is rebuilt in-stage)
+**/__pycache__/
+*.pyc
+*.log
+logs/
+web/node_modules/
+web/dist/
+# Athlete data a local run may leave here (the retired dashboard export wrote it), which Vite would copy into web/dist.
+web/public/data/
+
+# Not needed at runtime
+tests/
+scripts/
+science/
+infra/
+Dockerfile*
+
+# The redesign's design material, which no build stage reads. The PNG masters are not in the repository (WP26); the app ships the
+# renditions in web/src/lib/images/ (m003 ARCH-015).
+wiki/design-direction/
+
+# From docs the app reads only the authoring contract, served by the
+# read_authoring_contract tool.
+docs/*
+!docs/mcp
+
+# The app reads nothing from .claude
+.claude/

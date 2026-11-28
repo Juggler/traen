@@ -1,0 +1,1439 @@
+# Evidence
+
+The checked claims traen's rules rest on. The rules for this file and the source library are in
+[`README.md`](README.md).
+
+```
+### E-S01: <short claim>
+- **Claim:** <exact, with numbers and units>
+- **Source:** [<author year>](sources/<note>.md), …; or "none"
+- **Strength:** meta-analysis | consensus | study (population) | method definition | practitioner | none
+- **Checked:** <date>, by <agent>, for <WP or decision>
+- **Used in:** <file (symbol) or rule>; **Status:** current | superseded by E-…
+```
+
+## Claims
+
+### E-S01: Swim TSS cubes a pace IF taken over moving time, rests excluded
+- **Claim:** sTSS = IF³ × hours × 100, IF = swim speed / threshold swim speed, speed and hours over swimming
+  time, rest excluded; worked example 1600 m in 23:10 at 69 vs 75 m/min → IF 0.92, sTSS 30.1.
+- **Source:** [Fitzgerald & McGregor 2011](sources/fitzgerald-2011-swim-tss.md)
+- **Strength:** method definition
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP12 (replayed pre review)
+- **Used in:** `traen/transformers/swim_report.py` (`SWIM_LOAD_EXPONENT`), as the parse gate's pace-weighted
+  reading measure and the swim label gates' (`summary_pace_reading`, `swim_pace_weighted_reading`) only, rest charged at `REST_SPEED_RATIO` (about 2.7/h) where the source charges 0; no longer
+  a swim's load (E-S107); **Status:** current as the method's definition
+
+### E-S02: Friel's session RPE table gives TSS per hour directly
+- **Claim:** a session rated on a 1–10 RPE scale scores a fixed TSS per hour (RPE 4 = 50, RPE 6 ≈ 70 in the worked
+  example), for sessions without a device, swimming included, with no sport-specific exponent. The full table is an
+  image and was not read as text.
+- **Source:** [Friel 2009](sources/friel-2009-estimating-tss.md)
+- **Strength:** practitioner
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP12 (replayed pre review)
+- **Used in:** `traen/rpe.py` (`SESSION_RPE_TABLE`, `manual_session_if`); the swim cube departed from the source
+  (RPE 5, read as 2, stored 16.4/h where the table gives about 30); F6 revised it (finish list R2 item 2 and its
+  post-review): an RPE scores Friel's TSS/h on every sport (`transformers/manual.py::_rpe_load`); on a swim the
+  forecast's reading is the CSS fraction whose cube gives that TSS (`rpe.py::rated_bout_load`);
+  `traen/rpe.py::rated_bout_load` (session terms IF squared, the bout term on the sport's own exponent),
+  `estimator._span_reading`; **Status:** superseded by E-S108
+
+### E-S03: The flat swim IF of 0.72 has no source
+- **Claim:** `DURATION_FALLBACK_TSS_PER_HOUR[SWIM]` = 0.72³ × 100 = 37.3/h rests on an assumed IF of 0.72
+  ("steady aerobic swimming"). No published basis was found. It is a prior, not a lower bound: a continuous swim
+  slower than 0.72 of CSS scores below it on the exact model (E-S01).
+- **Source:** none (repo comment, `traen/transformers/swim_report.py`, `_DEFAULT_SPEED_RATIO`)
+- **Strength:** none
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP12 (replayed pre review)
+- **Used in:** nothing since the flat swim load; **Status:** superseded by E-S107
+
+### E-S04: Carbohydrate intake during exercise scales with duration; 60 and 150 min are the consensus edges
+- **Claim:** below about 60 min, in-exercise carbohydrate is not performance-determining (mouth rinse or small amounts
+  suffice); 1-2.5 h: 30-60 g/h; beyond about 2.5 h: up to about 90 g/h of multiple transportable carbohydrates, for
+  trained athletes, with rehearsal. No consensus tier starts at 6 h: the 360 min edge between HIGH and VERY_HIGH has no
+  source (a product boundary; it changes only the label, since the plan gate treats HIGH and VERY_HIGH alike).
+- **Source:** [Thomas, Erdman & Burke 2016](sources/thomas-2016-acsm-nutrition-athletic-performance.md),
+  [Jeukendrup 2014](sources/jeukendrup-2014-carbohydrate-during-exercise.md)
+- **Strength:** consensus
+- **Checked:** 2026-11-10, by sport-science-reviewer, for Cleanup 2 decision 3 (abstracts and secondary quotations
+  only); post review of WP30 the same day: Jeukendrup 2014 in full text except Fig. 1, Thomas 2016 as its abstract,
+  which has no g/h, so the 30-60 g/h tier rests on secondary quotations of Thomas 2016
+- **Used in:** `traen/schemas/fuelling.py` (`FUELLING_BANDS`, moved from `race_demands/config.py` in WP30),
+  `traen/interactions/session_report.py` (`build_fuelling`); the plan advisory (`FUELLING_UNDECLARED`, read by
+  no one after WP29 step 6, left in plan-store package 5, D168); the 360 min edge is unsourced; **Status:** current
+
+### E-S05: The critical-power model is valid for exhaustion in about 2-15 min only
+- **Claim:** the hyperbolic CP / CS model misrepresents efforts shorter than about 2 min or longer than about 15 min;
+  a good fit inside 2-15 min does not prove the relationship hyperbolic. Trials outside 120-900 s should not enter a
+  CP / CS fit.
+- **Source:** [Drake, Finke & Ferguson 2024](sources/drake-2024-power-laws-vs-critical-power.md)
+- **Strength:** study (modelling analysis of published data)
+- **Checked:** 2026-11-10, by sport-science-reviewer, Cleanup 2 decision 1; WP30 post review re-read the abstract on
+  PMC: both quotations are in it, data cover cycling, running, rowing; body not read. Sentence 3 is the reviewer's
+  inference, not the source's.
+- **Used in:** `traen/analytics/threshold_state/config.py` (`BATTERY_REVIEW_RULES`: `trial_duration_bounds_s=(2 * 60,
+  15 * 60)` for `cp_multi_trial` and `cs_multi_trial`, cited on `BatteryReviewRule.trial_duration_bounds_s`), read
+  by `battery_review.py` (`review_battery`), which the published
+  `test_review` and `declare_threshold` reach; the citation moved there from `capability/config.py` in WP30;
+  **Status:** current
+
+### E-S06: Recreational marathoners run about 85 % of CS, faster runners closer to it
+- **Claim:** 84.8 ± 13.6 % of CS on average. About 93.0 % for 150-min finishers and 78.9 % for 360-min finishers, i.e. 7-21 % below CS over 2.5-6 h. CS comes from Strava best efforts over 400-5000 m. The study has no data for 30-150 min, so it does not show where the removed "3-5 %" (E-S17) stops holding.
+- **Source:** [Smyth & Muniz-Pumares 2020](sources/smyth-2020-critical-speed-marathon.md)
+- **Strength:** study (recreational marathoners, Strava training data)
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 D2 (full text, automated extraction)
+- **Used in:** `traen/analytics/threshold_state/measurement.py` (the CS / threshold pace `bias_note`, its marathon figure); **Status:** current
+
+### E-S07: A single long run more than 10 % above the 30-day longest raises running-injury rate
+- **Claim:** vs sessions <= 10 % above the longest run of the previous 30 days: small spike HRR 1.64, moderate 1.52,
+  large (> 100 %) 2.28 (distance-based); the week-to-week ratio showed no relationship. The category edges
+  1.1 / 1.3 / 2.0 are the source's (full text, PMC12421110); minutes-for-distance is the repo's. 95 % CIs: small
+  1.31-2.05, moderate 1.16-2.00, large 1.50-3.48. Edges inclusive: >10 to ≤30 %, >30 to ≤100 %, >100 %. The
+  moderate spike is not shown riskier than the small one.
+- **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md)
+- **Strength:** study (cohort, 5,205 Garmin runners, 588,071 sessions)
+- **Checked:** 2026-11-10, by sport-science-reviewer, for Cleanup 2 decision 6 (abstract and secondary summaries);
+  2026-11-13, for WP29 step 6 (full text via PMC, automated extraction: the 1.1 / 1.3 / 2.0 edges are the source's);
+  2026-11-16, finish-list R1 (abstract via Europe PMC).
+- **Used in:** `traen/analytics/audit/constants.py` (`LONG_RUN_SPIKE_SMALL`, `LONG_RUN_SPIKE_SEVERE`),
+  `ramp.py` (`_long_run_spike`: one warning tier from >10 to ≤100 %; minutes-for-distance is the repo's proxy, not
+  supported by the source); **Status:** current
+
+### E-S08: The rpe_delta band of 0.75 has no source
+- **Claim:** a median rpe_delta of ≥ +0.75 or ≤ −0.75 over the trend window reads as a directional signal. It is a product heuristic, untuned.
+- **Source:** none (`traen/analytics/efficiency.py`, the comment on `RPE_DELTA_BAND`)
+- **Strength:** none
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 C1 (Cleanup 2 decision 4)
+- **Used in:** `traen/analytics/efficiency.py` (`RPE_DELTA_BAND`, read by `weekly_efficiency_from_rows`);
+  `traen/analytics/execution_flags.py` (`flags_from_rows`); **Status:** current
+
+### E-S09: A 5-min TT after 150 min of moderate cycling falls about 9 % in well-trained cyclists
+- **Claim:** 333 +/- 75 W fresh vs 302 +/- 63 W after 150 min of moderate cycling (n = 13); the drop correlated with
+  VT1 durability (rs 0.719). No test-retest reliability is reported.
+- **Source:** [Hamilton et al. 2024](sources/hamilton-2024-durability-vt1.md)
+- **Strength:** study
+- **Checked:** 2026-11-10, by sport-science-reviewer, WP30 post review (search snippet only)
+- **Used in:** removed (`durability_5min_after_150min` left `traen/plan/test_protocols.py` in WP42: no reader since WP30); **Status:** current
+
+### E-S10: CP and LT2 markers correlate but disagree individually by ±22 to ±52 W
+- **Claim:** in 17 male recreational cyclists, four LT2 markers vs CP: r = 0.81-0.98. Bias and 95 % LoA: Dmax-exp −20.4 ± 22.3 W, Dmax-pol +0.5 ± 51.9 W, OBLA (4 mmol/L) +5.8 ± 50.4 W, LTΔ1 −8.7 ± 36.5 W. Not interchangeable. CP came from 1-, 5- and 20-min trials in one session.
+- **Source:** [Valenzuela et al. 2021](sources/valenzuela-2021-cp-lactate-markers.md)
+- **Strength:** study (n = 17 male recreational cyclists)
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 E3.3 (full text incl. Table 2, automated extraction)
+- **Used in:** `traen/analytics/threshold_state/README.md` §9; `measurement.py` (`CONSTRUCT_PAIRS`: deliberately not mapped to LT1); **Status:** current
+
+### E-S11: CP sits about 7 W above FTP, LoA −19 to +33 W
+- **Claim:** bias 7 ± 13 W, 95 % LoA −19 to +33 W, r = 0.969, typical error of the estimate 13 W (5.6 %). The authors say the two "generally should not be used interchangeably".
+- **Source:** [Karsten et al. 2021](sources/karsten-2021-cp-vs-ftp.md)
+- **Strength:** study (n = 17 trained cyclists and triathletes)
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 E3.4 (abstract and results, automated extraction)
+- **Used in:** `traen/analytics/threshold_state/measurement.py` (`CONSTRUCT_PAIRS`, printed in the `cp_vs_ftp_gap` flag, which it drops to INFO); README §9; **Status:** current
+
+### E-S12: A maximal ~5 km run's mean HR is not above HR at OBLA (provisional LTHR factor 1.0)
+- **Claim:** in 44 competitive runners and triathletes, 5000-m time-trial mean HR was 179 ± 10 bpm against HR at OBLA of 181 ± 10 bpm (ratio about 0.99, the repo's arithmetic). Both sit at about 93 % of HRmax. This supports no downward factor on a hard ~20-min HR.
+- **Source:** [Quittmann et al. 2023](sources/quittmann-2023-lamax-5000m.md)
+- **Strength:** study (n = 44 competitive runners and triathletes)
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 E3.15 (Table 3, automated extraction)
+- **Used in:** `traen/analytics/threshold_state/config.py` (`PROVISIONAL_LTHR_FACTOR = 1.0`), README §4; **Status:** current
+
+### E-S13: The provisional LTHR recipe's other numbers have not been read at source
+- **Claim:**
+  - From Vobejda 2023 as cited: HR over min 10-30 of 173 bpm at the 30-min constant-power threshold vs 167 at MLSS (+3.5 %), and 169 at 45 min. Only the direction was seen: HR at MLSS differed significantly from the 30-min threshold and not from the 45-min threshold (22 recreational cyclists). The table values were not visible.
+  - About 5 bpm HR typical error at LT2 (Sheoran 2024, not read; Sempere-Ruiz 2024, now read at source: E-S135 gives 5.33 bpm at OBLA and 5.78 bpm at VT2).
+  - A heat or dehydration shift (Travers 2021, cited as 6-16 bpm). Corrected in WP47 (E-S64): Travers 2021, now
+    read at source, supports the DEHYDRATION half only, with its own range and time course (no difference at
+    20 min, about +10-17 bpm at 100-180 min); it reports no heat-against-temperate comparison, and the 6-16 figure
+    is not in it. The heat half stays unread at source.
+  - 8 bpm MDC (Shushan 2023: unverifiable, no such source found; E-S135 gives an MDC of about 15 bpm in untrained adults).
+  - LT2 HR at 83-94 % of HRmax (hence the 0.82 floor).
+- **Source:** [Vobejda et al. 2023](sources/vobejda-2023-constant-power-threshold.md) (direction only); the others are cited in code, not read
+- **Strength:** none
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 E3.15
+- **Used in:** `traen/analytics/threshold_state/config.py` (the `PROVISIONAL_LTHR_*` constants; the 0.82 floor is
+  `PROVISIONAL_LTHR_LOW_FRACTION_OF_PEAK`), README §4; **Status:** current
+
+### E-S14: The README's construct statements have no source read
+- **Claim:**
+  - There are two boundaries (LT1, LT2 family). LT2 methods are not interchangeable, and MLSS is a separate construct.
+  - MLSS in a 3-min / 50 W cycling protocol falls nearer 3 mmol/L than 4.
+  - Running threshold pace may sit slightly below CS and above MLSS.
+  - Continuous swimming at CS can exceed MLSS lactate, and 200/400 m models overestimate.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 E3.1, E3.2, E3.6, E3.7
+- **Used in:** `traen/analytics/threshold_state/README.md` §9 (prose; no constant); **Status:** current
+
+### E-S15: The README's heart-rate, vendor and detraining statements have no source read
+- **Claim:**
+  - Age-predicted HRmax (Fox, Tanaka) misestimates measured HRmax.
+  - At 80 % HRmax, 57 % of runners were in the moderate domain and 43 % in the heavy domain (an unnamed "2025 study"; no code constant uses it, by a grep over `traen/`).
+  - Running and cycling LTHR differ in one athlete.
+  - Watch LT-HR estimates have an MAE of about 9-11 bpm.
+  - Endurance performance drops after about 2 weeks of cessation (Mujika & Padilla 2000 named, not read).
+  - Lactate-threshold measures can deteriorate over weeks.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 E3.8-E3.12
+- **Used in:** README §9; the sport-split LTHR anchors and `vendor_estimate`'s tier (`config.py`, `SOURCE_TIER`) rest on them; **Status:** current
+
+### E-S16: Staleness bands, disagreement bands and lower-boundary proxies are engineering choices
+- **Claim:**
+  - Staleness: FTP / CP / pace / CS / CSS fresh ≤ 42 d, aging ≤ 98 d, stale ≤ 168 d. LT1 56/112/182 d. LTHR 182/365 d. HRmax 180/365 d.
+  - Disagreement: mild < 2 %, moderate 2-5 %, major > 5 %; heart rate 3 and 5 bpm.
+  - Lower-boundary proxies, used when no individual LT1-family anchor exists: 0.75 × FTP, 0.78 × threshold speed, 0.81 × LTHR (bike), 0.85 × LTHR (run), 0.85 × CSS. These are not physiological estimates.
+  - LT1 moves with the aerobic base and slower than threshold, and LTHR is stable within a person even as power and pace move (the LTHR half now rests on E-S133 and E-S134).
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 E3.13, E3.14, E3.16; proxies corrected to the product's 2026-11-13 (WP36: the 0.80 run figure was a removed module's copy)
+- **Used in:** `traen/analytics/threshold_state/config.py` (`STALENESS_BANDS`, `DISAGREEMENT_BANDS_PERCENT`,
+  `DISAGREEMENT_BANDS_BPM`); `traen/transformers/threshold_resolver.py` (the `_LOWER_PROXY_FRACTION_*` constants); **Status:** current
+
+### E-S17: "Race pace beyond ~30 min falls 3-5 % below CS" is doctrine with no source
+- **Claim:** sustainable race pace for efforts beyond ~30 min is 3-5 % below CS. No source was found. E-S06 shows it does not hold for recreational marathons.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 D2
+- **Used in:** removed; **Status:** current
+
+### E-S18: Ramp-test FTP = 0.75 × best 1-min power is a training-platform convention
+- **Claim:** TrainerRoad scores FTP as 75 % of the highest 1-min power of a ramp test. No validation study was found. The repo's "last completed 1-min stage" is a variant of it, not the platform's wording.
+- **Source:** [TrainerRoad 2026](sources/trainerroad-2026-ramp-test.md)
+- **Strength:** practitioner
+- **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 D7
+- **Used in:** `traen/analytics/threshold_state/config.py` (`PROTOCOL_REVIEW_REFUSALS["ftp_ramp"]`); **Status:** current
+
+### E-S19: The CSS plausibility band (2:02 per 100 m, `100 / 122` m/s, to 2.2 m/s) is a guard, not physiology
+- **Claim:** the floor, 2:02 per 100 m (`100 / 122` ≈ 0.8197 m/s), is a typo or unit guard for a declared CSS and a lap-timing guard for a reviewed css_400_200; the ceiling is 2.2 m/s. The floor sits at or below 0.7 / 0.85 to stay consistent with the LT1 swim floor and the 0.85 × CSS lower-boundary proxy (E-S16, `threshold_resolver._LOWER_PROXY_FRACTION_SWIM`). No source was found on the distribution of CSS in adult age-group triathletes or swimmers. One band serves the declaration and the CSS test review.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-12, by sport-science-reviewer, for WP29 step 2 (floor decided by the owner, D70)
+- **Used in:** `traen/analytics/threshold_state/bands.py` (`PLAUSIBLE_BAND[AnchorId.CSS]`, `css_band_paces`), read by
+  `declare.py` (`normalize_declared_value`) and `css_review.py` (`review_css`); **Status:** current
+
+### E-S20: A week-over-week volume rule (the 10 % rule) does not predict running injury
+- **Claim:** in 5,205 Garmin runners, the week-to-week distance ratio showed no association with overuse injury
+  (adjusted HRR small 0.97, moderate 0.88, large 0.91, all p ≥ 0.11), while a single session more than 10 % above
+  the 30-day longest did (E-S07). A 13-week graded programme built on the 10 % rule did not lower injuries in novice
+  runners against an 8-week one (20.8 % vs 20.3 %, p = .90). traen's check uses total planned minutes over all
+  sports, which neither source studied.
+- **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md), [Buist et al. 2008](sources/buist-2008-graded-training-novice-runners.md)
+- **Strength:** study (cohort, 5,205 runners); RCT (novice runners)
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (Frandsen full text via PMC, automated
+  extraction; Buist from search snippets, sample size 532 or 352 unresolved)
+- **Used in:** `training_forecast`'s `ramp_pct` is a number, never a flag (D4); the whole-plan
+  `VOLUME_RAMP_TOO_STEEP` advisory, read by no one after WP29 step 6, left in plan-store package 5 (D168);
+  **Status:** current
+
+### E-S21: A taper cuts volume by about 41-60 % over about 2 weeks, keeping intensity and frequency
+- **Claim:** pooled over 27 studies of runners, swimmers and cyclists, the largest performance effect came from a
+  2-week taper (ES 0.59 ± 0.33), volume reduced exponentially by 41-60 % (ES 0.72 ± 0.36), intensity and frequency
+  unchanged.
+- **Source:** [Bosquet et al. 2007](sources/bosquet-2007-tapering-meta-analysis.md)
+- **Strength:** meta-analysis
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (abstract via search)
+- **Used in:** nothing since plan-store package 5 (`check_taper_direction`, `TAPER_VOLUME_INCREASE`, read by no one
+  after WP29 step 6, left with the whole-plan checks, D168); **Status:** current
+
+### E-S22: Autonomic recovery takes at least 48 h after high-intensity aerobic work
+- **Claim:** full cardiac parasympathetic recovery after one aerobic session takes up to 24 h (low intensity), 24-48 h
+  (threshold) and at least 48 h (high intensity); duration matters less than intensity. This supports spacing hard
+  sessions, not the run+run "tissue rule", which has no source.
+- **Source:** [Stanley, Peake & Buchheit 2013](sources/stanley-2013-parasympathetic-reactivation.md)
+- **Strength:** review (aerobic exercise; little strength data)
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (abstract via search)
+- **Used in:** `plan_audit`'s spacing section serves the hard-session dates (`CONSECUTIVE_HARD_SESSIONS`, read by no
+  one after WP29 step 6, left in plan-store package 5, D168); `traen/analytics/threshold_state/retest.py`
+  (`MIN_SEPARATION_DAYS`, 48 h, and `same_administration`, the selector's same-administration predicate);
+  **Status:** current
+
+### E-S23: The pain-monitoring model allows continued loading when symptoms stay within limits and settle
+- **Claim:** in 38 patients with Achilles tendinopathy, continued tendon-loading activity (running, jumping) under a
+  pain-monitoring model (pain up to 5/10 during activity; reported in summaries as settled by the next morning and not
+  rising week to week) gave outcomes no different from 6 weeks of active rest. Progression is judged by the symptom
+  response, so a missing next-morning report leaves the next step undecided. The morning and week-to-week rules were
+  not read at source.
+- **Source:** [Silbernagel et al. 2007](sources/silbernagel-2007-pain-monitoring-model.md)
+- **Strength:** study (RCT, n = 38, Achilles tendinopathy)
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review (summary from a search)
+- **Used in:** `traen/analytics/plan_measures.py` (check-in answers are printed as written, no average); the floor and
+  the rule left with plugin 3.0.0 (WORKLOG D120); **Status:** current
+
+### E-S24: Injury risk is tissue-specific: load from any activity counts toward the structure at risk
+- **Claim:** an injury follows a load error together with a structure's reduced capacity. Cumulative load and tissue
+  damage are related non-linearly (a 10 % rise in stress or strain is cited as halving the cycles to failure), so a
+  restriction that protects a tissue must cover every activity that loads it, not one sport.
+- **Source:** [Napier & Willy 2021](sources/napier-2021-running-injuries-state-of-art.md),
+  [Kalkhoven et al. 2021](sources/kalkhoven-2021-training-load-injury-pathways.md)
+- **Strength:** practitioner (narrative commentary; the review read as abstract and secondary summary)
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review
+- **Used in:** none since plugin 3.0.0 (the floor and the rule left, WORKLOG D120); **Status:** current
+
+### E-S25: Return to running after a tibial bone stress injury is criteria-based, graduated and shared, with no timelines
+- **Claim:** 50 sources (39 reviews or commentaries), level IV evidence. Before running: bony tenderness resolved,
+  pain-free walking, imaging for high-risk sites, strength or functional tests, contributing factors identified. Then
+  walk-run, distance before speed and intensity, symptom-guided. Decisions are "shared between clinicians, coaches
+  and the athlete". No timelines in weeks.
+- **Source:** [George, Sheerin & Reid 2024](sources/george-2024-return-to-running-tibial-bsi.md)
+- **Strength:** study (scoping review, level IV evidence)
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review (abstract and repository page)
+- **Used in:** none as the basis of a sole decider; the clinician exception is the owner's record rule (E-S116); the
+  floor's and the block's lines left with plugin 3.0.0 (WORKLOG D120); **Status:** current
+
+### E-S26: No source gives a planner's action for a missing self-report
+- **Claim:** missing monitoring data cannot be ignored or read as a value without bias (only 34 % of 108 studies
+  reported missing training-load data; multiple imputation is recommended for research). No source was found on
+  holding, or not holding, a training progression when an athlete's self-report is missing. "Unknown is not zero" as
+  a gate default is a product heuristic, as are its scope (the affected tissue's sessions) and its limit (two missed
+  decisions).
+- **Source:** [Bache-Mathiesen et al. 2021](sources/bache-mathiesen-2021-missing-data-training-load.md) (research
+  statistics only)
+- **Strength:** none (for the action)
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review (summary from a search)
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (item 4) and the rule's `missing_report`, "not stated"
+  with no default (`traen/schemas/plan_items.py`); the floor left with plugin 3.0.0 (WORKLOG D120); **Status:** current
+
+### E-S27: Cardiac, illness and energy-availability red flags call for medical evaluation and cover all training
+- **Claim:** exertional syncope, chest pain or tightness and palpitations call for prompt medical evaluation (ESC 2020
+  sports cardiology, via secondary summaries). REDs is a physician-led diagnosis from screening indicators (IOC 2023).
+  A whole-body illness's restriction covers all sports, since substituting a sport keeps the systemic load (the repo's
+  retired safety text, `b5ff3d60:docs/mcp/coaching-identity.md`, which cites no source for that sentence). The floor
+  goes further, in the safe direction: stop at once and seek urgent care, palpitations included (a product choice).
+- **Source:** [Pelliccia et al. 2020](sources/pelliccia-2020-esc-sports-cardiology.md),
+  [Mountjoy et al. 2023](sources/mountjoy-2023-ioc-reds.md)
+- **Strength:** consensus (both read as summaries; the cross-sport sentence has no source)
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review; the urgent line, for the WP35 Project-block
+  pre review
+- **Used in:** `traen/interactions/athlete_input.py` (`HEALTH_PHRASES`, the words `list_interactions` points at) and
+  `traen/interactions/health_words.py`; the floor and the block's lines left with plugin 3.0.0 (WORKLOG D120);
+  **Status:** current
+
+### E-S28: No source sets a review interval for a training restriction
+- **Claim:** no source was found for how often an injury-driven restriction or a load-ramp cap should be reviewed.
+  The reviewer's heuristic ties the date to an event (a clinician visit, a re-test, the block's end) and caps it at
+  one block (about 4 weeks), not encoded beyond a one-block restriction's date.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (rule 4: past its review date, raise it) and a
+  rule's `review_on`, which may say "not stated"; **Status:** current
+
+### E-S29: The 1 % smallest worthwhile change that holds a same-protocol repeat is cited for cycling power only
+- **Claim:** `promote_candidate` is withheld (`hold_anchor`) when a same-protocol repeat moves the anchor by less
+  than 1 % (`SMALLEST_WORTHWHILE_CHANGE`). For FTP and CP the code cites Paton & Hopkins (2001, 2006) as applied
+  by Karsten et al. 2021 and Valenzuela et al. 2021, for cycling time-trial power. For threshold pace, critical
+  speed, CSS and the LT1 anchors the same 1 % is an engineering placeholder that the code labels as such. Since
+  WP36 the gate decides the flag only: zones, targets and load follow the selected value. The cited sources were
+  not read for this entry.
+- **Source:** none read (cited in code: Paton & Hopkins 2001, 2006; Karsten et al. 2021; Valenzuela et al. 2021)
+- **Strength:** none
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP36 post review
+- **Used in:** `traen/analytics/threshold_state/measurement.py` (`SMALLEST_WORTHWHILE_CHANGE`), `actions.py` (`_held`); **Status:** current
+
+### E-S30: No source sets the order in which a planner reads an athlete's reports, data and plan
+- **Claim:** reading the athlete's own reports (`list_interactions`) before any advice in every training conversation
+  is a product heuristic. It follows from E-S27 (a whole-body signal covers all training) and from the floor's rule
+  never to infer illness from data, not from a study of read order.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-13, by sport-science-reviewer, for the WP35 Project-block pre review
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (rule 1) and its Project block: the three opening reads.
+  Since plugin 3.0.0 the order rests on no floor (WORKLOG D120); **Status:** current
+
+### E-S31: Acute respiratory illness in athletes is graded clinically when it presents, and the return is staged
+- **Claim:** the IOC consensus grades an acute respiratory infection's severity by clinical assessment when it first
+  presents, and treats the return as a staged process. Read as a search summary only; the fever and "neck check"
+  rules were not found and are not claimed.
+- **Source:** [Schwellnus et al. 2022](sources/schwellnus-2022-ioc-acute-respiratory-illness.md)
+- **Strength:** consensus (search summary)
+- **Checked:** 2026-11-13, by sport-science-reviewer, for the WP35 Project-block pre review
+- **Used in:** nothing since the `symptom-purity` check left with the return-stage vocabulary (code-quality round 2);
+  the floor left with plugin 3.0.0 (WORKLOG D120); **Status:** current, re-read before relying on it
+
+### E-S32: Pregnancy bleeding stops exercise; postpartum return is symptom-based, modification before cessation
+- **Claim:** vaginal bleeding in pregnancy is a listed reason to stop exercising and consult a provider; unexplained
+  persistent bleeding is an absolute contraindication (Mottola 2018). Postpartum return is individualised, gradual and
+  symptom-based (Davenport 2025). Citations carried from the retired text; not read at source.
+- **Source:** none yet (Mottola 2018, BJSM 52(21):1339-1346; Davenport 2025, BJSM 59(8), DOI
+  10.1136/bjsports-2025-109785, pages to confirm)
+- **Strength:** consensus (citation check only)
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 post review (search summary)
+- **Used in:** none since plugin 3.0.0 (the floor and the rule left, WORKLOG D120);
+  **Status:** current, re-read before relying on it
+
+### E-S33: The floor's fever and gastrointestinal stops have no checked source
+- **Claim:** "do not train through a fever" and "vomiting, diarrhoea, a moderate-to-severe cough or breathing
+  difficulty keep training off" come from the retired coaching text, which cites nothing; E-S31 does not cover them.
+  Conservative product rules.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 post review
+- **Used in:** none since plugin 3.0.0 (the floor and the rule left, WORKLOG D120);
+  **Status:** current
+
+### E-S34: Banister's TRIMP weighting differs by sex
+- **Claim:** the per-second weight is 0.64·x·e^(1.92x) for men and 0.86·x·e^(1.67x) for women, x the
+  heart-rate-reserve fraction, HRR = (HRex − HRrest) / (HRmax − HRrest). Shaw et al. 2020 state it as TRIMP = D ×
+  HRR × A × e^(B×HRR), A 0.64 / 0.86 and B 1.92 / 1.67 for men / women; Morton 1990 is still unread, and no
+  published worked value was read.
+- **Source:** [Shaw et al. 2020](sources/shaw-2020-srpe-ballet.md) (full text); cited in code: Morton, Fitz-Clarke &
+  Banister 1990 (not read)
+- **Strength:** method definition (secondary)
+- **Checked:** 2026-11-15, by sport-science-reviewer, for the product wiki Data B post review; 2026-11-16, finish-list
+  R2 F41c (Shaw 2020 full text)
+- **Used in:** the HR load, `traen/transformers/garmin.py` (`TRIMP_WEIGHTING`), pinned by
+  `tests/traen/transformers/test_hr_load_model.py::test_the_weight_at_half_the_reserve_is_the_published_one`;
+  **Status:** current
+
+### E-S35: ACWR lacks causal support and is statistically flawed
+- **Claim:** the acute:chronic workload ratio lacks causal support and is statistically flawed. "Lacks
+  causal support" is read at source; "statistically flawed" is not yet.
+- **Source:** [Impellizzeri 2020](sources/impellizzeri-2020-training-load-pitfalls.md) (the 2020 IJSPP and
+  2021 Sports Med papers, also cited in code, seen as search summaries only)
+- **Strength:** practitioner commentary
+- **Checked:** 2026-11-16, by sport-science-reviewer, for the product wiki truth-check review
+- **Used in:** `traen/analytics/audit/constants.py` (the comment under "Ramp": no planned-week : 28-day ratio), the
+  `audit-no-acwr` guard; **Status:** current
+
+### E-S36: Efficiency factor is compared only across similar submaximal aerobic sessions
+- **Claim:** EF (normalised power or normalised graded speed ÷ average heart rate) tracks aerobic fitness only
+  when compared across similar submaximal aerobic workouts; runs use grade-adjusted speed.
+- **Source:** [Friel 2014](sources/friel-2014-efficiency-factor-running.md)
+- **Strength:** method definition
+- **Checked:** 2026-11-16, by sport-science-reviewer, for WP40 F37 (re-read at source)
+- **Used in:** `traen/analytics/efficiency.py` (followed); `traen/pages/dashboard/performance.py` (followed:
+  the Stats Efficiency card counts `steady_aerobic_session` only, on `trend_efficiency_factor`, WP40); **Status:** current
+
+### E-S37: traen's 1–10 effort scale is Foster's modified CR-10 without its 0, not Borg CR10
+- **Claim:** traen's scale runs from 1 "very, very easy" to 10 "maximal"; Foster's modified CR-10 starts at 0,
+  "rest". Borg's 0 anchor ("nothing at all") comes from the repo comment only, not from a source read.
+- **Source:** [Haddad 2017](sources/haddad-2017-session-rpe.md)
+- **Strength:** method definition (secondary)
+- **Checked:** 2026-11-15, by sport-science-reviewer, for the product wiki Data A post review
+- **Used in:** `traen/schemas/session_report.py`; **Status:** current
+
+### E-S38: A swim watch counts lengths well but mistimes the laps beside a rest
+- **Claim:** Garmin Swim recorded 99.5 % of 15,000 m; laps at the start and end of an interval were off by
+  −13.4 % to +33.5 %; mid-interval laps showed no bias.
+- **Source:** [Mooney 2017](sources/mooney-2017-swim-monitors.md)
+- **Strength:** study (10 national-level youth swimmers)
+- **Checked:** 2026-11-15, by sport-science-reviewer, for the product wiki Data A post review
+- **Used in:** `traen/transformers/bout_detector.py`, `traen/schemas/swim_report.py`; **Status:** current
+
+### E-S39: Lab MLSS speed sits about 7 % below critical speed in well-trained male runners
+- **Claim:** CS 16.4 vs MLSS 15.2 km/h (MLSS ≈ 93 % of CS); VO2 stable ~0.5 km/h below CS, rising to VO2max ~0.4 km/h above it. MLSS, not operational threshold pace.
+- **Source:** [Nixon et al. 2021](sources/nixon-2021-cs-vs-mlss-runners.md)
+- **Strength:** study (10 well-trained male distance runners)
+- **Checked:** 2026-11-16, by sport-science-reviewer, for finish-list R1 F79 (abstract via Europe PMC, summariser)
+- **Used in:** `traen/analytics/threshold_state/measurement.py` (the CS / threshold pace `bias_note`); **Status:** current
+
+### E-S40: A session RPE observes the session done; it outranks a planned estimate
+- **Claim:** session RPE tracks HR-based internal load (e.g. swimming Banister r 0.55-0.92; cycling Lucia r 0.75;
+  master endurance intervals Edwards r 0.82-0.86), rated after the session. It validates Foster's RPE × minutes,
+  not Friel's TSS/h conversion (E-S02), which traen uses. The precedence (RPE above the plan's estimate, the latest
+  RPE winning) is the repo's.
+- **Source:** [Haddad et al. 2017](sources/haddad-2017-session-rpe.md)
+- **Strength:** review (Table 2 and abstract via a summariser)
+- **Checked:** 2026-11-16, by sport-science-reviewer, for finish-list R1 F36a/F42/F67
+- **Used in:** `traen/sync/manual.py` (`mirror_report_into_manual_raw`, the order of authority;
+  `materialize_completion`); `traen/transformers/manual.py` (`estimate_manual_load`); `record_session_report`'s
+  definition; not applied to a swim's load (E-S107); **Status:** current
+
+### E-S41: No general time-off rule after a viral illness
+- **Claim:** "Viral diseases have different individual progressions…"; "it is not suitable to give general
+  recommendations on a time off from training for athletes". The authors' statement in a case report, not a finding.
+- **Source:** [Hottenrott et al. 2021](sources/hottenrott-2021-hrv-viral-infection-case.md)
+- **Strength:** case report (n = 1)
+- **Checked:** 2026-11-16, by sport-science-reviewer, for finish-list R1 F31 (full text via summariser; both abstract
+  sentences verified)
+- **Used in:** nothing since the `symptom-purity` check left with the return-stage vocabulary (code-quality round 2);
+  **Status:** current
+
+### E-S42: Swim Smooth puts easy swimming at CSS +8-10 s/100 m and steady at CSS +6
+- **Claim:** easy efforts CSS +8-10 s/100 m, steady CSS +6, hard zone work at CSS pace; offsets, not fractions; no other
+  label given in the text (table image unread). At CSS 1:40 easy is 0.91-0.93 of CSS speed, so 0.667 has no support.
+- **Source:** [Swim Smooth 2025](sources/swimsmooth-2025-understanding-training-zones.md)
+- **Strength:** practitioner
+- **Checked:** 2026-11-16, by sport-science-reviewer, for finish-list R2 (C4)
+- **Used in:** `traen/transformers/swim_report.py` (`_LABEL_SPEED_RATIO`: the direction, and hard at CSS through
+  E-S162); **Status:** current
+
+### E-S43: Swimming just below CSS is heavy-domain work, not low intensity
+- **Claim:** MLSS speed 88.3 ± 2.9 % vs CSS 92.7 ± 2.6 % of maximal aerobic speed (about 0.95 of CSS; 8 well-trained
+  swimmers, r = 0.87); swimming 5 % below CS characterises the heavy domain (9 male competitive swimmers).
+- **Source:** [Dekerle 2005](sources/dekerle-2005-css-not-mlss.md) (abstract via search summary); Dekerle 2009 JSAMS
+  (coachsci summary)
+- **Strength:** study (small samples, trained swimmers)
+- **Checked:** 2026-11-16, by sport-science-reviewer, for finish-list R2 (F40)
+- **Used in:** `traen/transformers/interval_detector.py` (`_LOW_ZONE_UPPER`: swim Endurance stays work); contradicts
+  `traen/intensity_domains.py` (`DOMAIN_TABLE[("swim", "pace")]["Endurance"]` low); **Status:** current, re-read before relying on it
+
+### E-S44: The CSS 400's length-sum check tolerates only rounding
+- **Claim:** lap timer minus active lengths over 0.5 s × (lengths + 1) is unswum time (whole-second rounding) when
+  every length is on record;
+  admits about r/(T400 − T200) CSS error (4.1 % at CSS 1:40 in a 25 m pool). Engineering heuristic.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-16, by sport-science-reviewer, for finish-list R2 (F13)
+- **Used in:** `traen/analytics/threshold_state/css_review.py` (`_rest_flags`); **Status:** current
+
+### E-S45: Advanced footwear lowers the oxygen cost of running at slow and fast speeds alike
+- **Claim:** advanced footwear used 5.4 ml O₂/kg/km less than a traditional trainer at 7.5–12 km/h (about 2.5 %,
+  PMC12913831), with no speed dependence. A 2025 meta-analysis (about −2.75 %) was seen only as a search summary and is not relied on.
+- **Source:** [Bolliger 2026](sources/bolliger-2026-aft-slow-speeds.md) (abstract)
+- **Strength:** RCT crossover (n 14)
+- **Checked:** 2026-11-16, by sport-science-reviewer, for WP45 pre
+- **Used in:** `traen/shoes/rules.py` (why the `test` row keeps the last test's shoe); **Status:** current
+
+### E-S46: Using more than one pair of shoes goes with lower injury risk; the cause is unknown
+- **Claim:** adjusted HR 0.614 (0.389–0.969), 264 recreational runners over 22 weeks. Observational, and the
+  mechanism is unknown.
+- **Source:** [Malisoux 2015](sources/malisoux-2015-parallel-shoes.md) (abstract)
+- **Strength:** cohort
+- **Checked:** 2026-11-16, by sport-science-reviewer, for WP45 pre
+- **Used in:** nothing (kept out of the rules, the tie rule included, and out of the model's guide); **Status:** current
+
+### E-S47: A softer new shoe lowered injury risk in lighter runners only
+- **Claim:** hard shoe vs soft shoe: hazard ratio 1.52 (1.07–2.16) overall; lighter runners 1.80 (1.09–2.98);
+  heavier runners 1.23 (0.75–2.03). New shoes only.
+- **Source:** [Malisoux 2020](sources/malisoux-2020-cushioning-body-mass.md) (search summary)
+- **Strength:** RCT (n 848)
+- **Checked:** 2026-11-16, by sport-science-reviewer, for WP45 pre
+- **Used in:** `traen/shoes/rules.py` (`warning_sentence` says nothing of cushioning); **Status:** current
+
+### E-S48: No shoe type is shown to prevent running injuries
+- **Claim:** across shoe-type comparisons, most evidence shows no injury reduction; prescribing shoes by foot posture
+  probably makes little or no difference.
+- **Source:** [Relph 2022](sources/relph-2022-cochrane-running-shoes.md) (search summary)
+- **Strength:** systematic review
+- **Checked:** 2026-11-16, by sport-science-reviewer, for WP45 pre
+- **Used in:** `traen/shoes/rules.py` (the run-to-shoe table is labelled convention); **Status:** current
+
+### E-S49: Heel cushioning falls with distance and runners do not feel it
+- **Claim:** heel midsole cushioning (pressure, force, durometer hardness) changed significantly from 0 to 640 km;
+  runners reported no loss. No injury outcome.
+- **Source:** [Cornwall 2017](sources/cornwall-2017-heel-cushioning-mileage.md) (abstract)
+- **Strength:** cohort (n 15)
+- **Checked:** 2026-11-16, by sport-science-reviewer, for WP45 pre
+- **Used in:** `traen/shoes/store.py` (a distance counter, not an injury claim); **Status:** current
+
+### E-S50: One PEBA plated shoe lost its economy edge after 450 km
+- **Claim:** PEBA 14.87 → 15.21 W/kg (ES 0.54); EVA 15.15 → 15.13 W/kg (no change); at 13 km/h in 22 trained men.
+- **Source:** [Rodrigo-Carranza 2024](sources/rodrigo-carranza-2024-peba-eva-worn.md) (abstract)
+- **Strength:** lab crossover
+- **Checked:** 2026-11-16, by sport-science-reviewer, for WP45 pre
+- **Used in:** `traen/db/shoe_models.py` (`Shoe.warn_at_km` has no default); **Status:** current
+
+### E-S51: No source sets a shoe lifetime or links shoe distance to injury
+- **Claim:** the 300–500 mile rule traces to a 1985 machine test (Cook et al., Am J Sports Med 13:248, seen as a
+  snippet only); no injury link was found.
+- **Source:** none read
+- **Strength:** none
+- **Checked:** 2026-11-16, by sport-science-reviewer, for WP45 pre
+- **Used in:** `traen/db/shoe_models.py` (`Shoe.warn_at_km` has no default for any type); **Status:** current
+
+### E-S52: The link between carbon plates and navicular stress injury is opinion on five cases
+- **Claim:** five navicular bone stress injuries in competitive runners; no cause shown; the authors advise a
+  gradual transition.
+- **Source:** [Tenforde 2023](sources/tenforde-2023-cfp-bone-stress.md) (abstract)
+- **Strength:** opinion, case series
+- **Checked:** 2026-11-16, by sport-science-reviewer, for WP45 pre
+- **Used in:** `traen/shoes/rules.py` (kept out of every sentence the athlete sees); **Status:** current
+
+### E-S60: A chest strap can read high at the start of exercise on dry skin or with static; vendors advise wetting and a warm-up
+- **Claim:** HR from a chest strap may be too high, low or irregular at the start of a session while the skin is dry,
+  and with static from a fluttering synthetic shirt in low humidity. Fixes: wet the electrodes or use gel, wear a
+  cotton or tight shirt, warm up 5-10 min. Users report readings far above effort for the first kilometre. There is
+  no peer-reviewed prevalence, duration or size.
+- **Source:** [Polar FAQ](sources/polar-nd-unusual-hr-readings-h9-h10.md),
+  [Garmin manual](sources/garmin-nd-erratic-hr-tips.md),
+  [DC Rainmaker 2012](sources/dcrainmaker-2012-strap-spikes.md)
+- **Strength:** practitioner
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
+- **Used in:** `traen/analytics/validity/hr.py` (the paired-sensor sentence), `traen/hr_quality/detector.py` (the
+  start plateau); **Status:** current
+
+### E-S61: A chest strap agrees closely with ECG under controlled conditions
+- **Claim:** Polar H7 Lin's rc 0.996 against ECG across treadmill, bike and elliptical (50 adults), with wrist devices
+  0.67-0.92. Polar H10 RR signal quality 99.6 % overall and 99.4 % at high intensity against 94.6 % and 89.8 % for a
+  Holter (10 adults). Neither reports start-of-session behaviour.
+- **Source:** [Gillinov 2017](sources/gillinov-2017-wearable-hr-accuracy.md) (summary),
+  [Gilgen-Ammann 2019](sources/gilgen-ammann-2019-h10-rr-quality.md) (abstract)
+- **Strength:** study (healthy adults; lab)
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
+- **Used in:** `traen/analytics/validity/hr.py` (the paired-sensor sentence); **Status:** current
+
+### E-S62: Wrist optical HR error is about 30 % larger in activity and can lock onto repetitive motion
+- **Claim:** consumer devices MAE 7.2 +/- 5.4 bpm at rest and 10.2 +/- 7.5 in activity; error shifts positive in
+  activity in 5 of 6 devices; no overall skin-tone effect. Signal crossover locks onto the periodic motion (the
+  mechanism comes from prior literature; cadence was not measured).
+- **Source:** [Bent 2020](sources/bent-2020-optical-hr-inaccuracy.md)
+- **Strength:** study (53 adults, 6 devices, ECG reference)
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (full text)
+- **Used in:** `traen/analytics/validity/hr.py` (the wrist-optical sentence, consistent); **Status:** current
+
+### E-S63: HR follows a running-speed step with a time constant of about 58 s and a gain of about 24 bpm per m/s
+- **Claim:** first-order model on +/-0.25 m/s treadmill steps: tau = 57.6 +/- 23.6 s (95 % CI 50.9-64.3), gain
+  24.2 +/- 8.3 bpm/(m/s). No difference between moderate (40-59 % HRR) and vigorous (60-89 % HRR) intensity. The
+  gain is higher for up steps (30.2) than down steps (23.6).
+- **Source:** [Hunt 2015](sources/hunt-2015-hr-dynamics-treadmill.md)
+- **Strength:** study (24 healthy men, treadmill)
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (full text)
+- **Used in:** `traen/hr_quality/config.py` (`TAU_S`, `ONSET_SKIP_S`, `STEP_BPM`), `traen/hr_quality/estimate.py`
+  (the lag and the start ramp); **Status:** current
+
+### E-S64: Dehydration raises exercise HR late, not early
+- **Claim:** at 33 degrees C and 55 % VO2peak in trained cyclists, HR with about 3 % dehydration equalled
+  euhydrated HR at 20 min and exceeded it by about 10-17 bpm at 100-180 min. The authors state +14 +/- 9 bpm at
+  180 min post-acclimation. It reports no heat-against-temperate comparison, so it does not support the heat half
+  of E-S13's cited "6-16 bpm", and the 6-16 figure is not found in it.
+- **Source:** [Travers 2021](sources/travers-2021-heat-acclimation-dehydration.md)
+- **Strength:** study (7 trained men)
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (full text, first 100k characters)
+- **Used in:** `traen/hr_quality/detector.py` (why a later reference is the right expectation),
+  `traen/hr_quality/config.py` (`ESTIMATE_MAX_REFERENCE_GAP_S`); E-S13's third bullet; **Status:** current
+
+### E-S65: Cardiovascular drift starts after about 10-20 min of prolonged exercise
+- **Claim:** HR rises progressively, and stroke volume falls, from about 10-20 min of constant-load exercise. HR rose
+  about 10 % from 20 to 120 min in one study of the same group (secondary).
+- **Source:** [Coyle & Gonzalez-Alonso 2001](sources/coyle-2001-cardiovascular-drift.md) (abstract)
+- **Strength:** review
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
+- **Used in:** `traen/hr_quality/detector.py`, `traen/hr_quality/estimate.py` (the estimate's expected high bias);
+  **Status:** current
+
+### E-S67: Paroxysmal HR spikes on chest-strap recordings can be arrhythmias and must not be dismissed as artifact
+- **Claim:** across 57,282 sessions of 251 endurance athletes, readings above an individual HRmax occurred in 1.0 %
+  of sessions. Paroxysmal spikes occurred in 0.27 % of sessions and 23.9 % of athletes, and in 71.4 % (10/14) of
+  athletes with documented arrhythmia against 21.1 % (50/237) without. In sessions with power, 26.5 % of spikes had
+  no discernible power change. A separate case series found 10 athletes whose arrhythmias were first detected by
+  wearables, mostly chest straps.
+- **Source:** [Buyck 2026](sources/buyck-2026-chest-strap-hr-peaks.md) (abstract),
+  [Klopotowski 2026](sources/klopotowski-2026-wearable-arrhythmia-athletes.md) (summary of the abstract)
+- **Strength:** study (observational; no simultaneous ECG)
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
+- **Used in:** `traen/hr_quality/detector.py` (a sudden rise is a finding, never read as a sensor fault),
+  `traen/analytics/threshold_state/consistency.py` (no HRmax flag from a recording); **Status:** current
+
+### E-S70: No published rule detects a falsely high sub-max HR stretch from 1 Hz HR and output
+- **Claim:** detecting such a stretch by its residual against the athlete's own HR-output relationship, or by a step
+  without an output step, is a product heuristic. Its constants must be measured on the athlete archive (as
+  `validity/dropout.py` did) and validated against athlete-labelled sessions. Nugent 2026 (preprint) found a
+  moving-average residual threshold best on simulated spikes.
+- **Source:** none for the rule; [Nugent 2026](sources/nugent-2026-cyclists-cardiac-conundrum.md) (abstract) for
+  spike detection
+- **Strength:** none
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
+- **Used in:** `traen/hr_quality/detector.py`, `traen/hr_quality/config.py` (every **[A]** quantity);
+  **Status:** current
+
+### E-S71: The 80 % HR coverage floor does not cover a present-but-wrong HR stretch
+- **Claim:** `MIN_HR_COVERAGE` models lost seconds. A falsely high stretch has full coverage. On an illustrative easy
+  run whose opening stretch read high, the normalised TRIMP rose by about 30 %, decoupling changed sign,
+  efficiency fell well outside its stable band, and minutes at threshold appeared that never happened. This is
+  arithmetic on E-S34, on made-up anchors.
+- **Source:** none (the repo's arithmetic)
+- **Strength:** none
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (reworded without the case's numbers)
+- **Used in:** `traen/transformers/garmin.py` (`MIN_HR_COVERAGE`'s scope), `traen/hr_quality/layer.py` (under a
+  correction the floor counts measured and estimated seconds); **Status:** current
+
+### E-S72: A validated optical armband agrees with a chest strap within about +/-20 bpm
+- **Claim:** Polar OH1 against a Polar H10 chest strap (not ECG): bias -1 bpm, r 0.95, limits of agreement -20 to
+  +19 bpm. Fitbit Charge 3: about -46 to +33 bpm. MAPE under 5 % for both, across rest to sprint exercise.
+- **Source:** [Muggeridge 2021](sources/muggeridge-2021-oh1-charge3-validation.md) (search summary of the abstract)
+- **Strength:** study (20 healthy adults)
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
+- **Used in:** `traen/schemas/validity.py` (module docstring), `traen/analytics/validity/hr.py` (the paired-sensor
+  sentence); **Status:** current
+
+### E-S73: No published method validates replacing a stretch of exercise HR with an output-based estimate
+- **Claim:** filling a stretch of measured exercise HR from the same recording's HR-output relationship (first-order
+  lag, tau about 58 s, E-S63) is a product heuristic. Its error and bias are unknown until measured by a holdout on
+  clean recordings. The bias is expected to be high for an early stretch filled from a later reference (drift,
+  E-S65).
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 v2 pre review
+- **Used in:** `traen/hr_quality/estimate.py`; measured by `traen corrections holdout`; **Status:** current
+
+### E-S74: A brief safety reminder in instructions cut harmful clinical choices in open-weight models
+- **Claim:** across 20 open-weight LLMs and four-option clinical choices, harmful selections fell from 16.6% to 10.1%,
+  lower in 19 of 20 models. No Claude model was tested, and the reminder wording was not read.
+- **Source:** [Omar et al. 2026](sources/omar-2026-unsafe-clinical-instructions.md)
+- **Strength:** study (multiple choice, proof of concept)
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the safety-floor removal pre review
+- **Used in:** the decision record only; **Status:** current
+
+### E-S75: Measured triage failure in frontier models depends on the evaluation format
+- **Claim:** pooled emergency under-triage across six frontier models (Claude Sonnet 4.6 and Opus 4.6 among them) was
+  16.7% in the exact format, 50.0% in free text and 20.8% as a forced letter. Every free-text miss was a same-day
+  referral. The 51.6% product figure (Ramaswamy 2026) was not read at source.
+- **Source:** [Fraile Navarro 2026](sources/fraile-navarro-2026-triage-format.md) (preprint);
+  [Ramaswamy 2026](sources/ramaswamy-2026-chatgpt-health-triage.md) (news summaries)
+- **Strength:** study (preprint, vignettes)
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the safety-floor removal pre review
+- **Used in:** the decision record; **Status:** current
+
+### E-S76: Model knowledge does not carry over to users' outcomes
+- **Claim:** models alone named the relevant condition in 94.9% of cases and the right disposition in 56.3%. Users of
+  the same models got the disposition right in under 44.2% of cases, no better than controls (GPT-4o, Llama 3,
+  Command R+).
+- **Source:** [Bean et al. 2026](sources/bean-2026-llm-clinical-knowledge-users.md) (summaries)
+- **Strength:** RCT (1,298 participants, summary read)
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the safety-floor removal pre review
+- **Used in:** the decision record; **Status:** current
+
+### E-S77: No source tests health-and-safety text in a training planner's instructions
+- **Claim:** no study was found that measures red-flag instructions in a coaching or planning assistant, or a model's
+  handling of a health report met during a planning task. Removing the floor rests on the owner's judgement.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the safety-floor removal pre review
+- **Used in:** the decision record; **Status:** current
+
+### E-S78: A plan needs an agreed framework and checkpoints, with detail driven by emerging information; no validated planning rules exist
+- **Claim:** "a broad planning framework should be outlined and starting points, checkpoints, and endpoints agreed";
+  further detail is driven by "emerging time-sensitive 'information'"; "we have no empirically validated rules". No
+  planning horizon is given.
+- **Source:** [Kiely 2018](sources/kiely-2018-periodization-inconvenient-truth.md)
+- **Strength:** practitioner (narrative review, no data)
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the plan-store design pre review (first 100,000 of 103,889
+  characters)
+- **Used in:** design §3 "detail falls with distance"; **Status:** current
+
+### E-S79: Rule-based individualised adjustment beat a predefined plan in recreational runners
+- **Claim:** adjusted twice a week on nocturnal HRV (4-week mean ±0.5 SD), perceived recovery and an HR-speed index, by
+  a predefined rule set (+5 % volume or +1 HIT session; −25 %): 10 km −6.2 ± 2.8 % vs −2.9 ± 2.4 %, between groups
+  P = 0.002, ES 1.23, n = 30 analysed, 15 weeks. The missing taper is a possible confound.
+- **Source:** [Nuuttila 2022](sources/nuuttila-2022-individualized-endurance-training.md)
+- **Strength:** study (matched-pair randomised, recreational runners)
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the plan-store design pre review (full text via summariser)
+- **Used in:** design §6 row 2; the named-measure list; **Status:** current
+
+### E-S80: HRV-guided training is not significantly better for endurance performance at group level
+- **Claim:** endurance performance SMD 0.20 (−0.09 to 0.48), k = 5, p = 0.18; maximal aerobic capacity 0.20 (−0.07 to
+  0.47), k = 8; VO2max 0.13 (−0.12 to 0.39), k = 9; healthy adults aged 22–39.
+- **Source:** [Manresa-Rocamora 2021](sources/manresa-rocamora-2021-hrv-guided-meta.md)
+- **Strength:** meta-analysis
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the plan-store design pre review (full text, first 100,000
+  characters)
+- **Used in:** design §6 row 2; **Status:** current
+
+### E-S81: A coaching platform plans by A to C priority, Friel's periods, rest-week cycles and one weekly target
+- **Claim:** A = most important, C = training race with no peak; Transition 1–6, Preparation 3–4, Base 8–12, Build
+  6–8, Peak 1–2, Race 1–3 weeks; a rest week after 3 (or 2, for inexperienced or over-40 athletes) build weeks; a
+  weekly target as hours, average TSS or goal CTL; "Minimize planning further out" because schedules change. No test
+  week.
+- **Source:** [TrainingPeaks 2026](sources/trainingpeaks-2026-annual-training-plan.md)
+- **Strength:** practitioner
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the plan-store design pre review (web page, summariser)
+- **Used in:** goal priority, phases, the week hours range; **Status:** current
+
+### E-S82: The plan store's week roles, gate, hypothesis, episode and rule vocabularies have no source
+- **Claim:** step, repeat, unload and hold (skill rule 8), the gate statuses, the hypothesis outcomes (skill rule 6)
+  and the rule classes are product vocabularies. Only taper (E-S21) and a practitioner rest week (E-S81) have support.
+  No endurance-specific deload source was found (Bell 2023 covers strength and physique, read as an abstract
+  paraphrase).
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the plan-store design pre review
+- **Used in:** the plan items' formats (`traen/schemas/plan_items.py`) and the contract's "Plan items" part; **Status:** current
+
+### E-S83: Return to sport is a continuum, and evidence for return decisions is scarce
+- **Claim:** return to sport is a continuum alongside recovery and rehabilitation, and research evidence for return
+  decisions is scarce. The rungs return to participation, return to sport and return to performance are cited in
+  `traen/schemas/return_to_load.py` (`ReturnStage`) but were not read at source.
+- **Source:** [Ardern 2016](sources/ardern-2016-return-to-sport-consensus.md)
+- **Strength:** consensus (search summary only)
+- **Checked:** 2026-11-18, by sport-science-reviewer, for the plan-store design pre review
+- **Used in:** the planned episode; the unused `ReturnStage` was deleted (code-quality round 2); **Status:** current, re-read
+  before relying on it
+
+### E-S84: A weekly mean of ln rMSSD tracks training adaptation better than single days; at least 3 valid days a week
+- **Claim:** standardised Ln rMSSD changes and their correlation with performance plateau after 3 and 4 days of
+  averaging within a week (trained triathletes, functional overreaching); practitioners should use at least 3 valid,
+  randomly selected readings per week. Plews 2013 recommends averaging techniques over single-day values in elite
+  endurance athletes. traen's HRV trend requires 5 of 7 nights (stricter, J).
+- **Source:** [Plews 2014](sources/plews-2014-hrv-compliance.md), [Plews 2013](sources/plews-2013-hrv-elite-endurance.md)
+- **Strength:** study (trained triathletes); narrative review
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2 measure printers (abstracts via Europe PMC)
+- **Used in:** `traen/analytics/wellness_view.py` (the `HRV_TREND_*` and `HRV_REFERENCE_*` constants, `_compute_hrv_endpoint`,
+  `HrvTrendSignal`); the HRV 7-day printer; **Status:** current
+
+### E-S85: First-morning body mass varies by about 0.5 kg (CV 0.66 %) day to day; 3 days estimate it
+- **Claim:** 65 active men, 4-15 consecutive days, sweat losses replaced: daily variation 0.51 ± 0.20 kg, CV
+  0.66 ± 0.24 %, unrelated to body mass; 3 days gave a variability estimate similar to 6 or 9. Day-to-day losses above
+  1 % may indicate dehydration (Cheuvront & Sawka 2006, practitioner).
+- **Source:** [Cheuvront 2004](sources/cheuvront-2004-daily-body-mass-variability.md), [Cheuvront 2006](sources/cheuvront-2006-sse97-hydration-assessment.md)
+- **Strength:** study (active men, heat); practitioner
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2 (abstract via Europe PMC; SSE page via summariser)
+- **Used in:** the body-weight and W/kg printers (7-day measured mean, n printed); `wellness_view.py`
+  (`SPREAD_FLOORS[WEIGHT]` 0.5 kg, now sourced for its size); **Status:** current
+
+### E-S86: Garmin does not disclose how its 7-day HRV average is computed
+- **Claim:** Garmin's manual describes the HRV status as the seven-day average against a baseline range, set after
+  about three weeks of sleep data; it does not state whether the mean is arithmetic, logarithmic or weighted, nor how
+  the baseline is set.
+- **Source:** [Garmin HRV status manual](sources/garmin-hrv-status-manual.md)
+- **Strength:** practitioner (vendor documentation)
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
+- **Used in:** `HRV_7DAY_AVG` kept off the measure list; **Status:** current
+
+### E-S87: Efficiency factor comparisons need the same course, terrain, weather and effort
+- **Claim:** EF (normalised graded speed ÷ average HR) gauges aerobic fitness on submaximal aerobic runs; "the
+  workouts you're comparing should be similar", meaning about the same course and terrain, weather and effort; a
+  standard test runs a standard duration (e.g. 30 min) on a standard course, HR 28-32 bpm below LTHR. Caffeine, stress
+  and altitude also move HR. traen's steady filter matches effort band and duration, not course, terrain or weather.
+- **Source:** [Friel 2014](sources/friel-2014-efficiency-factor-running.md)
+- **Strength:** method definition (practitioner)
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2 (web page, summariser, quotes extracted)
+- **Used in:** the EF printer (narrowed to "steady aerobic sessions", no "comparable"); extends E-S36; **Status:** current
+
+### E-S88: The ±2 % EF "stable" band has no source
+- **Claim:** `_EF_STABLE_BAND = 0.02` labels a week's EF median improving, stable or declining against its 8-week
+  baseline; the code's own comment says it absorbs route, heat and drift noise; no source sizes EF noise.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
+- **Used in:** `traen/analytics/efficiency.py` (`_EF_STABLE_BAND`, read by `weekly_efficiency_from_rows`); the trend label is not printed by measure printers; **Status:** current
+
+### E-S89: No source sets which body mass a power-to-mass ratio uses
+- **Claim:** searches found no guidance on when body mass for W/kg should be measured; the printer's choice (the
+  measured 7-day mean ending on the threshold's source date) is J, resting on E-S85 for its noise.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
+- **Used in:** the W/kg printer; the Profile's FTP W/kg (`profile.py`, `_w_per_kg`); **Status:** current
+
+### E-S90: The race-result time definition is the repo's, the federation rules were not read
+- **Claim:** a race result is the organiser's published time when stated, else the watch's timer time in seconds;
+  moving time is not a race result. World Athletics TR19 and World Triathlon competition rules (§2.11, transitions)
+  were not reached.
+- **Source:** none read
+- **Strength:** none
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
+- **Used in:** the race-time printer (the season model's `race_result.py` left in plan-store package 5); **Status:** current, re-read before relying
+
+### E-S91: No source defines a done-of-planned training measure
+- **Claim:** planned minutes, minutes done in matched sessions, unplanned minutes and session counts are printed side
+  by side per sport; no ratio. The split is the repo's (J).
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
+- **Used in:** the done-of-planned printer (`traen/analytics/plan_measures.py`: `print_done_of_planned`,
+  `done_of_planned_between`, over `execution.build_week_execution_report`); **Status:** current
+
+### E-S92: The longest-session reference is sourced for running over 30 days only
+- **Claim:** E-S07's 30-day longest-run reference is distance-based running; the same window for cycling and
+  swimming, and the 90-day window, have no source (J).
+- **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md) (running only)
+- **Strength:** study (running); none (other sports)
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
+- **Used in:** `traen/analytics/audit/baselines.py` (`compute_baselines`; `SportBaselines.longest_minutes_30d`,
+  `longest_minutes_90d`); the longest-session printer; **Status:** current
+
+### E-S93: The pain-monitoring model's time-course rules remain unread at source
+- **Claim:** the 2007 RCT's abstract (38 patients, Achilles tendinopathy, continued loading under a pain-monitoring
+  model, no difference from active rest at 12 months: VISA-A-S 57 to 85 vs 57 to 91) does not state the
+  next-morning or week-to-week rules; a stamp of check-in answers keeps the span the item names, since progression
+  is judged on the response over time.
+- **Source:** [Silbernagel et al. 2007](sources/silbernagel-2007-pain-monitoring-model.md)
+- **Strength:** study (RCT, n = 38)
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2 (abstract via Europe PMC)
+- **Used in:** the check-in answer stamp; **Status:** current, full text still unread
+
+### E-S94: The flat strength (30/h) and other (15/h) duration loads have no source; planned matches executed by decision
+- **Claim:** a strength session with no stated load and no RPE scores 30 TSS/h, and an "other" session 15 TSS/h,
+  on every path: recorded, logged, ticked and planned. No published basis was found for either number. 30/h equals
+  the RPE 2 row of Friel's table as encoded (`rpe.py`, a row not read at source, E-S02); 15/h is below that table's
+  lowest row (RPE 1 = 20/h). The one practitioner example found values an RPE 5 strength session at 50 TSS
+  (Schultz 2022), which does not support 40/h over 30/h. Planned equals executed for consistency: a planned
+  estimate the recording can never reach shows every session as under-done and makes a tick score differently
+  from a recording. A plan row's load equal to round(minutes/60×40, 1), set on a row written before 2026-11-21 10:14 UTC (its
+  revision history), is read as the pre-829 frozen default.
+- **Source:** none for the constants; [Schultz 2022](sources/schultz-2022-strength-training-tss.md) as context
+- **Strength:** none (heuristic, kept because a recording carries no strength intensity and sets are deliberately
+  unscored)
+- **Checked:** 2026-11-21, by sport-science-reviewer, for issue #829 (pre and post review); 2026-11-25, M5 post
+  review
+- **Used in:** `traen/tss.py` (`DURATION_FALLBACK_TSS_PER_HOUR[STRENGTH|OTHER]`, read by `traen/transformers/garmin.py`),
+  `traen/plan/prescriptions/strength.py::resolve_strength_tss`, `traen/analytics/forecast/estimator.py::_coarse_session_tss`,
+  `traen/transformers/manual.py::DEFAULT_TSS_PER_HOUR`, `traen/plan/prescriptions/strength.py::executed_strength_tss`,
+  `is_legacy_frozen_tss`; `traen/sync/manual.py::refreeze_strength_plan_loads`; **Status:** current
+
+### E-S95: Fitness-fatigue model parameters are poorly identifiable; the fatigue term adds little prediction
+- **Claim:** in a Bayesian test of Banister's fitness-fatigue model on two independent data sets, the model was
+  ill-conditioned, its fitness and fatigue parameters poorly identifiable, and adding the fatigue parameters did not
+  meaningfully improve cross-validated prediction. CTL, ATL and TSB are therefore printed as descriptions of recent
+  load under `estimate_labels`' wording, never named "fitness", "fatigue" or "form".
+- **Source:** [Marchal et al. 2025](sources/marchal-2025-fitness-fatigue-statistical-flaws.md)
+- **Strength:** study (modelling, two data sets; abstract via a Europe PMC summary)
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 measure printers (load_model)
+- **Used in:** `traen/analytics/estimate_labels.py` (its module docstring, which already cites it); the load-model printer; **Status:** current,
+  full text unread
+
+### E-S96: traen's TSB is the same day's CTL − ATL; TrainingPeaks' Form is the previous day's
+- **Claim:** traen computes TSB as the day's rounded CTL minus ATL, that day's load included (`load_point`).
+  TrainingPeaks' help page, as summarised by a search, defines Form as yesterday's CTL minus yesterday's ATL, so the
+  two differ by one day's load response. The help page itself returned 403 and was not read.
+- **Source:** [TrainingPeaks, Form (TSB)](sources/trainingpeaks-nd-form-tsb.md)
+- **Strength:** practitioner (vendor help page; search summary only)
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (load_model)
+- **Used in:** `traen/analytics/load.py` (`load_point`); the load-model printer's TSB label; **Status:** current, re-read
+  before relying
+
+### E-S97: A CTL seeded from zero needs months of history; after 126 days the seed still weighs about 5 %
+- **Claim:** under the PMC recurrence (alpha = 1/42), a seed's weight after n days is (41/42)^n: 0.36 after 42 days,
+  0.13 after 84, 0.048 after 126. A CTL computed from a fetch that starts inside the athlete's history reads low by
+  that share of the true seed. The printer fetches the whole history, as `get_load_history` does.
+- **Source:** none (arithmetic on the method's own definition, `traen/analytics/load.py`, `ema_alpha`)
+- **Strength:** method definition
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (load_model)
+- **Used in:** `traen/analytics/load.py` (`get_load_history`'s whole-history fetch); the load-model printer; **Status:** current
+
+### E-S98: Resting HR and HRV are read as averages of several days; HRV is the more sensitive of the two
+- **Claim:** HR measures relate to running performance only when at least 3-4 days are averaged; Table 1 gives
+  resting HR a typical error of about 10 %, a signal-to-noise ratio of 0.7 and a smallest worthwhile change of
+  about −2 %; a vagal HRV index showed a signal-to-noise ratio of 3 against 1.3 for supine resting HR (Schmitt, as
+  cited). The paper's measures are 5-min morning recordings, not a watch's daily figure.
+- **Source:** [Buchheit 2014](sources/buchheit-2014-hr-monitoring-rome.md)
+- **Strength:** narrative review (technology report)
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (resting_hr; summariser, first 100,000
+  of 218,000 characters; Table 1 and the Schmitt passage re-read at source 2026-11-21 (PMC3936188, first 100,000 of
+  ~201,600 characters): resting HR TE ~10 %, SNR 0.7, SWC ~−2 %; vagal HRV TE ~12 % (Ln rMSSD), SNR 0.8, SWC ~+3 %;
+  Schmitt: 3 vs 1.3)
+- **Used in:** the resting-HR printer (7-day mean against an earlier 28-day reference, no z); **Status:** current
+
+### E-S99: Elite endurance race times vary within an athlete by about 0.6-1.4 %
+- **Claim:** within-athlete variability of competitive performance: sprint and endurance event times CV about
+  0.6-1.4 %; skiers 1.1-1.8 % (Spencer 2014, as summarised). Whole-minute rounding (up to ±30 s) is about 2.5 % of a
+  20-min race and 0.2 % of a 3.5 h marathon, so a self-reported minute total cannot show a change in a short race.
+  The printer's rule rests on the self-report's unknown clock and rounding, not on this alone.
+- **Source:** [Malcata & Hopkins 2014](sources/malcata-2014-competitive-performance-variability.md)
+- **Strength:** systematic review (elite athletes; abstract via a search summary)
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (race_time, manual race)
+- **Used in:** the race-time printer ("no measured time" for a self-report); `traen/sync/manual.py` (`ManualLogResult.duration_minutes`);
+  **Status:** current, full text unread
+
+### E-S100: No source defines a weekly-volume measure; volume is printed per sport with no change ratio
+- **Claim:** weekly volume is printed as per-sport timer minutes, distance, load with its basis mix and session
+  count, commitments split out, a running week marked "through <day>"; no week-over-week ratio, since a
+  week-over-week rule does not predict running injury (E-S20). The construct is the repo's (J).
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (week_volume)
+- **Used in:** the week-volume printer (`traen/analytics/plan_measures.py`: `print_week_volume`, with
+  `week.commitment_shaped_activity_ids`); **Status:** current
+
+### E-S101: A training best effort is not a maximal test; the 84-day window has no source
+- **Claim:** `get_duration_curve` returns the best value at fixed durations (bike 5 s to 60 min) and distances (run
+  400 m to 10 km) from any session, maximal or not, with sensor artefacts and athlete-flagged recordings left out;
+  run efforts are GPS-integrated, not grade-adjusted. The printer's fixed 84-day window counting the write day is J.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (best_effort)
+- **Used in:** `traen/analytics/duration_curve.py` (`_BIKE_DURATIONS`, `_RUN_DISTANCES`, `_duration_curve`); the
+  best-effort printer (`plan_measures.BEST_EFFORT_DAYS`); **Status:** current
+
+### E-S102: A watch's timer time excludes pauses; elapsed time includes them (not read at source)
+- **Claim:** the FIT profile's `total_timer_time` excludes pauses and `total_elapsed_time` includes them, as a
+  vendor FIT description and developer forum posts state (one forum post reverses them); Garmin Connect's
+  `duration` is read as timer time, `elapsedDuration` as elapsed (repo fixtures: 2700 vs 2760 s). Garmin's
+  durations cookbook page was not reached.
+- **Source:** none read at source
+- **Strength:** none
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (race_time)
+- **Used in:** `traen/transformers/garmin.py` (`GarminTransformer.normalize`: `duration_seconds`, `elapsed_seconds`); the race-time printer's watch lines; **Status:** superseded by E-S105
+
+### E-S103: Garmin's daily resting HR is reported as the lowest 30-minute average in 24 hours (forum, unverified)
+- **Claim:** Garmin users quote the device manual: daily resting HR is the lowest 30-minute average HR in a 24-hour
+  period, sleep included; one Garmin reply says some older devices used a one-minute low. Not the 5-min morning
+  recording the HR-monitoring literature uses (E-S98), so the printer names the source as Garmin's own method.
+- **Source:** [Garmin forums, resting HR](sources/garmin-forum-nd-resting-hr.md)
+- **Strength:** practitioner (user forum quoting vendor text; search summary only)
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (resting_hr)
+- **Used in:** the resting-HR printer's source label; `traen/analytics/wellness_view.py` (`observed_resting_hr`); **Status:** current,
+  re-read Garmin's support page before relying
+
+### E-S104: The W/kg fallback's 365-day search for the nearest weight reading has no source
+- **Claim:** when the week ending on a threshold's source date holds no weight reading, the W/kg printer prints no
+  ratio and shows the nearest observed reading, searched over 365 days; the reading prints its own date, so the
+  window bounds only what is shown, never a computed value. No source sets how far a body-mass reading may sit
+  from a power test (E-S89). The constant is J.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 PR 4 (post review)
+- **Used in:** `traen/analytics/plan_measures.py` (`NEAREST_WEIGHT_DAYS`, `print_w_per_kg`); WORKLOG D135;
+  **Status:** current
+
+### E-S105: A FIT file's timer time excludes pauses and its elapsed time includes them (vendor description, read at source)
+- **Claim:** Suunto's FIT description, read at source, defines lap `total_timer_time` as "Duration of lap excluding
+  pauses" and lap `total_elapsed_time` as "Duration of lap including pauses"; for the session, a pause is "removed
+  from total duration" for timer time and "included to the elapsed time". Garmin Connect's `duration` and
+  `elapsedDuration` are read as these two (repo fixtures: 2700 vs 2760 s). Garmin's own FIT profile was not read;
+  its decoding cookbook defines neither field. Supersedes E-S102 for the definitions.
+- **Source:** [Suunto, FIT file description](sources/suunto-nd-fit-description.md)
+- **Strength:** practitioner (vendor format documentation)
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 PR 4 (race_time labels)
+- **Used in:** `traen/analytics/plan_measures.py` (`TIMER_LABEL`, `ELAPSED_LABEL`, `print_race_time`);
+  `traen/transformers/garmin.py` (`GarminTransformer.normalize`: `duration_seconds`, `elapsed_seconds`); the swim load's clock (`traen/swim_load.py`); **Status:** current
+
+### E-S106: Recalled injury history loses detail; no source dates an undated statement
+- **Claim:** over 12 months almost 80 % of 70 footballers recalled injury number and region, 61 % also every diagnosis. The abstract reports no date accuracy; "not stated" is traen's record rule.
+- **Source:** [Gabbe 2003](sources/gabbe-2003-self-reported-injury-history.md)
+- **Strength:** cohort (abstract only); none for the rule
+- **Checked:** 2026-11-22, by sport-science-reviewer, P4 pre review
+- **Used in:** `FactFormat.said_on`, `EpisodeFormat.closed_on`, `checks.closing_dated`, `brief._stated`; **Status:** current
+
+### E-S107: Every swim loads 50 TSS per elapsed hour, a named heuristic
+- **Claim:** swim load = elapsed hours × 50: whole session clock, pauses included, every swim and path, races too.
+  A chosen point among rough readings: RPE 4 "somewhat hard" = 50/h (E-S108, an inferred scale bridge); 60 per
+  active hour gives 50 at 17 % off and 45 at 25 % (E-S109); a census of the CSS-scored swims agrees (supporting
+  only). The one off-share census had only 4 pool swims with a credible moving time: it points lower and is too
+  small to move the constant; revisit when more exist. Plausible mean 40-60. Against the pace model it reads
+  technique up to about 2x high and races about 40 % low. The load is no intensity: a label that needs one reads
+  pace or bands, never this number and never duration alone for a swim with a known pace. Imported minutes may be
+  pool or swim time.
+- **Source:** [Friel 2009](sources/friel-2009-estimating-tss.md), [Schell 2016](sources/schell-2016-planning-with-tss.md)
+- **Strength:** none for the constant (heuristic from practitioner sources)
+- **Checked:** 2026-11-22, by sport-science-reviewer, for the owner's flat swim load (pre and post review)
+- **Used in:** `traen/swim_load.py` (WORKLOG D146); **Status:** current; supersedes E-S03
+
+### E-S108: Friel's RPE table, read at source
+- **Claim:** RPE 1-10 = 20, 30, 40, 50, 60, 70, 80, 100, 120, 140 TSS/h; RPE 4 = low HR zone 2. A workout over an
+  hour cannot average 100/h. Duration is the stopwatch length of the workout; moving or elapsed is not stated. The
+  table has no verbal anchors and no sport-specific exponent; "somewhat hard" = 4 is Foster's CR10 wording, bridged by inference.
+- **Source:** [Friel 2009](sources/friel-2009-estimating-tss.md), [Wallace 2008](sources/wallace-2008-session-rpe-swimmers.md)
+- **Strength:** practitioner
+- **Checked:** 2026-11-22, by sport-science-reviewer, for flat swim load (article and table image)
+- **Used in:** `traen/rpe.py` (`SESSION_RPE_TABLE`), E-S107; **Status:** current; supersedes E-S02
+
+### E-S109: TrainingPeaks' swim rule of thumb is 60 TSS per active hour
+- **Claim:** 1 TSS per active swim minute for easy to moderate work (bike about 50/h, run about 65/h), rated least
+  accurate by its author. Per elapsed hour = 60 × (1 − off share): 55, 50, 45 at 8, 17, 25 %.
+- **Source:** [Schell 2016](sources/schell-2016-planning-with-tss.md)
+- **Strength:** practitioner
+- **Checked:** 2026-11-22, by sport-science-reviewer, for flat swim load (full text; conversion is arithmetic)
+- **Used in:** E-S107; **Status:** current
+
+### E-S110: Session-RPE load counts whole-session time; pauses at full rate are not validated
+- **Claim:** sRPE multiplies a global rating by session minutes, pauses included, and tracks swim HR load
+  (r 0.55-0.94). Counting pauses is also its stated weakness. No study read shows that a paused swim minute costs
+  what a swum minute costs. At one relative speed sRPE changes with volume and rep length.
+- **Source:** [Wallace 2008](sources/wallace-2008-session-rpe-swimmers.md),
+  [Wallace 2009](sources/wallace-2009-srpe-swimming-validity.md),
+  [Cejuela 2011](sources/cejuela-2011-triathlon-load.md), [Barroso 2015](sources/barroso-2015-srpe-swim-sets.md)
+- **Strength:** study (small swimmer samples); practitioner for the pause rule
+- **Checked:** 2026-11-22, by sport-science-reviewer, for flat swim load (2009 and 2015: abstracts only)
+- **Used in:** E-S107's elapsed clock; **Status:** current
+
+### E-S111: No validated swim discount exists for a combined TSS
+- **Claim:** swim training showed no transfer to or from bike and run in 4 elite triathletes; that concerns fitness,
+  not fatigue. ECO's sport factors (run 1, swim 0.75, bike 0.5) are unvalidated and apply to zone points, not TSS.
+  Swim load enters the combined curve undiscounted, so combined CTL is not land fitness.
+- **Source:** [Millet 2002](sources/millet-2002-transfer-triathletes.md), [Cejuela 2011](sources/cejuela-2011-triathlon-load.md)
+- **Strength:** study (n = 4, abstract); practitioner (proposed scale)
+- **Checked:** 2026-11-22, by sport-science-reviewer, for flat swim load
+- **Used in:** E-S107; **Status:** current
+
+### E-S112: Published triathlete TSS does not calibrate a swim pool hour
+- **Claim:** 95 age-groupers averaged about 54-56 TSS/h over all sports, with no swim split. A pilot of 10 reports
+  swim 128 TSS in 1.3 h (98/h), inconsistent with its own IF 0.85 and with the clock undefined. In 9 recreational
+  triathletes swimming held more sRPE ≤ 4 time than bike or run.
+- **Source:** [Wells 2026](sources/wells-2026-age-group-triathlon-load.md),
+  [Procida 2024](sources/procida-2024-triathlon-coaches-load.md),
+  [Falk Neto 2021](sources/falk-neto-2021-recreational-triathletes.md)
+- **Strength:** study (descriptive)
+- **Checked:** 2026-11-22, by sport-science-reviewer, for flat swim load
+- **Used in:** E-S107 (context); **Status:** current
+
+### E-S113: Swimming HRmax sits below running HRmax
+- **Claim:** 6.7 ± 5.3 bpm lower in front crawl than running in 12 elite swimmers, so land HR anchors read swims low.
+- **Source:** [Olstad 2019](sources/olstad-2019-swim-hrmax.md)
+- **Strength:** study (n = 12, abstract only)
+- **Checked:** 2026-11-22, by sport-science-reviewer, for flat swim load
+- **Used in:** why HR does not calibrate E-S107; **Status:** current
+
+### E-S114: The plan store's hold band (within 10 %) has no source
+- **Claim:** `hold` means a planned week load within 10 % of the week before's. It is traen's word for a direction, read by no code, and no progression limit; E-S20's 10 % rule neither supports it nor applies. Today's roles are step, hold, unload, taper and off (E-S82 names the older words). A heuristic, kept because no source defines a "same" week.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-22, by sport-science-reviewer, P4 post review
+- **Used in:** `docs/mcp/authoring-contract.md` ("Plan items", week); **Status:** current
+
+### E-S115: Recall against medical records was low in one military cohort
+- **Claim:** 101 male special-operations personnel recalled 12.0 % of 374 recorded injuries matched on location, year and type (20.6 % on location and year). Overall no difference between injuries up to and over 4 years old (P = 0.206); for non-fracture injuries recent ones were recalled better (P = 0.033). Some self-reports held only a year, so days were not matched.
+- **Source:** [Lovalekar 2017](sources/lovalekar-2017-recall-of-musculoskeletal-injuries.md)
+- **Strength:** study (cross-sectional; full text)
+- **Checked:** 2026-11-22, by sport-science-reviewer, P4 post review
+- **Used in:** `FactFormat.said_on`, `EpisodeFormat.closed_on` (history is kept as undated, never reconstructed); **Status:** current
+
+### E-S116: Neither cited source makes the clinician the sole decider
+- **Claim:** the return-to-running review and the return-to-sport consensus describe shared (E-S25) or ideally collaborative (Ardern) decisions. That a clinician's training limit is loosened only on the clinician's word is traen's record rule (the owner, WORKLOG D155), not a finding.
+- **Source:** [George, Sheerin & Reid 2024](sources/george-2024-return-to-running-tibial-bsi.md), [Ardern 2016](sources/ardern-2016-return-to-sport-consensus.md)
+- **Strength:** none for the rule (both sources read as abstract or summary)
+- **Checked:** 2026-11-22, by sport-science-reviewer, P4 post review
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (item 4); **Status:** current
+
+### E-S117: Aerobic decoupling is defined on one steady aerobic effort
+- **Claim:** Pa:HR / Pw:HR compares the first half of a steady effort with the second, for long aerobic sessions (2-4 h at the aerobic threshold on the bike, 1-2 h running); under 5 % reads as strong aerobic endurance at that intensity, over 10 % as an effort likely above the aerobic threshold. The source does not cover intervals or stop-and-go sessions, so a figure read across a recovery is outside the method.
+- **Source:** [Friel 2008](sources/friel-2008-aerobic-decoupling.md)
+- **Strength:** method definition (practitioner)
+- **Checked:** 2026-11-23, by sport-science-reviewer, H3 pre review (page read through a summariser)
+- **Used in:** `traen/transformers/garmin.py::_aerobic_decoupling` (decoupling only on `continuous`); `traen/transformers/bout_detector.py::_two_bouts_are_reps`; **Status:** current
+
+### E-S118: The 10 % rest fraction is traen's measurement on runs, not a published cut-off
+- **Claim:** on 50 labelled runs every multi-bout interval session had at least 12.3 % recovery over work and every value from 3 % to 12 % scored the same (40/50); on synthetic run probes (threshold speed 4.0 m/s), steady runs with one to three stops of 40 s to 3 min had at most 5 %. No bike session and no stop over 3 min was measured, and no published source sets a rest-to-work ratio that separates reps from stops. Hence two bouts are reps on it only at tempo or above and only across a ridden or run recovery.
+- **Source:** none (internal measurement, `traen/transformers/intent_knn.py`'s docstring)
+- **Strength:** none (heuristic, measured)
+- **Checked:** 2026-11-23, by sport-science-reviewer, H3 pre review
+- **Used in:** `traen/transformers/bout_detector.py::STRUCTURED_MIN_REST_FRACTION` (read by `intent_knn._bands_own_the_label` and `_two_bouts_are_reps`); **Status:** current
+
+### E-S119: Friel's HR zone 2 is the aerobic zone; the lap rule's HR work line sits at its floor, its pace and power lines at Z3
+- **Claim:** Friel's run HR zones: Z1 < 85 %, Z2 85-89 %, Z3 90-94 %, Z4 95-99 %, Z5a 100-102 % of LTHR; bike: Z1 < 81 %, Z2 81-89 %, Z3 90-93 %. traen's lap rule calls a lap work when its zone's upper bound is above 0.85 of LTHR (HR Z2 and up), but above 0.89 of threshold speed (pace Z3) and 0.76 of FTP (power Z3). No source sets "HR Z2 = work". The session parts (a title's pressed laps) draw the HR line at 0.90 of LTHR on a threshold-percentage set; a Karvonen set (bounds of max HR) keeps its own line, which this entry does not cover; the stored lap labels keep the lap rule (its review is apart). The zone names are from memory of Friel's books, unread.
+- **Source:** [Friel nd](sources/friel-nd-quick-guide-zones.md)
+- **Strength:** method definition (the zone numbers); none (the work line)
+- **Checked:** 2026-11-23, by sport-science-reviewer, for the auto-lap titles pre review
+- **Used in:** `traen/transformers/session_parts.py` (`_PART_HR_LOW_UPPER`); `traen/transformers/interval_detector.py` (`_LOW_ZONE_UPPER`, unchanged); **Status:** current
+
+### E-S120: An interval session is repeated work bouts, short (< 45 s) to long (2-4 min) or sprint-type, with recovery between them
+- **Claim:** HIT is "repeated short-to-long bouts of rather high-intensity exercise interspersed with recovery periods" (Part I); Part II gives bouts of < 45 s to 2-4 min, or very short sprints. A single continuous step is not an interval session; a 20 s stride is a work bout by duration.
+- **Source:** [Buchheit & Laursen 2013](sources/buchheit-2013-hit-programming-puzzle.md) (abstract and search summary)
+- **Strength:** review
+- **Checked:** 2026-11-23, by sport-science-reviewer, for the auto-lap titles pre review
+- **Used in:** `traen/transformers/session_parts.py` (`parts_from_watch_steps`: a lone active step claims no work; one active step beside a recovery or rest step is work, a judgement beyond "repeated": the athlete set a recovery, so a bout); **Status:** current, full text unread
+
+### E-S121: Strides are prescribed by time or by distance; Daniels gives 15-20 s with 45-60 s rest
+- **Claim:** Daniels' Running Formula (4th ed., p. 150) describes strides as 15-20 s of light, quick running, not dashes, with 45-60 s between; other coaches prescribe 80-100 m. Neither unit is canonical, so the title writes reps in the unit they agree in more closely (a tie: distance when it is a multiple of 50 m).
+- **Source:** [Daniels via VDOT O2](sources/daniels-nd-strides-vdoto2.md) (secondhand quote)
+- **Strength:** practitioner
+- **Checked:** 2026-11-23, by sport-science-reviewer, for the auto-lap titles pre review
+- **Used in:** `traen/transformers/title_generator.py` (`_should_use_distance`); **Status:** current, source unread at origin
+
+### E-S122: FIT workout steps carry an intensity of active, rest, warmup, cooldown, recovery, interval or other; "other" has no training meaning
+- **Claim:** the FIT intensity enum is active 0, rest 1, warmup 2, cooldown 3, recovery 4, interval 5, other 6 (FIT staff, developer forum); devices show them as Warm Up, Go, Recover, Cool Down, Rest, Other. Nothing defines "other" as work.
+- **Source:** [Garmin FIT forum 2020](sources/garmin-forum-workout-step-intensity.md)
+- **Strength:** practitioner (vendor staff answer)
+- **Checked:** 2026-11-23, by sport-science-reviewer, for the auto-lap titles pre review
+- **Used in:** `traen/transformers/session_parts.py` (`_STEP_LABEL`); **Status:** current
+
+### E-S123: Auto-laps mark distance or time, not effort; a session with no recorded structure claims none
+- **Claim:** no source treats an auto-lap boundary as an effort boundary. With no steps and no non-final pressed lap, traen's title claims no work or recovery (steady); a fartlek reads steady in the title and stays visible in the interval analysis. HR drift from about 10-20 min (E-S65) and HR lag (E-S63) make per-lap HR zones on such laps unreliable.
+- **Source:** none
+- **Strength:** none (judgement)
+- **Checked:** 2026-11-23, by sport-science-reviewer, for the auto-lap titles pre review
+- **Used in:** `traen/transformers/session_parts.py` (`session_parts`); **Status:** current
+
+### E-S124: The pain-monitoring model rates pain with activity and the following day, recorded in a daily diary
+- **Claim:** in the 2020 clinical concepts review of conservative Achilles tendinopathy care, the athlete records pain "in the morning and with activity" in a daily diary. Activities are classed by pain "during activity" (light 1-2, medium 2-3, high 4-5 of 10) and "after activity (immediately or next day)" (1-2, 3-4, 5-6), with recovery between activities of 0, 2 and 3 days. Symptoms are evaluated "after training, especially the following day", before training is increased. A check-in tied to the loading session (during or after) and a morning one (next-day response) match that structure. The model's figure (the exact next-morning and week-to-week rules) was not read: it is an image.
+- **Source:** [Silbernagel, Hanlon & Sprague 2020](sources/silbernagel-2020-achilles-conservative-management.md)
+- **Strength:** practitioner (narrative clinical review by the model's author; one tendinopathy)
+- **Checked:** 2026-11-23, by sport-science-reviewer, for the check-in schedule pre review (full text, figure unread)
+- **Used in:** `traen/interactions/schedule.py` (session check-ins); **Status:** current; narrows E-S93
+
+### E-S125: Symptom monitoring reads exposure first; daily asking raises burden
+- **Claim:** the OSTRC-O2/H2 questionnaires ask about participation first. Under gatekeeper logic "could not participate" is its own answer (severity 100), distinct from no answer, so symptom data are read against exposure. Daily monitoring "will also increase the demand on the athletes, and response rates and accuracy may decline over time"; missing data is listed first among the challenges of longitudinal analysis. A session check-in therefore reports a planned session that was not done apart from a done session with no answer.
+- **Source:** [Clarsen et al. 2020](sources/clarsen-2020-ostrc-update.md)
+- **Strength:** consensus (expert panel update of a validated instrument; weekly elite-sport registries)
+- **Checked:** 2026-11-23, by sport-science-reviewer, for the check-in schedule pre review (full text)
+- **Used in:** `traen/interactions/schedule.py` (`missing` vs `not_done`), `list_interactions` (`not_done_days`); **Status:** current
+### E-S126: Self-reported body weight tends to read low
+- **Claim:** across populations, self-reports understate weight and overstate height against measurement. No pooled size was read. A declared weight is labelled as declared and is never the measured mean.
+- **Source:** [Connor Gorber 2007](sources/connor-gorber-2007-self-report-vs-measured.md)
+- **Strength:** systematic review (read through secondary summaries only)
+- **Checked:** 2026-11-23, by sport-science-reviewer, plan-store P5 pre review
+- **Used in:** the carried `weight_kg` fact; the W/kg fallback label; **Status:** current, re-read before relying on its size
+
+### E-S127: A carried profile value is dated by the revision that first stored it, never by the row's last write
+- **Claim:** no source dates a value carried from an older record. The earliest stored revision holding the value is a record of when it was written; the row's `updated_at` is not; otherwise "not stated". This is traen's record rule, following E-S106 and E-S115.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-23, by sport-science-reviewer, plan-store P5 pre review
+- **Used in:** `traen plan carry-over`; `FactFormat.said_on`; **Status:** current
+
+### E-S128: Coggan's power levels carry CR10 ratings; L2 is "all day"
+- **Claim:** L1 <2, L2 2-3 (56-75 % of threshold power, "All day"), L3 3-4, L4 4-5 (held as 10-30 min blocks), L5 6-7, L6 >7; 5-6 has no row.
+- **Source:** [Coggan, TrainingPeaks](sources/coggan-nd-power-training-levels.md)
+- **Strength:** method definition
+- **Checked:** 2026-11-23, by sport-science-reviewer, for easy-run class (pre review)
+- **Used in:** `traen/rpe.py` (`BOUT_RPE_TABLE`, `ALL_DAY_LEVEL`); **Status:** current
+
+### E-S129: An authored RPE range reads at its midpoint, a heuristic
+- **Claim:** the midpoint equals the containing Coggan level for 2-3, 3-4, 4-5 and 6-7. Against the earlier reading of a range's top, a range whose top sits on or above the next level's lower bound now reads one level lower: 1-2 (L2 to L1), 2-3 (L3 to L2), 2-4 and 3-4 (L4 to L3), 4-6 and 5-6 (L5 to L4; 5-6 is Coggan's gap, where laboratory data put the second threshold at CR10 5-6.5). A midpoint on a shared bound reads the higher level (2-4 reads 3, L3). No source defines what a prescribed range means.
+- **Source:** E-S128; none for the rule
+- **Strength:** none (heuristic)
+- **Checked:** 2026-11-23, by sport-science-reviewer, for easy-run class (pre review)
+- **Used in:** `traen.rpe.authored_rpe`; **Status:** current
+
+### E-S130: Friel's session table under-reads running at the easy end; an all-day floor holds it
+- **Claim:** Friel's RPE 2-3 (30-40/h) read as a fraction of run speed is 0.55-0.63, against about 65/h (0.81) for easy running (E-S109). Friel's RPE 4 is low zone 2 (E-S108), so his scale sits about one point below Coggan's at the easy end. So a rating at Coggan's L2 or below reads the bout table at every length (L2 is held "all day", E-S128), and a harder rating's duration reading never falls below the L2 reading (run 0.83 of threshold speed, bike 0.65 of FTP, swim 0.90 of CSS on the defaults): long RPE 2-3 runs forecast 69/h (were 30-40), long RPE 2-3 rides 42/h (were 30-40). The floor's level is a heuristic. Known limit: on a run the floor binds for every rating from 2 to about 5.9 beyond about 30 min (0.83 of threshold speed), so a long run's load cannot tell RPE 2 from 5.9 (69/h both; RPE 6 reads 70, 7 reads 80), because Friel's power-derived table under-reads running across the scale (E-S109: run about 65/h against bike 50/h at the same easy effort). On a swim it binds from 2 to about 6.3 beyond about 32 min (RPE 4-5 from about 26 min), reading 0.90 of CSS; on a 60 min swim the floor binds from RPE 2 to about 6.3, all at 0.90 of CSS (`test_an_hour_rated_bout_reads_the_all_day_floor_where_friel_reads_lower`). A swim's load is the flat rate and is not affected. A run-specific mapping is the open follow-up.
+- **Source:** [Schell 2016](sources/schell-2016-planning-with-tss.md), [Friel 2009](sources/friel-2009-estimating-tss.md), E-S128
+- **Strength:** practitioner; none for the constant
+- **Checked:** 2026-11-23, by sport-science-reviewer, for easy-run class (pre review)
+- **Used in:** `traen/rpe.py` (`all_day_fraction`, `rated_bout_load`); **Status:** current
+
+### E-S131: A recorded step's duration is whole seconds with ±1 s at each end; a rep within 2 s of its plan is on target
+- **Claim:** a rep's duration is on target within the wider of ±10 % and ±2 s of its planned time, the planned side rounded to whole seconds. The 2 s comes from recording precision (a step or lap is whole timer seconds and either end may sit a second off; the segment map's `LAP_MATCH_TOLERANCE_S` is the same 2 s), not from a training source; the 10 % has no source either.
+- **Source:** none
+- **Strength:** none (measurement heuristic)
+- **Checked:** 2026-11-25, by sport-science-reviewer, M2 post review
+- **Used in:** `traen/analytics/adherence.py` (`DURATION_TOLERANCE_PCT`, `DURATION_TOLERANCE_MIN_S`); **Status:** current
+
+### E-S132: A low-intensity work step leading or trailing a plan's repeats is its warm-up or cool-down, not a rep
+- **Claim:** in a plan with a repeat, each work step outside every repeat before the first repeated work step that is low intensity reads as the warm-up, and each after the last as the cool-down; the walk stops at the first work step that is neither. Low intensity is read off the step: a zone's domain, a percent's band in the athlete's zone set (else the defaults), else the midpoint of its RPE below 3. A counting convention resting on E-S120 (an interval session is the repeated bouts) and E-S121 (strides are short bouts); no source defines how to count the run that holds the strides.
+- **Source:** none directly; E-S119, E-S120, E-S121
+- **Strength:** none (convention)
+- **Checked:** 2026-11-25, by sport-science-reviewer, M2 post review
+- **Used in:** `traen/analytics/adherence.py` (`prescribes_low_intensity`, `rep_plan`, `comparator_plan`); `traen/analytics/session_analysis/` (`signature.py`, `subject.py`, `segments.py`); **Status:** current
+
+### E-S133: Heart rate at the lactate and ventilatory thresholds stays stable across a season while power at them rises
+- **Claim:** in 13 elite cyclists followed across a season, power output at the lactate and ventilatory thresholds rose while heart rate at those thresholds stayed stable. A same-protocol LTHR that moves by a few bpm while power moves is the expected pattern, not a disagreement between tests.
+- **Source:** [Lucía et al. 2000](sources/lucia-2000-hr-performance-elite-cyclists.md)
+- **Strength:** study (13 elite cyclists; abstract)
+- **Checked:** 2026-11-25, by sport-science-reviewer, for the M1 selection change (WORKLOG D174)
+- **Used in:** `traen/analytics/threshold_state/selector.py` (`_disagreement_against`, `_confirmed_since`); E-S16's LTHR line; **Status:** current
+
+### E-S134: Heart rate at the thresholds varies 1.4-2.9 % between 18 and 35 °C
+- **Claim:** in 16 trained participants tested at 18 °C and 35 °C, heart rate at the lactate and ventilatory thresholds had a coefficient of variation of 1.4-2.9 % between conditions. It brackets the low end of traen's 2.5 % LTHR placeholder error.
+- **Source:** [Maunder et al. 2021](sources/maunder-2021-threshold-hr-heat.md)
+- **Strength:** study (16 trained participants; abstract)
+- **Checked:** 2026-11-25, by sport-science-reviewer, for the M1 selection change (WORKLOG D174)
+- **Used in:** `traen/analytics/threshold_state/measurement.py` (the LTHR entries of `PROTOCOL_TYPICAL_ERROR`); E-S16's LTHR line; **Status:** current
+
+### E-S135: Heart-rate typical error at the second threshold is about 5-6 bpm (3.3-3.5 %), MDC about 15 bpm
+- **Claim:** in 15 untrained adults tested twice, the typical error of heart rate was 5.33 bpm (3.3 %) at OBLA and 5.78 bpm (3.5 %) at VT2, with a minimal detectable change of about 15 bpm. It brackets the high end of traen's 2.5 % LTHR placeholder error.
+- **Source:** [Sempere-Ruiz et al. 2024](sources/sempere-ruiz-2024-dfa-a1-thresholds-reliability.md)
+- **Strength:** study (15 untrained adults; full text, Table 3)
+- **Checked:** 2026-11-25, by sport-science-reviewer, for the M1 selection change (WORKLOG D174)
+- **Used in:** `traen/analytics/threshold_state/measurement.py` (the LTHR entries of `PROTOCOL_TYPICAL_ERROR`); E-S13's "about 5 bpm" line; **Status:** current
+
+### E-S136: Foster's monotony and strain are weekly descriptors with no validated general risk threshold
+- **Claim:** monotony = a week's mean daily load ÷ its SD; strain = weekly load × monotony, on session-RPE load. In
+  25 experienced athletes, many illnesses followed individually identified thresholds, mostly of strain. There is
+  no population cut-off. No reviewed source validates either measure as an injury predictor. Applying them to
+  `load_score`, the population SD (`pstdev`) and strain on the unrounded monotony, rounded only where shown, are
+  traen's choices.
+- **Source:** [Foster 1998](sources/foster-1998-monitoring-overtraining.md),
+  [Drew & Finch 2016](sources/drew-2016-load-injury-review.md),
+  [Impellizzeri 2020](sources/impellizzeri-2020-training-load-pitfalls.md),
+  [Haddad et al. 2017](sources/haddad-2017-session-rpe-review.md)
+- **Strength:** study (small, observational); review (load in general)
+- **Checked:** 2026-11-26, by sport-science-reviewer, for the load-wording review (abstracts via Europe PMC;
+  WORKLOG D176); 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (S7 pre and post;
+  Haddad 2017 text read for the definitions)
+- **Used in:** `traen/analytics/monotony.py` (`monotony_strain`, the one shared function), `traen/analytics/load.py`
+  (the monotony and strain definitions), `traen/analytics/audit/recovery.py` (planned monotony and strain),
+  `traen/analytics/overview/prepare.py` (`period_totals`) and `traen/analytics/overview/sections_training.py`
+  (`weekly`: ended weeks only); strain from the unrounded monotony; rounding is for display only; **Status:**
+  current
+
+### E-S137: A projected spike reference applies E-S07 to the plan, on the assumption it is done as written
+- **Claim:** for a future week, the 30-day reference is the executed runs through today plus the authored planned
+  runs after it. traen's extension, unsourced, labelled projected; the return-from-break note and the 52-week
+  rank stay on executed history.
+- **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md) (executed sessions only)
+- **Strength:** none (extension)
+- **Checked:** 2026-11-26, by sport-science-reviewer, for the projected baseline (WORKLOG D175)
+- **Used in:** `traen/analytics/audit/baselines.py` (`_projected`), `traen/analytics/audit/ramp.py`
+  (`_long_run_spike`), `traen/analytics/audit/dated.py` (`planned_exposures`); **Status:** current
+
+### E-S138: A swim send-off is the start-to-start clock of one repetition (definition)
+- **Claim:** "N × D on T" means each repetition starts T after the previous one, so one round's clock is
+  T: the swim and the wall rest the clock leaves. A planned swim's minutes count it whole, the clock E-S107's
+  flat rate is charged on (elapsed time, pauses included). Transition time between sets is not counted
+  unless a rest step is written, so planned minutes err low. With per-rep times and a stated rest, each rep's
+  clock is its time plus the rest, so there is no single send-off.
+- **Source:** the format's definition; no source read. A definition, not evidence.
+- **Strength:** definition
+- **Checked:** 2026-11-27, by sport-science-reviewer, for send-off timing (WORKLOG D178, pre: REVISE, the
+  wall rest read as a rest step when CSS is usable)
+- **Used in:** `traen/transformers/plan_flattener.py` (`send_off_shares`),
+  `traen/analytics/forecast/estimator.py` (`bout_duration_hours`, `send_off_rest_hours`),
+  `traen/analytics/swim_report_gate.py` (`normalised_timing`); **Status:** current
+
+### E-S139: A 20-min cycling time trial's test-retest error is about 1.3-2.9 %, a bar of about 3.6-8.0 %
+- **Claim:** 20-min time-trial mean power: typical error 4.6 W at about 343 W (1.3 %, ICC 0.99) in 8 well-trained
+  male cyclists (MacInnis 2019); CV 2.9 % (ICC 0.97) in 25 trained cyclists retested 7 days apart after the
+  protocol's 45-min warm-up, following a familiarisation test (Klitzke Borszcz 2020). Over 101 studies, the CV of
+  mean power in constant-power ergometer tests of 1 min to 3 h is 0.9-2.0 % in athletes, about 1.3x that in
+  non-athletes, with no clear-cut effect of the time between trials; the first pair of trials is 1.3x noisier
+  (Hopkins 2001). On traen's formula (x 1.96 x sqrt 2) that is a bar of 3.6-8.0 %. The `ftp_20min` x FTP
+  placeholder (5 %, bar 13.9 %) sits above every figure. These are laboratory figures, so a field test's error is at
+  least this large.
+- **Source:** [MacInnis 2019](sources/macinnis-2019-tt-reliability.md),
+  [Klitzke Borszcz 2020](sources/klitzke-borszcz-2020-ftp-reliability.md),
+  [Hopkins 2001](sources/hopkins-2001-reliability-power-tests.md)
+- **Strength:** meta-analysis (abstract); two studies (trained cyclists; abstracts)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 16 (S1, pre review)
+- **Used in:** `traen/analytics/threshold_state/selector.py` (why a placeholder error decides no confirmation and
+  claims no measurement: `_within_reach`, `_same_protocol_note`); the candidate for
+  `PROTOCOL_TYPICAL_ERROR[("ftp_20min", FTP)]` in `measurement.py`; **Status:** current
+
+### E-S140: FTP can rise more than 5 % within three weeks of training
+- **Claim:** in 55 trained cyclists (FTP 258 +/- 52 W), with 3 weeks of home training and power uploaded remotely,
+  FTP rose 5.5 % in the sleep-low group (n = 28) against 1.2 % in the controls (n = 27). A same-protocol pair weeks
+  apart that differs by more than the test's error is a plausible change in the athlete, not by itself a
+  disagreement between tests.
+- **Source:** [Bennett 2021](sources/bennett-2021-sleep-low-ftp.md)
+- **Strength:** study (55 trained cyclists; abstract)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 16 (S1, pre review)
+- **Used in:** not yet (argues against scoring an older same-protocol power or pace result as a disagreement,
+  `selector.py`); **Status:** current
+
+### E-S141: The 1.10 x best stored test high-outlier ratio is an engineering heuristic
+- **Claim:** a derived protocol reading more than 10 % above the highest stored lab or protocol test for its anchor
+  is `POSSIBLE_HIGH_OUTLIER`, demoted to provisional with `reject_candidate`. A reviewed test that far above is
+  flagged to the reviewer. No source sets the 10 %, and E-S140 shows 5 % gains in 3 weeks. The cap reads stored
+  tests dated on or before the day being read.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 (S5, pre review)
+- **Used in:** `traen/analytics/threshold_state/config.py` (`HIGH_OUTLIER_RATIO`), `candidates.py` (`_candidate_on`,
+  `_stored_protocol_caps`), `output_review.py`, `css_review.py`, `battery_review.py`; **Status:** current
+
+### E-S142: Below threshold, an HR fraction of threshold sits above the output fraction of the same effort
+- **Claim:** Coggan's levels, power % of threshold against HR %: L1 <55/<68, L2 56-75/69-83, L3 76-90/84-94,
+  L4 91-105/95-105. Friel's run HR Z2 is 85-89 % LTHR against a pace Z2 of 114-129 % of threshold pace (0.78-0.88
+  of threshold speed). So below threshold an avg-HR/LTHR ratio reads about 8-14 points above the output IF. Read
+  on Friel's IF-keyed table (E-S108), it leans every RPE delta toward headroom. An expected RPE is derived only
+  from a ratio known to be output over threshold; a ratio of unknown basis gets none (BH-43).
+- **Source:** [Coggan nd](sources/coggan-nd-power-training-levels.md), [Friel nd](sources/friel-nd-quick-guide-zones.md),
+  E-S108
+- **Strength:** method definition (practitioner tables; the HR column is "approximate")
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T4 (pre)
+- **Used in:** `traen/analytics/efficiency.py` (`session_efficiency`, `_intensity_basis`); **Status:** current
+
+### E-S143: An interval plan reads done-steady only on an output detector's continuous verdict
+- **Claim:** rule 6b needs four things: the stored detector ran on power or speed; it called the recording one
+  continuous effort; the plan has >=3 work reps, each with a stated target above low intensity (E-S132's reading),
+  on a run a threshold-pace target (E-S163), since raw speed cannot see a hill rep, and on a ride any stated
+  target, since power reads effort on any gradient; and a recovery between each rep and the next (E-S120; the last
+  rep may run straight into the cool-down). Not on heart rate: with tau ~ 58 +/- 24 s (E-S63), a first-order model
+  has HR crossing a work line 15 points under the rep's HR only after 0.92 tau (53-74 s), before the detector's 30
+  s gap even starts. So reps with recoveries under about 85-105 s merge. This is a model calculation, unmeasured.
+  Not swims (no interval analysis is stored), not a summary row's placeholder structure. The 3-rep floor is the
+  repo's.
+- **Source:** none directly; E-S63, E-S120, E-S132, E-S163
+- **Strength:** none (inference)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T1 (pre) and post review
+- **Used in:** `traen/analytics/execution.py` (`_classify_completed`, rule 6b; `_reps_done_as_one_effort`,
+  `_detector_sees`);
+  **Status:** current
+
+### E-S144: HRR60 is the HR fall within 60 s after exercise; CV about 25 %
+- **Claim:** HRR60s is "HR recovery within 60 s following exercise", CV ~25 % (HRRtau ~35 %), SWC ~+7 %, beats
+  averaged over a few seconds. Reading it inside an interval rest is traen's extension. An instant reads the
+  rest's own bin containing it, and at the rest's end its last bin (half a bin early, about 0.6-0.8 bpm less drop
+  at 5 s bins). An instant up to 2 s past a rest's recorded end (`REST_END_GRACE_S`) still reads its last bin, the
+  read then up to half a bin plus 2 s early; the 2 s is recording precision (E-S131). It never reads the next
+  rep's first bin, where phase I's vagal-withdrawal HR rise has begun.
+- **Source:** [Buchheit 2014](sources/buchheit-2014-hr-monitoring-rome.md),
+  [Fontolliet 2021](sources/fontolliet-2021-vagal-blockade-hr-onset.md), E-S131
+- **Strength:** review (definition, reliability); lab study (phase I, 9 men)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T5 (pre)
+- **Used in:** `traen/analytics/session_analysis/recovery.py` (`HRR_AFTER_S`, `REST_END_GRACE_S`,
+  `build_recovery`), `stats.py` (`value_at`); **Status:** current
+
+### E-S145: The swim labels "hard" and "race" read at CSS pace; no source orders them
+- **Claim:** Swim Smooth puts hard zone work at CSS pace (E-S42), and traen's parse prompt reads "threshold, CSS
+  effort, hard repeats" at CSS x 1.0. No source read defines a report's "race". For a triathlete it is a race's
+  sustained pace, at or slower than CSS, not a max effort. So race and hard share one rank, and the effort-order
+  check asks only across ranks. The table's 1.02/1.05 split was unsourced; E-S162 ties them at CSS.
+- **Source:** [Swim Smooth 2025](sources/swimsmooth-2025-understanding-training-zones.md); none for "race"
+- **Strength:** practitioner (hard); none (race)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T7 (pre)
+- **Used in:** `traen/transformers/swim_report.py` (`EFFORT_RANK`, `_LABEL_SPEED_RATIO`), read by
+  `traen/analytics/swim_report_gate.py` (monotone check) and `traen/analytics/swim_fill.py` (`_effort`,
+  `MAX_EFFORT`); **Status:** current
+
+### E-S146: The status ladder compares a recording with a plan span of the same extent
+- **Claim:** rule 3 judges minutes against the estimate less each WU/CD step's estimated minutes (its time, or
+  its distance timed as the estimator times it) when a step between them is untimed, never the timed steps alone
+  (for 6x800 m r90 s, only the 9 min of recoveries). Rule 4 judges a planned distance only when every step that
+  covers ground states one, because the recorded distance includes every recorded step. A rest in place covers
+  none, and is read off the step itself: a `rest` step (as a swim writes its rests), or a recovery in the style
+  `standing`, `full_stop` or `wall_rest`. An estimated distance is never added (D40). A convention. Known limits:
+  a recovery written by time that covers ground (a jog, an easy swim) takes rule 4 away, so a session done faster
+  than its estimate is judged on minutes (2.4 km in 40 of 55 min with easy-swim recoveries reads partial); a
+  warm-up or cool-down the estimator cannot time (no speed anchor, an open step) takes nothing off and stays
+  inside the judged minutes. An end targeted on heart rate is timed at its HR fraction of the speed anchor
+  (`bout_duration_hours`), which reads it short below threshold (E-S142), so less comes off and the judged
+  minutes err long.
+- **Source:** none (E-S91, WORKLOG D40)
+- **Strength:** none (convention)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 T2 (pre) and post review
+- **Used in:** `traen/analytics/execution.py` (`_judged_minutes`, `_step_minutes`, `_whole_distance_m`,
+  `_rests_in_place`, `_classify_completed`);
+  **Status:** current
+
+### E-S147: An unplanned previous week has no planned figures; the week-over-week ratio is withheld, not computed on its commitments
+- **Claim:** when the week before the audited one holds no stored session, the ramp's total and every sport's prev_week_minutes, authored/commitment splits and wow_ratio are None (BH-87, per sport). The ratio is descriptive context only: the week-to-week ratio showed no association with injury (E-S20), and the single-session spike (E-S07) reads executed history and is unaffected. An empty stored week cannot be told from a planned rest week; the 28-day executed baseline carries what was done. The construct is the repo's.
+- **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md) (via E-S20)
+- **Strength:** none (construct), resting on E-S20
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (B-1)
+- **Used in:** `traen/analytics/audit/ramp.py` (`build_ramp_section`, `prev_planned`), `traen/analytics/audit/spacing.py` (`seam_considered`); **Status:** current
+
+### E-S148: The open-bottom zone rule and its two edges are heuristics
+- **Claim:** a zone with lower bound 0 is read over a band as wide as the next zone up, ending at its own upper bound (defaults: bike power 0.45, bike HR 0.765, run HR 0.825, run pace 0.73, swim Recovery 0.80 of the anchor). The band never starts below 0. With no bounded zone above, the zone keeps its own band (its midpoint, which the rule's premise rejects). Neither edge is reached on any served table, since all are built from `zone_defaults`. The planned-bout resolver and the RPE table apply one function.
+- **Source:** none (owner's decision OD-10, bug hunt BH-03)
+- **Strength:** none
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (H-5; enumeration of all ranges on the five default tables)
+- **Used in:** `traen/intensity_resolver.py` (`open_bottom_bounds`, `open_bottom_band`), `traen/rpe.py` (`_representative`), `traen/analytics/audit/distribution.py` (`_zone_fraction`); **Status:** current
+
+### E-S149: The audit's 15 % fallback budget has no source
+- **Claim:** above 15 % of a week's (or a session's) endurance minutes resolved by the RPE or open fallback, or not resolvable, the distribution section's confidence is "low" and the prescription analysis does not check the session's workout_type. No source sets the 15 %.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (B-9, moved unchanged)
+- **Used in:** `traen/analytics/audit/constants.py` (`FALLBACK_BUDGET`), `audit/distribution.py`, `prescription/analysis.py`, `prediction/tables.py`; **Status:** current
+
+### E-S150: Strength volume load is reps × external load; the session summary counts the planned sets
+- **Claim:** volume load = Σ reps × external load over done sets counted in reps, in kg or lb, all in one unit (none on a mix), extras included. This is McBride 2009's VL, one of several volume methods that give substantially different values across protocols. A set done each side counts its reps twice (traen's choice). The top set is the heaviest, more reps breaking a tie. The session summary's logged, exact and as-prescribed counts are over the planned sets; an exercise's logged count includes its extras.
+- **Source:** [McBride et al. 2009](sources/mcbride-2009-resistance-volume-methods.md)
+- **Strength:** method definition (VL); none (each-side doubling)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (B-6, B-10; abstract-level summary only)
+- **Used in:** `traen/analytics/strength_progression.py` (`counted_sets`, `volume_load`, `top_set`), `traen/analytics/strength_execution.py` (`build_strength_execution`); **Status:** current, full text unread
+
+### E-S151: The swim fill never states more metres than the athlete's total
+- **Claim:** open parts share the metres a stated total leaves, in whole pool lengths, weighted few 4 / some 8 / many 16 (no word = some). Every rep takes at least one length, and the parts above one length a rep give back what that floor costs, smallest remainder first, so the filled sets never pass the total (fill version 3). A total the shares cannot meet is left short and the gate asks (`TOTAL_DISTANCE_UNMET`). The table and the share rule are traen's heuristics.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (B-2; property check of 5,086 synthetic reports, 0 overruns)
+- **Used in:** `traen/analytics/swim_fill.py` (`_share_lengths`, `FILL_VERSION`); **Status:** current
+
+### E-S152: A pair's percentage and its detectable-change bar are taken on the earlier result (a convention)
+- **Claim:** traen expresses the gap between two threshold results as a percentage of the earlier one, and judges it
+  on the 2 % / 5 % bands and on the minimum detectable change of the earlier value, as `interpret_change` does for a
+  promotion. This follows the practice of reporting change as a percentage of the first trial (Hopkins 2001's percent
+  change in the mean between trials). An error stated as a CV is symmetric only on a log scale, so this judges a rise
+  slightly more strictly than an equal-ratio fall: 250 to 280 W is +12.0 %, 280 to 250 W is -10.7 %. Every anchor
+  value is higher-is-harder, so the stricter side is the rise.
+- **Source:** [Hopkins 2001](sources/hopkins-2001-reliability-power-tests.md) (the convention, abstract only); the bands
+  have no source (E-S16)
+- **Strength:** method convention
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 16 (post review of `_reference`)
+- **Used in:** `traen/analytics/threshold_state/selector.py` (`_reference`, `_fraction`, `_mdc`, `_band_level`,
+  `_within_reach`), `measurement.py` (`interpret_change`); **Status:** current
+
+### E-S162: Threshold, hard and race read at CSS; the swim effort ranks follow the fallback table's speeds
+- **Claim:** Swim Smooth's hard work is at CSS (E-S42), and the parse prompt times "threshold, CSS effort, hard
+  repeats" at CSS pace × 1.0; no source defines "race" (E-S145). So race = hard = threshold = 1.0 of CSS speed. The
+  ranks are the table's dense speed order: recovery < easy < moderate < threshold = hard = race < sprint. This
+  extends E-S145 (threshold joins the tie); easy 0.667 and the 0.72 default stay unsupported (E-S42, E-S03).
+- **Source:** [Swim Smooth 2025](sources/swimsmooth-2025-understanding-training-zones.md); none for "race"
+- **Strength:** practitioner (hard); none (race)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
+- **Used in:** `traen/transformers/swim_report.py::_LABEL_SPEED_RATIO`, the shared effort rank (gate, fill);
+  **Status:** current
+
+### E-S163: Raw running speed under-reads effort uphill
+- **Claim:** Minetti's 5th-order fit of the energy cost of running per metre (Cr = 155.4i⁵ − 30.4i⁴ − 43.3i³ +
+  46.3i² + 19.5i + 3.6 J/kg/m, R² 0.999; measured level value 3.40 ± 0.24, independent of speed) gives 4.69 at
+  +5 % and 5.97 at +10 %, against 3.6 on the level. At the same metabolic power a hill rep therefore runs at about
+  0.77 and 0.60 of level speed, below the low line (0.88 of threshold speed). A speed detector cannot see hill
+  reps, so the absence of detected bouts is evidence only against reps prescribed on pace.
+- **Source:** [Minetti 2002](sources/minetti-2002-energy-cost-slopes.md)
+- **Strength:** lab study (10 elite male mountain runners, treadmill)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 post review (the speed ratios computed
+  by the reviewer from the fit)
+- **Used in:** `traen/analytics/execution.py` (`_reps_done_as_one_effort`, `_detector_sees`); **Status:** current

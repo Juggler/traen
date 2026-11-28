@@ -1,0 +1,25 @@
+{
+  "note": "Synthetic, written 2026-11-04 for WP13, in Danish: 'masser af' is many, 'resten roligt' an easy part with no distance, 'et par pauser' breaks without a length. Filled: 16 x 25 at the stated 19 s, resting twice the swim; the easy part takes the 1100 m left; the time left in the 45 min is breaks between the two sets.",
+  "css_seconds_per_100m": 105.0,
+  "text": "I alt 1500 m på 45 min. Masser af 25'ere max, ca. 19 sek. hver, resten roligt, et par pauser undervejs.",
+  "expected": {
+    "total_distance_m": 1500,
+    "sets": [
+      {
+        "label": "25",
+        "count_word": "many",
+        "reps": 16,
+        "rep_distance_m": 25.0,
+        "rep_seconds": 19.0
+      }
+    ],
+    "swum_seconds_range": [
+      2640,
+      2700
+    ],
+    "estimated_tss_range": [
+      25,
+      50
+    ]
+  }
+}

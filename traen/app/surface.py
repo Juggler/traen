@@ -1,0 +1,68 @@
+"""Which surface made a tool call, and so who authored its write.
+
+A tool call names its calling surface — the athlete's own Claude on /mcp (``mcp``) —
+and every tool write takes its author from it (``write_author``, ``write-authors``). The
+handler (``traen.app.mcp.toolspec``) captures the surface in its closure, like the
+subject (``traen.db.tenancy``), and sets it with ``use_tool_caller``.
+"""
+
+from __future__ import annotations
+
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+
+class NoSurfaceError(ValueError):
+    """A tool call that names no calling surface: nothing was written.
+
+    Every tool call names its surface — the athlete's own Claude on /mcp (``mcp``)
+    (``traen.app.mcp.toolspec.build_specs``), so a call without one has no author and no
+    rights."""
+
+    def __init__(self, what: str) -> None:
+        super().__init__(
+            f"{what} refused: this tool call names no calling surface. Every tool call names one — the "
+            "athlete's own Claude on /mcp (mcp). Nothing was written."
+        )
+
+
+# Which SURFACE is calling a tool (step 7): "mcp" for the athlete's own Claude through the
+# traen plugin. None off a tool call (the dashboard's own routes, the CLI), where no tool
+# write is made. Captured in the tool handler's closure (like the subject), because
+# contextvars set around a call do not reliably reach a callback the server schedules.
+_current_tool_caller: ContextVar[str | None] = ContextVar("current_tool_caller", default=None)
+
+
+def current_tool_caller() -> str | None:
+    """The calling surface for this tool call, or None off a tool call."""
+    return _current_tool_caller.get()
+
+
+def write_author() -> str:
+    """Who made this write, as every tool records it: the calling surface, ``mcp`` (the
+    athlete's own Claude on /mcp, ``traen.app.mcp``) — "every write names its real author".
+
+    The one place a tool write learns its author: ``write-authors`` fails a tool module
+    that spells an author itself. A call with no surface has no author, and is refused
+    (:class:`NoSurfaceError`) rather than given one."""
+    caller = current_tool_caller()
+    if caller is None:
+        raise NoSurfaceError("this write")
+    return caller
+
+
+def write_channel() -> str:
+    """The coarse ``source`` a record of the athlete's words carries: the calling surface,
+    ``mcp``. The dashboard's own routes pass ``dashboard`` themselves; a tool never does. A
+    call with no surface is refused (:class:`NoSurfaceError`)."""
+    return write_author()
+
+
+@contextmanager
+def use_tool_caller(caller: str | None):
+    """Scope a block to a calling surface (the tool handler's wrapper)."""
+    token = _current_tool_caller.set(caller)
+    try:
+        yield
+    finally:
+        _current_tool_caller.reset(token)

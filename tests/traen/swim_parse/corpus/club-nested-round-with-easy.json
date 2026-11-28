@@ -1,0 +1,24 @@
+{
+  "note": "Synthetic, written 2026-09-25 in the style of a real athlete's club-swim notes (send-offs as 'start'/'st.', pauses as 'P0:10'/'sek pause', per-100 pace blocks, nested repeats). A bracketed round mixing work reps and an easy 100, then a pull set with a pause.",
+  "css_seconds_per_100m": 85.0,
+  "text": "400 easy\n3x(4x50 @0:42 P0:10, 100 easy)\n6x100 pull with Poul boy @1:32. P 0:15\n4x25 sprint @0:16, st. 0:40\n300 swim down",
+  "expected": {
+    "total_distance_m": 2300,
+    "sets": [
+      {
+        "label": "6x100",
+        "reps": 6,
+        "rep_distance_m": 100.0,
+        "rep_seconds": 92.0,
+        "rest_seconds": 15.0
+      },
+      {
+        "label": "4x25",
+        "reps": 4,
+        "rep_distance_m": 25.0,
+        "rep_seconds": 16.0,
+        "send_off_seconds": 40.0
+      }
+    ]
+  }
+}

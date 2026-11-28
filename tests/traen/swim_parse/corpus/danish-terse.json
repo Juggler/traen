@@ -1,0 +1,29 @@
+{
+  "note": "Danish abbreviations throughout: 'opv' = opvarmning (warm-up), 'ben m/ plade' = kick with board, 'sek pause' = seconds rest, 'st.' = send-off, 'afsl' = afslutning (cool-down). Both interval conventions appear.",
+  "css_seconds_per_100m": 88.0,
+  "text": "I alt 50 min\n400 opv\n8x50 ben m/ plade, 20 sek pause\n5x200 st. 3:30\n300 afsl",
+  "expected": {
+    "sets": [
+      {
+        "order": 2,
+        "reps": 8,
+        "rep_distance_m": 50.0,
+        "rest_seconds": 20.0
+      },
+      {
+        "order": 3,
+        "reps": 5,
+        "rep_distance_m": 200.0,
+        "send_off_seconds": 210.0
+      }
+    ],
+    "swum_seconds_range": [
+      1950,
+      3060
+    ],
+    "estimated_tss_range": [
+      26,
+      62
+    ]
+  }
+}

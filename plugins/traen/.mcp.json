@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "traen": {
+      "type": "http",
+      "url": "https://traen.org/mcp"
+    }
+  }
+}

@@ -1,0 +1,60 @@
+/* traen's design tokens: the one place a colour, typeface, size, radius, space or motion value
+   is named (m003 ARCH-001). Chosen by the owner at gate 1a on 2026-10-03 ("C tuned") from the
+   brief in wiki/design-direction/traen-design-direction.txt:
+   cool white and soft silver, deep black ink, a small orange accent, one grotesque family at two
+   widths. tokens.pairs.json declares every colour pair the screens use, and the
+   ui-token-contrast guard holds each to its WCAG minimum. */
+:root {
+  /* surfaces */
+  --app-bg:#F5F6F7; --sidebar:#FFFFFF; --surface:#FFFFFF; --surface-2:#F0F2F4;
+  /* ink */
+  --ink-0:#131518; --ink-1:#24272D; --ink-2:#4D535D; --ink-3:#626974;
+  /* lines: border-1, divider and border-2 only decorate; a control's edge is border-control (3:1) */
+  --border-1:#E4E7EB; --divider:#E9ECEF; --border-2:#C9CED5; --border-control:#7F8691;
+  /* accent: the fill marks the primary action, a selected state and one chart mark. White on the
+     fill only for bold labels of 18.66 px or more (3.58:1). The text accent is orange text on any
+     surface or tint, and the fill behind a small white label (6.24:1). */
+  --accent:#F24E0D; --accent-press:#C9420B; --on-accent:#FFFFFF;
+  --accent-text:#AD390B; --accent-text-press:#8F2F09;
+  --accent-area:#F24E0D12; --accent-chip-bg:#F24E0D1F;
+  /* dark surface */
+  --dark-surface:#131518; --dark-fg:#F5F6F7;
+  /* training zones: one cool ramp, darker as the effort rises */
+  --z1:#8A919B; --z2:#6B7380; --z3:#4D5563; --z4:#343A46; --z5:#131518;
+  /* status: never colour alone, always with a word or an icon */
+  --done:#2E7D5B; --done-soft:#2E7D5B26; --done-ink:#236047;
+  /* a finished session's card on Today */
+  --done-surface:#E2F0E7;
+  --partial:#A35F0A; --partial-soft:#A35F0A26;
+  --missed:#B03A2E; --missed-soft:#B03A2E24;
+  --pending-bar:#8A919B;
+  --warn:#8F530A; --warn-soft:#8F530A26;  /* "keep an eye on it": darker than partial, so it reads on the amber tints */
+  /* the strength series in charts; sport glyphs are drawn in ink */
+  --sport-strength:#6A619A;
+  /* charts and the intensity profile: secondary marks, and the faint contour lines */
+  --chart-2:#848B95; --contour:#1315180E;
+  /* elevation */
+  --shadow-card:0 1px 2px #1315180D, 0 10px 28px -6px #1315181A;
+  /* a switch's knob, lifted off its track */
+  --shadow-knob:0 1px 2px #00000040;
+  /* a bottom sheet over the screen: an upward shadow, and a light scrim that keeps the screen
+     above it readable (a chart's title and plot stay legible behind it) */
+  --shadow-sheet:0 -1px 2px #1315180D, 0 -12px 32px -8px #1315181F;
+  --scrim:#13151829;
+  /* type: Archivo, one family; display at 62% width for screen titles, session titles and figures */
+  --font-ui:"Archivo",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --font-display:"Archivo","Arial Narrow",sans-serif; --display-stretch:62%;
+  --font-mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
+  /* every text size a screen uses, smallest first; a size not named here is not used */
+  --fs-caption:12px; --fs-meta:13px; --fs-small:14px; --fs-ui:15px; --fs-body:16px; --fs-lead:17px;
+  --fs-button:20px; --fs-num:22px; --fs-title:26px; --fs-figure-sm:28px; --fs-screen:30px;
+  --fs-figure:clamp(34px,10vw,42px);
+  --fw-figure:800;
+  /* radii: the large curve belongs to the session card; everything else is quieter */
+  --r-hero:28px; --r-card:20px; --r-inner:14px; --r-input:12px; --r-control:999px; --r-chip:999px; --r-tag:6px;
+  --r-bar:4px;
+  /* spacing */
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px;
+  /* motion: only to orient, 150 to 300 ms (UX-015); none under prefers-reduced-motion */
+  --dur-1:150ms; --dur-2:220ms; --ease:cubic-bezier(0.2,0,0,1);
+}

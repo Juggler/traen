@@ -1,0 +1,1626 @@
+{
+  "labels": {
+    "06b891ca94f54593b9ba15da023205b5": {
+      "activity_result_id": "06b891ca94f54593b9ba15da023205b5",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.9,
+      "reasoning": "92 min / 18.67 km long run. Km splits are remarkably steady at 4:46-5:02 with avg 4:54. Ratio \u2248 3.40/3.922 \u2248 0.865 \u2014 just under the tempo floor (0.88) \u2014 i.e., upper-end endurance (marathon pace-ish). No interval structure, single lap, HR mostly Z2 with modest drift (decoupling 3.97%). Classic long aerobic run. Not tempo because no split reliably reaches 0.88 ratio for a sustained block."
+    },
+    "09c140782dad4821901657d27be3c906": {
+      "activity_result_id": "09c140782dad4821901657d27be3c906",
+      "primary": "threshold",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.8,
+      "reasoning": "After a warmup, splits 4-9 form a ~25-minute sustained work block at 4:12-4:31/km (ratios 0.94-1.01 of LT2 pace 4:14), with HR climbing to 170-171 (LTHR 173). This is a single continuous push in the lactate-threshold band, not distinct reps. One km at 4:12 just reaches LT2 pace; the rest sit in the 0.94-0.97 tempo-to-threshold zone. Not tempo because work HR sits at LTHR and pace averages right at threshold; not vo2max because no km is >1.05."
+    },
+    "1abc19e2e855490aa817c3c4fc88656f": {
+      "activity_result_id": "1abc19e2e855490aa817c3c4fc88656f",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.9,
+      "reasoning": "Only 4.1km/24min with load 8.1. All work splits at 5:55-6:07/km (ratio ~0.70-0.72 of LT2 speed), well below LT1 pace (5:27/km). HR peaks at 171 but dominant zone is Z1 on every split. Clearly easy shakeout \u2014 too short and easy for endurance."
+    },
+    "224218bcc08544da8f6bc044defa444e": {
+      "activity_result_id": "224218bcc08544da8f6bc044defa444e",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.8,
+      "reasoning": "10.7km steady continuous run, work splits 5:08-5:26/km (ratio ~0.77-0.82 of LT2), all above LT1 but below the tempo floor of 4:50/km. HR drifts into Z4 (42%) which is typical of a sustained aerobic run with decoupling (4.5%). No lap trigger manual, no interval structure. Not tempo because paces never reach the 0.88-0.95 band."
+    },
+    "2aad9b81e7e64f32bbf842aa2bff5aa5": {
+      "activity_result_id": "2aad9b81e7e64f32bbf842aa2bff5aa5",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.55,
+      "reasoning": "5km/29min run, work splits 5:31, 5:08, 5:07, 6:04 (ratios ~0.78-0.83) \u2014 all below the tempo floor of 4:50/km. HR reached Z5 (183) on split 3 suggesting a strong aerobic push but paces never entered tempo band. No manual-lap interval structure. Best fit is endurance with a hard middle; insufficient pace evidence for tempo label."
+    },
+    "336155da2b184cefa30dbcde5d2ee7ed": {
+      "activity_result_id": "336155da2b184cefa30dbcde5d2ee7ed",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.85,
+      "reasoning": "9km steady run, all km splits 5:27-5:52 (speed 2.84-3.06 m/s, ratios 0.72-0.78 of LT2), entirely Z1/Z2 HR with no manual lap triggers or intervals. Pace sits right around LT1 and the run is uniform -- classic easy aerobic endurance. Too long and too high-HR to be called recovery (load 11.6, avg HR 148)."
+    },
+    "33c812bcca0f47c484f0c449a9a93cff": {
+      "activity_result_id": "33c812bcca0f47c484f0c449a9a93cff",
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "long_intervals",
+      "confidence": 0.88,
+      "reasoning": "After warmup km at 5:19-5:26, the main set is 3x1km reps at 3:49, 3:38, 3:36 (speeds ~4.37, 4.59, 4.63 m/s; ratios ~1.11, 1.17, 1.18) - clearly in the 105-120% LT2 vo2max band. Each rep is 216-229s (~3.6-3.8 min), a classic vo2max long-interval duration. HR climbs from 166 to 175 with max 183 confirming high intensity. Recovery km between and before/after. Threshold was ruled out because rep ratios are well above 1.05."
+    },
+    "36f0d0e5c5f64b80a64b62aa8bdb0c37": {
+      "activity_result_id": "36f0d0e5c5f64b80a64b62aa8bdb0c37",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.92,
+      "reasoning": "60 min / 11.3 km at a very steady 5:06-5:24 per km after the 5:31 warmup. All work splits fall between LT1 (5:27/km) and tempo floor (4:50/km) \u2014 ratios roughly 0.79-0.83 of threshold speed \u2014 classic mid-endurance. HR steady in Z2, low decoupling (1.96%). No interval structure, no laps approach tempo. Clean endurance continuous."
+    },
+    "3dc7e6fc82ac4287847f675502f6c3fc": {
+      "activity_result_id": "3dc7e6fc82ac4287847f675502f6c3fc",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "reasoning": "37min/5.92km all splits 6:03-6:18/km (ratios ~0.72-0.75 of LT2, at/below LT1). No HR or power data at all, so intent must come from pace alone: uniformly very easy, short duration, no interval structure. Consistent with an easy/recovery jog; lack of HR prevents higher confidence."
+    },
+    "42635f2b30bc49229c55a58be79664c4": {
+      "activity_result_id": "42635f2b30bc49229c55a58be79664c4",
+      "primary": "endurance",
+      "secondary": "threshold",
+      "structure": "continuous",
+      "confidence": 0.7,
+      "reasoning": "21km long run with a progression: early km at 5:16-6:55 (ratios 0.6-0.8, Z1-Z2), middle/late work km 4:15-4:40 (ratios 0.84-0.99, Z3-Z4 HR with peaks at LTHR 173). Majority of time is aerobic/endurance but a meaningful block (~5-6 km) is pushed into tempo/near-threshold territory. No manual interval triggers -- steady progression not structured reps."
+    },
+    "43c0121b20e84aa695fa44f7c7f4faa1": {
+      "activity_result_id": "43c0121b20e84aa695fa44f7c7f4faa1",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.85,
+      "reasoning": "36min/5.89km all at 5:49-6:17/km (ratios 0.69-0.74 of LT2, well below LT1), HR entirely Z1/Z2 peaking at 150, load_score 6.3, intensity_ratio 0.81. Short, very easy, uniform pace -- textbook recovery run."
+    },
+    "43c61847ebcb42dd8c37cb057007e1af": {
+      "activity_result_id": "43c61847ebcb42dd8c37cb057007e1af",
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 0.75,
+      "reasoning": "After ~5km easy warmup (5:34-5:50/km, ratio ~0.7), 8 manual work reps of 45-46s at 3:23-4:07/km (ratios 1.05-1.28 vs LT2 3.922 m/s), each followed by ~2min walk/jog recoveries. Work bouts are well above LT2 with dominant Z5b/Z5c, longer than sprints (>15s) and consistent with short VO2max/strides intervals. Not threshold (paces too fast) and not sprint (duration >15s)."
+    },
+    "467a745be35544579fabf9e2c39a27bb": {
+      "activity_result_id": "467a745be35544579fabf9e2c39a27bb",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.55,
+      "reasoning": "Splits are remarkably uniform 5:17-5:25/km (ratios ~0.78-0.80 of LT2 4:14), just at the LT1/endurance floor, with HR locked at 143-147 (Z2, far below LTHR 173) and near-zero decoupling. Run-power zone distribution shows a lot of Z5/Z6 time and 20-min peak 379W, which looks inconsistent with the pace and HR - likely a trail/hilly run where run-power zones are mis-scaled. Going on pace+HR (primary physiology signals) this is a steady aerobic endurance run, not tempo/threshold."
+    },
+    "4a827f72da6f48a18e533528b129a250": {
+      "activity_result_id": "4a827f72da6f48a18e533528b129a250",
+      "primary": "tempo",
+      "secondary": "endurance",
+      "structure": "continuous",
+      "confidence": 0.6,
+      "reasoning": "Nine continuous work kms at 4:46-5:17/km (ratios 0.80-0.89 of LT2 4:14), centered around 5:04-5:13 (~0.82-0.84). Pace is borderline upper-endurance / low-tempo, but HR drifts strongly from 145 to 174 (near LTHR 173) with 21.75% decoupling and 4.6% Z5a, indicating the physiological load reached tempo/threshold territory despite modest pace. No intervals/recoveries. Labeling tempo (with endurance secondary) because the sustained effort pulled HR into tempo-threshold range."
+    },
+    "4c4cb94e88c646778242e04c5aaf11b5": {
+      "activity_result_id": "4c4cb94e88c646778242e04c5aaf11b5",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.8,
+      "reasoning": "All km splits are 5:42-5:47/km, speeds ~2.88-2.92 m/s, ratios ~0.73-0.74 - below the LT1 floor (0.78x) for this athlete. Load 9.5 is very low and HR zone distribution is dominated by easy zones. Continuous 34-minute effort with no intervals. Endurance was considered but ratios sit clearly under the LT1 pace band, so recovery fits better."
+    },
+    "570fff27e5d1419dbf1ece88d3d0598d": {
+      "activity_result_id": "570fff27e5d1419dbf1ece88d3d0598d",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.85,
+      "reasoning": "83min/16km steady continuous run. All km splits 4:55-5:39/km (ratios 0.78-0.90 of LT2) with 58% HR time in Z2 and 19.5% Z3, only 0.5% Z4. No manual lap triggers, no interval structure -- uniform aerobic effort sitting around LT1/low tempo border. Classic long endurance run."
+    },
+    "5b2d0edcb5924afc8cb08d541e6cec1e": {
+      "activity_result_id": "5b2d0edcb5924afc8cb08d541e6cec1e",
+      "primary": "tempo",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "reasoning": "LT2 pace = 4:15/km (threshold_speed 3.922 mps); tempo floor (0.88x) = 4:50/km, threshold floor (0.95x) = 4:28/km, vo2 floor (1.05x) = 4:03/km. The three work splits (splits 2-4) run 4:47, 4:47, 4:42 over ~343s continuous, giving speed ratios ~0.88-0.90 \u2014 squarely in the tempo/heavy band, not threshold (would need <=4:28) and nowhere near vo2max. HR climbed to 160-163 (~93% LTHR) confirming heavy-domain effort, and there are no recovery laps between work splits so this reads as a short continuous tempo push rather than intervals. Confidence is moderate because the session is only ~10 min total with just ~5.7 min of work, and the pace sits right on the LT1/tempo boundary."
+    },
+    "5f5d2f8c561d4a788e2072195943a564": {
+      "activity_result_id": "5f5d2f8c561d4a788e2072195943a564",
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 0.88,
+      "reasoning": "Twelve 400 m reps at 2:57-3:17/km (71-79 s each), each followed by ~90 s very-slow/walking recovery. Rep speed \u2248 5.2-5.4 m/s vs LT2 3.922 \u2192 ratio 1.32-1.38 (well above 1.05-1.20). Rep duration ~75 s is too long for sprint (<15 s) and sits in the classic 400 m short-interval vo2max bucket, even though pace is on the fast side of the vo2max band. HR climbs to 179-183 (Z5). Two early 1 km steady segments (4:38, 4:16) read as warmup/tempo lead-in and are not the main stimulus."
+    },
+    "6409c9399d1f459eaed8cac36221cdb1": {
+      "activity_result_id": "6409c9399d1f459eaed8cac36221cdb1",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.85,
+      "reasoning": "68 min / 12.6 km continuous progressive run. After a 5:54 warmup, km splits sit between 5:30 and 5:05, all between LT1 (5:27/km) and the tempo floor (4:50/km), with only the final 2 km touching ~5:05-5:08 (ratio ~0.97 of LT2 not reached). Single lap trigger, no interval structure, HR mostly Z1-Z2. Not tempo because no split reaches the 0.88 ratio floor; not recovery because sustained 60+ min above LT1."
+    },
+    "66fcb6d6bdc9447cbae91995cbb5f47f": {
+      "activity_result_id": "66fcb6d6bdc9447cbae91995cbb5f47f",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.85,
+      "reasoning": "8.2km/51min but very easy \u2014 all splits 5:59-6:50/km (ratio ~0.62-0.71), well below LT1 pace (5:27). HR max 149, all Z1/Z2, load 7.9, intensity 0.779. Although distance is moderate the pace is clearly shakeout/recovery; endurance runs should sit closer to LT1."
+    },
+    "72299bd494c74511a3faa9d8e8dfc3cf": {
+      "activity_result_id": "72299bd494c74511a3faa9d8e8dfc3cf",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.65,
+      "reasoning": "Six continuous work kms at 4:51-4:59/km (ratios ~0.85-0.87 of LT2 4:14) - upper aerobic, just below the tempo floor of 0.88. HR sits 143-148, well below LTHR 173 (HR Z2 dominant). Short 36-min run, load 8.3. Steady aerobic effort, no intervals. Edging toward tempo but never crossing the 0.88 ratio line and HR remains clearly sub-threshold, so endurance is the better fit."
+    },
+    "8281b4cc8538470ba66a4f133801d0d3": {
+      "activity_result_id": "8281b4cc8538470ba66a4f133801d0d3",
+      "primary": "endurance",
+      "secondary": "tempo",
+      "structure": "continuous",
+      "confidence": 0.7,
+      "reasoning": "58 min / 11.4 km progression run. First 7 km at 4:56-5:26 (endurance between LT1 5:27 and tempo floor 4:50). Final ~12 min (km 9-11) drops to 4:49-4:43 \u2014 ratio 0.88-0.90, at the tempo floor \u2014 with HR rising to 176-181 (Z4/Z5a). The bulk of duration is endurance, but the closing block is a legitimate tempo segment (>15% of work time), so secondary=tempo. Not pure tempo because the majority of work sits below the 0.88 ratio."
+    },
+    "85e1d18b7ffa4f52b975f436d10f39d9": {
+      "activity_result_id": "85e1d18b7ffa4f52b975f436d10f39d9",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.7,
+      "reasoning": "Short 29min/5.8km continuous run. After warmup at 4:50/km, work km 4:47-5:05 (ratios 0.82-0.89 of LT2) with HR drifting into Z3 and briefly Z4. No manual lap triggers, no intervals. Paces sit mostly just below the tempo floor (0.88) making this upper endurance rather than true tempo; no clearly dominant zone above aerobic."
+    },
+    "8a4e011776154bf1bfeea99a20b4187f": {
+      "activity_result_id": "8a4e011776154bf1bfeea99a20b4187f",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "reasoning": "36min/6.2km steady continuous run, all splits 5:32-5:58/km (ratios 0.77-0.83 of LT2) -- pace is firmly aerobic/endurance. HR drifts up to 168-178 (Z4) later, but this is likely HR drift on a warm or hard-effort day rather than intended tempo work; pace never approaches the 0.88 tempo floor. No manual intervals. Endurance over tempo because pace is the more reliable signal here."
+    },
+    "8b49d8f9997b445e863d943c1cad4404": {
+      "activity_result_id": "8b49d8f9997b445e863d943c1cad4404",
+      "primary": "threshold",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.78,
+      "reasoning": "After a 4:39 opener, the athlete holds 6 continuous km at 4:13-4:21/km (speeds 3.83-3.95 m/s, ratios 0.98-1.01) - squarely in the 95-105% LT2 threshold band. Avg HR 180+ (LTHR 173) and intensity_ratio 1.023 confirm sustained threshold effort. No interval structure and the 7th km tapers (4:41). Race was considered but the consistent progression, short duration at this pace, and continuous nature fits a threshold tempo workout better than a race; could alternatively be a 5K race with jog finish."
+    },
+    "9441f7265d4d4264b244a187c225d268": {
+      "activity_result_id": "9441f7265d4d4264b244a187c225d268",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.88,
+      "reasoning": "Only 3.9km/24min, load 7.6. All splits at 5:53-6:28/km (ratio ~0.66-0.72), well below LT1 pace of 5:27/km. HR drifts to Z4 but dominant zone Z1 and paces are clearly recovery-shakeout range. Too short/easy to be endurance."
+    },
+    "9c4837282e5944f9969337608cd62f74": {
+      "activity_result_id": "9c4837282e5944f9969337608cd62f74",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.8,
+      "reasoning": "13km/74min aerobic run, load 19. Most splits 5:35-5:47/km (ratio ~0.72-0.75) with two pickups at 5:12-5:13/km (ratio ~0.82) still below tempo floor of 4:50. HR zones mostly Z1-Z3 with brief Z4. No manual laps or interval structure \u2014 continuous aerobic effort with a small in-run surge. Not tempo since paces never reach 0.88\u00d7LT2."
+    },
+    "a2f0566a7f95426b8dae12256d10abb8": {
+      "activity_result_id": "a2f0566a7f95426b8dae12256d10abb8",
+      "primary": "vo2max",
+      "secondary": "tempo",
+      "structure": "short_intervals",
+      "confidence": 0.82,
+      "reasoning": "After a warmup and 7 progressive 400m reps in the ~4:45-4:12 range (tempo/threshold, ratios 0.85-1.01), the main set is 8 rounds of 400m (~79-83s) plus 200m (~40-43s) at 3:12-3:35/km (speeds ~4.7-5.2 m/s, ratios ~1.20-1.33) separated by manual-trigger recovery jogs. Work bouts are 40-83s at well above LT2 pace with power Z6=31.4%, characteristic vo2max short-interval work. Primary is vo2max because the dominant high-intensity work is in that band; tempo secondary because the earlier 400s contributed a substantial chunk of work time near 0.88-1.00x."
+    },
+    "a432f9a4882a448aa988c49f521d966a": {
+      "activity_result_id": "a432f9a4882a448aa988c49f521d966a",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.9,
+      "reasoning": "50-minute continuous run at 6:08-6:16/km, speeds ~2.66-2.72 m/s (ratio ~0.68-0.69) - well below the LT1 floor. Avg HR 145 with almost all time in easy zones, load 11.5. Clearly a recovery run with no interval structure."
+    },
+    "a645a48a04e64a78800446b769485f36": {
+      "activity_result_id": "a645a48a04e64a78800446b769485f36",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "reasoning": "Splits 5:35-6:02/km (ratios ~0.70-0.76 of LT2 4:14), below the LT1 line on pace but with HR drifting substantially from 133 to 169 and 11.4% decoupling - suggests warm/hilly/fatigued aerobic run. No intervals, no recovery segments. Load 13.1 and 49 min duration are in normal endurance range; not recovery because HR went well into Z3-Z4 late in the run; not tempo because pace never approached 0.88 of LT2."
+    },
+    "acf88870328a4821bc5df1845fb69abd": {
+      "activity_result_id": "acf88870328a4821bc5df1845fb69abd",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.88,
+      "reasoning": "All 8 km splits at 5:59-6:24/km (ratios ~0.63-0.68 of LT2 4:14) - well below the LT1 line of 0.78. HR stays 133-139 vs LTHR 173 (all Z1/low Z2). Load score 9.1 and duration 49 min are characteristic of a recovery run. No variability, no work intent. Not endurance because pace and HR are clearly below aerobic-development intensity."
+    },
+    "b020ab6c5b1647ea9e3170def98af420": {
+      "activity_result_id": "b020ab6c5b1647ea9e3170def98af420",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.8,
+      "reasoning": "All 11 km splits sit in a tight 5:51-6:12/km band (ratios ~0.63-0.72 of LT2 pace 4:14), HR stays in Z1 (139-146 vs LTHR 173) with no variability. No lap_trigger=manual, no reps. 66 min / 11 km is too long and structured-like for recovery; it's a steady easy aerobic run. Not tempo/threshold since no split approaches 0.88 of LT2."
+    },
+    "bd2190cf681846cbba53641bd349f0b6": {
+      "activity_result_id": "bd2190cf681846cbba53641bd349f0b6",
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "long_intervals",
+      "confidence": 0.9,
+      "reasoning": "After warmup, 6 manual work reps of ~1km each at 3:19-3:35/km pace (ratios 1.18-1.28 of LT2) lasting 200-220s, each with short recovery jogs and dominant Z5c. Reps of 3-4 min at ~120% LT2 with HR climbing to 178-186 (near max) is the textbook VO2max interval session (6x1000m). Not threshold -- paces are well above 1.05 LT2."
+    },
+    "cfc08729faee46ba88f64a6aedd9ddaa": {
+      "activity_result_id": "cfc08729faee46ba88f64a6aedd9ddaa",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.88,
+      "reasoning": "58-minute continuous run, km splits 5:07-5:23/km (speeds ~3.10-3.26 m/s, ratios ~0.79-0.83), sitting between LT1 and tempo floor. Avg HR 151 well below LTHR 173, HR zones almost entirely Z1-Z3. No intervals, no manual laps, no high-intensity work. Textbook aerobic endurance run."
+    },
+    "d6f420ed4dd5440b93e6982a053269fb": {
+      "activity_result_id": "d6f420ed4dd5440b93e6982a053269fb",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.78,
+      "reasoning": "9 km of continuous running at 5:04-5:24/km, speeds ~3.08-3.29 m/s, ratios ~0.79-0.84 - sitting between LT1 (0.78x) and tempo floor (0.88x). Avg HR 155-161 (LTHR 173), intensity_ratio 0.911 pulled up partly by HR drift. No manual interval triggers, no distinct work bouts. This is a classic aerobic endurance run, above recovery but below tempo."
+    },
+    "d7b9c1f43a074ee582a5079351f70e3c": {
+      "activity_result_id": "d7b9c1f43a074ee582a5079351f70e3c",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.7,
+      "reasoning": "Short 35 min / 5.86 km run. Every km split is 5:48-6:16, all SLOWER than LT1 pace (5:27/km), so work is sub-aerobic by pace. Load score only 11.2 and no interval structure. HR runs Z3/Z4 but on such short easy-pace efforts HR is unreliable (likely hot/fatigued). Short duration + easy pace + low load reads as recovery rather than endurance."
+    },
+    "da1a77b116164d6f80cd6982ca6e8f67": {
+      "activity_result_id": "da1a77b116164d6f80cd6982ca6e8f67",
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 0.92,
+      "reasoning": "Eight 400m reps at 3:05-3:42/km (74-89s each) separated by ~90s walk recoveries. Speeds 4.49-5.40 m/s give ratios 1.14-1.38 of LT2 (3.922 m/s) - all well above 1.05, most in classic vo2max 1.10-1.20 band with fastest dipping into sprint territory. Rep duration 74-89s and format (400m reps, manual lap triggers visible) is textbook vo2max interval work. HR reaches 190 (max_hr 192) confirming maximal aerobic effort."
+    },
+    "dd230674bd4b424dad26293db71ae4a5": {
+      "activity_result_id": "dd230674bd4b424dad26293db71ae4a5",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.9,
+      "reasoning": "4.2km/23min, load 5.0, intensity 0.788. All splits 5:20-5:33/km (ratio ~0.75-0.77, around LT1). HR max only 152, entirely Z1/Z2. Short, easy and low-load \u2014 textbook recovery run."
+    },
+    "de8654402dc04e7b9a5978ed142fd641": {
+      "activity_result_id": "de8654402dc04e7b9a5978ed142fd641",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.92,
+      "reasoning": "36-minute continuous run at 5:33-6:13/km, speeds ~2.68-3.00 m/s, ratios ~0.68-0.77 - all below the LT1 floor (0.78x). Avg HR 140 with only Z1-Z2 time, load_score 7.1. No intervals or manual laps. Unambiguous recovery jog."
+    },
+    "dec26c3756b54450916a558d4cc7953a": {
+      "activity_result_id": "dec26c3756b54450916a558d4cc7953a",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.85,
+      "reasoning": "76 min / 13.65 km long run. Splits range 5:16-5:50; roughly half sit just above LT1 (5:27/km, endurance) and half just below LT1 (easier). Avg pace 5:34 is marginally easier than LT1 but the middle of the run (km 1-5) is clearly endurance (5:16-5:26). No interval structure, steady HR, only 1.4% Z4. Duration + distance + sustained sub-LT2 work fits endurance long run rather than recovery (too long) or tempo (no 0.88+ ratio work)."
+    },
+    "df73f72df2864e54b3a1e14d9c90ad3e": {
+      "activity_result_id": "df73f72df2864e54b3a1e14d9c90ad3e",
+      "primary": "vo2max",
+      "secondary": "threshold",
+      "structure": "short_intervals",
+      "confidence": 0.85,
+      "reasoning": "Warmup + 5 progressive 400m reps to 4:02-4:07/km (ratios 1.02-1.05, threshold/near-vo2max), then the main set: 10+ rounds of 400m in ~80-84s + 200m in ~40-43s with ~90s recovery jogs. The reps clock 3:17-3:30/km (speeds ~4.76-5.08 m/s, ratios 1.21-1.30) - classic vo2max short-interval pace. Power zone Z6=36.7% and peak 1min 558W corroborate. Secondary threshold for the early progressive 400s. Not micro-intervals because bouts are 40-84s."
+    },
+    "e34b3af324a544798db9e4b04f662473": {
+      "activity_result_id": "e34b3af324a544798db9e4b04f662473",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.65,
+      "reasoning": "Short 32 min / 5.8 km run. Paces 5:24-5:44, all slower than or right at LT1 (5:27/km). Steady HR Z2/Z3, no interval structure, no manual laps. Sits on the recovery/endurance boundary: avg pace ~5:32 is marginally below LT1 but HR is mid-Z2-Z3 and load 33 is meaningful, so endurance (easy end) fits better than pure recovery. Not tempo (no split near 4:50)."
+    },
+    "e76103898a5748c0bbbbfcc42d997392": {
+      "activity_result_id": "e76103898a5748c0bbbbfcc42d997392",
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.82,
+      "reasoning": "LT2 pace = 1000/3.922 = 4:15/km; LT1 (0.78x) ~ 5:27/km. All five 1 km splits ran 5:35-5:47 (speed ~2.88-2.99 m/s, ratio 0.735-0.76 of threshold), which is below the LT1 floor and well under the tempo floor of 4:49/km (0.88x). Every split's dominant HR zone is Z1 and load_score is only 8.9 over 30 min / 5.3 km, consistent with a short easy/recovery jog rather than endurance (which would sit between LT1 and ~4:49/km). Pace is continuous with negligible variability and no manual lap triggers, so structure is continuous; recovery edges endurance because the work sits under the LT1 boundary."
+    },
+    "eb12779a37c74bc69509e34342dabd20": {
+      "activity_result_id": "eb12779a37c74bc69509e34342dabd20",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.85,
+      "reasoning": "10km continuous run, work splits 5:19-5:39/km (ratio ~0.74-0.78, straddling LT1). HR entirely Z1/Z2 (13% combined, rest untracked above). Intensity ratio 0.83 and negative decoupling indicates clean aerobic run. Classic easy endurance \u2014 not recovery because distance/duration (55 min, 10k) exceeds shakeout range."
+    },
+    "eb4304eea0e54485908aba75cdbb1631": {
+      "activity_result_id": "eb4304eea0e54485908aba75cdbb1631",
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "long_intervals",
+      "confidence": 0.92,
+      "reasoning": "Six ~1 km work reps of 3:51-3:59/km, each ~231-239 s (~4 min). Speed \u2248 4.31 m/s vs threshold 3.922 m/s \u2192 ratio \u2248 1.09-1.10, squarely in the 105-120% LT2 vo2max band. Reps separated by manual-trigger 30 s standing/very slow recoveries. Durations ~4 min each are textbook long-interval vo2max (classic 1 km / 4-min reps). Not threshold (ratio >1.05), not sprint (reps too long)."
+    },
+    "ed653c49c861418dbfd5595bdc32f2bf": {
+      "activity_result_id": "ed653c49c861418dbfd5595bdc32f2bf",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.88,
+      "reasoning": "LT2 pace is 4:15/km (3.922 m/s); LT1 ~5:26/km and tempo floor ~4:49/km. After a 6:10 warmup, the body of the run is five continuous splits at 5:57, 5:50, 5:29, 5:46, 5:35, 5:26 (speed ratios 0.71-0.78 of LT2) plus a 5:41 cooldown \u2014 all sitting at or just below LT1, none approaching the 0.88 tempo threshold. Load 27, avg HR 139 (~80% LTHR), no manual lap triggers and no reps, so this is a classic continuous easy aerobic run, not tempo or recovery (too long/steady for recovery, too easy for tempo)."
+    },
+    "f0a03a95917247f68ed3e773f5a8bc14": {
+      "activity_result_id": "f0a03a95917247f68ed3e773f5a8bc14",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.88,
+      "reasoning": "Short 29 min / 5.78 km steady run. After a 4:55 warmup, km splits 4:58-5:07 sit neatly between tempo floor (4:50/km) and LT1 (5:27/km), ratios ~0.83-0.85. No interval structure, single continuous effort, HR mostly Z2 with late drift into Z3/Z4. Not tempo because no split reaches 0.88 ratio; not recovery because pace is well above LT1."
+    },
+    "f0d05f3bd99e4143b780deaf867319df": {
+      "activity_result_id": "f0d05f3bd99e4143b780deaf867319df",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.9,
+      "reasoning": "LT2 pace = 1000/3.922 = 4:15/km; tempo floor (0.88x) = 4:50/km, LT1 (0.78x) = 5:27/km. After the 5:05 warmup km, the 13 continuous work km ran 5:01,4:51,4:57,5:04,5:02,4:55,4:57,4:59,4:52,4:56,4:56,4:56,5:05 \u2014 speed ratios ~0.835\u20130.875, all sitting just below the tempo floor and well above LT1, i.e. squarely in the aerobic endurance band. There are no manual laps, no reps, and no splits cross the 0.88 tempo threshold, so this is not tempo/threshold; HR drifting into Z4/Z5a late (decoupling 14%) reflects cardiac drift on a long steady effort, not interval work."
+    },
+    "f36fe0ba16fd49a08ada879e10e98061": {
+      "activity_result_id": "f36fe0ba16fd49a08ada879e10e98061",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.92,
+      "reasoning": "Long run 17km/95min, work splits consistently 5:24-5:46/km (ratio ~0.74-0.79, straddling LT1). HR in Z1/Z2 only (~21% combined, max 154), intensity 0.833, minimal decoupling (1%). Clean steady aerobic long run \u2014 no interval structure, no tempo-range work."
+    },
+    "f7639aeae67a40659c517256d39a760e": {
+      "activity_result_id": "f7639aeae67a40659c517256d39a760e",
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.85,
+      "reasoning": "Ten continuous km splits at 5:25-5:41/km (ratios ~0.74-0.78 of LT2 4:14), right around the LT1 line. HR sits steady 145-153 (Z2, well below LTHR 173), decoupling 1.5%, no intervals. Classic steady aerobic endurance run. Not recovery because pace and HR are above the recovery band; not tempo because no km reaches 0.88 of LT2."
+    }
+  },
+  "classifier_outputs": {
+    "06b891ca94f54593b9ba15da023205b5": {
+      "primary": "endurance",
+      "secondary": "tempo",
+      "structure": "continuous",
+      "confidence": 0.66,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 2.4,
+        "endurance": 14.2,
+        "tempo": 5.8,
+        "near_threshold": 0.5
+      }
+    },
+    "09c140782dad4821901657d27be3c906": {
+      "primary": "threshold",
+      "secondary": "tempo",
+      "structure": "short_intervals",
+      "confidence": 0.48,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 0.7,
+        "endurance": 3.9,
+        "tempo": 3.2,
+        "near_threshold": 3.5,
+        "above_threshold": 0.2
+      }
+    },
+    "1abc19e2e855490aa817c3c4fc88656f": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 6.4
+      }
+    },
+    "224218bcc08544da8f6bc044defa444e": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.5,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.4,
+        "endurance": 49.2,
+        "tempo": 0.7,
+        "near_threshold": 0.1
+      }
+    },
+    "2aad9b81e7e64f32bbf842aa2bff5aa5": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.1,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.4,
+        "endurance": 1.6,
+        "tempo": 0.6,
+        "near_threshold": 0.1
+      }
+    },
+    "336155da2b184cefa30dbcde5d2ee7ed": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 8.7,
+        "endurance": 1.3
+      }
+    },
+    "33c812bcca0f47c484f0c449a9a93cff": {
+      "primary": "vo2max",
+      "secondary": "endurance",
+      "structure": "continuous",
+      "confidence": 0.66,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.8,
+        "endurance": 6.1,
+        "tempo": 0.1,
+        "above_threshold": 4.0
+      }
+    },
+    "36f0d0e5c5f64b80a64b62aa8bdb0c37": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "long_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 2.2,
+        "endurance": 9.0,
+        "tempo": 0.2,
+        "near_threshold": 0.0
+      }
+    },
+    "3dc7e6fc82ac4287847f675502f6c3fc": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 7.5
+      }
+    },
+    "42635f2b30bc49229c55a58be79664c4": {
+      "primary": "threshold",
+      "secondary": "endurance",
+      "structure": "stochastic",
+      "confidence": 0.46,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.6,
+        "endurance": 6.0,
+        "tempo": 4.3,
+        "near_threshold": 4.7,
+        "above_threshold": 0.3
+      }
+    },
+    "43c0121b20e84aa695fa44f7c7f4faa1": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.1,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.0,
+        "endurance": 0.1
+      }
+    },
+    "43c61847ebcb42dd8c37cb057007e1af": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "micro_intervals",
+      "confidence": 0.1,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.1,
+        "endurance": 1.0,
+        "tempo": 0.1,
+        "near_threshold": 0.2,
+        "above_threshold": 3.1
+      }
+    },
+    "467a745be35544579fabf9e2c39a27bb": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.5,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 4.1,
+        "endurance": 43.9,
+        "tempo": 0.1
+      }
+    },
+    "4a827f72da6f48a18e533528b129a250": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 0.5,
+        "endurance": 9.9,
+        "tempo": 1.8,
+        "near_threshold": 0.2,
+        "above_threshold": 0.0
+      }
+    },
+    "4c4cb94e88c646778242e04c5aaf11b5": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 6.1,
+        "endurance": 0.3
+      }
+    },
+    "570fff27e5d1419dbf1ece88d3d0598d": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.5,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 2.4,
+        "endurance": 65.8,
+        "tempo": 4.5,
+        "near_threshold": 0.1
+      }
+    },
+    "5b2d0edcb5924afc8cb08d541e6cec1e": {
+      "primary": "mixed",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.51,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.1,
+        "endurance": 5.2,
+        "tempo": 4.0,
+        "near_threshold": 0.5
+      }
+    },
+    "5f5d2f8c561d4a788e2072195943a564": {
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 0.89,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 3.2,
+        "endurance": 0.6,
+        "tempo": 0.1,
+        "near_threshold": 0.0,
+        "above_threshold": 7.5
+      }
+    },
+    "6409c9399d1f459eaed8cac36221cdb1": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.5,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.9,
+        "endurance": 8.2,
+        "tempo": 0.1,
+        "sprint": 0.1
+      }
+    },
+    "66fcb6d6bdc9447cbae91995cbb5f47f": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 6.7,
+        "endurance": 0.2
+      }
+    },
+    "72299bd494c74511a3faa9d8e8dfc3cf": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.8,
+        "endurance": 6.2,
+        "tempo": 1.7,
+        "near_threshold": 0.5
+      }
+    },
+    "8281b4cc8538470ba66a4f133801d0d3": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 1.7,
+        "endurance": 9.3,
+        "tempo": 2.5,
+        "near_threshold": 0.5
+      }
+    },
+    "85e1d18b7ffa4f52b975f436d10f39d9": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.0,
+        "endurance": 5.0,
+        "tempo": 2.2
+      }
+    },
+    "8a4e011776154bf1bfeea99a20b4187f": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.1,
+      "strain": null,
+      "intensity_band_summary": {
+        "endurance": 0.7
+      }
+    },
+    "8b49d8f9997b445e863d943c1cad4404": {
+      "primary": "threshold",
+      "secondary": "tempo",
+      "structure": "continuous",
+      "confidence": 0.69,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 0.3,
+        "endurance": 1.6,
+        "tempo": 11.7,
+        "near_threshold": 16.0,
+        "above_threshold": 1.8
+      }
+    },
+    "9441f7265d4d4264b244a187c225d268": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.1,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.9,
+        "endurance": 0.2
+      }
+    },
+    "9c4837282e5944f9969337608cd62f74": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.1,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.3,
+        "endurance": 3.7
+      }
+    },
+    "a2f0566a7f95426b8dae12256d10abb8": {
+      "primary": "vo2max",
+      "secondary": "tempo",
+      "structure": "short_intervals",
+      "confidence": 0.62,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 4.0,
+        "endurance": 1.6,
+        "tempo": 9.7,
+        "near_threshold": 2.8,
+        "above_threshold": 8.8
+      }
+    },
+    "a432f9a4882a448aa988c49f521d966a": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.1,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "endurance": 0.1
+      }
+    },
+    "a645a48a04e64a78800446b769485f36": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.1,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 3.0,
+        "endurance": 0.4,
+        "near_threshold": 0.0,
+        "above_threshold": 0.0
+      }
+    },
+    "acf88870328a4821bc5df1845fb69abd": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 8.4,
+        "endurance": 0.3
+      }
+    },
+    "b020ab6c5b1647ea9e3170def98af420": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.1,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 4.2,
+        "endurance": 0.1
+      }
+    },
+    "bd2190cf681846cbba53641bd349f0b6": {
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.2,
+        "endurance": 2.7,
+        "tempo": 2.9,
+        "near_threshold": 0.4,
+        "above_threshold": 10.7
+      }
+    },
+    "cfc08729faee46ba88f64a6aedd9ddaa": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "long_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 2.9,
+        "endurance": 9.1
+      }
+    },
+    "d6f420ed4dd5440b93e6982a053269fb": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.5,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 3.5,
+        "endurance": 31.6
+      }
+    },
+    "d7b9c1f43a074ee582a5079351f70e3c": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 8.1
+      }
+    },
+    "da1a77b116164d6f80cd6982ca6e8f67": {
+      "primary": "vo2max",
+      "secondary": "endurance",
+      "structure": "continuous",
+      "confidence": 0.79,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 0.8,
+        "endurance": 3.5,
+        "tempo": 0.5,
+        "near_threshold": 0.3,
+        "above_threshold": 4.6
+      }
+    },
+    "dd230674bd4b424dad26293db71ae4a5": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.6,
+        "endurance": 4.3,
+        "tempo": 0.1
+      }
+    },
+    "de8654402dc04e7b9a5978ed142fd641": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.1,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.5,
+        "endurance": 0.2
+      }
+    },
+    "dec26c3756b54450916a558d4cc7953a": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.1,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 1.3,
+        "endurance": 5.4
+      }
+    },
+    "df73f72df2864e54b3a1e14d9c90ad3e": {
+      "primary": "vo2max",
+      "secondary": "threshold",
+      "structure": "short_intervals",
+      "confidence": 0.72,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 5.1,
+        "endurance": 2.0,
+        "tempo": 2.8,
+        "near_threshold": 5.9,
+        "above_threshold": 14.5
+      }
+    },
+    "e34b3af324a544798db9e4b04f662473": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.1,
+        "endurance": 7.7,
+        "tempo": 0.0
+      }
+    },
+    "e76103898a5748c0bbbbfcc42d997392": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 3.6,
+        "endurance": 1.6
+      }
+    },
+    "eb12779a37c74bc69509e34342dabd20": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.9,
+        "endurance": 5.1
+      }
+    },
+    "eb4304eea0e54485908aba75cdbb1631": {
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 0.6,
+        "endurance": 1.7,
+        "near_threshold": 0.1,
+        "above_threshold": 4.1
+      }
+    },
+    "ed653c49c861418dbfd5595bdc32f2bf": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.8,
+        "endurance": 5.1,
+        "tempo": 0.0
+      }
+    },
+    "f0a03a95917247f68ed3e773f5a8bc14": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.0,
+        "endurance": 6.6,
+        "tempo": 1.0
+      }
+    },
+    "f0d05f3bd99e4143b780deaf867319df": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 1.3,
+        "endurance": 14.4,
+        "tempo": 2.4,
+        "near_threshold": 0.1
+      }
+    },
+    "f36fe0ba16fd49a08ada879e10e98061": {
+      "primary": "unclassified",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.1,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 2.7,
+        "endurance": 6.3,
+        "tempo": 0.1
+      }
+    },
+    "f7639aeae67a40659c517256d39a760e": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 8.3,
+        "endurance": 2.8,
+        "tempo": 0.1
+      }
+    }
+  },
+  "classifier_outputs_after_bug_a_fix": {
+    "06b891ca94f54593b9ba15da023205b5": {
+      "primary": "endurance",
+      "secondary": "tempo",
+      "structure": "continuous",
+      "confidence": 0.66,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 2.4,
+        "endurance": 14.2,
+        "tempo": 5.8,
+        "near_threshold": 0.5
+      }
+    },
+    "09c140782dad4821901657d27be3c906": {
+      "primary": "threshold",
+      "secondary": "tempo",
+      "structure": "short_intervals",
+      "confidence": 0.48,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 0.7,
+        "endurance": 3.9,
+        "tempo": 3.2,
+        "near_threshold": 3.5,
+        "above_threshold": 0.2
+      }
+    },
+    "1abc19e2e855490aa817c3c4fc88656f": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 6.4
+      }
+    },
+    "224218bcc08544da8f6bc044defa444e": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.5,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.4,
+        "endurance": 49.2,
+        "tempo": 0.7,
+        "near_threshold": 0.1
+      }
+    },
+    "2aad9b81e7e64f32bbf842aa2bff5aa5": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.4,
+        "endurance": 1.6,
+        "tempo": 0.6,
+        "near_threshold": 0.1
+      }
+    },
+    "336155da2b184cefa30dbcde5d2ee7ed": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 8.7,
+        "endurance": 1.3
+      }
+    },
+    "33c812bcca0f47c484f0c449a9a93cff": {
+      "primary": "vo2max",
+      "secondary": "endurance",
+      "structure": "continuous",
+      "confidence": 0.66,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.8,
+        "endurance": 6.1,
+        "tempo": 0.1,
+        "above_threshold": 4.0
+      }
+    },
+    "36f0d0e5c5f64b80a64b62aa8bdb0c37": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "long_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 2.2,
+        "endurance": 9.0,
+        "tempo": 0.2,
+        "near_threshold": 0.0
+      }
+    },
+    "3dc7e6fc82ac4287847f675502f6c3fc": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 7.5
+      }
+    },
+    "42635f2b30bc49229c55a58be79664c4": {
+      "primary": "threshold",
+      "secondary": "endurance",
+      "structure": "stochastic",
+      "confidence": 0.46,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.6,
+        "endurance": 6.0,
+        "tempo": 4.3,
+        "near_threshold": 4.7,
+        "above_threshold": 0.3
+      }
+    },
+    "43c0121b20e84aa695fa44f7c7f4faa1": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.0,
+        "endurance": 0.1
+      }
+    },
+    "43c61847ebcb42dd8c37cb057007e1af": {
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "micro_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.1,
+        "endurance": 1.0,
+        "tempo": 0.1,
+        "near_threshold": 0.2,
+        "above_threshold": 3.1
+      }
+    },
+    "467a745be35544579fabf9e2c39a27bb": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.5,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 4.1,
+        "endurance": 43.9,
+        "tempo": 0.1
+      }
+    },
+    "4a827f72da6f48a18e533528b129a250": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 0.5,
+        "endurance": 9.9,
+        "tempo": 1.8,
+        "near_threshold": 0.2,
+        "above_threshold": 0.0
+      }
+    },
+    "4c4cb94e88c646778242e04c5aaf11b5": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 6.1,
+        "endurance": 0.3
+      }
+    },
+    "570fff27e5d1419dbf1ece88d3d0598d": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.5,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 2.4,
+        "endurance": 65.8,
+        "tempo": 4.5,
+        "near_threshold": 0.1
+      }
+    },
+    "5b2d0edcb5924afc8cb08d541e6cec1e": {
+      "primary": "mixed",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.51,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.1,
+        "endurance": 5.2,
+        "tempo": 4.0,
+        "near_threshold": 0.5
+      }
+    },
+    "5f5d2f8c561d4a788e2072195943a564": {
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 0.89,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 3.2,
+        "endurance": 0.6,
+        "tempo": 0.1,
+        "near_threshold": 0.0,
+        "above_threshold": 7.5
+      }
+    },
+    "6409c9399d1f459eaed8cac36221cdb1": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.5,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.9,
+        "endurance": 8.2,
+        "tempo": 0.1,
+        "sprint": 0.1
+      }
+    },
+    "66fcb6d6bdc9447cbae91995cbb5f47f": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 6.7,
+        "endurance": 0.2
+      }
+    },
+    "72299bd494c74511a3faa9d8e8dfc3cf": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.8,
+        "endurance": 6.2,
+        "tempo": 1.7,
+        "near_threshold": 0.5
+      }
+    },
+    "8281b4cc8538470ba66a4f133801d0d3": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 1.7,
+        "endurance": 9.3,
+        "tempo": 2.5,
+        "near_threshold": 0.5
+      }
+    },
+    "85e1d18b7ffa4f52b975f436d10f39d9": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.0,
+        "endurance": 5.0,
+        "tempo": 2.2
+      }
+    },
+    "8a4e011776154bf1bfeea99a20b4187f": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "strain": null,
+      "intensity_band_summary": {
+        "endurance": 0.7
+      }
+    },
+    "8b49d8f9997b445e863d943c1cad4404": {
+      "primary": "threshold",
+      "secondary": "tempo",
+      "structure": "continuous",
+      "confidence": 0.69,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 0.3,
+        "endurance": 1.6,
+        "tempo": 11.7,
+        "near_threshold": 16.0,
+        "above_threshold": 1.8
+      }
+    },
+    "9441f7265d4d4264b244a187c225d268": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.9,
+        "endurance": 0.2
+      }
+    },
+    "9c4837282e5944f9969337608cd62f74": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.6,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.3,
+        "endurance": 3.7
+      }
+    },
+    "a2f0566a7f95426b8dae12256d10abb8": {
+      "primary": "vo2max",
+      "secondary": "tempo",
+      "structure": "short_intervals",
+      "confidence": 0.62,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 4.0,
+        "endurance": 1.6,
+        "tempo": 9.7,
+        "near_threshold": 2.8,
+        "above_threshold": 8.8
+      }
+    },
+    "a432f9a4882a448aa988c49f521d966a": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "endurance": 0.1
+      }
+    },
+    "a645a48a04e64a78800446b769485f36": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 3.0,
+        "endurance": 0.4,
+        "near_threshold": 0.0,
+        "above_threshold": 0.0
+      }
+    },
+    "acf88870328a4821bc5df1845fb69abd": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 8.4,
+        "endurance": 0.3
+      }
+    },
+    "b020ab6c5b1647ea9e3170def98af420": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 4.2,
+        "endurance": 0.1
+      }
+    },
+    "bd2190cf681846cbba53641bd349f0b6": {
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.2,
+        "endurance": 2.7,
+        "tempo": 2.9,
+        "near_threshold": 0.4,
+        "above_threshold": 10.7
+      }
+    },
+    "cfc08729faee46ba88f64a6aedd9ddaa": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "long_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 2.9,
+        "endurance": 9.1
+      }
+    },
+    "d6f420ed4dd5440b93e6982a053269fb": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.5,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 3.5,
+        "endurance": 31.6
+      }
+    },
+    "d7b9c1f43a074ee582a5079351f70e3c": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 8.1
+      }
+    },
+    "da1a77b116164d6f80cd6982ca6e8f67": {
+      "primary": "vo2max",
+      "secondary": "endurance",
+      "structure": "continuous",
+      "confidence": 0.79,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 0.8,
+        "endurance": 3.5,
+        "tempo": 0.5,
+        "near_threshold": 0.3,
+        "above_threshold": 4.6
+      }
+    },
+    "dd230674bd4b424dad26293db71ae4a5": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.6,
+        "endurance": 4.3,
+        "tempo": 0.1
+      }
+    },
+    "de8654402dc04e7b9a5978ed142fd641": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 0.6,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.5,
+        "endurance": 0.2
+      }
+    },
+    "dec26c3756b54450916a558d4cc7953a": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.6,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 1.3,
+        "endurance": 5.4
+      }
+    },
+    "df73f72df2864e54b3a1e14d9c90ad3e": {
+      "primary": "vo2max",
+      "secondary": "threshold",
+      "structure": "short_intervals",
+      "confidence": 0.72,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 5.1,
+        "endurance": 2.0,
+        "tempo": 2.8,
+        "near_threshold": 5.9,
+        "above_threshold": 14.5
+      }
+    },
+    "e34b3af324a544798db9e4b04f662473": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.1,
+        "endurance": 7.7,
+        "tempo": 0.0
+      }
+    },
+    "e76103898a5748c0bbbbfcc42d997392": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 3.6,
+        "endurance": 1.6
+      }
+    },
+    "eb12779a37c74bc69509e34342dabd20": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 1.9,
+        "endurance": 5.1
+      }
+    },
+    "eb4304eea0e54485908aba75cdbb1631": {
+      "primary": "vo2max",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 0.6,
+        "endurance": 1.7,
+        "near_threshold": 0.1,
+        "above_threshold": 4.1
+      }
+    },
+    "ed653c49c861418dbfd5595bdc32f2bf": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "short_intervals",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.8,
+        "endurance": 5.1,
+        "tempo": 0.0
+      }
+    },
+    "f0a03a95917247f68ed3e773f5a8bc14": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 0.0,
+        "endurance": 6.6,
+        "tempo": 1.0
+      }
+    },
+    "f0d05f3bd99e4143b780deaf867319df": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": "high_hr_drift",
+      "intensity_band_summary": {
+        "easy": 1.3,
+        "endurance": 14.4,
+        "tempo": 2.4,
+        "near_threshold": 0.1
+      }
+    },
+    "f36fe0ba16fd49a08ada879e10e98061": {
+      "primary": "endurance",
+      "secondary": null,
+      "structure": "stochastic",
+      "confidence": 0.6,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 2.7,
+        "endurance": 6.3,
+        "tempo": 0.1
+      }
+    },
+    "f7639aeae67a40659c517256d39a760e": {
+      "primary": "recovery",
+      "secondary": null,
+      "structure": "continuous",
+      "confidence": 1.0,
+      "strain": null,
+      "intensity_band_summary": {
+        "easy": 8.3,
+        "endurance": 2.8,
+        "tempo": 0.1
+      }
+    }
+  }
+}

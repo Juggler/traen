@@ -1,0 +1,16 @@
+{
+  "note": "Synthetic, written 2026-09-25 in the style of a real athlete's club-swim notes (send-offs as 'start'/'st.', pauses as 'P0:10'/'sek pause', per-100 pace blocks, nested repeats). A ladder of five distances on one line — one set per distance, or a flag; the total must survive either way.",
+  "css_seconds_per_100m": 85.0,
+  "text": "600 easy\nLadder with paddles: 100, 200, 300, 200, 100 at 1:29 pace, 20 sec pause after each\n8x25 sprint on 0:30\n400 easy swim down\nTotal time was 1 hour 5 min. Coach talked a lot between sets",
+  "expected": {
+    "total_distance_m": 2100,
+    "sets": [
+      {
+        "label": "8x25",
+        "reps": 8,
+        "rep_distance_m": 25.0,
+        "send_off_seconds": 30.0
+      }
+    ]
+  }
+}

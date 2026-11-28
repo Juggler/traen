@@ -1,0 +1,11 @@
+{
+  "note": "Danish-mixed whiteboard shorthand with an abbreviation the parser must resolve from context, and a set whose rest is stated in words rather than digits.",
+  "css_seconds_per_100m": 95.0,
+  "text": "I alt 50 min\n300 opvarmning\n6x100 st. 2:15\n4x50 sprint, ca. 30 sek pause\n200 ned",
+  "expected": {
+    "sets": [
+      {"order": 2, "reps": 6, "rep_distance_m": 100.0, "send_off_seconds": 135.0},
+      {"order": 3, "reps": 4, "rep_distance_m": 50.0, "rest_seconds": 30.0}
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Binary reference artifacts — never line-ending-normalize
+*.npz binary
+
+# The Job's slot runner is parsed by /bin/sh inside the Linux image, and CRLF
+# from a Windows checkout would break it. Force LF everywhere.
+cron/* text eol=lf
+
+# Shell scripts run under bash wherever they are checked out (a Windows checkout's
+# Git Bash too, where core.autocrlf=true would hand bash a CRLF it chokes on), and
+# the Terraform in infra/ is formatted by `terraform fmt`, which writes LF (m002).
+*.sh text eol=lf
+infra/**/*.tf text eol=lf
+
+# The plugin's skill is served byte for byte as frozen (WP35), and `plugin-skill`
+# fails a CR in it: keep it LF in every checkout.
+plugins/traen/skills/** text eol=lf

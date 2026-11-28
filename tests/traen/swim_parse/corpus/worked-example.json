@@ -1,0 +1,15 @@
+{
+  "held_out": true,
+  "note": "The development example that shaped the design. Held out of the headline metrics on purpose — scoring the design against the session it was built from measures memory, not generalisation.",
+  "css_seconds_per_100m": 80.0,
+  "text": "Total time 60 min\n600m WU\n3x4x25 easy/moderate/hard with finger paddles\n50 easy\n7x100m st. 2:00. Avg pace 1:21\n100 easy\n3x300 easy with Poul boy. 5:15 pr 300m. 30 sec pause\n150 swim down",
+  "expected": {
+    "estimated_tss": 51.3,
+    "canonical": "WU 600m @12:00 !easy@set\nWORK 4x3x25m @0:23/0:21/0:19 st0:30 +paddles !easy/moderate/hard@rep\nEZ 50m @1:00 !easy@set\nWORK 7x100m @1:21 st2:00\nEZ 100m @2:00 !easy@set\nWORK 3x300m @5:15 st5:45 +pull_buoy !easy@set\nCD 150m @3:00",
+    "sets": [
+      {"order": 2, "rounds": 4, "reps": 3, "rep_distance_m": 25.0, "send_off_seconds": 30.0},
+      {"order": 4, "reps": 7, "rep_distance_m": 100.0, "rep_seconds": 81.0, "send_off_seconds": 120.0},
+      {"order": 6, "reps": 3, "rep_distance_m": 300.0, "rep_seconds": 315.0, "rest_seconds": 30.0}
+    ]
+  }
+}

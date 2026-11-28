@@ -1,0 +1,200 @@
+"""The Scaleway Job guard must catch what it claims (m002, TEST-002).
+
+``job-schedule-lockstep`` holds infra/scaleway/jobs.tf's slot table to cron/run.sh — a case
+for every Job's slot, a timeout above that slot's whole worst case and under the platform's
+maximum, the slot inside its cron cadence — to no retries, and to the freshener's grants;
+``terraform-valid`` refuses to pass by not running in CI. Green on the shipped tree, red on
+each planted drift; the check takes file parameters for exactly this — a test never edits a
+shipped file.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import pytest
+
+from scripts.harness import ci_infra
+
+ROOT = Path(__file__).resolve().parents[3]
+
+JOBS_TF = ROOT / "infra" / "scaleway" / "jobs.tf"
+RUN_SH = ROOT / "cron" / "run.sh"
+
+SYNC_ROW = (
+    '"mirror-sync" = { slot = "sync", schedule = "20 */8 * * *", timezone = "UTC", timeout = "7h30m", retries = 0 }'
+)
+DOCTOR = "timeout -k 30 300 traen doctor --all"
+
+
+def _planted(tmp_path: Path, source: Path, old: str, new: str) -> Path:
+    text = source.read_text(encoding="utf-8")
+    assert old in text, f"fixture drifted: {old!r} not in {source.name}"
+    planted = tmp_path / source.name
+    planted.write_text(text.replace(old, new, 1), encoding="utf-8")
+    return planted
+
+
+def _code(run_sh: Path) -> str:
+    lines = run_sh.read_text(encoding="utf-8").splitlines()
+    return "\n".join(line for line in lines if not line.lstrip().startswith("#"))
+
+
+# ── the slot table ───────────────────────────────────────────────────────────
+
+
+def test_the_shipped_slot_table_holds():
+    result = ci_infra.check_job_schedule_lockstep()
+    assert result.ok, result.detail
+    assert "1 Scaleway Job(s)" in result.detail
+
+
+def test_the_slot_table_reads_every_row():
+    """Since 2026-10-28 the table holds the mirror sync alone: the routine Jobs are gone."""
+    rows, problems = ci_infra._scaleway_jobs(JOBS_TF)
+    assert rows == [{
+        "name": "mirror-sync", "slot": "sync", "schedule": "20 */8 * * *", "timezone": "UTC",
+        "timeout": "7h30m", "retries": "0",
+    }]
+    assert problems == []
+
+
+def test_a_row_in_another_key_order_or_layout_is_read_and_held(tmp_path):
+    """A row in any order Terraform allows, or over several lines, was skipped without a word, so
+    its 30 h timeout and its retries passed (round 2's survey, K-4)."""
+    second = (
+        '\n    "mirror-sync-2" = {\n      slot     = "sync"\n      schedule = "0 * * * *"\n'
+        '      timezone = "UTC"\n      retries  = 3\n      timeout  = "30h"\n    }'
+    )
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW + second)
+    rows, problems = ci_infra._scaleway_jobs(planted)
+    assert [row["name"] for row in rows] == ["mirror-sync", "mirror-sync-2"] and problems == []
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert not result.ok
+    assert "mirror-sync-2 retries 3 time(s)" in result.detail
+    assert "gives mirror-sync-2 30h" in result.detail and "maximum" in result.detail
+
+
+def test_a_row_the_check_cannot_read_fails(tmp_path):
+    planted = _planted(tmp_path, JOBS_TF, 'timeout = "7h30m"', "timeout = local.sync_timeout")
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert not result.ok
+    assert "the row mirror-sync sets timeout to `local.sync_timeout`, not a literal" in result.detail
+
+
+def test_a_slot_table_the_check_cannot_read_fails_rather_than_passing_empty(tmp_path):
+    planted = _planted(tmp_path, JOBS_TF, "scheduled_jobs = {", "jobs = {")
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert not result.ok
+    assert "no `scheduled_jobs` slot table" in result.detail
+
+
+def test_a_slot_run_sh_does_not_know_fails(tmp_path):
+    # The daily's slot, which run.sh no longer has.
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('slot = "sync"', 'slot = "daily"'))
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert not result.ok
+    assert "slot 'daily', which cron/run.sh has no case for" in result.detail
+
+
+def test_a_sync_slot_on_top_of_a_freshener_grant_fails(tmp_path):
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"20 */8 * * *"', '"5 */8 * * *"'))
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert not result.ok
+    assert "mirror-sync fires at 00:05 UTC" in result.detail
+    assert "rotating token lineage" in result.detail
+
+
+def test_a_retry_on_the_sync_slot_fails(tmp_path):
+    """A retry repeats a doctor CRITICAL — a fresh Garmin pull — in full."""
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace("retries = 0", "retries = 1"))
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert not result.ok
+    assert "mirror-sync retries 1 time(s)" in result.detail
+
+
+# ── the Job timeout and the cadence ──────────────────────────────────────────
+
+
+def test_the_sync_slot_worst_case_counts_every_timeout_and_its_grace():
+    code = _code(RUN_SH)
+    assert ci_infra._run_sh_slot_worst_case_s(code, "sync") == 1_290  # the pull 900 + 60, the doctor 300 + 30
+    assert ci_infra._run_sh_slot_worst_case_s(code, "nonesuch") is None
+
+
+def test_go_durations_parse():
+    assert ci_infra._go_duration_s("11h30m") == 41_400
+    assert ci_infra._go_duration_s("7h30m") == 27_000
+    assert ci_infra._go_duration_s("90s") == 90
+
+
+def test_a_job_that_cannot_hold_its_whole_slot_fails(tmp_path):
+    # 20 minutes hold the pull alone (960 s) but not the doctor after it (1,290 s).
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"7h30m"', '"20m"'))
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert not result.ok
+    assert "gives mirror-sync 20m (1200 s), not above its cron/run.sh slot's worst case (1290 s" in result.detail
+
+
+def test_a_job_over_the_platform_ceiling_fails(tmp_path):
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"7h30m"', '"25h"'))
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert not result.ok
+    assert "over the Job platform's 86400 s maximum" in result.detail
+
+
+def test_a_slot_that_can_outrun_its_cadence_fails(tmp_path):
+    """A slot still running at its next fire meets that fire — and a skipped fire is a
+    skipped Garmin sync."""
+    planted = _planted(tmp_path, RUN_SH, DOCTOR, "timeout -k 30 28000 traen doctor --all")
+    result = ci_infra.check_job_schedule_lockstep(run_sh=planted)
+    assert not result.ok
+    assert "sync slot can run 28990 s" in result.detail
+    assert "not inside mirror-sync's 28800 s cadence" in result.detail
+
+    # ...and the same slot fired more often than it can run is refused too.
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"20 */8 * * *"', '"20,40 * * * *"'))
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert not result.ok
+    assert "not inside mirror-sync's 1200 s cadence" in result.detail
+
+
+def test_a_slot_that_loops_fails_rather_than_being_undercounted(tmp_path):
+    """A loop's timeouts fire once per item: the sum cannot bound them, so it refuses."""
+    planted = _planted(tmp_path, RUN_SH, DOCTOR, f"for subject in $due; do\n      {DOCTOR}\n    done")
+    result = ci_infra.check_job_schedule_lockstep(run_sh=planted)
+    assert not result.ok
+    assert "mirror-sync: cron/run.sh's `sync` case loops" in result.detail
+
+
+# ── terraform-valid ──────────────────────────────────────────────────────────
+
+
+def test_terraform_valid_skips_locally_without_terraform(monkeypatch):
+    monkeypatch.setattr(ci_infra.shutil, "which", lambda name: None)
+    monkeypatch.delenv("CI", raising=False)
+    result = ci_infra.check_terraform_valid()
+    assert result.ok
+    assert "skipped locally" in result.detail
+
+
+def test_terraform_valid_fails_in_ci_without_terraform(monkeypatch):
+    monkeypatch.setattr(ci_infra.shutil, "which", lambda name: None)
+    monkeypatch.setenv("CI", "true")
+    result = ci_infra.check_terraform_valid()
+    assert not result.ok
+    assert "passes by not running" in result.detail
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the stand-in terraform is a shell script")
+def test_terraform_output_the_codec_cannot_read_is_reported_not_raised(tmp_path, monkeypatch):
+    """The check decoded terraform's output with the locale's codec, strictly, so one byte it could
+    not map raised out of the check (round 2's survey, K-20)."""
+    terraform = tmp_path / "terraform"
+    terraform.write_text("#!/bin/sh\nprintf 'bad \\377 byte\\n' >&2\nexit 1\n", encoding="utf-8")
+    terraform.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    result = ci_infra.check_terraform_valid()
+    assert not result.ok
+    assert "`terraform fmt -check -recursive -no-color` failed" in result.detail and "bad \ufffd byte" in result.detail

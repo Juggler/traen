@@ -1,0 +1,23 @@
+{
+  "note": "A continuous swim with both distance and total stated, so the pace is pinned by arithmetic the model only has to not contradict. Coach's reading: 2500 m inside 45 min is ~1:45/100 for a CSS 1:30 swimmer.",
+  "css_seconds_per_100m": 90.0,
+  "text": "45 min\n2500 continuous, aerobic pace",
+  "expected": {
+    "sets": [
+      {
+        "order": 1,
+        "reps": 1,
+        "rep_distance_m": 2500.0
+      }
+    ],
+    "_bounds_note": "Envelope is 45 min, so swimming cannot exceed it; the floor excludes a pace-into-duration slip.",
+    "swum_seconds_range": [
+      2000,
+      2760
+    ],
+    "estimated_tss_range": [
+      35,
+      75
+    ]
+  }
+}
