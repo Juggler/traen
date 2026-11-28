@@ -473,3 +473,51 @@ def test_a_pair_is_banded_on_the_earlier_result():
     fall = _confidence([_test(250, 2), _test(262.6, 30, "ftp_ramp")])
     assert fall.confidence_level is ConfidenceLevel.MODERATE
     assert "major disagreement between trustworthy sources" not in fall.limiting_factors
+
+
+# ── One administration held twice: its rows ranked by protocol quality (E-S173) ──────────────────
+
+
+def _recorded(value, **k):
+    """The automatic extraction of a test two days before AS_OF: it names its recording."""
+    ref = {"test_protocol_id": "ftp_20min", "activity_id": "a-fixture"}
+    return _test(value, 2, protocol_quality=ProtocolQuality.UNKNOWN, supporting_efforts_count=1, evidence_ref=ref, **k)
+
+
+def _self_report(value):
+    """The athlete's declaration of that test, its protocol named, no recording (count None)."""
+    ref = {"test_protocol_id": "ftp_20min", "self_reported": True}
+    return _test(value, 2, protocol_quality=ProtocolQuality.ACCEPTABLE, evidence_ref=ref)
+
+
+def _reviewed(value):
+    """A reviewed declaration: recomputed from the recording, quality high."""
+    ref = {"test_protocol_id": "ftp_20min", "activity_id": "a-fixture", "self_reported": False}
+    return _test(value, 2, protocol_quality=ProtocolQuality.HIGH, supporting_efforts_count=1, evidence_ref=ref)
+
+
+def test_a_declaration_within_one_percent_of_its_recording_is_ranked_by_quality():
+    """The extraction outranked the athlete's declaration of the same ride on its effort count,
+    so the anchor read moderate, "evidence quality unknown", on a result declared acceptable."""
+    cands = [_recorded(251.2), _self_report(251.9)]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert sel.value == 251.9
+    assert conf.confidence_level is ConfidenceLevel.HIGH
+    assert "evidence quality unknown" not in conf.limiting_factors
+
+
+def test_a_declaration_further_off_lifts_nothing_and_is_named():
+    cands = [_recorded(251.2), _self_report(262.0)]
+    sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+    conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+    assert sel.value == 251.2
+    assert conf.confidence_level is ConfidenceLevel.MODERATE
+    assert any("251.2 W" in n and "262 W" in n and "1%" in n for n in conf.measurement_notes), conf.measurement_notes
+
+
+def test_a_reviewed_declaration_and_its_recording_select_the_reviewed_row_in_any_order():
+    for cands in ([_reviewed(251.2), _recorded(251.2)], [_recorded(251.2), _reviewed(251.2)]):
+        sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
+        assert sel.candidate.protocol_quality is ProtocolQuality.HIGH
+        assert score_confidence(AnchorId.FTP, sel, cands, AS_OF).confidence_level is ConfidenceLevel.HIGH

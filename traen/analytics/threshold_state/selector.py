@@ -71,6 +71,85 @@ def _rank_key(c: AnchorCandidate) -> tuple:
     )
 
 
+#: Protocol quality, best first: the order one administration's rows are ranked in (E-S173).
+_QUALITY_ORDER = {
+    ProtocolQuality.HIGH: 0,
+    ProtocolQuality.ACCEPTABLE: 1,
+    ProtocolQuality.UNKNOWN: 2,
+    ProtocolQuality.POOR: 3,
+}
+
+#: How close, as a fraction of its device-verified row, every row of one administration must sit for
+#: the administration to be ranked by protocol quality first (E-S173).
+SAME_ADMINISTRATION_AGREEMENT = 0.01
+
+
+def _device_verified(c: AnchorCandidate) -> bool:
+    """A row read off the recording itself: the automatic extraction, or a reviewed declaration
+    (recomputed from the samples). A self-report names no recording, or says it is self-reported."""
+    ref = c.evidence_ref if isinstance(c.evidence_ref, dict) else {}
+    recorded = ref.get("activity_id") or ref.get("activity_keys") or ref.get("activity_ids")
+    return bool(recorded) and not ref.get("self_reported")
+
+
+def _administration(top: AnchorCandidate, ranked: list[AnchorCandidate]) -> list[AnchorCandidate]:
+    """``top`` and every other row of its administration (``retest.same_administration``), ranked."""
+    return [c for c in ranked if c is top or same_administration(top, c)]
+
+
+def _verified_reference(group: list[AnchorCandidate]) -> AnchorCandidate | None:
+    """The row an administration's other rows are held against: its automatic extraction, else a
+    reviewed declaration; None when no row of it was read off the recording."""
+    verified = [c for c in group if _device_verified(c)]
+    extraction = [c for c in verified if not (c.evidence_ref or {}).get("declared_via")]
+    return (extraction or verified or [None])[0]
+
+
+def _off_reference(group: list[AnchorCandidate], ref: AnchorCandidate) -> list[AnchorCandidate]:
+    """The rows further than ``SAME_ADMINISTRATION_AGREEMENT`` from ``ref``, furthest first."""
+    bound = SAME_ADMINISTRATION_AGREEMENT * max(abs(ref.value), 1e-9)
+    off = [c for c in group if abs(c.value - ref.value) > bound]
+    return sorted(off, key=lambda c: abs(c.value - ref.value), reverse=True)
+
+
+def _ranked_by_quality(top: AnchorCandidate, ranked: list[AnchorCandidate]) -> AnchorCandidate:
+    """The row of ``top``'s administration selection takes (E-S173). One test can reach the store
+    as its extraction and as the athlete's declaration of it; the rank key ties them on source and
+    date and decides by effort count, then list order, so the extraction outranked a declaration
+    of better quality. When every row sits within 1 % of the device-verified row, the rows are
+    ranked by protocol quality first (HIGH > ACCEPTABLE > UNKNOWN > POOR), then as before. When
+    any row is further off, or none was read off the recording, nothing is lifted:
+    :func:`_administration_note` names the two values instead."""
+    group = _administration(top, ranked)
+    if len(group) < 2:
+        return top
+    ref = _verified_reference(group)
+    if ref is None or _off_reference(group, ref):
+        return top
+    return min(group, key=lambda c: (_QUALITY_ORDER[c.protocol_quality], ranked.index(c)))
+
+
+def _administration_note(selected: AnchorCandidate, others: list[AnchorCandidate]) -> str | None:
+    """The note for an administration whose rows sit more than 1 % from its device-verified row,
+    naming both values (E-S173), or None."""
+    group = [selected, *(c for c in others if same_administration(selected, c))]
+    if len(group) < 2:
+        return None
+    ref = _verified_reference(group)
+    if ref is None:
+        return None
+    off = _off_reference(group, ref)
+    if not off:
+        return None
+    other = off[0]
+    return (
+        f"two rows of one {protocol_of(ref)} administration ({ref.source_date.isoformat()}) differ by more "
+        f"than {SAME_ADMINISTRATION_AGREEMENT:.0%}: {ref.display_value} {ref.display_unit} read off the recording "
+        f"and {other.display_value} {other.display_unit} ({source_label(other)}); ranked as before, by "
+        "source and effort count"
+    )
+
+
 def select_authoritative(
     anchor_id: AnchorId,
     candidates: list[AnchorCandidate],
@@ -93,7 +172,7 @@ def select_authoritative(
         )
 
     ranked = sorted(filtered, key=_rank_key)
-    top = ranked[0]
+    top = _ranked_by_quality(ranked[0], ranked)
 
     # Hierarchy inversion: a qualified fresh race can supersede stale formal evidence.
     formal = effective_source_type(top) in (CandidateSourceType.PROTOCOL_TEST, CandidateSourceType.LAB_TEST)
@@ -495,6 +574,8 @@ def score_confidence(
     # it, and filing it under a list of limitations would be the same conflation this
     # gap exists to remove. Deduplicated, order preserved: several candidates can
     # produce one note.
+    if sel_cand is not None and (spread := _administration_note(sel_cand, others)) is not None:
+        raw_notes.append(spread)
     measurement_notes = list(dict.fromkeys(raw_notes))
 
     # bands, on the source the selected candidate is trusted as (E-S170)
