@@ -1563,3 +1563,31 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, round 3 D (pre, re-verdict, post)
 - **Used in:** `traen/analytics/efficiency.py` (`_IF_BASES`), `traen/analytics/execution_flags.py`
   (`flags_from_rows`); **Status:** current; narrows E-S161
+### E-S175: Swim pace is distance over swimming time, rest excluded; on a pool swim that is its moving time
+- **Claim:** sTSS takes speed over swimming time, rest excluded (E-S01). Garmin's Swim Time is "not including rest
+  time"; its manual does not say what Average Pace is taken over, and users (not Garmin staff) report that it
+  matches the moving time on pool swims. A pool swim's pace is its distance over its moving time when
+  0 < moving < timer, else over its timer; never elapsed. Load and `duration_minutes` stay as they were (E-S107).
+  Checked on pool swims with FIT lengths on the real-data copy: 9 of 9 within 3 % of active-length pace. On open
+  water the moving time comes from GPS speed, which drops on every stroke, and is unchecked, so an open-water or
+  untyped swim keeps the timer. No field says which clock a pace used: the label the pre-build review asked for
+  ("rest excluded") would be a new served field, left for the owner.
+- **Source:** [Fitzgerald 2011](sources/fitzgerald-2011-swim-tss.md), [Garmin nd](sources/garmin-nd-swim2-data-fields.md),
+  [Maker 2021](sources/maker-2021-openwater-gps-accuracy.md)
+- **Strength:** method definition; practitioner
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 G(a) (pre and post)
+- **Used in:** `traen/transformers/swim_report.py` (`recorded_swum_seconds`, read by `summary_pace_reading`),
+  `traen/transformers/garmin.py` (`POOL_SWIM_TYPE_KEY`, `_swum_seconds`: `normalize`'s swim `avg_pace` and the
+  speed bound's clock); **Status:** current
+
+### E-S176: No swim of 400 m or more has averaged above 1.89 m/s
+- **Claim:** Men's freestyle world records: 400 m long course 3:39.96 (2025, 1.82 m/s), short course 3:32.25
+  (2012, 1.88 m/s); 1500 m long course 14:26.79 (2026, 1.73 m/s), short course 14:06.88 (2021, 1.77 m/s). So a
+  recorded swim of 400 m or more above 1.90 m/s over its swum clock is an error. Under 400 m there is no bound: the
+  200 m records, 1:42.00 (1.96 m/s) and 1:38.61 (2.03 m/s), exceed it. A guard, as E-S19 is.
+- **Source:** [Wikipedia 2026](sources/wikipedia-2026-freestyle-world-records.md)
+- **Strength:** practitioner (record lists, secondary)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 G(c) (pre and post)
+- **Used in:** `traen/transformers/garmin.py` (`SWIM_MAX_SPEED_MS`, `SWIM_SPEED_BOUND_MIN_M`, `_swim_too_fast`, read
+  by `flag` for `unrealistic_speed`; `traen/analytics/sanity.py` points to it); blocking through
+  `threshold_state/candidates.py` (`BLOCKING_ANOMALIES`); **Status:** current
