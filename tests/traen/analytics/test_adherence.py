@@ -1067,8 +1067,8 @@ def _compared(outcome: BoutOutcome, planned=None, actual=None):
 
 def test_extras_never_count_as_a_top_level_sets_reps():
     """2 x 10 min at threshold, both missed, three unplanned surges: 0 of 2, the surges apart, and
-    the session reads modified (rule 5). The surges counted as the set's reps: "3 of 2", and no
-    rule saw the missed set."""
+    the session reads modified (rule 5) outside rule 0's band (here 24 % long). The surges counted
+    as the set's reps: "3 of 2", and no rule saw the missed set."""
     from traen.analytics.adherence import _roll_up_sets
     from traen.analytics.execution import _classify_completed
     from traen.schemas.execution import ExecutionStatus, SetView
@@ -1080,7 +1080,7 @@ def test_extras_never_count_as_a_top_level_sets_reps():
     assert (top.planned_count, top.actual_count, top.missed_count, top.extra_count) == (2, 0, 2, 3)
     view = SetView(set_id=None, planned_count=top.planned_count, actual_count=top.actual_count,
                    missed_count=top.missed_count, extra_count=top.extra_count)
-    status = _classify_completed(sport="bike", planned_min=40, actual_min=40, plan=plan, actual_distance_km=None,
+    status = _classify_completed(sport="bike", planned_min=40, actual_min=49.6, plan=plan, actual_distance_km=None,
                                  data_tier="full", sets=[view], adherence_reason=None, strength=None)
     assert status is ExecutionStatus.MODIFIED
 
