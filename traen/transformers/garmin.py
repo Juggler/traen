@@ -820,7 +820,8 @@ def _aerobic_decoupling(
     if out_1 <= 0 or out_2 <= 0:
         return None
     ef_1, ef_2 = out_1 / hr_1, out_2 / hr_2  # m/s or watts per beat
-    return round((ef_1 - ef_2) / ef_1 * 100, 2)
+    # + 0.0: a drift that rounds to nothing stores 0.0, never a -0.0 a reader would print with a sign.
+    return round((ef_1 - ef_2) / ef_1 * 100, 2) + 0.0
 
 
 def _summary_speed_ms(normalized: dict) -> float | None:

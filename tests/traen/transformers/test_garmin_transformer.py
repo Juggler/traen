@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -448,6 +449,13 @@ class TestAerobicDecoupling:
         ]
         figure = _aerobic_decoupling(records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=60))
         assert figure == 0.0
+
+    def test_a_drift_that_rounds_to_nothing_stores_a_positive_zero(self):
+        """A second half a hair more efficient rounds to zero: the stored figure is 0.0, never -0.0
+        (the pinned steady ride stored -0.0 once its warm-up ramp left the work portion)."""
+        fit_data = _fit("cycling", [(60, 110, 6.0, 100), (1500, 150, 8.3, 200), (1500, 150, 8.3, 200.001)])
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=60))
+        assert figure == 0.0 and math.copysign(1.0, figure) == 1.0
 
     def test_without_a_detected_warm_up_the_first_10_minutes_are_left_out(self):
         """An opening 10 min at a low HR for the same pace (the ramp of a run that never crossed
