@@ -24,6 +24,7 @@ from traen.commands.import_activities import import_activities
 from traen.commands.notify import notify_app
 from traen.commands.serve import serve
 from traen.commands.shoes import shoes_app
+from traen.commands.swim import swim_app
 from traen.commands.sync import sync
 from traen.commands.thresholds import thresholds_app
 from traen.commands.tool import tool
@@ -221,6 +222,11 @@ app.add_typer(
     shoes_app,
     name="shoes",
     help="The athlete's kind corrections as shoe-pick eval cases: `shoes kind-corrections OUT` (counts only).",
+)
+app.add_typer(
+    swim_app,
+    name="swim",
+    help="The athlete's recorded swim reports as swim-parse eval cases: `swim recorded-cases OUT` (counts only).",
 )
 app.add_typer(users_app, name="users", help="Provision authenticated users (subject -> athlete).")
 app.add_typer(

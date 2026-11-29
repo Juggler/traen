@@ -6,9 +6,11 @@ import pytest
 
 from traen.llm import pricing
 from traen.llm.models import (
+    ANTHROPIC_NONSTREAMING_MAX_TOKENS,
     REGISTRY,
     Effort,
     EffortNotSupportedError,
+    MaxTokensNotSupportedError,
     Provider,
     UnknownModelError,
     resolve,
@@ -389,3 +391,24 @@ def test_sonnet_5_is_carded_at_its_standard_price_not_the_increase_that_never_ca
     assert "anthropic:claude-sonnet-5" not in {row[0] for row in ANTHROPIC_PROVENANCE}
     priced = pricing.price_request("anthropic:claude-sonnet-5", input_tokens=1000, output_tokens=500)
     assert priced.cost_usd == pytest.approx((1000 * 2.00 + 500 * 10.00) / 1e6)
+
+
+def test_the_anthropic_ceiling_is_the_sdks_own_non_streaming_bound():
+    """The driver does not stream, and the SDK refuses a non-streaming call whose ``max_tokens`` implies more
+    than ten minutes before any request leaves: the bound the registry carries is that one, to the token."""
+    from anthropic import Anthropic
+
+    client = Anthropic(api_key="test-key")
+    client._calculate_nonstreaming_timeout(ANTHROPIC_NONSTREAMING_MAX_TOKENS, None)  # accepted
+    with pytest.raises(ValueError, match="Streaming is required"):
+        client._calculate_nonstreaming_timeout(ANTHROPIC_NONSTREAMING_MAX_TOKENS + 1, None)
+
+
+def test_an_anthropic_ceiling_past_that_bound_is_refused_and_a_meta_one_is_not():
+    """Muse Spark's 128 000 ceiling, kept on an Anthropic ref, failed every call in the SDK as a transport
+    failure; the resolver refuses it by name instead. Meta's dialect has no such bound."""
+    for ref, effort in (("anthropic:claude-haiku-5-5", "high"), ("anthropic:claude-sonnet-5-5", "high")):
+        assert resolve_structured(ref, effort, ANTHROPIC_NONSTREAMING_MAX_TOKENS).ref == ref
+        with pytest.raises(MaxTokensNotSupportedError, match="at most max_tokens 21333"):
+            resolve_structured(ref, effort, 128_000)
+    assert resolve_structured("meta:muse-spark-1.3-contributor", "xhigh", 128_000).max_tokens_limit is None

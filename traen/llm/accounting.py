@@ -202,7 +202,7 @@ async def tracked_message(
     from traen.llm.drivers import StructuredSpec, get_structured_driver
     from traen.llm.models import Effort, resolve_structured
 
-    spec_model = resolve_structured(model_ref, effort)
+    spec_model = resolve_structured(model_ref, effort, max_tokens)
     driver = get_structured_driver(spec_model.provider)
     result = await driver.parse(
         StructuredSpec(
