@@ -7,7 +7,7 @@ on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 4) for the
 day with nothing due, and asserts the mark of 18,000 on two peak days (the day with nothing
 due is the peak day less its due lines). With seven sessions planned in each of the two weeks, the
 dose part holds its own mark (``DOSE_MARK_CHARS``), the rest still fits 18,000, and the default
-budget keeps every cuttable part out of the fallback (D199). Made-up text only.
+budget keeps every cuttable part out of the fallback (D200). Made-up text only.
 """
 
 from __future__ import annotations
@@ -253,12 +253,12 @@ def _dose_chars(brief) -> int:
 
 # Measured 17,229 on 2026-11-21, each of the 20 due lines near its 160-character cap (the label-heavy
 # day): the extreme day the mark of 18,000 was set against (WORKLOG D138). The dose part (part 2)
-# joined the never-cut part later (D199) with a mark of its own; with both weeks planned busy, at the
+# joined the never-cut part later (D200) with a mark of its own; with both weeks planned busy, at the
 # owner's 20,000 the peak day fell back to the index counts, its goals and phase left out, so the
-# default rose to 24,000 (D199), where the peak day keeps every part. The label-heavy day fell back
+# default rose to 24,000 (D200), where the peak day keeps every part. The label-heavy day fell back
 # at 20,000 before the dose part too (its gates, goals and hypotheses print again below the due
 # lines: about 6,000 characters with every cut made), and still does at 24,000; it holds the marks
-# and the budget, and its fallback is the orchestrator's open question (D199).
+# and the budget, and its fallback is the orchestrator's open question (D200).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     with session_scope(engine) as s:

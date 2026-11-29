@@ -1,4 +1,4 @@
-"""The brief token's input mark (review item 2, WORKLOG D199): the athlete's new input stales it.
+"""The brief token's input mark (review item 2, WORKLOG D200): the athlete's new input stales it.
 
 An answer, a comment, a session report, a tick or a strength capture re-saved on a ticked session
 that the athlete makes in the app between ``plan_brief`` and a plan write makes both writes

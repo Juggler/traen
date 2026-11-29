@@ -1,4 +1,4 @@
-"""The ``athlete-input-noted`` guard (review item 2, WORKLOG D199): every writer of the athlete's input
+"""The ``athlete-input-noted`` guard (review item 2, WORKLOG D200): every writer of the athlete's input
 in the app notes it for the brief token's input mark, and nothing else does."""
 
 from __future__ import annotations

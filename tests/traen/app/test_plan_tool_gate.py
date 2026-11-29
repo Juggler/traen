@@ -70,7 +70,7 @@ def test_no_published_plan_write_is_ungated_but_the_revert():
 
 
 def test_the_briefs_budget_in_the_schema_is_the_builders():
-    """The published default and bounds are the brief builder's: the default its most (D199)."""
+    """The published default and bounds are the brief builder's: the default its most (D200)."""
     from traen.coach.items.brief import DEFAULT_CHARS, MAX_CHARS, MIN_CHARS
 
     budget = schema_for(dict(tools.iter_tools())["plan_brief"])["properties"]["max_chars"]

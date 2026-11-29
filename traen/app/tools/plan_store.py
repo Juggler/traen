@@ -115,12 +115,12 @@ def _item_yaml(item_id: str, kind: str, status: str, content: dict) -> str:
 
 # Rationale (unpublished): the brief is the opening read, built by code, first in tools/list; its
 # token gates the two plan writes, and a session write leaves it good. It opens with the training
-# dose, as put_sessions answers it (WORKLOG D199): what Claude reads first and most of draws its
+# dose, as put_sessions answers it (WORKLOG D200): what Claude reads first and most of draws its
 # attention (agent-patterns E-A44, E-A106). The token also signs the athlete's input mark, so a
 # write after the athlete answered, commented, reported or ticked is refused until a brief read it.
 # max_chars bounds the cuttable part only: the dose, rules in force (another phase's keeps an id
 # line, D154), open episodes and what is due print whole (WORKLOG D138); its default is the most a
-# caller may ask, since the never-cut dose part joined (D199). The bounds and the default are
+# caller may ask, since the never-cut dose part joined (D200). The bounds and the default are
 # traen.coach.items.brief's (test_plan_tool_gate holds them equal).
 def plan_brief(
     max_chars: Annotated[int, Field(ge=4_000, le=24_000, description="Default 24000.")] = 24_000,

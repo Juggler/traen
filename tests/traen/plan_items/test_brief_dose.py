@@ -1,4 +1,4 @@
-"""The brief's dose part (review item 2, WORKLOG D199): second, never cut, the write answer's facts.
+"""The brief's dose part (review item 2, WORKLOG D200): second, never cut, the write answer's facts.
 
 Part 2 prints the state and this ISO week's and the next's dose, as ``put_sessions`` answers them
 (``traen.coach.dose.brief_dose``), in the never-cut part, at any budget; part 7 keeps the week items'

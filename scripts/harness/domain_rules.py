@@ -1007,7 +1007,7 @@ def check_item_write_stamp() -> CheckResult:
     landed between and the session was written on a stale brief).
     Why: `expected_stamp=None` or `expected_inputs=None` skips a comparison under the athlete's item
     lock, so a published write would land against a plan, or past an athlete's input, its author
-    never read (read before write, P4 A.2 and A.7; WORKLOG D199). None is for the test seeds and the
+    never read (read before write, P4 A.2 and A.7; WORKLOG D200). None is for the test seeds and the
     core's own tests, which live in `tests/`, outside this scan.
     Fix: take the marks from the brief token (`traen.app.tools.plan_gate.signed_marks`) and pass both.
     Not seen: a mark variable that is None at run time (the gate returns two ints or raises).
@@ -1069,7 +1069,7 @@ def check_item_write_stamp() -> CheckResult:
 
 
 #: The writers of the athlete's input in the app, by module, and the one call each makes: the input
-#: log's note (WORKLOG D199). ``_existing_completion`` is the upgrade a capture on a ticked session takes.
+#: log's note (WORKLOG D200). ``_existing_completion`` is the upgrade a capture on a ticked session takes.
 INPUT_WRITERS = {
     "traen/interactions/store.py": ("record_check_in_answer", "add_comment"),
     "traen/interactions/session_report_write.py": ("put_session_report",),
@@ -1092,7 +1092,7 @@ def check_athlete_input_noted() -> CheckResult:
     No other code under `traen/` names `note_input`, an import included, but the input log, which
     defines it, and those functions.
     Why: the brief token signs the count of `athlete_inputs` rows, and both plan writes compare it
-    under the athlete's item lock (WORKLOG D199). A writer that stops noting lets a plan write pass
+    under the athlete's item lock (WORKLOG D200). A writer that stops noting lets a plan write pass
     against a brief that never saw the athlete's answer, comment, report, tick or un-tick; a stray
     note, a tool's above all, would make what the athlete's Claude records itself stale its own brief.
     Fix: call `note_input` in the writer, gated by its surface (`input_log.APP`), as its last write; a

@@ -8,7 +8,7 @@
    the athlete made, never what their Claude recorded through a tool; counts only, never text).
    That window opens where the previous call began, not where it was recorded (:func:`_input_window`);
 2. **the training dose** (:func:`dose_part`): the state and this ISO week's and the next's dose,
-   as ``put_sessions`` answers them (review item 2, WORKLOG D199): what the plan is for and what
+   as ``put_sessions`` answers them (review item 2, WORKLOG D200): what the plan is for and what
    it does to the training comes before what is written about it (agent-patterns E-A44, E-A106);
 3. **due and waiting**, one line each, oldest first (:func:`due_lines`): every open item due on or
    before today, every open ask, every active check-in with no answer for today;
@@ -25,7 +25,7 @@
 9. **the index**: one line per open item not shown above, and the latest reviews (:func:`index`).
 
 **Parts 1 to 4 are never cut** (the marks on the peak day: at most 18,000 characters besides the
-dose part, WORKLOG D138, and 3,000 for the dose part, D199); ``fixed_chars`` is their size. When
+dose part, WORKLOG D138, and 3,000 for the dose part, D200); ``fixed_chars`` is their size. When
 they alone pass ``max_chars`` they print whole, ``over_budget`` is true and part 1 says so. **Over
 the budget the rest is cut from the end inward** (:data:`CUT_ORDER`), each cut named in ``cut``. A
 goal, a phase or a hypothesis cut down keeps its id. **The index cut and the fallback keep one line,
@@ -72,17 +72,17 @@ from traen.timezone import athlete_day, naive_utc
 logger = structlog.get_logger(__name__)
 
 #: The brief's size in characters: the default, the least and the most a caller asks. The default was
-#: the owner's 20,000 (D130) until the never-cut dose part joined (D199): at 20,000 a busy day's brief
+#: the owner's 20,000 (D130) until the never-cut dose part joined (D200): at 20,000 a busy day's brief
 #: then fell back to the index counts, goals and phase left out, so it is the most a caller may ask.
 DEFAULT_CHARS = 24_000
 MIN_CHARS = 4_000
 MAX_CHARS = 24_000
 #: The mark for the never-cut part (parts 1 to 4) less the dose part, on the peak day: 18,000, set by
 #: the orchestrator on 2026-11-21 (the owner left the number to him; WORKLOG D138), kept when the dose
-#: part joined (D199), which has its own mark beside it.
+#: part joined (D200), which has its own mark beside it.
 FIXED_MARK_CHARS = 18_000
 #: The mark for the dose part (part 2) on its own: measured at 2,213 characters on the peak test plan
-#: with seven sessions in each of its two weeks and a year of history (D199), with headroom.
+#: with seven sessions in each of its two weeks and a year of history (D200), with headroom.
 DOSE_MARK_CHARS = 3_000
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
