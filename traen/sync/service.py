@@ -56,6 +56,44 @@ logger = structlog.get_logger(__name__)
 DEFAULT_PULL_DAYS = 180  # first-ever sync window
 TRANSFORM_BATCH_SIZE = 25  # bound eager FIT-blob memory during history rebuilds
 
+#: The columns :func:`in_start_order` reads: the first five of each row it is handed, in this order
+#: (a caller may select more after them). The transform pass and the retransform dry run
+#: (``traen.sync.retransform_dry_run``) both select them, so the two run their raws in one order.
+START_ORDER_COLUMNS = (
+    RawActivity.id,
+    RawActivity.provider,
+    RawActivity.raw_data["startTimeGMT"].as_string(),
+    RawActivity.raw_data["date"].as_string(),
+    RawActivity.raw_data["start_time"].as_string(),
+)
+
+
+def in_start_order(rows, zone: tzinfo) -> list:
+    """The raw ids of ``rows`` (:data:`START_ORDER_COLUMNS` first in each) in the order the transform
+    runs them: by start on the athlete's wall clock in ``zone``, then by id.
+
+    Not by id alone: ``RawActivity.id`` is a uuid4, so that order was random, and a day's
+    anchors are read once, at its first activity (``SyncService._transform_inputs_for``), from rows the
+    same pass may already have rewritten. In start order every earlier day is written before a later
+    day reads, so a run's result no longer depends on the ids its raws drew. The start is read
+    as ``SyncService._activity_day`` reads the day: a Garmin row's ``startTimeGMT`` in the athlete's zone,
+    a self-report's stated ``date`` and ``start_time`` (noon without one, as
+    ``ManualActivityLog.started_at_utc`` places it). A start that does not parse sorts last; its
+    transform reports it."""
+    def key(row) -> tuple:
+        raw_id, provider, start_gmt, day, start_time = row[:5]
+        try:
+            if provider == "manual":
+                clock = time.fromisoformat(start_time) if start_time else time(12, 0)
+                start = datetime.combine(date.fromisoformat(day), clock)
+            else:
+                start = parse_start_time_gmt(start_gmt).astimezone(zone).replace(tzinfo=None)
+        except (TypeError, ValueError):
+            return (1, datetime.min, raw_id)
+        return (0, start, raw_id)
+
+    return [row[0] for row in sorted(rows, key=key)]
+
 
 class SyncService:
     def __init__(self, db: Session, *, match_plan: bool = False):
@@ -271,16 +309,10 @@ class SyncService:
         # read once per raw, under that raw's row lock (`_lock_raw`), never in
         # the batch load — so memory is bounded by one activity, not a batch.
         rows = self._db.execute(
-            select(
-                RawActivity.id,
-                RawActivity.provider,
-                RawActivity.raw_data["startTimeGMT"].as_string(),
-                RawActivity.raw_data["date"].as_string(),
-                RawActivity.raw_data["start_time"].as_string(),
-                RawActivity.raw_data["activityType"],
-            ).where(RawActivity.processed == False)  # noqa: E712
+            select(*START_ORDER_COLUMNS, RawActivity.raw_data["activityType"])
+            .where(RawActivity.processed == False)  # noqa: E712
         ).all()
-        raw_ids = self._in_start_order(rows)
+        raw_ids = in_start_order(rows, self.zone)
         total = len(raw_ids)
         if total:
             print(f"     Transforming {total} activities ...", file=sys.stderr)
@@ -402,32 +434,6 @@ class SyncService:
                     error=safe_text(exc), exc_info=loggable_traceback(exc),
                 )
 
-    def _in_start_order(self, rows) -> list:
-        """The raw ids of ``rows`` (id, provider, ``startTimeGMT``, ``date``, ``start_time``, …) in the
-        order the transform runs them: by start on the athlete's wall clock, then by id.
-
-        Not by id alone: ``RawActivity.id`` is a uuid4, so that order was random, and a day's
-        anchors are read once, at its first activity (``_transform_inputs_for``), from rows the same
-        pass may already have rewritten. In start order every earlier day is written before a later
-        day reads, so a run's result no longer depends on the ids its raws drew. The start is read
-        as ``_activity_day`` reads the day: a Garmin row's ``startTimeGMT`` in the athlete's zone, a
-        self-report's stated ``date`` and ``start_time`` (noon without one, as
-        ``ManualActivityLog.started_at_utc`` places it). A start that does not parse sorts last; its
-        transform reports it."""
-        def key(row) -> tuple:
-            raw_id, provider, start_gmt, day, start_time = row[:5]
-            try:
-                if provider == "manual":
-                    clock = time.fromisoformat(start_time) if start_time else time(12, 0)
-                    start = datetime.combine(date.fromisoformat(day), clock)
-                else:
-                    start = parse_start_time_gmt(start_gmt).astimezone(self.zone).replace(tzinfo=None)
-            except (TypeError, ValueError):
-                return (1, datetime.min, raw_id)
-            return (0, start, raw_id)
-
-        return [row[0] for row in sorted(rows, key=key)]
-
     def transform_one(self, raw: RawActivity) -> ActivityResult | None:
         """Transform ONE raw row inside a savepoint — the manual-log write path
         (:mod:`traen.sync.manual`) calls this for the row it just inserted.
@@ -520,6 +526,11 @@ class SyncService:
         """``(athlete_metrics, zone_sets)`` as of the raw's own day — the public face
         of the per-day memo, for the dry run. See ``_transform_inputs_for``."""
         return self._transform_inputs_for(raw)
+
+    def resolved_metrics_by_day(self) -> dict[date, dict]:
+        """The athlete metrics this service has resolved so far, per athlete-local day, in day order:
+        what every transform dated that day read. The dry run reports their change points."""
+        return {day: dict(metrics) for day, (metrics, _) in sorted(self._inputs_by_day.items())}
 
     def _transform_raw(
         self, raw: RawActivity, athlete_metrics: dict, zone_sets, *, judged_after_pass: list
