@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from traen.transformers.threshold_resolver import reference_feature_thresholds, resolve_thresholds
+from traen.transformers.threshold_resolver import resolve_thresholds
 
 
 class TestCyclingPowerPrimary:
@@ -30,11 +30,6 @@ class TestCyclingPowerPrimary:
         assert result.lower_boundary == 180
         assert result.lower_source == "lt1_power"
         assert result.lower_basis == "individual_first_threshold_anchor"
-
-        reference = reference_feature_thresholds(result)
-        assert reference.lower_boundary == pytest.approx(195)
-        assert reference.lower_basis == "fixed_fraction_proxy"
-        assert reference.upper_boundary == result.upper_boundary
 
     def test_inconsistent_lt1_power_falls_back_to_proxy(self):
         result = resolve_thresholds(

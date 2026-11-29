@@ -6,7 +6,6 @@ import pytest
 from tests.traen.transformers.fit_factory import make_bike_fit_data, make_run_fit_data
 from traen.enums import LoadBasis, SportType
 from traen.swim_load import swim_load
-from traen.transformers import intent_knn
 from traen.transformers.base import LENGTH_IDLE_SPLIT_TYPE, LENGTH_SPLIT_TYPE, lap_splits, length_splits
 from traen.transformers.fit_parser import FitData, FitLap, FitLength, FitRecord, FitSession
 from traen.transformers.garmin import (
@@ -15,7 +14,6 @@ from traen.transformers.garmin import (
     _compute_hr_load_score,
     _compute_weighted_power,
 )
-from traen.transformers.intent_knn import KnnPrediction
 
 
 @pytest.fixture
@@ -1447,20 +1445,11 @@ def _run_with_warmup(*, warmup_s: int, warmup_speed: float, main_s: int, main_sp
     return FitData(records=records, laps=[], session=session)
 
 
-def _knn_says(monkeypatch, label: str, confidence: float) -> None:
-    monkeypatch.setattr(
-        intent_knn,
-        "knn_classify",
-        lambda *_a, **_k: KnnPrediction(label=label, confidence=confidence, runner_up=None),
-    )
-
-
-def test_a_detected_warmup_no_longer_hands_the_label_back_to_the_band_reader(transformer, monkeypatch):
+def test_a_detected_warmup_is_stripped_from_the_work_portion_and_the_label_reads_the_one_bout(transformer):
     """Audit §2.2. A 5 min jog then 40 min at 0.85 of threshold pace: the detector strips
-    the jog as warm-up and finds ONE work bout, so the k-NN owns the label. The band
-    reader called the same bout 'tempo' until its generic ratio table gave way to the
-    run's own zones (session stimulus W4a: 0.85 is Z2, endurance), and until 2026-09-02 the transformer re-ran it
-    over the k-NN verdict whenever a warm-up second was detected."""
+    the jog as warm-up and finds ONE work bout, which the band reader reads in the run's Z2
+    (session stimulus W4a: 0.85 is Z2, endurance; the generic ratio table before it read
+    'tempo'). The warm-up moves the work-portion figure only, never who labels the session."""
     fit_data = _run_with_warmup(warmup_s=300, warmup_speed=2.6, main_s=2400, main_speed=3.4)
     metrics = {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}
     normalized = {
@@ -1474,15 +1463,12 @@ def test_a_detected_warmup_no_longer_hands_the_label_back_to_the_band_reader(tra
         "avg_pace": "5:02",
         "conditions": None,
     }
-    _knn_says(monkeypatch, "endurance", 0.9)
 
     computed = transformer.compute(normalized, metrics, fit_data)
 
     intent = computed["session_intent"]
     assert intent["primary"] == "endurance"
-    assert intent["label_source"] == "knn"
-    assert intent["confidence"] == 0.9
-    # The band reader still supplies the metadata — and reads the bout in the run's Z2.
+    assert intent["label_source"] == "bands"
     assert intent["structure"] == "continuous"
     assert intent["intensity_band_summary"]["endurance"] == pytest.approx(40.0, abs=0.5)
     # The warm-up WAS detected and stripped from the work-portion figure only.
@@ -1494,9 +1480,9 @@ def test_a_detected_warmup_no_longer_hands_the_label_back_to_the_band_reader(tra
     assert intent["intensity_ratio_basis"] == "avg_speed/threshold_speed"  # item 29d, E-S161
 
 
-def test_a_session_the_detector_split_is_labelled_from_its_bands_not_the_knn(transformer, monkeypatch):
-    """Eight 45 s reps above threshold after a jog: vo2max by band. A confident k-NN
-    'sprint' gets no vote once the detector has isolated more than one work period."""
+def test_short_reps_above_threshold_read_vo2max_by_band(transformer):
+    """Eight 45 s reps above threshold after a jog: the detector isolates eight work periods and
+    the bands read them vo2max (an archetype k-NN called such reps 'sprint' until W4d)."""
     t0 = datetime(2026, 6, 1, 7, 0, 0)
     speeds = [2.6] * 300
     for _ in range(8):
@@ -1523,7 +1509,6 @@ def test_a_session_the_detector_split_is_labelled_from_its_bands_not_the_knn(tra
         "avg_pace": "6:00",
         "conditions": None,
     }
-    _knn_says(monkeypatch, "sprint", 1.0)
 
     computed = transformer.compute(normalized, {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}, fit_data)
 
@@ -1573,14 +1558,11 @@ def _normalized_run(fit_data: FitData, *, hr: int = 150) -> dict:
     }
 
 
-def test_one_standing_stop_does_not_hand_a_steady_run_to_the_band_reader(transformer):
-    """Reviewer probe on audit §2.2, against the real reference set. 92 min at 0.86 of
-    threshold pace: the k-NN calls it 'endurance' (0.73), as the band reader now does too
-    (0.86 is the run's Z2 since session stimulus W4a; the generic table read it 'tempo'),
-    and the k-NN owns a single steady effort. One 40 s standing stop at minute 50 splits
-    it into two work bouts with 0.7 % recovery between them — a stop, not a structure —
-    and the label must not move. Until the rest-fraction gate (2026-09-02) two bouts
-    alone handed the label to the bands and the stop flipped it to 'tempo'."""
+def test_one_standing_stop_does_not_move_a_steady_runs_label(transformer):
+    """Reviewer probe on audit §2.2. 92 min at 0.86 of threshold pace is 'endurance' by band
+    (0.86 is the run's Z2 since session stimulus W4a; the generic table read it 'tempo'). One
+    40 s standing stop at minute 50 splits it into two work bouts with 0.7 % recovery between
+    them — a stop, not a structure — and the label must not move."""
     metrics = {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}
     steady = _steady_run(seconds=5520, speed=3.44)
     stopped = _steady_run(seconds=5520, speed=3.44, stop_at=3000, stop_s=40)
@@ -1589,10 +1571,9 @@ def test_one_standing_stop_does_not_hand_a_steady_run_to_the_band_reader(transfo
     interrupted = transformer.compute(_normalized_run(stopped), metrics, stopped)["session_intent"]
 
     assert uninterrupted["primary"] == "endurance"
-    assert uninterrupted["label_source"] == "knn"
-    assert interrupted["primary"] == uninterrupted["primary"]
-    assert interrupted["label_source"] == "knn"
-    # The band reader still split the run and reads both bouts in Z2 — it just does not own the label.
+    assert uninterrupted["label_source"] == "bands"
+    assert (interrupted["primary"], interrupted["label_source"]) == ("endurance", "bands")
+    # The detector split the run, and the bands read both bouts in Z2.
     assert interrupted["intensity_band_summary"]["endurance"] == pytest.approx(5480 / 60, abs=0.5)
     # Nor is it two reps: the structure stays one effort, so its decoupling stands (D163).
     assert interrupted["structure"] == "continuous"
@@ -1624,13 +1605,11 @@ def _interval_run(
     return FitData(records=records, laps=[], session=session)
 
 
-def test_cruise_intervals_with_short_jogs_stay_the_band_readers(transformer):
-    """Round-2 review probe on audit §2.2, against the real reference set. 4 x 8 min at 1.02 of
-    threshold pace with 60 s jogs: near-threshold work by band (0.95–1.05 -> 'threshold'), but
-    the k-NN's archetypes call it 'vo2max' (1.0). The recovery is 9.4 % of the work — under the
-    rest-fraction floor — so the round-1 gate handed the label to the k-NN and a planned
-    threshold session would have read as executed vo2max. A band verdict at or above the upper
-    anchor now keeps the label with the bands whatever the recovery."""
+def test_cruise_intervals_with_short_jogs_read_threshold_by_band(transformer):
+    """Round-2 review probe on audit §2.2. 4 x 8 min at 1.02 of threshold pace with 60 s jogs:
+    near-threshold work by band (0.95–1.05 -> 'threshold'). The recovery is 9.4 % of the work,
+    under the rest-fraction floor, and a planned threshold session must still read as executed
+    threshold (an archetype k-NN called it 'vo2max' until W4d)."""
     metrics = {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}
     fit_data = _interval_run(count=4, work_s=480, work_speed=4.08, jog_s=60, jog_speed=2.2)
 
@@ -1999,7 +1978,7 @@ def test_an_unmeasured_load_never_decides_a_label(transformer, monkeypatch):
     """D-6, E-S156: a 45 min ride with no power and its strap reading 70 % of the timer has no
     measured load (the HR load needs 80 %), so it stores the duration fallback. The volume gate
     reads none in its place, so the label is the same whether the fallback is applied before the
-    label or after it. The k-NN reads no load: its references' load column is 0."""
+    label or after it."""
     from tests.traen.transformers import fit_factory as ff
     from traen.transformers import garmin
     from traen.transformers.fit_parser import parse_fit
