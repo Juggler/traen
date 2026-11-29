@@ -15,8 +15,9 @@ run in this order:
    (``checks.required_texts``) and a phase's weeks (``checks.phase_bounds``).
 2. Inside one transaction, under a per-athlete advisory lock taken as its first statement, so two
    writes of one athlete never interleave (phase overlap and a week's uniqueness read the state the
-   write lands on): the brief's stamp when the caller hands one (``STALE_BRIEF``: the athlete's item
-   revisions counted, ``read.revision_count``); per item, its id and token (``STALE_ITEM``,
+   write lands on): the brief's marks when the caller hands them (``STALE_BRIEF``: the athlete's item
+   revisions counted, ``read.revision_count``, then their input mark,
+   ``traen.interactions.input_log.input_mark``); per item, its id and token (``STALE_ITEM``,
    ``UNKNOWN_ID``), its refs (``checks.refs_exist``), its episode's fact, then against its stored
    content ``SEALED``, ``VERDICT_REWRITTEN`` and the frozen-past guard (``frozen.refusal``,
    ``FROZEN_PAST``); over the state after the whole call, one week item per ISO week
@@ -59,6 +60,7 @@ from traen.db.coach_models import WRITE_ID, PlanSession, new_write_id
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.scoped import bound_lock_wait
 from traen.db.session import session_scope
+from traen.interactions.input_log import input_mark
 from traen.plan.dates import iso_week_of, session_date, week_span
 from traen.plan.items_read import StoredItems, revision_count
 from traen.plan.revision import NEW, item_token, normalize, stale_reason
@@ -643,17 +645,18 @@ def put_items(
     print_measure: MeasurePrint,
     confirm: Sequence[str] = (),
     expected_stamp: int | None = None,
+    expected_inputs: int | None = None,
 ) -> ItemsResult:
     """Write one call's items: each created (``base_revision`` ``new``, no ``id``) or replaced whole
     (its ``id`` and the token the store's full read returned), every check in the module docstring
     passed first, all or nothing.
 
     ``confirm`` names items to stamp with a revision of unchanged content and this call's reason
-    (a dependant re-confirmed after its parent moved). ``expected_stamp`` is the brief token's
-    stamp, which the adapter has verified for signature, age and athlete; it is compared here,
-    after the lock, with the athlete's revision count. Every tool caller passes it
-    (``traen.app.tools.plan_store.put_plan_items``); None, which skips the comparison, is for the
-    test seeds and the core's own tests only. ``author`` is the calling surface
+    (a dependant re-confirmed after its parent moved). ``expected_stamp`` and ``expected_inputs``
+    are the brief token's marks, which the adapter has verified for signature, age and athlete; they
+    are compared here, after the lock, with the athlete's revision count and then their input mark.
+    Every tool caller passes both (``traen.app.tools.plan_store.put_plan_items``); None, which skips
+    a comparison, is for the test seeds and the core's own tests only. ``author`` is the calling surface
     (``write_author()`` in the adapter); ``stamp_measures`` and ``print_measure`` are injected (the
     module docstring). Returns per item what was done and the stamp stored, the dependants of a
     moved parent, the warnings, and the revision count after the write.
@@ -689,6 +692,9 @@ def put_items(
                 raise refuse(Fault(code="STALE_BRIEF", message=(
                     f"the plan's items changed since the brief was built ({expected_stamp} item revisions "
                     f"then, {current} now)")))
+        if expected_inputs is not None and input_mark(s) != expected_inputs:
+            raise refuse(Fault(code="STALE_BRIEF", message=(
+                "the athlete added input since the brief was built; list_interactions reads it")))
         rows = {row.id: row for row in s.execute(select(PlanItem).where(PlanItem.id.in_(ids))).scalars()} if ids else {}
         updating = set(ids)
 

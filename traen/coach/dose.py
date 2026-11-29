@@ -43,6 +43,12 @@ goal when it differs) with the weeks to it, and the phase holding today.
 reads it after the write's transaction committed, outside its lock, and a read that raises leaves
 the write standing and answers one line (:data:`DOSE_UNREADABLE`), its exception logged by type,
 never by text.
+
+**The brief opens with the same facts** (review item 2): :func:`brief_dose` reads this ISO week and
+the next with :func:`read_dose` and lays them out as plain lines (:func:`dose_lines`), each field
+under its name here, the TSV tables as rendered, so the brief and the write answer print each number
+once, from here. The brief takes it injected (``traen.coach.items.brief``: its package must not reach
+the commitments this module's reads do).
 """
 
 from __future__ import annotations
@@ -60,7 +66,7 @@ from traen.analytics.audit.models import HardSessionRef, RampSection, SportRamp,
 from traen.analytics.audit.ramp import spike_percent
 from traen.analytics.plan_measures import DoneOfPlannedSport
 from traen.output import tsv_table
-from traen.plan.dates import week_monday
+from traen.plan.dates import iso_week_of, week_monday
 from traen.schemas.plan_items import DeviationCause, GoalFormat, PhaseFormat, ReviewFormat, WeekFormat
 
 _CFG = ConfigDict(extra="forbid")
@@ -431,3 +437,39 @@ def read_dose(session: Session, iso_weeks: Sequence[str], *, today: dt.date) -> 
         weeks=[render_week(audited[iso], item=items.get(iso), today=today) for iso in shown],
         more=more,
     )
+
+
+# ── the brief's part ─────────────────────────────────────────────────────────
+
+
+def _labelled(label: str, value: str) -> list[str]:
+    """A field on its own line; a TSV table below its label, as rendered."""
+    return [f"{label}:", *value.splitlines()] if "\t" in value else [f"{label}: {value}"]
+
+
+def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
+    """A dose as plain lines, each field under the name ``put_sessions``' ``dose`` gives it: the
+    state, then each week headed by its ISO week (and its name in ``names``) and its ``week`` line."""
+    names = names or {}
+    state = dose.state
+    lines = [f"goal: {state.goal}", f"phase: {state.phase}", *_labelled("absorbed_28d", state.absorbed_28d),
+             f"deviations_28d: {state.deviations_28d}", f"latest: {state.latest}"]
+    for week in dose.weeks:
+        name = f" {names[week.iso_week]}" if week.iso_week in names else ""
+        lines += [f"{week.iso_week}{name}: {week.week}", f"baseline: {week.baseline}",
+                  *_labelled("sports", week.sports)]
+        if week.run_spike is not None:
+            lines.append(f"run_spike: {week.run_spike}")
+        lines += [f"intensity: {week.intensity}", f"hard: {week.hard}", f"rest_planned: {week.rest_planned}",
+                  f"estimates: {week.estimates}"]
+    if dose.more is not None:
+        lines.append(dose.more)
+    return lines
+
+
+def brief_dose(session: Session, *, today: dt.date) -> list[str]:
+    """The brief's training dose (``traen.coach.items.brief``, which takes it injected): the state and
+    this ISO week's and the next's dose, as :func:`read_dose` reads them, as :func:`dose_lines`."""
+    this, following = iso_week_of(today), iso_week_of(today + dt.timedelta(days=7))
+    dose = read_dose(session, [this, following], today=today)
+    return dose_lines(dose, names={this: "this week", following: "next week"})

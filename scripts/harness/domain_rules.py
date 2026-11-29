@@ -984,30 +984,32 @@ def check_past_done_override() -> CheckResult:
     )
 
 
-#: The plan store's write, and the keyword every caller of it passes.
+#: The plan store's write, and the keywords every caller of it passes: the brief token's two marks.
 ITEM_WRITE_MODULE = "traen/coach/items/write.py"
 ITEM_WRITE = "put_items"
-ITEM_WRITE_STAMP = "expected_stamp"
+ITEM_WRITE_STAMPS = ("expected_stamp", "expected_inputs")
 SESSION_WRITE_STAMP = "check_brief"
 
 
 def check_item_write_stamp() -> CheckResult:
-    """Every caller of the plan store's write, and of the session write, passes the brief's stamp.
+    """Every caller of the plan store's write, and of the session write, passes the brief's marks.
 
     Under `traen/` and `scripts/`, outside the harness and the defining module
     (`traen/coach/items/write.py`): every call of `put_items`, by that name, an import alias or an
-    attribute, passes `expected_stamp=` by keyword, with a value that holds no literal `None` (a
-    `**kwargs` does not count); no code refers to `put_items` without calling it (handed on, bound,
-    or named to `getattr`), since that call could not be read; and at least one caller exists. Every
+    attribute, passes `expected_stamp=` and `expected_inputs=` (`ITEM_WRITE_STAMPS`) by keyword, each
+    with a value that holds no literal `None` (a `**kwargs` does not count); no code refers to
+    `put_items` without calling it (handed on, bound, or named to `getattr`), since that call could
+    not be read; and at least one caller exists. Every
     call of the core session write (`traen.coach.write.put_sessions`, imported from the package or a
     module of it, relatively too, or read off its module) passes `check_brief=`, the same comparison
     handed in, with no literal `None` (WORKLOG D150: compared before the write instead, an item write
     landed between and the session was written on a stale brief).
-    Why: `expected_stamp=None` skips the comparison under the athlete's item lock, so a published
-    write would land against a plan its author never read (read before write, P4 A.2 and A.7). None
-    is for the test seeds and the core's own tests, which live in `tests/`, outside this scan.
-    Fix: take the stamp from the brief token (`traen.app.tools.plan_gate.signed_stamp`) and pass it.
-    Not seen: a stamp variable that is None at run time (the gate returns an int or raises).
+    Why: `expected_stamp=None` or `expected_inputs=None` skips a comparison under the athlete's item
+    lock, so a published write would land against a plan, or past an athlete's input, its author
+    never read (read before write, P4 A.2 and A.7; WORKLOG D199). None is for the test seeds and the
+    core's own tests, which live in `tests/`, outside this scan.
+    Fix: take the marks from the brief token (`traen.app.tools.plan_gate.signed_marks`) and pass both.
+    Not seen: a mark variable that is None at run time (the gate returns two ints or raises).
     """
     name = "item-write-stamp"
     offenders: list[str] = []
@@ -1039,11 +1041,12 @@ def check_item_write_stamp() -> CheckResult:
                     continue
                 callers += 1
                 called.add(id(node.func))
-                stamp = next((kw.value for kw in node.keywords if kw.arg == ITEM_WRITE_STAMP), None)
-                if stamp is None:
-                    offenders.append(f"{rel}:{node.lineno} calls {ITEM_WRITE} without {ITEM_WRITE_STAMP}")
-                elif any(isinstance(part, ast.Constant) and part.value is None for part in ast.walk(stamp)):
-                    offenders.append(f"{rel}:{node.lineno} passes an {ITEM_WRITE_STAMP} that can be None")
+                for keyword in ITEM_WRITE_STAMPS:
+                    stamp = next((kw.value for kw in node.keywords if kw.arg == keyword), None)
+                    if stamp is None:
+                        offenders.append(f"{rel}:{node.lineno} calls {ITEM_WRITE} without {keyword}")
+                    elif any(isinstance(part, ast.Constant) and part.value is None for part in ast.walk(stamp)):
+                        offenders.append(f"{rel}:{node.lineno} passes an {keyword} that can be None")
             for node in walked(tree):
                 # A string naming it counts only as ``getattr``'s argument: the formats' Reader
                 # markers name the write as text too.
@@ -1057,9 +1060,10 @@ def check_item_write_stamp() -> CheckResult:
         return CheckResult(
             name,
             False,
-            "A plan-item write past the brief's stamp:\n" + "\n".join(f"  - {o}" for o in offenders),
+            "A plan-item write past the brief's marks:\n" + "\n".join(f"  - {o}" for o in offenders),
         )
-    return CheckResult(name, True, f"Every caller of {ITEM_WRITE} ({callers}) passes {ITEM_WRITE_STAMP}, "
+    marks = " and ".join(ITEM_WRITE_STAMPS)
+    return CheckResult(name, True, f"Every caller of {ITEM_WRITE} ({callers}) passes {marks}, "
                                    f"every caller of {SESSION_WRITE} {SESSION_WRITE_STAMP}.")
 
 

@@ -6,15 +6,17 @@
 the adapters': the core writes take no token, so the test seeds are untouched. ``plan_revert`` is not
 gated, so it hands out no token either.
 
-**Where the stamp is compared.** Both writes compare it under the athlete's item lock, in their own
-transaction. The item write does so in the core. The session write's core may not import the item
-store's write, so the comparison is handed to it (:func:`stamp_check`) and runs as that
-transaction's first statement; a first comparison here, before the write's own checks, only answers
-early. **Lock order: the athlete's item lock, then the week rows** (and then whatever a row's trigger
-takes). Nothing takes the item lock while holding a week's, and no second connection holds it
-(WORKLOG D150). The wait is bounded (``db.scoped.LOCK_WAIT``), on every plan write and its forms of
-``plan_revert``: a write whose wait runs out is ``BUSY``, a named retry (:func:`refused_when_busy`),
-and has written nothing.
+**Where the marks are compared.** The token signs two (``brief_token.BriefMarks``): the item stamp
+and the athlete-input mark. Both writes compare both under the athlete's item lock, in their own
+transaction, the stamp first, so an item change keeps its words and new input from the athlete says
+so (``brief_token.ATHLETE_WROTE``). The item write does so in the core. The session write's core may
+not import the item store's write, so the comparison is handed to it (:func:`brief_check`) and runs
+as that transaction's first statement; a first comparison here, before the write's own checks, only
+answers early. A session write moves neither mark, so its token stays good. **Lock order: the
+athlete's item lock, then the week rows** (and then whatever a row's trigger takes). Nothing takes
+the item lock while holding a week's, and no second connection holds it (WORKLOG D150). The wait is
+bounded (``db.scoped.LOCK_WAIT``), on every plan write and its forms of ``plan_revert``: a write
+whose wait runs out is ``BUSY``, a named retry (:func:`refused_when_busy`), and has written nothing.
 
 A refusal is logged by its tool and code, never its message, which may quote what the caller sent.
 """
@@ -37,6 +39,8 @@ from traen.schemas.storable import CANNOT_BE_STORED, storable
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
+
+    from traen.app.mcp.brief_token import BriefMarks
 
 logger = structlog.get_logger(__name__)
 
@@ -79,44 +83,47 @@ def refused_when_busy(tool: str) -> Iterator[None]:
                                     "for it. Send the same call again. Nothing was written.") from None
 
 
-def signed_stamp(tool: str, brief: str | None, athlete_id: UUID) -> int:
-    """The stamp of a brief token that is this athlete's and within its day; refused otherwise."""
-    from traen.app.mcp.brief_token import BriefTokenRefused, stamp_of
+def signed_marks(tool: str, brief: str | None, athlete_id: UUID) -> BriefMarks:
+    """The marks of a brief token that is this athlete's and within its day; refused otherwise."""
+    from traen.app.mcp.brief_token import BriefTokenRefused, marks_of
 
     try:
-        return stamp_of(brief, athlete_id)
+        return marks_of(brief, athlete_id)
     except BriefTokenRefused as exc:
         raise refused(tool, exc.code, exc.message) from None
 
 
-def require_current_brief(tool: str, brief: str | None, athlete_id: UUID) -> int:
-    """The gate before a session write's own checks: the token, then its stamp against the athlete's
-    item revision count as it stands. Returns the stamp, for :func:`stamp_check` to compare again
-    where it counts. Inside the athlete's scope."""
+def require_current_brief(tool: str, brief: str | None, athlete_id: UUID) -> BriefMarks:
+    """The gate before a session write's own checks: the token, then its marks against the athlete's
+    item revision count and input mark as they stand. Returns the marks, for :func:`brief_check` to
+    compare again where it counts. Inside the athlete's scope."""
     from traen.db.session import open_session
 
-    expected = signed_stamp(tool, brief, athlete_id)
+    expected = signed_marks(tool, brief, athlete_id)
     with open_session() as session:
-        _compare_stamp(tool, session, expected)
+        _compare(tool, session, expected)
     return expected
 
 
-def stamp_check(tool: str, expected: int) -> Callable[[Session], None]:
+def brief_check(tool: str, expected: BriefMarks) -> Callable[[Session], None]:
     """What a session write runs as its transaction's first statement: the athlete's item lock, held
-    until that transaction ends, then the stamp's comparison."""
+    until that transaction ends, then the marks' comparison."""
 
     def check(session: Session) -> None:
         from traen.coach.items.write import lock_items
 
         lock_items(session)
-        _compare_stamp(tool, session, expected)
+        _compare(tool, session, expected)
 
     return check
 
 
-def _compare_stamp(tool: str, session: Session, expected: int) -> None:
-    from traen.app.mcp.brief_token import BRIEF_REPAIR
+def _compare(tool: str, session: Session, expected: BriefMarks) -> None:
+    from traen.app.mcp.brief_token import ATHLETE_WROTE, BRIEF_REPAIR
+    from traen.interactions.input_log import input_mark
     from traen.plan.items_read import revision_count
 
-    if revision_count(session) != expected:
+    if revision_count(session) != expected.stamp:
         raise refused(tool, "STALE_BRIEF", f"the plan's items changed since the brief was built. {BRIEF_REPAIR}")
+    if input_mark(session) != expected.inputs:
+        raise refused(tool, "STALE_BRIEF", ATHLETE_WROTE)

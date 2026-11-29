@@ -16,6 +16,7 @@ from tests.traen.plan_items.seed import seed_item
 from traen.analytics import plan_measures as pm
 from traen.app.mcp.toolspec import description_for
 from traen.app.tools import plan_brief
+from traen.coach.dose import brief_dose
 from traen.coach.items import brief as brief_module
 from traen.coach.items.brief import CUT_ORDER, build_brief
 from traen.db.session import session_scope
@@ -75,7 +76,8 @@ def _seed(engine) -> None:
 
 def _brief(engine, max_chars: int):
     with time_machine.travel(CLOCK, tick=False), session_scope(engine) as s:
-        return build_brief(s, max_chars=max_chars, today=TODAY, measure_reader=pm.print_measure)
+        return build_brief(s, max_chars=max_chars, today=TODAY, measure_reader=pm.print_measure,
+                           dose_reader=brief_dose)
 
 
 def _tighter(size: int, brief) -> int:
@@ -120,7 +122,7 @@ def test_the_fallback_says_in_part_1_what_it_left_out(engine, monkeypatch):
         assert (LEFT_OUT in part_1) is fell_back, brief.cut
         if fell_back:
             fallbacks += 1
-            for part in ("goals", "current phase", "this week and next", "open hypotheses", "drift", "last changes"):
+            for part in ("goals", "current phase", "week items' intent", "open hypotheses", "drift", "last changes"):
                 assert part in part_1, part
         if brief.cut == ["the rest to the index counts"]:
             break
