@@ -6,16 +6,17 @@ built: done
 
 # Re-transform
 
-A transform reads an activity's stored recording and summary and writes what derives from it: load,
-laps, bests, streams, labels and the link to the plan. A sync transforms only new or changed activities,
-and the recent ones a declared threshold [queues](../../thresholds/threshold-rescore/README.md); older or
-self-reported ones, a changed rule or a new time zone wait for the operator's re-transform, from a
-date or over all history, one sport if named, without Garmin.
+A transform derives an activity's load, laps, bests, streams, labels and plan link from its recording
+and summary. A sync transforms only new or changed activities, and the recent ones a declared
+threshold [queues](../../thresholds/threshold-rescore/README.md); older or self-reported ones, a changed
+rule or a new time zone wait for the operator's re-transform, from a date or over all history, one sport
+if named, without Garmin.
 
-Each activity is scored on its day's thresholds, which a test sets only for later days, so a re-transform
-repeats the first sync. A dry run comes first: in memory, writing nothing, it says per athlete and sport
-how load, fitness, labels, ratios, reps, zones and each day's thresholds would change. The owner approves
-the real run, which keeps an activity's report or flag.
+Each activity is scored on its day's thresholds: an extracted test sets only later days (a declaration
+counts from its own date); a re-transform repeats a first sync that held every earlier activity. A dry
+run comes first, writing nothing: per athlete and sport, how load, fitness, labels, ratios, reps, zones
+and each day's thresholds would change. The owner approves the real run, which keeps reports and
+flags.
 
 ## Works when
 

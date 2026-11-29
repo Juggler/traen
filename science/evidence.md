@@ -1742,19 +1742,38 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** E-S183; **Status:** current
 
 ### E-S185: An activity is scored on the thresholds from before its day; its own test counts from the next day
-- **Claim:** Scoring an activity on athlete-local day D (its load, intensity, zone minutes and stored adherence)
-  reads the activity-derived candidates (protocol extraction, the provisional LTHR's pool) only from activities
-  started before the local midnight that opens D. A stored declaration dated on or before D counts, and recency
-  and staleness are counted on D. A read of the threshold now includes today. This is a reproducibility
-  convention: no source says whether a test scores itself. Intervals.icu stores the threshold on each activity when
-  it is processed and applies a later change forward only. The cost is on the test day, whose load errs by the
-  threshold change: TSS scales with IF squared, so a 5 % FTP gain read on the old FTP puts that session's TSS about
-  10 % high. An athlete with no anchor scores a first test day on the provisional estimate or the fallback. A
-  declaration dated D still scores D, even one naming that day's recording: the stated asymmetry.
-- **Source:** [Intervals.icu FAQ 2026](sources/intervals-icu-2026-ftp-faq.md); E-S139, E-S173
-- **Strength:** none (convention); practitioner precedent
-- **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre)
-- **Used in:** `traen/analytics/threshold_state/horizon.py` (`scoring_horizon`, `ScoringHorizon`); **Status:** current
+- **Claim:** Scoring an activity on athlete-local day D (its load, intensity, zone minutes, stored adherence and its
+  session analysis) reads the activity-derived candidates (protocol extraction, the provisional LTHR's pool) only
+  from activities started before the local midnight that opens D; the pool's lookback ends at the same instant. A
+  stored candidate dated on or before D (a declaration, a reviewed LTHR or CSS) counts, and recency and staleness
+  are counted on D. A read of the threshold now, and a forecast of any later day, includes today. This is a
+  reproducibility convention: no source says whether a test scores itself. Intervals.icu copies the FTP onto each
+  activity, does not rewrite old activities when it changes, and keeps the previous FTP until the athlete accepts
+  an eFTP. GoldenCheetah analyses an activity on the zone set dated for it and adopts a model estimate only by the
+  athlete's action. TrainingPeaks can apply a detected threshold automatically; the pages read do not say whether
+  the detecting workout is re-scored. The cost falls on the test day. TSS = hours x IF^2 x 100 (Friel 2009), so a
+  test showing FTP 5 % higher, scored on the old FTP, reads that session's TSS 10.25 % high, and a 5 % drop reads
+  it 9.75 % low. HR load moves more: traen's TRIMP normaliser (a·x·e^(b·x), b = 1.92) gives about 3 to 4 % of load
+  per 1 % of LTHR at LTHR 165 and resting HR 50. An athlete with no anchor scores a first test day on the
+  provisional estimate or the fallback. A declaration dated D still scores D, even one naming that day's
+  recording: the stated asymmetry.
+- **Source:** [Intervals.icu FAQ 2026](sources/intervals-icu-2026-ftp-faq.md),
+  [GoldenCheetah nd](sources/goldencheetah-nd-training-zones.md),
+  [Johnson 2013](sources/johnson-2013-tp-threshold-notifications.md), [Friel 2009](sources/friel-2009-estimating-tss.md);
+  E-S139, E-S173
+- **Strength:** none (convention); practitioner precedent; method definition for the cost
+- **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre; post 2026-11-29)
+- **Used in:** `traen/analytics/threshold_state/horizon.py` (`scoring_horizon`, `ScoringHorizon`); `candidates.py`
+  (`evidence_end`, `_window`, `derive_workout_candidates`, `derive_provisional_lthr_candidates`,
+  `prime_threshold_reads`); `service.py` (`get_threshold_state` `activity_horizon`); `traen/analytics/zones_view.py`
+  (`AsOf`, `build_threshold_dict`, `get_current_training_zones`, `transform_anchors`, `load_anchor_state`,
+  `anchor_snapshot`); `traen/analytics/prediction/snapshot.py` (`AnchorSnapshot.for_day`); `traen/coach/write/txn.py`
+  (`AnchorRead.on`, `AnchorRead.prediction`); `traen/sync/service.py` (`_get_athlete_metrics`, `_get_zone_sets`);
+  `traen/sync/plan_match.py`; `traen/sync/manual.py` (`_planned_estimate`); `traen/analytics/swim_css.py`
+  (`resolve_css_seconds_per_100m`); `traen/analytics/execution.py` (`own_day_horizons`,
+  `_session_execution_reports`); `traen/analytics/session_analysis/subject.py`; `traen/sync/activity_flags.py`;
+  **Status:** current
+
 ### E-S186: Stored decoupling needs at least 20 min of valid 1 Hz pairs per half
 - **Claim:** at least 1,200 valid pairs per half (at least 40 min of paired work). Cardiovascular drift starts after
   10-20 min (E-S65) and HR settles with a time constant of about 58 s (E-S63); House sets a 40-min floor for the
@@ -1827,3 +1846,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-29, by sport-science-reviewer, for W4d (post)
 - **Used in:** `traen/transformers/garmin.py::_session_label`, `traen/transformers/domain_classifier.py::classify_session`;
   **Status:** current
+
+### E-S192: A rep's target resolves on the anchor set its outcome is scored on, stale and provisional anchors included
+- **Claim:** `session_structure` uses one set to resolve each prescribed target, score each rep's outcome and publish
+  `anchors`. The set is the session day's stale-inclusive anchors at its scoring horizon (E-S185), the set the sync
+  stores adherence on (round 2 item 18). A percent target on an FTP past its staleness band (E-S16; 120 days in the
+  test) now resolves where it read `no_anchor`, and so does an `of: lthr_*` target on the provisional LTHR. A zone
+  target still needs the targeting pass's zone set, so it reads `no_anchor` on a stale anchor. No source says which
+  anchor an analysis target should name; the rule is coherence between a target and the outcome read against it.
+  traen calls stale and provisional anchors "reference only", so each such target carries its anchor's status.
+- **Source:** none; E-S16, E-S185
+- **Strength:** none (convention)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (post)
+- **Used in:** `traen/analytics/session_analysis/subject.py` (`_build`, "Which anchors"), `segments.prescribed_target`,
+  `compare._side`, `history._match`; **Status:** current

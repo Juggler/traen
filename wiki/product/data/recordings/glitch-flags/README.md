@@ -10,9 +10,10 @@ A recording can be wrong in a way no rule catches, such as a GPS jump that sets 
 athlete's word, the operator flags it as a glitch, with a reason. Its efforts then leave every reading
 of efforts: personal bests and best efforts, threshold evidence, benchmarks and efficiency trends.
 
-Its time, distance and load still count, scored like every activity on thresholds from before its day, so
-the flag leaves its own load alone. A threshold the athlete declared from it stays as declared, with a
-warning. The days after it keep the load they were scored with until the transforms are run again.
+Its time, distance and load still count, scored like every activity on thresholds from the activities
+before its day, so the flag leaves its own load alone. A threshold the athlete declared from it stays as
+declared, with a warning. The days after it keep the load they were scored with until the transforms
+are run again.
 
 The flag outlives a re-transform and a re-sync, and is never deleted: taking it back stamps it, and the
 efforts count again.
