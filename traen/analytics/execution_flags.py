@@ -78,7 +78,7 @@ _PROXIMITY_DAYS = 7
 ADVERSE_CHANNELS_PER_DAY = 2
 #: The HRV trend's channel, read off the overnight HRV (the trend flag's metric).
 HRV_CHANNEL = "hrv"
-#: Each metric an adverse-day channel (``_persistent_channel``) is read from: the overnight
+#: Each metric an adverse-day channel (``persistent_channel``) is read from: the overnight
 #: HRV for the HRV trend, and ``wellness_view.PERSISTENT_CHANNELS`` for resting HR and sleep.
 CHANNEL_OF_METRIC: dict[WellnessMetric, str] = {
     WellnessMetric.OVERNIGHT_HRV: HRV_CHANNEL,
@@ -86,7 +86,7 @@ CHANNEL_OF_METRIC: dict[WellnessMetric, str] = {
 }
 
 
-def _persistent_channel(flag) -> str | None:
+def persistent_channel(flag) -> str | None:
     """The channel a week summary's wellness flag (``traen.analytics.week.WellnessFlag``)
     stands for when it reads as persistently adverse, else None: the HRV trend's
     concern/alarm candidate, or a 7-day mean beyond the band in its channel's adverse
@@ -105,8 +105,8 @@ def adverse_wellness_days(flags) -> dict[datetime.date, list]:
 
     A day is adverse when at least :data:`ADVERSE_CHANNELS_PER_DAY` independent channels —
     the HRV trend, resting HR, sleep — are each persistently beyond the athlete's reference
-    on it (``_persistent_channel``). The one reading, shared by the headroom gate here and
-    the load watch's persistent-fatigue sign (``traen.analytics.load_watch``).
+    on it (``persistent_channel``). The one reading, shared by the headroom gate here and
+    Today's Overnight panel (``traen.pages.dashboard.readiness``), which reads it on one day.
 
     Why both persistence and a second channel (m007 finding F-1, 2026-10-15): when one night
     beyond the band on any of seven channels counted, ordinary day-to-day noise marked most
@@ -120,7 +120,7 @@ def adverse_wellness_days(flags) -> dict[datetime.date, list]:
     """
     by_day: dict[datetime.date, dict[str, list]] = defaultdict(lambda: defaultdict(list))
     for flag in flags:
-        channel = _persistent_channel(flag)
+        channel = persistent_channel(flag)
         if channel is not None:
             by_day[flag.date][channel].append(flag)
     return {

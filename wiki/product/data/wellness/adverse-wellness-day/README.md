@@ -14,8 +14,9 @@ beyond the band in the adverse direction (resting heart rate high, sleep low).
 
 A day is adverse when at least two channels are off on it. One bad night on any channel marked most days
 adverse, and either rule alone still shut the gates most months; together they hold noise to 1–3 % of days
-(m007 F-1). A change to these thresholds or floors brings a before-and-after rate on seeded noise. An adverse
-day withholds the headroom [execution flag](../../matching/execution-flags/README.md).
+(m007 F-1). A threshold or floor change brings a before-and-after rate on seeded noise. An adverse day
+withholds the headroom [execution flag](../../matching/execution-flags/README.md); Today's
+[Overnight panel](../../../ui/today/readiness/README.md) marks it.
 
 ## Open questions
 
