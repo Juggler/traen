@@ -155,7 +155,7 @@ DEFINER_FUNCTIONS_ALLOWED = ("public.bump_athlete_data_version()",)
 #: owner bump another athlete's data version.
 TRIGGER_FUNCTION = "public.bump_athlete_data_version()"
 #: Tables the app role may only insert into and read.
-APPEND_ONLY_TABLES = ("answer_history", "tool_calls", "plan_item_revisions")
+APPEND_ONLY_TABLES = ("answer_history", "tool_calls", "plan_item_revisions", "athlete_inputs")
 #: Tables the app role may not delete from (nothing in the app deletes an athlete).
 NO_DELETE_TABLES = ("athletes",)
 

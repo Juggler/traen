@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from traen.db.models import RawActivity
 from traen.db.session_report_models import SessionReport
+from traen.interactions.input_log import APP, note_input
 from traen.interactions.session_report import build_view, raw_for_key, report_for_raw
 from traen.schemas.session_report import SessionReportPatch, SessionReportView
 
@@ -58,7 +59,8 @@ def put_session_report(
     ``source`` says who ENTERED the record and is stamped on creation only; a later
     write never rewrites it (the agent design's G2: a daily relaying a check-in
     answer into a report the athlete typed on the dashboard does not relabel it).
-    ``updated_by`` (default: ``source``) names the latest writer.
+    ``updated_by`` (default: ``source``) names the latest writer; a write by the app
+    (``input_log.APP``) that created the record or changed a value is noted as the athlete's input.
 
     Fields the caller mentioned are written; fields it did not are left alone;
     an explicit ``null`` clears. Does not commit — the caller's session does.
@@ -118,6 +120,7 @@ def put_session_report(
             # under the lock — a sync may just have re-pointed a self-report's record onto it.
             lock_recording(db, raw)
             report = report_for_raw(db, raw.id)
+    created = report is None
     if report is None:
         report = SessionReport(raw_activity_id=raw.id, source=source)
         db.add(report)
@@ -125,9 +128,13 @@ def put_session_report(
         return build_view(db, raw, report)
     report.updated_by = updated_by or source
 
-    for name, value in patch.assignments().items():
+    assignments = patch.assignments()
+    changed = created or bool(carried) or any(getattr(report, name) != value for name, value in assignments.items())
+    for name, value in assignments.items():
         setattr(report, name, value)
     db.flush()
+    if changed and report.updated_by == APP:
+        note_input(db, "report", report.id)
     if carried:
         release_carried_words(db, raw, carried)
 

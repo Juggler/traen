@@ -91,6 +91,7 @@ UNREAD_TABLES = {
     "page_cache": "this store itself",
     "page_views": "when each page was last served (traen.pages.views)",
     "athlete_data_versions": "the versions themselves",
+    "athlete_inputs": "when the athlete gave input in the app (the brief token's input mark)",
     "push_subscriptions": "the athlete's push devices",
     "questions": "check-ins (/api/state)",
     "session_comments": "session comments (/api/state)",

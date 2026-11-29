@@ -31,6 +31,7 @@ from traen.db.interactions_models import (
     SessionComment,
     SessionTimer,
 )
+from traen.interactions.input_log import APP, note_input
 from traen.timezone import utc_stamp
 
 # Completions retired (manual-completed-sessions): marking a session done now
@@ -42,6 +43,8 @@ from traen.timezone import utc_stamp
 
 
 def add_comment(s: Session, session_id: str, body: str) -> dict:
+    """The athlete's comment on a session, from the dashboard (its one caller): noted as their input
+    (``traen.interactions.input_log``)."""
     body = body.strip()
     if not body:
         raise ValueError("empty comment")
@@ -49,6 +52,7 @@ def add_comment(s: Session, session_id: str, body: str) -> dict:
     row = SessionComment(session_id=session_id, body=body, source="athlete", created_at=created_at)
     s.add(row)
     s.flush()
+    note_input(s, "comment", row.id)
     return {"id": row.id, "session_id": session_id, "body": body, "created_at": created_at}
 
 
@@ -356,7 +360,8 @@ def record_check_in_answer(
     False), a different one replaces it and says what it replaced. The replaced value, its
     source and its ``created_at`` are kept as one ``answer_history`` row (:class:`AnswerHistory`),
     stored as they were and never interpreted; nothing reads that row yet. Two first answers for
-    one day at once are the same: the later one meets the earlier as stored."""
+    one day at once are the same: the later one meets the earlier as stored. An answer from the app
+    (``source`` ``input_log.APP``) that changed what was stored is noted as the athlete's input."""
     q = get_question(s, question_id)
     if q is None:
         raise ValueError(f"no check-in with id {question_id!r}")
@@ -393,6 +398,8 @@ def record_check_in_answer(
         s.flush()
         row.value, row.source, row.created_at = stored, source, utc_stamp()
     s.flush()
+    if changed and source == APP:
+        note_input(s, "answer", f"{question_id}:{answer_date}")
     out = {"question_id": question_id, "date": answer_date, "value": stored, "prompt": q.prompt, "kind": q.kind,
            "changed": changed}
     if previous is not None:

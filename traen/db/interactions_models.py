@@ -191,6 +191,36 @@ class AnswerHistory(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
     )
 
 
+#: The kinds of input :class:`AthleteInput` counts (``ck_athlete_input_kind``), as part 1 of the brief
+#: names them.
+ATHLETE_INPUT_KINDS = ("answer", "comment", "report", "activity")
+
+
+class AthleteInput(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
+    """One input the athlete made in the app: a check-in answer, a session comment, a session report,
+    an activity ticked, logged or taken back. Append-only (migration ``c4e8a1f6b2d9``).
+
+    The athlete's words and numbers stay in their own tables; a row here holds only the ``kind``, the
+    ``ref`` of what it was about (an id, never text) and when (``at``). Its one writer is
+    ``traen.interactions.input_log.note_input``, called in the transaction that stores the input, so
+    the two land or fail together. Its count is the athlete-input mark the brief token signs
+    (``traen.app.mcp.brief_token``): the app role may only insert and read it
+    (``traen.db.readonly_grants.APPEND_ONLY_TABLES``), so the count only grows. No page reads it
+    (``traen.pages.cache.UNREAD_TABLES``).
+    """
+
+    __tablename__ = "athlete_inputs"
+
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    ref: Mapped[str] = mapped_column(Text, nullable=False)
+    at: Mapped[datetime] = mapped_column(UTCDateTime, server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        CheckConstraint("kind IN ('" + "', '".join(ATHLETE_INPUT_KINDS) + "')", name="ck_athlete_input_kind"),
+        Index("ix_athlete_inputs_at", "athlete_id", "at"),
+    )
+
+
 class SwimParseJob(AthleteScopedMixin, Base):
     """One press of Send on a swim report — the parse as a job the server owns.
 

@@ -36,6 +36,7 @@ from traen.db.models import (
 )
 from traen.db.scoped import get_plan_session, newest_detached_report, newest_withdrawn_log
 from traen.enums import SportType, load_basis_key
+from traen.interactions.input_log import APP, note_input
 from traen.schemas.activity_detail import is_activity_key
 from traen.schemas.manual_activity import MAX_LOGGED_LOAD, MAX_LOGGED_MINUTES, ManualActivityLog
 from traen.schemas.strength import StrengthCompletionLog, StrengthSetActual, StrengthSetComparison
@@ -255,6 +256,9 @@ def log_manual_activity(
     returns ``None`` having written nothing. **Only a claiming call can return
     ``None``** — without a claim there is no conflict target and a row always
     comes back.
+
+    A log from the app (``source`` ``input_log.APP``: the tick, the swim report) is noted as the
+    athlete's input; one through a tool is not.
     """
     if not allow_duplicate:
         conflicts = overlapping_activities(db, log)
@@ -284,6 +288,8 @@ def log_manual_activity(
     raw_id = db.execute(insert.returning(RawActivity.id)).scalar_one_or_none()
     if raw_id is None:
         return None  # the claim is held — the caller resolves to its holder
+    if log.source == APP:
+        note_input(db, "activity", key)
     raw = db.get(RawActivity, raw_id)
 
     activity = SyncService(db, match_plan=match_plan).transform_one(raw)
@@ -1218,7 +1224,8 @@ def remove_completion(db: Session, session_id: str) -> dict | None:
     record and its payload for a re-tick (:func:`_delete_rows_for_raw`). Only rows the
     dashboard materialised qualify — log_activity rows and synced activities linked to
     the session are left alone. Returns the deletion echo, or None if there was
-    nothing to remove."""
+    nothing to remove. Its one caller is the dashboard's route, so each activity it
+    removes is noted as the athlete's input (``traen.interactions.input_log``)."""
     if find_plan_session(db, session_id) is None:
         raise NoPlanSession(f"no plan session with id {session_id!r}")
 
@@ -1245,4 +1252,7 @@ def remove_completion(db: Session, session_id: str) -> dict | None:
     if not raws:
         return None
     summaries = [_delete_rows_for_raw(db, raw) for raw in raws]
+    for summary in summaries:
+        if summary["deleted"]:
+            note_input(db, "activity", summary["activity_key"])
     return summaries[0] if len(summaries) == 1 else {"removed": summaries}
