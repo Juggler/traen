@@ -438,7 +438,9 @@ stage's rules are in its module's docstring; this section names the decisions an
   deliberately does not. Dead time and breaks past a quarter of the session ask whether a set was
   missed (`LARGE_DEAD_TIME`, D36).
 - Every call is priced in `llm_cost_events` (`accounting.tracked_message`). The billable eval is
-  `scripts/eval/swim_parse.py`; CI never runs it. `scripts/eval/swim_parse_replay.py` records a live
+  `scripts/eval/swim_parse.py`; CI never runs it. Its second corpus is the athlete's recorded reports,
+  labelled by the parse they accepted (`traen swim recorded-cases`, `interactions/swim_export.py`), kept
+  outside the repository. `scripts/eval/swim_parse_replay.py` records a live
   run's samples once and replays them for free, as built or under a candidate rule: the paired
   replay.
 

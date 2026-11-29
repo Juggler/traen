@@ -28,10 +28,12 @@ def _anthropic_swim_parse(monkeypatch):
     Anthropic structured driver rather than the shipped meta: default. The two refs stay
     distinct so the escalation path is a step UP to another model rather than a retry on
     the same one, and the Anthropic structured transport disables thinking, so the shared
-    effort is ``none``."""
+    effort is ``none``. The ceiling is one the non-streaming transport can send
+    (``models.ANTHROPIC_NONSTREAMING_MAX_TOKENS``)."""
     monkeypatch.setenv("SWIM_PARSE_MODEL", "anthropic:claude-sonnet-5")
     monkeypatch.setenv("SWIM_PARSE_ESCALATION_MODEL", "anthropic:claude-opus-5")
     monkeypatch.setenv("SWIM_PARSE_EFFORT", "none")
+    monkeypatch.setenv("SWIM_PARSE_MAX_TOKENS", "16000")
 
 
 TEXT = "600m WU\n7x100m st. 2:00. Avg pace 1:21"

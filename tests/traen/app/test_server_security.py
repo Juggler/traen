@@ -103,6 +103,7 @@ def test_oauth_mode_refuses_missing_claude_auth(monkeypatch):
     for ref in ("SWIM_PARSE_MODEL", "SWIM_PARSE_ESCALATION_MODEL"):
         monkeypatch.setenv(ref, "anthropic:claude-opus-5")
     monkeypatch.setenv("SWIM_PARSE_EFFORT", "none")
+    monkeypatch.setenv("SWIM_PARSE_MAX_TOKENS", "16000")
     _clear_agent_auth(monkeypatch)
     with pytest.raises(RuntimeError, match="Claude API auth"):
         build_app()

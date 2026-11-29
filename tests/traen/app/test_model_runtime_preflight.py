@@ -33,6 +33,7 @@ def _pin_every_surface_to_openai(monkeypatch, *, effort: str = "none") -> None:
         monkeypatch.setenv(field.upper(), _OPENAI_REF)
     monkeypatch.setenv("SWIM_PARSE_EFFORT", effort)
     monkeypatch.setenv("SHOE_PICK_EFFORT", effort)  # the shoe default (high) is not every model's rung
+    monkeypatch.setenv("SWIM_PARSE_MAX_TOKENS", "16000")  # a ceiling every vendor's transport can send
     monkeypatch.setenv("OPENAI_API_KEY", "test-openai-key")
     for var in (
         "ANTHROPIC_API_KEY",
@@ -180,3 +181,18 @@ def test_the_default_deployment_is_spark_for_swims_and_haiku_for_shoes_and_needs
 
     monkeypatch.setenv("MODEL_API_KEY", "test-meta-key")
     _assert_model_runtime()
+
+
+def test_an_anthropic_swim_parse_under_the_spark_ceiling_fails_at_settings_construction(monkeypatch):
+    """Spark's 128 000 output ceiling is more than the Anthropic SDK sends without streaming, so a swim parse
+    moved to Claude with the ceiling left behind would fail every parse in transport. It fails here instead,
+    naming the ceiling's setting; a ceiling inside the bound boots."""
+    _pin_every_surface_to_openai(monkeypatch)
+    monkeypatch.setenv("SWIM_PARSE_MODEL", "anthropic:claude-haiku-5-5")
+    monkeypatch.setenv("SWIM_PARSE_ESCALATION_MODEL", "anthropic:claude-sonnet-5-5")
+    monkeypatch.setenv("SWIM_PARSE_EFFORT", "high")
+    monkeypatch.setenv("SWIM_PARSE_MAX_TOKENS", "128000")
+    with pytest.raises(ValueError, match="swim_parse_max_tokens"):
+        TraenSettings()
+    monkeypatch.setenv("SWIM_PARSE_MAX_TOKENS", "16000")
+    assert TraenSettings().swim_parse_max_tokens == 16_000

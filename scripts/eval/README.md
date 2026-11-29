@@ -23,6 +23,12 @@ uv run python scripts/eval/swim_parse.py                      # the whole corpus
 uv run python scripts/eval/swim_parse.py --repeat 5 --concurrency 6 --out runs.json
 ```
 
+The athlete's own recorded reports are the second corpus: `traen swim recorded-cases <folder>` (through
+`scripts/prod/traen_prod.py` for production) writes each with the parse the athlete accepted as its labels, to a
+folder outside the repository, and `--corpus <folder>` scores a candidate on them: "read as recorded" counts the
+runs whose parse reads the words as the accepted one did (the agreement form), and a miss the gate did not ask
+about is a silent error.
+
 ## The shoe pick (`shoe_pick.py`)
 
 Asks the real model which of the eleven kinds of run each labelled planned run is, and scores it by exact match,
