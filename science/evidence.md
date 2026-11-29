@@ -97,7 +97,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2026-11-16, finish-list R1 (abstract via Europe PMC).
 - **Used in:** `traen/analytics/audit/constants.py` (`LONG_RUN_SPIKE_SMALL`, `LONG_RUN_SPIKE_SEVERE`),
   `ramp.py` (`_long_run_spike`: one warning tier from >10 to ≤100 %; minutes-for-distance is the repo's proxy, not
-  supported by the source); **Status:** current
+  supported by the source; `spike_percent`, the rounding it and the session write's `run_spike` print,
+  `traen/coach/dose.py`, with no tier word); **Status:** current
 
 ### E-S08: The rpe_delta band of 0.75 has no source
 - **Claim:** a median rpe_delta of ≥ +0.75 or ≤ −0.75 over the trend window reads as a directional signal. It is a product heuristic, untuned.
@@ -221,8 +222,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (Frandsen full text via PMC, automated
   extraction; Buist from search snippets, sample size 532 or 352 unresolved)
 - **Used in:** `training_forecast`'s `ramp_pct` is a number, never a flag (D4); the whole-plan
-  `VOLUME_RAMP_TOO_STEEP` advisory, read by no one after WP29 step 6, left in plan-store package 5 (D168);
-  **Status:** current
+  `VOLUME_RAMP_TOO_STEEP` advisory, read by no one after WP29 step 6, left in plan-store package 5 (D168); the
+  session write's dose, which shows the previous week beside the planned one and never a ratio
+  (`traen/coach/dose.py`, WORKLOG D198); **Status:** current
 
 ### E-S21: A taper cuts volume by about 41-60 % over about 2 weeks, keeping intensity and frequency
 - **Claim:** pooled over 27 studies of runners, swimmers and cyclists, the largest performance effect came from a
@@ -392,7 +394,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** practitioner commentary
 - **Checked:** 2026-11-16, by sport-science-reviewer, for the product wiki truth-check review
 - **Used in:** `traen/analytics/audit/constants.py` (the comment under "Ramp": no planned-week : 28-day ratio), the
-  `audit-no-acwr` guard; **Status:** current
+  `audit-no-acwr` guard, which reads the session write's dose renderer too (`traen/coach/dose.py`, WORKLOG D198);
+  **Status:** current
 
 ### E-S36: Efficiency factor is compared only across similar submaximal aerobic sessions
 - **Claim:** EF (normalised power or normalised graded speed ÷ average heart rate) tracks aerobic fitness only
@@ -833,7 +836,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (running); none (other sports)
 - **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
 - **Used in:** `traen/analytics/audit/baselines.py` (`compute_baselines`; `SportBaselines.longest_minutes_30d`,
-  `longest_minutes_90d`); the longest-session printer; **Status:** current
+  `longest_minutes_90d`, `longest_executed_day_30d`); the longest-session printer; `put_sessions`' docstring and its
+  dose (`traen/coach/dose.py`: a percentage for the run only); **Status:** current
 
 ### E-S93: The pain-monitoring model's time-course rules remain unread at source
 - **Claim:** the 2007 RCT's abstract (38 patients, Achilles tendinopathy, continued loading under a pain-monitoring
@@ -926,7 +930,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none
 - **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (week_volume)
 - **Used in:** the week-volume printer (`traen/analytics/plan_measures.py`: `print_week_volume`, with
-  `week.commitment_shaped_activity_ids`); **Status:** current
+  `week.commitment_shaped_activity_ids`); the session write's dose, planned load by basis and no cross-sport total
+  (`estimator.load_basis`, `SportRamp.planned_load_by_basis`, `traen/coach/dose.py`); **Status:** current
 
 ### E-S101: A training best effort is not a maximal test; the 84-day window has no source
 - **Claim:** `get_duration_curve` returns the best value at fixed durations (bike 5 s to 60 min) and distances (run
@@ -1237,8 +1242,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md) (executed sessions only)
 - **Strength:** none (extension)
 - **Checked:** 2026-11-26, by sport-science-reviewer, for the projected baseline (WORKLOG D175)
-- **Used in:** `traen/analytics/audit/baselines.py` (`_projected`), `traen/analytics/audit/ramp.py`
-  (`_long_run_spike`), `traen/analytics/audit/dated.py` (`planned_exposures`); **Status:** current
+- **Used in:** `traen/analytics/audit/baselines.py` (`_projected`, `previous_week`), `traen/analytics/audit/ramp.py`
+  (`_long_run_spike`), `traen/analytics/audit/dated.py` (`planned_exposures`), `traen/coach/dose.py` (projected
+  and done labelled apart); **Status:** current
 
 ### E-S138: A swim send-off is the start-to-start clock of one repetition (definition)
 - **Claim:** "N × D on T" means each repetition starts T after the previous one, so one round's clock is
@@ -1389,7 +1395,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (B-9, moved unchanged)
-- **Used in:** `traen/analytics/audit/constants.py` (`FALLBACK_BUDGET`), `audit/distribution.py`, `prescription/analysis.py`, `prediction/tables.py`; **Status:** current
+- **Used in:** `traen/analytics/audit/constants.py` (`FALLBACK_BUDGET`), `audit/distribution.py`, `prescription/analysis.py`, `prediction/tables.py`; the session write's dose, which prints the fallback minutes as a count (`traen/coach/dose.py`); **Status:** current
 
 ### E-S150: Strength volume load is reps × external load; the session summary counts the planned sets
 - **Claim:** volume load = Σ reps × external load over done sets counted in reps, in kg or lb, all in one unit (none on a mix), extras included. This is McBride 2009's VL, one of several volume methods that give substantially different values across protocols. A set done each side counts its reps twice (traen's choice). The top set is the heaviest, more reps breaking a tie. The session summary's logged, exact and as-prescribed counts are over the planned sets; an exercise's logged count includes its extras.
@@ -1760,7 +1766,42 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre)
 - **Used in:** `traen/analytics/execution_flags.py` (`_MIN_ADVERSE_SESSIONS`); **Status:** current
 
-### E-S189: Every stream-backed session's label is the band reader's; measured on runs only
+### E-S188: Time in zone and session goal give different intensity distributions, by a factor of about 3 at high intensity
+- **Claim:** 570 sessions, 29 elite cross-country skiers. By time in zone: 96.1 % of time in zone 1, and 2.9 % /
+  1.1 % in zones 2 / 3. By session goal: 86.6 % of sessions in zone 1, and 11.1 % / 2.4 % in zones 2 / 3.
+  The hybrid method: 95.5 % / 3.6 % / 0.8 %. Converting: ×0.9 from time to sessions and ×1.1 back in zone 1;
+  ×3.0 and ×0.33 in zones 2 and 3 together. The study used HR, not prescriptions.
+- **Source:** [Sylta 2014](sources/sylta-2014-tid-quantification-methods.md)
+- **Strength:** study (elite, one camp)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1 (abstract via Europe PMC)
+- **Used in:** `traen/coach/dose.py` (`_intensity_text`: minutes per sport by domain; `_hard_text`: the hard and
+  quality sessions, dated, each with its workout type; both shown, WORKLOG D198). The sessions are traen's spacing
+  classes, not the source's session goal; **Status:** current
+
+### E-S189: Triathlon monitoring combines internal and external load; no single response marker predicts maladaptation
+- **Claim:** a combination of external and internal markers is best practice. "No single marker … consistently
+  predicts maladaptation or injury". Individual responses come before group responses. Daily well-being reports are
+  advised.
+- **Source:** [Etxebarria 2019](sources/etxebarria-2019-triathlon-readiness.md)
+- **Strength:** practitioner (narrative review)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1 (first 100,000 of 123,886 characters)
+- **Used in:** `traen/coach/dose.py` (`read_state`: done against planned over 28 days, the reviews' deviations by
+  cause, the latest session-RPE and check-in answer days, WORKLOG D198). The internal markers are shown as dates
+  only, not as values; on a single marker see also E-S184; **Status:** current
+
+### E-S190: No validated measure of a triathlon week's specificity to its goal
+- **Claim:** Roete 2022 measures specificity for sprint speed skating as time in the race's most representative
+  intensity zone, for a race-like duration. No measure for triathlon or mixed endurance was found. A traen goal has
+  no structured race demand (title and text only), so the dose shows the goal, the phase, the week's hours and each
+  sport's minutes and longest session side by side, with no score.
+- **Source:** [Roete 2022](sources/roete-2022-speed-skating-training-specificity.md)
+- **Strength:** study (one sport); none (triathlon)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1 (post; web search plus a summary of the
+  abstract)
+- **Used in:** `traen/coach/dose.py` (`goal_line`, `phase_line`, `week_line` beside each sport's minutes and
+  longest; no score, WORKLOG D198); **Status:** current
+
+### E-S191: Every stream-backed session's label is the band reader's; measured on runs only
 - **Claim:** on the 50 labelled runs, rebuilt from their lap splits, the band reader alone agrees with the analysts'
   primary label on 44/50 (2026-09-29 and 2026-10-03). The composite with the archetype k-NN agreed on 41/50, a
   difference of 3 runs. The k-NN's references were synthetic (1,022 run, 1,092 bike, 951 swim). No labelled ride or

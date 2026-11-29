@@ -400,6 +400,17 @@ def record_check_in_answer(
     return out
 
 
+def latest_answer_day(s: Session, start: dt.date, end: dt.date) -> dt.date | None:
+    """The latest day in ``start`` … ``end`` any check-in holds an answer for, or None: a date only,
+    never the answer (the session write's answer, ``traen.coach.dose``)."""
+    from sqlalchemy import func
+
+    day = s.execute(select(func.max(Answer.answer_date)).where(
+        Answer.answer_date >= start.isoformat(), Answer.answer_date <= end.isoformat(),
+    )).scalar_one_or_none()
+    return dt.date.fromisoformat(day) if day else None
+
+
 # ── dashboard state (comments + due questions for a date) ───────────────────
 
 

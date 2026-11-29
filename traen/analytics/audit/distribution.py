@@ -177,6 +177,7 @@ def build_distribution_section(*, week: WeekFile, profile: dict, zone_sets: dict
     zones_by_sport: dict[str, dict[str, float]] = {}
     rollup_by_sport: dict[str, dict[str, float]] = {}
     unresolved_by_sport: dict[str, float] = {}
+    fallback_by_sport: dict[str, float] = {}
     excluded_minutes = 0.0
     approx_minutes = 0.0  # fallback-resolved + unresolved, clamped per session
     endurance_planned = 0.0
@@ -212,6 +213,7 @@ def build_distribution_section(*, week: WeekFile, profile: dict, zone_sets: dict
             key = res.band.domain
             rollup[key] = rollup.get(key, 0.0) + minutes
 
+        fallback_by_sport[session.sport] = fallback_by_sport.get(session.sport, 0.0) + fallback_in_session
         gap = max(0.0, est_minutes - resolved_minutes)
         if gap > 0.5:
             unresolved_by_sport[session.sport] = unresolved_by_sport.get(session.sport, 0.0) + gap
@@ -235,6 +237,7 @@ def build_distribution_section(*, week: WeekFile, profile: dict, zone_sets: dict
             mid_minutes=round(rollup.get("mid", 0.0), 1),
             high_minutes=round(rollup.get("high", 0.0), 1),
             unresolved_minutes=round(unresolved_by_sport.get(sport, 0.0), 1),
+            fallback_minutes=round(fallback_by_sport.get(sport, 0.0), 1),
         ))
 
     low = sum(s.low_minutes for s in sports)

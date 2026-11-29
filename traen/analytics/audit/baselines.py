@@ -17,6 +17,11 @@ runs only, never a commitment's occurrence; ``planned_days`` says how many of th
 are planned. The 52-week series stays on completed executed ISO weeks before ``today``'s
 week.
 
+**The previous week** (:func:`previous_week`) is the seven days ending ``end_date``, every sport,
+read by the same split: executed through ``today``, the plan after it, so a week before today is
+``done`` (an unplanned week the athlete trained in included), one straddling today ``done+planned``
+and one wholly after it ``planned``. The session write's answer reads it (``traen.coach.dose``).
+
 Every activity is keyed on the athlete's day (``athlete_day``), as the audited weeks
 are: on its UTC date a run in the audited Monday's first local hours counted as history
 before the week, and west of UTC a Sunday-evening run moved into the next week (BH-28).
@@ -25,7 +30,7 @@ before the week, and west of UTC a Sunday-evening run moved into the next week (
 from __future__ import annotations
 
 import datetime as dt
-from typing import Sequence
+from typing import Literal, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -50,6 +55,9 @@ class SportBaselines(BaseModel):
     weekly_avg_load_28d: float
     longest_minutes_30d: float | None = None
     longest_minutes_90d: float | None = None
+    #: The day of the longest EXECUTED session in the 30-day window (through ``today`` when the
+    #: baseline is projected); of equal ones the oldest.
+    longest_executed_day_30d: dt.date | None = None
     # ISO Mon-Sun weekly minute totals for the 52 weeks before the audited
     # week, oldest -> newest; leading pre-history zero weeks trimmed.
     weekly_minutes_52w: list[float] = Field(default_factory=list)
@@ -106,6 +114,7 @@ def compute_baselines(
         minutes_28d = 0.0
         load_28d = 0.0
         longest_30d: float | None = None
+        longest_day: dt.date | None = None
         longest_90d: float | None = None
         buckets = [0.0] * _SERIES_WEEKS
         any_activity = False
@@ -121,7 +130,7 @@ def compute_baselines(
                 minutes_28d += minutes
                 load_28d += float(a.load_score or 0.0)
             if start_30d <= d:
-                longest_30d = max(longest_30d or 0.0, minutes)
+                longest_30d, longest_day = _longer(longest_30d, longest_day, minutes, d)
             if start_90d <= d:
                 longest_90d = max(longest_90d or 0.0, minutes)
             # Whole weeks only: an end_date mid-week (today's) leaves its week out.
@@ -141,9 +150,34 @@ def compute_baselines(
             weekly_avg_load_28d=round(load_28d / (_28D_DAYS / 7), 1),
             longest_minutes_30d=longest_30d,
             longest_minutes_90d=longest_90d,
+            longest_executed_day_30d=longest_day,
             weekly_minutes_52w=series,
         )
     return out
+
+
+def _longer(
+    longest: float | None, day: dt.date | None, minutes: float, on: dt.date
+) -> tuple[float | None, dt.date | None]:
+    """The longer of the longest so far and one session of ``minutes`` on ``on``; of equal ones
+    the oldest, whatever order the rows come in."""
+    if longest is None or minutes > longest or (minutes == longest and day is not None and on < day):
+        return minutes, on
+    return longest, day
+
+
+def _counted(
+    activities: Sequence[ActivityResult], planned: Sequence[PlannedExposure], *, today: dt.date,
+    end_date: dt.date, zone: dt.tzinfo,
+) -> list[PlannedExposure]:
+    """The planned exposures a projected window ending ``end_date`` counts: those from ``today`` to
+    ``end_date``, a session planned today only while no activity of its sport is on record today
+    (once one is, today is the executed side's, whatever the matcher made of it)."""
+    ran_today = {a.sport_type.value for a in activities if athlete_day(a.started_at, zone) == today}
+    return [
+        p for p in planned
+        if today <= p.day <= end_date and not (p.day == today and p.sport in ran_today)
+    ]
 
 
 def _projected(
@@ -155,20 +189,15 @@ def _projected(
     today: dt.date,
     planned: Sequence[PlannedExposure],
 ) -> dict[str, SportBaselines]:
-    """The projected baseline: executed through ``today``, ``planned`` after it.
+    """The projected baseline: executed through ``today``, ``planned`` after it (:func:`_counted`).
 
-    A session planned today counts only while no activity of its sport is on record today:
-    once one is, today is the executed side's, whatever the matcher made of it. The 90-day
+    The 90-day
     longest (it gates only the "no run in 90 days" note) is the executed runs of the 90 days
     ending today, so the note speaks of what the athlete has run."""
     start_28d = end_date - dt.timedelta(days=_28D_DAYS - 1)
     start_30d = end_date - dt.timedelta(days=_30D_DAYS - 1)
     start_90d_today = today - dt.timedelta(days=_90D_DAYS - 1)
-    ran_today = {a.sport_type.value for a in activities if athlete_day(a.started_at, zone) == today}
-    counted = [
-        p for p in planned
-        if today <= p.day <= end_date and not (p.day == today and p.sport in ran_today)
-    ]
+    counted = _counted(activities, planned, today=today, end_date=end_date, zone=zone)
     # Every window day after today is planned, a planned rest day too; today is, per sport,
     # when a session of that sport on it is still to be done.
     days_after = (end_date - max(today, start_28d - dt.timedelta(days=1))).days
@@ -181,6 +210,7 @@ def _projected(
     for sport in sports:
         minutes_28d = load_28d = 0.0
         longest_30d: float | None = None
+        longest_day: dt.date | None = None
         longest_90d: float | None = None
         for a in activities:
             if a.sport_type.value != sport:
@@ -193,7 +223,7 @@ def _projected(
                 minutes_28d += minutes
                 load_28d += float(a.load_score or 0.0)
             if start_30d <= d:
-                longest_30d = max(longest_30d or 0.0, minutes)
+                longest_30d, longest_day = _longer(longest_30d, longest_day, minutes, d)
             if start_90d_today <= d:
                 longest_90d = max(longest_90d or 0.0, minutes)
         longest_executed = longest_30d
@@ -216,6 +246,7 @@ def _projected(
             weekly_avg_load_28d=round(load_28d / (_28D_DAYS / 7), 1),
             longest_minutes_30d=longest_30d,
             longest_minutes_90d=longest_90d,
+            longest_executed_day_30d=longest_day,
             weekly_minutes_52w=executed[sport].weekly_minutes_52w,
             planned_days=days_after + (
                 1 if start_28d <= today and any(p.day == today and p.sport == sport for p in counted) else 0
@@ -225,6 +256,47 @@ def _projected(
             longest_planned_day_30d=longest_planned.day if longest_planned else None,
         )
     return out
+
+
+#: How a previous week's minutes were read (:func:`previous_week`): executed only, executed through
+#: today with the plan after it, or the plan only.
+PreviousWeekBasis = Literal["done", "done+planned", "planned"]
+
+
+class PreviousWeek(BaseModel):
+    """The seven days ending an audited week's Sunday before, per sport, and how they were read."""
+
+    model_config = _CFG
+    basis: PreviousWeekBasis
+    #: Minutes per sport: every recorded and self-reported activity of the days through ``today``,
+    #: and the planned exposures after it (:func:`_counted`).
+    minutes: dict[str, float] = Field(default_factory=dict)
+
+
+def previous_week(
+    activities: Sequence[ActivityResult],
+    *,
+    end_date: dt.date,
+    today: dt.date,
+    planned: Sequence[PlannedExposure] = (),
+    zone: dt.tzinfo | None = None,
+) -> PreviousWeek:
+    """The week ending ``end_date`` (a Sunday), every sport, by the projected baseline's split (the
+    module's docstring): its days through ``today`` executed, the rest the plan. ``planned`` is
+    :func:`compute_baselines`' (ignored when the week is before today)."""
+    zone = zone or athlete_zone()
+    start = end_date - dt.timedelta(days=6)
+    through = min(end_date, today)
+    minutes: dict[str, float] = {}
+    for a in activities:
+        if start <= athlete_day(a.started_at, zone) <= through:
+            minutes[a.sport_type.value] = minutes.get(a.sport_type.value, 0.0) + float(a.duration_minutes or 0)
+    if today <= end_date:
+        for p in _counted(activities, planned, today=today, end_date=end_date, zone=zone):
+            if start <= p.day:
+                minutes[p.sport] = minutes.get(p.sport, 0.0) + p.minutes
+    basis: PreviousWeekBasis = "done" if end_date < today else "planned" if today < start else "done+planned"
+    return PreviousWeek(basis=basis, minutes={sport: round(m, 1) for sport, m in sorted(minutes.items())})
 
 
 #: The longest-session window: 30 days counting the day it ends on (E-S07, sourced for running only;

@@ -24,6 +24,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Annotated
 
+import structlog
 from pydantic import Field
 
 from traen.app.surface import write_author
@@ -42,6 +43,8 @@ from traen.schemas.plan_sessions import PlanDraft, SessionPut, SessionRemoval
 
 if TYPE_CHECKING:
     from traen.plan.session_read import SessionDocument
+
+log = structlog.get_logger(__name__)
 
 #: The session outcomes of a put_sessions write that changed the plan; ``unchanged`` and
 #: ``existing`` (a retried create that matched a live session) changed nothing.
@@ -234,6 +237,11 @@ def plan_audit(
 # is compared again under the item lock in the write's transaction (plan_gate, "Where the stamp is
 # compared"). The push and the revision trail are outside the fence, so the reason's description
 # tells the writer to cite ids and never quote an item (wiki/security.md).
+# The answer opens with the training dose of every ISO week the call named (traen.coach.dose,
+# WORKLOG D198): code computes it after the commit, outside the lock, also when nothing changed, so
+# the model reads what its write did to the week while it can still revise (agent-patterns E-A104,
+# E-A106: no step of the write asked about the dose). Facts only (E-A61); a failed read answers
+# one line and the write stands. A repeat of an unchanged write cuts no revision and sends no push.
 def put_sessions(
     *,
     items: Annotated[list[SessionPut] | None, Field(description="Sessions to create or replace.")] = None,
@@ -245,11 +253,11 @@ def put_sessions(
                                "never quote an item.")
     ],
 ) -> dict:
-    """Write sessions, all or nothing; a change returns write_id. Each: YAML from plan_session
-    (`day`: ISO date) and base_revision, or "new" and no id to create; a new date moves it. Only
-    `remove` deletes. Refused, nothing written: NO_BRIEF, STALE_BRIEF, stale base_revision,
-    session fault (read_authoring_contract), past or done session, a new one differing from a
-    live one of its date, sport and title."""
+    """Write sessions, all or nothing. Returns dose first: each named ISO week's training facts as
+    stored (the 30-day longest is studied for runs only); then sessions (status, token), write_id if
+    changed. No id creates; a new date moves. Only `remove` deletes. Refused, nothing written:
+    NO_BRIEF, STALE_BRIEF, stale base_revision, session fault (read_authoring_contract), past or done
+    session, duplicate."""
     from traen.analytics.executed_sessions import executed_reader
     from traen.analytics.zones_view import anchor_reader
     from traen.build_info import build_commit
@@ -269,8 +277,28 @@ def put_sessions(
                 check_brief=stamp_check("put_sessions", expected),
                 read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
             )
-    _announce_sessions(athlete_id, result, reason)
-    return result.model_dump(mode="json", exclude_none=True)
+        _announce_sessions(athlete_id, result, reason)
+        dose = _dose(result.weeks)
+    return {**dose, **result.model_dump(mode="json", exclude_none=True)}
+
+
+def _dose(iso_weeks: list[str]) -> dict:
+    """``{"dose": …}`` for the weeks a ``put_sessions`` call named (``traen.coach.dose``), read in the
+    caller's athlete scope after the write's transaction committed, outside its lock; ``{"dose_unreadable":
+    …}``, one line, when the read raises, logged by its type and never its text. The write stands either way."""
+    from traen.coach.dose import DOSE_UNREADABLE, read_dose
+    from traen.db.session import open_session
+    from traen.memo import analytics_memo, bounded_reads
+    from traen.timezone import athlete_today
+
+    try:
+        with analytics_memo(), bounded_reads(), open_session() as session:
+            dose = read_dose(session, iso_weeks, today=athlete_today())
+    except Exception as exc:  # noqa: BLE001 — the write committed; a failed read never undoes or hides it
+        # The type alone, no traceback: a validation error's text can quote a stored goal or phase title.
+        log.warning("put_sessions dose read failed", error_type=type(exc).__name__)
+        return {"dose_unreadable": DOSE_UNREADABLE}
+    return {"dose": dose.model_dump(mode="json", exclude_none=True)}
 
 
 #: The one sentence a plan_history call that names none, or more than one, is refused with.

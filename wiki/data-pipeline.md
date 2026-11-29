@@ -82,7 +82,7 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
 - **A recorded session's label is the band reader's alone**, a steady effort's as well as a
   structured one's: the archetype k-NN that labelled steady sessions left in W4d (2026-11-29), when
   the labelled runs read 44/50 by the bands against 41/50 for the two together; runs only, so the
-  ride and swim labels changed unmeasured (E-S189; `garmin.py::_session_label`; the sources a label names, a stored `knn` among them,
+  ride and swim labels changed unmeasured (E-S191; `garmin.py::_session_label`; the sources a label names, a stored `knn` among them,
   `domain_classifier.py`'s docstring).
 - **Decoupling is Friel's (EF1 − EF2) / EF1 on runs and rides**, EF = speed or power per heartbeat per
   half; a run's basis is `speed_hr`. A run written before stored the cost ratio EF1/EF2 − 1 (basis
