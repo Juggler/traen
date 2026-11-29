@@ -299,7 +299,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   statistics only)
 - **Strength:** none (for the action)
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review (summary from a search)
-- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (item 4) and the rule's `missing_report`, "not stated"
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 5) and the rule's `missing_report`, "not stated"
   with no default (`traen/schemas/plan_items.py`); the floor left with plugin 3.0.0 (WORKLOG D120); **Status:** current
 
 ### E-S27: Cardiac, illness and energy-availability red flags call for medical evaluation and cover all training
@@ -324,7 +324,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review
-- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (rule 4: past its review date, raise it) and a
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 5: past its review date, raise it) and a
   rule's `review_on`, which may say "not stated"; **Status:** current
 
 ### E-S29: The 1 % smallest worthwhile change that holds a same-protocol repeat is cited for cycling power only
@@ -346,7 +346,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-13, by sport-science-reviewer, for the WP35 Project-block pre review
-- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (rule 1) and its Project block: the three opening reads.
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 1) and its Project block: the three opening reads.
   Since plugin 3.0.0 the order rests on no floor (WORKLOG D120); **Status:** current
 
 ### E-S31: Acute respiratory illness in athletes is graded clinically when it presents, and the return is staged
@@ -1091,7 +1091,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [George, Sheerin & Reid 2024](sources/george-2024-return-to-running-tibial-bsi.md), [Ardern 2016](sources/ardern-2016-return-to-sport-consensus.md)
 - **Strength:** none for the rule (both sources read as abstract or summary)
 - **Checked:** 2026-11-22, by sport-science-reviewer, P4 post review
-- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (item 4); **Status:** current
+- **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 5); **Status:** current
 
 ### E-S117: Aerobic decoupling is defined on one steady aerobic effort
 - **Claim:** Pa:HR / Pw:HR compares the first half of a steady effort with the second, for long aerobic sessions (2-4 h at the aerobic threshold on the bike, 1-2 h running); under 5 % reads as strong aerobic endurance at that intensity, over 10 % as an effort likely above the aerobic threshold. The source does not cover intervals or stop-and-go sessions, so a figure read across a recovery is outside the method.

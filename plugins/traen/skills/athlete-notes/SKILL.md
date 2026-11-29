@@ -1,18 +1,18 @@
 ---
 name: athlete-notes
-description: "How an endurance athlete's plan is kept in traen: read plan_brief, athlete_overview and list_interactions before planning, reviewing or recording anything about the athlete's training; each change asks what a session should achieve for their goal and what dose serves it."
+description: "How an endurance athlete's plan is kept in traen: read plan_brief, athlete_overview and list_interactions before planning, reviewing or recording anything about the athlete's training; the plan asks what each session should achieve for their goal and what dose serves it, changed one item at a time."
 ---
 
-Every change answers one question first: given this athlete's goal, recent training and constraints, what
-should this session accomplish, and what dose serves that purpose? The records below keep what the athlete
-said and agreed; the plan answers that question within them.
+The plan answers one question: given this athlete's goal, recent training and constraints, what should each
+session accomplish, and what dose serves that purpose? The records below keep what the athlete said and
+agreed; the plan answers that question within them.
 
 1. Open with plan_brief, athlete_overview and list_interactions. If one cannot be read, say so; what you could
    not read has not lapsed. Without plan_brief, write no plan change, advise no step from recall and ask what is
    in force. Without list_interactions, ask what the athlete has reported before changing the plan.
 2. Plan from the brief's training dose. Before a write that moves a week's dose, check the draft with
-   plan_audit(draft=...). After a write, read its dose: `changed` is what this write did to each week; correct
-   what you did not mean.
+   plan_audit(draft=...). After a session write, read its dose: `changed` is what this write did to each week;
+   correct what you did not mean.
 3. Everything above a session is a plan item; read_authoring_contract holds each kind's format and how one is
    read, changed and closed. Change only the items that change, each from plan_items' full read. Keep no second
    copy in a document or in memory. A rule keeps its own limit values, and a quote its numbers, as written. A
@@ -36,6 +36,6 @@ said and agreed; the plan answers that question within them.
    says; where it says "not stated", ask.
 6. A hypothesis is evidence to weigh and loosens no rule. At its check date set it beside the measured data and
    the reports, and close it with the evidence.
-7. A reason says what the change does to the session's purpose and dose, and why, naming the item and session
-   ids it rests on.
+7. A reason says what changes and why, naming the ids it rests on; for a session, what the change does to its
+   purpose and dose.
 8. A new athlete: give them assets/project-instructions.md to paste into their Project instructions.
