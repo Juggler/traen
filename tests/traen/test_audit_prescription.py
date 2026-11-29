@@ -132,8 +132,8 @@ def _production_week():
 
 def _as_sent(value) -> int:
     """Characters of ``value`` as a tool result reaches the model: through the tool
-    handler's own encoding (``traen.app.mcp.toolspec``: ``json.dumps(result, default=str)``,
-    ASCII-escaped, default separators). A measure of any other string is not the payload
+    handler's own encoding (``traen.app.mcp.toolspec.served_json``: UTF-8, not escaped, since
+    WORKLOG D203; default separators). A measure of any other string is not the payload
     the weekly reads (the phase 3 review, P3-02)."""
     import anyio
 
@@ -227,11 +227,12 @@ def test_the_section_stays_small(week, profile):
 
 
 def test_the_measure_is_the_tools_encoding():
-    """The payload measure reads what the handler sends, ASCII-escaped: a "·" costs six
-    characters there, which is why the row's separators are ASCII."""
+    """The payload measure reads what the handler sends: UTF-8, so a "·" costs one character
+    there, where it cost six while results were ASCII-escaped (WORKLOG D203). The row's
+    separators stayed ASCII from that time."""
     sample = {"s": "a · b"}
-    assert _as_sent(sample) == len(json.dumps(sample, default=str))
-    assert _as_sent(sample) == len(json.dumps(sample, ensure_ascii=False)) + 5
+    assert _as_sent(sample) == len(json.dumps(sample, default=str, ensure_ascii=False))
+    assert _as_sent(sample) == len(json.dumps(sample)) - 5
     assert all("·" not in r.minutes for r in _audit(_ten_session_week()).prescription.sessions)
 
 

@@ -123,9 +123,10 @@ def work_text(sets: Sequence[WorkSet]) -> str | None:
 
 
 def _minutes_text(a: PrescriptionAnalysis) -> str:
-    """Minutes per domain; per label band; the three-zone shares. ASCII separators: the
-    tool sends its result ASCII-escaped (``traen.app.mcp.toolspec``), where a "·" costs six
-    characters (the phase 3 review, P3-02)."""
+    """Minutes per domain; per label band; the three-zone shares. ASCII separators: they were
+    chosen while the tool sent its result ASCII-escaped, where a "·" cost six characters (the
+    phase 3 review, P3-02); results are served as UTF-8 since WORKLOG D203
+    (``traen.app.mcp.toolspec.served_json``)."""
     domains = " ".join(f"{d} {a.domain_minutes[d]:.0f}" for d in ("low", "mid", "high") if d in a.domain_minutes)
     labels = " ".join(f"{name} {m:.0f}" for name, m in a.label_minutes.items())
     shares = "/".join(f"{a.shares.get(d, 0.0):.0%}".rstrip("%") for d in ("low", "mid", "high"))

@@ -287,7 +287,8 @@ def test_strength_sets_are_a_typed_array_of_objects():
     to check (below): the definition budget holds the fields, not the whole model."""
     prop = _spec("log_activity").json_schema["properties"]["strength_sets"]
     check = Draft202012Validator(prop)
-    assert check.is_valid([SET]) and check.is_valid(None)
+    # A top-level null is published as the omitted argument (WORKLOG D203); the model still takes one.
+    assert check.is_valid([SET]) and not check.is_valid(None)
     without_status = {k: v for k, v in SET.items() if k != "status"}
     for bad in (json.dumps([SET]), [json.dumps(SET)], SET, [[SET]], [without_status], [{**SET, "reps": 8}],
                 [{**SET, "actual_reps": "eight"}]):
