@@ -256,6 +256,28 @@ def tool_error_text(name: str, exc: Exception) -> str:
     return f"ERROR: {safe_text(exc)}"
 
 
+def served_json(value: Any) -> str:
+    """A tool's value as the text ``/mcp`` serves: JSON with every character as written.
+
+    ``ensure_ascii=False``, because the escaped form costs Claude six characters for each
+    non-ASCII one (``·`` as ``\\u00b7``, ``→`` as ``\\u2192``, ``ø`` as ``\\u00f8``): a few hundred
+    on one ``plan_brief``, and the athlete's own words reached Claude escaped. No source measures
+    the escaped against the raw form, and the raw form has no known downside (WORKLOG D203,
+    E-A110). The response carries the text as UTF-8 either way.
+
+    The fallback: a lone surrogate cannot be encoded as UTF-8, so the SDK's serialisation of the
+    response would fail on it. The tool boundary refuses one in an argument (``all_storable``)
+    and Postgres stores none, but a value built otherwise could hold one; then the escaped form
+    is served, which is ASCII and parses to the same value.
+    """
+    text = json.dumps(value, default=str, ensure_ascii=False)
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return json.dumps(value, default=str)
+    return text
+
+
 def _make_handler(
     fn: Callable, name: str, subject: str, caller: str, client: CallClient | None = None,
 ) -> Callable:
@@ -313,7 +335,7 @@ def _make_handler(
                     # caller has waited for it a second time.
                     record = not database_unreachable(exc)
                     return answer
-                result = ToolExecutionResult(output=json.dumps(value, default=str))
+                result = ToolExecutionResult(output=served_json(value))
                 outcome = "ok"
                 return result
             finally:

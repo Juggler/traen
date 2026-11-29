@@ -139,6 +139,37 @@ def test_a_handler_carries_the_subject_and_the_surface_it_was_built_with(monkeyp
     assert json.loads(anyio.run(spec.handler, {}).output) == {"subject": "alice@example.com", "caller": "mcp"}
 
 
+# ── what a call serves ──────────────────────────────────────────────────────
+
+
+def test_a_result_is_served_as_utf8_not_escaped(monkeypatch):
+    """Each non-ASCII character reaches Claude as written, not as a six-character escape
+    (WORKLOG D203): through ``served_json`` and through a built handler."""
+    value = {"header": "week 48 · run → 10 km", "words": ["søndag", 42]}
+    text = toolspec.served_json(value)
+    assert "·" in text and "→" in text and "ø" in text and "\\u" not in text
+    assert json.loads(text) == value
+
+    def unescaped() -> dict:
+        """A value with three non-ASCII characters."""
+        return value
+
+    monkeypatch.setattr(app_tools, "ALL_TOOLS", [unescaped])
+    (spec,) = build_specs("alice@example.com", caller="mcp")
+    served = anyio.run(spec.handler, {}).output
+    assert served == text and json.loads(served) == value
+
+
+def test_a_lone_surrogate_is_served_escaped_and_still_parses():
+    """A lone surrogate cannot be encoded as UTF-8, so the response would fail to serialise:
+    the escaped form is served, which is ASCII and parses to the same value."""
+    value = {"echo": "a\ud800b", "word": "ø"}
+    text = toolspec.served_json(value)
+    assert text.isascii() and "\\ud800" in text and "\\u00f8" in text
+    text.encode("utf-8")
+    assert json.loads(text) == value
+
+
 # ── what a failed call tells its caller ──────────────────────────────────────
 
 #: A libpq connection failure quotes the connection string, password included.
