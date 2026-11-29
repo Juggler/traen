@@ -682,7 +682,7 @@ class SyncService:
 
         Both are read at the day's ``scoring_horizon`` (the rule is said there,
         E-S185): the activity-derived anchors read only activities started before
-        the day, which a pass in start order (:meth:`_in_start_order`) has already
+        the day, which a pass in start order (:func:`in_start_order`) has already
         rewritten when the day's first activity reads them, and never a same-day
         row as it stood before the pass. So the inputs a day is scored on do not
         depend on the order within the day, on whether its activities were stored

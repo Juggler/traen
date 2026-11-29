@@ -730,10 +730,12 @@ def resolver_inputs(
     (``wellness_view.observed_resting_hr``). Only that choice reads the transform's set;
     the anchors in ``profile`` are the targeting (default) pass's.
     """
-    return anchor_snapshot(db, as_of=as_of).resolver()
+    return anchor_snapshot(db, as_of=as_of, same_day=False).resolver()
 
 
-def anchor_snapshot(db: Session, *, as_of: AsOf = None, build: str | None = None) -> AnchorSnapshot:
+def anchor_snapshot(
+    db: Session, *, as_of: AsOf = None, build: str | None = None, same_day: bool = True,
+) -> AnchorSnapshot:
     """The one anchor read a plan write derives from (session stimulus W2c): the usable
     (targeting-pass) anchors, each with the provenance the selection pipeline returned
     (source, date, confidence), the current zone sets, the executed instrument and
@@ -763,29 +765,33 @@ def anchor_snapshot(db: Session, *, as_of: AsOf = None, build: str | None = None
     later session, as a read of the threshold now counts it. The write routes each session
     (``coach.write.txn.AnchorRead``); a reader that projects many days at once (the audit, the
     forecast, Stats) reads the snapshot itself, so a session due on the read day is projected
-    there on the read day's activities too. Handed a ``ScoringHorizon``, it is the one set at
-    that horizon (a completion costed as its day is scored, ``sync.manual._planned_estimate``)."""
-    if isinstance(as_of, ScoringHorizon):
-        return _snapshot_at(db, as_of, athlete_day(as_of.as_of), build)
-    day = _day_of(as_of)
-    later = _snapshot_at(db, as_of, day, build)
-    if not _activity_started_on(db, day):
-        return later
-    return later.model_copy(update={"same_day": _snapshot_at(db, scoring_horizon(day), day, build)})
-
-
-def _snapshot_at(db: Session, horizon: AsOf, day: date, build: str | None) -> AnchorSnapshot:
-    """:func:`anchor_snapshot`'s one set, every part at ``horizon``: the targeting pass's anchors,
-    the zone sets, and the instrument chosen from the stale-inclusive merge of the same pass."""
-    from traen.analytics.prediction.tables import TABLE_HASHES  # heavy; only a write needs it
+    there on the read day's activities too; ``same_day=False`` skips that set for such a reader
+    (:func:`resolver_inputs`, which hands on the snapshot alone). Handed a ``ScoringHorizon``, it
+    is the one set at that horizon (a completion costed as its day is scored,
+    ``sync.manual._planned_estimate``)."""
     from traen.db.context import current_athlete_id
     from traen.db.identity import Athlete
+
+    athlete = db.get(Athlete, current_athlete_id())
+    weighting = {k: v for k, v in {"sex": athlete.sex if athlete is not None else None}.items() if v is not None}
+    if isinstance(as_of, ScoringHorizon):
+        return _snapshot_at(db, as_of, athlete_day(as_of.as_of), build, weighting)
+    day = _day_of(as_of)
+    later = _snapshot_at(db, as_of, day, build, weighting)
+    if not same_day or not _activity_started_on(db, day):
+        return later
+    return later.model_copy(update={"same_day": _snapshot_at(db, scoring_horizon(day), day, build, weighting)})
+
+
+def _snapshot_at(db: Session, horizon: AsOf, day: date, build: str | None, weighting: dict) -> AnchorSnapshot:
+    """:func:`anchor_snapshot`'s one set, every part at ``horizon``: the targeting pass's anchors,
+    the zone sets, and the instrument chosen from the stale-inclusive merge of the same pass, carrying
+    the HR load's ``weighting`` its caller read once."""
+    from traen.analytics.prediction.tables import TABLE_HASHES  # heavy; only a write needs it
 
     when, activity_horizon = normalise_as_of(horizon), _activity_horizon_of(horizon)
     targeting = _anchor_pass(db, when, include_stale_candidates=False, activity_horizon=activity_horizon)
     transform_set = _values_of(_stale_filled(db, when, activity_horizon=activity_horizon, default=targeting))
-    athlete = db.get(Athlete, current_athlete_id())
-    weighting = {k: v for k, v in {"sex": athlete.sex if athlete is not None else None}.items() if v is not None}
     instrument = executed_instrument_from(transform_set, observed_resting_hr(db, day))
     return AnchorSnapshot(
         read_on=day,

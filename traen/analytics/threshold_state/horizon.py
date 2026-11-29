@@ -39,10 +39,11 @@ def scoring_horizon(day: date) -> ScoringHorizon:
     activities started before the local midnight that opens ``day``; the pool's lookback ends at the same
     instant, so it is the days before ``day``. A stored declaration dated ``day`` still counts, and recency
     and staleness are counted on ``day``. So an activity never scores itself, a full retransform run in
-    start order (``SyncService._in_start_order``) is a fixed point, and a first sync scores an activity on
-    the thresholds a later retransform gives it: a test day is scored on the threshold before the test, and
-    the next day on the test. A declaration dated ``day``, even one naming that day's recording, still
-    scores ``day``: the stated asymmetry. A read of the threshold now keeps ``as_of`` alone, today included.
+    start order (``traen.sync.service.in_start_order``) is a fixed point, and it repeats a first sync that
+    held every earlier activity: a test day is scored on the threshold before the test, and the next day
+    on the test. A declaration dated ``day``, even one naming that day's recording, still scores ``day``:
+    the stated asymmetry. A read of the threshold now, and a forecast of any later day, keeps ``as_of``
+    alone, today included.
 
     Both instants come from ``day`` itself, never one from the other: east of UTC the midnight that opens
     the day is still the day before on UTC's calendar.

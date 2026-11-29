@@ -616,7 +616,7 @@ class CompareSide(BaseModel):
     kind: str | None = Field(default=None, description="The segment's kind; null for a t:START-END span.")
     target: PrescribedTarget | None = None
     outcome: str | None = None
-    anchors_as_of: str = Field(description="The session's own day — the day its targets resolve on.")
+    anchors_as_of: str = Field(description="The session's own day, whose scored-on anchors resolve its targets.")
     anchors: dict[str, float] = Field(
         description="The anchors the session was scored on that day, by the names thresholds gives them."
     )
