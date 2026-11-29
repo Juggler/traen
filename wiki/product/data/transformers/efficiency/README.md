@@ -36,5 +36,6 @@ only by heart rate gets no expected effort.
 - AC-5: WHEN either half of a steady run holds fewer than 20 minutes of paired readings THEN it has no
   decoupling, and a 30-minute ride's drift raises no strain flag.
   verified: tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_steady_run_needs_1200_pairs_in_each_half, tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_heart_rate_dropout_in_one_half_takes_a_50_min_runs_figure_away, tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_30_min_ride_with_8_pct_drift_raises_no_high_hr_drift
-- AC-6: WHEN no warm-up was found THEN the first 10 minutes stay out of the decoupling.
-  verified: tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_without_a_detected_warm_up_the_first_10_minutes_are_left_out
+- AC-6: WHEN the warm-up found is shorter than 10 minutes, or none was found, THEN the first 10 minutes stay
+  out of the decoupling, and a steady start from standstill reads no drift.
+  verified: tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_warm_up_under_10_minutes_is_extended_to_10, tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_standing_start_stores_no_drift

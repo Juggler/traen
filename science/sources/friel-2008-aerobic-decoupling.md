@@ -11,8 +11,10 @@
 ## Key findings
 - Decoupling compares the first half of a steady effort with the second, for long aerobic sessions.
 - Benchmarks: 2-4 h at the aerobic threshold (bike), 1-2 h (run); under 5 % strong; over 10 % likely above it.
-- The halves are read "excluding warm-up and cool-down".
-- Running: "one hour is usually sufficient" for athletes whose races last under an hour.
+- A target steady ride is timed "excluding warm-up and cool-down" (the 2.5-h example); the halves are "the first
+  half of a steady effort" and the second.
+- Running: "For events lasting less than an hour, one hour is usually sufficient."
+- Cycling: for races under two hours, "two hours of steady AeT riding is usually sufficient".
 - Bands: under 5 %, 5-10 %, over 10 %.
 
 ## Limits

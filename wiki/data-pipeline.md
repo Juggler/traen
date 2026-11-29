@@ -81,15 +81,15 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
   paths, and the volume gate reads none in its place (29b's D-6, E-S156; `garmin.py::_load_unmeasured`).
 - **A recorded session's label is the band reader's alone**, a steady effort's as well as a
   structured one's: the archetype k-NN that labelled steady sessions left in W4d (2026-11-29), when
-  the labelled runs read 44/50 by the bands against 41/50 for the two together
-  (`garmin.py::_session_label`; the sources a label names, a stored `knn` among them,
+  the labelled runs read 44/50 by the bands against 41/50 for the two together; runs only, so the
+  ride and swim labels changed unmeasured (E-S189; `garmin.py::_session_label`; the sources a label names, a stored `knn` among them,
   `domain_classifier.py`'s docstring).
 - **Decoupling is Friel's (EF1 − EF2) / EF1 on runs and rides**, EF = speed or power per heartbeat per
   half; a run's basis is `speed_hr`. A run written before stored the cost ratio EF1/EF2 − 1 (basis
   `hr_speed` or none), and every reader converts it exactly through one function, so the flag window
   reads one formula (29b, E-S160; `garmin.py::_aerobic_decoupling`, `efficiency.py::decoupling_pct`).
   It is stored only above a floor of paired work per half, which every deciding reader inherits
-  (E-S186; `garmin.py::DECOUPLING_MIN_PAIRS_PER_HALF`).
+  (E-S186; `domain_classifier.py::DECOUPLING_MIN_PAIRS_PER_HALF`).
 - **The whole-session ratio stores its basis** (`session_intent.intensity_ratio_basis`, both paths). An
   expected RPE reads only an NP ratio (a run has none, E-S168), and the EF trend's aerobic window is the ratio's own basis;
   a row written before reads by its work basis until the retransform (29d, E-S161;

@@ -11,11 +11,11 @@
 - The test starts with a 10-15 min warm-up, then 40-60 min at a steady effort; "less than 40 minutes" is not
   recommended.
 - The warm-up and the cool-down are excluded from the drift reading.
-- The drift is read on heart rate alone at constant pace, with cuts at 3.5 % and 5 %.
+- Drift is read as TrainingPeaks' Pa:Hr, or by hand as the HR change between the halves, assuming constant speed
+  and conditions; cuts at 3.5 % and 5 %.
 
 ## Limits
-Practitioner page with no validation of its durations or cuts; it assumes a constant pace and reads heart rate
-only, not output per heartbeat.
+Practitioner page with no validation of its durations or cuts; the by-hand reading assumes a constant pace.
 
 ## Used by
 E-S186

@@ -18,6 +18,11 @@ A session known only by its summary is named from its average heart rate's zone,
 confidence. Every label says which reading gave it: the bands, the gate for too little work, or the
 average.
 
+## Open questions
+
+- How well do the bands name rides and swims? Only runs were measured against the analysts' labels, so
+  the ride and swim types changed unmeasured when the band reader took over every label.
+
 ## Works when
 
 - AC-1: WHEN a run holds one steady effort after a warm-up THEN its type is the bands' reading of that

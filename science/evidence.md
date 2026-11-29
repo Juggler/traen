@@ -1086,7 +1086,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/transformers/garmin.py::_aerobic_decoupling` (decoupling only on `continuous`); `traen/transformers/bout_detector.py::_two_bouts_are_reps`; **Status:** current
 
 ### E-S118: The 10 % rest fraction is traen's measurement on runs, not a published cut-off
-- **Claim:** on 50 labelled runs every multi-bout interval session had at least 12.3 % recovery over work and every value from 3 % to 12 % scored the same (40/50); on synthetic run probes (threshold speed 4.0 m/s), steady runs with one to three stops of 40 s to 3 min had at most 5 %. No bike session and no stop over 3 min was measured, and no published source sets a rest-to-work ratio that separates reps from stops. Hence two bouts are reps on it only at tempo or above and only across a ridden or run recovery.
+- **Claim:** on 50 labelled runs every multi-bout interval session had at least 12.3 % recovery over work; on synthetic run probes (threshold speed 4.0 m/s), steady runs with one to three stops of 40 s to 3 min had at most 5 %, measured 2026-09-02 and not re-measured since. The plateau of every value from 3 % to 12 % scoring the same (40/50) measured the label composite's gate (retired W4d); the live reader `_two_bouts_are_reps` rests on the separation alone. No bike session and no stop over 3 min was measured, and no published source sets a rest-to-work ratio that separates reps from stops. Hence two bouts are reps on it only at tempo or above and only across a ridden or run recovery.
 - **Source:** none (internal measurement, recorded beside `traen/transformers/bout_detector.py::STRUCTURED_MIN_REST_FRACTION`; it moved there from `intent_knn.py`'s docstring when the k-NN labeller left, W4d, 2026-11-29)
 - **Strength:** none (heuristic, measured)
 - **Checked:** 2026-11-23, by sport-science-reviewer, H3 pre review
@@ -1739,15 +1739,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** at least 1,200 valid pairs per half (at least 40 min of paired work). Cardiovascular drift starts after
   10-20 min (E-S65) and HR settles with a time constant of about 58 s (E-S63); House sets a 40-min floor for the
   drift test, after a 10-15 min warm-up; Friel's 1-2 h running and 2-4 h riding, warm-up and cool-down excluded, are
-  targets for assessing aerobic endurance, not floors. The floor is a heuristic. Without a detected warm-up the first
-  10 min are left out.
+  targets for assessing aerobic endurance, not floors. The floor is a heuristic. The work portion starts no earlier
+  than 10 timer minutes into the session (House: a 10-15 min warm-up precedes the measured 40 min), so any figure
+  implies at least 50 timer minutes.
 - **Source:** [House 2026](sources/house-2026-heart-rate-drift-test.md),
   [Friel 2008](sources/friel-2008-aerobic-decoupling.md), E-S63, E-S65
 - **Strength:** practitioner
 - **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre)
-- **Used in:** `traen/transformers/garmin.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`, `DECOUPLING_NO_WARMUP_SKIP_S`),
-  `traen/analytics/validity/grade.py` (`_MIN_SAMPLES`, derived from it); **Status:** current; supersedes the 300-pair
-  floor (5 min per half), which no entry held
+- **Used in:** `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`),
+  `traen/transformers/garmin.py` (`DECOUPLING_MIN_WARMUP_S`), `traen/analytics/validity/grade.py` (`_MIN_SAMPLES`,
+  derived from it), `traen/analytics/execution_flags.py` (`_is_steady`'s `_STEADY_MIN_MINUTES`, derived from it);
+  **Status:** current; supersedes the 300-pair floor (5 min per half), which no entry held
 
 ### E-S187: One session's HR drift is noisy, so a single figure does not decide
 - **Claim:** the change in HR against minutes 14-19 of a prolonged moderate run has an ICC of 0.41-0.58 at 39-89 min
@@ -1757,3 +1759,16 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (26 well-trained runners)
 - **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre)
 - **Used in:** `traen/analytics/execution_flags.py` (`_MIN_ADVERSE_SESSIONS`); **Status:** current
+
+### E-S189: Every stream-backed session's label is the band reader's; measured on runs only
+- **Claim:** on the 50 labelled runs, rebuilt from their lap splits, the band reader alone agrees with the analysts'
+  primary label on 44/50 (2026-09-29 and 2026-10-03). The composite with the archetype k-NN agreed on 41/50, a
+  difference of 3 runs. The k-NN's references were synthetic (1,022 run, 1,092 bike, 951 swim). No labelled ride or
+  swim set exists, so the switch of ride and swim labels to the band reader is unmeasured. The removal rests on that
+  measurement and on the owner's decision (W4d, 2026-11-29), not on a published source.
+- **Source:** none (internal measurement, `tests/traen/transformers/test_session_intent_labeled_set.py`); E-S156 for
+  the reference counts
+- **Strength:** none (measured, n = 50 runs)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for W4d (post)
+- **Used in:** `traen/transformers/garmin.py::_session_label`, `traen/transformers/domain_classifier.py::classify_session`;
+  **Status:** current
