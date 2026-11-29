@@ -1,9 +1,9 @@
 # Operations
 
-How traen is run: deploy, runtime, scheduled work, data, secrets, cost, the response-time budget
-and the incident lessons worth keeping. "Low operations" is a product principle: managed
-services, one container, one scheduled sync, no babysitting. Production runs on **Scaleway**,
-project `traen` in `fr-par`, since the 2026-10-04/06 cutover; everything is Terraform in
+How traen is run: deploy, runtime, scheduled work, the uptime alert, data, secrets, cost, the
+response-time budget and the incident lessons worth keeping. "Low operations" is a product
+principle: managed services, one container, one scheduled sync, no babysitting. Production runs
+on **Scaleway**, project `traen` in `fr-par`, since the 2026-10-04/06 cutover; everything is Terraform in
 [`infra/scaleway/`](../infra/scaleway/), whose README holds the resource map, the bootstrap
 state outside Terraform (the IAM applications, the state bucket) and how to run Terraform. Fly.io
 and Neon are closed (2026-11-01) and their code is gone from the repository.
@@ -77,7 +77,7 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
 | Database | Scaleway Managed PostgreSQL 17 (below) |
 | Jobs | `mirror-sync` and `migrate` (below) |
 | Secrets | Scaleway Secret Manager, path `/traen` (below) |
-| Logs, metrics, alerts | Scaleway Cockpit: stdout lands in Loki. Preconfigured alerts to the owner's email for PostgreSQL (high CPU, high storage, too many connections) and the Serverless Jobs (a failed run, high CPU, high memory). **Scaleway offers no container alert**: container errors are read from the logs (a read-only Loki sweep; a custom log alert rule is a possible follow-up) |
+| Logs, metrics, alerts | Scaleway Cockpit: stdout lands in Loki. Preconfigured alerts to the owner's email for PostgreSQL (high CPU, high storage, too many connections) and the Serverless Jobs (a failed run, high CPU, high memory). Scaleway offers no container alert: a check from outside asks whether the app answers ("The uptime alert"), and container errors are read from the logs (a read-only Loki sweep; a custom log alert rule is a possible follow-up) |
 
 - **The request path**: browser → Cloudflare DNS → Scaleway edge (TLS) → container → Postgres as
   `traen_app`, through the endpoint `app_database_endpoint` names ("Data").
@@ -141,6 +141,28 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
 - **Overlapping fires**: Scaleway does not document skip-if-running. The advisory locks
   (`traen/db/locks.py`) keep a second fire harmless.
 - **Region outage**: out of scope; the data lives in one region.
+
+## The uptime alert
+
+- **What asks.** `.github/workflows/uptime.yml`, on GitHub's runners, every 10 minutes and on a
+  dispatch: `GET https://traen.org/health`, 200 only when the app's own pool runs a query within
+  seconds, 503 otherwise, with no reason given (`traen/app/health.py`). A run tries for about 3
+  minutes before it calls the app down (`scripts/ci/uptime_check.sh`), so a roll or a restart does
+  not alarm.
+- **How it reaches the owner.** One open `app-down` issue: the first run that finds the app down
+  opens it with an @-mention of his GitHub login, and GitHub emails him for it (his notification
+  settings must email @-mentions); while the app stays down, each run rewrites only the issue's
+  last line, which emails no one; the first run that answers ok closes it with a comment, the
+  "up again" email. The run stays green while the app is down; a red run means the alarm could not
+  read or write the issue.
+- **Reading it back.** The open `app-down` issue and its last line; the runs (`gh run list
+  --workflow uptime.yml`); `curl -s https://traen.org/health`. Then the container's logs
+  (`python scripts/ops/scw_logs.py --container --since 2h`): `health.unavailable` names the
+  failure's type and SQLSTATE, `request.server_error` the 503s.
+- **For planned downtime**, `gh workflow disable uptime.yml`, and `enable` after.
+- **Its limits** (the workflow's header): GitHub runs a schedule late or drops it when Actions is
+  busy, disables a public repository's schedules after 60 days without activity, and the check
+  stops, silently, whenever Actions stops.
 
 ## Data
 

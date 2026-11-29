@@ -81,8 +81,8 @@ and pages cite:
   - [Data pipeline](data-pipeline.md): Garmin → sync →
     transform → store → analytics → tools, with the rules each stage must keep, the manual path,
     wellness, thresholds, the swim parse, the plan store, and the repair and census runbook.
-  - [Operations](operations.md): Scaleway deploy, container
-    and Jobs, secrets, backups and restore, the response-time budget, incident lessons.
+  - [Operations](operations.md): Scaleway deploy, container and Jobs, the uptime
+    alert, secrets, backups and restore, the response-time budget, incident lessons.
   - [Security](security.md): assets, trust boundaries,
     principles and the decision triggers on accepted risks.
   - [Testing](testing.md): the gate, how CI runs it, the
