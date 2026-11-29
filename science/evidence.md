@@ -250,9 +250,10 @@ The checked claims traen's rules rest on. The rules for this file and the source
   after WP29 step 6, left in plan-store package 5, D168); `traen/analytics/threshold_state/retest.py`
   (`MIN_SEPARATION_DAYS`, 48 h, and `same_administration`, the selector's same-administration predicate); the session
   write's `changed`, which names each hard session added, removed, moved or retyped, dated with its workout type
-  (`traen/coach/dose.py::_class_changes`, WORKLOG D201), and the fewest days between consecutive hard sessions, seam
-  included, one definition in the spacing section (`traen/analytics/audit/spacing.py`,
-  `SpacingSection.min_hard_gap_days`), printed before and after in `changed`'s week line (`dose._week_change`). The
+  (`traen/coach/dose.py::_class_changes`, WORKLOG D201), and the hard sessions' fewest days apart, seam included
+  (calendar days, so Tuesday to Wednesday is 1), one definition in the spacing section
+  (`traen/analytics/audit/spacing.py`, `SpacingSection.min_hard_gap_days`), printed before and after in `changed`'s
+  week line (`dose._week_change`). The
   training days in a row printed beside them are a count this entry does not support; **Status:** current
 
 ### E-S23: The pain-monitoring model allows continued loading when symptoms stay within limits and settle

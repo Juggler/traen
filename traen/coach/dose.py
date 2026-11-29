@@ -34,17 +34,17 @@ line per week and sport a changed session was in, before or after, so a move cou
 the planned minutes (the table's ``planned_min``, one definition) before → after with the signed
 difference, the sessions, the longest, and each of the low, mid, high and unresolved minutes that
 differs. Per week, the hard and quality sessions added, removed, moved or retyped, dated (one moved
-to or from a week not shown says so, never added or removed), then the fewest days between hard
-sessions with the seam (E-S22), the rest days and the training days in a row into the week, each
-only where it reads differently and no week line where none does, so an easy hour turned into
-threshold work, or a move that puts two hard days side by side, shows even when the minutes do not
-(E-S188), and ``changed`` shows only what moved. The run spike before → after, in :func:`_against`'s words, the
-reference labelled projected where it is (E-S137), whenever the longest run or its reference
-changed (E-S07); with no reference on either side, that no run is in the 30 days before the week.
-Then the changed weeks not shown, on one line, and :data:`LATER_WEEKS`: what later weeks are
-measured against can move too, and ``plan_audit`` reads them. Not load by basis: it mixes a change
-of dose with a change of basis, on estimates often at low confidence. A write that changed nothing
-answers :data:`CHANGED_NOTHING` alone.
+to or from a week not shown says so, never added or removed), then the hard sessions' fewest days
+apart, the seam included (Tuesday to Wednesday is 1, E-S22), the rest days and the training days
+in a row into the week, each only where it reads differently and no week line where none does, so
+an easy hour turned into threshold work, or a move that puts two hard days side by side, shows even
+when the minutes do not (E-S188), and ``changed`` shows only what moved. The run spike before →
+after, in :func:`_against`'s words, the reference labelled projected where it is (E-S137), whenever
+the longest run or its reference changed (E-S07); with no reference on either side, that no run is
+in the 30 days before the week. Then the changed weeks not shown, on one line, and
+:data:`LATER_WEEKS`: what later weeks are measured against can move too, and ``plan_audit`` reads
+them. Not load by basis: it mixes a change of dose with a change of basis, on estimates often at
+low confidence. A write that changed nothing answers :data:`CHANGED_NOTHING` alone.
 
 **One definition of each number.** Every week figure is the audit's (``build_dated_audit`` over
 the weeks, no draft; for a write's answer ``build_write_audits``, the same audit after and before);
@@ -508,7 +508,7 @@ def _gap(week: WeekAudit) -> str:
 def _week_change(iso: str, before: WeekAudit, after: WeekAudit, hard: tuple[dict, dict],
                  quality: tuple[dict, dict], places: Places, shown: Iterable[str]) -> str | None:
     """One week's line: its hard and quality sessions that changed, then each figure that reads
-    differently before → after: the fewest days between hard sessions
+    differently before → after: hard sessions, fewest days apart (seam included)
     (``SpacingSection.min_hard_gap_days``, E-S22), the rest days and the training days in a row into
     the week (the audit's count, run on from the week before) (E-S188). A figure that reads the same
     is left out, as the intensity minutes are, and a week where nothing on the line differs has no
@@ -521,7 +521,7 @@ def _week_change(iso: str, before: WeekAudit, after: WeekAudit, hard: tuple[dict
     ]
     was, now = before.recovery, after.recovery
     figures = (
-        ("days between hard sessions, seam included, fewest", _gap(before), _gap(after)),
+        ("hard sessions, fewest days apart (seam included)", _gap(before), _gap(after)),
         ("rest days", was.rest_days, now.rest_days),
         ("training days in a row into the week, at most", was.max_consecutive_training_days,
          now.max_consecutive_training_days),

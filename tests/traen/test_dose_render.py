@@ -276,7 +276,7 @@ def test_an_easy_run_turned_into_threshold_work_shows_though_the_minutes_do_not_
     sport, week, later = _changed(["2026-W27"], before, after, {("2026-W27", "run")})
     assert sport.startswith("2026-W27 run: planned 50 → 50 min (0) · sessions 1 → 1 · longest 50 → 50 min · ")
     assert "high 0 → 50 min" in sport and "low 50 → 0 min" in sport
-    # The rest days, the streak and the days between hard sessions read as before, so they are left out.
+    # The rest days, the streak and how far apart the hard sessions are read as before, so they are left out.
     assert week == "2026-W27: hard added run 2026-06-30 threshold"
 
 
@@ -313,19 +313,20 @@ def test_a_longest_run_with_nothing_to_measure_it_against_says_so():
 
 def test_a_move_that_puts_two_hard_days_side_by_side_shows_in_hard_and_rest_not_in_minutes():
     """Thursday's threshold run moves to Wednesday, the day after Tuesday's: no minute moves, the hard
-    session, the days between hard sessions and the run of training days do (E-S22)."""
+    session, how far apart the hard sessions are and the run of training days do (E-S22)."""
     tue, thu = _session("run", "tue", 50, "threshold", "s_drchg00003", 105.0), "s_drchg00004"
     before = [_weekfile("2026-W27", tue, _session("run", "thu", 40, "threshold", thu, 105.0))]
     after = [_weekfile("2026-W27", tue, _session("run", "wed", 40, "threshold", thu, 105.0))]
     sport, week, _later = _changed(["2026-W27"], before, after, {("2026-W27", "run")})
     assert sport == "2026-W27 run: planned 90 → 90 min (0) · sessions 2 → 2 · longest 50 → 50 min"
-    assert week == ("2026-W27: hard moved run 2026-07-02 → 2026-07-01 threshold · days between hard sessions, seam "
-                    "included, fewest 2 → 1 · training days in a row into the week, at most 1 → 2")
+    # Tue → Thu is 2 days apart, Tue → Wed 1.
+    assert week == ("2026-W27: hard moved run 2026-07-02 → 2026-07-01 threshold · hard sessions, fewest days apart "
+                    "(seam included) 2 → 1 · training days in a row into the week, at most 1 → 2")
 
 
-def test_a_hard_day_moved_next_to_another_shows_in_the_days_between_though_the_streak_does_not_move():
+def test_a_hard_day_moved_next_to_another_shows_in_the_days_apart_though_the_streak_does_not_move():
     """Every day of the week trained, hard on Tuesday and Friday: Friday's hard session moves to
-    Wednesday, Friday's easy run stays. The days between hard sessions read 3 → 1; the streak, 7 → 7,
+    Wednesday, Friday's easy run stays. The fewest days apart read 3 → 1; the streak, 7 → 7,
     and the rest days read as before, so they are left out."""
     easy = [_session("run", day, 30, "easy", f"s_drchgdy{day}") for day in ("mon", "wed", "thu", "fri", "sat", "sun")]
     tue = _session("run", "tue", 50, "threshold", "s_drchg00016", 105.0)
@@ -333,10 +334,10 @@ def test_a_hard_day_moved_next_to_another_shows_in_the_days_between_though_the_s
     before = [_weekfile("2026-W27", tue, *easy, _session("bike", "fri", 60, "threshold", hard, 105.0))]
     after = [_weekfile("2026-W27", tue, *easy, _session("bike", "wed", 60, "threshold", hard, 105.0))]
     *_sports, week, _later = _changed(["2026-W27"], before, after, {("2026-W27", "bike")})
-    assert "days between hard sessions, seam included, fewest 3 → 1" in week
+    assert "hard sessions, fewest days apart (seam included) 3 → 1" in week
     assert "training days in a row" not in week and "rest days" not in week
-    assert week == ("2026-W27: hard moved bike 2026-07-03 → 2026-07-01 threshold · days between hard sessions, seam "
-                    "included, fewest 3 → 1")
+    assert week == ("2026-W27: hard moved bike 2026-07-03 → 2026-07-01 threshold · hard sessions, fewest days apart "
+                    "(seam included) 3 → 1")
 
 
 def test_a_move_across_weeks_counts_in_both_weeks():
