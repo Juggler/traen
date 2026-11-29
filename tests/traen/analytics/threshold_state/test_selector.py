@@ -312,7 +312,7 @@ def test_a_placeholder_pair_claims_no_measurement_and_one_claim_with_the_promoti
         "be real, at the typical error assumed for ftp_20min (not measured); whether that is test error or a "
         "change is not known"
     ]
-    (promote,) = [f for f in build_action_flags([sel], [conf], []) if f.action_type.value == "promote_candidate"]
+    (promote,) = [f for f in build_action_flags([sel], [conf]) if f.action_type.value == "promote_candidate"]
     assert "ftp_20min's repeat error is not measured" in promote.rationale
     assert "a change of +12.0%" in promote.rationale
 
@@ -396,7 +396,7 @@ def test_a_test_and_its_declaration_are_one_administration_s4():
     sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
     conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
     assert (sel.value, sel.superseded_value) == (280, 250)
-    (promote,) = [f for f in build_action_flags([sel], [conf], []) if f.action_type.value == "promote_candidate"]
+    (promote,) = [f for f in build_action_flags([sel], [conf]) if f.action_type.value == "promote_candidate"]
     assert "the earlier ftp_20min gave 250 W, a change of +12.0%" in promote.rationale
     assert not any("0.1%" in n for n in conf.measurement_notes)
 
@@ -423,7 +423,7 @@ def _flags(cands):
     from traen.analytics.threshold_state.actions import build_action_flags
 
     sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
-    flags = build_action_flags([sel], [score_confidence(AnchorId.FTP, sel, cands, AS_OF)], [])
+    flags = build_action_flags([sel], [score_confidence(AnchorId.FTP, sel, cands, AS_OF)])
     return [f.action_type.value for f in flags]
 
 

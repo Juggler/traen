@@ -449,7 +449,7 @@ def test_the_changes_carry_fifty_and_count_the_rest(engine):
 ])
 def test_each_stored_author_reads_as_a_sessions_changes_name_it(engine, stored, label):
     """F-2: the Plan page names a change's author by the session page's one table. It printed the
-    raw value, so ``plan carry-over``'s items read "Operator" here and "By hand" on a session."""
+    raw value, so the D166 carry-over's items read "Operator" here and "By hand" on a session."""
     with session_scope(engine) as s:
         seed_item(s, "i_ruleauthor01", MINIMAL["rule"])
         s.execute(select(PlanItemRevision)).scalar_one().author = stored

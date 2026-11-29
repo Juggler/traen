@@ -46,7 +46,7 @@ from traen.analytics.prescription import analysis
 from traen.analytics.response import expected
 from traen.analytics.session_analysis import context as session_context
 from traen.analytics.session_analysis import history as session_history
-from traen.analytics.threshold_state import consistency, formatters, selector, status, view
+from traen.analytics.threshold_state import formatters, selector, status, view
 from traen.analytics.threshold_state.models import AnchorId, SelectionStatus, StalenessBand
 from traen.app import feedback_api
 from traen.coach.items import checks
@@ -98,7 +98,7 @@ def test_the_values_are_the_ones_every_copy_held():
 
 def test_every_former_reader_uses_the_one_definition():
     assert execution_flags.RPE_DELTA_BAND is efficiency.RPE_DELTA_BAND
-    for module in (progress, consistency, zones_view):
+    for module in (progress, zones_view):
         assert module.SELECTED_STATUSES is status.SELECTED_STATUSES
     for module in (profile, zones_view):
         assert module.STALE_BANDS is status.STALE_BANDS

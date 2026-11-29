@@ -13,16 +13,13 @@ from __future__ import annotations
 from datetime import date, datetime
 
 from traen.analytics.threshold_state.actions import build_action_flags
-from traen.analytics.threshold_state.consistency import cp_vs_ftp_gap
 from traen.analytics.threshold_state.measurement import minimum_detectable_change
 from traen.analytics.threshold_state.models import (
     ActionType,
     AnchorCandidate,
     AnchorId,
-    AuthoritativeAnchor,
     CandidateSourceType,
     ConfidenceLevel,
-    SelectionStatus,
     StalenessBand,
 )
 from traen.analytics.threshold_state.selector import score_confidence, select_authoritative
@@ -145,42 +142,6 @@ class TestSameProtocolIsReliabilityNotDisagreement:
         assert score_confidence(AnchorId.LTHR_RUNNING, sel, inside, AS_OF).confidence_level is ConfidenceLevel.HIGH
 
 
-class TestConstructNotesOnCrossAnchorGaps:
-    """CP vs FTP is a construct question, and it lives in the cross-anchor flags."""
-
-    def _anchors(self, cp: float, ftp: float):
-        return [
-            AuthoritativeAnchor(
-                anchor_id=AnchorId.CRITICAL_POWER,
-                selection_status=SelectionStatus.AUTHORITATIVE,
-                value=cp,
-                selection_reason="x",
-            ),
-            AuthoritativeAnchor(
-                anchor_id=AnchorId.FTP,
-                selection_status=SelectionStatus.AUTHORITATIVE,
-                value=ftp,
-                selection_reason="x",
-            ),
-        ]
-
-    def test_the_gap_flag_carries_the_published_relationship(self):
-        flag = cp_vs_ftp_gap(self._anchors(cp=280.0, ftp=250.0))
-        assert flag is not None
-        assert "CP and FTP differ by 12.0%" in flag.description
-        assert "not interchangeable" in flag.description
-        assert "Karsten" in flag.description
-        assert "-19 to +33 W" in flag.description
-
-    def test_a_small_gap_still_emits_nothing(self):
-        """Gap 6 annotates an existing flag; it does not make the flag fire more."""
-        assert cp_vs_ftp_gap(self._anchors(cp=252.0, ftp=250.0)) is None
-
-    def test_description_is_cp1252_safe(self):
-        flag = cp_vs_ftp_gap(self._anchors(cp=280.0, ftp=250.0))
-        flag.description.encode("cp1252")
-
-
 class TestPromotionGate:
     """The safety-critical half: promotion must not fire on an unresolvable move.
 
@@ -193,7 +154,7 @@ class TestPromotionGate:
     def _flags(self, cands):
         sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
         conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
-        return sel, build_action_flags([sel], [conf], [])
+        return sel, build_action_flags([sel], [conf])
 
     def _types(self, flags):
         return {f.action_type for f in flags}

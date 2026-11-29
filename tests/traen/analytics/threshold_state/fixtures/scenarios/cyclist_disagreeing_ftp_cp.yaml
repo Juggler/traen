@@ -1,7 +1,7 @@
 name: cyclist with recent FTP test, newer race-derived CP, disagreeing vendor
 description: |
-  Deep-dive Example A. Protocol FTP outranks newer vendor estimate,
-  race-derived CP is selected, and cp_vs_ftp_gap fires at moderate severity.
+  Deep-dive Example A. Protocol FTP outranks newer vendor estimate, and
+  race-derived CP is selected.
 as_of: "2026-04-06T09:00:00Z"
 sport: cycling
 candidates:
@@ -50,10 +50,6 @@ expected:
       staleness_band: aging
       confidence_level: moderate
       limiting_factors_contains: ["recent vendor disagreement"]
-  consistency_flags:
-    must_contain:
-      - flag_id: cp_vs_ftp_gap
-        severity: info
   action_flags:
     must_contain:
       - action_type: hold_anchor

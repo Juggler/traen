@@ -25,7 +25,6 @@ __all__ = [
     "StalenessBand",
     "SelectionStatus",
     "ConfidenceLevel",
-    "ConsistencyFlagSeverity",
     "ActionType",
     "ActionPriority",
     "AnchorFamily",
@@ -39,7 +38,6 @@ __all__ = [
     "ConditionFinding",
     "RetestSummary",
     "AnchorConfidence",
-    "ConsistencyFlag",
     "ActionFlag",
     "UseCaseRecommendation",
     "RawEvidence",
@@ -73,12 +71,6 @@ class ConfidenceLevel(str, enum.Enum):
     MODERATE = "moderate"
     LOW = "low"
     INSUFFICIENT = "insufficient"
-
-
-class ConsistencyFlagSeverity(str, enum.Enum):
-    INFO = "info"
-    MODERATE = "moderate"
-    MAJOR = "major"
 
 
 class ActionType(str, enum.Enum):
@@ -372,13 +364,6 @@ class AnchorConfidence(BaseModel):
     disagreeing_results: str | None = Field(default=None, exclude=True)
 
 
-class ConsistencyFlag(BaseModel):
-    flag_id: str
-    severity: ConsistencyFlagSeverity
-    about_anchors: list[AnchorId] = Field(default_factory=list)
-    description: str
-
-
 class ActionFlag(BaseModel):
     action_type: ActionType
     priority: ActionPriority
@@ -409,7 +394,6 @@ class RawEvidence(BaseModel):
 class Interpretation(BaseModel):
     authoritative_anchors: list[AuthoritativeAnchor] = Field(default_factory=list)
     recommended_anchor_by_use_case: list[UseCaseRecommendation] = Field(default_factory=list)
-    cross_anchor_consistency_flags: list[ConsistencyFlag] = Field(default_factory=list)
     action_flags: list[ActionFlag] = Field(default_factory=list)
 
 

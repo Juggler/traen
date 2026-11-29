@@ -9,7 +9,6 @@ import pytest
 from scripts.harness import domain_rules
 
 TOOL = "traen/app/tools/plan_store.py"
-CARRY_OVER = "traen/commands/plan.py"
 NO_STAMP, MAYBE_NONE, NO_CALL = "without expected_stamp", "expected_stamp that can be None", "without calling it"
 
 
@@ -49,11 +48,9 @@ def test_the_published_tool_dropping_the_stamp_fails(scratch_tree):
 
 
 def test_a_tree_with_no_caller_fails(scratch_tree):
-    """A renamed seam must not pass by finding nothing (the tool and the one-shot carry-over, its two
-    callers, both renamed)."""
-    for rel in (TOOL, CARRY_OVER):
-        path = scratch_tree / rel
-        path.write_text(path.read_text(encoding="utf-8").replace("put_items", "write_the_items"), encoding="utf-8")
+    """A renamed seam must not pass by finding nothing (the tool, its one caller, renamed)."""
+    path = scratch_tree / TOOL
+    path.write_text(path.read_text(encoding="utf-8").replace("put_items", "write_the_items"), encoding="utf-8")
     result = domain_rules.check_item_write_stamp()
     assert not result.ok and "teach this check" in result.detail, result.detail
 

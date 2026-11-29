@@ -221,6 +221,22 @@ def test_a_flagged_overshoot_session_drives_no_execution_retest(flag_one):
     assert any("execution_exceeds_zones" in reason for reason in reasons) is not flag_one
 
 
+def test_a_sport_with_no_evidence_in_120_days_publishes_its_data_gap_first():
+    """The data gap is the targeting read's own flag, so its row precedes the stale pass's retest
+    of the same priority (the sort keeps the order the flags were raised in)."""
+    provision_user(SUBJECT)
+    with use_subject(SUBJECT):
+        tools.declare_threshold("bike", "ftp", 250, protocol="ftp_20min", declared_date=_days_ago(200))
+        view = tools.thresholds_state("bike")
+
+    gap, retest = view["actions"]
+    assert gap == {
+        "sport": "bike", "type": "data_gap", "anchor": None, "priority": "high",
+        "rationale": "no candidates in last 120 days for bike",
+    }
+    assert (retest["type"], retest["anchor"], retest["priority"]) == ("retest_recommended", "ftp", "high")
+
+
 def test_a_quiet_read_publishes_no_actions():
     provision_user(SUBJECT)
     with use_subject(SUBJECT):

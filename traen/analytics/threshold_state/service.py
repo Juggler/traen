@@ -16,7 +16,6 @@ from traen.analytics.threshold_state.candidates import (
     stored_candidates_for_sport,
     workout_candidates_for_sport,
 )
-from traen.analytics.threshold_state.consistency import run_all as run_consistency
 from traen.analytics.threshold_state.models import (
     AnchorConfidence,
     AnchorFamily,
@@ -351,7 +350,7 @@ def _get_threshold_state_uncached(
                 by_anchor[c.anchor_id].append(c)
 
         # Order newest first and, for a targeting read, drop stale evidence. Selection, confidence,
-        # retest readiness and the consistency flags see every remaining candidate; the caller's
+        # retest readiness and the action flags see every remaining candidate; the caller's
         # cap bounds only what `candidate_sets` publishes (survey C-1: a cap applied before
         # selection let five newer bare entries push the protocol test out of reach, and
         # Profile, reading with cap 1, selected whatever was newest).
@@ -385,14 +384,11 @@ def _get_threshold_state_uncached(
 
         any_in_120 = memoized(("any_candidate_in_120", tenant_key(), sport, as_of), _count_in_120) > 0
 
-        flags = run_consistency(
-            anchors=anchors,
-            raw_candidates_by_anchor=by_anchor,
-            any_candidates_in_120d=any_in_120,
-            sport_label=sport_word(sport),
-        )
         actions = build_action_flags(
-            anchors, confidences, flags, execution_overshoot_anchors=overshoot_anchor_ids
+            anchors,
+            confidences,
+            data_gap_sport=None if any_in_120 else sport_word(sport),
+            execution_overshoot_anchors=overshoot_anchor_ids,
         )
 
         use_case_recs = _use_case_recommendations(anchors, confidences, sport)
@@ -404,7 +400,6 @@ def _get_threshold_state_uncached(
         interp = Interpretation(
             authoritative_anchors=anchors,
             recommended_anchor_by_use_case=use_case_recs,
-            cross_anchor_consistency_flags=flags,
             action_flags=actions,
         )
         conf_block = ConfidenceBlock(

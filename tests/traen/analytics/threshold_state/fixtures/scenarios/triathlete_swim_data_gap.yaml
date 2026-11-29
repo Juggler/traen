@@ -1,15 +1,11 @@
 name: triathlete with no swim data in 120 days
 description: |
-  Deep-dive Example C. Swimming sport has no candidates, sport_data_gap fires,
-  and a data_gap action is emitted.
+  Deep-dive Example C. Swimming sport has no candidates, so a data_gap action
+  is emitted.
 as_of: "2026-04-06T09:00:00Z"
 sport: swimming
 candidates: []
 expected:
-  consistency_flags:
-    must_contain:
-      - flag_id: sport_data_gap
-        severity: major
   action_flags:
     must_contain:
       - action_type: data_gap

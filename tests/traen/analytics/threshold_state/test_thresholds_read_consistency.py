@@ -84,7 +84,7 @@ def _state(anchor_id: AnchorId, cands: list[AnchorCandidate]) -> SportThresholdS
     return SportThresholdState(
         raw_evidence=RawEvidence(candidate_sets={anchor_id: cands}, candidates_included=True),
         interpretation=Interpretation(
-            authoritative_anchors=[sel], action_flags=build_action_flags([sel], [conf], [])
+            authoritative_anchors=[sel], action_flags=build_action_flags([sel], [conf])
         ),
         confidence=ConfidenceBlock(overall_confidence=conf.confidence_level, per_anchor=[conf]),
     )

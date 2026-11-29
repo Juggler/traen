@@ -234,7 +234,8 @@ for each, is `LAYERS` in `scripts/harness/architecture.py`. The read a lower lay
 
 The product invariants (thresholds, the authoring contract, manual activities on the device
 write path, the past/done guard) and the core rules (no backward compatibility but a live schema,
-Pydantic, implicit tenancy, a check per invariant, the seam in the docstring) are in `AGENTS.md`.
+Pydantic at the boundaries, implicit tenancy, a check per invariant, the seam in the docstring) are
+in `AGENTS.md`.
 Two more:
 
 1. **Never cache athlete-scoped state in a global**: a cache is per request and tenant-keyed

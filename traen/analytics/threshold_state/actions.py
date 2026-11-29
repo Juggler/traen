@@ -17,7 +17,6 @@ from traen.analytics.threshold_state.models import (
     AuthoritativeAnchor,
     CandidateSourceType,
     ConfidenceLevel,
-    ConsistencyFlag,
     SelectionStatus,
     StalenessBand,
 )
@@ -205,10 +204,16 @@ def _worthwhile_but_undetectable(a: AuthoritativeAnchor) -> str | None:
 def build_action_flags(
     anchors: list[AuthoritativeAnchor],
     confidence: list[AnchorConfidence],
-    consistency_flags: list[ConsistencyFlag],
     *,
+    data_gap_sport: str | None = None,
     execution_overshoot_anchors: set[AnchorId] | None = None,
 ) -> list[ActionFlag]:
+    """One sport's action flags, per anchor in ``anchors``' order, then the sport's data gap.
+
+    ``data_gap_sport`` is the sport's word when no stored candidate of the sport, of any anchor,
+    is dated in the last 120 days (``service.py`` counts them), and None otherwise: a high
+    ``data_gap`` flag, about no anchor, then closes the list.
+    """
     out: list[ActionFlag] = []
     conf_by_id = {c.anchor_id: c for c in confidence}
 
@@ -369,15 +374,13 @@ def build_action_flags(
                 )
             )
 
-    # data_gap from consistency
-    for cf in consistency_flags:
-        if cf.flag_id == "sport_data_gap":
-            out.append(
-                ActionFlag(
-                    action_type=ActionType.DATA_GAP,
-                    priority=ActionPriority.HIGH,
-                    about_anchor=None,
-                    rationale=cf.description,
-                )
+    if data_gap_sport is not None:
+        out.append(
+            ActionFlag(
+                action_type=ActionType.DATA_GAP,
+                priority=ActionPriority.HIGH,
+                about_anchor=None,
+                rationale=f"no candidates in last 120 days for {data_gap_sport}",
             )
+        )
     return out

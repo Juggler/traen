@@ -195,8 +195,8 @@ def test_the_name_is_athletes_name_else_a_neutral_placeholder(stored, name, init
     assert (payload.name, payload.initials) == (name, initials)
 
 
-#: C2's old season profile, as ``seed_macro`` stores it: its injuries out of the Profile's order,
-#: and a sex and name that differ from the athlete's own records.
+#: C2's old season profile, as ``seed_macro`` stores it: a sex and name that differ from the
+#: athlete's own records, and a max HR no threshold candidate holds.
 _C2_PROFILE = (
     "athlete_profile:\n"
     "  name: Test Athlete\n"
@@ -226,19 +226,16 @@ def _ftp_test_on_april_first(session) -> None:
     )
 
 
-def test_the_profile_is_the_carried_facts_and_never_the_season_row(cli_subject):
-    """C2, flipped by plan-store package 5 (D166, D167): the old season profile carried over
-    (``traen plan carry-over``) is the Profile, every declared row with the day its value was first
-    on record; the name and sex are the athlete's own records; the injuries are the episodes,
-    ordered active, monitoring, resolved; the Max HR is the threshold pipeline's (none here), not the
-    old row's; and the W/kg is the measured FTP over the declared weight, both dated. A later change to
-    the season row changes nothing: it is not read."""
+def test_the_profile_is_the_plan_stores_facts_and_never_the_season_row():
+    """C2 (D166, D167): the Profile is the plan store's facts, every declared row with the day it was
+    said; the name and sex are the athlete's own records; the injuries are the episodes, ordered
+    active, monitoring, resolved; the Max HR is the threshold pipeline's (none here), not a fact's
+    nor the old row's; and the W/kg is the measured FTP over the declared weight, both dated. The old
+    season row is on record beside them, and a later change to it changes nothing: it is not read."""
     import time_machine
     from sqlalchemy import select
-    from typer.testing import CliRunner
 
     from tests.traen.plan_seed import seed_macro
-    from traen.cli import app
     from traen.db.coach_models import PlanMacro
     from traen.db.context import DEFAULT_ATHLETE_ID
     from traen.db.identity import Athlete
@@ -246,7 +243,23 @@ def test_the_profile_is_the_carried_facts_and_never_the_season_row(cli_subject):
 
     as_of = date(2026, 4, 1)
     seed_macro(_C2_PROFILE, ts="2026-03-01T09:00:00+00:00")
-    assert CliRunner().invoke(app, ["plan", "carry-over"]).exit_code == 0
+    with session_scope(get_engine()) as s:
+        for item_id, content in (
+            ("i_descriptor01", _fact("2026-03-01", "descriptor", "Triathlete, made-up seed")),
+            ("i_bornon000001", _fact("2026-03-01", "born_on", "1990-05-20")),
+            ("i_height000001", _fact("2026-03-01", "height_cm", 178)),
+            ("i_weight000001", _fact("2026-03-01", "weight_kg", 75)),
+            ("i_resthr000001", _fact("2026-03-01", "resting_hr", 50)),
+            ("i_hrv000000001", _fact("2026-03-01", "hrv_ms", 58)),
+            ("i_maxhrfact001", _fact("2026-03-01", quote="Max HR running: 190 bpm")),
+            ("i_anklefact001", _fact("2026-03-01")),
+            ("i_kneefact0001", _fact("2026-03-01")),
+            ("i_backfact0001", _fact("2026-03-01")),
+        ):
+            seed_item(s, item_id, content)
+        seed_item(s, "i_ankle0000001", _episode("i_anklefact001", "Right ankle", "resolved", "2024-03"))
+        seed_item(s, "i_knee00000001", _episode("i_kneefact0001", "Left knee", "active", "2026-02"))
+        seed_item(s, "i_back00000001", _episode("i_backfact0001", "Lower back", "monitoring", "Nov 2025"))
     with use_athlete_zone("Europe/Copenhagen"), time_machine.travel(datetime(2026, 4, 1, 12, 0, tzinfo=UTC),
                                                                      tick=False):
         with open_session() as session:
@@ -299,7 +312,7 @@ def test_the_ftp_ratio_is_over_the_measured_week_to_the_test_when_there_is_one(t
 
 def test_max_hr_is_the_selected_anchor_and_a_carried_max_hr_fact_alone_gives_none(tmp_path):
     """Science pre-review, Must 2: the Max HR row is the pipeline's selected HR maxima; a plain fact
-    that says a max HR (as the carry-over writes one) fills nothing."""
+    that says a max HR fills nothing."""
     from traen.analytics.threshold_state.declare import record_declared_candidate
     from traen.analytics.threshold_state.models import AnchorId, AnchorSport
 

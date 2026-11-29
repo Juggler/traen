@@ -58,10 +58,6 @@ DISAGREEMENT_BANDS_BPM: dict[str, int] = {
     "moderate": 5,  # > 5 => major
 }
 
-# Cross-anchor consistency thresholds
-CP_VS_FTP_GAP: dict[str, float] = {"moderate": 0.04, "major": 0.07}
-CS_VS_THRESHOLD_PACE_GAP: dict[str, float] = {"moderate": 0.03, "major": 0.05}
-
 # Only explicit, completed protocols can emit automatic upper-anchor evidence.
 # Ordinary workouts never become thresholds merely because they were steady.
 PROTOCOL_LOOKBACK_DAYS = 90
