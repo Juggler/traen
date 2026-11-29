@@ -7,14 +7,14 @@ depends_on: [plan-audit]
 
 # Write dose
 
-A session write answers first with the dose of each week it named a session in, as stored after the write,
-also when nothing changed: per sport the planned minutes and load with what the load rests on, beside last
-week done, the 28-day average and the longest of the last 30 days, dated; the intensity minutes; the hard and
-quality sessions; the planned rest days. Once per answer it adds the last 28 days done against planned, the
-reviews' deviations, the latest effort rating and check-in answer, the next goal and the phase. A week after
-today says which figures are projected. No verdict or ratio is in it; the run's longest reads as a
-percentage over or under the 30-day longest (and the longest done, on a week after today).
-At most four weeks are shown, the rest named. WORKLOG D198.
+A session write answers first with [what it changed](write-changed/README.md), then, once, the last 28 days
+done against planned, the reviews' deviations, the latest effort rating and check-in answer, the next goal
+and the phase, then the dose of each week it named a session in, as stored after the write, also when
+nothing changed: per sport the planned minutes and load with what the load rests on, beside last week done
+and the 28-day average, each with planned minus it in minutes, and the longest of the last 30 days, dated;
+the intensity minutes; the hard and quality sessions; the planned rest days. A week after today says which
+figures are projected. No verdict or ratio; the run's longest reads as a percentage over or under the
+30-day longest. At most four weeks are shown. WORKLOG D198, D201.
 
 ## Works when
 

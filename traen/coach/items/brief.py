@@ -82,7 +82,8 @@ MAX_CHARS = 24_000
 #: part joined (D200), which has its own mark beside it.
 FIXED_MARK_CHARS = 18_000
 #: The mark for the dose part (part 2) on its own: measured at 2,213 characters on the peak test plan
-#: with seven sessions in each of its two weeks and a year of history (D200), with headroom.
+#: with seven sessions in each of its two weeks and a year of history (D200), 2,268 once the sports
+#: table gained its two difference columns (D201), with headroom.
 DOSE_MARK_CHARS = 3_000
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160

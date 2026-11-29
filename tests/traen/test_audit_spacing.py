@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import datetime as dt
+from types import SimpleNamespace
+
+import pytest
 
 from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
 from tests.traen.plan_rows import parse_week_text
 from traen.analytics.audit.spacing import build_spacing_section
+from traen.coach import dose
 
 _ISO = "2026-W28"
 _PREV_ISO = "2026-W27"
@@ -64,3 +68,26 @@ def test_a_previous_week_with_no_stored_session_leaves_the_seam_unconsidered():
     assert section.seam_considered is False
     assert section.notes == []
     assert _build([_hard_run("mon", "s_clean00001")], [_easy("run", "sun", "s_clean00003")]).seam_considered is True
+
+
+# ── hard sessions, fewest days apart (seam included) (E-S22, WORKLOG D201) ───
+
+
+@pytest.mark.parametrize("sessions, prev_sessions, apart", [
+    # The previous week's Sunday to this Monday: 1 day apart, the seam counted.
+    ([_hard_bike("mon", "s_apart00001")], [_hard_run("sun", "s_apart00002")], 1),
+    # The previous week's own Saturday-Sunday pair is not counted; its Sunday to this Thursday is 4.
+    ([_hard_bike("thu", "s_apart00003")], [_hard_run("sat", "s_apart00004"), _hard_bike("sun", "s_apart00005")], 4),
+    # Two on one day: 0.
+    ([_hard_bike("wed", "s_apart00006"), _hard_run("wed", "s_apart00007")], [], 0),
+    # Tuesday to Thursday is 2, never "two days between".
+    ([_hard_run("tue", "s_apart00008"), _hard_bike("thu", "s_apart00009")], [], 2),
+])
+def test_the_fewest_days_apart_counts_calendar_days_to_the_next_hard_session(sessions, prev_sessions, apart):
+    assert _build(sessions, prev_sessions).min_hard_gap_days == apart
+
+
+def test_one_hard_session_after_an_empty_week_has_no_pair_and_prints_none():
+    section = _build([_hard_run("tue", "s_apart00010")])
+    assert section.min_hard_gap_days is None
+    assert dose._gap(SimpleNamespace(spacing=section)) == "none"

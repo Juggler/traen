@@ -73,9 +73,12 @@ def build_spacing_section(
             "ramp counts them; this section does not."
         )
 
+    # Each gap ends on one of this week's hard sessions, so the seam's counts and the previous week's
+    # own do not.
+    gaps = [(later.date - earlier.date).days for earlier, later in zip(hard, hard[1:]) if not later.from_prev]
     return SpacingSection(
         hard_sessions=refs, seam_considered=bool(prev_week.sessions), notes=notes,
-        quality_sessions=sorted(quality, key=lambda r: r.date),
+        quality_sessions=sorted(quality, key=lambda r: r.date), min_hard_gap_days=min(gaps, default=None),
     )
 
 

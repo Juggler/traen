@@ -131,13 +131,19 @@ DOSE_RENDERER = "traen/coach/dose.py"
 @pytest.mark.parametrize("plant, finding", [
     # planned ÷ the 28-day average, the acute:chronic ratio (E-S35), however it is spelled
     ("\ndef _x(row):\n    return row.planned_minutes / row.baseline_weekly_minutes_28d\n",
-     "divides by row.baseline_weekly_minutes_28d"),
-    ("\ndef _x(row, v):\n    v /= row.weekly_avg_minutes_28d\n    return v\n", "divides by row.weekly_avg_minutes_28d"),
+     "divides row.planned_minutes by row.baseline_weekly_minutes_28d"),
+    ("\ndef _x(row, v):\n    v /= row.weekly_avg_minutes_28d\n    return v\n",
+     "divides v by row.weekly_avg_minutes_28d"),
+    # a difference column turned back into a percentage (item 1b, D201; E-S193), by its dividend or its divisor
+    ("\ndef _x(vs_avg_28d, avg):\n    return vs_avg_28d / avg\n", "divides vs_avg_28d by avg"),
+    ("\ndef _x(diff, baseline_weekly_minutes_28d):\n    return diff * 100 / baseline_weekly_minutes_28d\n",
+     "divides diff * 100 by baseline_weekly_minutes_28d"),
+    ("\ndef _x(vs_prev_week, v):\n    vs_prev_week //= v\n    return vs_prev_week\n", "divides vs_prev_week by v"),
     # a week-over-week ratio, read off the audit or computed (E-S20)
     ("\ndef _x(row):\n    return row.wow_ratio\n", "wow_ratio"),
     ("\ndef _x(row):\n    return getattr(row, 'wow_ratio')\n", "wow_ratio"),
     ("\ndef _x(row):\n    return row.planned_minutes / row.prev_week_done_minutes\n",
-     "divides by row.prev_week_done_minutes"),
+     "divides row.planned_minutes by row.prev_week_done_minutes"),
     # and the audit's own rules
     ("\nacwr = 1.3\n", "traen/coach/dose.py:"),
 ])
@@ -151,10 +157,53 @@ def test_the_session_writes_dose_renderer_shows_no_ratio_against_a_baseline(scra
     assert not result.ok and finding in result.detail, result.detail
 
 
+@pytest.mark.parametrize("old, new", [
+    # the post-review's plants (D201): a percentage under neutral names, in the difference functions
+    ("    return _signed(round(planned) - round(other))\n",
+     "    return _signed(round((planned - other) * 100 / other))\n"),
+    ("    endurance = row.baseline_weekly_minutes_28d is not None\n",
+     "    endurance = row.baseline_weekly_minutes_28d is not None\n"
+     "    share = row.planned_minutes / row.session_count\n"),
+    ("    was, now = _ramp_row(before, sport), _ramp_row(after, sport)\n",
+     "    was, now = _ramp_row(before, sport), _ramp_row(after, sport)\n    half = 1\n    half //= 2\n"),
+])
+def test_a_division_in_a_difference_function_fails_whatever_its_operands_are_named(scratch_tree, old, new):
+    path = scratch_tree / DOSE_RENDERER
+    text = path.read_text(encoding="utf-8")
+    assert text.count(old) == 1, old
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    result = domain_rules.check_audit_has_no_acwr()
+    assert not result.ok and "divides" in result.detail and "a difference function" in result.detail, result.detail
+
+
+def test_a_difference_function_gone_missing_fails(scratch_tree):
+    path = scratch_tree / DOSE_RENDERER
+    path.write_text(path.read_text(encoding="utf-8").replace("def _less(", "def _minus("), encoding="utf-8")
+    result = domain_rules.check_audit_has_no_acwr()
+    assert not result.ok and "no function _less" in result.detail, result.detail
+
+
+@pytest.mark.parametrize("plant", [
+    "\ndef _x(row):\n    return row.planned_minutes - row.baseline_weekly_minutes_28d\n",
+    "\ndef _x(vs_avg_28d, avg, row):\n    return vs_avg_28d - avg, row.planned_minutes - row.prev_week_done_minutes\n",
+    "\ndef _x(row):\n    return row.total_planned_minutes / 60\n",
+])
+def test_the_dose_renderer_may_subtract_a_baseline(scratch_tree, plant):
+    """The difference columns are planned minus a baseline (D201): a subtraction passes, as does an hour
+    conversion of a figure that is no baseline."""
+    path = scratch_tree / DOSE_RENDERER
+    path.write_text(path.read_text(encoding="utf-8") + plant, encoding="utf-8")
+    result = domain_rules.check_audit_has_no_acwr()
+    assert result.ok, result.detail
+
+
 def test_the_dose_renderer_may_say_why_the_ratio_is_absent_and_must_exist(scratch_tree):
     path = scratch_tree / DOSE_RENDERER
+    differences = "".join(f"\n\ndef {name}(planned, other):\n    return planned - other\n"
+                          for name in domain_rules.DOSE_DIFFERENCE_FUNCTIONS)
     path.write_text('"""Never a wow_ratio here."""\n\n\ndef spike(run):\n'
-                    '    return run.longest_planned_minutes / run.longest_minutes_30d\n', encoding="utf-8")
+                    '    return run.longest_planned_minutes / run.longest_minutes_30d\n' + differences,
+                    encoding="utf-8")
     assert domain_rules.check_audit_has_no_acwr().ok
     path.unlink()
     result = domain_rules.check_audit_has_no_acwr()

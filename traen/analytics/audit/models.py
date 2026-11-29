@@ -301,6 +301,12 @@ class SpacingSection(BaseModel):
     #: section's quality count less its hard count), dated. Read by the session write's answer;
     #: left out of plan_audit's dump.
     quality_sessions: list[HardSessionRef] = Field(default_factory=list, exclude=True)
+    #: Hard sessions, fewest days apart (seam included): the fewest calendar days from one hard
+    #: session to the next, the later one in the audited week, so Tuesday to Wednesday is 1 and
+    #: Tuesday to Thursday 2; the seam (the previous week's last hard session to this week's first)
+    #: counts and the previous week's own pairs do not; 0 for two on one day, None with no such pair
+    #: (E-S22). Read by the session write's answer; left out of plan_audit's dump.
+    min_hard_gap_days: int | None = Field(default=None, exclude=True)
 
 
 class RecoverySection(BaseModel):

@@ -115,6 +115,16 @@ class SessionsResult(BaseModel):
     #: session's stored date (a move's old week too) and each removal's. The tool's answer reads
     #: the dose of these (``traen.coach.dose``); left out of the dump.
     weeks: list[str] = Field(default_factory=list, exclude=True)
+    #: Each session this write changed (created, updated or removed), as the write's transaction read
+    #: it under the week locks before writing it: its revision-shaped content, placement included
+    #: (``session_content_of``), or None for one it created. Empty when nothing changed. Left out of
+    #: the dump.
+    before: dict[str, dict | None] = Field(default_factory=dict, exclude=True)
+    #: The same sessions as this write stored them, in the same shape, or None for one it removed:
+    #: the tool's answer reads what the write changed as ``before`` against this, never against the
+    #: store read later, which another writer may have changed since (``traen.coach.dose``, WORKLOG
+    #: D201). Left out of the dump.
+    after: dict[str, dict | None] = Field(default_factory=dict, exclude=True)
 
 
 class _Item(BaseModel):
@@ -278,14 +288,14 @@ def put_sessions(
         for week in sorted({it.iso_week for it in writes}):
             ensure_week(s, week, stamp=stamp)
         writes = _rejudge_creates(s, writes, removal_ids, submitted_ids, anchor_read, verb=verb)
-        changed, removed, statuses = _write_rows(s, writes, removal_ids, stamp, anchor_read, record)
+        changed, removed, statuses, before, after = _write_rows(s, writes, removal_ids, stamp, anchor_read, record)
         outcomes = _outcomes(s, parsed, statuses, untimed)
 
     named_days = [it.session.date for it in parsed] + [session_date(row[0], str(row[1])) for row in rows.values()]
     return SessionsResult(
         sessions=[*outcomes, *removed], changed=changed,
         write_id=stamp.write_id if changed else None, anchor_read_failed=anchor_read.failed,
-        weeks=sorted({iso_week_of(day) for day in named_days}),
+        weeks=sorted({iso_week_of(day) for day in named_days}), before=before, after=after,
     )
 
 
@@ -531,11 +541,15 @@ def _rejudge_creates(
 def _write_rows(
     s: Session, writes: list[_Item], removal_ids: list[str], stamp: Stamp, anchor_read: AnchorRead,
     record: frozenset[str],
-) -> tuple[bool, list[SessionOutcome], dict[int, str]]:
+) -> tuple[bool, list[SessionOutcome], dict[int, str], dict[str, dict | None], dict[str, dict | None]]:
     """Tombstone each removal, then upsert each write in its place (a session of ``record`` keeps its
-    stored values): changed, the removals, the statuses."""
+    stored values): changed, the removals, the statuses, and each changed session as read here,
+    under the week locks, before it was written and as it was written (``SessionsResult.before`` and
+    ``after``)."""
     changed = False
     removed: list[SessionOutcome] = []
+    before: dict[str, dict | None] = {}
+    after: dict[str, dict | None] = {}
     for sid in removal_ids:
         row = get_plan_session(s, sid)
         if row is None:  # the token check (_recheck_tokens) already refuses this; a removal needs its row
@@ -544,6 +558,7 @@ def _write_rows(
                 "nothing was written. Recovery: re-read with plan_week."
             )
         was_on = session_date(row.iso_week, str(row.day))
+        before[sid], after[sid] = copy.deepcopy(session_content_of(row)), None
         tombstone_session(s, row, stamp)
         changed = True
         removed.append(SessionOutcome(session_id=sid, date=was_on, status="removed", base_revision=NEW))
@@ -552,19 +567,22 @@ def _write_rows(
     statuses: dict[int, str] = {}
     for it in writes:
         row = get_plan_session(s, it.session_id)
+        was = None if row is None else copy.deepcopy(session_content_of(row))
         ordinal = row.ordinal if row is not None and row.iso_week == it.iso_week else next_ordinal(
             s, it.iso_week, appended,
         )
+        content = session_content(it.iso_week, ordinal, it.session.model, it.session.raw.get("prescription"))
         wrote = upsert_session(
-            s, it.session_id,
-            session_content(it.iso_week, ordinal, it.session.model, it.session.raw.get("prescription")),
-            stamp, anchors=anchor_read.on(it.session.date),
+            s, it.session_id, content, stamp, anchors=anchor_read.on(it.session.date),
             prediction=anchor_read.prediction(it.session.model, it.session.date),
             record=it.session_id in record,
         )
         changed |= wrote
+        if wrote:
+            before[it.session_id] = was
+            after[it.session_id] = copy.deepcopy({"id": it.session_id, **content})
         statuses[it.index] = "created" if row is None else "updated" if wrote else "unchanged"
-    return changed, removed, statuses
+    return changed, removed, statuses, before, after
 
 
 def _outcomes(
