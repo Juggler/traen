@@ -610,3 +610,51 @@ entry is never deleted: a newer source marks it `superseded by E-A…`.
 - **Source:** MCP 2026-07-28 Tools, "Security Considerations"; Help Center 13145358 ("updated over 3 weeks ago")
 - **Checked:** 2026-11-18, by research-scout, for plan-store package 1
 - **Effect on traen:** the recorder's no-arguments, no-text design fits; **Status:** current
+
+### E-A100: A why-parameter should ask for a short explanation or the supporting evidence
+- **Finding:** Define-tools: "Ask for an explanation, not reasoning. If a parameter asks Claude why it is making the call, ask for a short explanation or the supporting evidence." Opus 5.5 guide: "Remove instructions that stood in for thinking"; in chat, lines telling Claude to think carefully can go, which "made replies start sooner, with no clear decline in the quality of the reply." No source sets a length for such a parameter.
+- **Source:** "Define tools" and "Prompting Claude Opus 5.5", platform.claude.com; both undated, read in full 2026-11-29 (E-A40 read define-tools on 11-16 without recording this line, so it may be older)
+- **Checked:** 2026-11-29, by research-scout, for the review follow-up plan (where the writer's effort goes)
+- **Effect on traen:** `put_sessions`' and `put_plan_items`' `reason` (2,000 characters, "Why"), `SKILL.md` item 7: supports a short reason that carries its evidence; a "think about the load" line is no lever on Opus 5.5; extends E-A70; **Status:** current
+
+### E-A101: A stated rationale is often not why the model acted, and unfaithful ones run longer
+- **Finding:** Turpin et al.: "CoT explanations can systematically misrepresent the true reason for a model's prediction". Lanham et al.: "As models become larger and more capable, they produce less faithful reasoning on most tasks we study." Anthropic (2025): "the unfaithful Chains-of-Thought were substantially longer than the faithful ones". Arcuschin et al.: post-hoc rationalization "rates up to 13% for production models", frontier models more faithful but "none are entirely so". All measure reasoning text, not a tool argument; no Claude 5.x model.
+- **Source:** arXiv 2305.04388 (NeurIPS 2023); arXiv 2307.13702 (2023-07-17); https://www.anthropic.com/research/reasoning-models-dont-say-think, 2025-04-03; arXiv 2503.08679 (v6 2026-06-16); through a summariser, only the quotes are exact
+- **Checked:** 2026-11-29, by research-scout, for the review follow-up plan
+- **Effect on traen:** a polished `reason` is no evidence that a write's load was weighed; no reader or check treats the reason as the test of a write (inference); **Status:** current, older models
+
+### E-A102: Training on human approval can make output more convincing, not more correct (contested)
+- **Finding:** Wen et al.: "RLHF makes LMs better at convincing our subjects but not at completing the task correctly" (evaluators' false positives up 24.1 % and 18.3 %); a published critique reports setup bugs. Singhal et al.: reward gains "largely be driven by increasing response length".
+- **Source:** arXiv 2409.12822 (ICLR 2025); arXiv 2310.03716 (COLM 2024); abstracts through a summariser; the critique found by search, not read in full
+- **Checked:** 2026-11-29, by research-scout, for the review follow-up plan
+- **Effect on traen:** the reason is the text the athlete reads on the phone; weak support for code, not the model, writing the numbers the athlete sees (as E-A70 does for its sentence); **Status:** current, contested, older models
+
+### E-A103: Schema design steers the decision: a required field before it helps, answer-first hurts
+- **Finding:** Lin (Claude Haiku 4.5, Sonnet 4.6, GPT-4.1 to 5.5): "schema instructions can override prompt instructions"; a required intermediate field before the label "improved schema-only accuracy by 15-24 points when headroom existed". Kumar et al.: "answer-first ordering causes steep drops", "particularly in smaller models". Fan: "when a model is near its limits, think first, format later." All on labels or maths answers, not tool arguments.
+- **Source:** arXiv 2608.08254 (2026-08-08, preprint); arXiv 2610.12056 (2026-10-08, AACL-IJCNLP 2026); arXiv 2606.09410 (2026-06-08, preprint); abstracts through a summariser
+- **Checked:** 2026-11-29, by research-scout, for the review follow-up plan
+- **Effect on traen:** a short structured load commitment before `put_sessions`' items, named for the quantity, never "reasoning" (E-A55, E-A70); unproven on Opus 5.5 (thinking always on) and on whether claude.ai emits arguments in schema order; extends E-A54; **Status:** current, thin
+
+### E-A104: Give the model a check that answers in numbers; self-correction needs outside feedback
+- **Finding:** Claude Code best practices: "Claude stops when the work looks done. If it has nothing to run that tells it whether the work actually *is* done, 'looks done' is all it has to go on." Agent SDK post: "The best form of feedback is providing clearly defined rules for an output, then explaining which rules failed and why." Building effective agents: agents need "'ground truth' from the environment at each step". Kamoi et al.: "self-correction works well in tasks that can use reliable external feedback"; Huang et al.: "LLMs struggle to self-correct their responses without external feedback".
+- **Source:** https://code.claude.com/docs/en/best-practices (undated, read in full 2026-11-29); https://claude.com/blog/building-agents-with-the-claude-agent-sdk, 2025-09-29; https://www.anthropic.com/engineering/building-effective-agents, 2024-12-19; arXiv 2406.01297 (TACL 2024); arXiv 2310.01798 (ICLR 2024); posts and abstracts through a summariser
+- **Checked:** 2026-11-29, by research-scout, for the review follow-up plan
+- **Effect on traen:** `put_sessions`' result (`SessionsResult`) returns no load while `plan_audit(draft=…)` and `training_forecast(draft=…)` compute it and no step calls them: supports the write's answer stating each touched week's load against recent weeks, as facts (E-A61); **Status:** current
+
+### E-A105: The think tool gives way to thinking; a turn that only reads a tool result may skip thinking
+- **Finding:** The think tool post's update (2025-12-15): "we recommend using that feature [extended thinking] instead of a dedicated think tool in most cases." Effort: "In a tool-use loop, follow-up requests that only process tool results can still skip thinking at any level."
+- **Source:** https://www.anthropic.com/engineering/claude-think-tool, 2025-03-20, updated 2025-12-15 (summariser); "Effort", platform.claude.com, undated, read in full 2026-11-29
+- **Checked:** 2026-11-29, by research-scout, for the review follow-up plan
+- **Effect on traen:** no think tool; a read that answers a write puts its one decision-critical figure and its comparison first (inference); **Status:** current
+
+### E-A106: A prompt crowded with other rules dilutes reasoning on the core question (thin)
+- **Finding:** Context engineering: "find the smallest set of high-signal tokens that maximize the likelihood of your desired outcome"; on a "laundry list of edge cases": "We do not recommend this." Best practices: "If you want Claude to do more than the task strictly requires, explicitly request it"; "Claude can generalize from the explanation." Jo (Sonnet 4.5/4.6, one toy problem): a reasoning frame at 100 % alone "degrades to 0-30% when surrounded by competing instructions". Jaroslawicz et al.: 68 % at 500 instructions, with a "bias towards earlier instructions". No source measures a record-keeping skill drawing effort from the main output.
+- **Source:** https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents, 2025-09-29 (summariser); "Prompting best practices", platform.claude.com, undated, read in full 2026-11-29; arXiv 2603.13351 (2026-03-07, preprint); arXiv 2507.11538 (2025-07-15, preprint)
+- **Checked:** 2026-11-29, by research-scout, for the review follow-up plan
+- **Effect on traen:** `SKILL.md`'s eight points name neither load nor goal; supports one plain sentence naming the main question, with its reason, pointing to the draft reads; that the record rules pull effort to bookkeeping is inference; extends E-A81, E-A82, E-A94; **Status:** current, thin
+
+### E-A107: Effort shapes tool arguments too, and in claude.ai the user picks it
+- **Finding:** Effort "affects **all tokens** in the response, including: ... Tool calls and function arguments"; "Lower effort also means fewer and terser tool calls". Opus 5.5's API default is `medium` (Opus 5's was `high`). claude.ai: "Each model has a recommended effort level, marked as 'Default' in the menu"; Opus 5.5's claude.ai default is not stated.
+- **Source:** "Effort" and "What's new in Claude Opus 5.5", platform.claude.com (undated, read 2026-11-29); Help Center 8664678 ("updated over 2 weeks ago" on 2026-11-29, summariser)
+- **Checked:** 2026-11-29, by research-scout, for the review follow-up plan
+- **Effect on traen:** no MCP server sets effort, so traen's levers are what a write asks for and what it answers; that effort causes plain sessions is unproven; extends E-A17; **Status:** current
