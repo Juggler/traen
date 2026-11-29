@@ -1,13 +1,14 @@
 <script>
-  // How ready the athlete is today: the morning's numbers, each with a word when it is worth
-  // a look, so the flag is never colour alone (m003 TASK-010, UX-014).
+  // The overnight readings against the athlete's own range. A row's "Off range" chip marks a day
+  // the week review reads as adverse, a word so the flag is never colour alone (m003 TASK-010,
+  // UX-014); every line and the summary are the server's (traen/pages/dashboard/readiness.py).
   import { fmtDate } from "../dates.js";
   let { readiness } = $props();
-  const FLAG = { positive: { word: "Good", cls: "good" }, caution: { word: "Watch", cls: "watch" } };
+  const FLAG = { off_range: { word: "Off range", cls: "off" } };
 </script>
 
-<section class="panel card" aria-labelledby="readiness-h">
-  <h2 class="cap" id="readiness-h">Readiness</h2>
+<section class="panel card" aria-labelledby="overnight-h">
+  <h2 class="cap" id="overnight-h">Overnight</h2>
   <div class="rows">
     {#each readiness.metrics as m}
       <div class="row">
@@ -39,8 +40,7 @@
   .val.stale { color: var(--ink-3); }
   .val small { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .flag { font: 600 var(--fs-meta) var(--font-ui); padding: 2px var(--space-2); border-radius: var(--r-chip); }
-  .flag.good { color: var(--done-ink); background: var(--done-soft); }
-  .flag.watch { color: var(--warn); background: var(--warn-soft); }
+  .flag.off { color: var(--warn); background: var(--warn-soft); }
   .sum { margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--divider);
          font: 400 var(--fs-ui)/1.5 var(--font-ui); color: var(--ink-1); }
 </style>

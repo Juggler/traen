@@ -1704,3 +1704,28 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, for D192 (post)
 - **Used in:** `traen/analytics/execution.py` (`_DONE_BAND`, `_in_done_band`, `_COMPARABLE_LOAD_BASES`,
   `_comparable_load`, `_load_may_decide`, `_classify_completed` rule 0, `_session_report`); **Status:** current
+
+### E-S183: Today shows a wellness chip only on an adverse day; one persistent channel or one night is a dated, factual line
+- **Claim:** Today reads the week review's rule (`adverse_wellness_days`): a chip only when 2 or more channels (HRV
+  trend concern or alarm; resting HR 7-day mean high; sleep 7-day mean, duration or score, low; MILD or beyond) are
+  persistent on the latest observed day within 2 days. One persistent channel, or one night beyond the band, shows as
+  a dated, factual line. A 7-day mean at MILD is about 2.6 standard errors from the median under independence. For
+  resting HR that is 2-3.5 bpm or more, above the ~2 % smallest worthwhile change (E-S98). The HRV 3-day streak comes
+  from overlapping windows, so one night about 3.5 sigma low can produce it. The 2-channel count is a heuristic (F-1,
+  E-S180). The per-day one-channel rate is unmeasured.
+- **Source:** [Bellenger 2016](sources/bellenger-2016-autonomic-hr-training-status.md),
+  [Meeusen 2013](sources/meeusen-2013-overtraining-consensus.md); E-S84, E-S98, E-S180
+- **Strength:** meta-analysis and consensus (abstracts) for the absence of a single marker; none (heuristic) for the
+  count
+- **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre)
+- **Used in:** `traen/pages/dashboard/readiness.py` (module docstring, `HRV_STATE_COPY`); **Status:** current
+
+### E-S184: Resting HRV is largely unaffected by overreaching, and no single marker detects it
+- **Claim:** Overreaching (performance decreased): resting RMSSD rose slightly (SMD 0.26, P = 0.01); HF power and SD1
+  were trivial (0.04). Improved performance: resting RMSSD rose (0.58). Post-exercise HRV and HR recovery rise in both
+  cases, so further measures are needed (24 studies). No overtraining marker meets all criteria for general use.
+- **Source:** [Bellenger 2016](sources/bellenger-2016-autonomic-hr-training-status.md),
+  [Meeusen 2013](sources/meeusen-2013-overtraining-consensus.md)
+- **Strength:** meta-analysis; consensus (abstracts only)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre)
+- **Used in:** E-S183; **Status:** current

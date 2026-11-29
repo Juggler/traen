@@ -919,17 +919,26 @@ class PlanPayload(BaseModel):
 
 
 class ReadinessMetric(BaseModel):
+    """One row of Today's Overnight panel (``traen.pages.dashboard.readiness``): a channel's
+    latest night. ``sub`` is the line under the label; ``flag`` is ``off_range`` only on a day
+    the week review reads as adverse, on each persistent channel's row."""
+
     model_config = ConfigDict(extra="forbid")
     key: Literal["hrv", "resting_hr", "sleep"]
     label: str
     value: str
     sub: str | None = None
     as_of: date | None = None
-    flag: Literal["normal", "caution"] | None = None
+    flag: Literal["off_range"] | None = None
     stale: bool = False
 
 
 class ReadinessView(BaseModel):
+    """Today's Overnight panel. Its names keep the panel's first name, Readiness, as does the
+    payload's key (``TodayPayload.readiness``): they are the app's own contract with its client,
+    never shown, and a rename would touch every reader of ``/api/today`` for no change on the
+    screen."""
+
     model_config = ConfigDict(extra="forbid")
     metrics: list[ReadinessMetric] = Field(default_factory=list)
     summary: str = ""
@@ -937,9 +946,9 @@ class ReadinessView(BaseModel):
 
 
 class TodayPayload(BaseModel):
-    """The opening screen's compact plan and readiness; details load independently. ``has_plan``:
-    the athlete holds a goal, phase, week, gate or rule item (any status), which shows the Plan tab
-    (``traen.plan.items_read.has_plan_items``)."""
+    """The opening screen's compact plan and Overnight panel (``readiness``); details load
+    independently. ``has_plan``: the athlete holds a goal, phase, week, gate or rule item (any
+    status), which shows the Plan tab (``traen.plan.items_read.has_plan_items``)."""
 
     model_config = ConfigDict(extra="forbid")
     generated_at: datetime

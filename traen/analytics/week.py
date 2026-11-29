@@ -375,14 +375,15 @@ def activity_keys(db: Session, activity_ids: Iterable[str]) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
-def _wellness_flags_for_week(
+def wellness_flags_for_days(
     db: Session,
     start: datetime.date,
     end: datetime.date,
     *,
     today: datetime.date | None = None,
 ) -> list[WellnessFlag]:
-    """Compute wellness flags for each day in [start, end].
+    """Compute wellness flags for each day in [start, end]: the week summary's, and the
+    one day Today's Overnight panel reads (``traen.pages.dashboard.readiness``).
 
     HRV flags use the explicit seven-day ln-HRV trend and only surface
     concern/alarm candidates. Other metrics retain pointwise robust deviations,
@@ -984,7 +985,7 @@ def _get_week_summary(
         )
 
     # --- Wellness flags ---
-    wellness_flags = _wellness_flags_for_week(session, monday, sunday)
+    wellness_flags = wellness_flags_for_days(session, monday, sunday)
 
     # --- Efficiency signals (EF vs trailing baseline + RPE-vs-output trend) ---
     baseline_start, baseline_end, rpe_start = efficiency_windows(monday, sunday)
