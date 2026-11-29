@@ -6,33 +6,19 @@ a row, so a retransform (which re-mints every result row) and a resync that drop
 find its findings again. The rule that writes it is ``traen.hr_quality``; this module only stores. A finding is
 the detector's output, rewritten by nothing.
 
-The correction layer that answered a finding, its evaluation job and its ``corrections`` table were dropped on
-the owner's word of 2026-11-29 (``wiki/decisions.md`` D197): the table stays in the schema, named by nothing but
-:data:`_CORRECTIONS`, until the next release's migration drops it.
+The correction layer that answered a finding and its evaluation job were removed on the owner's word of
+2026-11-29 (``wiki/decisions.md`` D197); migration ``8f11c162d9eb`` dropped its ``corrections`` table.
 """
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import (
-    JSON,
-    CheckConstraint,
-    Column,
-    ForeignKeyConstraint,
-    Index,
-    Integer,
-    String,
-    Table,
-    Text,
-    UniqueConstraint,
-    Uuid,
-    func,
-)
+from sqlalchemy import JSON, CheckConstraint, Index, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
-from traen.db.base import Base, NullableJSON, UTCDateTime, UUIDPrimaryKeyMixin
-from traen.db.identity import ATHLETE_ID_DEFAULT, AthleteScopedMixin
+from traen.db.base import Base, UTCDateTime, UUIDPrimaryKeyMixin
+from traen.db.identity import AthleteScopedMixin
 
 #: The one finding type (``traen.hr_quality.service``).
 FINDING_TYPE_NAMES = ("hr_stretch",)
@@ -71,8 +57,6 @@ class Finding(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
         CheckConstraint(_in("finding_type", FINDING_TYPE_NAMES), name="ck_finding_type"),
         CheckConstraint(_in("status", FINDING_STATUSES), name="ck_finding_status"),
         CheckConstraint("start_s >= 0 AND end_s > start_s", name="ck_finding_stretch"),
-        # The key the dropped corrections' ``fk_correction_finding`` names; it leaves with that table.
-        UniqueConstraint("athlete_id", "id", name="uq_finding_athlete_id"),
         Index(
             "uq_finding_stretch",
             "athlete_id", "provider", "provider_activity_id", "finding_type", "shape", "start_s", "end_s",
@@ -81,45 +65,3 @@ class Finding(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
         ),
     )
 
-
-#: The ``corrections`` table, which nothing reads or writes: kept in the metadata, as the migrations left it, only
-#: so the models still state the schema (``tests/traen/db/test_head_schema.py``), and it leaves with the next
-#: release's migration (the two-release rule, ``wiki/operations.md``).
-_CORRECTIONS = Table(
-    "corrections",
-    Base.metadata,
-    Column("id", Uuid, primary_key=True),
-    Column("athlete_id", Uuid, nullable=False, server_default=ATHLETE_ID_DEFAULT, index=True),
-    Column("provider", String(50), nullable=False),
-    Column("provider_activity_id", String(255), nullable=False),
-    Column("channel", String(20), nullable=False),
-    Column("start_s", Integer, nullable=False),
-    Column("end_s", Integer, nullable=False),
-    Column("method", String(30), nullable=False),
-    Column("params", NullableJSON),
-    Column("made_by", String(20), nullable=False),
-    Column("finding_id", Uuid),
-    Column("made_at", UTCDateTime, server_default=func.now(), nullable=False),
-    Column("withdrawn_at", UTCDateTime),
-    Column("withdraw_reason", Text),
-    CheckConstraint(_in("channel", ("heart_rate",)), name="ck_correction_channel"),
-    CheckConstraint(
-        _in("method", ("estimate_same_output", "estimate_drift_aware", "no_reading")), name="ck_correction_method"
-    ),
-    CheckConstraint(_in("made_by", ("job", "athlete", "operator")), name="ck_correction_made_by"),
-    CheckConstraint("start_s >= 0 AND end_s > start_s", name="ck_correction_stretch"),
-    CheckConstraint(
-        f"({_in('method', ('estimate_same_output', 'estimate_drift_aware'))}) = (params IS NOT NULL)",
-        name="ck_correction_params",
-    ),
-    CheckConstraint(
-        "(withdrawn_at IS NULL) = (withdraw_reason IS NULL) "
-        "AND (withdraw_reason IS NULL OR withdraw_reason ~ '[^[:space:]]')",
-        name="ck_correction_withdrawn",
-    ),
-    ForeignKeyConstraint(["athlete_id"], ["athletes.id"], ondelete="CASCADE"),
-    ForeignKeyConstraint(
-        ["athlete_id", "finding_id"], ["findings.athlete_id", "findings.id"], name="fk_correction_finding",
-    ),
-    Index("ix_corrections_activity", "athlete_id", "provider", "provider_activity_id"),
-)
