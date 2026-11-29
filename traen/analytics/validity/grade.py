@@ -47,7 +47,7 @@ than folded into it, and ``basis`` says which decided the sentence.
 from __future__ import annotations
 
 from traen.schemas.validity import GradeContext
-from traen.transformers.garmin import DECOUPLING_MIN_PAIRS_PER_HALF
+from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
 from traen.transformers.stream_builder import GRADE_SMOOTHING_M, STREAM_STEP_S
 
 #: Below this, the altitude channel is too short to split meaningfully: the decoupling

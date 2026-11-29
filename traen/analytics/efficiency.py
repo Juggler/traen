@@ -117,8 +117,8 @@ _RPE_TREND_DAYS = 21
 # a 30 min session — and the trend needs `_MIN_TREND_SESSIONS` on EACH side, so
 # a 45 min bar would leave the week side empty for an athlete whose aerobic
 # sessions run 35-50 min. Readers that judge drift, not a mean, read the stored
-# decoupling, which exists only on 40 min of paired work or more
-# (`transformers.garmin.DECOUPLING_MIN_PAIRS_PER_HALF`).
+# decoupling, which exists only above the writer's floor of paired work
+# (`transformers.domain_classifier.DECOUPLING_MIN_PAIRS_PER_HALF`).
 _EF_MIN_STEADY_MINUTES = 30
 
 

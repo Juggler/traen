@@ -84,7 +84,7 @@ _ZONE_DIST_CONFIDENCE = 0.35
 _HR_FALLBACK_PENALTY = 0.15
 _SPRINT_HR_PENALTY = 0.20
 # Reads the stored decoupling, so the writer's floor is its own
-# (``garmin.DECOUPLING_MIN_PAIRS_PER_HALF``, E-S186).
+# (``DECOUPLING_MIN_PAIRS_PER_HALF``, below, E-S186).
 _HR_DRIFT_THRESHOLD = 5.0
 _ABOVE_THRESHOLD_IR = 1.05
 
@@ -97,6 +97,23 @@ _ABOVE_THRESHOLD_IR = 1.05
 #: (``analytics.efficiency.decoupling_pct`` reads both).
 DECOUPLING_BASIS_SPEED_HR = "speed_hr"
 DECOUPLING_BASIS_POWER_HR = "power_hr"
+
+#: The floor under the stored ``hr_pace_decoupling`` (``garmin._aerobic_decoupling``), held
+#: here beside the basis so its readers import it without the writer. It counts PAIRS, not
+#: timer seconds: a pair is a second holding both a heart rate and an output reading
+#: (records are 1 Hz after gap-fill, and the formula averages pairs), so each half needs at
+#: least 20 min of them, the figure at least 40 min of paired work, and more wherever HR or
+#: output drops out. A heuristic (E-S186): House's drift test sets a 40-min floor of steady
+#: work after a 10-15 min warm-up, and cardiovascular drift starts only after 10-20 min of
+#: steady work (E-S65); Friel's 1-2 h running and 2-4 h riding are what he assesses aerobic
+#: endurance on, targets and not floors (E-S117). The 300-pair floor before it (5 min per
+#: half) stored a figure on a 10-min jog.
+#:
+#: Each reader that DECIDES on the stored figure inherits it: this module's strain flag
+#: (``_HR_DRIFT_THRESHOLD``) and the overreach leg (``analytics.execution_flags._is_steady``,
+#: whose whole-session bar is derived from it, plus two sessions and corroboration, E-S187).
+#: The Activity screen shows none below it: absent means not observed.
+DECOUPLING_MIN_PAIRS_PER_HALF = 1200  # 20 min of valid 1 Hz pairs per half (E-S186)
 
 #: Vocabulary of ``session_intent.intensity_ratio_basis`` — what the whole-session
 #: ``intensity_ratio`` IS, by the branch of ``garmin._whole_session_intensity_ratio`` that

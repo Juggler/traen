@@ -9,10 +9,10 @@ from traen.enums import LoadBasis, SportType
 from traen.swim_load import swim_load
 from traen.transformers.base import LENGTH_IDLE_SPLIT_TYPE, LENGTH_SPLIT_TYPE, lap_splits, length_splits
 from traen.transformers.bout_detector import BoutDetectorResult
+from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
 from traen.transformers.fit_parser import FitData, FitLap, FitLength, FitRecord, FitSession
 from traen.transformers.garmin import (
-    DECOUPLING_MIN_PAIRS_PER_HALF,
-    DECOUPLING_NO_WARMUP_SKIP_S,
+    DECOUPLING_MIN_WARMUP_S,
     GarminTransformer,
     _aerobic_decoupling,
     _build_splits_from_laps,
@@ -406,13 +406,48 @@ class TestAerobicDecoupling:
     def _bouts(*, warmup_s: int) -> BoutDetectorResult:
         return BoutDetectorResult(work_bouts=[], structure="continuous", warmup_seconds=warmup_s)
 
+    @staticmethod
+    def _paused(records: list[FitRecord], at: int, seconds: int) -> list[FitRecord]:
+        """``records`` with ``seconds`` pause-filled samples inserted before record ``at``."""
+        pause = replace(records[at], hr=None, power=None, speed=0.0, is_pause=True)
+        return records[:at] + [pause] * seconds + records[at:]
+
+    @staticmethod
+    def _standing_start(seconds: int, *, speed: float, power: int | None) -> list[FitRecord]:
+        """A steady effort from a standing start: output ramps to its level over 10 s, HR rises
+        90 -> 148 bpm with a 45 s time constant, and nothing drifts after (science post-review
+        probe, 2026-11-29)."""
+        start = datetime(2026, 3, 19, 6, 0, 0, tzinfo=timezone.utc)
+        return [
+            FitRecord(timestamp=start + timedelta(seconds=t), hr=round(148 - 58 * math.exp(-t / 45)),
+                      power=None if power is None else round(power * min(1.0, (t + 1) / 10)),
+                      speed=speed * min(1.0, (t + 1) / 10), cadence=None, position=None, altitude=None)
+            for t in range(seconds)
+        ]
+
+    @pytest.mark.parametrize(
+        ("type_key", "seconds", "speed", "power", "metrics"),
+        [("running", 3000, 3.4, None, _RUN), ("cycling", 3600, 8.3, 200, _BIKE)],
+    )
+    def test_a_standing_start_stores_no_drift(self, transformer, type_key, seconds, speed, power, metrics):
+        """E-S186: a 50 min run and a 60 min ride that start from a standstill and never drift.
+        The detector marks a warm-up of a few seconds on such a start; read from there, the HR
+        ramp went into the first half and stored 0.97 % on the run and 0.81 % on the ride."""
+        records = self._standing_start(seconds, speed=speed, power=power)
+        session = FitSession(sport=type_key, total_time_s=seconds, total_distance_m=sum(r.speed for r in records))
+        fit_data = FitData(records=records, laps=[], session=session)
+        computed = self._compute(transformer, type_key, fit_data, metrics, 145)
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] is not None
+        assert abs(computed["hr_pace_decoupling"]) <= 0.1
+
     @pytest.mark.parametrize(("pairs", "stored"), [(1199, False), (1200, True)])
     def test_a_steady_run_needs_1200_pairs_in_each_half(self, pairs, stored):
-        """E-S186: a 1 min warm-up, then a steady run whose HR drifts 150 -> 153 at constant pace.
+        """E-S186: a 10 min warm-up, then a steady run whose HR drifts 150 -> 153 at constant pace.
         At 1,199 valid pairs per half there is no figure; at 1,200 (20 min per half) there is."""
         assert DECOUPLING_MIN_PAIRS_PER_HALF == 1200
-        fit_data = _fit("running", [(60, 120, 2.5, None), (pairs, 150, 3.6, None), (pairs, 153, 3.6, None)])
-        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=60))
+        fit_data = _fit("running", [(600, 120, 2.5, None), (pairs, 150, 3.6, None), (pairs, 153, 3.6, None)])
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=600))
         if stored:
             assert figure == pytest.approx(100 * (1 - 150 / 153), abs=0.01)
         else:
@@ -433,8 +468,8 @@ class TestAerobicDecoupling:
     def test_halves_at_ef_1_000_and_0_950_store_5_00(self):
         """Friel's (EF1 - EF2) / EF1 x 100: 150 W at 150 bpm (EF 1.000), then 152 W at 160 bpm
         (EF 0.950), store exactly 5.00."""
-        fit_data = _fit("cycling", [(60, 110, 6.0, 100), (1500, 150, 8.3, 150), (1500, 160, 8.3, 152)])
-        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=60))
+        fit_data = _fit("cycling", [(600, 110, 6.0, 100), (1500, 150, 8.3, 150), (1500, 160, 8.3, 152)])
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=600))
         assert figure == 5.0
 
     def test_a_constant_ef_trace_stores_0_00(self):
@@ -453,24 +488,51 @@ class TestAerobicDecoupling:
     def test_a_drift_that_rounds_to_nothing_stores_a_positive_zero(self):
         """A second half a hair more efficient rounds to zero: the stored figure is 0.0, never -0.0
         (the pinned steady ride stored -0.0 once its warm-up ramp left the work portion)."""
-        fit_data = _fit("cycling", [(60, 110, 6.0, 100), (1500, 150, 8.3, 200), (1500, 150, 8.3, 200.001)])
-        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=60))
+        fit_data = _fit("cycling", [(600, 110, 6.0, 100), (1500, 150, 8.3, 200), (1500, 150, 8.3, 200.001)])
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=600))
         assert figure == 0.0 and math.copysign(1.0, figure) == 1.0
 
-    def test_without_a_detected_warm_up_the_first_10_minutes_are_left_out(self):
-        """An opening 10 min at a low HR for the same pace (the ramp of a run that never crossed
-        the lower anchor), then 40 min at a steady HR. Without a detected warm-up those 10 min
-        leave the work portion and the run reads no drift; read in, they would put the low HR into
-        the first half (EF 1 - 138/150: 8 %). A detected warm-up keeps its own boundary."""
+    @pytest.mark.parametrize("warmup_s", [0, 1, 120, 599, 600])
+    def test_a_warm_up_under_10_minutes_is_extended_to_10(self, warmup_s):
+        """An opening 10 min at a low HR for the same pace (a start's ramp), then 40 min at a
+        steady HR. Whether the detector found no warm-up or one shorter than 10 min, those 10 min
+        leave the work portion and the run reads no drift; read in from a 1 s warm-up, they put
+        the low HR into the first half and stored 8 % (EF 1 - 138/150)."""
+        assert DECOUPLING_MIN_WARMUP_S == 600
         fit_data = _fit("running", [(600, 120, 3.6, None), (2400, 150, 3.6, None)])
-        assert DECOUPLING_NO_WARMUP_SKIP_S == 600
-        none_detected = self._bouts(warmup_s=0)
-        assert _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=none_detected) == 0.0
-        detected = self._bouts(warmup_s=600)
-        assert _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=detected) == 0.0
-        too_early = self._bouts(warmup_s=1)  # a warm-up was detected, so its boundary stands
-        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=too_early)
-        assert figure == pytest.approx(100 * (1 - 138 / 150), abs=0.05)
+        bouts = self._bouts(warmup_s=warmup_s)
+        assert _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=bouts) == 0.0
+
+    @pytest.mark.parametrize("warmup_s", [720, 900])
+    def test_a_warm_up_over_10_minutes_keeps_its_own_boundary(self, warmup_s):
+        """A detected 12 or 15 min warm-up, then 40 min whose HR drifts 150 -> 153: the work
+        portion starts where the warm-up ends and loses nothing more (another 10 min off would
+        leave each half 900 pairs, under the floor)."""
+        fit_data = _fit("running", [(warmup_s, 120, 2.5, None), (1200, 150, 3.6, None), (1200, 153, 3.6, None)])
+        bouts = self._bouts(warmup_s=warmup_s)
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=bouts)
+        assert figure == pytest.approx(100 * (1 - 150 / 153), abs=0.01)
+
+    @pytest.mark.parametrize("warmup_s", [0, 420])
+    def test_a_pause_inside_the_warm_up_does_not_shorten_it(self, warmup_s):
+        """A 2 min device pause 5 min into a run: 10 low-HR timer minutes, then 40 at a steady HR.
+        The detector's boundary counts the stream's seconds, pause-fill included (420 s for 5 min
+        moving and the pause); the warm-up left out counts timer seconds, so all 10 low-HR minutes
+        leave and the run reads no drift. Counted on the stream, 2 low-HR minutes stayed in."""
+        fit_data = _fit("running", [(600, 120, 3.6, None), (2400, 150, 3.6, None)])
+        records = self._paused(fit_data.records, at=300, seconds=120)
+        assert _aerobic_decoupling(records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=warmup_s)) == 0.0
+
+    @pytest.mark.parametrize(("seconds", "paused", "stored"), [(2999, 0, False), (3000, 0, True), (3000, 60, True)])
+    def test_without_a_warm_up_a_figure_needs_50_timer_minutes(self, seconds, paused, stored):
+        """No warm-up detected: 10 timer minutes leave, then 20 paired minutes per half. 2,999 timer
+        seconds of steady paired work store nothing and 3,000 store a figure, a pause in the middle
+        adding stream seconds but no timer second."""
+        records = _fit("running", [(seconds, 150, 3.6, None)]).records
+        if paused:
+            records = self._paused(records, at=1800, seconds=paused)
+        figure = _aerobic_decoupling(records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=0))
+        assert (figure == 0.0) if stored else (figure is None)
 
     def test_a_30_min_ride_with_8_pct_drift_raises_no_high_hr_drift(self, transformer):
         """A 30 min ride at 150 bpm whose power falls 230 -> 211.6 W (8 % Pw:Hr drift) is under 40 min

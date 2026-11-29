@@ -19,7 +19,7 @@ from traen.analytics.validity import (
 from traen.analytics.validity.grade import _MIN_SAMPLES
 from traen.enums import HrSource
 from traen.schemas.validity import ValidityState
-from traen.transformers.garmin import DECOUPLING_MIN_PAIRS_PER_HALF
+from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
 
 # --------------------------------------------------------------------------
 # Provenance

@@ -26,6 +26,7 @@ from traen.transformers.bout_detector import BoutDetectorResult, WatchStep, bout
 from traen.transformers.domain_classifier import (
     DECOUPLING_BASIS_POWER_HR,
     DECOUPLING_BASIS_SPEED_HR,
+    DECOUPLING_MIN_PAIRS_PER_HALF,
     RATIO_BASIS_AVG_POWER,
     RATIO_BASIS_HR,
     RATIO_BASIS_NP,
@@ -723,34 +724,24 @@ def _whole_session_intensity_ratio(
 # of the workout, not of drift; two reps count since D163, E-S117; a 2 x 20 at tempo
 # with a recovery under 10 % of the work still reads `continuous` and its figure
 # crosses that recovery, a biased one: `bout_detector._two_bouts_are_reps`), when
-# either half holds fewer valid pairs than this, and — because the detector supplies both the steadiness verdict and
+# either half holds fewer valid pairs than `DECOUPLING_MIN_PAIRS_PER_HALF` (`domain_classifier`,
+# where the floor is argued), and — because the detector supplies both the steadiness verdict and
 # the work-portion boundaries — whenever the detector did not run: the figure
 # NEEDS a threshold on file for the sport (FTP or bike LTHR; threshold speed
 # or run LTHR), and an anchorless athlete gets None on every session.
 #
-# The floor counts PAIRS, not timer seconds: a pair is a second holding both a heart rate
-# and an output reading (records are 1 Hz after gap-fill, and the formula averages pairs),
-# so each half needs at least 20 min of them, the figure at least 40 min of paired work,
-# and more wherever HR or output drops out. A heuristic (E-S186): House's drift test sets
-# a 40-min floor of steady work after a 10-15 min warm-up, and cardiovascular drift starts
-# only after 10-20 min of steady work (E-S65); Friel's 1-2 h running and 2-4 h riding are
-# what he assesses aerobic endurance on, targets and not floors (E-S117). The 300-pair
-# floor before it (5 min per half) stored a figure on a 10-min jog.
-#
-# The work portion is the detector's, its warm-up and cool-down boundaries, because Friel
-# and House both leave the warm-up out. A run that never crosses the lower anchor (an
-# all-easy jog) has no detectable warm-up, and its opening HR ramp (a time constant of
-# about 58 s, E-S63) would inflate the first half's EF, so without a detected warm-up the
-# first `DECOUPLING_NO_WARMUP_SKIP_S` timer seconds are left out (E-S186).
-#
-# No reader adds a duration bar of its own: each that DECIDES on the stored figure inherits
-# this floor, the overreach leg (`analytics.execution_flags._is_steady`, which adds two
-# sessions and corroboration, E-S187) and the domain classifier's strain flag
-# (`domain_classifier._HR_DRIFT_THRESHOLD`, which reads this same figure). The Activity
-# screen shows none below it: absent means not observed.
-DECOUPLING_MIN_PAIRS_PER_HALF = 1200  # 20 min of valid 1 Hz pairs per half (E-S186)
-#: The timer seconds left out at the start of a work portion with no detected warm-up.
-DECOUPLING_NO_WARMUP_SKIP_S = 600
+# The work portion is the detector's, its warm-up and cool-down boundaries, because the
+# drift is read over the steady effort alone (Friel's halves are "the first half of a steady
+# effort" and the second, E-S117), and it starts no earlier than `DECOUPLING_MIN_WARMUP_S`
+# timer seconds into the session: House's drift test measures its 40 min after a 10-15 min
+# warm-up (E-S186), so any figure implies at least 50 timer minutes. The detector finds no
+# warm-up on a run that never crosses the lower anchor (an all-easy jog) and one of a few
+# seconds on a runner who starts at endurance pace, and HR lags a change in output (tau
+# ~ 58 s on small treadmill steps, E-S63), so that opening ramp would inflate the first
+# half's EF: a shorter warm-up is extended to the 10 min, which is House's warm-up, not a
+# multiple of tau. A longer one keeps its own boundary. Timer seconds, so a pause inside the
+# warm-up does not shorten it.
+DECOUPLING_MIN_WARMUP_S = 600
 
 DECOUPLING_BASIS_FOR_SPORT: dict[SportType, str] = {
     SportType.RUN: DECOUPLING_BASIS_SPEED_HR,
@@ -790,9 +781,9 @@ def _aerobic_decoupling(
 
     The detector's boundaries index its stream, which is built over ALL records
     (pause-fill included), so the slice is taken before the pause samples are
-    dropped. A work portion that starts at the first record (no warm-up detected)
-    then loses its first :data:`DECOUPLING_NO_WARMUP_SKIP_S` timer seconds. The halves
-    are temporal halves of what remains.
+    dropped. The warm-up left out is the detected one's timer seconds or
+    :data:`DECOUPLING_MIN_WARMUP_S`, whichever is longer. The halves are temporal
+    halves of what remains.
     """
     if bout_result.structure != "continuous":
         return None
@@ -804,9 +795,9 @@ def _aerobic_decoupling(
         return None
 
     start, end = bout_result.work_window(len(records))
-    work = [r for r in records[start:end] if not r.is_pause]
-    if start == 0:
-        work = work[DECOUPLING_NO_WARMUP_SKIP_S:]
+    warmup_s = sum(1 for r in records[:start] if not r.is_pause)
+    moving = [r for r in records[:end] if not r.is_pause]
+    work = moving[max(warmup_s, DECOUPLING_MIN_WARMUP_S):]
     mid = len(work) // 2
     halves: list[tuple[float, float]] = []
     for half in (work[:mid], work[mid:]):

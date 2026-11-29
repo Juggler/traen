@@ -42,6 +42,7 @@ from traen.db.errors import log_swallowed
 from traen.db.models import ActivityResult, WellnessMetric, WellnessStatus
 from traen.plan.dates import iso_week_of, iso_weeks_between
 from traen.timezone import athlete_day, athlete_zone
+from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
 
 WINDOW_DAYS = 28
 
@@ -53,6 +54,8 @@ _EVIDENCE_SPORTS = ("bike", "run", "swim")
 _TARGET_DELTA_OVERSHOOT_PCT = 3.0  # mean executed-vs-target at/above this = beat the prescription
 _TARGET_DELTA_UNDERSHOOT_PCT = -3.0
 _DECOUPLING_HIGH_PCT = 5.0  # domain-classifier drift gate reused
+#: The writer's floor (`DECOUPLING_MIN_PAIRS_PER_HALF`) as whole-session minutes: see `_is_steady`.
+_STEADY_MIN_MINUTES = 2 * DECOUPLING_MIN_PAIRS_PER_HALF // 60
 # Window-level gates.
 _MIN_RPE_SESSIONS = 3
 _MIN_OVERSHOOT_SESSIONS = 3
@@ -282,12 +285,16 @@ def _adherence_aggregate(comparison: dict | None) -> tuple[float | None, int, in
 
 
 def _is_steady(a: ActivityResult) -> bool:
-    """Without detected work bouts — the only sessions whose stored decoupling
-    reads as aerobic drift rather than workout shape.
+    """Long enough and without detected work bouts — the only sessions whose stored
+    decoupling reads as aerobic drift rather than workout shape.
 
-    How long is the writer's alone: Friel assesses decoupling on 1-2 h running and
-    2-4 h riding (E-S117), and the transformer stores a figure only on at least 40 min
-    of paired work (``transformers.garmin.DECOUPLING_MIN_PAIRS_PER_HALF``, E-S186).
+    "Long enough" is the writer's floor as whole-session minutes
+    (``_STEADY_MIN_MINUTES``), a necessary condition of any figure the writer
+    stores today, compared with ``duration_minutes`` (the timer's, rounded half-up),
+    so it never binds on a current row. It guards the rows the 300-pair writer
+    stored, short sessions among them, until the retransform, and may go once the
+    retransform's second dry run is empty. It does not fix the warm-up ramp's bias
+    in an old row long enough to pass: only the retransform does (E-S186).
 
     "Without detected work bouts" is the bout detector's own verdict,
     ``session_intent.structure == "continuous"`` — the same verdict the
@@ -300,6 +307,8 @@ def _is_steady(a: ActivityResult) -> bool:
     rows, steady sessions included, so the decoupling leg of the overreach
     trigger could never fire on real data.
     """
+    if not a.duration_minutes or a.duration_minutes < _STEADY_MIN_MINUTES:
+        return False
     intent = a.session_intent if isinstance(a.session_intent, dict) else {}
     return intent.get("structure") == "continuous"
 
