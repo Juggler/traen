@@ -69,13 +69,10 @@ def _serializer() -> URLSafeTimedSerializer:
 
 
 class BriefMarks(NamedTuple):
-    """What a brief token signs beside its athlete: the item revision count and the input mark, and
-    when it was issued (the signature's own timestamp, to the second), from which a refusal for new
-    input lists that input (``traen.app.tools.plan_gate``)."""
+    """What a brief token signs beside its athlete: the item revision count and the input mark."""
 
     stamp: int
     inputs: int
-    issued: dt.datetime
 
 
 def sign(athlete_id: UUID | str, stamp: int, inputs: int) -> str:
@@ -130,4 +127,4 @@ def marks_of(token: str | None, athlete_id: UUID | str) -> BriefMarks:
         raise BriefTokenRefused("STALE_BRIEF", f"the brief token is older than 24 hours. {BRIEF_REPAIR}")
     if age < -_FUTURE_SKEW_S:
         raise BriefTokenRefused("STALE_BRIEF", _NOT_CURRENT)
-    return BriefMarks(stamp, inputs, issued)
+    return BriefMarks(stamp, inputs)

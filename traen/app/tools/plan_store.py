@@ -221,7 +221,7 @@ def put_plan_items(
             with refused_when_busy("put_plan_items"), analytics_memo(), bounded_reads():
                 result = put_items(engine, puts, reason=reason, author=author, stamp_measures=stamp,
                                    print_measure=print_measure, confirm=confirm or (), expected_stamp=expected.stamp,
-                                   expected_inputs=expected.inputs, inputs_since=expected.issued)
+                                   expected_inputs=expected.inputs)
         except PlanItemsRefused as exc:
             raise refused("put_plan_items", exc.code, exc.message) from None
         except InputMoved as moved:

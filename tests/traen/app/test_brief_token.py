@@ -38,7 +38,7 @@ def test_a_token_yields_its_marks_for_its_athlete_within_a_day():
     with time_machine.travel(CLOCK, tick=False):
         token = sign(A, 7, 3)
     with time_machine.travel(CLOCK + dt.timedelta(seconds=MAX_AGE_S), tick=False):
-        assert marks_of(token, A) == BriefMarks(stamp=7, inputs=3, issued=CLOCK)
+        assert marks_of(token, A) == BriefMarks(stamp=7, inputs=3)
         assert marks_of(token, str(A))[:2] == (7, 3)
 
 

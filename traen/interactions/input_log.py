@@ -37,10 +37,11 @@ is its insert's moment, as late in its transaction as the writer can put it, and
 window before the previous brief began (``traen.coach.items.brief``).
 
 **What a refusal says** when the mark moved (:data:`ATHLETE_WROTE`), once, for both plan writes,
-and what it carries: the input itself (:func:`input_news`, one line each, read here from each
-input's own table by its ``ref``), raised as :class:`InputMoved` with the marks read under the
-athlete's item lock, from which the gate signs a fresh token (``traen.app.tools.plan_gate``). That
-text goes only to the athlete's own Claude, in the refusal; nothing logs it.
+and what it carries: the input itself (:func:`input_news`, as many of the latest inputs as the mark
+moved by, one line each, read here from each input's own table by its ``ref``), raised as
+:class:`InputMoved` with the marks read under the athlete's item lock, from which the gate signs a
+fresh token (``traen.app.tools.plan_gate``). That text goes only to the athlete's own Claude, in the
+refusal; nothing logs it.
 """
 
 from __future__ import annotations
@@ -63,11 +64,11 @@ APP = "dashboard"
 #: un-tick in ``recent_activities``). Said here once, for the session write's gate and the item write.
 ATHLETE_WROTE = ("the athlete added input in the app since the brief was built "
                  "(list_interactions and recent_activities read it)")
-#: How much earlier than the moment a brief read the mark its count of new input starts: the brief's
-#: part 1 (from the previous call's start) and a refusal's news (from its token's issue) alike. A
-#: row's ``at`` is its insert's, and its transaction commits a moment later, so an input written
-#: just before that brief read the mark and committed after it is counted. Input from those
-#: seconds may be counted twice; over-counting is the side to be on.
+#: How much earlier than the moment the previous brief began the next brief's count of new input
+#: by kind starts (part 1; ``traen.coach.items.brief``). A row's ``at`` is its insert's, and its
+#: transaction commits a moment later, so an input written just before that brief read the mark and
+#: committed after it is counted. Input from those seconds may be counted twice; over-counting is
+#: the side to be on.
 INPUT_SLACK = dt.timedelta(seconds=5)
 #: The most inputs a refusal's news lists, oldest first, and the length of each line.
 NEWS_SHOWN = 10
@@ -100,7 +101,7 @@ class InputMoved(Exception):
     """A plan write's compare found the item stamp as the token signed it and the input mark moved.
 
     ``stamp`` and ``inputs`` are the marks as read in that write's transaction, under the athlete's
-    item lock; ``news`` is :func:`input_news` since the token's issue, read there too. The gate turns
+    item lock; ``news`` is :func:`input_news` of as many inputs as the mark moved by, read there too. The gate turns
     it into the ``STALE_BRIEF`` refusal with a fresh token (``traen.app.tools.plan_gate.input_moved``).
     Its own text is the code alone, never the news, so a log of the exception carries no athlete text."""
 
@@ -109,16 +110,20 @@ class InputMoved(Exception):
         self.stamp, self.inputs, self.news = stamp, inputs, news
 
 
-def input_news(s: Session, since: dt.datetime) -> list[str]:
-    """Each input the athlete made in the app after ``since``, oldest first: at most
-    :data:`NEWS_SHOWN` lines, then one counting the rest. A line is its kind, the id it is about and
-    the athlete's day and time, then for an answer its date and value and for a comment its text, cut
-    to :data:`NEWS_LINE_MAX` (``_news_line``). Each is read from its own table by its ``ref``, in the
-    caller's transaction and athlete scope; one whose row is gone (an un-ticked activity) says its id."""
+def input_news(s: Session, count: int) -> list[str]:
+    """The athlete's ``count`` latest inputs in the app, oldest first: at most :data:`NEWS_SHOWN`
+    lines, then one counting the rest. ``count`` is how far the mark moved past a token's, so the
+    news is picked by the count, never by an instant: an input the token's mark missed is listed
+    however long its brief took to build after reading the mark, and one it counted is not (an
+    input whose transaction committed after a later-stamped one may stand in for it). A line is its
+    kind, the id it is about and the athlete's day and time, then for an answer its date and value
+    and for a comment its text, cut to :data:`NEWS_LINE_MAX` (``_news_line``). Each is read from its
+    own table by its ``ref``, in the caller's transaction and athlete scope; one whose row is gone
+    (an un-ticked activity) says its id."""
     rows = s.execute(
         select(AthleteInput.kind, AthleteInput.ref, AthleteInput.at)
-        .where(AthleteInput.at > since).order_by(AthleteInput.at, AthleteInput.id)
-    ).all()
+        .order_by(AthleteInput.at.desc(), AthleteInput.id.desc()).limit(max(count, 0))
+    ).all()[::-1]
     lines = [_cut(_news_line(s, kind, ref, at)) for kind, ref, at in rows[:NEWS_SHOWN]]
     if len(rows) > NEWS_SHOWN:
         lines.append(f"+{len(rows) - NEWS_SHOWN} more")

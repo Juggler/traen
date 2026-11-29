@@ -15,8 +15,8 @@ not import the item store's write, so the comparison is handed to it (:func:`bri
 as that transaction's first statement; a first comparison here, before the write's own checks, only
 answers early. A session write moves neither mark, so its token stays good. **When only the
 athlete's input moved**, the refusal (:func:`input_moved`, for both writes) opens with
-``ATHLETE_WROTE``, lists that input since the token's issue less ``input_log.INPUT_SLACK``
-(``input_log.input_news``: at most ten lines, oldest first), and carries a fresh token signed with
+``ATHLETE_WROTE``, lists that input (``input_log.input_news``: as many of the latest inputs as the
+mark moved by, at most ten lines, oldest first), and carries a fresh token signed with
 the marks the write read under the item lock, then :data:`RETRY_WITH_TOKEN`: one informed retry
 instead of a brief re-read after every input. The early comparison takes the item lock too. A moved
 item stamp keeps its refusal and no token. **Lock order: the athlete's item lock, then the week
@@ -148,7 +148,7 @@ def input_moved(tool: str, athlete_id: UUID, moved: InputMoved) -> CodedRefused:
 
 def _compare(tool: str, session: Session, expected: BriefMarks, athlete_id: UUID) -> None:
     from traen.app.mcp.brief_token import BRIEF_REPAIR
-    from traen.interactions.input_log import INPUT_SLACK, InputMoved, input_mark, input_news
+    from traen.interactions.input_log import InputMoved, input_mark, input_news
     from traen.plan.items_read import revision_count
 
     stamp = revision_count(session)
@@ -156,5 +156,5 @@ def _compare(tool: str, session: Session, expected: BriefMarks, athlete_id: UUID
         raise refused(tool, "STALE_BRIEF", f"the plan's items changed since the brief was built. {BRIEF_REPAIR}")
     inputs = input_mark(session)
     if inputs != expected.inputs:
-        news = input_news(session, expected.issued - INPUT_SLACK)
+        news = input_news(session, inputs - expected.inputs)
         raise input_moved(tool, athlete_id, InputMoved(stamp, inputs, news))

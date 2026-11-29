@@ -40,7 +40,6 @@ executed read. That module's closure reaches the commitments, which this package
 
 from __future__ import annotations
 
-import datetime as dt
 import json
 import re
 import secrets
@@ -62,7 +61,7 @@ from traen.db.coach_models import WRITE_ID, PlanSession, new_write_id
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.scoped import bound_lock_wait
 from traen.db.session import session_scope
-from traen.interactions.input_log import INPUT_SLACK, InputMoved, input_mark, input_news
+from traen.interactions.input_log import InputMoved, input_mark, input_news
 from traen.plan.dates import iso_week_of, session_date, week_span
 from traen.plan.items_read import StoredItems, revision_count
 from traen.plan.revision import NEW, item_token, normalize, stale_reason
@@ -648,7 +647,6 @@ def put_items(
     confirm: Sequence[str] = (),
     expected_stamp: int | None = None,
     expected_inputs: int | None = None,
-    inputs_since: dt.datetime | None = None,
 ) -> ItemsResult:
     """Write one call's items: each created (``base_revision`` ``new``, no ``id``) or replaced whole
     (its ``id`` and the token the store's full read returned), every check in the module docstring
@@ -658,19 +656,17 @@ def put_items(
     (a dependant re-confirmed after its parent moved). ``expected_stamp`` and ``expected_inputs``
     are the brief token's marks, which the adapter has verified for signature, age and athlete; they
     are compared here, after the lock, with the athlete's revision count and then their input mark;
-    ``inputs_since`` is the token's issue, from which a moved input mark is answered: ``InputMoved``,
-    the input since then (less ``input_log.INPUT_SLACK``) and both marks as read here, for the adapter
-    to sign a fresh token from (``traen.app.tools.plan_gate.input_moved``). Every tool caller passes
-    the three (``traen.app.tools.plan_store.put_plan_items``); None, which skips a comparison, is for
-    the test seeds and the core's own tests only. ``author`` is the calling surface
+    a moved input mark is answered with ``InputMoved``: as many of the latest inputs as it moved by
+    and both marks as read here, for the adapter to sign a fresh token from
+    (``traen.app.tools.plan_gate.input_moved``). Every tool caller passes the two
+    (``traen.app.tools.plan_store.put_plan_items``); None, which skips a comparison, is for the test
+    seeds and the core's own tests only. ``author`` is the calling surface
     (``write_author()`` in the adapter); ``stamp_measures`` and ``print_measure`` are injected (the
     module docstring). Returns per item what was done and the stamp stored, the dependants of a
     moved parent, the warnings, and the revision count after the write.
 
     ``engine`` is an adapter-owned engine (never built or disposed here); the athlete is the one the
     caller's context scopes (row-level security)."""
-    if expected_inputs is not None and inputs_since is None:
-        raise ValueError("expected_inputs comes with inputs_since, the token's issue")
     check_reason(reason)
     if not items and not confirm:
         raise refuse(Fault(code="FORMAT", message="the call names no item and confirms none"))
@@ -704,7 +700,7 @@ def put_items(
             inputs = input_mark(s)
             if inputs != expected_inputs:
                 # The adapter answers it with the input and a fresh token (plan_gate.input_moved).
-                raise InputMoved(revision_count(s), inputs, input_news(s, inputs_since - INPUT_SLACK))
+                raise InputMoved(revision_count(s), inputs, input_news(s, inputs - expected_inputs))
         rows = {row.id: row for row in s.execute(select(PlanItem).where(PlanItem.id.in_(ids))).scalars()} if ids else {}
         updating = set(ids)
 

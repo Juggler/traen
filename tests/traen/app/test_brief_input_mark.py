@@ -126,13 +126,6 @@ def _write(name: str, token: str) -> dict:
     return {"items": items, "brief": token, "reason": "made-up reason"}
 
 
-def _age_inputs(app) -> None:
-    """The fixture's ticks an hour back, past the slack before a token's issue, so a refusal lists
-    only what a test adds."""
-    with use_athlete(app["aid"]), open_session() as s:
-        s.execute(update(AthleteInput).values(at=dt.datetime.now(dt.UTC) - dt.timedelta(hours=1)))
-
-
 def _news(text: str) -> list[str]:
     """The input a refusal lists: the lines between its opening and its token."""
     assert text.startswith(f"ERROR: STALE_BRIEF: {ATHLETE_WROTE}:\n"), text
@@ -152,7 +145,6 @@ OPENS = {"answer": "answer ", "comment": f"comment on {OPEN} at ", "report": f"r
 
 @pytest.mark.parametrize("kind", list(ATHLETE_INPUT))
 def test_the_athletes_input_makes_both_writes_stale_and_hands_out_a_token_for_one_retry(app, kind):
-    _age_inputs(app)
     token = brief()
     before = _mark(app)
     answered = ATHLETE_INPUT[kind](app)
@@ -174,13 +166,28 @@ def test_the_athletes_input_makes_both_writes_stale_and_hands_out_a_token_for_on
 
 
 def test_an_answer_is_listed_with_its_question_and_value_and_the_retry_writes(app):
-    _age_inputs(app)
     token = brief()
     app["client"].post(f"/api/questions/{app['question']}/answers", json={"value": "3"})
     text = refused("put_plan_items", _write("put_plan_items", token))
     (line,) = _news(text)
     assert re.fullmatch(rf"answer {app['question']} at \d{{4}}-\d\d-\d\d \d\d:\d\d, for {app['today']}: 3", line), line
     assert ok("put_plan_items", _write("put_plan_items", _token(text)))["write_id"]
+
+
+def test_the_news_is_picked_by_how_far_the_mark_moved_not_by_when(app):
+    """An input the token's mark missed is listed even when it is stamped well before the token was
+    signed (a brief that took long to build after reading the mark), and the fixture's inputs, made
+    moments before the brief and counted by its mark, are not."""
+    now = dt.datetime.now(dt.UTC)
+    with use_athlete(app["aid"]), open_session() as s:
+        s.execute(update(AthleteInput).values(at=now - dt.timedelta(hours=2)))
+    token = brief()
+    app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": "made-up late comment"})
+    with use_athlete(app["aid"]), open_session() as s:
+        s.execute(update(AthleteInput).where(AthleteInput.at > now - dt.timedelta(hours=1))
+                  .values(at=now - dt.timedelta(hours=1)))
+    (line,) = _news(refused("put_sessions", _write("put_sessions", token)))
+    assert line.startswith(OPENS["comment"]) and line.endswith("made-up late comment"), line
 
 
 def test_an_item_write_between_brief_and_write_hands_out_no_token(app):
@@ -194,7 +201,6 @@ def test_an_item_write_between_brief_and_write_hands_out_no_token(app):
 
 
 def test_more_than_ten_inputs_list_the_ten_oldest_and_count_the_rest(app):
-    _age_inputs(app)
     token = brief()
     for n in range(12):
         app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": f"made-up comment {n:02d}"})
@@ -204,7 +210,6 @@ def test_more_than_ten_inputs_list_the_ten_oldest_and_count_the_rest(app):
 
 
 def test_a_long_text_is_cut_short(app):
-    _age_inputs(app)
     token = brief()
     app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": "made-up words that run on " * 20})
     (line,) = _news(refused("put_sessions", _write("put_sessions", token)))
@@ -212,7 +217,6 @@ def test_a_long_text_is_cut_short(app):
 
 
 def test_the_refusal_with_the_athletes_words_is_never_logged(app, caplog):
-    _age_inputs(app)
     token = brief()
     app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": f"made-up {SECRET}"})
     caplog.set_level(logging.DEBUG)
