@@ -1734,3 +1734,26 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** meta-analysis; consensus (abstracts only)
 - **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre)
 - **Used in:** E-S183; **Status:** current
+
+### E-S186: Stored decoupling needs at least 20 min of valid 1 Hz pairs per half
+- **Claim:** at least 1,200 valid pairs per half (at least 40 min of paired work). Cardiovascular drift starts after
+  10-20 min (E-S65) and HR settles with a time constant of about 58 s (E-S63); House sets a 40-min floor for the
+  drift test, after a 10-15 min warm-up; Friel's 1-2 h running and 2-4 h riding, warm-up and cool-down excluded, are
+  targets for assessing aerobic endurance, not floors. The floor is a heuristic. Without a detected warm-up the first
+  10 min are left out.
+- **Source:** [House 2026](sources/house-2026-heart-rate-drift-test.md),
+  [Friel 2008](sources/friel-2008-aerobic-decoupling.md), E-S63, E-S65
+- **Strength:** practitioner
+- **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre)
+- **Used in:** `traen/transformers/garmin.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`, `DECOUPLING_NO_WARMUP_SKIP_S`),
+  `traen/analytics/validity/grade.py` (`_MIN_SAMPLES`, derived from it); **Status:** current; supersedes the 300-pair
+  floor (5 min per half), which no entry held
+
+### E-S187: One session's HR drift is noisy, so a single figure does not decide
+- **Claim:** the change in HR against minutes 14-19 of a prolonged moderate run has an ICC of 0.41-0.58 at 39-89 min
+  and 0.73-0.80 at 104-134 min, with a typical error of 1.7-2.4 points, about 40 % of a 5-point cut. Hence the
+  overreach leg needs 2 sessions plus corroboration.
+- **Source:** [Malinen 2026](sources/malinen-2026-resilience-reliability.md)
+- **Strength:** study (26 well-trained runners)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre)
+- **Used in:** `traen/analytics/execution_flags.py` (`_MIN_ADVERSE_SESSIONS`); **Status:** current

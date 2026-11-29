@@ -13,8 +13,9 @@ The efficiency factor is output per heartbeat: weighted power over heart rate on
 rate on a run, grade-adjusted where Garmin sends it. A swim or strength session has none. Its trend
 compares only steady aerobic sessions of 30 minutes or more, since intervals read high, three a side.
 
-Decoupling is how far output per heartbeat falls between the halves of a continuous effort: speed per
-heartbeat on a run, power per heartbeat on a ride. A structured session or a swim has none.
+Decoupling is how far output per heartbeat falls between the halves of a steady effort: speed per
+heartbeat on a run, power per heartbeat on a ride. A swim, an interval session or one under 40 paired
+minutes has none.
 
 The reported [effort](../../intensity/perceived-effort/README.md) is set against what that session's
 output usually costs: a higher cost reads as possible overreach, a lower as headroom. A session measured
@@ -32,3 +33,8 @@ only by heart rate gets no expected effort.
 - AC-4: WHEN a run's decoupling was stored on the older formula THEN it reads the figure today's formula
   gives.
   verified: tests/traen/analytics/test_efficiency.py::test_a_legacy_run_and_a_new_run_read_the_same_decoupling
+- AC-5: WHEN either half of a steady run holds fewer than 20 minutes of paired readings THEN it has no
+  decoupling, and a 30-minute ride's drift raises no strain flag.
+  verified: tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_steady_run_needs_1200_pairs_in_each_half, tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_heart_rate_dropout_in_one_half_takes_a_50_min_runs_figure_away, tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_30_min_ride_with_8_pct_drift_raises_no_high_hr_drift
+- AC-6: WHEN no warm-up was found THEN the first 10 minutes stay out of the decoupling.
+  verified: tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_without_a_detected_warm_up_the_first_10_minutes_are_left_out

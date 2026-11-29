@@ -88,6 +88,8 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
   half; a run's basis is `speed_hr`. A run written before stored the cost ratio EF1/EF2 − 1 (basis
   `hr_speed` or none), and every reader converts it exactly through one function, so the flag window
   reads one formula (29b, E-S160; `garmin.py::_aerobic_decoupling`, `efficiency.py::decoupling_pct`).
+  It is stored only above a floor of paired work per half, which every deciding reader inherits
+  (E-S186; `garmin.py::DECOUPLING_MIN_PAIRS_PER_HALF`).
 - **The whole-session ratio stores its basis** (`session_intent.intensity_ratio_basis`, both paths). An
   expected RPE reads only an NP ratio (a run has none, E-S168), and the EF trend's aerobic window is the ratio's own basis;
   a row written before reads by its work basis until the retransform (29d, E-S161;
