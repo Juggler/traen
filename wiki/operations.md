@@ -184,7 +184,10 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
   both (what privileges the backup carried in: the copy fails when it exposes a fenced object or
   differs from the live database; the drill grants nothing to the two roles on its copy), reports,
   and removes the drill database.
-  So the drill proves that a logical backup restores; no scheduled snapshot has been restored here.
+  So the drill proves that a logical backup restores. **A snapshot drill**, on demand only
+  (`.github/workflows/snapshot-drill.yml`, `scripts/infra/snapshot_drill.py`), proves the path a real
+  loss takes: it restores the newest scheduled snapshot as a new instance, fences that copy's endpoint
+  to the runner, compares its shape and counts with the live database, and deletes the copy.
 - **A manual backup before a migration** is a logical backup of the `traen` database, as the
   drill's (the Managed Database API's `backups`, or `scw rdb backup create`): a production write,
   taken on the owner's yes each time (WORKLOG D126). Check that it ends `ready` and that its size
@@ -234,8 +237,8 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
   `mirror-sync` connect as `traen_app` only, the Jobs on the public endpoint ("Data").
 - **GitHub holds only what the workflows read**: `AUTOMERGE_TOKEN` as a repository secret, and
   the `SCW_*` keys (the deployer key) in the `production` environment, whose deployment branches
-  are `main` alone. The deploy, `infra.yml`'s two jobs and the restore drill name that
-  environment; a workflow run from any other branch, an edited one included, cannot read the key.
+  are `main` alone. The deploy, `infra.yml`'s two jobs and the two drills (restore and snapshot) name
+  that environment; a workflow run from any other branch, an edited one included, cannot read the key.
   Open secret work is in `WORKLOG.md`.
 - **Never re-mint the VAPID key** (`traen notify keygen`): rotating it orphans every enabled
   device. A malformed key fails boot.
