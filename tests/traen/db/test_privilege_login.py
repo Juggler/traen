@@ -251,6 +251,8 @@ def _assert_app_append_only(roles: Roles) -> None:
             assert _sqlstate(app_conn, f"UPDATE {table} SET {column} = {column}") == DENIED, table
             assert _sqlstate(app_conn, f"DELETE FROM {table}") == DENIED, table
             assert _sqlstate(app_conn, f"TRUNCATE {table}") == DENIED, table
+        # A column added after the table (migration a7d3f9c2e614) is no more updatable than the rest.
+        assert _sqlstate(app_conn, "UPDATE tool_calls SET refusal_code = refusal_code") == DENIED
         assert _sqlstate(app_conn, f"DELETE FROM athletes WHERE id = '{ATHLETE_A}'") == DENIED
         # Everything else the app does is unchanged: it still writes the athlete's other tables.
         assert _sqlstate(app_conn, "UPDATE athletes SET name = name WHERE false") is None

@@ -13,8 +13,14 @@ That is the third question the owner's principle asks of a change to the plugin,
 actually calls (``AGENTS.md``, "The MCP surface"): whether a draft audit or a load read comes before
 a session write, for example. Only the plugin's calls count (``caller`` ``mcp``).
 
+**Which refusals** (``refusals``): per tool and caller, the refused calls by outcome and refusal
+code (``tool_calls.refusal_code``, ``traen.app.mcp.calls.refusal_code_of``): how often a write is
+refused for a stale brief, a stale base revision, the past/done guard, ``STRUCTURE_IN_PROSE``, a busy
+lock or invalid arguments. A row stored before the code was kept (migration ``a7d3f9c2e614``) reads
+``null``.
+
 **Nothing but structure is printed.** ``tool_calls`` holds no text (its model says so): a tool's
-name, a duration, an outcome and a caller. Athletes are numbered in id order, never named; a
+name, a duration, an outcome, a refusal's code and a caller. Athletes are numbered in id order, never named; a
 failure prints its exception type and SQLSTATE and exits 2.
 
 Run (from a checkout, in the deployment's zone; the URL is fetched from Secret Manager with the
@@ -110,6 +116,24 @@ def athlete_writes(session, since: dt.datetime, before: dt.timedelta) -> dict:
     return write_contexts(rows, before)
 
 
+# The athlete's refused calls over the window, one row per tool, caller, outcome and code: RLS scopes it.
+REFUSALS_SQL = sa.text(
+    "select tool, caller, outcome, refusal_code, count(*) as calls from tool_calls "
+    "where called_at >= :since and outcome like 'refused%' group by tool, caller, outcome, refusal_code "
+    "order by tool, caller, calls desc, outcome, refusal_code nulls first"
+)
+
+
+def athlete_refusals(session, since: dt.datetime) -> list[dict]:
+    """The athlete's refused calls since ``since``, counted by tool, caller, outcome and refusal code
+    (``null`` for a row stored before the code was kept)."""
+    return [
+        {"tool": row.tool, "caller": row.caller, "outcome": row.outcome, "refusal_code": row.refusal_code,
+         "calls": row.calls}
+        for row in session.execute(REFUSALS_SQL, {"since": since})
+    ]
+
+
 def _read_only_url_from_secret() -> str:
     """The read-only role's URL, fetched by ``scripts/prod/traen_prod.py``'s own reader (the
     operator's Scaleway key; ``CLAUDE_READONLY_URL``, never the app's role)."""
@@ -145,6 +169,7 @@ def main(argv: list[str] | None = None) -> int:
                         "athlete": number,
                         "tools": athlete_timings(session, since),
                         "writes": athlete_writes(session, since, before),
+                        "refusals": athlete_refusals(session, since),
                     }
                 )
     except Exception as exc:  # noqa: BLE001 - a census prints the failure's type and SQLSTATE only

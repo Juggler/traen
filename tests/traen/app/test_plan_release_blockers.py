@@ -215,7 +215,7 @@ def test_a_wait_that_runs_out_is_a_named_retry(monkeypatch, form):
     assert said.startswith("ERROR: BUSY: ") and "Send the same call again" in said
     assert said.endswith("Nothing was written.")
     assert state() == before
-    assert recorded(tool)[-1].outcome == "refused"
+    assert (recorded(tool)[-1].outcome, recorded(tool)[-1].refusal_code) == ("refused", "BUSY")
 
 
 def test_another_database_error_is_no_retry(monkeypatch):
@@ -244,7 +244,7 @@ def test_a_session_restore_whose_wait_runs_out_is_a_named_retry(monkeypatch, for
     said = refused("plan_revert", args)
     assert said.startswith("ERROR: BUSY: ") and said.endswith("Nothing was written.")
     assert state() == before
-    assert recorded("plan_revert")[-1].outcome == "refused"
+    assert (recorded("plan_revert")[-1].outcome, recorded("plan_revert")[-1].refusal_code) == ("refused", "BUSY")
 
 
 def _while_the_week_is_held(monkeypatch, week: str, args: dict, *, lock_timeout_s: float) -> None:

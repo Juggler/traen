@@ -1,9 +1,9 @@
 """The call recorder: one ``tool_calls`` row per call of a traen tool (package 1, PR E).
 
-A row says which tool, when, how long, how it ended and who called: the calling surface
-(``mcp`` or ``cli``), and on ``/mcp`` the connector registration's reference and the client's
-kind. It never holds an argument, a result, a text or the raw client string (the owner's
-approval of 2026-11-19; ``wiki/security.md``). The handler every call passes through
+A row says which tool, when, how long, how it ended (and for a refusal, which one, by its code)
+and who called: the calling surface (``mcp`` or ``cli``), and on ``/mcp`` the connector
+registration's reference and the client's kind. It never holds an argument, a result, a text or
+the raw client string (the owner's approval of 2026-11-19; ``wiki/security.md``). The handler every call passes through
 (``traen.app.mcp.toolspec._make_handler``) writes it, for ``/mcp`` and ``traen tool`` alike,
 so a failing or slow tool shows somewhere other than logs nobody can read.
 
@@ -29,7 +29,7 @@ from sqlalchemy.exc import TimeoutError as SATimeoutError
 from traen.db.errors import database_error, error_fields
 from traen.db.session import side_session
 from traen.db.tenancy import AuthError, scope_transaction_to_subject
-from traen.db.tool_call_models import TOOL_CALL_CALLERS, ToolCall
+from traen.db.tool_call_models import REFUSAL_CODE_PATTERN, TOOL_CALL_CALLERS, ToolCall
 from traen.refusal import CodedRefused, Refused
 
 logger = structlog.get_logger(__name__)
@@ -43,6 +43,15 @@ _BRIEF_OUTCOMES: dict[str, Outcome] = {"NO_BRIEF": "refused_no_brief", "STALE_BR
 #: The shape of the token's ``c`` claim (``traen.app.mcp.oauth.client_ref``): anything else is
 #: stored as NULL rather than let the table's CHECK drop the whole row.
 _CLIENT_REF = re.compile(r"[0-9a-f]{32}")
+#: The shape of a refusal code (``ck_tool_call_refusal_code``), matched whole: anything else is
+#: stored as NULL, as ``_CLIENT_REF`` is.
+_REFUSAL_CODE = re.compile(REFUSAL_CODE_PATTERN)
+#: The code of a call whose arguments the tool's contract refused before it started
+#: (``toolspec.validated_arguments``); the handler records it without asking :func:`refusal_code_of`.
+INVALID_ARGUMENTS = "INVALID_ARGUMENTS"
+#: A class name's word boundaries, for its upper-snake-case code: ``PlanWriteConflict``,
+#: ``HTTPError`` -> ``HTTP_ERROR``.
+_WORD_BOUNDARY = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 
 #: The closed mapping from a User-Agent to a client family, first match wins (so Claude Code is
 #: tested before claude.ai). Matched case-insensitively as a substring. Only claude.ai's is
@@ -122,7 +131,7 @@ def outcome_of(exc: Exception) -> Outcome:
        library's ``ValueError`` subclass.
 
     Invalid arguments are refused before the tool starts (``toolspec.validated_arguments``)
-    and the handler records them as ``refused`` without calling this. A refusal returned
+    and the handler records them as ``refused`` (``INVALID_ARGUMENTS``) without calling this. A refusal returned
     in-band (an ``ok`` result that says no) is counted ``ok``: none was found in
     ``traen/app/tools`` when this was written, by a search, not a proof. A pydantic model a
     tool builds from the call must turn its ``ValidationError`` into the tool's own refusal
@@ -158,6 +167,48 @@ def outcome_of(exc: Exception) -> Outcome:
         return "error"
     except Exception:  # noqa: BLE001 — a classification that fails is an error, never a new answer
         return "error"
+
+
+def _fits(code: object) -> bool:
+    return isinstance(code, str) and _REFUSAL_CODE.fullmatch(code) is not None
+
+
+def refusal_code_of(exc: BaseException) -> str | None:
+    """Which refusal a call that raised met, as the record keeps it (``tool_calls.refusal_code``): a
+    short stable code from traen's own code, never the message, which may quote the caller. The one
+    statement of the rule; the handler asks it for a call :func:`outcome_of` calls refused, and the
+    record keeps it for a refusal alone (:func:`record_call`). In order:
+
+    1. A ``CodedRefused``'s own code: the brief gate's ``NO_BRIEF`` and ``STALE_BRIEF``, a lock wait
+       that ran out (``BUSY``, ``plan_gate.refused_when_busy``), ``FORMAT`` (the handler's unstorable
+       argument among them), the item store's codes (``STALE_ITEM``, ``UNKNOWN_ID``, …).
+    2. A ``PlanWriteError`` raised with a code (``traen.coach.write.txn``): ``STALE_BASE_REVISION``
+       (a stale ``base_revision``), the validation gate's first blocking code (``STRUCTURE_IN_PROSE``).
+    3. Any other, or a code of rule 1 or 2 that does not fit the column's pattern: the exception's
+       class name in upper snake case, a class name being code, never text: ``PastOrDoneRefused`` is
+       ``PAST_OR_DONE_REFUSED``, ``PlanWriteConflict`` (a write that lost a race, or another moved
+       object) ``PLAN_WRITE_CONFLICT``, a ``PlanWriteError`` raised with no code ``PLAN_WRITE_ERROR``,
+       ``SyncRefused`` ``SYNC_REFUSED``, a bare ``ValueError`` ``VALUE_ERROR``.
+
+    ``None`` when no code fits (a class name of more than 40 characters). It never raises: anything
+    raised while reading the code means ``None``, and the record keeps the row without one.
+    """
+    try:
+        from traen.coach.write import PlanWriteError
+
+        if isinstance(exc, (CodedRefused, PlanWriteError)) and _fits(exc.code):
+            return exc.code
+        code = _WORD_BOUNDARY.sub("_", type(exc).__name__).upper()
+        return code if _fits(code) else None
+    except Exception:  # noqa: BLE001 — a code that cannot be read is none, never a new answer
+        return None
+
+
+def _stored_refusal_code(outcome: Outcome, code: str | None) -> str | None:
+    """What the record stores for ``code``: the code on a refused outcome when it fits the column's
+    pattern, else ``None``, so the table's CHECK never drops the whole row. Never raises."""
+    refused = isinstance(outcome, str) and outcome.startswith("refused")
+    return code if refused and _fits(code) else None
 
 
 #: SQLSTATE classes and codes that say the database cannot be reached (08: connection
@@ -203,10 +254,13 @@ _READ_ONLY_SQLSTATES = frozenset({"42501", "25006"})
 
 def record_call(
     subject: str, *, tool: str, caller: str, outcome: Outcome, duration_ms: int, client: CallClient,
+    refusal_code: str | None = None,
 ) -> None:
     """Write one ``tool_calls`` row for ``subject``'s call of ``tool``; fail open.
 
-    ``tool`` is a name from traen's own registry, never text from the request. A caller
+    ``tool`` is a name from traen's own registry, never text from the request; ``refusal_code`` is
+    :func:`refusal_code_of`'s (or the handler's ``INVALID_ARGUMENTS``), stored through
+    :func:`_stored_refusal_code`: on a refusal alone, and only when it fits. A caller
     outside ``TOOL_CALL_CALLERS`` (a test's own label) records nothing; a subject no user has
     records nothing and logs a warning (``UnknownSubjectError``). One connection from the side
     pool (``side_session``: its checkout bounded too), one transaction: its timeouts
@@ -228,6 +282,7 @@ def record_call(
             session.add(ToolCall(
                 tool=tool, duration_ms=max(0, duration_ms), outcome=outcome, caller=caller,
                 client_ref=client.client_ref, client_family=client.client_family,
+                refusal_code=_stored_refusal_code(outcome, refusal_code),
             ))
     except Exception as exc:  # noqa: BLE001 — fail-open; see the module docstring
         # Type and SQLSTATE, no traceback: libpq quotes the connection string into its text.

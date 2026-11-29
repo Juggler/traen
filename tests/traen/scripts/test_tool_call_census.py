@@ -139,3 +139,38 @@ def test_the_census_reads_each_athletes_writes_in_their_own_scope(monkeypatch, c
     writes = {a["athlete"]: a["writes"] for a in out["athletes"]}
     # The command line's call is not the plugin's; the other athlete wrote nothing.
     assert writes == {1: {"put_sessions": {"calls": 1, "preceded_by": {"plan_brief": 1}}}, 2: {}}
+
+
+def test_refusals_are_counted_by_tool_outcome_and_code_in_each_athletes_scope(monkeypatch, capsys):
+    first, second = sorted([provision_user("census-refusals-a@example.invalid", name="A"),
+                            provision_user("census-refusals-b@example.invalid", name="B")])
+    rows = [("put_sessions", "refused", "STALE_BASE_REVISION", 1)] * 3 + [
+        ("put_sessions", "refused", "STRUCTURE_IN_PROSE", 2),
+        ("put_sessions", "refused_stale_brief", "STALE_BRIEF", 2),
+        ("put_sessions", "refused", None, 3),  # stored before the code was kept
+        ("put_sessions", "ok", None, 1),  # not a refusal
+        ("plan_week", "refused", "INVALID_ARGUMENTS", 1),
+        ("put_sessions", "refused", "BUSY", 40),  # outside 30 days
+    ]
+    with use_athlete(first), open_session() as s:
+        s.add_all([ToolCall(tool=tool, duration_ms=10, outcome=outcome, caller="mcp", refusal_code=code,
+                            called_at=NOW - dt.timedelta(days=back)) for tool, outcome, code, back in rows])
+    with use_athlete(second), open_session() as s:
+        s.add(ToolCall(tool="put_plan_items", duration_ms=10, outcome="refused", caller="cli", refusal_code="FORMAT"))
+
+    out = _census(monkeypatch, capsys)
+
+    refusals = {a["athlete"]: a["refusals"] for a in out["athletes"]}
+    assert refusals[1] == [
+        {"tool": "plan_week", "caller": "mcp", "outcome": "refused", "refusal_code": "INVALID_ARGUMENTS", "calls": 1},
+        {"tool": "put_sessions", "caller": "mcp", "outcome": "refused", "refusal_code": "STALE_BASE_REVISION",
+         "calls": 3},
+        {"tool": "put_sessions", "caller": "mcp", "outcome": "refused", "refusal_code": None, "calls": 1},
+        {"tool": "put_sessions", "caller": "mcp", "outcome": "refused", "refusal_code": "STRUCTURE_IN_PROSE",
+         "calls": 1},
+        {"tool": "put_sessions", "caller": "mcp", "outcome": "refused_stale_brief", "refusal_code": "STALE_BRIEF",
+         "calls": 1},
+    ]
+    assert refusals[2] == [
+        {"tool": "put_plan_items", "caller": "cli", "outcome": "refused", "refusal_code": "FORMAT", "calls": 1},
+    ]
