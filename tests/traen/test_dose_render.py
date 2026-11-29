@@ -45,18 +45,19 @@ def _week(iso: str, sessions: dict[str, tuple[str, float, str]], *, percent: flo
     ]))
 
 
-def _audit(weeks: Sequence[str], plan: Sequence[WeekFile], *, activities: Sequence = ()) -> DatedAudit:
+def _audit(weeks: Sequence[str], plan: Sequence[WeekFile], *, activities: Sequence = (),
+           today: dt.date = TODAY) -> DatedAudit:
     overlaid = [
         OverlaidSession(session=s, iso_week=w.iso_week, date=session_date(w.iso_week, s.day), ordinal=i)
         for w in plan for i, s in enumerate(w.sessions)
     ]
-    first = min(week_monday(weeks[0]) - dt.timedelta(days=7), TODAY)
+    first = min(week_monday(weeks[0]) - dt.timedelta(days=7), today)
     overlay = PlanOverlay(
         first=first, last=week_monday(weeks[-1]) + dt.timedelta(days=6),
         sessions=sorted(overlaid, key=lambda o: (o.date, o.ordinal)), drafted=[], removed={}, moved_from={},
     )
     return assemble_dated_audit(
-        plan=overlay, weeks=list(weeks), evidence_date=TODAY, activities=list(activities), profile={}, zone_sets={},
+        plan=overlay, weeks=list(weeks), evidence_date=today, activities=list(activities), profile={}, zone_sets={},
     )
 
 
@@ -91,6 +92,20 @@ def test_a_week_after_today_labels_its_longest_projected_and_dates_the_executed_
         "longest done, by minutes")
     # Only an executed value is called done; the previous week, wholly after today, is planned.
     assert run["prev_week_min"] == "100 planned"
+
+
+def test_next_week_read_on_a_sunday_reads_executed():
+    """On Sunday the next week's 28 days end today, so none of them is planned (``planned_days``
+    0): nothing reads projected (production's first read-back, 2026-11-29)."""
+    sunday = dt.date(2026, 7, 5)
+    plan = [_week("2026-W28", {"sat": ("run", 90, "long")})]
+    (week,) = _audit(["2026-W28"], plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)], today=sunday).weeks
+    assert {r.baseline_planned_days for r in week.ramp.sports} == {0}
+    shown = dose.render_week(week, item=None, today=sunday)
+    run = _rows(shown.sports)["run"]
+    assert shown.baseline == "executed"
+    assert run["longest_30d_min"] == "80 done 2026-06-20"
+    assert "projected" not in shown.sports and "projected" not in (shown.run_spike or "")
 
 
 def test_a_week_holding_today_reads_an_executed_baseline():
