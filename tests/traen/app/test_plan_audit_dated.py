@@ -103,7 +103,7 @@ def test_the_published_definition_is_dates_and_a_draft_within_its_budget():
     schema = schema_for(tools.plan_audit)
     assert set(schema["properties"]) == {"start", "end", "draft"}
     assert "required" not in schema
-    assert set(schema["properties"]["draft"]["anyOf"][0]["properties"]) == {"items", "remove"}
+    assert set(schema["properties"]["draft"]["properties"]) == {"items", "remove"}
     description = description_for(tools.plan_audit)
     assert len(description) <= 400
     assert "exposure_scope" in description and "submission_blockers" in description

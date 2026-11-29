@@ -288,8 +288,7 @@ def test_declare_thresholds_schema_enumerates_anchor_and_protocol_and_describes_
     schema = schema_for(tools.declare_threshold)
     props = schema["properties"]
     assert set(props["anchor"]["enum"]) == set(ANCHOR_NAMES.values())
-    protocol = next(branch for branch in props["protocol"]["anyOf"] if "enum" in branch)
-    assert set(protocol["enum"]) == set(DECLARABLE_TEST_PROTOCOLS)
+    assert set(props["protocol"]["enum"]) == set(DECLARABLE_TEST_PROTOCOLS)
     assert set(props["sport"]["enum"]) == {"bike", "run", "swim"}
     for name, prop in props.items():
         assert prop.get("description"), name

@@ -124,6 +124,28 @@ def _normalise(schema: Any, *, top: bool = True) -> Any:
     return schema
 
 
+def _as_published(schema: dict) -> dict:
+    """Pydantic's rendering with the one change ``/mcp`` makes to it at the top level: an
+    optional parameter defaulting to None is published as its plain type, without its null
+    branch and its ``"default": null`` (``toolspec._omitted_not_null``, WORKLOG D203), since there
+    an explicit null and an omitted argument make the same call. Written out here rather than
+    imported, so the reference does not share the code under test; every field below the top
+    level is compared as Pydantic renders it."""
+    out = copy.deepcopy(schema)
+    required = set(out.get("required", ()))
+    for name, prop in out.get("properties", {}).items():
+        if name in required or "default" not in prop or prop["default"] is not None:
+            continue
+        del prop["default"]
+        if "anyOf" in prop:
+            kept = [branch for branch in prop.pop("anyOf") if branch.get("type") != "null"]
+            if len(kept) == 1:
+                prop.update({key: value for key, value in kept[0].items() if key not in prop})
+            else:
+                prop["anyOf"] = kept
+    return out
+
+
 def _object_nodes(schema: Any, path: tuple = ()) -> list[tuple[tuple, dict]]:
     """Every nested object subschema in a document, with the path that reaches it."""
     found: list[tuple[tuple, dict]] = []
@@ -176,7 +198,8 @@ def _constraints(node: Any, path: str = "") -> set[str]:
 
 def test_every_registry_entry_publishes_its_own_signature():
     """#201 acceptance 1, for EVERY registry entry, by meaning: the schema a binder is
-    handed is the one Pydantic renders from the annotated callable.
+    handed is the one Pydantic renders from the annotated callable, its optional top-level
+    nulls published as omission (:func:`_as_published`).
 
     The registry is the only source, so a divergence is a bug in the renderer rather
     than a choice. Comparing the whole schema (normalised for key/`required` order and
@@ -189,9 +212,9 @@ def test_every_registry_entry_publishes_its_own_signature():
     assert len(rendered) == len(CONTRACT) and set(specs) == set(TOOLS)
 
     divergent = {
-        name: (_normalise(schema_for(fn)), _normalise(rendered[name]))
+        name: (_normalise(schema_for(fn)), _as_published(_normalise(rendered[name])))
         for name, fn in CONTRACT.items()
-        if _normalise(schema_for(fn)) != _normalise(rendered[name])
+        if _normalise(schema_for(fn)) != _as_published(_normalise(rendered[name]))
     }
     assert not divergent, "the published schema is not the signature's: " + json.dumps(
         {k: v for k, v in list(divergent.items())[:3]}, indent=2, default=str
@@ -214,7 +237,7 @@ def test_every_bound_in_a_signature_survives_onto_the_binders():
     instead: the census finds every bound of a tool whose bounds are known."""
     rendered = _pydantic_schemas()
     mine = {name: _constraints(_normalise(schema_for(fn)), name) for name, fn in CONTRACT.items()}
-    theirs = {name: _constraints(_normalise(rendered[name]), name) for name in CONTRACT}
+    theirs = {name: _constraints(_as_published(_normalise(rendered[name])), name) for name in CONTRACT}
     assert mine == theirs
 
 
@@ -244,7 +267,7 @@ def test_the_bound_census_finds_every_bound_on_a_control_tool():
     """Every bound of a tool whose bounds are known — top level and nested, in an array and
     behind an optional — is found on ``schema_for``'s rendering and on Pydantic's own."""
     mine = _constraints(_normalise(schema_for(_control_tool)), "control")
-    assert mine == _constraints(_normalise(TypeAdapter(_control_tool).json_schema()), "control")
+    assert mine == _constraints(_as_published(_normalise(TypeAdapter(_control_tool).json_schema())), "control")
     found = {constraint.rsplit(":", 1)[1] for constraint in mine}
     assert {"minItems=1", "maxItems=8", "minimum=1", "maximum=50", "maxLength=40"} <= found
     # The nested model's bounds are found where each use of it sits: in the array and in the option.
@@ -396,9 +419,9 @@ def test_strength_sets_are_an_array_the_set_model_validates():
 
     spec = _spec("log_activity")
     prop = spec.json_schema["properties"]["strength_sets"]
-    (array,) = [branch for branch in prop["anyOf"] if branch.get("type") == "array"]
-    items = array["items"]
-    assert set(items["properties"]) == set(StrengthSetActual.model_fields) and {"type": "null"} in prop["anyOf"]
+    assert prop["type"] == "array" and "anyOf" not in prop  # a top-level null is the omitted argument
+    items = prop["items"]
+    assert set(items["properties"]) == set(StrengthSetActual.model_fields)
     assert set(items["required"]) == {n for n, f in StrengthSetActual.model_fields.items() if f.is_required()}
     assert items["additionalProperties"] is False
     provision_user(SUBJECT)
@@ -484,7 +507,8 @@ def test_a_schema_caller_cannot_poison_the_cache():
 #
 # Every sample states what each side does. The contract between them: a value the model
 # accepts, the schema accepts (the schema is never stricter, so a caller following it can make
-# every valid call); a value of the wrong shape (an unknown or missing field, a wrong JSON type,
+# every valid call), except a top-level null where the parameter defaults to None, which the
+# schema publishes as leaving the argument out, the same call (WORKLOG D203); a value of the wrong shape (an unknown or missing field, a wrong JSON type,
 # no object at all) both refuse; and what the schema leaves to the model (a vocabulary, a bound,
 # a rule across fields) is listed as such, so publishing one is a change this table sees.
 
@@ -541,7 +565,7 @@ def _strength_set_samples() -> list[tuple[Any, bool, bool]]:
     rich = done | {"actual_effort": {"mode": "rpe", "value": 8.5}, "program_exercise_id": "ex-1", "notes": "solid"}
     every_null = prescribed | {name: None for name, f in StrengthSetActual.model_fields.items() if not f.is_required()}
     samples: list[tuple[Any, bool, bool]] = [
-        (None, True, True), ([], True, True), ([done], True, True), ([prescribed], True, True),
+        (None, False, True), ([], True, True), ([done], True, True), ([prescribed], True, True),
         ([timed], True, True), ([rich], True, True), ([every_null], True, True),
         ([done, done | {"set_index": 2}], True, True),
     ]
@@ -613,8 +637,9 @@ def test_every_hand_written_schema_is_held_to_samples():
 def test_a_hand_written_schema_agrees_with_the_model_it_publishes(tool, param):
     rest, samples = _AGREEMENT_CASES[(tool, param)]
     cases = samples()
-    # The table keeps the contract itself: no value the model takes is one the schema refuses.
-    assert all(schema_ok for _, schema_ok, model_ok in cases if model_ok)
+    # The table keeps the contract itself: no value the model takes is one the schema refuses,
+    # but a top-level null the schema publishes as the omitted argument.
+    assert all(schema_ok for value, schema_ok, model_ok in cases if model_ok and value is not None)
     assert {model_ok for _, _, model_ok in cases} == {True, False}
     published = Draft202012Validator(
         schema_for(CONTRACT[tool])["properties"][param], format_checker=Draft202012Validator.FORMAT_CHECKER,

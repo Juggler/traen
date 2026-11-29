@@ -152,8 +152,8 @@ def test_the_published_enum_is_the_section_names_through_the_mcp_handler(athlete
     import anyio
 
     (spec,) = build_specs(SUBJECT, caller="mcp", allow={"athlete_overview"})
-    (listed, _null) = spec.json_schema["properties"]["sections"]["anyOf"]
-    assert listed["items"]["enum"] == ["all", *SECTION_NAMES]
+    listed = spec.json_schema["properties"]["sections"]
+    assert listed["type"] == "array" and listed["items"]["enum"] == ["all", *SECTION_NAMES]
     out = json.loads(anyio.run(spec.handler, {"sections": ["key_sessions", "yearly"]}).output)
     assert out["sections"] == ["yearly", "key_sessions"] and _headings(out["text"]) == ["3", "10"]
 

@@ -177,6 +177,39 @@ def _inline_defs(schema: dict[str, Any]) -> dict[str, Any]:
     return {k: resolve(v) for k, v in schema.items() if k != "$defs"}
 
 
+def _omitted_not_null(schema: dict[str, Any]) -> dict[str, Any]:
+    """Publish each optional top-level parameter whose default is None as its plain type.
+
+    Such a parameter loses its ``"default": null`` and the ``{"type": "null"}`` branch of its
+    ``anyOf``; when one branch remains it is merged into the property, whose own keywords (its
+    description first) win. At the top level an explicit null and an omitted argument make the
+    same call: :func:`validated_arguments` passes only the arguments sent, and each such
+    parameter's Python default is None, so the callable sees None either way (no published tool
+    uses another sentinel). The null branch told a caller nothing it could not do by leaving
+    the argument out, and cost some 45 characters a parameter in every conversation (WORKLOG
+    D203; E-A112: no source documents a difference between the two forms).
+
+    A required parameter keeps its null, and so does every field below the top level: inside a
+    nested model an explicit null can mean something omission does not: it clears a field of
+    ``record_session_report``'s report (``SessionReportPatch`` reads ``model_fields_set``, as the
+    dashboard's ``StrengthCompletionLog`` does). Validation is unchanged: the input model still
+    accepts an explicit null.
+    """
+    required = set(schema.get("required", ()))
+    for name, prop in schema.get("properties", {}).items():
+        if name in required or prop.get("default", ...) is not None:
+            continue
+        own = {key: value for key, value in prop.items() if key not in ("default", "anyOf")}
+        if "anyOf" not in prop:
+            schema["properties"][name] = own
+            continue
+        branches = [branch for branch in prop["anyOf"] if branch != {"type": "null"}]
+        if not branches:
+            continue
+        schema["properties"][name] = {**branches[0], **own} if len(branches) == 1 else {**own, "anyOf": branches}
+    return schema
+
+
 @lru_cache(maxsize=None)
 def _pristine_schema(fn: Callable) -> dict[str, Any]:
     schema = input_model_for(fn).model_json_schema(schema_generator=_NoFieldTitles)
@@ -185,7 +218,7 @@ def _pristine_schema(fn: Callable) -> dict[str, Any]:
     schema.pop("title", None)
     for definition in schema.get("$defs", {}).values():
         definition.pop("title", None)
-    return _inline_defs(schema)
+    return _omitted_not_null(_inline_defs(schema))
 
 
 def schema_for(fn: Callable) -> dict[str, Any]:
@@ -193,10 +226,13 @@ def schema_for(fn: Callable) -> dict[str, Any]:
 
     Generated from :func:`input_model_for`, so it is the same object that validates the
     call: a nested model is written out in place (see :func:`_inline_defs`), ``Literal``
-    becomes ``enum``, ``X | None`` becomes a nullable ``anyOf``, ``Field(ge=…)`` becomes
-    ``minimum``, and a parameter with a default is absent from ``required`` and carries
-    its ``default``. ``required`` is omitted entirely when nothing is required, which is
-    what Pydantic emits.
+    becomes ``enum``, ``Field(ge=…)`` becomes ``minimum``, and a parameter with a default is
+    absent from ``required`` and carries its ``default``, except a default of None. An
+    optional top-level ``X | None`` defaulting to None is published as plain ``X``, since
+    there an explicit null and an omitted argument make the same call
+    (:func:`_omitted_not_null`); a required one, and every nested field, stays a nullable
+    ``anyOf``, as Pydantic emits it. ``required`` is omitted entirely when nothing is
+    required, which is what Pydantic emits.
 
     Returns a fresh dict: a caller may edit what it gets.
     """
