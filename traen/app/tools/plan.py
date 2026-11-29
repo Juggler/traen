@@ -255,7 +255,7 @@ def put_sessions(
 ) -> dict:
     """Write sessions, all or nothing. Returns dose first: each named ISO week's training facts as
     stored (the 30-day longest is studied for runs only); then sessions (status, token), write_id if
-    changed. No id creates; a new date moves; only `remove` deletes. Refused, nothing written:
+    changed. No id creates; a new date moves. Only `remove` deletes. Refused, nothing written:
     NO_BRIEF, STALE_BRIEF, stale base_revision, session fault (read_authoring_contract), past or done
     session, duplicate."""
     from traen.analytics.executed_sessions import executed_reader
