@@ -1,15 +1,16 @@
 ---
 name: athlete-notes
-description: "How an endurance athlete's plan is kept in traen: read plan_brief, athlete_overview and list_interactions before planning, reviewing or recording anything about the athlete's training; the plan asks what each session should achieve for their goal and what dose serves it, changed one item at a time."
+description: "How an endurance athlete's plan is kept in traen: read plan_brief, athlete_overview and list_interactions before planning or reviewing the athlete's training; the plan asks what each session should achieve for their goal and what dose serves it, changed one item at a time."
 ---
 
 The plan answers one question: given this athlete's goal, recent training and constraints, what should each
 session accomplish, and what dose serves that purpose? The records below keep what the athlete said and
 agreed; the plan answers that question within them.
 
-1. Open with plan_brief, athlete_overview and list_interactions. If one cannot be read, say so; what you could
-   not read has not lapsed. Without plan_brief, write no plan change, advise no step from recall and ask what is
-   in force. Without list_interactions, ask what the athlete has reported before changing the plan.
+1. Open with plan_brief, athlete_overview and list_interactions. Logging an activity or answering a check-in,
+   and nothing else, needs none of them. If one cannot be read, say so; what you could not read has not
+   lapsed. Without plan_brief, write no plan change, advise no step from recall and ask what is in force.
+   Without list_interactions, ask what the athlete has reported before changing the plan.
 2. Plan from the brief's training dose. Before a write that moves a week's dose, check the draft with
    plan_audit(draft=...). After a session write, read its dose: `changed` is what this write did to each week;
    correct what you did not mean.
