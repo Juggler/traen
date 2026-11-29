@@ -97,7 +97,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2026-11-16, finish-list R1 (abstract via Europe PMC).
 - **Used in:** `traen/analytics/audit/constants.py` (`LONG_RUN_SPIKE_SMALL`, `LONG_RUN_SPIKE_SEVERE`),
   `ramp.py` (`_long_run_spike`: one warning tier from >10 to ≤100 %; minutes-for-distance is the repo's proxy, not
-  supported by the source); **Status:** current
+  supported by the source; `spike_percent`, the rounding it and the session write's `run_spike` print,
+  `traen/coach/dose.py`, with no tier word); **Status:** current
 
 ### E-S08: The rpe_delta band of 0.75 has no source
 - **Claim:** a median rpe_delta of ≥ +0.75 or ≤ −0.75 over the trend window reads as a directional signal. It is a product heuristic, untuned.
@@ -392,7 +393,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** practitioner commentary
 - **Checked:** 2026-11-16, by sport-science-reviewer, for the product wiki truth-check review
 - **Used in:** `traen/analytics/audit/constants.py` (the comment under "Ramp": no planned-week : 28-day ratio), the
-  `audit-no-acwr` guard; **Status:** current
+  `audit-no-acwr` guard, which reads the session write's dose renderer too (`traen/coach/dose.py`, WORKLOG D193);
+  **Status:** current
 
 ### E-S36: Efficiency factor is compared only across similar submaximal aerobic sessions
 - **Claim:** EF (normalised power or normalised graded speed ÷ average heart rate) tracks aerobic fitness only
@@ -833,7 +835,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (running); none (other sports)
 - **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
 - **Used in:** `traen/analytics/audit/baselines.py` (`compute_baselines`; `SportBaselines.longest_minutes_30d`,
-  `longest_minutes_90d`); the longest-session printer; **Status:** current
+  `longest_minutes_90d`, `longest_executed_day_30d`); the longest-session printer; `put_sessions`' docstring and its
+  dose (`traen/coach/dose.py`: a percentage for the run only); **Status:** current
 
 ### E-S93: The pain-monitoring model's time-course rules remain unread at source
 - **Claim:** the 2007 RCT's abstract (38 patients, Achilles tendinopathy, continued loading under a pain-monitoring
@@ -926,7 +929,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none
 - **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (week_volume)
 - **Used in:** the week-volume printer (`traen/analytics/plan_measures.py`: `print_week_volume`, with
-  `week.commitment_shaped_activity_ids`); **Status:** current
+  `week.commitment_shaped_activity_ids`); the session write's dose, planned load by basis and no cross-sport total
+  (`estimator.load_basis`, `SportRamp.planned_load_by_basis`, `traen/coach/dose.py`); **Status:** current
 
 ### E-S101: A training best effort is not a maximal test; the 84-day window has no source
 - **Claim:** `get_duration_curve` returns the best value at fixed durations (bike 5 s to 60 min) and distances (run
@@ -1237,8 +1241,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md) (executed sessions only)
 - **Strength:** none (extension)
 - **Checked:** 2026-11-26, by sport-science-reviewer, for the projected baseline (WORKLOG D175)
-- **Used in:** `traen/analytics/audit/baselines.py` (`_projected`), `traen/analytics/audit/ramp.py`
-  (`_long_run_spike`), `traen/analytics/audit/dated.py` (`planned_exposures`); **Status:** current
+- **Used in:** `traen/analytics/audit/baselines.py` (`_projected`, `previous_week`), `traen/analytics/audit/ramp.py`
+  (`_long_run_spike`), `traen/analytics/audit/dated.py` (`planned_exposures`), `traen/coach/dose.py` (projected
+  and done labelled apart); **Status:** current
 
 ### E-S138: A swim send-off is the start-to-start clock of one repetition (definition)
 - **Claim:** "N × D on T" means each repetition starts T after the previous one, so one round's clock is
@@ -1733,3 +1738,30 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** meta-analysis; consensus (abstracts only)
 - **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre)
 - **Used in:** E-S183; **Status:** current
+### E-S185: Time in zone and session goal give different intensity distributions, by a factor of about 3 at high intensity
+- **Claim:** 570 sessions, 29 elite cross-country skiers. By time in zone: 96.1 % of time in zone 1, and 2.9 % /
+  1.1 % in zones 2 / 3. By session goal: 86.6 % of sessions in zone 1, and 11.1 % / 2.4 % in zones 2 / 3.
+  Conversion factors: 0.9 / 1.1 in zone 1, 3.0 / 0.33 in zones 2 and 3. The study used HR, not prescriptions.
+- **Source:** [Sylta 2014](sources/sylta-2014-tid-quantification-methods.md)
+- **Strength:** study (elite, one camp)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1 (abstract via Europe PMC)
+- **Used in:** `traen/coach/dose.py` (`_intensity_text`: minutes per sport by domain; `_hard_text`: the hard and
+  quality sessions, dated; both shown, WORKLOG D197); **Status:** current
+
+### E-S186: Triathlon monitoring combines internal and external load; no single response marker predicts maladaptation
+- **Claim:** a combination of external and internal markers is best practice. "No single marker … consistently
+  predicts maladaptation or injury". Individual responses come before group responses. Daily well-being reports are
+  advised.
+- **Source:** [Etxebarria 2019](sources/etxebarria-2019-triathlon-readiness.md)
+- **Strength:** practitioner (narrative review)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1 (first 100,000 of 123,886 characters)
+- **Used in:** `traen/coach/dose.py` (`read_state`: done against planned over 28 days, the reviews' deviations by
+  cause, the latest session-RPE and check-in answer days, WORKLOG D197); **Status:** current
+
+### E-S187: No source defines a measure of a week's specificity to a goal
+- **Claim:** no measure was found, so the goal and the week's sport mix are shown side by side.
+- **Source:** none
+- **Strength:** none
+- **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1
+- **Used in:** `traen/coach/dose.py` (`goal_line`, `phase_line`, `week_line` beside each sport's minutes and
+  longest; no score, WORKLOG D197); **Status:** current

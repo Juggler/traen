@@ -40,7 +40,12 @@ the ones already in it. A session that moved since your read is REFUSED, naming
 its current token: re-read, fold your change into what comes back, and write
 again — never re-send your copy unchanged, never invent a token. A success returns
 each session's new `base_revision` (use it for the next write) and its `status`:
-`created`, `updated`, `unchanged`, `existing` or `removed`.
+`created`, `updated`, `unchanged`, `existing` or `removed`. The answer opens with
+`dose`, the facts of each ISO week the call named, as stored after it (also when
+nothing changed): per sport the planned minutes and load by basis beside last week
+done, the 28-day average and the 30-day longest, dated; the intensity minutes, hard
+and quality sessions and planned rest; and once, the 28 days done against planned,
+the next goal and the phase, with no verdict.
 
 Also refused, with nothing written:
 
