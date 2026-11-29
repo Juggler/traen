@@ -141,7 +141,7 @@ docstring in [`scripts/harness/`](../scripts/harness/) (`python scripts/harness/
 | [`CLAUDE.md`](../CLAUDE.md), [`AGENTS.md`](../AGENTS.md) | The development guides for agents | Tools read them from the repository root; they point into this wiki. |
 | [`scripts/harness/`](../scripts/harness/) | The single quality gate (`check_repo.py` its entry point) | Executable truth: each check's docstring beats any prose about it. |
 | [`docs/mcp/authoring-contract.md`](../docs/mcp/authoring-contract.md) | The Structured Authoring Contract `/mcp` serves | Runtime product, copied into the image and read by path. |
-| `traen/**/README.md`, `traen/transformers/intent_reference/` | Package-internal docs and bundled data | They live with the code they describe. |
+| `traen/**/README.md` | Package-internal docs | They live with the code they describe. |
 | [`infra/scaleway/README.md`](../infra/scaleway/README.md) | The Scaleway resource map, bootstrap and Terraform runbook | It sits beside the Terraform it documents. |
 
 ## Conventions

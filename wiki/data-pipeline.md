@@ -79,13 +79,17 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
   `domain_classifier.py::classify_summary_average`, the branches `garmin.py::_summary_label`).
 - **A label reads only a measured load.** The duration fallback is applied before the label on both
   paths, and the volume gate reads none in its place (29b's D-6, E-S156; `garmin.py::_load_unmeasured`).
-- **The k-NN's vote is counted over the stored labels** (`long_endurance` votes `endurance`), so its
-  confidence is that label's whole share and its runner-up another label (29b's D-4, E-S154;
-  `intent_knn.py::knn_classify`). The labelled runs read 41/50 before and after.
+- **A recorded session's label is the band reader's alone**, a steady effort's as well as a
+  structured one's: the archetype k-NN that labelled steady sessions left in W4d (2026-11-29), when
+  the labelled runs read 44/50 by the bands against 41/50 for the two together; runs only, so the
+  ride and swim labels changed unmeasured (E-S191; `garmin.py::_session_label`; the sources a label names, a stored `knn` among them,
+  `domain_classifier.py`'s docstring).
 - **Decoupling is Friel's (EF1 − EF2) / EF1 on runs and rides**, EF = speed or power per heartbeat per
   half; a run's basis is `speed_hr`. A run written before stored the cost ratio EF1/EF2 − 1 (basis
   `hr_speed` or none), and every reader converts it exactly through one function, so the flag window
   reads one formula (29b, E-S160; `garmin.py::_aerobic_decoupling`, `efficiency.py::decoupling_pct`).
+  It is stored only above a floor of paired work per half, which every deciding reader inherits
+  (E-S186; `domain_classifier.py::DECOUPLING_MIN_PAIRS_PER_HALF`).
 - **The whole-session ratio stores its basis** (`session_intent.intensity_ratio_basis`, both paths). An
   expected RPE reads only an NP ratio (a run has none, E-S168), and the EF trend's aerobic window is the ratio's own basis;
   a row written before reads by its work basis until the retransform (29d, E-S161;
@@ -102,7 +106,7 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
 
 Stated in code: `transformers/fit_parser.py` (zeros, holes, the clock cut, step cadence,
 `classify_hr_source`), `zones.py::zone_set_for`,
-`intent_knn.py::_bands_own_the_label`, `bout_detector.py::detect_bouts`,
+`domain_classifier.py::classify_session`, `bout_detector.py::detect_bouts`,
 `threshold_resolver.py::resolve_thresholds`, `transformers/garmin.py` (type keys, anomalies,
 NP and peak gaps), `analytics/zones_view.py::build_threshold_dict`, `db/base.py::NullableJSONB`.
 
@@ -181,9 +185,9 @@ removed on the owner's word (D197): every figure is the device's reading as tran
   summary's pace over the moving time, else the timer, and none without a CSS or a distance
   (`swim_report.summary_pace_reading`); planned, the bouts' paces
   (`forecast/estimator.swim_pace_weighted_reading`). So labels and classes are what they were before
-  the load went flat. The k-NN is handed 0 for a swim's load. `SWIM_LOAD_EXPONENT` (3) survives as
-  a reading only: these, an RPE as a fraction of CSS, and the report gate's materiality measure. A
-  planned swim's flat rate alone puts it in no low-confidence note.
+  the load went flat. `SWIM_LOAD_EXPONENT` (3) survives as a reading only: these, an RPE as a
+  fraction of CSS, and the report gate's materiality measure. A planned swim's flat rate alone puts
+  it in no low-confidence note.
 - **One intensity-domain table per sport** (`traen/intensity_domains.py::DOMAIN_TABLE`) and
   **one RPE module** (`traen/rpe.py`); every band reader goes through `intensity_bands.band_for`
   (session-stimulus D4).

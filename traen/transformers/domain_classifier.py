@@ -6,15 +6,15 @@ session stimulus W4a): a zone's label is its band, and below the lower boundary 
 sample is ``easy``. They are the served zone systems' conventions, not measured
 metabolic domains.
 
-Four sources can label a session, and ``SessionIntent.label_source`` names the
-one that answered: ``bands`` (this module — band minutes inside the detected
-work bouts), ``volume_gate`` (this module — too little deliberate work to read a
+Every label is this module's, and ``SessionIntent.label_source`` names the reading
+that answered: ``bands`` (band minutes inside the detected work bouts,
+:func:`classify_session`), ``volume_gate`` (too little deliberate work to read a
 band, so duration and load decide recovery vs endurance — on a swim a pace-weighted
-reading in the load's place — or ``unclassified`` without even a duration),
-``knn`` (:mod:`traen.transformers.intent_knn`, archetype similarity) or
-``zone_distribution`` (a summary-only run or ride, :func:`classify_summary_average`). Which
-instrument owns a stream-backed session is decided in
-:func:`traen.transformers.intent_knn.classify_session_knn`.
+reading in the load's place — or ``unclassified`` without even a duration) or
+``zone_distribution`` (a summary-only run or ride, :func:`classify_summary_average`).
+A stream-backed session, steady or structured, takes :func:`classify_session`'s verdict
+(``garmin._session_label``). A row stored before W4d (2026-11-29) can still say ``knn``,
+the archetype-similarity labeller that then owned steady sessions, until it is retransformed.
 """
 
 from __future__ import annotations
@@ -79,11 +79,12 @@ _MIXED_THRESHOLD = 0.10
 _MIXED_MIN_SECOND_MINUTES = 10.0
 _STOCHASTIC_CONFIDENCE_CAP = 0.5
 # A summary's average has no bout structure to corroborate its label (warm-up included,
-# intervals averaged), so the summary-only path reports one fixed confidence — below the
-# k-NN's 0.40 fallback bar, so no reader mistakes it for a stream-backed verdict.
+# intervals averaged), so the summary-only path reports one fixed, low confidence (E-S153).
 _ZONE_DIST_CONFIDENCE = 0.35
 _HR_FALLBACK_PENALTY = 0.15
 _SPRINT_HR_PENALTY = 0.20
+# Reads the stored decoupling, so the writer's floor is its own
+# (``DECOUPLING_MIN_PAIRS_PER_HALF``, below, E-S186).
 _HR_DRIFT_THRESHOLD = 5.0
 _ABOVE_THRESHOLD_IR = 1.05
 
@@ -96,6 +97,23 @@ _ABOVE_THRESHOLD_IR = 1.05
 #: (``analytics.efficiency.decoupling_pct`` reads both).
 DECOUPLING_BASIS_SPEED_HR = "speed_hr"
 DECOUPLING_BASIS_POWER_HR = "power_hr"
+
+#: The floor under the stored ``hr_pace_decoupling`` (``garmin._aerobic_decoupling``), held
+#: here beside the basis so its readers import it without the writer. It counts PAIRS, not
+#: timer seconds: a pair is a second holding both a heart rate and an output reading
+#: (records are 1 Hz after gap-fill, and the formula averages pairs), so each half needs at
+#: least 20 min of them, the figure at least 40 min of paired work, and more wherever HR or
+#: output drops out. A heuristic (E-S186): House's drift test sets a 40-min floor of steady
+#: work after a 10-15 min warm-up, and cardiovascular drift starts only after 10-20 min of
+#: steady work (E-S65); Friel's 1-2 h running and 2-4 h riding are what he assesses aerobic
+#: endurance on, targets and not floors (E-S117). The 300-pair floor before it (5 min per
+#: half) stored a figure on a 10-min jog.
+#:
+#: Each reader that DECIDES on the stored figure inherits it: this module's strain flag
+#: (``_HR_DRIFT_THRESHOLD``) and the overreach leg (``analytics.execution_flags._is_steady``,
+#: whose whole-session bar is derived from it, plus two sessions and corroboration, E-S187).
+#: The Activity screen shows none below it: absent means not observed.
+DECOUPLING_MIN_PAIRS_PER_HALF = 1200  # 20 min of valid 1 Hz pairs per half (E-S186)
 
 #: Vocabulary of ``session_intent.intensity_ratio_basis`` — what the whole-session
 #: ``intensity_ratio`` IS, by the branch of ``garmin._whole_session_intensity_ratio`` that
@@ -118,17 +136,16 @@ class SessionIntent:
     confidence: float
     strain: str | None
     #: The MEASURED minutes per band inside the work bouts: a physical record, which
-    #: other readers use (the composite copies it beside its own label). The label
-    #: decision reads it with :data:`VO2MAX_MAX_EFFORT_MINUTES` applied; this record
-    #: never has the rule applied.
+    #: other readers use. The label decision reads it with
+    #: :data:`VO2MAX_MAX_EFFORT_MINUTES` applied; this record never has the rule applied.
     intensity_band_summary: dict[str, float] = field(default_factory=dict)
     lower_boundary_basis: str | None = None
     lower_boundary_source: str | None = None
     upper_boundary_source: str | None = None
     #: Which instrument produced ``primary``/``secondary``/``confidence``:
-    #: ``"bands"``, ``"volume_gate"``, ``"knn"`` or ``"zone_distribution"`` (see
-    #: the module docstring). None only on the hand-built placeholders the
-    #: transformer emits when there was nothing to classify with.
+    #: ``"bands"``, ``"volume_gate"`` or ``"zone_distribution"`` (see the module
+    #: docstring). None only on the hand-built placeholders the transformer emits
+    #: when there was nothing to classify with.
     label_source: str | None = None
     #: The work-portion intensity figure (:func:`work_portion_intensity_ratio`) —
     #: warm-up and cool-down stripped, on the metric the bouts were detected on.

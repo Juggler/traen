@@ -155,8 +155,7 @@ class TestConfidence:
         )
         assert intent.confidence <= 0.4
         # One fixed, named value — it used to be written `min(0.4, 0.35)`, which
-        # read as a cap and was a constant. It stays below the k-NN's 0.40
-        # fallback bar so a histogram verdict never passes for a stream-backed one.
+        # read as a cap and was a constant.
         assert intent.confidence == _ZONE_DIST_CONFIDENCE == 0.35
         assert intent.label_source == "zone_distribution"
 

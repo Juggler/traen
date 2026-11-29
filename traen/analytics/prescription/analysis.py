@@ -17,8 +17,8 @@ declared. The session classifier (``domain_classifier.classify_session``) then a
 own rules (minimum minutes, weights, the mixed rule, the volume gate), with the
 forecast's load (``estimate_session_tss``) for the volume gate. A swim's flat load says
 nothing about intensity, so on a swim the gate reads the bouts' pace-weighted reading
-instead (``estimator.swim_pace_weighted_reading``). The k-NN is not used on
-the plan side. No band cut or label is restated here.
+instead (``estimator.swim_pace_weighted_reading``). No band cut or label is restated
+here.
 
 The render is anchor-free for percent and zone targets (W3a): a fraction needs no anchor
 value. A distance bout needs the speed anchor for its duration, as the forecast does;

@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 
@@ -6,16 +7,18 @@ import pytest
 from tests.traen.transformers.fit_factory import make_bike_fit_data, make_run_fit_data
 from traen.enums import LoadBasis, SportType
 from traen.swim_load import swim_load
-from traen.transformers import intent_knn
 from traen.transformers.base import LENGTH_IDLE_SPLIT_TYPE, LENGTH_SPLIT_TYPE, lap_splits, length_splits
+from traen.transformers.bout_detector import BoutDetectorResult
+from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
 from traen.transformers.fit_parser import FitData, FitLap, FitLength, FitRecord, FitSession
 from traen.transformers.garmin import (
+    DECOUPLING_MIN_WARMUP_S,
     GarminTransformer,
+    _aerobic_decoupling,
     _build_splits_from_laps,
     _compute_hr_load_score,
     _compute_weighted_power,
 )
-from traen.transformers.intent_knn import KnnPrediction
 
 
 @pytest.fixture
@@ -373,12 +376,13 @@ class TestAerobicDecoupling:
     def test_both_sports_store_friels_decoupling(self, transformer, sport, ef_ratio, stored):
         """E-S160: halves with EF2/EF1 = 0.95 store 5.00 on a run as on a ride (a run stored the
         cost ratio EF1/EF2 - 1 = 5.26 before), 0.90 stores 10.00, and a higher second-half EF
-        a negative figure. Constant HR; the output changes between the halves."""
+        a negative figure. Constant HR; the output changes between the halves. No warm-up is
+        detected, so the first 10 min leave the work portion and the halves are 30 min each."""
         if sport == "running":
-            halves = [(1800, 150, 3.6, None), (1800, 150, 3.6 * ef_ratio, None)]
+            halves = [(2400, 150, 3.6, None), (1800, 150, 3.6 * ef_ratio, None)]
             metrics, basis = self._RUN, "speed_hr"
         else:
-            halves = [(1800, 140, 8.3, 200), (1800, 140, 8.3, 200 * ef_ratio)]
+            halves = [(2400, 140, 8.3, 200), (1800, 140, 8.3, 200 * ef_ratio)]
             metrics, basis = self._BIKE, "power_hr"
         computed = self._compute(transformer, sport, _fit(sport, halves), metrics, 150)
         assert computed["session_intent"]["structure"] == "continuous"
@@ -388,14 +392,161 @@ class TestAerobicDecoupling:
     def test_a_ride_with_power_stores_power_hr_drift(self, transformer):
         """Constant 200 W and speed, HR 140 -> 147: Pw:Hr falls by 4.76 %
         (1 - 140/147). HR:speed over the same ride would say 5.0 % — the two
-        conventions are told apart by the number itself."""
-        fit_data = _fit("cycling", [(1800, 140, 8.3, 200), (1800, 147, 8.3, 200)])
+        conventions are told apart by the number itself. No warm-up is detected, so the first
+        10 min leave the work portion."""
+        fit_data = _fit("cycling", [(2400, 140, 8.3, 200), (1800, 147, 8.3, 200)])
         computed = self._compute(transformer, "cycling", fit_data, self._BIKE, 143)
         assert computed["session_intent"]["structure"] == "continuous"
         assert computed["hr_pace_decoupling"] == pytest.approx(100 * (1 - 140 / 147), abs=0.01)
         # The basis is written beside the figure — the only thing that tells a
         # reader this ride's number from a pre-change whole-session one.
         assert computed["session_intent"]["decoupling_basis"] == "power_hr"
+
+    @staticmethod
+    def _bouts(*, warmup_s: int) -> BoutDetectorResult:
+        return BoutDetectorResult(work_bouts=[], structure="continuous", warmup_seconds=warmup_s)
+
+    @staticmethod
+    def _paused(records: list[FitRecord], at: int, seconds: int) -> list[FitRecord]:
+        """``records`` with ``seconds`` pause-filled samples inserted before record ``at``."""
+        pause = replace(records[at], hr=None, power=None, speed=0.0, is_pause=True)
+        return records[:at] + [pause] * seconds + records[at:]
+
+    @staticmethod
+    def _standing_start(seconds: int, *, speed: float, power: int | None) -> list[FitRecord]:
+        """A steady effort from a standing start: output ramps to its level over 10 s, HR rises
+        90 -> 148 bpm with a 45 s time constant, and nothing drifts after (science post-review
+        probe, 2026-11-29)."""
+        start = datetime(2026, 3, 19, 6, 0, 0, tzinfo=timezone.utc)
+        return [
+            FitRecord(timestamp=start + timedelta(seconds=t), hr=round(148 - 58 * math.exp(-t / 45)),
+                      power=None if power is None else round(power * min(1.0, (t + 1) / 10)),
+                      speed=speed * min(1.0, (t + 1) / 10), cadence=None, position=None, altitude=None)
+            for t in range(seconds)
+        ]
+
+    @pytest.mark.parametrize(
+        ("type_key", "seconds", "speed", "power", "metrics"),
+        [("running", 3000, 3.4, None, _RUN), ("cycling", 3600, 8.3, 200, _BIKE)],
+    )
+    def test_a_standing_start_stores_no_drift(self, transformer, type_key, seconds, speed, power, metrics):
+        """E-S186: a 50 min run and a 60 min ride that start from a standstill and never drift.
+        The detector marks a warm-up of a few seconds on such a start; read from there, the HR
+        ramp went into the first half and stored 0.97 % on the run and 0.81 % on the ride."""
+        records = self._standing_start(seconds, speed=speed, power=power)
+        session = FitSession(sport=type_key, total_time_s=seconds, total_distance_m=sum(r.speed for r in records))
+        fit_data = FitData(records=records, laps=[], session=session)
+        computed = self._compute(transformer, type_key, fit_data, metrics, 145)
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] is not None
+        assert abs(computed["hr_pace_decoupling"]) <= 0.1
+
+    @pytest.mark.parametrize(("pairs", "stored"), [(1199, False), (1200, True)])
+    def test_a_steady_run_needs_1200_pairs_in_each_half(self, pairs, stored):
+        """E-S186: a 10 min warm-up, then a steady run whose HR drifts 150 -> 153 at constant pace.
+        At 1,199 valid pairs per half there is no figure; at 1,200 (20 min per half) there is."""
+        assert DECOUPLING_MIN_PAIRS_PER_HALF == 1200
+        fit_data = _fit("running", [(600, 120, 2.5, None), (pairs, 150, 3.6, None), (pairs, 153, 3.6, None)])
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=600))
+        if stored:
+            assert figure == pytest.approx(100 * (1 - 150 / 153), abs=0.01)
+        else:
+            assert figure is None
+
+    def test_a_heart_rate_dropout_in_one_half_takes_a_50_min_runs_figure_away(self):
+        """A 50 min steady run with no detected warm-up: its first 10 min leave the work portion,
+        and the 40 min left are 1,200 pairs per half, exactly the floor. HR missing on 10 % of the
+        second half (2 min) leaves that half 1,080 pairs: no figure. The floor counts pairs, not
+        timer seconds."""
+        whole = _fit("running", [(1800, 150, 3.6, None), (1200, 153, 3.6, None)])
+        holed = _fit("running", [(1800, 150, 3.6, None), (600, 153, 3.6, None), (120, None, 3.6, None),
+                                 (480, 153, 3.6, None)])
+        bouts = self._bouts(warmup_s=0)
+        assert _aerobic_decoupling(whole.records, sport_type=SportType.RUN, bout_result=bouts) is not None
+        assert _aerobic_decoupling(holed.records, sport_type=SportType.RUN, bout_result=bouts) is None
+
+    def test_halves_at_ef_1_000_and_0_950_store_5_00(self):
+        """Friel's (EF1 - EF2) / EF1 x 100: 150 W at 150 bpm (EF 1.000), then 152 W at 160 bpm
+        (EF 0.950), store exactly 5.00."""
+        fit_data = _fit("cycling", [(600, 110, 6.0, 100), (1500, 150, 8.3, 150), (1500, 160, 8.3, 152)])
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=600))
+        assert figure == 5.0
+
+    def test_a_constant_ef_trace_stores_0_00(self):
+        """HR climbs 130 -> 160 bpm and the power follows it watt for beat: the EF never moves, so
+        neither does the figure."""
+        start = datetime(2026, 3, 19, 6, 0, 0, tzinfo=timezone.utc)
+        records = [
+            FitRecord(timestamp=start + timedelta(seconds=t), hr=hr, power=hr, speed=8.3, cadence=None,
+                      position=None, altitude=None)
+            for t in range(3000)
+            for hr in [130 + 30 * t // 3000]
+        ]
+        figure = _aerobic_decoupling(records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=60))
+        assert figure == 0.0
+
+    def test_a_drift_that_rounds_to_nothing_stores_a_positive_zero(self):
+        """A second half a hair more efficient rounds to zero: the stored figure is 0.0, never -0.0
+        (the pinned steady ride stored -0.0 once its warm-up ramp left the work portion)."""
+        fit_data = _fit("cycling", [(600, 110, 6.0, 100), (1500, 150, 8.3, 200), (1500, 150, 8.3, 200.001)])
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=600))
+        assert figure == 0.0 and math.copysign(1.0, figure) == 1.0
+
+    @pytest.mark.parametrize("warmup_s", [0, 1, 120, 599, 600])
+    def test_a_warm_up_under_10_minutes_is_extended_to_10(self, warmup_s):
+        """An opening 10 min at a low HR for the same pace (a start's ramp), then 40 min at a
+        steady HR. Whether the detector found no warm-up or one shorter than 10 min, those 10 min
+        leave the work portion and the run reads no drift; read in from a 1 s warm-up, they put
+        the low HR into the first half and stored 8 % (EF 1 - 138/150)."""
+        assert DECOUPLING_MIN_WARMUP_S == 600
+        fit_data = _fit("running", [(600, 120, 3.6, None), (2400, 150, 3.6, None)])
+        bouts = self._bouts(warmup_s=warmup_s)
+        assert _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=bouts) == 0.0
+
+    @pytest.mark.parametrize("warmup_s", [720, 900])
+    def test_a_warm_up_over_10_minutes_keeps_its_own_boundary(self, warmup_s):
+        """A detected 12 or 15 min warm-up, then 40 min whose HR drifts 150 -> 153: the work
+        portion starts where the warm-up ends and loses nothing more (another 10 min off would
+        leave each half 900 pairs, under the floor)."""
+        fit_data = _fit("running", [(warmup_s, 120, 2.5, None), (1200, 150, 3.6, None), (1200, 153, 3.6, None)])
+        bouts = self._bouts(warmup_s=warmup_s)
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=bouts)
+        assert figure == pytest.approx(100 * (1 - 150 / 153), abs=0.01)
+
+    @pytest.mark.parametrize("warmup_s", [0, 420])
+    def test_a_pause_inside_the_warm_up_does_not_shorten_it(self, warmup_s):
+        """A 2 min device pause 5 min into a run: 10 low-HR timer minutes, then 40 at a steady HR.
+        The detector's boundary counts the stream's seconds, pause-fill included (420 s for 5 min
+        moving and the pause); the warm-up left out counts timer seconds, so all 10 low-HR minutes
+        leave and the run reads no drift. Counted on the stream, 2 low-HR minutes stayed in."""
+        fit_data = _fit("running", [(600, 120, 3.6, None), (2400, 150, 3.6, None)])
+        records = self._paused(fit_data.records, at=300, seconds=120)
+        assert _aerobic_decoupling(records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=warmup_s)) == 0.0
+
+    @pytest.mark.parametrize(("seconds", "paused", "stored"), [(2999, 0, False), (3000, 0, True), (3000, 60, True)])
+    def test_without_a_warm_up_a_figure_needs_50_timer_minutes(self, seconds, paused, stored):
+        """No warm-up detected: 10 timer minutes leave, then 20 paired minutes per half. 2,999 timer
+        seconds of steady paired work store nothing and 3,000 store a figure, a pause in the middle
+        adding stream seconds but no timer second."""
+        records = _fit("running", [(seconds, 150, 3.6, None)]).records
+        if paused:
+            records = self._paused(records, at=1800, seconds=paused)
+        figure = _aerobic_decoupling(records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=0))
+        assert (figure == 0.0) if stored else (figure is None)
+
+    def test_a_30_min_ride_with_8_pct_drift_raises_no_high_hr_drift(self, transformer):
+        """A 30 min ride at 150 bpm whose power falls 230 -> 211.6 W (8 % Pw:Hr drift) is under 40 min
+        of paired work: no figure is stored, so the strain flag that reads it stays down. The same
+        drift over 70 min (its first 10 min left out) stores 8.00 and raises the flag."""
+        short = _fit("cycling", [(900, 150, 8.3, 230), (900, 150, 8.3, 211.6)])
+        computed = self._compute(transformer, "cycling", short, self._BIKE, 150)
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] is None
+        assert "high_hr_drift" not in (computed["session_intent"]["strain"] or "")
+        long = _fit("cycling", [(2400, 150, 8.3, 230), (1800, 150, 8.3, 211.6)])
+        computed = self._compute(transformer, "cycling", long, self._BIKE, 150)
+        assert computed["hr_pace_decoupling"] == pytest.approx(8.0, abs=0.005)
+        assert computed["session_intent"]["strain"] == "high_hr_drift"
 
     def test_a_ride_without_a_power_stream_stores_no_decoupling(self, transformer):
         fit_data = _fit("cycling", [(1800, 140, 8.3, None), (1800, 147, 8.3, None)])
@@ -1447,20 +1598,11 @@ def _run_with_warmup(*, warmup_s: int, warmup_speed: float, main_s: int, main_sp
     return FitData(records=records, laps=[], session=session)
 
 
-def _knn_says(monkeypatch, label: str, confidence: float) -> None:
-    monkeypatch.setattr(
-        intent_knn,
-        "knn_classify",
-        lambda *_a, **_k: KnnPrediction(label=label, confidence=confidence, runner_up=None),
-    )
-
-
-def test_a_detected_warmup_no_longer_hands_the_label_back_to_the_band_reader(transformer, monkeypatch):
+def test_a_detected_warmup_is_stripped_from_the_work_portion_and_the_label_reads_the_one_bout(transformer):
     """Audit §2.2. A 5 min jog then 40 min at 0.85 of threshold pace: the detector strips
-    the jog as warm-up and finds ONE work bout, so the k-NN owns the label. The band
-    reader called the same bout 'tempo' until its generic ratio table gave way to the
-    run's own zones (session stimulus W4a: 0.85 is Z2, endurance), and until 2026-09-02 the transformer re-ran it
-    over the k-NN verdict whenever a warm-up second was detected."""
+    the jog as warm-up and finds ONE work bout, which the band reader reads in the run's Z2
+    (session stimulus W4a: 0.85 is Z2, endurance; the generic ratio table before it read
+    'tempo'). The warm-up moves the work-portion figure only, never who labels the session."""
     fit_data = _run_with_warmup(warmup_s=300, warmup_speed=2.6, main_s=2400, main_speed=3.4)
     metrics = {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}
     normalized = {
@@ -1474,15 +1616,12 @@ def test_a_detected_warmup_no_longer_hands_the_label_back_to_the_band_reader(tra
         "avg_pace": "5:02",
         "conditions": None,
     }
-    _knn_says(monkeypatch, "endurance", 0.9)
 
     computed = transformer.compute(normalized, metrics, fit_data)
 
     intent = computed["session_intent"]
     assert intent["primary"] == "endurance"
-    assert intent["label_source"] == "knn"
-    assert intent["confidence"] == 0.9
-    # The band reader still supplies the metadata — and reads the bout in the run's Z2.
+    assert intent["label_source"] == "bands"
     assert intent["structure"] == "continuous"
     assert intent["intensity_band_summary"]["endurance"] == pytest.approx(40.0, abs=0.5)
     # The warm-up WAS detected and stripped from the work-portion figure only.
@@ -1494,9 +1633,9 @@ def test_a_detected_warmup_no_longer_hands_the_label_back_to_the_band_reader(tra
     assert intent["intensity_ratio_basis"] == "avg_speed/threshold_speed"  # item 29d, E-S161
 
 
-def test_a_session_the_detector_split_is_labelled_from_its_bands_not_the_knn(transformer, monkeypatch):
-    """Eight 45 s reps above threshold after a jog: vo2max by band. A confident k-NN
-    'sprint' gets no vote once the detector has isolated more than one work period."""
+def test_short_reps_above_threshold_read_vo2max_by_band(transformer):
+    """Eight 45 s reps above threshold after a jog: the detector isolates eight work periods and
+    the bands read them vo2max (an archetype k-NN called such reps 'sprint' until W4d)."""
     t0 = datetime(2026, 6, 1, 7, 0, 0)
     speeds = [2.6] * 300
     for _ in range(8):
@@ -1523,7 +1662,6 @@ def test_a_session_the_detector_split_is_labelled_from_its_bands_not_the_knn(tra
         "avg_pace": "6:00",
         "conditions": None,
     }
-    _knn_says(monkeypatch, "sprint", 1.0)
 
     computed = transformer.compute(normalized, {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}, fit_data)
 
@@ -1573,14 +1711,11 @@ def _normalized_run(fit_data: FitData, *, hr: int = 150) -> dict:
     }
 
 
-def test_one_standing_stop_does_not_hand_a_steady_run_to_the_band_reader(transformer):
-    """Reviewer probe on audit §2.2, against the real reference set. 92 min at 0.86 of
-    threshold pace: the k-NN calls it 'endurance' (0.73), as the band reader now does too
-    (0.86 is the run's Z2 since session stimulus W4a; the generic table read it 'tempo'),
-    and the k-NN owns a single steady effort. One 40 s standing stop at minute 50 splits
-    it into two work bouts with 0.7 % recovery between them — a stop, not a structure —
-    and the label must not move. Until the rest-fraction gate (2026-09-02) two bouts
-    alone handed the label to the bands and the stop flipped it to 'tempo'."""
+def test_one_standing_stop_does_not_move_a_steady_runs_label(transformer):
+    """Reviewer probe on audit §2.2. 92 min at 0.86 of threshold pace is 'endurance' by band
+    (0.86 is the run's Z2 since session stimulus W4a; the generic table read it 'tempo'). One
+    40 s standing stop at minute 50 splits it into two work bouts with 0.7 % recovery between
+    them — a stop, not a structure — and the label must not move."""
     metrics = {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}
     steady = _steady_run(seconds=5520, speed=3.44)
     stopped = _steady_run(seconds=5520, speed=3.44, stop_at=3000, stop_s=40)
@@ -1589,10 +1724,9 @@ def test_one_standing_stop_does_not_hand_a_steady_run_to_the_band_reader(transfo
     interrupted = transformer.compute(_normalized_run(stopped), metrics, stopped)["session_intent"]
 
     assert uninterrupted["primary"] == "endurance"
-    assert uninterrupted["label_source"] == "knn"
-    assert interrupted["primary"] == uninterrupted["primary"]
-    assert interrupted["label_source"] == "knn"
-    # The band reader still split the run and reads both bouts in Z2 — it just does not own the label.
+    assert uninterrupted["label_source"] == "bands"
+    assert (interrupted["primary"], interrupted["label_source"]) == ("endurance", "bands")
+    # The detector split the run, and the bands read both bouts in Z2.
     assert interrupted["intensity_band_summary"]["endurance"] == pytest.approx(5480 / 60, abs=0.5)
     # Nor is it two reps: the structure stays one effort, so its decoupling stands (D163).
     assert interrupted["structure"] == "continuous"
@@ -1624,13 +1758,11 @@ def _interval_run(
     return FitData(records=records, laps=[], session=session)
 
 
-def test_cruise_intervals_with_short_jogs_stay_the_band_readers(transformer):
-    """Round-2 review probe on audit §2.2, against the real reference set. 4 x 8 min at 1.02 of
-    threshold pace with 60 s jogs: near-threshold work by band (0.95–1.05 -> 'threshold'), but
-    the k-NN's archetypes call it 'vo2max' (1.0). The recovery is 9.4 % of the work — under the
-    rest-fraction floor — so the round-1 gate handed the label to the k-NN and a planned
-    threshold session would have read as executed vo2max. A band verdict at or above the upper
-    anchor now keeps the label with the bands whatever the recovery."""
+def test_cruise_intervals_with_short_jogs_read_threshold_by_band(transformer):
+    """Round-2 review probe on audit §2.2. 4 x 8 min at 1.02 of threshold pace with 60 s jogs:
+    near-threshold work by band (0.95–1.05 -> 'threshold'). The recovery is 9.4 % of the work,
+    under the rest-fraction floor, and a planned threshold session must still read as executed
+    threshold (an archetype k-NN called it 'vo2max' until W4d)."""
     metrics = {"threshold_speed": 4.0, "lthr_run": 175, "resting_hr": 50}
     fit_data = _interval_run(count=4, work_s=480, work_speed=4.08, jog_s=60, jog_speed=2.2)
 
@@ -1999,7 +2131,7 @@ def test_an_unmeasured_load_never_decides_a_label(transformer, monkeypatch):
     """D-6, E-S156: a 45 min ride with no power and its strap reading 70 % of the timer has no
     measured load (the HR load needs 80 %), so it stores the duration fallback. The volume gate
     reads none in its place, so the label is the same whether the fallback is applied before the
-    label or after it. The k-NN reads no load: its references' load column is 0."""
+    label or after it."""
     from tests.traen.transformers import fit_factory as ff
     from traen.transformers import garmin
     from traen.transformers.fit_parser import parse_fit

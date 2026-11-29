@@ -59,9 +59,9 @@ def test_a_legacy_ride_figure_has_no_basis(db_session):
 
 
 def _with_altitude(session, row: ActivityResult) -> None:
-    # 200 samples climbing 0.5 m each: enough samples and enough ascent for
+    # 600 samples (50 min at 5 s) climbing 0.5 m each: enough samples and enough ascent for
     # `grade_context` to have something to say.
-    payload = StreamPayload(step_s=5, channels={"altitude": [float(i) * 0.5 for i in range(200)]})
+    payload = StreamPayload(step_s=5, channels={"altitude": [float(i) * 0.5 for i in range(600)]})
     session.add(ActivityStream(
         activity_result_id=row.id, step_s=5, start_ts=row.started_at, payload=encode_stream(payload),
     ))

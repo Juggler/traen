@@ -42,6 +42,7 @@ from traen.db.errors import log_swallowed
 from traen.db.models import ActivityResult, WellnessMetric, WellnessStatus
 from traen.plan.dates import iso_week_of, iso_weeks_between
 from traen.timezone import athlete_day, athlete_zone
+from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
 
 WINDOW_DAYS = 28
 
@@ -53,22 +54,16 @@ _EVIDENCE_SPORTS = ("bike", "run", "swim")
 _TARGET_DELTA_OVERSHOOT_PCT = 3.0  # mean executed-vs-target at/above this = beat the prescription
 _TARGET_DELTA_UNDERSHOOT_PCT = -3.0
 _DECOUPLING_HIGH_PCT = 5.0  # domain-classifier drift gate reused
+#: The writer's floor (`DECOUPLING_MIN_PAIRS_PER_HALF`) as whole-session minutes: see `_is_steady`.
+_STEADY_MIN_MINUTES = 2 * DECOUPLING_MIN_PAIRS_PER_HALF // 60
 # Window-level gates.
 _MIN_RPE_SESSIONS = 3
 _MIN_OVERSHOOT_SESSIONS = 3
+#: One session's HR drift is noisy (its test-retest typical error is about 40 % of the 5-point
+#: cut, E-S187), so the drift leg needs this many sessions, and corroboration to confirm.
 _MIN_ADVERSE_SESSIONS = 2
 _HEADROOM_COMPLETION = 0.90
 _MAX_EVIDENCE_ROWS = 6
-# Decoupling is only meaningful on steady work. Since audit 2.10 the transformer
-# itself stores the figure only for a continuous run (speed per beat) or ride (Pw:Hr)
-# over its work portion, so the STRUCTURE half of `_is_steady` is now redundant
-# with the writer — kept because rows transformed before 2026-09-03 hold the old
-# whole-session, every-sport figure until a `db retransform`, and because a
-# reader's premise should survive a writer change. The DURATION half is this
-# reader's own bar and is not redundant: aerobic decoupling is defined on an
-# effort of 45-60 min (Friel), while the transformer's floor is 5 min of valid
-# pairs per half so the number still shows on activity_detail.
-_STEADY_MIN_MINUTES = 40
 # An HRV-trend concern corroborates an overreach pattern only when it is
 # contemporaneous with the adverse sessions, not merely somewhere in the window.
 _PROXIMITY_DAYS = 7
@@ -290,13 +285,23 @@ def _adherence_aggregate(comparison: dict | None) -> tuple[float | None, int, in
 
 
 def _is_steady(a: ActivityResult) -> bool:
-    """Long enough and without detected work bouts — the only sessions whose
-    stored decoupling reads as aerobic drift rather than workout shape.
+    """Long enough and without detected work bouts — the only sessions whose stored
+    decoupling reads as aerobic drift rather than workout shape.
+
+    "Long enough" is the writer's floor as whole-session minutes
+    (``_STEADY_MIN_MINUTES``), a necessary condition of any figure the writer
+    stores today, compared with ``duration_minutes`` (the timer's, rounded half-up),
+    so it never binds on a current row. It guards the rows the 300-pair writer
+    stored, short sessions among them, until the retransform, and may go once the
+    retransform's second dry run is empty. It does not fix the warm-up ramp's bias
+    in an old row long enough to pass: only the retransform does (E-S186).
 
     "Without detected work bouts" is the bout detector's own verdict,
     ``session_intent.structure == "continuous"`` — the same verdict the
-    transformer now gates the stored figure on (see ``_STEADY_MIN_MINUTES`` for
-    why the read stays). It used to be read off
+    transformer gates the stored figure on since audit 2.10, so the test is
+    redundant with the writer. It stays because rows transformed before 2026-09-03
+    hold the old whole-session, every-sport figure until a ``db retransform``, and
+    because a reader's premise should survive a writer change. It used to be read off
     ``interval_summary`` being empty — but that column is the generated TITLE
     ("Bike: 60 min endurance @180w") and is populated on 98 % of production
     rows, steady sessions included, so the decoupling leg of the overreach

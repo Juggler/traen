@@ -182,25 +182,3 @@ def _resolve_swim(metrics: dict[str, float | int | None]) -> ResolvedThresholds 
         )
     return None
 
-
-def reference_feature_thresholds(thresholds: ResolvedThresholds) -> ResolvedThresholds:
-    """Pin k-NN featurization to the fixed proxies used by its reference set."""
-    if thresholds.lower_basis == "fixed_fraction_proxy":
-        return thresholds
-    fractions = {
-        ("bike", "power"): _LOWER_PROXY_FRACTION_POWER,
-        ("run", "speed"): _LOWER_PROXY_FRACTION_RUN_SPEED,
-        ("swim", "speed"): _LOWER_PROXY_FRACTION_SWIM,
-    }
-    fraction = fractions.get((thresholds.sport, thresholds.metric))
-    if fraction is None:
-        return thresholds
-    return ResolvedThresholds(
-        lower_boundary=thresholds.upper_boundary * fraction,
-        upper_boundary=thresholds.upper_boundary,
-        metric=thresholds.metric,
-        sport=thresholds.sport,
-        upper_source=thresholds.upper_source,
-        lower_source=f"{thresholds.upper_source}_fraction_{fraction:.2f}",
-        lower_basis="fixed_fraction_proxy",
-    )

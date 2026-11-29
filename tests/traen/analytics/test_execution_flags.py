@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from tests.traen.adherence_fixtures import stored_adherence
-from traen.analytics.efficiency import decoupling_pct, session_efficiency
+from traen.analytics.efficiency import RPE_DELTA_BAND, decoupling_pct, session_efficiency
 from traen.analytics.execution_flags import (
     EvidenceRow,
     _adherence_aggregate,
@@ -37,6 +37,8 @@ from traen.db.models import ActivityResult
 from traen.enums import SportType
 from traen.plan.dates import iso_weeks_between
 from traen.timezone import use_athlete_zone
+from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
+from traen.transformers.garmin import DECOUPLING_MIN_WARMUP_S
 
 #: Each fixture activity's comparison, by its id: what its session report would carry.
 _COMPARED: dict[str, dict] = {}
@@ -111,9 +113,15 @@ def test_iso_weeks_in_window_spans_weeks():
     assert labels[0] == "2026-W27" and labels[-1] == "2026-W30" and len(labels) == 4
 
 
-def test_steady_gate_excludes_short_and_interval_sessions():
+def test_steady_gate_excludes_interval_sessions_and_sessions_under_the_writers_floor():
     assert _is_steady(_act(1))
-    assert not _is_steady(_act(1, duration_minutes=30))
+    # The writer's floor as whole-session minutes (2 x 1,200 pairs): 39 is under it, 40 on it.
+    assert not _is_steady(_act(1, duration_minutes=39))
+    assert _is_steady(_act(1, duration_minutes=40))
+    # The shortest session the writer stores a figure on today (10 min left out, then 20 paired
+    # minutes per half) passes.
+    shortest = (DECOUPLING_MIN_WARMUP_S + 2 * DECOUPLING_MIN_PAIRS_PER_HALF) // 60
+    assert _is_steady(_act(1, duration_minutes=shortest))
     assert not _is_steady(_act(1, session_intent=_INTERVALS))
     assert not _is_steady(_act(1, session_intent={"primary": "mixed", "structure": "stochastic"}))
     # A titled steady session is still steady — the title is not a structure flag.
@@ -293,6 +301,42 @@ def test_the_5_pct_edge_is_read_on_one_formula(legacy_intent, stored, basis, rea
     ]
     assert {decoupling_pct(row) for row in rows} == {reads}
     assert [f for f in _clean(rows) if f.flag == "overreach_candidate"] == []
+
+
+def _overreach(rows: list[ActivityResult]) -> list:
+    return [f for f in flags_from_rows(rows, adverse_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
+                                       completion_rate=None) if f.flag == "overreach_candidate"]
+
+
+def test_a_figure_from_the_older_floor_on_a_short_ride_is_no_evidence():
+    """Until the retransform, a row the 300-pair writer stored keeps its figure, a 20 min ride's
+    among them. Beside a block of rides rated harder than their output (the rating leg), two such
+    rides at 7.5 % supply no drift evidence and raise nothing; the same figures on 60 min rides
+    raise the flag."""
+    rated = [_act(d, rpe=9, intensity_ratio=0.70) for d in (6, 9, 12)]
+
+    def drifting(minutes: int) -> list[ActivityResult]:
+        return [_act(d, duration_minutes=minutes, hr_pace_decoupling=7.5) for d in (7, 10)]
+
+    assert _overreach(rated + drifting(20)) == []
+    assert [f.state for f in _overreach(rated + drifting(60))] == ["candidate"]
+
+
+def test_a_noisy_drift_figure_alone_does_not_decide():
+    """E-S187: one session's drift has a typical error near 40 % of the 5-point cut, so a figure
+    of 5.5 % is within noise of it. One such ride, even beside a block rated hard, raises
+    nothing; two with ratings at par raise nothing; two beside the hard block raise a candidate,
+    never confirmed without a contemporaneous HRV concern."""
+    hard = [_act(d, rpe=9, intensity_ratio=0.70) for d in (6, 9, 12)]
+    at_par = [_act(d, rpe=5, intensity_ratio=0.78) for d in (6, 9, 12)]
+    assert all(abs(session_efficiency(a).rpe_delta) < RPE_DELTA_BAND for a in at_par)
+
+    def noisy(days: tuple[int, ...]) -> list[ActivityResult]:
+        return [_act(d, hr_pace_decoupling=5.5) for d in days]
+
+    assert _overreach(hard + noisy((7,))) == []
+    assert _overreach(at_par + noisy((7, 10))) == []
+    assert [f.state for f in _overreach(hard + noisy((7, 10)))] == ["candidate"]
 
 
 def test_interval_sessions_do_not_supply_decoupling_evidence():

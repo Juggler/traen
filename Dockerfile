@@ -34,7 +34,7 @@ RUN apt-get update \
 ENV TZ=Europe/Copenhagen \
     PYTHONUNBUFFERED=1
 
-# psycopg[binary], numpy, cryptography, and pydantic-core all ship
+# psycopg[binary], cryptography, and pydantic-core all ship
 # cp312 manylinux wheels, so the slim image needs no compiler or system libpq.
 # uv is pinned for the reason the next comment gives: a floating tag changes the build
 # with no commit to blame. Raise it on purpose, in its own PR.

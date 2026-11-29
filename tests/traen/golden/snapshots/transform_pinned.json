@@ -1340,7 +1340,6 @@
    "distance_km": "9.62",
    "duration_minutes": 20,
    "generated_by": "sync",
-   "hr_pace_decoupling": "-0.01",
    "hr_source": "wrist_optical",
    "intensity_histogram": {
     "bin_width": 5,
@@ -1365,12 +1364,11 @@
    },
    "session_intent": {
     "confidence": "1.0",
-    "decoupling_basis": "power_hr",
     "intensity_band_summary": {
      "tempo": "20.1"
     },
     "intensity_ratio_basis": "np/ftp",
-    "label_source": "knn",
+    "label_source": "bands",
     "lower_boundary_basis": "fixed_fraction_proxy",
     "lower_boundary_source": "ftp_fraction_0.75",
     "primary": "tempo",
@@ -1438,17 +1436,17 @@
    "load_score": "53.1",
    "max_hr": 150,
    "session_intent": {
-    "confidence": "1.0",
+    "confidence": "0.41",
     "intensity_band_summary": {
      "endurance": "27.2",
      "tempo": "27.2"
     },
     "intensity_ratio_basis": "avg_hr/lthr_bike",
-    "label_source": "knn",
+    "label_source": "bands",
     "lower_boundary_basis": "fixed_fraction_proxy",
     "lower_boundary_source": "lthr_bike_fraction_0.81",
     "primary": "tempo",
-    "secondary": null,
+    "secondary": "endurance",
     "strain": null,
     "structure": "continuous",
     "upper_boundary_source": "lthr_bike",
@@ -1556,7 +1554,6 @@
    "distance_km": "10.8",
    "duration_minutes": 60,
    "generated_by": "sync",
-   "hr_pace_decoupling": "0.0",
    "hr_source": "wrist_optical",
    "intensity_histogram": {
     "bin_width": "0.1",
@@ -1573,12 +1570,11 @@
    "max_hr": 155,
    "session_intent": {
     "confidence": "1.0",
-    "decoupling_basis": "speed_hr",
     "intensity_band_summary": {
      "easy": "60.0"
     },
     "intensity_ratio_basis": "avg_speed/threshold_speed",
-    "label_source": "knn",
+    "label_source": "bands",
     "lower_boundary_basis": "fixed_fraction_proxy",
     "lower_boundary_source": "threshold_speed_fraction_0.78",
     "primary": "endurance",
@@ -2261,7 +2257,7 @@
    "distance_km": "28.8",
    "duration_minutes": 60,
    "generated_by": "sync",
-   "hr_pace_decoupling": "0.66",
+   "hr_pace_decoupling": "0.0",
    "hr_source": "wrist_optical",
    "intensity_histogram": {
     "bin_width": 5,
@@ -2292,7 +2288,7 @@
      "easy": "60.0"
     },
     "intensity_ratio_basis": "np/ftp",
-    "label_source": "knn",
+    "label_source": "bands",
     "lower_boundary_basis": "fixed_fraction_proxy",
     "lower_boundary_source": "ftp_fraction_0.75",
     "primary": "endurance",
@@ -2401,7 +2397,7 @@
    "generated_by": "sync",
    "hr_load_model": "trimp_lthr",
    "hr_load_score": "14.6",
-   "hr_pace_decoupling": "1.15",
+   "hr_pace_decoupling": "0.01",
    "hr_source": "wrist_optical",
    "intensity_histogram": {
     "bin_width": "0.1",
@@ -2424,7 +2420,7 @@
      "endurance": "50.0"
     },
     "intensity_ratio_basis": "avg_speed/threshold_speed",
-    "label_source": "knn",
+    "label_source": "bands",
     "lower_boundary_basis": "fixed_fraction_proxy",
     "lower_boundary_source": "threshold_speed_fraction_0.78",
     "primary": "endurance",

@@ -16,8 +16,10 @@ from traen.analytics.validity import (
     hr_source_mix,
     technical_read_context,
 )
+from traen.analytics.validity.grade import _MIN_SAMPLES
 from traen.enums import HrSource
 from traen.schemas.validity import ValidityState
+from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
 
 # --------------------------------------------------------------------------
 # Provenance
@@ -135,6 +137,11 @@ def _ramp(n: int, per_sample: float, start: float = 10.0) -> list[float]:
     return [start + i * per_sample for i in range(n)]
 
 
+#: Bins per half of the made-up activities: 25 min at 5 s, so a whole one (50 min) clears the floor.
+_HALF = 300
+_TOP = 10.0 + 0.5 * _HALF  # where a half's 0.5 m-per-bin climb from 10 m ends
+
+
 def test_no_altitude_channel_says_nothing():
     assert grade_context(None) is None
     assert grade_context([]) is None
@@ -145,15 +152,23 @@ def test_too_few_samples_says_nothing():
     assert grade_context(_ramp(50, 0.5)) is None
 
 
+def test_the_sample_floor_is_the_decoupling_floor_in_5_s_bins():
+    """The caveat qualifies a decoupling figure, which needs DECOUPLING_MIN_PAIRS_PER_HALF 1 Hz pairs
+    per half: 2 x 1,200 s over 5 s bins is 480 bins, and the floor moves with the writer's."""
+    assert _MIN_SAMPLES == 2 * DECOUPLING_MIN_PAIRS_PER_HALF // 5 == 480
+    assert grade_context([10.0] * (_MIN_SAMPLES - 1)) is None
+    assert grade_context([10.0] * _MIN_SAMPLES) is not None
+
+
 def test_flat_activity_rules_gradient_out():
-    ctx = grade_context([10.0] * 300)
+    ctx = grade_context([10.0] * (2 * _HALF))
     assert ctx is not None
     assert "effectively flat" in ctx.statement
     assert "does not explain" in ctx.statement
 
 
 def test_late_climb_warns_against_reading_fatigue():
-    ctx = grade_context([10.0] * 150 + _ramp(150, 0.5))
+    ctx = grade_context([10.0] * _HALF + _ramp(_HALF, 0.5))
     assert ctx.second_half_climb_share == pytest.approx(1.0)
     assert "terrain rather than fatigue" in ctx.statement
 
@@ -162,19 +177,20 @@ def test_early_climb_says_the_drift_is_UNDERstated():
     """The direction matters: an easier second half biases drift downward, so a
     reading there understates. Reporting only the inflating direction would make
     the caveat a one-way ratchet."""
-    ctx = grade_context(_ramp(150, 0.5) + [85.0] * 150)
+    ctx = grade_context(_ramp(_HALF, 0.5) + [_TOP] * _HALF)
     assert ctx.second_half_climb_share == pytest.approx(0.0)
     assert "understates rather than overstates" in ctx.statement
 
 
 def test_balanced_climb_rules_gradient_out_between_halves():
-    ctx = grade_context(_ramp(150, 0.4) + [70.0] + _ramp(149, 0.4, start=70.0))
+    middle = 10.0 + 0.4 * _HALF
+    ctx = grade_context(_ramp(_HALF, 0.4) + [middle] + _ramp(_HALF - 1, 0.4, start=middle))
     assert 0.35 < ctx.second_half_climb_share < 0.65
     assert "comparably graded" in ctx.statement
 
 
 def test_the_statement_always_names_what_the_metric_cannot_see():
-    for altitude in ([10.0] * 300, [10.0] * 150 + _ramp(150, 0.5), _ramp(300, 0.3)):
+    for altitude in ([10.0] * (2 * _HALF), [10.0] * _HALF + _ramp(_HALF, 0.5), _ramp(2 * _HALF, 0.3)):
         assert "blind to gradient" in grade_context(altitude).statement
 
 
@@ -188,7 +204,7 @@ def test_share_is_invariant_to_the_channels_absolute_scale():
     multiplicative scale factor cancels. If this ever fails, the reported number
     has become a per-athlete artefact and must be withdrawn, not rescaled.
     """
-    profile = _ramp(120, 0.4) + _ramp(180, 0.15, start=58.0)
+    profile = _ramp(240, 0.4) + _ramp(360, 0.15, start=106.0)
     baseline = grade_context(profile).second_half_climb_share
     for factor in (0.285, 0.535, 0.627, 2.0):
         scaled = grade_context([a * factor for a in profile]).second_half_climb_share
@@ -197,7 +213,7 @@ def test_share_is_invariant_to_the_channels_absolute_scale():
 
 def test_a_flat_run_does_not_divide_by_a_tiny_denominator():
     """Sensor noise on a flat course must not produce a confident share."""
-    noise = [10.0, 10.02, 9.99, 10.01] * 80
+    noise = [10.0, 10.02, 9.99, 10.01] * (_HALF // 2)
     ctx = grade_context(noise)
     assert "effectively flat" in ctx.statement
 
@@ -378,7 +394,7 @@ def test_a_grade_channel_turns_the_caveat_into_a_measurement():
     """Flat first half, a 5 % climb in the second: the statement carries the
     two half means — a measurement — the basis says so, and the polarity is
     the share path's: a late climb inflates positive drift."""
-    altitude = [10.0] * 150 + _ramp(150, 0.5)
+    altitude = [10.0] * _HALF + _ramp(_HALF, 0.5)
     ctx = grade_context(altitude, _grade_for(altitude))
     assert ctx.basis == "grade_channel"
     assert ctx.first_half_mean_grade_pct == pytest.approx(0.0, abs=0.2)
@@ -392,7 +408,7 @@ def test_a_grade_channel_turns_the_caveat_into_a_measurement():
 def test_an_easier_second_half_reads_understated_on_the_grade_basis():
     """The other direction is measured too: a late descent biases the drift
     downward and the statement says so — never a one-way ratchet."""
-    altitude = _ramp(150, 0.5) + [85.0 - 0.5 * i for i in range(150)]
+    altitude = _ramp(_HALF, 0.5) + [_TOP - 0.5 * i for i in range(_HALF)]
     ctx = grade_context(altitude, _grade_for(altitude))
     assert ctx.basis == "grade_channel"
     assert ctx.second_half_mean_grade_pct < ctx.first_half_mean_grade_pct
@@ -400,7 +416,7 @@ def test_an_easier_second_half_reads_understated_on_the_grade_basis():
 
 
 def test_comparable_halves_on_the_grade_basis():
-    altitude = _ramp(300, 0.3)  # one steady 3 % climb throughout
+    altitude = _ramp(2 * _HALF, 0.3)  # one steady 3 % climb throughout
     ctx = grade_context(altitude, _grade_for(altitude))
     assert ctx.basis == "grade_channel"
     assert abs(ctx.second_half_mean_grade_pct - ctx.first_half_mean_grade_pct) < 1.0
@@ -410,7 +426,7 @@ def test_comparable_halves_on_the_grade_basis():
 def test_without_a_grade_channel_the_share_basis_is_kept():
     """A row whose distance channel cannot support a slope keeps the caveat it
     had, and says so through `basis` rather than through a missing number."""
-    ctx = grade_context([10.0] * 150 + _ramp(150, 0.5))
+    ctx = grade_context([10.0] * _HALF + _ramp(_HALF, 0.5))
     assert ctx.basis == "climb_share"
     assert ctx.first_half_mean_grade_pct is None and ctx.second_half_mean_grade_pct is None
     assert "terrain rather than fatigue" in ctx.statement
@@ -419,13 +435,13 @@ def test_without_a_grade_channel_the_share_basis_is_kept():
 def test_a_thin_grade_channel_falls_back_to_the_share():
     """A handful of grade bins is not a half-mean: with too few present samples
     in a half the reading is the share's."""
-    altitude = [10.0] * 150 + _ramp(150, 0.5)
-    ctx = grade_context(altitude, [None] * 290 + [5.0] * 10)
+    altitude = [10.0] * _HALF + _ramp(_HALF, 0.5)
+    ctx = grade_context(altitude, [None] * (2 * _HALF - 10) + [5.0] * 10)
     assert ctx.basis == "climb_share"
 
 
 def test_a_flat_run_stays_flat_with_a_grade_channel():
-    altitude = [10.0, 10.02, 9.99, 10.01] * 80
+    altitude = [10.0, 10.02, 9.99, 10.01] * (_HALF // 2)
     ctx = grade_context(altitude, _grade_for(altitude))
     assert "effectively flat" in ctx.statement
     assert ctx.basis == "grade_channel"

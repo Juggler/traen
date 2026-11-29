@@ -17,7 +17,6 @@ dependencies = [
     "garminconnect>=0.3.5",
     "fitparse>=0.0.12",
     "httpx>=0.27",
-    "numpy>=1.24",
     "structlog>=24.1.0",
     # The Messages API, for BOUNDED one-shot model calls (schema-constrained
     # extraction, the swim parse). Driven only through llm/accounting.tracked_message.
@@ -125,10 +124,3 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["traen*"]
-
-# Ship the bundled intent-reference artifacts (kNN reference vectors + norm
-# stats + archetype previews) inside the wheel/sdist. intent_knn reads the
-# .npz files with numpy; without this they would be dropped from the installed
-# package.
-[tool.setuptools.package-data]
-"traen.transformers.intent_reference" = ["*.npz", "*.json", "*.md"]

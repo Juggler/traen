@@ -42,7 +42,7 @@ from traen.schemas.swim_report import SwimReport, SwimSet
 from traen.swim_load import SWIM_TSS_PER_HOUR, swim_load
 from traen.sync.manual import log_manual_activity
 from traen.sync.service import SyncService
-from traen.transformers import garmin, intent_knn
+from traen.transformers import garmin
 from traen.transformers.garmin import GarminTransformer
 
 pytestmark = pytest.mark.fail_closed  # reaches the server (fail-closed-tests; tests/traen/conftest.py)
@@ -318,42 +318,29 @@ def test_a_swims_label_reads_its_pace_and_does_not_move_with_its_elapsed_time(ra
 
 
 def test_on_a_stream_the_volume_gate_is_handed_the_pace_reading_for_a_swim_and_a_runs_load_is_kept(monkeypatch):
-    handed = {}
-    real = garmin.classify_session_knn
+    handed = []
+    real = garmin.classify_session
 
-    def spy(features, sport, **kwargs):
-        handed[sport] = kwargs["load_score"]
-        return real(features, sport, **kwargs)
+    def spy(bout_result, **kwargs):
+        handed.append(kwargs["load_score"])
+        return real(bout_result, **kwargs)
 
-    monkeypatch.setattr(garmin, "classify_session_knn", spy)
+    monkeypatch.setattr(garmin, "classify_session", spy)
     swim = _transform(_swim(), {"css": CSS_SPEED}, stream=True)
     run = _transform({**_swim(), "activityType": {"typeKey": "running"}}, {"threshold_speed": 3.5}, stream=True)
-    assert handed == {"swim": round((3000.0 / 3600.0) ** 3 * 100, 1), "run": run.load_score}
+    assert handed == [round((3000.0 / 3600.0) ** 3 * 100, 1), run.load_score]
     assert swim.load_score == HOUR
 
 
-def test_the_knn_is_handed_no_swim_load_and_a_different_load_changes_no_label(monkeypatch):
-    """The load column is constant zero in every reference set, so it scales every neighbour alike
-    and tells them nothing apart."""
-    handed = []
-    real = garmin.classify_session_knn
-
-    def spy(features, sport, **kwargs):
-        handed.append(features)
-        return real(features, sport, **kwargs)
-
-    monkeypatch.setattr(garmin, "classify_session_knn", spy)
+def test_on_a_stream_a_swims_label_does_not_move_with_its_load():
+    """A longer elapsed time raises a recorded swim's load and leaves its label as it was: the
+    label reads the swim's pace, never its flat load."""
     short = _transform(_swim(timer=2700.0, distance=2700.0), {"css": CSS_SPEED}, stream=True)
     paused = _transform(
         _swim(timer=2700.0, distance=2700.0, elapsedDuration=7200.0), {"css": CSS_SPEED}, stream=True
     )
     assert short.load_score != paused.load_score
-    assert [vector[30] for vector in handed] == [0.0, 0.0]
     assert short.session_intent == paused.session_intent
-    for load in (3.0, 5.2):  # log1p of a 19 and a 180 load: the neighbours' vote does not move
-        moved = handed[0].copy()
-        moved[30] = load
-        assert intent_knn.knn_classify(moved, "swim") == intent_knn.knn_classify(handed[0], "swim")
 
 
 # ── on Postgres, as a sync and a log write them ──────────────────────────────

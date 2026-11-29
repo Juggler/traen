@@ -7,15 +7,16 @@ REBUILT from its packet's splits: every split becomes ``duration_seconds`` sampl
 at ``distance / duration`` (the ``avg_pace`` string when the split has no
 distance) carrying the split's average HR, and the laps are the splits with their
 own trigger. Lap-quantised, so a stochastic run looks smoother than it was and a
-manual-lap interval session looks exactly as it was: good enough to hold the
-composite (``intent_knn.classify_session_knn``) to a floor, and it runs everywhere
-with nothing but ``tests/traen/transformers/fixtures/run_classification/``.
+manual-lap interval session looks exactly as it was: good enough to hold the band
+reader (``domain_classifier.classify_session``, which labels every stream-backed
+session) to a floor, and it runs everywhere with nothing but
+``tests/traen/transformers/fixtures/run_classification/``.
 
 Until 2026-09-02 this test read the streams from a SQLite ``local_dev.db`` that
 exists on no box and in no CI job, so it skipped everywhere and guarded nothing.
 
 ``tests/traen/transformers/fixtures/run_classification/fixture.json`` IS the label set — the
-one authoritative copy, and what ``MIN_PRIMARY_AGREEMENT`` below is measured
+one authoritative copy, and what ``MIN_BANDS_AGREEMENT`` below is measured
 against. Its ``labels`` key holds each run's ``primary``/``secondary``/
 ``structure``/``confidence`` and the analyst's ``reasoning``; the two
 ``classifier_outputs`` keys beside it are the machine's answers before and
@@ -35,13 +36,10 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from unittest import mock
 
 import pytest
 
 from traen.enums import SportType
-from traen.transformers import garmin
-from traen.transformers.domain_classifier import classify_session
 from traen.transformers.fit_parser import FitData, FitLap, FitRecord, FitSession
 from traen.transformers.garmin import GarminTransformer
 
@@ -49,36 +47,27 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 FIXTURE_DIR = REPO_ROOT / "tests" / "traen" / "transformers" / "fixtures" / "run_classification"
 FIXTURE_PATH = FIXTURE_DIR / "fixture.json"
 
-# Minimum primary-label agreement against the labelled set, per instrument. The
-# physiology-aware human labels are the ground truth; these are regression
-# guards, not perfection targets, each ONE RUN below its measured rate.
+# Minimum primary-label agreement against the labelled set. The physiology-aware
+# human labels are the ground truth; this is a regression guard, not a perfection
+# target, ONE RUN below the measured rate.
 #
-# Measured 2026-09-29 (session stimulus W4a) on the rebuilt streams:
-#
-#   instrument                                   before W4a   with W4a
-#   band reader alone (bands own every label)    33/50        44/50
-#   composite (intent_knn.classify_session_knn)  40/50        41/50
-#
-# W4a gave the band reader each sport's one intensity table (traen/intensity_domains.py)
-# in place of one generic ratio table, and dropped the HR-drift condition from the
-# recovery rule. The served label is still the COMPOSITE: the k-NN owns the
-# continuous runs, so the recovery fix mostly does not reach them (its misses are
-# 5 recovery -> endurance, 4 of them k-NN verdicts). Whether the k-NN stays is W4d's
-# ruling, on W4c's measurement of both instruments per sport; `bands_alone` below is
-# how that measurement runs.
+# Measured 2026-09-29 (session stimulus W4a) on the rebuilt streams: the band reader
+# read 33/50 before W4a and 44/50 with it. W4a gave it each sport's one intensity table
+# (traen/intensity_domains.py) in place of one generic ratio table, and dropped the
+# HR-drift condition from the recovery rule. The label then served was a composite in
+# which an archetype k-NN owned the steady runs: 40/50 before W4a, 41/50 with it. W4d
+# (2026-11-29) removed the k-NN, so the band reader's rate is the served one.
 #
 # Re-measured 2026-10-03 with the vo2max effort rule (domain_classifier.
-# VO2MAX_MAX_EFFORT_MINUTES, the owner's A2 fix): band reader alone 44/50, composite
-# 41/50, both unchanged. This set is the rule's out-of-sample check: the 8-min cut was
-# taken from the physiology, never tuned here. One band-reader verdict moved:
-# 33c812bcca0f (labelled vo2max: three back-to-back 1-km auto laps at 1.11-1.18 of
-# threshold speed, one unbroken 11-min effort in the rebuilt stream) read mixed and
-# now reads endurance; both miss.
+# VO2MAX_MAX_EFFORT_MINUTES, the owner's A2 fix): 44/50, unchanged. This set is the
+# rule's out-of-sample check: the 8-min cut was taken from the physiology, never tuned
+# here. One verdict moved: 33c812bcca0f (labelled vo2max: three back-to-back 1-km auto
+# laps at 1.11-1.18 of threshold speed, one unbroken 11-min effort in the rebuilt
+# stream) read mixed and now reads endurance; both miss.
 #
-# The rate of every ownership-gate variant measured
-# before W4a is in intent_knn's module docstring; re-measure here whenever the gate,
-# the band table or the reference set change.
-MIN_PRIMARY_AGREEMENT = 0.80
+# The composite's ownership-gate variants measured before W4a are recorded at
+# bout_detector.STRUCTURED_MIN_REST_FRACTION; re-measure here whenever the bout
+# detector or the band table change.
 MIN_BANDS_AGREEMENT = 0.86
 
 # Activities the classifier MUST get right (load-bearing, hand-picked):
@@ -177,22 +166,8 @@ def rebuild_fit(packet: dict) -> FitData:
     return FitData(records=records, laps=laps, session=session)
 
 
-def _bands_own_every_label(_feature_vec, _sport, *, bout_result, **inputs):
-    """The band reader alone: the composite's own inputs, with the bands owning every label."""
-    inputs.pop("k", None)
-    return classify_session(bout_result, **inputs)
-
-
-def compute_intent(packet: dict, *, bands_alone: bool = False) -> dict:
-    """Run the real transformer over the rebuilt run and return its ``session_intent``.
-
-    ``bands_alone`` swaps the served composite (``intent_knn.classify_session_knn``) for
-    the band reader alone on exactly the same inputs — the instrument session stimulus
-    W4a measures, and the one W4c compares the composite against.
-    """
-    if bands_alone:
-        with mock.patch.object(garmin, "classify_session_knn", _bands_own_every_label):
-            return compute_intent(packet)
+def compute_intent(packet: dict) -> dict:
+    """Run the real transformer over the rebuilt run and return its ``session_intent``."""
     thresholds = packet["athlete_thresholds"]
     metrics = {
         "threshold_speed": thresholds["threshold_speed_mps"],
@@ -234,22 +209,14 @@ def compute_intent(packet: dict, *, bands_alone: bool = False) -> dict:
     return computed["session_intent"] or {}
 
 
-def classify_labelled_set(*, bands_alone: bool = False) -> dict[str, tuple[str, dict]]:
+def classify_labelled_set() -> dict[str, tuple[str, dict]]:
     """``{activity_id: (human_primary, session_intent)}`` for every labelled run."""
-    return {
-        aid: (label["primary"], compute_intent(load_packet(aid), bands_alone=bands_alone))
-        for aid, label in load_labels().items()
-    }
+    return {aid: (label["primary"], compute_intent(load_packet(aid))) for aid, label in load_labels().items()}
 
 
 @pytest.fixture(scope="module")
 def classified() -> dict[str, tuple[str, dict]]:
     return classify_labelled_set()
-
-
-@pytest.fixture(scope="module")
-def classified_by_bands() -> dict[str, tuple[str, dict]]:
-    return classify_labelled_set(bands_alone=True)
 
 
 def _agreement(classified: dict[str, tuple[str, dict]]) -> tuple[int, list[str]]:
@@ -263,48 +230,31 @@ def _agreement(classified: dict[str, tuple[str, dict]]) -> tuple[int, list[str]]
     return agree, mismatches
 
 
-def test_band_reader_alone_agreement(classified_by_bands):
-    """Session stimulus W4a: the band reader alone, on the one intensity table with the
-    recovery rule's drift condition gone, holds its measured rate (at least 43/50, the
-    doc's bar) — the floor sits one run below it."""
-    total = len(classified_by_bands)
-    agree, mismatches = _agreement(classified_by_bands)
-    assert agree / total >= MIN_BANDS_AGREEMENT, (
-        f"band reader alone {agree}/{total} = {agree / total:.0%} below {MIN_BANDS_AGREEMENT:.0%}\n"
-        "mismatches:\n" + "\n".join(mismatches)
-    )
-
-
-def test_overall_primary_agreement(classified):
-    """Aggregate guard: the served composite's primary-label agreement against the human set."""
+def test_band_reader_agreement(classified):
+    """Session stimulus W4a: the band reader, on the one intensity table with the recovery
+    rule's drift condition gone, holds its measured rate (at least 43/50, the doc's bar) —
+    the floor sits one run below it. Every label is the band reader's (W4d)."""
     total = len(classified)
+    assert total == 50
     agree, mismatches = _agreement(classified)
-    rate = agree / total
-    assert rate >= MIN_PRIMARY_AGREEMENT, (
-        f"primary agreement {agree}/{total} = {rate:.0%} below threshold {MIN_PRIMARY_AGREEMENT:.0%}\n"
+    assert agree / total >= MIN_BANDS_AGREEMENT, (
+        f"band reader {agree}/{total} = {agree / total:.0%} below {MIN_BANDS_AGREEMENT:.0%}\n"
         "mismatches:\n" + "\n".join(mismatches)
     )
 
 
-def test_both_instruments_are_reported(classified, classified_by_bands, record_property):
-    """The composite's result is still reported beside the band reader's (W4a's criterion):
-    both rates land in the test report, for W4c to compare on the new labelled sets."""
-    composite, _ = _agreement(classified)
-    bands, _ = _agreement(classified_by_bands)
-    record_property("composite_agreement", f"{composite}/{len(classified)}")
-    record_property("band_reader_agreement", f"{bands}/{len(classified_by_bands)}")
-    print(f"labelled runs: composite {composite}/50, band reader alone {bands}/50")
-    assert len(classified) == len(classified_by_bands) == 50
+def test_every_label_is_the_band_readers(classified):
+    """No labelled run's label comes from anything but the band reader or its volume gate."""
+    sources = {intent.get("label_source") for _human, intent in classified.values()}
+    assert sources <= {"bands", "volume_gate"}, sources
 
 
-@pytest.mark.parametrize("instrument", ["composite", "bands"])
 @pytest.mark.parametrize("short_id, expected_primary", list(HARD_CASES.items()))
-def test_hard_case(classified, classified_by_bands, instrument, short_id, expected_primary):
-    """Hand-picked load-bearing cases that must classify correctly, on both instruments."""
-    labelled = classified if instrument == "composite" else classified_by_bands
-    matches = [aid for aid in labelled if aid.startswith(short_id)]
+def test_hard_case(classified, short_id, expected_primary):
+    """Hand-picked load-bearing cases that must classify correctly."""
+    matches = [aid for aid in classified if aid.startswith(short_id)]
     assert matches, f"hard case {short_id} not in labelled set"
-    _human, intent = labelled[matches[0]]
+    _human, intent = classified[matches[0]]
     assert intent.get("primary") == expected_primary, (
         f"{short_id}: expected {expected_primary}, got {intent.get('primary')} "
         f"(label_source={intent.get('label_source')}, "

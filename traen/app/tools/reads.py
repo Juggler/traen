@@ -541,7 +541,7 @@ def recent_activities(
 #   pace-first; hr_load_score is its HR load beside it, never in CTL, and run_load_gap reads the two against each other.
 #   hr_load_model names the TRIMP behind any HR figure (1 h at LTHR = 100).
 # - intensity_ratio is whole-session, warm-up included; session_intent.work_intensity_ratio
-#   is the main set's, and session_intent.label_source names the classifier.
+#   is the main set's, and session_intent.label_source names the reader that gave the label.
 # - One handle and one load (the toolkit evaluation's #1 and #6, `activity_view.published_detail`):
 #   `activity_key` is the only identifier served, never the analytics row's uuid; `load` is
 #   traen's load and `zone_distribution` / `power_zone_distribution` its zones, with Garmin's

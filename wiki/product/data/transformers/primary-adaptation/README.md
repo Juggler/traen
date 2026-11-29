@@ -15,8 +15,8 @@ within a tenth in weighted minutes, the second with 10 minutes or more, are mixe
 Above-threshold time inside one unbroken effort over 8 minutes counts as threshold for the label, as
 VO2max intensity lasts only minutes; the stored minutes stay as measured. An easy session of at most an
 hour, a load of at most 40 where one was measured and under 5 minutes above the lower boundary is
-recovery; with too little work to read a band, the rest is endurance. A race is never inferred. Which
-sessions take it: [session type](../session-type/README.md).
+recovery; with too little work to read a band, the rest is endurance. A race is never inferred. It
+names each recorded session's [type](../session-type/README.md).
 
 ## Works when
 
