@@ -463,16 +463,17 @@ def test_same_day_protocol_tests_reach_selection_latest_first(db_session):
     """Two tests of one day tie on every rank component, so the order the extractor returns
     them in decides which is selected: the service sorts candidates by day and
     ``select_authoritative`` by rank, both stably. That order is the evidence query's own,
-    the latest start first and inside one instant the higher id, never the table's physical
-    order, so a batched or memoised read cannot change which test stands. The ids and the
-    insertion order here run against it."""
+    the latest start first and inside one instant the higher recording (raw) id, which a
+    re-transform keeps, never the table's physical order or the result row's id, so a batched
+    or memoised read or a re-transform cannot change which test stands. The recording ids and
+    the insertion order here run against it, and the result ids against those."""
     from traen.analytics.threshold_state.service import get_threshold_state
 
     def ride(value: float, hour: int, id_int: int) -> ActivityResult:
         return protocol_activity(
             db_session, sport=SportType.BIKE, protocol_id="ftp_20min", main_duration_seconds=1200,
             channel="power", main_value=value, started_at=datetime(2026, 4, 1, hour),
-            activity_id=uuid.UUID(int=id_int),
+            raw_id=uuid.UUID(int=id_int), activity_id=uuid.UUID(int=10 - id_int),
         )
 
     morning, evening, twin = ride(280.0, 9, 1), ride(300.0, 18, 2), ride(290.0, 18, 3)
