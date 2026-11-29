@@ -46,6 +46,13 @@ and a case without one is filled as a report with no planned session is. A value
 the plan schema does not take fails the run before any model call, rather than
 quietly reading as "no planned pool".
 
+**A recorded case is labelled by the parse the athlete accepted.** ``traen swim
+recorded-cases OUT`` (``interactions/swim_export.py``) writes the athlete's recorded
+reports as cases outside the repository, each with an ``agreement`` label (the
+accepted parse's agreement form, before the fill), the metres and the swum time;
+``--corpus OUT`` scores a candidate on them. A run whose parse reads the words
+otherwise is a miss, and a silent error unless the gate asked first.
+
 The worked example is reported separately and excluded from the headline
 numbers. It shaped the design, so scoring the design against it would only
 measure how well we remembered it.
@@ -66,8 +73,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from pydantic import TypeAdapter  # noqa: E402
 
-from traen.analytics.swim_fill import fill_report, planned_pool_m  # noqa: E402
-from traen.analytics.swim_report_gate import normalised_timing, run_gate, to_canonical  # noqa: E402
+from traen.analytics.swim_fill import fill_report, planned_pool_m, unfill_report  # noqa: E402
+from traen.analytics.swim_report_gate import (  # noqa: E402
+    normalised_timing,
+    run_gate,
+    to_agreement_form,
+    to_canonical,
+)
 from traen.config import get_settings  # noqa: E402
 from traen.db.errors import safe_text  # noqa: E402
 from traen.llm.swim_parse import parse_swim_report  # noqa: E402
@@ -233,6 +245,13 @@ def score_case(case: dict, report) -> dict:
     structure_ok = (
         to_canonical(report).strip() == want_canonical.strip() if want_canonical else None
     )
+    # A recorded case (`traen swim recorded-cases`) is labelled with the parse the athlete
+    # accepted, and compared on what the parse read from the words: the agreement form of the
+    # parse before the fill, so neither an inferred time nor the fill can tell the two apart.
+    want_agreement = expected.get("agreement")
+    agreement_ok = (
+        to_agreement_form(unfill_report(report)).strip() == want_agreement.strip() if want_agreement else None
+    )
     # A case asserts nothing unless it carries a label, and "asserted nothing"
     # must not read as "failed" — the old `work_total > 0 and ...` scored an
     # unlabelled case as a silent error, which is the same vacuous-metric trap
@@ -244,6 +263,8 @@ def score_case(case: dict, report) -> dict:
         verdicts.append(not breaches)
     if distance_ok is not None:
         verdicts.append(distance_ok)
+    if agreement_ok is not None:
+        verdicts.append(agreement_ok)
     flagged = bool(result.asks or result.blocking)
 
     return {
@@ -252,6 +273,7 @@ def score_case(case: dict, report) -> dict:
         "misses": misses,
         "load_error": load_error,
         "structure_exact": structure_ok,
+        "agreement_exact": agreement_ok,
         "breaches": breaches,
         "metres": metres,
         "distance_ok": distance_ok,
@@ -365,6 +387,7 @@ async def run(
     scored_structure = [r for r in graded if r["structure_exact"] is not None]
     fidelity = [r["work_fidelity"] for r in graded if r["work_fidelity"] is not None]
     distance = [r for r in graded if r["distance_ok"] is not None]
+    scored_agreement = [r for r in graded if r["agreement_exact"] is not None]
     print("\n--- corpus (held-out cases excluded) ---")
     print(f"  graded runs        {len(graded)}")
     print(f"  silent-error rate  {silent:.1%}   (target < 2%)")
@@ -387,6 +410,13 @@ async def run(
               f"{len(scored_structure)}/{len(graded)} runs labelled)")
     else:
         print("  structure exact    — (no case carries a canonical label)")
+    if scored_agreement:
+        read = [r for r in scored_agreement if r["agreement_exact"]]
+        print(f"  read as recorded   {len(read)}/{len(scored_agreement)}   (the recorded cases: target >= 90%, "
+              "and no miss silent)")
+        for r in scored_agreement:
+            if not r["agreement_exact"]:
+                print(f"    - {r['name']} #{r['repeat']}: {'SILENT' if r['silent_error'] else 'asked first'}")
     if fidelity:
         print(f"  work fidelity      {sum(fidelity) / len(fidelity):.1%}   (target >= 98%)")
     for r in held:
