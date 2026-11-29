@@ -508,9 +508,10 @@ def test_a_schema_caller_cannot_poison_the_cache():
 # Every sample states what each side does. The contract between them: a value the model
 # accepts, the schema accepts (the schema is never stricter, so a caller following it can make
 # every valid call), except a top-level null where the parameter defaults to None, which the
-# schema publishes as leaving the argument out, the same call (WORKLOG D203); a value of the wrong shape (an unknown or missing field, a wrong JSON type,
-# no object at all) both refuse; and what the schema leaves to the model (a vocabulary, a bound,
-# a rule across fields) is listed as such, so publishing one is a change this table sees.
+# schema publishes as leaving the argument out, the same call (WORKLOG D203); a value of the
+# wrong shape (an unknown or missing field, a wrong JSON type, no object at all) both refuse;
+# and what the schema leaves to the model (a vocabulary, a bound, a rule across fields) is
+# listed as such, so publishing one is a change this table sees.
 
 
 def _hand_written(fn) -> set[str]:
