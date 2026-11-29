@@ -231,7 +231,7 @@ async def _invalid_request(request, exc):
 
 def build_app():
     """The single-origin app: dashboard REST at ``/api``, Google browser login, ``/mcp``
-    with its sign-in, and the SPA — all over the one core + Postgres."""
+    with its sign-in, ``/health`` and the SPA — all over the one core + Postgres."""
     from fastapi import FastAPI
     from fastapi.exceptions import RequestValidationError
     from starlette.middleware.gzip import GZipMiddleware
@@ -239,6 +239,7 @@ def build_app():
 
     from traen.app.feedback_api import router as feedback_router
     from traen.app.garmin_internal import router as garmin_internal_router
+    from traen.app.health import router as health_router
     from traen.app.interactions_api import router as interactions_router
     from traen.app.notifications_api import router as notifications_router
     from traen.app.rest import router as rest_router
@@ -343,6 +344,7 @@ def build_app():
     app.include_router(shoes_router)
     app.include_router(login_router)
     app.include_router(garmin_internal_router)
+    app.include_router(health_router)  # /health, for the uptime check and the deploy (traen.app.health)
     mcp_surface.install(app)  # /mcp and its sign-in (traen.app.mcp)
     _mount_spa(app)  # last: the SPA catch-all must not shadow the routes above
     return app
