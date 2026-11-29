@@ -9,6 +9,7 @@ Public API:
   load_week_file(iso_week)        → WeekFile | None
   load_all_weeks()                → list[WeekFile]
   load_weeks(session, iso_weeks)  → list[WeekFile]
+  load_week_in(session, iso_week) → WeekFile | None   (no memo: the rows as they stand now)
 
 Polarity contract (the Stats cards read both sides, ``pages.dashboard.stats_context``):
   - a week with NO row        → None            (an unplanned week: no planned bar)
@@ -119,6 +120,18 @@ def stored_week_labels(session: Session) -> list[str]:
     return memoized(("plan_week_labels", tenant_key()), lambda: list(session.scalars(
         select(PlanWeek.iso_week).order_by(PlanWeek.iso_week)
     )))
+
+
+def load_week_in(session: Session, iso_week: str) -> WeekFile | None:
+    """One week read in the caller's session as it stands now: no memo, and its rows re-read
+    (``populate_existing``) rather than the instances an earlier read of this session left. For a
+    reader that holds the week's lock (the plan match, ``traen.sync.plan_match.lock_plan_week``)."""
+    row = session.execute(
+        select(PlanWeek).where(PlanWeek.iso_week == iso_week)
+        .options(selectinload(PlanWeek.sessions))
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    return _week_from_rows(row) if row is not None else None
 
 
 def load_weeks(session: Session, iso_weeks: list[str]) -> list[WeekFile]:

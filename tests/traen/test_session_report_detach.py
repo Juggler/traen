@@ -561,7 +561,8 @@ def test_a_re_tick_refused_as_a_day_ahead_leaves_the_row(athlete):
 def test_two_re_ticks_at_once_make_one_activity_and_attach_the_report_once(athlete):
     """A double-click. Both are past the look for an existing completion when they reach the row:
     the second waits on its lock, finds it attached, loses the claim and answers with the winner's
-    activity, as a double-click always did (#262)."""
+    activity, as a double-click always did (#262). The tick's week lock, which queues the two before
+    either looks (``plan_match.lock_plan_week``), is lifted so that they do race to the row."""
     first = _tick(athlete, BIKE)
     _report(athlete, first.activity_key, notes="legs heavy")
     _untick(athlete, BIKE)
@@ -583,6 +584,7 @@ def test_two_re_ticks_at_once_make_one_activity_and_attach_the_report_once(athle
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(manual, "newest_detached_report", barriered)
+        patch.setattr(manual, "lock_plan_week", lambda _db, _day: True)
         threads = [
             threading.Thread(target=contextvars.copy_context().run, args=(request, name), daemon=True)
             for name in ("a", "b")
@@ -601,10 +603,12 @@ def test_two_re_ticks_at_once_make_one_activity_and_attach_the_report_once(athle
     assert row["raw_activity_id"] == _raw_id(athlete, out["a"].activity_key)
 
 
-def test_a_recording_arriving_while_a_tick_holds_the_row_leaves_it_to_the_tick(athlete):
-    """The claim serializes two ticks; the row's own lock is what serializes a tick and a recording.
-    Without it the sync's write lands second and takes the report from under the tick, whose payload
-    already holds its words."""
+def test_a_recording_arriving_while_a_tick_holds_the_row_takes_it_over_as_it_would_after(athlete):
+    """The claim serializes two ticks; the session's week lock serializes a tick and a recording
+    (``plan_match.lock_plan_week``). The recording waits for the tick's commit, then reads the tick's
+    self-report as stored and supersedes it, the record moving onto the recording, as it does when the
+    recording arrives after the tick: one record, never one the recording takes from under the tick,
+    whose payload already holds its words."""
     first = _tick(athlete, BIKE)
     _report(athlete, first.activity_key, notes="legs heavy")
     _untick(athlete, BIKE)
@@ -618,15 +622,21 @@ def test_a_recording_arriving_while_a_tick_holds_the_row_leaves_it_to_the_tick(a
 
     recording = threading.Thread(target=contextvars.copy_context().run, args=(sync,), daemon=True)
     with use_athlete(athlete), open_session() as s:
-        tick = materialize_completion(s, BIKE)  # holds the row until this transaction commits
+        tick = materialize_completion(s, BIKE)  # holds the row and the week until this transaction commits
         recording.start()
         recording.join(timeout=2)
-        assert recording.is_alive(), "the recording did not wait for the row"
+        assert recording.is_alive(), "the recording did not wait for the tick"
     recording.join(timeout=60)
 
     assert not recording.is_alive() and not isinstance(outcome[0], BaseException), outcome
+    ride = outcome[0]
     [row] = _rows(athlete)
-    assert row["raw_activity_id"] == _raw_id(athlete, tick.activity_key)
+    assert row["raw_activity_id"] == _raw_id(athlete, ride)
+    with use_athlete(athlete), open_session() as s:
+        superseded = s.execute(
+            select(RawActivity.superseded_by).where(RawActivity.provider_activity_id == tick.activity_key)
+        ).scalar_one()
+    assert superseded == ride
 
 
 # ── 4. a report already attached is never overwritten ───────────────────────

@@ -218,6 +218,9 @@ on `observed_through`; no ramp off a part-lived period), `transformers/garmin.py
   one-to-one column would need its own reassignment pass and a plan for retransform ordering.
 - The DATE_SHIFTED duration gate (0.6–1.67 × planned minutes) is not a commute filter; never
   narrow it. Commutes are kept out first, by `SyncService._commitment_shaped`.
+- A link is decided under the activity's plan week lock, the row a plan write locks before its
+  past/done guard, held to the transform's commit, so the pass commits per activity. Who takes it,
+  in what order, and what a wait that runs out costs: `sync/plan_match.py::lock_plan_week`.
 - The threshold extractors read the raw link; the matcher's test gates protect them
   (no day-early test claim; a day-late claim needs a lap of the anchor's length).
 - A planned-session link is the session's own id (`plan_sessions.id`), in all three stores

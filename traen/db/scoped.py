@@ -54,7 +54,8 @@ def bound_lock_wait(s: Session) -> None:
     which the adapters answer as ``BUSY`` (``traen.app.tools.plan_gate.refused_when_busy``). Set as a
     transaction-local setting, so it ends with the transaction. Every plan write sets it before its
     first lock: the item write's (``traen.coach.items.write.lock_items``) and the session writes'
-    week locks (``traen.coach.write.txn.lock_weeks``)."""
+    week locks (``traen.coach.write.txn.lock_weeks``); so does every writer of an activity's plan
+    link before it takes the same week (``traen.sync.plan_match.lock_plan_week``)."""
     s.execute(select(func.set_config("lock_timeout", LOCK_WAIT, True)))
 
 
@@ -63,7 +64,9 @@ def lock_week(s: Session, iso_week: str) -> PlanWeek | None:
 
     Every writer of a week's notes/structure OR of any session inside it takes
     this lock before reading the state it will compare against, which is what
-    makes the week revision token an atomic check rather than a hopeful one.
+    makes the week revision token an atomic check rather than a hopeful one;
+    so does every writer of an activity's link to one of its sessions, before it
+    reads the plan (``traen.sync.plan_match.lock_plan_week``, the rule).
     ``None`` when the week does not exist: there is no row to lock, and a
     concurrent create is caught by the primary key instead.
     """

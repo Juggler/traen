@@ -90,6 +90,11 @@ def racing_completion(monkeypatch):
     the parties never meet, ``wait`` raises ``BrokenBarrierError`` at the
     timeout, and this file fails loudly rather than passing without ever having
     raced anything.
+
+    The tick takes its session's week before the lookup (``plan_match.lock_plan_week``),
+    which queues two ticks of one week before either looks; that lock is lifted here,
+    so the callers do race past the lookup and the claim alone must hold them to one
+    completion, as it does for a writer that never took the week.
     """
 
     def _arm(parties: int) -> threading.Barrier:
@@ -101,6 +106,7 @@ def racing_completion(monkeypatch):
             return original(*args, **kwargs)
 
         monkeypatch.setattr(manual, "log_manual_activity", _barriered)
+        monkeypatch.setattr(manual, "lock_plan_week", lambda _db, _day: True)
         return barrier
 
     return _arm
