@@ -36,17 +36,6 @@ from traen.db.base import Base, NullableJSON, NullableJSONB
 from traen.db.identity import AthleteScopedMixin, athlete_id_column
 
 
-class CoachMeta(Base):
-    """Nothing reads or writes this table: it leaves in the next release's migration
-    (`wiki/operations.md`, "two releases"). Kept only so ``alembic check`` matches the schema."""
-
-    __tablename__ = "coach_meta"
-
-    athlete_id: Mapped[uuid.UUID] = athlete_id_column(primary_key=True)
-    change_seq: Mapped[int] = mapped_column(Integer, nullable=False)
-    updated_at: Mapped[str | None] = mapped_column(Text)
-
-
 class PlanMacro(Base):
     __tablename__ = "plan_macro"
 
