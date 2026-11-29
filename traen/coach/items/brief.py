@@ -5,7 +5,8 @@
 1. **about itself**: when it was built, the previous ``plan_brief`` call (the latest answered
    ``tool_calls`` row), the plan writes since (distinct write ids in both revision tables) and the
    athlete's own input in the app since, counted by kind (``traen.interactions.input_log``: what
-   the athlete made, never what their Claude recorded through a tool; counts only, never text);
+   the athlete made, never what their Claude recorded through a tool; counts only, never text).
+   That window opens where the previous call began, not where it was recorded (:func:`_input_window`);
 2. **the training dose** (:func:`dose_part`): the state and this ISO week's and the next's dose,
    as ``put_sessions`` answers them (review item 2, WORKLOG D199): what the plan is for and what
    it does to the training comes before what is written about it (agent-patterns E-A44, E-A106);
@@ -23,14 +24,16 @@
    and the last ten changes (:func:`last_changes`);
 9. **the index**: one line per open item not shown above, and the latest reviews (:func:`index`).
 
-**Parts 1 to 4 are never cut** (the mark: at most 18,000 characters on the peak day, WORKLOG
-D138); ``fixed_chars`` is their size. When they alone pass ``max_chars`` they print whole,
-``over_budget`` is true and part 1 says so. **Over the budget the rest is cut from the end inward**
-(:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase or a hypothesis cut down keeps its
-id. **The index cut and the fallback keep one line, id and label, for every rule in force, every open
-gate and every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
-and count the rest, the reviews included, naming ``plan_items``. Whenever the fallback runs, part 1
-says what it left out (:data:`LEFT_OUT`), so a cut brief never reads as an empty plan.
+**Parts 1 to 4 are never cut** (the marks on the peak day: at most 18,000 characters besides the
+dose part, WORKLOG D138, and 3,000 for the dose part, D199); ``fixed_chars`` is their size. When
+they alone pass ``max_chars`` they print whole, ``over_budget`` is true and part 1 says so. **Over
+the budget the rest is cut from the end inward** (:data:`CUT_ORDER`), each cut named in ``cut``. A
+goal, a phase or a hypothesis cut down keeps its id. **The index cut and the fallback keep one line,
+id and label, for every rule in force, every open gate and every standing fact whose window lies
+over this week or the next** (:func:`_always_listed`), and count the rest, the reviews included,
+naming ``plan_items``. Whenever the fallback runs, part 1 says what it left out (:data:`LEFT_OUT`,
+or :data:`LEFT_OUT_NO_DOSE` when the dose part was not read, since the week items' role and hours
+then went too), so a cut brief never reads as an empty plan.
 
 It states facts and gives no instructions. **Injected, never imported:** ``measure_reader`` is
 ``traen.analytics.plan_measures.print_measure`` and ``dose_reader`` is
@@ -68,13 +71,19 @@ from traen.timezone import athlete_day, naive_utc
 
 logger = structlog.get_logger(__name__)
 
-#: The brief's size in characters: the default (the owner, D130), the least and the most a caller asks.
-DEFAULT_CHARS = 20_000
+#: The brief's size in characters: the default, the least and the most a caller asks. The default was
+#: the owner's 20,000 (D130) until the never-cut dose part joined (D199): at 20,000 a busy day's brief
+#: then fell back to the index counts, goals and phase left out, so it is the most a caller may ask.
+DEFAULT_CHARS = 24_000
 MIN_CHARS = 4_000
 MAX_CHARS = 24_000
-#: The mark for the never-cut part (parts 1 to 4) on the peak day: 18,000, set by the orchestrator on
-#: 2026-11-21 (the owner left the number to him; WORKLOG D138), kept when the dose part joined it (D199).
+#: The mark for the never-cut part (parts 1 to 4) less the dose part, on the peak day: 18,000, set by
+#: the orchestrator on 2026-11-21 (the owner left the number to him; WORKLOG D138), kept when the dose
+#: part joined (D199), which has its own mark beside it.
 FIXED_MARK_CHARS = 18_000
+#: The mark for the dose part (part 2) on its own: measured at 2,213 characters on the peak test plan
+#: with seven sessions in each of its two weeks and a year of history (D199), with headroom.
+DOSE_MARK_CHARS = 3_000
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 8.
@@ -98,9 +107,12 @@ CUT_ORDER = (
     "phase method to the index",
     "goals to one line each",
 )
+_LEFT_OUT_REST = ("open hypotheses, drift and last changes; the index keeps rules in force, open gates and fact "
+                  "windows by id and counts the rest")
 #: What part 1 says whenever the fallback ran. The week items' role and hours stay in the dose part.
-LEFT_OUT = ("left out to fit: goals, current phase, the week items' intent, open hypotheses, drift and last "
-            "changes; the index keeps rules in force, open gates and fact windows by id and counts the rest")
+LEFT_OUT = f"left out to fit: goals, current phase, the week items' intent, {_LEFT_OUT_REST}"
+#: The same when the dose part could not be read (:data:`DOSE_UNREAD`): the roles and hours went too.
+LEFT_OUT_NO_DOSE = f"left out to fit: goals, current phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"
 #: The dose part's one line when its read raised: the rest of the brief stands.
 DOSE_UNREAD = "the training dose could not be read here; plan_audit reads these weeks"
 
@@ -864,13 +876,17 @@ def _about(ctx: _Context, built: dt.datetime) -> list[str]:
                      + (f" +{more}" if more > 0 else ""))
     if ctx.unreadable_closed:
         lines.append(f"{ctx.unreadable_closed} closed or withdrawn items unreadable")
-    # The last one answered: a refused or failed call was never read.
-    last = ctx.session.execute(
-        select(func.max(ToolCall.called_at)).where(ToolCall.tool == "plan_brief", ToolCall.outcome == "ok")
-    ).scalar()
-    if last is None:
+    # The last one answered: a refused or failed call was never read. Of two recorded at one instant,
+    # the longer, which began first, so the input window is the wider; the id makes the pick stable.
+    previous = ctx.session.execute(
+        select(ToolCall.called_at, ToolCall.duration_ms)
+        .where(ToolCall.tool == "plan_brief", ToolCall.outcome == "ok")
+        .order_by(ToolCall.called_at.desc(), ToolCall.duration_ms.desc(), ToolCall.id).limit(1)
+    ).first()
+    if previous is None:
         lines.append("previous plan_brief call: none recorded")
         return lines
+    last = previous.called_at
     writes = set(ctx.session.execute(select(PlanItemRevision.write_id).where(PlanItemRevision.ts > last)).scalars())
     # The text pre-filter on ``plan_revisions.ts`` (a day's prefix, then the exact instant in Python)
     # holds because every writer stores ``ts`` as UTC ISO text (``traen.timezone.utc_stamp``:
@@ -880,8 +896,25 @@ def _about(ctx: _Context, built: dt.datetime) -> list[str]:
         if _instant(ts) > last:
             writes.add(write_id)
     lines.append(f"previous plan_brief call: {last.strftime('%Y-%m-%dT%H:%MZ')} · plan writes since: {len(writes)}")
-    lines.append(_input_line(inputs_since(ctx.session, last)))
+    lines.append(_input_line(inputs_since(ctx.session, _input_window(last, previous.duration_ms))))
     return lines
+
+
+#: How much earlier than the previous brief's start part 1's input window opens (:func:`_input_window`).
+INPUT_WINDOW_SLACK = dt.timedelta(seconds=5)
+
+
+def _input_window(called_at: dt.datetime, duration_ms: int) -> dt.datetime:
+    """Where part 1 starts counting the athlete's input: where the previous brief began, less
+    :data:`INPUT_WINDOW_SLACK`, never where it was recorded. Its ``tool_calls`` row is stamped by the
+    database after that brief was answered (``traen.app.mcp.calls.record_call``), so an input landing
+    between that brief's read of the mark and the stamp would fall before a window opened at
+    ``called_at``. The call's start is ``called_at`` less ``duration_ms``, which the app measures
+    before the record's own transaction begins; the slack covers that transaction's setup and an
+    input written just before the previous brief that landed while it read (a row's ``at`` is its
+    insert, ``input_log.note_input``). So an input from those seconds may count twice, and one the
+    previous brief missed is counted. The token's mark is a count, exact either way."""
+    return called_at - dt.timedelta(milliseconds=duration_ms) - INPUT_WINDOW_SLACK
 
 
 #: Part 1's names for the kinds of the athlete's input, in the order printed.
@@ -945,6 +978,7 @@ def build_brief(
     ctx = _Context(session, today, measure_reader)
 
     dose = dose_part(session, today, dose_reader)
+    left_out = LEFT_OUT_NO_DOSE if dose == [DOSE_UNREAD] else LEFT_OUT
     due = due_lines(ctx)
     standing = rules_in_force(ctx) + open_episodes(ctx)
     fixed_body = (_section("training dose", dose) + "\n\n" + _section("due and waiting", due) + "\n\n"
@@ -1024,7 +1058,7 @@ def build_brief(
         cuts = ["the rest to the index counts"]
         note = (f"over budget: the never-cut part alone is {len(fixed_part(None)):,} characters, above "
                 f"max_chars {max_chars:,}; printed whole")
-        fixed = fixed_part(f"{note}\n{LEFT_OUT}")
+        fixed = fixed_part(f"{note}\n{left_out}")
         text = fallback(fixed)
     else:
         drift = ([("gap", line) for line in drift_gaps(ctx)]
@@ -1041,11 +1075,11 @@ def build_brief(
             text = render(fixed, set(cuts))
         if len(text) > max_chars:
             cuts.append("the rest to the index counts")
-            fixed = fixed_part(LEFT_OUT)
+            fixed = fixed_part(left_out)
             text = fallback(fixed)
             if len(text) > max_chars:  # said from the length as rendered
                 fixed = fixed_part(
-                    f"over budget: with every cut made the brief is above max_chars {max_chars:,}\n{LEFT_OUT}")
+                    f"over budget: with every cut made the brief is above max_chars {max_chars:,}\n{left_out}")
                 text = fallback(fixed)
     return Brief(text=text, chars=len(text), fixed_chars=len(fixed), over_budget=len(text) > max_chars,
                  cut=cuts, stamp=stamp, inputs=inputs)

@@ -24,6 +24,7 @@ from traen.db.models import ActivityResult, RawActivity
 from traen.db.session import session_scope
 from traen.db.session_report_models import SessionReport
 from traen.enums import SportType
+from traen.interactions.input_log import APP
 from traen.interactions.session_report import SessionReportError, get_session_report
 from traen.interactions.session_report_write import put_session_report
 from traen.schemas.manual_activity import ManualActivityLog
@@ -74,7 +75,7 @@ def test_report_survives_a_retransform_AND_the_activity_id_actually_moved(engine
     """
     with session_scope(engine) as s:
         key = _manual(s, rpe=6)
-        put_session_report(s, key, SessionReportPatch(session_rpe=7, feel=4, notes="legs heavy"))
+        put_session_report(s, key, SessionReportPatch(session_rpe=7, feel=4, notes="legs heavy"), source=APP)
     with session_scope(engine) as s:
         before = s.execute(select(ActivityResult.id)).scalar_one()
 
@@ -95,7 +96,7 @@ def test_report_survives_a_resync_that_rewrites_raw_data(engine):
     """A re-sync UPDATEs raw_activities in place, so the key holds."""
     with session_scope(engine) as s:
         key = _garmin(s)
-        put_session_report(s, key, SessionReportPatch(session_rpe=8))
+        put_session_report(s, key, SessionReportPatch(session_rpe=8), source=APP)
     with session_scope(engine) as s:
         raw = s.execute(select(RawActivity)).scalar_one()
         raw.raw_data = {"activityId": key, "activityName": "Morning Run", "extra": "rewritten"}
@@ -113,7 +114,7 @@ def test_a_device_session_can_carry_a_record_and_leaves_activity_rpe_alone(engin
     not pretend the device measured it."""
     with session_scope(engine) as s:
         key = _garmin(s)
-        view = put_session_report(s, key, SessionReportPatch(session_rpe=9, notes="brutal"))
+        view = put_session_report(s, key, SessionReportPatch(session_rpe=9, notes="brutal"), source=APP)
         assert view.session_rpe == 9
     with session_scope(engine) as s:
         activity = s.execute(select(ActivityResult)).scalar_one()
@@ -132,7 +133,7 @@ def test_a_manual_report_mirrors_its_rpe_into_the_frozen_payload(engine):
         default_load = activity.load_score
 
     with session_scope(engine) as s:
-        put_session_report(s, key, SessionReportPatch(session_rpe=8))
+        put_session_report(s, key, SessionReportPatch(session_rpe=8), source=APP)
     with session_scope(engine) as s:
         raw = s.execute(select(RawActivity)).scalar_one()
         assert ManualActivityLog.model_validate(raw.raw_data).rpe == 8
@@ -147,7 +148,7 @@ def test_an_explicit_coach_load_is_not_re_derived_by_a_later_report(engine):
     purpose would be a silent overwrite."""
     with session_scope(engine) as s:
         key = _manual(s, load_score=77.0, load_basis="explicit")
-        put_session_report(s, key, SessionReportPatch(session_rpe=3))
+        put_session_report(s, key, SessionReportPatch(session_rpe=3), source=APP)
     with session_scope(engine) as s:
         assert s.execute(select(ActivityResult)).scalar_one().load_score == 77.0
 
@@ -175,7 +176,7 @@ def test_a_record_is_repointed_when_a_device_sync_supersedes_the_self_report(eng
     the self-report that no longer produces a result."""
     with session_scope(engine) as s:
         key = _manual(s, sport="run", title="Easy run", start_time=dt.time(7, 0), rpe=3)
-        put_session_report(s, key, SessionReportPatch(session_rpe=4, notes="easy, felt fine"))
+        put_session_report(s, key, SessionReportPatch(session_rpe=4, notes="easy, felt fine"), source=APP)
 
     with session_scope(engine) as s:
         _sync_garmin(s, _GARMIN_RUN)
@@ -201,10 +202,10 @@ def test_a_record_on_the_device_row_and_one_on_the_self_report_merge(engine):
     """
     with session_scope(engine) as s:
         manual_key = _manual(s, sport="run", title="Easy run", start_time=dt.time(7, 0), rpe=3)
-        put_session_report(s, manual_key, SessionReportPatch(session_rpe=5, notes="from the manual log"))
+        put_session_report(s, manual_key, SessionReportPatch(session_rpe=5, notes="from the manual log"), source=APP)
     with session_scope(engine) as s:  # a later transaction: the later write
         device_key = _garmin(s, key="g-run-1")
-        put_session_report(s, device_key, SessionReportPatch(notes="from the device row"))
+        put_session_report(s, device_key, SessionReportPatch(notes="from the device row"), source=APP)
 
     with session_scope(engine) as s:
         device = s.execute(
@@ -230,10 +231,10 @@ def test_a_record_on_the_device_row_and_one_on_the_self_report_merge(engine):
 def test_a_single_field_record_round_trips_and_an_empty_patch_is_a_no_op(engine):
     with session_scope(engine) as s:
         key = _garmin(s)
-        view = put_session_report(s, key, SessionReportPatch(notes="just a note"))
+        view = put_session_report(s, key, SessionReportPatch(notes="just a note"), source=APP)
         assert view.notes == "just a note" and view.session_rpe is None
         # An autosaving form must not fail on an untouched patch.
-        again = put_session_report(s, key, SessionReportPatch())
+        again = put_session_report(s, key, SessionReportPatch(), source=APP)
         assert again.notes == "just a note"
 
 
@@ -262,7 +263,7 @@ def test_a_patch_that_does_not_mention_rpe_never_disturbs_the_manual_rpe(engine,
         assert (before.rpe, before.load_score) == (8, 60.0)
 
     with session_scope(engine) as s:
-        put_session_report(s, key, patch)
+        put_session_report(s, key, patch, source=APP)
 
     with session_scope(engine) as s:
         after = s.execute(select(ActivityResult)).scalar_one()
@@ -274,7 +275,7 @@ def test_an_explicit_null_DOES_clear_the_manual_rpe(engine):
     saying so."""
     with session_scope(engine) as s:
         key = _manual(s, rpe=8)
-        put_session_report(s, key, SessionReportPatch(session_rpe=None))
+        put_session_report(s, key, SessionReportPatch(session_rpe=None), source=APP)
     with session_scope(engine) as s:
         after = s.execute(select(ActivityResult)).scalar_one()
         assert after.rpe is None and after.load_score == 35.0  # sport default
@@ -292,13 +293,13 @@ def test_setting_then_clearing_feel_or_notes_clears_the_raw_too(engine, field, f
     """
     with session_scope(engine) as s:
         key = _manual(s, rpe=7)
-        put_session_report(s, key, SessionReportPatch(**{field: first}))
+        put_session_report(s, key, SessionReportPatch(**{field: first}), source=APP)
     with session_scope(engine) as s:
         raw = s.execute(select(RawActivity)).scalar_one()
         assert getattr(ManualActivityLog.model_validate(raw.raw_data), field) == first
 
     with session_scope(engine) as s:
-        put_session_report(s, key, SessionReportPatch(**{field: cleared}))
+        put_session_report(s, key, SessionReportPatch(**{field: cleared}), source=APP)
 
     with session_scope(engine) as s:
         raw = s.execute(select(RawActivity)).scalar_one()
@@ -316,7 +317,7 @@ def test_an_empty_patch_creates_NO_row(engine):
     straight into the adoption counters this gap is measured by."""
     with session_scope(engine) as s:
         key = _garmin(s)
-        assert put_session_report(s, key, SessionReportPatch()) is None
+        assert put_session_report(s, key, SessionReportPatch(), source=APP) is None
     with session_scope(engine) as s:
         assert s.execute(select(SessionReport)).scalars().all() == []
 
@@ -343,7 +344,7 @@ def test_a_BLANK_patch_in_the_clients_wire_shape_creates_NO_row(engine, patch):
     assert not patch.is_empty() and patch.is_blank()
     with session_scope(engine) as s:
         key = _garmin(s)
-        assert put_session_report(s, key, patch) is None
+        assert put_session_report(s, key, patch, source=APP) is None
     with session_scope(engine) as s:
         assert s.execute(select(SessionReport)).scalars().all() == []
 
@@ -355,7 +356,7 @@ def test_a_zero_is_a_value_and_NOT_blank(engine):
     assert not SessionReportPatch(gi_severity=0).is_blank()
     with session_scope(engine) as s:
         key = _garmin(s)
-        view = put_session_report(s, key, SessionReportPatch(gi_severity=0, carbs_g=0))
+        view = put_session_report(s, key, SessionReportPatch(gi_severity=0, carbs_g=0), source=APP)
         assert view is not None and view.fuelling.gi_severity == 0
     with session_scope(engine) as s:
         assert len(s.execute(select(SessionReport)).scalars().all()) == 1
@@ -369,7 +370,7 @@ def test_a_null_that_clears_a_logged_manual_rpe_is_a_clear_not_a_blank_form(engi
     device raw (which holds nothing) stays a no-op."""
     with session_scope(engine) as s:
         key = _manual(s, rpe=8)
-        view = put_session_report(s, key, SessionReportPatch(session_rpe=None))
+        view = put_session_report(s, key, SessionReportPatch(session_rpe=None), source=APP)
         assert view is not None and view.session_rpe is None
     with session_scope(engine) as s:
         assert s.execute(select(ActivityResult)).scalar_one().rpe is None
@@ -377,7 +378,8 @@ def test_a_null_that_clears_a_logged_manual_rpe_is_a_clear_not_a_blank_form(engi
     # A manual log that never carried a value: the same null is a blank form.
     with session_scope(engine) as s:
         key = _manual(s, date=dt.date(2026, 7, 10))
-        assert put_session_report(s, key, SessionReportPatch(session_rpe=None, feel=None, notes=None)) is None
+        cleared = SessionReportPatch(session_rpe=None, feel=None, notes=None)
+        assert put_session_report(s, key, cleared, source=APP) is None
     with session_scope(engine) as s:
         assert len(s.execute(select(SessionReport)).scalars().all()) == 1
 
@@ -387,8 +389,8 @@ def test_explicit_nulls_still_CLEAR_an_existing_record(engine):
     that exists is the athlete clearing it, and must be written, not skipped."""
     with session_scope(engine) as s:
         key = _garmin(s)
-        put_session_report(s, key, SessionReportPatch(session_rpe=7, feel=4, notes="kept"))
-        view = put_session_report(s, key, SessionReportPatch(session_rpe=None, feel=None, notes=None))
+        put_session_report(s, key, SessionReportPatch(session_rpe=7, feel=4, notes="kept"), source=APP)
+        view = put_session_report(s, key, SessionReportPatch(session_rpe=None, feel=None, notes=None), source=APP)
         assert view is not None
         assert (view.session_rpe, view.feel, view.notes) == (None, None, None)
     with session_scope(engine) as s:
@@ -398,8 +400,8 @@ def test_explicit_nulls_still_CLEAR_an_existing_record(engine):
 def test_an_empty_patch_returns_an_EXISTING_record_untouched(engine):
     with session_scope(engine) as s:
         key = _garmin(s)
-        put_session_report(s, key, SessionReportPatch(notes="kept"))
-        view = put_session_report(s, key, SessionReportPatch())
+        put_session_report(s, key, SessionReportPatch(notes="kept"), source=APP)
+        view = put_session_report(s, key, SessionReportPatch(), source=APP)
         assert view is not None and view.notes == "kept"
     with session_scope(engine) as s:
         assert len(s.execute(select(SessionReport)).scalars().all()) == 1
@@ -413,7 +415,7 @@ def test_zero_intake_keeps_its_rate(engine):
     with session_scope(engine) as s:
         key = _garmin(s, minutes=240)
         view = put_session_report(
-            s, key, SessionReportPatch(carbs_g=0, fluid_ml=0, sodium_mg=0, gi_severity=0)
+            s, key, SessionReportPatch(carbs_g=0, fluid_ml=0, sodium_mg=0, gi_severity=0), source=APP
         )
     assert view.fuelling is not None
     assert view.fuelling.carbs_g == 0 and view.fuelling.carbs_g_per_h == 0.0
@@ -428,7 +430,7 @@ def test_every_intake_quantity_reads_as_a_rate(engine):
     with session_scope(engine) as s:
         key = _garmin(s, minutes=120)
         view = put_session_report(
-            s, key, SessionReportPatch(carbs_g=150, fluid_ml=1500, sodium_mg=900)
+            s, key, SessionReportPatch(carbs_g=150, fluid_ml=1500, sodium_mg=900), source=APP
         )
     assert view.fuelling.carbs_g_per_h == 75.0
     assert view.fuelling.fluid_ml_per_h == 750.0
@@ -438,9 +440,9 @@ def test_every_intake_quantity_reads_as_a_rate(engine):
 def test_an_explicit_null_clears_while_an_absent_field_is_left_alone(engine):
     with session_scope(engine) as s:
         key = _garmin(s)
-        put_session_report(s, key, SessionReportPatch(session_rpe=7, feel=4))
+        put_session_report(s, key, SessionReportPatch(session_rpe=7, feel=4), source=APP)
         # feel absent -> untouched; session_rpe explicitly null -> cleared
-        view = put_session_report(s, key, SessionReportPatch(session_rpe=None))
+        view = put_session_report(s, key, SessionReportPatch(session_rpe=None), source=APP)
         assert view.feel == 4
         assert view.session_rpe is None
 
@@ -448,7 +450,7 @@ def test_an_explicit_null_clears_while_an_absent_field_is_left_alone(engine):
 def test_an_unknown_activity_key_is_refused(engine):
     with session_scope(engine) as s:
         with pytest.raises(SessionReportError, match="no activity with key"):
-            put_session_report(s, "nope", SessionReportPatch(session_rpe=5))
+            put_session_report(s, "nope", SessionReportPatch(session_rpe=5), source=APP)
 
 
 # ── the fuelling half ───────────────────────────────────────────────────────
@@ -457,7 +459,7 @@ def test_an_unknown_activity_key_is_refused(engine):
 def test_fuelling_rates_are_derived_and_the_band_is_context_not_a_verdict(engine):
     with session_scope(engine) as s:
         key = _garmin(s, minutes=240)  # 4 h
-        view = put_session_report(s, key, SessionReportPatch(carbs_g=240, fluid_ml=3000, gi_severity=2))
+        view = put_session_report(s, key, SessionReportPatch(carbs_g=240, fluid_ml=3000, gi_severity=2), source=APP)
     assert view.fuelling.carbs_g_per_h == 60.0
     assert view.fuelling.fluid_ml_per_h == 750.0
     assert view.fuelling.band == "high"
@@ -470,7 +472,7 @@ def test_fuelling_rates_are_derived_and_the_band_is_context_not_a_verdict(engine
 def test_no_fuelling_block_when_nothing_was_recorded(engine):
     with session_scope(engine) as s:
         key = _garmin(s, minutes=240)
-        view = put_session_report(s, key, SessionReportPatch(session_rpe=5))
+        view = put_session_report(s, key, SessionReportPatch(session_rpe=5), source=APP)
     assert view.fuelling is None
 
 
@@ -526,7 +528,7 @@ def test_filing_a_record_mints_no_question(engine):
     A Question here would make it an inbox item under another name."""
     with session_scope(engine) as s:
         key = _garmin(s)
-        put_session_report(s, key, SessionReportPatch(session_rpe=7, notes="x"))
+        put_session_report(s, key, SessionReportPatch(session_rpe=7, notes="x"), source=APP)
     with session_scope(engine) as s:
         assert s.execute(select(Question)).scalars().all() == []
 
@@ -538,7 +540,7 @@ def test_filing_a_record_mints_no_question(engine):
 def test_deleting_a_logged_activity_echoes_the_record_it_kept(engine):
     with session_scope(engine) as s:
         key = _manual(s)
-        put_session_report(s, key, SessionReportPatch(session_rpe=6, notes="mistake", carbs_g=30))
+        put_session_report(s, key, SessionReportPatch(session_rpe=6, notes="mistake", carbs_g=30), source=APP)
     with session_scope(engine) as s:
         summary = delete_manual_activity(s, key)
     echo = summary["detached_session_report"]
@@ -560,10 +562,10 @@ def test_records_are_isolated_per_athlete(engine):
 
     with use_athlete(DEFAULT_ATHLETE_ID), session_scope(engine) as s:
         key = _garmin(s, key="g-default")
-        put_session_report(s, key, SessionReportPatch(notes="mine"))
+        put_session_report(s, key, SessionReportPatch(notes="mine"), source=APP)
     with use_athlete(OTHER), session_scope(engine) as s:
         key = _garmin(s, key="g-other")
-        put_session_report(s, key, SessionReportPatch(notes="theirs"))
+        put_session_report(s, key, SessionReportPatch(notes="theirs"), source=APP)
 
     with use_athlete(DEFAULT_ATHLETE_ID), session_scope(engine) as s:
         rows = s.execute(select(SessionReport)).scalars().all()

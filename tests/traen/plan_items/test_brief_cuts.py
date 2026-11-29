@@ -149,4 +149,4 @@ def test_at_the_default_budget_a_fallback_is_not_an_empty_plan(engine):
 
 def test_the_tool_says_which_rules_are_in_full():
     said = " ".join(description_for(plan_brief).split())
-    assert "rules in force in full (another phase's by id), open episodes in full" in said
+    assert "rules in force (another phase's by id) and open episodes in full" in said

@@ -51,14 +51,15 @@ def put_session_report(
     activity_key: str,
     patch: SessionReportPatch,
     *,
-    source: str = "dashboard",
+    source: str,
     updated_by: str | None = None,
 ) -> SessionReportView | None:
     """Upsert one athlete's account of one session.
 
-    ``source`` says who ENTERED the record and is stamped on creation only; a later
-    write never rewrites it (the agent design's G2: a daily relaying a check-in
-    answer into a report the athlete typed on the dashboard does not relabel it).
+    ``source`` names the surface that writes, which every caller states (``input_log.APP`` for the
+    dashboard, the calling surface for a tool): it says who ENTERED the record and is stamped on
+    creation only; a later write never rewrites it (the agent design's G2: a daily relaying a
+    check-in answer into a report the athlete typed on the dashboard does not relabel it).
     ``updated_by`` (default: ``source``) names the latest writer; a write by the app
     (``input_log.APP``) that created the record or changed a value is noted as the athlete's input.
 
@@ -133,8 +134,6 @@ def put_session_report(
     for name, value in assignments.items():
         setattr(report, name, value)
     db.flush()
-    if changed and report.updated_by == APP:
-        note_input(db, "report", report.id)
     if carried:
         release_carried_words(db, raw, carried)
 
@@ -151,4 +150,6 @@ def put_session_report(
             fields=frozenset(mirrored),
         )
         db.flush()
+    if changed and report.updated_by == APP:
+        note_input(db, "report", report.id)
     return build_view(db, raw, report)

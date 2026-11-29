@@ -23,6 +23,7 @@ from traen.db.context import DEFAULT_ATHLETE_ID, use_athlete
 from traen.db.models import ActivityResult, ActivitySplit, RawActivity
 from traen.db.session import session_scope
 from traen.enums import LoadBasis, SportType
+from traen.interactions.input_log import APP
 from traen.interactions.session_report_write import put_session_report
 from traen.rpe import manual_session_if
 from traen.schemas.manual_activity import MAX_LOGGED_LOAD, ManualActivityLog
@@ -693,7 +694,7 @@ def test_an_rpe_on_a_ticked_swim_moves_no_load_and_keeps_what_was_frozen(engine,
         assert frozen == (swim_load(60 * 60.0), "planned_session")
     for rpe in (9, None):
         with session_scope(engine) as session:
-            put_session_report(session, ticked.activity_key, SessionReportPatch(session_rpe=rpe))
+            put_session_report(session, ticked.activity_key, SessionReportPatch(session_rpe=rpe), source=APP)
         with session_scope(engine) as session:
             payload = _swim_payload(session)
             assert payload["rpe"] == rpe
@@ -706,7 +707,7 @@ def test_an_rpe_on_a_ticked_swim_moves_no_load_and_keeps_what_was_frozen(engine,
 def test_an_rpe_never_nulls_a_load_a_swims_payload_states(engine, basis):
     with session_scope(engine) as session:
         logged = log_manual_activity(session, _log(sport="swim", title="Pool", load_score=77.0, load_basis=basis))
-        put_session_report(session, logged.activity_key, SessionReportPatch(session_rpe=6))
+        put_session_report(session, logged.activity_key, SessionReportPatch(session_rpe=6), source=APP)
     with session_scope(engine) as session:
         payload = _swim_payload(session)
         assert (payload["rpe"], payload["load_score"], payload["load_basis"]) == (6, 77.0, basis)
@@ -729,7 +730,7 @@ def test_a_swims_re_tick_beside_a_returned_rpe_still_freezes_the_plans_estimate(
     seed_coach_db(weeks={_ISO_WEEK: _SWIM_WEEK_YAML})
     with session_scope(engine) as session:
         ticked = materialize_completion(session, "s_swim000001")
-        put_session_report(session, ticked.activity_key, SessionReportPatch(session_rpe=8))
+        put_session_report(session, ticked.activity_key, SessionReportPatch(session_rpe=8), source=APP)
     with session_scope(engine) as session:
         remove_completion(session, "s_swim000001")
     with session_scope(engine) as session:

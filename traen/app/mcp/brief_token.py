@@ -90,9 +90,6 @@ BRIEF_REPAIR = "Call plan_brief() and write with the brief_token it returns. Not
 #: ``NO_BRIEF``'s words: a chat opened before the gate has no plan_brief to call.
 _NONE_SENT = f"the write carries no brief token. A chat without plan_brief must be restarted. {BRIEF_REPAIR}"
 _NOT_CURRENT = f"the brief token is not a current one of this plan. {BRIEF_REPAIR}"
-#: ``STALE_BRIEF``'s words when the input mark moved: what changed, where it is read, then the repair.
-ATHLETE_WROTE = (f"the athlete added input since the brief was built; list_interactions reads it. "
-                 f"{BRIEF_REPAIR}")
 
 
 def _mark(value: object) -> bool:

@@ -69,6 +69,15 @@ def test_no_published_plan_write_is_ungated_but_the_revert():
     assert {name for name, fn in tools.iter_tools() if not tools.is_read_only(fn)} == gated | ungated
 
 
+def test_the_briefs_budget_in_the_schema_is_the_builders():
+    """The published default and bounds are the brief builder's: the default its most (D199)."""
+    from traen.coach.items.brief import DEFAULT_CHARS, MAX_CHARS, MIN_CHARS
+
+    budget = schema_for(dict(tools.iter_tools())["plan_brief"])["properties"]["max_chars"]
+    assert (budget["default"], budget["minimum"], budget["maximum"]) == (DEFAULT_CHARS, MIN_CHARS, MAX_CHARS)
+    assert DEFAULT_CHARS == MAX_CHARS == 24_000 and str(DEFAULT_CHARS) in budget["description"]
+
+
 @pytest.mark.parametrize("name", GATED)
 def test_brief_is_optional_in_the_schema_and_says_it_is_required(name):
     schema = schema_for(dict(tools.iter_tools())[name])

@@ -9,11 +9,12 @@ gated, so it hands out no token either.
 **Where the marks are compared.** The token signs two (``brief_token.BriefMarks``): the item stamp
 and the athlete-input mark. Both writes compare both under the athlete's item lock, in their own
 transaction, the stamp first, so an item change keeps its words and new input from the athlete says
-so (``brief_token.ATHLETE_WROTE``). The item write does so in the core. The session write's core may
-not import the item store's write, so the comparison is handed to it (:func:`brief_check`) and runs
-as that transaction's first statement; a first comparison here, before the write's own checks, only
-answers early. A session write moves neither mark, so its token stays good. **Lock order: the
-athlete's item lock, then the week rows** (and then whatever a row's trigger takes). Nothing takes
+so (``input_log.ATHLETE_WROTE``, the item write's words too). The item write does so in the core.
+The session write's core may not import the item store's write, so the comparison is handed to it
+(:func:`brief_check`) and runs as that transaction's first statement; a first comparison here,
+before the write's own checks, only answers early. A session write moves neither mark, so its token
+stays good. **Lock order: the athlete's item lock, then the week rows** (and then whatever a row's
+trigger takes). Nothing takes
 the item lock while holding a week's, and no second connection holds it (WORKLOG D150). The wait is
 bounded (``db.scoped.LOCK_WAIT``), on every plan write and its forms of ``plan_revert``: a write
 whose wait runs out is ``BUSY``, a named retry (:func:`refused_when_busy`), and has written nothing.
@@ -119,11 +120,11 @@ def brief_check(tool: str, expected: BriefMarks) -> Callable[[Session], None]:
 
 
 def _compare(tool: str, session: Session, expected: BriefMarks) -> None:
-    from traen.app.mcp.brief_token import ATHLETE_WROTE, BRIEF_REPAIR
-    from traen.interactions.input_log import input_mark
+    from traen.app.mcp.brief_token import BRIEF_REPAIR
+    from traen.interactions.input_log import ATHLETE_WROTE, input_mark
     from traen.plan.items_read import revision_count
 
     if revision_count(session) != expected.stamp:
         raise refused(tool, "STALE_BRIEF", f"the plan's items changed since the brief was built. {BRIEF_REPAIR}")
     if input_mark(session) != expected.inputs:
-        raise refused(tool, "STALE_BRIEF", ATHLETE_WROTE)
+        raise refused(tool, "STALE_BRIEF", f"{ATHLETE_WROTE}. {BRIEF_REPAIR}")

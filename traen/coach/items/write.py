@@ -60,7 +60,7 @@ from traen.db.coach_models import WRITE_ID, PlanSession, new_write_id
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.scoped import bound_lock_wait
 from traen.db.session import session_scope
-from traen.interactions.input_log import input_mark
+from traen.interactions.input_log import ATHLETE_WROTE, input_mark
 from traen.plan.dates import iso_week_of, session_date, week_span
 from traen.plan.items_read import StoredItems, revision_count
 from traen.plan.revision import NEW, item_token, normalize, stale_reason
@@ -693,8 +693,7 @@ def put_items(
                     f"the plan's items changed since the brief was built ({expected_stamp} item revisions "
                     f"then, {current} now)")))
         if expected_inputs is not None and input_mark(s) != expected_inputs:
-            raise refuse(Fault(code="STALE_BRIEF", message=(
-                "the athlete added input since the brief was built; list_interactions reads it")))
+            raise refuse(Fault(code="STALE_BRIEF", message=ATHLETE_WROTE))
         rows = {row.id: row for row in s.execute(select(PlanItem).where(PlanItem.id.in_(ids))).scalars()} if ids else {}
         updating = set(ids)
 

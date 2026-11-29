@@ -20,15 +20,23 @@ calling surface (``traen.app.surface.write_channel``, ``mcp``), never a word of 
 - an activity counts when the manual log's ``source`` (``RawActivity.generated_by``) is :data:`APP`
   (``traen.sync.manual.log_manual_activity``, which the tick and the swim report pass through), and
   when the un-tick removes one (``traen.sync.manual.remove_completion``, whose one caller is the
-  dashboard's route).
+  dashboard's route), and when a capture (a strength form, a swim report) sent on a session already
+  ticked changes its log (``traen.sync.manual._existing_completion``, reached only through
+  ``materialize_completion``, whose callers are the dashboard's completion route and its swim-report
+  job).
 
 **Why the mark only grows.** :func:`note_input` appends one ``athlete_inputs`` row in the
-transaction that stores the input, so the two land or fail together, and :func:`input_mark` counts
+transaction that stores the input, as that writer's last write (the ``athlete-input-noted`` check
+holds each writer to calling it), so the two land or fail together, and :func:`input_mark` counts
 the athlete's rows. Nothing updates or deletes one: the app role may only insert and read the table
 (``traen.db.readonly_grants.APPEND_ONLY_TABLES``), so an edit, a delete or a supersession of the input
 itself leaves the count as it was, and two inputs committing in either order each add one. A count,
 not the latest instant: a transaction stamped earlier that commits later would leave a maximum
-where it was.
+where it was. The brief's count by kind (:func:`inputs_since`) does read instants, so a row's ``at``
+is its insert's moment, as late in its transaction as the writer can put it, and the brief opens its
+window before the previous brief began (``traen.coach.items.brief``).
+
+**What a refusal says** when the mark moved (:data:`ATHLETE_WROTE`), once, for both plan writes.
 """
 
 from __future__ import annotations
@@ -42,12 +50,17 @@ from traen.db.interactions_models import AthleteInput
 
 #: The ``source`` (or a report's ``updated_by``) the dashboard's own routes pass, and no tool can.
 APP = "dashboard"
+#: ``STALE_BRIEF``'s words when the input mark moved, before the repair: what changed, and the two
+#: tools that read it (an answer or a comment in ``list_interactions``, a tick, a swim log or an
+#: un-tick in ``recent_activities``). Said here once, for the session write's gate and the item write.
+ATHLETE_WROTE = ("the athlete added input in the app since the brief was built "
+                 "(list_interactions and recent_activities read it)")
 
 
 def note_input(s: Session, kind: str, ref: object) -> None:
     """One input the athlete made in the app, in the caller's transaction (the module docstring).
     ``kind`` is one of ``ATHLETE_INPUT_KINDS``; ``ref`` names what it was about by an id, never text."""
-    s.add(AthleteInput(kind=kind, ref=str(ref)))
+    s.add(AthleteInput(kind=kind, ref=str(ref), at=func.clock_timestamp()))
     s.flush()
 
 

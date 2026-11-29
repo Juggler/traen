@@ -1,8 +1,9 @@
 """The brief token's input mark (review item 2, WORKLOG D199): the athlete's new input stales it.
 
-An answer, a comment, a session report or a tick the athlete makes in the app between ``plan_brief``
-and a plan write makes both writes ``STALE_BRIEF``, naming ``list_interactions``, and writes nothing;
-a new brief writes again. What the athlete's Claude records itself through a tool does not move the
+An answer, a comment, a session report, a tick or a strength capture re-saved on a ticked session
+that the athlete makes in the app between ``plan_brief`` and a plan write makes both writes
+``STALE_BRIEF``, in one sentence naming ``list_interactions`` and ``recent_activities``, and writes
+nothing; a new brief writes again. What the athlete's Claude records itself through a tool does not move the
 mark, and neither does a session write. Part 1 of the next brief counts the athlete's input since the
 previous one, by kind, and leaves Claude's out. Driven as the athlete's Claude calls the tools
 (``/mcp``'s handler) and as the dashboard calls its routes. Invented text only.
@@ -13,17 +14,19 @@ from __future__ import annotations
 import datetime as dt
 
 import pytest
+from sqlalchemy import update
 
 from tests.traen.app.plan_tool_calls import NOTE, SUBJECT, brief, item, ok, provision_two, refused, session_item, state
 from tests.traen.plan_seed import seed_week
 from traen.db.context import use_athlete
+from traen.db.interactions_models import AthleteInput
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user
-from traen.interactions.input_log import input_mark
+from traen.interactions.input_log import ATHLETE_WROTE, input_mark
 from traen.timezone import athlete_today
 
 GATED = ("put_sessions", "put_plan_items")
-TICKED, OPEN = "s_marktick01", "s_marktick02"
+TICKED, OPEN, LIFT = "s_marktick01", "s_marktick02", "s_marklift01"
 
 
 def _session(sid: str, day: str, title: str) -> str:
@@ -35,10 +38,37 @@ def _session(sid: str, day: str, title: str) -> str:
             "          prescription: {mode: time, time_minutes: 32.0}\n")
 
 
+def _lift(sid: str, day: str) -> str:
+    return (f"  - id: {sid}\n    day: {day}\n    sport: strength\n    title: Made-up lift\n    purpose: test\n"
+            "    export_to_garmin: false\n    prescription:\n      description: made-up lift\n"
+            "      general_info:\n        title: Made-up lift\n        purpose: test\n        workout_type: lower\n"
+            "        estimated_duration_minutes: 10.0\n        equipment_needed: [barbell]\n        difficulty: 5\n"
+            "      blocks:\n        - block_type: main\n          title: Main lift\n"
+            "          format: {kind: straight_sets}\n          items:\n            - type: exercise\n"
+            "              title: Back squat\n              program_exercise_id: back-squat\n"
+            "              prescription_id: lift-a-squat\n              priority: must_do\n"
+            "              dose: {mode: reps, sets: 1, reps: {min: 5, max: 6}, side: bilateral}\n"
+            "              load_prescription: {mode: kg, min: 80, max: 85}\n"
+            "              effort_target: {mode: rir, min: 2, max: 2}\n")
+
+
+#: One set of the lift, as the dashboard's strength form sends it.
+SET = {"block_index": 0, "item_index": 0, "set_index": 1, "title": "Back squat", "program_exercise_id": "back-squat",
+       "prescription_id": "lift-a-squat", "mode": "reps", "actual_reps": 5, "actual_load": 82.5, "load_unit": "kg",
+       "load_semantics": "external", "side": "bilateral", "status": "done"}
+
+
+def _capture(app, load: float = 82.5):
+    """The strength form saved on the lift the fixture already ticked: an upgrade of that completion."""
+    return app["client"].put(f"/api/sessions/{LIFT}/completion",
+                             json={"completed": True, "strength": {"sets": [{**SET, "actual_load": load}]}})
+
+
 @pytest.fixture
 def app(client, monkeypatch):
-    """The athlete signed in to the dashboard, two runs planned today (one already ticked done, so it
-    has an activity to report on) and a check-in asked today."""
+    """The athlete signed in to the dashboard, two runs and a lift planned today (one run and the lift
+    already ticked done, so there is an activity to report on and a completion to upgrade) and a
+    check-in asked today."""
     provision_two()
     aid = provision_user(SUBJECT)
     monkeypatch.setenv("DEV_SUBJECT", SUBJECT)
@@ -48,9 +78,11 @@ def app(client, monkeypatch):
     day = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")[weekday - 1]
     with use_athlete(aid):
         seed_week(f'iso_week: "{year}-W{week:02d}"\nsessions:\n' + _session(TICKED, day, "Easy run")
-                  + _session(OPEN, day, "Second run"))
+                  + _session(OPEN, day, "Second run") + _lift(LIFT, day))
     ticked = client.put(f"/api/sessions/{TICKED}/completion", json={"completed": True})
     assert ticked.status_code == 200, ticked.text
+    lifted = client.put(f"/api/sessions/{LIFT}/completion", json={"completed": True})
+    assert lifted.status_code == 200, lifted.text
     question = ok("create_check_in", {"prompt": "Made-up knee score 0-10?", "kind": "scale_0_10",
                                       "active_to": (today + dt.timedelta(days=7)).isoformat()})
     return {"client": client, "aid": aid, "question": question["id"],
@@ -68,6 +100,7 @@ ATHLETE_INPUT = {
     "report": lambda app: app["client"].put(f"/api/activities/{app['activity']}/report", json={"session_rpe": 6}),
     "tick": lambda app: app["client"].put(f"/api/sessions/{OPEN}/completion", json={"completed": True}),
     "untick": lambda app: app["client"].put(f"/api/sessions/{TICKED}/completion", json={"completed": False}),
+    "capture": _capture,
 }
 
 
@@ -86,8 +119,9 @@ def test_the_athletes_input_in_the_app_makes_both_writes_stale_and_names_list_in
     stored = state()
     for name in GATED:
         text = refused(name, _write(name, token))
-        assert text.startswith("ERROR: STALE_BRIEF: ") and "the athlete added input since the brief was built" in text
-        assert "list_interactions" in text and "plan_brief()" in text and text.endswith("Nothing was written.")
+        assert text.startswith("ERROR: STALE_BRIEF: ") and ATHLETE_WROTE in text
+        assert "list_interactions and recent_activities read it" in ATHLETE_WROTE
+        assert "plan_brief()" in text and text.endswith("Nothing was written.")
     assert state() == stored
     fresh = brief()
     assert ok("put_sessions", _write("put_sessions", fresh))["changed"]
@@ -97,9 +131,11 @@ def test_the_athletes_input_in_the_app_makes_both_writes_stale_and_names_list_in
 def test_the_same_answer_again_or_an_unchanged_report_is_no_new_input(app):
     app["client"].post(f"/api/questions/{app['question']}/answers", json={"value": "3"})
     app["client"].put(f"/api/activities/{app['activity']}/report", json={"session_rpe": 6})
+    assert _capture(app).status_code == 200
     token, before = brief(), _mark(app)
     assert app["client"].post(f"/api/questions/{app['question']}/answers", json={"value": "3"}).status_code == 201
     assert app["client"].put(f"/api/activities/{app['activity']}/report", json={"session_rpe": 6}).status_code == 200
+    assert _capture(app).status_code == 200  # the same sets again: the completion's log is unchanged
     assert _mark(app) == before
     assert ok("put_sessions", _write("put_sessions", token))["changed"]
 
@@ -123,7 +159,7 @@ def test_a_session_write_moves_no_mark_and_the_item_writes_token_keeps_the_one_i
     app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": "made-up comment"})
     # The fresh token signs the mark the write compared, so input after it is still news to it.
     assert refused("put_sessions", _write("put_sessions", out["brief_token"])).startswith(
-        "ERROR: STALE_BRIEF: the athlete added input")
+        f"ERROR: STALE_BRIEF: {ATHLETE_WROTE}")
 
 
 def test_an_item_change_keeps_its_own_words(app):
@@ -137,7 +173,9 @@ def test_an_item_change_keeps_its_own_words(app):
 def test_part_one_counts_the_athletes_input_since_the_previous_brief_and_not_claudes(app):
     client = app["client"]
     assert "previous plan_brief call: none recorded" in ok("plan_brief", {})["brief"]
-    # The fixture's tick came before the first brief: nothing since it.
+    # The fixture's ticks came well before the first brief, past the window's slack: nothing since it.
+    with use_athlete(app["aid"]), open_session() as s:
+        s.execute(update(AthleteInput).values(at=dt.datetime.now(dt.UTC) - dt.timedelta(hours=1)))
     assert "athlete's input in the app since: none" in ok("plan_brief", {})["brief"].split("\n\n")[0]
     client.post(f"/api/questions/{app['question']}/answers", json={"value": "2"})
     client.post(f"/api/questions/{app['question']}/answers", json={"value": "5"})  # the same day, changed

@@ -201,7 +201,8 @@ class AthleteInput(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
     an activity ticked, logged or taken back. Append-only (migration ``c4e8a1f6b2d9``).
 
     The athlete's words and numbers stay in their own tables; a row here holds only the ``kind``, the
-    ``ref`` of what it was about (an id, never text) and when (``at``). Its one writer is
+    ``ref`` of what it was about (an id, never text) and when (``at``: the insert's own moment, which
+    its writer sets with ``clock_timestamp()``, not its transaction's start). Its one writer is
     ``traen.interactions.input_log.note_input``, called in the transaction that stores the input, so
     the two land or fail together. Its count is the athlete-input mark the brief token signs
     (``traen.app.mcp.brief_token``): the app role may only insert and read it

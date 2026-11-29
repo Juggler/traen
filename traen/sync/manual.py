@@ -288,12 +288,12 @@ def log_manual_activity(
     raw_id = db.execute(insert.returning(RawActivity.id)).scalar_one_or_none()
     if raw_id is None:
         return None  # the claim is held — the caller resolves to its holder
-    if log.source == APP:
-        note_input(db, "activity", key)
     raw = db.get(RawActivity, raw_id)
 
     activity = SyncService(db, match_plan=match_plan).transform_one(raw)
     assert activity is not None  # a fresh manual raw is never superseded
+    if log.source == APP:
+        note_input(db, "activity", key)
     return _result(db, log, key, activity)
 
 
@@ -956,6 +956,13 @@ def _existing_completion(db: Session, session_id: str, apply_capture):
     a session already marked done UPGRADES it (apply to the log, rewrite the raw
     payload, retransform) rather than conflicting. Raises when a SYNCED activity
     holds the session — device data is locked.
+
+    An upgrade that changed the log is noted as the athlete's input
+    (``traen.interactions.input_log``): this is reached only through
+    :func:`materialize_completion`, whose callers are the dashboard's completion
+    route (``interactions.completion.complete_session``) and its swim-report job
+    (``interactions.swim_jobs.write_report``); no tool calls it. The same capture
+    sent again changes nothing and notes nothing.
     """
     for activity, provider, key in db.execute(completion_rows(session_id)).all():
         if provider != "manual":
@@ -969,11 +976,15 @@ def _existing_completion(db: Session, session_id: str, apply_capture):
         if apply_capture is None:
             return _result(db, log, key, activity)
 
+        before = log.model_dump(mode="json")
         log = apply_capture(log)
-        raw.raw_data = log.model_dump(mode="json")
+        after = log.model_dump(mode="json")
+        raw.raw_data = after
         raw.processed = False
         updated = SyncService(db, match_plan=True).transform_one(raw)
         assert updated is not None
+        if after != before:
+            note_input(db, "activity", key)
         return _result(db, log, key, updated)
     return None
 

@@ -117,15 +117,17 @@ def _item_yaml(item_id: str, kind: str, status: str, content: dict) -> str:
 # attention (agent-patterns E-A44, E-A106). The token also signs the athlete's input mark, so a
 # write after the athlete answered, commented, reported or ticked is refused until a brief read it.
 # max_chars bounds the cuttable part only: the dose, rules in force (another phase's keeps an id
-# line, D154), open episodes and what is due print whole (WORKLOG D138).
+# line, D154), open episodes and what is due print whole (WORKLOG D138); its default is the most a
+# caller may ask, since the never-cut dose part joined (D199). The bounds and the default are
+# traen.coach.items.brief's (test_plan_tool_gate holds them equal).
 def plan_brief(
-    max_chars: Annotated[int, Field(ge=4_000, le=24_000, description="Characters; default 20000.")] = 20_000,
+    max_chars: Annotated[int, Field(ge=4_000, le=24_000, description="Default 24000.")] = 24_000,
 ) -> dict:
-    """The opening read as text: the training dose (this and next week, last 28 days), what is due,
-    rules in force in full (another phase's by id), open episodes in full, goals and phase with
-    measures then and now, drift, index. Returns {brief, brief_token, chars, over_budget}.
+    """The opening read as text: the training dose (this and next week, last 28 days), what's due,
+    rules in force (another phase's by id) and open episodes in full, goals and phase with measures
+    then and now, drift, index. Returns {brief, brief_token, chars, over_budget}.
     put_sessions and put_plan_items need brief_token, good 24 h and until the next plan-item write or
-    the athlete's next input."""
+    the athlete's next input in the app."""
     from traen.analytics.plan_measures import print_measure
     from traen.app.mcp.brief_token import sign
     from traen.coach.dose import brief_dose

@@ -3,7 +3,8 @@
 Part 2 prints the state and this ISO week's and the next's dose, as ``put_sessions`` answers them
 (``traen.coach.dose.brief_dose``), in the never-cut part, at any budget; part 7 keeps the week items'
 role, hours and intent and prints no minutes; a dose read that raises leaves the brief whole with one
-line in its place, logged by the exception's type alone. Invented text only.
+line in its place, logged by the exception's type alone, and a fallback then says the week items'
+role and hours went too. Invented text only.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_seed import seed_week
 from traen.analytics import plan_measures as pm
 from traen.coach.dose import brief_dose
-from traen.coach.items.brief import DOSE_UNREAD, MIN_CHARS, build_brief
+from traen.coach.items.brief import DEFAULT_CHARS, DOSE_UNREAD, LEFT_OUT, LEFT_OUT_NO_DOSE, MIN_CHARS, build_brief
 from traen.db.session import session_scope
 
 #: Wednesday of 2026-W48; the next ISO week is 2026-W49.
@@ -40,7 +41,7 @@ def _weeks() -> None:
     ]))
 
 
-def _brief(engine, *, max_chars: int = 20_000, dose_reader=brief_dose):
+def _brief(engine, *, max_chars: int = DEFAULT_CHARS, dose_reader=brief_dose):
     with session_scope(engine) as s:
         return build_brief(s, max_chars=max_chars, today=TODAY, measure_reader=pm.print_measure,
                            dose_reader=dose_reader)
@@ -58,7 +59,7 @@ def _big_plan(engine) -> None:
             seed_item(s, f"i_dosenote{n:04d}", {**MINIMAL["note"], "title": f"Note {n} " + "made up " * 10})
 
 
-@pytest.mark.parametrize("max_chars", [MIN_CHARS, 20_000])
+@pytest.mark.parametrize("max_chars", [MIN_CHARS, DEFAULT_CHARS])
 def test_the_dose_part_comes_second_and_is_never_cut(engine, max_chars):
     _weeks()
     _big_plan(engine)
@@ -121,3 +122,21 @@ def test_a_dose_read_that_raises_leaves_the_brief_with_one_line_logged_by_type(e
     assert logged["error_type"] in ("ValueError", "ProgrammingError")
     assert set(logged) == {"event", "log_level", "error_type"}
     assert SECRET not in repr(logs)
+
+
+def test_a_fallback_after_a_dose_read_that_raised_says_the_week_items_roles_went_too(engine):
+    _weeks()
+    _big_plan(engine)
+    with session_scope(engine) as s:  # rules in force enough to take the never-cut part past the least budget
+        for n in range(5):
+            seed_item(s, f"i_doserule{n:04d}", {**MINIMAL["rule"], "title": f"Made up rule {n}",
+                                                "review_on": "standing", "limit": "made up limit words " * 25,
+                                                "reason": "made up why " * 40})
+    read = _brief(engine, max_chars=MIN_CHARS)
+    unread = _brief(engine, max_chars=MIN_CHARS, dose_reader=_raises_a_value_error)
+    assert "the rest to the index counts" in read.cut and "the rest to the index counts" in unread.cut
+    # Read, the roles and hours stand in the dose part; unread, nothing in the brief prints them.
+    assert LEFT_OUT in read.text.split("\n\n")[0] and "2026-W48 this week: i_doseweek0001 hold" in read.text
+    assert LEFT_OUT_NO_DOSE in unread.text.split("\n\n")[0] and LEFT_OUT not in unread.text
+    assert "the week items (role, hours, intent)" in LEFT_OUT_NO_DOSE
+    assert "i_doseweek0001 hold" not in unread.text
