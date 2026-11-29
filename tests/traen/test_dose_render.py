@@ -222,8 +222,10 @@ def test_the_tables_differences_carry_no_percentage_and_sit_beside_their_figures
 # ── what the write changed (item 1b, D201) ───────────────────────────────────
 
 
-def _session(sport: str, day: str, minutes: float, kind: str, sid: str, percent: float = 70.0) -> str:
-    return endurance_session(sport=sport, day=day, minutes=minutes, workout_type=kind, sid=sid, percent=percent)
+def _session(sport: str, day: str, minutes: float, kind: str, sid: str, percent: float = 70.0,
+             structure: str | None = None) -> str:
+    return endurance_session(sport=sport, day=day, minutes=minutes, workout_type=kind, sid=sid, percent=percent,
+                             structure_yaml=structure)
 
 
 def _weekfile(iso: str, *sessions: str) -> WeekFile:
@@ -231,17 +233,22 @@ def _weekfile(iso: str, *sessions: str) -> WeekFile:
 
 
 def _changed(weeks: Sequence[str], before: Sequence[WeekFile], after: Sequence[WeekFile],
-             touched: set[tuple[str, str]], *, activities: Sequence = ()) -> list[str]:
+             touched: set[tuple[str, str]], *, activities: Sequence = (), places=None) -> list[str]:
     """``changed`` between the plan before a write and after it, on one history."""
     was = {w.iso_week: w for w in _audit(weeks, before, activities=activities).weeks}
     now = {w.iso_week: w for w in _audit(weeks, after, activities=activities).weeks}
-    return dose.changed_lines(was, now, touched)
+    return dose.changed_lines(was, now, touched, places=places)
+
+
+#: The week line's figures when nothing hard moves and every day but one is rest.
+ONE_DAY = ("days between hard sessions, seam included, fewest none → none · rest days 6 → 6 · training days in a "
+           "row into the week, at most 1 → 1")
 
 
 @pytest.mark.parametrize("planned, shown", [(88, "13 % under → 10 % over"), (88.01, "13 % under → 11 % over")])
 def test_the_run_spike_before_and_after_is_in_the_spikes_own_words(planned, shown):
-    """The 30-day longest is 80 min and the week's longest run goes from 70 to 88: 13 % under before,
-    10 % over after, rounded up as the audit's warning is, so 88.01 is 11 % (E-S07)."""
+    """The 30-day longest is 80 min, executed, and the week's longest run goes from 70 to 88: 13 % under
+    before, 10 % over after, rounded up as the audit's warning is, so 88.01 is 11 % (E-S07)."""
     sid = "s_drchg00001"
     before = [_weekfile("2026-W27", _session("run", "sat", 70, "long", sid))]
     after = [_weekfile("2026-W27", _session("run", "sat", planned, "long", sid))]
@@ -249,9 +256,21 @@ def test_the_run_spike_before_and_after_is_in_the_spikes_own_words(planned, show
                                          activities=[_activity("run", dt.date(2026, 6, 20), 80)])
     assert sport.startswith("2026-W27 run: planned 70 → 88 min (+18) · sessions 1 → 1 · longest 70 → 88 min")
     assert spike == f"2026-W27 run spike: {shown} the 30-day longest"
-    assert week == ("2026-W27: hard and quality sessions as before · rest days 6 → 6 · training days in a row, "
-                    "at most 1 → 1")
+    assert week == f"2026-W27: hard and quality sessions as before · {ONE_DAY}"
     assert later == dose.LATER_WEEKS
+
+
+def test_a_projected_reference_is_labelled_projected_on_each_side():
+    """A week after today: its 30-day window holds a planned 100-min run, the longest done is 80, and
+    the week's longest run goes from 90 to 110. Each side reads against the projected 100 (E-S137)."""
+    sid = "s_drchg00010"
+    planned = _session("run", "sat", 100, "long", "s_drchg00011")
+    before = [_weekfile("2026-W28", planned), _weekfile("2026-W29", _session("run", "sun", 90, "long", sid))]
+    after = [_weekfile("2026-W28", planned), _weekfile("2026-W29", _session("run", "sun", 110, "long", sid))]
+    lines = _changed(["2026-W29"], before, after, {("2026-W29", "run")},
+                     activities=[_activity("run", TODAY - dt.timedelta(days=10), 80)])
+    assert lines[1] == ("2026-W29 run spike: 10 % under the 30-day longest, projected → 10 % over the 30-day "
+                        "longest, projected")
 
 
 def test_an_easy_run_turned_into_threshold_work_shows_though_the_minutes_do_not_move():
@@ -259,22 +278,65 @@ def test_an_easy_run_turned_into_threshold_work_shows_though_the_minutes_do_not_
     sid = "s_drchg00002"
     before = [_weekfile("2026-W27", _session("run", "tue", 50, "easy", sid, percent=70.0))]
     after = [_weekfile("2026-W27", _session("run", "tue", 50, "threshold", sid, percent=105.0))]
-    sport, week, _later = _changed(["2026-W27"], before, after, {("2026-W27", "run")})
+    sport, week, later = _changed(["2026-W27"], before, after, {("2026-W27", "run")})
     assert sport.startswith("2026-W27 run: planned 50 → 50 min (0) · sessions 1 → 1 · longest 50 → 50 min · ")
     assert "high 0 → 50 min" in sport and "low 50 → 0 min" in sport
-    assert week.startswith("2026-W27: hard added run 2026-06-30 threshold · rest days 6 → 6")
+    assert week == f"2026-W27: hard added run 2026-06-30 threshold · {ONE_DAY}"
+
+
+def test_an_intensity_only_write_still_says_what_later_weeks_are_measured_against_can_move():
+    """No minute moves, yet the seam and what later weeks are measured against can (D201)."""
+    sid = "s_drchg00012"
+    before = [_weekfile("2026-W27", _session("run", "sun", 50, "easy", sid, percent=70.0))]
+    after = [_weekfile("2026-W27", _session("run", "sun", 50, "threshold", sid, percent=105.0))]
+    *_, later = _changed(["2026-W27"], before, after, {("2026-W27", "run")})
+    assert later == dose.LATER_WEEKS
+    assert "can move with this write" in later and "the seam" in later and "the 28-day average" in later
+
+
+def test_minutes_that_stop_resolving_show_as_unresolved():
+    """An easy run with a structure becomes one with none, at the same 50 minutes (E-S188)."""
+    sid = "s_drchg00013"
+    before = [_weekfile("2026-W27", _session("run", "tue", 50, "easy", sid))]
+    after = [_weekfile("2026-W27", _session("run", "tue", 50, "easy", sid, structure="        []\n"))]
+    sport, _week, _later = _changed(["2026-W27"], before, after, {("2026-W27", "run")})
+    assert sport.endswith("· low 50 → 0 min · unresolved 0 → 50 min")
+
+
+def test_a_longest_run_with_nothing_to_measure_it_against_says_so():
+    """No run in the 30 days before, and a first 75-minute run: the return from a break is the fact."""
+    sid = "s_drchg00014"
+    before = [_weekfile("2026-W27", _session("bike", "thu", 60, "endurance", "s_drchg00015"))]
+    after = [_weekfile("2026-W27", _session("bike", "thu", 60, "endurance", "s_drchg00015"),
+                       _session("run", "sat", 75, "long", sid))]
+    sport, spike, _week, _later = _changed(["2026-W27"], before, after, {("2026-W27", "run")})
+    assert "longest none → 75 min" in sport
+    assert spike == "2026-W27 run spike: no run in the 30 days before the week"
 
 
 def test_a_move_that_puts_two_hard_days_side_by_side_shows_in_hard_and_rest_not_in_minutes():
     """Thursday's threshold run moves to Wednesday, the day after Tuesday's: no minute moves, the hard
-    session and the run of training days do (E-S22)."""
+    session, the days between hard sessions and the run of training days do (E-S22)."""
     tue, thu = _session("run", "tue", 50, "threshold", "s_drchg00003", 105.0), "s_drchg00004"
     before = [_weekfile("2026-W27", tue, _session("run", "thu", 40, "threshold", thu, 105.0))]
     after = [_weekfile("2026-W27", tue, _session("run", "wed", 40, "threshold", thu, 105.0))]
     sport, week, _later = _changed(["2026-W27"], before, after, {("2026-W27", "run")})
     assert sport == "2026-W27 run: planned 90 → 90 min (0) · sessions 2 → 2 · longest 50 → 50 min"
-    assert week == ("2026-W27: hard moved run 2026-07-02 → 2026-07-01 threshold · rest days 5 → 5 · training days "
-                    "in a row, at most 1 → 2")
+    assert week == ("2026-W27: hard moved run 2026-07-02 → 2026-07-01 threshold · days between hard sessions, seam "
+                    "included, fewest 2 → 1 · rest days 5 → 5 · training days in a row into the week, at most 1 → 2")
+
+
+def test_a_hard_day_moved_next_to_another_shows_in_the_days_between_though_the_streak_does_not_move():
+    """Every day of the week trained, hard on Tuesday and Friday: Friday's hard session moves to
+    Wednesday, Friday's easy run stays. The streak reads 7 → 7; the days between hard sessions 3 → 1."""
+    easy = [_session("run", day, 30, "easy", f"s_drchgdy{day}") for day in ("mon", "wed", "thu", "fri", "sat", "sun")]
+    tue = _session("run", "tue", 50, "threshold", "s_drchg00016", 105.0)
+    hard = "s_drchg00017"
+    before = [_weekfile("2026-W27", tue, *easy, _session("bike", "fri", 60, "threshold", hard, 105.0))]
+    after = [_weekfile("2026-W27", tue, *easy, _session("bike", "wed", 60, "threshold", hard, 105.0))]
+    *_sports, week, _later = _changed(["2026-W27"], before, after, {("2026-W27", "bike")})
+    assert week == ("2026-W27: hard moved bike 2026-07-03 → 2026-07-01 threshold · days between hard sessions, seam "
+                    "included, fewest 3 → 1 · rest days 0 → 0 · training days in a row into the week, at most 7 → 7")
 
 
 def test_a_move_across_weeks_counts_in_both_weeks():
@@ -292,19 +354,36 @@ def test_a_move_across_weeks_counts_in_both_weeks():
     assert this_bike.startswith("2026-W27 bike: planned 75 → 0 min (-75) · sessions 1 → 0 · longest 75 min → none")
     assert next_bike.startswith("2026-W28 bike: planned 0 → 75 min (+75) · sessions 0 → 1 · longest none → 75 min")
     moved = "quality (not hard) moved bike 2026-07-02 → 2026-07-07 sweet_spot"
-    assert this_week.startswith(f"2026-W27: {moved} · rest days 5 → 6")
-    assert next_week.startswith(f"2026-W28: {moved} · rest days 6 → 5")
+    assert this_week.startswith(f"2026-W27: {moved} · days between hard sessions, seam included, fewest none → none "
+                                "· rest days 5 → 6")
+    assert next_week.startswith(f"2026-W28: {moved} · days between hard sessions, seam included, fewest none → none "
+                                "· rest days 6 → 5")
+    assert later == dose.LATER_WEEKS
+
+
+def test_a_session_moved_to_a_week_not_shown_reads_moved_never_removed():
+    """A hard run moves from this week to one five weeks on, which the answer does not show: this week's
+    line says where it went, and the week is named on its own line."""
+    sid, gone = "s_drchg00018", dt.date(2026, 8, 4)
+    before = [_weekfile("2026-W27", _session("run", "tue", 50, "threshold", sid, 105.0))]
+    after = [_weekfile("2026-W27")]
+    places = {sid: (("2026-W27", dt.date(2026, 6, 30)), ("2026-W32", gone))}
+    *_sport, week, also, later = _changed(["2026-W27"], before, after, {("2026-W27", "run")}, places=places)
+    assert week.startswith("2026-W27: hard moved run 2026-06-30 threshold to 2026-08-04, not shown · ")
+    assert "removed" not in week
+    assert also == "also changed, not shown: 2026-W32; plan_audit reads them"
     assert later == dose.LATER_WEEKS
 
 
 def test_changed_names_only_the_sports_the_write_touched_and_no_load():
-    """The bike is untouched, so it has no line; nothing in ``changed`` is load (D201)."""
+    """The bike is untouched, so it has no line, and a touched sport with no row on either side has
+    none either; nothing in ``changed`` is load (D201)."""
     run = "s_drchg00008"
     ride = _session("bike", "thu", 90, "endurance", "s_drchg00009")
     before = [_weekfile("2026-W27", ride, _session("run", "tue", 40, "easy", run))]
     after = [_weekfile("2026-W27", ride, _session("run", "tue", 55, "easy", run))]
-    lines = _changed(["2026-W27"], before, after, {("2026-W27", "run")})
-    assert [line.split(":")[0] for line in lines] == ["2026-W27 run", "2026-W27", "later weeks"]
+    lines = _changed(["2026-W27"], before, after, {("2026-W27", "run"), ("2026-W27", "swim")})
+    assert [line.split(":")[0] for line in lines] == ["2026-W27 run", "2026-W27 run spike", "2026-W27", "later weeks"]
     text = " ".join(lines).lower()
     for word in ("load", "tss", "ratio", "risk", "should", "warning", "consider"):
         assert word not in text, word
@@ -351,7 +430,8 @@ def test_the_fields_the_dose_reads_stay_out_of_plan_audits_answer():
     dumped = report.model_dump(mode="json", exclude_none=True)
     text = repr(dumped)
     for field in ("longest_executed_day_30d", "prev_week_done_minutes", "planned_load_by_basis", "prev_week_basis",
-                  "low_confidence_sessions", "fallback_minutes", "quality_sessions", "'longest_minutes_30d'"):
+                  "low_confidence_sessions", "fallback_minutes", "quality_sessions", "'longest_minutes_30d'",
+                  "min_hard_gap_days"):
         assert field not in text, field
 
 

@@ -255,7 +255,7 @@ def put_sessions(
                                "never quote an item.")
     ],
 ) -> dict:
-    """Write sessions, all or nothing. Returns dose (what changed, then each named ISO week's facts as
+    """Write sessions, all or nothing. Returns dose (what changed, the 28-day state, each named week as
     stored; the 30-day longest is studied for runs only), then sessions (status, token), write_id if
     changed. No id creates; a new date moves. Only `remove` deletes. Refused, nothing written:
     NO_BRIEF, STALE_BRIEF, stale base_revision, session fault (read_authoring_contract), past/done
@@ -280,15 +280,15 @@ def put_sessions(
                 read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
             )
         _announce_sessions(athlete_id, result, reason)
-        dose = _dose(result.weeks, result.before)
+        dose = _dose(result.weeks, result.before, result.after)
     return {**dose, **result.model_dump(mode="json", exclude_none=True)}
 
 
-def _dose(iso_weeks: list[str], before: dict[str, dict | None]) -> dict:
+def _dose(iso_weeks: list[str], before: dict[str, dict | None], after: dict[str, dict | None]) -> dict:
     """``{"dose": …}`` for the weeks a ``put_sessions`` call named (``traen.coach.dose``), read in the
     caller's athlete scope after the write's transaction committed, outside its lock, opening with what
-    the write changed against ``before`` (``SessionsResult.before``); ``{"dose_unreadable": …}``, one
-    line, when the read raises, logged by its type and never its text. The write stands either way."""
+    the write changed, ``before`` against ``after`` (``SessionsResult``); ``{"dose_unreadable": …}``,
+    one line, when the read raises, logged by its type and never its text. The write stands either way."""
     from traen.coach.dose import DOSE_UNREADABLE, read_dose
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads
@@ -296,7 +296,7 @@ def _dose(iso_weeks: list[str], before: dict[str, dict | None]) -> dict:
 
     try:
         with analytics_memo(), bounded_reads(), open_session() as session:
-            dose = read_dose(session, iso_weeks, today=athlete_today(), before=before)
+            dose = read_dose(session, iso_weeks, today=athlete_today(), before=before, after=after)
     except Exception as exc:  # noqa: BLE001 — the write committed; a failed read never undoes or hides it
         # The type alone, no traceback: a validation error's text can quote a stored goal or phase title.
         log.warning("put_sessions dose read failed", error_type=type(exc).__name__)

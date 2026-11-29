@@ -1156,6 +1156,11 @@ DOSE_RATIO_IDENTIFIER = re.compile(r"wow_ratio", re.IGNORECASE)
 #: ``vs_prev_week_min`` and ``vs_avg_28d_min`` (item 1b, WORKLOG D201), turned back into a percentage
 #: (``vs_avg_28d / avg``). The run spike divides by the 30-day longest, which this misses.
 DOSE_BASELINE_OPERAND = re.compile(r"28d|weekly_avg|baseline_weekly|prev_week|wow", re.IGNORECASE)
+#: The dose renderer's functions that compute or print a difference against a baseline (D201): no
+#: division in any form may stand in them, whatever its operands are named, so a difference cannot
+#: turn back into a percentage under a neutral name (``(planned - other) * 100 / other``). Each must
+#: exist: a renamed one would leave the rule.
+DOSE_DIFFERENCE_FUNCTIONS = ("_less", "_signed", "_sport_row", "_sport_change")
 
 
 def _named(node: ast.AST) -> list[str]:
@@ -1165,13 +1170,27 @@ def _named(node: ast.AST) -> list[str]:
 
 
 def _dose_offenders(path: Path, rel: str) -> list[str]:
-    """The dose renderer's two rules more: no ``wow_ratio`` read in any form (a name, an attribute,
-    a keyword or a string, which ``getattr`` or a dump's key would take; a docstring may name it), and
-    no division by or of a 28-day or previous-week figure (:data:`DOSE_BASELINE_OPERAND`), so a
-    difference column stays a subtraction."""
+    """The dose renderer's rules more: no ``wow_ratio`` read in any form (a name, an attribute, a
+    keyword or a string, which ``getattr`` or a dump's key would take; a docstring may name it); no
+    division by or of a 28-day or previous-week figure (:data:`DOSE_BASELINE_OPERAND`); and no
+    division at all in :data:`DOSE_DIFFERENCE_FUNCTIONS`, each of which must exist, so a difference
+    column stays a subtraction."""
     offenders: list[str] = []
     tree = parsed(path)
     prose = docstring_nodes(tree)
+    functions = {node.name: node for node in walked(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    for name in DOSE_DIFFERENCE_FUNCTIONS:
+        if name not in functions:
+            offenders.append(f"{rel}: no function {name}, one of the dose's difference functions; teach this check "
+                             "where it went")
+            continue
+        for node in ast.walk(functions[name]):
+            if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv)):
+                offenders.append(f"{rel}:{node.lineno}: divides {ast.unparse(node.left)} by "
+                                 f"{ast.unparse(node.right)} in {name}, a difference function")
+            elif isinstance(node, ast.AugAssign) and isinstance(node.op, (ast.Div, ast.FloorDiv)):
+                offenders.append(f"{rel}:{node.lineno}: divides {ast.unparse(node.target)} by "
+                                 f"{ast.unparse(node.value)} in {name}, a difference function")
     for node in walked(tree):
         names: list[str] = []
         if isinstance(node, ast.Name):
@@ -1228,9 +1247,11 @@ def check_audit_has_no_acwr(package: Path | None = None) -> CheckResult:
     under the same rules and two more (`_dose_offenders`): no `wow_ratio` in any form, and no division
     by or of a 28-day or previous-week figure, so the week-over-week ratio the audit keeps as context
     (E-S20) and planned ÷ 28-day average (E-S35) never reach the write's answer, and its two difference
-    columns (planned minus each, D201) stay subtractions (E-S193); the run spike, over the 30-day
-    longest, is the one percentage there. A missing renderer fails too. Fix: drop the ratio, or teach
-    the check where the entry or the renderer went. `package` is for tests.
+    columns (planned minus each, D201) stay subtractions (E-S193): any division inside the functions
+    that compute them (`DOSE_DIFFERENCE_FUNCTIONS`) fails, whatever its operands are named, and so does
+    one of them gone missing; the run spike, over the 30-day longest, is the one percentage there. A
+    missing renderer fails too. Fix: drop the ratio, or teach the check where the entry or the
+    renderer went. `package` is for tests.
     Incident: 2026-09-28, #425 — removed after it had come back as `chronic_ratio` under another name.
     """
     package = package or _paths.ROOT / "traen" / "analytics" / "audit"

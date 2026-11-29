@@ -8,9 +8,10 @@ It is the audit's code all the same: ``audit-no-acwr`` reads it with ``traen/ana
 so it imports no load model; the forecast's entry, which seeds from one, is
 :mod:`traen.coach.forecast_read`.
 
-A session write's answer reads its weeks twice, as the write left them and as they stood before
-it (:func:`build_write_audits`), both assembled from one read of everything but the sessions the
-write changed, so the two differ by the write alone (WORKLOG D201).
+A session write's answer reads its weeks as stored, and twice more for what the write changed: as
+the write left them and as they stood before it (:func:`build_write_audits`), all assembled from
+one read of everything but the sessions the write changed, so the last two differ by the write
+alone (WORKLOG D201).
 """
 
 from __future__ import annotations
@@ -39,7 +40,7 @@ from traen.analytics.threshold_state.status import AnchorStatus
 from traen.analytics.threshold_state.view import TARGET_ANCHORS
 from traen.analytics.threshold_state.vocabulary import anchor_for
 from traen.analytics.zones_view import day_inputs
-from traen.coach.draft import overlay, restored
+from traen.coach.draft import overlay, with_contents
 from traen.db.models import ActivityResult
 from traen.plan.dates import iso_week_of, week_monday
 from traen.plan.overlay import PlanOverlay
@@ -82,12 +83,14 @@ def build_dated_audit(
 
 
 class WriteAudits(NamedTuple):
-    """A committed session write's weeks, after it and before it (:func:`build_write_audits`)."""
+    """A committed session write's weeks: as stored, and as the write left them and found them, for
+    what it changed (:func:`build_write_audits`)."""
 
+    stored: DatedAudit
     after: DatedAudit
     before: DatedAudit
-    #: The ``(iso_week, sport)`` of each session the write changed, where it is now and where it
-    #: was, within the audited weeks: a move counts in both weeks, a change of sport in both sports.
+    #: The ``(iso_week, sport)`` of each session the write changed, where the write put it and where
+    #: it was, within the audited weeks: a move counts in both weeks, a change of sport in both sports.
     touched: frozenset[tuple[str, str]]
 
 
@@ -98,31 +101,40 @@ def build_write_audits(
     end: dt.date,
     evidence_date: dt.date,
     before: Mapping[str, dict | None],
+    after: Mapping[str, dict | None],
 ) -> WriteAudits:
-    """The ISO weeks holding ``start`` … ``end`` as a committed session write left them, and as they
-    stood before it. ``before`` is the write's ``SessionsResult.before``: each session it changed as
-    its transaction read it under the week locks (None for one it created). The plan before is the
-    stored plan with those put back (:func:`traen.coach.draft.restored`).
+    """The ISO weeks holding ``start`` … ``end`` as stored now, and, for what a committed session
+    write changed, as that write left them and as they stood before it. ``before`` and ``after`` are
+    the write's ``SessionsResult.before`` and ``after``: each session it changed as its transaction
+    read it under the week locks (None for one it created) and as it stored it (None for one it
+    removed). The plans around the write are the stored plan with those sessions set to the one or
+    the other (:func:`traen.coach.draft.with_contents`); when the store still holds the write's own
+    content, the plan after the write is the stored one and is assembled once.
 
-    One read serves both: the stored sessions, the executed history, the anchors, the anchors'
+    One read serves all three: the stored sessions, the executed history, the anchors, the anchors'
     statuses, the commitments and the sessions already done, on one ``evidence_date``. So the two
-    differ by the write's sessions alone: an activity that synced while the write ran, or another
-    writer's change since, is on both sides and is never counted as the write's."""
+    plans around the write differ by its own sessions alone: an activity that synced while the write
+    ran is on both sides, and so is another writer's change since to a session this write did not
+    change; one to a session it did change is in neither, since both sides set that session to this
+    write's contents. Either change is in ``stored``, which the weeks are shown from."""
     anchors = day_inputs(session)
     weeks = audit_weeks(start, end, today=evidence_date)
     span_start, last_sunday = _plan_span(weeks, evidence_date)
-    after = overlay(session, None, first=span_start, last=last_sunday, anchors=anchors,
-                    read_executed=lambda candidates: executed_session_ids(session, candidates))
-    prior = restored(after, before)
-    after_report, before_report = _assembled(
-        session, [after, prior], weeks=weeks, evidence_date=evidence_date, anchors=anchors,
+    stored = overlay(session, None, first=span_start, last=last_sunday, anchors=anchors,
+                     read_executed=lambda candidates: executed_session_ids(session, candidates))
+    written, prior = with_contents(stored, after), with_contents(stored, before)
+    as_stored = written.sessions == stored.sessions
+    reports = _assembled(
+        session, [stored, prior] if as_stored else [stored, prior, written], weeks=weeks, evidence_date=evidence_date,
+        anchors=anchors,
     )
     audited = set(weeks)
     touched = frozenset(
-        (o.iso_week, o.session.sport) for o in (*after.sessions, *prior.sessions)
+        (o.iso_week, o.session.sport) for o in (*written.sessions, *prior.sessions)
         if o.session.id in before and o.iso_week in audited
     )
-    return WriteAudits(after=after_report, before=before_report, touched=touched)
+    return WriteAudits(stored=reports[0], after=reports[0] if as_stored else reports[2], before=reports[1],
+                       touched=touched)
 
 
 def _plan_span(weeks: Sequence[str], evidence_date: dt.date) -> tuple[dt.date, dt.date]:

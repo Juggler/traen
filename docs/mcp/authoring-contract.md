@@ -38,7 +38,7 @@ A new `day` moves a session, across weeks too; a session new to a week goes afte
 the ones already in it. A session that moved since your read is REFUSED, naming
 its current token: re-read, fold your change into what comes back, and write
 again — never re-send your copy unchanged, never invent a token. A success returns
-`dose` first (what the write changed, then each week's facts), then each
+`dose` first (what changed, the 28-day state, each week's facts), then each
 session's new `base_revision` (for the next write) and `status`:
 `created`, `updated`, `unchanged`, `existing` or `removed`.
 

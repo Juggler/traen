@@ -214,18 +214,19 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S20: A week-over-week volume rule (the 10 % rule) does not predict running injury
 - **Claim:** in 5,205 Garmin runners, the week-to-week distance ratio showed no association with overuse injury
-  (adjusted HRR small 0.97, moderate 0.88, large 0.91, all p ≥ 0.11), while a single session more than 10 % above
-  the 30-day longest did (E-S07). A 13-week graded programme built on the 10 % rule did not lower injuries in novice
-  runners against an 8-week one (20.8 % vs 20.3 %, p = .90). traen's check uses total planned minutes over all
-  sports, which neither source studied.
+  (adjusted HRR small 0.97, moderate 0.88, large 0.91, all p ≥ 0.11), while a single session more than 10 % above the
+  30-day longest did (E-S07). A 13-week graded programme built on the 10 % rule did not lower injuries in novice runners
+  against an 8-week one (20.8 % vs 20.3 %, p = .90). traen's check uses total planned minutes over all sports, which
+  neither source studied. See also E-S194 (no significant overall difference above 30 %, a non-significant signal for
+  distance-related injuries, exploratory).
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md), [Buist et al. 2008](sources/buist-2008-graded-training-novice-runners.md)
 - **Strength:** study (cohort, 5,205 runners); RCT (novice runners)
-- **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (Frandsen full text via PMC, automated
-  extraction; Buist from search snippets, sample size 532 or 352 unresolved)
-- **Used in:** `training_forecast`'s `ramp_pct` is a number, never a flag (D4); the whole-plan
-  `VOLUME_RAMP_TOO_STEEP` advisory, read by no one after WP29 step 6, left in plan-store package 5 (D168); the
-  session write's dose, which shows the previous week beside the planned one and never a ratio
-  (`traen/coach/dose.py`, WORKLOG D198); **Status:** current
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (Frandsen full text via PMC, automated extraction;
+  Buist from search snippets, sample size 532 or 352 unresolved); 2026-11-29, for item 1b ("Used in" only)
+- **Used in:** `training_forecast`'s `ramp_pct` is a number, never a flag (D4); the whole-plan `VOLUME_RAMP_TOO_STEEP`
+  advisory, read by no one after WP29 step 6, left in plan-store package 5 (D168); the session write's dose, which shows
+  the previous week beside the planned one and planned minus it in whole minutes (`vs_prev_week_min`), never a ratio or
+  a threshold (`traen/coach/dose.py`, WORKLOG D198, D201); **Status:** current
 
 ### E-S21: A taper cuts volume by about 41-60 % over about 2 weeks, keeping intensity and frequency
 - **Claim:** pooled over 27 studies of runners, swimmers and cyclists, the largest performance effect came from a
@@ -243,12 +244,16 @@ The checked claims traen's rules rest on. The rules for this file and the source
   sessions, not the run+run "tissue rule", which has no source.
 - **Source:** [Stanley, Peake & Buchheit 2013](sources/stanley-2013-parasympathetic-reactivation.md)
 - **Strength:** review (aerobic exercise; little strength data)
-- **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (abstract via search)
-- **Used in:** `plan_audit`'s spacing section serves the hard-session dates (`CONSECUTIVE_HARD_SESSIONS`, read by no
-  one after WP29 step 6, left in plan-store package 5, D168); `traen/analytics/threshold_state/retest.py`
-  (`MIN_SEPARATION_DAYS`, 48 h, and `same_administration`, the selector's same-administration predicate); the
-  session write's `changed`, which names a hard session moved and the training days in a row before and after
-  (`traen/coach/dose.py::_week_change`, WORKLOG D201); **Status:** current
+- **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (abstract via search); 2026-11-29, for item 1b
+  ("Used in" only, the source not re-read)
+- **Used in:** `plan_audit`'s spacing section serves the hard-session dates (`CONSECUTIVE_HARD_SESSIONS`, read by no one
+  after WP29 step 6, left in plan-store package 5, D168); `traen/analytics/threshold_state/retest.py`
+  (`MIN_SEPARATION_DAYS`, 48 h, and `same_administration`, the selector's same-administration predicate); the session
+  write's `changed`, which names each hard session added, removed, moved or retyped, dated with its workout type
+  (`traen/coach/dose.py::_class_changes`, WORKLOG D201), and the fewest days between consecutive hard sessions, seam
+  included, one definition in the spacing section (`traen/analytics/audit/spacing.py`,
+  `SpacingSection.min_hard_gap_days`), printed before and after in `changed`'s week line (`dose._week_change`). The
+  training days in a row printed beside them are a count this entry does not support; **Status:** current
 
 ### E-S23: The pain-monitoring model allows continued loading when symptoms stay within limits and settle
 - **Claim:** in 38 patients with Achilles tendinopathy, continued tendon-loading activity (running, jumping) under a
@@ -389,15 +394,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
   **Status:** current
 
 ### E-S35: ACWR lacks causal support and is statistically flawed
-- **Claim:** the acute:chronic workload ratio lacks causal support and is statistically flawed. "Lacks
-  causal support" is read at source; "statistically flawed" is read at source in E-S193 (2026-11-29).
-- **Source:** [Impellizzeri 2020](sources/impellizzeri-2020-training-load-pitfalls.md) (the 2020 IJSPP and
-  2021 Sports Med papers, also cited in code, seen as search summaries only)
-- **Strength:** practitioner commentary
-- **Checked:** 2026-11-16, by sport-science-reviewer, for the product wiki truth-check review
+- **Claim:** the acute:chronic workload ratio lacks causal support and is statistically flawed. "Lacks causal support"
+  is read at source (Impellizzeri 2020). "Statistically flawed" is read at source in Impellizzeri 2021 (E-S193):
+  dividing the acute load by a fixed or a random chronic load reproduces the ratio's odds ratio, and the ratio predicts
+  no better than an intercept-only model.
+- **Source:** [Impellizzeri 2020](sources/impellizzeri-2020-training-load-pitfalls.md) (the IJSPP 2020 paper, seen as a search summary only); [Impellizzeri 2021](sources/impellizzeri-2021-chronic-workloads-acwr.md) (full text)
+- **Strength:** practitioner commentary; study (methodological reanalysis, football) for "statistically flawed"
+- **Checked:** 2026-11-16, by sport-science-reviewer, for the product wiki truth-check review; 2026-11-29, for item 1b
+  ("statistically flawed" at source, E-S193)
 - **Used in:** `traen/analytics/audit/constants.py` (the comment under "Ramp": no planned-week : 28-day ratio), the
-  `audit-no-acwr` guard, which reads the session write's dose renderer too (`traen/coach/dose.py`, WORKLOG D198);
-  **Status:** current
+  `audit-no-acwr` guard, which reads the session write's dose renderer too and fails a division by or of a 28-day or
+  previous-week figure there (`traen/coach/dose.py`, WORKLOG D198, D201); **Status:** current
 
 ### E-S36: Efficiency factor is compared only across similar submaximal aerobic sessions
 - **Claim:** EF (normalised power or normalised graded speed ÷ average heart rate) tracks aerobic fitness only
@@ -1238,15 +1245,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
   current
 
 ### E-S137: A projected spike reference applies E-S07 to the plan, on the assumption it is done as written
-- **Claim:** for a future week, the 30-day reference is the executed runs through today plus the authored planned
-  runs after it. traen's extension, unsourced, labelled projected; the return-from-break note and the 52-week
-  rank stay on executed history.
+- **Claim:** for a future week, the 30-day reference is the executed runs through today plus the authored planned runs
+  after it. traen's extension, unsourced, labelled projected; the return-from-break note and the 52-week rank stay on
+  executed history.
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md) (executed sessions only)
 - **Strength:** none (extension)
-- **Checked:** 2026-11-26, by sport-science-reviewer, for the projected baseline (WORKLOG D175)
+- **Checked:** 2026-11-26, by sport-science-reviewer, for the projected baseline (WORKLOG D175); 2026-11-29, for item 1b
+  (post)
 - **Used in:** `traen/analytics/audit/baselines.py` (`_projected`, `previous_week`), `traen/analytics/audit/ramp.py`
-  (`_long_run_spike`), `traen/analytics/audit/dated.py` (`planned_exposures`), `traen/coach/dose.py` (projected
-  and done labelled apart); **Status:** current
+  (`_long_run_spike`), `traen/analytics/audit/dated.py` (`planned_exposures`), `traen/coach/dose.py` (projected and done
+  labelled apart: the table's `vs_avg_28d_min`, and `changed`'s run spike on each side whose reference is projected,
+  `_spike_change`, WORKLOG D201); **Status:** current
 
 ### E-S138: A swim send-off is the start-to-start clock of one repetition (definition)
 - **Claim:** "N × D on T" means each repetition starts T after the previous one, so one round's clock is
@@ -1869,22 +1878,35 @@ The checked claims traen's rules rest on. The rules for this file and the source
   `compare._side`, `history._match`; **Status:** current
 
 ### E-S193: Additive load differences avoid the ratio's artefacts but predict injury no better
-- **Claim:** 34 Serie A footballers, 1,919 weekly sRPE loads, 70 injuries. Week-to-week and AL−CL differences (coupled
-  and uncoupled) gave ORs of 1.000–1.001 per AU. Neither ACWR nor AL beat an intercept-only model (c 0.574 / 0.544 vs
-  0.5). A percentage depends on direction: 1000 → 800 is −20 %, 800 → 1000 is +25 %.
+- **Claim:** 34 Serie A footballers, 1,919 weekly sRPE loads, 70 injuries. The ACWR's odds ratio (2.45, 95 % CI
+  1.28–4.71) is reproduced by dividing the acute load by a fixed 1,510 AU (1.95, 1.18–3.52) or by random chronic loads
+  (mean 1.89, range 1.42–2.70): the ratio rescales the acute load and shrinks its variance. Week-to-week acute-load
+  differences and acute-minus-chronic differences, coupled and uncoupled, gave odds ratios of 1.000–1.001 per AU. Some
+  were "statistically significant" (p < 0.05), but their Brier scores and c-statistics were comparable to an
+  intercept-only model. A per-AU odds ratio depends on the unit, so "no better" rests on the c-statistics and Brier
+  scores, not on the odds ratio. Neither the ACWR nor the acute load alone beat the intercept-only model (c 0.574 /
+  0.544 vs 0.5). A percentage depends on direction (1000 → 800 is −20 %, 800 → 1000 is +25 %); additive changes are
+  linear.
 - **Source:** [Impellizzeri 2021](sources/impellizzeri-2021-chronic-workloads-acwr.md)
-- **Strength:** study (methodological reanalysis, football)
-- **Checked:** 2026-11-29, by sport-science-reviewer, for item 1b (pre; full text by automated extraction). This also
-  reads E-S35's "statistically flawed" at source.
+- **Strength:** study (methodological reanalysis, one football squad)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for item 1b (pre: full text by automated extraction; post: re-read
+  at source, pdftotext of the iris.univr.it PDF, abstract, Table 2, results, sections 4 and 4.1). This also reads
+  E-S35's "statistically flawed" at source.
 - **Used in:** the dose's two difference columns, `vs_prev_week_min` and `vs_avg_28d_min`, subtractions in whole minutes
   (`traen/coach/dose.py`, `_sport_row` and `_less`, WORKLOG D201), and the `audit-no-acwr` guard's rule that a division
-  of a 28-day or previous-week figure fails there (`scripts/harness/domain_rules.py::_dose_offenders`);
-  **Status:** current
+  by or of a 28-day or previous-week figure, or any division in the difference functions, fails there
+  (`scripts/harness/domain_rules.py::_dose_offenders`); **Status:** current
 
 ### E-S194: A weekly progression above 30 % was not significantly riskier in novice runners
-- **Claim:** 874 novice runners. More than 30 % against less than 10 % progression over 2 weeks: distance-related
-  injury HR 1.59 (0.96–2.66), p = .07.
+- **Claim:** an exploratory one-year cohort of 874 novice runners with GPS watches, 202 running-related injuries,
+  grouped by weekly progression over 2 weeks (below 10 % or regression, 10–30 %, above 30 %). Injury rates did not
+  differ significantly between the groups overall. For distance-related injuries (patellofemoral pain, iliotibial band
+  syndrome, patellar tendinopathy and others), above 30 % against below 10 % gave HR 1.59 (0.96–2.66), p = .07. The
+  authors still conclude that runners progressing above 30 % "seem to be more vulnerable" to distance-related injuries,
+  call for RCTs and suggest staying below 30 %. Running only, novices only.
 - **Source:** [Nielsen 2014](sources/nielsen-2014-weekly-progression-novice-runners.md)
-- **Strength:** study (cohort; search summary only)
-- **Checked:** 2026-11-29, by sport-science-reviewer, for item 1b
-- **Used in:** none; **Status:** current, full text unread
+- **Strength:** study (exploratory cohort; abstract only)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for item 1b (pre: search summary; post: the abstract, on the
+  vbn.aau.dk record, through an automated reader)
+- **Used in:** none (corroborates E-S20's position that the dose prints no progression threshold); **Status:** current,
+  full text unread

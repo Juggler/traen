@@ -38,9 +38,9 @@ Pure apart from the one read of the stored sessions, in the session the caller h
 the write's executed read (``read_executed``), asked only about a session sent back as
 authored that is dated today or later.
 
-The other way round, :func:`restored` reads the plan as it stood before a write that committed:
-the stored plan with the sessions that write changed put back as its transaction read them. The
-write's answer reads its dose before the write from it (``traen.coach.audit_read``,
+The other way round, :func:`with_contents` reads a plan around a write that committed: the stored
+plan with the sessions that write changed set to the contents it read, or to those it stored. The
+write's answer reads what the write changed from the two (``traen.coach.audit_read``,
 ``build_write_audits``).
 """
 
@@ -254,15 +254,16 @@ def overlay(
                        moved_from=moved_from)
 
 
+def with_contents(plan: PlanOverlay, contents: Mapping[str, dict | None]) -> PlanOverlay:
+    """``plan``, read from the store after a session write committed, with each session of
+    ``contents`` set to that content (revision-shaped, its placement included), or left out where it
+    is None.
 
-
-def restored(plan: PlanOverlay, before: Mapping[str, dict | None]) -> PlanOverlay:
-    """``plan``, read from the store after a session write committed, as it stood before that write.
-
-    ``before`` holds each session the write changed as its transaction read it under the week locks
-    (``SessionsResult.before``: revision-shaped, its placement included): each is put back where it
-    was, as it was, and one the write created (None) is left out. Every other session is ``plan``'s
-    own, so whatever another writer changed since is on both sides and is not the write's. Within
+    Given a write's ``SessionsResult.before`` (each session it changed as its transaction read it
+    under the week locks; None for one it created), it is the plan as it stood before the write;
+    given its ``after`` (each as the write stored it; None for one it removed), the plan as the write
+    left it, whatever another writer did to those sessions since. Every other session is ``plan``'s
+    own, so another writer's change to any of them is on both sides and is not the write's. Within
     ``plan``'s span only, as the overlay reads it. Pure."""
 
     def in_span(day: dt.date) -> bool:
@@ -273,9 +274,9 @@ def restored(plan: PlanOverlay, before: Mapping[str, dict | None]) -> PlanOverla
             session=PlannedSession.model_validate({"id": sid, **{field: content[field] for field in SESSION_COLUMNS}}),
             iso_week=content["iso_week"], date=day, ordinal=content["ordinal"],
         )
-        for sid, content in before.items()
+        for sid, content in contents.items()
         if content is not None and in_span(day := past_guard.content_date(content))
     ]
-    sessions = [o for o in plan.sessions if o.session.id not in before] + back
+    sessions = [o for o in plan.sessions if o.session.id not in contents] + back
     sessions.sort(key=lambda o: (o.date, o.ordinal))
     return PlanOverlay(first=plan.first, last=plan.last, sessions=sessions, drafted=[], removed={}, moved_from={})
