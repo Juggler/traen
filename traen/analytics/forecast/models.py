@@ -46,6 +46,10 @@ class SessionEstimate(BaseModel):
     tss: float
     confidence: Literal["ok", "low"] = "ok"
     reason: str | None = None  # why confidence is low (e.g. "rpe_fallback", "coarse_strength")
+    #: ``tss`` by what each part stands on (``estimator.load_basis``): ``power``, ``hr``, ``pace``,
+    #: ``rpe``, ``open`` or ``flat``. The plan audit's ramp sums it per sport for the session
+    #: write's answer (E-S100); left out of every dump.
+    load_by_basis: dict[str, float] = Field(default_factory=dict, exclude=True)
 
     @property
     def doubtful(self) -> bool:

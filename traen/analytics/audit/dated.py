@@ -43,7 +43,7 @@ import datetime as dt
 from collections.abc import Sequence
 
 from traen.analytics.audit.anchors import build_anchor_flags
-from traen.analytics.audit.baselines import PlannedExposure, compute_baselines
+from traen.analytics.audit.baselines import PlannedExposure, compute_baselines, previous_week
 from traen.analytics.audit.common import session_minutes, unresolved_duration
 from traen.analytics.audit.constants import ENDURANCE_SPORTS
 from traen.analytics.audit.distribution import build_distribution_section
@@ -156,6 +156,7 @@ def _week_audit(
     ramp, ramp_flags = build_ramp_section(
         week=week, prev_week=prev_week, baselines=baselines, estimates=estimates,
         occurrences=in_week, prev_occurrences=in_prev, executed_now=executed_now, today=today,
+        prev_done=previous_week(activities, end_date=end, today=today, planned=planned),
     )
     distribution = build_distribution_section(week=week, profile=profile, zone_sets=zone_sets)
     vo2_by_structure = frozenset(

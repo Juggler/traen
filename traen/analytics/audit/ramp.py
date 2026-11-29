@@ -22,7 +22,7 @@ import math
 from dataclasses import dataclass, replace
 from typing import Sequence
 
-from traen.analytics.audit.baselines import SportBaselines
+from traen.analytics.audit.baselines import PreviousWeek, SportBaselines
 from traen.analytics.audit.common import session_minutes
 from traen.analytics.audit.constants import (
     LONG_RUN_SPIKE_SEVERE,
@@ -105,9 +105,12 @@ def build_ramp_section(
     prev_occurrences: Sequence[CommitmentOccurrence] = (),
     executed_now: dict[str, SportBaselines] | None = None,
     today: dt.date | None = None,
+    prev_done: PreviousWeek | None = None,
 ) -> tuple[RampSection, list[AuditFlag]]:
     """The ramp section and its flags. ``executed_now`` is the executed history alone as of
     ``today``, handed in with a projected ``baselines``: the return-from-break note reads it.
+    ``prev_done`` is the previous week as done (``baselines.previous_week``), which the session
+    write's answer reads beside the stored plan's ``prev_week_minutes``.
 
     A ``prev_week`` holding no stored session has no planned figures at all (BH-87): its
     total and every sport's minutes, splits and week-over-week ratio are None, never the
@@ -119,6 +122,7 @@ def build_ramp_section(
     prev_minutes = _minutes_by_sport(prev_week, prev_occurrences) if prev_planned else {}
     longest = _longest_by_sport(week)
     tss_by_sport: dict[str, float] = {}
+    by_basis: dict[str, dict[str, float]] = {}
     authored_count: dict[str, int] = {}
     occurrence_count: dict[str, int] = {}
     # Authored sessions are counted from the WEEK, not from `estimates`: how many
@@ -128,9 +132,15 @@ def build_ramp_section(
         authored_count[s.sport] = authored_count.get(s.sport, 0) + 1
     for s, est in estimates:
         tss_by_sport[s.sport] = tss_by_sport.get(s.sport, 0.0) + est.tss
+        for basis, load in est.load_by_basis.items():
+            mix = by_basis.setdefault(s.sport, {})
+            mix[basis] = mix.get(basis, 0.0) + load
     for occ in occurrences:
         if occ.estimated_load is not None:
             tss_by_sport[occ.sport] = tss_by_sport.get(occ.sport, 0.0) + occ.estimated_load
+            if occ.estimated_load > 0:
+                mix = by_basis.setdefault(occ.sport, {})
+                mix["commitment"] = mix.get("commitment", 0.0) + occ.estimated_load
         occurrence_count[occ.sport] = occurrence_count.get(occ.sport, 0) + 1
 
     flags: list[AuditFlag] = []
@@ -209,6 +219,15 @@ def build_ramp_section(
                 longest_planned_minutes_30d=base.longest_planned_minutes_30d if base else None,
                 baseline_planned_days=base.planned_days if base else None,
                 weeks_higher_in_52=weeks_higher,
+                longest_minutes_30d=_spike_reference(base),
+                longest_executed_day_30d=base.longest_executed_day_30d if base else None,
+                longest_planned_day_30d=base.longest_planned_day_30d if base else None,
+                prev_week_done_minutes=(
+                    None if prev_done is None else prev_done.minutes.get(sport, 0.0)
+                ),
+                planned_load_by_basis={
+                    basis: round(load, 1) for basis, load in sorted(by_basis.get(sport, {}).items())
+                },
             )
         )
 
@@ -248,6 +267,9 @@ def build_ramp_section(
             prev_week_total_minutes=round(prev_total, 1) if prev_total is not None else None,
             sports=sports,
             notes=notes,
+            prev_week_basis=prev_done.basis if prev_done is not None else None,
+            low_confidence_sessions=sum(1 for _, est in estimates if est.doubtful),
+            authored_sessions=len(week.sessions),
         ),
         flags,
     )
@@ -269,6 +291,14 @@ _PLANNED_RUN = "AUTHORED sessions only — a standing commitment is never the we
 #: What the source measured, said with each warning tier (E-S07).
 _FRANDSEN = "Frandsen 2025 measured distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the injury"
 _SOURCE = "(observational, recreational runners). Minutes are traen's proxy."
+
+
+def spike_percent(longest_planned: float, reference: float) -> int:
+    """The longest planned run as a whole percent of the 30-day longest (``reference``, above 0),
+    rounded up, so a run just past an edge never prints as the edge itself: 88 against 80 is 110,
+    88.01 is 111. The one rounding the spike's warning (``1.11x``) and the session write's answer
+    (``+11 %``) print (E-S07)."""
+    return math.ceil(round(longest_planned / reference * 100, 6))
 
 
 def _long_run_spike(longest_planned: float | None, base: SportBaselines | None) -> list[AuditFlag]:
@@ -315,8 +345,7 @@ def _spike_flags(longest_planned: float | None, base: SportBaselines | None) -> 
     if ratio <= LONG_RUN_SPIKE_SMALL:
         return []
     projected = ", projected" if base is not None and base.planned_days else ""
-    # Rounded up for display, so a ratio just past an edge never prints as the edge itself.
-    shown = math.ceil(round(ratio * 100, 6)) / 100
+    shown = spike_percent(longest_planned, reference) / 100
     head = (
         f"longest planned run {longest_planned:.0f} min ({_PLANNED_RUN}) is {shown:.2f}x the longest run in "
         f"the last 30 days ({reference:.0f} min{projected}), by minutes"

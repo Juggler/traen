@@ -32,7 +32,7 @@ from traen.analytics.audit.common import dated_sessions, workout_type
 from traen.analytics.audit.models import HardSessionRef, SpacingSection
 from traen.plan.commitments import CommitmentOccurrence
 from traen.plan.schema import PlannedSession, WeekFile
-from traen.plan.validation import is_hard_session
+from traen.plan.validation import is_hard_session, is_quality_session
 
 
 @dataclass(frozen=True)
@@ -57,17 +57,11 @@ def build_spacing_section(
     hard = [t for t in timeline if is_hard_session(t.session)]
     hard.sort(key=lambda t: t.date)
 
-    refs = [
-        HardSessionRef(
-            session_id=t.session.id,
-            title=t.session.title,
-            sport=t.session.sport,
-            date=t.date,
-            workout_type=workout_type(t.session),
-            from_previous_week=t.from_prev,
-        )
-        for t in hard
-    ]
+    refs = [_ref(t) for t in hard]
+    # The week's quality that is not hard (sweet spot), dated: the recovery section's quality count
+    # less its hard count, by the same two classifications.
+    quality = [_ref(t) for t in timeline if not t.from_prev and is_quality_session(t.session)
+               and not is_hard_session(t.session)]
     notes: list[str] = []
     if occurrences:
         # Said once, at section level, so the section is read on the right scope
@@ -79,4 +73,14 @@ def build_spacing_section(
             "ramp counts them; this section does not."
         )
 
-    return SpacingSection(hard_sessions=refs, seam_considered=bool(prev_week.sessions), notes=notes)
+    return SpacingSection(
+        hard_sessions=refs, seam_considered=bool(prev_week.sessions), notes=notes,
+        quality_sessions=sorted(quality, key=lambda r: r.date),
+    )
+
+
+def _ref(t: _Dated) -> HardSessionRef:
+    return HardSessionRef(
+        session_id=t.session.id, title=t.session.title, sport=t.session.sport, date=t.date,
+        workout_type=workout_type(t.session), from_previous_week=t.from_prev,
+    )

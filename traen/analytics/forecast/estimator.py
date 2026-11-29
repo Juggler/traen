@@ -30,7 +30,7 @@ record froze that as the planned load (2026-10-04's first-Sunday audit).
 
 from __future__ import annotations
 
-from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
+from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT, METRIC_FOR_OF
 from traen.analytics.forecast.models import (
     AUTHORED_DURATION,
     NO_DURATION,
@@ -429,19 +429,37 @@ def _swim_session_estimate(session: PlannedSession, profile: dict, zone_sets: di
         summed = session_duration_minutes(session, profile, zone_sets)
         minutes, whole = summed.minutes, summed.resolved
     reasons = [SWIM_FLAT_RATE] if whole and minutes > 0 else [NO_DURATION, SWIM_FLAT_RATE]
+    load = swim_load(minutes * 60.0)
     return SessionEstimate(
         sport=session.sport, title=session.title,
-        tss=swim_load(minutes * 60.0),
+        tss=load,
         confidence="low",
         reason=",".join(reasons),
+        load_by_basis={"flat": load} if load else {},
     )
 
 
+def load_basis(bout: PlannedBout, reason: str | None) -> str:
+    """What a planned run or ride bout's load stands on, named as the executed load's bases are
+    (``traen.analytics.load_basis``): ``rpe`` for a bout read off its RPE, ``open`` for one read at
+    the open default (no target, or none usable and no RPE), else its target's anchor (``power``,
+    ``hr``, ``pace``). A swim's and a coarse session's is ``flat`` (:func:`estimate_session_tss`).
+    It names the input only; the load is :func:`_bout_tss_for`'s."""
+    reasons = set((reason or "").split(","))
+    if reasons & _RPE_READINGS:
+        return "rpe" if authored_rpe(bout.rpe_min, bout.rpe_max) is not None else "open"
+    if "open_fallback" in reasons:
+        return "open"
+    metric = METRIC_FOR_OF.get(bout.intensity_of or "", ("", "open"))[1]
+    return "hr" if metric == "heart_rate" else metric
+
+
 def _summed_bouts(
-    session: PlannedSession, structure: list, profile: dict, zone_sets: dict
+    session: PlannedSession, structure: list, profile: dict, zone_sets: dict, by_basis: dict[str, float] | None = None,
 ) -> tuple[float, set[str]]:
     """The sum over a session's flattened bouts (:func:`_bout_tss_for`) and the reasons it
-    carries: a run or ride's load, a swim's pace-weighted reading.
+    carries: a run or ride's load, a swim's pace-weighted reading. ``by_basis``, when given,
+    receives each bout's load under its :func:`load_basis`.
 
     The bouts with no duration of their own share what the authored total holds beyond the
     timed ones (:func:`_authored_remainder`, ``authored_duration``), as one continuous span
@@ -457,6 +475,9 @@ def _summed_bouts(
         nonlocal total
         load, why = _bout_tss_for(bout, if_ratio, reason, hours, profile, zone_sets, session.sport)
         total += load
+        if by_basis is not None:
+            basis = load_basis(bout, reason)
+            by_basis[basis] = by_basis.get(basis, 0.0) + load
         if why is not None:
             reasons.update(why.split(","))
 
@@ -514,20 +535,24 @@ def estimate_session_tss(session: PlannedSession, profile: dict, zone_sets: dict
     structure = dump.get("session_structure")
 
     if session.sport in ("strength", "other") or not structure:
+        coarse = round(_coarse_session_tss(session), 1)
         return SessionEstimate(
             sport=session.sport, title=session.title,
-            tss=round(_coarse_session_tss(session), 1),
+            tss=coarse,
             confidence="low",
             reason=f"coarse_{session.sport}",
+            load_by_basis={"flat": coarse},
         )
 
-    total, reasons = _summed_bouts(session, structure, profile, zone_sets)
+    by_basis: dict[str, float] = {}
+    total, reasons = _summed_bouts(session, structure, profile, zone_sets, by_basis)
     confidence = "low" if reasons else "ok"
     return SessionEstimate(
         sport=session.sport, title=session.title,
         tss=round(total, 1),
         confidence=confidence,
         reason=",".join(sorted(reasons)) or None,
+        load_by_basis={basis: round(load, 1) for basis, load in by_basis.items() if load > 0},
     )
 
 

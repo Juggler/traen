@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from traen.analytics.audit.baselines import PreviousWeekBasis
 from traen.analytics.threshold_state.models import AnchorUse
 from traen.plan.validation import SubmissionBlocker
 
@@ -131,6 +132,22 @@ class SportRamp(BaseModel):
     #: Completed executed ISO weeks (of the 52 before the audited week, or before today's
     #: week, whichever is earlier) with more minutes than planned.
     weeks_higher_in_52: int | None = None
+    # ── read by the session write's answer (``traen.coach.dose``), left out of plan_audit's dump ──
+    #: The 30-day longest the spike is measured against: executed, or projected on a week after
+    #: today (the executed longest above, or the longest planned run of the window if longer).
+    longest_minutes_30d: float | None = Field(default=None, exclude=True)
+    #: The day of the executed longest above; of equal ones the oldest.
+    longest_executed_day_30d: dt.date | None = Field(default=None, exclude=True)
+    #: The day of ``longest_planned_minutes_30d``, on a projected baseline.
+    longest_planned_day_30d: dt.date | None = Field(default=None, exclude=True)
+    #: The previous week's minutes read as ``RampSection.prev_week_basis`` says (every recorded
+    #: activity before today, the plan after it), not its stored plan: a week with no stored
+    #: session the athlete trained in has them (``baselines.previous_week``).
+    prev_week_done_minutes: float | None = Field(default=None, exclude=True)
+    #: ``planned_tss`` by what each part stands on: ``power``, ``hr``, ``pace``, ``rpe``, ``open``
+    #: (a bout with no target, read at the open default), ``flat`` (a swim's or strength
+    #: session's flat rate) and ``commitment`` (a commitment's declared load); E-S100.
+    planned_load_by_basis: dict[str, float] = Field(default_factory=dict, exclude=True)
 
 
 class RampSection(BaseModel):
@@ -146,6 +163,13 @@ class RampSection(BaseModel):
     prev_week_total_minutes: float | None = None
     sports: list[SportRamp] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+    # ── read by the session write's answer (``traen.coach.dose``), left out of plan_audit's dump ──
+    #: How each sport's ``prev_week_done_minutes`` was read (``baselines.previous_week``).
+    prev_week_basis: PreviousWeekBasis | None = Field(default=None, exclude=True)
+    #: The authored sessions whose load is estimated at low confidence for a reason other than a
+    #: swim's flat rate (``SessionEstimate.doubtful``), of ``authored_sessions``.
+    low_confidence_sessions: int = Field(default=0, exclude=True)
+    authored_sessions: int = Field(default=0, exclude=True)
 
 
 class ZoneMinutes(BaseModel):
@@ -162,6 +186,9 @@ class SportDistribution(BaseModel):
     mid_minutes: float = 0.0
     high_minutes: float = 0.0
     unresolved_minutes: float = 0.0
+    #: Of the minutes above, those resolved by the RPE or open fallback (the distribution's ladder,
+    #: steps 3 and 4). Read by the session write's answer; left out of plan_audit's dump.
+    fallback_minutes: float = Field(default=0.0, exclude=True)
 
 
 class DistributionSection(BaseModel):
@@ -265,6 +292,10 @@ class SpacingSection(BaseModel):
     hard_sessions: list[HardSessionRef] = Field(default_factory=list)
     seam_considered: bool = False  # the previous week holds a stored session
     notes: list[str] = Field(default_factory=list)
+    #: The audited week's quality sessions that are not hard (bike sweet spot: the recovery
+    #: section's quality count less its hard count), dated. Read by the session write's answer;
+    #: left out of plan_audit's dump.
+    quality_sessions: list[HardSessionRef] = Field(default_factory=list, exclude=True)
 
 
 class RecoverySection(BaseModel):
