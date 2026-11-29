@@ -32,8 +32,11 @@ from traen.enums import HrSource, LoadBasis, SportType
 from traen.schemas.streams import StreamPayload, encode_stream
 
 SUBJECT = "github|alice"
-RUN_LINE = "no usable run anchors today — load is duration-based; see thresholds()"
-BIKE_LTHR_LINE = "no bike LTHR today — a bike with only a summary (data_tier partial) is unclassified; see thresholds()"
+RUN_LINE = "no usable run anchors as of the start of today — load is duration-based; see thresholds()"
+BIKE_LTHR_LINE = (
+    "no bike LTHR as of the start of today — a bike with only a summary (data_tier partial) is unclassified; "
+    "see thresholds()"
+)
 PROVISIONAL_RUN_LINE = (
     "run load and classification rest on a PROVISIONAL LTHR (estimated from ordinary sessions, "
     "low confidence — not a training target); see thresholds()"

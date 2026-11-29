@@ -49,10 +49,11 @@ def _anchor_horizon(day: dt.date) -> dt.datetime:
 
 def _anchor_as_of(when: dt.date, today: dt.date) -> str:
     """How the anchorless line dates itself. The anchor state is a snapshot at
-    one date, never a property of the window's rows — a transform selects each
-    activity's anchors as of its OWN day — so the line says which day it speaks
-    for: "today", or "as of <date>" for a week that has already closed."""
-    return "today" if when >= today else f"as of {when.isoformat()}"
+    one day's scoring horizon (E-S185), never a property of the window's rows — a
+    transform selects each activity's anchors as of its OWN day — so the line says
+    which instant it speaks for: the start of today, or of a closed week's last day.
+    A first test today is not in it, though ``thresholds`` already shows it."""
+    return "as of the start of today" if when >= today else f"as of the start of {when.isoformat()}"
 
 
 def _periods_covering(days: int, granularity: str, today: dt.date) -> int:
@@ -429,11 +430,12 @@ def benchmarks(
 
     with athlete_context(), open_session() as session:
         payload = get_benchmarks(session, sport=sport).agent_view()
-        anchors = load_anchor_state(session, as_of=scoring_horizon(athlete_today()))
+        today = athlete_today()
+        anchors = load_anchor_state(session, as_of=scoring_horizon(today))
     added = [
         note
         for note in (
-            anchorless_note([sport], anchors.anchorless, no_lthr=anchors.no_lthr),
+            anchorless_note([sport], anchors.anchorless, no_lthr=anchors.no_lthr, when=_anchor_as_of(today, today)),
             provisional_anchor_note([sport], anchors.provisional),
         )
         if note is not None
