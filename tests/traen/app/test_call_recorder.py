@@ -1,9 +1,9 @@
 """The call recorder (package 1, PR E): one ``tool_calls`` row per call of a known tool.
 
 Every call through the handler ``/mcp`` and ``traen tool`` run leaves one row: the tool's
-registry name, its outcome (``ok``, ``refused``, ``error``), the calling surface, a duration,
-and on ``/mcp`` the token's client reference and the client's family. Never an argument, a
-result, a text or the raw User-Agent. The record fails open in a session of its own: neither
+registry name, its outcome (``ok``, ``refused``, ``error``) and a refusal's code, the calling
+surface, a duration, and on ``/mcp`` the token's client reference and the client's family. Never
+an argument, a result, a text or the raw User-Agent. The record fails open in a session of its own: neither
 it nor the tool can undo the other's work. Another athlete sees none of the rows.
 """
 
@@ -29,11 +29,14 @@ from tests.traen.audit_yaml import endurance_session, week_yaml
 from tests.traen.mcp_calls import mcp_result
 from tests.traen.plan_seed import seed_week
 from traen.app.mcp import calls, oauth
-from traen.app.mcp.calls import CallClient, client_family, mcp_client, outcome_of
+from traen.app.mcp.calls import CallClient, client_family, mcp_client, outcome_of, record_call, refusal_code_of
 from traen.app.mcp.toolspec import spec_for
+from traen.app.tools.plan_gate import refused_when_busy
 from traen.app.tools.sync import SyncRefused
 from traen.cli import app
-from traen.coach.write import PastOrDoneRefused, PlanWriteConflict
+from traen.coach.write import PastOrDoneRefused, PlanWriteConflict, PlanWriteError
+from traen.coach.write.txn import raise_if_stale
+from traen.coach.write.validate import refuse_structure_in_prose
 from traen.db.coach_models import PlanRevision
 from traen.db.context import use_athlete
 from traen.db.models import RawActivity
@@ -42,7 +45,7 @@ from traen.db.tenancy import NoSubjectError, UnknownSubjectError, provision_user
 from traen.db.tool_call_models import ToolCall
 from traen.interactions.session_report import SessionReportError
 from traen.plan.session_read import CoachReadError
-from traen.refusal import Refused
+from traen.refusal import CodedRefused, Refused
 from traen.sync.manual import ManualLogError
 
 SUBJECT = "github|call-recorder"
@@ -108,6 +111,7 @@ def test_a_successful_call_leaves_one_ok_row_with_its_duration(monkeypatch):
     assert (row.tool, row.outcome, row.caller) == ("plan_history", "ok", "mcp")
     assert 50 <= row.duration_ms < 30_000
     assert row.client_ref is None and row.client_family is None  # no client given
+    assert row.refusal_code is None
 
 
 def test_invalid_arguments_are_refused_before_the_tool_starts_and_recorded():
@@ -115,6 +119,7 @@ def test_invalid_arguments_are_refused_before_the_tool_starts_and_recorded():
     assert result.is_error and "invalid arguments for plan_history" in result.output
     row = _only_row()
     assert (row.tool, row.outcome, row.caller) == ("plan_history", "refused", "mcp")
+    assert row.refusal_code == "INVALID_ARGUMENTS"
     assert 0 <= row.duration_ms < 30_000
 
 
@@ -129,15 +134,16 @@ def test_a_gate_refusal_is_refused_and_the_refused_write_leaves_the_plan_alone()
     assert second.is_error, second.output
     assert _revision_count() == before  # the tool's own transaction wrote nothing ...
     rows = _rows()
-    assert [(r.tool, r.outcome) for r in rows] == [
-        ("plan_session", "ok"), ("put_sessions", "ok"), ("put_sessions", "refused"),
+    assert [(r.tool, r.outcome, r.refusal_code) for r in rows] == [
+        ("plan_session", "ok", None), ("put_sessions", "ok", None), ("put_sessions", "refused", "STALE_BASE_REVISION"),
     ]  # ... and its failure did not stop the record
 
 
 def test_the_tools_named_refusal_is_refused():
     result = _call("plan_history", {"session_id": "s_nosuchone1"})
     assert result.is_error and result.output == "ERROR: no revisions recorded for session 's_nosuchone1' — check the id"
-    assert _only_row().outcome == "refused"
+    row = _only_row()
+    assert (row.outcome, row.refusal_code) == ("refused", "REFUSED")
 
 
 def test_a_bare_value_error_a_library_raises_deep_in_a_read_is_an_error(monkeypatch):
@@ -189,7 +195,7 @@ def test_an_unexpected_exception_or_a_database_error_is_an_error(monkeypatch, ex
     result = _call("plan_history", {"session_id": RUN})
     assert result.is_error
     row = _only_row()
-    assert (row.tool, row.outcome) == ("plan_history", "error")
+    assert (row.tool, row.outcome, row.refusal_code) == ("plan_history", "error", None)
 
 
 @pytest.mark.parametrize("exc, outcome", [
@@ -275,7 +281,126 @@ def test_a_broken_yaml_item_is_refused_with_the_loaders_own_words():
                                     "reason": "broken yaml"})
     assert result.is_error
     assert result.output == f"ERROR: {loader.value}"
-    assert [(r.tool, r.outcome) for r in _rows()] == [("put_sessions", "refused")]
+    assert [(r.tool, r.outcome, r.refusal_code) for r in _rows()] == [("put_sessions", "refused", "PLAN_WRITE_ERROR")]
+
+
+# ── which refusal: the code ───────────────────────────────────────────────────
+
+#: A run whose work step holds its set in prose: ``STRUCTURE_IN_PROSE``.
+PROSE = run_yaml("2026-10-13", sid=RUN).replace(
+    "      name: main\n", "      name: main\n      description: 6x800m @ 3:20/km, 90s jog\n"
+)
+
+
+def _busy() -> CodedRefused:
+    """What a plan write whose lock wait ran out raises: Postgres' own 55P03, through the gate."""
+    with pytest.raises(CodedRefused) as caught:
+        with refused_when_busy("put_sessions"), use_athlete(provision_user(SUBJECT)), open_session() as s:
+            s.execute(text("DO $$ BEGIN RAISE EXCEPTION USING ERRCODE = '55P03'; END $$"))
+    return caught.value
+
+
+def _stale() -> PlanWriteConflict:
+    with pytest.raises(PlanWriteConflict) as caught:
+        raise_if_stale("r_stale", "r_current", what=f"session {RUN}", reread=f"plan_session('{RUN}')")
+    return caught.value
+
+
+def _prose() -> PlanWriteError:
+    from traen.coach.write import dated_session
+
+    with pytest.raises(PlanWriteError) as caught:
+        refuse_structure_in_prose({"2026-W42": [dated_session(PROSE, where="test").model]})
+    return caught.value
+
+
+class AClassNameFarLongerThanTheColumnTakesError(ValueError):
+    pass
+
+
+class CodeThatBreaksError(CodedRefused):
+    @property
+    def code(self):
+        raise RuntimeError("no code")
+
+    @code.setter
+    def code(self, value):
+        pass
+
+
+@pytest.mark.parametrize("make, code", [
+    (lambda: CodedRefused("NO_BRIEF", "no token"), "NO_BRIEF"),
+    (lambda: CodedRefused("STALE_BRIEF", "old token"), "STALE_BRIEF"),
+    (lambda: CodedRefused("FORMAT", "a NUL"), "FORMAT"),
+    (_busy, "BUSY"),
+    (_stale, "STALE_BASE_REVISION"),
+    (_prose, "STRUCTURE_IN_PROSE"),
+    (lambda: PlanWriteConflict("CONFLICT: created by another writer"), "PLAN_WRITE_CONFLICT"),
+    (lambda: PastOrDoneRefused("past"), "PAST_OR_DONE_REFUSED"),
+    (lambda: PlanWriteError("nothing to write"), "PLAN_WRITE_ERROR"),
+    (lambda: SyncRefused("not connected"), "SYNC_REFUSED"),
+    (lambda: CoachReadError("no session"), "COACH_READ_ERROR"),
+    (lambda: NoSubjectError("none"), "NO_SUBJECT_ERROR"),
+    (lambda: SessionReportError("bad report"), "SESSION_REPORT_ERROR"),
+    (lambda: ManualLogError("bad log"), "MANUAL_LOG_ERROR"),
+    (lambda: Refused("unknown sport"), "REFUSED"),
+    (lambda: ValueError("traen's own"), "VALUE_ERROR"),
+    # A code that is not one falls back to the class's name, never to the text.
+    (lambda: CodedRefused("stale brief", "lower case"), "CODED_REFUSED"),
+    (lambda: CodedRefused(MARKER, "free text"), "CODED_REFUSED"),
+    (lambda: PlanWriteError("x", code="BUSY\n"), "PLAN_WRITE_ERROR"),
+    (lambda: PlanWriteError("x", code="A" * 41), "PLAN_WRITE_ERROR"),
+    (lambda: AClassNameFarLongerThanTheColumnTakesError("x"), None),
+    (lambda: CodeThatBreaksError("NO_BRIEF", "x"), None),  # never raises
+])
+def test_each_refusal_has_its_code(make, code):
+    assert refusal_code_of(make()) == code
+
+
+def test_a_coded_write_refusal_reads_as_it_did_before():
+    """The code rides beside the message, never in it: what the caller reads is unchanged."""
+    stale, prose = _stale(), _prose()
+    assert str(stale).startswith("CONFLICT: ") and "STALE_BASE_REVISION" not in str(stale)
+    assert str(prose).startswith("validation blocked the write (fail-closed):\n  [STRUCTURE_IN_PROSE] ")
+    assert stale.args == (str(stale),) and prose.args == (str(prose),)
+    assert PlanWriteError("plain").code is None
+
+
+def test_through_the_handler_each_refusal_is_recorded_with_its_code():
+    token = json.loads(_call("plan_session", {"session_id": RUN}).output)["base_revision"]
+    written = _call("put_sessions", {"items": [{"session_yaml": PROSE, "base_revision": token}], "reason": "x"})
+    assert written.is_error and "[STRUCTURE_IN_PROSE]" in written.output
+    no_brief = mcp_result(SUBJECT, "put_sessions", {"items": [], "reason": "x"}, clock=CLOCK, fill_brief=False)
+    assert no_brief.output.startswith("ERROR: NO_BRIEF: ")
+    unstorable = _call("plan_history", {"session_id": "s_nul\x00here"})
+    assert unstorable.output.startswith("ERROR: FORMAT: ")
+    assert [(r.tool, r.outcome, r.refusal_code) for r in _rows()] == [
+        ("plan_session", "ok", None),
+        ("put_sessions", "refused", "STRUCTURE_IN_PROSE"),
+        ("put_sessions", "refused_no_brief", "NO_BRIEF"),
+        ("plan_history", "refused", "FORMAT"),
+    ]
+
+
+@pytest.mark.parametrize("outcome, code, stored", [
+    ("refused", "BUSY", "BUSY"),
+    ("refused_stale_brief", "STALE_BRIEF", "STALE_BRIEF"),
+    ("refused", None, None),
+    ("ok", "BUSY", None),  # a code only on a refusal ...
+    ("error", "VALUE_ERROR", None),
+    ("refused", "busy", None),  # ... and only one that fits, so the CHECK never drops the row
+    ("refused", "BUSY\n", None),
+    ("refused", "A" * 41, None),
+    ("refused", f"ERROR: {MARKER}", None),
+    ("refused", 42, None),
+])
+def test_the_record_keeps_a_code_on_a_refusal_alone_and_only_one_that_fits(outcome, code, stored):
+    with capture_logs() as logs:
+        record_call(SUBJECT, tool="plan_week", caller="mcp", outcome=outcome, duration_ms=3, client=CallClient(),
+                    refusal_code=code)
+    assert not [e for e in logs if e["event"] == "tool call record failed"]
+    row = _only_row()
+    assert (row.outcome, row.refusal_code) == (outcome, stored)
 
 
 # ── the calling surface and the client ────────────────────────────────────────
@@ -598,9 +723,11 @@ def test_a_row_holds_no_argument_and_no_result_text():
     assert [r.tool for r in rows] == ["plan_session", "put_sessions", "plan_history", "plan_history"]
     for row in rows:  # ... and no row does
         assert not any(MARKER in value for value in _values(row)), _values(row)
+    assert [r.refusal_code for r in rows] == [None, None, None, "INVALID_ARGUMENTS"]  # a code, never the text
     # Exactly the columns the owner approved, and nothing else.
     assert {c.key for c in ToolCall.__table__.columns} == {
         "id", "athlete_id", "tool", "called_at", "duration_ms", "outcome", "caller", "client_ref", "client_family",
+        "refusal_code",
     }
 
 

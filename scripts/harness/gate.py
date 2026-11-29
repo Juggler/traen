@@ -402,6 +402,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("checkin-schedule", architecture.check_checkin_schedule),
     _check("no-db-exception-text", architecture.check_no_db_exception_text),
     _check("fenced-tables", architecture.check_fenced_tables),
+    _check("refusal-codes", architecture.check_refusal_codes),
     _check("product-map", product_map.check_product_map),
     _check("agent-patterns-size", product_map.check_agent_patterns_size),
     _check("worklog-size", product_map.check_worklog_size),

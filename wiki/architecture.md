@@ -90,7 +90,9 @@ nothing else").
 - **Every call is recorded.** The handler every call passes through (`toolspec._make_handler`,
   for `/mcp` and `traen tool`) writes one `tool_calls` row per call of a known tool once the tool
   has finished, in its own session, failing open (`traen/app/mcp/calls.py`): the tool, outcome
-  (`ok`, `refused`, `refused_no_brief`, `refused_stale_brief`, `error`, by the rule in `calls.outcome_of`), duration, caller, and on `/mcp`
+  (`ok`, `refused`, `refused_no_brief`, `refused_stale_brief`, `error`, by the rule in `calls.outcome_of`), on a
+  refusal its code (`calls.refusal_code_of`: `BUSY`, `STALE_BASE_REVISION`, `STRUCTURE_IN_PROSE`, `INVALID_ARGUMENTS`, …;
+  never its message), duration, caller, and on `/mcp`
   the token's client reference and a client family from the User-Agent. A stateless call carries
   no `initialize`, so the User-Agent is the only client hint (`_meta` would carry a self-reported
   `clientInfo` if a client sent one; none is read). A record is one connection from a small pool

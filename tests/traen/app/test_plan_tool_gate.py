@@ -87,7 +87,7 @@ def test_a_write_without_a_brief_is_no_brief_and_writes_nothing(name, sent):
     text = refused(name, {**_write(name), **sent})
     assert text.startswith("ERROR: NO_BRIEF: ") and "plan_brief()" in text and text.endswith("Nothing was written.")
     assert state() == before
-    assert [row.outcome for row in recorded(name)] == ["refused_no_brief"]
+    assert [(row.outcome, row.refusal_code) for row in recorded(name)] == [("refused_no_brief", "NO_BRIEF")]
 
 
 @pytest.mark.parametrize("name", GATED)
@@ -101,7 +101,7 @@ def test_another_athletes_token_reads_as_a_forged_one_and_writes_nothing(name):
     assert foreign.startswith("ERROR: STALE_BRIEF: ") and "plan_brief()" in foreign
     assert foreign.endswith("Nothing was written.") and theirs not in foreign and MARKER not in forged
     assert (state(), state(OTHER)) == (before, their_state)
-    assert [row.outcome for row in recorded(name)] == ["refused_stale_brief"] * 2
+    assert [(row.outcome, row.refusal_code) for row in recorded(name)] == [("refused_stale_brief", "STALE_BRIEF")] * 2
     assert recorded(name, OTHER) == []
 
 
@@ -114,7 +114,7 @@ def test_a_token_older_than_a_day_is_stale(name):
     text = refused(name, {**_write(name), "brief": old})
     assert text.startswith("ERROR: STALE_BRIEF: ") and "24 hours" in text and "plan_brief()" in text
     assert state() == before
-    assert [row.outcome for row in recorded(name)] == ["refused_stale_brief"]
+    assert [(row.outcome, row.refusal_code) for row in recorded(name)] == [("refused_stale_brief", "STALE_BRIEF")]
 
 
 @pytest.mark.parametrize("name", GATED)
@@ -125,7 +125,7 @@ def test_an_item_write_makes_an_earlier_token_stale(name):
     text = refused(name, {**_write(name), "brief": token})
     assert text.startswith("ERROR: STALE_BRIEF: ") and "plan_brief()" in text
     assert state() == before
-    assert recorded(name)[-1].outcome == "refused_stale_brief"
+    assert (recorded(name)[-1].outcome, recorded(name)[-1].refusal_code) == ("refused_stale_brief", "STALE_BRIEF")
 
 
 def test_an_item_undo_makes_an_earlier_token_stale():
@@ -158,7 +158,7 @@ def test_the_gate_answers_before_the_writes_own_checks():
 def test_another_refusal_is_recorded_as_a_plain_refusal():
     text = refused("put_plan_items", {"items": [item({"kind": "note"})], "brief": brief(), "reason": "made up"})
     assert text.startswith("ERROR: FORMAT: ")
-    assert [row.outcome for row in recorded("put_plan_items")] == ["refused"]
+    assert [(row.outcome, row.refusal_code) for row in recorded("put_plan_items")] == [("refused", "FORMAT")]
 
 
 def test_plan_revert_needs_no_brief():
