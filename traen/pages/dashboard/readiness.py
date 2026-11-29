@@ -115,7 +115,7 @@ _ROWS: tuple[tuple[str, str, tuple[WellnessMetric, ...]], ...] = (
 _NAMES: dict[str, str] = {HRV_CHANNEL: "HRV", "resting_hr": "resting HR", "sleep": "sleep"}
 #: Why a channel is unscored on the day read (:func:`_unscored`): a reference too short for a band,
 #: or fewer than five nights in the last seven.
-_NO_HISTORY = "not enough history"
+_NO_HISTORY = "too few nights in the last 4 weeks"
 _SHORT_WEEK = "too few nights in the last 7 days"
 #: The one statement the panel makes when nothing is outside the range: what it checked.
 ALL_CLEAR = "HRV, resting HR and sleep 7-day averages are within your usual range."
@@ -158,7 +158,7 @@ def _seven_day_line(flags: list[WellnessFlag]) -> str:
         if metrics == [WellnessMetric.SLEEP_SCORE.value]:
             what = "7-day sleep score"
         else:
-            what = "7-day average and sleep score" if len(metrics) > 1 else "7-day average"
+            what = "7-day duration and sleep score" if len(metrics) > 1 else "7-day average"
         clauses.append(f"{what} {side} your usual range")
     return "; ".join(clauses)
 
@@ -174,9 +174,10 @@ def _unscored(
     trend on the day read (None: no HRV that night); ``bands`` holds each other channel metric's
     band on the day read, for the metrics observed on it.
 
-    A short reference is "not enough history": under 21 reference nights for the HRV trend, under
-    the chronic window's 14 nights for a 7-day mean. Any other unscored reading has fewer than five
-    nights in the last seven (``HRV_TREND_MIN_SAMPLES``, ``ROLLING_7D_MIN_SAMPLES``)."""
+    A short reference is "too few nights in the last 4 weeks": under 21 reference nights for the HRV
+    trend, under the chronic window's 14 nights for a 7-day mean (both windows are 28 days). Any
+    other unscored reading has fewer than five nights in the last seven (``HRV_TREND_MIN_SAMPLES``,
+    ``ROLLING_7D_MIN_SAMPLES``)."""
     if channel == HRV_CHANNEL:
         if hrv is None:
             return f"no reading on {day_label(read_day)}"

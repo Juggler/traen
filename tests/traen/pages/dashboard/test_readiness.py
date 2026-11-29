@@ -116,7 +116,7 @@ def test_build_readiness_picks_latest_wellness():
     assert rows["resting_hr"].value == "48 bpm" and rows["resting_hr"].sub is None
     assert rows["sleep"].value == "7:30 h" and rows["sleep"].sub is None
     assert "form" not in rows and _chipped(out) == set()
-    assert out.as_of == out.read_day == AS_OF and out.summary == "HRV: not enough history."
+    assert out.as_of == out.read_day == AS_OF and out.summary == "HRV: too few nights in the last 4 weeks."
 
 
 def test_build_readiness_stale_when_old():
@@ -266,14 +266,14 @@ def test_a_channel_too_short_to_score_is_named_and_withholds_the_all_clear():
     _seed_flat(nights=25, metrics=(HRV,))
     out = _read()
     assert _rows(out)["hrv"].sub == "baseline building"
-    assert out.summary == "HRV: not enough history."
+    assert out.summary == "HRV: too few nights in the last 4 weeks."
 
     with open_session() as s:
         s.query(WellnessObservation).delete()
     _seed_flat(metrics=(HRV, SLEEP, SCORE))
     _seed_flat(nights=10, metrics=(RHR,))
     out = _read()
-    assert out.summary == "Resting HR: not enough history."
+    assert out.summary == "Resting HR: too few nights in the last 4 weeks."
 
 
 def test_a_channel_with_no_reading_on_the_day_read_is_named():
