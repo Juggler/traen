@@ -579,7 +579,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (24 healthy men, treadmill)
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (full text)
 - **Used in:** `traen/hr_quality/config.py` (`ONSET_SKIP_S`, `STEP_BPM`), `traen/hr_quality/detector.py`; its use
-  in the dropped estimate (`TAU_S`, the lag and the start ramp) left with the corrections (WORKLOG D196);
+  in the dropped estimate (`TAU_S`, the lag and the start ramp) left with the corrections (WORKLOG D197);
   **Status:** current
 
 ### E-S64: Dehydration raises exercise HR late, not early
@@ -591,7 +591,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (7 trained men)
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (full text, first 100k characters)
 - **Used in:** `traen/hr_quality/detector.py` (why a later reference is the right expectation); E-S13's third
-  bullet; the dropped estimate's `ESTIMATE_MAX_REFERENCE_GAP_S` left with the corrections (WORKLOG D196);
+  bullet; the dropped estimate's `ESTIMATE_MAX_REFERENCE_GAP_S` left with the corrections (WORKLOG D197);
   **Status:** current
 
 ### E-S65: Cardiovascular drift starts after about 10-20 min of prolonged exercise
@@ -601,7 +601,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** review
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
 - **Used in:** `traen/hr_quality/detector.py`; the dropped estimate's expected high bias left with the corrections
-  (WORKLOG D196); **Status:** current
+  (WORKLOG D197); **Status:** current
 
 ### E-S67: Paroxysmal HR spikes on chest-strap recordings can be arrhythmias and must not be dismissed as artifact
 - **Claim:** across 57,282 sessions of 251 endurance athletes, readings above an individual HRmax occurred in 1.0 %
@@ -637,7 +637,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (reworded without the case's numbers)
 - **Used in:** `traen/transformers/garmin.py` (`MIN_HR_COVERAGE`'s scope); the correction layer that counted
-  measured and estimated seconds under the floor was dropped (WORKLOG D196); **Status:** current
+  measured and estimated seconds under the floor was dropped (WORKLOG D197); **Status:** current
 
 ### E-S72: A validated optical armband agrees with a chest strap within about +/-20 bpm
 - **Claim:** Polar OH1 against a Polar H10 chest strap (not ECG): bias -1 bpm, r 0.95, limits of agreement -20 to
@@ -656,7 +656,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 v2 pre review
-- **Used in:** nothing since the estimate, its holdout and `traen corrections` were dropped (WORKLOG D196); a
+- **Used in:** nothing since the estimate, its holdout and `traen corrections` were dropped (WORKLOG D197); a
   correction brought back would rest on it again; **Status:** current
 
 ### E-S74: A brief safety reminder in instructions cut harmful clinical choices in open-weight models

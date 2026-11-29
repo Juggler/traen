@@ -354,7 +354,7 @@ class ActivityResult(AthleteScopedMixin, UUIDPrimaryKeyMixin, TimestampMixin, Ba
     )
 
 
-# ``activity_results.hr_layer``: what the dropped heart-rate correction layer stored (D196), read by nothing.
+# ``activity_results.hr_layer``: what the dropped heart-rate correction layer stored (D197), read by nothing.
 # Kept in the table only so the models still state the schema, and appended after the class so the mapper
 # never maps it: no attribute names it, so every insert leaves it NULL and a reader that names it fails. It
 # leaves with the next release's migration (the two-release rule, ``wiki/operations.md``).

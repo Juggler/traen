@@ -3,7 +3,7 @@
 
 The detector raises findings and nothing acts on them: the correction layer that once answered a finding, its
 evaluation job and its operator commands were dropped on the owner's word of 2026-11-29 (``wiki/decisions.md``
-D196).
+D197).
 
 - :func:`record_findings`: the transform's write of the detector's findings (``SyncService``), under the raw's
   lock, once each.

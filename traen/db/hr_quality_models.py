@@ -7,7 +7,7 @@ find its findings again. The rule that writes it is ``traen.hr_quality``; this m
 the detector's output, rewritten by nothing.
 
 The correction layer that answered a finding, its evaluation job and its ``corrections`` table were dropped on
-the owner's word of 2026-11-29 (``wiki/decisions.md`` D196): the table stays in the schema, named by nothing but
+the owner's word of 2026-11-29 (``wiki/decisions.md`` D197): the table stays in the schema, named by nothing but
 :data:`_CORRECTIONS`, until the next release's migration drops it.
 """
 

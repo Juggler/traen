@@ -121,7 +121,7 @@ Stated in code: `schemas/streams.py`, `stream_builder.py::derive_grade`,
 
 Code notes what looks off in a recording's heart rate, and **a finding changes no figure** (WP47). The
 correction layer that answered a finding, its evaluation job and the operator's correction commands were
-removed on the owner's word (D196): every figure is the device's reading as transformed.
+removed on the owner's word (D197): every figure is the device's reading as transformed.
 
 - **Findings** (`findings`): the detector (`hr_quality/detector.py`, pure, versioned, constants in
   `hr_quality/config.py`) runs on every transform over the device's own heart rate and writes each finding

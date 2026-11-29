@@ -12,7 +12,7 @@ A finding only notes: every figure of the recording is the same with it or witho
 on it. A recording transformed again keeps its findings once. The operator can count them over the
 whole archive without writing anything.
 
-The undoable correction that once answered a finding was dropped (WORKLOG D196).
+The undoable correction that once answered a finding was dropped (WORKLOG D197).
 
 ## Works when
 
