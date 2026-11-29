@@ -18,6 +18,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Column,
     Date,
     Enum,
     Float,
@@ -286,11 +287,6 @@ class ActivityResult(AthleteScopedMixin, UUIDPrimaryKeyMixin, TimestampMixin, Ba
     # exists (see HrLoadModel). NULL when the row has no HR figure, and on rows
     # transformed before the column existed (`traen db retransform` fills it).
     hr_load_model: Mapped[HrLoadModel | None] = mapped_column(Enum(HrLoadModel, name="hr_load_model"), nullable=True)
-    # What the transform stores under an active heart-rate correction (WP47; ``traen.hr_quality.layer``'s
-    # ``HrLayerSummary``): seconds estimated and without a reading, the average with the estimate, the measured
-    # maximum, the measured-only HR load, and what efficiency may be read from. NULL on every recording without
-    # a correction, which carries no ``hr_not_measured`` anomaly either. Read through ``traen.hr_quality.reads``.
-    hr_layer: Mapped[dict | None] = mapped_column(NullableJSON, nullable=True)
     # ── Garmin-native rich stats (rich-sync, 2026-07) — all nullable ──
     garmin_load: Mapped[float | None] = mapped_column(Float, nullable=True)
     aerobic_te: Mapped[float | None] = mapped_column(Float, nullable=True)
@@ -356,6 +352,13 @@ class ActivityResult(AthleteScopedMixin, UUIDPrimaryKeyMixin, TimestampMixin, Ba
         # key that access pattern directly instead of the athlete_id-only index.
         Index("ix_activity_results_athlete_started", "athlete_id", "started_at"),
     )
+
+
+# ``activity_results.hr_layer``: what the dropped heart-rate correction layer stored (D196), read by nothing.
+# Kept in the table only so the models still state the schema, and appended after the class so the mapper
+# never maps it: no attribute names it, so every insert leaves it NULL and a reader that names it fails. It
+# leaves with the next release's migration (the two-release rule, ``wiki/operations.md``).
+ActivityResult.__table__.append_column(Column("hr_layer", NullableJSON, nullable=True))
 
 
 class ActivitySplit(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):

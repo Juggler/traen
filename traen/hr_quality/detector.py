@@ -1,6 +1,6 @@
 """The heart-rate detector: pure code over one recording's seconds (WP47 PR 1; E-S70: a product heuristic).
 
-It raises a finding, never a correction: what looks off, where (``[start_s, end_s)`` in elapsed seconds), and
+It raises a finding and changes no figure: what looks off, where (``[start_s, end_s)`` in elapsed seconds), and
 the numbers that triggered it. Deterministic, and versioned (``config.DETECTOR_VERSION`` on every finding).
 Three shapes, on the science pre-reviews' starting quantities (``traen.hr_quality.config``):
 

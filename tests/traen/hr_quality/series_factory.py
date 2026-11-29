@@ -1,9 +1,9 @@
-"""Made-up recordings for the heart-rate quality tests (WP47 PR 1).
+"""Made-up recordings for the heart-rate detector's tests (WP47 PR 1).
 
 Not a test module: it defines no ``test_*`` function (the ``test-discovery`` harness check reconciles that).
 
 Every number here is invented. A recording is a list of seconds, each with an output (power in W), a speed and
-a heart rate. The "physiological" heart rate follows the first-order model the estimate assumes: a level
+a heart rate. The "physiological" heart rate follows a first-order model (E-S63): a level
 ``REST + GAIN * output`` approached with a time constant ``TAU`` from a starting heart rate. An artefact is
 then laid over the device's reading where a test needs one. Small deterministic wobbles stand in for noise.
 """
@@ -19,7 +19,7 @@ from traen.transformers.fit_parser import FitData, FitLap, FitRecord, FitSession
 #: The made-up athlete's heart rate against power: level = INTERCEPT + GAIN * watts.
 INTERCEPT = 52.0
 GAIN = 0.31
-#: The first-order time constant the made-up heart follows (the model's, E-S63).
+#: The first-order time constant the made-up heart follows (E-S63).
 TAU = 57.6
 #: Where the made-up heart starts at the first second.
 START_BPM = 86.0
@@ -140,25 +140,3 @@ def paused_ride(seconds: int, pause: tuple[int, int], *, watts: float = 245.0):
     ]
     paused = [pause[0] <= t < pause[1] for t in range(seconds)]
     return power, ragged, paused
-
-
-def drifting(base: Sequence[float], *, bpm_per_min: float, from_s: int) -> list[float]:
-    """``base`` with a linear drift of ``bpm_per_min`` from ``from_s`` on (flat before it)."""
-    return [h + bpm_per_min * max(0, t - from_s) / 60.0 for t, h in enumerate(base)]
-
-
-def json_safe(value):
-    """A transform result's field in a comparable form."""
-    if hasattr(value, "model_dump"):
-        return value.model_dump(mode="json")
-    if isinstance(value, list):
-        return [json_safe(item) for item in value]
-    if hasattr(value, "__dataclass_fields__"):
-        return {name: json_safe(getattr(value, name)) for name in value.__dataclass_fields__}
-    if isinstance(value, dict):
-        return {key: json_safe(item) for key, item in value.items()}
-    if hasattr(value, "value") and not isinstance(value, (int, float, str)):
-        return value.value
-    if isinstance(value, datetime):
-        return value.isoformat()
-    return value

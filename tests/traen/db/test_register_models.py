@@ -14,8 +14,8 @@ imported the missing modules transitively, so inside the pytest process the meta
 is complete for the wrong reason. These tests therefore run the registration in a
 FRESH interpreter, and derive both sides programmatically — the registered set from
 ``Base.metadata`` after ``register_models()``, the declared set from the
-``__tablename__`` assignments in every ``traen/db/*.py`` — so a future model module
-cannot be forgotten silently.
+``__tablename__`` assignments and the bare ``Table("<name>", ...)`` calls in every
+``traen/db/*.py`` — so a future model module cannot be forgotten silently.
 """
 
 from __future__ import annotations
@@ -52,11 +52,21 @@ print(json.dumps({"before": before, "after": after, "fk_closure_error": fk_closu
 
 
 def _declared_tablenames() -> dict[str, str]:
-    """``{table name: declaring module path}`` for every ``__tablename__`` under traen/db."""
+    """``{table name: declaring module path}`` for every ``__tablename__`` and every bare
+    ``Table("<name>", ...)`` under traen/db."""
     declared: dict[str, str] = {}
     for path in sorted(DB_PACKAGE.glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and (getattr(node.func, "id", None) == "Table" or getattr(node.func, "attr", None) == "Table")
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
+                declared[node.args[0].value] = path.relative_to(ROOT).as_posix()
+                continue
             if not isinstance(node, ast.ClassDef):
                 continue
             for stmt in node.body:

@@ -15,9 +15,9 @@ from typer.core import TyperGroup
 from traen.commands.athlete import athlete_app
 from traen.commands.coach import coach_app
 from traen.commands.commitments import commitments_app
-from traen.commands.corrections import corrections_app, findings_app
 from traen.commands.db import db_app
 from traen.commands.doctor import doctor
+from traen.commands.findings import findings_app
 from traen.commands.flag import flag, flags, unflag
 from traen.commands.garmin import garmin_app
 from traen.commands.import_activities import import_activities
@@ -208,14 +208,6 @@ app.add_typer(
     findings_app,
     name="findings",
     help="The heart-rate detector over the stored recordings: `findings scan [--dry-run]` (counts only).",
-)
-app.add_typer(
-    corrections_app,
-    name="corrections",
-    help=(
-        "Heart-rate corrections, a layer over a recording, withdrawn and never deleted: `corrections apply`, "
-        "`withdraw`, `list`; `corrections holdout` measures the estimates (numbers only)."
-    ),
 )
 app.add_typer(
     shoes_app,

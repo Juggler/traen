@@ -57,7 +57,6 @@ from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.validity import grade_context, hr_provenance, hr_source_mix
 from traen.db.models import ATHLETE_FLAGGED, ActivityResult, ActivitySplit, ActivityStream, RawActivity
 from traen.enums import HrSource, LoadBasis, SportType
-from traen.hr_quality.reads import gap_hr_load
 from traen.schemas.activity_detail import is_activity_key
 from traen.swim_load import SWIM_TSS_PER_HOUR, swim_load
 from traen.timezone import athlete_day, utc_bounds_for_local_days
@@ -541,7 +540,7 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
                     sport_type=a.sport_type,
                     load_basis=a.load_basis,
                     load_score=a.load_score,
-                    hr_load_score=gap_hr_load(a),  # measured seconds only under a correction (WP47)
+                    hr_load_score=a.hr_load_score,
                     trail=raw is not None and raw.provider == "garmin" and is_trail_run(raw.raw_data),
                 )
             )

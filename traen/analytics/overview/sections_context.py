@@ -29,7 +29,6 @@ from traen.analytics.threshold_state.view import ServedBand, distinct_evidence
 from traen.analytics.threshold_state.vocabulary import anchor_for, anchor_name, field_name, sport_word
 from traen.analytics.zones_view import LOAD_ANCHOR_FIELDS_BY_SPORT, RESOLVER_TO_ANCHOR
 from traen.db.models import AnchorId, AnchorSport
-from traen.hr_quality.reads import measured_max_hr
 from traen.intensity_resolver import canonical_of
 from traen.swim_load import SWIM_TSS_PER_HOUR
 from traen.timezone import athlete_local
@@ -370,9 +369,7 @@ def _hr_maxima(data: OverviewData, prep: Prepared) -> list[str]:
             if athlete_flagged(a.anomalies):  # a glitched recording's HR max is no maximum (WP34)
                 flagged.append(data.activity_keys.get(a.raw_activity_id, str(a.id)))
                 continue
-            # Under a heart-rate correction, the highest measured second, a lower bound (WP47).
-            if (highest := measured_max_hr(a)) is not None:
-                by_key[(sport, prep.day_of[a.id].year)].append(highest)
+            by_key[(sport, prep.day_of[a.id].year)].append(a.max_hr)
     if not by_key:
         return []
     years = sorted({y for _, y in by_key})

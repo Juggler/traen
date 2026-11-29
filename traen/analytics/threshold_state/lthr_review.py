@@ -126,11 +126,6 @@ def review_lthr_window(session: Session, activity: ActivityResult, protocol_id: 
         from traen.analytics.flagged_recording import flag_reason, flagged_refusal
 
         refusals.append(flagged_refusal(flag_reason(session, activity)))
-    # Part of its heart rate estimated or withheld by a correction (WP47): no threshold reads an estimate.
-    from traen.hr_quality.reads import hr_not_measured, hr_not_measured_refusal
-
-    if hr_not_measured(activity.anomalies):
-        refusals.append(hr_not_measured_refusal())
     if activity.hr_source is not _TRUSTED_HR_SOURCE:
         seen = activity.hr_source.value if activity.hr_source else "not recorded"
         refusals.append(

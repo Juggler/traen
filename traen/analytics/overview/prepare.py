@@ -23,7 +23,6 @@ from traen.analytics.overview.collect import OverviewData
 from traen.analytics.overview.fixed_load import FixedLoad, fixed_load, moving_seconds
 from traen.analytics.period_volume import SportVolume, add_activity
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, athlete_flagged
-from traen.hr_quality.reads import measured_efficiency
 from traen.schemas.conditions import INDOOR_RIDE_TYPE_KEYS, INDOOR_RUN_TYPE_KEYS
 from traen.timezone import athlete_day, athlete_zone
 
@@ -228,14 +227,10 @@ def aerobic_ef(data: OverviewData, prep: Prepared, a: Any) -> tuple[str, float] 
     if lthr is not None and a.avg_hr < _EF_MIN_HR_OF_LTHR * lthr.value:
         return None
     yard = prep.fixed.yardstick
-    # Under a heart-rate correction (WP47): output and heart rate from the same measured seconds, or nothing.
-    measured = measured_efficiency(a)
-    if measured is None:
-        return None
     if sport == "bike" and yard.ftp_w:
         power = a.weighted_power or a.avg_power
         if power and _EF_BIKE_BAND[0] <= power / yard.ftp_w <= _EF_BIKE_BAND[1]:
-            return "bike", power / a.avg_hr if measured is False else measured
+            return "bike", power / a.avg_hr
     if sport == "run" and yard.threshold_speed and a.distance_km:
         if indoor_run(data, a):
             return None
@@ -243,7 +238,7 @@ def aerobic_ef(data: OverviewData, prep: Prepared, a: Any) -> tuple[str, float] 
         if seconds:
             speed = a.distance_km * 1000.0 / seconds
             if _EF_RUN_BAND[0] <= speed / yard.threshold_speed <= _EF_RUN_BAND[1]:
-                return "run", speed * 60.0 / a.avg_hr if measured is False else measured * 60.0
+                return "run", speed * 60.0 / a.avg_hr
     return None
 
 

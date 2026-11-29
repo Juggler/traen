@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from traen.enums import HrLoadModel, HrSource, LoadBasis, SportType
 
 if TYPE_CHECKING:
-    from traen.hr_quality.layer import HrLayerInput
     from traen.schemas.streams import StreamPayload
     from traen.transformers.fit_parser import FitData
 
@@ -195,9 +194,6 @@ class TransformerResult:
     # Downsampled stream captured while the FIT is in hand (stream_builder).
     stream_payload: "StreamPayload | None" = None
     stream_start: datetime | None = None
-    # What a transform under an active heart-rate correction stores (``HrLayerSummary``, dumped); None on
-    # every recording without one (WP47; ``traen.hr_quality.layer``).
-    hr_layer: dict | None = None
 
 
 class BaseTransformer(ABC):
@@ -214,10 +210,8 @@ class BaseTransformer(ABC):
         athlete_metrics: dict,
         fit_data: FitData | None = None,
         zone_sets: list | None = None,
-        hr_layer: HrLayerInput | None = None,
     ) -> dict:
-        """Derive computed fields: Load Score, Intensity Ratio, zone distribution, decoupling. ``hr_layer``
-        carries the recording's active heart-rate corrections (``traen.hr_quality.layer``)."""
+        """Derive computed fields: Load Score, Intensity Ratio, zone distribution, decoupling."""
 
     @abstractmethod
     def flag(self, normalized: dict, computed: dict) -> list[str]:
@@ -236,12 +230,11 @@ class BaseTransformer(ABC):
         zone_sets: list | None = None,
         detail_data: dict | None = None,
         weather_data: dict | None = None,
-        hr_layer: HrLayerInput | None = None,
     ) -> TransformerResult:
         """Full pipeline: normalize → extras → compute → flag → result."""
         normalized = self.normalize(raw_data)
         normalized.update(self.normalize_extras(detail_data, weather_data))
-        computed = self.compute(normalized, athlete_metrics, fit_data, zone_sets=zone_sets, hr_layer=hr_layer)
+        computed = self.compute(normalized, athlete_metrics, fit_data, zone_sets=zone_sets)
         anomalies = self.flag(normalized, computed)
         rich = {name: normalized.get(name) for name in RICH_FIELDS}
 
@@ -280,6 +273,5 @@ class BaseTransformer(ABC):
             hr_load_model=computed.get("hr_load_model"),
             stream_payload=computed.get("stream_payload"),
             stream_start=computed.get("stream_start"),
-            hr_layer=computed.get("hr_layer"),
             **rich,
         )
