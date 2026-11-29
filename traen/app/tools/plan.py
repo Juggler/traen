@@ -240,8 +240,10 @@ def plan_audit(
 # The answer opens with the training dose of every ISO week the call named (traen.coach.dose,
 # WORKLOG D198): code computes it after the commit, outside the lock, also when nothing changed, so
 # the model reads what its write did to the week while it can still revise (agent-patterns E-A104,
-# E-A106: no step of the write asked about the dose). Facts only (E-A61); a failed read answers
-# one line and the write stands. A repeat of an unchanged write cuts no revision and sends no push.
+# E-A106: no step of the write asked about the dose). The dose opens with what this write changed,
+# the store before it against the store after it (D201): an identical block on every write gets
+# skimmed, so the differences come first, printed. Facts only (E-A61); a failed read answers one
+# line and the write stands. A repeat of an unchanged write cuts no revision and sends no push.
 def put_sessions(
     *,
     items: Annotated[list[SessionPut] | None, Field(description="Sessions to create or replace.")] = None,
@@ -253,10 +255,10 @@ def put_sessions(
                                "never quote an item.")
     ],
 ) -> dict:
-    """Write sessions, all or nothing. Returns dose first: each named ISO week's training facts as
-    stored (the 30-day longest is studied for runs only); then sessions (status, token), write_id if
+    """Write sessions, all or nothing. Returns dose (what changed, then each named ISO week's facts as
+    stored; the 30-day longest is studied for runs only), then sessions (status, token), write_id if
     changed. No id creates; a new date moves. Only `remove` deletes. Refused, nothing written:
-    NO_BRIEF, STALE_BRIEF, stale base_revision, session fault (read_authoring_contract), past or done
+    NO_BRIEF, STALE_BRIEF, stale base_revision, session fault (read_authoring_contract), past/done
     session, duplicate."""
     from traen.analytics.executed_sessions import executed_reader
     from traen.analytics.zones_view import anchor_reader
@@ -278,14 +280,15 @@ def put_sessions(
                 read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
             )
         _announce_sessions(athlete_id, result, reason)
-        dose = _dose(result.weeks)
+        dose = _dose(result.weeks, result.before)
     return {**dose, **result.model_dump(mode="json", exclude_none=True)}
 
 
-def _dose(iso_weeks: list[str]) -> dict:
+def _dose(iso_weeks: list[str], before: dict[str, dict | None]) -> dict:
     """``{"dose": …}`` for the weeks a ``put_sessions`` call named (``traen.coach.dose``), read in the
-    caller's athlete scope after the write's transaction committed, outside its lock; ``{"dose_unreadable":
-    …}``, one line, when the read raises, logged by its type and never its text. The write stands either way."""
+    caller's athlete scope after the write's transaction committed, outside its lock, opening with what
+    the write changed against ``before`` (``SessionsResult.before``); ``{"dose_unreadable": …}``, one
+    line, when the read raises, logged by its type and never its text. The write stands either way."""
     from traen.coach.dose import DOSE_UNREADABLE, read_dose
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads
@@ -293,7 +296,7 @@ def _dose(iso_weeks: list[str]) -> dict:
 
     try:
         with analytics_memo(), bounded_reads(), open_session() as session:
-            dose = read_dose(session, iso_weeks, today=athlete_today())
+            dose = read_dose(session, iso_weeks, today=athlete_today(), before=before)
     except Exception as exc:  # noqa: BLE001 — the write committed; a failed read never undoes or hides it
         # The type alone, no traceback: a validation error's text can quote a stored goal or phase title.
         log.warning("put_sessions dose read failed", error_type=type(exc).__name__)

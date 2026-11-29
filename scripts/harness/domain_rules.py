@@ -1151,8 +1151,10 @@ AUDIT_LOAD_MODULE = "traen.analytics.load"
 DOSE_RENDERER = "traen/coach/dose.py"
 #: A week-over-week ratio the audit computes and the dose must never show (E-S20).
 DOSE_RATIO_IDENTIFIER = re.compile(r"wow_ratio", re.IGNORECASE)
-#: What a dose figure divided by would make it a ratio against a baseline: the 28-day average, or
-#: the previous week (E-S35, E-S20). The run spike divides by the 30-day longest, which this misses.
+#: A 28-day or previous-week figure: a dose figure divided by one, or one divided by anything, is a
+#: ratio against a baseline (E-S35, E-S20). The second form catches the dose's two difference columns,
+#: ``vs_prev_week_min`` and ``vs_avg_28d_min`` (item 1b, WORKLOG D201), turned back into a percentage
+#: (``vs_avg_28d / avg``). The run spike divides by the 30-day longest, which this misses.
 DOSE_BASELINE_OPERAND = re.compile(r"28d|weekly_avg|baseline_weekly|prev_week|wow", re.IGNORECASE)
 
 
@@ -1165,7 +1167,8 @@ def _named(node: ast.AST) -> list[str]:
 def _dose_offenders(path: Path, rel: str) -> list[str]:
     """The dose renderer's two rules more: no ``wow_ratio`` read in any form (a name, an attribute,
     a keyword or a string, which ``getattr`` or a dump's key would take; a docstring may name it), and
-    no division by a 28-day or previous-week figure (:data:`DOSE_BASELINE_OPERAND`)."""
+    no division by or of a 28-day or previous-week figure (:data:`DOSE_BASELINE_OPERAND`), so a
+    difference column stays a subtraction."""
     offenders: list[str] = []
     tree = parsed(path)
     prose = docstring_nodes(tree)
@@ -1180,13 +1183,13 @@ def _dose_offenders(path: Path, rel: str) -> list[str]:
         elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose:
             names.append(node.value)
         offenders += [f"{rel}:{node.lineno}: {name}" for name in names if DOSE_RATIO_IDENTIFIER.search(name)]
-        divisor = None
+        operands = None
         if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv)):
-            divisor = node.right
+            operands = node.left, node.right
         elif isinstance(node, ast.AugAssign) and isinstance(node.op, (ast.Div, ast.FloorDiv)):
-            divisor = node.value
-        if divisor is not None and any(DOSE_BASELINE_OPERAND.search(n) for n in _named(divisor)):
-            offenders.append(f"{rel}:{node.lineno}: divides by {ast.unparse(divisor)}")
+            operands = node.target, node.value
+        if operands is not None and any(DOSE_BASELINE_OPERAND.search(n) for o in operands for n in _named(o)):
+            offenders.append(f"{rel}:{node.lineno}: divides {ast.unparse(operands[0])} by {ast.unparse(operands[1])}")
     return offenders
 
 
@@ -1223,8 +1226,9 @@ def check_audit_has_no_acwr(package: Path | None = None) -> CheckResult:
     have left the guard (code-quality piece 13). It reads the session write's dose renderer too
     (`DOSE_RENDERER`, which shows the audit's figures to the model after every write, WORKLOG D198)
     under the same rules and two more (`_dose_offenders`): no `wow_ratio` in any form, and no division
-    by a 28-day or previous-week figure, so the week-over-week ratio the audit keeps as context (E-S20)
-    and planned ÷ 28-day average (E-S35) never reach the write's answer; the run spike, over the 30-day
+    by or of a 28-day or previous-week figure, so the week-over-week ratio the audit keeps as context
+    (E-S20) and planned ÷ 28-day average (E-S35) never reach the write's answer, and its two difference
+    columns (planned minus each, D201) stay subtractions (E-S193); the run spike, over the 30-day
     longest, is the one percentage there. A missing renderer fails too. Fix: drop the ratio, or teach
     the check where the entry or the renderer went. `package` is for tests.
     Incident: 2026-09-28, #425 — removed after it had come back as `chronic_ratio` under another name.

@@ -37,12 +37,18 @@ refuse about the drafted content is the audit's to report (``submission_blockers
 Pure apart from the one read of the stored sessions, in the session the caller hands in, and
 the write's executed read (``read_executed``), asked only about a session sent back as
 authored that is dated today or later.
+
+The other way round, :func:`restored` reads the plan as it stood before a write that committed:
+the stored plan with the sessions that write changed put back as its transaction read them. The
+write's answer reads its dose before the write from it (``traen.coach.audit_read``,
+``build_write_audits``).
 """
 
 from __future__ import annotations
 
 import copy
 import datetime as dt
+from collections.abc import Mapping
 from functools import partial
 
 from sqlalchemy import or_, select
@@ -68,7 +74,7 @@ from traen.plan.dates import iso_week_of, session_date, storage_pair
 from traen.plan.file_io import PlanLoadError
 from traen.plan.overlay import OverlaidSession, PlanOverlay
 from traen.plan.schema import PlannedSession
-from traen.plan.session_row import session_of
+from traen.plan.session_row import SESSION_COLUMNS, session_of
 from traen.schemas.plan_sessions import PlanDraft
 from traen.schemas.plan_vocabulary import is_session_id
 from traen.timezone import athlete_today
@@ -248,3 +254,28 @@ def overlay(
                        moved_from=moved_from)
 
 
+
+
+def restored(plan: PlanOverlay, before: Mapping[str, dict | None]) -> PlanOverlay:
+    """``plan``, read from the store after a session write committed, as it stood before that write.
+
+    ``before`` holds each session the write changed as its transaction read it under the week locks
+    (``SessionsResult.before``: revision-shaped, its placement included): each is put back where it
+    was, as it was, and one the write created (None) is left out. Every other session is ``plan``'s
+    own, so whatever another writer changed since is on both sides and is not the write's. Within
+    ``plan``'s span only, as the overlay reads it. Pure."""
+
+    def in_span(day: dt.date) -> bool:
+        return day >= plan.first and (plan.last is None or day <= plan.last)
+
+    back = [
+        OverlaidSession(
+            session=PlannedSession.model_validate({"id": sid, **{field: content[field] for field in SESSION_COLUMNS}}),
+            iso_week=content["iso_week"], date=day, ordinal=content["ordinal"],
+        )
+        for sid, content in before.items()
+        if content is not None and in_span(day := past_guard.content_date(content))
+    ]
+    sessions = [o for o in plan.sessions if o.session.id not in before] + back
+    sessions.sort(key=lambda o: (o.date, o.ordinal))
+    return PlanOverlay(first=plan.first, last=plan.last, sessions=sessions, drafted=[], removed={}, moved_from={})

@@ -1,28 +1,52 @@
-"""The training dose a session write answers with first (review item 1, WORKLOG D198).
+"""The training dose a session write answers with first (review items 1 and 1b, WORKLOG D198, D201).
 
-``put_sessions`` answers ``dose`` before its sessions' statuses: for each ISO week the call named a
-session in, the facts the dated audit computes for that week as stored after the write, so the
-athlete's Claude sees what its write did to amount, intensity, specificity and recovery while it can
-still revise. Code computes and the model reads (agent-patterns E-A61); the reasons behind each
-choice are the science entries named below.
+``put_sessions`` answers ``dose`` before its sessions' statuses: first what this write changed
+(``changed``), then the state, then for each ISO week the call named a session in the facts the
+dated audit computes for that week as stored after the write, so the athlete's Claude sees what its
+write did to amount, intensity, specificity and recovery while it can still revise. Code computes
+and the model reads (agent-patterns E-A61); the reasons behind each choice are the science entries
+named below.
 
 **Facts only.** No verdict, flag, advice or instruction text: the audit's flags and notes stay in
 ``plan_audit``. Never a week-over-week ratio (E-S20) and never planned ÷ 28-day average, the
-acute:chronic ratio the audit refuses by design (E-S35): the two numbers sit side by side.
-``audit-no-acwr`` reads this module with the audit's and fails a ``wow_ratio``, or a division by a
-28-day or previous-week figure, here. The one percentage is the run spike, the longest planned run
-against the 30-day longest by minutes, rounded up as the audit's warning is (``ramp.spike_percent``,
-E-S07), the word (over, under, equal to) from the comparison and no category word; on a week after
-today against the longest done too. Bike and swim show the pair alone (E-S92: the reference is
-studied for running only).
+acute:chronic ratio the audit refuses by design (E-S35). The table's two difference columns,
+``vs_prev_week_min`` and ``vs_avg_28d_min``, are subtraction only, signed whole minutes of the
+figures shown beside them, each with the basis word of the figure it is taken from: an additive
+difference has none of the ratio's artefacts, and predicts injury no better (E-S193), so it is a
+fact printed for a turn that does no arithmetic across columns, and nothing more.
+``audit-no-acwr`` reads this module with the audit's and fails a ``wow_ratio``, or a division by or
+of a 28-day or previous-week figure, here. The one percentage is the run spike, the longest planned
+run against the 30-day longest by minutes, rounded up as the audit's warning is
+(``ramp.spike_percent``, E-S07), the word (over, under, equal to) from the comparison and no
+category word; on a week after today against the longest done too. Bike and swim show the pair
+alone (E-S92: the reference is studied for running only).
+
+**What this write changed, first** (:func:`changed_lines`): an identical block on every write gets
+skimmed, so the answer opens with the differences, printed. Before is the store as the write's
+transaction read it, each session it changed as read under the week locks
+(``SessionsResult.before``); after is the store once it committed; both are assembled from one read
+of everything else, on one today (``audit_read.build_write_audits``), so a sync landing mid-write
+is not counted as the write's. One line per week and sport a changed session was in, before or
+after, so a move counts in both weeks: the planned minutes (the table's ``planned_min``, one
+definition) before → after with the signed difference, the sessions, the longest, and each of the
+low, mid and high minutes that differs. Per week, the hard and quality sessions added, removed,
+moved or retyped, dated, and the rest days and the longest run of training days, so an easy hour
+turned into threshold work, or a move that puts two hard days side by side, shows even when the
+minutes do not (E-S188, E-S22). The run spike before → after, in :func:`_against`'s words,
+whenever the longest run or its reference changed (E-S07). Then one line: later weeks' projected
+references move too, and ``plan_audit`` reads them. Not load by basis: it mixes a change of dose
+with a change of basis, on estimates often at low confidence. A write that changed nothing answers
+:data:`CHANGED_NOTHING`.
 
 **One definition of each number.** Every week figure is the audit's (``build_dated_audit`` over
-the weeks, no draft); this module reads it and renders it, nothing more:
+the weeks, no draft; for a write's answer ``build_write_audits``, the same audit after and before);
+this module reads it and renders it, nothing more:
 
 - **amount**, one TSV row per sport: sessions and planned minutes (commitments counted, as the
   ramp counts them, and named), the planned load with the bases it stands on and no cross-sport
-  total (E-S100), the previous week as done (``baselines.previous_week``), the 28-day weekly
-  average, the longest planned session and the 30-day longest, dated;
+  total (E-S100), the previous week as done (``baselines.previous_week``) and the 28-day weekly
+  average, each with planned minus it beside it, the longest planned session and the 30-day
+  longest, dated;
 - **executed and projected kept apart** (E-S137): only executed values are called ``done``; for a
   week after today the average and the longest are labelled projected, the planned days counted on
   the ``baseline`` line, and the executed longest through today shown beside them, dated;
@@ -55,7 +79,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import get_args
 
 from pydantic import BaseModel, ConfigDict
@@ -76,11 +100,16 @@ STATE_DAYS = 28
 
 #: What a write answers in place of ``dose`` when the dose read raised: the write stands.
 DOSE_UNREADABLE = "the dose could not be read; the write stands as answered"
+#: ``changed`` for a write in which every session matched the store.
+CHANGED_NOTHING = "nothing: every session matched the store"
+#: ``changed``'s last line: what the write moved beyond the weeks it names.
+LATER_WEEKS = ("later weeks: their projected 28-day average and 30-day longest move with this write too; "
+               "plan_audit reads them")
 
-#: The sports table's columns, in order.
+#: The sports table's columns, in order: each difference beside the figure it is taken from.
 SPORT_COLUMNS = [
-    "sport", "sessions", "planned_min", "planned_load", "prev_week_min", "avg_week_min_28d",
-    "longest_planned_min", "longest_30d_min",
+    "sport", "sessions", "planned_min", "planned_load", "prev_week_min", "vs_prev_week_min", "avg_week_min_28d",
+    "vs_avg_28d_min", "longest_planned_min", "longest_30d_min",
 ]
 #: The 28-day state table's columns, in order.
 ABSORBED_COLUMNS = [
@@ -119,9 +148,13 @@ class DoseWeek(BaseModel):
 
 
 class Dose(BaseModel):
-    """``put_sessions``' ``dose``: the state, then each week, then how many more it named."""
+    """``put_sessions``' ``dose``: what the write changed, then the state, then each week, then how many
+    more it named. The brief's reads it without ``changed``, which belongs to a write's answer."""
 
     model_config = _CFG
+    #: First (agent-patterns E-A44, E-A106): one line per change (:func:`changed_lines`), or
+    #: :data:`CHANGED_NOTHING`.
+    changed: list[str] | str | None = None
     state: DoseState
     weeks: list[DoseWeek]
     more: str | None = None
@@ -133,6 +166,17 @@ class Dose(BaseModel):
 def _n(value: float | None) -> str:
     """Minutes or load as a whole number; ``-`` for none."""
     return "-" if value is None else f"{value:.0f}"
+
+
+def _signed(value: int) -> str:
+    """A difference in whole minutes with its sign: ``+15``, ``-60``, ``0``."""
+    return f"{value:+d}" if value else "0"
+
+
+def _less(planned: float, other: float) -> str:
+    """Planned minus ``other``, as the two whole numbers shown beside it subtract (``_n``), so the
+    difference is always the figures' own."""
+    return _signed(round(planned) - round(other))
 
 
 def _plural(count: int, word: str) -> str:
@@ -179,8 +223,10 @@ def _longest_text(row: SportRamp) -> str:
 def _sport_row(row: SportRamp, *, prev_basis: str | None) -> dict:
     endurance = row.baseline_weekly_minutes_28d is not None
     average = _n(row.baseline_weekly_minutes_28d)
+    vs_average = "-" if not endurance else _less(row.planned_minutes, row.baseline_weekly_minutes_28d)
     if endurance and _projected(row):
         average += " projected"
+        vs_average += " projected"
     return {
         "sport": row.sport,
         "sessions": str(row.session_count) + (
@@ -190,7 +236,11 @@ def _sport_row(row: SportRamp, *, prev_basis: str | None) -> dict:
         "planned_load": _load_text(row),
         "prev_week_min": (
             "-" if row.prev_week_done_minutes is None else f"{_n(row.prev_week_done_minutes)} {prev_basis}"),
+        "vs_prev_week_min": (
+            "-" if row.prev_week_done_minutes is None
+            else f"{_less(row.planned_minutes, row.prev_week_done_minutes)} {prev_basis}"),
         "avg_week_min_28d": average,
+        "vs_avg_28d_min": vs_average,
         "longest_planned_min": _n(row.longest_planned_minutes),
         "longest_30d_min": _longest_text(row) if endurance else "-",
     }
@@ -303,6 +353,155 @@ def _estimates_text(ramp: RampSection) -> str:
     return text
 
 
+# ── what the write changed ───────────────────────────────────────────────────
+
+
+def _ramp_row(week: WeekAudit, sport: str) -> SportRamp | None:
+    return next((r for r in week.ramp.sports if r.sport == sport), None)
+
+
+def _bands(week: WeekAudit, sport: str) -> tuple[float, float, float]:
+    row = next((s for s in week.distribution.sports if s.sport == sport), None)
+    return (0.0, 0.0, 0.0) if row is None else (row.low_minutes, row.mid_minutes, row.high_minutes)
+
+
+def _sport_change(iso: str, sport: str, before: WeekAudit, after: WeekAudit) -> str:
+    """One sport's line: planned minutes (the table's ``planned_min``) with the difference, sessions and
+    longest before → after, then each of low, mid and high whose whole minutes differ."""
+    was, now = _ramp_row(before, sport), _ramp_row(after, sport)
+    planned = (was.planned_minutes if was else 0.0, now.planned_minutes if now else 0.0)
+    longest = [None if r is None else r.longest_planned_minutes for r in (was, now)]
+    parts = [
+        f"planned {_n(planned[0])} → {_n(planned[1])} min ({_less(planned[1], planned[0])})",
+        f"sessions {was.session_count if was else 0} → {now.session_count if now else 0}",
+        f"longest {_n(longest[0])} → {_n(longest[1])} min" if None not in longest
+        else "longest " + " → ".join("none" if m is None else f"{_n(m)} min" for m in longest),
+    ]
+    bands = zip(("low", "mid", "high"), _bands(before, sport), _bands(after, sport), strict=True)
+    parts += [f"{name} {_n(old)} → {_n(new)} min" for name, old, new in bands if round(old) != round(new)]
+    return f"{iso} {sport}: " + " · ".join(parts)
+
+
+def _spike_side(run: SportRamp | None, *, reference: bool) -> str:
+    if run is None or not run.longest_planned_minutes:
+        return "no run planned"
+    if not run.longest_minutes_30d:
+        return "no run in the 30 days before the week"
+    words = f"{_against(run.longest_planned_minutes, run.longest_minutes_30d)} the 30-day longest"
+    return words + (f" ({_n(run.longest_minutes_30d)} min)" if reference else "")
+
+
+def _spike_change(iso: str, before: WeekAudit, after: WeekAudit) -> str | None:
+    """The run spike before → after (E-S07), whenever the longest planned run or its reference moved
+    and a run is planned on either side; the reference's minutes named when it is the one that moved.
+    None when no side has a reference to measure against: the sport's line shows the longest."""
+    was, now = _ramp_row(before, "run"), _ramp_row(after, "run")
+    sides = [(None, None) if r is None else (r.longest_planned_minutes or None, r.longest_minutes_30d or None)
+             for r in (was, now)]
+    if (sides[0] == sides[1] or (sides[0][0] is None and sides[1][0] is None)
+            or (sides[0][1] is None and sides[1][1] is None)):
+        return None
+    if all(planned and reference for planned, reference in sides) and sides[0][1] == sides[1][1]:
+        return f"{iso} run spike: {_against(*sides[0])} → {_against(*sides[1])} the 30-day longest"
+    moved = sides[0][1] != sides[1][1]
+    return f"{iso} run spike: {_spike_side(was, reference=moved)} → {_spike_side(now, reference=moved)}"
+
+
+def _key(ref: HardSessionRef) -> object:
+    return ref.session_id or (ref.sport, ref.date, ref.title)
+
+
+def _ref(ref: HardSessionRef) -> str:
+    return f"{ref.sport} {ref.date.isoformat()} {ref.workout_type}"
+
+
+def _ref_change(old: HardSessionRef, new: HardSessionRef) -> str:
+    """``run 2027-03-10 → 2027-03-12 threshold``; ``run 2027-03-10 threshold → vo2max``; or both whole."""
+    if (old.sport, old.workout_type) == (new.sport, new.workout_type):
+        return f"{new.sport} {old.date.isoformat()} → {new.date.isoformat()} {new.workout_type}"
+    if (old.sport, old.date) == (new.sport, new.date):
+        return f"{new.sport} {new.date.isoformat()} {old.workout_type} → {new.workout_type}"
+    return f"{_ref(old)} → {_ref(new)}"
+
+
+def _class_changes(
+    label: str, before: Sequence[HardSessionRef], after: Sequence[HardSessionRef],
+    anywhere_before: Mapping[object, HardSessionRef], anywhere_after: Mapping[object, HardSessionRef],
+) -> list[str]:
+    """One week's sessions of one class (hard, or quality that is not hard) added, removed, moved or
+    retyped. A session that left the class here and is in it in another shown week moved, so a move
+    reads ``moved`` in both weeks."""
+    was, now = {_key(r): r for r in before}, {_key(r): r for r in after}
+    found: dict[str, list[str]] = {"added": [], "removed": [], "moved": [], "retyped": []}
+    for key, ref in now.items():
+        old = was.get(key) or anywhere_before.get(key)
+        if old is None:
+            found["added"].append(_ref(ref))
+        elif old.date != ref.date:
+            found["moved"].append(_ref_change(old, ref))
+        elif (old.sport, old.workout_type) != (ref.sport, ref.workout_type):
+            found["retyped"].append(_ref_change(old, ref))
+    for key, ref in was.items():
+        if key in now:
+            continue
+        new = anywhere_after.get(key)
+        if new is None:
+            found["removed"].append(_ref(ref))
+        else:
+            found["moved"].append(_ref_change(ref, new))
+    return [f"{label} {verb} {', '.join(refs)}" for verb, refs in found.items() if refs]
+
+
+def _own(refs: Sequence[HardSessionRef]) -> list[HardSessionRef]:
+    """The week's own sessions: not the seam, the previous week's last hard one."""
+    return [r for r in refs if not r.from_previous_week]
+
+
+def _week_change(iso: str, before: WeekAudit, after: WeekAudit, hard: tuple[dict, dict],
+                 quality: tuple[dict, dict]) -> str:
+    """One week's line: its hard and quality sessions that changed, then rest days and the longest run
+    of training days before → after (E-S188, E-S22)."""
+    parts = [
+        *_class_changes("hard", _own(before.spacing.hard_sessions), _own(after.spacing.hard_sessions), *hard),
+        *_class_changes("quality (not hard)", before.spacing.quality_sessions, after.spacing.quality_sessions,
+                        *quality),
+    ] or ["hard and quality sessions as before"]
+    was, now = before.recovery, after.recovery
+    parts.append(f"rest days {was.rest_days} → {now.rest_days} · training days in a row, at most "
+                 f"{was.max_consecutive_training_days} → {now.max_consecutive_training_days}")
+    return f"{iso}: " + " · ".join(parts)
+
+
+def _sport_order(before: WeekAudit, after: WeekAudit, sports: Iterable[str]) -> list[str]:
+    """``sports`` in the audit's own order, after the write's first; any it lists in neither last."""
+    order = [r.sport for r in after.ramp.sports] + [r.sport for r in before.ramp.sports]
+    wanted = set(sports)
+    return [s for s in dict.fromkeys(order) if s in wanted] + sorted(wanted - set(order))
+
+
+def changed_lines(
+    before: Mapping[str, WeekAudit], after: Mapping[str, WeekAudit], touched: Iterable[tuple[str, str]],
+) -> list[str]:
+    """``changed``: for each week in ``touched`` (``(iso_week, sport)`` of each session the write
+    changed, before and after) and in both audits, earliest first, a line per touched sport
+    (:func:`_sport_change`), the run spike when it moved (:func:`_spike_change`) and the week's line
+    (:func:`_week_change`); then :data:`LATER_WEEKS`."""
+    touched = set(touched)
+    hard = tuple({_key(r): r for week in audits.values() for r in _own(week.spacing.hard_sessions)}
+                 for audits in (before, after))
+    quality = tuple({_key(r): r for week in audits.values() for r in week.spacing.quality_sessions}
+                    for audits in (before, after))
+    lines: list[str] = []
+    for iso in sorted({iso for iso, _ in touched if iso in before and iso in after}):
+        was, now = before[iso], after[iso]
+        lines += [_sport_change(iso, sport, was, now)
+                  for sport in _sport_order(was, now, (s for w, s in touched if w == iso))]
+        if (spike := _spike_change(iso, was, now)) is not None:
+            lines.append(spike)
+        lines.append(_week_change(iso, was, now, hard, quality))
+    return [*lines, LATER_WEEKS]
+
+
 # ── state ────────────────────────────────────────────────────────────────────
 
 
@@ -413,26 +612,41 @@ def _spans(weeks: Sequence[str]) -> list[list[str]]:
     return spans
 
 
-def read_dose(session: Session, iso_weeks: Sequence[str], *, today: dt.date) -> Dose:
+def read_dose(
+    session: Session, iso_weeks: Sequence[str], *, today: dt.date, before: Mapping[str, dict | None] | None = None,
+) -> Dose:
     """The dose of ``iso_weeks`` (any order, repeats allowed) as stored now: the first
-    ``MAX_AUDIT_WEEKS`` of them, earliest first, each from the dated audit, and the state."""
-    from traen.coach.audit_read import build_dated_audit
+    ``MAX_AUDIT_WEEKS`` of them, earliest first, each from the dated audit, and the state.
+
+    ``before`` is a committed write's ``SessionsResult.before``, given for that write's answer only:
+    ``changed`` then opens the dose, :data:`CHANGED_NOTHING` when it is empty, else the weeks as they
+    stood before the write against the weeks now, read in one pass (``audit_read.build_write_audits``)."""
+    from traen.coach.audit_read import build_dated_audit, build_write_audits
     from traen.plan import items_read
 
     weeks = sorted(set(iso_weeks))
     shown, rest = weeks[:MAX_AUDIT_WEEKS], weeks[MAX_AUDIT_WEEKS:]
     audited: dict[str, WeekAudit] = {}
+    prior: dict[str, WeekAudit] = {}
+    touched: set[tuple[str, str]] = set()
     for span in _spans(shown):
-        report = build_dated_audit(
-            session, start=week_monday(span[0]), end=week_monday(span[-1]), evidence_date=today,
-        )
+        start, end = week_monday(span[0]), week_monday(span[-1])
+        if before:
+            pair = build_write_audits(session, start=start, end=end, evidence_date=today, before=before)
+            report = pair.after
+            prior.update({w.iso_week: w for w in pair.before.weeks if w.iso_week in span})
+            touched |= pair.touched
+        else:
+            report = build_dated_audit(session, start=start, end=end, evidence_date=today)
         audited.update({w.iso_week: w for w in report.weeks if w.iso_week in span})
     items = items_read.set_weeks(session, shown)
     more = None
     if rest:
         more = (f"{_plural(len(rest), 'more ISO week')} this write named, not shown here: {', '.join(rest)}; "
                 "plan_audit reads them")
+    changed = None if before is None else changed_lines(prior, audited, touched) if before else CHANGED_NOTHING
     return Dose(
+        changed=changed,
         state=read_state(session, today=today),
         weeks=[render_week(audited[iso], item=items.get(iso), today=today) for iso in shown],
         more=more,
@@ -449,7 +663,8 @@ def _labelled(label: str, value: str) -> list[str]:
 
 def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
     """A dose as plain lines, each field under the name ``put_sessions``' ``dose`` gives it: the
-    state, then each week headed by its ISO week (and its name in ``names``) and its ``week`` line."""
+    state, then each week headed by its ISO week (and its name in ``names``) and its ``week`` line.
+    No ``changed``: the brief reads no write."""
     names = names or {}
     state = dose.state
     lines = [f"goal: {state.goal}", f"phase: {state.phase}", *_labelled("absorbed_28d", state.absorbed_28d),
