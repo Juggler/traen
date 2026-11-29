@@ -58,6 +58,8 @@ jobs:
       app: ${{ github.event_name == 'workflow_dispatch' && 'true' || github.event_name == 'schedule' && 'false' || steps.filter.outputs.app }}
       full: ${{ steps.tier.outputs.full }}
       tree: ${{ steps.tier.outputs.tree }}
+      base: ${{ steps.tier.outputs.base }}
+      head: ${{ steps.tier.outputs.head }}
     steps:
       # The whole history, without file contents: the token leaves with the checkout, so no later
       # step can fetch, and both filters compare with a commit before this one (the last deployed,
@@ -156,6 +158,12 @@ jobs:
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          # A PR run tests GitHub's merge of the PR into `main`: HEAD's first parent is the `main` it
+          # tests against, its second the PR head. `repo-harness` records both for auto-merge.
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "base=$(git rev-parse --verify --quiet 'HEAD^1')" >> "$GITHUB_OUTPUT"
+            echo "head=$(git rev-parse --verify --quiet 'HEAD^2')" >> "$GITHUB_OUTPUT"
+          fi
 
   # ruff and the guards in both tiers; in the full tier also the dashboard's vitest suite
   # (`web-tests`) and `terraform-valid`. Everything check_repo.py runs but pytest.
@@ -359,6 +367,24 @@ jobs:
         with:
           name: tested-tree
           path: tested-tree.txt
+          retention-days: 7
+      # What a green PR run tested, in either tier, for auto-merge's question whether `main` has
+      # since moved under it in a way the suite can see (scripts/ci/verdict_holds.sh reads it).
+      - name: Record the merge this run tested
+        if: github.event_name == 'pull_request'
+        env:
+          FULL: ${{ needs.changes.outputs.full }}
+          BASE: ${{ needs.changes.outputs.base }}
+          PR_HEAD: ${{ needs.changes.outputs.head }}
+          TREE: ${{ needs.changes.outputs.tree }}
+        run: |
+          case "$FULL" in true) tier=full ;; false) tier=fast ;; *) tier= ;; esac
+          printf 'tier=%s\nbase=%s\nhead=%s\ntree=%s\n' "$tier" "$BASE" "$PR_HEAD" "$TREE" > tested-merge.txt
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: tested-merge
+          path: tested-merge.txt
           retention-days: 7
 
   # Auto-deploy to Scaleway (m002 ARCH-007), the app's only deploy: a push to main or a dispatch on
