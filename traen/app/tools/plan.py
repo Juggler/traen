@@ -274,7 +274,7 @@ def put_sessions(
         with refused_when_busy("put_sessions"):
             result = _put_sessions(
                 engine, puts, removals, author=author, reason=reason,
-                check_brief=brief_check("put_sessions", expected),
+                check_brief=brief_check("put_sessions", expected, athlete_id),
                 read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
             )
         _announce_sessions(athlete_id, result, reason)

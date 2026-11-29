@@ -40,7 +40,7 @@ def test_a_planted_caller_fails(scratch_tree, planted, said):
 
 
 @pytest.mark.parametrize("passed, said", [
-    ("expected_stamp=expected.stamp,", NO_STAMP), ("expected_inputs=expected.inputs", "without expected_inputs"),
+    ("expected_stamp=expected.stamp,", NO_STAMP), ("expected_inputs=expected.inputs, ", "without expected_inputs"),
 ])
 def test_the_published_tool_dropping_a_mark_fails(scratch_tree, passed, said):
     path = scratch_tree / TOOL

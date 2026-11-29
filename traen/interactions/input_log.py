@@ -36,17 +36,25 @@ where it was. The brief's count by kind (:func:`inputs_since`) does read instant
 is its insert's moment, as late in its transaction as the writer can put it, and the brief opens its
 window before the previous brief began (``traen.coach.items.brief``).
 
-**What a refusal says** when the mark moved (:data:`ATHLETE_WROTE`), once, for both plan writes.
+**What a refusal says** when the mark moved (:data:`ATHLETE_WROTE`), once, for both plan writes,
+and what it carries: the input itself (:func:`input_news`, one line each, read here from each
+input's own table by its ``ref``), raised as :class:`InputMoved` with the marks read under the
+athlete's item lock, from which the gate signs a fresh token (``traen.app.tools.plan_gate``). That
+text goes only to the athlete's own Claude, in the refusal; nothing logs it.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from traen.db.interactions_models import AthleteInput
+from traen.db.interactions_models import Answer, AthleteInput, SessionComment
+from traen.db.models import ActivityResult, RawActivity
+from traen.db.session_report_models import SessionReport
+from traen.timezone import athlete_local
 
 #: The ``source`` (or a report's ``updated_by``) the dashboard's own routes pass, and no tool can.
 APP = "dashboard"
@@ -55,6 +63,15 @@ APP = "dashboard"
 #: un-tick in ``recent_activities``). Said here once, for the session write's gate and the item write.
 ATHLETE_WROTE = ("the athlete added input in the app since the brief was built "
                  "(list_interactions and recent_activities read it)")
+#: How much earlier than the moment a brief read the mark its count of new input starts: the brief's
+#: part 1 (from the previous call's start) and a refusal's news (from its token's issue) alike. A
+#: row's ``at`` is its insert's, and its transaction commits a moment later, so an input written
+#: just before that brief read the mark and committed after it is counted. Input from those
+#: seconds may be counted twice; over-counting is the side to be on.
+INPUT_SLACK = dt.timedelta(seconds=5)
+#: The most inputs a refusal's news lists, oldest first, and the length of each line.
+NEWS_SHOWN = 10
+NEWS_LINE_MAX = 160
 
 
 def note_input(s: Session, kind: str, ref: object) -> None:
@@ -77,3 +94,78 @@ def inputs_since(s: Session, since: dt.datetime) -> dict[str, int]:
         .where(AthleteInput.at > since).group_by(AthleteInput.kind)
     ).all()
     return {kind: count for kind, count in rows}
+
+
+class InputMoved(Exception):
+    """A plan write's compare found the item stamp as the token signed it and the input mark moved.
+
+    ``stamp`` and ``inputs`` are the marks as read in that write's transaction, under the athlete's
+    item lock; ``news`` is :func:`input_news` since the token's issue, read there too. The gate turns
+    it into the ``STALE_BRIEF`` refusal with a fresh token (``traen.app.tools.plan_gate.input_moved``).
+    Its own text is the code alone, never the news, so a log of the exception carries no athlete text."""
+
+    def __init__(self, stamp: int, inputs: int, news: list[str]) -> None:
+        super().__init__("STALE_BRIEF")
+        self.stamp, self.inputs, self.news = stamp, inputs, news
+
+
+def input_news(s: Session, since: dt.datetime) -> list[str]:
+    """Each input the athlete made in the app after ``since``, oldest first: at most
+    :data:`NEWS_SHOWN` lines, then one counting the rest. A line is its kind, the id it is about and
+    the athlete's day and time, then for an answer its date and value and for a comment its text, cut
+    to :data:`NEWS_LINE_MAX` (``_news_line``). Each is read from its own table by its ``ref``, in the
+    caller's transaction and athlete scope; one whose row is gone (an un-ticked activity) says its id."""
+    rows = s.execute(
+        select(AthleteInput.kind, AthleteInput.ref, AthleteInput.at)
+        .where(AthleteInput.at > since).order_by(AthleteInput.at, AthleteInput.id)
+    ).all()
+    lines = [_cut(_news_line(s, kind, ref, at)) for kind, ref, at in rows[:NEWS_SHOWN]]
+    if len(rows) > NEWS_SHOWN:
+        lines.append(f"+{len(rows) - NEWS_SHOWN} more")
+    return lines
+
+
+def _flat(text: object) -> str:
+    return " ".join(str(text).split())
+
+
+def _cut(line: str) -> str:
+    return line if len(line) <= NEWS_LINE_MAX else line[: NEWS_LINE_MAX - 1] + "…"
+
+
+def _news_line(s: Session, kind: str, ref: str, at: dt.datetime) -> str:
+    when = f"{athlete_local(at):%Y-%m-%d %H:%M}"
+    if kind == "answer":
+        question_id, _, day = ref.rpartition(":")
+        value = s.execute(
+            select(Answer.value).where(Answer.question_id == question_id, Answer.answer_date == day)
+        ).scalar_one_or_none()
+        return f"answer {question_id} at {when}, for {day}: " + (_flat(value) if value is not None else "not stored")
+    if kind == "comment":
+        row = s.execute(select(SessionComment.session_id, SessionComment.body)
+                        .where(SessionComment.id == int(ref))).first() if ref.isdigit() else None
+        if row is None:
+            return f"comment {ref} at {when}"
+        return f"comment on {row.session_id} at {when}: {_flat(row.body)}"
+    if kind == "report":
+        # Through its activity, so a report detached by an un-tick says its id alone.
+        report_id = _uuid(ref)
+        raw = s.execute(
+            select(RawActivity.id, RawActivity.provider_activity_id).select_from(SessionReport)
+            .join(RawActivity, RawActivity.id == SessionReport.raw_activity_id)
+            .where(SessionReport.id == report_id)
+        ).first() if report_id is not None else None
+        if raw is None:
+            return f"report {ref} at {when}"
+        session_id = s.execute(  # one result per raw (uq_activity_result_raw_activity)
+            select(ActivityResult.planned_session_id).where(ActivityResult.raw_activity_id == raw.id)
+        ).scalar_one_or_none()
+        return f"report on {session_id or 'activity ' + raw.provider_activity_id} at {when}"
+    return f"activity {ref} at {when}"
+
+
+def _uuid(ref: str) -> uuid.UUID | None:
+    try:
+        return uuid.UUID(ref)
+    except ValueError:
+        return None

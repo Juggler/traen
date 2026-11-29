@@ -10,6 +10,8 @@ as ``expected_stamp`` and ``expected_inputs``, which it compares after the athle
 revision returns a fresh token, signed at the stamp after the write and the input mark the write
 compared, never one read later: input that landed after that comparison was read by no one. One
 that changed nothing returns none, so no token outlives its day unread (the one sent is still good).
+A moved input mark alone comes back from the core as ``InputMoved`` (it takes the token's issue as
+``inputs_since``), answered by the gate's ``input_moved``: the input and a fresh token for the retry.
 
 **Refusals** come back as :class:`~traen.refusal.CodedRefused` with the core's stable code; the log
 line carries the tool and the code, never the message, which may quote what the caller sent.
@@ -25,7 +27,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from traen.app.surface import write_author
-from traen.app.tools.plan_gate import BriefToken, PlanId, refused, refused_when_busy, signed_marks
+from traen.app.tools.plan_gate import BriefToken, PlanId, input_moved, refused, refused_when_busy, signed_marks
 from traen.coach.items.checks import ItemWarning
 from traen.coach.items.write import Dependant, ItemOutcome
 from traen.db.tenancy import athlete_context
@@ -203,6 +205,7 @@ def put_plan_items(
     from traen.app.mcp.brief_token import sign
     from traen.coach.items.write import PlanItemsRefused, put_items
     from traen.db.session import get_engine
+    from traen.interactions.input_log import InputMoved
     from traen.memo import analytics_memo, bounded_reads
 
     author = write_author()
@@ -218,9 +221,11 @@ def put_plan_items(
             with refused_when_busy("put_plan_items"), analytics_memo(), bounded_reads():
                 result = put_items(engine, puts, reason=reason, author=author, stamp_measures=stamp,
                                    print_measure=print_measure, confirm=confirm or (), expected_stamp=expected.stamp,
-                                   expected_inputs=expected.inputs)
+                                   expected_inputs=expected.inputs, inputs_since=expected.issued)
         except PlanItemsRefused as exc:
             raise refused("put_plan_items", exc.code, exc.message) from None
+        except InputMoved as moved:
+            raise input_moved("put_plan_items", athlete_id, moved) from None
         token = sign(athlete_id, result.stamp, expected.inputs) if result.write_id else None
     if any(outcome.status in _ITEM_CHANGES for outcome in result.items):
         notify_later(athlete_id, notify_plan_items_change, result.write_id)

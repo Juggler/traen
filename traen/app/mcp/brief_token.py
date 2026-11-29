@@ -16,8 +16,9 @@ are.
 **The key.** Derived from ``SESSION_SECRET`` with HKDF-SHA256 under this module's own salt and info
 (:func:`_derived_key`), in the pattern of ``traen.app.mcp.oauth._derived_key`` but a different
 label, so a brief token is never valid as an OAuth token or a session cookie, nor the other way
-round. The serializer's salt (``traen-mcp-brief``) separates it again. The key, the secret and the
-token never reach a log line or a refusal's message: a refusal says only which of the two codes.
+round. The serializer's salt (``traen-mcp-brief``) separates it again. The key and the secret never
+reach a log line or a refusal's message, nor does a token sent: a refusal says only which of the two
+codes (a fresh token, signed for the retry, is the one a refusal may carry).
 
 **The payload.** ``{"a": <athlete uuid>, "s": <stamp>, "i": <inputs>}``, signed with its issue time
 (``itsdangerous``'s timed serializer, HMAC-SHA256; the signature is compared in constant time by
@@ -25,6 +26,11 @@ token never reach a log line or a refusal's message: a refusal says only which o
 payload without both marks, each a whole number from 0 (one signed before the input mark), is not a
 current token. The payload is signed, not encrypted: it carries the athlete's internal id and two
 counts, readable by the athlete's own Claude that holds it, as an OAuth token carries its subject.
+
+**A refusal that hands one out.** When only the input mark moved, the write's refusal lists the new
+input and carries a fresh token signed here (:func:`sign`) with the marks the write read under the
+item lock, so one informed retry replaces a brief re-read (``traen.app.tools.plan_gate``, "When only
+the athlete's input moved"). A moved item stamp hands out none: the plan itself must be read again.
 """
 
 from __future__ import annotations
@@ -63,10 +69,13 @@ def _serializer() -> URLSafeTimedSerializer:
 
 
 class BriefMarks(NamedTuple):
-    """What a brief token signs beside its athlete: the item revision count and the input mark."""
+    """What a brief token signs beside its athlete: the item revision count and the input mark, and
+    when it was issued (the signature's own timestamp, to the second), from which a refusal for new
+    input lists that input (``traen.app.tools.plan_gate``)."""
 
     stamp: int
     inputs: int
+    issued: dt.datetime
 
 
 def sign(athlete_id: UUID | str, stamp: int, inputs: int) -> str:
@@ -121,4 +130,4 @@ def marks_of(token: str | None, athlete_id: UUID | str) -> BriefMarks:
         raise BriefTokenRefused("STALE_BRIEF", f"the brief token is older than 24 hours. {BRIEF_REPAIR}")
     if age < -_FUTURE_SKEW_S:
         raise BriefTokenRefused("STALE_BRIEF", _NOT_CURRENT)
-    return BriefMarks(stamp, inputs)
+    return BriefMarks(stamp, inputs, issued)

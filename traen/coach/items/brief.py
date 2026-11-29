@@ -59,7 +59,7 @@ from traen.analytics.weight_measures import w_per_kg_text
 from traen.db.coach_models import PlanRevision, PlanSession
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.tool_call_models import ToolCall
-from traen.interactions.input_log import input_mark, inputs_since
+from traen.interactions.input_log import INPUT_SLACK, input_mark, inputs_since
 from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday
 from traen.plan.items_read import StoredItems, revision_count
 from traen.schemas.plan_items import (
@@ -900,13 +900,9 @@ def _about(ctx: _Context, built: dt.datetime) -> list[str]:
     return lines
 
 
-#: How much earlier than the previous brief's start part 1's input window opens (:func:`_input_window`).
-INPUT_WINDOW_SLACK = dt.timedelta(seconds=5)
-
-
 def _input_window(called_at: dt.datetime, duration_ms: int) -> dt.datetime:
     """Where part 1 starts counting the athlete's input: where the previous brief began, less
-    :data:`INPUT_WINDOW_SLACK`, never where it was recorded. Its ``tool_calls`` row is stamped by the
+    ``input_log.INPUT_SLACK``, never where it was recorded. Its ``tool_calls`` row is stamped by the
     database after that brief was answered (``traen.app.mcp.calls.record_call``), so an input landing
     between that brief's read of the mark and the stamp would fall before a window opened at
     ``called_at``. The call's start is ``called_at`` less ``duration_ms``, which the app measures
@@ -914,7 +910,7 @@ def _input_window(called_at: dt.datetime, duration_ms: int) -> dt.datetime:
     input written just before the previous brief that landed while it read (a row's ``at`` is its
     insert, ``input_log.note_input``). So an input from those seconds may count twice, and one the
     previous brief missed is counted. The token's mark is a count, exact either way."""
-    return called_at - dt.timedelta(milliseconds=duration_ms) - INPUT_WINDOW_SLACK
+    return called_at - dt.timedelta(milliseconds=duration_ms) - INPUT_SLACK
 
 
 #: Part 1's names for the kinds of the athlete's input, in the order printed.

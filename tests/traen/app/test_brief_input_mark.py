@@ -12,21 +12,38 @@ previous one, by kind, and leaves Claude's out. Driven as the athlete's Claude c
 from __future__ import annotations
 
 import datetime as dt
+import logging
+import re
 
 import pytest
 from sqlalchemy import update
+from structlog.testing import capture_logs
 
-from tests.traen.app.plan_tool_calls import NOTE, SUBJECT, brief, item, ok, provision_two, refused, session_item, state
+from tests.traen.app.plan_tool_calls import (
+    NOTE,
+    SUBJECT,
+    brief,
+    item,
+    ok,
+    provision_two,
+    recorded,
+    refused,
+    session_item,
+    state,
+)
 from tests.traen.plan_seed import seed_week
+from traen.app.tools.plan_gate import RETRY_WITH_TOKEN
 from traen.db.context import use_athlete
 from traen.db.interactions_models import AthleteInput
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user
-from traen.interactions.input_log import ATHLETE_WROTE, input_mark
+from traen.interactions.input_log import ATHLETE_WROTE, NEWS_LINE_MAX, NEWS_SHOWN, input_mark
 from traen.timezone import athlete_today
 
 GATED = ("put_sessions", "put_plan_items")
 TICKED, OPEN, LIFT = "s_marktick01", "s_marktick02", "s_marklift01"
+#: A made-up marker that must reach the athlete's Claude in the refusal and never a log.
+SECRET = "Quokka-Zebra-0703"
 
 
 def _session(sid: str, day: str, title: str) -> str:
@@ -109,23 +126,104 @@ def _write(name: str, token: str) -> dict:
     return {"items": items, "brief": token, "reason": "made-up reason"}
 
 
+def _age_inputs(app) -> None:
+    """The fixture's ticks an hour back, past the slack before a token's issue, so a refusal lists
+    only what a test adds."""
+    with use_athlete(app["aid"]), open_session() as s:
+        s.execute(update(AthleteInput).values(at=dt.datetime.now(dt.UTC) - dt.timedelta(hours=1)))
+
+
+def _news(text: str) -> list[str]:
+    """The input a refusal lists: the lines between its opening and its token."""
+    assert text.startswith(f"ERROR: STALE_BRIEF: {ATHLETE_WROTE}:\n"), text
+    return text.split("\n")[1:text.split("\n").index(next(line for line in text.split("\n")
+                                                             if line.startswith("brief_token: ")))]
+
+
+def _token(text: str) -> str:
+    (line,) = [line for line in text.split("\n") if line.startswith("brief_token: ")]
+    return line.removeprefix("brief_token: ")
+
+
+#: How each kind's line opens.
+OPENS = {"answer": "answer ", "comment": f"comment on {OPEN} at ", "report": f"report on {TICKED} at ",
+         "tick": "activity man_", "untick": "activity man_", "capture": "activity man_"}
+
+
 @pytest.mark.parametrize("kind", list(ATHLETE_INPUT))
-def test_the_athletes_input_in_the_app_makes_both_writes_stale_and_names_list_interactions(app, kind):
+def test_the_athletes_input_makes_both_writes_stale_and_hands_out_a_token_for_one_retry(app, kind):
+    _age_inputs(app)
     token = brief()
     before = _mark(app)
     answered = ATHLETE_INPUT[kind](app)
     assert answered.status_code in (200, 201), answered.text
     assert _mark(app) == before + 1
     stored = state()
+    retry = {}
     for name in GATED:
         text = refused(name, _write(name, token))
-        assert text.startswith("ERROR: STALE_BRIEF: ") and ATHLETE_WROTE in text
         assert "list_interactions and recent_activities read it" in ATHLETE_WROTE
-        assert "plan_brief()" in text and text.endswith("Nothing was written.")
+        (line,) = _news(text)
+        assert line.startswith(OPENS[kind]) and len(line) <= NEWS_LINE_MAX, line
+        assert text.endswith(f"\n{RETRY_WITH_TOKEN}") and "plan_brief()" not in text
+        retry[name] = _token(text)
     assert state() == stored
-    fresh = brief()
-    assert ok("put_sessions", _write("put_sessions", fresh))["changed"]
-    assert ok("put_plan_items", _write("put_plan_items", fresh))["write_id"]
+    # One informed retry, no brief re-read: the token signs the marks the refused write read.
+    assert ok("put_sessions", _write("put_sessions", retry["put_sessions"]))["changed"]
+    assert ok("put_plan_items", _write("put_plan_items", retry["put_plan_items"]))["write_id"]
+
+
+def test_an_answer_is_listed_with_its_question_and_value_and_the_retry_writes(app):
+    _age_inputs(app)
+    token = brief()
+    app["client"].post(f"/api/questions/{app['question']}/answers", json={"value": "3"})
+    text = refused("put_plan_items", _write("put_plan_items", token))
+    (line,) = _news(text)
+    assert re.fullmatch(rf"answer {app['question']} at \d{{4}}-\d\d-\d\d \d\d:\d\d, for {app['today']}: 3", line), line
+    assert ok("put_plan_items", _write("put_plan_items", _token(text)))["write_id"]
+
+
+def test_an_item_write_between_brief_and_write_hands_out_no_token(app):
+    token = brief()
+    ok("put_plan_items", _write("put_plan_items", brief()))
+    app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": "made-up comment"})
+    for name in GATED:
+        text = refused(name, _write(name, token))
+        assert text.startswith("ERROR: STALE_BRIEF: ") and "items changed since the brief was built" in text, text
+        assert "brief_token: " not in text and "made-up comment" not in text and "plan_brief()" in text
+
+
+def test_more_than_ten_inputs_list_the_ten_oldest_and_count_the_rest(app):
+    _age_inputs(app)
+    token = brief()
+    for n in range(12):
+        app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": f"made-up comment {n:02d}"})
+    news = _news(refused("put_sessions", _write("put_sessions", token)))
+    assert len(news) == NEWS_SHOWN + 1 and news[-1] == "+2 more"
+    assert [line.rsplit(" ", 1)[1] for line in news[:NEWS_SHOWN]] == [f"{n:02d}" for n in range(NEWS_SHOWN)]
+
+
+def test_a_long_text_is_cut_short(app):
+    _age_inputs(app)
+    token = brief()
+    app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": "made-up words that run on " * 20})
+    (line,) = _news(refused("put_sessions", _write("put_sessions", token)))
+    assert len(line) == NEWS_LINE_MAX and line.endswith("…") and line.startswith(OPENS["comment"])
+
+
+def test_the_refusal_with_the_athletes_words_is_never_logged(app, caplog):
+    _age_inputs(app)
+    token = brief()
+    app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": f"made-up {SECRET}"})
+    caplog.set_level(logging.DEBUG)
+    with capture_logs() as logs:
+        texts = [refused(name, _write(name, token)) for name in GATED]
+    assert all(SECRET in text for text in texts)
+    fresh = [_token(text) for text in texts]
+    assert {entry.get("code") for entry in logs if entry["event"] == "plan_tool_refused"} == {"STALE_BRIEF"}
+    for secret in (SECRET, *fresh):
+        assert secret not in repr(logs) and secret not in caplog.text
+    assert [row.refusal_code for row in recorded("put_sessions")][-1] == "STALE_BRIEF"
 
 
 def test_the_same_answer_again_or_an_unchanged_report_is_no_new_input(app):
@@ -160,14 +258,6 @@ def test_a_session_write_moves_no_mark_and_the_item_writes_token_keeps_the_one_i
     # The fresh token signs the mark the write compared, so input after it is still news to it.
     assert refused("put_sessions", _write("put_sessions", out["brief_token"])).startswith(
         f"ERROR: STALE_BRIEF: {ATHLETE_WROTE}")
-
-
-def test_an_item_change_keeps_its_own_words(app):
-    token = brief()
-    ok("put_plan_items", _write("put_plan_items", brief()))
-    app["client"].post(f"/api/sessions/{OPEN}/comments", json={"body": "made-up comment"})
-    text = refused("put_sessions", _write("put_sessions", token))
-    assert text.startswith("ERROR: STALE_BRIEF: the plan's items changed since the brief was built"), text
 
 
 def test_part_one_counts_the_athletes_input_since_the_previous_brief_and_not_claudes(app):

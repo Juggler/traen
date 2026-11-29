@@ -38,8 +38,8 @@ def test_a_token_yields_its_marks_for_its_athlete_within_a_day():
     with time_machine.travel(CLOCK, tick=False):
         token = sign(A, 7, 3)
     with time_machine.travel(CLOCK + dt.timedelta(seconds=MAX_AGE_S), tick=False):
-        assert marks_of(token, A) == BriefMarks(stamp=7, inputs=3)
-        assert marks_of(token, str(A)) == (7, 3)
+        assert marks_of(token, A) == BriefMarks(stamp=7, inputs=3, issued=CLOCK)
+        assert marks_of(token, str(A))[:2] == (7, 3)
 
 
 def test_absent_is_no_brief_and_forged_tampered_or_another_athletes_is_stale():
@@ -102,7 +102,7 @@ def test_a_day_and_a_second_old_is_stale_and_so_is_one_from_the_future():
         assert _refused(token).code == "STALE_BRIEF"
     # The tolerance for a clock behind the issuer's is 300 s: 299 s early is read, 301 s is not.
     with time_machine.travel(CLOCK - dt.timedelta(seconds=299), tick=False):
-        assert marks_of(token, A) == (7, 3)
+        assert marks_of(token, A)[:2] == (7, 3)
     with time_machine.travel(CLOCK - dt.timedelta(seconds=301), tick=False):
         assert _refused(token).code == "STALE_BRIEF"
 

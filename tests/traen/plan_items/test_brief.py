@@ -33,7 +33,6 @@ from traen.coach.items.brief import (
     DEFAULT_CHARS,
     DOSE_MARK_CHARS,
     FIXED_MARK_CHARS,
-    INPUT_WINDOW_SLACK,
     build_brief,
 )
 from traen.coach.items.write import put_items
@@ -41,6 +40,7 @@ from traen.db.interactions_models import AthleteInput
 from traen.db.session import session_scope
 from traen.db.tool_call_models import ToolCall
 from traen.enums import SportType
+from traen.interactions.input_log import INPUT_SLACK
 from traen.interactions.store import create_check_in
 from traen.schemas.plan_items import ItemPut
 
@@ -366,8 +366,8 @@ def test_part_one_counts_input_that_landed_while_the_previous_brief_was_read(eng
         recorded = s.execute(select(func.max(ToolCall.called_at))).scalar_one()
         began = recorded - dt.timedelta(milliseconds=1_500)
         s.add(AthleteInput(kind="comment", ref="c_during", at=recorded - dt.timedelta(milliseconds=200)))
-        s.add(AthleteInput(kind="report", ref="r_at_start", at=began - INPUT_WINDOW_SLACK / 2))
-        s.add(AthleteInput(kind="answer", ref="a_before", at=began - INPUT_WINDOW_SLACK - dt.timedelta(seconds=1)))
+        s.add(AthleteInput(kind="report", ref="r_at_start", at=began - INPUT_SLACK / 2))
+        s.add(AthleteInput(kind="answer", ref="a_before", at=began - INPUT_SLACK - dt.timedelta(seconds=1)))
     about = _brief(engine, TODAY).text.split("\n\n")[0]
     assert "athlete's input in the app since: session comments 1 · session reports 1 (" in about, about
 
