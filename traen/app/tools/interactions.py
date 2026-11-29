@@ -37,22 +37,47 @@ _CheckInKind = Literal["scale_0_10", "bool", "text"]
 # same day, and nothing does now, so the flags put those words in front of the reader.
 # The health screen, the illness episode, message replies and health holds left with the
 # agents that kept them (``b5ff3d60:wiki/overall-project/mcp-pivot/tool-review.md``, §4.7).
+# Each question is named once (_each_question_once).
 def list_interactions(
     since: Annotated[str | None, Field(description=(
         "First day to read (ISO date); default 14 days before the athlete's today."
     ))] = None,
 ) -> dict:
-    """The athlete's input since a date (default 14 days back): check-ins with window, status and unanswered
-    days; answers for or given since, with their question; comments with their session's date and title; session
-    reports; flags where their words name illness, pain or low energy availability. Read it before changing the plan;
-    manage check-ins with create_check_in, update_check_in and answer_check_in."""
+    """The athlete's input since a date: check-ins with window, status and unanswered days; answers for or
+    given since, by question_id (plus prompt and kind if its check-in is unlisted); comments with their session;
+    session reports; flags on words naming illness, pain or low energy availability. Read it before changing the
+    plan; manage check-ins with create_check_in, update_check_in and answer_check_in."""
     from traen.interactions import athlete_input
 
     start = dt.date.fromisoformat(store.iso_date(since, "since")) if since is not None else None
     with athlete_context(), open_session() as s:
         today = athlete_today()
         view = athlete_input.list_interactions(s, start or today - dt.timedelta(days=DEFAULT_SINCE_DAYS), today=today)
-        return view.model_dump(mode="json", exclude_none=True)
+        return _each_question_once(view.model_dump(mode="json", exclude_none=True))
+
+
+#: What an answer drops when the result lists its check-in, which carries both.
+_QUESTION_FIELDS = ("prompt", "kind")
+
+
+def _each_question_once(view: dict) -> dict:
+    """The read with each question named once (WORKLOG D203): an answer whose check-in is listed
+    in the same result's ``check_ins`` carries its ``question_id``, ``date`` and ``value`` (and
+    ``given_on`` when it has one), and the question's ``prompt`` and ``kind`` stay on the check-in.
+    An answer whose check-in is not listed (its window ended before ``since``, or the question is
+    not visible in this scope) keeps whatever the view gave it.
+
+    Every answer carried its question's text and kind, the ``check_ins`` beside them already held
+    both, and a daily check-in answered every day repeated its question on each answer: about a
+    third of a 14-day read. The view (``athlete_input.list_interactions``) still pairs each answer
+    with its question for the readers inside traen."""
+    listed = {check_in["id"] for check_in in view.get("check_ins", ())}
+    view["answers"] = [
+        {key: value for key, value in answer.items() if key not in _QUESTION_FIELDS}
+        if answer["question_id"] in listed else answer
+        for answer in view.get("answers", ())
+    ]
+    return view
 
 
 def _check_in_view(s, row, *, today: dt.date, asked_today: bool) -> dict:
