@@ -11,9 +11,11 @@ used, each dropped with its ORM definition (the two-release rule, ``wiki/operati
   ``corrections.fk_correction_finding`` (a foreign-key check bypasses row-level security, so the correction
   carried its athlete through it). Its only dependant in the catalog is that key, ``id`` alone is the primary
   key, and the reads of ``findings`` go by ``uq_finding_stretch`` and ``ix_findings_athlete_id``.
-- ``coach_meta``: one row per athlete holding ``change_seq`` 0 and an ``updated_at`` stamp, unread since the
-  plan writes stopped numbering themselves there; the release before this one stopped ``seed_athlete``
-  writing its row, so nothing names it.
+- ``coach_meta``: one row per athlete holding ``change_seq``, a counter the app once numbered its plan
+  writes with (earlier images raised it; ``4a68bf36f5f5`` recorded 21 on the placeholder row), and an
+  ``updated_at`` stamp. The app's own bookkeeping, not anything an athlete gave, and unread since the plan
+  writes stopped numbering themselves there; the release before this one stopped ``seed_athlete`` writing
+  its row, so nothing names it.
 
 Production's counts were NOT read before this was written: the session that wrote it has no production
 access. The owner's decision assumed that no correction was ever applied on production; the guards below
@@ -24,9 +26,9 @@ tenant, the ``corrections`` rows and the ``activity_results`` rows whose ``hr_la
 refuses, naming only the two counts, if either is above zero: either would mean a correction stood on
 production, and a person must look before it is dropped. A refusal raises inside the migration's
 transaction, so nothing changes, the migrate Job fails, and the deploy stops there with nothing rolled
-(``scripts/infra/deploy_scaleway.py``). ``coach_meta`` has no guard (its values are known and read by
-nothing); its row count is written to the migrate Job's log in the same line as the two zeros, so the log
-records what went.
+(``scripts/infra/deploy_scaleway.py``). ``coach_meta`` has no guard (its counter is the app's own and read by
+nothing); its row count, and how many of its rows held a counter above 0, are written to the migrate Job's
+log in the same line as the two zeros, so the log records what went (counts only, never a value).
 
 What the guards see. Production's migrating role, ``traen_owner``, is neither a superuser nor BYPASSRLS
 and owns the three tables, whose row-level security is FORCED. The tenant policy reads
@@ -55,8 +57,9 @@ dependant on production, or a database without one of them, fails here loudly.
 
 The drops take an ACCESS EXCLUSIVE lock on the two tables, on ``activity_results`` and ``findings``, and on
 ``athletes`` (dropping a table's foreign keys removes their triggers on the tables they reference; measured on
-PostgreSQL 16). ``athletes`` and ``activity_results`` are read on every request and page, so the lock timeout
-gives up after 5 s rather than queue every reader behind a long one; the migration then fails as a refusal
+PostgreSQL 16). ``athletes`` and ``activity_results`` are read on every request and page, so each lock wait gives
+up after 5 s rather than queue every reader behind a long one (the drops take their locks one after another,
+so a reader can wait about 5 s per lock still to come, about 10 s at worst); the migration then fails as a refusal
 does, and the deploy can be run again.
 
 **Downgrade** restores the structures as they stood at ``a7d3f9c2e614``, EMPTY: ``uq_finding_athlete_id``;
@@ -97,6 +100,7 @@ _COUNTED = {
     "corrections": "SELECT id FROM corrections",
     "activity_results.hr_layer": "SELECT id FROM activity_results WHERE hr_layer IS NOT NULL",
     "coach_meta": "SELECT athlete_id FROM coach_meta",
+    "coach_meta.change_seq": "SELECT athlete_id FROM coach_meta WHERE change_seq <> 0",
 }
 
 _RECREATE_SQL = r"""
@@ -184,7 +188,7 @@ def upgrade() -> None:
     op.execute("DROP TABLE coach_meta")
     _say(
         f"dropped corrections (0 rows), activity_results.hr_layer (set on 0 rows) and coach_meta "
-        f"({counts['coach_meta']} row(s))"
+        f"({counts['coach_meta']} row(s), {counts['coach_meta.change_seq']} with a change_seq above 0)"
     )
 
 
