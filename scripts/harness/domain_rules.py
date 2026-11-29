@@ -1,5 +1,6 @@
 """Checks on the domain vocabularies and boundaries: environment, session assessments, the stored
-sex, commitments, test protocols, the past/done override, the audit and the overview."""
+sex, commitments, test protocols, the past/done override, the brief's marks, the audit and the
+overview."""
 
 from __future__ import annotations
 
@@ -1065,6 +1066,75 @@ def check_item_write_stamp() -> CheckResult:
     marks = " and ".join(ITEM_WRITE_STAMPS)
     return CheckResult(name, True, f"Every caller of {ITEM_WRITE} ({callers}) passes {marks}, "
                                    f"every caller of {SESSION_WRITE} {SESSION_WRITE_STAMP}.")
+
+
+#: The writers of the athlete's input in the app, by module, and the one call each makes: the input
+#: log's note (WORKLOG D199). ``_existing_completion`` is the upgrade a capture on a ticked session takes.
+INPUT_WRITERS = {
+    "traen/interactions/store.py": ("record_check_in_answer", "add_comment"),
+    "traen/interactions/session_report_write.py": ("put_session_report",),
+    "traen/sync/manual.py": ("log_manual_activity", "remove_completion", "_existing_completion"),
+}
+INPUT_LOG_MODULE = "traen/interactions/input_log.py"
+INPUT_NOTE = "note_input"
+
+
+def _names_the_note(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Name) and node.id == INPUT_NOTE) or (
+        isinstance(node, ast.Attribute) and node.attr == INPUT_NOTE)
+
+
+def check_athlete_input_noted() -> CheckResult:
+    """Every writer of the athlete's input in the app notes it, and nothing else does.
+
+    Each function `INPUT_WRITERS` names is defined at module level in its module and calls
+    `note_input` (`traen.interactions.input_log`) in its own body, by that name or as an attribute.
+    No other code under `traen/` names `note_input`, an import included, but the input log, which
+    defines it, and those functions.
+    Why: the brief token signs the count of `athlete_inputs` rows, and both plan writes compare it
+    under the athlete's item lock (WORKLOG D199). A writer that stops noting lets a plan write pass
+    against a brief that never saw the athlete's answer, comment, report, tick or un-tick; a stray
+    note, a tool's above all, would make what the athlete's Claude records itself stale its own brief.
+    Fix: call `note_input` in the writer, gated by its surface (`input_log.APP`), as its last write; a
+    new writer of the athlete's input joins `INPUT_WRITERS`, and a moved one is updated there.
+    Not seen: whether every branch reaches the call (`tests/traen/app/test_brief_input_mark.py`
+    drives each kind through the dashboard, and each recording through the tools).
+    """
+    name = "athlete-input-noted"
+    offenders: list[str] = []
+    for rel, writers in INPUT_WRITERS.items():
+        path = _paths.ROOT / rel
+        if not path.exists():
+            offenders.append(f"{rel} is gone: teach this check where its writers went")
+            continue
+        defined = {node.name: node for node in parsed(path).body if isinstance(node, ast.FunctionDef)}
+        for writer in writers:
+            function = defined.get(writer)
+            if function is None:
+                offenders.append(f"{rel} no longer defines {writer}: teach this check where it went")
+            elif not any(isinstance(node, ast.Call) and _names_the_note(node.func) for node in ast.walk(function)):
+                offenders.append(f"{rel}:{function.lineno} {writer} does not call {INPUT_NOTE}")
+    for path in _iter_py(_paths.TRAEN):
+        rel = _rel(path).replace("\\", "/")
+        if rel == INPUT_LOG_MODULE:
+            continue
+        tree = parsed(path)
+        allowed: set[int] = set()
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name in INPUT_WRITERS.get(rel, ()):
+                allowed |= {id(inner) for inner in ast.walk(node)}
+        for node in walked(tree):
+            imported = isinstance(node, ast.ImportFrom) and any(alias.name == INPUT_NOTE for alias in node.names)
+            if imported and rel in INPUT_WRITERS:
+                continue
+            if (imported or _names_the_note(node)) and id(node) not in allowed:
+                offenders.append(f"{rel}:{node.lineno} names {INPUT_NOTE} outside the writers of the athlete's input")
+    if offenders:
+        return CheckResult(name, False, "The athlete-input mark, written past its writers:\n"
+                           + "\n".join(f"  - {o}" for o in offenders))
+    writers = sum(len(names) for names in INPUT_WRITERS.values())
+    return CheckResult(name, True, f"Each of the {writers} writers of the athlete's input calls {INPUT_NOTE}, "
+                                   "and nothing else names it.")
 
 
 #: Identifiers that carry an acute:chronic ratio. None may appear in the plan audit
