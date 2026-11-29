@@ -2162,3 +2162,93 @@ def check_fenced_tables(root: Path | None = None) -> CheckResult:
             + "\n".join(f"  - {o}" for o in offences),
         )
     return CheckResult(name, True, f"{len(listed)} fenced tables, each listed and marked.")
+
+
+#: Where the refusal code's pattern is stated, once, and its name there.
+REFUSAL_CODE_MODULE = "traen/db/tool_call_models.py"
+REFUSAL_CODE_PATTERN_NAME = "REFUSAL_CODE_PATTERN"
+#: The constructors that take a refusal's code, by name, with the code's position (or keyword ``code``).
+REFUSAL_CODE_CALLS: dict[str, int] = {"CodedRefused": 0, "refused": 1, "PlanItemsRefused": 0, "BriefTokenRefused": 0}
+#: The plan write errors, which take a code by keyword only (``traen.coach.write.txn.PlanWriteError``).
+REFUSAL_CODE_KEYWORD_CALLS = ("PlanWriteError", "PlanWriteConflict", "PastOrDoneRefused")
+#: The one function that forwards its own ``code`` parameter: its callers are held to the rule instead.
+REFUSAL_CODE_FORWARDERS = {("traen/app/tools/plan_gate.py", "refused")}
+
+
+def _refusal_code_pattern(base: Path) -> re.Pattern[str] | None:
+    module = base / REFUSAL_CODE_MODULE
+    if not module.is_file():
+        return None
+    values = [v for v in (_assigned(node, REFUSAL_CODE_PATTERN_NAME) for node in parsed(module).body) if v]
+    if values and isinstance(values[-1], ast.Constant) and isinstance(values[-1].value, str):
+        return re.compile(values[-1].value)
+    return None
+
+
+def _refusal_code_argument(call: ast.Call) -> tuple[str, ast.expr | None] | None:
+    """The callee and the code a call of a coded constructor passes; None for any other call."""
+    callee = getattr(call.func, "id", None) or getattr(call.func, "attr", None)
+    keyword = next((kw.value for kw in call.keywords if kw.arg == "code"), None)
+    if callee in REFUSAL_CODE_CALLS:
+        at = REFUSAL_CODE_CALLS[callee]
+        if len(call.args) > at and not isinstance(call.args[at], ast.Starred):
+            return callee, call.args[at]
+        return callee, keyword
+    if callee in REFUSAL_CODE_KEYWORD_CALLS and keyword is not None:
+        return callee, keyword
+    return None
+
+
+def check_refusal_codes(root: Path | None = None) -> CheckResult:
+    """Every refusal code traen raises is a literal that fits the call record's pattern, or another refusal's.
+
+    Under `traen/`, each call of a `REFUSAL_CODE_CALLS` constructor passes its code (at its position, or as
+    `code=`), and each call of a `REFUSAL_CODE_KEYWORD_CALLS` error that passes `code=` passes it, as a
+    string literal that fits `REFUSAL_CODE_PATTERN` (read as a literal from `REFUSAL_CODE_MODULE`), or as an
+    attribute named `code` (`exc.code`, `fault.code`, a validation finding's: a code another constructor
+    made, held to this rule or to a `Literal`). A name, an f-string or a call fails, except the code
+    parameter inside a `REFUSAL_CODE_FORWARDERS` function, whose callers are judged instead.
+    Why: the call record keeps a refused call's code (`tool_calls.refusal_code`, read by
+    `traen.app.mcp.calls.refusal_code_of`) and says it is a code from traen's own code, never text the
+    caller sent. The database holds it to the pattern, so a code that does not fit is stored as NULL
+    without a word, and a code built from the caller's input could still fit it. Fix: raise with a literal
+    code in upper snake case, or re-raise another refusal's `.code`. `root` is for tests.
+    """
+    name = "refusal-codes"
+    base = root if root is not None else _paths.ROOT
+    pattern = _refusal_code_pattern(base)
+    if pattern is None:
+        return CheckResult(name, False, f"{REFUSAL_CODE_MODULE}: {REFUSAL_CODE_PATTERN_NAME} is not a literal string")
+    offences: list[str] = []
+    checked = 0
+    for path in _iter_py(base / "traen"):
+        rel = path.relative_to(base).as_posix()
+        tree = parsed(path)
+        forwarded = {
+            id(inner): {a.arg for a in node.args.args}
+            for node in walked(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (rel, node.name) in REFUSAL_CODE_FORWARDERS
+            for inner in ast.walk(node)
+        }
+        for call in walked(tree):
+            found = _refusal_code_argument(call) if isinstance(call, ast.Call) else None
+            if found is None:
+                continue
+            callee, code = found
+            checked += 1
+            if isinstance(code, ast.Constant) and isinstance(code.value, str):
+                if not pattern.fullmatch(code.value):
+                    offences.append(f"{rel}:{call.lineno} {callee}() raises {code.value!r}, which does not fit "
+                                    f"{pattern.pattern}")
+            elif isinstance(code, ast.Attribute) and code.attr == "code":
+                continue
+            elif not (isinstance(code, ast.Name) and code.id in forwarded.get(id(call), set())):
+                offences.append(f"{rel}:{call.lineno} {callee}() takes a code that is neither a literal nor "
+                                "another refusal's .code")
+    if offences:
+        return CheckResult(
+            name, False,
+            "A refusal code the call record cannot hold as a code from traen's own code:\n"
+            + "\n".join(f"  - {o}" for o in offences),
+        )
+    return CheckResult(name, True, f"{checked} coded refusals, each a literal code or another refusal's.")
