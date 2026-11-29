@@ -287,7 +287,6 @@ def _dose(iso_weeks: list[str]) -> dict:
     caller's athlete scope after the write's transaction committed, outside its lock; ``{"dose_unreadable":
     …}``, one line, when the read raises, logged by its type and never its text. The write stands either way."""
     from traen.coach.dose import DOSE_UNREADABLE, read_dose
-    from traen.db.errors import log_swallowed
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads
     from traen.timezone import athlete_today
@@ -296,7 +295,8 @@ def _dose(iso_weeks: list[str]) -> dict:
         with analytics_memo(), bounded_reads(), open_session() as session:
             dose = read_dose(session, iso_weeks, today=athlete_today())
     except Exception as exc:  # noqa: BLE001 — the write committed; a failed read never undoes or hides it
-        log_swallowed(log, "put_sessions dose read failed", exc)
+        # The type alone, no traceback: a validation error's text can quote a stored goal or phase title.
+        log.warning("put_sessions dose read failed", error_type=type(exc).__name__)
         return {"dose_unreadable": DOSE_UNREADABLE}
     return {"dose": dose.model_dump(mode="json", exclude_none=True)}
 

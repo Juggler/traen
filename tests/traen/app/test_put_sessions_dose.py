@@ -15,6 +15,7 @@ import pytest
 import time_machine
 import yaml
 from sqlalchemy import select
+from structlog.testing import capture_logs
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.app.plan_tool_calls import run_yaml
@@ -155,12 +156,18 @@ def test_more_than_four_weeks_shows_the_first_four_and_names_the_rest(pushes):
         "2 more ISO weeks this write named, not shown here: 2026-W47, 2026-W49; plan_audit reads them")
 
 
-def test_a_dose_read_that_raises_leaves_the_write_standing_with_one_line(monkeypatch, pushes):
+@pytest.mark.parametrize("message", [f"{SECRET} at postgresql://user:pw@db/traen", f"input_value='{SECRET}'"])
+def test_a_dose_read_that_raises_leaves_the_write_standing_with_one_line(monkeypatch, pushes, message):
+    """The log names the error's type alone: a validation error's text can quote a stored title."""
     def broken(*args, **kwargs):
-        raise RuntimeError(f"{SECRET} at postgresql://user:pw@db/traen")
+        raise RuntimeError(message)
 
     monkeypatch.setattr(dose, "read_dose", broken)
-    out = _put([_new("2026-10-24")])
+    with capture_logs() as logs:
+        out = _put([_new("2026-10-24")])
+    (failed,) = [e for e in logs if e["event"] == "put_sessions dose read failed"]
+    assert failed["error_type"] == "RuntimeError" and "exc_info" not in failed
+    assert SECRET not in repr(logs)
     assert list(out) == ["dose_unreadable", "sessions", "changed", "write_id"]
     assert out["dose_unreadable"] == dose.DOSE_UNREADABLE
     assert SECRET not in json.dumps(out) and "postgresql" not in json.dumps(out)
