@@ -166,9 +166,8 @@ def provision_user(
     else:
         athlete_id = athlete_id or uuid.uuid4()
 
-    # Migrate, then seed the athlete + its coach_meta (seed_athlete creates the Athlete
-    # row if missing). This also runs for an existing subject so provisioning is genuinely
-    # idempotent and repairs accounts created before per-athlete meta seeding.
+    # Migrate, then seed the athlete (seed_athlete creates the Athlete row if missing).
+    # This also runs for an existing subject, so provisioning is genuinely idempotent.
     with use_athlete(athlete_id):
         engine = get_engine()
         migrate_to_head(engine)

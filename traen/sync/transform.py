@@ -25,7 +25,7 @@ from traen.db.models import (
 from traen.enums import SportType
 from traen.hr_quality.detector import detect
 from traen.hr_quality.series import series_from_fit
-from traen.hr_quality.service import layer_input, record_findings
+from traen.hr_quality.service import record_findings
 from traen.schemas.streams import encode_stream
 from traen.sync.activity_flags import flagged
 from traen.transformers.base import RICH_FIELDS, TransformerResult
@@ -59,7 +59,6 @@ def delete_results_for_raw(db: Session, raw_id) -> bool:
 
 
 def derive_with_fit(
-    db: Session,
     raw: RawActivity,
     athlete_metrics: dict,
     zone_sets,
@@ -79,9 +78,6 @@ def derive_with_fit(
             fit_data = parse_fit(raw.fit_data)
         except ValueError as exc:
             raise FitParseError(str(exc)) from exc
-    # The recording's standing heart-rate corrections (WP47): every transform reads them here, a sync's, a
-    # retransform's and the dry run's alike, so none can drop one. None without a correction.
-    hr_layer = layer_input(db, raw) if fit_data is not None else None
     tr = transformer.transform(
         raw.raw_data,
         athlete_metrics,
@@ -89,7 +85,6 @@ def derive_with_fit(
         zone_sets=zone_sets,
         detail_data=raw.detail_data,
         weather_data=raw.weather_data,
-        hr_layer=hr_layer,
     )
     return tr, fit_data
 
@@ -168,7 +163,6 @@ def _result_row(raw: RawActivity, tr: TransformerResult, anomalies: list | None)
         load_basis=tr.load_basis,
         hr_load_score=tr.hr_load_score,
         hr_load_model=tr.hr_load_model,
-        hr_layer=tr.hr_layer,
         **{name: getattr(tr, name) for name in RICH_FIELDS},
     )
 
@@ -176,7 +170,7 @@ def _result_row(raw: RawActivity, tr: TransformerResult, anomalies: list | None)
 def _record_hr_findings(db: Session, raw: RawActivity, tr: TransformerResult, fit_data) -> None:
     """The heart-rate detector's findings over the device's own reading (WP47)."""
     # The heart-rate detector (WP47) over the device's own reading: its findings are kept once each,
-    # so a retransform writes nothing new. It raises findings only; nothing here applies a correction.
+    # so a retransform writes nothing new. It raises findings only; no figure reads them.
     if fit_data is not None:
         record_findings(db, raw, detect(series_from_fit(fit_data, tr.sport_type)))
 

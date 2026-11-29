@@ -1,5 +1,5 @@
 ---
-summary: Flags a doubtful reading beside its value; a correction is a separate, undoable layer.
+summary: Flags a doubtful reading beside its value.
 intent: active
 built: done
 ---

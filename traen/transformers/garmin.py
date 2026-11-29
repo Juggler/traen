@@ -13,17 +13,7 @@ from pydantic import BaseModel, ConfigDict, SkipValidation
 from traen.clock_text import pace_per_km
 from traen.db.models import ActivityResult
 from traen.enums import HrLoadModel, LoadBasis, SportType
-from traen.hr_quality import config as hr_config
-from traen.hr_quality.layer import (
-    HR_NOT_MEASURED,
-    HrLayer,
-    HrLayerInput,
-    HrLayerSummary,
-    HrSecond,
-    build_layer,
-)
 from traen.intensity_domains import DOMAIN_TABLE, SCHEMA_FOR_STREAM
-from traen.rpe import manual_session_if
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS
 from traen.swim_load import swim_clock_seconds, swim_load
 from traen.transformers.base import (
@@ -360,25 +350,6 @@ def _apply_run_load(result: dict, pace_load: float | None, hr_load: float | None
     elif hr_load is not None:
         result["load_score"] = hr_load
         result["load_basis"] = LoadBasis.HR
-
-
-def _rpe_rung(result: dict, normalized: dict, sport_type: SportType, reported_rpe: float | None) -> None:
-    """Under a heart-rate correction only (WP47; the first pre-review, section 2): a run or ride scored from
-    heart rate alone whose series is under ``MIN_HR_COVERAGE`` measured or estimated takes the athlete's
-    reported session RPE before the flat duration rate. A session RPE observes the session that was done
-    (E-S40); the flat rate is an assumed intensity. It reads RPE as the manual ladder does (Friel's session
-    table, read ``MANUAL_RPE_DISCOUNT_POINTS`` lower: ``traen.rpe.manual_session_if``). Every other recording
-    keeps its ladder untouched."""
-    if result.get("load_score") is not None or reported_rpe is None:
-        return
-    if sport_type not in (SportType.RUN, SportType.BIKE):
-        return
-    minutes = _duration_seconds(normalized) / 60
-    if minutes <= 0:
-        return
-    intensity = manual_session_if(int(round(reported_rpe)), minutes)
-    result["load_score"] = round(tss(minutes / 60, intensity), 1)
-    result["load_basis"] = LoadBasis.RPE
 
 
 def _apply_swim_load(result: dict, normalized: dict) -> None:
@@ -839,86 +810,6 @@ def _aerobic_decoupling(
     return round((ef_1 - ef_2) / ef_1 * 100, 2)
 
 
-def _touches_work(layer: HrLayer, bout_result: BoutDetectorResult) -> bool:
-    """Whether a corrected second lies in the work portion decoupling is read over (WP47)."""
-    start, end = bout_result.work_window(len(layer.values))
-    return any(layer.corrected(t) for t in range(start, end))
-
-
-def _measured_split_hr(
-    split: SplitResult, layer: HrLayer, records: "list[FitRecord]", start: int, end: int, lthr, hr_zones
-) -> None:
-    """A lap a correction touches: its heart rates from measured seconds only, and only when at least
-    ``MEASURED_SHARE_FLOOR`` of its timer seconds are measured; otherwise none (WP47; the existing 80 % rule)."""
-    timer = [t for t in range(start, min(end, len(records))) if not records[t].is_pause]
-    measured = [layer.values[t] for t in timer if layer.provenance[t] is HrSecond.MEASURED]
-    if not timer or len(measured) / len(timer) < hr_config.MEASURED_SHARE_FLOOR:
-        split.avg_hr = split.max_hr = split.zone_hr = None
-        return
-    split.avg_hr = round(sum(measured) / len(measured))
-    split.max_hr = round(max(measured))
-    split.zone_hr = compute_split_zone_distribution(measured, lthr, hr_zones) if lthr else None
-
-
-def _layer_summary(
-    layer: HrLayer,
-    records: "list[FitRecord]",
-    *,
-    sport_type: SportType,
-    bout_result: BoutDetectorResult | None,
-    hr_load_inputs: tuple,
-    summary_timer_s: float | None = None,
-) -> HrLayerSummary:
-    """What a transform under a correction stores beside the figures (``HrLayerSummary``, WP47)."""
-    timer = [t for t, r in enumerate(records) if not r.is_pause]
-    kinds = [layer.provenance[t] for t in timer]
-    scored = [layer.values[t] for t in timer if layer.values[t] is not None]
-    measured = [layer.values[t] for t in timer if layer.provenance[t] is HrSecond.MEASURED]
-    lthr, resting_hr, model, hr_max = hr_load_inputs
-    measured_stream = [layer.values[t] if layer.provenance[t] is HrSecond.MEASURED else None for t in timer]
-    measured_load = (
-        _compute_hr_load_score(
-            measured_stream, lthr, resting_hr, model=model, hr_max=hr_max, summary_timer_s=summary_timer_s
-        )
-        if measured and lthr and lthr > 0 and resting_hr is not None
-        else None
-    )
-    # Efficiency from measured seconds only: over the steady (work) portion of ONE continuous effort, output
-    # and heart rate from the same seconds, and only with enough of it measured (the pre-reviews' heuristic).
-    eligible, minutes, ef_output, ef_hr = False, 0.0, None, None
-    continuous = bout_result is not None and bout_result.structure == "continuous"
-    if continuous and sport_type in (SportType.RUN, SportType.BIKE):
-        start, end = bout_result.work_window(len(records))
-        work = [t for t in range(start, end) if not records[t].is_pause]
-        output = _record_speed if sport_type == SportType.RUN else _record_power
-        pairs = [
-            (value, layer.values[t])
-            for t in work
-            if layer.provenance[t] is HrSecond.MEASURED and (value := output(records[t])) is not None
-        ]
-        minutes = round(len(pairs) / 60, 1)
-        if pairs:
-            ef_output = round(sum(v for v, _ in pairs) / len(pairs), 3)
-            ef_hr = round(sum(h for _, h in pairs) / len(pairs), 2)
-        eligible = bool(
-            work
-            and len(pairs) / 60 >= hr_config.EF_MIN_MEASURED_MINUTES
-            and len(pairs) / len(work) >= hr_config.EF_MIN_MEASURED_SHARE
-        )
-    return HrLayerSummary(
-        estimated_s=sum(1 for kind in kinds if kind is HrSecond.ESTIMATED),
-        no_reading_s=sum(1 for kind in kinds if kind is HrSecond.WITHHELD),
-        measured_s=len(measured),
-        avg_hr=round(sum(scored) / len(scored)) if scored else None,
-        measured_max_hr=round(max(measured)) if measured else None,
-        measured_hr_load=measured_load,
-        ef_eligible=eligible,
-        ef_measured_minutes=minutes,
-        ef_output=ef_output,
-        ef_hr=ef_hr,
-    )
-
-
 def _summary_speed_ms(normalized: dict) -> float | None:
     """A summary's average speed, distance over duration in m/s — never read back from
     the rounded pace string, which moved a run's load by up to a second per km (BH-65)."""
@@ -1350,15 +1241,10 @@ class _StreamSeries(BaseModel):
     active_records: SkipValidation[list[FitRecord]]
     #: One heart rate per timer second as the device read it, None where it read none.
     active_hr: SkipValidation[list[int | None]]
+    #: Its readings only: what the zone minutes and the average read.
     valid_hr: SkipValidation[list[int]]
-    #: The active heart-rate corrections laid over the records (WP47); None without one.
-    layer: SkipValidation[HrLayer | None]
-    #: What the measured-only readers read: the records themselves without a correction.
-    measured_records: SkipValidation[list[FitRecord]]
-    #: The heart rate the load, the zone minutes and the average read, its readings only.
-    valid_scored: SkipValidation[list[float]]
     #: That heart rate per timer second, the stream TRIMP's input; [] without a reading.
-    hr_stream: SkipValidation[list[float | None]]
+    hr_stream: SkipValidation[list[int | None]]
     valid_power: SkipValidation[list[float]]
     #: Power per timer second, None where the meter gave no reading; [] without a reading.
     active_power: SkipValidation[list[float | None]]
@@ -1505,18 +1391,17 @@ def _from_stream(
     athlete_metrics: dict,
     fit_data: FitData,
     zone_sets: list | None,
-    hr_layer: HrLayerInput | None,
     sport_type: SportType,
     anchors: _Anchors,
     hr_zones: list,
     power_zones: list,
 ) -> dict:
     """The fields a FIT with records derives: its streams, laps and lengths, and the label read off them."""
-    series = _stream_series(fit_data, hr_layer)
+    series = _stream_series(fit_data)
     power_spikes_detected = _power_spikes_detected(series.valid_power, anchors.ftp)
     hr_dropouts_detected = _hr_dropouts_detected(series.active_hr, series.valid_hr)
     weighted_power = _stream_weighted_power(normalized, series.valid_power)
-    load = _stream_load(sport_type, normalized, athlete_metrics, anchors, series, weighted_power, hr_layer)
+    load = _stream_load(sport_type, normalized, athlete_metrics, anchors, series, weighted_power)
     # The flat per-hour fallback scores what no rung did before anything reads the load, as on the
     # summary path; the label reads only a measured load either way (`_load_unmeasured`).
     load = _with_duration_fallback(load, normalized, sport_type)
@@ -1533,11 +1418,14 @@ def _from_stream(
     # The watch's own steps (WP15), [] without step data.
     steps = _watch_step_windows(fit_data, sport_type)
     if thresholds:
-        intent = _intent_stream(fit_data, thresholds, series.layer)
+        intent = _intent_stream(fit_data, thresholds)
         bout_result, analysis_bouts = _session_bouts(intent, thresholds, splits, sport_type, steps, zone_sets)
-        hr_pace_decoupling, classifier_decoupling = _decoupling(fit_data, sport_type, bout_result, series.layer)
+        # Aerobic decoupling — only now, because it needs the detector's
+        # two answers: was this ONE continuous effort, and where does its
+        # work portion start and end (audit 2.10; see the constant).
+        hr_pace_decoupling = _aerobic_decoupling(fit_data.records, sport_type=sport_type, bout_result=bout_result)
         features, total_dur_s = _intent_features(
-            intent, thresholds, splits, sport_type, normalized, classifier_decoupling, load
+            intent, thresholds, splits, sport_type, normalized, hr_pace_decoupling, load
         )
         session_intent = _session_label(
             features,
@@ -1551,7 +1439,6 @@ def _from_stream(
             total_dur_s=total_dur_s,
             load=load,
             hr_pace_decoupling=hr_pace_decoupling,
-            classifier_decoupling=classifier_decoupling,
         )
     else:
         bout_result = analysis_bouts = hr_pace_decoupling = None
@@ -1559,19 +1446,19 @@ def _from_stream(
     session_intent = _with_ratio_basis(session_intent, load)
 
     interval_analysis = _interval_analysis(
-        thresholds, analysis_bouts, series.measured_records, athlete_metrics, sport_type
+        thresholds, analysis_bouts, fit_data.records, athlete_metrics, sport_type
     )
     interval_summary = _stream_title(
-        sport_type, normalized, fit_data, splits, steps, zone_sets, series.layer, session_intent
+        sport_type, normalized, fit_data, splits, steps, zone_sets, session_intent
     )
     peak_powers, peak_efforts = _peak_efforts(sport_type, series.active_records, series.active_power)
     peaks = _peak_power_columns(peak_powers, normalized, fit_data, series.active_records)
-    _set_split_zones(splits, fit_data, series.layer, sport_type, anchors.lthr, anchors.ftp, hr_zones, power_zones)
+    _set_split_zones(splits, fit_data, sport_type, anchors.lthr, anchors.ftp, hr_zones, power_zones)
     all_splits = _with_pool_lengths(splits, fit_data)
 
     # Downsampled stream — captured now because the FIT is only
     # reliably in hand at transform time (cloud strips it afterwards).
-    built = build_stream_payload(series.measured_records)
+    built = build_stream_payload(fit_data.records)
     stream_payload, stream_start = built if built is not None else (None, None)
 
     fields = {
@@ -1601,42 +1488,18 @@ def _from_stream(
         # FIT stream present → always full
         "data_tier": "full",
     }
-    if series.layer is not None:
-        fields["hr_layer"] = _layer_summary(
-            series.layer,
-            fit_data.records,
-            sport_type=sport_type,
-            bout_result=bout_result,
-            hr_load_inputs=(anchors.lthr, anchors.resting_hr, anchors.hr_model, anchors.hr_max),
-            summary_timer_s=_duration_seconds(normalized),
-        ).model_dump(mode="json")
     return fields
 
 
-def _stream_series(fit_data: FitData, hr_layer: HrLayerInput | None) -> _StreamSeries:
-    """The per-timer-second series: the records, heart rate as read and as scored under a correction, power."""
+def _stream_series(fit_data: FitData) -> _StreamSeries:
+    """The per-timer-second series: the records, heart rate, power."""
     active_records = [r for r in fit_data.records if not r.is_pause]
     # One HR sample per timer second, None where the strap gave no reading: the
     # HR load sums the observed seconds and scales them to the timer (BH-02), when
     # they are at least MIN_HR_COVERAGE of it (BH-126).
     active_hr = active_hr_stream(fit_data.records)
     valid_hr = [hr for hr in active_hr if hr is not None]
-    # Under an active heart-rate correction (WP47), the load, zone minutes and the average read the
-    # device's heart rate with the corrections laid over it, and the measured-only readers read
-    # `measured_records`; without one, `layer` is None and every reader reads the records as before.
-    layer = (
-        build_layer(fit_data.records, hr_layer.corrections)
-        if hr_layer is not None and hr_layer.corrections
-        else None
-    )
-    measured_records = layer.measured_records(fit_data.records) if layer is not None else fit_data.records
-    scored_hr = (
-        [value for value, r in zip(layer.values, fit_data.records, strict=True) if not r.is_pause]
-        if layer is not None
-        else active_hr
-    )
-    valid_scored = [hr for hr in scored_hr if hr is not None]
-    hr_stream = scored_hr if valid_scored else []
+    hr_stream = active_hr if valid_hr else []
     valid_power = [r.power for r in active_records if r.power is not None]
     # Power per timer second, None where the meter gave no reading. NP reads the
     # readings alone (`valid_power`): a second without one — a dropout, or WP1's
@@ -1649,9 +1512,6 @@ def _stream_series(fit_data: FitData, hr_layer: HrLayerInput | None) -> _StreamS
         active_records=active_records,
         active_hr=active_hr,
         valid_hr=valid_hr,
-        layer=layer,
-        measured_records=measured_records,
-        valid_scored=valid_scored,
         hr_stream=hr_stream,
         valid_power=valid_power,
         active_power=active_power,
@@ -1718,7 +1578,6 @@ def _stream_load(
     anchors: _Anchors,
     series: _StreamSeries,
     weighted_power: int | None,
-    hr_layer: HrLayerInput | None,
 ) -> _Load:
     """The stream path's load, its basis and HR model, and the whole-session ratio (no duration fallback yet)."""
     lthr, ftp, resting_hr = anchors.lthr, anchors.ftp, anchors.resting_hr
@@ -1735,7 +1594,7 @@ def _stream_load(
     wp = weighted_power
     # The summary's timer, which the HR coverage reads beside the stream's (E-S177).
     summary_timer_s = _duration_seconds(normalized)
-    avg_hr_stream = sum(series.valid_scored) / len(series.valid_scored) if series.valid_scored else None
+    avg_hr_stream = sum(series.valid_hr) / len(series.valid_hr) if series.valid_hr else None
     if sport_type == SportType.RUN:
         threshold_speed = athlete_metrics.get("threshold_speed")
         speeds = [r.speed for r in series.active_records if r.speed is not None]
@@ -1772,8 +1631,6 @@ def _stream_load(
     elif sport_type == SportType.SWIM:
         # The summary's clocks, not the stream; the intensity ratio stays None for swims.
         _apply_swim_load(ladder, normalized)
-    if series.layer is not None:
-        _rpe_rung(ladder, normalized, sport_type, hr_layer.reported_rpe)
     _name_hr_model(ladder, hr_model)
     return _Load(**ladder, intensity_ratio=intensity_ratio, intensity_ratio_basis=intensity_ratio_basis)
 
@@ -1789,8 +1646,8 @@ def _stream_distributions(
     """``(zone_distribution, power_zone_distribution, intensity_histogram)`` from the seconds with a reading."""
     zone_distribution = power_zone_distribution = intensity_histogram = None
     # Zone distribution from HR stream
-    if series.valid_scored and lthr and lthr > 0:
-        zone_distribution = _compute_zone_distribution(series.valid_scored, lthr, hr_zones)
+    if series.valid_hr and lthr and lthr > 0:
+        zone_distribution = _compute_zone_distribution(series.valid_hr, lthr, hr_zones)
 
     # Power zone distribution from power stream
     if sport_type == SportType.BIKE and series.valid_power and ftp and ftp > 0:
@@ -1840,7 +1697,7 @@ def _recorded_lap_hr(splits: list[SplitResult], records: list[FitRecord]) -> Non
     The lap message's average can lie outside every reading its seconds hold: the watch summed a
     stream its records do not carry, or counted a missing second as 0 bpm (``_beat_rate``: 0 is no
     reading). Then the lap's average and maximum are the recorded ones, over its timer seconds'
-    readings alone, when they cover at least ``MEASURED_SHARE_FLOOR`` of the lap; otherwise, and
+    readings alone, when they cover at least ``MIN_HR_COVERAGE`` of the lap; otherwise, and
     whenever the lap's own figure is possible, it stands. A lap is placed by its stream offset, to
     the next lap's (``_set_split_zones``' window); without every offset none is read.
     """
@@ -1852,7 +1709,7 @@ def _recorded_lap_hr(splits: list[SplitResult], records: list[FitRecord]) -> Non
         end = splits[i + 1].stream_offset_s if i + 1 < len(splits) else len(records)
         timer = [r for r in records[split.stream_offset_s:end] if not r.is_pause]
         beats = [hr for r in timer if (hr := _observed_hr(r)) is not None]
-        if not beats or len(beats) / len(timer) < hr_config.MEASURED_SHARE_FLOOR:
+        if not beats or len(beats) / len(timer) < MIN_HR_COVERAGE:
             continue
         if min(beats) <= split.avg_hr <= max(beats):
             continue
@@ -1860,7 +1717,7 @@ def _recorded_lap_hr(splits: list[SplitResult], records: list[FitRecord]) -> Non
         split.max_hr = max(beats)
 
 
-def _intent_stream(fit_data: FitData, thresholds: ResolvedThresholds, layer: HrLayer | None) -> _IntentStream:
+def _intent_stream(fit_data: FitData, thresholds: ResolvedThresholds) -> _IntentStream:
     """The detector's stream on the thresholds' metric, one value per record, with its reading and pause masks."""
     # Build positionally-aligned intent stream so bout detector
     # indices match record positions; a position with no reading holds 0,
@@ -1874,12 +1731,6 @@ def _intent_stream(fit_data: FitData, thresholds: ResolvedThresholds, layer: HrL
         raw_values = [r.power for r in fit_data.records]
     elif thresholds.metric == "speed":
         raw_values = [r.speed for r in fit_data.records]
-    elif layer is not None:
-        # Heart rate is the detector's metric and a correction stands (WP47): it reads the layer,
-        # estimated seconds as estimated and withheld ones as no reading, so a false bout made of
-        # the artefact cannot set the structure that gates the estimate (the science
-        # post-review's must before automatic correction). Without one, the device's reading.
-        raw_values = list(layer.values)
     else:
         raw_values = [_observed_hr(r) for r in fit_data.records]
     intent_stream = [value if value is not None else 0 for value in raw_values]
@@ -1921,37 +1772,13 @@ def _session_bouts(
     return bout_result, analysis_bouts
 
 
-def _decoupling(
-    fit_data: FitData, sport_type: SportType, bout_result: BoutDetectorResult, layer: HrLayer | None
-) -> tuple[float | None, float | None]:
-    """``(the stored hr_pace_decoupling, the classifier's)`` over the detector's work portion."""
-    # Aerobic decoupling — only now, because it needs the detector's
-    # two answers: was this ONE continuous effort, and where does its
-    # work portion start and end (audit 2.10; see the constant).
-    device_decoupling = _aerobic_decoupling(
-        fit_data.records, sport_type=sport_type, bout_result=bout_result
-    )
-    # Under a correction that touches the work portion, decoupling is None, never recomputed on
-    # what remains (the first pre-review, section 1). The classifier and its features read NO
-    # decoupling under any correction, as a non-continuous session's do: a label must not rest on
-    # the device's figure, which an artefact can drive strongly negative (the science post-review's
-    # must before automatic correction). Without a correction they read the device's, as before.
-    hr_pace_decoupling = (
-        None
-        if layer is not None and _touches_work(layer, bout_result)
-        else device_decoupling
-    )
-    classifier_decoupling = None if layer is not None else device_decoupling
-    return hr_pace_decoupling, classifier_decoupling
-
-
 def _intent_features(
     intent: _IntentStream,
     thresholds: ResolvedThresholds,
     splits: list[SplitResult],
     sport_type: SportType,
     normalized: dict,
-    classifier_decoupling: float | None,
+    hr_pace_decoupling: float | None,
     load: _Load,
 ) -> tuple[np.ndarray, int]:
     """``(the k-NN's feature vector, the session's seconds)``, read on the reference thresholds' bouts."""
@@ -1970,7 +1797,7 @@ def _intent_features(
         bout_result=feature_bout_result,
         thresholds=feature_thresholds,
         total_duration_s=total_dur_s,
-        hr_pace_decoupling=classifier_decoupling,
+        hr_pace_decoupling=hr_pace_decoupling,
         # No load of a swim's: it is the clock, and the references' column is constant zero.
         load_score=0.0 if sport_type == SportType.SWIM else load.load_score,
         is_hr_fallback=intent.is_hr_fallback,
@@ -1992,7 +1819,6 @@ def _session_label(
     total_dur_s: int,
     load: _Load,
     hr_pace_decoupling: float | None,
-    classifier_decoupling: float | None,
 ) -> dict:
     """The session's label (``session_intent``): the k-NN composite, its work portion and decoupling basis."""
     # Classified ONCE, after the whole-session ratio is settled. The
@@ -2005,7 +1831,7 @@ def _session_label(
         bout_result=bout_result,
         total_duration_s=total_dur_s,
         intensity_ratio=load.intensity_ratio,
-        hr_pace_decoupling=classifier_decoupling,
+        hr_pace_decoupling=hr_pace_decoupling,
         is_hr_fallback=intent.is_hr_fallback,
         load_score=_volume_gate_reading(sport_type, load.load_score, load.load_basis, normalized, athlete_metrics),
     )
@@ -2035,7 +1861,7 @@ def _session_label(
 def _interval_analysis(
     thresholds: ResolvedThresholds | None,
     analysis_bouts: BoutDetectorResult | None,
-    measured_records: list[FitRecord],
+    records: list[FitRecord],
     athlete_metrics: dict,
     sport_type: SportType,
 ) -> dict | None:
@@ -2043,7 +1869,7 @@ def _interval_analysis(
     # Interval analytics enrichment
     if thresholds and (analysis_bouts.watch_steps or len(analysis_bouts.work_bouts) >= 2):
         analysis = compute_interval_analytics(
-            records=measured_records,
+            records=records,
             bout_result=analysis_bouts,
             athlete_metrics=athlete_metrics,
             sport_type=sport_type,
@@ -2060,7 +1886,6 @@ def _stream_title(
     splits: list[SplitResult],
     steps: list[WatchStep],
     zone_sets: list | None,
-    layer: HrLayer | None,
     session_intent: dict,
 ) -> str:
     """The title (``interval_summary``) from the session's parts, which also label a run's or ride's laps in place."""
@@ -2072,8 +1897,7 @@ def _stream_title(
         parts = session_parts(
             sport_type, splits, steps, zone_sets or [],
             power=[None if r.is_pause else r.power for r in fit_data.records],
-            # The corrected heart rate where a correction stands (WP47), as the detector reads.
-            hr=list(layer.values) if layer is not None else [_observed_hr(r) for r in fit_data.records],
+            hr=[_observed_hr(r) for r in fit_data.records],
         )
         label_laps(splits, parts)
     return generate_title(
@@ -2166,7 +1990,6 @@ def _peak_power_columns(
 def _set_split_zones(
     splits: list[SplitResult],
     fit_data: FitData,
-    layer: HrLayer | None,
     sport_type: SportType,
     lthr: float | int | None,
     ftp: float | int | None,
@@ -2186,9 +2009,7 @@ def _set_split_zones(
             end = rec_idx + split.duration_seconds
             rec_idx = end
         split_records = [r for r in fit_data.records[start:end] if not r.is_pause]
-        if layer is not None and any(layer.corrected(t) for t in range(start, min(end, len(layer.values)))):
-            _measured_split_hr(split, layer, fit_data.records, start, end, lthr, hr_zones)
-        elif lthr:
+        if lthr:
             hr_vals = [hr for r in split_records if (hr := _observed_hr(r)) is not None]
             if hr_vals:
                 split.zone_hr = compute_split_zone_distribution(hr_vals, lthr, hr_zones)
@@ -2445,10 +2266,9 @@ class GarminTransformer(BaseTransformer):
         zone_sets: list | None = None,
         detail_data: dict | None = None,
         weather_data: dict | None = None,
-        hr_layer: "HrLayerInput | None" = None,
     ) -> TransformerResult:
         """The base pipeline over the listing with its gaps filled from the detail payload
-        (``_listing_with_detail``). ``hr_layer``: the recording's active heart-rate corrections."""
+        (``_listing_with_detail``)."""
         return super().transform(
             _listing_with_detail(raw_data, detail_data),
             athlete_metrics,
@@ -2456,7 +2276,6 @@ class GarminTransformer(BaseTransformer):
             zone_sets=zone_sets,
             detail_data=detail_data,
             weather_data=weather_data,
-            hr_layer=hr_layer,
         )
 
     def normalize(self, raw_data: dict) -> dict:
@@ -2568,7 +2387,6 @@ class GarminTransformer(BaseTransformer):
         athlete_metrics: dict,
         fit_data: "FitData | None" = None,
         zone_sets: list | None = None,
-        hr_layer: HrLayerInput | None = None,
     ) -> dict:
         """The pipeline: the sport's anchors and zones, then the stream path (a FIT with records) or the
         summary path, each the run of its named steps (the section above this class). A field neither
@@ -2588,8 +2406,7 @@ class GarminTransformer(BaseTransformer):
             # --- Stream-based computation (deep window activities) ---
             result.update(
                 _from_stream(
-                    normalized, athlete_metrics, fit_data, zone_sets, hr_layer, sport_type, anchors, hr_zones,
-                    power_zones,
+                    normalized, athlete_metrics, fit_data, zone_sets, sport_type, anchors, hr_zones, power_zones,
                 )
             )
         else:
@@ -2636,10 +2453,6 @@ class GarminTransformer(BaseTransformer):
 
         if computed.get("hr_dropouts_detected"):
             anomalies.append("hr_dropouts")
-
-        # Some of the heart rate is not measured: an active correction estimated or withheld a stretch (WP47).
-        if computed.get("hr_layer") is not None:
-            anomalies.append(HR_NOT_MEASURED)
 
         # A normalised power below the average power is impossible over the
         # same samples (a fourth-power mean never undercuts the arithmetic

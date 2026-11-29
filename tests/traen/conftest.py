@@ -2,9 +2,9 @@
 
 The whole suite runs against a real Postgres (``traen_test``), never the dev/prod
 database. We force DATABASE_URL to the test DB at import time, create the schema
-once per session, and reset it (every row deleted, the default athlete and its
-coach_meta reseeded) before any test that follows a write — the Postgres analogue
-of the old "fresh SQLite file per test". Tests run as the default athlete (RLS
+once per session, and reset it (every row deleted, the default athlete reseeded)
+before any test that follows a write — the Postgres analogue of the old "fresh
+SQLite file per test". Tests run as the default athlete (RLS
 scopes every query to it).
 
 Under pytest-xdist each worker gets a database of its own, ``traen_test_<worker>``,
@@ -227,7 +227,7 @@ def _pg_schema():
             conn.execute(sa_text("CREATE SCHEMA public"))
         run_migrations()
         with use_athlete(DEFAULT_ATHLETE_ID):  # named: the first test may run fail-closed
-            seed_athlete(engine)  # seed the default athlete + its coach_meta
+            seed_athlete(engine)  # seed the default athlete
         yield
     finally:
         engine.dispose()
@@ -397,7 +397,7 @@ def _reset_database() -> None:
                 "FROM pg_sequences WHERE schemaname = 'public'"
             ))
         with use_athlete(DEFAULT_ATHLETE_ID):  # named, since a fail-closed test can reset here (shared_seed)
-            seed_athlete(_reset_engine)  # the default athlete + its coach_meta (schema is at head)
+            seed_athlete(_reset_engine)  # the default athlete (schema is at head)
     finally:
         _resetting = False
 

@@ -271,14 +271,7 @@ def efficiency_factor(a: ActivityResult) -> float | None:
     Bike: weighted power / avg HR. Run: raw speed (m/s, over :func:`_run_seconds`) / avg
     HR. Other sports: None (swim HR is unreliable in water; strength has no continuous
     output).
-
-    Under a heart-rate correction (WP47): output and heart rate from the same measured seconds, or None when
-    too little is measured (``traen.hr_quality.reads.measured_efficiency``).
     """
-    from traen.hr_quality.reads import measured_efficiency
-
-    if (measured := measured_efficiency(a)) is not False:
-        return measured
     if not a.avg_hr or a.avg_hr <= 0:
         return None
     sport = a.sport_type.value
@@ -302,15 +295,9 @@ def trend_efficiency_factor(a: ActivityResult) -> tuple[float, bool] | None:
     one (the standard asks for grade-adjusted pace; it exists on a minority of
     runs and nothing here can derive it — see validity/grade.py), else the raw
     speed the per-session figure uses, with the grade caveat that implies.
-    Bikes are :func:`efficiency_factor` unchanged. Under a heart-rate correction (WP47) a run reads its
-    measured seconds' raw speed: Garmin's grade-adjusted average spans the corrected stretch too.
+    Bikes are :func:`efficiency_factor` unchanged.
     """
-    from traen.hr_quality.reads import hr_not_measured
-
-    if (
-        a.sport_type.value == "run" and a.avg_grade_adjusted_speed_ms and a.avg_hr and a.avg_hr > 0
-        and not hr_not_measured(a.anomalies)
-    ):
+    if a.sport_type.value == "run" and a.avg_grade_adjusted_speed_ms and a.avg_hr and a.avg_hr > 0:
         return a.avg_grade_adjusted_speed_ms / a.avg_hr, True
     ef = efficiency_factor(a)
     return None if ef is None else (ef, False)

@@ -37,7 +37,7 @@ def test_the_seconds_forms_are_unchanged(seconds, ratio):
 
 @pytest.mark.parametrize(("minutes", "ratio"), list(itertools.product(_MINUTES, _RATIOS)))
 def test_the_minutes_and_hours_forms_are_unchanged(minutes, ratio):
-    # garmin._rpe_rung and manual._rpe_load
+    # manual._rpe_load
     assert round(tss(minutes / 60, ratio), 1) == round(minutes / 60 * ratio**2 * 100, 1)
     assert round(tss(minutes / 60.0, ratio), 1) == round(minutes / 60.0 * ratio**2 * 100.0, 1)
     hours = minutes / 60.0
