@@ -121,8 +121,8 @@ never by its size; in doubt, go up a tier.
   an agreed cap.
 - **Do it when the work calls for it, then tell the owner what was done** (his word, 2026-11-21):
   a production data rewrite, retransform or recalculation that follows a change he approved
-  (`traen db retransform`, a rescore, `traen flag`, applying a correction, `traen_prod.py
-  --write`), run through the real write path after a dry run; a manual backup; a schema drop; a
+  (`traen db retransform`, a rescore, `traen flag`, `traen_prod.py --write`), run through the
+  real write path after a dry run; a manual backup; a schema drop; a
   change under `infra/scaleway/` (its plan read before it applies). These limits stay: never touch
   the `traen-probe` container and never run `docker ... prune`; read his notes document for
   structure and counts only.
