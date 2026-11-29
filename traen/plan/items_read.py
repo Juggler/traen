@@ -22,8 +22,10 @@ from traen.schemas.plan_items import (
     DueVerdict,
     EpisodeFormat,
     FactFormat,
+    GoalFormat,
     ItemFormat,
     PhaseFormat,
+    ReviewFormat,
     WeekFormat,
     parse_item,
 )
@@ -140,6 +142,26 @@ def set_phases(session: Session) -> list[PhaseFormat]:
     """The ``set`` phases, earliest start first: the span a week's role sits in."""
     rows = session.execute(select(PlanItem).where(PlanItem.kind == "phase", PlanItem.status == "set")).scalars()
     return sorted((p for p in _parsed(rows) if isinstance(p, PhaseFormat)), key=lambda p: (p.starts_on, p.id or ""))
+
+
+def open_goals(session: Session) -> list[GoalFormat]:
+    """The open goals (planned, whatever their day), by day (``on``) then id: the session write's
+    answer names the next one and the next A goal (``traen.coach.dose``)."""
+    rows = session.execute(select(PlanItem).where(PlanItem.kind == "goal", PlanItem.is_open.is_(True))).scalars()
+    return sorted((g for g in _parsed(rows) if isinstance(g, GoalFormat)), key=lambda g: (g.on, g.id or ""))
+
+
+def reviews_between(session: Session, start: dt.date, end: dt.date) -> list[ReviewFormat]:
+    """The written reviews whose day (``on``) lies in ``start`` … ``end``, oldest first: the session
+    write's answer counts their deviations by cause (``traen.coach.dose``). The day is filtered in SQL
+    on the content's ISO text, as :meth:`StoredItems.due_between` filters; a row that no longer parses
+    is passed over."""
+    on = PlanItem.content["on"].astext
+    rows = session.execute(select(PlanItem).where(
+        PlanItem.kind == "review", PlanItem.status == "written", on >= start.isoformat(), on <= end.isoformat(),
+    )).scalars()
+    return sorted((r for r in _parsed(rows) if isinstance(r, ReviewFormat) and start <= r.on <= end),
+                  key=lambda r: (r.on, r.id or ""))
 
 
 class StoredItems:

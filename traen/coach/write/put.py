@@ -16,7 +16,7 @@ from collections.abc import Iterable, Sequence
 from functools import partial
 from typing import Callable, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
@@ -56,7 +56,7 @@ from traen.coach.write.validate import (
 from traen.db.coach_models import PlanSession, new_write_id
 from traen.db.scoped import get_plan_session
 from traen.db.session import session_scope
-from traen.plan.dates import session_date, storage_pair
+from traen.plan.dates import iso_week_of, session_date, storage_pair
 from traen.plan.ids import new_session_id
 from traen.plan.key_sessions import entry_key
 from traen.plan.prescriptions.strength import matches_legacy_default
@@ -111,6 +111,10 @@ class SessionsResult(BaseModel):
     write_id: str | None = None
     #: As on :class:`PutResult`: the anchor read raised, and the write still landed.
     anchor_read_failed: str | None = None
+    #: Every ISO week the call named a session in, earliest first: each item's date, each named
+    #: session's stored date (a move's old week too) and each removal's. The tool's answer reads
+    #: the dose of these (``traen.coach.dose``); left out of the dump.
+    weeks: list[str] = Field(default_factory=list, exclude=True)
 
 
 class _Item(BaseModel):
@@ -277,9 +281,11 @@ def put_sessions(
         changed, removed, statuses = _write_rows(s, writes, removal_ids, stamp, anchor_read, record)
         outcomes = _outcomes(s, parsed, statuses, untimed)
 
+    named_days = [it.session.date for it in parsed] + [session_date(row[0], str(row[1])) for row in rows.values()]
     return SessionsResult(
         sessions=[*outcomes, *removed], changed=changed,
         write_id=stamp.write_id if changed else None, anchor_read_failed=anchor_read.failed,
+        weeks=sorted({iso_week_of(day) for day in named_days}),
     )
 
 

@@ -234,6 +234,11 @@ def plan_audit(
 # is compared again under the item lock in the write's transaction (plan_gate, "Where the stamp is
 # compared"). The push and the revision trail are outside the fence, so the reason's description
 # tells the writer to cite ids and never quote an item (wiki/security.md).
+# The answer opens with the training dose of every ISO week the call named (traen.coach.dose,
+# WORKLOG D193): code computes it after the commit, outside the lock, also when nothing changed, so
+# the model reads what its write did to the week while it can still revise (agent-patterns E-A104,
+# E-A106: no step of the write asked about the dose). Facts only (E-A61); a failed read answers
+# one line and the write stands. A repeat of an unchanged write cuts no revision and sends no push.
 def put_sessions(
     *,
     items: Annotated[list[SessionPut] | None, Field(description="Sessions to create or replace.")] = None,
@@ -245,14 +250,15 @@ def put_sessions(
                                "never quote an item.")
     ],
 ) -> dict:
-    """Write sessions, all or nothing; a change returns write_id. Each: YAML from plan_session
-    (`day`: ISO date) and base_revision, or "new" and no id to create; a new date moves it. Only
-    `remove` deletes. Refused, nothing written: NO_BRIEF, STALE_BRIEF, stale base_revision,
-    session fault (read_authoring_contract), past or done session, a new one differing from a
-    live one of its date, sport and title."""
+    """Write sessions, all or nothing. Returns dose first: each named ISO week's training facts as
+    stored (the 30-day longest is studied for runs only); then sessions (status, token), write_id if
+    changed. No id creates; a new date moves; only `remove` deletes. Refused, nothing written:
+    NO_BRIEF, STALE_BRIEF, stale base_revision, session fault (read_authoring_contract), past or done
+    session, duplicate."""
     from traen.analytics.executed_sessions import executed_reader
     from traen.analytics.zones_view import anchor_reader
     from traen.build_info import build_commit
+    from traen.coach.dose import dose_answer
     from traen.coach.write import put_sessions as _put_sessions
     from traen.db.session import get_engine
 
@@ -269,8 +275,10 @@ def put_sessions(
                 check_brief=stamp_check("put_sessions", expected),
                 read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
             )
-    _announce_sessions(athlete_id, result, reason)
-    return result.model_dump(mode="json", exclude_none=True)
+        _announce_sessions(athlete_id, result, reason)
+        # After the commit, outside the write's transaction and lock; it never raises (traen.coach.dose).
+        dose = dose_answer(result.weeks)
+    return {**dose, **result.model_dump(mode="json", exclude_none=True)}
 
 
 #: The one sentence a plan_history call that names none, or more than one, is refused with.
