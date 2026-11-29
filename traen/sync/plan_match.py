@@ -5,12 +5,15 @@
 :func:`match_and_score_adherence` when the service was built with ``match_plan``, handing it the
 activity's day on the athlete's calendar and the service's commitment filter
 (``SyncService._commitment_shaped``, which holds the run's standing commitments).
+
+The matcher takes the activity's plan week lock before it reads the plan (:func:`lock_plan_week`, which
+says the rule once: who takes it, in what order, and what a wait that runs out costs).
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import date
+from datetime import date, tzinfo
 
 import structlog
 from sqlalchemy.orm import Session
@@ -20,7 +23,11 @@ from traen.analytics.threshold_state.config import PROTOCOL_EXTRACTION_RULES
 from traen.analytics.zones_view import get_current_training_zones, to_resolver_dict
 from traen.db.errors import loggable_traceback, safe_text
 from traen.db.models import ActivityResult, RawActivity
-from traen.plan.match_source import prescribed_sessions_for_date
+from traen.db.scoped import bound_lock_wait, lock_week
+from traen.plan.dates import iso_week_of
+from traen.plan.match_source import prescribed_sessions_in
+from traen.schemas.manual_activity import ManualActivityLog
+from traen.timezone import athlete_day
 from traen.transformers.base import lap_splits
 from traen.transformers.matching import match_session
 
@@ -34,6 +41,59 @@ _PROTOCOL_TARGET_SECONDS: dict[str, int] = {
     protocol_id: rule.target_duration_seconds
     for protocol_id, rule in PROTOCOL_EXTRACTION_RULES.items()
 }
+
+
+def lock_plan_week(db: Session, day: date) -> bool:
+    """Take the plan week lock of ``day``'s ISO week, the one a plan write holds (``db.scoped.lock_week``),
+    for this transaction; False when the week has no row.
+
+    **A session becomes done only under its week's lock.** A plan write (``put_sessions``, ``plan_revert``'s
+    restore and whole-write undo, the repredict) locks the weeks it touches (``coach.write.txn.lock_weeks``),
+    runs the past/done guard (``traen.coach.past_guard``), which reads whether each session it changes
+    already has its matched activity, and commits. So every transaction that decides an activity's link to a
+    planned session takes this lock before it reads the plan and holds it until it commits: the transform's
+    match (:func:`match_and_score_adherence`), whose transaction also writes the activity's row, re-derives
+    it and carries a superseded self-report's link and records onto it (``SyncService._transform_raw``), and
+    the supersession verdict after a pass (``SyncService._judge_after_pass``). A link then either commits
+    before a plan write's guard reads, or waits for that write's commit and reads the plan as it wrote it.
+
+    - **The activity's own week, one per transaction.** The week summary reads a session's executed state
+      from its own week's activities only (``traen.analytics.week``), and the matcher's candidates are the
+      activity's own week (``traen.transformers.matching``), so the week of the activity's day on the
+      athlete's calendar is the one to lock. A week with no row has nothing to lock and no session to
+      match: the matcher reads nothing then, not even a week a plan write creates a moment later, whose
+      sessions are new and so never read by a guard.
+    - **Held to the commit, so the pass commits per activity** (``SyncService._transform_unprocessed``): a
+      plan write waits for one activity's match, never for a batch, a FIT parse (the derive runs before
+      the match) or a Garmin call (the fetch commits nothing under it).
+    - **A wait is bounded by** ``db.scoped.LOCK_WAIT`` (:func:`~traen.db.scoped.bound_lock_wait`), as a
+      plan write's is. One that runs out raises SQLSTATE 55P03 out of the transform, never into the
+      matcher's best-effort ``try``: the activity's savepoint rolls back whole, so nothing is stored
+      unlinked or linked without the lock, and its raw stays unprocessed, which the next pass transforms
+      and matches (it reads every unprocessed raw). A request (``log_activity``, the dashboard's tick, a
+      report write) fails and is sent again.
+    - **Lock order.** Plan writes take the athlete's item lock, then week rows in sorted order, and never
+      an activity's rows, so a link writer waiting for a week holds nothing a plan write waits for. Among
+      link writers: a recording's raw, then its week, then the post-session records, self-reports' raws
+      and kept set logs; a self-report's week before its raw and its record. So a writer that holds a
+      self-report's rows before it transforms the self-report takes its week first: the pass for a
+      self-report it meets, the tick (``sync.manual.materialize_completion``), the record write
+      (``interactions.session_report_write.put_session_report``) and the strength refreeze
+      (``sync.manual.refreeze_strength_plan_loads``, in day order).
+    - **A removal takes no lock**: an un-tick or ``delete_manual_activity`` only takes a match away, so a
+      guard that read the session done refused or kept the record, and never let a write change a done
+      session. A transform built without ``match_plan`` (the operator's import of a pre-device log, unit
+      tests) matches nothing and takes none.
+    """
+    bound_lock_wait(db)
+    return lock_week(db, iso_week_of(day)) is not None
+
+
+def self_report_day(raw: RawActivity, zone: tzinfo) -> date:
+    """A self-report's day on the athlete's calendar, as its transform will store and match it: the start
+    its payload states (``ManualActivityLog.started_at_utc``) in ``zone``. Read before its raw is locked,
+    for the week :func:`lock_plan_week` takes first."""
+    return athlete_day(ManualActivityLog.model_validate(raw.raw_data).started_at_utc(), zone)
 
 
 def keep_preset_link(activity: ActivityResult, raw: RawActivity) -> str | None:
@@ -76,7 +136,11 @@ def match_and_score_adherence(
 
     ``activity_date`` is the activity's day on the athlete's calendar and
     ``commitment_shaped`` the run's commitment filter; the service calls this
-    only when built with ``match_plan`` (``SyncService._match_and_score_adherence``). Adherence
+    only when built with ``match_plan`` (``SyncService._match_and_score_adherence``).
+    **The week is locked first** (:func:`lock_plan_week`), after the flush and outside the
+    try, so a wait that runs out fails the transform rather than this match, and the
+    sessions are read under the lock, in ``db`` (``match_source.prescribed_sessions_in``).
+    Adherence
     enrichment is best-effort: ANY exception (plan-load failures, matcher
     errors, classify errors, a database error in one of its reads) is caught,
     logged as a warning, and swallowed, and the activity persists. It runs in a
@@ -93,9 +157,11 @@ def match_and_score_adherence(
     pre-call values.
     """
     db.flush()
+    if not lock_plan_week(db, activity_date):
+        return
     try:
         with db.begin_nested():
-            session_dicts = prescribed_sessions_for_date(activity_date)
+            session_dicts = prescribed_sessions_in(db, activity_date)
             if not session_dicts:
                 return
 

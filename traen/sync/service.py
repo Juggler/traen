@@ -14,7 +14,8 @@ they need:
 - :mod:`traen.sync.fetch` — list the activities, fetch their FIT, detail and weather, upsert the
   raw rows; the wellness range;
 - :mod:`traen.sync.transform` — derive one raw's result and write it;
-- :mod:`traen.sync.plan_match` — the planned session an activity executed, and its adherence;
+- :mod:`traen.sync.plan_match` — the planned session an activity executed, and its adherence, under
+  the week lock a plan write takes (``plan_match.lock_plan_week``);
 - :mod:`traen.sync.strength_capture` — the athlete's set log and words carried onto a recording;
 - :mod:`traen.sync.supersede` — the self-reports a recording retires (the rule itself:
   :mod:`traen.sync.supersession`);
@@ -40,7 +41,7 @@ from traen.db.errors import error_fields, failure_text, loggable_traceback, safe
 from traen.db.identity import Athlete
 from traen.db.models import ActivityResult, RawActivity, SyncRun
 from traen.sync.fetch import activity_date, sync_activities, sync_wellness_range
-from traen.sync.plan_match import keep_preset_link, match_and_score_adherence
+from traen.sync.plan_match import keep_preset_link, lock_plan_week, match_and_score_adherence, self_report_day
 from traen.sync.session_reports import pick_up_detached_report
 from traen.sync.strength_capture import restore_superseded_strength_capture
 from traen.sync.supersede import supersede_overlapping_manual
@@ -54,7 +55,7 @@ from traen.transformers.manual import ManualTransformer
 logger = structlog.get_logger(__name__)
 
 DEFAULT_PULL_DAYS = 180  # first-ever sync window
-TRANSFORM_BATCH_SIZE = 25  # bound eager FIT-blob memory during history rebuilds
+TRANSFORM_BATCH_SIZE = 25  # raws loaded per query; each one's transform commits on its own
 
 
 class SyncService:
@@ -319,6 +320,9 @@ class SyncService:
                     # session) and the loop continues with the next one.
                     with self._db.begin_nested():
                         athlete_metrics, zone_sets = self._transform_inputs_for(raw)
+                        if self._match_plan and raw.provider == "manual":
+                            # A self-report's week before its raw (the lock order, `lock_plan_week`).
+                            lock_plan_week(self._db, self_report_day(raw, self.zone))
                         self._transform_raw(raw, athlete_metrics, zone_sets, judged_after_pass=deferred)
                         if deferred:
                             # Unprocessed until its verdict: a pass that dies before
@@ -355,11 +359,11 @@ class SyncService:
                         "Transform failed for activity %s", raw.provider_activity_id,
                         error=safe_text(exc), exc_info=loggable_traceback(exc),
                     )
-
-            # Commit each bounded blob batch. An interrupted transform keeps
-            # completed work, and failed rows are attempted only once per run
-            # because ``raw_ids`` is a fixed initial snapshot.
-            self._db.commit()
+                # Commit each activity: its plan week's lock is held until this commit, and a plan
+                # write waits for one activity's match, never a batch (`plan_match.lock_plan_week`).
+                # An interrupted transform keeps completed work, and failed rows are attempted only
+                # once per run because ``raw_ids`` is a fixed initial snapshot.
+                self._db.commit()
             del raws
 
         self._unreached = {}
@@ -375,8 +379,10 @@ class SyncService:
         (:func:`traen.sync.supersede.supersede_overlapping_manual`), and only then mark it processed: the pass
         committed it unprocessed, so one that dies first leaves it to the next pass. Under the
         recording raw's lock, as its transform judged it, on the rows as they are now (the
-        session keeps what it loaded across commits, ``_lock_raw``); one that fails is logged
-        and stays unprocessed, as a failed transform does."""
+        session keeps what it loaded across commits, ``_lock_raw``), then its week's, since the
+        verdict may carry a self-report's link onto it (``plan_match.lock_plan_week``), and each
+        verdict commits on its own; one that fails is logged and stays unprocessed, as a failed
+        transform does."""
         deferred, self._judged_after_pass = self._judged_after_pass, []
         for raw_id in dict.fromkeys(deferred):
             try:
@@ -390,6 +396,7 @@ class SyncService:
                         .execution_options(populate_existing=True)
                     ).scalar_one_or_none()
                     if raw is not None and activity is not None:
+                        lock_plan_week(self._db, athlete_day(activity.started_at, self.zone))
                         # The pass has reached every recording (`_unreached` is empty), so this verdict waits on none.
                         supersede_overlapping_manual(
                             self._db, activity, raw.provider_activity_id, zone=self.zone,
@@ -401,6 +408,7 @@ class SyncService:
                     "Supersession after the pass failed for raw %s", raw_id,
                     error=safe_text(exc), exc_info=loggable_traceback(exc),
                 )
+            self._db.commit()
 
     def _in_start_order(self, rows) -> list:
         """The raw ids of ``rows`` (id, provider, ``startTimeGMT``, ``date``, ``start_time``, …) in the
@@ -479,7 +487,7 @@ class SyncService:
         re-read returns what this transaction wrote, never the row it replaced.
 
         Held until the transaction that writes the replacement commits or rolls
-        back: ``_transform_unprocessed`` commits per batch, ``transform_one``'s
+        back: ``_transform_unprocessed`` commits per activity, ``transform_one``'s
         callers commit their request. A lock released before the insert lands
         would serialize nothing.
         """
@@ -525,7 +533,8 @@ class SyncService:
         self, raw: RawActivity, athlete_metrics: dict, zone_sets, *, judged_after_pass: list
     ) -> ActivityResult | None:
         """Replace-and-rebuild one raw's derived rows. Runs inside the caller's
-        savepoint, under the raw row's lock (:meth:`_lock_raw`); marks the raw
+        savepoint, under the raw row's lock (:meth:`_lock_raw`), and from the match on
+        under the activity's plan week lock (``plan_match.lock_plan_week``); marks the raw
         processed on success. ``judged_after_pass`` is the caller's list for this raw alone:
         its id lands there when its supersession verdict waits for the pass's end, and the
         caller queues it only if the savepoint commits."""

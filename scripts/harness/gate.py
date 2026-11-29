@@ -381,6 +381,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("unordered-positional-reads", suite_checks.check_unordered_positional_reads),
     _check("fail-closed-tests", suite_checks.check_fail_closed_tests),
     _check("past-done-override", domain_rules.check_past_done_override),
+    _check("plan-link-week-lock", domain_rules.check_plan_link_week_lock),
     _check("authored-rpe-reading", domain_rules.check_authored_rpe_reading),
     _check("title-reads-session-parts", domain_rules.check_title_reads_session_parts),
     _check("item-write-stamp", domain_rules.check_item_write_stamp),

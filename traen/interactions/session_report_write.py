@@ -96,7 +96,9 @@ def put_session_report(
 
     **A recording's raw is locked before its record whenever the write may race a sync** —
     a release, or a recording's first record (``traen.sync.manual.lock_recording``): the
-    sync's own order, recording raw, then record, then result.
+    sync's own order, recording raw, then record, then result. **A self-report's plan week
+    is locked before its record** whenever the mirror may retransform it, as the sync takes
+    that week before it re-points the self-report's record (``traen.sync.plan_match.lock_plan_week``).
     """
     from traen.sync.manual import (
         carried_words,
@@ -104,8 +106,12 @@ def put_session_report(
         mirror_report_into_manual_raw,
         release_carried_words,
     )
+    from traen.sync.plan_match import lock_plan_week, self_report_day
+    from traen.timezone import athlete_zone
 
     raw = raw_for_key(db, activity_key)
+    if raw.provider == "manual" and raw.superseded_by is None and patch.model_fields_set & _WORD_FIELDS:
+        lock_plan_week(db, self_report_day(raw, athlete_zone()))
     # Asked before the record is read or written: when it finds a carried copy it takes the
     # recording raw's lock, and the sync takes that lock before the record.
     carried = carried_words(db, raw, frozenset(patch.model_fields_set) & _WORD_FIELDS)

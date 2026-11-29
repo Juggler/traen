@@ -7,8 +7,9 @@ activity a day early, and the athlete can mark one done on the dashboard). No wr
 changes either one: :func:`judge` names the first such session a write touches, and
 the session writers (``traen.coach.write``: ``put_sessions``, a session ``revert`` and
 ``undo_write``) refuse with it before anything lands, whoever calls, checking again under
-their week locks. The sync's matching takes no week lock, so none of the three fully
-closes the window against a sync that matches a session at the same moment.
+their week locks. That second check is final: a session becomes done only under its week's
+lock (``traen.sync.plan_match.lock_plan_week``), so no activity is linked to it between that
+check and the write's commit.
 ``allow_past_or_done`` on ``put_sessions`` lifts it, and no command or tool can pass it:
 only the test suite's seeds do (``past-done-override``).
 
