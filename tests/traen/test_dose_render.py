@@ -1,0 +1,290 @@
+"""The dose a session write answers with, rendered from the dated audit (``traen.coach.dose``).
+
+Pure: the audit is assembled from weeks a test hands in (as ``test_audit_projected_baseline``
+does), and each week is rendered as ``put_sessions`` shows it. Facts only, the executed and the
+projected kept apart (E-S137), the run spike rounded as the audit's warning (E-S07). Invented data.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from collections.abc import Sequence
+from types import SimpleNamespace
+
+import pytest
+
+from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
+from tests.traen.plan_rows import parse_week_text
+from traen.analytics.audit.dated import assemble_dated_audit
+from traen.analytics.audit.models import DatedAudit, WeekAudit
+from traen.analytics.audit.ramp import spike_percent
+from traen.coach import dose
+from traen.enums import SportType
+from traen.plan.dates import session_date, week_monday
+from traen.plan.overlay import OverlaidSession, PlanOverlay
+from traen.plan.schema import WeekFile
+from traen.schemas.plan_items import parse_item
+
+#: Wednesday of 2026-W27: the athlete's today in every case here.
+TODAY = dt.date(2026, 7, 1)
+
+
+def _activity(sport: str, day: dt.date, minutes: float):
+    return SimpleNamespace(
+        sport_type=SportType(sport), started_at=dt.datetime.combine(day, dt.time(8), tzinfo=dt.timezone.utc),
+        duration_minutes=minutes, load_score=float(minutes), distance_meters=None, distance_km=None,
+    )
+
+
+def _week(iso: str, sessions: dict[str, tuple[str, float, str]], *, percent: float = 70.0) -> WeekFile:
+    """``{day: (sport, minutes, workout_type)}`` as a stored week."""
+    return parse_week_text(week_yaml(iso, [
+        endurance_session(sport=sport, day=day, minutes=minutes, workout_type=kind, percent=percent,
+                          sid=f"s_dr{iso[-2:]}{day}{sport[:2]}0")
+        for day, (sport, minutes, kind) in sessions.items()
+    ]))
+
+
+def _audit(weeks: Sequence[str], plan: Sequence[WeekFile], *, activities: Sequence = ()) -> DatedAudit:
+    overlaid = [
+        OverlaidSession(session=s, iso_week=w.iso_week, date=session_date(w.iso_week, s.day), ordinal=i)
+        for w in plan for i, s in enumerate(w.sessions)
+    ]
+    first = min(week_monday(weeks[0]) - dt.timedelta(days=7), TODAY)
+    overlay = PlanOverlay(
+        first=first, last=week_monday(weeks[-1]) + dt.timedelta(days=6),
+        sessions=sorted(overlaid, key=lambda o: (o.date, o.ordinal)), drafted=[], removed={}, moved_from={},
+    )
+    return assemble_dated_audit(
+        plan=overlay, weeks=list(weeks), evidence_date=TODAY, activities=list(activities), profile={}, zone_sets={},
+    )
+
+
+def _rendered(iso: str, plan: Sequence[WeekFile], *, activities: Sequence = (), item=None) -> tuple[WeekAudit,
+                                                                                               dose.DoseWeek]:
+    (week,) = _audit([iso], plan, activities=activities).weeks
+    return week, dose.render_week(week, item=item, today=TODAY)
+
+
+def _rows(table: str) -> dict[str, dict[str, str]]:
+    head, *lines = table.split("\n")
+    columns = head.split("\t")
+    return {cells[0]: dict(zip(columns, cells, strict=True)) for cells in (line.split("\t") for line in lines)}
+
+
+# ── executed and projected, kept apart (E-S137) ──────────────────────────────
+
+
+def test_a_week_after_today_labels_its_longest_projected_and_dates_the_executed_longest():
+    """An 80-minute run done ten days ago, a 100-minute run planned in the next week's window: the
+    week after it reads a projected reference of 100, the planned run's day beside it, and the 80
+    done, dated."""
+    plan = [_week("2026-W28", {"sat": ("run", 100, "long")}), _week("2026-W29", {"sun": ("run", 110, "long")})]
+    week, shown = _rendered("2026-W29", plan, activities=[_activity("run", TODAY - dt.timedelta(days=10), 80)])
+    run = _rows(shown.sports)["run"]
+    assert run["longest_30d_min"] == "100 projected (planned 2026-07-11); 80 done 2026-06-21"
+    assert run["avg_week_min_28d"].endswith(" projected")
+    assert shown.baseline == "projected, 11 of 28 days planned"
+    # The projected reference holds a run still only planned, so the longest done stands beside it.
+    assert shown.run_spike == (
+        "10 % over the 30-day longest (100 projected (planned 2026-07-11); 80 done 2026-06-21); 38 % over the "
+        "longest done, by minutes")
+    # Only an executed value is called done; the previous week, wholly after today, is planned.
+    assert run["prev_week_min"] == "100 planned"
+
+
+def test_a_week_holding_today_reads_an_executed_baseline():
+    plan = [_week("2026-W27", {"sat": ("run", 60, "easy")})]
+    _, shown = _rendered("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 20), 70)])
+    run = _rows(shown.sports)["run"]
+    assert shown.baseline == "executed"
+    assert run["longest_30d_min"] == "70 done 2026-06-20"
+    assert "projected" not in shown.sports
+
+
+# ── the run spike: one percentage, rounded as the audit's warning (E-S07) ─────
+
+
+@pytest.mark.parametrize("planned, shown, warning", [
+    (95, "19 %", "1.19x"),
+    (88, "10 %", None),  # the inclusive edge: no warning, and 10 %
+    (88.01, "11 %", "1.11x"),
+])
+def test_the_run_spike_is_the_percent_the_audits_warning_rounds_up(planned, shown, warning):
+    plan = [_week("2026-W27", {"sat": ("run", planned, "long")})]
+    week, out = _rendered("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)])
+    assert out.run_spike == f"{shown} over the 30-day longest (80 done 2026-06-20), by minutes"
+    assert spike_percent(planned, 80) - 100 == int(shown.split()[0])
+    spikes = [f.message for f in week.flags if f.code == "LONG_RUN_SPIKE"]
+    if warning is None:
+        assert spikes == []
+    else:
+        (message,) = spikes
+        assert f"is {warning} the longest run" in message
+
+
+@pytest.mark.parametrize("planned, shown", [
+    (60, "25 % under"),
+    (79.9, "1 % under"),  # rounded up either side: a run just short never reads equal
+    (80, "equal to"),
+    (80.1, "1 % over"),
+])
+def test_the_word_comes_from_the_comparison_and_the_number_has_no_sign(planned, shown):
+    plan = [_week("2026-W27", {"sat": ("run", planned, "long")})]
+    _, out = _rendered("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)])
+    assert out.run_spike == f"{shown} the 30-day longest (80 done 2026-06-20), by minutes"
+
+
+def test_bike_and_swim_show_the_longest_pair_and_no_percentage():
+    plan = [_week("2026-W27", {"thu": ("bike", 150, "endurance"), "fri": ("swim", 60, "aerobic_endurance")})]
+    _, shown = _rendered("2026-W27", plan, activities=[
+        _activity("bike", dt.date(2026, 6, 21), 120), _activity("swim", dt.date(2026, 6, 23), 45)])
+    rows = _rows(shown.sports)
+    assert (rows["bike"]["longest_planned_min"], rows["bike"]["longest_30d_min"]) == ("150", "120 done 2026-06-21")
+    assert (rows["swim"]["longest_planned_min"], rows["swim"]["longest_30d_min"]) == ("60", "45 done 2026-06-23")
+    assert shown.run_spike is None
+    assert "%" not in shown.sports
+    # A swim's load is the flat rate, named (E-S100).
+    assert rows["swim"]["planned_load"].endswith("(flat)")
+
+
+# ── intensity, two ways (E-S188) ─────────────────────────────────────────────
+
+
+def test_three_sweet_spot_rides_list_no_hard_session_and_three_quality_ones():
+    plan = [_week("2026-W27", {d: ("bike", 75, "sweet_spot") for d in ("tue", "thu", "sat")}, percent=90.0)]
+    week, shown = _rendered("2026-W27", plan)
+    assert (week.recovery.hard_count_total, week.recovery.quality_count_total) == (0, 3)
+    assert shown.hard == (
+        "none · quality, not hard: bike 2026-06-30 sweet_spot, bike 2026-07-02 sweet_spot, bike 2026-07-04 sweet_spot "
+        "· seam: no session planned the week before"
+    )
+    assert shown.intensity.startswith("bike mid 225 min")
+
+
+def test_the_seam_is_the_previous_weeks_last_hard_session():
+    prev = _week("2026-W26", {"tue": ("run", 50, "vo2max"), "sat": ("run", 45, "threshold")}, percent=105.0)
+    plan = [prev, _week("2026-W27", {"tue": ("run", 50, "threshold")}, percent=105.0)]
+    _, shown = _rendered("2026-W27", plan)
+    assert shown.hard == "run 2026-06-30 threshold · quality, not hard: none · seam: run 2026-06-27 threshold"
+
+
+# ── the estimate line says what it counts ────────────────────────────────────
+
+
+def test_the_estimates_count_strength_by_reason_and_name_the_flat_rate_swims_apart():
+    week_file = parse_week_text(week_yaml("2026-W27", [
+        strength_session(day="tue", minutes=40, workout_type="lower", sid="s_drest00001"),
+        endurance_session(sport="swim", day="thu", minutes=45, workout_type="aerobic_endurance", percent=70.0,
+                          sid="s_drest00002"),
+    ]))
+    _, shown = _rendered("2026-W27", [week_file])
+    assert shown.estimates == (
+        "1 of 2 sessions' load at low confidence (coarse_strength 1); 1 swim on the flat rate alone, not counted")
+
+
+def test_one_session_reads_in_the_singular_with_its_reason():
+    """No pace anchor here (``profile={}``), so the run's pace target cannot be read."""
+    _, shown = _rendered("2026-W27", [_week("2026-W27", {"sat": ("run", 60, "easy")})])
+    assert shown.estimates == "1 of 1 session's load at low confidence (anchor_unusable 1)"
+
+
+# ── the previous week as done ────────────────────────────────────────────────
+
+
+def test_an_unplanned_previous_week_the_athlete_ran_in_shows_its_done_minutes_not_unknown():
+    """W26 holds no stored session, so the audit's planned previous week is unknown (BH-87); the
+    dose shows what was run in it."""
+    plan = [_week("2026-W27", {"sat": ("run", 60, "easy")})]
+    week, shown = _rendered("2026-W27", plan, activities=[
+        _activity("run", dt.date(2026, 6, 23), 50), _activity("run", dt.date(2026, 6, 27), 40)])
+    run = next(r for r in week.ramp.sports if r.sport == "run")
+    assert run.prev_week_minutes is None and week.ramp.prev_week_total_minutes is None
+    assert _rows(shown.sports)["run"]["prev_week_min"] == "90 done"
+
+
+def test_the_fields_the_dose_reads_stay_out_of_plan_audits_answer():
+    plan = [_week("2026-W27", {"sat": ("run", 60, "easy"), "thu": ("bike", 75, "sweet_spot")}, percent=90.0)]
+    report = _audit(["2026-W27"], plan, activities=[_activity("run", dt.date(2026, 6, 23), 50)])
+    dumped = report.model_dump(mode="json", exclude_none=True)
+    text = repr(dumped)
+    for field in ("longest_executed_day_30d", "prev_week_done_minutes", "planned_load_by_basis", "prev_week_basis",
+                  "low_confidence_sessions", "fallback_minutes", "quality_sessions", "'longest_minutes_30d'"):
+        assert field not in text, field
+
+
+# ── facts only ───────────────────────────────────────────────────────────────
+
+
+def test_the_week_is_numbers_and_names_never_a_verdict():
+    item = parse_item({"id": "i_doseweek0001", "kind": "week", "status": "set", "week": "2026-W27", "role": "step",
+                       "hours": {"min": 4, "max": 5}, "intent": "made-up intent"})
+    plan = [_week("2026-W27", {"tue": ("run", 50, "easy"), "sat": ("run", 95, "long")})]
+    _, shown = _rendered("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)], item=item)
+    assert shown.week == "i_doseweek0001 step · 4-5 h · planned 2.4 h"
+    assert shown.rest_planned == "5 rest days (0 with a commitment) · at most 1 training day in a row"
+    text = " ".join(str(v) for v in shown.model_dump().values()).lower()
+    for word in ("warning", "too ", "should", "risk", "ratio", "consider", "safe", "spike check", "x the"):
+        assert word not in text, word
+    # The run's planned load names the bases it stands on.
+    assert _rows(shown.sports)["run"]["planned_load"].endswith("(pace)")
+
+
+# ── the state block ──────────────────────────────────────────────────────────
+
+
+def _goal(item_id: str, on: str, priority: str, title: str):
+    return parse_item({"id": item_id, "kind": "goal", "status": "planned", "title": title, "on": on,
+                       "priority": priority, "target": "made-up", "role": "made-up"})
+
+
+def test_the_state_names_the_next_goal_and_the_next_a_goal_when_it_is_another():
+    goals = [_goal("i_dosegoal0001", "2026-06-20", "A", "Past race"), _goal("i_dosegoal0002", "2026-07-26", "B",
+             "Tune-up 10k"), _goal("i_dosegoal0003", "2026-09-13", "A", "Main  race")]
+    assert dose.goal_line(goals, TODAY) == (
+        "i_dosegoal0002 B 2026-07-26 Tune-up 10k (3 weeks 4 days); next A: i_dosegoal0003 A 2026-09-13 Main race "
+        "(10 weeks 4 days)")
+    assert dose.goal_line(goals[2:], TODAY) == "i_dosegoal0003 A 2026-09-13 Main race (10 weeks 4 days)"
+    assert dose.goal_line([], TODAY) == "no open goal ahead"
+
+
+def test_the_state_counts_the_reviews_deviations_by_every_cause():
+    review = parse_item({"id": "i_dosereview01", "kind": "review", "status": "written", "about": "2026-W26",
+                         "on": "2026-06-29", "what_happened": "made-up", "deviations": [
+                             {"cause": "fatigue", "note": "made-up"}, {"cause": "life", "note": "made-up"},
+                             {"cause": "life", "note": "made-up"}]})
+    assert dose.deviations_line([review]) == (
+        "1 review: illness 0 · injury 0 · fatigue 1 · life 2 · choice 0 · plan_changed 0")
+    assert dose.deviations_line([]) == "no review in 28 days"
+
+
+def test_the_state_names_the_phase_holding_today():
+    phase = parse_item({"id": "i_dosephase001", "kind": "phase", "status": "set", "title": "Build", "starts_on":
+                        "2026-06-15", "ends_on": "2026-07-26", "purpose": "made-up", "rhythm": "made-up",
+                        "method": {"run": "made-up"}})
+    assert dose.phase_line([phase], TODAY) == "i_dosephase001 Build, to 2026-07-26"
+    assert dose.phase_line([phase], dt.date(2026, 8, 1)) == "no phase holds today"
+    assert dose.latest_line(dt.date(2026, 6, 30), None) == "session RPE 2026-06-30 · check-in answer none in 28 days"
+
+
+def test_a_planned_load_is_split_by_what_each_bout_stands_on():
+    """A warm-up with no target reads at the open default, a main set on threshold pace on pace, a
+    rated set on its RPE: the parts sum to the session's load (E-S100)."""
+    from traen.analytics.forecast.estimator import estimate_session_tss
+
+    structure = (
+        "        - {type: segment, intent: warmup, name: warm, prescription: {mode: time, time_minutes: 15}}\n"
+        "        - type: segment\n          intent: work\n          name: main\n"
+        "          prescription: {mode: time, time_minutes: 30}\n"
+        "          targets: {intensity: {percent: 95, of: threshold_pace}}\n"
+        "        - type: segment\n          intent: work\n          name: rated\n"
+        "          prescription: {mode: time, time_minutes: 10}\n"
+        "          targets: {rpe: {min: 6, max: 7}}\n"
+    )
+    week = parse_week_text(week_yaml("2026-W27", [endurance_session(
+        sport="run", day="tue", minutes=55, workout_type="tempo", sid="s_drbasis001", structure_yaml=structure)]))
+    (session,) = week.sessions
+    estimate = estimate_session_tss(session, {}, {})
+    assert set(estimate.load_by_basis) == {"open", "pace", "rpe"}
+    assert sum(estimate.load_by_basis.values()) == pytest.approx(estimate.tss, abs=0.2)
+    assert "load_by_basis" not in estimate.model_dump()

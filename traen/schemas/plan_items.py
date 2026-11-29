@@ -120,6 +120,7 @@ _CHECKS = "traen.coach.items.checks"
 _FROZEN = "traen.coach.items.frozen"
 _BRIEF = "traen.coach.items.brief"
 _MEASURES = "traen.analytics.plan_measures"
+_READS = "traen.plan.items_read"
 
 
 def _w(function: str) -> Reader:
@@ -140,6 +141,11 @@ def _wm(function: str) -> Reader:
 
 def _m(function: str) -> Reader:
     return Reader(f"{_MEASURES}:{function}")
+
+
+def _d(function: str) -> Reader:
+    """A reader in the session write's answer, its dose (``traen.coach.dose``)."""
+    return Reader(f"traen.coach.dose:{function}")
 
 
 # ── shared vocabulary ────────────────────────────────────────────────────────
@@ -393,8 +399,8 @@ Measures = Annotated[list[MeasureRef], Field(max_length=8)]
 
 
 class HoursRange(_Model):
-    min: Annotated[float, Field(ge=0, allow_inf_nan=False), _b("weeks_now_and_next")]
-    max: Annotated[float, Field(le=WEEK_HOURS_MAX, allow_inf_nan=False), _b("weeks_now_and_next")]
+    min: Annotated[float, Field(ge=0, allow_inf_nan=False), _b("weeks_now_and_next"), _d("week_line")]
+    max: Annotated[float, Field(le=WEEK_HOURS_MAX, allow_inf_nan=False), _b("weeks_now_and_next"), _d("week_line")]
 
     @model_validator(mode="after")
     def _ordered(self) -> HoursRange:
@@ -488,7 +494,7 @@ DeviationCause = Literal["illness", "injury", "fatigue", "life", "choice", "plan
 
 class Deviation(_Model):
     session: Annotated[SessionRef | None, _c("refs_exist")] = None
-    cause: Annotated[DeviationCause, _b("index")]
+    cause: Annotated[DeviationCause, _b("index"), _d("deviations_line")]
     note: Annotated[str, Prose(300)]
 
 
@@ -519,8 +525,8 @@ class WeekFormat(ItemFormat):
     kind: Annotated[Literal["week"], _w("envelope_for")]
     status: Annotated[Literal["set", "withdrawn"], _w("envelope_for")]
     week: Annotated[IsoWeek, _w("envelope_for"), _b("weeks_now_and_next"), _b("drift_gaps")]
-    role: Annotated[WeekRole, _b("weeks_now_and_next"), Reader("view:plan_week_roles")]
-    hours: Annotated[HoursRange | None, _b("weeks_now_and_next")] = None
+    role: Annotated[WeekRole, _b("weeks_now_and_next"), Reader("view:plan_week_roles"), _d("week_line")]
+    hours: Annotated[HoursRange | None, _b("weeks_now_and_next"), _d("week_line")] = None
     intent: Text600
 
 
@@ -532,8 +538,8 @@ class GoalFormat(ItemFormat):
         Literal["planned", "done", "did_not_finish", "did_not_start", "dropped", "withdrawn"], _w("envelope_for")
     ]
     title: Title
-    on: Annotated[Day, _w("envelope_for"), _b("goals"), _b("drift_gaps")]
-    priority: Annotated[Literal["A", "B", "C"], _b("goals")]
+    on: Annotated[Day, _w("envelope_for"), _b("goals"), _b("drift_gaps"), _d("goal_line")]
+    priority: Annotated[Literal["A", "B", "C"], _b("goals"), _d("goal_line")]
     #: The race's ``RawActivity.provider_activity_id``.
     activity_key: Annotated[Key | None, _m("print_race_time")] = None
     official_time_s: Annotated[
@@ -559,8 +565,8 @@ class PhaseFormat(ItemFormat):
     kind: Annotated[Literal["phase"], _w("envelope_for")]
     status: Annotated[Literal["set", "withdrawn"], _w("envelope_for")]
     title: Title
-    starts_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps")]
-    ends_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps")]
+    starts_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"), _d("phase_line")]
+    ends_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"), _d("phase_line")]
     purpose: Text600
     rhythm: Text600
     fuelling: OptionalText600 = None
@@ -712,8 +718,10 @@ class ReviewFormat(ItemFormat):
     kind: Annotated[Literal["review"], _w("envelope_for")]
     status: Annotated[Literal["written", "withdrawn"], _w("envelope_for")]
     about: Annotated[ItemRef | IsoWeek, _c("refs_exist"), _m("stamp")]
-    on: Annotated[Day, _b("last_changes")]
-    deviations: Annotated[list[Deviation], Field(max_length=20), _c("refs_exist"), _b("index")] = []
+    on: Annotated[Day, _b("last_changes"), Reader(f"{_READS}:reviews_between")]
+    deviations: Annotated[
+        list[Deviation], Field(max_length=20), _c("refs_exist"), _b("index"), _d("deviations_line")
+    ] = []
     lessons: Annotated[list[Lesson], Field(max_length=20), _c("refs_exist")] = []
     facts: Annotated[list[ItemRef], Field(max_length=REVIEW_FACTS_MAX), _c("refs_exist")] = []
     what_happened: Annotated[str, Prose(3_000)]

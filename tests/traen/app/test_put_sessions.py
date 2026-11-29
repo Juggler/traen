@@ -103,7 +103,7 @@ def _revisions(sid: str) -> list[PlanRevision]:
 
 def test_a_session_is_created_by_its_date_and_stored_under_its_week_and_weekday():
     out = _put([{"session_yaml": run_yaml("2026-10-20", title="Tempo base"), "base_revision": "new"}])
-    assert set(out) == {"sessions", "changed", "write_id"} and out["changed"] is True
+    assert list(out) == ["dose", "sessions", "changed", "write_id"] and out["changed"] is True
     (created,) = out["sessions"]
     sid = created["session_id"]
     assert created == {"session_id": sid, "date": "2026-10-20", "status": "created", "base_revision": f"s:{sid}@1"}

@@ -10,8 +10,8 @@ One write creates, changes, moves and removes any number of sessions: all of it 
 session is sent whole, in the format the reads return, with the token its read gave; a new session has no id
 and the token "new". A new date moves a session, across weeks too, and a session new to a week goes after
 the ones already there. Only a named removal removes a session. The reason is kept with every revision the
-write cuts. It answers each session's new token and what happened to it: created, updated, unchanged,
-existing or removed. A write that changed the plan tells the athlete's phone, its reason as the line.
+write cuts. It answers the dose of its weeks first, then each session's new token and status: created,
+updated, unchanged, existing or removed. A write that changed the plan tells the athlete's phone, its reason as the line.
 
 The rule across this group: a write's guards all run before any of it lands, whoever writes. Today only the
 athlete's Claude writes the plan.

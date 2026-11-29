@@ -22,8 +22,7 @@ summarise drills in prose.
 
 ## Writing: `put_sessions`
 
-One call writes any number of sessions in ONE transaction: all of it lands, or
-none does.
+One call writes any number of sessions in ONE transaction: all or none.
 
 - `items`: each `{session_yaml, base_revision}` — one session in the format
   below, `day` its ISO date. `base_revision` is the token `plan_session` or
@@ -39,15 +38,15 @@ A new `day` moves a session, across weeks too; a session new to a week goes afte
 the ones already in it. A session that moved since your read is REFUSED, naming
 its current token: re-read, fold your change into what comes back, and write
 again — never re-send your copy unchanged, never invent a token. A success returns
-each session's new `base_revision` (use it for the next write) and its `status`:
+`dose` first (each named ISO week's training facts as stored), then each
+session's new `base_revision` (for the next write) and `status`:
 `created`, `updated`, `unchanged`, `existing` or `removed`.
 
 Also refused, with nothing written:
 
 - a fault in a session (the rules below), named with its repair;
-- a change to a session dated before today or already done: that is the record
-  of what happened, and what the athlete actually did goes through
-  `log_activity` and `record_session_report`;
+- a change to a session dated before today or already done: that is the record;
+  what the athlete did goes through `log_activity` and `record_session_report`;
 - a session with no `id` whose date, sport and title match a live one's: that
   session is the answer (`existing`) when the content is the same, and the write
   is refused when it differs. Send its id to change it; `allow_duplicate` adds a
