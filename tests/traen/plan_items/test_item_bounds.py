@@ -17,6 +17,7 @@ from tests.traen.plan_items.examples import I1, I2, MINIMAL
 from tests.traen.plan_items.item_writes import CLOCK, TODAY, new, put, refused
 from tests.traen.plan_items.seed import seed_item
 from traen.analytics import plan_measures as pm
+from traen.coach.dose import brief_dose
 from traen.coach.items import brief as brief_module
 from traen.coach.items.brief import build_brief
 from traen.db.session import session_scope
@@ -127,7 +128,7 @@ def _assert_no_forged_line(text: str) -> None:
 
 def _brief(engine, reader=pm.print_measure) -> str:
     with time_machine.travel(CLOCK, tick=False), session_scope(engine) as s:
-        return build_brief(s, today=TODAY, measure_reader=reader).text
+        return build_brief(s, today=TODAY, measure_reader=reader, dose_reader=brief_dose).text
 
 
 @pytest.mark.parametrize("code", BREAKS.values(), ids=BREAKS.keys())

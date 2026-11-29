@@ -1,5 +1,6 @@
 """Checks on the domain vocabularies and boundaries: environment, session assessments, the stored
-sex, commitments, test protocols, the past/done override, the audit and the overview."""
+sex, commitments, test protocols, the past/done override, the brief's marks, the audit and the
+overview."""
 
 from __future__ import annotations
 
@@ -984,30 +985,32 @@ def check_past_done_override() -> CheckResult:
     )
 
 
-#: The plan store's write, and the keyword every caller of it passes.
+#: The plan store's write, and the keywords every caller of it passes: the brief token's two marks.
 ITEM_WRITE_MODULE = "traen/coach/items/write.py"
 ITEM_WRITE = "put_items"
-ITEM_WRITE_STAMP = "expected_stamp"
+ITEM_WRITE_STAMPS = ("expected_stamp", "expected_inputs")
 SESSION_WRITE_STAMP = "check_brief"
 
 
 def check_item_write_stamp() -> CheckResult:
-    """Every caller of the plan store's write, and of the session write, passes the brief's stamp.
+    """Every caller of the plan store's write, and of the session write, passes the brief's marks.
 
     Under `traen/` and `scripts/`, outside the harness and the defining module
     (`traen/coach/items/write.py`): every call of `put_items`, by that name, an import alias or an
-    attribute, passes `expected_stamp=` by keyword, with a value that holds no literal `None` (a
-    `**kwargs` does not count); no code refers to `put_items` without calling it (handed on, bound,
-    or named to `getattr`), since that call could not be read; and at least one caller exists. Every
+    attribute, passes `expected_stamp=` and `expected_inputs=` (`ITEM_WRITE_STAMPS`) by keyword, each
+    with a value that holds no literal `None` (a `**kwargs` does not count); no code refers to
+    `put_items` without calling it (handed on, bound, or named to `getattr`), since that call could
+    not be read; and at least one caller exists. Every
     call of the core session write (`traen.coach.write.put_sessions`, imported from the package or a
     module of it, relatively too, or read off its module) passes `check_brief=`, the same comparison
     handed in, with no literal `None` (WORKLOG D150: compared before the write instead, an item write
     landed between and the session was written on a stale brief).
-    Why: `expected_stamp=None` skips the comparison under the athlete's item lock, so a published
-    write would land against a plan its author never read (read before write, P4 A.2 and A.7). None
-    is for the test seeds and the core's own tests, which live in `tests/`, outside this scan.
-    Fix: take the stamp from the brief token (`traen.app.tools.plan_gate.signed_stamp`) and pass it.
-    Not seen: a stamp variable that is None at run time (the gate returns an int or raises).
+    Why: `expected_stamp=None` or `expected_inputs=None` skips a comparison under the athlete's item
+    lock, so a published write would land against a plan, or past an athlete's input, its author
+    never read (read before write, P4 A.2 and A.7; WORKLOG D200). None is for the test seeds and the
+    core's own tests, which live in `tests/`, outside this scan.
+    Fix: take the marks from the brief token (`traen.app.tools.plan_gate.signed_marks`) and pass both.
+    Not seen: a mark variable that is None at run time (the gate returns two ints or raises).
     """
     name = "item-write-stamp"
     offenders: list[str] = []
@@ -1039,11 +1042,12 @@ def check_item_write_stamp() -> CheckResult:
                     continue
                 callers += 1
                 called.add(id(node.func))
-                stamp = next((kw.value for kw in node.keywords if kw.arg == ITEM_WRITE_STAMP), None)
-                if stamp is None:
-                    offenders.append(f"{rel}:{node.lineno} calls {ITEM_WRITE} without {ITEM_WRITE_STAMP}")
-                elif any(isinstance(part, ast.Constant) and part.value is None for part in ast.walk(stamp)):
-                    offenders.append(f"{rel}:{node.lineno} passes an {ITEM_WRITE_STAMP} that can be None")
+                for keyword in ITEM_WRITE_STAMPS:
+                    stamp = next((kw.value for kw in node.keywords if kw.arg == keyword), None)
+                    if stamp is None:
+                        offenders.append(f"{rel}:{node.lineno} calls {ITEM_WRITE} without {keyword}")
+                    elif any(isinstance(part, ast.Constant) and part.value is None for part in ast.walk(stamp)):
+                        offenders.append(f"{rel}:{node.lineno} passes an {keyword} that can be None")
             for node in walked(tree):
                 # A string naming it counts only as ``getattr``'s argument: the formats' Reader
                 # markers name the write as text too.
@@ -1057,10 +1061,80 @@ def check_item_write_stamp() -> CheckResult:
         return CheckResult(
             name,
             False,
-            "A plan-item write past the brief's stamp:\n" + "\n".join(f"  - {o}" for o in offenders),
+            "A plan-item write past the brief's marks:\n" + "\n".join(f"  - {o}" for o in offenders),
         )
-    return CheckResult(name, True, f"Every caller of {ITEM_WRITE} ({callers}) passes {ITEM_WRITE_STAMP}, "
+    marks = " and ".join(ITEM_WRITE_STAMPS)
+    return CheckResult(name, True, f"Every caller of {ITEM_WRITE} ({callers}) passes {marks}, "
                                    f"every caller of {SESSION_WRITE} {SESSION_WRITE_STAMP}.")
+
+
+#: The writers of the athlete's input in the app, by module, and the one call each makes: the input
+#: log's note (WORKLOG D200). ``_existing_completion`` is the upgrade a capture on a ticked session takes.
+INPUT_WRITERS = {
+    "traen/interactions/store.py": ("record_check_in_answer", "add_comment"),
+    "traen/interactions/session_report_write.py": ("put_session_report",),
+    "traen/sync/manual.py": ("log_manual_activity", "remove_completion", "_existing_completion"),
+}
+INPUT_LOG_MODULE = "traen/interactions/input_log.py"
+INPUT_NOTE = "note_input"
+
+
+def _names_the_note(node: ast.AST) -> bool:
+    return (isinstance(node, ast.Name) and node.id == INPUT_NOTE) or (
+        isinstance(node, ast.Attribute) and node.attr == INPUT_NOTE)
+
+
+def check_athlete_input_noted() -> CheckResult:
+    """Every writer of the athlete's input in the app notes it, and nothing else does.
+
+    Each function `INPUT_WRITERS` names is defined at module level in its module and calls
+    `note_input` (`traen.interactions.input_log`) in its own body, by that name or as an attribute.
+    No other code under `traen/` names `note_input`, an import included, but the input log, which
+    defines it, and those functions.
+    Why: the brief token signs the count of `athlete_inputs` rows, and both plan writes compare it
+    under the athlete's item lock (WORKLOG D200). A writer that stops noting lets a plan write pass
+    against a brief that never saw the athlete's answer, comment, report, tick or un-tick; a stray
+    note, a tool's above all, would make what the athlete's Claude records itself stale its own brief.
+    Fix: call `note_input` in the writer, gated by its surface (`input_log.APP`), as its last write; a
+    new writer of the athlete's input joins `INPUT_WRITERS`, and a moved one is updated there.
+    Not seen: whether every branch reaches the call (`tests/traen/app/test_brief_input_mark.py`
+    drives each kind through the dashboard, and each recording through the tools).
+    """
+    name = "athlete-input-noted"
+    offenders: list[str] = []
+    for rel, writers in INPUT_WRITERS.items():
+        path = _paths.ROOT / rel
+        if not path.exists():
+            offenders.append(f"{rel} is gone: teach this check where its writers went")
+            continue
+        defined = {node.name: node for node in parsed(path).body if isinstance(node, ast.FunctionDef)}
+        for writer in writers:
+            function = defined.get(writer)
+            if function is None:
+                offenders.append(f"{rel} no longer defines {writer}: teach this check where it went")
+            elif not any(isinstance(node, ast.Call) and _names_the_note(node.func) for node in ast.walk(function)):
+                offenders.append(f"{rel}:{function.lineno} {writer} does not call {INPUT_NOTE}")
+    for path in _iter_py(_paths.TRAEN):
+        rel = _rel(path).replace("\\", "/")
+        if rel == INPUT_LOG_MODULE:
+            continue
+        tree = parsed(path)
+        allowed: set[int] = set()
+        for node in tree.body:
+            if isinstance(node, ast.FunctionDef) and node.name in INPUT_WRITERS.get(rel, ()):
+                allowed |= {id(inner) for inner in ast.walk(node)}
+        for node in walked(tree):
+            imported = isinstance(node, ast.ImportFrom) and any(alias.name == INPUT_NOTE for alias in node.names)
+            if imported and rel in INPUT_WRITERS:
+                continue
+            if (imported or _names_the_note(node)) and id(node) not in allowed:
+                offenders.append(f"{rel}:{node.lineno} names {INPUT_NOTE} outside the writers of the athlete's input")
+    if offenders:
+        return CheckResult(name, False, "The athlete-input mark, written past its writers:\n"
+                           + "\n".join(f"  - {o}" for o in offenders))
+    writers = sum(len(names) for names in INPUT_WRITERS.values())
+    return CheckResult(name, True, f"Each of the {writers} writers of the athlete's input calls {INPUT_NOTE}, "
+                                   "and nothing else names it.")
 
 
 #: Identifiers that carry an acute:chronic ratio. None may appear in the plan audit

@@ -1,6 +1,7 @@
 """The ``item-write-stamp`` guard (package 4, A.7): nothing in the product writes plan items past
-the brief's stamp. Every caller of ``put_items`` passes ``expected_stamp``; the guard follows an
-alias and a module attribute, and reads a reference that is no call as a way round it."""
+the brief's marks. Every caller of ``put_items`` passes ``expected_stamp`` and ``expected_inputs``;
+the guard follows an alias and a module attribute, and reads a reference that is no call as a way
+round it."""
 
 from __future__ import annotations
 
@@ -38,13 +39,16 @@ def test_a_planted_caller_fails(scratch_tree, planted, said):
     assert not result.ok and "wp4_planted.py" in result.detail and said in result.detail, result.detail
 
 
-def test_the_published_tool_dropping_the_stamp_fails(scratch_tree):
+@pytest.mark.parametrize("passed, said", [
+    ("expected_stamp=expected.stamp,", NO_STAMP), ("expected_inputs=expected.inputs", "without expected_inputs"),
+])
+def test_the_published_tool_dropping_a_mark_fails(scratch_tree, passed, said):
     path = scratch_tree / TOOL
     source = path.read_text(encoding="utf-8")
-    assert ", expected_stamp=expected" in source
-    path.write_text(source.replace(", expected_stamp=expected", ""), encoding="utf-8")
+    assert passed in source
+    path.write_text(source.replace(passed, ""), encoding="utf-8")
     result = domain_rules.check_item_write_stamp()
-    assert not result.ok and TOOL in result.detail and NO_STAMP in result.detail, result.detail
+    assert not result.ok and TOOL in result.detail and said in result.detail, result.detail
 
 
 def test_a_tree_with_no_caller_fails(scratch_tree):

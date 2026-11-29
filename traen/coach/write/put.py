@@ -215,7 +215,7 @@ def put_sessions(
     (:func:`reason_links`); an unknown one refuses the call. Every revision the call cuts
     carries one write id, returned as ``write_id`` when the call changed something.
 
-    ``check_brief`` is the brief gate's comparison (``traen.app.tools.plan_gate.stamp_check``),
+    ``check_brief`` is the brief gate's comparison (``traen.app.tools.plan_gate.brief_check``),
     injected since this module may not import the item store's write (``commitment-authorship``): it
     runs as the transaction's first statement and takes the athlete's item lock, so the lock order is
     that lock, then the week rows. Every tool caller passes it (``item-write-stamp``); None is for the

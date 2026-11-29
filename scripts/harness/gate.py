@@ -384,6 +384,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("authored-rpe-reading", domain_rules.check_authored_rpe_reading),
     _check("title-reads-session-parts", domain_rules.check_title_reads_session_parts),
     _check("item-write-stamp", domain_rules.check_item_write_stamp),
+    _check("athlete-input-noted", domain_rules.check_athlete_input_noted),
     _check("completion-claim", data_kept.check_completion_claim),
     _check("session-report-detached", data_kept.check_session_report_detached),
     _check("withdrawn-activity-kept", data_kept.check_withdrawn_activity_kept),

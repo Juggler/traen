@@ -358,8 +358,9 @@ Examples are invented and teach format only; their values recommend nothing.
 ### Read before write
 
 - `plan_brief` first: its `brief_token` is `put_plan_items`'s and `put_sessions`'s
-  `brief`, good for 24 hours and until the next plan-item write. A session write
-  leaves it good; an item write that changed something returns a fresh one.
+  `brief`, good for 24 hours and until the next plan-item write or the athlete's
+  next input in the app. A session write leaves it good; an item write that
+  changed something returns a fresh one.
 - `plan_items` returns items whole, each `{item_yaml, base_revision}`. Change that
   YAML and send it with that token, never a copy from recall: an item is replaced
   whole. By kind it answers in pages of 100: while it returns `next`, call again

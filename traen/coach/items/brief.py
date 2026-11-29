@@ -3,35 +3,44 @@
 :func:`build_brief` assembles, in this order:
 
 1. **about itself**: when it was built, the previous ``plan_brief`` call (the latest answered
-   ``tool_calls`` row) and the plan writes since (distinct write ids in both revision tables);
-2. **due and waiting**, one line each, oldest first (:func:`due_lines`): every open item due on or
+   ``tool_calls`` row), the plan writes since (distinct write ids in both revision tables) and the
+   athlete's own input in the app since, counted by kind (``traen.interactions.input_log``: what
+   the athlete made, never what their Claude recorded through a tool; counts only, never text).
+   That window opens where the previous call began, not where it was recorded (:func:`_input_window`);
+2. **the training dose** (:func:`dose_part`): the state and this ISO week's and the next's dose,
+   as ``put_sessions`` answers them (review item 2, WORKLOG D200): what the plan is for and what
+   it does to the training comes before what is written about it (agent-patterns E-A44, E-A106);
+3. **due and waiting**, one line each, oldest first (:func:`due_lines`): every open item due on or
    before today, every open ask, every active check-in with no answer for today;
-3. **every rule in force, in full**, but one tied to a phase that is not current, which the index
+4. **every rule in force, in full**, but one tied to a phase that is not current, which the index
    names by id (:func:`rules_in_force`), and **every open episode in full** (:func:`open_episodes`);
-4. **goals**, each with its measures then (its latest stamp) and now (:func:`goals`);
-5. **the current phase in full**, with its gates and their measures (:func:`current_phase`);
-6. **this ISO week and the next** (:func:`weeks_now_and_next`): role, hours, intent, planned and
-   done minutes per sport, the planned load beside the previous week's, the fact windows over them
-   (:func:`facts_in_window`);
-7. **the rest**: open hypotheses (:func:`open_hypotheses`), what falls due in the next 14 days, the
+5. **goals**, each with its measures then (its latest stamp) and now (:func:`goals`);
+6. **the current phase in full**, with its gates and their measures (:func:`current_phase`);
+7. **this ISO week and the next** (:func:`weeks_now_and_next`): each week item's role, hours and
+   intent, and the fact windows over them (:func:`facts_in_window`); the numbers are part 2's;
+8. **the rest**: open hypotheses (:func:`open_hypotheses`), what falls due in the next 14 days, the
    drift list (:func:`drift_list`: one finding a line, its kind first, at most ``DRIFT_SHOWN`` and
    the rest counted per kind; what each kind means and what resolves it is the contract's "Drift")
    and the last ten changes (:func:`last_changes`);
-8. **the index**: one line per open item not shown above, and the latest reviews (:func:`index`).
+9. **the index**: one line per open item not shown above, and the latest reviews (:func:`index`).
 
-**Parts 1 to 3 are never cut** (the mark: at most 18,000 characters on the peak day, WORKLOG
-D138); ``fixed_chars`` is their size. When they alone pass ``max_chars`` they print whole,
-``over_budget`` is true and part 1 says so. **Over the budget the rest is cut from the end inward**
-(:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase or a hypothesis cut down keeps its
-id. **The index cut and the fallback keep one line, id and label, for every rule in force, every open
-gate and every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
-and count the rest, the reviews included, naming ``plan_items``. Whenever the fallback runs, part 1
-says what it left out (:data:`LEFT_OUT`), so a cut brief never reads as an empty plan.
+**Parts 1 to 4 are never cut** (the marks on the peak day: at most 18,000 characters besides the
+dose part, WORKLOG D138, and 3,000 for the dose part, D200); ``fixed_chars`` is their size. When
+they alone pass ``max_chars`` they print whole, ``over_budget`` is true and part 1 says so. **Over
+the budget the rest is cut from the end inward** (:data:`CUT_ORDER`), each cut named in ``cut``. A
+goal, a phase or a hypothesis cut down keeps its id. **The index cut and the fallback keep one line,
+id and label, for every rule in force, every open gate and every standing fact whose window lies
+over this week or the next** (:func:`_always_listed`), and count the rest, the reviews included,
+naming ``plan_items``. Whenever the fallback runs, part 1 says what it left out (:data:`LEFT_OUT`,
+or :data:`LEFT_OUT_NO_DOSE` when the dose part was not read, since the week items' role and hours
+then went too), so a cut brief never reads as an empty plan.
 
 It states facts and gives no instructions. **Injected, never imported:** ``measure_reader`` is
-``traen.analytics.plan_measures.print_measure`` (the module docstring of ``write.py`` says why); the
-week numbers are its ``done_of_planned``. The session is the caller's, scoped to the athlete
-(row-level security); ``today`` is the athlete's day, read by the caller.
+``traen.analytics.plan_measures.print_measure`` and ``dose_reader`` is
+``traen.coach.dose.brief_dose`` (the module docstring of ``write.py`` says why: both reach the
+commitments). A dose read that raises leaves the brief standing with one line in its place
+(:data:`DOSE_UNREAD`), logged by the exception's type alone. The session is the caller's, scoped to
+the athlete (row-level security); ``today`` is the athlete's day, read by the caller.
 """
 
 from __future__ import annotations
@@ -41,6 +50,7 @@ from collections import Counter
 from collections.abc import Callable, Iterable
 from typing import Protocol
 
+import structlog
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -49,34 +59,42 @@ from traen.analytics.weight_measures import w_per_kg_text
 from traen.db.coach_models import PlanRevision, PlanSession
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.tool_call_models import ToolCall
+from traen.interactions.input_log import INPUT_SLACK, input_mark, inputs_since
 from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday
 from traen.plan.items_read import StoredItems, revision_count
 from traen.schemas.plan_items import (
     NOT_STATED,
-    DoneOfPlannedMeasure,
     ItemFormat,
     parse_item,
 )
 from traen.timezone import athlete_day, naive_utc
 
-#: The brief's size in characters: the default (the owner, D130), the least and the most a caller asks.
-DEFAULT_CHARS = 20_000
+logger = structlog.get_logger(__name__)
+
+#: The brief's size in characters: the default, the least and the most a caller asks. The default was
+#: the owner's 20,000 (D130) until the never-cut dose part joined (D200): at 20,000 a busy day's brief
+#: then fell back to the index counts, goals and phase left out, so it is the most a caller may ask.
+DEFAULT_CHARS = 24_000
 MIN_CHARS = 4_000
 MAX_CHARS = 24_000
-#: The mark for the never-cut part (parts 1 to 3) on the peak day: 18,000, set by the orchestrator on
-#: 2026-11-21 (the owner left the number to him; WORKLOG D138).
+#: The mark for the never-cut part (parts 1 to 4) less the dose part, on the peak day: 18,000, set by
+#: the orchestrator on 2026-11-21 (the owner left the number to him; WORKLOG D138), kept when the dose
+#: part joined (D200), which has its own mark beside it.
 FIXED_MARK_CHARS = 18_000
+#: The mark for the dose part (part 2) on its own: measured at 2,213 characters on the peak test plan
+#: with seven sessions in each of its two weeks and a year of history (D200), with headroom.
+DOSE_MARK_CHARS = 3_000
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
-#: What falls due within these days after today is listed in part 7.
+#: What falls due within these days after today is listed in part 8.
 COMING_DAYS = 14
-#: How many changes part 7 lists, and how many reviews the index carries.
+#: How many changes part 8 lists, and how many reviews the index carries.
 CHANGES_SHOWN = 10
 REVIEWS_SHOWN = 5
 #: The coming ISO weeks (this one included) the drift list checks for a week item.
 WEEKS_AHEAD = 4
 
-#: The cuts, in the order they are made over the budget: from the end inward, the index (part 8) first,
+#: The cuts, in the order they are made over the budget: from the end inward, the index (part 9) first,
 #: since plan_items lists it again by kind, while the goals, the phase's method and the weeks are what
 #: a plan is written from. What holds now keeps its line through that cut (:func:`_always_listed`;
 #: WORKLOG D154; P2 §6.3 had the index last).
@@ -89,9 +107,14 @@ CUT_ORDER = (
     "phase method to the index",
     "goals to one line each",
 )
-#: What part 1 says whenever the fallback ran.
-LEFT_OUT = ("left out to fit: goals, current phase, this week and next, open hypotheses, drift and last changes; "
-            "the index keeps rules in force, open gates and fact windows by id and counts the rest")
+_LEFT_OUT_REST = ("open hypotheses, drift and last changes; the index keeps rules in force, open gates and fact "
+                  "windows by id and counts the rest")
+#: What part 1 says whenever the fallback ran. The week items' role and hours stay in the dose part.
+LEFT_OUT = f"left out to fit: goals, current phase, the week items' intent, {_LEFT_OUT_REST}"
+#: The same when the dose part could not be read (:data:`DOSE_UNREAD`): the roles and hours went too.
+LEFT_OUT_NO_DOSE = f"left out to fit: goals, current phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"
+#: The dose part's one line when its read raised: the rest of the brief stands.
+DOSE_UNREAD = "the training dose could not be read here; plan_audit reads these weeks"
 
 
 class MeasureReader(Protocol):
@@ -100,10 +123,17 @@ class MeasureReader(Protocol):
     def __call__(self, session: Session, ref, *, on: dt.date, items=None) -> BaseModel: ...
 
 
+class DoseReader(Protocol):
+    """``traen.coach.dose.brief_dose``: the dose part's lines for a day."""
+
+    def __call__(self, session: Session, *, today: dt.date) -> list[str]: ...
+
+
 class Brief(BaseModel):
-    """The brief as plain text. ``fixed_chars`` is the never-cut part (parts 1 to 3); ``cut`` names
-    each cut made to fit ``max_chars``; ``stamp`` is the athlete's item revision count read in the
-    same transaction, what the brief token signs."""
+    """The brief as plain text. ``fixed_chars`` is the never-cut part (parts 1 to 4); ``cut`` names
+    each cut made to fit ``max_chars``; ``stamp`` is the athlete's item revision count and
+    ``inputs`` their input mark (``traen.interactions.input_log.input_mark``), both read in the same
+    transaction before any part: what the brief token signs."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -113,6 +143,7 @@ class Brief(BaseModel):
     over_budget: bool
     cut: list[str]
     stamp: int
+    inputs: int
 
 
 # ── the store as the brief reads it ──────────────────────────────────────────
@@ -298,7 +329,22 @@ def _measure_lines(entry: _Item, ctx: _Context, measures: Iterable) -> list[str]
     return lines
 
 
-# ── part 2: due and waiting ──────────────────────────────────────────────────
+# ── part 2: the training dose ───────────────────────────────────────────────
+
+
+def dose_part(session: Session, today: dt.date, dose_reader: DoseReader) -> list[str]:
+    """The dose part: what ``dose_reader`` prints for ``today``, in a savepoint, so a read that
+    raises (a database error too) leaves the brief's transaction usable and the part one line,
+    :data:`DOSE_UNREAD`. Logged by the exception's type alone: its text can quote a stored title."""
+    try:
+        with session.begin_nested():
+            return dose_reader(session, today=today)
+    except Exception as exc:  # noqa: BLE001 — the brief stands without its dose part
+        logger.warning("plan_brief dose read failed", error_type=type(exc).__name__)
+        return [DOSE_UNREAD]
+
+
+# ── part 3: due and waiting ──────────────────────────────────────────────────
 
 
 def due_lines(ctx: _Context) -> list[str]:
@@ -332,7 +378,7 @@ def due_lines(ctx: _Context) -> list[str]:
             "episode": lambda i: (i.next_check_on, "episode next check"),
         }.get(entry.kind, lambda i: (entry.due_on, entry.kind))(item)
         line = f"{_day(day)} {entry.id} {what}"
-        # A rule or an episode part 3 prints whole is named by its id alone; any other by its title.
+        # A rule or an episode part 4 prints whole is named by its id alone; any other by its title.
         if not (entry.kind == "episode" or (entry.kind == "rule" and _rule_in_full(ctx, item))):
             line += f" · {_label(entry)}"
         dated.append((entry.due_on, entry.id, line))
@@ -356,11 +402,11 @@ def _check_ins_unanswered(ctx: _Context) -> list[str]:
     ]
 
 
-# ── part 3: rules in force, open episodes ────────────────────────────────────
+# ── part 4: rules in force, open episodes ────────────────────────────────────
 
 
 def _rule_in_full(ctx: _Context, rule) -> bool:
-    """Whether part 3 prints this rule whole: unless it is tied to a phase that is not current."""
+    """Whether part 4 prints this rule whole: unless it is tied to a phase that is not current."""
     current = ctx.current_phase.id if ctx.current_phase is not None else None
     return rule.phase is None or rule.phase == current
 
@@ -405,7 +451,7 @@ def open_episodes(ctx: _Context) -> list[str]:
     return lines
 
 
-# ── part 4: goals ────────────────────────────────────────────────────────────
+# ── part 5: goals ────────────────────────────────────────────────────────────
 
 
 def goals(ctx: _Context, *, short: bool = False) -> list[str]:
@@ -426,7 +472,7 @@ def goals(ctx: _Context, *, short: bool = False) -> list[str]:
     return lines
 
 
-# ── part 5: the current phase ────────────────────────────────────────────────
+# ── part 6: the current phase ────────────────────────────────────────────────
 
 
 def current_phase(ctx: _Context, *, method: bool = True) -> list[str]:
@@ -462,20 +508,14 @@ def current_phase(ctx: _Context, *, method: bool = True) -> list[str]:
     return lines
 
 
-# ── part 6: this week and the next ───────────────────────────────────────────
+# ── part 7: this week and the next ───────────────────────────────────────────
 
 
-def _planned_load(ctx: _Context, iso_week: str) -> tuple[float | None, dict]:
-    value = ctx.now(DoneOfPlannedMeasure(measure="done_of_planned", iso_week=iso_week))
-    return value.get("planned_load_forecast"), value
-
-
-def weeks_now_and_next(ctx: _Context, *, numbers: bool = True) -> list[str]:
-    """This ISO week and the next: each ``week`` item's ``role``, ``hours`` (``min`` to ``max``) and
-    intent, or "no week item"; beside them (unless cut) the planned and done minutes per sport and
-    the planned load beside the previous week's (``done_of_planned``, no verdict on the role); then
-    every standing fact whose ``window`` (``starts_on`` … ``ends_on``, its ``sports_closed``)
-    overlaps either week."""
+def weeks_now_and_next(ctx: _Context, *, whole: bool = True) -> list[str]:
+    """This ISO week and the next: each ``week`` item's ``role`` and ``hours`` (``min`` to ``max``),
+    or "no week item"; unless cut (``whole`` false), its intent and then every standing fact whose
+    ``window`` (``starts_on`` … ``ends_on``, its ``sports_closed``) overlaps either week. The weeks'
+    numbers are the dose part's alone (:func:`dose_part`), so none is printed here."""
     this_week = iso_week_of(ctx.today)
     next_week = iso_week_of(ctx.today + dt.timedelta(days=7))
     week_items = {e.item.week: e for e in ctx.of_kind("week", open_only=True)}
@@ -484,26 +524,14 @@ def weeks_now_and_next(ctx: _Context, *, numbers: bool = True) -> list[str]:
         entry = week_items.get(iso_week)
         if entry is None:
             lines.append(f"{iso_week} {name}: no week item")
-        else:
-            week = entry.item
-            hours = f" · {week.hours.min:g}-{week.hours.max:g} h" if week.hours is not None else ""
-            lines.append(f"{iso_week} {name}: {entry.id} {week.role}{hours}")
-            if numbers:
-                lines.append(_text("intent", week.intent))
-            ctx.shown.add(entry.id)
-        if not numbers:
             continue
-        load, value = _planned_load(ctx, iso_week)
-        previous, _ = _planned_load(ctx, iso_week_of(week_monday(iso_week) - dt.timedelta(days=7)))
-        for sport, row in (value.get("by_sport") or {}).items():
-            lines.append(
-                f"  {sport}: planned {row.get('planned_minutes') or 0} min · done so far: training "
-                f"{(row.get('done_minutes') or 0) + row.get('unplanned_minutes', 0)} min; commitments "
-                f"{row.get('commitment_minutes', 0)} min · sessions {row.get('completed_sessions', 0)} of "
-                f"{row.get('planned_sessions', 0)}, missed {row.get('missed_sessions', 0)}")
-        lines.append(f"  planned load {load if load is not None else 'none'} (forecast) · previous week "
-                     f"{previous if previous is not None else 'none'}")
-    if numbers:
+        week = entry.item
+        hours = f" · {week.hours.min:g}-{week.hours.max:g} h" if week.hours is not None else ""
+        lines.append(f"{iso_week} {name}: {entry.id} {week.role}{hours}")
+        if whole:
+            lines.append(_text("intent", week.intent))
+        ctx.shown.add(entry.id)
+    if whole:
         # An undated fact sorts last: it is neither the newest nor the oldest.
         for entry in sorted(ctx.of_kind("fact", open_only=True), key=lambda e: (e.item.said_on == NOT_STATED, e.id)):
             window = entry.item.window
@@ -537,7 +565,7 @@ def facts_in_window(ctx: _Context, entries: Iterable[_Item]) -> list[str]:
     return out
 
 
-# ── part 7: hypotheses, coming due, drift, changes ───────────────────────────
+# ── part 8: hypotheses, coming due, drift, changes ───────────────────────────
 
 
 def open_hypotheses(ctx: _Context, *, short: bool = False) -> list[str]:
@@ -565,7 +593,7 @@ def open_hypotheses(ctx: _Context, *, short: bool = False) -> list[str]:
 
 
 def _coming_due(ctx: _Context) -> list[_Item]:
-    """Open items due after today and within ``COMING_DAYS``, soonest first; an ask is left out (part 2
+    """Open items due after today and within ``COMING_DAYS``, soonest first; an ask is left out (part 3
     lists every open ask, dated or not)."""
     end = ctx.today + dt.timedelta(days=COMING_DAYS)
     rows = sorted((e for e in ctx.items.values()
@@ -575,13 +603,13 @@ def _coming_due(ctx: _Context) -> list[_Item]:
     return rows
 
 
-#: What a coming-due line names for an item part 3 prints whole (by its id alone, as ``due_lines``).
+#: What a coming-due line names for an item part 4 prints whole (by its id alone, as ``due_lines``).
 _DUE_WHAT = {"rule": "rule review", "episode": "episode next check"}
 
 
 def _coming_lines(rows: list[_Item], *, whole: set[str], in_full: set[str]) -> list[str]:
     """The coming-due lines: an item another part prints in full (``in_full``: a goal, an open gate,
-    a hypothesis) is left out; a rule or an episode part 3 prints whole (``whole``) is named by its id
+    a hypothesis) is left out; a rule or an episode part 4 prints whole (``whole``) is named by its id
     alone; any other carries its label."""
     out: list[str] = []
     for e in rows:
@@ -781,7 +809,7 @@ def last_changes(ctx: _Context) -> list[str]:
     return out
 
 
-# ── part 8: the index ────────────────────────────────────────────────────────
+# ── part 9: the index ────────────────────────────────────────────────────────
 
 
 def _index_open(ctx: _Context) -> list[_Item]:
@@ -848,13 +876,17 @@ def _about(ctx: _Context, built: dt.datetime) -> list[str]:
                      + (f" +{more}" if more > 0 else ""))
     if ctx.unreadable_closed:
         lines.append(f"{ctx.unreadable_closed} closed or withdrawn items unreadable")
-    # The last one answered: a refused or failed call was never read.
-    last = ctx.session.execute(
-        select(func.max(ToolCall.called_at)).where(ToolCall.tool == "plan_brief", ToolCall.outcome == "ok")
-    ).scalar()
-    if last is None:
+    # The last one answered: a refused or failed call was never read. Of two recorded at one instant,
+    # the longer, which began first, so the input window is the wider; the id makes the pick stable.
+    previous = ctx.session.execute(
+        select(ToolCall.called_at, ToolCall.duration_ms)
+        .where(ToolCall.tool == "plan_brief", ToolCall.outcome == "ok")
+        .order_by(ToolCall.called_at.desc(), ToolCall.duration_ms.desc(), ToolCall.id).limit(1)
+    ).first()
+    if previous is None:
         lines.append("previous plan_brief call: none recorded")
         return lines
+    last = previous.called_at
     writes = set(ctx.session.execute(select(PlanItemRevision.write_id).where(PlanItemRevision.ts > last)).scalars())
     # The text pre-filter on ``plan_revisions.ts`` (a day's prefix, then the exact instant in Python)
     # holds because every writer stores ``ts`` as UTC ISO text (``traen.timezone.utc_stamp``:
@@ -864,7 +896,34 @@ def _about(ctx: _Context, built: dt.datetime) -> list[str]:
         if _instant(ts) > last:
             writes.add(write_id)
     lines.append(f"previous plan_brief call: {last.strftime('%Y-%m-%dT%H:%MZ')} · plan writes since: {len(writes)}")
+    lines.append(_input_line(inputs_since(ctx.session, _input_window(last, previous.duration_ms))))
     return lines
+
+
+def _input_window(called_at: dt.datetime, duration_ms: int) -> dt.datetime:
+    """Where part 1 starts counting the athlete's input: where the previous brief began, less
+    ``input_log.INPUT_SLACK``, never where it was recorded. Its ``tool_calls`` row is stamped by the
+    database after that brief was answered (``traen.app.mcp.calls.record_call``), so an input landing
+    between that brief's read of the mark and the stamp would fall before a window opened at
+    ``called_at``. The call's start is ``called_at`` less ``duration_ms``, which the app measures
+    before the record's own transaction begins; the slack covers that transaction's setup and an
+    input written just before the previous brief that landed while it read (a row's ``at`` is its
+    insert, ``input_log.note_input``). So an input from those seconds may count twice, and one the
+    previous brief missed is counted. The token's mark is a count, exact either way."""
+    return called_at - dt.timedelta(milliseconds=duration_ms) - INPUT_SLACK
+
+
+#: Part 1's names for the kinds of the athlete's input, in the order printed.
+INPUT_KINDS = {"answer": "check-in answers", "comment": "session comments", "report": "session reports",
+               "activity": "activities ticked, logged or taken back"}
+
+
+def _input_line(counted: dict[str, int]) -> str:
+    """The athlete's own input in the app since the previous call, counted by kind (counts only)."""
+    said = " · ".join(f"{name} {counted[kind]}" for kind, name in INPUT_KINDS.items() if counted.get(kind))
+    if not said:
+        return "athlete's input in the app since: none"
+    return f"athlete's input in the app since: {said} (list_interactions and recent_activities read it)"
 
 
 #: The most findings the drift list prints whole; the rest are counted per kind.
@@ -900,20 +959,26 @@ def drift_list(drift: list[tuple[str, str]], *, cut: bool = False) -> list[str]:
 
 def build_brief(
     session: Session, *, max_chars: int = DEFAULT_CHARS, today: dt.date, measure_reader: MeasureReader,
+    dose_reader: DoseReader,
 ) -> Brief:
     """The brief for the athlete the session is scoped to, on ``today``, cut to ``max_chars``
     (the module docstring). ``max_chars`` lies in ``MIN_CHARS`` … ``MAX_CHARS``."""
     if not MIN_CHARS <= max_chars <= MAX_CHARS:
         raise ValueError(f"max_chars is {max_chars}; it lies in {MIN_CHARS} to {MAX_CHARS}")
     built = dt.datetime.now(dt.UTC)
-    # The stamp first: a write landing while the brief is read moves the count past it, so the
-    # token this brief yields is refused rather than let a write pass against a brief that missed it.
+    # The marks first: a write or the athlete's input landing while the brief is read moves its count
+    # past them, so the token this brief yields is refused rather than let a write pass against a
+    # brief that missed it.
     stamp = revision_count(session)
+    inputs = input_mark(session)
     ctx = _Context(session, today, measure_reader)
 
+    dose = dose_part(session, today, dose_reader)
+    left_out = LEFT_OUT_NO_DOSE if dose == [DOSE_UNREAD] else LEFT_OUT
     due = due_lines(ctx)
     standing = rules_in_force(ctx) + open_episodes(ctx)
-    fixed_body = _section("due and waiting", due) + "\n\n" + _section("rules in force and open episodes", standing)
+    fixed_body = (_section("training dose", dose) + "\n\n" + _section("due and waiting", due) + "\n\n"
+                  + _section("rules in force and open episodes", standing))
     about = _about(ctx, built)
     shown_never_cut = set(ctx.shown)
     coming_rows = _coming_due(ctx)
@@ -925,7 +990,7 @@ def build_brief(
     builders: dict[str, Callable[[set[str]], list[str]]] = {
         "goals": lambda cuts: goals(ctx, short="goals to one line each" in cuts),
         "phase": lambda cuts: current_phase(ctx, method="phase method to the index" not in cuts),
-        "weeks": lambda cuts: weeks_now_and_next(ctx, numbers="weeks to their role lines" not in cuts),
+        "weeks": lambda cuts: weeks_now_and_next(ctx, whole="weeks to their role lines" not in cuts),
         "hypotheses": lambda cuts: open_hypotheses(ctx, short="hypotheses to one line each" in cuts),
     }
     # Each part is built once per form (whole or cut) and kept with the ids it showed; a render
@@ -989,7 +1054,7 @@ def build_brief(
         cuts = ["the rest to the index counts"]
         note = (f"over budget: the never-cut part alone is {len(fixed_part(None)):,} characters, above "
                 f"max_chars {max_chars:,}; printed whole")
-        fixed = fixed_part(f"{note}\n{LEFT_OUT}")
+        fixed = fixed_part(f"{note}\n{left_out}")
         text = fallback(fixed)
     else:
         drift = ([("gap", line) for line in drift_gaps(ctx)]
@@ -1006,11 +1071,11 @@ def build_brief(
             text = render(fixed, set(cuts))
         if len(text) > max_chars:
             cuts.append("the rest to the index counts")
-            fixed = fixed_part(LEFT_OUT)
+            fixed = fixed_part(left_out)
             text = fallback(fixed)
             if len(text) > max_chars:  # said from the length as rendered
                 fixed = fixed_part(
-                    f"over budget: with every cut made the brief is above max_chars {max_chars:,}\n{LEFT_OUT}")
+                    f"over budget: with every cut made the brief is above max_chars {max_chars:,}\n{left_out}")
                 text = fallback(fixed)
     return Brief(text=text, chars=len(text), fixed_chars=len(fixed), over_budget=len(text) > max_chars,
-                 cut=cuts, stamp=stamp)
+                 cut=cuts, stamp=stamp, inputs=inputs)

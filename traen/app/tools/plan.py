@@ -28,7 +28,7 @@ import structlog
 from pydantic import Field
 
 from traen.app.surface import write_author
-from traen.app.tools.plan_gate import BriefToken, PlanId, refused, refused_when_busy, require_current_brief, stamp_check
+from traen.app.tools.plan_gate import BriefToken, PlanId, brief_check, refused, refused_when_busy, require_current_brief
 from traen.db.tenancy import athlete_context
 from traen.notifications.dispatch import (
     NAVIGATE_CALENDAR,
@@ -233,9 +233,9 @@ def plan_audit(
 # write later (plan_history shows it per revision). A session id named in the reason must
 # exist, and so must an item id (the core refuses an unknown one, naming it, and keeps a known one
 # as a link); the reason is stored word for word. The brief gate runs first, here in the adapter
-# (P4 A.2): a missing or stale token is refused before any of the write's own checks, and the stamp
-# is compared again under the item lock in the write's transaction (plan_gate, "Where the stamp is
-# compared"). The push and the revision trail are outside the fence, so the reason's description
+# (P4 A.2): a missing or stale token is refused before any of the write's own checks, and its
+# marks are compared again under the item lock in the write's transaction (plan_gate, "Where the
+# marks are compared"). The push and the revision trail are outside the fence, so the reason's description
 # tells the writer to cite ids and never quote an item (wiki/security.md).
 # The answer opens with the training dose of every ISO week the call named (traen.coach.dose,
 # WORKLOG D198): code computes it after the commit, outside the lock, also when nothing changed, so
@@ -274,7 +274,7 @@ def put_sessions(
         with refused_when_busy("put_sessions"):
             result = _put_sessions(
                 engine, puts, removals, author=author, reason=reason,
-                check_brief=stamp_check("put_sessions", expected),
+                check_brief=brief_check("put_sessions", expected, athlete_id),
                 read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
             )
         _announce_sessions(athlete_id, result, reason)

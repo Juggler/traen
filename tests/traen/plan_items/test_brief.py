@@ -3,9 +3,11 @@
 **The size test** (P2-FORMATS-SPEC §6.3, D130; the owner's mark of 2026-11-21) renders a made-up
 fixture shaped like paper test 1's second pass, by its counts and lengths only: 38 rules in force
 holding 7,646 characters of text, 2 episodes holding 1,049, 9 asks holding 1,243, and 20 items due
-on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 3) for the peak day and for a
+on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 4) for the peak day and for a
 day with nothing due, and asserts the mark of 18,000 on two peak days (the day with nothing
-due is the peak day less its due lines). Made-up text only.
+due is the peak day less its due lines). With seven sessions planned in each of the two weeks, the
+dose part holds its own mark (``DOSE_MARK_CHARS``), the rest still fits 18,000, and the default
+budget keeps every cuttable part out of the fallback (D200). Made-up text only.
 """
 
 from __future__ import annotations
@@ -14,19 +16,31 @@ import datetime as dt
 import re
 import sys
 
+import pytest
 import time_machine
 import yaml
-from sqlalchemy import func
+from sqlalchemy import func, select
 
+from tests.traen.activity_fixtures import add_activity
 from tests.traen.audit_yaml import endurance_session, week_yaml
 from tests.traen.plan_items.examples import MINIMAL
 from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_seed import seed_week
 from traen.analytics import plan_measures as pm
-from traen.coach.items.brief import CUT_ORDER, FIXED_MARK_CHARS, build_brief
+from traen.coach.dose import brief_dose
+from traen.coach.items.brief import (
+    CUT_ORDER,
+    DEFAULT_CHARS,
+    DOSE_MARK_CHARS,
+    FIXED_MARK_CHARS,
+    build_brief,
+)
 from traen.coach.items.write import put_items
+from traen.db.interactions_models import AthleteInput
 from traen.db.session import session_scope
 from traen.db.tool_call_models import ToolCall
+from traen.enums import SportType
+from traen.interactions.input_log import INPUT_SLACK
 from traen.interactions.store import create_check_in
 from traen.schemas.plan_items import ItemPut
 
@@ -150,9 +164,10 @@ def seed_peak_fixture(session, *, labelled: bool = False) -> dict[str, list[str]
     return ids
 
 
-def _brief(engine, today: dt.date, max_chars: int = 20_000):
+def _brief(engine, today: dt.date, max_chars: int = DEFAULT_CHARS):
     with session_scope(engine) as s:
-        return build_brief(s, max_chars=max_chars, today=today, measure_reader=pm.print_measure)
+        return build_brief(s, max_chars=max_chars, today=today, measure_reader=pm.print_measure,
+                           dose_reader=brief_dose)
 
 
 def _fixed(brief) -> str:
@@ -177,7 +192,7 @@ def test_the_never_cut_part_fits_the_owners_mark_on_the_peak_day_and_the_quiet_d
                    for item_id in ids["due"] if item_id not in ids["ask"])
     assert peak.fixed_chars <= FIXED_MARK_CHARS
     assert quiet.fixed_chars <= peak.fixed_chars
-    assert not peak.over_budget and peak.chars <= 20_000
+    assert not peak.over_budget and peak.chars <= DEFAULT_CHARS
 
 
 def test_over_the_budget_the_never_cut_part_prints_whole_and_says_so(engine):
@@ -211,16 +226,58 @@ def test_with_the_never_cut_part_over_the_budget_what_falls_due_soon_keeps_its_i
         assert " · made up words" in line, line
 
 
-# Measured 17,229 on 2026-11-21, each of the 20 due lines near its 160-character cap: the extreme day
-# the mark of 18,000 was set against (WORKLOG D138).
-def test_the_label_heavy_peak_day_fits_the_owners_mark(engine):
+#: A busy week as both peak days plan it, this ISO week and the next: seven sessions each, three sports.
+_BUSY_WEEK = (("mon", "run", 45, "easy"), ("tue", "bike", 75, "sweet_spot"), ("wed", "swim", 50, "aerobic_endurance"),
+              ("thu", "run", 60, "tempo"), ("fri", "bike", 60, "recovery"), ("sat", "bike", 150, "endurance"),
+              ("sun", "run", 95, "long"))
+
+
+def _plan_both_weeks(engine) -> None:
+    """Both weeks planned busy, and the four weeks before them done as planned, so every column of the
+    dose part prints (the 28-day state, last week done, the 30-day longest)."""
+    for iso in ("2026-W48", "2026-W49"):
+        seed_week(week_yaml(iso, [
+            endurance_session(sport=sport, day=day, minutes=minutes, workout_type=kind, sid=f"s_busy{iso[-2:]}{day}0")
+            for day, sport, minutes, kind in _BUSY_WEEK]))
     with session_scope(engine) as s:
-        ids = seed_peak_fixture(s, labelled=True)
+        for back in range(1, 29):
+            day = PEAK - dt.timedelta(days=back + 6)
+            _, sport, minutes, _ = _BUSY_WEEK[day.weekday()]
+            add_activity(s, dt.datetime.combine(day, dt.time(7), tzinfo=dt.UTC), sport=SportType(sport),
+                         minutes=minutes, key=f"busy-{back}", load_score=minutes * 0.9)
+
+
+def _dose_chars(brief) -> int:
+    return len(_fixed(brief).split("== training dose ==\n")[1].split("\n\n== ")[0])
+
+
+# Measured 17,229 on 2026-11-21, each of the 20 due lines near its 160-character cap (the label-heavy
+# day): the extreme day the mark of 18,000 was set against (WORKLOG D138). The dose part (part 2)
+# joined the never-cut part later (D200) with a mark of its own; with both weeks planned busy, at the
+# owner's 20,000 the peak day fell back to the index counts, its goals and phase left out, so the
+# default rose to 24,000 (D200), where the peak day keeps every part. The label-heavy day fell back
+# at 20,000 before the dose part too (its gates, goals and hypotheses print again below the due
+# lines: about 6,000 characters with every cut made), and still does at 24,000; it holds the marks
+# and the budget, and its fallback is the orchestrator's open question (D200).
+@pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
+def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
+    with session_scope(engine) as s:
+        ids = seed_peak_fixture(s, labelled=labelled)
+    _plan_both_weeks(engine)
     peak = _brief(engine, PEAK)
-    print(f"fixed_chars: label-heavy peak day {peak.fixed_chars:,} (mark {FIXED_MARK_CHARS:,})", file=sys.stderr)
+    dose = _dose_chars(peak)
+    print(f"{'label-heavy' if labelled else 'peak'} day, both weeks planned: fixed_chars {peak.fixed_chars:,}, "
+          f"the dose part {dose:,} of it (marks {FIXED_MARK_CHARS:,} and {DOSE_MARK_CHARS:,}); "
+          f"the brief {peak.chars:,} of {DEFAULT_CHARS:,}, cut {peak.cut}", file=sys.stderr)
     due_section = _fixed(peak).split("== rules in force")[0]
     assert sum(item_id in due_section for item_id in ids["due"]) == 20
-    assert peak.fixed_chars <= FIXED_MARK_CHARS
+    assert "2026-W49 next week: " in _fixed(peak) and "\nrun\t3\t200\t" in _fixed(peak)
+    assert peak.fixed_chars - dose <= FIXED_MARK_CHARS
+    assert dose <= DOSE_MARK_CHARS
+    assert peak.fixed_chars <= DEFAULT_CHARS and not peak.over_budget
+    if not labelled:
+        assert "the rest to the index counts" not in peak.cut
+        assert "== goals ==" in peak.text and "== current phase ==" in peak.text
 
 
 # ── the order and what each part holds ───────────────────────────────────────
@@ -254,7 +311,8 @@ def test_the_parts_come_in_order_and_a_rule_of_a_phase_not_current_goes_to_the_i
     text = _brief(engine, TODAY).text
     headings = [line for line in text.splitlines() if line.startswith("== ")]
     assert headings == [
-        "== due and waiting ==", "== rules in force and open episodes ==", "== goals ==", "== current phase ==",
+        "== training dose ==", "== due and waiting ==", "== rules in force and open episodes ==", "== goals ==",
+        "== current phase ==",
         "== this week and next ==", "== open hypotheses ==", "== due in the next 14 days ==", "== drift ==",
         "== last changes ==", "== index ==",
     ]
@@ -295,6 +353,23 @@ def test_part_one_names_the_previous_brief_and_the_writes_since(engine):
     _create(engine, {**MINIMAL["note"], "title": "Fourth"}, clock=CLOCK + dt.timedelta(hours=3))
     assert re.search(r"previous plan_brief call: \d{4}-\d\d-\d\dT\d\d:\d\dZ · plan writes since: 2\n",
                      _brief(engine, TODAY).text)
+
+
+def test_part_one_counts_input_that_landed_while_the_previous_brief_was_read(engine):
+    """The previous call's record is stamped after it was answered, so the window opens where that
+    brief began, less the slack: an input landing while it was read counts in the next brief; one
+    from before it does not."""
+    with session_scope(engine) as s:
+        s.add(ToolCall(tool="plan_brief", called_at=func.clock_timestamp(), duration_ms=1_500, outcome="ok",
+                       caller="mcp"))
+    with session_scope(engine) as s:
+        recorded = s.execute(select(func.max(ToolCall.called_at))).scalar_one()
+        began = recorded - dt.timedelta(milliseconds=1_500)
+        s.add(AthleteInput(kind="comment", ref="c_during", at=recorded - dt.timedelta(milliseconds=200)))
+        s.add(AthleteInput(kind="report", ref="r_at_start", at=began - INPUT_SLACK / 2))
+        s.add(AthleteInput(kind="answer", ref="a_before", at=began - INPUT_SLACK - dt.timedelta(seconds=1)))
+    about = _brief(engine, TODAY).text.split("\n\n")[0]
+    assert "athlete's input in the app since: session comments 1 · session reports 1 (" in about, about
 
 
 def test_a_week_written_before_its_phase_moved_is_drift_until_confirmed(engine):

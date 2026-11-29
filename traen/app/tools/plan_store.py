@@ -4,11 +4,14 @@ The module is not named for the ``plan_items`` tool: the package re-exports each
 which would shadow a module of that name.
 
 **The brief gate.** ``put_plan_items`` takes the token ``plan_brief`` signed for this athlete within
-a day (``traen.app.tools.plan_gate``: ``NO_BRIEF``, ``STALE_BRIEF``); its stamp goes to the core
-write as ``expected_stamp``, which compares it after the athlete's item lock (``item-write-stamp``
-holds every caller of ``put_items`` to passing it). A write that cut a revision returns a fresh
-token; one that changed nothing returns none, so no token outlives its day unread (the one sent is
-still good).
+a day (``traen.app.tools.plan_gate``: ``NO_BRIEF``, ``STALE_BRIEF``); its marks go to the core write
+as ``expected_stamp`` and ``expected_inputs``, which it compares after the athlete's item lock
+(``item-write-stamp`` holds every caller of ``put_items`` to passing both). A write that cut a
+revision returns a fresh token, signed at the stamp after the write and the input mark the write
+compared, never one read later: input that landed after that comparison was read by no one. One
+that changed nothing returns none, so no token outlives its day unread (the one sent is still good).
+A moved input mark alone comes back from the core as ``InputMoved`` (it takes the token's issue as
+``inputs_since``), answered by the gate's ``input_moved``: the input and a fresh token for the retry.
 
 **Refusals** come back as :class:`~traen.refusal.CodedRefused` with the core's stable code; the log
 line carries the tool and the code, never the message, which may quote what the caller sent.
@@ -24,7 +27,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field
 
 from traen.app.surface import write_author
-from traen.app.tools.plan_gate import BriefToken, PlanId, refused, refused_when_busy, signed_stamp
+from traen.app.tools.plan_gate import BriefToken, PlanId, input_moved, refused, refused_when_busy, signed_marks
 from traen.coach.items.checks import ItemWarning
 from traen.coach.items.write import Dependant, ItemOutcome
 from traen.db.tenancy import athlete_context
@@ -111,31 +114,38 @@ def _item_yaml(item_id: str, kind: str, status: str, content: dict) -> str:
 
 
 # Rationale (unpublished): the brief is the opening read, built by code, first in tools/list; its
-# token gates the two plan writes, and a session write leaves it good. max_chars bounds the
-# cuttable part only: rules in force (another phase's keeps an id line, D154), open episodes and
-# what is due print whole (WORKLOG D138).
+# token gates the two plan writes, and a session write leaves it good. It opens with the training
+# dose, as put_sessions answers it (WORKLOG D200): what Claude reads first and most of draws its
+# attention (agent-patterns E-A44, E-A106). The token also signs the athlete's input mark, so a
+# write after the athlete answered, commented, reported or ticked is refused until a brief read it.
+# max_chars bounds the cuttable part only: the dose, rules in force (another phase's keeps an id
+# line, D154), open episodes and what is due print whole (WORKLOG D138); its default is the most a
+# caller may ask, since the never-cut dose part joined (D200). The bounds and the default are
+# traen.coach.items.brief's (test_plan_tool_gate holds them equal).
 def plan_brief(
-    max_chars: Annotated[int, Field(ge=4_000, le=24_000, description="Characters; default 20000.")] = 20_000,
+    max_chars: Annotated[int, Field(ge=4_000, le=24_000, description="Default 24000.")] = 24_000,
 ) -> dict:
-    """The opening read: the plan above the sessions as text (what is due, rules in force in full
-    (another phase's by id), open episodes in full, goals and the current phase with measures then
-    and now, this week and next, drift, an index). Returns {brief, brief_token, chars, over_budget}.
-    put_sessions and put_plan_items need the brief_token; it is good for 24 hours and until the next
-    plan-item write."""
+    """The opening read as text: the training dose (this and next week, last 28 days), what's due,
+    rules in force (another phase's by id) and open episodes in full, goals and phase with measures
+    then and now, drift, index. Returns {brief, brief_token, chars, over_budget}.
+    put_sessions and put_plan_items need brief_token, good 24 h and until the next plan-item write or
+    the athlete's next input in the app."""
     from traen.analytics.plan_measures import print_measure
     from traen.app.mcp.brief_token import sign
+    from traen.coach.dose import brief_dose
     from traen.coach.items.brief import build_brief
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads
     from traen.timezone import athlete_today
 
-    # One request memo, its reads bounded (`traen.memo.bounded_reads`): this week's and next week's
-    # planned load read the anchors and zone sets in force on each matched session's own day, and
-    # every printed measure the threshold pipeline; under the memo each day's reads are made once.
+    # One request memo, its reads bounded (`traen.memo.bounded_reads`): the dose's audit of this week
+    # and next reads the anchors and zone sets in force on each matched session's own day, and every
+    # printed measure the threshold pipeline; under the memo each day's reads are made once.
     with athlete_context() as athlete_id, analytics_memo(), bounded_reads(), open_session() as session:
-        brief = build_brief(session, max_chars=max_chars, today=athlete_today(), measure_reader=print_measure)
-    return PlanBriefResult(brief=brief.text, brief_token=sign(athlete_id, brief.stamp), chars=brief.chars,
-                           over_budget=brief.over_budget).model_dump()
+        brief = build_brief(session, max_chars=max_chars, today=athlete_today(), measure_reader=print_measure,
+                            dose_reader=brief_dose)
+    return PlanBriefResult(brief=brief.text, brief_token=sign(athlete_id, brief.stamp, brief.inputs),
+                           chars=brief.chars, over_budget=brief.over_budget).model_dump()
 
 
 def plan_items(
@@ -195,12 +205,13 @@ def put_plan_items(
     from traen.app.mcp.brief_token import sign
     from traen.coach.items.write import PlanItemsRefused, put_items
     from traen.db.session import get_engine
+    from traen.interactions.input_log import InputMoved
     from traen.memo import analytics_memo, bounded_reads
 
     author = write_author()
     engine = get_engine()
     with athlete_context() as athlete_id:
-        expected = signed_stamp("put_plan_items", brief, athlete_id)
+        expected = signed_marks("put_plan_items", brief, athlete_id)
         # The handler hands over validated models; a direct caller may pass the JSON shapes.
         puts = [ItemPut(**PlanItemPut.model_validate(item).model_dump()) for item in items]
         try:
@@ -209,10 +220,13 @@ def put_plan_items(
             # share its reads. An item write changes nothing a memoised read answers.
             with refused_when_busy("put_plan_items"), analytics_memo(), bounded_reads():
                 result = put_items(engine, puts, reason=reason, author=author, stamp_measures=stamp,
-                                   print_measure=print_measure, confirm=confirm or (), expected_stamp=expected)
+                                   print_measure=print_measure, confirm=confirm or (), expected_stamp=expected.stamp,
+                                   expected_inputs=expected.inputs)
         except PlanItemsRefused as exc:
             raise refused("put_plan_items", exc.code, exc.message) from None
-        token = sign(athlete_id, result.stamp) if result.write_id else None
+        except InputMoved as moved:
+            raise input_moved("put_plan_items", athlete_id, moved) from None
+        token = sign(athlete_id, result.stamp, expected.inputs) if result.write_id else None
     if any(outcome.status in _ITEM_CHANGES for outcome in result.items):
         notify_later(athlete_id, notify_plan_items_change, result.write_id)
     out = PutPlanItemsResult(**result.model_dump(exclude={"stamp"}), brief_token=token).model_dump(mode="json")

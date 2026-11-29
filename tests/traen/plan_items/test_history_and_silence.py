@@ -18,6 +18,7 @@ from tests.traen.plan_items.examples import MINIMAL
 from tests.traen.plan_items.item_writes import CLOCK, TODAY, create, item_row, new, put, refused, revisions
 from tests.traen.plan_items.seed import seed_item
 from traen.analytics import plan_measures as pm
+from traen.coach.dose import brief_dose
 from traen.coach.items.brief import build_brief
 from traen.coach.items.undo import revert_item, undo_item_write
 from traen.coach.items.write import PlanItemsRefused
@@ -29,7 +30,7 @@ MEASURES = [{"measure": "w_per_kg", "anchor": "ftp"}]
 
 def _brief(engine) -> str:
     with time_machine.travel(CLOCK, tick=False), session_scope(engine) as s:
-        return build_brief(s, today=TODAY, measure_reader=pm.print_measure).text
+        return build_brief(s, today=TODAY, measure_reader=pm.print_measure, dose_reader=brief_dose).text
 
 
 def _revert(engine, item_id: str, revision: int):

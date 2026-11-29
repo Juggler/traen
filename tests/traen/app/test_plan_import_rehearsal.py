@@ -23,6 +23,7 @@ from sqlalchemy import func, select
 
 from tests.traen.mcp_calls import mcp_call, mcp_result
 from traen.analytics.plan_measures import print_measure
+from traen.coach.dose import brief_dose
 from traen.coach.items.brief import FIXED_MARK_CHARS, build_brief
 from traen.db.context import use_athlete
 from traen.db.plan_item_models import PlanItem
@@ -334,7 +335,7 @@ def test_the_import_works_at_real_size(rules_in_force):
         assert all(f"{item} " in served["brief"] for item in [*rewritten, *gates[:8]])  # the eight still open
 
         with use_athlete(athlete), open_session() as session:
-            brief = build_brief(session, today=TODAY, measure_reader=print_measure)
+            brief = build_brief(session, today=TODAY, measure_reader=print_measure, dose_reader=brief_dose)
             started = time.perf_counter()
             page = build_plan_page(session, as_of=TODAY, generated_at=CLOCK)
             body = page.model_dump_json()
