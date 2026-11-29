@@ -34,8 +34,9 @@ def _stream(session, row, channels) -> None:
     session.flush()
 
 
-def _run_channels(n: int = 300) -> dict:
-    # Flat first half, a climb in the second, at 2 m/s (10 m per bin). No power.
+def _run_channels(n: int = 720) -> dict:
+    # The 60 min run's 5 s bins: a flat first half, a climb in the second, at 2 m/s (10 m per bin).
+    # No power.
     return {
         "hr": [140.0] * n,
         "altitude": [10.0] * (n // 2) + [10.0 + 0.5 * i for i in range(n - n // 2)],
@@ -59,7 +60,7 @@ def test_the_agent_detail_names_power_as_not_carried_and_serves_no_zero_series(d
     assert stream["channels_present"] == ["hr", "altitude", "distance", "grade"]
     assert stream["hr_source"] == "wrist_optical"
     assert stream["interpolated_fraction"] is None and "not recorded" in stream["statement"]
-    assert stream["samples"] == 300 and stream["step_s"] == 5
+    assert stream["samples"] == 720 and stream["step_s"] == 5
     # …and the grade caveat became a measurement on the derived channel.
     ctx = detail["grade_context"]
     assert ctx["basis"] == "grade_channel"

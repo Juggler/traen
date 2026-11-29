@@ -7,9 +7,13 @@ from tests.traen.transformers.fit_factory import make_bike_fit_data, make_run_fi
 from traen.enums import LoadBasis, SportType
 from traen.swim_load import swim_load
 from traen.transformers.base import LENGTH_IDLE_SPLIT_TYPE, LENGTH_SPLIT_TYPE, lap_splits, length_splits
+from traen.transformers.bout_detector import BoutDetectorResult
 from traen.transformers.fit_parser import FitData, FitLap, FitLength, FitRecord, FitSession
 from traen.transformers.garmin import (
+    DECOUPLING_MIN_PAIRS_PER_HALF,
+    DECOUPLING_NO_WARMUP_SKIP_S,
     GarminTransformer,
+    _aerobic_decoupling,
     _build_splits_from_laps,
     _compute_hr_load_score,
     _compute_weighted_power,
@@ -371,12 +375,13 @@ class TestAerobicDecoupling:
     def test_both_sports_store_friels_decoupling(self, transformer, sport, ef_ratio, stored):
         """E-S160: halves with EF2/EF1 = 0.95 store 5.00 on a run as on a ride (a run stored the
         cost ratio EF1/EF2 - 1 = 5.26 before), 0.90 stores 10.00, and a higher second-half EF
-        a negative figure. Constant HR; the output changes between the halves."""
+        a negative figure. Constant HR; the output changes between the halves. No warm-up is
+        detected, so the first 10 min leave the work portion and the halves are 30 min each."""
         if sport == "running":
-            halves = [(1800, 150, 3.6, None), (1800, 150, 3.6 * ef_ratio, None)]
+            halves = [(2400, 150, 3.6, None), (1800, 150, 3.6 * ef_ratio, None)]
             metrics, basis = self._RUN, "speed_hr"
         else:
-            halves = [(1800, 140, 8.3, 200), (1800, 140, 8.3, 200 * ef_ratio)]
+            halves = [(2400, 140, 8.3, 200), (1800, 140, 8.3, 200 * ef_ratio)]
             metrics, basis = self._BIKE, "power_hr"
         computed = self._compute(transformer, sport, _fit(sport, halves), metrics, 150)
         assert computed["session_intent"]["structure"] == "continuous"
@@ -386,14 +391,92 @@ class TestAerobicDecoupling:
     def test_a_ride_with_power_stores_power_hr_drift(self, transformer):
         """Constant 200 W and speed, HR 140 -> 147: Pw:Hr falls by 4.76 %
         (1 - 140/147). HR:speed over the same ride would say 5.0 % — the two
-        conventions are told apart by the number itself."""
-        fit_data = _fit("cycling", [(1800, 140, 8.3, 200), (1800, 147, 8.3, 200)])
+        conventions are told apart by the number itself. No warm-up is detected, so the first
+        10 min leave the work portion."""
+        fit_data = _fit("cycling", [(2400, 140, 8.3, 200), (1800, 147, 8.3, 200)])
         computed = self._compute(transformer, "cycling", fit_data, self._BIKE, 143)
         assert computed["session_intent"]["structure"] == "continuous"
         assert computed["hr_pace_decoupling"] == pytest.approx(100 * (1 - 140 / 147), abs=0.01)
         # The basis is written beside the figure — the only thing that tells a
         # reader this ride's number from a pre-change whole-session one.
         assert computed["session_intent"]["decoupling_basis"] == "power_hr"
+
+    @staticmethod
+    def _bouts(*, warmup_s: int) -> BoutDetectorResult:
+        return BoutDetectorResult(work_bouts=[], structure="continuous", warmup_seconds=warmup_s)
+
+    @pytest.mark.parametrize(("pairs", "stored"), [(1199, False), (1200, True)])
+    def test_a_steady_run_needs_1200_pairs_in_each_half(self, pairs, stored):
+        """E-S186: a 1 min warm-up, then a steady run whose HR drifts 150 -> 153 at constant pace.
+        At 1,199 valid pairs per half there is no figure; at 1,200 (20 min per half) there is."""
+        assert DECOUPLING_MIN_PAIRS_PER_HALF == 1200
+        fit_data = _fit("running", [(60, 120, 2.5, None), (pairs, 150, 3.6, None), (pairs, 153, 3.6, None)])
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=60))
+        if stored:
+            assert figure == pytest.approx(100 * (1 - 150 / 153), abs=0.01)
+        else:
+            assert figure is None
+
+    def test_a_heart_rate_dropout_in_one_half_takes_a_50_min_runs_figure_away(self):
+        """A 50 min steady run with no detected warm-up: its first 10 min leave the work portion,
+        and the 40 min left are 1,200 pairs per half, exactly the floor. HR missing on 10 % of the
+        second half (2 min) leaves that half 1,080 pairs: no figure. The floor counts pairs, not
+        timer seconds."""
+        whole = _fit("running", [(1800, 150, 3.6, None), (1200, 153, 3.6, None)])
+        holed = _fit("running", [(1800, 150, 3.6, None), (600, 153, 3.6, None), (120, None, 3.6, None),
+                                 (480, 153, 3.6, None)])
+        bouts = self._bouts(warmup_s=0)
+        assert _aerobic_decoupling(whole.records, sport_type=SportType.RUN, bout_result=bouts) is not None
+        assert _aerobic_decoupling(holed.records, sport_type=SportType.RUN, bout_result=bouts) is None
+
+    def test_halves_at_ef_1_000_and_0_950_store_5_00(self):
+        """Friel's (EF1 - EF2) / EF1 x 100: 150 W at 150 bpm (EF 1.000), then 152 W at 160 bpm
+        (EF 0.950), store exactly 5.00."""
+        fit_data = _fit("cycling", [(60, 110, 6.0, 100), (1500, 150, 8.3, 150), (1500, 160, 8.3, 152)])
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=60))
+        assert figure == 5.0
+
+    def test_a_constant_ef_trace_stores_0_00(self):
+        """HR climbs 130 -> 160 bpm and the power follows it watt for beat: the EF never moves, so
+        neither does the figure."""
+        start = datetime(2026, 3, 19, 6, 0, 0, tzinfo=timezone.utc)
+        records = [
+            FitRecord(timestamp=start + timedelta(seconds=t), hr=hr, power=hr, speed=8.3, cadence=None,
+                      position=None, altitude=None)
+            for t in range(3000)
+            for hr in [130 + 30 * t // 3000]
+        ]
+        figure = _aerobic_decoupling(records, sport_type=SportType.BIKE, bout_result=self._bouts(warmup_s=60))
+        assert figure == 0.0
+
+    def test_without_a_detected_warm_up_the_first_10_minutes_are_left_out(self):
+        """An opening 10 min at a low HR for the same pace (the ramp of a run that never crossed
+        the lower anchor), then 40 min at a steady HR. Without a detected warm-up those 10 min
+        leave the work portion and the run reads no drift; read in, they would put the low HR into
+        the first half (EF 1 - 138/150: 8 %). A detected warm-up keeps its own boundary."""
+        fit_data = _fit("running", [(600, 120, 3.6, None), (2400, 150, 3.6, None)])
+        assert DECOUPLING_NO_WARMUP_SKIP_S == 600
+        none_detected = self._bouts(warmup_s=0)
+        assert _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=none_detected) == 0.0
+        detected = self._bouts(warmup_s=600)
+        assert _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=detected) == 0.0
+        too_early = self._bouts(warmup_s=1)  # a warm-up was detected, so its boundary stands
+        figure = _aerobic_decoupling(fit_data.records, sport_type=SportType.RUN, bout_result=too_early)
+        assert figure == pytest.approx(100 * (1 - 138 / 150), abs=0.05)
+
+    def test_a_30_min_ride_with_8_pct_drift_raises_no_high_hr_drift(self, transformer):
+        """A 30 min ride at 150 bpm whose power falls 230 -> 211.6 W (8 % Pw:Hr drift) is under 40 min
+        of paired work: no figure is stored, so the strain flag that reads it stays down. The same
+        drift over 70 min (its first 10 min left out) stores 8.00 and raises the flag."""
+        short = _fit("cycling", [(900, 150, 8.3, 230), (900, 150, 8.3, 211.6)])
+        computed = self._compute(transformer, "cycling", short, self._BIKE, 150)
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] is None
+        assert "high_hr_drift" not in (computed["session_intent"]["strain"] or "")
+        long = _fit("cycling", [(2400, 150, 8.3, 230), (1800, 150, 8.3, 211.6)])
+        computed = self._compute(transformer, "cycling", long, self._BIKE, 150)
+        assert computed["hr_pace_decoupling"] == pytest.approx(8.0, abs=0.005)
+        assert computed["session_intent"]["strain"] == "high_hr_drift"
 
     def test_a_ride_without_a_power_stream_stores_no_decoupling(self, transformer):
         fit_data = _fit("cycling", [(1800, 140, 8.3, None), (1800, 147, 8.3, None)])

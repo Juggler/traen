@@ -47,13 +47,14 @@ than folded into it, and ``basis`` says which decided the sentence.
 from __future__ import annotations
 
 from traen.schemas.validity import GradeContext
-from traen.transformers.stream_builder import GRADE_SMOOTHING_M
+from traen.transformers.garmin import DECOUPLING_MIN_PAIRS_PER_HALF
+from traen.transformers.stream_builder import GRADE_SMOOTHING_M, STREAM_STEP_S
 
-#: Below this, the altitude channel is too short to split meaningfully. The
-#: decoupling metric itself needs 300 valid 1 Hz pairs per half; at the 5 s bin
-#: that is 60 samples per half, so this is the same bar expressed in the
-#: stream's own units and is NOT an independent threshold.
-_MIN_SAMPLES = 120
+#: Below this, the altitude channel is too short to split meaningfully: the decoupling
+#: metric's own floor, ``DECOUPLING_MIN_PAIRS_PER_HALF`` valid 1 Hz pairs per half,
+#: expressed in the stream's bins (``STREAM_STEP_S`` seconds each). The same bar in
+#: the stream's own units, NOT an independent threshold, so it moves with the floor.
+_MIN_SAMPLES = 2 * DECOUPLING_MIN_PAIRS_PER_HALF // STREAM_STEP_S
 
 #: A run can be genuinely flat, in which case the share is arithmetic noise over
 #: a tiny denominator. Below this total ascent the share is not reported and the
@@ -62,9 +63,9 @@ _MIN_TOTAL_CLIMB_M = 10.0
 
 #: Grade samples each temporal half must carry before the half-mean is a
 #: reading rather than a handful of bins: a quarter of `_MIN_SAMPLES` (which is
-#: whole-activity), i.e. half of the 60 samples a half holds at that floor —
+#: whole-activity), i.e. half of the samples a half holds at that floor —
 #: the grade channel may be thinner than the altitude it derives from.
-_MIN_GRADE_SAMPLES_PER_HALF = 30
+_MIN_GRADE_SAMPLES_PER_HALF = _MIN_SAMPLES // 4
 
 #: Difference between the halves' mean grades (percentage points) below which
 #: the two halves are called comparably graded. ENGINEERING CHOICE, sized to the

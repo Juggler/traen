@@ -41,6 +41,9 @@ GRADE_SMOOTHING_M = 100.0
 #: choice — a bound on residual noise, not a physiological threshold.
 GRADE_CLIP_PCT = 40.0
 
+#: Seconds per stored stream bin: what :func:`build_stream_payload` bins the 1 Hz records into.
+STREAM_STEP_S = 5
+
 
 def _mean(vals: list[float | None]) -> float | None:
     present = [v for v in vals if v is not None]
@@ -181,7 +184,7 @@ def complete_derived_channels(payload: StreamPayload) -> tuple[StreamPayload, tu
 
 
 def build_stream_payload(
-    records: "list[FitRecord]", step_s: int = 5
+    records: "list[FitRecord]", step_s: int = STREAM_STEP_S
 ) -> tuple[StreamPayload, datetime] | None:
     """5 s-binned channel series from gap-filled 1 Hz records, or None when
     there is nothing chartable (no records / no wall-clock timestamps).

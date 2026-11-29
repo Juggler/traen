@@ -111,9 +111,11 @@ def test_iso_weeks_in_window_spans_weeks():
     assert labels[0] == "2026-W27" and labels[-1] == "2026-W30" and len(labels) == 4
 
 
-def test_steady_gate_excludes_short_and_interval_sessions():
+def test_steady_gate_excludes_interval_sessions_and_leaves_duration_to_the_writer():
     assert _is_steady(_act(1))
-    assert not _is_steady(_act(1, duration_minutes=30))
+    # How long is the writer's floor alone (garmin.DECOUPLING_MIN_PAIRS_PER_HALF): no figure is
+    # stored on a session under 40 min of paired work, so a reader bar would only restate it.
+    assert _is_steady(_act(1, duration_minutes=30))
     assert not _is_steady(_act(1, session_intent=_INTERVALS))
     assert not _is_steady(_act(1, session_intent={"primary": "mixed", "structure": "stochastic"}))
     # A titled steady session is still steady — the title is not a structure flag.
