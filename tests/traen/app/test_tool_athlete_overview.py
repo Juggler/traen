@@ -1,11 +1,12 @@
 """``athlete_overview`` — the measured brief as the athlete's own Claude reads it (the MCP
 pivot).
 
-What it must do: open on a default set of sections held to 20 000 characters, render any
+What it must do: open on a default set of sections held to 16 000 characters, render any
 named sections (or all of them) in the brief's order, say what it left out, stay
 measured-only, read in a read-only transaction, and publish its section keys and a
 definition inside the pivot's per-tool cap. Its thresholds section names the zones a
-session target is served in, with their bounds.
+session target is served in, with their bounds; the evidence and the tests behind the anchors
+are section 2b, ``tests``, outside the default set (WORKLOG D203).
 
 The section names are the overview package's own (the toolkit evaluation's item 11): the
 key each section's heading is rendered under, registered once in ``build.SECTIONS``, the
@@ -56,17 +57,46 @@ def _headings(text: str) -> list[str]:
 # ── the default set, any named set, all of it ───────────────────────────────
 
 
-def test_the_default_read_is_the_opening_set_within_20000_characters(athlete):
+def test_the_default_read_is_the_opening_set_within_16000_characters(athlete):
     result = _call()
     assert result["sections"] == ["coverage", "thresholds", "yearly", "weekly", "daily"]
-    assert result["chars"] == len(result["text"]) <= 20_000
+    assert overview_tool.DEFAULT_SET_MAX_CHARS == 16_000 and overview_tool.NAMED_MAX_CHARS == 50_000
+    assert result["chars"] == len(result["text"]) <= 16_000
     assert result["text"].startswith(f"# ATHLETE OVERVIEW — {SUBJECT}")
     # The sections keep their numbers in the brief, so a reader sees what was left out.
     assert _headings(result["text"]) == ["1", "2", "3", "6", "11"]
     assert result["other_sections"] == [
-        "scoring", "monthly", "intensity", "performance", "wellness", "key_sessions", "activities",
+        "tests", "scoring", "monthly", "intensity", "performance", "wellness", "key_sessions", "activities",
     ]
     assert "note" not in result
+
+
+#: What section 2b, ``tests``, holds: each of its three history parts' opening words. This
+#: athlete has no session titled as a test; test_toolkit_threshold_surface reads that table in 2b.
+_EVIDENCE_TABLE = "all threshold evidence on record"
+_TEST_SESSIONS = "sessions titled as tests"
+_HR_MAXIMA = "session max HR per year"
+
+
+def test_the_threshold_history_is_one_call_from_the_default_set(athlete):
+    """Section 2 keeps each anchor's status today, the load model's anchors, the staleness bands,
+    the zones and resting HR; its history (every piece of evidence on record, the test sessions,
+    the HR maxima) is section 2b, ``tests``, named or in ``all`` (WORKLOG D203)."""
+    default = _call()["text"]
+    assert not {part for part in (_EVIDENCE_TABLE, _TEST_SESSIONS, _HR_MAXIMA) if part in default}
+    assert "## 2b." not in default
+    assert "each anchor's one status today" in default and "staleness bands" in default
+    assert "zone sets a planned session's targets are served in" in default
+
+    tests = _call(sections=["tests"])
+    assert tests["sections"] == ["tests"] and _headings(tests["text"]) == ["2b"]
+    assert "## 2b. Threshold evidence and tests" in tests["text"]
+    assert _EVIDENCE_TABLE in tests["text"] and _HR_MAXIMA in tests["text"]
+    assert "each anchor's one status today" not in tests["text"]
+
+    whole = _call(sections=["all"])["text"]
+    two, two_b, three = (whole.index(f"## {n}.") for n in ("2", "2b", "3"))
+    assert two < whole.index("each anchor's one status today") < two_b < whole.index(_EVIDENCE_TABLE) < three
 
 
 def test_named_sections_render_in_the_briefs_order_and_all_is_the_whole_brief(athlete):
@@ -76,7 +106,7 @@ def test_named_sections_render_in_the_briefs_order_and_all_is_the_whole_brief(at
 
     whole = _call(sections=["all"])
     assert whole["sections"] == list(SECTION_NAMES)
-    assert _headings(whole["text"]) == [str(n) for n in range(1, 13)]
+    assert _headings(whole["text"]) == ["1", "2", "2b", *(str(n) for n in range(3, 13))]
     assert "other_sections" not in whole
     assert whole["chars"] <= 50_000
 
@@ -108,7 +138,8 @@ def test_only_the_performance_section_reads_the_duration_curves(athlete, monkeyp
     assert windows == []
     with use_athlete(athlete), analytics_memo(), open_session() as s:
         data = collect_module.collect(s, subject=SUBJECT)
-        _, read_with_curves = fit(data, prepare(data), 20_000, composers=select(overview_tool.DEFAULT_SECTIONS))
+        _, read_with_curves = fit(data, prepare(data), overview_tool.DEFAULT_SET_MAX_CHARS,
+                                  composers=select(overview_tool.DEFAULT_SECTIONS))
     assert windows and read_with_curves == opening["text"]
 
     windows.clear()
@@ -133,7 +164,9 @@ def test_the_section_names_are_the_briefs_own_and_stable_at_every_depth(athlete)
         rungs = [compose(data, prep, depth) for depth in (DEPTH_LADDER[0], DEPTH_LADDER[-1])]
     for rendered in rungs:
         assert [section.key for section in rendered.sections] == list(SECTION_NAMES)
-        assert [section.title.split(".", 1)[0] for section in rendered.sections] == [str(n) for n in range(1, 13)]
+        assert [section.title.split(".", 1)[0] for section in rendered.sections] == [
+            "1", "2", "2b", *(str(n) for n in range(3, 13))
+        ]
     assert [s.title for s in rungs[0].sections] != [s.title for s in rungs[1].sections]
     assert set(overview_tool.DEFAULT_SECTIONS) <= set(SECTION_NAMES)
 
