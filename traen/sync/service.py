@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session, undefer
 
 from traen.analytics.commitment_match import attribute_activities
 from traen.analytics.wellness_view import observed_resting_hr
-from traen.analytics.zones_view import build_threshold_dict, get_current_training_zones
+from traen.analytics.zones_view import build_threshold_dict, get_current_training_zones, scoring_horizon
 from traen.config import get_settings
 from traen.db.context import current_athlete_id
 from traen.db.errors import error_fields, failure_text, loggable_traceback, safe_text
@@ -563,7 +563,7 @@ class SyncService:
         # carries its link in the payload; log_activity rows go through the normal
         # date+sport matching.
         preset_link = keep_preset_link(activity, raw)
-        self._match_and_score_adherence(activity, athlete_metrics, preset_link=preset_link)
+        self._match_and_score_adherence(activity, athlete_metrics, zone_sets, preset_link=preset_link)
 
         # Device data wins: a freshly-synced activity replaces any overlapping
         # self-report of the same sport (the athlete logged it, then the watch
@@ -583,10 +583,11 @@ class SyncService:
     # --- Private: plan-file adherence matching ---
 
     def _match_and_score_adherence(
-        self, activity: ActivityResult, athlete_metrics: dict, preset_link: str | None = None
+        self, activity: ActivityResult, athlete_metrics: dict, zone_sets: list, preset_link: str | None = None
     ) -> None:
         """:func:`traen.sync.plan_match.match_and_score_adherence` on the activity's day, with this run's
-        commitment filter. No-ops entirely when the service was built without ``match_plan``."""
+        commitment filter, scored on the inputs the transform just ran on. No-ops entirely when the
+        service was built without ``match_plan``."""
         if not self._match_plan:
             return
 
@@ -598,6 +599,7 @@ class SyncService:
             self._db,
             activity,
             athlete_metrics,
+            zone_sets,
             activity_date,
             commitment_shaped=self._commitment_shaped,
             preset_link=preset_link,
@@ -678,6 +680,15 @@ class SyncService:
         retransform after a declaration re-derive exactly the activities dated
         on or after it.
 
+        Both are read at the day's ``scoring_horizon`` (the rule is said there,
+        E-S185): the activity-derived anchors read only activities started before
+        the day, which a pass in start order (:meth:`_in_start_order`) has already
+        rewritten when the day's first activity reads them, and never a same-day
+        row as it stood before the pass. So the inputs a day is scored on do not
+        depend on the order within the day, on whether its activities were stored
+        before, or on which pass reads them: a first sync and a retransform give a
+        day the same inputs, and a second full retransform changes nothing.
+
         Memoised per distinct day for the run — one pipeline pass (three
         `get_threshold_state` calls: `build_threshold_dict`'s default and stale
         passes, plus the zone sets) per day, never per activity. The cost is
@@ -714,9 +725,9 @@ class SyncService:
 
         Threshold values come from the candidates table via
         `build_threshold_dict` so the transformer agrees with everything else
-        on selection; ``as_of`` is day-granular (`zones_view.normalise_as_of`:
-        end of that day), so a declaration dated the activity's own day counts
-        for it. Until candidates exist the dict carries only resting HR and the
+        on selection, at the day's ``scoring_horizon``: a declaration dated the
+        activity's own day counts for it, a test recorded that day does not.
+        Until candidates exist the dict carries only resting HR and the
         transformers fall back to defaults — a later sync or `db retransform`
         reprocesses activities with real thresholds once candidates land.
 
@@ -744,7 +755,7 @@ class SyncService:
         """
         athlete = self._db.get(Athlete, current_athlete_id())
         inputs = {
-            **build_threshold_dict(self._db, as_of=as_of, include_stale=True),
+            **build_threshold_dict(self._db, as_of=scoring_horizon(as_of), include_stale=True),
             "sex": athlete.sex if athlete is not None else None,
         }
         metrics: dict = {k: v for k, v in inputs.items() if v is not None}
@@ -754,13 +765,14 @@ class SyncService:
         return metrics
 
     def _get_zone_sets(self, *, as_of: date) -> list:
-        """The training zones (one per (sport, metric)) in force on ``as_of``.
+        """The training zones (one per (sport, metric)) in force on ``as_of``, at its
+        ``scoring_horizon`` as the metrics are.
 
         Derived on read from threshold candidates via zones_view. Empty until
         candidates exist — a later sync or `db retransform` reprocesses
         activities with real zones once they do.
         """
-        return list(get_current_training_zones(self._db, as_of=as_of).values())
+        return list(get_current_training_zones(self._db, as_of=scoring_horizon(as_of)).values())
 
     def _get_last_completed_window_end(self) -> date | None:
         """Latest window_end across sync runs that finished (local dates, see sync()).

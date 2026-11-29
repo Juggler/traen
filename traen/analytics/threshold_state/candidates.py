@@ -44,6 +44,7 @@ from traen.analytics.threshold_state.config import (
     ProtocolExtractionRule,
 )
 from traen.analytics.threshold_state.formatters import format_display as _format_display
+from traen.analytics.threshold_state.horizon import ScoringHorizon
 from traen.analytics.threshold_state.maximality import credible_maximality
 from traen.analytics.threshold_state.models import (
     AnchorCandidate,
@@ -189,7 +190,7 @@ def stored_candidates_for_sport(db: Session, sport: AnchorSport, as_of: datetime
 
 def prime_threshold_reads(
     db: Session,
-    horizons: Iterable[datetime],
+    horizons: Iterable[datetime | ScoringHorizon],
     *,
     anchor_ids: Collection[AnchorId] | None = None,
 ) -> None:
@@ -212,45 +213,65 @@ def prime_threshold_reads(
     Every read still runs per horizon afterwards; it finds its sources here, and a horizon
     nobody primed takes its own path. Outside a request memo this does nothing, so the CLI
     and the tools read each date as they always have, and what any read returns is the same
-    either way. Horizons are ``zones_view.normalise_as_of`` instants, the memo's keys.
+    either way. A horizon is a ``zones_view.normalise_as_of`` instant, the memo's key, or the
+    :class:`~traen.analytics.threshold_state.horizon.ScoringHorizon` a scoring read takes:
+    its stored candidates are read at its ``as_of``, its activity windows to its evidence end.
     """
     if not memo_active():
         return
-    horizons = sorted(set(horizons))
-    if not horizons:
+    reads = sorted({_evidence_bounds(horizon) for horizon in horizons})
+    if not reads:
         return
+    as_ofs = sorted({as_of for as_of, _ in reads})
+    ends = sorted({end for _, end in reads})
     if not bulk_memo_reads():
-        _prime_bounded_sources(db, horizons)
-    pools = [
-        (sport, horizon)
+        _prime_bounded_sources(db, as_ofs, ends)
+    pools = list(dict.fromkeys(
+        (sport, end)
         for sport, anchor in PROVISIONAL_LTHR_ANCHORS.items()
         if anchor_ids is None or anchor in anchor_ids
-        for horizon in horizons
-        if anchor not in {c.anchor_id for c in stored_candidates_for_sport(db, sport, horizon)
+        for as_of, end in reads
+        if anchor not in {c.anchor_id for c in stored_candidates_for_sport(db, sport, as_of)
                           if holds_off_provisional_lthr(c)}
-    ]
+    ))
     if pools and not bulk_memo_reads():
         _prime_bounded_pools(db, pools)
-    windows = [(sport, horizon) for sport in _PROTOCOL_SPORTS for horizon in horizons]
-    _protocol_ids_for_links(db, {row.planned_session_id for sport, horizon in windows
-                                 for row in _protocol_links(db, sport, horizon)})
+    windows = [(sport, end) for sport in _PROTOCOL_SPORTS for end in ends]
+    _protocol_ids_for_links(db, {row.planned_session_id for sport, end in windows
+                                 for row in _protocol_links(db, sport, end)})
     tests: dict[uuid.UUID, str] = {}
-    for sport, horizon in windows:
-        tests.update(_protocol_tests(db, sport, horizon))
-    protocol, _ = _read_evidence(db, tests, [row.id for sport, horizon in pools
-                                             for row in _first_pool_page(db, sport, horizon)])
+    for sport, end in windows:
+        tests.update(_protocol_tests(db, sport, end))
+    protocol, _ = _read_evidence(db, tests, [row.id for sport, end in pools
+                                             for row in _first_pool_page(db, sport, end)])
     if any(protocol[activity_id] is not None for activity_id in tests):
         _stored_cap_rows(db)
 
 
-def _prime_bounded_sources(db: Session, horizons: list[datetime]) -> None:
-    """The stored candidates, their 120-day presence and the protocol links of every horizon,
-    one statement each, seeded under the keys each per-date read looks up."""
+def _evidence_bounds(horizon: datetime | ScoringHorizon) -> tuple[datetime, datetime]:
+    """``(as_of, evidence end)`` of one horizon: a plain instant reads its activities to itself."""
+    if isinstance(horizon, ScoringHorizon):
+        return horizon.as_of, evidence_end(horizon.as_of, horizon.activity_horizon)
+    return horizon, horizon
+
+
+def evidence_end(as_of: datetime, activity_horizon: datetime | None) -> datetime:
+    """The instant an activity-derived candidate reads activities to: a scoring read's
+    ``activity_horizon`` (``horizon.scoring_horizon``, the rule), never later than ``as_of``;
+    else ``as_of`` itself. Those sources' memo keys are this instant, so a read of the
+    threshold now and a scoring read of the next day share them."""
+    return as_of if activity_horizon is None else min(activity_horizon, as_of)
+
+
+def _prime_bounded_sources(db: Session, as_ofs: list[datetime], ends: list[datetime]) -> None:
+    """The stored candidates and their 120-day presence of every ``as_of``, and the protocol
+    links of every evidence end, one statement each, seeded under the keys each per-date read
+    looks up."""
     stamp = tenant_key()
     stored = list(db.scalars(select(ThresholdAnchorCandidate).where(or_(*(
         and_(ThresholdAnchorCandidate.source_date >= (horizon - timedelta(days=365)).date(),
              ThresholdAnchorCandidate.source_date <= horizon.date())
-        for horizon in horizons
+        for horizon in as_ofs
     ))).order_by(*_STORED_ORDER)))
     # The service's presence flag deliberately has no upper bound. Preserve that
     # existing selection behavior with one grouped count, without materializing
@@ -258,17 +279,16 @@ def _prime_bounded_sources(db: Session, horizons: list[datetime]) -> None:
     presence = {row[0]: row[1:] for row in db.execute(select(
         ThresholdAnchorCandidate.sport,
         *(func.count().filter(ThresholdAnchorCandidate.source_date >= (horizon - timedelta(days=120)).date())
-          for horizon in horizons),
+          for horizon in as_ofs),
     ).where(
-        ThresholdAnchorCandidate.source_date >= (horizons[0] - timedelta(days=120)).date(),
+        ThresholdAnchorCandidate.source_date >= (as_ofs[0] - timedelta(days=120)).date(),
     ).group_by(ThresholdAnchorCandidate.sport)).all()}
     links = db.execute(_LINKS.where(
         ActivityResult.sport_type.in_([SPORT_TYPES[sport] for sport in _PROTOCOL_SPORTS]),
-        _any_window(horizons, PROTOCOL_LOOKBACK_DAYS),
+        _any_window(ends, PROTOCOL_LOOKBACK_DAYS),
     )).all()
-    for horizon_index, horizon in enumerate(horizons):
+    for horizon_index, horizon in enumerate(as_ofs):
         cutoff = (horizon - timedelta(days=365)).date()
-        protocol_floor = _window_floor(horizon, PROTOCOL_LOOKBACK_DAYS)
         for sport in AnchorSport:
             memoized(("stored_candidates", stamp, sport, horizon), lambda sport=sport, horizon=horizon, cutoff=cutoff: [
                 _to_pydantic(row, horizon) for row in stored
@@ -276,33 +296,37 @@ def _prime_bounded_sources(db: Session, horizons: list[datetime]) -> None:
             ])
             count = presence[sport][horizon_index] if sport in presence else 0
             memoized(("any_candidate_in_120", stamp, sport, horizon), lambda count=count: count)
-            if sport not in _PROTOCOL_SPORTS:
-                continue
-            memoized(("protocol_activity_links_window", stamp, sport, horizon),
-                     lambda sport=sport, horizon=horizon, floor=protocol_floor: [
+    for end in ends:
+        floor, _ = _window(end, PROTOCOL_LOOKBACK_DAYS)
+        for sport in _PROTOCOL_SPORTS:
+            memoized(("protocol_activity_links_window", stamp, sport, end),
+                     lambda sport=sport, end=end, floor=floor: [
                          row for row in links if row.sport_type == SPORT_TYPES[sport]
-                         and floor <= row.started_at <= horizon
+                         and floor <= row.started_at <= end
                      ])
 
 
 def _prime_bounded_pools(db: Session, pools: list[tuple[AnchorSport, datetime]]) -> None:
-    """The provisional LTHR's pool for every (sport, horizon) in ``pools``, one statement."""
+    """The provisional LTHR's pool for every (sport, evidence end) in ``pools``, one statement."""
     stamp = tenant_key()
     rows = db.execute(_POOL.where(
         ActivityResult.sport_type.in_({SPORT_TYPES[sport] for sport, _ in pools}),
-        _any_window(sorted({horizon for _, horizon in pools}), PROVISIONAL_LTHR_LOOKBACK_DAYS),
+        _any_window(sorted({end for _, end in pools}), PROVISIONAL_LTHR_LOOKBACK_DAYS),
     )).all()
-    for sport, horizon in pools:
-        floor = _window_floor(horizon, PROVISIONAL_LTHR_LOOKBACK_DAYS)
-        memoized(("provisional_pool_window", stamp, sport, horizon),
-                 lambda sport=sport, horizon=horizon, floor=floor: [
+    for sport, end in pools:
+        floor, _ = _window(end, PROVISIONAL_LTHR_LOOKBACK_DAYS)
+        memoized(("provisional_pool_window", stamp, sport, end),
+                 lambda sport=sport, end=end, floor=floor: [
                      row for row in rows if row.sport_type == SPORT_TYPES[sport]
-                     and floor <= row.started_at <= horizon
+                     and floor <= row.started_at <= end
                  ])
 
 
-def workout_candidates_for_sport(db: Session, sport: AnchorSport, as_of: datetime) -> list[AnchorCandidate]:
-    """:func:`derive_workout_candidates` under the request memo, once per (tenant, sport, as_of).
+def workout_candidates_for_sport(
+    db: Session, sport: AnchorSport, as_of: datetime, activity_horizon: datetime | None = None,
+) -> list[AnchorCandidate]:
+    """:func:`derive_workout_candidates` under the request memo, once per (tenant, sport, as_of,
+    evidence end).
 
     The 90-day workout scan is the pipeline's expensive read and the dashboard
     runs the pipeline once per consumer. Tenant-stamped like the stored read:
@@ -310,8 +334,8 @@ def workout_candidates_for_sport(db: Session, sport: AnchorSport, as_of: datetim
     Outside a memo it is a plain call.
     """
     return memoized(
-        ("workout_candidates", tenant_key(), sport, as_of),
-        lambda: derive_workout_candidates(db, sport, as_of),
+        ("workout_candidates", tenant_key(), sport, as_of, evidence_end(as_of, activity_horizon)),
+        lambda: derive_workout_candidates(db, sport, as_of, activity_horizon),
     )
 
 
@@ -703,27 +727,30 @@ _LINKS = select(
 ).where(ActivityResult.planned_session_id.is_not(None))
 
 
-def _window_floor(horizon: datetime, days: int) -> datetime:
-    """Where a ``days``-long evidence window ending at ``horizon`` starts: midnight of the
-    day ``days`` before it, as every window here has always started."""
-    return datetime.combine((horizon - timedelta(days=days)).date(), datetime.min.time())
+def _window(end: datetime, days: int) -> tuple[datetime, datetime]:
+    """The ``days``-long evidence window that ends at ``end``, as ``(floor, end)``, both bounds
+    inclusive: from midnight of the day ``days`` before ``end``, as every window here has always
+    started, through ``end`` itself. Every activity window here takes both bounds from this one
+    place, so a window that ends earlier (a scoring read's, ``horizon.scoring_horizon``) starts
+    earlier by as much."""
+    return datetime.combine((end - timedelta(days=days)).date(), datetime.min.time()), end
 
 
-def _any_window(horizons: list[datetime], days: int):
-    """A ``started_at`` filter for every horizon's ``days``-long window, for one batched read."""
+def _any_window(ends: list[datetime], days: int):
+    """A ``started_at`` filter for every evidence end's ``days``-long window, for one batched read."""
     return or_(*(
-        and_(ActivityResult.started_at >= _window_floor(horizon, days), ActivityResult.started_at <= horizon)
-        for horizon in horizons
+        and_(ActivityResult.started_at >= floor, ActivityResult.started_at <= upper)
+        for floor, upper in (_window(end, days) for end in ends)
     ))
 
 
-def _protocol_links(db: Session, sport: AnchorSport, as_of: datetime) -> list:
-    """The sport's plan-linked activities in the protocol window ending at ``as_of``.
+def _protocol_links(db: Session, sport: AnchorSport, end: datetime) -> list:
+    """The sport's plan-linked activities in the protocol window ending at ``end``.
 
     Under the snapshot's whole-table memo one read serves every sport and date; on a
     bounded screen one read per window, unless :func:`prime_threshold_reads` seeded it.
     """
-    floor = _window_floor(as_of, PROTOCOL_LOOKBACK_DAYS)
+    floor, end = _window(end, PROTOCOL_LOOKBACK_DAYS)
     kind = SPORT_TYPES[sport]
     if bulk_memo_reads():
         # UTCDateTime returns naive UTC, including for aware input bounds.
@@ -732,9 +759,9 @@ def _protocol_links(db: Session, sport: AnchorSport, as_of: datetime) -> list:
         linked = memoized(("protocol_activity_links", tenant_key()), lambda: db.execute(_LINKS.where(
             ActivityResult.sport_type.in_([SPORT_TYPES[s] for s in _PROTOCOL_SPORTS]),
         )).all())
-        return [r for r in linked if r.sport_type == kind and floor <= r.started_at <= naive_utc(as_of)]
-    return memoized(("protocol_activity_links_window", tenant_key(), sport, as_of), lambda: db.execute(_LINKS.where(
-        ActivityResult.sport_type == kind, ActivityResult.started_at >= floor, ActivityResult.started_at <= as_of,
+        return [r for r in linked if r.sport_type == kind and floor <= r.started_at <= naive_utc(end)]
+    return memoized(("protocol_activity_links_window", tenant_key(), sport, end), lambda: db.execute(_LINKS.where(
+        ActivityResult.sport_type == kind, ActivityResult.started_at >= floor, ActivityResult.started_at <= end,
     )).all())
 
 
@@ -751,12 +778,12 @@ def _protocol_ids_for_links(db: Session, links: set[str]) -> dict[str, str | Non
     return {link: known[link] for link in links}
 
 
-def _protocol_tests(db: Session, sport: AnchorSport, as_of: datetime) -> dict[uuid.UUID, str]:
-    """The protocol lookup for one window: ``{activity id: protocol id}`` for every activity
-    in it whose planned session is an explicit test of this sport the extractor reads.
-    Established from link metadata alone: ordinary plan-linked training never qualifies,
+def _protocol_tests(db: Session, sport: AnchorSport, end: datetime) -> dict[uuid.UUID, str]:
+    """The protocol lookup for the window ending at ``end``: ``{activity id: protocol id}`` for
+    every activity in it whose planned session is an explicit test of this sport the extractor
+    reads. Established from link metadata alone: ordinary plan-linked training never qualifies,
     and costs no activity, lap or report load."""
-    linked = _protocol_links(db, sport, as_of)
+    linked = _protocol_links(db, sport, end)
     if not linked:
         return {}
     protocols = _protocol_ids_for_links(db, {row.planned_session_id for row in linked})
@@ -954,6 +981,7 @@ def derive_workout_candidates(
     db: Session,
     sport: AnchorSport,
     as_of: datetime,
+    activity_horizon: datetime | None = None,
 ) -> list[AnchorCandidate]:
     """Extract candidates only from explicit, structurally valid test protocols.
 
@@ -965,13 +993,14 @@ def derive_workout_candidates(
     instead lives in :func:`derive_provisional_lthr_candidates`.
 
     Three steps, so a page that reads several days pays for each test once: the protocol
-    lookup for the window ending at ``as_of`` (:func:`_protocol_tests`), each test's reading
-    (:func:`_read_evidence`, once per request), and this date's own step: the window, the
-    recency and the outlier cap (:func:`_candidate_on`).
+    lookup for the window ending at the evidence end (:func:`evidence_end`: ``as_of``, or a
+    scoring read's earlier ``activity_horizon``; :func:`_protocol_tests`), each test's reading
+    (:func:`_read_evidence`, once per request), and this date's own step: the recency and the
+    outlier cap, both on ``as_of`` (:func:`_candidate_on`).
     """
     if sport == AnchorSport.SWIMMING:
         return []
-    tests = _protocol_tests(db, sport, as_of)
+    tests = _protocol_tests(db, sport, evidence_end(as_of, activity_horizon))
     if not tests:
         return []
     protocol, _ = _read_evidence(db, tests, ())
@@ -1201,6 +1230,7 @@ def _peak_rolling_mean(values: list[float | None], *, step_s: int) -> float | No
 _POOL = (
     select(
         ActivityResult.id,
+        ActivityResult.raw_activity_id,
         ActivityResult.started_at,
         ActivityResult.hr_source,
         ActivityResult.anomalies,
@@ -1215,15 +1245,17 @@ _POOL = (
 )
 
 
-def _provisional_pool(db: Session, sport: AnchorSport, as_of: datetime) -> list:
-    """The sport's pool in the lookback ending at ``as_of``, in the order it is read: the
-    highest whole-session mean HR first, then the latest, then the higher id, a total order
-    so a page boundary is stable.
+def _provisional_pool(db: Session, sport: AnchorSport, end: datetime) -> list:
+    """The sport's pool in the lookback ending at ``end``, in the order it is read: the
+    highest whole-session mean HR first, then the latest, then the higher RAW id, a total
+    order so a page boundary is stable. The raw id, never the result's: every transform mints
+    a new result id, so two tied sessions ordered on it could swap places between two passes
+    of one retransform, and the estimate with them.
 
     Under the snapshot's whole-table memo one read serves every sport and date; on a
     bounded screen one read per window, unless :func:`prime_threshold_reads` seeded it.
     """
-    floor = _window_floor(as_of, PROVISIONAL_LTHR_LOOKBACK_DAYS)
+    floor, end = _window(end, PROVISIONAL_LTHR_LOOKBACK_DAYS)
     kind = SPORT_TYPES[sport]
     if bulk_memo_reads():
         # UTCDateTime returns naive UTC, including for aware input bounds.
@@ -1232,13 +1264,13 @@ def _provisional_pool(db: Session, sport: AnchorSport, as_of: datetime) -> list:
         rows = memoized(("provisional_pool", tenant_key()), lambda: db.execute(_POOL.where(
             ActivityResult.sport_type.in_([SPORT_TYPES[s] for s in PROVISIONAL_LTHR_ANCHORS]),
         )).all())
-        rows = [r for r in rows if r.sport_type == kind and floor <= r.started_at <= naive_utc(as_of)]
+        rows = [r for r in rows if r.sport_type == kind and floor <= r.started_at <= naive_utc(end)]
     else:
-        rows = memoized(("provisional_pool_window", tenant_key(), sport, as_of), lambda: db.execute(_POOL.where(
+        rows = memoized(("provisional_pool_window", tenant_key(), sport, end), lambda: db.execute(_POOL.where(
             ActivityResult.sport_type == kind, ActivityResult.started_at >= floor,
-            ActivityResult.started_at <= as_of,
+            ActivityResult.started_at <= end,
         )).all())
-    return sorted(rows, key=lambda r: (r.avg_hr, r.started_at, r.id), reverse=True)
+    return sorted(rows, key=lambda r: (r.avg_hr, r.started_at, r.raw_activity_id), reverse=True)
 
 
 def _hr_evidence(page: list) -> list:
@@ -1253,9 +1285,9 @@ def _hr_evidence(page: list) -> list:
     ]
 
 
-def _first_pool_page(db: Session, sport: AnchorSport, as_of: datetime) -> list:
-    """The sessions every provisional read at ``as_of`` decodes: its pool's first page."""
-    return _hr_evidence(_provisional_pool(db, sport, as_of)[:PROVISIONAL_LTHR_SCAN_LIMIT])
+def _first_pool_page(db: Session, sport: AnchorSport, end: datetime) -> list:
+    """The sessions every provisional read to evidence ``end`` decodes: its pool's first page."""
+    return _hr_evidence(_provisional_pool(db, sport, end)[:PROVISIONAL_LTHR_SCAN_LIMIT])
 
 
 def derive_provisional_lthr_candidates(
@@ -1264,6 +1296,7 @@ def derive_provisional_lthr_candidates(
     as_of: datetime,
     *,
     stored_anchor_ids: set[AnchorId] | frozenset[AnchorId],
+    activity_horizon: datetime | None = None,
 ) -> list[AnchorCandidate]:
     """A provisional LTHR for the sport, read out of ordinary sessions — or nothing.
 
@@ -1277,7 +1310,9 @@ def derive_provisional_lthr_candidates(
     estimate and is context-only for load.
 
     The recipe (constants and their sources in ``config``): the hardest sessions
-    of the last ``PROVISIONAL_LTHR_LOOKBACK_DAYS`` days by whole-session average
+    of the ``PROVISIONAL_LTHR_LOOKBACK_DAYS`` days that end at the evidence end
+    (:func:`evidence_end`: ``as_of``, or a scoring read's ``activity_horizon``, so the
+    session being scored is never in its own pool) by whole-session average
     HR (at least ``PROVISIONAL_LTHR_MIN_SESSION_MINUTES`` long, with a stored HR
     stream and no blocking anomaly) each yield their best STEADY 20-minute mean
     HR; the estimate is ``PROVISIONAL_LTHR_FACTOR`` (1.0) times the median of the
@@ -1316,7 +1351,7 @@ def derive_provisional_lthr_candidates(
     if anchor_id is None or anchor_id in stored_anchor_ids:
         return []
 
-    pool = _provisional_pool(db, sport, as_of)
+    pool = _provisional_pool(db, sport, evidence_end(as_of, activity_horizon))
     bests: list[_SessionBest] = []
     peak: float | None = None
     scanned = 0

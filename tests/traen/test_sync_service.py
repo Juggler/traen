@@ -16,6 +16,7 @@ from sqlalchemy import event, select
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.transformers.fit_factory import make_run_fit_data
+from traen.analytics.zones_view import scoring_horizon
 from traen.db.models import (
     ActivityResult,
     ActivitySplit,
@@ -767,8 +768,10 @@ def test_transform_resolves_anchors_as_of_each_activitys_day(engine, monkeypatch
     assert ratio["may"] == pytest.approx(240 / 250.0, abs=0.001)
     assert ratio["june"] == pytest.approx(240 / 254.0, abs=0.001)
     assert ratio["june-evening"] == pytest.approx(240 / 254.0, abs=0.001)
-    # One pass per distinct day (the two-pass stale fallback is inside the one call).
-    assert sorted(seen) == [date(2026, 5, 15), date(2026, 6, 15)]
+    # One pass per distinct day (the two-pass stale fallback is inside the one call), at the
+    # day's scoring horizon.
+    assert sorted(seen, key=lambda horizon: horizon.as_of) == [
+        scoring_horizon(date(2026, 5, 15)), scoring_horizon(date(2026, 6, 15))]
 
 
 @pytest.mark.parametrize("ids", ["ascending", "descending"])
@@ -780,7 +783,8 @@ def test_a_transform_runs_in_start_order_whatever_the_raw_ids(engine, monkeypatc
     one day get the same anchors whatever ids their raws drew.
 
     The derived anchor is simulated: an FTP of 254 W once any ride before the day is stored, else
-    250 W (both protocol tests 1.6 % apart, so the scorer admits either)."""
+    250 W (both protocol tests 1.6 % apart, so the scorer admits either), read at the day's scoring
+    horizon as the pipeline's own activity-derived anchors are."""
     import uuid
 
     import traen.sync.service as service_mod
@@ -790,7 +794,7 @@ def test_a_transform_runs_in_start_order_whatever_the_raw_ids(engine, monkeypatc
     def derived(db, *, as_of=None, include_stale=False):
         out = real(db, as_of=as_of, include_stale=include_stale)
         earlier = db.execute(select(ActivityResult.started_at)).scalars().all()
-        if any(started.date() < as_of for started in earlier):
+        if any(started <= as_of.activity_horizon for started in earlier):
             out = {**out, "ftp": 254.0}
         return out
 
@@ -1490,7 +1494,7 @@ def test_match_and_score_threads_real_adherence_number(engine, seed_coach_db):
         act = _seed_run_activity(session, interval_analysis=_interval_analysis_5x800_perfect())
         svc = SyncService(session, match_plan=True)
         # threshold_speed = 4.0 m/s lets the comparator resolve numeric targets.
-        svc._match_and_score_adherence(act, athlete_metrics={"threshold_speed": 4.0})
+        svc._match_and_score_adherence(act, athlete_metrics={"threshold_speed": 4.0}, zone_sets=[])
 
         assert act.planned_session_id == "s_w24monrun1"
 
@@ -1621,7 +1625,7 @@ def test_the_write_path_scores_a_graded_test_on_its_laps(engine, seed_coach_db):
         session.flush()
 
         SyncService(session, match_plan=True)._match_and_score_adherence(
-            act, athlete_metrics={"ftp": ftp}
+            act, athlete_metrics={"ftp": ftp}, zone_sets=[]
         )
 
         payload = act.interval_adherence
@@ -1643,7 +1647,7 @@ def test_match_and_score_tolerates_malformed_stored_week(engine, seed_coach_db):
         act = _seed_run_activity(session, interval_analysis=_interval_analysis_5x800_perfect())
         svc = SyncService(session, match_plan=True)
         # Must not raise despite the malformed stored week.
-        svc._match_and_score_adherence(act, athlete_metrics={"threshold_speed": 4.0})
+        svc._match_and_score_adherence(act, athlete_metrics={"threshold_speed": 4.0}, zone_sets=[])
         assert act.planned_session_id is None
         assert act.interval_adherence is None
 
@@ -2086,7 +2090,7 @@ def test_commute_shaped_activity_never_steals_an_adjacent_days_session(engine, s
             duration_minutes=31, distance_km=13.2, pid="commute-fri-am",
         )
         SyncService(session, match_plan=True)._match_and_score_adherence(
-            leg, athlete_metrics={}
+            leg, athlete_metrics={}, zone_sets=[]
         )
         assert leg.planned_session_id is None
         assert leg.interval_adherence is None
@@ -2107,7 +2111,7 @@ def test_commute_shaped_activity_never_claims_a_same_day_session(engine, seed_co
             duration_minutes=31, distance_km=13.2, pid="commute-mon-am",
         )
         SyncService(session, match_plan=True)._match_and_score_adherence(
-            leg, athlete_metrics={}
+            leg, athlete_metrics={}, zone_sets=[]
         )
         assert leg.planned_session_id is None
 
@@ -2126,7 +2130,7 @@ def test_a_real_ride_still_matches_with_the_commitment_declared(engine, seed_coa
             duration_minutes=58, distance_km=1.0, pid="trainer-mon-pm",
         )
         SyncService(session, match_plan=True)._match_and_score_adherence(
-            ride, athlete_metrics={}
+            ride, athlete_metrics={}, zone_sets=[]
         )
         assert ride.planned_session_id == "s_w24monbike"
 
@@ -2146,7 +2150,7 @@ def test_preset_link_wins_over_commitment_shape(engine, seed_coach_db):
             duration_minutes=31, distance_km=13.2, pid="named-by-athlete",
         )
         SyncService(session, match_plan=True)._match_and_score_adherence(
-            act, athlete_metrics={}, preset_link="s_w24monbike"
+            act, athlete_metrics={}, zone_sets=[], preset_link="s_w24monbike"
         )
         assert act.planned_session_id == "s_w24monbike"
 
@@ -2171,7 +2175,7 @@ def test_a_short_ride_never_claims_an_adjacent_days_session(engine, seed_coach_d
             duration_minutes=28, distance_km=13.2, pid="short-tue-am",
         )
         SyncService(session, match_plan=True)._match_and_score_adherence(
-            ride, athlete_metrics={}
+            ride, athlete_metrics={}, zone_sets=[]
         )
         assert ride.planned_session_id is None
         assert ride.interval_adherence is None
@@ -2190,7 +2194,7 @@ def test_a_plausible_ride_still_claims_an_adjacent_days_session(engine, seed_coa
             duration_minutes=55, distance_km=30.0, pid="moved-tue-pm",
         )
         SyncService(session, match_plan=True)._match_and_score_adherence(
-            ride, athlete_metrics={}
+            ride, athlete_metrics={}, zone_sets=[]
         )
         assert ride.planned_session_id == "s_w24monbike"
 
@@ -2210,7 +2214,7 @@ def test_a_ride_never_claims_a_future_days_test(engine, seed_coach_db):
             lap_seconds=[600, 1200, 600],
         )
         SyncService(session, match_plan=True)._match_and_score_adherence(
-            ride, athlete_metrics={}
+            ride, athlete_metrics={}, zone_sets=[]
         )
         assert ride.planned_session_id is None
 
@@ -2229,7 +2233,7 @@ def test_a_day_late_test_with_the_protocol_lap_still_links(engine, seed_coach_db
             lap_seconds=[600, 1195, 300],
         )
         SyncService(session, match_plan=True)._match_and_score_adherence(
-            ride, athlete_metrics={}
+            ride, athlete_metrics={}, zone_sets=[]
         )
         assert ride.planned_session_id == "s_w24ftptest"
 
@@ -2249,7 +2253,7 @@ def test_a_day_late_ride_without_the_protocol_lap_does_not_claim_the_test(engine
             lap_seconds=[600, 600, 600, 600, 600],
         )
         SyncService(session, match_plan=True)._match_and_score_adherence(
-            ride, athlete_metrics={}
+            ride, athlete_metrics={}, zone_sets=[]
         )
         assert ride.planned_session_id is None
 
@@ -2294,6 +2298,6 @@ def test_a_swims_lengths_never_reach_the_plan_matcher_as_laps(engine, seed_coach
             ))
         session.flush()
 
-        SyncService(session, match_plan=True)._match_and_score_adherence(swim, athlete_metrics={})
+        SyncService(session, match_plan=True)._match_and_score_adherence(swim, athlete_metrics={}, zone_sets=[])
 
     assert seen == [[1200, 1195]]

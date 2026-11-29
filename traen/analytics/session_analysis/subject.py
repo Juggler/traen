@@ -17,15 +17,15 @@ Two decisions live here rather than in the readers:
   is the one the stored link names, then the activity's own week. Matching is
   week-local (``traen.transformers.matching``), so a DATE_SHIFTED match names a
   session of the activity's own week, never of the neighbouring one.
-- **Which anchors.** Targets resolve against the athlete's anchors AS OF THE
-  SESSION'S DAY (``build_threshold_dict(as_of=day)``), not the clock: what a
-  "100 % of FTP" rep meant on the day it was ridden is a fact about that day,
-  and a read pinned to it is deterministic for the stored rows. The comparator
-  scores the reps on that day's stale-inclusive set
-  (``build_threshold_dict(as_of=day, include_stale=True)``), as the sync and
-  every session report do, so a stale FTP scores alike here and in
-  ``week_review``; the target bands resolve on the targeting set.
-  ``plan_compare`` pins the day it READ on
+- **Which anchors.** One set, the one the sync stored the adherence on: the
+  session day's stale-inclusive set at its scoring horizon
+  (``build_threshold_dict(as_of=scoring_horizon(day), include_stale=True)``),
+  not the clock: what a "100 % of FTP" rep meant on the day it was ridden is a
+  fact about that day, and a read pinned to it is deterministic for the stored
+  rows. The comparator scores the reps on it, as the sync and every session
+  report do, so a stale FTP scores alike here and in ``week_review``; each
+  target band resolves on it too, so a rep's target and its outcome name one
+  anchor, and ``anchors`` publishes it. ``plan_compare`` pins the day it READ on
   instead (its status ladder needs a today); the two agree unless an anchor
   moved in between, and the toolkit's ``alignment.anchors_as_of`` says which
   day it used.
@@ -49,7 +49,12 @@ from traen.analytics.flagged_recording import FLAGGED_SUBJECT_NOTE
 from traen.analytics.streams import StreamRead, read_stream
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.week import PlannedSessionEntry, WeekSummary, get_week_execution_summary
-from traen.analytics.zones_view import build_threshold_dict, get_current_training_zones, to_resolver_dict
+from traen.analytics.zones_view import (
+    build_threshold_dict,
+    get_current_training_zones,
+    scoring_horizon,
+    to_resolver_dict,
+)
 from traen.db.errors import safe_text
 from traen.db.models import ActivityResult, ActivitySplit, ActivityStream, RawActivity
 from traen.db.scoped import get_plan_session
@@ -122,7 +127,8 @@ class SessionSubject(BaseModel):
     #: there is no planned structure to compare against.
     adherence: dict[str, Any] | None
     adherence_failed: str | None
-    #: The threshold profile (``build_threshold_dict``) and zone sets pinned to ``day``.
+    #: The threshold profile (``build_threshold_dict``, stale-inclusive) and zone sets at ``day``'s
+    #: scoring horizon: the set the comparator scores on and every target resolves on.
     profile: dict[str, float]
     zone_sets: dict[tuple[str, str], list[dict]]
 
@@ -266,9 +272,10 @@ def _build(session: Session, activity_key: str) -> SessionSubject:
     splits = _load_splits(session, activity)
     summary, entry, planned, session_revision, iso_week = resolve_planned(session, activity, day)
 
-    profile_raw = build_threshold_dict(session, as_of=day)
+    scored_at = scoring_horizon(day)
+    profile_raw = build_threshold_dict(session, as_of=scored_at, include_stale=True)
     profile = {k: float(v) for k, v in profile_raw.items() if v is not None}
-    zone_sets = to_resolver_dict(get_current_training_zones(session, as_of=day))
+    zone_sets = to_resolver_dict(get_current_training_zones(session, as_of=scored_at))
 
     all_planned: list[PlannedBout] = []
     adherence: dict[str, Any] | None = None
@@ -283,11 +290,9 @@ def _build(session: Session, activity_key: str) -> SessionSubject:
                     sport=sport,
                     session_structure=structure,
                     interval_analysis=activity.interval_analysis,
-                    # Scored on the day's stale-inclusive set, the one the sync stored the
-                    # adherence on and every session report scores it on
-                    # (`execution._session_execution_reports`); `profile` (the targeting set)
-                    # still resolves the target bands.
-                    athlete_metrics=build_threshold_dict(session, as_of=day, include_stale=True),
+                    # The set the sync stored the adherence on and every session report
+                    # scores it on (`execution._session_execution_reports`).
+                    athlete_metrics=profile_raw,
                     general_info=general_info,
                     laps=stage_evidence(lap_splits(splits)),
                     zone_sets=zone_sets,

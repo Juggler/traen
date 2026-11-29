@@ -14,6 +14,11 @@ How it reads:
   instant that ends an athlete-local day (`traen.timezone`), which is what a
   bound over `UTCDateTime` columns must be. See its docstring for why a
   day-number stamped with `time.max` was not that (issue #282).
+- A read that scores an activity, or promises to equal what the transform
+  stored, passes `scoring_horizon(day)` as its `as_of` instead of a day
+  (`threshold_state.horizon`, where the rule is said): `transform_anchors`,
+  `load_anchor_state` and the executed instrument always do, being the
+  transform's own set; every other read here serves the threshold now.
 - Every zone set's bounds are fractions of its anchor (the defaults in
   `zone_defaults.py`); traen has no heart-rate-reserve (Karvonen) set, which
   would need a resting and a maximum heart rate it has no surface for.
@@ -31,6 +36,7 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.forecast.models import ExecutedInstrument
 from traen.analytics.prediction.snapshot import AnchorProvenance, AnchorSnapshot
+from traen.analytics.threshold_state.horizon import ScoringHorizon, scoring_horizon
 from traen.analytics.threshold_state.models import (
     AuthoritativeAnchor,
     SelectionStatus,
@@ -172,9 +178,16 @@ class TrainingZones(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-def normalise_as_of(as_of: date | datetime | None) -> datetime:
+#: What every read here takes as its ``as_of``: an athlete-local day, an instant, the
+#: horizon a scoring read takes (``threshold_state.horizon.scoring_horizon``), or None
+#: for the athlete's today.
+AsOf = date | datetime | ScoringHorizon | None
+
+
+def normalise_as_of(as_of: AsOf) -> datetime:
     """The pipeline horizon as a **naive-UTC instant**, from a day, an instant, or
-    nothing.
+    nothing (a scoring horizon's is its own ``as_of``; :func:`_activity_horizon_of`
+    gives its other bound).
 
     `get_threshold_state` requires a `datetime` and compares it against
     `UTCDateTime` columns, which are naive UTC in Python (`traen/db/base.py`,
@@ -200,8 +213,11 @@ def normalise_as_of(as_of: date | datetime | None) -> datetime:
     `app/tools/reads.py::_anchor_horizon` already shipped in #206, and rebasing
     those projections is a change to SELECTION, which belongs to the pipeline
     alone. It is strictly better than what it replaces either way: the horizon
-    itself is now tight instead of up to a day out.
+    itself is now tight instead of up to a day out. A scoring read's activity
+    bound is never projected that way: the pipeline compares it as an instant.
     """
+    if isinstance(as_of, ScoringHorizon):
+        return as_of.as_of
     if isinstance(as_of, datetime):
         # An instant, already: a caller that resolved its own bound (a stored
         # timestamp, `_anchor_horizon`) owns the conversion. Aware values are
@@ -214,6 +230,17 @@ def normalise_as_of(as_of: date | datetime | None) -> datetime:
     day = as_of if as_of is not None else athlete_today()
     _, upper = utc_bounds_for_local_days(day, day)
     return upper.replace(tzinfo=None)
+
+
+def _activity_horizon_of(as_of: AsOf) -> datetime | None:
+    """The activity-derived evidence's earlier end a scoring horizon carries, else None (the
+    pipeline then reads it to ``as_of``)."""
+    return as_of.activity_horizon if isinstance(as_of, ScoringHorizon) else None
+
+
+def _scoring(as_of: AsOf) -> ScoringHorizon:
+    """``as_of`` as the horizon an activity of its day is scored at: itself when it is one."""
+    return as_of if isinstance(as_of, ScoringHorizon) else scoring_horizon(_day_of(as_of))
 
 
 # ---------------------------------------------------------------------------
@@ -315,7 +342,7 @@ def get_current_training_zones(
     db: Session,
     *,
     sport: str | None = None,
-    as_of: date | datetime | None = None,
+    as_of: AsOf = None,
 ) -> dict[tuple[ZoneSport, ZoneMetricType], TrainingZones]:
     """Return the current TrainingZones bundle for the athlete.
 
@@ -323,7 +350,7 @@ def get_current_training_zones(
     ZoneSport aliases ("bike"/"run"/"swim"); when omitted, all five
     (sport, metric) zone surfaces are returned where data exists.
     """
-    when = normalise_as_of(as_of)
+    when, activity_horizon = normalise_as_of(as_of), _activity_horizon_of(as_of)
 
     if sport is not None:
         zone_sport = ZoneSport(sport)
@@ -345,6 +372,7 @@ def get_current_training_zones(
         include_stale_candidates=False,
         session=db,
         include_execution_flags=False,
+        activity_horizon=activity_horizon,
     )
 
     out: dict[tuple[ZoneSport, ZoneMetricType], TrainingZones] = {}
@@ -378,7 +406,7 @@ def get_current_training_zones(
 def build_threshold_dict(
     db: Session,
     *,
-    as_of: date | datetime | None = None,
+    as_of: AsOf = None,
     include_stale: bool = False,
 ) -> dict[str, float | None]:
     """Extract usable upper and individual lower anchors for resolvers/exporters.
@@ -419,22 +447,22 @@ def build_threshold_dict(
     session classification can run at all. The default pass exporters and
     prescriptions read never returns it, and `get_current_training_zones` never
     projects it, so it cannot become a Garmin/Zwift target or an HR zone.
-    ``sync._get_athlete_metrics`` hands this same dictionary to
-    ``adherence.classify``, and every live adherence read scores a matched
-    session on it too, on the session's own day
-    (``execution._session_execution_reports``: ``week_review``, the execution
-    flags, ``activity_detail`` and the dashboard's plan window alike, and
-    ``session_structure``'s subject; a dashboard week past the plan window reads
-    today's anchors), so an
+    ``sync._get_athlete_metrics`` hands this same dictionary, read at the
+    activity day's ``scoring_horizon``, to ``adherence.classify``, and every live
+    adherence read scores a matched session on it too, at the same horizon of the
+    session's own day (``execution._session_execution_reports``: ``week_review``,
+    the execution flags, ``activity_detail`` and the dashboard's plan window
+    alike, and ``session_structure``'s subject; a dashboard week past the plan
+    window reads today's anchors), so an
     ``of: lthr_*`` bout is scored against the provisional value, and a rep
     against a stale FTP, where the targeting set would score neither — that is
     what the candidate's sentence tells the coach. The copy the sync stored is
     served only when the live comparison fails.
     """
-    when = normalise_as_of(as_of)
+    when, activity_horizon = normalise_as_of(as_of), _activity_horizon_of(as_of)
     if include_stale:
-        return _values_of(_stale_filled(db, when))
-    return _usable_anchor_values(db, when, include_stale_candidates=False)
+        return _values_of(_stale_filled(db, when, activity_horizon=activity_horizon))
+    return _usable_anchor_values(db, when, include_stale_candidates=False, activity_horizon=activity_horizon)
 
 
 #: How the transform's stale-inclusive set admitted one anchor: ``fresh`` (the default,
@@ -445,14 +473,14 @@ TransformStatus = Literal["fresh", "provisional_estimate", "stale_admitted"]
 
 
 def _stale_filled(
-    db: Session, when: datetime, *, default: _AnchorPass | None = None
+    db: Session, when: datetime, *, activity_horizon: datetime | None = None, default: _AnchorPass | None = None
 ) -> dict[str, tuple[_AnchorPass, TransformStatus]]:
     """``build_threshold_dict(include_stale=True)``'s merge of its two passes, the one place it
     is written: per resolver field it sets, the pass whose value it takes and how. The stale
     pass only FILLS what the default pass left empty, never replacing its answer. ``default``
-    is the default pass when the caller already holds it."""
-    default = default or _anchor_pass(db, when, include_stale_candidates=False)
-    fallback = _anchor_pass(db, when, include_stale_candidates=True)
+    is the default pass, at the same horizon, when the caller already holds it."""
+    default = default or _anchor_pass(db, when, include_stale_candidates=False, activity_horizon=activity_horizon)
+    fallback = _anchor_pass(db, when, include_stale_candidates=True, activity_horizon=activity_horizon)
     out: dict[str, tuple[_AnchorPass, TransformStatus]] = {}
     for field in RESOLVER_TO_ANCHOR:
         if default.values.get(field) is not None:
@@ -492,15 +520,16 @@ class LoadAnchorState(BaseModel):
 def load_anchor_state(
     db: Session,
     *,
-    as_of: date | datetime | None = None,
+    as_of: AsOf = None,
 ) -> LoadAnchorState:
     """Per sport ("bike" / "run" / "swim"), what its load rests on.
 
     Derived from the transform's own two passes — the dictionary
     ``build_threshold_dict(include_stale=True)`` hands ``sync._get_athlete_
-    metrics``, plus which of its fields the fallback filled with a provisional
-    LTHR — so the answer is exactly the state a session of that sport was costed
-    under. The reads that say so (``training_load``, ``week_review``,
+    metrics``, at the same scoring horizon of ``as_of``'s day, plus which of its
+    fields the fallback filled with a provisional LTHR — so the answer is exactly
+    the state a session of that sport on that day is costed under. The reads that
+    say so (``training_load``, ``week_review``,
     ``benchmarks``) take it from here rather than from candidates: the selection
     pipeline is the only reader of those rows (the ``threshold-pipeline``
     harness check).
@@ -512,7 +541,8 @@ def load_anchor_state(
     the reads emit dates itself — "no usable run anchors today", "as of
     2026-08-30" — rather than implying the whole window.
     """
-    filled = _stale_filled(db, normalise_as_of(as_of))
+    horizon = _scoring(as_of)
+    filled = _stale_filled(db, horizon.as_of, activity_horizon=horizon.activity_horizon)
     values = _values_of(filled)
     provisional_fields = {field for field, (_, status) in filled.items() if status == "provisional_estimate"}
 
@@ -548,16 +578,20 @@ class TransformAnchor(BaseModel):
     source_date: date | None = None
 
 
-def transform_anchors(db: Session, *, as_of: date | datetime | None = None) -> dict[str, TransformAnchor]:
+def transform_anchors(db: Session, *, as_of: AsOf = None) -> dict[str, TransformAnchor]:
     """``build_threshold_dict(include_stale=True)``'s anchors, each with its status and the
     provenance the pipeline returned, by resolver field (absent fields left out).
 
-    The same two passes and the same fill-empties merge, so the values are exactly the
-    transform's. The labelled sets' rater view reads it (session stimulus W4b, the owner's
-    E/H3): an agent rater discounts a provisional or stale anchor in its best-judgement label.
+    The same two passes and the same fill-empties merge, at the scoring horizon of ``as_of``'s
+    day, so the values are exactly the ones the transform scores an activity of that day on.
+    The labelled sets' rater view reads it (session stimulus W4b, the owner's E/H3): an agent
+    rater discounts a provisional or stale anchor in its best-judgement label.
     """
+    horizon = _scoring(as_of)
     out: dict[str, TransformAnchor] = {}
-    for field, (chosen, status) in _stale_filled(db, normalise_as_of(as_of)).items():
+    for field, (chosen, status) in _stale_filled(
+        db, horizon.as_of, activity_horizon=horizon.activity_horizon,
+    ).items():
         provenance = chosen.provenance.get(field)
         out[field] = TransformAnchor(
             value=float(chosen.values[field]), status=status,
@@ -581,7 +615,7 @@ class _AnchorPass(BaseModel):
 
 
 def _usable_anchor_values(
-    db: Session, when: datetime, *, include_stale_candidates: bool
+    db: Session, when: datetime, *, include_stale_candidates: bool, activity_horizon: datetime | None = None,
 ) -> dict[str, float | None]:
     """One pipeline pass → ``{resolver field: value}`` for the anchors it deems usable.
 
@@ -591,10 +625,14 @@ def _usable_anchor_values(
     (``_PROVISIONAL_LOAD_ANCHOR_IDS``) for load and classification. Fresh
     anchors are judged on their confidence exactly as in the default pass.
     """
-    return _anchor_pass(db, when, include_stale_candidates=include_stale_candidates).values
+    return _anchor_pass(
+        db, when, include_stale_candidates=include_stale_candidates, activity_horizon=activity_horizon,
+    ).values
 
 
-def _anchor_pass(db: Session, when: datetime, *, include_stale_candidates: bool) -> _AnchorPass:
+def _anchor_pass(
+    db: Session, when: datetime, *, include_stale_candidates: bool, activity_horizon: datetime | None = None,
+) -> _AnchorPass:
     """``_usable_anchor_values``, plus the provisional-LTHR fields it admitted."""
     result = get_threshold_state(
         sports=[AnchorSport.CYCLING, AnchorSport.RUNNING, AnchorSport.SWIMMING],
@@ -606,6 +644,7 @@ def _anchor_pass(db: Session, when: datetime, *, include_stale_candidates: bool)
         include_stale_candidates=include_stale_candidates,
         session=db,
         include_execution_flags=False,
+        activity_horizon=activity_horizon,
     )
     out: dict[str, float | None] = {f: None for f in RESOLVER_TO_ANCHOR}
     provisional_fields: set[str] = set()
@@ -688,9 +727,9 @@ def resolver_inputs(
     :class:`~traen.analytics.forecast.models.ExecutedInstrument` (session stimulus W3c):
     the instrument the sync transform would score a run or a ride with on this day,
     chosen from the transform's own stale-inclusive set (``build_threshold_dict(
-    include_stale=True)``, computed from the same two pipeline passes), and the resting
-    HR it would use (``wellness_view.observed_resting_hr``). Only that choice reads the
-    stale pass; the anchors in ``profile`` are the targeting (default) pass's.
+    include_stale=True)`` at the day's ``scoring_horizon``), and the resting HR it would
+    use (``wellness_view.observed_resting_hr``). Only that choice reads the transform's
+    set; the anchors in ``profile`` are the targeting (default) pass's, the day included.
     """
     return anchor_snapshot(db, as_of=as_of).resolver()
 
@@ -720,7 +759,8 @@ def anchor_snapshot(
 
     when = normalise_as_of(as_of)
     targeting = _anchor_pass(db, when, include_stale_candidates=False)
-    transform_set = _values_of(_stale_filled(db, when, default=targeting))
+    scored = scoring_horizon(_day_of(as_of))
+    transform_set = _values_of(_stale_filled(db, scored.as_of, activity_horizon=scored.activity_horizon))
     athlete = db.get(Athlete, current_athlete_id())
     weighting = {k: v for k, v in {"sex": athlete.sex if athlete is not None else None}.items() if v is not None}
     instrument = executed_instrument_from(transform_set, observed_resting_hr(db, _day_of(as_of)))

@@ -357,9 +357,9 @@ def test_the_scan_is_skipped_outright_and_memoised_per_day(db_session, monkeypat
     calls: list[tuple] = []
     real = service.derive_provisional_lthr_candidates
 
-    def counting(db, sport, as_of, *, stored_anchor_ids):
+    def counting(db, sport, as_of, *, stored_anchor_ids, activity_horizon=None):
         calls.append((sport, as_of))
-        return real(db, sport, as_of, stored_anchor_ids=stored_anchor_ids)
+        return real(db, sport, as_of, stored_anchor_ids=stored_anchor_ids, activity_horizon=activity_horizon)
 
     monkeypatch.setattr(service, "derive_provisional_lthr_candidates", counting)
 
