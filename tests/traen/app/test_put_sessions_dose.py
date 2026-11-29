@@ -180,3 +180,38 @@ def test_a_dose_read_that_raises_leaves_the_write_standing_with_one_line(monkeyp
 def test_weeks_far_apart_are_read_in_runs_one_audit_can_hold():
     assert dose._spans(["2026-W43", "2026-W44", "2026-W46", "2026-W47", "2026-W52"]) == [
         ["2026-W43", "2026-W44", "2026-W46"], ["2026-W47"], ["2026-W52"]]
+
+
+#: The evening of today's FTP test, done at 07:00: the ride is written after it.
+EVENING = dt.datetime(2026, 10, 14, 19, 0, tzinfo=dt.timezone.utc)
+
+
+def test_a_ride_for_tonight_is_dosed_as_it_is_stored_after_a_test_this_morning(_athlete, pushes):
+    """A first FTP test at 07:00 sets 285 W; an HR-targeted ride is then written for tonight. The dose costs
+    it on the set the write stores its prediction on, the one tonight's activity is scored on (E-S185): HR,
+    with no FTP before today. On the FTP now, its load would be the power mapping's, another number."""
+    from tests.traen.analytics.threshold_state.evidence_fixtures import protocol_activity
+    from traen.analytics.forecast.estimator import estimate_session_tss
+    from traen.analytics.prediction.models import PredictionRecord
+    from traen.analytics.zones_view import build_threshold_dict, resolver_inputs
+    from traen.coach.draft import stored_session
+    from traen.coach.write.revisions import latest_revision_prediction
+
+    with use_athlete(_athlete), open_session() as s:
+        protocol_activity(s, sport=SportType.BIKE, protocol_id="ftp_20min", main_duration_seconds=1200,
+                          channel="power", main_value=300.0, started_at=dt.datetime(2026, 10, 14, 7, 0))
+    ride = run_yaml("2026-10-14", title="HR ride", minutes=60, target="{percent: 80, of: lthr_bike}")
+    ride = ride.replace("sport: run", "sport: bike").replace("workout_type: easy", "workout_type: endurance")
+    out = mcp_call(SUBJECT, "put_sessions", {"items": [{"session_yaml": ride, "base_revision": "new"}],
+                                             "reason": "made-up reason"}, clock=EVENING)
+    (week,) = out["dose"]["weeks"]
+    dosed = _rows(week["sports"])["bike"]["planned_load"]
+    (written,) = out["sessions"]
+    with time_machine.travel(EVENING, tick=False), use_athlete(_athlete), open_session() as s:
+        assert build_threshold_dict(s)["ftp"] == 285.0
+        record = PredictionRecord.model_validate(latest_revision_prediction(s, written["session_id"]))
+        session = stored_session(
+            s.execute(select(PlanSession).where(PlanSession.id == written["session_id"])).scalar_one())
+        now = estimate_session_tss(session, *resolver_inputs(s)).tss
+    assert record.inputs.instrument == "hr" and "ftp" not in record.inputs.anchors
+    assert dosed.split(" ")[0] == f"{record.load.tss:.0f}" != f"{now:.0f}"

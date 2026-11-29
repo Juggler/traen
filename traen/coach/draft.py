@@ -20,7 +20,7 @@ after that write:
   cannot set ``allow_duplicate``, so the repeat is always refused;
 - each id in ``remove`` is left out;
 - the run, bike and swim minutes of each item are derived from its structure against the
-  read's anchors, as the write derives them (``traen.coach.derived``);
+  read's anchors for the item's date, as the write derives them (``traen.coach.derived``);
 - an item that sends a stored session back as authored, when that session is the record
   (dated before today, or done), is read as stored, because the write keeps it: the plan's
   numbers for it (minutes, effective intensity, load) are the stored ones. The judgement is
@@ -48,6 +48,7 @@ from functools import partial
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from traen.analytics.prediction.snapshot import DayInputs
 from traen.coach import past_guard
 from traen.coach.derived import WriteAnchors, baseline, derive_duration_into, derive_intensity_into
 from traen.coach.write import (
@@ -126,13 +127,15 @@ def overlay(
     *,
     first: dt.date,
     last: dt.date | None,
-    anchors: WriteAnchors | None,
+    anchors: WriteAnchors | DayInputs | None,
     read_executed: ExecutedReader,
 ) -> PlanOverlay:
     """The plan from ``first`` to ``last`` (``None``: everything after ``first``) with
     ``draft`` laid over the stored sessions. ``anchors`` are the read's ``(profile,
     zone_sets)``, which a drafted session's minutes are derived against, and which its
-    duplicate guard re-derives a live session under, as the write's own anchor read.
+    duplicate guard re-derives a live session under, as the write's own anchor read; a
+    reader's :class:`DayInputs` gives each item the set of its own date, as the write's
+    ``AnchorRead.on`` does.
     ``read_executed`` is the write's executed read, which names the done sessions among
     those sent back as authored.
 
@@ -188,34 +191,35 @@ def overlay(
     # one of them, and a draft cannot say ``allow_duplicate``.
     creates: list[tuple[int, dict]] = []
     for index, dated in enumerate(items):
+        on_day = anchors.on(dated.date) if isinstance(anchors, DayInputs) else anchors
         row = by_id.get(dated.model.id or "")
         iso_week, day = storage_pair(dated.date, (row.iso_week, str(row.day)) if row is not None else None)
         stored = session_content_of(row) if row is not None else None
-        keep_legacy_strength_tss(row.id if row is not None else None, dated, stored, anchors,
-                                 partial(_as_written, dated, iso_week, day, anchors),
+        keep_legacy_strength_tss(row.id if row is not None else None, dated, stored, on_day,
+                                 partial(_as_written, dated, iso_week, day, on_day),
                                  verb="the draft", read_executed=read_executed)
         model = dated.model.model_copy(update={"day": day}, deep=True)
         try:
-            derive_duration_checked(model, None, anchors, where=f"draft items[{index}]")
+            derive_duration_checked(model, None, on_day, where=f"draft items[{index}]")
         except PlanWriteError as exc:
             raise DraftRefused(str(exc)) from exc
         stays = row is not None and row.iso_week == iso_week
         if row is not None and (was := _stored_date(row)) is not None:
             if was != dated.date:
                 moved_from[row.id] = was
-            if past_guard.touch(row.id, baseline(stored, anchors), _as_written(dated, iso_week, day, anchors)) is None:
+            if past_guard.touch(row.id, baseline(stored, on_day), _as_written(dated, iso_week, day, on_day)) is None:
                 as_authored[row.id] = was
         existing = refused = None
         if not dated.model.id:
-            written = _as_written(dated, iso_week, day, anchors)
+            written = _as_written(dated, iso_week, day, on_day)
             earlier = [content for _index, content in creates]
-            repeats, _same = duplicate_matches(earlier, dated.date, dated.model, written, anchors)
+            repeats, _same = duplicate_matches(earlier, dated.date, dated.model, written, on_day)
             if repeats:
                 repeated = creates[earlier.index(repeats[0])][0]
                 refused = (f"items[{index}] repeats items[{repeated}] — the same date, sport and title. "
                            "put_sessions refuses the call unless the second sets allow_duplicate.")
             else:
-                matches, same = duplicate_matches(live, dated.date, dated.model, written, anchors)
+                matches, same = duplicate_matches(live, dated.date, dated.model, written, on_day)
                 if same:
                     existing = same[0]["id"]
                 elif matches:

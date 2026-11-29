@@ -19,7 +19,7 @@ from traen.analytics.executed_sessions import executed_session_ids
 from traen.analytics.forecast.models import ForecastResult
 from traen.analytics.forecast.projection import anchor_day_inputs, assemble_forecast, forecast_anchor_uses
 from traen.analytics.load import seed_state
-from traen.analytics.zones_view import resolver_inputs
+from traen.analytics.zones_view import day_inputs
 from traen.coach.draft import overlay
 from traen.db.models import ActivityResult
 from traen.schemas.plan_sessions import PlanDraft
@@ -37,13 +37,15 @@ def build_forecast(
     assemble.
 
     Of today's sessions, those the week summary's matcher (``executed_session_ids``, the
-    read ``week_review`` gives) finds no activity for are due: projected on today. A done
-    one is in the seed already (:func:`anchor_day_inputs`).
+    read ``week_review`` gives) finds no activity for are due: projected on today, on the
+    anchor day's own set (``zones_view.day_inputs``), as a write stores them. A done one is
+    in the seed already (:func:`anchor_day_inputs`).
 
     Raises :class:`traen.coach.draft.DraftRefused` (a ``ValueError``) for a draft that
     cannot be laid over the plan."""
-    profile, zone_sets = resolver_inputs(session, as_of=anchor_date)
-    plan = overlay(session, draft, first=anchor_date, last=None, anchors=(profile, zone_sets),
+    inputs = day_inputs(session, as_of=anchor_date)
+    profile, zone_sets = inputs.later
+    plan = overlay(session, draft, first=anchor_date, last=None, anchors=inputs,
                    read_executed=lambda candidates: executed_session_ids(session, candidates))
     sessions = [(o.date, o.session) for o in plan.sessions if o.date > anchor_date]
 
@@ -62,5 +64,5 @@ def build_forecast(
         anchor_date=anchor_date, seed_ctl=seed_ctl, seed_atl=seed_atl,
         profile=profile, zone_sets=zone_sets, sessions=sessions, occurrences=occurrences,
         due_today=due_today, executed_this_week=executed_this_week,
-        anchors=forecast_anchor_uses(session, anchor_date),
+        anchors=forecast_anchor_uses(session, anchor_date), day_inputs=inputs,
     )

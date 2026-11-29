@@ -1767,8 +1767,11 @@ The checked claims traen's rules rest on. The rules for this file and the source
   (`evidence_end`, `_window`, `derive_workout_candidates`, `derive_provisional_lthr_candidates`,
   `prime_threshold_reads`); `service.py` (`get_threshold_state` `activity_horizon`); `traen/analytics/zones_view.py`
   (`AsOf`, `build_threshold_dict`, `get_current_training_zones`, `transform_anchors`, `load_anchor_state`,
-  `anchor_snapshot`); `traen/analytics/prediction/snapshot.py` (`AnchorSnapshot.for_day`); `traen/coach/write/txn.py`
-  (`AnchorRead.on`, `AnchorRead.prediction`); `traen/sync/service.py` (`_get_athlete_metrics`, `_get_zone_sets`);
+  `anchor_snapshot`, `day_inputs`); `traen/analytics/prediction/snapshot.py` (`AnchorSnapshot.for_day`, `DayInputs`);
+  `traen/coach/write/txn.py` (`AnchorRead.on`, `AnchorRead.prediction`); `traen/coach/audit_read.py`,
+  `traen/coach/forecast_read.py`, `traen/pages/dashboard/stats_context.py` and `traen/analytics/audit/dated.py` (a
+  read-day session costed on its own set); `traen/app/tools/reads.py` (`week_review`, `benchmarks`);
+  `traen/sync/service.py` (`_get_athlete_metrics`, `_get_zone_sets`);
   `traen/sync/plan_match.py`; `traen/sync/manual.py` (`_planned_estimate`); `traen/analytics/swim_css.py`
   (`resolve_css_seconds_per_100m`); `traen/analytics/execution.py` (`own_day_horizons`,
   `_session_execution_reports`); `traen/analytics/session_analysis/subject.py`; `traen/sync/activity_flags.py`;

@@ -152,7 +152,7 @@ removed on the owner's word (D197): every figure is the device's reading as tran
 - **The sex weighting comes from `athletes.sex`** through exactly two chains: the transform
   (`SyncService._get_athlete_metrics`) and the forecast (`zones_view.anchor_snapshot` →
   `hr_load_inputs`, never serialised). A new HR-forecasting reader uses
-  `zones_view.resolver_inputs`, never a third read (`LOAD_WEIGHTING_SEX_CHAINS`).
+  `zones_view.resolver_inputs` (or `day_inputs`, for many days), never a third read (`LOAD_WEIGHTING_SEX_CHAINS`).
 - **An HR load needs HR on at least 80 % of the session's timer**, the longer of the FIT's non-pause seconds and the summary's `duration` (`MIN_HR_COVERAGE`, bug hunt BH-126; `garmin.session_timer_s`, E-S177).
   Below it the session takes its power or pace load, or the duration fallback, which names its
   basis. If a census shows many sessions just under 0.8, change the constant, not the rule.

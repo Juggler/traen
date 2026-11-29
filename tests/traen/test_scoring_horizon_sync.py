@@ -336,6 +336,7 @@ def test_a_plan_written_after_a_first_ftp_test_forecasts_tomorrows_hr_ride_on_po
             snapshot = anchor_snapshot(s, as_of=FTP_DAY)
         assert (snapshot.instrument.bike, snapshot.anchors["ftp"].value) == ("power", TEST_FTP)
         assert snapshot.for_day(NEXT_DAY) is snapshot
+        assert snapshot.for_day(FTP_DAY - dt.timedelta(days=1)) is snapshot  # a past session: the threshold now
         tonight = snapshot.for_day(FTP_DAY)
         assert tonight.instrument.bike == "hr" and "ftp" not in tonight.anchors
         for sid, day in (("s_horizonthu", "thu"), ("s_horizonwed", "wed")):
@@ -351,3 +352,39 @@ def test_a_plan_written_after_a_first_ftp_test_forecasts_tomorrows_hr_ride_on_po
         assert "hr_mapped_to_power" not in evening.load.basis
         for record, day in ((ride, NEXT_DAY), (evening, FTP_DAY)):
             assert anchors_changed(record, "bike", build_threshold_dict(s, as_of=scoring_horizon(day))) is None
+
+
+#: A day with no activity, and its first FTP test at the protocol lookback's edge: the window that ends at
+#: the day's scoring horizon starts a day earlier than the one that ends now (``candidates._window``).
+EDGE_DAY = dt.date(2026, 7, 1)
+EDGE_TEST = dt.datetime(2026, 4, 1, 17, 0)
+
+
+def test_a_ride_written_for_tonight_is_stored_on_its_own_set_at_the_lookback_edge(seed_coach_db):
+    """No activity today, and a first FTP test 91 days ago: the threshold now no longer holds it, while the
+    set tonight's ride is scored on still does, at its age's aging band. A ride written for tonight is stored
+    on that set, power and the test's 285 W, because a write reads the read day's own set always; a reader
+    that skips it when nothing started today costs the ride on the threshold now, which is accepted for
+    display (``zones_view.anchor_snapshot``)."""
+    from tests.traen.analytics.threshold_state.evidence_fixtures import protocol_activity
+    from traen.analytics.threshold_state.config import PROTOCOL_LOOKBACK_DAYS
+    from traen.enums import SportType
+
+    assert (EDGE_DAY - EDGE_TEST.date()).days == PROTOCOL_LOOKBACK_DAYS + 1
+    seed_coach_db(weeks={})
+    engine = create_db_engine()
+    with session_scope(engine) as s:
+        protocol_activity(s, sport=SportType.BIKE, protocol_id="ftp_20min", main_duration_seconds=1200,
+                          channel="power", main_value=300.0, started_at=EDGE_TEST)
+    with time_machine.travel(dt.datetime.combine(EDGE_DAY, dt.time(12, 0), tzinfo=timezone.utc), tick=False):
+        with session_scope(engine) as s:
+            assert build_threshold_dict(s).get("ftp") is None
+            assert build_threshold_dict(s, as_of=scoring_horizon(EDGE_DAY))["ftp"] == TEST_FTP
+        seed_session(endurance_session(sport="bike", day="wed", minutes=60, workout_type="endurance",
+                                       sid="s_horizonedg", title="HR ride tonight", structure_yaml=_HR_RIDE),
+                     week="2026-W27", read_anchors=anchor_reader(engine))
+    with session_scope(engine) as s:
+        record = PredictionRecord.model_validate(latest_revision_prediction(s, "s_horizonedg"))
+        assert (record.inputs.instrument, record.inputs.anchors["ftp"].value) == ("power", TEST_FTP)
+        assert anchors_changed(record, "bike", build_threshold_dict(s, as_of=scoring_horizon(EDGE_DAY))) is None
+    engine.dispose()

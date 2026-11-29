@@ -47,6 +47,7 @@ from traen.analytics.forecast.models import (
     anchors_only,
 )
 from traen.analytics.load import add_to_seed_day, executed_load, load_point, project_load_curve
+from traen.analytics.prediction.snapshot import DayInputs
 from traen.analytics.threshold_state.status import AnchorStatus, AnchorUse, anchor_statuses
 from traen.analytics.threshold_state.view import TARGET_ANCHORS
 from traen.analytics.threshold_state.vocabulary import anchor_for
@@ -70,6 +71,7 @@ def assemble_forecast(
     due_today: Sequence[PlannedSession] = (),
     executed_this_week: float | None = None,
     anchors: Sequence[AnchorUse] = (),
+    day_inputs: DayInputs | None = None,
 ) -> ForecastResult:
     """Project the planned ``sessions`` (each with its date) from ``anchor_date``.
 
@@ -89,7 +91,11 @@ def assemble_forecast(
 
     ``anchors`` are the target anchors' statuses as the caller stated them (``AnchorUse``,
     :func:`forecast_anchor_uses`); they are reported, never read by the arithmetic, which
-    takes ``profile``."""
+    takes ``profile``.
+
+    ``day_inputs`` (``zones_view.day_inputs``, its ``later`` being ``profile`` and ``zone_sets``)
+    projects each session on the inputs of its own date, as the write stores it: a session due
+    on the anchor day on that day's own set (E-S185). Without it every session reads ``profile``."""
     anchored = not (seed_ctl == 0.0 and seed_atl == 0.0)
     seed = SeedState(
         anchor_date=anchor_date,
@@ -116,9 +122,13 @@ def assemble_forecast(
 
     daily: dict[dt.date, float] = {}
     est_by_week: dict[str, list[SessionEstimate]] = {}
+
+    def on(day: dt.date) -> tuple[dict, dict]:
+        return day_inputs.on(day) if day_inputs is not None else (profile, zone_sets)
+
     due_tss = 0.0
     for s in due:
-        est = estimate_session_tss(s, profile, zone_sets)
+        est = estimate_session_tss(s, *on(anchor_date))
         due_tss += est.tss
         est_by_week.setdefault(iso_week_of(anchor_date), []).append(est)
     if due:
@@ -129,7 +139,7 @@ def assemble_forecast(
     for day, s in ahead:
         if day > end_proj:
             continue
-        est = estimate_session_tss(s, profile, zone_sets)
+        est = estimate_session_tss(s, *on(day))
         daily[day] = daily.get(day, 0.0) + est.tss
         est_by_week.setdefault(iso_week_of(day), []).append(est)
 

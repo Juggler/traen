@@ -3,9 +3,20 @@
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Callable
 
 from traen.plan.dates import session_date
 from traen.plan.schema import PlannedSession, WeekFile
+
+#: The ``(profile, zone_sets)`` one session is read on: the dated audit's, by the session's date
+#: (``prediction.snapshot.DayInputs``). A builder handed none reads every session on its own
+#: ``profile`` and ``zone_sets``.
+SessionInputs = Callable[[PlannedSession], tuple[dict, dict]]
+
+
+def inputs_for(inputs_of: SessionInputs | None, profile: dict, zone_sets: dict) -> SessionInputs:
+    """``inputs_of``, or every session on ``profile`` and ``zone_sets``."""
+    return inputs_of if inputs_of is not None else (lambda _session: (profile, zone_sets))
 
 
 def dated_sessions(week: WeekFile) -> list[tuple[dt.date, PlannedSession]]:

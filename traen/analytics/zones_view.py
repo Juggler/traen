@@ -28,14 +28,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, exists, select
 from sqlalchemy.orm import Session
 
 from traen.analytics.forecast.models import ExecutedInstrument
-from traen.analytics.prediction.snapshot import AnchorProvenance, AnchorSnapshot
+from traen.analytics.prediction.snapshot import AnchorProvenance, AnchorSnapshot, DayInputs, ResolverInputs
 from traen.analytics.threshold_state.horizon import ScoringHorizon, scoring_horizon
 from traen.analytics.threshold_state.models import (
     AuthoritativeAnchor,
@@ -707,20 +707,17 @@ def to_resolver_dict(
     return out
 
 
-def resolver_inputs(
-    db: Session, *, as_of: AsOf = None,
-) -> tuple[dict[str, Any], dict[tuple[str, str], list[dict]]]:
+def resolver_inputs(db: Session, *, as_of: AsOf = None) -> ResolverInputs:
     """``(profile, zone_sets)``: the athlete's usable anchors (None dropped) and current
     zone sets in resolver form — what a planned session's minutes are derived and its
-    load forecast against.
+    load forecast against — as ONE set of :func:`anchor_snapshot`, of which this is the
+    resolver form, so it and the plan write (through :func:`anchor_reader`) cannot disagree.
+    ``plan_compare``'s planned side is the prediction record a write issued (W2c).
 
-    One snapshot read, shared by the plan write (through :func:`anchor_reader`, as the
-    typed :func:`anchor_snapshot` this is the resolver form of), the load forecast's
-    readers (the projection, the audit, the capability gap, a dashboard completion's
-    frozen load) and the censuses, so each reports what a write would store.
-    ``plan_compare``'s planned side is the prediction record a write issued from it (W2c).
-    A day (or None, today) answers for the sessions after it (:func:`anchor_snapshot`); a
-    reader that costs one session on its own day passes ``scoring_horizon(day)``.
+    A day (or None, today) answers for the sessions after it; a reader that costs one
+    session on its own day passes ``scoring_horizon(day)`` (a dashboard completion's frozen
+    load, ``sync.manual._planned_estimate``). A reader that costs many days at once, the
+    read day among them, takes :func:`day_inputs` instead.
 
     ``profile`` also carries, under ``forecast.models.EXECUTED_INSTRUMENT_KEY``, the
     :class:`~traen.analytics.forecast.models.ExecutedInstrument` (session stimulus W3c):
@@ -730,11 +727,24 @@ def resolver_inputs(
     (``wellness_view.observed_resting_hr``). Only that choice reads the transform's set;
     the anchors in ``profile`` are the targeting (default) pass's.
     """
-    return anchor_snapshot(db, as_of=as_of, same_day=False).resolver()
+    return anchor_snapshot(db, as_of=as_of, same_day="never").resolver()
+
+
+def day_inputs(db: Session, *, as_of: date | datetime | None = None) -> DayInputs:
+    """A reader's resolver inputs by day: :func:`anchor_snapshot` as of ``as_of`` (None, today)
+    for a reader that projects many days at once (the audit and the ``put_sessions`` dose it
+    answers with, the forecast, Stats), its read-day set read ``if_active``. Each session is
+    costed on ``.on(its date)``, as the write derives it (``coach.write.txn.AnchorRead``)."""
+    return anchor_snapshot(db, as_of=as_of, same_day="if_active").by_day()
+
+
+#: When :func:`anchor_snapshot` reads the read day's own set (:attr:`AnchorSnapshot.same_day`):
+#: ``always``, ``if_active`` (only when an activity started that day) or ``never``.
+SameDayRead = Literal["always", "if_active", "never"]
 
 
 def anchor_snapshot(
-    db: Session, *, as_of: AsOf = None, build: str | None = None, same_day: bool = True,
+    db: Session, *, as_of: AsOf = None, build: str | None = None, same_day: SameDayRead = "always",
 ) -> AnchorSnapshot:
     """The one anchor read a plan write derives from (session stimulus W2c): the usable
     (targeting-pass) anchors, each with the provenance the selection pipeline returned
@@ -758,17 +768,22 @@ def anchor_snapshot(
     instrument together. A session after the read day is scored on every activity up to now,
     which is the read day's threshold now, ``as_of`` itself: the snapshot. A session ON the
     read day is scored before that day's activities: :attr:`AnchorSnapshot.same_day`, read at
-    ``scoring_horizon(read day)`` only when an activity started that day (else it is the same
-    set), and :meth:`AnchorSnapshot.for_day` picks. So a plan written after a test this
-    morning forecasts tomorrow's ride on the FTP the test set and this evening's on the one
-    before it, as the sync will store them. Recency is counted on the read day for every
-    later session, as a read of the threshold now counts it. The write routes each session
-    (``coach.write.txn.AnchorRead``); a reader that projects many days at once (the audit, the
-    forecast, Stats) reads the snapshot itself, so a session due on the read day is projected
-    there on the read day's activities too; ``same_day=False`` skips that set for such a reader
-    (:func:`resolver_inputs`, which hands on the snapshot alone). Handed a ``ScoringHorizon``, it
-    is the one set at that horizon (a completion costed as its day is scored,
-    ``sync.manual._planned_estimate``)."""
+    ``scoring_horizon(read day)``, and :meth:`AnchorSnapshot.for_day` picks. So a plan written
+    after a test this morning forecasts tomorrow's ride on the FTP the test set and this
+    evening's on the one before it, as the sync will store them. Recency is counted on the read
+    day for every later session, as a read of the threshold now counts it.
+
+    ``same_day`` says when that set is read. A write reads it ``always`` (:func:`anchor_reader`;
+    ``coach.write.txn.AnchorRead`` routes each session): it stores what it derives, and the two
+    sets can differ with no activity on the read day, at the lookback's edge (an activity window
+    that ends at the scoring horizon starts a day earlier, ``candidates._window``), so a session
+    written for tonight is stored on the set the sync will score it on. A reader that projects
+    many days at once (:func:`day_inputs`) reads it ``if_active``, only when an activity started
+    on the read day, and else costs a read-day session on the snapshot itself: the lookback
+    edge's difference is accepted for display, and saves the reads a second pass would take on
+    nearly every page and audit. ``never`` is the one set (:func:`resolver_inputs`). Handed a
+    ``ScoringHorizon``, it is the one set at that horizon (a completion costed as its day is
+    scored, ``sync.manual._planned_estimate``)."""
     from traen.db.context import current_athlete_id
     from traen.db.identity import Athlete
 
@@ -778,7 +793,7 @@ def anchor_snapshot(
         return _snapshot_at(db, as_of, athlete_day(as_of.as_of), build, weighting)
     day = _day_of(as_of)
     later = _snapshot_at(db, as_of, day, build, weighting)
-    if not same_day or not _activity_started_on(db, day):
+    if same_day == "never" or (same_day == "if_active" and not _activity_started_on(db, day)):
         return later
     return later.model_copy(update={"same_day": _snapshot_at(db, scoring_horizon(day), day, build, weighting)})
 
@@ -804,8 +819,8 @@ def _snapshot_at(db: Session, horizon: AsOf, day: date, build: str | None, weigh
 
 
 def _activity_started_on(db: Session, day: date) -> bool:
-    """Whether any activity started on the athlete's ``day``: only then does a session on that
-    day read a set of its own (:func:`anchor_snapshot`)."""
+    """Whether any activity started on the athlete's ``day``: only then does a reader read that
+    day's own set (:func:`anchor_snapshot`, ``if_active``)."""
     lower, upper = utc_bounds_for_local_days(day, day)
     return bool(db.execute(select(exists().where(
         ActivityResult.started_at >= naive_utc(lower), ActivityResult.started_at <= naive_utc(upper),
@@ -835,16 +850,16 @@ def _day_of(as_of: date | datetime | None) -> date:
 
 def anchor_reader(engine: Engine, *, build: str | None = None) -> Callable[[], AnchorSnapshot]:
     """The reader every plan write is handed (``traen.coach.write``'s ``read_anchors``):
-    :func:`anchor_snapshot` as of the athlete's today, over ``engine``, in its own short
-    session. The write calls it only when it authors a run, bike or swim session, and
-    derives those sessions' minutes (W3e), effective intensity (W1b) and prediction
-    records (W2c) from what it returns. The write cannot build this itself: see
+    :func:`anchor_snapshot` as of the athlete's today, its read-day set always read, over
+    ``engine``, in its own short session. The write calls it only when it authors a run,
+    bike or swim session, and derives those sessions' minutes (W3e), effective intensity
+    (W1b) and prediction records (W2c) from what it returns. The write cannot build this itself: see
     ``traen.coach.write.AnchorReader``. Each adapter that writes passes ``build``
     (``traen.build_info.build_commit()``), the commit a prediction record names.
     """
 
     def _read() -> AnchorSnapshot:
         with session_scope(engine) as db:
-            return anchor_snapshot(db, as_of=athlete_today(), build=build)
+            return anchor_snapshot(db, as_of=athlete_today(), build=build, same_day="always")
 
     return _read

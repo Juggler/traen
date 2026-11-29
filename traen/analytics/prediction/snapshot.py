@@ -16,7 +16,7 @@ A leaf: ``zones_view`` builds it, so it imports nothing that reaches back there.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -24,6 +24,10 @@ from traen.analytics.forecast.models import EXECUTED_INSTRUMENT_KEY, ExecutedIns
 from traen.timezone import athlete_today
 
 _CFG = ConfigDict(extra="forbid", frozen=True)
+
+#: ``(profile, zone_sets)`` in the form the estimator, the analysis and the expected response read
+#: (:meth:`AnchorSnapshot.resolver`).
+ResolverInputs = tuple[dict[str, Any], dict[tuple[str, str], list[dict[str, Any]]]]
 
 
 class AnchorProvenance(BaseModel):
@@ -57,18 +61,26 @@ class AnchorSnapshot(BaseModel):
     #: The commit of the build that read it, handed in by the adapter that built the
     #: reader (``traen.build_info.build_commit``); a record issued from it names it.
     build: str | None = None
-    #: The set a session dated ``read_on`` itself is derived and forecast on, when that day's
-    #: own activities move it; None when no activity started that day, the two being the same.
-    #: :meth:`for_day` chooses (``zones_view.anchor_snapshot``).
+    #: The set a session dated ``read_on`` itself is derived and forecast on, read at that day's
+    #: scoring horizon; None when the read skipped it (``zones_view.anchor_snapshot``'s
+    #: ``same_day``). :meth:`for_day` chooses.
     same_day: AnchorSnapshot | None = None
 
     def for_day(self, day: dt.date | None) -> AnchorSnapshot:
         """The snapshot a session dated ``day`` is derived and forecast on, each part at that
         session's own scoring horizon (E-S185): :attr:`same_day` for a session on the read day
-        (or before it) when there is one, else this one. ``None`` (no day) reads this one."""
-        if self.same_day is not None and day is not None and day <= self.read_on:
+        when there is one, else this one. A session dated before the read day reads this one,
+        the threshold now: a write lets such a session through only unchanged
+        (``traen.coach.past_guard``), so nothing is derived for it, and a reader projects
+        nothing before today. ``None`` (no day) reads this one."""
+        if self.same_day is not None and day == self.read_on:
             return self.same_day
         return self
+
+    def by_day(self) -> DayInputs:
+        """Its two sets in resolver form, for a reader that costs many days at once."""
+        later = self.resolver()
+        return DayInputs(self.read_on, later, later if self.same_day is None else self.same_day.resolver())
 
     @classmethod
     def from_values(
@@ -93,12 +105,28 @@ class AnchorSnapshot(BaseModel):
             build=build,
         )
 
-    def resolver(self) -> tuple[dict[str, Any], dict[tuple[str, str], list[dict[str, Any]]]]:
+    def resolver(self) -> ResolverInputs:
         """``(profile, zone_sets)`` in the form the estimator, the analysis and the expected
         response read: anchor values with the instrument under its key."""
         profile: dict[str, Any] = {key: anchor.value for key, anchor in self.anchors.items()}
         profile[EXECUTED_INSTRUMENT_KEY] = self.instrument
         return profile, {key: [dict(z) for z in zones] for key, zones in self.zone_sets.items()}
+
+
+class DayInputs(NamedTuple):
+    """A multi-day reader's resolver inputs (``zones_view.day_inputs``): what a session is
+    costed on by its date, as :meth:`AnchorSnapshot.for_day` chooses for a write."""
+
+    #: The athlete's day the read is as of.
+    read_on: dt.date
+    #: Every other day's: the threshold now.
+    later: ResolverInputs
+    #: The read day's own, at its scoring horizon (``later`` itself when the read skipped it).
+    same_day: ResolverInputs
+
+    def on(self, day: dt.date | None) -> ResolverInputs:
+        """The inputs a session dated ``day`` is costed on."""
+        return self.same_day if day == self.read_on else self.later
 
 
 AnchorSnapshot.model_rebuild()

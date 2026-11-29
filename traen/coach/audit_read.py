@@ -31,7 +31,7 @@ from traen.analytics.executed_sessions import executed_session_ids
 from traen.analytics.threshold_state.status import AnchorStatus
 from traen.analytics.threshold_state.view import TARGET_ANCHORS
 from traen.analytics.threshold_state.vocabulary import anchor_for
-from traen.analytics.zones_view import resolver_inputs
+from traen.analytics.zones_view import day_inputs
 from traen.coach.draft import overlay
 from traen.db.models import ActivityResult
 from traen.plan.dates import iso_week_of, week_monday
@@ -55,8 +55,10 @@ def build_dated_audit(
     Raises ``ValueError`` for a range past ``traen.analytics.audit.dated.MAX_AUDIT_WEEKS`` and
     :class:`traen.coach.draft.DraftRefused` (a ``ValueError``) for a draft that cannot be
     laid over the plan."""
-    profile, zone_sets = resolver_inputs(session)
-    anchors = (profile, zone_sets)
+    # Each session is costed on the set of its own date, as the write stores it: today's on the
+    # set before today's activities when one started today (``zones_view.day_inputs``).
+    anchors = day_inputs(session)
+    profile, zone_sets = anchors.later
 
     def read_executed(candidates):
         return executed_session_ids(session, candidates)
@@ -97,8 +99,8 @@ def build_dated_audit(
     done = frozenset(executed_session_ids(session, ahead)) if projected and ahead else frozenset()
     return assemble_dated_audit(
         plan=plan, weeks=weeks, evidence_date=evidence_date, activities=activities, profile=profile,
-        zone_sets=zone_sets, anchor_staleness=stale_bands(statuses), occurrences=occurrences, draft=draft,
-        done=done,
+        zone_sets=zone_sets, day_inputs=anchors, anchor_staleness=stale_bands(statuses), occurrences=occurrences,
+        draft=draft, done=done,
         anchors=[
             standing.use((AUDIT_CSS_USE if of == "css" else AUDIT_USE)[standing.status is AnchorStatus.CURRENT])
             for of in TARGET_ANCHORS
