@@ -505,7 +505,7 @@ class SyncService:
         for a superseded self-report (device data replaced it, so it emits nothing).
 
         Pure over the raw row and its inputs — it reads the FIT bytes already on the
-        row, and the recording's standing heart-rate corrections (WP47), and writes nothing.
+        row, and writes nothing.
         ``_transform_raw`` persists what it returns; the
         retransform dry run (``traen.sync.retransform_dry_run``) reads it without
         persisting, so the two can never derive differently. Raises
@@ -517,7 +517,6 @@ class SyncService:
         """:meth:`derive`, and the parsed FIT it read (None without one), which the detector reads after it:
         :func:`traen.sync.transform.derive_with_fit`, with this service's transformers."""
         return derive_with_fit(
-            self._db,
             raw,
             athlete_metrics,
             zone_sets,

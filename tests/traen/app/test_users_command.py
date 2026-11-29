@@ -7,15 +7,13 @@ import re
 import uuid
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from typer.testing import CliRunner
 
 from tests.traen.plan_seed import seed_macro, seed_week
 from traen.app.surface import use_tool_caller
 from traen.cli import app
 from traen.db.coach import RlsBypassError
-from traen.db.coach_models import CoachMeta
-from traen.db.context import use_athlete
 from traen.db.identity import User
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user, resolve_athlete_id, use_subject
@@ -58,10 +56,7 @@ def test_users_add_provisions_and_lists():
     payload = json.loads(added.output)
     athlete_id = payload["athlete_id"]
     assert resolve_athlete_id("github|alice") == uuid.UUID(athlete_id)
-    # Provisioning writes nothing to the plan store: the fresh athlete's change_seq is 0.
     assert set(payload) == {"subject", "athlete_id"}
-    with use_athlete(uuid.UUID(athlete_id)), open_session() as session:
-        assert session.execute(select(CoachMeta)).scalar_one().change_seq == 0
 
     listed = runner.invoke(app, ["users", "list", "--json"])
     assert listed.exit_code == 0, listed.output
@@ -124,15 +119,9 @@ def test_a_re_add_that_would_change_the_user_refuses_and_names_it():
     assert json.loads(same.output)["athlete_id"] == athlete_id
 
 
-def test_users_add_repairs_missing_meta_and_first_plan_writes_succeed():
+def test_a_re_provisioned_athletes_first_plan_writes_succeed():
     athlete_id = provision_user("github|repair")
-    with use_athlete(athlete_id), open_session() as session:
-        session.execute(delete(CoachMeta))
-
-    repaired_id = provision_user("github|repair")
-    assert repaired_id == athlete_id
-    with use_athlete(athlete_id), open_session() as session:
-        assert session.execute(select(CoachMeta)).scalar_one().change_seq == 0
+    assert provision_user("github|repair") == athlete_id
 
     with use_subject("github|repair"):
         week = seed_week(WEEK_YAML, base_revision="new", reason="first week write")

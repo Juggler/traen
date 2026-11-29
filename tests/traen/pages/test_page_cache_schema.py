@@ -100,8 +100,7 @@ def test_the_runtime_role_writes_and_the_version_moves_once_per_transaction():
     with use_athlete(alice), open_session() as s:
         for n in range(3):
             s.execute(text("INSERT INTO plan_weeks (iso_week, revision) VALUES (:w, 1)"), {"w": f"2026-W0{n + 1}"})
-        s.execute(text("UPDATE plan_macro SET notes = 'x'"))
-        s.execute(text("UPDATE coach_meta SET change_seq = change_seq + 1"))
+        s.execute(text("INSERT INTO plan_macro (notes, revision) VALUES ('x', 1)"))
     assert data_version(alice) == a0 + 1
     with use_athlete(alice), open_session() as s:
         s.execute(text("UPDATE plan_weeks SET notes = 'rolled back'"))

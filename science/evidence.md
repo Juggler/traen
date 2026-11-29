@@ -578,8 +578,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Hunt 2015](sources/hunt-2015-hr-dynamics-treadmill.md)
 - **Strength:** study (24 healthy men, treadmill)
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (full text)
-- **Used in:** `traen/hr_quality/config.py` (`TAU_S`, `ONSET_SKIP_S`, `STEP_BPM`), `traen/hr_quality/estimate.py`
-  (the lag and the start ramp); **Status:** current
+- **Used in:** `traen/hr_quality/config.py` (`ONSET_SKIP_S`, `STEP_BPM`), `traen/hr_quality/detector.py`; its use
+  in the dropped estimate (`TAU_S`, the lag and the start ramp) left with the corrections (WORKLOG D197);
+  **Status:** current
 
 ### E-S64: Dehydration raises exercise HR late, not early
 - **Claim:** at 33 degrees C and 55 % VO2peak in trained cyclists, HR with about 3 % dehydration equalled
@@ -589,8 +590,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Travers 2021](sources/travers-2021-heat-acclimation-dehydration.md)
 - **Strength:** study (7 trained men)
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (full text, first 100k characters)
-- **Used in:** `traen/hr_quality/detector.py` (why a later reference is the right expectation),
-  `traen/hr_quality/config.py` (`ESTIMATE_MAX_REFERENCE_GAP_S`); E-S13's third bullet; **Status:** current
+- **Used in:** `traen/hr_quality/detector.py` (why a later reference is the right expectation); E-S13's third
+  bullet; the dropped estimate's `ESTIMATE_MAX_REFERENCE_GAP_S` left with the corrections (WORKLOG D197);
+  **Status:** current
 
 ### E-S65: Cardiovascular drift starts after about 10-20 min of prolonged exercise
 - **Claim:** HR rises progressively, and stroke volume falls, from about 10-20 min of constant-load exercise. HR rose
@@ -598,8 +600,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Coyle & Gonzalez-Alonso 2001](sources/coyle-2001-cardiovascular-drift.md) (abstract)
 - **Strength:** review
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
-- **Used in:** `traen/hr_quality/detector.py`, `traen/hr_quality/estimate.py` (the estimate's expected high bias);
-  **Status:** current
+- **Used in:** `traen/hr_quality/detector.py`; the dropped estimate's expected high bias left with the corrections
+  (WORKLOG D197); **Status:** current
 
 ### E-S67: Paroxysmal HR spikes on chest-strap recordings can be arrhythmias and must not be dismissed as artifact
 - **Claim:** across 57,282 sessions of 251 endurance athletes, readings above an individual HRmax occurred in 1.0 %
@@ -634,8 +636,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none (the repo's arithmetic)
 - **Strength:** none
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (reworded without the case's numbers)
-- **Used in:** `traen/transformers/garmin.py` (`MIN_HR_COVERAGE`'s scope), `traen/hr_quality/layer.py` (under a
-  correction the floor counts measured and estimated seconds); **Status:** current
+- **Used in:** `traen/transformers/garmin.py` (`MIN_HR_COVERAGE`'s scope); the correction layer that counted
+  measured and estimated seconds under the floor was dropped (WORKLOG D197); **Status:** current
 
 ### E-S72: A validated optical armband agrees with a chest strap within about +/-20 bpm
 - **Claim:** Polar OH1 against a Polar H10 chest strap (not ECG): bias -1 bpm, r 0.95, limits of agreement -20 to
@@ -654,7 +656,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 v2 pre review
-- **Used in:** `traen/hr_quality/estimate.py`; measured by `traen corrections holdout`; **Status:** current
+- **Used in:** nothing since the estimate, its holdout and `traen corrections` were dropped (WORKLOG D197); a
+  correction brought back would rest on it again; **Status:** current
 
 ### E-S74: A brief safety reminder in instructions cut harmful clinical choices in open-weight models
 - **Claim:** across 20 open-weight LLMs and four-option clinical choices, harmful selections fell from 16.6% to 10.1%,

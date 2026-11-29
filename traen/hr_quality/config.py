@@ -1,21 +1,15 @@
-"""Every quantity the heart-rate detector and the estimate read, in one place (WP47 PR 1).
+"""Every quantity the heart-rate detector reads, in one place (WP47 PR 1).
 
 They are the science pre-reviews' starting quantities, to be re-measured on the archive (the read-only scan,
-``traen findings scan --dry-run``, and the estimate's holdout, ``traen corrections holdout``). Each says its
-source: **[S]** derived from a source, **[A]** a heuristic, to be found on the archive. They are fitted to no
-one: the first pre-review's acceptance bar asks that, once measured, they are said to rest on one athlete's
-archive.
+``traen findings scan --dry-run``). Each says its source: **[S]** derived from a source, **[A]** a heuristic, to
+be found on the archive. They are fitted to no one: the first pre-review's acceptance bar asks that, once
+measured, they are said to rest on one athlete's archive.
 """
 
 from __future__ import annotations
 
-#: The first-order time constant of heart rate after a change of output, in seconds [S: E-S63, Hunt 2015,
-#: 57.6 +/- 23.6 s on treadmill speed steps]. The estimate lags output by it, and a start stretch's estimate
-#: rises from the first reading toward the predicted level on it.
-TAU_S = 57.6
-
-#: The onset a detector skips: about three time constants, where heart rate is still rising toward its level
-#: [S: 3 tau, E-S63].
+#: The onset a detector skips: about three time constants of heart rate after a change of output, where it is
+#: still rising toward its level [S: 3 tau, E-S63; Hunt 2015, tau 57.6 +/- 23.6 s on treadmill speed steps].
 ONSET_SKIP_S = 180
 
 #: A start plateau: heart rate at least this far above the same recording's heart rate at the same output
@@ -54,35 +48,6 @@ STEADY_TOLERANCE = 0.05
 LOW_READING_EDGE_S = 15
 #: The least same-output reference a plateau's excess is read against, in seconds [A].
 PLATEAU_MIN_REFERENCE_S = 120
-
-#: The estimate refuses under this much clean steady reference at the stretch's output, in seconds
-#: [A: the second pre-review, section 1].
-ESTIMATE_MIN_REFERENCE_S = 10 * 60
-#: ... and when its reference lies further from the stretch than this, in seconds [A: drift and heat grow
-#: with time, E-S64, E-S65].
-ESTIMATE_MAX_REFERENCE_GAP_S = 30 * 60
-#: Below this spread of the reference's lagged output (as a share of its level), the slope against output is
-#: not fitted and the estimate is the reference's level [A: a fit on a near-constant output is all noise].
-ESTIMATE_MIN_OUTPUT_SPREAD = 0.02
-
-#: The drift-aware estimate (``estimate_drift_aware``) falls back to the first method's form when its fitted
-#: drift's 95 % interval is wider than +/- this many bpm per minute: noise, not drift [A: the archive-reading
-#: review, section 1; the post-review of #814 turned the refusal into the fall-back].
-DRIFT_MAX_CI_BPM_PER_MIN = 0.3
-#: The knot of the 15-minute sensitivity variant: drift held flat before it [E-S65, abstract only: drift begins
-#: after about 10-20 min]. An assumption the data cannot test, so the holdout prints it and no correction can
-#: carry it.
-DRIFT_KNOT_S = 15 * 60
-
-#: The least share of a lap, a bout or a recording that must be measured (or, for the load, measured or
-#: estimated) for a heart-rate figure over it: the existing 80 % rule
-#: (``transformers.garmin.MIN_HR_COVERAGE``, BH-126; ``interval_analytics``).
-MEASURED_SHARE_FLOOR = 0.8
-#: Efficiency from measured seconds only needs this many measured minutes of the steady part
-#: (``analytics.efficiency._EF_MIN_STEADY_MINUTES``; the pre-reviews, a heuristic) ...
-EF_MIN_MEASURED_MINUTES = 30
-#: ... covering at least this share of it [A: the BH-126 bar, reused].
-EF_MIN_MEASURED_SHARE = 0.8
 
 #: The detector's version, stored on every finding: a change to any rule or quantity above raises it.
 #: 2 (WP47 PR 2): the start plateau's stretch reaches back across pauses and short dips; its numbers gain the

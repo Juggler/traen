@@ -1,9 +1,7 @@
 """Per-athlete lookups over the plan tables.
 
 RLS scopes every table to the athlete on the connection, so these helpers never
-name ``athlete_id``: the former global singletons (``coach_meta``, ``plan_macro``)
-are one row per athlete — ``select(...).scalar_one[_or_none]`` returns *this*
-athlete's row — and the natural-key tables are looked up by their key alone (the
+name ``athlete_id``: the natural-key tables are looked up by their key alone (the
 composite ``athlete_id`` half is supplied by RLS, not the query).
 
 Pure: a ``Session`` in, a row (or None) out. No engine/settings construction, so
@@ -15,11 +13,7 @@ from __future__ import annotations
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from traen.db.coach_models import CoachMeta, PlanSession, PlanWeek
-
-
-def get_meta_or_none(s: Session) -> CoachMeta | None:
-    return s.execute(select(CoachMeta)).scalar_one_or_none()
+from traen.db.coach_models import PlanSession, PlanWeek
 
 
 def get_week(s: Session, iso_week: str) -> PlanWeek | None:

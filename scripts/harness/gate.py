@@ -389,7 +389,6 @@ REGISTRY: tuple[Check, ...] = (
     _check("session-report-detached", data_kept.check_session_report_detached),
     _check("withdrawn-activity-kept", data_kept.check_withdrawn_activity_kept),
     _check("activity-flag-kept", data_kept.check_activity_flag_kept),
-    _check("corrections-kept", data_kept.check_corrections_kept),
     _check("flag-readers", data_kept.check_flag_readers),
     _check("one-result-per-raw", data_kept.check_one_result_per_raw),
     _check("audit-exposure-scope", domain_rules.check_audit_exposure_scope),

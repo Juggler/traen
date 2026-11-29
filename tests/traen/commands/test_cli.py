@@ -35,13 +35,13 @@ def test_the_root_help_renders_on_a_cp1252_console():
 
 
 @pytest.mark.parametrize("argv", [
-    ["corrections", "apply", "garmin:1", "--from", "0", "--to", "60", "--method", "no_reading", "--finding", "nope"],
+    ["findings", "scan", "--since", "2026/10/01"],
     ["users", "add", "github|someone", "--athlete", "not-a-uuid"],
     ["commitments", "end", "c_0000000000", "--on", "2026-13-01"],
     ["commitments", "skip", "c_0000000000", "--start", "tomorrow", "--reason", "x"],
     ["commitments", "skip", "c_0000000000", "--start", "2026-10-01", "--end", "20261002", "--reason", "x"],
     ["db", "retransform", "--since", "2026/10/01", "--athlete", "github|someone"],
-], ids=["corrections-finding", "users-athlete", "commitments-on", "commitments-start", "commitments-end", "db-since"])
+], ids=["findings-since", "users-athlete", "commitments-on", "commitments-start", "commitments-end", "db-since"])
 def test_a_malformed_date_or_uuid_is_refused_with_exit_2_and_no_traceback(argv):
     """I-13: these once reached `date.fromisoformat` / `uuid.UUID` unguarded and printed a traceback (exit 1);
     the typed options refuse them as every other command refuses bad input, before anything runs."""

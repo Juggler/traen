@@ -117,7 +117,7 @@ def write_plan_week(data_root: Path, iso_week: str, yaml_text: str) -> None:
     weeks = data_root / "plan" / "weeks"
     weeks.mkdir(parents=True, exist_ok=True)
     (weeks / f"{iso_week}.yaml").write_text(yaml_text, encoding="utf-8")
-    seed_athlete(get_engine())  # the default athlete + its coach_meta; the schema is at head
+    seed_athlete(get_engine())  # the default athlete; the schema is at head
     import_files(get_engine(), data_root / "plan", allow_empty=True)
 
 

@@ -166,7 +166,7 @@ def register_models() -> None:
     import traen.db.cost_models  # noqa: F401  (register the llm_cost_events ledger)
     import traen.db.feedback_models  # noqa: F401  (register the suggestions table)
     import traen.db.garmin_models  # noqa: F401  (register the garmin-credentials table)
-    import traen.db.hr_quality_models  # noqa: F401  (register the findings and corrections)
+    import traen.db.hr_quality_models  # noqa: F401  (register the findings, and the corrections until their drop)
     import traen.db.identity  # noqa: F401  (register the athletes/users registry)
     import traen.db.interactions_models  # noqa: F401  (register the interactive-layer tables)
     import traen.db.models  # noqa: F401  (register the Garmin-mirror tables)

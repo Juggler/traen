@@ -816,7 +816,7 @@ def test_what_the_recording_measured_is_the_same_with_a_report_waiting_or_withou
     assert _rows(athlete)[0]["raw_activity_id"] == _raw_id(athlete, mine)  # the row is being picked up
     assert _rows(twin) == []
     moved = {"id", "raw_activity_id", "athlete_id", "created_at", "updated_at"}
-    columns = [c.key for c in ActivityResult.__table__.columns if c.key not in moved]
+    columns = [c.key for c in ActivityResult.__mapper__.columns if c.key not in moved]
     a, b = _result(athlete, mine), _result(twin, theirs)
     assert {name: getattr(a, name) for name in columns} == {name: getattr(b, name) for name in columns}
 

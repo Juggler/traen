@@ -14,8 +14,7 @@ from datetime import date
 from sqlalchemy import select
 
 from tests.traen.plan_rows import macro_row
-from traen.db.coach import seed_athlete
-from traen.db.coach_models import CoachMeta, PlanSession, PlanWeek
+from traen.db.coach_models import PlanMacro, PlanSession, PlanWeek
 from traen.db.context import DEFAULT_ATHLETE_ID, use_athlete
 from traen.db.identity import Athlete
 from traen.db.models import METRIC_ATTRIBUTES, WellnessMetric, WellnessObservation, WellnessStatus
@@ -26,12 +25,10 @@ OTHER = uuid.UUID("00000000-0000-0000-0000-0000000000bb")
 
 
 def _seed_other_athlete(engine) -> None:
-    """Create a second athlete and its coach_meta (as conftest seeds the default)."""
-    with use_athlete(OTHER):
-        with session_scope(engine) as s:
-            if s.get(Athlete, OTHER) is None:
-                s.add(Athlete(id=OTHER, name="other"))
-        seed_athlete(engine)  # seeds OTHER's coach_meta (context is OTHER)
+    """Create a second athlete (conftest seeds the default)."""
+    with use_athlete(OTHER), session_scope(engine) as s:
+        if s.get(Athlete, OTHER) is None:
+            s.add(Athlete(id=OTHER, name="other"))
 
 
 def test_same_iso_week_isolated_per_athlete():
@@ -105,17 +102,18 @@ def test_same_wellness_date_metric_isolated_per_athlete():
         engine.dispose()
 
 
-def test_coach_meta_and_macro_are_per_athlete():
+def test_the_season_row_is_per_athlete():
     engine = get_engine()
     try:
         _seed_other_athlete(engine)
 
-        # Each athlete has its own coach_meta singleton; changing one is invisible
-        # to the other.
+        # Each athlete has its own one-row season plan, keyed by athlete_id alone; one
+        # athlete's is invisible to the other.
         with use_athlete(DEFAULT_ATHLETE_ID), session_scope(engine) as s:
-            s.execute(select(CoachMeta)).scalar_one().change_seq = 5
+            s.add(PlanMacro(notes="default", revision=1))
         with use_athlete(OTHER), session_scope(engine) as s:
-            assert s.execute(select(CoachMeta)).scalar_one().change_seq == 0  # untouched
             assert macro_row(s) is None  # OTHER authored no macro
+        with use_athlete(DEFAULT_ATHLETE_ID), session_scope(engine) as s:
+            assert macro_row(s).notes == "default"
     finally:
         engine.dispose()

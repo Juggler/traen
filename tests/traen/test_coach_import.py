@@ -111,7 +111,7 @@ def _write_root(tmp_path: Path, *, week_yaml: str | None = None) -> Path:
 
 def _engine(tmp_path: Path):
     engine = get_engine()
-    seed_athlete(engine)  # the default athlete + its coach_meta; the schema is at head
+    seed_athlete(engine)  # the default athlete; the schema is at head
     return engine
 
 

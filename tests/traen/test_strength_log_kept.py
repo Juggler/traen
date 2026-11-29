@@ -1201,7 +1201,7 @@ def test_what_the_recording_measured_is_the_same_with_a_log_waiting_or_without(a
     mine, theirs = sync_listing(athlete, listing), sync_listing(twin, listing)
 
     moved = {"id", "raw_activity_id", "athlete_id", "created_at", "updated_at", "strength_sets"}
-    columns = [c.key for c in ActivityResult.__table__.columns if c.key not in moved]
+    columns = [c.key for c in ActivityResult.__mapper__.columns if c.key not in moved]
     a, b = _result(athlete, mine), _result(twin, theirs)
     assert {name: getattr(a, name) for name in columns} == {name: getattr(b, name) for name in columns}
     assert a.strength_sets == _stored(*_LOG) and b.strength_sets is None

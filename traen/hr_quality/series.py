@@ -1,11 +1,11 @@
-"""One recording's seconds, as the detector and the estimate read them (WP47 PR 1).
+"""One recording's seconds, as the heart-rate detector reads them (WP47 PR 1).
 
 Index ``t`` is the elapsed second: the position in the parser's gap-filled 1 Hz records (pause-fill included),
-which is what a finding's and a correction's ``start_s`` / ``end_s`` count. Heart rate is the device's reading
+which is what a finding's ``start_s`` / ``end_s`` count. Heart rate is the device's reading
 (None where it gave none, and on a pause second).
 
-**The output channel.** Power, else grade-adjusted speed; with neither, no output and so no finding and no
-estimate. Raw speed is not output: a climb raises heart rate at constant speed (the second pre-review,
+**The output channel.** Power, else grade-adjusted speed; with neither, no output and so no plateau or sudden
+change. Raw speed is not output: a climb raises heart rate at constant speed (the second pre-review,
 section 1). Grade-adjusted speed exists only as Garmin's summary average (``validity/grade.py``): no
 per-second series of it is recorded or derivable here, so in practice the output is power, and a run without
 running power has none. The channel is carried by name so a per-second grade-adjusted source, once one
@@ -48,7 +48,7 @@ class RecordingSeries(BaseModel):
     def restarting(self, skip_s: int) -> list[bool]:
         """Every pause second, and the ``skip_s`` seconds after each pause: the heart's restart after standing
         still is a new onset (E-S63), at no steady state and evidence neither way (the archive-reading review).
-        The detector's plateau and both estimates' references pass over them."""
+        The detector's plateau passes over them."""
         skipped: list[bool] = []
         until = -1
         for t, paused in enumerate(self.paused):
@@ -56,13 +56,6 @@ class RecordingSeries(BaseModel):
                 until = t + skip_s
             skipped.append(paused or t <= until)
         return skipped
-
-    def head(self, seconds: int) -> RecordingSeries:
-        """The recording's first ``seconds`` only (the holdout's steady first part). The lag is causal, so
-        nothing before the cut reads anything after it."""
-        return self.model_copy(update={
-            name: getattr(self, name)[:seconds] for name in ("hr", "output", "speed", "cadence", "paused")
-        })
 
 
 def _hr(record: FitRecord) -> float | None:

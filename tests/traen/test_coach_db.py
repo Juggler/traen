@@ -5,16 +5,15 @@ created by Alembic, in production and in tests alike.
 """
 
 import pytest
-from sqlalchemy import inspect, select
+from sqlalchemy import inspect
 from sqlalchemy.exc import IntegrityError
 
-from traen.db.coach import migrate_to_head, seed_athlete
-from traen.db.coach_models import CoachMeta, PlanSession, PlanWeek
+from traen.db.coach import migrate_to_head
+from traen.db.coach_models import PlanSession, PlanWeek
 from traen.db.scoped import get_plan_session
 from traen.db.session import get_engine, session_scope
 
 EXPECTED_TABLES = {
-    "coach_meta",
     "plan_macro",
     "plan_weeks",
     "plan_sessions",
@@ -38,14 +37,6 @@ def test_migrate_to_head_rerun_is_a_noop(tmp_path):
     engine = _fresh_engine()
     migrate_to_head(engine)
     assert EXPECTED_TABLES <= set(inspect(engine).get_table_names())
-
-
-def test_coach_meta_seeded_with_a_zero_change_seq(tmp_path):
-    engine = _fresh_engine()
-    seed_athlete(engine)  # the default athlete + its coach_meta (conftest seeds it too)
-    with session_scope(engine) as session:
-        meta = session.execute(select(CoachMeta)).scalar_one()
-        assert meta.change_seq == 0
 
 
 def test_models_round_trip_a_session_row(tmp_path):

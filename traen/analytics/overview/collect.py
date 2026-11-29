@@ -101,8 +101,6 @@ ACTIVITY_COLUMNS = (
     ActivityResult.intensity_histogram,
     ActivityResult.max_speed_ms,
     ActivityResult.anomalies,
-    # Under a heart-rate correction: the measured maximum and efficiency (WP47; ``traen.hr_quality.reads``).
-    ActivityResult.hr_layer,
 )
 
 #: The run peak efforts the key-session list reads: a run's fastest 1 km and 3 km.
