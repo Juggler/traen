@@ -22,7 +22,6 @@ from traen.commands.flag import flag, flags, unflag
 from traen.commands.garmin import garmin_app
 from traen.commands.import_activities import import_activities
 from traen.commands.notify import notify_app
-from traen.commands.plan import plan_app
 from traen.commands.serve import serve
 from traen.commands.shoes import shoes_app
 from traen.commands.swim import swim_app
@@ -237,11 +236,6 @@ app.add_typer(
 )
 app.add_typer(garmin_app, name="garmin", help="Per-user Garmin onboarding (`garmin onboard`).")
 app.add_typer(notify_app, name="notify", help="Mobile push notifications (`notify keygen`, `notify test`).")
-app.add_typer(
-    plan_app,
-    name="plan",
-    help="The plan store's one-shot operator commands (`plan carry-over`, plan-store package 5).",
-)
 app.add_typer(
     db_app,
     name="db",

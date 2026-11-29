@@ -1229,28 +1229,26 @@ def check_overview_measured_only(package: Path | None = None) -> CheckResult:
     )
 
 
-#: The old season row (``plan_macro``) stays, dormant (WORKLOG D9, D169): its ORM class, the module
-#: that registers every model, and the carry-over that reads it once (plan-store package 5; it leaves
-#: in a later PR, and its entry with it). The migrations are not scanned.
+#: The old season row (``plan_macro``) stays, dormant (WORKLOG D9, D169): its ORM class and the
+#: module that registers every model (the one-shot carry-over that read it once, D166, has left).
+#: The migrations are not scanned.
 SEASON_ROW_ALLOWED = frozenset({
     "traen/db/coach_models.py",
     "traen/db/session.py",
-    "traen/coach/items/carry_over.py",
 })
 SEASON_ROW_CLASS = "PlanMacro"
 SEASON_ROW_TABLE = "plan_macro"
 
 
 def check_season_row_dormant(roots: tuple[Path, ...] | None = None) -> CheckResult:
-    """Nothing reads or writes the old season row (`plan_macro`) but its ORM module, `register_models`
-    and the one-shot carry-over.
+    """Nothing reads or writes the old season row (`plan_macro`) but its ORM module and `register_models`.
 
     Walks every module under `traen/` and `scripts/` (the harness aside) and fails on the class
     `PlanMacro` imported (also as another name), used by name or read as an attribute, and on a string
     that is not a docstring and names the table `plan_macro` (a `Table()`, a reflection, raw SQL), in
-    any module outside `SEASON_ROW_ALLOWED` (`traen/db/coach_models.py`, `traen/db/session.py`,
-    `traen/coach/items/carry_over.py`). A comment or docstring may name it. The migrations are not
-    walked. AST, so a read assembled at run time is not seen.
+    any module outside `SEASON_ROW_ALLOWED` (`traen/db/coach_models.py`, `traen/db/session.py`). A
+    comment or docstring may name it. The migrations are not walked. AST, so a read assembled at run
+    time is not seen.
     Why: plan-store package 5 moved every reader of the season row to the plan store (the Profile's
     values and injuries, the commitment filter's windows, the declared weight) and the restore stopped
     validating against it; the rows stay as the record (D9), and a new reader would show values that go

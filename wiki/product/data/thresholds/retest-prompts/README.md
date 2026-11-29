@@ -30,3 +30,5 @@ The thresholds read lists the actions due, most urgent first:
   verified: tests/traen/app/test_thresholds_tool.py::test_a_test_that_aged_out_of_the_read_is_a_retest_naming_what_is_on_file
 - AC-2: WHEN a bare number is declared after the test aged out THEN the retest of that test is still listed.
   verified: tests/traen/app/test_thresholds_tool.py::test_a_bare_number_does_not_hide_the_retest_of_the_test_it_cannot_replace
+- AC-3: WHEN a sport has no threshold evidence in the last 120 days THEN a high data gap is listed for it.
+  verified: tests/traen/app/test_thresholds_tool.py::test_a_sport_with_no_evidence_in_120_days_publishes_its_data_gap_first

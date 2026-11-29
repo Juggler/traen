@@ -23,6 +23,9 @@ class _FakeSyncService:
     def sync(self, garmin_client, days=None):
         return {"new_activities": 1, "transformed": 1, "wellness_days": 3, "transform_failed": 0}
 
+    def record_failure(self, exc, *, days=None):
+        pass
+
 
 @pytest.fixture
 def client(monkeypatch):

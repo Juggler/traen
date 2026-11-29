@@ -1,15 +1,11 @@
-name: no candidates at all — sport_data_gap and data_gap action
+name: no candidates at all — data_gap action
 description: |
-  With zero candidates the selector has nothing to return; sport_data_gap fires,
-  a data_gap action is emitted. Demonstrates the "unsupported" end of the spectrum.
+  With zero candidates the selector has nothing to return; a data_gap action
+  is emitted. Demonstrates the "unsupported" end of the spectrum.
 as_of: "2026-04-06T09:00:00Z"
 sport: cycling
 candidates: []
 expected:
-  consistency_flags:
-    must_contain:
-      - flag_id: sport_data_gap
-        severity: major
   action_flags:
     must_contain:
       - action_type: data_gap

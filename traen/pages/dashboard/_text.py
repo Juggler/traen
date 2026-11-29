@@ -107,7 +107,7 @@ def anchor_words(anchor: str) -> str:
 #: closed table from the stored ``author`` (a surface name) to a short label. ``mcp`` reads as the
 #: dashboard names the athlete's assistant elsewhere ("your Claude": the Notifications and Shoes
 #: copy). The values are the ones production's ``plan_revisions`` hold for sessions (a counts-only
-#: read, 2026-11-19; a plan item's revision takes the same, ``plan carry-over`` writing ``operator``),
+#: read, 2026-11-19; a plan item's revision takes the same, the D166 carry-over's having written ``operator``),
 #: and where each came from:
 #: ``mcp`` the athlete's own Claude on /mcp (``traen.app.surface.write_author``); ``chatgpt`` and
 #: ``codex`` another vendor's assistant that wrote the plan before the plugin; ``interactive`` the

@@ -1,13 +1,12 @@
 from traen.analytics.threshold_state.actions import build_action_flags
 from traen.analytics.threshold_state.models import (
+    ActionFlag,
     ActionPriority,
     ActionType,
     AnchorConfidence,
     AnchorId,
     AuthoritativeAnchor,
     ConfidenceLevel,
-    ConsistencyFlag,
-    ConsistencyFlagSeverity,
     SelectionStatus,
     StalenessBand,
 )
@@ -34,7 +33,6 @@ def test_hold_anchor_for_authoritative_moderate_confidence():
     flags = build_action_flags(
         [_a(AnchorId.FTP)],
         [_c(AnchorId.FTP, ConfidenceLevel.MODERATE)],
-        [],
     )
     types = [(f.action_type, f.about_anchor) for f in flags]
     assert (ActionType.HOLD_ANCHOR, AnchorId.FTP) in types
@@ -44,31 +42,35 @@ def test_retest_recommended_for_very_stale_upper_boundary():
     flags = build_action_flags(
         [_a(AnchorId.FTP, staleness=StalenessBand.VERY_STALE)],
         [_c(AnchorId.FTP, ConfidenceLevel.LOW)],
-        [],
     )
     rt = [f for f in flags if f.action_type == ActionType.RETEST_RECOMMENDED]
     assert rt and rt[0].priority == ActionPriority.HIGH
 
 
-def test_data_gap_high_priority():
+def test_a_sport_with_no_recent_evidence_closes_its_list_with_one_data_gap():
+    """The exact flag the ``thresholds`` read publishes as the sport's ``data_gap`` row."""
     flags = build_action_flags(
-        [],
-        [],
-        [
-            ConsistencyFlag(
-                flag_id="sport_data_gap", severity=ConsistencyFlagSeverity.MAJOR, about_anchors=[], description="x"
-            )
-        ],
+        [_a(AnchorId.FTP, staleness=StalenessBand.VERY_STALE)],
+        [_c(AnchorId.FTP, ConfidenceLevel.LOW)],
+        data_gap_sport="bike",
     )
-    dg = [f for f in flags if f.action_type == ActionType.DATA_GAP]
-    assert dg and dg[0].priority == ActionPriority.HIGH
+    assert flags[-1] == ActionFlag(
+        action_type=ActionType.DATA_GAP,
+        priority=ActionPriority.HIGH,
+        about_anchor=None,
+        rationale="no candidates in last 120 days for bike",
+    )
+    assert [f.action_type for f in flags].count(ActionType.DATA_GAP) == 1
+
+
+def test_no_data_gap_without_the_sport_word():
+    assert build_action_flags([], []) == []
 
 
 def test_coarse_use_only_when_provisional_and_stale():
     flags = build_action_flags(
         [_a(AnchorId.FTP, status=SelectionStatus.PROVISIONAL, staleness=StalenessBand.STALE)],
         [_c(AnchorId.FTP, ConfidenceLevel.LOW)],
-        [],
     )
     assert any(f.action_type == ActionType.COARSE_USE_ONLY for f in flags)
 
@@ -92,7 +94,7 @@ def test_reject_candidate_follows_the_selectors_demotion_not_its_wording():
     sel = select_authoritative(AnchorId.FTP, [outlier], as_of)
     assert sel.demoted_as_outlier and sel.selection_status is SelectionStatus.PROVISIONAL
     reworded = sel.model_copy(update={"selection_reason": "protocol_test (fresh), held provisional"})
-    flags = build_action_flags([reworded], [score_confidence(AnchorId.FTP, sel, [outlier], as_of)], [])
+    flags = build_action_flags([reworded], [score_confidence(AnchorId.FTP, sel, [outlier], as_of)])
     assert [f.action_type for f in flags if f.about_anchor is AnchorId.FTP] == [ActionType.REJECT_CANDIDATE]
 
 
@@ -119,7 +121,7 @@ def _repeat(anchor_id, unit, earlier, later, protocol):
 
     cands = [cand(later, date(2026, 5, 18)), cand(earlier, date(2026, 4, 8))]
     sel = select_authoritative(anchor_id, cands, as_of)
-    return build_action_flags([sel], [score_confidence(anchor_id, sel, cands, as_of)], [])
+    return build_action_flags([sel], [score_confidence(anchor_id, sel, cands, as_of)])
 
 
 def test_a_heart_rate_change_is_said_in_whole_bpm_with_the_percentage_beside_it():

@@ -28,6 +28,9 @@ from traen.analytics.threshold_state.candidates import (
     _best_steady_window_mean,
 )
 from traen.analytics.threshold_state.models import (
+    ActionFlag,
+    ActionPriority,
+    ActionType,
     AnchorCandidate,
     ConfidenceLevel,
     SelectionStatus,
@@ -475,8 +478,13 @@ def test_pipeline_selects_it_provisional_low_unusable_with_the_sentence_on_the_a
     run_zones = served_zone_rows(get_current_training_zones(db_session, as_of=LTHR_AS_OF), ["run"])
     assert run_zones and all(row["anchor"] is None for row in run_zones)
     assert all(r.recommended_anchor is None for r in state.interpretation.recommended_anchor_by_use_case)
-    # The stored-row gap flag still fires — the coach is still told to test.
-    assert any(f.flag_id == "sport_data_gap" for f in state.interpretation.cross_anchor_consistency_flags)
+    # The stored-row data gap still fires — the coach is still told to test.
+    assert state.interpretation.action_flags[-1] == ActionFlag(
+        action_type=ActionType.DATA_GAP,
+        priority=ActionPriority.HIGH,
+        about_anchor=None,
+        rationale="no candidates in last 120 days for run",
+    )
 
     view = agent_view(result)
     (row,) = [r for r in view["anchors"] if r["anchor_id"] == "lthr_run"]

@@ -29,6 +29,9 @@ class _FakeSyncService:
     def sync(self, garmin_client, days=None):
         return {"new_activities": 2, "transformed": 2, "wellness_days": 7, "transform_failed": 0}
 
+    def record_failure(self, exc, *, days=None):
+        pass
+
 
 def _token_nonce(token_blob: str) -> int:
     """The `tok` counter inside the stored files-map blob."""
@@ -89,3 +92,32 @@ def test_credentials_and_sync_are_athlete_scoped():
     with use_athlete(a_bob):
         with pytest.raises(service.GarminNotOnboarded):
             service.sync_current_athlete()  # bob never onboarded — sees none of alice's creds
+
+
+def test_a_first_sync_whose_sign_in_fails_records_a_failed_run_and_the_feed_check_fails(monkeypatch):
+    """A first sync that failed at the Garmin sign-in left no `SyncRun`, so the feed check read a
+    brand-new athlete and `traen doctor` said OK while nothing could ever sync."""
+    from sqlalchemy import select
+
+    from traen.analytics.sync_health import check_sync_health
+    from traen.db.models import SyncRun
+    from traen.sync.garmin_client import GarminAuthError
+    from traen.sync.service import SyncService
+
+    aid = provision_user("luka@example.com")
+    with use_athlete(aid):
+        service.onboard_current_athlete("g@garmin.test", "pw")
+
+        def _refused(email, password, token_dir):
+            raise GarminAuthError("Garmin rejected the stored credentials")
+
+        monkeypatch.setattr(service, "create_garmin_client", _refused)
+        monkeypatch.setattr(service, "SyncService", SyncService)
+        with pytest.raises(GarminAuthError):
+            service.sync_current_athlete()
+        with open_session() as s:
+            run = s.execute(select(SyncRun)).scalar_one()
+            findings = check_sync_health(s).sync_findings
+    assert (run.status, run.window_start == run.window_end) == ("failed", True)
+    assert run.error == "GarminAuthError: Garmin rejected the stored credentials"
+    assert [(f.code, f.severity) for f in findings] == [("SYNC_FAILING", "critical")]

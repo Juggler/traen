@@ -58,7 +58,7 @@ def _served_ftp(cands):
 
 def _flags(cands):
     sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
-    return build_action_flags([sel], [score_confidence(AnchorId.FTP, sel, cands, AS_OF)], [])
+    return build_action_flags([sel], [score_confidence(AnchorId.FTP, sel, cands, AS_OF)])
 
 
 class TestATrivialRepeatIsHeldAndTheZonesFollowTheSelection:
@@ -95,7 +95,7 @@ class TestAChangeWorthActingOnIsPromoted:
         cands = [_cand(280, 30), _cand(250, 2)]
         sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
         conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
-        flags = build_action_flags([sel], [conf], [])
+        flags = build_action_flags([sel], [conf])
 
         promotes = [f for f in flags if f.action_type is ActionType.PROMOTE_CANDIDATE]
         assert promotes
@@ -142,7 +142,7 @@ class TestNoCrashOnAProtocolWithoutAnErrorTerm:
         cands = [self._lt1(new_value, 30), self._lt1(185, 2)]
         sel = select_authoritative(AnchorId.LT1_POWER, cands, AS_OF)
         conf = score_confidence(AnchorId.LT1_POWER, sel, cands, AS_OF)
-        flags = build_action_flags([sel], [conf], [])
+        flags = build_action_flags([sel], [conf])
         assert sel.selection_status is SelectionStatus.AUTHORITATIVE
         for flag in flags:
             flag.rationale.encode("cp1252")
@@ -155,7 +155,7 @@ class TestNoCrashOnAProtocolWithoutAnErrorTerm:
         conf = score_confidence(AnchorId.LT1_POWER, sel, cands, AS_OF)
         promotes = [
             f
-            for f in build_action_flags([sel], [conf], [])
+            for f in build_action_flags([sel], [conf])
             if f.action_type is ActionType.PROMOTE_CANDIDATE
         ]
         assert promotes

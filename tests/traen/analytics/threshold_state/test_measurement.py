@@ -7,13 +7,11 @@ import math
 import pytest
 
 from traen.analytics.threshold_state.measurement import (
-    CONSTRUCT_PAIRS,
     MDC_DIFFERENCE_FACTOR,
     PROTOCOL_TYPICAL_ERROR,
     SMALLEST_WORTHWHILE_CHANGE,
     Detectability,
     Worthwhileness,
-    construct_relation,
     interpret_change,
     minimum_detectable_change,
     smallest_worthwhile_change,
@@ -110,31 +108,6 @@ class TestTheAwkwardQuadrant:
         )
 
 
-class TestConstructRelations:
-    def test_cp_and_ftp_are_not_interchangeable(self):
-        rel = construct_relation(AnchorId.CRITICAL_POWER, AnchorId.FTP)
-        assert rel is not None
-        assert "not interchangeable" in rel.summary
-        assert "Karsten" in rel.citation
-
-    def test_lookup_is_order_independent(self):
-        """'CP vs FTP' and 'FTP vs CP' are one fact."""
-        assert construct_relation(AnchorId.FTP, AnchorId.CRITICAL_POWER) is construct_relation(
-            AnchorId.CRITICAL_POWER, AnchorId.FTP
-        )
-
-    def test_an_anchor_against_itself_is_not_a_pair(self):
-        assert construct_relation(AnchorId.FTP, AnchorId.FTP) is None
-
-    def test_unknown_pair_gives_none(self):
-        assert construct_relation(AnchorId.FTP, AnchorId.HR_MAX_CYCLING) is None
-
-    def test_every_key_is_a_two_anchor_pair(self):
-        for key in CONSTRUCT_PAIRS:
-            assert len(key) == 2, f"{key} is not a pair"
-            assert all(isinstance(a, AnchorId) for a in key)
-
-
 class TestProvenanceDiscipline:
     """A rule stated in a docstring can be violated in the lookup table below it.
 
@@ -165,11 +138,6 @@ class TestProvenanceDiscipline:
         else:
             assert swc.citation is None
         assert swc.what_it_is_about.strip()
-
-    def test_every_construct_pair_is_cited(self):
-        for key, rel in CONSTRUCT_PAIRS.items():
-            assert rel.citation.strip(), f"{key} has no citation"
-            assert rel.bias_note.strip() and rel.loa_note.strip()
 
     def test_no_coverage_level_is_asserted(self):
         """The invariant: no '95 %' label without an estimator that earns one."""

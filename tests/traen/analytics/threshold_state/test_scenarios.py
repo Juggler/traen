@@ -7,7 +7,6 @@ import yaml
 
 from traen.analytics.threshold_state.actions import build_action_flags
 from traen.analytics.threshold_state.candidates import _format_display, _staleness_band_for
-from traen.analytics.threshold_state.consistency import run_all as run_consistency
 from traen.analytics.threshold_state.models import (
     AnchorCandidate,
     AnchorId,
@@ -66,13 +65,7 @@ def test_scenario(path: Path):
         auths.append(sel)
         confs.append(score_confidence(aid, sel, cs, as_of))
 
-    flags = run_consistency(
-        anchors=auths,
-        raw_candidates_by_anchor=by_anchor,
-        any_candidates_in_120d=bool(candidates),
-        sport_label=sport.value,
-    )
-    actions = build_action_flags(auths, confs, flags)
+    actions = build_action_flags(auths, confs, data_gap_sport=None if candidates else sport.value)
 
     # --- assertions ---
     expected = fx["expected"]
@@ -93,13 +86,6 @@ def test_scenario(path: Path):
                 conf = next(c for c in confs if c.anchor_id == aid)
                 for needle in want["limiting_factors_contains"]:
                     assert needle in conf.limiting_factors
-
-    if "consistency_flags" in expected:
-        cf = expected["consistency_flags"]
-        for must in cf.get("must_contain", []):
-            assert any(f.flag_id == must["flag_id"] and f.severity.value == must["severity"] for f in flags), (
-                f"{path.stem}: missing flag {must}"
-            )
 
     if "action_flags" in expected:
         af = expected["action_flags"]

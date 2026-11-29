@@ -7,6 +7,12 @@ It reads over the censuses' one read-only connection (``scripts/census_db.py``, 
 each of its rules holds): the read-only role, every transaction READ ONLY and checked, each athlete
 in its own transaction inside ``use_athlete`` so RLS scopes every query.
 
+**Which tools a write follows** (``writes``): for each of the plugin's write tools, its answered
+calls and, per tool, how many of them followed an answered call of it within ``--before`` minutes.
+That is the third question the owner's principle asks of a change to the plugin, which tools Claude
+actually calls (``AGENTS.md``, "The MCP surface"): whether a draft audit or a load read comes before
+a session write, for example. Only the plugin's calls count (``caller`` ``mcp``).
+
 **Nothing but structure is printed.** ``tool_calls`` holds no text (its model says so): a tool's
 name, a duration, an outcome and a caller. Athletes are numbered in id order, never named; a
 failure prints its exception type and SQLSTATE and exits 2.
@@ -14,6 +20,7 @@ failure prints its exception type and SQLSTATE and exits 2.
 Run (from a checkout, in the deployment's zone; the URL is fetched from Secret Manager with the
 operator's key by ``--from-secret``, or read from ``TRAEN_CENSUS_DSN``, and never echoed):
   TZ=Europe/Copenhagen PYTHONIOENCODING=utf-8 python scripts/perf/tool_call_census.py --from-secret [--days 30]
+  (``--before 60``: the minutes before a write that ``writes`` reads)
 """
 
 from __future__ import annotations
@@ -68,6 +75,41 @@ def athlete_timings(session, since: dt.datetime) -> list[dict]:
     ]
 
 
+#: The plugin's write tools, whose calls ``writes`` reads the calls before.
+WRITE_TOOLS = ("put_sessions", "put_plan_items", "plan_revert")
+
+# The athlete's own plugin calls over the window, oldest first: RLS scopes it.
+CALLS_SQL = sa.text(
+    "select tool, called_at, outcome from tool_calls where called_at >= :since and caller = 'mcp' order by called_at"
+)
+
+
+def write_contexts(calls: list[tuple[str, dt.datetime, str]], before: dt.timedelta) -> dict:
+    """For each write tool with an answered call: ``{calls, preceded_by: {tool: n}}``, where ``n``
+    counts its answered calls that followed an answered call of ``tool`` within ``before``. ``calls``
+    is ``(tool, called_at, outcome)``, oldest first; a refused or failed call is never read, so it
+    precedes nothing and counts as no write."""
+    answered = [(tool, at) for tool, at, outcome in calls if outcome == "ok"]
+    out: dict[str, dict] = {}
+    for index, (tool, at) in enumerate(answered):
+        if tool not in WRITE_TOOLS:
+            continue
+        entry = out.setdefault(tool, {"calls": 0, "preceded_by": {}})
+        entry["calls"] += 1
+        seen = {earlier for earlier, then in answered[:index] if at - before <= then <= at}
+        for earlier in seen:
+            entry["preceded_by"][earlier] = entry["preceded_by"].get(earlier, 0) + 1
+    for entry in out.values():
+        entry["preceded_by"] = dict(sorted(entry["preceded_by"].items(), key=lambda kv: (-kv[1], kv[0])))
+    return out
+
+
+def athlete_writes(session, since: dt.datetime, before: dt.timedelta) -> dict:
+    """The athlete's :func:`write_contexts` since ``since``."""
+    rows = [(row.tool, row.called_at, row.outcome) for row in session.execute(CALLS_SQL, {"since": since})]
+    return write_contexts(rows, before)
+
+
 def _read_only_url_from_secret() -> str:
     """The read-only role's URL, fetched by ``scripts/prod/traen_prod.py``'s own reader (the
     operator's Scaleway key; ``CLAUDE_READONLY_URL``, never the app's role)."""
@@ -80,16 +122,31 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--days", type=int, default=30, help="the window, in days back from now (default 30)")
     parser.add_argument("--from-secret", action="store_true", help="fetch the read-only URL from Secret Manager")
+    parser.add_argument(
+        "--before", type=int, default=60, help="minutes before a write that count as its context (default 60)"
+    )
     args = parser.parse_args(argv)
     if args.from_secret:
         os.environ[CENSUS_DSN_ENV] = _read_only_url_from_secret()
     since = dt.datetime.now(dt.UTC) - dt.timedelta(days=args.days)
     try:
         engine = read_only_engine(census_dsn())
-        out = {"days": args.days, "since": since.isoformat(timespec="seconds"), "athletes": []}
+        before = dt.timedelta(minutes=args.before)
+        out = {
+            "days": args.days,
+            "since": since.isoformat(timespec="seconds"),
+            "before_minutes": args.before,
+            "athletes": [],
+        }
         for number, athlete_id in enumerate(census_athletes(engine), start=1):
             with athlete_session(engine, athlete_id) as session:
-                out["athletes"].append({"athlete": number, "tools": athlete_timings(session, since)})
+                out["athletes"].append(
+                    {
+                        "athlete": number,
+                        "tools": athlete_timings(session, since),
+                        "writes": athlete_writes(session, since, before),
+                    }
+                )
     except Exception as exc:  # noqa: BLE001 - a census prints the failure's type and SQLSTATE only
         print(failure_line("tool-call census", exc), file=sys.stderr)
         return 2

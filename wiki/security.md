@@ -88,11 +88,10 @@ Athlete data is **never** committed to git; git holds code only.
     text). A census connects through `scripts/census_db.py` (`TRAEN_CENSUS_DSN`).
   - **What the read-only role cannot run** (plan-store package 5): a read that touches the fenced
     item store. The Profile build (declared facts, episodes), the training forecast and Stats for
-    an athlete with a commitment (the fact windows that close a sport), and `plan carry-over
-    --dry-run` all do, and on the read-only role they fail on the grant. The dry run runs as the
-    app role (`--write`), writing nothing and printing counts only. The Profile, the forecast and
-    Stats are never built on the app role from a shell, since that prints fenced text: they are read
-    back through the counts views and the deployed build's own tests.
+    an athlete with a commitment (the fact windows that close a sport) all do, and on the read-only
+    role they fail on the grant. They are never built on the app role from a shell, since that
+    prints fenced text: they are read back through the counts views and the deployed build's own
+    tests.
   - **Tenancy stays implicit.** `users` and `athletes` answer unscoped; every athlete-owned table
     answers only once the session names an athlete (`set_config('app.athlete_id', …)`), as the
     app does. A question across athletes loops over them. Exceptions print as principle 6 says.
