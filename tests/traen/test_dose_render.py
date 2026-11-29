@@ -231,3 +231,26 @@ def test_the_state_names_the_phase_holding_today():
     assert dose.phase_line([phase], TODAY) == "i_dosephase001 Build, to 2026-07-26"
     assert dose.phase_line([phase], dt.date(2026, 8, 1)) == "no phase holds today"
     assert dose.latest_line(dt.date(2026, 6, 30), None) == "session RPE 2026-06-30 · check-in answer none in 28 days"
+
+
+def test_a_planned_load_is_split_by_what_each_bout_stands_on():
+    """A warm-up with no target reads at the open default, a main set on threshold pace on pace, a
+    rated set on its RPE: the parts sum to the session's load (E-S100)."""
+    from traen.analytics.forecast.estimator import estimate_session_tss
+
+    structure = (
+        "        - {type: segment, intent: warmup, name: warm, prescription: {mode: time, time_minutes: 15}}\n"
+        "        - type: segment\n          intent: work\n          name: main\n"
+        "          prescription: {mode: time, time_minutes: 30}\n"
+        "          targets: {intensity: {percent: 95, of: threshold_pace}}\n"
+        "        - type: segment\n          intent: work\n          name: rated\n"
+        "          prescription: {mode: time, time_minutes: 10}\n"
+        "          targets: {rpe: {min: 6, max: 7}}\n"
+    )
+    week = parse_week_text(week_yaml("2026-W27", [endurance_session(
+        sport="run", day="tue", minutes=55, workout_type="tempo", sid="s_drbasis001", structure_yaml=structure)]))
+    (session,) = week.sessions
+    estimate = estimate_session_tss(session, {}, {})
+    assert set(estimate.load_by_basis) == {"open", "pace", "rpe"}
+    assert sum(estimate.load_by_basis.values()) == pytest.approx(estimate.tss, abs=0.2)
+    assert "load_by_basis" not in estimate.model_dump()
