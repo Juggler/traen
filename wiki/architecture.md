@@ -18,7 +18,7 @@ What traen is, its three parts and its one database: `AGENTS.md`, "What traen is
    │  /api/*   the SPA's views; its six pages stored until a write (traen/pages/)      │
    │  /mcp     the published tools and nothing else, behind the app's own OAuth       │
    │  TRAEN CORE: plan verbs + validation gates, load and zone math, the analytics     │
-   │  swim-parse jobs ──► meta-relay Worker ──► Meta Muse Spark                        │
+   │  swim-parse jobs ──► Anthropic Claude Sonnet 5.5                                  │
    │  shoe-pick sweep ──► Anthropic Claude Haiku 5.5                                   │
    └───────────────────────────────────────────┬───────────────────────────────────────┘
                                                ▼
