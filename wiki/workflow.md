@@ -73,6 +73,13 @@ calls for a PR.
   itself: `gh run watch <id> --exit-status`, started in the background, outlives a tool timeout.
 - Take a gate's verdict from its own log (`gh run view <id> --log`: the check list and the test
   count), not from a builder's summary.
+- **Auto-merge may add a merge commit to your branch.** A green run tested the PR merged into
+  `main` as `main` was when the run started. When `main` has since changed a path the suite reads
+  (anything but the `gate` filter's prose exclusions), auto-merge does not merge on that run:
+  GitHub merges `main` into the branch, the PR says so, and the new head's own run decides; it
+  merges unless `main` moves again (`scripts/ci/verdict_holds.sh` says when a verdict holds). So
+  `git pull --no-rebase` before you push to an open PR again: a push rejected as non-fast-forward
+  is that commit. Without an `AUTOMERGE_TOKEN` secret the PR is told to merge `main` itself.
 - **A green PR that auto-merge left open** says why on itself (two Alembic heads, or a gate verdict
   it could not read), or its run was displaced while it waited behind another merge, and the
   `displaced` job re-runs it after a later one (`scripts/ci/rerun_displaced_merge.sh`). To keep a

@@ -7,8 +7,9 @@ an unpinned `gh pr merge` merges whatever the head is then (#786, 2026-11-16: gr
 at 20:34:15 while its own run had just started). The merge step therefore pins the gated commit
 (`--match-head-commit`), and a moved head ends the step quietly: the new head's own run triggers
 this workflow again. Any other merge failure still fails the job, so the PR hears why, and the
-refusal names the step that refused: a merge that cannot be made is a conflict, two heads are
-the heads check's, a merged tree that fails lint is the lint check's, anything else an earlier step's.
+refusal names the step that refused: a merge that cannot be made is a conflict (and so is a branch
+update GitHub refused, the `update` step's), two heads are the heads check's, a merged tree that
+fails lint is the lint check's, anything else an earlier step's.
 
 Each step's `run:` is executed as CI does (`bash -e`) against a fake `gh`.
 """
@@ -113,9 +114,10 @@ def _refusal_step() -> dict:
     return next(step for step in steps if step.get("name") == "Say on the PR why it did not merge")
 
 
-def _refusal(tmp_path: Path, heads: str, merge: str, lint: str = "success", conflict: str = "") -> str:
+def _refusal(tmp_path: Path, heads: str, merge: str, lint: str = "success", conflict: str = "",
+             update_conflict: str = "") -> str:
     """The refusal comment's body, from the step as CI runs it with these steps' outcomes (and the
-    merge-into-main step's ``conflict`` output)."""
+    merge-into-main and update steps' ``conflict`` outputs)."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     gh = bin_dir / "gh"
@@ -125,7 +127,7 @@ def _refusal(tmp_path: Path, heads: str, merge: str, lint: str = "success", conf
     env = {k: v for k, v in os.environ.items() if not k.startswith("FAKE_GH_")}
     env.update(PATH=f"{bin_dir}{os.pathsep}{env['PATH']}", GH_TOKEN="fake-token", REPO="o/r", PR="921",
                RUN="https://example.invalid/run", HEADS=heads, MERGE=merge, LINT=lint, CONFLICT=conflict,
-               FAKE_GH_LOG=str(log), FAKE_GH_HEADS="")
+               UPDATE_CONFLICT=update_conflict, FAKE_GH_LOG=str(log), FAKE_GH_HEADS="")
     done = subprocess.run(["bash", "-e", "-c", _refusal_step()["run"]], env=env, capture_output=True, text=True,
                           check=False)
     assert done.returncode == 0, done.stderr
@@ -136,6 +138,7 @@ def _refusal(tmp_path: Path, heads: str, merge: str, lint: str = "success", conf
 def test_the_refusal_reads_the_outcomes_of_the_steps_that_can_refuse():
     step = _refusal_step()
     assert step["env"].get("CONFLICT") == "${{ steps.mergeref.outputs.conflict }}", step.get("env")
+    assert step["env"].get("UPDATE_CONFLICT") == "${{ steps.update.outputs.conflict }}", step.get("env")
     assert step["env"].get("HEADS") == "${{ steps.heads.outcome }}", step.get("env")
     assert step["env"].get("LINT") == "${{ steps.lint.outcome }}", step.get("env")
     assert step["env"].get("MERGE") == "${{ steps.merge.outcome }}", step.get("env")
@@ -143,6 +146,7 @@ def test_the_refusal_reads_the_outcomes_of_the_steps_that_can_refuse():
     ids = {step.get("id"): step for step in steps}
     assert "merge_into_main.sh" in ids["mergeref"]["run"] and "alembic-single-head" in ids["heads"]["run"]
     assert "--only ruff" in ids["lint"]["run"] and "gh pr merge" in ids["merge"]["run"]
+    assert "/update-branch" in ids["update"]["run"]
 
 
 @needs_bash
@@ -161,3 +165,10 @@ def test_the_refusal_names_the_step_that_refused(tmp_path, conflict, heads, lint
     body = _refusal(tmp_path, heads, merge, lint=lint, conflict=conflict)
     assert says in body and never not in body, body
     assert "https://example.invalid/run" in body
+
+
+@needs_bash
+def test_a_branch_update_github_refused_is_named_a_conflict(tmp_path):
+    """The verdict did not hold, the checks passed, and GitHub would not merge `main` into the branch."""
+    body = _refusal(tmp_path, "success", "skipped", update_conflict="true")
+    assert "conflicts with a commit" in body and "Alembic heads" not in body, body
