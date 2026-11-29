@@ -224,7 +224,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `training_forecast`'s `ramp_pct` is a number, never a flag (D4); the whole-plan
   `VOLUME_RAMP_TOO_STEEP` advisory, read by no one after WP29 step 6, left in plan-store package 5 (D168); the
   session write's dose, which shows the previous week beside the planned one and never a ratio
-  (`traen/coach/dose.py`, WORKLOG D197); **Status:** current
+  (`traen/coach/dose.py`, WORKLOG D198); **Status:** current
 
 ### E-S21: A taper cuts volume by about 41-60 % over about 2 weeks, keeping intensity and frequency
 - **Claim:** pooled over 27 studies of runners, swimmers and cyclists, the largest performance effect came from a
@@ -394,7 +394,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** practitioner commentary
 - **Checked:** 2026-11-16, by sport-science-reviewer, for the product wiki truth-check review
 - **Used in:** `traen/analytics/audit/constants.py` (the comment under "Ramp": no planned-week : 28-day ratio), the
-  `audit-no-acwr` guard, which reads the session write's dose renderer too (`traen/coach/dose.py`, WORKLOG D197);
+  `audit-no-acwr` guard, which reads the session write's dose renderer too (`traen/coach/dose.py`, WORKLOG D198);
   **Status:** current
 
 ### E-S36: Efficiency factor is compared only across similar submaximal aerobic sessions
@@ -1740,7 +1740,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre)
 - **Used in:** E-S183; **Status:** current
 
-### E-S185: Time in zone and session goal give different intensity distributions, by a factor of about 3 at high intensity
+### E-S188: Time in zone and session goal give different intensity distributions, by a factor of about 3 at high intensity
 - **Claim:** 570 sessions, 29 elite cross-country skiers. By time in zone: 96.1 % of time in zone 1, and 2.9 % /
   1.1 % in zones 2 / 3. By session goal: 86.6 % of sessions in zone 1, and 11.1 % / 2.4 % in zones 2 / 3.
   The hybrid method: 95.5 % / 3.6 % / 0.8 %. Converting: ×0.9 from time to sessions and ×1.1 back in zone 1;
@@ -1749,10 +1749,10 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (elite, one camp)
 - **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1 (abstract via Europe PMC)
 - **Used in:** `traen/coach/dose.py` (`_intensity_text`: minutes per sport by domain; `_hard_text`: the hard and
-  quality sessions, dated, each with its workout type; both shown, WORKLOG D197). The sessions are traen's spacing
+  quality sessions, dated, each with its workout type; both shown, WORKLOG D198). The sessions are traen's spacing
   classes, not the source's session goal; **Status:** current
 
-### E-S186: Triathlon monitoring combines internal and external load; no single response marker predicts maladaptation
+### E-S189: Triathlon monitoring combines internal and external load; no single response marker predicts maladaptation
 - **Claim:** a combination of external and internal markers is best practice. "No single marker … consistently
   predicts maladaptation or injury". Individual responses come before group responses. Daily well-being reports are
   advised.
@@ -1760,10 +1760,10 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** practitioner (narrative review)
 - **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1 (first 100,000 of 123,886 characters)
 - **Used in:** `traen/coach/dose.py` (`read_state`: done against planned over 28 days, the reviews' deviations by
-  cause, the latest session-RPE and check-in answer days, WORKLOG D197). The internal markers are shown as dates
+  cause, the latest session-RPE and check-in answer days, WORKLOG D198). The internal markers are shown as dates
   only, not as values; on a single marker see also E-S184; **Status:** current
 
-### E-S187: No validated measure of a triathlon week's specificity to its goal
+### E-S190: No validated measure of a triathlon week's specificity to its goal
 - **Claim:** Roete 2022 measures specificity for sprint speed skating as time in the race's most representative
   intensity zone, for a race-like duration. No measure for triathlon or mixed endurance was found. A traen goal has
   no structured race demand (title and text only), so the dose shows the goal, the phase, the week's hours and each
@@ -1773,4 +1773,4 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1 (post; web search plus a summary of the
   abstract)
 - **Used in:** `traen/coach/dose.py` (`goal_line`, `phase_line`, `week_line` beside each sport's minutes and
-  longest; no score, WORKLOG D197); **Status:** current
+  longest; no score, WORKLOG D198); **Status:** current

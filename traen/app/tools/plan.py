@@ -238,7 +238,7 @@ def plan_audit(
 # compared"). The push and the revision trail are outside the fence, so the reason's description
 # tells the writer to cite ids and never quote an item (wiki/security.md).
 # The answer opens with the training dose of every ISO week the call named (traen.coach.dose,
-# WORKLOG D197): code computes it after the commit, outside the lock, also when nothing changed, so
+# WORKLOG D198): code computes it after the commit, outside the lock, also when nothing changed, so
 # the model reads what its write did to the week while it can still revise (agent-patterns E-A104,
 # E-A106: no step of the write asked about the dose). Facts only (E-A61); a failed read answers
 # one line and the write stands. A repeat of an unchanged write cuts no revision and sends no push.

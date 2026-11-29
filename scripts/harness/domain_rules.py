@@ -1072,7 +1072,7 @@ AUDIT_RATIO_IDENTIFIER = re.compile(r"acwr|chronic_ratio|acute_chronic|chronic_r
 AUDIT_ASSEMBLER = "assemble_dated_audit"
 #: The load model, which computes the ACWR: the audit imports it in no form.
 AUDIT_LOAD_MODULE = "traen.analytics.load"
-#: The session write's answer, which renders the audit's figures as its dose (WORKLOG D197): read
+#: The session write's answer, which renders the audit's figures as its dose (WORKLOG D198): read
 #: with the audit, and held to two rules more (``check_audit_has_no_acwr``).
 DOSE_RENDERER = "traen/coach/dose.py"
 #: A week-over-week ratio the audit computes and the dose must never show (E-S20).
@@ -1147,7 +1147,7 @@ def check_audit_has_no_acwr(package: Path | None = None) -> CheckResult:
     a `FlagCode` value naming a ratio; comments and docstrings may say why it is absent. It fails too
     when no module outside the package names the assembler: the entry was renamed or moved, and would
     have left the guard (code-quality piece 13). It reads the session write's dose renderer too
-    (`DOSE_RENDERER`, which shows the audit's figures to the model after every write, WORKLOG D197)
+    (`DOSE_RENDERER`, which shows the audit's figures to the model after every write, WORKLOG D198)
     under the same rules and two more (`_dose_offenders`): no `wow_ratio` in any form, and no division
     by a 28-day or previous-week figure, so the week-over-week ratio the audit keeps as context (E-S20)
     and planned ÷ 28-day average (E-S35) never reach the write's answer; the run spike, over the 30-day

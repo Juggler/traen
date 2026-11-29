@@ -1,4 +1,4 @@
-"""The training dose a session write answers with first (review item 1, WORKLOG D197).
+"""The training dose a session write answers with first (review item 1, WORKLOG D198).
 
 ``put_sessions`` answers ``dose`` before its sessions' statuses: for each ISO week the call named a
 session in, the facts the dated audit computes for that week as stored after the write, so the
@@ -26,14 +26,14 @@ the weeks, no draft); this module reads it and renders it, nothing more:
 - **executed and projected kept apart** (E-S137): only executed values are called ``done``; for a
   week after today the average and the longest are labelled projected, the planned days counted on
   the ``baseline`` line, and the executed longest through today shown beside them, dated;
-- **intensity counted two ways** (E-S185, E-S149): minutes low/mid/high per sport with the
+- **intensity counted two ways** (E-S188, E-S149): minutes low/mid/high per sport with the
   effort-fallback and unresolved minutes, and the sessions: hard ones and the quality that is not
   hard, dated, and the seam, the previous week's last hard session;
-- **specificity as facts side by side** (E-S187): the week item's role and hours, the goal and
+- **specificity as facts side by side** (E-S190): the week item's role and hours, the goal and
   the phase in ``state``, each sport's minutes and longest; no score;
 - **rest (planned)**: rest days and the longest run of training days, as the audit counts them.
 
-**State, once per answer** (E-S186), through the athlete's today: the 28 days to today done against
+**State, once per answer** (E-S189), through the athlete's today: the 28 days to today done against
 planned per sport (``plan_measures.done_of_planned_between``, light), the review items' deviations
 by cause, the latest session-RPE day and check-in answer day, the next open goal (and the next A
 goal when it differs) with the weeks to it, and the phase holding today.
@@ -217,7 +217,7 @@ def _run_spike(rows: Sequence[SportRamp]) -> str | None:
 
 
 def _intensity_text(week: WeekAudit) -> str:
-    """Planned minutes per sport by domain, then what fell back or did not resolve (E-S185, E-S149)."""
+    """Planned minutes per sport by domain, then what fell back or did not resolve (E-S188, E-S149)."""
     parts: list[str] = []
     for sport in week.distribution.sports:
         bands = [(name, minutes) for name, minutes in (
@@ -237,7 +237,7 @@ def _dated(refs: Sequence[HardSessionRef]) -> str:
 
 def _hard_text(week: WeekAudit) -> str:
     """The week's hard sessions, its quality that is not hard, and the seam, each dated with its own
-    workout type: the classes are traen's spacing ones, not a session goal by zone (E-S185)."""
+    workout type: the classes are traen's spacing ones, not a session goal by zone (E-S188)."""
     hard = [r for r in week.spacing.hard_sessions if not r.from_previous_week]
     before = [r for r in week.spacing.hard_sessions if r.from_previous_week]
     if not week.spacing.seam_considered:

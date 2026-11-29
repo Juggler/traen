@@ -16,4 +16,4 @@ daily well-being reports are advised.
 A narrative review with no data synthesis; its intensity-distribution figures come from single-athlete cases.
 
 ## Used by
-E-S186
+E-S189

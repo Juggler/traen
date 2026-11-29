@@ -1,4 +1,4 @@
-"""``put_sessions`` answers with the training dose first (review item 1, WORKLOG D197).
+"""``put_sessions`` answers with the training dose first (review item 1, WORKLOG D198).
 
 Driven through the handler ``/mcp`` runs, so the answer is the JSON the athlete's Claude reads:
 ``dose`` comes first, for every ISO week the call named a session in (at most four, the rest named

@@ -17,4 +17,4 @@ zones), held for the race's duration. Only 0.3 % of velocity-based training was 
 One sprint sport; the race's demand must be known.
 
 ## Used by
-E-S187
+E-S190

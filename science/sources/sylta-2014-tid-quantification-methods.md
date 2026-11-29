@@ -17,4 +17,4 @@ session goal, 86.6 % of the sessions were in zone 1, and 11.1 % and 2.4 % in zon
 HR-based, not prescriptions; one altitude training camp.
 
 ## Used by
-E-S185
+E-S188

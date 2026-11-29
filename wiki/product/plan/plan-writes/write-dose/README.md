@@ -14,7 +14,7 @@ quality sessions; the planned rest days. Once per answer it adds the last 28 day
 reviews' deviations, the latest effort rating and check-in answer, the next goal and the phase. A week after
 today says which figures are projected. No verdict or ratio is in it; the run's longest reads as a
 percentage over or under the 30-day longest (and the longest done, on a week after today).
-At most four weeks are shown, the rest named. WORKLOG D197.
+At most four weeks are shown, the rest named. WORKLOG D198.
 
 ## Works when
 
