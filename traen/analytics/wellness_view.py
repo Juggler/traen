@@ -265,7 +265,7 @@ BAND_CFG: dict[str, _MetricCfg] = {
 }
 
 #: The metrics the week summary flags, pointwise and by their 7-day mean
-#: (``week._wellness_flags_for_week``), on the same bands as every other read.
+#: (``week.wellness_flags_for_days``), on the same bands as every other read.
 METRIC_CFG: dict[str, _MetricCfg] = {
     name: BAND_CFG[name]
     for name in ("overnight_hrv", "resting_hr", "sleep_duration", "sleep_score", "stress_score",
@@ -278,8 +278,9 @@ METRIC_CFG: dict[str, _MetricCfg] = {
 #: and sleep. Garmin's sleep score scores the same night as sleep duration, so the two are
 #: one channel. The watch's stress and Body Battery numbers are computed from the same
 #: heart-rate and HRV signal as the cardiac channels, so they are never a channel of their
-#: own: they stay daily context, flagged pointwise. The one reader is
-#: ``execution_flags.adverse_wellness_days``.
+#: own: they stay daily context, flagged pointwise. The one reader of the channels is
+#: ``execution_flags.adverse_wellness_days``; Today's Overnight panel takes each one's adverse
+#: direction from here for its one-night line (``traen.pages.dashboard.readiness``).
 PERSISTENT_CHANNELS: dict[str, tuple[str, Literal["high", "low"]]] = {
     "resting_hr": ("resting_hr", "high"),
     "sleep_duration": ("sleep", "low"),
@@ -642,7 +643,8 @@ def daily_baselines(
     ``(day, metric)``: the day's value (:func:`baseline_day_value`) against the
     ``cfg.chronic_window_days`` before it, a day with no row a gap and the day so far its
     status with no value (neither a gap nor a reading). The one place the window is built:
-    the wellness view and the week's flags (``week._wellness_flags_for_week``) both read it.
+    the wellness view, the week's flags (``week.wellness_flags_for_days``) and Today's
+    Overnight panel (``traen.pages.dashboard.readiness``) read it.
 
     Each historical day is one point, built once and shared by the overlapping windows."""
     if not days:
