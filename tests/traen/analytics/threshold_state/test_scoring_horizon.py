@@ -9,6 +9,7 @@ calendar), and a hard session on D left out of its own provisional-LTHR pool. Di
 
 from __future__ import annotations
 
+import uuid
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -21,7 +22,7 @@ from tests.traen.analytics.threshold_state.evidence_fixtures import (
     steady_series,
 )
 from tests.traen.candidate_fixtures import add_candidate
-from traen.analytics.threshold_state.candidates import derive_provisional_lthr_candidates
+from traen.analytics.threshold_state.candidates import derive_provisional_lthr_candidates, derive_workout_candidates
 from traen.analytics.threshold_state.models import AnchorSport as PA
 from traen.analytics.threshold_state.service import get_threshold_state
 from traen.analytics.zones_view import build_threshold_dict, normalise_as_of, scoring_horizon
@@ -85,6 +86,20 @@ def test_a_protocol_test_counts_from_the_athletes_next_local_day(db_session, zon
         if absent_on is not None:
             assert tested(absent_on) == []
         assert tested(present_on) == [pytest.approx(285.0)]
+
+
+def test_two_tests_started_together_tie_on_the_recording_not_the_result_row(db_session):
+    """Two ftp_20min readings with the same start (285 and 294.5 W) leave in the order of their recordings'
+    ids, higher first, whatever the result rows' ids: a re-transform mints new result ids, and a same-day tie
+    the result id broke could select the other test after it. The result ids here run against the raw ids."""
+    started = datetime(2026, 4, 1, 17, 0)
+    for watts, raw_id, result_id in ((300, "f" * 32, "0" * 32), (310, "1" * 32, "e" * 32)):
+        protocol_activity(db_session, sport=SportType.BIKE, protocol_id="ftp_20min", main_duration_seconds=1200,
+                          channel="power", main_value=watts, started_at=started,
+                          raw_id=uuid.UUID(raw_id), activity_id=uuid.UUID(result_id))
+    db_session.flush()
+    out = derive_workout_candidates(db_session, PA.CYCLING, as_of=datetime(2026, 4, 6))
+    assert [c.value for c in out] == [pytest.approx(285.0), pytest.approx(294.5)]
 
 
 def test_a_declaration_dated_the_day_counts_on_it_east_of_utc(db_session):

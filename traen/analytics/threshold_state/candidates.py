@@ -803,6 +803,9 @@ class _ProtocolReading(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     activity_id: uuid.UUID
+    #: The recording's own id, which a re-transform keeps (``activity_id`` is minted anew): what a
+    #: same-start tie breaks on.
+    raw_activity_id: uuid.UUID
     started_at: datetime
     planned_session_id: str
     protocol_id: str
@@ -873,7 +876,7 @@ def _read_evidence_batch(
         # In the order the candidates leave in (`derive_workout_candidates`), so a batch reads alike.
         activities = db.execute(
             select(ActivityResult).where(ActivityResult.id.in_(list(tests)))
-            .order_by(ActivityResult.started_at.desc(), ActivityResult.id.desc())
+            .order_by(ActivityResult.started_at.desc(), ActivityResult.raw_activity_id.desc())
             .options(*heavy, selectinload(ActivityResult.splits))
         ).scalars().all()
         # Post-session records for these activities. On a device-synced test this is
@@ -949,6 +952,7 @@ def _read_protocol(
         return None
     return _ProtocolReading(
         activity_id=activity.id,
+        raw_activity_id=activity.raw_activity_id,
         started_at=activity.started_at,
         planned_session_id=activity.planned_session_id,
         protocol_id=protocol_id,
@@ -1010,9 +1014,10 @@ def derive_workout_candidates(
     caps = _stored_protocol_caps(db, as_of.date())
     # The candidates leave in this order, and it decides a same-day tie: the service sorts
     # by day and `select_authoritative` by rank, both stably, so of two tests one day the
-    # one listed first is selected. The latest start first, then the higher id, so the order
-    # is total and never a read's (`_STORED_ORDER` is the stored rows' rule).
-    readings.sort(key=lambda reading: (reading.started_at, reading.activity_id), reverse=True)
+    # one listed first is selected. The latest start first, then the higher recording id, so the
+    # order is total, never a read's, and the same after a re-transform mints new result ids
+    # (`_STORED_ORDER` is the stored rows' rule; `_provisional_pool` breaks its ties alike).
+    readings.sort(key=lambda reading: (reading.started_at, reading.raw_activity_id), reverse=True)
     return [_candidate_on(reading, as_of, caps) for reading in readings]
 
 

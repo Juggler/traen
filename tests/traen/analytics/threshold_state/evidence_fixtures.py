@@ -272,6 +272,7 @@ def protocol_activity(
     weather: dict | None = None,
     started_at: datetime = datetime(2026, 4, 1, 17, 0),
     activity_id: uuid.UUID | None = None,
+    raw_id: uuid.UUID | None = None,
 ) -> ActivityResult:
     session_id = f"s_{uuid.uuid4().hex[:10]}"
     planned_session_id = _plan_test(
@@ -279,7 +280,7 @@ def protocol_activity(
     )
     activity = ActivityResult(
         id=activity_id or uuid.uuid4(),
-        raw_activity_id=add_raw(db, provider="test", raw_data=raw_data).id,
+        raw_activity_id=add_raw(db, provider="test", raw_data=raw_data, **({"id": raw_id} if raw_id else {})).id,
         planned_session_id=planned_session_id,
         sport_type=sport,
         started_at=started_at,
