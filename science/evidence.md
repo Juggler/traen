@@ -98,7 +98,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/audit/constants.py` (`LONG_RUN_SPIKE_SMALL`, `LONG_RUN_SPIKE_SEVERE`),
   `ramp.py` (`_long_run_spike`: one warning tier from >10 to ≤100 %; minutes-for-distance is the repo's proxy, not
   supported by the source; `spike_percent`, the rounding it and the session write's `run_spike` print,
-  `traen/coach/dose.py`, with no tier word); **Status:** current
+  `traen/coach/dose.py`, with no tier word; the run spike before and after in the write's `changed`, `_spike_change`,
+  WORKLOG D201); **Status:** current
 
 ### E-S08: The rpe_delta band of 0.75 has no source
 - **Claim:** a median rpe_delta of ≥ +0.75 or ≤ −0.75 over the trend window reads as a directional signal. It is a product heuristic, untuned.
@@ -245,8 +246,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (abstract via search)
 - **Used in:** `plan_audit`'s spacing section serves the hard-session dates (`CONSECUTIVE_HARD_SESSIONS`, read by no
   one after WP29 step 6, left in plan-store package 5, D168); `traen/analytics/threshold_state/retest.py`
-  (`MIN_SEPARATION_DAYS`, 48 h, and `same_administration`, the selector's same-administration predicate);
-  **Status:** current
+  (`MIN_SEPARATION_DAYS`, 48 h, and `same_administration`, the selector's same-administration predicate); the
+  session write's `changed`, which names a hard session moved and the training days in a row before and after
+  (`traen/coach/dose.py::_week_change`, WORKLOG D201); **Status:** current
 
 ### E-S23: The pain-monitoring model allows continued loading when symptoms stay within limits and settle
 - **Claim:** in 38 patients with Achilles tendinopathy, continued tendon-loading activity (running, jumping) under a
@@ -388,7 +390,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S35: ACWR lacks causal support and is statistically flawed
 - **Claim:** the acute:chronic workload ratio lacks causal support and is statistically flawed. "Lacks
-  causal support" is read at source; "statistically flawed" is not yet.
+  causal support" is read at source; "statistically flawed" is read at source in E-S193 (2026-11-29).
 - **Source:** [Impellizzeri 2020](sources/impellizzeri-2020-training-load-pitfalls.md) (the 2020 IJSPP and
   2021 Sports Med papers, also cited in code, seen as search summaries only)
 - **Strength:** practitioner commentary
@@ -1811,8 +1813,10 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (elite, one camp)
 - **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1 (abstract via Europe PMC)
 - **Used in:** `traen/coach/dose.py` (`_intensity_text`: minutes per sport by domain; `_hard_text`: the hard and
-  quality sessions, dated, each with its workout type; both shown, WORKLOG D198). The sessions are traen's spacing
-  classes, not the source's session goal; **Status:** current
+  quality sessions, dated, each with its workout type; both shown, WORKLOG D198; in `changed`, the domain minutes
+  that moved and the hard and quality sessions added, removed, moved or retyped, `_sport_change` and
+  `_class_changes`, D201). The sessions are traen's spacing classes, not the source's session goal;
+  **Status:** current
 
 ### E-S189: Triathlon monitoring combines internal and external load; no single response marker predicts maladaptation
 - **Claim:** a combination of external and internal markers is best practice. "No single marker … consistently
@@ -1863,3 +1867,24 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (post)
 - **Used in:** `traen/analytics/session_analysis/subject.py` (`_build`, "Which anchors"), `segments.prescribed_target`,
   `compare._side`, `history._match`; **Status:** current
+
+### E-S193: Additive load differences avoid the ratio's artefacts but predict injury no better
+- **Claim:** 34 Serie A footballers, 1,919 weekly sRPE loads, 70 injuries. Week-to-week and AL−CL differences (coupled
+  and uncoupled) gave ORs of 1.000–1.001 per AU. Neither ACWR nor AL beat an intercept-only model (c 0.574 / 0.544 vs
+  0.5). A percentage depends on direction: 1000 → 800 is −20 %, 800 → 1000 is +25 %.
+- **Source:** [Impellizzeri 2021](sources/impellizzeri-2021-chronic-workloads-acwr.md)
+- **Strength:** study (methodological reanalysis, football)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for item 1b (pre; full text by automated extraction). This also
+  reads E-S35's "statistically flawed" at source.
+- **Used in:** the dose's two difference columns, `vs_prev_week_min` and `vs_avg_28d_min`, subtractions in whole minutes
+  (`traen/coach/dose.py`, `_sport_row` and `_less`, WORKLOG D201), and the `audit-no-acwr` guard's rule that a division
+  of a 28-day or previous-week figure fails there (`scripts/harness/domain_rules.py::_dose_offenders`);
+  **Status:** current
+
+### E-S194: A weekly progression above 30 % was not significantly riskier in novice runners
+- **Claim:** 874 novice runners. More than 30 % against less than 10 % progression over 2 weeks: distance-related
+  injury HR 1.59 (0.96–2.66), p = .07.
+- **Source:** [Nielsen 2014](sources/nielsen-2014-weekly-progression-novice-runners.md)
+- **Strength:** study (cohort; search summary only)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for item 1b
+- **Used in:** none; **Status:** current, full text unread

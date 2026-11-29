@@ -15,8 +15,9 @@ are one of ten listed pitfalls; the authors advise adjusting load on the athlete
 
 ## Limits
 
-The IJSPP 2020 paper and Sports Med 2021;51:581–592, also cited in code, were seen only as search
-summaries, so "statistically flawed" is not yet read at source.
+The IJSPP 2020 paper, also cited in code, was seen only as a search summary. Sports Med 2021;51:581–592
+was read in full on 2026-11-29 ([its note](impellizzeri-2021-chronic-workloads-acwr.md), E-S193), which
+reads "statistically flawed" at source.
 
 ## Used by
 
