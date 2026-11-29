@@ -49,10 +49,11 @@ def _anchor_horizon(day: dt.date) -> dt.datetime:
 
 def _anchor_as_of(when: dt.date, today: dt.date) -> str:
     """How the anchorless line dates itself. The anchor state is a snapshot at
-    one date, never a property of the window's rows — a transform selects each
-    activity's anchors as of its OWN day — so the line says which day it speaks
-    for: "today", or "as of <date>" for a week that has already closed."""
-    return "today" if when >= today else f"as of {when.isoformat()}"
+    one day's scoring horizon (E-S185), never a property of the window's rows — a
+    transform selects each activity's anchors as of its OWN day — so the line says
+    which instant it speaks for: the start of today, or of a closed week's last day.
+    A first test today is not in it, though ``thresholds`` already shows it."""
+    return "as of the start of today" if when >= today else f"as of the start of {when.isoformat()}"
 
 
 def _periods_covering(days: int, granularity: str, today: dt.date) -> int:
@@ -177,7 +178,7 @@ def week_review(
     from traen.analytics.execution_flags import build_execution_flags
     from traen.analytics.load_basis import anchorless_note, load_notes_paragraph, provisional_anchor_note
     from traen.analytics.week import activity_keys, current_iso_week, get_week_summary, last_complete_iso_week
-    from traen.analytics.zones_view import load_anchor_state
+    from traen.analytics.zones_view import load_anchor_state, scoring_horizon
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads
     from traen.timezone import athlete_today
@@ -208,11 +209,12 @@ def week_review(
         # tool-layer like the flags above, and as of the same week end, so the
         # dashboard's per-week summaries never pay a pipeline pass each. The
         # CURRENT week's end_date is up to six days ahead, and the pipeline's
-        # `as_of` is a horizon, not a label: asking it about next Sunday both
-        # reads forward and mints a second memo key for the same answer
-        # `training_load` already asked for. Clamped to the athlete's today.
+        # `as_of` is a horizon, not a label: asking it about next Sunday reads
+        # forward. Clamped to the athlete's today, and read at that day's scoring
+        # horizon (E-S185), as its own activities were costed: a first pace test
+        # today leaves the week's runs, the test among them, costed without it.
         as_of = min(summary.end_date, today)
-        anchors = load_anchor_state(session, as_of=_anchor_horizon(as_of))
+        anchors = load_anchor_state(session, as_of=scoring_horizon(as_of))
     notes = (
         anchorless_note(
             summary.totals.by_sport, anchors.anchorless, no_lthr=anchors.no_lthr, when=_anchor_as_of(as_of, today)
@@ -299,13 +301,15 @@ def training_load(
     if granularity not in _GRANULARITIES:  # direct-call guard; the schema enforces it on the wire
         raise Refused(f"unknown granularity {granularity!r} (choose day, week, or month)")
     # One request memo: the anchor status and the transform's anchor set are four pipeline
-    # passes over one day, which then share their candidate reads and their workout scans.
+    # passes over one horizon, now (today's own activities in), so they share their candidate
+    # reads and their workout scans, and a test done today is in both: its status and what the
+    # next session's load does with it. A session already stored today was scored before it (E-S185).
     with athlete_context(), analytics_memo(), open_session() as session:
         periods = _periods_covering(days, granularity, athlete_today())
         result = get_load_history(session, granularity=granularity, periods=periods, sports=sports)
         if result is not None:
-            # The window ends today, so this is the pipeline's day-granular as_of — the same
-            # one `week_review` clamps to, so both reads share the memo's keys.
+            # The window ends today, so this is the pipeline's day-granular as_of: the
+            # threshold now, which the next session is scored on.
             horizon = _anchor_horizon(athlete_today())
             statuses = anchor_statuses(session, as_of=horizon)
             scored_with = transform_anchors(session, as_of=horizon)
@@ -408,7 +412,10 @@ def wellness(
 # Needs intent-classified sessions (the sync transform classifies them against the
 # sport's anchors): `notes` says when the sport has no usable anchor, which is why
 # nothing was classified, no LTHR, which leaves its summary-only sessions unclassified, or
-# when its intents rest on the pipeline's provisional LTHR.
+# when its intents rest on the pipeline's provisional LTHR. That explains the stored
+# classification, so it is read at today's scoring horizon (E-S185), as today's own
+# activities were classified: a first test today leaves every stored session, the test
+# among them, classified without it.
 def benchmarks(
     sport: Annotated[Sport, Field(description="The sport to profile.")],
 ) -> dict:
@@ -417,17 +424,18 @@ def benchmarks(
     Answers whether today's number is normal for this athlete."""
     from traen.analytics.benchmarks import get_benchmarks
     from traen.analytics.load_basis import anchorless_note, provisional_anchor_note
-    from traen.analytics.zones_view import load_anchor_state
+    from traen.analytics.zones_view import load_anchor_state, scoring_horizon
     from traen.db.session import open_session
     from traen.timezone import athlete_today
 
     with athlete_context(), open_session() as session:
         payload = get_benchmarks(session, sport=sport).agent_view()
-        anchors = load_anchor_state(session, as_of=_anchor_horizon(athlete_today()))
+        today = athlete_today()
+        anchors = load_anchor_state(session, as_of=scoring_horizon(today))
     added = [
         note
         for note in (
-            anchorless_note([sport], anchors.anchorless, no_lthr=anchors.no_lthr),
+            anchorless_note([sport], anchors.anchorless, no_lthr=anchors.no_lthr, when=_anchor_as_of(today, today)),
             provisional_anchor_note([sport], anchors.provisional),
         )
         if note is not None

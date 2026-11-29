@@ -356,8 +356,8 @@ def test_the_dashboard_reads_no_streams_and_no_anchors_past_its_window(athlete, 
     with time_machine.travel(after_the_ride, tick=False), use_athlete(athlete), open_session() as s:
         payload = build_plan_payload(s, as_of=after_the_ride.date(), requested_weeks=[NEXT_WEEK])
     assert payload is not None and any(v.id == "s_predict002" for w in payload.weeks for v in w.sessions)
-    assert days == [dt.date(2026, 10, 1)] and streams == []  # the window's ride day, once
-    assert stale_days == [dt.date(2026, 10, 1)]
+    assert days == [zones_view.scoring_horizon(dt.date(2026, 10, 1))] and streams == []  # the ride day, once
+    assert stale_days == [zones_view.scoring_horizon(dt.date(2026, 10, 1))]
 
     # Three weeks on, with a later week stored, the ride's week is history: today's anchors.
     with use_subject(SUBJECT):
@@ -374,7 +374,7 @@ def test_the_dashboard_reads_no_streams_and_no_anchors_past_its_window(athlete, 
     # The analyst's read: the anchors in force on the ride's day, read once.
     row = next(r for r in _report(athlete).sessions if r.session_id == "s_predict002")
     assert row.prediction.status == "predicted"
-    assert days.count(dt.date(2026, 10, 1)) == 1
+    assert days.count(zones_view.scoring_horizon(dt.date(2026, 10, 1))) == 1
 
 
 # ── the session view's expected line reads the record (the W2b/W2c continuation) ──

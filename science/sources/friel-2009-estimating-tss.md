@@ -16,6 +16,7 @@
 - A session over an hour cannot average 100 TSS per hour.
 - Meant for any sport without a power meter or pace data, swimming named; no sport-specific
   exponent.
+- TSS = (sec × NP × IF)/(FTP × 3600) × 100, IF a fraction of FTP; one hour at FTP is 100 TSS (read 2026-11-29)
 
 ## Limits
 
@@ -23,4 +24,4 @@ A coach's rule of thumb, not a study. The table has no verbal anchors.
 
 ## Used by
 
-E-S02, E-S107, E-S108, E-S130
+E-S02, E-S107, E-S108, E-S130, E-S185

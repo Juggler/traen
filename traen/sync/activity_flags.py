@@ -24,13 +24,12 @@ the overview's bests, credible runs, aerobic efficiency, yearly HR maxima, swim 
 sessions. ``activity_detail`` says the flag and its reason. No derived store holds them: the capability
 ledger, which did, stopped being derived in WP30.
 
-**The recording's own load.** Its time, distance and load still count, scored against thresholds that no
-longer rest on it, except one declared from it, which stays as declared (``traen flag`` warns): the
-threshold read still selects such a declaration (owner choice 3), and the outcome lists it.
-:func:`_apply` writes the flag into the recording's current row before the one retransform, so the
-thresholds that transform reads already leave it out (on an unflag, already count it again). Other
-sessions keep the load they were scored with until ``traen db retransform`` (owner choice 1, WORKLOG
-D63); the outcome names the command.
+**The recording's own load.** Its time, distance and load still count, scored as every activity is on
+thresholds from the activities before its day (``threshold_state.horizon.scoring_horizon``, E-S185), so
+none of them ever rested on it, and a flag and an unflag score it alike. One declared from it stays as
+declared (``traen flag`` warns): the threshold read still selects such a declaration (owner choice 3),
+and the outcome lists it. The sessions after its day keep the load they were scored with until
+``traen db retransform`` (owner choice 1, WORKLOG D63); the outcome names the command.
 """
 
 from __future__ import annotations
@@ -41,7 +40,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
-from traen.db.models import ATHLETE_FLAGGED, ActivityFlag, ActivityResult, RawActivity
+from traen.db.models import ActivityFlag, ActivityResult, RawActivity
 from traen.timezone import athlete_day, athlete_local
 
 _CFG = ConfigDict(extra="forbid")
@@ -90,7 +89,8 @@ class ThresholdChange(BaseModel):
 
     model_config = _CFG
 
-    #: The day it moved on: the recording's own day (what its own load was scored with), or today.
+    #: The day it moved on: the day after the recording (the first day scored on thresholds that can rest
+    #: on it), or today.
     as_of: dt.date
     #: The anchor's published name (``lthr_run``, ``ftp``, ``threshold_pace``).
     anchor: str
@@ -125,11 +125,12 @@ class FlagOutcome(BaseModel):
     #: False when the mirror no longer holds the activity, so nothing was retransformed (an unflag only).
     retransformed: bool
     #: The thresholds the load model scores with (``build_threshold_dict``, stale and provisional anchors
-    #: admitted, as the transform reads them) that this flag or unflag moved, on the recording's own day
+    #: admitted, as the transform reads them) that this flag or unflag moved, on the day after the recording
     #: and today; empty when none did.
     thresholds_changed: list[ThresholdChange] = Field(default_factory=list)
-    #: The command that re-scores the other sessions against the thresholds as they now stand: only the
-    #: flagged recording itself is retransformed (owner choice 1). None when nothing was retransformed.
+    #: The command that re-scores the sessions after the recording's day against the thresholds as they now
+    #: stand: only the flagged recording itself is retransformed (owner choice 1). None when nothing was
+    #: retransformed.
     retransform_command: str | None = None
     #: On a flag: the reviewed declarations whose evidence is this recording. They stay as declared.
     declared_from_recording: list[DeclaredWarning] = Field(default_factory=list)
@@ -185,46 +186,34 @@ def _view(flag: ActivityFlag, activity: ActivityResult | None) -> FlagView:
 
 
 def _load_thresholds(db: Session, days: list[dt.date]) -> dict[dt.date, dict[str, float | None]]:
-    """The thresholds the load model scores with on each of ``days``, as the transform reads them."""
-    from traen.analytics.zones_view import build_threshold_dict
+    """The thresholds the load model scores with on each of ``days``, as the transform reads them (each
+    day's ``scoring_horizon``)."""
+    from traen.analytics.zones_view import build_threshold_dict, scoring_horizon
 
-    return {day: build_threshold_dict(db, as_of=day, include_stale=True) for day in days}
+    return {day: build_threshold_dict(db, as_of=scoring_horizon(day), include_stale=True) for day in days}
 
 
-def _days_read(db: Session, raw: RawActivity) -> list[dt.date]:
-    """The recording's own day (the thresholds its own load is scored with) and today, once each."""
-    from traen.timezone import athlete_today
-
+def _first_day_after(db: Session, raw: RawActivity) -> dt.date | None:
+    """The day after the recording's, the first day scored on thresholds that can rest on it (a day is
+    scored on the activities before it, ``scoring_horizon``); None when the mirror holds no result."""
     started = db.execute(
         select(ActivityResult.started_at).where(ActivityResult.raw_activity_id == raw.id)
     ).scalar_one_or_none()
-    days = [athlete_day(started)] if started is not None else []
+    return athlete_day(started) + dt.timedelta(days=1) if started is not None else None
+
+
+def _days_read(db: Session, raw: RawActivity) -> list[dt.date]:
+    """The day after the recording and today, once each."""
+    from traen.timezone import athlete_today
+
+    after = _first_day_after(db, raw)
+    days = [after] if after is not None else []
     today = athlete_today()
     return days if today in days else [*days, today]
 
 
-def _stamp(db: Session, raw: RawActivity, *, live: bool) -> None:
-    """Write the flag's state into the recording's current row before its retransform.
-
-    The retransform resolves its thresholds (``SyncService._transform_inputs_for``) BEFORE it replaces the
-    row, and the provisional LTHR pool and the protocol scan read the row as stored. Without this, a flag
-    would score the recording against thresholds still resting on it and an unflag against thresholds
-    without it: the two directions asymmetric, and a flag-then-unflag not back where it began (the WP34
-    science review's census ruling 1). Stamping the row the transform is about to replace is one
-    transform where a second pass would be two, and it is the same code on a flag and an unflag.
-    """
-    current = db.execute(
-        select(ActivityResult).where(ActivityResult.raw_activity_id == raw.id)
-    ).scalar_one_or_none()
-    if current is None:
-        return
-    codes = [code for code in current.anomalies or [] if code != ATHLETE_FLAGGED]
-    current.anomalies = [*codes, ATHLETE_FLAGGED] if live else (codes or None)
-    db.flush()
-
-
 def _apply(db: Session, flag: ActivityFlag, raw: RawActivity | None) -> FlagOutcome:
-    """Retransform the activity the flag names, at once, against thresholds that already see the flag.
+    """Retransform the activity the flag names, at once, as ``traen db retransform`` would.
 
     Under :func:`traen.memo.memo_suspended`: the thresholds read before the write, the transform's own
     reads and the read after it each compute from the database as it then stands, so no answer cached
@@ -241,7 +230,6 @@ def _apply(db: Session, flag: ActivityFlag, raw: RawActivity | None) -> FlagOutc
     with memo_suspended():
         days = _days_read(db, raw)
         before = _load_thresholds(db, days)
-        _stamp(db, raw, live=live)
         # As `traen db retransform` transforms it: plan matching on, the anchors of its own day.
         activity = SyncService(db, match_plan=True).transform_one(raw)
         after = _load_thresholds(db, days)
@@ -266,7 +254,7 @@ def _apply(db: Session, flag: ActivityFlag, raw: RawActivity | None) -> FlagOutc
     ]
     command = None
     if view.activity_day is not None:
-        command = f"traen db retransform --since {view.activity_day.isoformat()}"
+        command = f"traen db retransform --since {(view.activity_day + dt.timedelta(days=1)).isoformat()}"
     declared: list[DeclaredWarning] = []
     if live:
         from traen.analytics.threshold_state.declare import declarations_from_recording

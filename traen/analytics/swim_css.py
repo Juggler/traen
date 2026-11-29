@@ -29,10 +29,10 @@ def resolve_css_seconds_per_100m(db: Session, *, as_of: dt.date) -> float | None
     """The swim CSS in force on the athlete's day ``as_of``, as seconds per 100 m, or None.
 
     Exactly the CSS the sync transforms read for an activity that day
-    (``zones_view.build_threshold_dict(..., include_stale=True)``, through
-    ``SyncService._get_athlete_metrics``), so a parsed report freezes the CSS a
-    Garmin swim of the same day is classified on, and every swim
-    path reads one CSS (WP12, WORKLOG D33). It reads through
+    (``zones_view.build_threshold_dict(..., include_stale=True)`` at the day's
+    ``scoring_horizon``, through ``SyncService._get_athlete_metrics``; E-S185), so a
+    parsed report freezes the CSS a Garmin swim of the same day is classified on, and
+    every swim path reads one CSS (WP12, WORKLOG D33). It reads through
     ``get_threshold_state`` — the only sanctioned way to a threshold value — and
     never touches ``ThresholdAnchorCandidate`` directly.
 
@@ -55,12 +55,12 @@ def resolve_css_seconds_per_100m(db: Session, *, as_of: dt.date) -> float | None
     are relative to whatever CSS it is handed, so a slightly old anchor degrades
     the inference gently; no anchor at all degrades it sharply.
     """
-    from traen.analytics.zones_view import build_threshold_dict
+    from traen.analytics.zones_view import build_threshold_dict, scoring_horizon
     from traen.memo import analytics_memo
 
     # The pipeline's expensive reads (the 90-day workout scan, week summaries)
     # are chokepointed through `traen.memo`; entering one here collapses the
     # repeats the two passes of this read would otherwise pay for in full.
     with analytics_memo():
-        css = build_threshold_dict(db, as_of=as_of, include_stale=True).get("css")
+        css = build_threshold_dict(db, as_of=scoring_horizon(as_of), include_stale=True).get("css")
     return 100.0 / css if css else None  # m/s → s per 100 m

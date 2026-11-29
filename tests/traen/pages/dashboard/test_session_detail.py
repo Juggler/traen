@@ -145,7 +145,7 @@ def test_only_selected_session_gets_expensive_builders_and_own_day_anchors(seed_
     assert result.status == "completed"
     assert len(calls["report"]) == 1
     assert calls["view"] == calls["revisions"] == [SELECTED]
-    assert calls["metrics"] == calls["zones"] == [TODAY - timedelta(days=1)]
+    assert calls["metrics"] == calls["zones"] == [execution.scoring_horizon(TODAY - timedelta(days=1))]
 
 
 def test_detail_does_not_materialize_old_plan_and_activity_history(seed_coach_db):

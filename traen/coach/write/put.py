@@ -247,17 +247,17 @@ def put_sessions(
 
     # A first pass, outside the locks: it decides which items are writes before the past/done
     # guard reads them, and refuses early. The write transaction judges again under the locks.
-    _judge_creates(engine, parsed, removal_ids, submitted_ids, anchor_read.anchors, verb=verb)
+    _judge_creates(engine, parsed, removal_ids, submitted_ids, anchor_read, verb=verb)
     writes = [it for it in parsed if it.existing is None]
     _mint_ids(writes, used)
 
     # ── a past or done strength session keeps a legacy frozen load the author's copy omits ──
     for it in writes:
-        keep_legacy_strength_tss(it.session_id, it.session, stored.get(it.session_id), anchor_read.anchors,
+        keep_legacy_strength_tss(it.session_id, it.session, stored.get(it.session_id), anchor_read.on(it.session.date),
                                  partial(_content_of, it), verb=verb, read_executed=read_executed)
 
     # ── the past/done guard ──
-    after, touches, kept = _touches(writes, stored, removal_ids, anchor_read.anchors)
+    after, touches, kept = _touches(writes, stored, removal_ids, anchor_read)
     guard_past_or_done(touches, verb=verb, read_executed=read_executed, allow=allow_past_or_done)
 
     # ── one transaction ──
@@ -277,7 +277,7 @@ def put_sessions(
                                     kept=kept)
         for week in sorted({it.iso_week for it in writes}):
             ensure_week(s, week, stamp=stamp)
-        writes = _rejudge_creates(s, writes, removal_ids, submitted_ids, anchor_read.anchors, verb=verb)
+        writes = _rejudge_creates(s, writes, removal_ids, submitted_ids, anchor_read, verb=verb)
         changed, removed, statuses = _write_rows(s, writes, removal_ids, stamp, anchor_read, record)
         outcomes = _outcomes(s, parsed, statuses, untimed)
 
@@ -395,15 +395,17 @@ def _place_items(parsed: list[_Item], rows: dict[str, tuple]) -> None:
 def _derive_items(
     parsed: list[_Item], read_anchors: AnchorReader, *, verb: str,
 ) -> tuple[AnchorRead, dict[int, list[str]]]:
-    """The write's one anchor read, each item derived against it, and each item's untimed steps."""
+    """The write's one anchor read, each item derived against its own day's set of it
+    (``AnchorRead.on``), and each item's untimed steps."""
     anchor_read = write_anchors(read_anchors, [it.session.model for it in parsed])
     untimed: dict[int, list[str]] = {}
     for it in parsed:
-        derive_duration_checked(it.session.model, it.session.raw.get("prescription"), anchor_read.anchors,
+        anchors = anchor_read.on(it.session.date)
+        derive_duration_checked(it.session.model, it.session.raw.get("prescription"), anchors,
                                 where=f"{verb} items[{it.index}]")
-        derive_intensity_into(it.session.model, it.session.raw.get("prescription"), anchor_read.anchors)
-        if anchor_read.anchors is not None and anchor_read.failed is None:  # a failed read is its own report
-            untimed[it.index] = untimed_steps(it.session.model, *anchor_read.anchors)
+        derive_intensity_into(it.session.model, it.session.raw.get("prescription"), anchors)
+        if anchors is not None and anchor_read.failed is None:  # a failed read is its own report
+            untimed[it.index] = untimed_steps(it.session.model, *anchors)
     return anchor_read, untimed
 
 
@@ -448,7 +450,7 @@ def _judge_duplicate(it: _Item, live: list[dict], anchors: WriteAnchors | None, 
 
 def _judge_creates(
     engine: Engine, parsed: list[_Item], removal_ids: list[str], submitted_ids: list[str],
-    anchors: WriteAnchors | None, *, verb: str,
+    anchor_read: AnchorRead, *, verb: str,
 ) -> None:
     """The duplicate guard's first pass: each id-less create against the call's earlier ones and the store."""
     creates = [it for it in parsed if not it.session_id]
@@ -466,7 +468,7 @@ def _judge_creates(
                         f"{verb} refused: items[{it.index}] repeats items[{earlier[0].index}] — the same date, sport "
                         "and title. To create both, set allow_duplicate on the second. Nothing was written."
                     )
-                _judge_duplicate(it, live, anchors, verb=verb)
+                _judge_duplicate(it, live, anchor_read.on(it.session.date), verb=verb)
             seen.append(it)
 
 
@@ -485,11 +487,11 @@ def _mint_ids(writes: list[_Item], used: set[str]) -> None:
 
 
 def _touches(
-    writes: list[_Item], stored: dict[str, dict], removal_ids: list[str], anchors: WriteAnchors | None,
+    writes: list[_Item], stored: dict[str, dict], removal_ids: list[str], anchor_read: AnchorRead,
 ) -> tuple[dict[str | None, dict], list[past_guard.SessionTouch | None], dict[str, dt.date]]:
     """What the write changes, for the past/done guard: each write as it would be stored, every
     touch, and the stored sessions sent back as authored (no touch), by their stored date."""
-    before = {it.session_id: baseline(stored.get(it.session_id), anchors) for it in writes}
+    before = {it.session_id: baseline(stored.get(it.session_id), anchor_read.on(it.session.date)) for it in writes}
     after = {it.session_id: _content_of(it) for it in writes}
     by_write = {sid: past_guard.touch(sid, before[sid], after[sid]) for sid in after}
     touches = [*by_write.values(), *(past_guard.touch(sid, stored[sid], None) for sid in removal_ids)]
@@ -512,7 +514,7 @@ def _recheck_tokens(
 
 def _rejudge_creates(
     s: Session, writes: list[_Item], removal_ids: list[str], submitted_ids: list[str],
-    anchors: WriteAnchors | None, *, verb: str,
+    anchor_read: AnchorRead, *, verb: str,
 ) -> list[_Item]:
     """The duplicate guard again, under the week locks; returns the items still to write."""
     # The duplicate guard again, now that every week a create lands in is locked: another
@@ -521,7 +523,7 @@ def _rejudge_creates(
     if rechecked:
         live = _live_in_weeks(s, rechecked, removal_ids, submitted_ids)
         for it in rechecked:
-            _judge_duplicate(it, live, anchors, verb=verb)
+            _judge_duplicate(it, live, anchor_read.on(it.session.date), verb=verb)
         writes = [it for it in writes if it.existing is None]
     return writes
 
@@ -556,7 +558,8 @@ def _write_rows(
         wrote = upsert_session(
             s, it.session_id,
             session_content(it.iso_week, ordinal, it.session.model, it.session.raw.get("prescription")),
-            stamp, anchors=anchor_read.anchors, prediction=anchor_read.prediction(it.session.model),
+            stamp, anchors=anchor_read.on(it.session.date),
+            prediction=anchor_read.prediction(it.session.model, it.session.date),
             record=it.session_id in record,
         )
         changed |= wrote

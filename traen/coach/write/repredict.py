@@ -160,7 +160,7 @@ def repredict_sessions(
     outcomes: list[RepredictOutcome] = []
     failed = invalid
     for sid, (on, model, _revision, old) in live.items():
-        new = anchor_read.prediction(model)()
+        new = anchor_read.prediction(model, on)()
         if new is None or new.get("status") != "predicted":
             failed += new is not None  # a prediction that fails now never replaces a record
             continue

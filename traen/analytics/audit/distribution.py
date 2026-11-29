@@ -30,7 +30,7 @@ drop the section's confidence to "low".
 
 from __future__ import annotations
 
-from traen.analytics.audit.common import session_minutes
+from traen.analytics.audit.common import SessionInputs, inputs_for, session_minutes
 from traen.analytics.audit.constants import (
     DEFAULT_REFERENCE_FOR_SPORT,
     ENDURANCE_SPORTS,
@@ -173,7 +173,11 @@ def _bout_seconds(bout: PlannedBout, sport: str, profile: dict, res: _Resolution
     return float(bout.distance_meters) / speed
 
 
-def build_distribution_section(*, week: WeekFile, profile: dict, zone_sets: dict) -> DistributionSection:
+def build_distribution_section(
+    *, week: WeekFile, profile: dict, zone_sets: dict, inputs_of: SessionInputs | None = None,
+) -> DistributionSection:
+    """The week's planned minutes by zone, each session's on ``inputs_of(session)`` when given."""
+    on = inputs_for(inputs_of, profile, zone_sets)
     zones_by_sport: dict[str, dict[str, float]] = {}
     rollup_by_sport: dict[str, dict[str, float]] = {}
     unresolved_by_sport: dict[str, float] = {}
@@ -198,9 +202,10 @@ def build_distribution_section(*, week: WeekFile, profile: dict, zone_sets: dict
 
         resolved_minutes = 0.0
         fallback_in_session = 0.0
+        session_profile, session_zones = on(session)
         for bout in flatten_plan(SportType(session.sport), structure):
-            res = _resolve_zone(bout, session.sport, zone_sets, profile)
-            seconds = _bout_seconds(bout, session.sport, profile, res)
+            res = _resolve_zone(bout, session.sport, session_zones, session_profile)
+            seconds = _bout_seconds(bout, session.sport, session_profile, res)
             if seconds is None:
                 continue  # surfaces in the session's unresolved gap below
             minutes = seconds / 60.0

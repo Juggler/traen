@@ -11,6 +11,7 @@ from traen.analytics.threshold_state.actions import build_action_flags
 from traen.analytics.threshold_state.candidates import (
     PROVISIONAL_LTHR_ANCHORS,
     derive_provisional_lthr_candidates,
+    evidence_end,
     holds_off_provisional_lthr,
     stored_candidate_rows,
     stored_candidates_for_sport,
@@ -215,6 +216,7 @@ def get_threshold_state(
     include_stale_candidates: bool,
     session: Session,
     include_execution_flags: bool = True,
+    activity_horizon: datetime | None = None,
 ) -> ThresholdStateResult:
     """The sanctioned threshold read (see the module docstring).
 
@@ -223,6 +225,12 @@ def get_threshold_state(
     selection, confidence and flag is computed over all of an anchor's candidates, so two
     readers with different caps select the same values. ``include_stale_candidates`` does
     change the selection: the targeting read drops stale evidence before it selects.
+
+    ``activity_horizon`` ends the activity-derived candidates (protocol extraction, the
+    provisional LTHR) at that instant instead of ``as_of``; the stored candidates and every
+    recency stay on ``as_of``. A read that scores an activity passes the one
+    ``horizon.scoring_horizon`` gives (the rule is said there); None, every other read,
+    keeps ``as_of``.
 
     Memoized per request on the full argument set: the dashboard's builders run
     this pipeline once per consumer with identical arguments (zones_view alone
@@ -233,6 +241,7 @@ def get_threshold_state(
     review enriches retest actions, never anchor selection or confidence.
     Full coaching reads retain that enrichment by default.
     """
+    end = evidence_end(as_of, activity_horizon)
     key = (
         "threshold_state",
         tenant_key(),
@@ -240,6 +249,7 @@ def get_threshold_state(
         tuple(anchor_ids) if anchor_ids is not None else None,
         tuple(anchor_families) if anchor_families is not None else None,
         as_of,
+        end,
         include_candidates,
         max_candidates_per_anchor,
         include_stale_candidates,
@@ -252,6 +262,7 @@ def get_threshold_state(
             anchor_ids=anchor_ids,
             anchor_families=anchor_families,
             as_of=as_of,
+            evidence_until=end,
             include_candidates=include_candidates,
             max_candidates_per_anchor=max_candidates_per_anchor,
             include_stale_candidates=include_stale_candidates,
@@ -267,6 +278,7 @@ def _get_threshold_state_uncached(
     anchor_ids: list[AnchorId] | None,
     anchor_families: list[AnchorFamily] | None,
     as_of: datetime,
+    evidence_until: datetime,
     include_candidates: bool,
     max_candidates_per_anchor: int,
     include_stale_candidates: bool,
@@ -313,8 +325,8 @@ def _get_threshold_state_uncached(
         stored = [c for c in stored_all if c.anchor_id in wanted_anchors]
         # The 90-day workout scan is the pipeline's expensive read, and the
         # dashboard runs the pipeline once per consumer — memoized per
-        # (tenant, sport, as_of) within a request (traen.memo; a no-op elsewhere).
-        derived = workout_candidates_for_sport(db, sport, as_of)
+        # (tenant, sport, as_of, evidence end) within a request (traen.memo; a no-op elsewhere).
+        derived = workout_candidates_for_sport(db, sport, as_of, evidence_until)
         # The provisional LTHR (audit §2.5): only for an anchor with no stored
         # candidate that holds it off (every source but a bare declaration and a
         # vendor estimate, `holds_off_provisional_lthr`), which is why it takes the anchors the stored read
@@ -323,7 +335,8 @@ def _get_threshold_state_uncached(
         # walks one `as_of` per activity DAY: an athlete with an LTHR on file
         # must not pay so much as a memo miss per day, and one without pays a
         # single scan per day under an active memo (the key is day-granular —
-        # every caller normalises `as_of` to end-of-day). Outside a memo the
+        # every caller normalises `as_of` to end-of-day, and a scoring read's evidence
+        # end to the end of the day before). Outside a memo the
         # scan repeats per `get_threshold_state` call exactly as the 90-day
         # workout scan above does, and for the same reason: the sync path enters
         # no `analytics_memo`.
@@ -335,8 +348,10 @@ def _get_threshold_state_uncached(
         # history) would pay it per day.
         provisional = (
             memoized(
-                ("provisional_lthr_candidates", tenant_key(), sport, as_of),
-                lambda: derive_provisional_lthr_candidates(db, sport, as_of, stored_anchor_ids=stored_anchor_ids),
+                ("provisional_lthr_candidates", tenant_key(), sport, as_of, evidence_until),
+                lambda: derive_provisional_lthr_candidates(
+                    db, sport, as_of, stored_anchor_ids=stored_anchor_ids, activity_horizon=evidence_until,
+                ),
             )
             if lthr_anchor is not None and lthr_anchor in wanted_anchors and lthr_anchor not in stored_anchor_ids
             else []

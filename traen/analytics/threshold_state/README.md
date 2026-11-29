@@ -97,6 +97,7 @@ traen/analytics/threshold_state/
   css_review.py          # reviewed css_400_200: CSS recomputed from the two timed laps
   declare.py             # record_declared_candidate: the one write path for a declared anchor
   formatters.py          # display strings at the boundary (4:15/km, 1:16/100m); storage stays canonical
+  horizon.py             # scoring_horizon: the horizon a read that scores an activity takes (E-S185)
   lthr_review.py         # reviewed LTHR: computed from stored samples and gated; the athlete's Claude judges the day
   maximality.py          # whether a declared test was performed near-maximally
   measurement.py         # measurement error and meaningful change (pure)

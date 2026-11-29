@@ -380,12 +380,14 @@ def test_the_commands_flag_list_and_unflag(mirror, cli_subject):
     lines = flagged.stdout.splitlines()
     assert lines[0] == f"flagged {GLITCH} (run, {OLD_DAYS[GLITCH].isoformat()}): {REASON}"
     # No threshold rests on these two runs (no HR window, no test), so none moves; the command that would
-    # re-score the other sessions is named all the same (WP34, owner choice 1).
+    # re-score the sessions after it is named all the same (WP34, owner choice 1), from the day after the
+    # recording, the first day scored on thresholds that can rest on it (E-S185).
+    after = (OLD_DAYS[GLITCH] + dt.timedelta(days=1)).isoformat()
     assert lines[1:] == [
-        "  no threshold the load model scores with moved on the recording's day or today; days in between "
-        f"may still have moved: `traen db retransform --since {OLD_DAYS[GLITCH].isoformat()} --dry-run` shows them",
+        "  no threshold the load model scores with moved on the day after the recording or today; days in "
+        f"between may still have moved: `traen db retransform --since {after} --dry-run` shows them",
         "  this recording was re-scored; other sessions keep the load they were scored with until "
-        f"`traen db retransform --since {OLD_DAYS[GLITCH].isoformat()}` re-scores them (add --dry-run first to "
+        f"`traen db retransform --since {after}` re-scores them (add --dry-run first to "
         "see what moves)",
     ]
 
@@ -404,7 +406,7 @@ def test_the_commands_flag_list_and_unflag(mirror, cli_subject):
         "flag", "anomalies", "retransformed", "thresholds_changed", "retransform_command", "declared_from_recording",
     }
     assert outcome["thresholds_changed"] == [] and outcome["declared_from_recording"] == []
-    assert outcome["retransform_command"] == f"traen db retransform --since {OLD_DAYS[GLITCH].isoformat()}"
+    assert outcome["retransform_command"] == f"traen db retransform --since {after}"
 
     assert runner.invoke(app, ["unflag", GLITCH]).exit_code == 1
     assert runner.invoke(app, ["flags"]).stdout.strip() == "no flagged recordings"
