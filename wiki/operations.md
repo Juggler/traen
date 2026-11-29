@@ -30,11 +30,13 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
   app role's append-only tables, each where its role exists and each ending in its own checks
   ([security](security.md), principles 7 and 8); it seeds no athlete); point the scheduled Job
   (`mirror-sync`) at the image; roll the container and wait until it is ready on that image;
-  smoke-test `GET https://traen.org/me`. Any migrate outcome but success stops the deploy with
+  smoke-test `GET https://traen.org/health`, which must answer `ok` from the image's own commit
+  (`deploy_scaleway.py`). Any migrate outcome but success stops the deploy with
   nothing rolled (a run that never started is retried once: the migration is idempotent).
-- **Reading a deploy back.** The app has no health route: the SPA's catch-all answers `/health`
-  with the shell and a 200, which proves only that the container serves. Which commit production
-  runs is the container's image tag (the commit SHA, `checks.yml`) with the container `ready`.
+- **Reading a deploy back.** `curl -s https://traen.org/health` answers
+  `{"status": "ok", "commit": "<sha>"}`: the commit production runs, and that its connection pool
+  reaches the database (`traen/app/health.py`). Scaleway's side of the same: the container's image
+  tag (the commit SHA, `checks.yml`) with the container `ready`.
 - **Rollback** is redeploying the previous image (re-run that commit's push run, which always
   rolls, or revert the commit and let CI redeploy; a dispatch deploys only `main`'s head). A
   re-run holds only until the next push to `main`, which deploys `main` again: the deploy base
@@ -82,7 +84,8 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
 - **One instance.** The MCP sign-in needs it: an OAuth code is spent once in the process that
   issued it (`traen/app/mcp/oauth.py`), so a second instance could redeem one twice. The swim-parse
   jobs are safe across instances (exactly-once claims; either side's sweeper adopts what the other
-  drops), at the price of a rare duplicate parse. The DB-free `/me` probe cannot see a dead connection pool.
+  drops), at the price of a rare duplicate parse. The DB-free `/me` probe cannot see a dead connection
+  pool; `/health` can, and stays off the probes (`traen/app/health.py` says why).
 - **Observability** is request telemetry plus Cockpit. One structlog line per request (route
   template, status, duration), 5xx at ERROR, and an `x-request-id` on every response bound into
   every downstream log line, so a screenshot of a failure is enough to find the whole story. Pure
@@ -252,8 +255,8 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
   device. A malformed key fails boot.
 - **Cloud Claude Code sessions hold none of these** ([cloud sessions](cloud-sessions.md)).
 - **After rotating a key, verify spend, not health**: the app once served traffic on a zero-credit
-  provider key while its health endpoint stayed 200. The probe is a real model call or a fresh
-  `llm_cost_events` row.
+  provider key while its health endpoint stayed 200 (`/health` asks only the database). The probe
+  is a real model call or a fresh `llm_cost_events` row.
 - Garmin credentials are Fernet-encrypted per athlete in Postgres; their tokens refresh through
   the freshener Worker.
 

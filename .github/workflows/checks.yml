@@ -463,7 +463,7 @@ jobs:
           if [ "$FORCE" = "true" ]; then
             python3 scripts/infra/deploy_scaleway.py --image "$IMAGE" --force-failed-migration
           else
-            python3 scripts/infra/deploy_scaleway.py --image "$IMAGE" --smoke-url https://traen.org/me
+            python3 scripts/infra/deploy_scaleway.py --image "$IMAGE" --smoke-url https://traen.org/health
           fi
 
   # A red main has to be said where a person looks: on 2026-09-20 a date time-bomb kept main red

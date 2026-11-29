@@ -596,6 +596,28 @@ def test_the_mcp_surface_check_fails_each_way_it_could_drift(tmp_path):
         assert needle in result.detail, needle
 
 
+def test_the_plugin_s_server_is_the_host_the_deploy_smoke_tests(tmp_path):
+    """The plugin's url is checks.yml's `--smoke-url` host plus `/mcp`. A smoke URL the check cannot
+    read (the old `/me` one) fails it, rather than skipping the comparison."""
+    import shutil
+
+    root = _repo_root()
+    for rel in _SURFACE_FILES:
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(root / rel, tmp_path / rel)
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "tests" / "traen").mkdir(parents=True)
+    assert served_text.check_mcp_surface(tmp_path).ok, served_text.check_mcp_surface(tmp_path).detail
+    checks = tmp_path / ".github" / "workflows" / "checks.yml"
+    text = checks.read_text(encoding="utf-8")
+    assert "--smoke-url https://traen.org/health" in text
+
+    checks.write_text(text.replace("https://traen.org/health", "https://elsewhere.example/health"), encoding="utf-8")
+    assert "but the deploy serves https://elsewhere.example" in served_text.check_mcp_surface(tmp_path).detail
+    checks.write_text(text.replace("https://traen.org/health", "https://traen.org/me"), encoding="utf-8")
+    assert "passes no `--smoke-url https://<host>/health`" in served_text.check_mcp_surface(tmp_path).detail
+
+
 @pytest.mark.parametrize("change", ["extra", "missing"])
 def test_the_plugin_holds_exactly_its_four_files(tmp_path, change):
     """Any file beyond the list fails, and so does a listed file that is gone (a skill's asset
