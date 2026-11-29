@@ -120,7 +120,8 @@ def test_five_reps_and_four_rests_are_addressed_with_their_prescribed_targets(ri
 def test_a_stale_ftp_resolves_each_target_on_the_anchor_its_outcome_used():
     """An FTP 120 days old on the ride's day is stale: out of the set that targets a session, in the
     stale-inclusive one the sync scores adherence on. Each rep's target resolves on that same 250 W, so a rep
-    never reads ``no_anchor`` beside the ``on_target`` its comparator read off the anchor (E-S185)."""
+    never reads ``no_anchor`` beside the ``on_target`` its comparator read off the anchor, and each says the
+    anchor is stale (E-S192): ``anchor_status`` is ``stale_admitted``, where a fresh FTP's target omits it."""
     with time_machine.travel(fx.CLOCK, tick=False):
         aid = fx.seed_five_by_five(ftp_age_days=120)
     structure = _structure(aid)
@@ -131,6 +132,45 @@ def test_a_stale_ftp_resolves_each_target_on_the_anchor_its_outcome_used():
         assert rep.target is not None and rep.target.resolution == "resolved", rep.target
         resolved = rep.target.resolved
         assert (resolved.anchor, resolved.anchor_value, resolved.value) == ("ftp", fx.FTP, 250.0)
+        assert resolved.anchor_status == "stale_admitted"
+    dumped = structure.model_dump(mode="json", exclude_none=True)
+    assert {seg["target"]["resolved"]["anchor_status"] for seg in dumped["segments"]
+            if seg.get("target", {}).get("resolved")} == {"stale_admitted"}
+
+
+def test_an_lthr_run_target_on_the_provisional_estimate_says_so(db_session):
+    """No stored LTHR: three steady wrist-HR runs give the provisional 168 bpm, which the comparator scores an
+    ``of: lthr_run`` bout against. The run on the day after reads it as its subject's set, and the bout's
+    target resolves on it marked ``provisional_estimate`` (E-S192)."""
+    from tests.traen.analytics.threshold_state.evidence_fixtures import hr_session, seed_wrist_runs, steady_series
+    from traen.analytics.session_analysis.segments import prescribed_target
+    from traen.db.models import RawActivity
+    from traen.schemas.interval_adherence import PlannedBout
+    from traen.timezone import use_athlete_zone
+
+    with use_athlete_zone("UTC"):
+        seed_wrist_runs(db_session)
+        run = hr_session(db_session, days_ago=0, hr=steady_series(150, 30))
+        key = db_session.get(RawActivity, run.raw_activity_id).provider_activity_id
+        with analytics_memo():
+            subject = load_subject(db_session, key)
+    assert subject.anchor_status == {"lthr_run": "provisional_estimate"}
+    bout = PlannedBout(order=1, set_id=None, intent="work", name="Steady", duration_seconds=1800.0,
+                       distance_meters=None, intensity_zone=None, intensity_percent=90, intensity_of="lthr_run",
+                       rpe_min=None, rpe_max=None, cadence_min=None, cadence_max=None, recovery_seconds_after=None,
+                       recovery_style=None)
+    target = prescribed_target(bout, rep_index=1, profile=subject.profile, zone_sets=subject.zone_sets,
+                               anchor_status=subject.anchor_status)
+    assert target.resolution == "resolved"
+    assert (target.resolved.anchor, target.resolved.anchor_status) == ("lthr_run", "provisional_estimate")
+    assert target.resolved.anchor_value == pytest.approx(168.0, abs=0.5)
+
+
+def test_a_fresh_anchors_target_carries_no_status(ride):
+    """Absent means fresh: the published target of a rep on a ten-day-old FTP has no ``anchor_status`` key."""
+    dumped = session_structure_dump(ride)
+    resolved = [seg["target"]["resolved"] for seg in dumped["segments"] if seg.get("target", {}).get("resolved")]
+    assert resolved and all("anchor_status" not in target for target in resolved)
 
 
 def test_the_map_is_the_same_on_every_read(ride):

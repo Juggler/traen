@@ -74,6 +74,7 @@ def _side(
         # By published name (``threshold_pace``, ``hr_max_run``), as every tool names an anchor;
         # ``anchors_differ`` is read off these keys, so it names them the same way.
         anchors=dict(sorted((field_name(k), _r(v)) for k, v in subject.profile.items())),
+        anchor_status=dict(sorted((field_name(k), v) for k, v in subject.anchor_status.items())) or None,
         not_carried=result.not_carried,
         rows=result.rows,
         coverage=subject.coverage,

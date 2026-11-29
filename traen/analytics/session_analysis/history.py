@@ -268,7 +268,9 @@ def _match(session: Session, activity: ActivityResult, signature: StructureSigna
         # Each anchor by its published name (``threshold_pace``, ``hr_max_run``), never the resolver's
         # field (``threshold_speed``, ``max_hr_run``): the toolkit evaluation's one vocabulary.
         anchors=HistoryAnchors(as_of=match_subject.day.isoformat(),
-                               values=dict(sorted((field_name(k), _r(v)) for k, v in match_subject.profile.items()))),
+                               values=dict(sorted((field_name(k), _r(v)) for k, v in match_subject.profile.items())),
+                               status=dict(sorted((field_name(k), v)
+                                                  for k, v in match_subject.anchor_status.items())) or None),
         conditions=conditions_of(activity, raw),
         has_stream=match_subject.stream is not None and match_subject.coverage.samples > 0,
         summary=_summary_of(match_subject),

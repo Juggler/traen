@@ -98,9 +98,10 @@ def session_context(
 # whole session as one effort) is present whenever reps were not aligned. A target
 # resolves through the comparator's anchor rule on the session's own day, on the one
 # set its outcome is scored on (`session_analysis/subject.py`, "Which anchors"):
-# `resolution` is resolved, no_target (an RPE-only or open step) or no_anchor (no
-# usable anchor that day — no target, never a wrong one). Offsets share the stored
-# bins' time base; ids are stable for the stored rows.
+# `resolution` is resolved, no_target (an RPE-only or open step) or no_anchor (that set
+# holds no value for the anchor — no target, never one the outcome was not scored on); a
+# target resolved on a stale or provisional anchor names it in `anchor_status`, absent when
+# fresh (E-S192). Offsets share the stored bins' time base; ids are stable for the stored rows.
 def session_structure(
     activity_key: Annotated[str, Field(description=_ACTIVITY_KEY_DESC)],
 ) -> dict:
