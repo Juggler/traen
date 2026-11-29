@@ -1,9 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
 
-# Binary reference artifacts — never line-ending-normalize
-*.npz binary
-
 # The Job's slot runner is parsed by /bin/sh inside the Linux image, and CRLF
 # from a Windows checkout would break it. Force LF everywhere.
 cron/* text eol=lf

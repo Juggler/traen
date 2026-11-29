@@ -125,10 +125,3 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["traen*"]
-
-# Ship the bundled intent-reference artifacts (kNN reference vectors + norm
-# stats + archetype previews) inside the wheel/sdist. intent_knn reads the
-# .npz files with numpy; without this they would be dropped from the installed
-# package.
-[tool.setuptools.package-data]
-"traen.transformers.intent_reference" = ["*.npz", "*.json", "*.md"]

@@ -6,15 +6,15 @@ session stimulus W4a): a zone's label is its band, and below the lower boundary 
 sample is ``easy``. They are the served zone systems' conventions, not measured
 metabolic domains.
 
-Four sources can label a session, and ``SessionIntent.label_source`` names the
-one that answered: ``bands`` (this module — band minutes inside the detected
-work bouts), ``volume_gate`` (this module — too little deliberate work to read a
+Every label is this module's, and ``SessionIntent.label_source`` names the reading
+that answered: ``bands`` (band minutes inside the detected work bouts,
+:func:`classify_session`), ``volume_gate`` (too little deliberate work to read a
 band, so duration and load decide recovery vs endurance — on a swim a pace-weighted
-reading in the load's place — or ``unclassified`` without even a duration),
-``knn`` (:mod:`traen.transformers.intent_knn`, archetype similarity) or
-``zone_distribution`` (a summary-only run or ride, :func:`classify_summary_average`). Which
-instrument owns a stream-backed session is decided in
-:func:`traen.transformers.intent_knn.classify_session_knn`.
+reading in the load's place — or ``unclassified`` without even a duration) or
+``zone_distribution`` (a summary-only run or ride, :func:`classify_summary_average`).
+A stream-backed session, steady or structured, takes :func:`classify_session`'s verdict
+(``garmin._session_label``). A row stored before W4d (2026-11-29) can still say ``knn``,
+the archetype-similarity labeller that then owned steady sessions, until it is retransformed.
 """
 
 from __future__ import annotations
@@ -79,8 +79,7 @@ _MIXED_THRESHOLD = 0.10
 _MIXED_MIN_SECOND_MINUTES = 10.0
 _STOCHASTIC_CONFIDENCE_CAP = 0.5
 # A summary's average has no bout structure to corroborate its label (warm-up included,
-# intervals averaged), so the summary-only path reports one fixed confidence — below the
-# k-NN's 0.40 fallback bar, so no reader mistakes it for a stream-backed verdict.
+# intervals averaged), so the summary-only path reports one fixed, low confidence (E-S153).
 _ZONE_DIST_CONFIDENCE = 0.35
 _HR_FALLBACK_PENALTY = 0.15
 _SPRINT_HR_PENALTY = 0.20
@@ -118,17 +117,16 @@ class SessionIntent:
     confidence: float
     strain: str | None
     #: The MEASURED minutes per band inside the work bouts: a physical record, which
-    #: other readers use (the composite copies it beside its own label). The label
-    #: decision reads it with :data:`VO2MAX_MAX_EFFORT_MINUTES` applied; this record
-    #: never has the rule applied.
+    #: other readers use. The label decision reads it with
+    #: :data:`VO2MAX_MAX_EFFORT_MINUTES` applied; this record never has the rule applied.
     intensity_band_summary: dict[str, float] = field(default_factory=dict)
     lower_boundary_basis: str | None = None
     lower_boundary_source: str | None = None
     upper_boundary_source: str | None = None
     #: Which instrument produced ``primary``/``secondary``/``confidence``:
-    #: ``"bands"``, ``"volume_gate"``, ``"knn"`` or ``"zone_distribution"`` (see
-    #: the module docstring). None only on the hand-built placeholders the
-    #: transformer emits when there was nothing to classify with.
+    #: ``"bands"``, ``"volume_gate"`` or ``"zone_distribution"`` (see the module
+    #: docstring). None only on the hand-built placeholders the transformer emits
+    #: when there was nothing to classify with.
     label_source: str | None = None
     #: The work-portion intensity figure (:func:`work_portion_intensity_ratio`) —
     #: warm-up and cool-down stripped, on the metric the bouts were detected on.

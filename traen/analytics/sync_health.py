@@ -450,9 +450,9 @@ def _garmin_activity_day(gmt: str | None, local: str | None, zone: dt.tzinfo) ->
     there is no GMT key. ``None`` when neither parses; the caller skips the row.
     """
     # Imported here, like the plan loader above: ``traen.transformers.garmin``
-    # brings the whole transform chain (numpy and the intent kNN) with it, and
-    # none of this module's importers — ``pipeline_health``, ``evidence_plan``,
-    # the ``sync_status`` tool — load that chain otherwise.
+    # brings the whole transform chain with it, and none of this module's
+    # importers — ``pipeline_health``, ``evidence_plan``, the ``sync_status``
+    # tool — load that chain otherwise.
     from traen.transformers.garmin import parse_start_time_gmt
 
     if gmt:

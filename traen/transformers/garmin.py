@@ -6,7 +6,6 @@ import math
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict, SkipValidation
 
@@ -37,8 +36,6 @@ from traen.transformers.domain_classifier import (
 )
 from traen.transformers.fit_parser import FitData, FitRecord, classify_hr_source, watch_steps
 from traen.transformers.histogram import compute_intensity_histogram
-from traen.transformers.intent_features import extract_features
-from traen.transformers.intent_knn import classify_session_knn
 from traen.transformers.interval_analytics import compute_interval_analytics
 from traen.transformers.interval_detector import classify_splits
 from traen.transformers.peak_calculator import (
@@ -54,7 +51,6 @@ from traen.transformers.swim_report import recorded_swum_seconds, summary_pace_r
 from traen.transformers.threshold_resolver import (
     ResolvedThresholds,
     hr_thresholds,
-    reference_feature_thresholds,
     resolve_thresholds,
 )
 from traen.transformers.title_generator import generate_title
@@ -69,10 +65,6 @@ from traen.transformers.zones import (
 )
 from traen.tss import DURATION_FALLBACK_TSS_PER_HOUR, tss
 from traen.zone_defaults import BIKE_HR_DEFAULTS, BIKE_POWER_DEFAULTS, RUN_HR_DEFAULTS
-
-if TYPE_CHECKING:
-    import numpy as np
-
 
 # Garmin activity type (the listing's ``activityType.typeKey``) → our SportType. The
 # display-name spellings (``gravel_unpaved_cycling``, ``virtual_running``) sit beside the
@@ -417,7 +409,7 @@ def _load_unmeasured(sport_type: SportType, load_basis: LoadBasis | None) -> boo
     """Whether a session's load measures no intensity: a run's, ride's or other sport's that is the
     duration fallback or none at all (E-S156). The fallback is a rate times the clock, so a label
     that read it would rest on duration alone. A swim's flat load is its rule, not a gap: its gate
-    reads its pace and its k-NN no load (:func:`_volume_gate_reading`, :func:`_intent_features`)."""
+    reads its pace (:func:`_volume_gate_reading`)."""
     return sport_type != SportType.SWIM and load_basis in (LoadBasis.DURATION, None)
 
 
@@ -1424,19 +1416,13 @@ def _from_stream(
         # two answers: was this ONE continuous effort, and where does its
         # work portion start and end (audit 2.10; see the constant).
         hr_pace_decoupling = _aerobic_decoupling(fit_data.records, sport_type=sport_type, bout_result=bout_result)
-        features, total_dur_s = _intent_features(
-            intent, thresholds, splits, sport_type, normalized, hr_pace_decoupling, load
-        )
         session_intent = _session_label(
-            features,
             intent,
             thresholds,
             bout_result,
             sport_type=sport_type,
-            resolver_sport=resolver_sport,
             normalized=normalized,
             athlete_metrics=athlete_metrics,
-            total_dur_s=total_dur_s,
             load=load,
             hr_pace_decoupling=hr_pace_decoupling,
         )
@@ -1723,10 +1709,10 @@ def _intent_stream(fit_data: FitData, thresholds: ResolvedThresholds) -> _Intent
     # indices match record positions; a position with no reading holds 0,
     # which no reader takes for a sample. `observed` marks the real
     # readings, `paused` the pause-fill: the work-portion mean, every
-    # bout's bands, mean and peak, and the k-NN features read the
-    # readings alone, and the detector passes over a dropout or a missing
-    # second while a pause still counts toward a recovery (BH-46, in
-    # part; `detect_bouts` says what each mask does).
+    # bout's bands, mean and peak read the readings alone, and the
+    # detector passes over a dropout or a missing second while a pause
+    # still counts toward a recovery (BH-46, in part; `detect_bouts`
+    # says what each mask does).
     if thresholds.metric == "power":
         raw_values = [r.power for r in fit_data.records]
     elif thresholds.metric == "speed":
@@ -1772,64 +1758,24 @@ def _session_bouts(
     return bout_result, analysis_bouts
 
 
-def _intent_features(
-    intent: _IntentStream,
-    thresholds: ResolvedThresholds,
-    splits: list[SplitResult],
-    sport_type: SportType,
-    normalized: dict,
-    hr_pace_decoupling: float | None,
-    load: _Load,
-) -> tuple[np.ndarray, int]:
-    """``(the k-NN's feature vector, the session's seconds)``, read on the reference thresholds' bouts."""
-    feature_thresholds = reference_feature_thresholds(thresholds)
-    feature_bout_result = detect_bouts(
-        intent.values,
-        feature_thresholds,
-        splits=splits,
-        sport_type=sport_type,
-        paused=intent.paused,
-        observed=intent.observed,
-    )
-    total_dur_s = int(normalized["duration_minutes"] * 60)
-    feature_vec = extract_features(
-        stream=intent.values,
-        bout_result=feature_bout_result,
-        thresholds=feature_thresholds,
-        total_duration_s=total_dur_s,
-        hr_pace_decoupling=hr_pace_decoupling,
-        # No load of a swim's: it is the clock, and the references' column is constant zero.
-        load_score=0.0 if sport_type == SportType.SWIM else load.load_score,
-        is_hr_fallback=intent.is_hr_fallback,
-        observed=intent.observed,
-    )
-    return feature_vec, total_dur_s
-
-
 def _session_label(
-    features: np.ndarray,
     intent: _IntentStream,
     thresholds: ResolvedThresholds,
     bout_result: BoutDetectorResult,
     *,
     sport_type: SportType,
-    resolver_sport: str,
     normalized: dict,
     athlete_metrics: dict,
-    total_dur_s: int,
     load: _Load,
     hr_pace_decoupling: float | None,
 ) -> dict:
-    """The session's label (``session_intent``): the k-NN composite, its work portion and decoupling basis."""
-    # Classified ONCE, after the whole-session ratio is settled. The
-    # composite (which instrument owns the label) is decided inside
-    # classify_session_knn from the session's own structure — never
-    # re-run here because a warm-up second was detected.
-    session_intent = classify_session_knn(
-        features,
-        resolver_sport,
-        bout_result=bout_result,
-        total_duration_s=total_dur_s,
+    """The session's label (``session_intent``): the band reader's verdict on the detector's bouts
+    (:func:`classify_session`), its work portion and decoupling basis."""
+    # Classified ONCE, after the whole-session ratio is settled, and never
+    # re-run because a warm-up second was detected.
+    session_intent = classify_session(
+        bout_result,
+        total_duration_s=int(normalized["duration_minutes"] * 60),
         intensity_ratio=load.intensity_ratio,
         hr_pace_decoupling=hr_pace_decoupling,
         is_hr_fallback=intent.is_hr_fallback,

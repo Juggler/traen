@@ -640,11 +640,43 @@ def _efforts(bands: list[str]) -> tuple[Effort, ...]:
 
 #: The recovery between work bouts, as a share of the work time, from which two bouts at tempo or
 #: above are two reps and not one effort the detector split at a stop (:func:`rest_fraction`).
-#: traen's own measurement, on runs only (``intent_knn``'s docstring; E-S118): on the 50 labelled
-#: runs every multi-bout session carried at least 12.3 % and every value from 3 % to 12 % scored the
+#: traen's own measurement, on runs only (E-S118, whose record follows): on the 50 labelled runs
+#: every multi-bout session carried at least 12.3 % and every value from 3 % to 12 % scored the
 #: same; on synthetic run probes a steady run with one to three stops of 40 s to 3 min carried at
-#: most 5 %. No bike and no longer stop was measured, and no published cut-off exists. The label
-#: gate (``intent_knn._bands_own_the_label``) reads the same number.
+#: most 5 %. No bike and no longer stop was measured, and no published cut-off exists.
+#:
+#: The record, measured 2026-09-02 on the 50 labelled runs with streams rebuilt from their lap
+#: splits (``test_session_intent_labeled_set``) and on synthetic runs at a threshold pace of
+#: 4.0 m/s. It chose the gate of that day's label composite, in which the band reader owned a
+#: session's label under the shipped row (d) and an archetype k-NN owned the rest (the k-NN left in
+#: W4d, 2026-11-29, when the band reader alone read 44/50 against the composite's 41/50). The
+#: second column is the label's agreement with the labelled runs under each gate; the third is a
+#: 92 min run at 0.86 of threshold pace with one 40 s standing stop::
+#:
+#:   gate                                          labelled    92 min @0.86 + one 40 s stop
+#:   bands always                                  32/50 64%
+#:   k-NN always (rule-based below 0.40)           33/50 66%
+#:   (a) >= 2 work bouts                           40/50 80%   flips to tempo (1.0)
+#:   (b) structure != continuous                   37/50 74%   holds; three stops -> long_intervals -> tempo
+#:   (c) >= 2 bouts, every gap >= 60 / 90 / 120 s  37/37/36    holds; flips at a 90 s (60 and 90 s variants) or
+#:                                                 (74/74/72%) a 2 min stop
+#:       >= 2 bouts, some gap >= 60 s              40/50 80%   holds; flips at a 90 s stop
+#:       >= 2 bouts, rest >= 5 / 8 / 10 % of work  40/50 80%   holds, also at a 90 s, 2 min or 3 min stop and
+#:                                                             at two or three 40 s stops in 60 min (5 % flips
+#:                                                             at two 45 s stops in 3 x 10 min: 90 s over
+#:                                                             1800 s = 5.0 %) — but hands cruise intervals at
+#:                                                             >= 1.02 with short jogs to the k-NN: vo2max
+#:   (d) >= 2 bouts AND (rest >= 10 % OR the band  40/50 80%   holds every stop probe above; threshold on every
+#:       verdict is threshold / vo2max / sprint)               cruise probe — SHIPPED
+#:       >= 2 bouts AND that band verdict alone    38/50 76%   no rest clause: loses the two easy two-bout
+#:                                                             runs the k-NN reads as tempo (0.42)
+#:
+#: The rest fraction tells a stop from a recovery: every labelled multi-bout session carries >= 12 %
+#: (the least, 09c140782dad, 12.3 %), a steady run with one to three stops <= 5 % in every probe
+#: (0.7 % for the 40 s stop), and on the labelled set every value from 3 % to 12 % ties at 40/50. A
+#: minimum gap (c) costs three labelled VO2max sessions whose lap-detected reps abut (0 s gaps):
+#: 5f5d2f8c561d, a2f0566a7f95, df73f72df286. Bout count alone (a) makes the answer depend on the
+#: watch: one 40 s standing stop splits a steady run into two bouts.
 STRUCTURED_MIN_REST_FRACTION = 0.10
 
 #: The bands a rep sits in for the rest clause: tempo or above. Endurance or easy bouts split by a
