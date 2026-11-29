@@ -141,13 +141,17 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
+      # `main`'s own copy of the script (HEAD^1), not the merged tree's: a PR that edits the verdict
+      # is judged by the verdict it would replace.
       - name: Ask whether the gate's verdict holds for the current main
         id: verdict
         if: steps.mergeref.outputs.ok == 'true'
         env:
           RECORD: ${{ runner.temp }}/tested-merge/tested-merge.txt
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-        run: bash scripts/ci/verdict_holds.sh >> "$GITHUB_OUTPUT"
+        run: |
+          git show 'HEAD^1:scripts/ci/verdict_holds.sh' > "$RUNNER_TEMP/verdict_holds.sh"
+          bash "$RUNNER_TEMP/verdict_holds.sh" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-python@v5
         if: steps.mergeref.outputs.ok == 'true'
