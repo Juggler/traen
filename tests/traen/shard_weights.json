@@ -468,7 +468,6 @@
 "tests/traen/test_overview_fixed_load.py": 0.0,
 "tests/traen/test_pace_clock_rule.py": 0.5,
 "tests/traen/test_past_done_guard.py": 4.8,
-"tests/traen/test_plan_carry_over.py": 3.5,
 "tests/traen/test_prediction_record.py": 8.8,
 "tests/traen/test_put_derives_duration.py": 1.8,
 "tests/traen/test_reader_text.py": 0.0,

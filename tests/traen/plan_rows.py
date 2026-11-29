@@ -6,7 +6,7 @@ key-session link: the tools write sessions alone (``put_sessions``). The rows ar
 read — the Week page's note, the week drift — so the fixtures store them directly, and this
 module carries what that takes: the YAML parse into the week's model, the stored form of a
 rule list and the week token a seed checks. The season row (``plan_macro``) is read by
-nothing but the one-shot carry-over since plan-store package 5; a fixture stores it as raw
+nothing since plan-store package 5 (its one-shot carry-over, D166, ran and left); a fixture stores it as raw
 JSON (:data:`MACRO_COLUMNS`, :func:`parse_macro_text`, :func:`macro_row`), with ids for its
 entities minted where the fixture's YAML has none.
 

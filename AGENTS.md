@@ -169,9 +169,8 @@ why, how to reverse it.
 ## The CLI
 
 `traen --help` and each command's `--help` are the map (`traen/cli.py` wires one thin module per
-command in `traen/commands/`). What they do not say: no command writes the plan but the
-operator-only, one-shot `plan carry-over` (D166); the push key `notify keygen` mints is never
-minted again (a new one orphans every device); `shoes kind-corrections OUT` only reads, and writes
+command in `traen/commands/`). What they do not say: no command writes the plan; the push key
+`notify keygen` mints is never minted again (a new one orphans every device); `shoes kind-corrections OUT` only reads, and writes
 its cases outside the repository.
 `scripts/prod/traen_prod.py --subject <email> [--write] -- <command>` runs one command against
 production as one athlete, on the read-only role unless `--write`.

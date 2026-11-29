@@ -492,10 +492,10 @@ The product invariants (the Structured Authoring Contract and the past/done guar
   makes an ordinary undo; else a write already undone answers the undo in force; else it is refused. Then
   that its weeks did not move, and the past/done guard again, and it writes in one transaction. A removal is a `(removed)`
   revision holding the last state, not the suffix alone. Its rows carry `reverts_write_id`.
-- **The season row is dormant** (`plan_macro`, D9, D169): no product code reads or writes it but
-  the one-shot `traen plan carry-over` (D166), which carried its profile values (as facts with
-  `declares`), windows (facts with `window`) and injuries (a fact and an episode each) into the plan
-  store; `season-row-dormant` fails any other reference. The Profile, the commitment filter and
+- **The season row is dormant** (`plan_macro`, D9, D169): no product code reads or writes it. A
+  one-shot carry-over (D166) moved its profile values (as facts with `declares`), windows (facts
+  with `window`) and injuries (a fact and an episode each) into the plan store and was removed
+  after its one run; `season-row-dormant` fails any reference. The Profile, the commitment filter and
   the declared weight read the plan store (`traen.plan.items_read`).
 - Every comparison of a submission with the stored session goes through
   `derived.baseline(stored, anchors)`: the change kind, the prediction carry-forward, the
@@ -512,8 +512,7 @@ The product invariants (the Structured Authoring Contract and the past/done guar
 
 Stated in code: `plan/validation.py` (the module docstring: submission guards vs the corpus
 suite, the hard/quality/easy classes, the asymmetric strength band, the four target gates),
-`plan/prescriptions/strength.py`, `coach/items/carry_over.py` (what the carry-over carries and how
-it dates each value),
+`plan/prescriptions/strength.py`,
 `forecast/estimator.minutes_to_store` (derived minutes on every write), `prescription/derive.py`
 (effective intensity is derived, never authored), `plan_vocabulary.is_key_session` /
 `is_session_id`, `coach/draft.py`.

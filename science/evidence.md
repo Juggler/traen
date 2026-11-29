@@ -1149,7 +1149,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-23, by sport-science-reviewer, plan-store P5 pre review
-- **Used in:** `traen plan carry-over`; `FactFormat.said_on`; **Status:** current
+- **Used in:** the one-shot carry-over (D166, removed after its one run); `FactFormat.said_on`; **Status:** current
 
 ### E-S128: Coggan's power levels carry CR10 ratings; L2 is "all day"
 - **Claim:** L1 <2, L2 2-3 (56-75 % of threshold power, "All day"), L3 3-4, L4 4-5 (held as 10-30 min blocks), L5 6-7, L6 >7; 5-6 has no row.

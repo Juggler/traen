@@ -1,5 +1,5 @@
-"""The ``season-row-dormant`` harness check: nothing but its ORM, ``register_models`` and the
-carry-over names the old season row (plan-store package 5).
+"""The ``season-row-dormant`` harness check: nothing but its ORM and ``register_models`` names the
+old season row (plan-store package 5).
 
 Each case plants a module under ``tmp_path`` (the harness's ``ROOT`` pointed there) and checks the
 offender is named by file and line; a docstring or comment that names the row passes. The shipped
@@ -18,7 +18,7 @@ from scripts.harness import paths as harness_paths
 @pytest.fixture
 def tree(tmp_path, monkeypatch):
     monkeypatch.setattr(harness_paths, "ROOT", tmp_path)
-    for rel in ("traen/db/coach_models.py", "traen/coach/items/carry_over.py", "traen/db/session.py"):
+    for rel in ("traen/db/coach_models.py", "traen/db/session.py"):
         path = tmp_path / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("class PlanMacro:\n    __tablename__ = 'plan_macro'\n", encoding="utf-8")

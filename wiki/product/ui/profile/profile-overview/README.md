@@ -27,9 +27,9 @@ row is not read (D166).
 - AC-1: WHEN the athlete has declared nothing and has no episode THEN Profile shows their name from their own
   record, the sex row, the thresholds and the zone tables, and no other physiology row or injury.
   verified: tests/traen/pages/dashboard/test_profile.py::test_build_profile_payload_with_nothing_declared_is_the_athletes_own
-- AC-2: WHEN the old season profile was carried over and the row changes later THEN Profile shows the carried
-  values, each with its first day on record, the episodes in order, and nothing from the row.
-  verified: tests/traen/pages/dashboard/test_profile.py::test_the_profile_is_the_carried_facts_and_never_the_season_row
+- AC-2: WHEN the old season row is on record and changes later THEN Profile shows the declared values, each
+  with the day it was said, the episodes in order, and nothing from the row.
+  verified: tests/traen/pages/dashboard/test_profile.py::test_the_profile_is_the_plan_stores_facts_and_never_the_season_row
 - AC-3: WHEN a measured weight lies in the 7 days to the FTP's test THEN the watts per kilo is over it, dated;
   with only a declared weight, both days are shown.
-  verified: tests/traen/pages/dashboard/test_profile.py::test_the_ftp_ratio_is_over_the_measured_week_to_the_test_when_there_is_one, tests/traen/pages/dashboard/test_profile.py::test_the_profile_is_the_carried_facts_and_never_the_season_row
+  verified: tests/traen/pages/dashboard/test_profile.py::test_the_ftp_ratio_is_over_the_measured_week_to_the_test_when_there_is_one, tests/traen/pages/dashboard/test_profile.py::test_the_profile_is_the_plan_stores_facts_and_never_the_season_row
