@@ -23,10 +23,10 @@ instructions. Its token gates the plan writes (brief-token).
   session write prints it, and the week part prints no minutes.
   verified: tests/traen/plan_items/test_brief_dose.py::test_the_dose_part_comes_second_and_is_never_cut, tests/traen/plan_items/test_brief_dose.py::test_this_week_and_next_keeps_role_hours_and_intent_and_prints_no_minutes
 - AC-3: WHEN the dose cannot be read THEN the brief stands with one line in its place.
-  verified: tests/traen/plan_items/test_brief_dose.py::test_a_dose_read_that_raises_leaves_the_brief_with_one_line_logged_by_type
+  verified: tests/traen/plan_items/test_brief_dose.py::test_a_dose_read_that_raises_leaves_the_brief_with_one_line_logged_by_type, tests/traen/plan_items/test_brief_dose.py::test_a_fallback_after_a_dose_read_that_raised_says_the_week_items_roles_went_too
 - AC-4: WHEN the athlete gave input in the app since the previous brief THEN its top counts it by kind,
   and leaves out what Claude recorded.
-  verified: tests/traen/app/test_brief_input_mark.py::test_part_one_counts_the_athletes_input_since_the_previous_brief_and_not_claudes
+  verified: tests/traen/app/test_brief_input_mark.py::test_part_one_counts_the_athletes_input_since_the_previous_brief_and_not_claudes, tests/traen/plan_items/test_brief.py::test_part_one_counts_input_that_landed_while_the_previous_brief_was_read
 - AC-5: WHEN the brief is cut THEN each rule in force, open gate and current fact window keeps its id.
   verified: tests/traen/plan_items/test_brief_cuts.py::test_every_cut_and_the_fallback_still_name_each_rule_gate_and_window
 - AC-6: WHEN parts are left out THEN the brief says so at its top.

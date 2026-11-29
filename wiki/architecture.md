@@ -81,9 +81,11 @@ nothing else").
 - **Read before write.** `put_sessions` and `put_plan_items` take the `brief_token` of `plan_brief`
   (`traen/app/tools/plan_gate.py`): none is `NO_BRIEF`; a stale, expired, forged or another
   athlete's is `STALE_BRIEF`; both name `plan_brief` and write nothing. The gate is the adapters'.
-  Both compare the token's stamp under the athlete's item lock, in the write's own transaction
-  (`item-write-stamp` holds every caller of both core writes to it; the session write's comparison is
-  handed in, since `coach/write/` may not import the item write). Lock order: the item lock, then
+  Both compare the token's two marks, the item stamp and the athlete's input in the app
+  (`interactions/input_log.py`, D199), under the athlete's item lock, in the write's own transaction
+  (`item-write-stamp` holds every caller of both core writes to it, `athlete-input-noted` every writer
+  of that input to noting it; the session write's comparison is handed in, since `coach/write/` may
+  not import the item write). Lock order: the item lock, then
   the week rows; a plan write's wait past 10 s (`db/scoped.py`, `LOCK_WAIT`, `plan_revert` included) is `BUSY`, a
   named retry. An item write returns a fresh token only after a change; `plan_revert` is not gated
   and hands out none. Both writes' YAML takes no anchor, alias or merge key (`schemas/yaml_keys.py`).
