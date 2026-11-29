@@ -119,8 +119,9 @@ its seconds, so the coverage stays deliberately thin.
   (2026-08-13), and `main` has no branch protection. A PR's green run may sit on a stale base, so
   `auto-merge.yml` merges one PR at a time and first merges the gated commit into the current
   `main` (`scripts/ci/merge_into_main.sh`), then refuses on two Alembic heads or on lint failing in
-  that tree (a name another PR removed meanwhile). The suite is not re-run there, so a break that
-  shows only when a test runs still reaches `main`, whose own run then goes red.
+  that tree (a name another PR removed meanwhile). When `main` has since changed a path the suite
+  reads, it does not merge on that run: it merges `main` into the branch, whose new run tests the
+  merged code first ([workflow](workflow.md#ci-events)).
 - **Locked dependencies.** CI installs `uv sync --locked --extra dev`, the same lock the image
   installs; a new version arrives only through a `uv lock` in a PR.
 - **A throwaway Postgres, fsync off** (`fsync`, `synchronous_commit` and `full_page_writes` off).

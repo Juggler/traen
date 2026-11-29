@@ -15,8 +15,11 @@ the job installs nothing to run it. The steps, in order:
    A run already under way keeps its own image.
 3. **Container.** Roll the container to the image, then wait until it is `ready` on that
    image.
-4. **Smoke test.** `GET /me` must answer 200 with JSON carrying an `email` key. CI passes
-   `--smoke-url https://traen.org/me` (ARCH-018); without it, the container's own endpoint.
+4. **Smoke test.** `GET /health` must answer 200 with `status` `ok` and the commit the image's
+   tag names: the answer comes from the new container, and that container's pool reaches the
+   database (`traen/app/health.py`). A 503, another commit's answer or the SPA's shell is asked
+   again, six tries 10 s apart; still wrong after that, the deploy fails. CI passes
+   `--smoke-url https://traen.org/health` (ARCH-018); without it, the container's own endpoint.
 
 `--force-failed-migration` gives the migrate run a contextual startup command that exits
 1. The deploy must then stop at step 1: the script confirms the container's image is
@@ -33,6 +36,7 @@ from __future__ import annotations
 import argparse
 import http.client
 import json
+import re
 import sys
 import time
 import urllib.error
@@ -130,17 +134,28 @@ def roll_container(scw: Scw, app: dict, image: str, *, out, sleep, clock) -> dic
     return ready
 
 
-def smoke(url: str, *, attempts: int = 6, sleep=time.sleep) -> None:
-    """GET /me answers 200 with JSON carrying an `email` key (null when signed out)."""
+def image_commit(image: str) -> str | None:
+    """The commit an image's tag names (checks.yml tags each image with its commit, the one its
+    `BUILD_COMMIT` carries), or None when the tag is not a commit."""
+    name = image.rsplit("/", 1)[-1]
+    tag = name.rsplit(":", 1)[-1] if ":" in name else ""
+    return tag if re.fullmatch(r"[0-9a-f]{7,40}", tag) else None
+
+
+def smoke(url: str, *, commit: str | None = None, attempts: int = 6, sleep=time.sleep) -> None:
+    """GET /health answers 200 with `status` `ok` and, when `commit` is given, that build's commit."""
     last = ""
     for attempt in range(attempts):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}),
                                         timeout=30) as response:
                 body = json.loads(response.read().decode("utf-8"))
-                if response.status == 200 and isinstance(body, dict) and "email" in body:
+                healthy = response.status == 200 and isinstance(body, dict) and body.get("status") == "ok"
+                if healthy and (commit is None or body.get("commit") == commit):
                     return
-                last = f"{response.status} without an email key"
+                # Another commit: the old container, still answering for a moment after the roll.
+                last = (f"200 from commit {body.get('commit')!r}, not {commit!r}" if healthy
+                        else f"{response.status} without status ok")
         # OSError covers URLError and timeouts, and also a connection the edge resets or drops
         # while the container warms up, which `getresponse()` raises bare; HTTPException covers a
         # body cut short. Each is a reason to ask again, not to fail a deploy that has rolled.
@@ -154,7 +169,7 @@ def smoke(url: str, *, attempts: int = 6, sleep=time.sleep) -> None:
 def deploy(image: str, *, forced: bool = False, smoke_url: str | None = None, scw: Scw = json_out,
            out: Callable[[str], None] = print, sleep: Callable[[float], None] = time.sleep,
            clock: Callable[[], float] = time.monotonic, probe: Callable[[str], None] | None = None) -> int:
-    probe = probe or (lambda url: smoke(url, sleep=sleep))
+    probe = probe or (lambda url: smoke(url, commit=image_commit(image), sleep=sleep))
     migrate_job = job_definition(scw, MIGRATE)
     app = container(scw)
     if migrate_job is None:
@@ -185,7 +200,7 @@ def deploy(image: str, *, forced: bool = False, smoke_url: str | None = None, sc
         out("container: not created yet (Terraform has not created it); skipped")
         return 0
     ready = roll_container(scw, app, image, out=out, sleep=sleep, clock=clock)
-    url = smoke_url or ready["public_endpoint"].rstrip("/") + "/me"
+    url = smoke_url or ready["public_endpoint"].rstrip("/") + "/health"
     probe(url)
     out(f"smoke: GET {url} answered 200")
     return 0
@@ -196,7 +211,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--image", required=True, help="rg.fr-par.scw.cloud/<namespace>/app:<sha>")
     ap.add_argument("--force-failed-migration", action="store_true",
                     help="TEST-006: a migration forced to fail must stop the deploy")
-    ap.add_argument("--smoke-url", help="the /me URL to smoke-test (default: the container's own endpoint)")
+    ap.add_argument("--smoke-url", help="the /health URL to smoke-test (default: the container's own endpoint)")
     args = ap.parse_args(argv)
     try:
         return deploy(args.image, forced=args.force_failed_migration, smoke_url=args.smoke_url or None)

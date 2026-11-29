@@ -188,8 +188,9 @@ green, and leaves no branch behind. A merged branch is finished; follow-up work 
   `git push --no-verify` only when you truly know better.
 - **Larger or parallel work: a `claude/*` branch and a PR**, in a git worktree when it touches many
   files. On a green gate `auto-merge.yml` squash-merges it and deletes the branch (never a draft);
-  it merges only the commit that gate ran on, so a later push waits for its own run. A red PR
-  stays open as the one signal to fix. A green `main` deploys itself to Scaleway when a
+  it merges only the commit that gate ran on, so a later push waits for its own run, and when
+  `main` moved under that run it merges `main` into the branch first (pull before you push again).
+  A red PR stays open as the one signal to fix. A green `main` deploys itself to Scaleway when a
   deploy-relevant path changed (`checks.yml`; `operations.md`).
 - **Protect in-flight work.** Git holds code only; athlete data stays in Postgres. Commit early and
   often; never `git stash`; never `git checkout` / `restore` / `reset` files you did not change,

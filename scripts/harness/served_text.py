@@ -911,8 +911,12 @@ def _mcp_offenders_in_plugin(base: Path) -> list[str]:
     server = mcp_servers.get("traen") or {}
     if list(mcp_servers) != ["traen"] or server.get("type") != "http" or set(server) != {"type", "url"}:
         offenders.append(f".mcp.json declares {mcp_servers!r}: one http server, traen, with only its url")
-    smoke = re.search(r"--smoke-url (https://[^/\s]+)/me", (base / ".github" / "workflows" / "checks.yml").read_text(
-        encoding="utf-8")) if (base / ".github" / "workflows" / "checks.yml").is_file() else None
+    checks = base / ".github" / "workflows" / "checks.yml"
+    smoke = re.search(r"--smoke-url (https://[^/\s]+)/health\b", checks.read_text(encoding="utf-8")) \
+        if checks.is_file() else None
+    if checks.is_file() and smoke is None:
+        offenders.append("checks.yml's deploy passes no `--smoke-url https://<host>/health`: the plugin's url "
+                         "is read from it")
     if smoke is not None and server.get("url") != f"{smoke.group(1)}/mcp":
         offenders.append(f".mcp.json points at {server.get('url')!r}, but the deploy serves {smoke.group(1)}: "
                          f"the plugin's url is {smoke.group(1)}/mcp")
@@ -932,7 +936,8 @@ def check_mcp_surface(root: Path | None = None) -> CheckResult:
     `PLUGIN_FILES` (the manifest, `.mcp.json`, and the `athlete-notes` skill's `SKILL.md` and
     `assets/project-instructions.md`), `plugin.json` has a `skills` key or the marketplace entry sets
     `strict` (the default `skills/` scan finds the skill, E-A24), the marketplace version differs, or
-    the one `http` server is not `checks.yml`'s `--smoke-url` origin plus `/mcp`. Why: the owner's
+    the one `http` server is not `checks.yml`'s `--smoke-url` origin plus `/mcp` (a `checks.yml` whose
+    deploy names no `https://<host>/health` smoke URL fails too, rather than skip that). Why: the owner's
     brief (2026-10-16), all the tools and nothing else, every call authored `mcp`; since WP35 the
     plugin also ships one skill, whose shape and caps `plugin-skill` holds. Fix: keep the surface to
     that shape; a new plugin file is added to `PLUGIN_FILES` with its own decision. `root` is for tests."""

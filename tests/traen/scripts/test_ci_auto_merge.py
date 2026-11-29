@@ -10,6 +10,12 @@ ordering in one workflow file. A tidy-up could drop a step, ungate the merge or 
 and every PR would still merge, green, with nothing red to say so. (`automerge-gate-lockstep`
 holds the job's other gate, the `repo harness` evidence, to checks.yml.)
 
+The merge also waits on the `verdict` step (`scripts/ci/verdict_holds.sh`): a green run tested the
+PR merged into `main` as it was then, and when `main` has since changed what the suite reads, the
+`update` step brings the branch up to date instead of merging, so the new head's own run tests the
+merged code. The two are exact complements behind the head check and lint. The verdict script is
+the merged tree's, so the PR's code: it gets no token. The update holds the PAT, so it is inline.
+
 The job also takes only this repository's own branches (`own_branch_problems`). A fork's PR runs
 `checks` from its own copy of checks.yml, so it can make `repo harness` pass, and its branch can be
 named `claude/...`; the merge job runs as the base repository, so without the rule it would run
@@ -28,9 +34,14 @@ WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "auto
 
 #: The one expression that gates on the re-check, exactly: anything wider (`|| always()`) is no gate.
 AFTER_THE_RECHECK = "steps.mergeref.outputs.ok == 'true'"
+#: The merge waits on the re-check AND a verdict that holds; the update on the re-check and anything else.
+MERGE_GATE = f"{AFTER_THE_RECHECK} && steps.verdict.outputs.holds == 'true'"
+UPDATE_GATE = f"{AFTER_THE_RECHECK} && steps.verdict.outputs.holds != 'true'"
 HEAD_CHECK = "check_repo.py --only alembic-single-head"
 LINT = "check_repo.py --only ruff"
 MERGE = "gh pr merge"
+VERDICT = "scripts/ci/verdict_holds.sh"
+UPDATE = "/update-branch"
 #: The job's condition must hold the run's head to this repository, conjoined, not or-ed.
 OWN_REPOSITORY = "github.event.workflow_run.head_repository.full_name == github.repository"
 #: The PR lookup must drop a fork's PR that shares the branch name.
@@ -77,23 +88,39 @@ def merge_problems(doc: dict) -> list[str]:
     elif "scripts/ci/merge_into_main.sh" not in str(steps[recheck].get("run") or ""):
         problems.append("the `mergeref` step does not merge the PR into main")
 
-    for label, needle in (("the head check", HEAD_CHECK), ("the lint check", LINT), ("the merge", MERGE)):
+    gated = (("the head check", HEAD_CHECK, AFTER_THE_RECHECK), ("the lint check", LINT, AFTER_THE_RECHECK),
+             ("the verdict", VERDICT, AFTER_THE_RECHECK), ("the merge", MERGE, MERGE_GATE),
+             ("the update", UPDATE, UPDATE_GATE))
+    for label, needle, gate in gated:
         found = [(i, step) for i, step in enumerate(steps) if needle in str(step.get("run") or "")]
         if not found:
             problems.append(f"no step runs {label} ({needle!r})")
         for i, step in found:
-            if str(step.get("if") or "").strip() != AFTER_THE_RECHECK:
-                problems.append(f"{label} does not wait on {AFTER_THE_RECHECK!r}")
+            if " ".join(str(step.get("if") or "").split()) != gate:
+                problems.append(f"{label} does not wait on {gate!r}")
             if recheck is not None and i < recheck:
                 problems.append(f"{label} runs before `mergeref`, on `main`'s tree")
             if "continue-on-error" in step:
                 problems.append(f"{label} may fail without stopping the job")
 
-    merges = [i for i, step in enumerate(steps) if MERGE in str(step.get("run") or "")]
+    def at(needle: str) -> list[int]:
+        return [i for i, step in enumerate(steps) if needle in str(step.get("run") or "")]
+
     for label, needle in (("the head check", HEAD_CHECK), ("the lint check", LINT)):
-        checks = [i for i, step in enumerate(steps) if needle in str(step.get("run") or "")]
-        if checks and merges and max(checks) > min(merges):
-            problems.append(f"{label} runs after the merge, when refusing is too late")
+        for acting, act in (("the merge", MERGE), ("the update", UPDATE)):
+            if at(needle) and at(act) and max(at(needle)) > min(at(act)):
+                problems.append(f"{label} runs after {acting}, when refusing is too late")
+    if at(VERDICT) and at(MERGE) and max(at(VERDICT)) > min(at(MERGE)):
+        problems.append("the verdict is asked after the merge")
+
+    for step in (steps[i] for i in at(VERDICT)):
+        if "secrets." in str(step.get("env") or "") or "token" in str(step.get("env") or "").lower():
+            problems.append("the verdict step hands a token to the merged tree's code (the PR's)")
+    for step in (steps[i] for i in at(UPDATE)):
+        if "scripts/" in str(step.get("run")):
+            problems.append("the update runs a script from the merged tree with the PAT in reach")
+        if '-f "expected_head_sha=$HEAD_SHA"' not in str(step.get("run")):
+            problems.append("the update is not pinned to the gated head (`expected_head_sha`)")
     return problems
 
 
@@ -190,8 +217,62 @@ def test_ungating_the_merge_is_caught():
 
 def test_widening_the_merge_gate_is_caught():
     doc = _served()
-    _named(doc, MERGE)["if"] = f"{AFTER_THE_RECHECK} || always()"
+    _named(doc, MERGE)["if"] = f"{MERGE_GATE} || always()"
     assert any("the merge does not wait" in problem for problem in merge_problems(doc))
+
+
+def test_merging_on_a_verdict_that_does_not_hold_is_caught():
+    """The merge gated on the re-check alone merges a stale green over a `main` it never saw."""
+    doc = _served()
+    _named(doc, MERGE)["if"] = AFTER_THE_RECHECK
+    assert any("the merge does not wait" in problem for problem in merge_problems(doc))
+
+
+def test_dropping_the_verdict_is_caught():
+    doc = _served()
+    doc["jobs"]["merge"]["steps"] = [step for step in _steps(doc) if VERDICT not in str(step.get("run") or "")]
+    assert any("no step runs the verdict" in problem for problem in merge_problems(doc))
+
+
+def test_asking_the_verdict_after_the_merge_is_caught():
+    doc = _served()
+    _move_behind(doc, VERDICT, MERGE)
+    assert any("the verdict is asked after the merge" in problem for problem in merge_problems(doc))
+
+
+def test_a_verdict_step_holding_a_token_is_caught():
+    doc = _served()
+    _named(doc, VERDICT)["env"]["GH_TOKEN"] = "${{ secrets.GITHUB_TOKEN }}"
+    assert any("hands a token" in problem for problem in merge_problems(doc))
+
+
+def test_an_update_that_also_runs_on_a_holding_verdict_is_caught():
+    doc = _served()
+    _named(doc, UPDATE)["if"] = AFTER_THE_RECHECK
+    assert any("the update does not wait" in problem for problem in merge_problems(doc))
+
+
+def test_updating_before_the_head_check_is_caught():
+    """Two heads or a lint failure in the merged tree is said on the PR; an update would hide it."""
+    doc = _served()
+    steps = _steps(doc)
+    update = _named(doc, UPDATE)
+    steps.remove(update)
+    steps.insert(steps.index(_named(doc, HEAD_CHECK)), update)
+    assert any("the head check runs after the update" in problem for problem in merge_problems(doc))
+
+
+def test_an_update_run_from_the_merged_tree_is_caught():
+    doc = _served()
+    _named(doc, UPDATE)["run"] += "\nbash scripts/ci/update_branch.sh\n"
+    assert any("runs a script from the merged tree" in problem for problem in merge_problems(doc))
+
+
+def test_an_update_not_pinned_to_the_gated_head_is_caught():
+    doc = _served()
+    step = _named(doc, UPDATE)
+    step["run"] = step["run"].replace(' -f "expected_head_sha=$HEAD_SHA"', "")
+    assert any("not pinned to the gated head" in problem for problem in merge_problems(doc))
 
 
 def test_merging_before_the_recheck_is_caught():

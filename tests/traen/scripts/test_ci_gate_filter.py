@@ -10,11 +10,17 @@ paths-filter matches with picomatch (`dot: true`) and, under `predicate-quantifi
 is gate-relevant only when it matches EVERY pattern; a `!` pattern matches a file its glob does
 not. A change is gate-relevant when any of its files is. `_glob` is the subset of picomatch the
 filter uses (`**`, `*`, literals); `test_the_matcher_reads_globs_as_picomatch_does` pins it.
+
+auto-merge reads the same exclusions a second way: a green PR merges over a `main` that moved
+since its run only when every path `main` changed is one of them (`scripts/ci/verdict_holds.sh`,
+its `INERT` list, held equal to the served one here; test_ci_verdict_holds.py runs the cases below
+through it).
 """
 
 from __future__ import annotations
 
 import re
+import shlex
 from pathlib import Path
 
 import pytest
@@ -25,6 +31,7 @@ from scripts.harness import ci_infra
 ROOT = Path(__file__).resolve().parents[3]
 
 WORKFLOW = ROOT / ".github" / "workflows" / "checks.yml"
+VERDICT = ROOT / "scripts" / "ci" / "verdict_holds.sh"
 
 
 def _served_gate_patterns() -> list[str]:
@@ -120,3 +127,16 @@ def test_a_change_touching_code_runs_the_suite(change):
 ])
 def test_the_matcher_reads_globs_as_picomatch_does(pattern, path, hit):
     assert bool(_glob(pattern).match(path)) is hit
+
+
+def _verdict_inert_patterns() -> list[str]:
+    (line,) = [line for line in VERDICT.read_text(encoding="utf-8").splitlines() if line.startswith("INERT=(")]
+    return shlex.split(line.removeprefix("INERT=(").removesuffix(")"))
+
+
+def test_auto_merge_s_verdict_calls_inert_exactly_what_the_gate_filter_excludes():
+    """A path the script called inert and the filter gates would merge code no suite ran over; one
+    the filter excludes and the script reads costs a needless re-run. Both directions, exactly."""
+    excluded = [pattern.removeprefix("!") for pattern in _served_gate_patterns()[1:]]
+    inert = _verdict_inert_patterns()
+    assert sorted(inert) == sorted(excluded) and len(set(inert)) == len(inert), (inert, excluded)

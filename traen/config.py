@@ -85,8 +85,9 @@ class TraenSettings(BaseSettings):
     slow_request_ms: int = 2000
     # Paths logged ONLY when slow or failing. /me is the container's liveness probe
     # every 30s (infra/scaleway/app.tf) — 2,880 successful liveness probes a
-    # day would bury the signal. A failing or slow probe is still logged.
-    telemetry_quiet_paths: list[str] = ["/me"]
+    # day would bury the signal — and /health the uptime check's every 10 minutes
+    # (traen/app/health.py). A failing or slow probe is still logged.
+    telemetry_quiet_paths: list[str] = ["/me", "/health"]
     # The commit this build was made from. The image is built with it (the Dockerfile's
     # BUILD_COMMIT build argument, which the deploy job sets to the pushed commit); a
     # prediction record carries it as the build that issued it (session stimulus W2c).
