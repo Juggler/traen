@@ -134,8 +134,8 @@ removed on the owner's word (D197): every figure is the device's reading as tran
   archive and writes nothing (with the low reading at 1 s against 5 s bins, both ways). A finding is
   keyed by the provider's activity like a flag, so a retransform and a resync find it again and write it
   once.
-- **Left in the schema until the next release** (the two-release rule, `operations.md`): the `corrections`
-  table and `activity_results.hr_layer`, named by nothing but the models that keep `alembic check` clean.
+- **Dropped from the schema** a release later (the two-release rule, `operations.md`): the `corrections`
+  table and `activity_results.hr_layer`, by migration `8f11c162d9eb`.
 
 ## Load
 

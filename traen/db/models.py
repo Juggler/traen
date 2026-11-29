@@ -18,7 +18,6 @@ from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
-    Column,
     Date,
     Enum,
     Float,
@@ -352,13 +351,6 @@ class ActivityResult(AthleteScopedMixin, UUIDPrimaryKeyMixin, TimestampMixin, Ba
         # key that access pattern directly instead of the athlete_id-only index.
         Index("ix_activity_results_athlete_started", "athlete_id", "started_at"),
     )
-
-
-# ``activity_results.hr_layer``: what the dropped heart-rate correction layer stored (D197), read by nothing.
-# Kept in the table only so the models still state the schema, and appended after the class so the mapper
-# never maps it: no attribute names it, so every insert leaves it NULL and a reader that names it fails. It
-# leaves with the next release's migration (the two-release rule, ``wiki/operations.md``).
-ActivityResult.__table__.append_column(Column("hr_layer", NullableJSON, nullable=True))
 
 
 class ActivitySplit(AthleteScopedMixin, UUIDPrimaryKeyMixin, Base):
