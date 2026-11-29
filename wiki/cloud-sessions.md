@@ -102,7 +102,7 @@ in the background: a command sent there runs for up to 30 more minutes.
 
 | Host | For |
 |---|---|
-| `api.meta.ai` | the swim-parse eval (`scripts/eval/swim_parse.py`), billable |
+| `api.meta.ai` | a Muse Spark baseline in the swim-parse eval (`scripts/eval/swim_parse.py`), billable |
 | `api.scaleway.com` and the project's Cockpit logs endpoint | production logs, read-only (`scripts/ops/scw_logs.py`) |
 | `cdn.playwright.dev`, `playwright.download.prss.microsoft.com` | the Chromium build the browser smoke needs |
 

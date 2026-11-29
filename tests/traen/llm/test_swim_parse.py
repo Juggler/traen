@@ -418,16 +418,15 @@ async def test_samples_cut_off_at_the_ceiling_still_escalate_to_a_report():
     assert len(report.sets) == 2
 
 
-def test_the_output_ceiling_leaves_room_to_reason():
+def test_the_output_ceiling_leaves_room_to_reason_and_is_one_the_transport_can_send():
     """Reasoning is paid out of the output ceiling. At 8 000 tokens Muse Spark spent
-    the whole budget reasoning at every effort from medium up and returned nothing —
-    both production parses on 2026-09-14, replayed 2026-09-25; xhigh needed ~25 000
-    tokens on a 367-character session. Spend is per token used, not per token allowed,
-    so the ceiling is a runaway bound rather than a budget, and it must sit far above
-    what a real parse needs."""
+    the whole budget reasoning and returned nothing (both production parses on
+    2026-09-14), so the ceiling sits well above the object's ~2k tokens. And it is one
+    the non-streaming Anthropic call can carry: past that the SDK refuses every call."""
     from traen.config import TraenSettings
+    from traen.llm.models import ANTHROPIC_NONSTREAMING_MAX_TOKENS
 
-    assert TraenSettings.model_fields["swim_parse_max_tokens"].default >= 64_000
+    assert 16_000 <= TraenSettings.model_fields["swim_parse_max_tokens"].default <= ANTHROPIC_NONSTREAMING_MAX_TOKENS
 
 
 @pytest.mark.anyio
