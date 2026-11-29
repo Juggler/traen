@@ -134,7 +134,9 @@ def _plural(count: int, word: str) -> str:
 
 
 def _projected(row: SportRamp) -> bool:
-    return row.baseline_planned_days is not None
+    """Whether the sport's baseline holds a planned day. A week after today whose 28 days hold none
+    (it starts tomorrow, nothing left to do today) has an executed baseline: 0 is not projected."""
+    return bool(row.baseline_planned_days)
 
 
 def _load_text(row: SportRamp) -> str:
@@ -262,8 +264,8 @@ def render_week(week: WeekAudit, *, item: WeekFormat | None, today: dt.date) -> 
     """One audited week as the write's answer shows it."""
     ramp = week.ramp
     if week_monday(week.iso_week) > today:
-        days = [r.baseline_planned_days for r in ramp.sports if r.baseline_planned_days is not None]
-        baseline = f"projected, {max(days)} of 28 days planned" if days else "projected"
+        days = [r.baseline_planned_days for r in ramp.sports if r.baseline_planned_days]
+        baseline = f"projected, {max(days)} of 28 days planned" if days else "executed"
     else:
         baseline = "executed"
     rec = week.recovery
