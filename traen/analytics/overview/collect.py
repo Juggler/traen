@@ -329,8 +329,9 @@ def collect(session: Session, *, subject: str | None = None, curves: bool = True
         wellness_unobserved=wellness_unobserved,
         threshold_history=_threshold_history(session),
         served_zones=served_zone_systems(get_current_training_zones(session), ("bike", "run", "swim")),
-        # What the load model and the zone tables score a session against today: the
-        # pipeline's current anchors, with stale evidence admitted where none is current.
+        # What the load model scores the next session against, and the zone tables show: the
+        # pipeline's anchors now (today's own test included, E-S185), with stale evidence
+        # admitted where none is current.
         load_anchors=transform_anchors(session),
         anchor_status=anchor_statuses(session, as_of=normalise_as_of(None)),
         curve_windows=windows,

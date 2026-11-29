@@ -19,7 +19,7 @@ from sqlalchemy import Engine, func, select
 from sqlalchemy.orm import Session
 
 from traen.coach import past_guard
-from traen.coach.derived import WriteAnchors, baseline, derive_intensity_into
+from traen.coach.derived import baseline, derive_intensity_into
 from traen.coach.undo_chain import undo_in_force
 from traen.coach.write.revisions import (
     ensure_week,
@@ -364,7 +364,7 @@ def undo_write(
 
         # ── places, then the past/done guard over them, with no override ──
         placements = _place_inverses(s, inverses, live)
-        touches, kept = _undo_touches(inverses, live, anchor_read.anchors)
+        touches, kept = _undo_touches(inverses, live, anchor_read)
         guard_past_or_done(touches, verb=verb, read_executed=read_executed, allow=False)
         weeks_touched, layout = _weeks_judged(s, placements, live)
 
@@ -434,9 +434,10 @@ def _derive_restores(inverses: Sequence[_Inverse], read_anchors: AnchorReader, *
     anchor_read = write_anchors(read_anchors, [inv.model for inv in inverses if inv.model is not None])
     for inv in inverses:
         if inv.model is not None:
-            derive_duration_checked(inv.model, inv.content.get("prescription"), anchor_read.anchors,
+            anchors = anchor_read.on(past_guard.content_date(inv.content))
+            derive_duration_checked(inv.model, inv.content.get("prescription"), anchors,
                                     where=f"{verb} session:{inv.session_id}")
-            derive_intensity_into(inv.model, inv.content.get("prescription"), anchor_read.anchors)
+            derive_intensity_into(inv.model, inv.content.get("prescription"), anchors)
     return anchor_read
 
 
@@ -451,15 +452,18 @@ def _place_inverses(
 
 
 def _undo_touches(
-    inverses: Sequence[_Inverse], live: dict[str, dict], anchors: WriteAnchors | None,
+    inverses: Sequence[_Inverse], live: dict[str, dict], anchor_read: AnchorRead,
 ) -> tuple[list[past_guard.SessionTouch | None], dict[str, dt.date]]:
     """What the undo changes, per session, for the past/done guard, and the live sessions it leaves
-    as authored (no touch), by their stored date."""
+    as authored (no touch), by their stored date. A live session is re-derived on the set of the
+    day it comes back to (its own, for a removal)."""
     touches: list[past_guard.SessionTouch | None] = []
     kept: dict[str, dt.date] = {}
     for inv in sorted(inverses, key=lambda inv: inv.content is not None):  # removals first, as written
         now = live.get(inv.session_id)
-        touch = past_guard.touch(inv.session_id, baseline(now, anchors),
+        coming = inv.content if inv.content is not None else now
+        day = past_guard.content_date(coming) if coming is not None else None
+        touch = past_guard.touch(inv.session_id, baseline(now, anchor_read.on(day)),
                                  None if inv.content is None else {"id": inv.session_id, **inv.content})
         touches.append(touch)
         if touch is None and now is not None:
@@ -524,7 +528,8 @@ def _write_inverses(
         wrote = upsert_session(
             s, inv.session_id, restored,
             stamp.model_copy(update={"reason": f"{reason} (revert to r{inv.from_revision})"}),
-            anchors=anchor_read.anchors, prediction=anchor_read.prediction(inv.model),
+            anchors=anchor_read.on(past_guard.content_date(inv.content)),
+            prediction=anchor_read.prediction(inv.model, past_guard.content_date(inv.content)),
             record=inv.session_id in record,
         )
         changed |= wrote

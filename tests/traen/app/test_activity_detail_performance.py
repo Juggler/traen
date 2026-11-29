@@ -141,7 +141,7 @@ def test_one_activity_enriches_only_its_selected_match(seed_coach_db, monkeypatc
     assert result["linkage"] is not None
     assert len(calls["reports"]) == 1
     assert calls["revisions"] == ["s_detail0003"]
-    assert calls["days"] == [TODAY + timedelta(days=2)]
+    assert calls["days"] == [execution.scoring_horizon(TODAY + timedelta(days=2))]  # scored as on its own day
 
 
 def test_unplanned_activity_does_not_enrich_siblings_or_resolve_thresholds(seed_coach_db, monkeypatch):

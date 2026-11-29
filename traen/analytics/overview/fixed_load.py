@@ -34,7 +34,7 @@ from traen.tss import tss
 
 
 class FixedYardstick(BaseModel):
-    """Today's anchors, as the load model scores against them (``transform_anchors``)."""
+    """The anchors now, as the load model scores the next session against them (``transform_anchors``)."""
 
     ftp_w: float | None = None
     threshold_speed: float | None = None  # m/s

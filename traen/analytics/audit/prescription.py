@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from traen.analytics.audit.common import SessionInputs, inputs_for
 from traen.analytics.audit.models import AuditFlag, KeySessionRef, PrescriptionRow, PrescriptionSection
 from traen.analytics.forecast.estimator import bout_duration_hours
 from traen.analytics.forecast.models import SessionEstimate
@@ -272,12 +273,15 @@ def analyses_for(
     profile: dict,
     zone_sets: dict,
     estimates: Sequence[tuple[PlannedSession, SessionEstimate]] = (),
+    *,
+    inputs_of: SessionInputs | None = None,
 ) -> dict[int, PrescriptionAnalysis | None]:
-    """Each session's analysis, keyed by ``id(session)``. ``estimates`` are the forecast
-    loads the assembler already computed (the volume gate reads them); a session without
-    one is estimated here."""
+    """Each session's analysis, keyed by ``id(session)``, on ``inputs_of(session)`` when
+    given. ``estimates`` are the forecast loads the assembler already computed (the volume
+    gate reads them); a session without one is estimated here."""
     tss = {id(s): e.tss for s, e in estimates}
-    return {id(s): analyse_session(s, profile, zone_sets, tss=tss.get(id(s))) for s in week.sessions}
+    on = inputs_for(inputs_of, profile, zone_sets)
+    return {id(s): analyse_session(s, *on(s), tss=tss.get(id(s))) for s in week.sessions}
 
 
 def build_prescription_section(
@@ -288,13 +292,15 @@ def build_prescription_section(
     estimates: Sequence[tuple[PlannedSession, SessionEstimate]] = (),
     analyses: dict[int, PrescriptionAnalysis | None] | None = None,
     derived: WeekFile | None = None,
+    inputs_of: SessionInputs | None = None,
 ) -> tuple[PrescriptionSection, list[AuditFlag]]:
     """The section and its flags for one week. ``analyses`` (from :func:`analyses_for`)
     reuses the assembler's; ``derived`` is the week with its derived effective intensity
     (``prescription.derive.derive_week``), from which the key sessions are read (the week as
-    given when absent)."""
+    given when absent). ``inputs_of`` reads each session on its own inputs (:func:`analyses_for`)."""
+    on = inputs_for(inputs_of, profile, zone_sets)
     if analyses is None:
-        analyses = analyses_for(week, profile, zone_sets, estimates)
+        analyses = analyses_for(week, profile, zone_sets, estimates, inputs_of=on)
     derived = derived or week
     rows: list[PrescriptionRow] = []
     flags: list[AuditFlag] = []
@@ -307,6 +313,6 @@ def build_prescription_section(
         rows.append(row_for(session, analysis, derived_session))
         if analysis.check == "mismatch":
             flags.append(mismatch_flag(session, analysis))
-        if (hr_flag := hr_target_flag(session, profile, zone_sets)) is not None:
+        if (hr_flag := hr_target_flag(session, *on(session))) is not None:
             flags.append(hr_flag)
     return PrescriptionSection(sessions=rows, other_key_sessions=other_key_sessions(derived, analysed)), flags

@@ -74,10 +74,21 @@ TargetKind = Literal["power", "speed", "heart_rate"]
 TARGET_KIND_CHANNEL: dict[str, str] = {"power": "power", "speed": "speed", "heart_rate": "hr"}
 
 
+#: How the anchor set a session is scored on admitted an anchor that is not fresh
+#: (``zones_view.TransformStatus`` without ``fresh``; E-S192): the one word a reader needs
+#: before trusting a target or an outcome resolved on it. Emitted only when not fresh.
+AnchorAdmission = Literal["stale_admitted", "provisional_estimate"]
+_ADMISSION = (
+    "Present only when the anchor is not fresh: stale_admitted (past its staleness band, used as no fresh "
+    "one exists) or provisional_estimate (estimated from ordinary sessions, not a test). Absent: fresh."
+)
+
+
 class ResolvedTarget(BaseModel):
     """A prescribed intensity resolved to the channel's own unit through the
     comparator's anchor rule (``intensity_of`` → the athlete's anchor as of the
-    session's day, via ``traen.intensity_resolver``)."""
+    session's day, via ``traen.intensity_resolver``), on the set the rep's outcome is
+    scored on (E-S192)."""
 
     model_config = _CFG
 
@@ -88,7 +99,8 @@ class ResolvedTarget(BaseModel):
     low: float | None = Field(default=None, description="The band's lower bound (zone form).")
     high: float | None = Field(default=None, description="The band's upper bound (zone form; None = open-topped).")
     anchor: str = Field(description="The pipeline's name for the anchor used (ftp, lthr_run, threshold_speed, css).")
-    anchor_value: float = Field(description="The anchor's value as of the session's day, in the pipeline's unit.")
+    anchor_value: float = Field(description="The anchor's value the session was scored on, in the pipeline's unit.")
+    anchor_status: AnchorAdmission | None = Field(default=None, description=_ADMISSION)
 
 
 class PrescribedTarget(BaseModel):
@@ -117,8 +129,8 @@ class PrescribedTarget(BaseModel):
     resolution: Literal["resolved", "no_target", "no_anchor"] = Field(
         description=(
             "resolved: the intensity resolved to the channel's unit; no_target: the step carries no intensity "
-            "target (an RPE-only or open step); no_anchor: it names an anchor the athlete has no usable value "
-            "for on the session's day, or a zone set that does not exist — no target, never a wrong one."
+            "target (an RPE-only or open step); no_anchor: the set the session was scored on holds no value for "
+            "the anchor it names, or no zone set for it — no target, never one the outcome was not scored on."
         )
     )
     resolved: ResolvedTarget | None = None
@@ -219,7 +231,8 @@ class Alignment(BaseModel):
     target_metric: str | None = None
     notes: list[str] = Field(default_factory=list, description="The comparator's own summary notes, verbatim.")
     anchors_as_of: str = Field(
-        description="ISO date the targets were resolved for — the session's day on the athlete's calendar.",
+        description="The session's day on the athlete's calendar: its targets and reps read the anchors it was "
+                    "scored on, from before that day's own activities.",
     )
 
 
@@ -387,7 +400,7 @@ class SessionStats(BaseModel):
     sport: str
     rows: list[StatRow]
     not_carried: list[str] = Field(description="Requested channels the stream does not carry.")
-    anchors_as_of: str = Field(description="ISO date prescribed targets were resolved for (the session's day).")
+    anchors_as_of: str = Field(description="The session's day, whose scored-on anchors resolve the targets.")
     coverage: StreamCoverage
 
 
@@ -603,9 +616,12 @@ class CompareSide(BaseModel):
     kind: str | None = Field(default=None, description="The segment's kind; null for a t:START-END span.")
     target: PrescribedTarget | None = None
     outcome: str | None = None
-    anchors_as_of: str = Field(description="The session's own day — the day its targets resolve on.")
+    anchors_as_of: str = Field(description="The session's own day, whose scored-on anchors resolve its targets.")
     anchors: dict[str, float] = Field(
-        description="The usable anchors in force that day, by the names thresholds gives them."
+        description="The anchors the session was scored on that day, by the names thresholds gives them."
+    )
+    anchor_status: dict[str, AnchorAdmission] | None = Field(
+        default=None, description="Each of anchors that is not fresh, by name. " + _ADMISSION,
     )
     not_carried: list[str]
     rows: list[StatRow]
@@ -724,7 +740,11 @@ class HistoryAnchors(BaseModel):
 
     as_of: str
     values: dict[str, float] = Field(
-        description="The usable anchors in force on that day, named as thresholds names them, in its canonical units."
+        description="The anchors the session was scored on that day, named as thresholds names them, in its "
+                    "canonical units."
+    )
+    status: dict[str, AnchorAdmission] | None = Field(
+        default=None, description="Each of values that is not fresh, by name. " + _ADMISSION,
     )
 
 

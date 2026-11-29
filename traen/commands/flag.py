@@ -54,7 +54,7 @@ def _echo_outcome(verb: str, outcome: FlagOutcome, as_json: bool) -> None:
         # Only two days are read: a day in between can still have moved (the recording entering a
         # pool once older sessions age out of its window), which the dry run shows.
         typer.echo(
-            "  no threshold the load model scores with moved on the recording's day or today; days in "
+            "  no threshold the load model scores with moved on the day after the recording or today; days in "
             f"between may still have moved: `{outcome.retransform_command} --dry-run` shows them"
         )
     typer.echo(

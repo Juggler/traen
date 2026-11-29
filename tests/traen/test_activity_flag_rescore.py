@@ -1,13 +1,11 @@
-"""A flag re-scores the flagged recording against thresholds that no longer rest on it (WP34, D63).
+"""A flag moves the thresholds a recording sets for the days after it, never its own load (WP34, D63; E-S185).
 
-The transform resolves its thresholds before it replaces the recording's row, so a flag used to score the
-recording against a provisional LTHR (or a derived FTP) it still sat in, and an unflag against one without
-it: asymmetric, and a flag-then-unflag not back where it began. ``traen flag`` writes the flag into the
-row the transform replaces, so both directions read thresholds that already see the change (the science
-review's census ruling 1). Two fixtures, each the recording a threshold rests on: four strap-less runs
-whose hardest steady hour sets the provisional LTHR, and a planned ftp_20min whose effort sets the FTP.
-Every test runs the real transform over a real Postgres; only the FIT parse is stubbed. Keys, dates and
-numbers are invented.
+An activity is scored on thresholds from the activities before its day (``scoring_horizon``), so no threshold
+its own load is scored on ever rests on it: a flag and an unflag score it alike, and what they move is the
+next day's threshold, which ``traen flag`` reports with the command that re-scores those days. Two fixtures,
+each the recording a threshold rests on: four strap-less runs whose hardest steady hour sets the provisional
+LTHR, and a planned ftp_20min whose effort sets the FTP. Every test runs the real transform over a real
+Postgres; only the FIT parse is stubbed. Keys, dates and numbers are invented.
 """
 
 from __future__ import annotations
@@ -20,7 +18,6 @@ from sqlalchemy import select
 
 from tests.traen.engines import create_db_engine
 from tests.traen.transformers.fit_factory import make_run_fit_data
-from traen.commands.db import mark_unprocessed
 from traen.db.models import ATHLETE_FLAGGED, ActivityResult, RawActivity
 from traen.db.session import session_scope
 from traen.memo import analytics_memo
@@ -133,12 +130,9 @@ def engine(monkeypatch):
 def _store(engine, raws: list[RawActivity]) -> None:
     with session_scope(engine) as s:
         s.add_all(raws)
-    # Twice, as an operator's `traen db retransform` after a first sync: the first pass derives the rows
-    # the thresholds rest on, the second scores every row against them.
-    for _ in range(2):
-        with session_scope(engine) as s:
-            mark_unprocessed(s, None)
-            assert SyncService(s, match_plan=True).retransform()["transform_failed"] == 0
+    # One pass, as a first sync: in start order each day reads only the days before it, already written.
+    with session_scope(engine) as s:
+        assert SyncService(s, match_plan=True).retransform()["transform_failed"] == 0
 
 
 def _runs(engine) -> None:
@@ -182,29 +176,29 @@ def _unflag(engine, key: str):
         return unflag_activity(s, UnflagRequest(activity=key))
 
 
-def test_a_flagged_runs_own_load_moves_to_the_lthr_that_no_longer_rests_on_it(engine):
-    """The provisional LTHR on the glitch's day is 160 with it (median of 175, 160, 158) and 158 without it
-    (160, 158, 155). The flag scores the glitch on 158; the unflag puts back the exact start."""
+def test_a_flag_moves_the_next_days_lthr_and_leaves_the_runs_own_load(engine):
+    """The glitch is scored on the runs before its day: 158 (median of 160, 158, 155), flagged or not. The
+    day after, the provisional LTHR is 160 with it (175, 160, 158) and 158 without it: that is what the flag
+    moves, and the command re-scores from that day. The unflag puts back the exact start."""
     _runs(engine)
     start = _scored(engine, GLITCH_RUN)
-    assert start[-1] is False and start[2] == pytest.approx(175 / 160, abs=0.01)
+    assert start[-1] is False and start[2] == pytest.approx(175 / 158, abs=0.01)
 
     outcome = _flag(engine, GLITCH_RUN)
     flagged = _scored(engine, GLITCH_RUN)
     assert flagged[-1] is True
-    assert flagged[2] == pytest.approx(175 / 158, abs=0.01)
-    assert flagged[0] != start[0] and flagged[1] != start[1]  # its load and HR load moved with the LTHR
-    day = RUN_DAYS[GLITCH_RUN][0]
-    # Today is months later: the 90-day pool is empty then, so only the recording's own day moved.
+    assert flagged[:-1] == start[:-1]  # load, HR load, IF and zone minutes: none rested on it
+    after = RUN_DAYS[GLITCH_RUN][0] + timedelta(days=1)
+    # Today is months later: the 90-day pool is empty then, so only the day after the recording moved.
     assert [(c.as_of, c.anchor, c.before, c.after) for c in outcome.thresholds_changed] == [
-        (day, "lthr_run", 160.0, 158.0),
+        (after, "lthr_run", 160.0, 158.0),
     ]
-    assert outcome.retransform_command == f"traen db retransform --since {day.isoformat()}"
+    assert outcome.retransform_command == f"traen db retransform --since {after.isoformat()}"
 
     back = _unflag(engine, GLITCH_RUN)
     assert _scored(engine, GLITCH_RUN) == start  # load, HR load, IF and zone minutes, exactly
     assert [(c.as_of, c.anchor, c.before, c.after) for c in back.thresholds_changed] == [
-        (day, "lthr_run", 158.0, 160.0),
+        (after, "lthr_run", 158.0, 160.0),
     ]
 
 
@@ -222,38 +216,38 @@ def test_a_recording_no_threshold_rests_on_keeps_its_load_exactly(engine):
 
 
 def test_no_cached_answer_serves_the_rescore(engine):
-    """Under a request memo warmed before the flag, the flag still reads thresholds without the glitch:
-    ``traen flag`` computes outside any memo (``memo_suspended``)."""
+    """Under a request memo warmed before the flag, the flag still reads the next day's thresholds without
+    the glitch: ``traen flag`` computes outside any memo (``memo_suspended``)."""
     _runs(engine)
     start = _scored(engine, GLITCH_RUN)
+    after = RUN_DAYS[GLITCH_RUN][0] + timedelta(days=1)
     with analytics_memo():
         with session_scope(engine) as s:
-            from traen.analytics.zones_view import build_threshold_dict
+            from traen.analytics.zones_view import build_threshold_dict, scoring_horizon
 
-            day_end = dt.datetime.combine(RUN_DAYS[GLITCH_RUN][0], dt.time(23, 59, 59))
-            assert build_threshold_dict(s, as_of=day_end, include_stale=True)["lthr_run"] == 160.0
+            assert build_threshold_dict(s, as_of=scoring_horizon(after), include_stale=True)["lthr_run"] == 160.0
             build_threshold_dict(s, include_stale=True)
-            flag_activity(s, FlagRequest(activity=GLITCH_RUN, reason=REASON))
-        assert _scored(engine, GLITCH_RUN)[2] == pytest.approx(175 / 158, abs=0.01)
+            outcome = flag_activity(s, FlagRequest(activity=GLITCH_RUN, reason=REASON))
+        assert [(c.as_of, c.before, c.after) for c in outcome.thresholds_changed] == [(after, 160.0, 158.0)]
         with session_scope(engine) as s:
             unflag_activity(s, UnflagRequest(activity=GLITCH_RUN))
     assert _scored(engine, GLITCH_RUN) == start
 
 
-def test_a_flagged_ftp_test_is_scored_without_the_ftp_it_set(engine, seed_coach_db):
-    """The protocol scan already leaves a flagged test's FTP out (``BLOCKING_ANOMALIES``); now the test's own
-    load no longer rests on it either. With no other FTP the ride falls back off power, and the unflag
-    restores the start exactly."""
+def test_a_flagged_ftp_test_takes_the_next_days_ftp_and_was_never_scored_on_it(engine, seed_coach_db):
+    """The protocol scan already leaves a flagged test's FTP out (``BLOCKING_ANOMALIES``). The test itself is
+    scored on the FTP before its day, none here, so it is off power flagged or not; the day after loses the
+    285 W it set. The unflag restores the start exactly."""
     _ftp(engine, seed_coach_db)
     start = _scored(engine, FTP_TEST)
-    assert start[5].value == "power" and start[4], start  # scored on the 285 W FTP the test itself set
+    assert start[5].value != "power" and not start[4], start  # no FTP before the test's day
 
     outcome = _flag(engine, FTP_TEST)
     flagged = _scored(engine, FTP_TEST)
     assert flagged[-1] is True
-    assert flagged[5].value != "power" and not flagged[4]  # no FTP rests on anything else: no power load
+    assert flagged[:-1] == start[:-1]
     assert [(c.as_of, c.anchor, c.before, c.after) for c in outcome.thresholds_changed] == [
-        (FTP_DAY, "ftp", 285.0, None),
+        (FTP_DAY + timedelta(days=1), "ftp", 285.0, None),
     ]
 
     _unflag(engine, FTP_TEST)
@@ -286,17 +280,18 @@ def test_traen_flag_says_what_moved_names_the_command_and_warns_of_a_declaration
             protocol_quality=ProtocolQuality.HIGH, outlier_status=OutlierStatus.NONE, sport_specificity_ok=True,
         ))
     day = RUN_DAYS[GLITCH_RUN][0].isoformat()
+    after = (RUN_DAYS[GLITCH_RUN][0] + timedelta(days=1)).isoformat()
     assert display_canonical(AnchorId.THRESHOLD_PACE, 3.6) == "4:38 min/km"  # a pace, never m/s
     result = CliRunner().invoke(app, ["flag", GLITCH_RUN, "--reason", REASON])
     assert result.exit_code == 0, result.output
     assert result.stdout.splitlines()[1:] == [
-        f"  threshold moved as of {day}: lthr_run 160 bpm -> 158 bpm",
+        f"  threshold moved as of {after}: lthr_run 160 bpm -> 158 bpm",
         "  this recording was re-scored; other sessions keep the load they were scored with until "
-        f"`traen db retransform --since {day}` re-scores them (add --dry-run first to see what moves)",
+        f"`traen db retransform --since {after}` re-scores them (add --dry-run first to see what moves)",
         f"  warning: threshold_pace {display_canonical(AnchorId.THRESHOLD_PACE, 3.6)}, declared on {day} from this "
         "recording, stays as declared",
     ]
     unflagged = CliRunner().invoke(app, ["unflag", GLITCH_RUN])
     assert unflagged.exit_code == 0, unflagged.output
-    assert f"  threshold moved as of {day}: lthr_run 158 bpm -> 160 bpm" in unflagged.stdout.splitlines()
+    assert f"  threshold moved as of {after}: lthr_run 158 bpm -> 160 bpm" in unflagged.stdout.splitlines()
     assert "warning" not in unflagged.stdout

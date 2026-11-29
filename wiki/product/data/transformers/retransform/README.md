@@ -6,21 +6,17 @@ built: done
 
 # Re-transform
 
-A transform reads an activity's stored recording and summary and writes all that derives from it: load,
-laps, bests, streams, labels and the link to the plan. A sync transforms only new or changed activities,
-and the recent ones a declared threshold [queues](../../thresholds/threshold-rescore/README.md); older or
-self-reported ones, a changed rule or a new time zone wait for the operator's re-transform, from a
-date or over all history, one sport if named, without Garmin.
+A transform derives an activity's load, laps, bests, streams, labels and plan link from its recording
+and summary. A sync transforms only new or changed activities, and the recent ones a declared
+threshold [queues](../../thresholds/threshold-rescore/README.md); older or self-reported ones, a changed
+rule or a new time zone wait for the operator's re-transform, from a date or over all history, one sport
+if named, without Garmin.
 
-Each activity is scored on the thresholds in force on its day. A dry run comes first: in memory,
-writing nothing, it reports per athlete and sport how load, fitness, labels, ratios, reps and zones
-would change, and each day's thresholds; in reverse order it gives the same figures. The owner
-approves the real run. A re-transform keeps an activity's report or flag.
-
-## Open questions
-
-- A full re-transform depends on its order today: a day's threshold heart rate derives from activities
-  the same pass rewrites. How should it run in two phases?
+Each activity is scored on its day's thresholds: an extracted test sets only later days (a declaration
+counts from its own date); a re-transform repeats a first sync that held every earlier activity. A dry
+run comes first, writing nothing: per athlete and sport, how load, fitness, labels, ratios, reps, zones
+and each day's thresholds would change. The owner approves the real run, which keeps reports and
+flags.
 
 ## Works when
 
@@ -34,3 +30,6 @@ approves the real run. A re-transform keeps an activity's report or flag.
   verified: tests/traen/commands/test_db_command.py::test_retransform_sport_re_derives_that_sport_and_leaves_a_run_byte_identical, tests/traen/commands/test_db_command.py::test_a_run_already_queued_is_transformed_by_the_real_run_and_counted_by_the_dry_run
 - AC-4: WHEN a dry run runs the same activities in reverse order THEN every figure it reports is the same.
   verified: tests/traen/commands/test_retransform_dry_run.py::test_a_dry_run_in_reverse_order_gives_the_same_figures_and_runs_the_real_passs_order
+- AC-5: WHEN a full re-transform follows a first sync THEN no stored figure of any activity changes, a test
+  day's included, and the test day stays scored on the threshold from before the test.
+  verified: tests/traen/test_scoring_horizon_sync.py::test_a_retransform_after_a_first_sync_changes_nothing, tests/traen/test_scoring_horizon_sync.py::test_the_test_day_is_scored_on_the_ftp_before_it_and_the_next_day_on_the_test

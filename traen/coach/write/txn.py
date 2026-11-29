@@ -64,7 +64,11 @@ class AnchorRead(BaseModel):
     """What one write's anchor read gave it: the snapshot it read (None when no session
     it authors has a derived duration, or when the read RAISED), the anchors to derive
     against in resolver form (the empty fallback after a failed read), and the
-    exception's class name for :attr:`PutResult.anchor_read_failed`."""
+    exception's class name for :attr:`PutResult.anchor_read_failed`.
+
+    A session is derived and forecast on the set of its own day (``AnchorSnapshot.for_day``):
+    :meth:`on` and :meth:`prediction` take the session's date, so a session on the read day
+    reads before that day's activities and a later one on them (E-S185)."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -72,11 +76,18 @@ class AnchorRead(BaseModel):
     anchors: WriteAnchors | None = None
     failed: str | None = None
 
-    def prediction(self, model: PlannedSession) -> Callable[[], dict | None]:
-        """The prediction record (W2c) a revision cut for ``model`` carries when the revision
-        creates the session or changes its prediction input (``upsert_session`` calls it
-        then; otherwise it carries the record in force), from this same read."""
-        return lambda: prediction_for_write(model, self.snapshot, failed=self.failed)
+    def on(self, day: dt.date | None) -> WriteAnchors | None:
+        """The anchors a session dated ``day`` derives against, in resolver form."""
+        if self.snapshot is None or self.snapshot.for_day(day) is self.snapshot:
+            return self.anchors
+        return self.snapshot.for_day(day).resolver()
+
+    def prediction(self, model: PlannedSession, day: dt.date | None) -> Callable[[], dict | None]:
+        """The prediction record (W2c) a revision cut for ``model``, dated ``day``, carries when
+        the revision creates the session or changes its prediction input (``upsert_session``
+        calls it then; otherwise it carries the record in force), from this same read."""
+        snapshot = self.snapshot.for_day(day) if self.snapshot is not None else None
+        return lambda: prediction_for_write(model, snapshot, failed=self.failed)
 
 
 def write_anchors(read_anchors: AnchorReader, models: Iterable[PlannedSession]) -> AnchorRead:

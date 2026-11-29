@@ -318,7 +318,7 @@ def _statuses(page: PageName, document: dict) -> list[str]:
     (PageName.PLAN, "traen.pages.dashboard.plan_page", "_Thresholds._load"),
     (PageName.STATS, "traen.pages.dashboard.profile", "_load_anchors"),
     (PageName.STATS, "traen.pages.dashboard.progress", "_state"),
-    (PageName.STATS, "traen.pages.dashboard.stats_context", "resolver_inputs"),
+    (PageName.STATS, "traen.pages.dashboard.stats_context", "day_inputs"),
 ])
 def test_a_page_whose_report_raises_is_served_logged_and_stored(cache_on, monkeypatch, events, page, module, name):
     """A Python exception a builder swallows is logged with its type and traceback, and its fallback

@@ -28,7 +28,8 @@ from traen.analytics.forecast.estimator import estimate_session_tss
 from traen.analytics.forecast.models import ForecastResult
 from traen.analytics.forecast.projection import anchor_day_inputs, assemble_forecast
 from traen.analytics.load import DailyLoadPoint, compute_load_curve, seed_state
-from traen.analytics.zones_view import resolver_inputs
+from traen.analytics.prediction.snapshot import DayInputs
+from traen.analytics.zones_view import day_inputs
 from traen.db.errors import log_swallowed
 from traen.db.models import ActivityResult
 from traen.pages.dashboard.stats_plan import StatsPlan, StatsSession
@@ -218,15 +219,17 @@ def build_stats_context(
     if week_files:
         # The forecast's one anchor snapshot, as every forecast reader takes it (session
         # stimulus W3c): the instrument the transform would score each bout with, and its
-        # resting HR, ride in the profile beside the targeting anchors.
+        # resting HR, ride in the profile beside the targeting anchors. A session today is
+        # costed on today's own set when an activity started today (`zones_view.day_inputs`).
         try:
-            thresholds, zone_sets = resolver_inputs(session, as_of=as_of)
+            inputs = day_inputs(session, as_of=as_of)
         except SQLAlchemyError:
             raise  # a database failure must surface, not render as "no thresholds"
         except Exception as exc:  # noqa: BLE001 — a threshold failure is never a 500 on the snapshot (m003 ARCH-005)
             # The planned load is then estimated from the estimator's fallbacks.
             log_swallowed(logger, "stats context: thresholds unavailable; planned load estimated without them", exc)
-            thresholds, zone_sets = {}, {}
+            inputs = DayInputs(as_of, ({}, {}), ({}, {}))
+        thresholds, zone_sets = inputs.later
         for iso, week in sorted(week_files.items()):
             first = week_monday(iso)
             if first + dt.timedelta(days=6) < window_start or first > horizon:
@@ -234,11 +237,12 @@ def build_stats_context(
             for ps in week.sessions:
                 dump = ps.prescription.model_dump()
                 info = dump.get("general_info") or {}
+                day = first + dt.timedelta(days=day_of_week(ps.day))
                 planned.append(PlannedDay(
-                    date=first + dt.timedelta(days=day_of_week(ps.day)),
+                    date=day,
                     sport=ps.sport,
                     minutes=info.get("estimated_duration_minutes") or dump.get("duration_minutes"),
-                    tss=round(estimate_session_tss(ps, thresholds, zone_sets).tss, 1),
+                    tss=round(estimate_session_tss(ps, *inputs.on(day)).tss, 1),
                     test=info.get("workout_type") == "test",
                     protocol=info.get("test_protocol_id"),
                 ))
@@ -261,7 +265,7 @@ def build_stats_context(
                 anchor_date=as_of, seed_ctl=seed_ctl, seed_atl=seed_atl,
                 profile=thresholds, zone_sets=zone_sets, sessions=dated,
                 occurrences=occurrences, horizon=last_drafted,
-                due_today=due_today, executed_this_week=executed_this_week,
+                due_today=due_today, executed_this_week=executed_this_week, day_inputs=inputs,
             )
 
     return StatsContext(

@@ -23,6 +23,7 @@ read until one of those changes.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from traen.analytics.adherence import declares_test, prescribes_graded_stages
@@ -62,14 +63,18 @@ def prescribed_target(
     profile: dict[str, float],
     zone_sets: dict[tuple[str, str], list[dict]],
     recovery_style: str | None = None,
+    anchor_status: Mapping[str, str] | None = None,
 ) -> PrescribedTarget:
     """The plan's step as a :class:`PrescribedTarget`, its intensity resolved
     through the comparator's anchor rule (``intensity_of`` → the athlete's
     anchor on the session's day; a zone through the anchor's own zone set; a
     swim offset to the speed of CSS pace plus the offset).
 
-    ``no_anchor`` when the named anchor has no usable value on that day or the
-    zone set does not exist — no target, never a wrong one (audit 2.8). An offset on
+    ``profile`` is the set the session's outcome is scored on (the subject's, E-S192),
+    stale and provisional anchors included; ``anchor_status`` names those (by resolver
+    field), and a target resolved on one carries its word. ``no_anchor`` when that set
+    holds no value for the named anchor or the zone set does not exist — no target,
+    never one the outcome was not scored on (audit 2.8). An offset on
     an anchor that is not a speed (``offset_resolvable``) is ``no_target``: a pace band
     on power or heart rate names nothing to resolve.
     ``recovery_style`` is a rest's authored style; the flattener records it on
@@ -108,18 +113,20 @@ def prescribed_target(
     except (ValueError, KeyError):
         return PrescribedTarget(**base, resolution="no_anchor", resolved=None)
     kind = str(resolved["kind"])
+    status = (anchor_status or {}).get(anchor)
     if "value" in resolved:
         detail = ResolvedTarget(
             kind=kind, channel=TARGET_KIND_CHANNEL[kind],
             basis="offset" if target.offset is not None else "percent_of_anchor",
             value=round(float(resolved["value"]), 3), anchor=anchor, anchor_value=anchor_value,
+            anchor_status=status,
         )
     else:
         upper = resolved.get("upper")
         detail = ResolvedTarget(
             kind=kind, channel=TARGET_KIND_CHANNEL[kind], basis="zone",
             low=round(float(resolved["lower"]), 3), high=round(float(upper), 3) if upper is not None else None,
-            anchor=anchor, anchor_value=anchor_value,
+            anchor=anchor, anchor_value=anchor_value, anchor_status=status,
         )
     return PrescribedTarget(**base, resolution="resolved", resolved=detail)
 
@@ -128,7 +135,8 @@ def _target(
     subject: SessionSubject, bout: PlannedBout, *, rep_index: int | None, recovery_style: str | None = None
 ) -> PrescribedTarget:
     return prescribed_target(
-        bout, rep_index=rep_index, profile=subject.profile, zone_sets=subject.zone_sets, recovery_style=recovery_style
+        bout, rep_index=rep_index, profile=subject.profile, zone_sets=subject.zone_sets, recovery_style=recovery_style,
+        anchor_status=subject.anchor_status,
     )
 
 

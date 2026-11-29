@@ -108,6 +108,7 @@ from traen.analytics.prediction.scoring import (
 from traen.analytics.response.expected import score_hr, summarise
 from traen.analytics.streams import read_stream
 from traen.analytics.strength_execution import build_strength_execution
+from traen.analytics.threshold_state.horizon import ScoringHorizon
 from traen.analytics.week import (
     PlannedSessionEntry,
     WeekSummary,
@@ -117,7 +118,7 @@ from traen.analytics.week import (
 from traen.analytics.zones_view import (
     build_threshold_dict,
     get_current_training_zones,
-    normalise_as_of,
+    scoring_horizon,
     to_resolver_dict,
 )
 from traen.db.errors import loggable_traceback
@@ -1373,12 +1374,12 @@ def _own_day(activity: ActivityResult, as_of: datetime.date, zone) -> datetime.d
 
 def own_day_horizons(
     db: Session, iso_week: str, *, as_of: datetime.date, session_ids: set[str] | None = None,
-) -> list[datetime.datetime]:
-    """The threshold horizons a week's own-day reports read: one per matched session's own
-    day (of ``session_ids`` alone when given), as :func:`_session_execution_reports` reads them,
-    so a page can prime them before it builds the week
-    (``threshold_state.candidates.prime_threshold_reads``). The week's summary and activities
-    are the request-memoised reads the report itself makes next."""
+) -> list[ScoringHorizon]:
+    """The threshold horizons a week's own-day reports read: one ``scoring_horizon`` per
+    matched session's own day (of ``session_ids`` alone when given), as
+    :func:`_session_execution_reports` reads them, so a page can prime them before it builds
+    the week (``threshold_state.candidates.prime_threshold_reads``). The week's summary and
+    activities are the request-memoised reads the report itself makes next."""
     summary = get_week_execution_summary(db, iso_week=iso_week)
     if not summary.planned:
         return []
@@ -1389,7 +1390,7 @@ def own_day_horizons(
         for entry in summary.planned.sessions
         if entry.matched_activity_id in activities and (session_ids is None or entry.id in session_ids)
     }
-    return [normalise_as_of(day) for day in sorted(days)]
+    return [scoring_horizon(day) for day in sorted(days)]
 
 
 def _session_execution_reports(
@@ -1439,12 +1440,15 @@ def _session_execution_reports(
     zone = athlete_zone()
     profile = {k: v for k, v in metrics.items() if v is not None}
     # Each matched session is judged on the anchors and zone sets in force on its OWN day
-    # (bug hunt BH-24): its adherence, zones and scores, as `session_structure` and the
-    # stored adherence judge it. On the caller's (today's) anchors every session before a
-    # retest read as under- or over-delivered, and the two tools gave opposite verdicts on
-    # the same rep. Read once per distinct day. A missed or future session has no day of
-    # its own and reads `metrics`/`zone_sets`. The prediction's "anchors changed since"
-    # note reads the same day's anchors.
+    # (bug hunt BH-24), at that day's `scoring_horizon` as the sync scored it: its adherence,
+    # zones and scores, as `session_structure` and the stored adherence judge it. On the
+    # caller's (today's) anchors every session before a retest read as under- or
+    # over-delivered, and the two tools gave opposite verdicts on the same rep. Read once per
+    # distinct day. A missed or future session has no day of its own and reads
+    # `metrics`/`zone_sets`. The prediction's "anchors changed since" note reads the same
+    # day's anchors, at the horizon the prediction was read at for that day
+    # (`AnchorSnapshot.for_day`): a session written after a test on its own day was forecast
+    # on the anchors before the test, as it is scored, so the note names only a real change.
     # Its adherence is scored on that day's stale-inclusive set, the one the sync stored it on
     # (`sync.service._get_athlete_metrics`: `build_threshold_dict(include_stale=True)`), so a
     # stale FTP the sync scored against reads the same score on every reader, and the stored
@@ -1459,17 +1463,17 @@ def _session_execution_reports(
 
     def _metrics_on(day: datetime.date) -> dict[str, float | None]:
         if day not in metrics_by_day:
-            metrics_by_day[day] = build_threshold_dict(db, as_of=day)
+            metrics_by_day[day] = build_threshold_dict(db, as_of=scoring_horizon(day))
         return metrics_by_day[day]
 
     def _adherence_metrics_on(day: datetime.date) -> dict[str, float | None]:
         if day not in adherence_metrics_by_day:
-            adherence_metrics_by_day[day] = build_threshold_dict(db, as_of=day, include_stale=True)
+            adherence_metrics_by_day[day] = build_threshold_dict(db, as_of=scoring_horizon(day), include_stale=True)
         return adherence_metrics_by_day[day]
 
     def _zone_sets_on(day: datetime.date) -> dict:
         if day not in zone_sets_by_day:
-            zone_sets_by_day[day] = to_resolver_dict(get_current_training_zones(db, as_of=day))
+            zone_sets_by_day[day] = to_resolver_dict(get_current_training_zones(db, as_of=scoring_horizon(day)))
         return zone_sets_by_day[day]
 
     reports: list[SessionExecutionReport] = []
@@ -1589,7 +1593,7 @@ def build_activity_execution_report(
     if entry is None:
         return None
     planned = _sessions_by_id(iso_week)
-    prime_threshold_reads(db, [normalise_as_of(day)])
+    prime_threshold_reads(db, [scoring_horizon(day)])
     return _session_execution_reports(
         db, [entry], planned, {str(activity.id): activity}, as_of=as_of,
         metrics={}, zone_sets={}, analyst_reads=False, own_day_anchors=True,

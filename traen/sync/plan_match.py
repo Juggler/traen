@@ -3,8 +3,9 @@
 :meth:`traen.sync.service.SyncService._transform_raw` keeps the session a manual log named for itself
 (:func:`keep_preset_link`), then ``SyncService._match_and_score_adherence`` runs
 :func:`match_and_score_adherence` when the service was built with ``match_plan``, handing it the
-activity's day on the athlete's calendar and the service's commitment filter
-(``SyncService._commitment_shaped``, which holds the run's standing commitments).
+anchors and zone sets the transform just ran on, the activity's day on the athlete's calendar and
+the service's commitment filter (``SyncService._commitment_shaped``, which holds the run's standing
+commitments).
 """
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.adherence import adherence_to_dict, classify, stage_evidence
 from traen.analytics.threshold_state.config import PROTOCOL_EXTRACTION_RULES
-from traen.analytics.zones_view import get_current_training_zones, to_resolver_dict
+from traen.analytics.zones_view import TrainingZones, to_resolver_dict
 from traen.db.errors import loggable_traceback, safe_text
 from traen.db.models import ActivityResult, RawActivity
 from traen.plan.match_source import prescribed_sessions_for_date
@@ -51,6 +52,7 @@ def match_and_score_adherence(
     db: Session,
     activity: ActivityResult,
     athlete_metrics: dict,
+    zone_sets: list[TrainingZones],
     activity_date: date,
     *,
     commitment_shaped: Callable[[ActivityResult], bool],
@@ -74,6 +76,10 @@ def match_and_score_adherence(
       matched a session (applicable=False is still stored, e.g. no detected
       intervals — so the linkage is auditable).
 
+    ``athlete_metrics`` and ``zone_sets`` are the inputs the transform just
+    derived the activity on (``SyncService._transform_inputs_for``, the day's
+    ``scoring_horizon``), so the adherence is stored on the anchors the row was
+    scored on, never on a second read made after the new row is flushed.
     ``activity_date`` is the activity's day on the athlete's calendar and
     ``commitment_shaped`` the run's commitment filter; the service calls this
     only when built with ``match_plan`` (``SyncService._match_and_score_adherence``). Adherence
@@ -106,7 +112,7 @@ def match_and_score_adherence(
                 if matched is None:
                     return
 
-            adherence = _score_adherence(db, activity, matched, athlete_metrics, activity_date)
+            adherence = _score_adherence(activity, matched, athlete_metrics, zone_sets)
             # Assign only after the full pipeline succeeds — a failure above
             # leaves both fields at None, keeping the activity clean.
             activity.planned_session_id = matched["id"]
@@ -163,9 +169,7 @@ def _date_matched_session(
     return next((s for s in session_dicts if s["id"] == match.session_id), None)
 
 
-def _score_adherence(
-    db: Session, activity: ActivityResult, matched: dict, athlete_metrics: dict, activity_date: date
-):
+def _score_adherence(activity: ActivityResult, matched: dict, athlete_metrics: dict, zone_sets: list[TrainingZones]):
     """The comparator's reading of how the activity executed its matched session."""
     generated = matched.get("generated_data") or {}
     session_structure = generated.get("session_structure") or []
@@ -186,7 +190,7 @@ def _score_adherence(
         athlete_metrics=athlete_metrics,
         general_info=generated.get("general_info") or {},
         laps=stage_evidence(activity.splits),
-        # The day's zone sets: a percent-targeted easy lead-in reads against the
-        # athlete's own bands, as the live reads do (adherence.rep_plan).
-        zone_sets=to_resolver_dict(get_current_training_zones(db, as_of=activity_date)),
+        # The day's zone sets, the transform's own: a percent-targeted easy lead-in
+        # reads against the athlete's own bands, as the live reads do (adherence.rep_plan).
+        zone_sets=to_resolver_dict({(zones.sport, zones.metric_type): zones for zones in zone_sets}),
     )
