@@ -26,7 +26,3 @@ def test_disagreement_bands_ordered():
     assert config.DISAGREEMENT_BANDS_PERCENT["mild"] < config.DISAGREEMENT_BANDS_PERCENT["moderate"]
     assert config.DISAGREEMENT_BANDS_BPM["mild"] < config.DISAGREEMENT_BANDS_BPM["moderate"]
 
-
-def test_cross_anchor_gaps_positive():
-    assert 0 < config.CP_VS_FTP_GAP["moderate"] < config.CP_VS_FTP_GAP["major"]
-    assert 0 < config.CS_VS_THRESHOLD_PACE_GAP["moderate"] < config.CS_VS_THRESHOLD_PACE_GAP["major"]

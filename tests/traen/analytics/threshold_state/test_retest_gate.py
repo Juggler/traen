@@ -82,7 +82,7 @@ def _repeat_holds(sel) -> list[str]:
     conf = score_confidence(AnchorId.FTP, sel, [_ftp(value, day, None) for value, day in BATTERY], AS_OF)
     return [
         f.rationale
-        for f in build_action_flags([sel], [conf], [])
+        for f in build_action_flags([sel], [conf])
         if f.action_type is ActionType.HOLD_ANCHOR and "repeat" in f.rationale
     ]
 
@@ -129,7 +129,7 @@ def test_certification_never_changes_which_candidate_is_selected():
 def _flags(cands: list[AnchorCandidate]):
     sel = select_authoritative(AnchorId.FTP, cands, AS_OF)
     conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
-    return sel, build_action_flags([sel], [conf], [])
+    return sel, build_action_flags([sel], [conf])
 
 
 def test_a_certified_hold_is_rendered_as_hold_plus_retest_recommended():
@@ -213,7 +213,7 @@ def test_a_move_exactly_on_the_measured_bar_is_held_on_the_raw_fraction():
         usable_for_zone_setting=True,
         usable_for_session_targeting=True,
     )
-    flags = build_action_flags([anchor], [confidence], [])
+    flags = build_action_flags([anchor], [confidence])
     types = {f.action_type for f in flags}
     assert ActionType.PROMOTE_CANDIDATE not in types
     assert any(

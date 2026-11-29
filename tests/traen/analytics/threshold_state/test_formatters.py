@@ -44,6 +44,16 @@ def test_a_swim_pace_rounds_its_total_seconds_before_splitting_them(anchor_id, s
     assert format_display(anchor_id, 100.0 / seconds, "m/s") == (display, "min/100m")
 
 
+def test_power_anchor_display_is_integer():
+    disp, unit = format_display(AnchorId.FTP, 307.69565217391306, "W")
+    assert disp == "308" and unit == "W"
+
+
+def test_hr_anchor_display_is_integer():
+    disp, _ = format_display(AnchorId.LTHR_CYCLING, 162.4, "bpm")
+    assert disp == "162"
+
+
 def test_the_formatter_and_the_views_clock_agree():
     for seconds in (239.6, 239.4, 59.6, 299.99, 300.4, 119.7):
         assert format_display(AnchorId.THRESHOLD_PACE, 1000.0 / seconds, "m/s")[0] == _clock(seconds)

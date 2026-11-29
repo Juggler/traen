@@ -76,7 +76,6 @@
 "tests/traen/analytics/threshold_state/test_candidates.py": 0.6,
 "tests/traen/analytics/threshold_state/test_coasting_refusal.py": 0.8,
 "tests/traen/analytics/threshold_state/test_config.py": 0.0,
-"tests/traen/analytics/threshold_state/test_consistency.py": 0.0,
 "tests/traen/analytics/threshold_state/test_css_band.py": 0.3,
 "tests/traen/analytics/threshold_state/test_declare_adapters.py": 10.1,
 "tests/traen/analytics/threshold_state/test_declare_protocol.py": 1.1,

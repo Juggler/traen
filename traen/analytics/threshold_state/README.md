@@ -26,7 +26,7 @@ deterministic, and answers in three layers:
    (lab tests, protocol tests, workout-derived, vendor estimates, manual
    entries), with provenance.
 2. **Interpretation** — the *selected authoritative anchor* per metric,
-   derived training zones, cross-anchor agreement, and consistency flags.
+   derived training zones, and action flags.
 3. **Confidence** — `high / moderate / low / insufficient`, with explicit
    `limiting_factors[]` and per-anchor `usable_for_zone_setting` /
    `usable_for_session_targeting` booleans.
@@ -94,13 +94,12 @@ traen/analytics/threshold_state/
   candidates.py          # load stored candidates, extract protocol tests, derive the provisional LTHR
   conditions.py          # the conditions block an activity-backed candidate carries (#138)
   config.py              # tunable bands: source tiers, staleness, disagreement, protocols
-  consistency.py         # cross-anchor consistency flags
   css_review.py          # reviewed css_400_200: CSS recomputed from the two timed laps
   declare.py             # record_declared_candidate: the one write path for a declared anchor
   formatters.py          # display strings at the boundary (4:15/km, 1:16/100m); storage stays canonical
   lthr_review.py         # reviewed LTHR: computed from stored samples and gated; the athlete's Claude judges the day
   maximality.py          # whether a declared test was performed near-maximally
-  measurement.py         # measurement error, meaningful change and construct pairs (pure)
+  measurement.py         # measurement error and meaningful change (pure)
   measurement_models.py  # the payloads measurement.py returns
   models.py              # Pydantic payload types + StrEnums
   output_review.py       # reviewed protocol output: a power or pace anchor computed from stored samples and gated
@@ -123,8 +122,8 @@ in this README; `wiki/data-pipeline.md`,
 "Thresholds", summarises the stage and points here.
 
 Each file has one job, communicating through the Pydantic types in
-`models.py`. `config.py` holds the tunable bands, except the 3 bpm drift
-allowance (`consistency.py`) and the 120- and 365-day windows (`service.py`).
+`models.py`. `config.py` holds the tunable bands, except the 120- and 365-day
+windows (`service.py`).
 
 ### Backed by
 
@@ -220,8 +219,8 @@ and it is built to stay at the bottom of the hierarchy:
   `usable_for_zone_setting=False`; `ProtocolQuality.POOR`, not `unknown`,
   because there was no protocol. The candidate's own sentence (what it is, what
   it must never be used for, how to replace it) rides on `selection_reason`, so
-  `thresholds()` and the CLI show it; `sport_data_gap` still fires because the
-  stored-row count is what it reads.
+  `thresholds()` and the CLI show it; the `data_gap` action flag (§7) still
+  fires because the stored-row count is what it reads.
 - **Admission.** `zones_view._usable_anchor_values` admits it in the
   stale-inclusive pass only — the transform's `build_threshold_dict(include_
   stale=True)` — so the HR load and session classification run. The default pass the
@@ -326,16 +325,14 @@ comparison with the superseded result decides only the `hold_anchor` /
 
 ---
 
-## 6. Cross-anchor consistency flags
+## 6. Cross-anchor comparisons
 
-Pure functions over the selected anchors and their candidates:
-
-| Flag | Trigger |
-|---|---|
-| `cp_vs_ftp_gap` | CP and FTP both selectable; severity from `CP_VS_FTP_GAP` |
-| `cs_vs_threshold_pace_gap` | CS and threshold pace both selectable (compared in m/s) |
-| `sport_specificity_violation` | Only `sport_specificity_ok=False` candidates exist for the anchor |
-| `sport_data_gap` | No candidates of any anchor type for a requested sport in last 120 days |
+None. Each anchor is selected on its own evidence (§4) and served beside the
+others; nothing compares two anchors or converts one into the other. CP and FTP,
+and CS and threshold pace, correlate without being interchangeable (§9), so a
+reader sees their gap in the two values. Until 2026-11-29 four consistency
+flags were computed here and only the 120-day data gap was read; that count now
+raises the `data_gap` action flag (§7) directly.
 
 ---
 
@@ -363,7 +360,8 @@ Pure functions over the selected anchors and their candidates:
   or a held repeat whose move would matter but is inside the test's error
   (medium, `actions._worthwhile_but_undetectable`).
 - `coarse_use_only` (high) — `provisional` selection that is also stale.
-- `data_gap` (high) — `sport_data_gap` consistency flag fired.
+- `data_gap` (high) — no stored candidate of the sport, of any anchor, in the
+  last 120 days; about no anchor, it closes the sport's list.
 
 ---
 
@@ -427,8 +425,8 @@ window exist, a design stance, not a finding. However, in 17 recreational cyclis
 and four LT2 markers ranged roughly **±22 W to ±52 W**. Plenty large enough
 to matter for prescription. Hence the
 tool uses CP/CS for severe-domain reasoning and FTP/threshold pace for
-operational threshold-power/pace prescription, and exposes the gap
-rather than hiding it.
+operational threshold-power/pace prescription, and serves both rather
+than converting one into the other.
 
 ### FTP is operational, not physiological
 
@@ -472,6 +470,10 @@ read (E-S15); the code is built on them:
 - **LTHR is sport-scoped, not global.** Running LTHR and cycling LTHR
   are taken to differ by several bpm in the same athlete. The data model
   reflects this: `lthr_cycling` and `lthr_running` are separate anchors.
+
+No threshold flag compares a recording's maximum with the stored HRmax (WP47):
+HRmax anchors are protocol-only, and a reading above the stored HRmax is the
+heart-rate detector's question, since a rhythm can produce one (E-S67).
 
 ### Vendor estimates are surfaced but demoted
 

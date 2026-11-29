@@ -82,7 +82,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Smyth & Muniz-Pumares 2020](sources/smyth-2020-critical-speed-marathon.md)
 - **Strength:** study (recreational marathoners, Strava training data)
 - **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 D2 (full text, automated extraction)
-- **Used in:** `traen/analytics/threshold_state/measurement.py` (the CS / threshold pace `bias_note`, its marathon figure); **Status:** current
+- **Used in:** removed (the CS / threshold pace note in `measurement.py` left with the cross-anchor consistency flags that printed it, read by nothing, 2026-11-29); **Status:** current
 
 ### E-S07: A single long run more than 10 % above the 30-day longest raises running-injury rate
 - **Claim:** vs sessions <= 10 % above the longest run of the previous 30 days: small spike HRR 1.64, moderate 1.52,
@@ -120,14 +120,14 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Valenzuela et al. 2021](sources/valenzuela-2021-cp-lactate-markers.md)
 - **Strength:** study (n = 17 male recreational cyclists)
 - **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 E3.3 (full text incl. Table 2, automated extraction)
-- **Used in:** `traen/analytics/threshold_state/README.md` §9; `measurement.py` (`CONSTRUCT_PAIRS`: deliberately not mapped to LT1); **Status:** current
+- **Used in:** `traen/analytics/threshold_state/README.md` §9; **Status:** current
 
 ### E-S11: CP sits about 7 W above FTP, LoA −19 to +33 W
 - **Claim:** bias 7 ± 13 W, 95 % LoA −19 to +33 W, r = 0.969, typical error of the estimate 13 W (5.6 %). The authors say the two "generally should not be used interchangeably".
 - **Source:** [Karsten et al. 2021](sources/karsten-2021-cp-vs-ftp.md)
 - **Strength:** study (n = 17 trained cyclists and triathletes)
 - **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 E3.4 (abstract and results, automated extraction)
-- **Used in:** `traen/analytics/threshold_state/measurement.py` (`CONSTRUCT_PAIRS`, printed in the `cp_vs_ftp_gap` flag, which it drops to INFO); README §9; **Status:** current
+- **Used in:** `traen/analytics/threshold_state/README.md` §9; **Status:** current
 
 ### E-S12: A maximal ~5 km run's mean HR is not above HR at OBLA (provisional LTHR factor 1.0)
 - **Claim:** in 44 competitive runners and triathletes, 5000-m time-trial mean HR was 179 ± 10 bpm against HR at OBLA of 181 ± 10 bpm (ratio about 0.99, the repo's arithmetic). Both sit at about 93 % of HRmax. This supports no downward factor on a hard ~20-min HR.
@@ -424,7 +424,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Nixon et al. 2021](sources/nixon-2021-cs-vs-mlss-runners.md)
 - **Strength:** study (10 well-trained male distance runners)
 - **Checked:** 2026-11-16, by sport-science-reviewer, for finish-list R1 F79 (abstract via Europe PMC, summariser)
-- **Used in:** `traen/analytics/threshold_state/measurement.py` (the CS / threshold pace `bias_note`); **Status:** current
+- **Used in:** removed (the CS / threshold pace note in `measurement.py` left with the cross-anchor consistency flags that printed it, read by nothing, 2026-11-29); **Status:** current
 
 ### E-S40: A session RPE observes the session done; it outranks a planned estimate
 - **Claim:** session RPE tracks HR-based internal load (e.g. swimming Banister r 0.55-0.92; cycling Lucia r 0.75;
@@ -612,7 +612,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (observational; no simultaneous ECG)
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
 - **Used in:** `traen/hr_quality/detector.py` (a sudden rise is a finding, never read as a sensor fault),
-  `traen/analytics/threshold_state/consistency.py` (no HRmax flag from a recording); **Status:** current
+  `traen/analytics/threshold_state/README.md` §9 (no HRmax flag from a recording); **Status:** current
 
 ### E-S70: No published rule detects a falsely high sub-max HR stretch from 1 Hz HR and output
 - **Claim:** detecting such a stretch by its residual against the athlete's own HR-output relationship, or by a step

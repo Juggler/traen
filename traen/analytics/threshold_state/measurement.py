@@ -1,7 +1,7 @@
 """Measurement error and meaningful change (gap 6, ``b5ff3d60:wiki/history/improvement-pipeline/``).
 
 Pure vocabulary and arithmetic — no ``Session``, no ORM, following ``bands.py``'s
-precedent. Three tables and three functions, and the whole point of them is to let
+precedent. Two tables and the functions over them, and the whole point of them is to let
 the pipeline tell apart two questions it currently asks with one flat pair of bands:
 
 - **two administrations of the SAME protocol disagreeing** — that is *reliability*,
@@ -50,19 +50,16 @@ __all__ = [
     "ErrorBasis",
     "ProtocolError",
     "WorthwhileChange",
-    "ConstructRelation",
     "Detectability",
     "Worthwhileness",
     "PROTOCOL_TYPICAL_ERROR",
     "SMALLEST_WORTHWHILE_CHANGE",
-    "CONSTRUCT_PAIRS",
     "MDC_DIFFERENCE_FACTOR",
     "typical_error_for",
     "no_established_repeat_error",
     "minimum_detectable_change",
     "smallest_worthwhile_change",
     "change_size",
-    "construct_relation",
     "interpret_change",
 ]
 
@@ -125,22 +122,6 @@ class WorthwhileChange:
     what_it_is_about: str
 
 
-@dataclass(frozen=True)
-class ConstructRelation:
-    """Two anchors that are correlated and are NOT interchangeable.
-
-    ``bias_note`` and ``loa_note`` carry the published numbers so a reader sees
-    the evidence rather than being told the question is open. Gap 4 deferred the
-    CP/FTP question to gap 6; the answer is that they are not equivalent, so a
-    fitted CP still writes no threshold candidate — now for a cited reason.
-    """
-
-    summary: str
-    bias_note: str
-    loa_note: str
-    citation: str
-
-
 class Detectability(str, enum.Enum):
     """Can a single pair of administrations tell this change from noise?
 
@@ -194,7 +175,7 @@ MDC_DIFFERENCE_FACTOR = 1.96 * math.sqrt(2.0)
 #
 # EVERY ENTRY BELOW IS AN ENGINEERING PLACEHOLDER, so none of them decides
 # anything (see DECISION_GRADE_BASES). The literature sweep for this gap found
-# strong BETWEEN-CONSTRUCT numbers (CONSTRUCT_PAIRS) and no clean test-retest
+# strong BETWEEN-CONSTRUCT numbers (CP against FTP, E-S11) and no clean test-retest
 # figure for any of these field protocols. The values are seeded near the 5 % that
 # Karsten et al. characterise as "the commonly accepted upper limit in sport
 # science research (Hopkins, 2000)" so the indicative bar is the right order of
@@ -355,57 +336,6 @@ SMALLEST_WORTHWHILE_CHANGE: dict[AnchorId, WorthwhileChange] = {
 }
 
 
-# ── construct relationships ─────────────────────────────────────────────────
-#
-# The answer to gap 4's deferred question, and the reason the disagreement scorer
-# must not treat these pairs as error. Both papers conclude the same thing in the
-# same words: NOT interchangeable, despite strong correlation.
-#
-# Both papers' numbers appear in this package's README section 9, which cites
-# them as E-S11 (Karsten et al., CP vs FTP) and E-S10 (Valenzuela et al.).
-CONSTRUCT_PAIRS: dict[frozenset[AnchorId], ConstructRelation] = {
-    frozenset({AnchorId.CRITICAL_POWER, AnchorId.FTP}): ConstructRelation(
-        summary=(
-            "critical power and FTP are different constructs and are not interchangeable, "
-            "despite correlating strongly (r = 0.969)"
-        ),
-        bias_note="CP sits about 7 W above FTP on average (bias 7 +/- 13 W)",
-        loa_note=(
-            "95 % limits of agreement -19 to +33 W; typical error of the estimate 13 W (5.6 %); "
-            "against a 1 % smallest worthwhile change the chance of a meaningful difference "
-            "exceeded 90 %"
-        ),
-        citation="Karsten et al., Front Physiol 2021;11:613151 (n=17 trained cyclists/triathletes)",
-    ),
-    # Valenzuela et al. (E-S10) is DELIBERATELY NOT MAPPED to lt1_power. The review caught
-    # the category error: that paper compared CP against four LT2 markers at the
-    # heavy/severe boundary (OBLA, Dmax-exp, Dmax-pol, LT-delta-1), not against the
-    # FIRST lactate threshold this repo's `lt1_power` anchor represents. Its
-    # correlations and limits of agreement therefore say nothing about CP vs LT1,
-    # and asserting them here would have been a citation supporting a claim it does
-    # not make. If an LT2-family anchor is ever modelled, it belongs there.
-    # The bias_note names each number's construct and population (E-S39 lab MLSS, E-S06 marathon
-    # race pace) because neither is threshold pace; the unsourced 3-5 % it replaced is E-S17's.
-    frozenset({AnchorId.CRITICAL_SPEED, AnchorId.THRESHOLD_PACE}): ConstructRelation(
-        summary=(
-            "critical speed and operational threshold pace do different jobs and are not "
-            "interchangeable: CS is the severe-domain asymptote, threshold pace is a "
-            "prescription coordinate"
-        ),
-        bias_note=(
-            "no source sets the gap between CS and threshold pace; in 10 well-trained male runners "
-            "lab MLSS speed sat about 7 % below CS (Nixon 2021), and recreational marathoners raced "
-            "at about 85 % of CS (Smyth 2020)"
-        ),
-        loa_note=(
-            "no study gives limits of agreement between CS and threshold pace in runners; "
-            "the cycling CP/FTP pair is the quantified case"
-        ),
-        citation="Nixon et al. 2021 (MLSS), Smyth & Muniz-Pumares 2020 (marathon); neither measures threshold pace",
-    ),
-}
-
-
 def typical_error_for(protocol_id: str | None, anchor_id: AnchorId | None = None) -> ProtocolError | None:
     """This (protocol, anchor) pair's typical error, or None when there is none.
 
@@ -485,17 +415,6 @@ def smallest_worthwhile_change(value: float, anchor_id: AnchorId) -> float | Non
     if swc is None:
         return None
     return abs(value) * swc.fraction
-
-
-def construct_relation(a: AnchorId, b: AnchorId) -> ConstructRelation | None:
-    """The published relationship between two anchors, if they are a known pair.
-
-    Order-independent — the key is a frozenset, because "CP vs FTP" and "FTP vs
-    CP" are one fact.
-    """
-    if a is b:
-        return None
-    return CONSTRUCT_PAIRS.get(frozenset({a, b}))
 
 
 def interpret_change(
