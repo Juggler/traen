@@ -107,11 +107,22 @@ class ModelSpec(BaseModel):
     # auth itself — Anthropic's does, and from more than one variable (API key, OAuth
     # token, Bedrock, Vertex), which is why this cannot be a required single name.
     api_key_env: str | None = None
+    # The largest `max_tokens` the bounded transport can send this model, or `None` for no
+    # bound short of the model's own. See `ANTHROPIC_NONSTREAMING_MAX_TOKENS`.
+    max_tokens_limit: int | None = None
 
 
 #: The efforts adaptive thinking takes on the Messages API (``output_config.effort``), which
 #: ``drivers/anthropic.py`` renders as ``thinking={"type": "adaptive"}`` with that effort.
 _ANTHROPIC_THINKING_EFFORTS = frozenset({Effort.LOW, Effort.MEDIUM, Effort.HIGH, Effort.XHIGH, Effort.MAX})
+
+
+#: The largest ``max_tokens`` a NON-streaming Messages call may carry: the Anthropic SDK refuses one whose
+#: ceiling implies more than ten minutes (``3600 s * max_tokens / 128 000 > 600 s``, its
+#: ``_calculate_nonstreaming_timeout``) with a ``ValueError`` before any request leaves, and
+#: ``drivers/anthropic.py`` does not stream. So a 128 000 ceiling, right for Muse Spark's hidden reasoning,
+#: failed every Anthropic call as a transport failure; settings construction refuses it instead.
+ANTHROPIC_NONSTREAMING_MAX_TOKENS = 21_333
 
 
 def _anthropic(wire_id: str, efforts: frozenset[Effort] = frozenset({Effort.NONE})) -> ModelSpec:
@@ -127,6 +138,7 @@ def _anthropic(wire_id: str, efforts: frozenset[Effort] = frozenset({Effort.NONE
         wire_id=wire_id,
         provider=Provider.ANTHROPIC,
         structured_efforts=efforts,
+        max_tokens_limit=ANTHROPIC_NONSTREAMING_MAX_TOKENS,
     )
 
 
@@ -197,6 +209,10 @@ class EffortNotSupportedError(ValueError):
     """A configured (model, effort) pair cannot be served on that transport."""
 
 
+class MaxTokensNotSupportedError(ValueError):
+    """A configured output ceiling is more than the transport can send that model."""
+
+
 def resolve(ref: str) -> ModelSpec:
     """Resolve a provider-qualified ref to its spec.
 
@@ -224,9 +240,15 @@ def resolve(ref: str) -> ModelSpec:
     return spec
 
 
-def resolve_structured(ref: str, effort: str) -> ModelSpec:
-    """Resolve a ref for a BOUNDED one-shot call (the swim parse) and check the effort."""
+def resolve_structured(ref: str, effort: str, max_tokens: int | None = None) -> ModelSpec:
+    """Resolve a ref for a BOUNDED one-shot call (the swim parse, the shoe pick) and check the
+    effort and, when given, the output ceiling (``ModelSpec.max_tokens_limit``)."""
     spec = resolve(ref)
+    if max_tokens is not None and spec.max_tokens_limit is not None and max_tokens > spec.max_tokens_limit:
+        raise MaxTokensNotSupportedError(
+            f"{spec.ref} takes at most max_tokens {spec.max_tokens_limit} on the structured transport "
+            f"(configured: {max_tokens})"
+        )
     try:
         parsed = Effort(effort)
     except ValueError as exc:

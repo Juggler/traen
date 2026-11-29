@@ -12,14 +12,14 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # startup in oauth (production) mode — see traen.app.server.build_app.
 DEV_SESSION_SECRET = "dev-insecure-session-secret-change-me"
 
-#: Each setting naming a server-side surface's model ref, with the effort setting it is resolved
-#: under: the swim parse's two refs (one effort between them) and the shoe pick's, the only model
-#: calls the app makes. ``TraenSettings`` resolves every pair at construction, and the boot
-#: preflight (``traen.app.server.model_ref_fields``) reads the refs from here.
-MODEL_REF_SETTINGS: tuple[tuple[str, str], ...] = (
-    ("swim_parse_model", "swim_parse_effort"),
-    ("swim_parse_escalation_model", "swim_parse_effort"),
-    ("shoe_pick_model", "shoe_pick_effort"),
+#: Each setting naming a server-side surface's model ref, with the effort and output-ceiling settings it
+#: is resolved under: the swim parse's two refs (one effort and one ceiling between them) and the shoe
+#: pick's, the only model calls the app makes. ``TraenSettings`` resolves every row at construction, and
+#: the boot preflight (``traen.app.server.model_ref_fields``) reads the refs from here.
+MODEL_REF_SETTINGS: tuple[tuple[str, str, str], ...] = (
+    ("swim_parse_model", "swim_parse_effort", "swim_parse_max_tokens"),
+    ("swim_parse_escalation_model", "swim_parse_effort", "swim_parse_max_tokens"),
+    ("shoe_pick_model", "shoe_pick_effort", "shoe_pick_max_tokens"),
 )
 
 
@@ -252,22 +252,24 @@ class TraenSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_model_refs(self) -> "TraenSettings":
-        """Resolve every configured (model, effort) pair — at construction, not at spend.
+        """Resolve every configured (model, effort, ceiling) row — at construction, not at spend.
 
         This is the whole enforcement behind "the ref carries the provider": an
-        unregistered model, a bare id, or an effort the transport cannot serve fails
-        here, where the message names the setting, rather than on the first swim report
-        an athlete logs. Pure dict lookups, so this costs nothing and is safe to run on
-        every ``get_settings()``. Both swim-parse refs share one effort, so it must be
-        valid for both; the shoe pick has its own.
+        unregistered model, a bare id, an effort the transport cannot serve, or an output
+        ceiling it cannot send fails here, where the message names the setting, rather than
+        on the first swim report an athlete logs. Pure dict lookups, so this costs nothing
+        and is safe to run on every ``get_settings()``. Both swim-parse refs share one effort
+        and one ceiling, so each must be valid for both; the shoe pick has its own.
         """
         from traen.llm.models import resolve_structured
 
-        for model_field, effort_field in MODEL_REF_SETTINGS:
+        for model_field, effort_field, tokens_field in MODEL_REF_SETTINGS:
             try:
-                resolve_structured(getattr(self, model_field), getattr(self, effort_field))
+                resolve_structured(
+                    getattr(self, model_field), getattr(self, effort_field), getattr(self, tokens_field)
+                )
             except ValueError as exc:
-                raise ValueError(f"{model_field}/{effort_field}: {exc}") from exc
+                raise ValueError(f"{model_field}/{effort_field}/{tokens_field}: {exc}") from exc
         return self
 
 

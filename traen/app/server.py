@@ -125,7 +125,7 @@ def model_ref_fields() -> tuple[str, ...]:
     ``tests/traen/app/test_model_runtime_preflight.py`` fails when a ``*_model`` setting is
     not one of these fields, so a surface added later cannot go missing from the preflight.
     """
-    return tuple(model_field for model_field, _effort_field in MODEL_REF_SETTINGS)
+    return tuple(model_field for model_field, *_resolved_under in MODEL_REF_SETTINGS)
 
 
 def configured_providers(settings) -> set[str]:

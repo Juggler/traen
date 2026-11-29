@@ -262,6 +262,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
         # The athlete-input writes that reach the sync's manual write path or a model job.
         "traen.interactions.swim_jobs", "traen.interactions.completion",
         "traen.interactions.session_report_write",
+        # The recorded swim reports as eval cases: it labels them through the fill and the gate.
+        "traen.interactions.swim_export",
     )),
     ("pages", ("traen.pages",)),
     ("host", ("traen.app",)),
