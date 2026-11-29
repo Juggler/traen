@@ -44,6 +44,11 @@ def _bind_tenant(engine: Engine) -> None:
         )
 
 
+#: libpq's TCP keepalives on the read-only engine (:func:`create_read_only_engine`): the first probe
+#: after 30 s idle, then one every 10 s, and the link is declared dead after 6 unanswered.
+READ_ONLY_KEEPALIVES = {"keepalives": 1, "keepalives_idle": 30, "keepalives_interval": 10, "keepalives_count": 6}
+
+
 def create_read_only_engine() -> Engine:
     """An engine on the runtime URL whose every transaction is READ ONLY.
 
@@ -53,11 +58,19 @@ def create_read_only_engine() -> Engine:
     exactly as on the runtime engine (``_bind_tenant``). Its own engine, never the
     shared pool, so the setting cannot leak onto a connection a writer later uses.
     The ``options`` connect argument replaces any ``options`` the URL carries.
+
+    Its runs are long and are made from the owner's PC over the internet, where a
+    connection has dropped partway before. libpq's TCP keepalives (``READ_ONLY_KEEPALIVES``)
+    turn a dead link into an error within about 90 s, where a read on it otherwise
+    waits for the OS, and ``pool_pre_ping`` replaces a pooled connection that died
+    while idle. A replacement keeps both guarantees: READ ONLY is a connect argument, so
+    every new connection carries it, and the tenant is stamped per transaction.
     """
     settings = get_settings()
     engine = create_engine(
         settings.app_database_url or settings.database_url,
-        connect_args={"options": "-c default_transaction_read_only=on"},
+        connect_args={"options": "-c default_transaction_read_only=on", **READ_ONLY_KEEPALIVES},
+        pool_pre_ping=True,
         json_serializer=_JSON,
     )
     _bind_tenant(engine)

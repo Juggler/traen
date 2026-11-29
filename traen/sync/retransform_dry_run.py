@@ -43,6 +43,45 @@ adds, per athlete:
   reader's own share is what moves between labels the table reads differently;
 - with ``--detail``, ``label_change_detail``: one line per activity whose label changes.
 
+Before the full-history retransform (the owner's go of 2026-11-29), the rest of what a
+retransform rewrites, and the anchors it rewrites it on:
+
+- ``field_changes``: per sport, the re-derived activities, how many of them change any of
+  :data:`COMPARED_FIELDS`, and per field how many change it (every field named, 0 included):
+  duration, ``intensity_ratio`` (the anchors' footprint: no anchor value is stored on a row,
+  so a changed threshold shows here), ``hr_pace_decoupling``, ``session_intent.structure``,
+  the interval analysis' reps (its bouts over every set) and sets, ``interval_summary``, the
+  title, the HR and power zone distributions, and the four peak powers. A JSON value is
+  compared as its column stores it (one JSON round trip);
+- with ``--detail``, ``field_change_detail``: per changed activity the fields that change,
+  with before and after for the numeric ones only. A title can carry the athlete's own
+  words, so a text, like a label or a distribution, is only named;
+- ``anchors``: per key of the transform's athlete metrics that carries an anchor
+  (:data:`ANCHOR_KEYS`: ``zones_view.RESOLVER_TO_ANCHOR``'s and ``resting_hr``), its change
+  points over the days the run resolved (``SyncService.resolved_metrics_by_day``):
+  ``[first day, value]`` on the first day and on each day the value changes (None: not in
+  force), an empty list for a key in force on no day.
+
+The order. The raws run in the real pass's order (``traen.sync.service.in_start_order``:
+athlete-local start, then id), or with ``reverse`` in its reverse; ``order`` says which. The
+report is built in one canonical order (start, then raw id) whichever ran, so a run in each
+order must agree in every figure: a difference is a transform that depends on what the same
+process ran before it. What the two cannot show is the real pass's own dependence on order:
+the pass writes as it goes, and a day's anchors may derive from rows it has already
+rewritten (the provisional LTHR); the dry run writes nothing, so every day reads the rows as
+stored.
+
+The connection. The CLI's engine keeps its link alive and checks a pooled connection before
+use (``traen.db.session.create_read_only_engine``). A raw whose read or transform loses the
+connection (``OperationalError``, or the ``PendingRollbackError`` a savepoint on a dead
+connection leaves behind) is rolled back and run once more on a fresh connection, which is
+read only and tenant-stamped as the first was; ``connection_retries`` counts those raws. A
+second loss counts the raw failed, and the census goes on. The stored rows are read once,
+before the loop, and detached from the session, so a rollback cannot expire them. Progress
+goes to stderr every :data:`PROGRESS_EVERY` raws, and a raw that runs past
+:data:`SLOW_RAW_S` is named there while it runs and when it ends; stdout stays the CLI's one
+JSON object.
+
 The scope is the retransform's own (``--since``, ``--sport``): what it would mark, plus
 what was already queued, which a retransform transforms whatever its scope
 (``_raw_ids_in_scope``).
@@ -58,23 +97,31 @@ numbers only.
 from __future__ import annotations
 
 import datetime as dt
+import json
+import sys
+import threading
+import time
 import uuid
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from typing import Literal, NamedTuple
 
 import structlog
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Select, select
+from sqlalchemy.exc import DBAPIError, OperationalError, PendingRollbackError
 from sqlalchemy.orm import Session, undefer
 
 from traen.analytics.activity_columns import defer_heavy_activity_columns
 from traen.analytics.load import compute_load_curve
 from traen.analytics.load_basis import run_load_gap
-from traen.db.errors import loggable_traceback
+from traen.analytics.zones_view import RESOLVER_TO_ANCHOR
+from traen.db.errors import error_fields, loggable_traceback
 from traen.db.models import ActivityResult, RawActivity
 from traen.enums import LoadBasis, SportType, load_basis_key
 from traen.hr_quality.reads import gap_hr_load
-from traen.timezone import athlete_today, utc_bounds_for_local_days
+from traen.timezone import athlete_today, naive_utc, utc_bounds_for_local_days
 from traen.transformers.base import TransformerResult
 from traen.transformers.garmin import PUBLISHED_HR_MODELS, is_trail_run
 
@@ -83,6 +130,16 @@ logger = structlog.get_logger(__name__)
 #: How many ISO weeks of ``plan_compare`` run deltas the report carries, ending with
 #: the athlete's current week.
 PLAN_COMPARE_WEEKS = 8
+
+#: Every this many raws, the run's progress goes to stderr (raws done of the total, seconds).
+PROGRESS_EVERY = 100
+#: A raw whose read and transform run longer than this many seconds is named on stderr.
+SLOW_RAW_S = 60.0
+
+#: The keys of the transform's athlete metrics that carry an anchor (``anchors``): every
+#: threshold-dictionary field, and the day's resting HR. The athlete's sex rides in the same
+#: dictionary for the HR load's weighting and is no anchor, so it is never reported.
+ANCHOR_KEYS: tuple[str, ...] = (*RESOLVER_TO_ANCHOR, "resting_hr")
 
 _CFG = ConfigDict(extra="forbid")
 
@@ -154,6 +211,35 @@ class LabelChange(BaseModel):
     label_source_after: str | None
 
 
+class SportFieldChanges(BaseModel):
+    """One sport's re-derived activities, and how many of them change each compared field."""
+
+    model_config = _CFG
+    sport: str
+    derived: int = Field(description="re-derived activities of this sport")
+    changed: int = Field(description="of them, those that change at least one compared field")
+    #: Every compared field, in ``COMPARED_FIELDS`` order -> the activities that change it.
+    fields: dict[str, int]
+
+
+#: A numeric field's value in the detail: an int stays an int.
+_Number = int | float | None
+
+
+class FieldChange(BaseModel):
+    """One re-derived activity whose compared fields change: which, and for the numeric ones
+    the numbers. A text, a label or a distribution is named only."""
+
+    model_config = _CFG
+    raw_activity_id: str
+    started_at: dt.datetime
+    sport: str
+    #: The compared fields that change, in ``COMPARED_FIELDS`` order.
+    fields: list[str]
+    #: Per numeric field among ``fields``: ``[before, after]``, None where a side has none.
+    numbers: dict[str, tuple[_Number, _Number]]
+
+
 class HrModelEffect(BaseModel):
     """W3f's own share of the reload: the activities the published HR model scores, under
     that model and under today's LTHR variant (the same activities, HR maxima left out)."""
@@ -174,6 +260,9 @@ class RetransformDryRun(BaseModel):
     since: dt.date | None
     #: The one sport the scope was limited to (``--sport``); None: every sport.
     sport: str | None = None
+    order: Literal["start", "reverse"] = Field(
+        description="the order the raws ran in: the real pass's (start, then id), or its reverse"
+    )
     raws_in_scope: int
     derived: int = Field(
         description="raws re-derived in full: the transform, and for a row the published HR model scores, its variant"
@@ -183,6 +272,9 @@ class RetransformDryRun(BaseModel):
         " census goes on"
     )
     superseded: int = Field(description="self-reports the transform drops as superseded, as a retransform deletes them")
+    connection_retries: int = Field(
+        description="raws whose connection was lost, run once more on a fresh connection (each counted once above)"
+    )
     changed_activities: int
     per_sport: list[SportLoadDiff]
     hr_basis_load_before: float = Field(description="summed load scored on the hr basis, as stored")
@@ -205,10 +297,16 @@ class RetransformDryRun(BaseModel):
     plan_compare_skipped: dict[str, str] = Field(default_factory=dict)
     #: Executed label changes per sport (W4a), sports in name order.
     label_changes: list[SportLabelChanges]
+    #: The compared fields' changes per sport, sports in name order.
+    field_changes: list[SportFieldChanges]
+    #: Per ``ANCHOR_KEYS`` key, its change points over the days resolved: ``[first day, value]``.
+    anchors: dict[str, list[tuple[dt.date, float | None]]]
     #: Per-activity changes, only when the caller asks for the detail.
     changes: list[ActivityChange] | None = None
     #: Per-activity label changes (W4a), only when the caller asks for the detail.
     label_change_detail: list[LabelChange] | None = None
+    #: Per-activity compared-field changes, only when the caller asks for the detail.
+    field_change_detail: list[FieldChange] | None = None
 
 
 def _sum_by_basis(rows: Iterable[ActivityResult]) -> dict[str, float]:
@@ -219,6 +317,17 @@ def _sum_by_basis(rows: Iterable[ActivityResult]) -> dict[str, float]:
         key = load_basis_key(row.load_basis)
         out[key] = round(out.get(key, 0.0) + float(row.load_score), 1)
     return dict(sorted(out.items()))
+
+
+def _start_key(started_at: dt.datetime, raw_id: object) -> tuple:
+    """The report's one order, start then raw id: stored starts read back naive, derived ones are aware."""
+    return naive_utc(started_at), str(raw_id)
+
+
+def _canonical(rows: Iterable[ActivityResult]) -> list[ActivityResult]:
+    """``rows`` in the report's one order, whichever order the raws ran in: a float sum over them
+    then adds in the same order every time."""
+    return sorted(rows, key=lambda r: _start_key(r.started_at, r.raw_activity_id))
 
 
 def _label(intent: dict | None) -> str:
@@ -256,7 +365,7 @@ def _label_changes(
                 label_source_after=(intent or {}).get("label_source"),
             )
         )
-    detail.sort(key=lambda c: c.started_at)
+    detail.sort(key=lambda c: _start_key(c.started_at, c.raw_activity_id))
     summary = [
         SportLabelChanges(
             sport=sport,
@@ -267,6 +376,142 @@ def _label_changes(
         for sport in sorted(derived)
     ]
     return summary, detail
+
+
+class _Compared(NamedTuple):
+    """What the report compares, stored against re-derived, of one activity (``field_changes``).
+    The field names are the report's; each reads the column of that name, except ``structure``
+    (``session_intent.structure``) and ``reps`` and ``sets`` (:func:`_interval_counts`)."""
+
+    duration_minutes: int | None
+    intensity_ratio: float | None
+    hr_pace_decoupling: float | None
+    structure: str | None
+    reps: int | None
+    sets: int | None
+    interval_summary: str | None
+    title: str | None
+    zone_distribution: object
+    power_zone_distribution: object
+    peak_power_5s: int | None
+    peak_power_1min: int | None
+    peak_power_5min: int | None
+    peak_power_20min: int | None
+
+
+#: The fields ``field_changes`` compares, in the report's order.
+COMPARED_FIELDS: tuple[str, ...] = _Compared._fields
+#: The compared fields the detail gives numbers for; the others it names only.
+_NUMERIC_FIELDS = frozenset({
+    "duration_minutes", "intensity_ratio", "hr_pace_decoupling", "reps", "sets",
+    "peak_power_5s", "peak_power_1min", "peak_power_5min", "peak_power_20min",
+})
+#: A re-derived raw with no stored row: every field compares against nothing.
+_NOTHING_STORED = _Compared(*(None for _ in COMPARED_FIELDS))
+
+
+def _interval_counts(analysis: dict | None) -> tuple[int | None, int | None]:
+    """``(reps, sets)`` of an interval analysis as it is stored (``IntervalAnalysis.to_dict()``,
+    ``traen.transformers.interval_analytics``): its bouts over every set, and its sets; None
+    for both without one."""
+    if not analysis:
+        return None, None
+    sets = analysis.get("sets") or []
+    return sum(len(s.get("bouts") or []) for s in sets), len(sets)
+
+
+def _as_stored(value: object) -> object:
+    """A JSON value as its column stores it and reads it back: tuples as lists, keys as strings."""
+    return None if value is None else json.loads(json.dumps(value))
+
+
+def _compared(row: ActivityResult | TransformerResult, interval_counts: tuple[int | None, int | None]) -> _Compared:
+    """The compared fields of a stored row or a transform's result (the two share the column names)."""
+    reps, sets = interval_counts
+    return _Compared(
+        duration_minutes=row.duration_minutes,
+        intensity_ratio=row.intensity_ratio,
+        hr_pace_decoupling=row.hr_pace_decoupling,
+        structure=(row.session_intent or {}).get("structure"),
+        reps=reps,
+        sets=sets,
+        interval_summary=row.interval_summary,
+        title=row.title,
+        zone_distribution=_as_stored(row.zone_distribution),
+        power_zone_distribution=_as_stored(row.power_zone_distribution),
+        peak_power_5s=row.peak_power_5s,
+        peak_power_1min=row.peak_power_1min,
+        peak_power_5min=row.peak_power_5min,
+        peak_power_20min=row.peak_power_20min,
+    )
+
+
+def _stored_interval_counts(db: Session) -> dict[uuid.UUID, tuple[int | None, int | None]]:
+    """Each stored analysis' :func:`_interval_counts`, by raw. The column is one of the heavy ones
+    the stored rows defer, so it is streamed here and only the counts are kept."""
+    rows = db.execute(
+        select(ActivityResult.raw_activity_id, ActivityResult.interval_analysis)
+        .where(ActivityResult.interval_analysis.is_not(None))
+        .execution_options(yield_per=200)
+    )
+    return {raw_id: _interval_counts(analysis) for raw_id, analysis in rows}
+
+
+def _field_changes(
+    before_by_raw: dict[uuid.UUID, _Compared],
+    after_by_raw: dict[uuid.UUID, ActivityResult | None],
+    compared_after_by_raw: dict[uuid.UUID, _Compared],
+) -> tuple[list[SportFieldChanges], list[FieldChange]]:
+    derived: Counter[str] = Counter()
+    any_changed: Counter[str] = Counter()
+    per_field: dict[str, Counter[str]] = {}
+    detail: list[FieldChange] = []
+    for raw_id, new in after_by_raw.items():
+        if new is None:
+            continue  # superseded: nothing after
+        sport = new.sport_type.value
+        derived[sport] += 1
+        before = before_by_raw.get(raw_id, _NOTHING_STORED)
+        after = compared_after_by_raw[raw_id]
+        fields = [name for name, b, a in zip(COMPARED_FIELDS, before, after, strict=True) if b != a]
+        if not fields:
+            continue
+        any_changed[sport] += 1
+        per_field.setdefault(sport, Counter()).update(fields)
+        detail.append(
+            FieldChange(
+                raw_activity_id=str(raw_id),
+                started_at=new.started_at,
+                sport=sport,
+                fields=fields,
+                numbers={f: (getattr(before, f), getattr(after, f)) for f in fields if f in _NUMERIC_FIELDS},
+            )
+        )
+    detail.sort(key=lambda c: _start_key(c.started_at, c.raw_activity_id))
+    summary = [
+        SportFieldChanges(
+            sport=sport,
+            derived=derived[sport],
+            changed=any_changed[sport],
+            fields={f: per_field.get(sport, Counter())[f] for f in COMPARED_FIELDS},
+        )
+        for sport in sorted(derived)
+    ]
+    return summary, detail
+
+
+def _anchor_change_points(metrics_by_day: dict[dt.date, dict]) -> dict[str, list[tuple[dt.date, float | None]]]:
+    """Per ``ANCHOR_KEYS`` key, ``(day, value)`` on the first day and on each day its value
+    changes, over ``metrics_by_day`` (in day order); an empty list for a key no day holds."""
+    out: dict[str, list[tuple[dt.date, float | None]]] = {}
+    for key in ANCHOR_KEYS:
+        points: list[tuple[dt.date, float | None]] = []
+        for day, metrics in metrics_by_day.items():
+            value = metrics.get(key)
+            if not points or points[-1][1] != value:
+                points.append((day, value))
+        out[key] = points if any(value is not None for _, value in points) else []
+    return out
 
 
 def _loads(rows: Iterable[ActivityResult]) -> float:
@@ -307,11 +552,11 @@ def _with_variant(row: ActivityResult, variant: TransformerResult) -> ActivityRe
     )
 
 
-def _after_row(stored: ActivityResult | None, raw: RawActivity, tr: TransformerResult) -> ActivityResult:
+def _after_row(stored: ActivityResult | None, raw_id: uuid.UUID, tr: TransformerResult) -> ActivityResult:
     """A TRANSIENT result carrying the re-derived figures — never added to the session."""
     return ActivityResult(
         id=stored.id if stored is not None else uuid.uuid4(),
-        raw_activity_id=raw.id,
+        raw_activity_id=raw_id,
         sport_type=tr.sport_type,
         started_at=tr.started_at,
         duration_minutes=tr.duration_minutes,
@@ -353,14 +598,19 @@ def scoped_raw_ids(since: dt.date | None, sport: SportType | None = None) -> Sel
     return ids
 
 
-def _raw_ids_in_scope(db: Session, since: dt.date | None, sport: SportType | None = None) -> list[uuid.UUID]:
-    """The raws ``traen db retransform`` would re-derive: those it marks (every raw, or
-    those :func:`scoped_raw_ids` selects for ``--since`` and ``--sport``) plus any
-    raw already queued, whatever its sport or day: the run transforms the whole queue."""
-    query = select(RawActivity.id)
+def _raw_ids_in_scope(
+    db: Session, zone: dt.tzinfo, since: dt.date | None, sport: SportType | None = None
+) -> list[uuid.UUID]:
+    """The raws ``traen db retransform`` would re-derive, in the order its pass runs them
+    (``traen.sync.service.in_start_order``, in ``zone``): those it marks (every raw, or those
+    :func:`scoped_raw_ids` selects for ``--since`` and ``--sport``) plus any raw already
+    queued, whatever its sport or day: the run transforms the whole queue."""
+    from traen.sync.service import START_ORDER_COLUMNS, in_start_order
+
+    query = select(*START_ORDER_COLUMNS)
     if (marked := scoped_raw_ids(since, sport)) is not None:
         query = query.where(RawActivity.id.in_(marked) | (RawActivity.processed == False))  # noqa: E712
-    return list(db.execute(query.order_by(RawActivity.id)).scalars())
+    return in_start_order(db.execute(query).all(), zone)
 
 
 def _run_compare_deltas(
@@ -414,69 +664,176 @@ def _run_compare_deltas(
     return out, skipped
 
 
+class _Derived(NamedTuple):
+    """One raw's in-memory transform: its result (None: a superseded self-report), the variant a
+    row the published HR model scores is re-derived on (W3f), and whether it is a trail run."""
+
+    tr: TransformerResult | None
+    variant: TransformerResult | None
+    trail: bool
+
+
+def _derive(db: Session, service, raw_id: uuid.UUID) -> _Derived:
+    """Read one raw and transform it in memory, in a savepoint of its own; the raw leaves the session."""
+    # One raw, FIT bytes included, at a time: memory is bounded by one activity
+    # (the retransform's own rule), and the row leaves the session after.
+    raw = db.execute(
+        select(RawActivity).where(RawActivity.id == raw_id).options(undefer(RawActivity.fit_data))
+    ).scalar_one()
+    try:
+        # A savepoint per raw (allowed in a read-only transaction): a database error in one
+        # raw's reads aborts only it, and is counted like any other failure.
+        with db.begin_nested():
+            metrics, zone_sets = service.transform_inputs_for(raw)
+            tr = service.derive(raw, metrics, zone_sets)
+            variant = None
+            if tr is not None and tr.hr_load_model in PUBLISHED_HR_MODELS:
+                without_hr_max = {k: v for k, v in metrics.items() if k not in _HR_MAX_KEYS}
+                variant = service.derive(raw, without_hr_max, zone_sets)
+        return _Derived(tr, variant, raw.provider == "garmin" and is_trail_run(raw.raw_data))
+    finally:
+        db.expunge(raw)
+
+
+def _connection_lost(exc: BaseException) -> bool:
+    """Whether ``exc`` says the connection is gone: the driver's error on a dead link
+    (``OperationalError``, or a database error SQLAlchemy read as a disconnect), or the
+    ``PendingRollbackError`` that a savepoint which could not roll back on it leaves for every
+    statement after (which ended an earlier production run)."""
+    return isinstance(exc, (OperationalError, PendingRollbackError)) or (
+        isinstance(exc, DBAPIError) and exc.connection_invalidated
+    )
+
+
+def _start_over(db: Session) -> None:
+    """End a transaction whose connection is gone, so the next statement checks out a fresh one
+    (READ ONLY by its connect options, the tenant stamped at its begin). A rollback that meets the
+    dead link too gives way to dropping the session's connection outright (``Session.invalidate``)."""
+    try:
+        db.rollback()
+    except Exception as exc:
+        kind, sqlstate = error_fields(exc)
+        logger.warning("dry_run_rollback_failed", error_type=kind, sqlstate=sqlstate)
+        db.invalidate()
+
+
+def _derive_surviving(db: Session, service, raw_id: uuid.UUID) -> tuple[_Derived | None, bool]:
+    """:func:`_derive`, run once more on a fresh connection when the first run lost its own:
+    ``(the derivation, or None when it failed; whether it was run again)``. A failure is logged."""
+    from traen.sync.transform import FitParseError
+
+    retried = False
+    while True:
+        try:
+            return _derive(db, service, raw_id), retried
+        except FitParseError:
+            return None, retried
+        except Exception as exc:
+            lost = _connection_lost(exc)
+            if lost:
+                _start_over(db)
+            if lost and not retried:
+                kind, sqlstate = error_fields(exc)
+                logger.warning(
+                    "dry_run_connection_lost", raw_activity_id=str(raw_id), error_type=kind, sqlstate=sqlstate
+                )
+                retried = True
+                continue
+            logger.warning("dry_run_transform_failed", raw_activity_id=str(raw_id), exc_info=loggable_traceback(exc))
+            return None, retried
+
+
+def _say(line: str) -> None:
+    """One progress line, on stderr: stdout is the CLI's JSON."""
+    print(line, file=sys.stderr, flush=True)
+
+
+@contextmanager
+def _watched(raw_id: uuid.UUID) -> Iterator[None]:
+    """Name ``raw_id`` on stderr once it has run :data:`SLOW_RAW_S` (while it still runs, so a
+    hang is named as it happens), and again with its time when it ends."""
+    started = time.monotonic()
+    still = f"retransform dry run: raw {raw_id} still running after {SLOW_RAW_S:.0f} s"
+    timer = threading.Timer(SLOW_RAW_S, _say, args=(still,))
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+        took = time.monotonic() - started
+        if took > SLOW_RAW_S:
+            _say(f"retransform dry run: raw {raw_id} took {took:.0f} s")
+
+
 def retransform_dry_run(
-    db: Session, *, since: dt.date | None = None, sport: SportType | None = None, detail: bool = False
+    db: Session,
+    *,
+    since: dt.date | None = None,
+    sport: SportType | None = None,
+    detail: bool = False,
+    reverse: bool = False,
 ) -> RetransformDryRun:
     """One athlete's reload diff, computed in memory. Writes nothing; see the module."""
     from traen.sync.service import SyncService
-    from traen.sync.transform import FitParseError
 
     as_of = athlete_today()
-    stored = list(db.execute(select(ActivityResult).options(*defer_heavy_activity_columns())).scalars())
+    stored = list(
+        db.execute(
+            select(ActivityResult)
+            .options(*defer_heavy_activity_columns())
+            .order_by(ActivityResult.started_at, ActivityResult.raw_activity_id)
+        ).scalars()
+    )
+    for row in stored:
+        db.expunge(row)  # "before" for the whole run: a lost connection's rollback must not expire it
     stored_by_raw = {row.raw_activity_id: row for row in stored}
+    stored_counts = _stored_interval_counts(db)
+    compared_before = {
+        row.raw_activity_id: _compared(row, stored_counts.get(row.raw_activity_id, (None, None))) for row in stored
+    }
+    del stored_counts
     after_by_raw: dict[uuid.UUID, ActivityResult | None] = {}
     trail_raws: set[uuid.UUID] = set()
     #: Rows the published HR model scored, re-derived on today's LTHR variant (W3f).
     variant_by_raw: dict[uuid.UUID, ActivityResult] = {}
     #: The re-derived ``session_intent`` per raw (W4a's label census).
     intent_after_by_raw: dict[uuid.UUID, dict | None] = {}
+    #: The re-derived compared fields per raw (``field_changes``).
+    compared_after: dict[uuid.UUID, _Compared] = {}
 
     service = SyncService(db)
-    raw_ids = _raw_ids_in_scope(db, since, sport)
-    derived = failed = superseded = 0
-    for raw_id in raw_ids:
-        # One raw, FIT bytes included, at a time: memory is bounded by one activity
-        # (the retransform's own rule), and the row leaves the session after.
-        raw = db.execute(
-            select(RawActivity).where(RawActivity.id == raw_id).options(undefer(RawActivity.fit_data))
-        ).scalar_one()
-        try:
-            # A savepoint per raw (allowed in a read-only transaction): a database error in one
-            # raw's reads aborts only it, and is counted below like any other failure.
-            with db.begin_nested():
-                metrics, zone_sets = service.transform_inputs_for(raw)
-                tr = service.derive(raw, metrics, zone_sets)
-                variant = None
-                if tr is not None and tr.hr_load_model in PUBLISHED_HR_MODELS:
-                    without_hr_max = {k: v for k, v in metrics.items() if k not in _HR_MAX_KEYS}
-                    variant = service.derive(raw, without_hr_max, zone_sets)
-        except FitParseError:
+    raw_ids = _raw_ids_in_scope(db, service.zone, since, sport)
+    if reverse:
+        raw_ids.reverse()
+    derived = failed = superseded = retries = 0
+    started = time.monotonic()
+    for n, raw_id in enumerate(raw_ids, 1):
+        with _watched(raw_id):
+            result, retried = _derive_surviving(db, service, raw_id)
+        retries += retried
+        if result is None:
             failed += 1
-        except Exception as exc:
-            logger.warning("dry_run_transform_failed", raw_activity_id=str(raw_id), exc_info=loggable_traceback(exc))
-            failed += 1
+        elif result.tr is None:
+            superseded += 1
+            after_by_raw[raw_id] = None
         else:
-            if tr is None:
-                superseded += 1
-                after_by_raw[raw_id] = None
-            else:
-                derived += 1
-                after_by_raw[raw_id] = _after_row(stored_by_raw.get(raw_id), raw, tr)
-                intent_after_by_raw[raw_id] = tr.session_intent
-                if variant is not None:
-                    variant_by_raw[raw_id] = _with_variant(after_by_raw[raw_id], variant)
-                if raw.provider == "garmin" and is_trail_run(raw.raw_data):
-                    trail_raws.add(raw_id)
-        db.expunge(raw)
+            tr = result.tr
+            derived += 1
+            after_by_raw[raw_id] = _after_row(stored_by_raw.get(raw_id), raw_id, tr)
+            intent_after_by_raw[raw_id] = tr.session_intent
+            compared_after[raw_id] = _compared(tr, _interval_counts(tr.interval_analysis))
+            if result.variant is not None:
+                variant_by_raw[raw_id] = _with_variant(after_by_raw[raw_id], result.variant)
+            if result.trail:
+                trail_raws.add(raw_id)
+        if n % PROGRESS_EVERY == 0:
+            _say(f"retransform dry run: {n}/{len(raw_ids)} raws, {time.monotonic() - started:.0f} s")
 
-    after: list[ActivityResult] = []
-    for raw_id in {*stored_by_raw, *after_by_raw}:
-        if raw_id in after_by_raw:
-            row = after_by_raw[raw_id]
-            if row is not None:
-                after.append(row)
-        else:
-            after.append(stored_by_raw[raw_id])
+    after = _canonical(
+        [row for row in after_by_raw.values() if row is not None]
+        + [row for raw_id, row in stored_by_raw.items() if raw_id not in after_by_raw]
+    )
 
     changes = [
         ActivityChange(
@@ -498,7 +855,7 @@ def retransform_dry_run(
             or old.load_basis != new.load_basis
         )
     ]
-    changes.sort(key=lambda c: c.started_at)
+    changes.sort(key=lambda c: _start_key(c.started_at, c.raw_activity_id))
 
     sports = sorted({r.sport_type.value for r in [*stored, *after]})
     per_sport = [
@@ -535,21 +892,24 @@ def retransform_dry_run(
     hr_model_effect = HrModelEffect(
         activities=len(published_rows),
         hr_load_published=round(sum(_hr_figure(r) or 0.0 for r in published_rows), 1),
-        hr_load_variant=round(sum(_hr_figure(r) or 0.0 for r in variant_by_raw.values()), 1),
+        hr_load_variant=round(sum(_hr_figure(r) or 0.0 for r in _canonical(variant_by_raw.values())), 1),
         ctl_published=ctl_after,
         ctl_variant=_ctl(after_variant, as_of) if variant_by_raw else ctl_after,
     )
 
     label_changes, label_change_detail = _label_changes(stored_by_raw, after_by_raw, intent_after_by_raw)
+    field_changes, field_change_detail = _field_changes(compared_before, after_by_raw, compared_after)
 
     report = RetransformDryRun(
         as_of=as_of,
         since=since,
         sport=sport.value if sport is not None else None,
+        order="reverse" if reverse else "start",
         raws_in_scope=len(raw_ids),
         derived=derived,
         failed=failed,
         superseded=superseded,
+        connection_retries=retries,
         changed_activities=len(changes),
         per_sport=per_sport,
         hr_basis_load_before=_loads(r for r in stored if r.load_basis == LoadBasis.HR),
@@ -568,9 +928,13 @@ def retransform_dry_run(
         run_load_gap_readings=dict(sorted(readings.items())),
         plan_compare_run_deltas=[],
         label_changes=label_changes,
+        field_changes=field_changes,
+        anchors=_anchor_change_points(service.resolved_metrics_by_day()),
         changes=changes if detail else None,
         label_change_detail=label_change_detail if detail else None,
+        field_change_detail=field_change_detail if detail else None,
     )
     # Last: a database error in plan_compare aborts the transaction for any read after it.
     deltas, skipped = _run_compare_deltas(db, as_of, {str(r.id): r for r in after if r is not None})
     return report.model_copy(update={"plan_compare_run_deltas": deltas, "plan_compare_skipped": skipped})
+

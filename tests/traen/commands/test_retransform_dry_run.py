@@ -12,18 +12,19 @@ from __future__ import annotations
 import datetime as dt
 import json
 import uuid
+from collections import Counter
 
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 from typer.testing import CliRunner
 
-from tests.traen.activity_fixtures import add_activity
+from tests.traen.activity_fixtures import add_activity, add_raw
 from tests.traen.analytics.execution_week import PLAN_WEEK_YAML, link_for, write_plan_week
 from tests.traen.prediction_fixtures import issue_predictions
 from traen.cli import app
 from traen.db.context import DEFAULT_ATHLETE_ID, use_athlete
 from traen.db.models import ActivityResult, RawActivity
-from traen.db.session import create_read_only_engine, open_session, session_scope
+from traen.db.session import create_read_only_engine, get_engine, open_session, session_scope
 from traen.enums import HrLoadModel, LoadBasis, SportType
 from traen.sync.service import SyncService
 from traen.timezone import athlete_today
@@ -233,7 +234,7 @@ def test_the_cli_prints_the_diff_per_subject_and_writes_nothing(anchors):
         app, ["db", "retransform", "--all-history", "--athlete", "dry-run@example.com", "--dry-run"]
     )
     assert result.exit_code == 0, result.output
-    out = json.loads(result.output)
+    out = json.loads(result.stdout)
     # Keyed by athlete id, never the login: the census answer is recorded in the repo, and
     # a subject is an email in production (phase 1 review P1-11).
     assert "dry-run@example.com" not in result.output
@@ -246,9 +247,10 @@ def test_the_cli_prints_the_diff_per_subject_and_writes_nothing(anchors):
         assert s.execute(select(func.count(RawActivity.id)).where(RawActivity.processed == False)).scalar_one() == 0  # noqa: E712
 
 
-def test_detail_without_dry_run_is_refused():
-    result = CliRunner().invoke(app, ["db", "retransform", "--all-history", "--athlete", "x", "--detail"])
-    assert result.exit_code == 2
+@pytest.mark.parametrize("flag", ["--detail", "--reverse"])
+def test_a_dry_run_flag_without_dry_run_is_refused(flag):
+    result = CliRunner().invoke(app, ["db", "retransform", "--all-history", "--athlete", "x", flag])
+    assert result.exit_code == 2 and f"{flag} belongs to --dry-run" in result.stderr
 
 
 def test_dry_run_reports_the_hr_models_effect_before_the_retransform(monkeypatch):
@@ -442,3 +444,293 @@ def test_label_changes_count_only_moves_and_skip_superseded_rows():
         ("swim", 2, 1, {"tempo->endurance": 1}),
     ]
     assert len(detail) == 2
+
+
+# ── before the full-history retransform: one order, every field, the anchors, the connection ─────
+
+#: Four days of history; from the third on, a new FTP and threshold pace are in force.
+HISTORY_DAYS = [dt.date(2026, 10, 5), dt.date(2026, 10, 6), dt.date(2026, 10, 7), dt.date(2026, 10, 8)]
+ANCHORS_STORED = {
+    "ftp": 250.0, "lthr_run": 170.0, "lthr_bike": 160.0, "threshold_speed": 3.6, "max_hr_run": 190.0, "resting_hr": 50,
+}
+ANCHORS_NEW = {**ANCHORS_STORED, "ftp": 262.0, "threshold_speed": 3.75}
+#: Text the athlete's own title could carry: never in the report.
+TITLE_MARKER = "ATHLETE-WORDS-7f3a"
+
+
+def _anchors_on(monkeypatch, *, new_from: dt.date | None) -> None:
+    """The transform's anchors per day: the stored set, or from ``new_from`` on the new one."""
+    def metrics(self, *, as_of):
+        return dict(ANCHORS_NEW if new_from is not None and as_of >= new_from else ANCHORS_STORED)
+
+    monkeypatch.setattr(SyncService, "_get_athlete_metrics", metrics)
+
+
+def _seed_history(session) -> dict[str, uuid.UUID]:
+    """Six raws over four days, queued: a track session, a ride and an easy run with strides done on
+    the watch's interval feature, and a Zwift ride, each with real FIT bytes; a summary-only run at
+    the strides run's very start (a tie, which only the raw id orders); and a logged swim."""
+    from tests.traen.transformers import fit_factory as ff
+    from traen.schemas.manual_activity import ManualActivityLog
+
+    track, ride = ff.track_session_with_standing_rests(), ff.ride_with_watch_steps()
+    strides, zwift = ff.run_with_watch_steps(), ff.zwift_ride_without_hr_strap()
+    garmin = {
+        "track": (track.fit_bytes, track.listing, "2026-10-05 07:00:00"),
+        "ride": (ride.fit_bytes, ride.listing, "2026-10-06 06:00:00"),
+        "strides": (strides.fit_bytes, strides.listing, "2026-10-07 07:00:00"),
+        "summary-run": (None, _raw_payload(HISTORY_DAYS[2]), "2026-10-07 07:00:00"),
+        "zwift": (zwift.fit_bytes, zwift.listing, "2026-10-08 17:00:00"),
+    }
+    ids = {
+        key: add_raw(session, key=key, raw_data={**listing, "activityId": key, "startTimeGMT": start},
+                     fit_data=fit, processed=False).id
+        for key, (fit, listing, start) in garmin.items()
+    }
+    log = ManualActivityLog(sport="swim", title="Pool", date=HISTORY_DAYS[1], duration_minutes=40, source="mcp")
+    ids["pool"] = add_raw(session, key="pool", provider="manual", raw_data=log.model_dump(mode="json"),
+                          generated_by="mcp", processed=False).id
+    return ids
+
+
+def _recording(monkeypatch, name: str) -> list[uuid.UUID]:
+    """The raw ids ``SyncService.<name>`` is called with, in call order."""
+    seen: list[uuid.UUID] = []
+    real = getattr(SyncService, name)
+
+    def wrapper(self, raw, *args, **kwargs):
+        seen.append(raw.id)
+        return real(self, raw, *args, **kwargs)
+
+    monkeypatch.setattr(SyncService, name, wrapper)
+    return seen
+
+
+def test_a_dry_run_in_reverse_order_gives_the_same_figures_and_runs_the_real_passs_order(monkeypatch):
+    """History must recalculate the same way every time (the owner's go for the full-history
+    retransform, 2026-11-29). The dry run runs its raws in the real pass's order
+    (``sync.service.in_start_order``), and ``--reverse`` runs the same raws backwards; the report
+    is built in one order whichever ran, so the two agree byte for byte apart from ``order``. The
+    tie at one start is the regression: the detail lists were sorted by start alone, so two
+    activities sharing a start were listed in whichever order they had run.
+
+    The same history also shows what else the report now compares: an FTP and a threshold pace
+    raised from the third day move ``intensity_ratio`` there and only there, a stored title that
+    differs is counted and named but never printed, and the anchors' change points are listed."""
+    from traen.sync.retransform_dry_run import COMPARED_FIELDS, _interval_counts, retransform_dry_run
+
+    with use_athlete(DEFAULT_ATHLETE_ID):  # a direct call: the command enters each athlete's scope
+        _anchors_on(monkeypatch, new_from=None)
+        real_order = _recording(monkeypatch, "_transform_raw")
+        with open_session() as s:
+            ids = _seed_history(s)
+        with open_session() as s:
+            assert SyncService(s).retransform() == {"transformed": 6, "transform_failed": 0}
+            stored_title = s.execute(
+                select(ActivityResult.title).where(ActivityResult.raw_activity_id == ids["ride"])
+            ).scalar_one()
+            s.execute(update(ActivityResult).where(ActivityResult.raw_activity_id == ids["ride"])
+                      .values(title=f"{TITLE_MARKER} hills"))
+            analyses = dict(s.execute(select(ActivityResult.raw_activity_id, ActivityResult.interval_analysis)).all())
+        # The reps and sets compared are real ones: the track's ten 400s, the strides run's four.
+        assert _interval_counts(analyses[ids["track"]])[0] == 10
+        assert _interval_counts(analyses[ids["strides"]])[0] == 4
+        names = {raw_id: key for key, raw_id in ids.items()}
+        tie = sorted(["strides", "summary-run"], key=lambda k: ids[k])
+        assert [names[i] for i in real_order] == ["track", "ride", "pool", *tie, "zwift"]  # a log without a time: noon
+
+        _anchors_on(monkeypatch, new_from=HISTORY_DAYS[2])
+        dry_order = _recording(monkeypatch, "derive")
+        reports = {}
+        ro = create_read_only_engine()
+        try:
+            for reverse in (False, True):
+                dry_order.clear()
+                with session_scope(ro) as s:
+                    reports[reverse] = retransform_dry_run(s, detail=True, reverse=reverse)
+                ran = list(dict.fromkeys(dry_order))  # a row the published HR model scores is derived twice
+                assert ran == (real_order[::-1] if reverse else real_order)
+        finally:
+            ro.dispose()
+
+        forward, backward = reports[False], reports[True]
+        assert (forward.order, backward.order) == ("start", "reverse")
+        assert forward.model_dump_json(exclude={"order"}) == backward.model_dump_json(exclude={"order"})
+
+        assert (forward.raws_in_scope, forward.derived, forward.failed, forward.connection_retries) == (6, 6, 0, 0)
+        by_sport = {c.sport: c for c in forward.field_changes}
+        assert {sport: c.derived for sport, c in by_sport.items()} == {"bike": 2, "run": 3, "swim": 1}
+        assert all(list(c.fields) == list(COMPARED_FIELDS) for c in by_sport.values())
+        # Recalculated on the anchors it was stored with, nothing else moves: not the duration, not a rep.
+        for field in ("duration_minutes", "reps", "sets", "structure", "zone_distribution", "peak_power_20min"):
+            assert all(c.fields[field] == 0 for c in by_sport.values()), field
+        assert by_sport["bike"].fields["title"] == 1 and by_sport["swim"].changed == 0
+
+        detail = {names[uuid.UUID(c.raw_activity_id)]: c for c in forward.field_change_detail}
+        ratio_moved = {key for key, c in detail.items() if "intensity_ratio" in c.fields}
+        assert "zwift" in ratio_moved and "strides" in ratio_moved
+        assert not ratio_moved & {"track", "ride", "pool"}  # before the new anchors: as stored
+        zwift = detail["zwift"].numbers["intensity_ratio"]
+        assert zwift[1] == pytest.approx(zwift[0] * 250 / 262, abs=0.001)  # the ratio is kept to 3 places
+        assert detail["ride"].fields == ["title"] and detail["ride"].numbers == {}
+        dumped = forward.model_dump_json()
+        assert TITLE_MARKER not in dumped and (not stored_title or stored_title not in dumped)
+
+        assert forward.anchors["ftp"] == [(HISTORY_DAYS[0], 250.0), (HISTORY_DAYS[2], 262.0)]
+        assert forward.anchors["threshold_speed"] == [(HISTORY_DAYS[0], 3.6), (HISTORY_DAYS[2], 3.75)]
+        assert forward.anchors["lthr_run"] == [(HISTORY_DAYS[0], 170.0)]
+        assert forward.anchors["resting_hr"] == [(HISTORY_DAYS[0], 50.0)]
+        assert forward.anchors["css"] == [] and "sex" not in forward.anchors
+
+
+def _seed_three_runs() -> list[uuid.UUID]:
+    monday = _monday()
+    with open_session() as s:
+        return [_seed_hr_scored_run(s, monday - dt.timedelta(days=d)) for d in (30, 3, 0)]
+
+
+def _dropping_on(monkeypatch, raw_id: uuid.UUID, drop: str, *, times: int) -> tuple[Counter, list[int]]:
+    """``SyncService.derive`` losing its connection on ``raw_id``'s first ``times`` calls: the
+    connection invalidated, as SQLAlchemy does on a disconnect, or its backend terminated, a real
+    drop (the driver's ``OperationalError``). Counts the calls per raw and keeps each lost backend."""
+    derive = SyncService.derive
+    calls: Counter = Counter()
+    lost: list[int] = []
+
+    def dropping(self, raw, metrics, zone_sets):
+        calls[raw.id] += 1
+        if raw.id == raw_id and calls[raw.id] <= times:
+            lost.append(self._db.execute(text("SELECT pg_backend_pid()")).scalar_one())
+            if drop == "invalidate":
+                self._db.connection().invalidate()
+            else:
+                with get_engine().connect() as admin:
+                    assert admin.execute(text("SELECT pg_terminate_backend(:pid, 5000)"), {"pid": lost[-1]}).scalar()
+        return derive(self, raw, metrics, zone_sets)
+
+    monkeypatch.setattr(SyncService, "derive", dropping)
+    return calls, lost
+
+
+@pytest.mark.parametrize("drop", ["invalidate", "terminate"])
+def test_a_raw_whose_connection_drops_runs_once_more_on_a_fresh_read_only_connection(monkeypatch, anchors, drop):
+    """A production dry run from the owner's PC hung on one activity and died with
+    PendingRollbackError, and the whole report was lost: the connection dropped inside that raw's
+    savepoint, and the next raw's read found the session unusable. Now the raw is rolled back and
+    run once more on a fresh connection, counted once, and the report is the one an unbroken run
+    gives (the stored rows were read before the drop and stay valid). The new connection is read
+    only and stamped with the athlete, as the first was."""
+    from traen.sync.retransform_dry_run import retransform_dry_run
+
+    with use_athlete(DEFAULT_ATHLETE_ID):  # a direct call: the command enters each athlete's scope
+        ids = _seed_three_runs()
+        ro = create_read_only_engine()
+        try:
+            with session_scope(ro) as s:
+                unbroken = retransform_dry_run(s, detail=True)
+            calls, lost = _dropping_on(monkeypatch, ids[1], drop, times=1)
+            with session_scope(ro) as s:
+                report = retransform_dry_run(s, detail=True)
+                assert s.execute(text("SELECT pg_backend_pid()")).scalar_one() not in lost
+                stamp = s.execute(text("SELECT current_setting('app.athlete_id', true)")).scalar_one()
+                assert stamp == str(DEFAULT_ATHLETE_ID)
+                with pytest.raises(Exception, match="read-only"):
+                    s.execute(text("UPDATE raw_activities SET processed = false"))
+                s.rollback()
+        finally:
+            ro.dispose()
+
+        assert len(lost) == 1 and calls == {ids[0]: 1, ids[1]: 2, ids[2]: 1}
+        assert (report.raws_in_scope, report.derived, report.failed, report.connection_retries) == (3, 3, 0, 1)
+        assert unbroken.connection_retries == 0
+        assert report.model_dump(exclude={"connection_retries"}) == unbroken.model_dump(exclude={"connection_retries"})
+
+
+def test_a_rollback_that_meets_the_dead_link_too_gives_way_to_a_fresh_connection(monkeypatch, anchors):
+    """The rollback after a lost connection can fail on the same dead link; the session's connection
+    is then dropped outright, and the raw still runs once more on a fresh one."""
+    from sqlalchemy.exc import OperationalError
+    from sqlalchemy.orm import Session
+
+    from traen.sync.retransform_dry_run import retransform_dry_run
+
+    with use_athlete(DEFAULT_ATHLETE_ID):  # a direct call: the command enters each athlete's scope
+        ids = _seed_three_runs()
+        calls, lost = _dropping_on(monkeypatch, ids[1], "terminate", times=1)
+        rollback, refused = Session.rollback, []
+
+        def rollback_on_a_dead_link(self):
+            if lost and not refused:
+                refused.append(1)
+                raise OperationalError("ROLLBACK", {}, Exception("the link is gone"))
+            return rollback(self)
+
+        monkeypatch.setattr(Session, "rollback", rollback_on_a_dead_link)
+        ro = create_read_only_engine()
+        try:
+            with session_scope(ro) as s:
+                report = retransform_dry_run(s)
+        finally:
+            ro.dispose()
+        assert refused == [1] and calls[ids[1]] == 2
+        assert (report.derived, report.failed, report.connection_retries) == (3, 0, 1)
+
+
+def test_a_raw_that_loses_its_connection_twice_is_counted_failed_and_the_census_goes_on(monkeypatch, anchors):
+    from traen.sync.retransform_dry_run import retransform_dry_run
+
+    with use_athlete(DEFAULT_ATHLETE_ID):  # a direct call: the command enters each athlete's scope
+        ids = _seed_three_runs()
+        calls, _ = _dropping_on(monkeypatch, ids[1], "invalidate", times=2)
+        ro = create_read_only_engine()
+        try:
+            with session_scope(ro) as s:
+                report = retransform_dry_run(s, detail=True)
+        finally:
+            ro.dispose()
+        assert calls[ids[1]] == 2 and calls[ids[2]] == 1  # the raw after it reads on a fresh connection
+        assert (report.derived, report.failed, report.connection_retries) == (2, 1, 1)
+        assert {c.raw_activity_id for c in report.changes} == {str(ids[0]), str(ids[2])}
+
+
+def test_progress_and_a_slow_raw_go_to_stderr_and_stdout_stays_the_json(monkeypatch, anchors):
+    """A dry run over five years of history runs for a while: every ``PROGRESS_EVERY`` raws it says
+    how far it is, and a raw past ``SLOW_RAW_S`` is named (here every raw is), on stderr, so stdout
+    stays the one JSON object."""
+    import traen.sync.retransform_dry_run as dry
+    from traen.db.tenancy import provision_user
+
+    monkeypatch.setattr(dry, "PROGRESS_EVERY", 1)
+    monkeypatch.setattr(dry, "SLOW_RAW_S", 0.0)
+    athlete = provision_user("dry-run-progress@example.com")
+    with use_athlete(athlete), open_session() as s:
+        raw_ids = [_seed_hr_scored_run(s, _monday() - dt.timedelta(days=d)) for d in (0, 1)]
+
+    args = ["db", "retransform", "--all-history", "--athlete", "dry-run-progress@example.com", "--dry-run", "--reverse"]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)[str(athlete)]
+    assert report["order"] == "reverse" and report["derived"] == 2
+    assert "retransform dry run: 1/2 raws, " in result.stderr and "retransform dry run: 2/2 raws, " in result.stderr
+    for raw_id in raw_ids:
+        assert f"retransform dry run: raw {raw_id} took " in result.stderr
+
+
+def test_the_read_only_engine_keeps_its_link_alive_and_replaces_a_connection_that_died_idle():
+    from traen.db.session import READ_ONLY_KEEPALIVES
+
+    with use_athlete(DEFAULT_ATHLETE_ID):  # every transaction stamps the tenant
+        ro = create_read_only_engine()
+        try:
+            with ro.connect() as conn:
+                dsn = conn.connection.dbapi_connection.info.dsn
+                pid = conn.execute(text("SELECT pg_backend_pid()")).scalar_one()
+            assert all(f"{key}={value}" in dsn for key, value in READ_ONLY_KEEPALIVES.items())
+            with get_engine().connect() as admin:
+                assert admin.execute(text("SELECT pg_terminate_backend(:pid, 5000)"), {"pid": pid}).scalar()
+            # The pooled connection died while it sat idle: the pre-ping replaces it at checkout.
+            with ro.connect() as conn:
+                assert conn.execute(text("SELECT pg_backend_pid()")).scalar_one() != pid
+                assert conn.execute(text("SHOW transaction_read_only")).scalar_one() == "on"
+        finally:
+            ro.dispose()

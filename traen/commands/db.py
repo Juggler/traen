@@ -58,7 +58,16 @@ def db_retransform(
     ] = False,
     detail: Annotated[
         bool,
-        typer.Option("--detail", help="With --dry-run: also list each activity whose load, basis or label changes."),
+        typer.Option(
+            "--detail", help="With --dry-run: also list each activity whose load, basis, label or fields change."
+        ),
+    ] = False,
+    reverse: Annotated[
+        bool,
+        typer.Option(
+            "--reverse",
+            help="With --dry-run: run the same raws in reverse order; every figure must come out the same.",
+        ),
     ] = False,
 ) -> None:
     """Rebuild derived activity rows (results, splits, peaks, streams, adherence)
@@ -88,9 +97,12 @@ def db_retransform(
     every connection is. It prints one JSON object keyed by athlete id (never
     the login, which is an email) — per sport the load before and after with
     its basis mix, the HR-based load, CTL (all sports and runs) before and
-    after, `plan_compare`'s run load deltas over the last 8 weeks, and per sport
-    the executed labels that change, per before->after pair — ids, dates, labels
-    and numbers only. `--detail` adds each activity that changes."""
+    after, `plan_compare`'s run load deltas over the last 8 weeks, per sport
+    the executed labels and the other fields that change, and the anchors the
+    run resolved — ids, dates, labels and numbers only (the full list is the
+    module's). `--detail` adds each activity that changes. It runs the raws in
+    the real run's order, `--reverse` in reverse (the figures must not move),
+    and reports its progress on stderr."""
     from sqlalchemy import select
 
     from traen.db.context import require_explicit_athlete, use_athlete
@@ -115,11 +127,12 @@ def db_retransform(
 
     since_date = since.date() if since else None
     if dry_run:
-        _dry_run(targets, since_date, sport=sport, detail=detail)
+        _dry_run(targets, since_date, sport=sport, detail=detail, reverse=reverse)
         return
-    if detail:
-        typer.echo("error: --detail belongs to --dry-run", err=True)
-        raise typer.Exit(2)
+    for flag, given in (("--detail", detail), ("--reverse", reverse)):
+        if given:
+            typer.echo(f"error: {flag} belongs to --dry-run", err=True)
+            raise typer.Exit(2)
     failures = 0
     for subject in targets:
         try:
@@ -140,7 +153,9 @@ def db_retransform(
         raise typer.Exit(3)
 
 
-def _dry_run(subjects: list[str], since: date | None, *, sport: SportType | None, detail: bool) -> None:
+def _dry_run(
+    subjects: list[str], since: date | None, *, sport: SportType | None, detail: bool, reverse: bool
+) -> None:
     """Print each subject's reload diff (``--dry-run``); nothing is written.
 
     It reads at the live schema (``traen.db.live_schema``): the design session runs it on
@@ -170,7 +185,7 @@ def _dry_run(subjects: list[str], since: date | None, *, sport: SportType | None
                     failures += 1
                     continue
                 with use_athlete(athlete_id), session_scope(engine) as session:
-                    report = retransform_dry_run(session, since=since, sport=sport, detail=detail)
+                    report = retransform_dry_run(session, since=since, sport=sport, detail=detail, reverse=reverse)
                 # Keyed by the athlete id, never the subject: a subject is the login, an email
                 # in production, and this output is recorded in the repo (the runbook's census).
                 out[str(athlete_id)] = report.model_dump(mode="json")

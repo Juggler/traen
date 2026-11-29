@@ -633,13 +633,15 @@ Repairs change stored history, so each needs the owner's approval. Nothing delet
 un-superseding is the owner's call case by case, and duplicates are recorded, never removed.
 
 - **Retransform.** Run `traen db retransform (--since D | --all-history) [--sport S] (--athlete S |
-  --all-athletes) --dry-run [--detail]` first: it runs in memory on a read-only engine at the live
-  schema and prints JSON keyed by athlete. The owner approves; then run it without `--dry-run`,
+  --all-athletes) --dry-run [--detail] [--reverse]` first: it runs in memory on a read-only engine
+  at the live schema and prints JSON keyed by athlete (what it carries:
+  `traen/sync/retransform_dry_run.py`). The owner approves; then run it without `--dry-run`,
   between `mirror-sync` slots. There is no per-activity selector:
   to re-score specific rows, mark their raws `processed = false` (as `commands/db.py` does by date)
-  and retransform. A pass runs in start order, then by id (`SyncService._in_start_order`), so it
-  is deterministic, but a day's LTHR still derives from rows the same pass rewrites (earlier days'
-  as rewritten, its own as they were); the two-phase fix is open work in `WORKLOG.md`.
+  and retransform. A pass runs in start order, then by id (`traen.sync.service.in_start_order`,
+  which the dry run runs too, or with `--reverse` backwards), so it is deterministic, but a day's
+  LTHR still derives from rows the same pass rewrites (earlier days' as rewritten, its own as they
+  were); the two-phase fix is open work in `WORKLOG.md`.
 - **Wellness re-fetch.** `traen sync --athlete S --days N` re-fetches every day, about five calls
   a day (400 days ≈ 2,000 calls, 10–35 min), under the sync lock. Never in a scheduled slot.
 - **Censuses** (`scripts/hr_coverage_census.py`) connect only through
