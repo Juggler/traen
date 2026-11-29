@@ -15,8 +15,9 @@ from __future__ import annotations
 import datetime as dt
 
 from tests.traen.activity_fixtures import add_activity
-from tests.traen.analytics.threshold_state.evidence_fixtures import steady_series
+from tests.traen.analytics.threshold_state.evidence_fixtures import protocol_activity, steady_series
 from tests.traen.candidate_fixtures import add_candidate
+from traen.analytics.zones_view import build_threshold_dict
 from traen.app import tools
 from traen.app.tools.reads import thresholds as thresholds_tool
 from traen.db.context import use_athlete
@@ -243,27 +244,23 @@ def test_week_review_says_the_week_rests_on_the_estimate():
 def test_the_current_weeks_anchor_state_is_read_as_of_today_not_next_sunday(monkeypatch):
     """`week_review`'s summary ends on SUNDAY — up to six days ahead for the
     current week. The pipeline's `as_of` is a horizon, not a label, so asking it
-    about next Sunday both reads forward and mints a second memo key for the
-    answer `training_load` just asked for as of today. Clamped to the athlete's
-    own today, and only clamped: a past week still reads as of its own end.
+    about next Sunday reads forward. Clamped to the athlete's own today, and only
+    clamped: a past week still reads as of its own end.
 
     The clock is pinned to a Wednesday: on a real Sunday the clamp is a no-op
     and the assertion would pass on the unclamped code too.
 
-    What the pipeline is handed is an INSTANT, not a date (#206): a bare local
-    date stamped with ``time.max`` reads the local day-number as a UTC one, which
-    for a negative offset ends the horizon before the athlete's own evening.
-    ``_anchor_horizon`` converts the clamped day to the UTC instant that ends it,
-    so the assertion is made through that same conversion.
+    What the pipeline is handed is the day's SCORING HORIZON (E-S185), the
+    instants the day's own activities were costed at, each converted through the
+    athlete's zone (#206), so the assertion is made through that same horizon.
     """
     import time_machine
 
     from traen.analytics import zones_view
     from traen.analytics.week import last_complete_iso_week
-    from traen.app.tools.reads import _anchor_horizon
     from traen.timezone import athlete_today
 
-    seen: list[dt.datetime | dt.date | None] = []
+    seen: list = []
     real = zones_view.load_anchor_state
 
     def _spy(session, *, as_of=None):
@@ -286,25 +283,25 @@ def test_the_current_weeks_anchor_state_is_read_as_of_today_not_next_sunday(monk
             last_week = seen[-1]
 
         # This week's Sunday is four days away and is NOT what the pipeline was
-        # asked: it was asked about the end of the athlete's TODAY.
-        assert this_week == _anchor_horizon(today)
+        # asked: it was asked about the athlete's TODAY, at its scoring horizon.
+        assert this_week == zones_view.scoring_horizon(today)
         # The completed week is behind us: its own Sunday, untouched by the clamp
-        # — and that Sunday's own local end instant, derived the same way.
-        assert last_week is not None and last_week < this_week
+        # — and that Sunday's own scoring horizon, derived the same way.
+        assert last_week is not None and last_week.as_of < this_week.as_of
         year, week = (int(part) for part in last_complete_iso_week().split("-W"))
         last_sunday = dt.date.fromisocalendar(year, week, 7)
         assert last_sunday.weekday() == 6 and last_sunday < today
-        assert last_week == _anchor_horizon(last_sunday)
+        assert last_week == zones_view.scoring_horizon(last_sunday)
 
 
 def test_a_first_pace_test_today_is_current_and_what_the_next_runs_load_uses():
     """The evening of a first threshold-pace test, `training_load` says the pace is current and that
     load uses it, both read now (today's test in): the next run is scored on it. The test itself was
     scored on the anchors from before its day (E-S185), which is what its stored load says, not this
-    line. `benchmarks` drops the anchorless run line on the same read."""
+    line. `benchmarks` keeps the anchorless run line that day, which says why nothing stored is
+    classified: every run on record, the test among them, was classified without the pace. It goes
+    the next day, whose runs are classified on it."""
     import time_machine
-
-    from tests.traen.analytics.threshold_state.evidence_fixtures import protocol_activity
 
     with time_machine.travel(dt.datetime(2026, 4, 1, 20, 0, tzinfo=dt.UTC), tick=False):
         athlete = provision_user(SUBJECT)
@@ -317,5 +314,30 @@ def test_a_first_pace_test_today_is_current_and_what_the_next_runs_load_uses():
         with use_subject(SUBJECT):
             pace = {row["anchor"]: row for row in tools.training_load()["anchors"]}["threshold_pace"]
             benchmarks = tools.benchmarks("run")
+    with time_machine.travel(dt.datetime(2026, 4, 2, 9, 0, tzinfo=dt.UTC), tick=False), use_subject(SUBJECT):
+        tomorrow = tools.benchmarks("run")
     assert (pace["status"], pace["use"]) == ("current", "load uses it")
-    assert RUN_LINE not in benchmarks.get("notes", [])
+    assert RUN_LINE in benchmarks["notes"]
+    assert RUN_LINE not in tomorrow.get("notes", [])
+
+
+def test_a_first_pace_test_today_leaves_the_weeks_anchorless_note(monkeypatch):
+    """A week of duration-costed runs, then a first threshold-pace test this evening: `week_review` still
+    says the week's runs rest on no run anchor, because each was costed without one, the test itself at its
+    own day's scoring horizon (E-S185). Read now, the pace would drop the line from a week it costed nothing in."""
+    import time_machine
+
+    with time_machine.travel(dt.datetime(2026, 4, 1, 20, 0, tzinfo=dt.UTC), tick=False):
+        athlete = provision_user(SUBJECT)
+        _seed_sessions(athlete, [
+            {"sport": SportType.RUN, "started": dt.datetime(2026, 3, 30, 7, 0, tzinfo=dt.UTC), "minutes": 50,
+             "load": 45.0, "basis": LoadBasis.DURATION},
+        ])
+        with use_athlete(athlete), open_session() as s:
+            protocol_activity(s, sport=SportType.RUN, protocol_id="threshold_pace_30min",
+                              main_duration_seconds=1800, channel="speed", main_value=4.0,
+                              started_at=dt.datetime(2026, 4, 1, 17, 0))
+            assert build_threshold_dict(s)["threshold_speed"] == 4.0  # the threshold now
+        with use_subject(SUBJECT):
+            totals = tools.week_review()["totals"]
+    assert RUN_LINE in totals["load_basis_note"]
