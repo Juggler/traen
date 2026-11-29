@@ -11,9 +11,10 @@ choice are the science entries named below.
 acute:chronic ratio the audit refuses by design (E-S35): the two numbers sit side by side.
 ``audit-no-acwr`` reads this module with the audit's and fails a ``wow_ratio``, or a division by a
 28-day or previous-week figure, here. The one percentage is the run spike, the longest planned run
-over the 30-day longest by minutes, rounded up as the audit's warning is (``ramp.spike_percent``,
-E-S07), with no category word; bike and swim show the pair alone (E-S92: the reference is studied
-for running only).
+against the 30-day longest by minutes, rounded up as the audit's warning is (``ramp.spike_percent``,
+E-S07), the word (over, under, equal to) from the comparison and no category word; on a week after
+today against the longest done too. Bike and swim show the pair alone (E-S92: the reference is
+studied for running only).
 
 **One definition of each number.** Every week figure is the audit's (``build_dated_audit`` over
 the weeks, no draft); this module reads it and renders it, nothing more:
@@ -47,6 +48,7 @@ never by text.
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections.abc import Sequence
 from typing import get_args
 
@@ -54,7 +56,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from traen.analytics.audit.dated import MAX_AUDIT_WEEKS
-from traen.analytics.audit.models import HardSessionRef, SportRamp, WeekAudit
+from traen.analytics.audit.models import HardSessionRef, RampSection, SportRamp, WeekAudit
 from traen.analytics.audit.ramp import spike_percent
 from traen.analytics.plan_measures import DoneOfPlannedSport
 from traen.output import tsv_table
@@ -85,12 +87,13 @@ class DoseState(BaseModel):
     """What holds across the weeks: read once per answer, through the athlete's today."""
 
     model_config = _CFG
+    #: First, so the goal frames the numbers that follow (agent-patterns E-A44, E-A106).
+    goal: str
+    phase: str
     #: TSV: the 28 days to today, done against planned per sport.
     absorbed_28d: str
     deviations_28d: str
     latest: str
-    goal: str
-    phase: str
 
 
 class DoseWeek(BaseModel):
@@ -185,17 +188,32 @@ def _sport_row(row: SportRamp, *, prev_basis: str | None) -> dict:
     }
 
 
+def _against(planned: float, reference: float) -> str:
+    """``10 % over``, ``25 % under`` or ``equal to``: the word from the comparison itself, the
+    percent rounded up either side (``ramp.spike_percent``), so a run just past or short of the
+    reference never prints as equal to it."""
+    if planned > reference:
+        return f"{spike_percent(planned, reference) - 100} % over"
+    if planned < reference:
+        return f"{math.ceil(round((reference - planned) / reference * 100, 6))} % under"
+    return "equal to"
+
+
 def _run_spike(rows: Sequence[SportRamp]) -> str | None:
-    """The longest planned run over the 30-day longest, in percent by minutes (E-S07); None with no
-    planned run."""
+    """The longest planned run against the 30-day longest, in percent by minutes (E-S07); on a
+    week after today the longest done as well, since the projected reference can hold a run still
+    only planned (E-S137) and the source measured runs done. None with no planned run."""
     run = next((r for r in rows if r.sport == "run"), None)
     if run is None or not run.longest_planned_minutes:
         return None
+    planned = run.longest_planned_minutes
     if not run.longest_minutes_30d:
-        return f"longest planned run {_n(run.longest_planned_minutes)} min; no run in the 30 days before the week"
-    over = spike_percent(run.longest_planned_minutes, run.longest_minutes_30d) - 100
-    word = "over" if over >= 0 else "under"
-    return f"{over:+d} % {word} the 30-day longest ({_longest_text(run)}), by minutes"
+        return f"longest planned run {_n(planned)} min; no run in the 30 days before the week"
+    line = f"{_against(planned, run.longest_minutes_30d)} the 30-day longest ({_longest_text(run)})"
+    done = run.longest_executed_minutes_30d
+    if _projected(run) and done != run.longest_minutes_30d:
+        line += f"; {_against(planned, done)} the longest done" if done else "; no run done in the 30 days"
+    return line + ", by minutes"
 
 
 def _intensity_text(week: WeekAudit) -> str:
@@ -210,15 +228,16 @@ def _intensity_text(week: WeekAudit) -> str:
         return "no run, ride or swim planned"
     fallback = sum(s.fallback_minutes for s in week.distribution.sports)
     unresolved = sum(s.unresolved_minutes for s in week.distribution.sports)
-    return "; ".join(parts) + f"; {_n(fallback)} min by effort fallback, {_n(unresolved)} unresolved"
+    return "; ".join(parts) + f"; {_n(fallback)} min by RPE or open default, {_n(unresolved)} unresolved"
 
 
 def _dated(refs: Sequence[HardSessionRef]) -> str:
-    return ", ".join(f"{r.sport} {r.date.isoformat()}" for r in refs) or "none"
+    return ", ".join(f"{r.sport} {r.date.isoformat()} {r.workout_type}" for r in refs) or "none"
 
 
 def _hard_text(week: WeekAudit) -> str:
-    """The week's hard sessions, its quality that is not hard, and the seam, each dated."""
+    """The week's hard sessions, its quality that is not hard, and the seam, each dated with its own
+    workout type: the classes are traen's spacing ones, not a session goal by zone (E-S185)."""
     hard = [r for r in week.spacing.hard_sessions if not r.from_previous_week]
     before = [r for r in week.spacing.hard_sessions if r.from_previous_week]
     if not week.spacing.seam_considered:
@@ -260,11 +279,20 @@ def render_week(week: WeekAudit, *, item: WeekFormat | None, today: dt.date) -> 
             f"{_plural(rec.rest_days, 'rest day')} ({rec.rest_days_with_commitments} with a commitment) · at most "
             f"{_plural(rec.max_consecutive_training_days, 'training day')} in a row"
         ),
-        estimates=(
-            f"{ramp.low_confidence_sessions} of {_plural(ramp.authored_sessions, 'session')}' load at low "
-            "confidence, flat-rate swims aside"
-        ),
+        estimates=_estimates_text(ramp),
     )
+
+
+def _estimates_text(ramp: RampSection) -> str:
+    """How many authored sessions' load is estimated at low confidence, by reason, and the swims
+    whose only reason is the flat rate, counted apart (``SessionEstimate.doubtful``)."""
+    noun = "session's" if ramp.authored_sessions == 1 else "sessions'"
+    text = f"{ramp.low_confidence_sessions} of {ramp.authored_sessions} {noun} load at low confidence"
+    if ramp.low_confidence_reasons:
+        text += " (" + ", ".join(f"{r} {n}" for r, n in sorted(ramp.low_confidence_reasons.items())) + ")"
+    if ramp.flat_rate_swims:
+        text += f"; {_plural(ramp.flat_rate_swims, 'swim')} on the flat rate alone, not counted"
+    return text
 
 
 # ── state ────────────────────────────────────────────────────────────────────
@@ -354,11 +382,11 @@ def read_state(session: Session, *, today: dt.date) -> DoseState:
     start = today - dt.timedelta(days=STATE_DAYS - 1)
     absorbed, _ = done_of_planned_between(session, start, today, as_of=today, light=True)
     return DoseState(
+        goal=goal_line(items_read.open_goals(session), today),
+        phase=phase_line(items_read.set_phases(session), today),
         absorbed_28d=absorbed_table(absorbed, today=today),
         deviations_28d=deviations_line(items_read.reviews_between(session, start, today)),
         latest=latest_line(_latest_rpe_day(session, start, today), latest_answer_day(session, start, today)),
-        goal=goal_line(items_read.open_goals(session), today),
-        phase=phase_line(items_read.set_phases(session), today),
     )
 
 

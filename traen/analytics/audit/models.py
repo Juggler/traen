@@ -170,6 +170,11 @@ class RampSection(BaseModel):
     #: swim's flat rate (``SessionEstimate.doubtful``), of ``authored_sessions``.
     low_confidence_sessions: int = Field(default=0, exclude=True)
     authored_sessions: int = Field(default=0, exclude=True)
+    #: Those sessions' reasons (``SessionEstimate.reason``, split at commas, the swim flat rate left
+    #: out), each counted once per session.
+    low_confidence_reasons: dict[str, int] = Field(default_factory=dict, exclude=True)
+    #: The swims whose only low-confidence reason is the flat rate, not counted above.
+    flat_rate_swims: int = Field(default=0, exclude=True)
 
 
 class ZoneMinutes(BaseModel):

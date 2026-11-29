@@ -9,8 +9,9 @@
 
 ## Key findings
 Counted by time in zone, 96.1 % of the time was in zone 1, and 2.9 % and 1.1 % in zones 2 and 3. Counted by
-session goal, 86.6 % of the sessions were in zone 1, and 11.1 % and 2.4 % in zones 2 and 3. The two methods differ
-by factors of 0.9 and 1.1 in zone 1, and of about 3.0 and 0.33 in zones 2 and 3.
+session goal, 86.6 % of the sessions were in zone 1, and 11.1 % and 2.4 % in zones 2 and 3. The hybrid method gave
+95.5 %, 3.6 % and 0.8 %. Converting between the two: ×0.9 from time to sessions and ×1.1 back in zone 1; ×3.0 and
+×0.33 in zones 2 and 3 together, not one factor per zone.
 
 ## Limits
 HR-based, not prescriptions; one altitude training camp.

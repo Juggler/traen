@@ -443,7 +443,8 @@ def load_basis(bout: PlannedBout, reason: str | None) -> str:
     """What a planned run or ride bout's load stands on, named as the executed load's bases are
     (``traen.analytics.load_basis``): ``rpe`` for a bout read off its RPE, ``open`` for one read at
     the open default (no target, or none usable and no RPE), else its target's anchor (``power``,
-    ``hr``, ``pace``). A swim's and a coarse session's is ``flat`` (:func:`estimate_session_tss`).
+    ``hr``, ``pace``). A swim's and a coarse session's is ``flat`` (:func:`estimate_session_tss`),
+    the one name apart: the executed side calls its flat rate ``duration``.
     It names the input only; the load is :func:`_bout_tss_for`'s."""
     reasons = set((reason or "").split(","))
     if reasons & _RPE_READINGS:

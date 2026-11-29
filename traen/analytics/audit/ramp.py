@@ -20,7 +20,7 @@ from __future__ import annotations
 import datetime as dt
 import math
 from dataclasses import dataclass, replace
-from typing import Sequence
+from typing import Iterable, Sequence
 
 from traen.analytics.audit.baselines import PreviousWeek, SportBaselines
 from traen.analytics.audit.common import session_minutes
@@ -30,7 +30,7 @@ from traen.analytics.audit.constants import (
     MIN_BASELINE_WEEKLY_MINUTES,
 )
 from traen.analytics.audit.models import AuditFlag, RampSection, SportRamp
-from traen.analytics.forecast.models import SessionEstimate
+from traen.analytics.forecast.models import SWIM_FLAT_RATE, SessionEstimate
 from traen.plan.commitments import CommitmentOccurrence
 from traen.plan.schema import PlannedSession, WeekFile
 
@@ -270,9 +270,21 @@ def build_ramp_section(
             prev_week_basis=prev_done.basis if prev_done is not None else None,
             low_confidence_sessions=sum(1 for _, est in estimates if est.doubtful),
             authored_sessions=len(week.sessions),
+            low_confidence_reasons=_reason_counts(est for _, est in estimates if est.doubtful),
+            flat_rate_swims=sum(1 for _, est in estimates if est.confidence == "low" and est.reason == SWIM_FLAT_RATE),
         ),
         flags,
     )
+
+
+def _reason_counts(estimates: Iterable[SessionEstimate]) -> dict[str, int]:
+    """Each low-confidence reason the estimates name, counted once per session, the swim flat rate
+    left out (it is the rule, counted apart as ``flat_rate_swims``)."""
+    counts: dict[str, int] = {}
+    for est in estimates:
+        for reason in {r for r in (est.reason or "").split(",") if r and r != SWIM_FLAT_RATE}:
+            counts[reason] = counts.get(reason, 0) + 1
+    return counts
 
 
 def _spike_reference(base: SportBaselines | None) -> float | None:
@@ -297,7 +309,7 @@ def spike_percent(longest_planned: float, reference: float) -> int:
     """The longest planned run as a whole percent of the 30-day longest (``reference``, above 0),
     rounded up, so a run just past an edge never prints as the edge itself: 88 against 80 is 110,
     88.01 is 111. The one rounding the spike's warning (``1.11x``) and the session write's answer
-    (``+11 %``) print (E-S07)."""
+    (``11 % over``) print (E-S07)."""
     return math.ceil(round(longest_planned / reference * 100, 6))
 
 

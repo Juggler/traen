@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from tests.traen.audit_yaml import endurance_session, week_yaml
+from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
 from tests.traen.plan_rows import parse_week_text
 from traen.analytics.audit.dated import assemble_dated_audit
 from traen.analytics.audit.models import DatedAudit, WeekAudit
@@ -85,8 +85,10 @@ def test_a_week_after_today_labels_its_longest_projected_and_dates_the_executed_
     assert run["longest_30d_min"] == "100 projected (planned 2026-07-11); 80 done 2026-06-21"
     assert run["avg_week_min_28d"].endswith(" projected")
     assert shown.baseline == "projected, 11 of 28 days planned"
+    # The projected reference holds a run still only planned, so the longest done stands beside it.
     assert shown.run_spike == (
-        "+10 % over the 30-day longest (100 projected (planned 2026-07-11); 80 done 2026-06-21), by minutes")
+        "10 % over the 30-day longest (100 projected (planned 2026-07-11); 80 done 2026-06-21); 38 % over the "
+        "longest done, by minutes")
     # Only an executed value is called done; the previous week, wholly after today, is planned.
     assert run["prev_week_min"] == "100 planned"
 
@@ -104,9 +106,9 @@ def test_a_week_holding_today_reads_an_executed_baseline():
 
 
 @pytest.mark.parametrize("planned, shown, warning", [
-    (95, "+19 %", "1.19x"),
-    (88, "+10 %", None),  # the inclusive edge: no warning, and +10 %
-    (88.01, "+11 %", "1.11x"),
+    (95, "19 %", "1.19x"),
+    (88, "10 %", None),  # the inclusive edge: no warning, and 10 %
+    (88.01, "11 %", "1.11x"),
 ])
 def test_the_run_spike_is_the_percent_the_audits_warning_rounds_up(planned, shown, warning):
     plan = [_week("2026-W27", {"sat": ("run", planned, "long")})]
@@ -119,6 +121,18 @@ def test_the_run_spike_is_the_percent_the_audits_warning_rounds_up(planned, show
     else:
         (message,) = spikes
         assert f"is {warning} the longest run" in message
+
+
+@pytest.mark.parametrize("planned, shown", [
+    (60, "25 % under"),
+    (79.9, "1 % under"),  # rounded up either side: a run just short never reads equal
+    (80, "equal to"),
+    (80.1, "1 % over"),
+])
+def test_the_word_comes_from_the_comparison_and_the_number_has_no_sign(planned, shown):
+    plan = [_week("2026-W27", {"sat": ("run", planned, "long")})]
+    _, out = _rendered("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)])
+    assert out.run_spike == f"{shown} the 30-day longest (80 done 2026-06-20), by minutes"
 
 
 def test_bike_and_swim_show_the_longest_pair_and_no_percentage():
@@ -142,8 +156,8 @@ def test_three_sweet_spot_rides_list_no_hard_session_and_three_quality_ones():
     week, shown = _rendered("2026-W27", plan)
     assert (week.recovery.hard_count_total, week.recovery.quality_count_total) == (0, 3)
     assert shown.hard == (
-        "none · quality, not hard: bike 2026-06-30, bike 2026-07-02, bike 2026-07-04 · seam: no session planned the "
-        "week before"
+        "none · quality, not hard: bike 2026-06-30 sweet_spot, bike 2026-07-02 sweet_spot, bike 2026-07-04 sweet_spot "
+        "· seam: no session planned the week before"
     )
     assert shown.intensity.startswith("bike mid 225 min")
 
@@ -152,7 +166,27 @@ def test_the_seam_is_the_previous_weeks_last_hard_session():
     prev = _week("2026-W26", {"tue": ("run", 50, "vo2max"), "sat": ("run", 45, "threshold")}, percent=105.0)
     plan = [prev, _week("2026-W27", {"tue": ("run", 50, "threshold")}, percent=105.0)]
     _, shown = _rendered("2026-W27", plan)
-    assert shown.hard == "run 2026-06-30 · quality, not hard: none · seam: run 2026-06-27"
+    assert shown.hard == "run 2026-06-30 threshold · quality, not hard: none · seam: run 2026-06-27 threshold"
+
+
+# ── the estimate line says what it counts ────────────────────────────────────
+
+
+def test_the_estimates_count_strength_by_reason_and_name_the_flat_rate_swims_apart():
+    week_file = parse_week_text(week_yaml("2026-W27", [
+        strength_session(day="tue", minutes=40, workout_type="lower", sid="s_drest00001"),
+        endurance_session(sport="swim", day="thu", minutes=45, workout_type="aerobic_endurance", percent=70.0,
+                          sid="s_drest00002"),
+    ]))
+    _, shown = _rendered("2026-W27", [week_file])
+    assert shown.estimates == (
+        "1 of 2 sessions' load at low confidence (coarse_strength 1); 1 swim on the flat rate alone, not counted")
+
+
+def test_one_session_reads_in_the_singular_with_its_reason():
+    """No pace anchor here (``profile={}``), so the run's pace target cannot be read."""
+    _, shown = _rendered("2026-W27", [_week("2026-W27", {"sat": ("run", 60, "easy")})])
+    assert shown.estimates == "1 of 1 session's load at low confidence (anchor_unusable 1)"
 
 
 # ── the previous week as done ────────────────────────────────────────────────

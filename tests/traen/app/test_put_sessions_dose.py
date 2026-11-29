@@ -117,7 +117,7 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
     assert (run["sessions"], run["planned_min"], run["longest_planned_min"]) == ("2", "140", "95")
     assert run["longest_30d_min"] == "80 projected; 80 done 2026-10-04"
     assert bike["prev_week_min"] == "60 done+planned"
-    assert week["run_spike"] == "+19 % over the 30-day longest (80 projected; 80 done 2026-10-04), by minutes"
+    assert week["run_spike"] == "19 % over the 30-day longest (80 projected; 80 done 2026-10-04), by minutes"
     assert week["hard"].startswith("none · quality, not hard: bike 2026-10-22")
     assert state["deviations_28d"] == "1 review: illness 0 · injury 0 · fatigue 1 · life 0 · choice 0 · plan_changed 0"
     assert state["latest"] == "session RPE 2026-10-13 · check-in answer 2026-10-12"
