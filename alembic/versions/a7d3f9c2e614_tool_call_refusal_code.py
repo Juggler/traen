@@ -16,7 +16,10 @@ no UPDATE on any column of the table.
 The first statement bounds the lock: every tool call inserts into ``tool_calls``, and an ``ALTER``
 queued behind a held lock would hold those inserts back; after five seconds the upgrade fails instead,
 and the deploy can be run again. The call recorder's own bound (two seconds, failing open) keeps a
-call's answer from waiting on it meanwhile.
+call's answer from waiting on it meanwhile. Adding the nullable column rewrites nothing; adding the
+CHECK scans the rows already stored, under the same ACCESS EXCLUSIVE lock. The table is small (a few
+hundred rows on production at this revision), so the scan takes milliseconds, and the constraint is
+added plain rather than ``NOT VALID`` and validated after.
 
 Revision ID: a7d3f9c2e614
 Revises: c5d8e2a7f914

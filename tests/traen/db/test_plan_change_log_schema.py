@@ -16,6 +16,7 @@ from sqlalchemy.exc import IntegrityError
 from traen.db.context import use_athlete
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user
+from traen.db.tool_call_models import REFUSAL_CODE_PATTERN
 
 TABLES = ("answer_history", "tool_calls")
 WRITE = "w_0123456789abcdef"
@@ -160,6 +161,17 @@ def test_a_call_from_the_command_line_needs_no_client_and_every_outcome_is_accep
         for outcome in ("ok", "refused", "refused_no_brief", "refused_stale_brief", "error"):
             _call(s, outcome=outcome, caller="cli", client_ref=None, client_family=None)
         assert s.execute(text("SELECT count(*) FROM tool_calls")).scalar_one() == 5
+
+
+def test_the_live_refusal_code_check_holds_the_models_pattern():
+    """The pattern is stated once in Python (``REFUSAL_CODE_PATTERN``), which the recorder matches before
+    insert, and frozen in a migration: a change to the constant fails here until a new migration lands."""
+    with open_session() as s:
+        definition = s.execute(text(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'ck_tool_call_refusal_code' AND conrelid = CAST('public.tool_calls' AS regclass)"
+        )).scalar_one()
+    assert f"'{REFUSAL_CODE_PATTERN}'" in definition and "'refused%'" in definition, definition
 
 
 def test_every_refusal_may_carry_a_code_and_needs_none():

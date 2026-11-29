@@ -106,7 +106,8 @@ def write_anchors(read_anchors: AnchorReader, models: Iterable[PlannedSession]) 
 class PlanWriteError(RuntimeError):
     """A plan write refused, nothing written; the message is the whole answer. ``code``, when the raise
     names one (``STALE_BASE_REVISION``, validation's first blocking code), is the refusal's stable code
-    for the call record (``traen.app.mcp.calls.refusal_code_of``), never part of the message."""
+    for the call record (``traen.app.mcp.calls.refusal_code_of``), carried apart from the message, which
+    may also name it (validation's ``[STRUCTURE_IN_PROSE]``) or not; neither is read from the other."""
 
     def __init__(self, *args: object, code: str | None = None) -> None:
         super().__init__(*args)

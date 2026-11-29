@@ -27,7 +27,9 @@ TOOL_CALL_CALLERS = ("mcp", "cli")
 TOOL_CALL_CLIENT_FAMILIES = ("claude-ai", "claude-code", "chatgpt", "other")
 #: Which refusal, as the database checks it (``ck_tool_call_refusal_code``): a short stable code from
 #: traen's own code, never text. Which code a call gets is ``traen.app.mcp.calls.refusal_code_of``;
-#: the harness check ``refusal-codes`` holds every code traen raises to a literal that fits.
+#: the harness check ``refusal-codes`` holds every code traen raises to a literal that fits. The CHECK
+#: is frozen in migration ``a7d3f9c2e614``: changing this needs a new migration
+#: (``test_plan_change_log_schema`` reads the live CHECK against it).
 REFUSAL_CODE_PATTERN = "^[A-Z][A-Z0-9_]{0,39}$"
 
 

@@ -2173,6 +2173,32 @@ REFUSAL_CODE_CALLS: dict[str, int] = {"CodedRefused": 0, "refused": 1, "PlanItem
 REFUSAL_CODE_KEYWORD_CALLS = ("PlanWriteError", "PlanWriteConflict", "PastOrDoneRefused")
 #: The one function that forwards its own ``code`` parameter: its callers are held to the rule instead.
 REFUSAL_CODE_FORWARDERS = {("traen/app/tools/plan_gate.py", "refused")}
+#: The coded refusals whose ``.code`` a handler passes on, as ``except <one> as exc: ... exc.code``.
+REFUSAL_CODE_EXCEPTIONS = ("CodedRefused", "PlanItemsRefused", "BriefTokenRefused")
+#: Every other ``.code`` a coded raise may pass, by file and expression, each a code its type holds to
+#: traen's own: the item store's fault (``Fault.code`` is the ``Code`` Literal of
+#: ``traen.coach.items.checks``) and the validation gate's first blocking finding (``Violation.code``,
+#: set from ``traen.plan.validation``'s own literals).
+REFUSAL_CODE_READS = {
+    ("traen/coach/items/write.py", "fault.code"),
+    ("traen/coach/write/validate.py", "blocking[0].code"),
+}
+
+
+def _caught_by_coded_handler(tree: ast.AST) -> dict[int, set[str]]:
+    """Each node inside an ``except`` that catches a ``REFUSAL_CODE_EXCEPTIONS`` class ``as`` a name:
+    the names so bound around it."""
+    bound: dict[int, set[str]] = {}
+    for handler in walked(tree):
+        if not isinstance(handler, ast.ExceptHandler) or handler.name is None or handler.type is None:
+            continue
+        types = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+        if not any((getattr(t, "id", None) or getattr(t, "attr", None)) in REFUSAL_CODE_EXCEPTIONS for t in types):
+            continue
+        for statement in handler.body:
+            for inner in ast.walk(statement):
+                bound.setdefault(id(inner), set()).add(handler.name)
+    return bound
 
 
 def _refusal_code_pattern(base: Path) -> re.Pattern[str] | None:
@@ -2203,16 +2229,19 @@ def check_refusal_codes(root: Path | None = None) -> CheckResult:
     """Every refusal code traen raises is a literal that fits the call record's pattern, or another refusal's.
 
     Under `traen/`, each call of a `REFUSAL_CODE_CALLS` constructor passes its code (at its position, or as
-    `code=`), and each call of a `REFUSAL_CODE_KEYWORD_CALLS` error that passes `code=` passes it, as a
-    string literal that fits `REFUSAL_CODE_PATTERN` (read as a literal from `REFUSAL_CODE_MODULE`), or as an
-    attribute named `code` (`exc.code`, `fault.code`, a validation finding's: a code another constructor
-    made, held to this rule or to a `Literal`). A name, an f-string or a call fails, except the code
-    parameter inside a `REFUSAL_CODE_FORWARDERS` function, whose callers are judged instead.
+    `code=`), and each call of a `REFUSAL_CODE_KEYWORD_CALLS` error that passes `code=` passes it, as:
+    a string literal that fits `REFUSAL_CODE_PATTERN` (read as a literal from `REFUSAL_CODE_MODULE`);
+    `exc.code` where `exc` is bound by an enclosing `except` of a `REFUSAL_CODE_EXCEPTIONS` class (a code
+    another constructor made, held to this rule); one of the `REFUSAL_CODE_READS` in its file (a code its
+    type holds to a `Literal` or to traen's literals); or the code parameter inside a
+    `REFUSAL_CODE_FORWARDERS` function, whose callers are judged instead. Anything else fails: a name, an
+    f-string, a call, another object's `.code`. So does a listed read or forwarder no longer found.
     Why: the call record keeps a refused call's code (`tool_calls.refusal_code`, read by
     `traen.app.mcp.calls.refusal_code_of`) and says it is a code from traen's own code, never text the
     caller sent. The database holds it to the pattern, so a code that does not fit is stored as NULL
     without a word, and a code built from the caller's input could still fit it. Fix: raise with a literal
-    code in upper snake case, or re-raise another refusal's `.code`. `root` is for tests.
+    code in upper snake case, or re-raise a caught refusal's `.code`; a new kind of read joins
+    `REFUSAL_CODE_READS` with the reason its type holds it to traen's own codes. `root` is for tests.
     """
     name = "refusal-codes"
     base = root if root is not None else _paths.ROOT
@@ -2221,15 +2250,18 @@ def check_refusal_codes(root: Path | None = None) -> CheckResult:
         return CheckResult(name, False, f"{REFUSAL_CODE_MODULE}: {REFUSAL_CODE_PATTERN_NAME} is not a literal string")
     offences: list[str] = []
     checked = 0
+    seen: set[tuple[str, str]] = set()
     for path in _iter_py(base / "traen"):
         rel = path.relative_to(base).as_posix()
         tree = parsed(path)
-        forwarded = {
-            id(inner): {a.arg for a in node.args.args}
-            for node in walked(tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and (rel, node.name) in REFUSAL_CODE_FORWARDERS
-            for inner in ast.walk(node)
-        }
+        forwarded: dict[int, set[str]] = {}
+        for node in walked(tree):
+            is_function = isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            if is_function and (rel, node.name) in REFUSAL_CODE_FORWARDERS:
+                seen.add((rel, node.name))
+                for inner in ast.walk(node):
+                    forwarded[id(inner)] = {a.arg for a in node.args.args}
+        caught = _caught_by_coded_handler(tree)
         for call in walked(tree):
             found = _refusal_code_argument(call) if isinstance(call, ast.Call) else None
             if found is None:
@@ -2240,11 +2272,20 @@ def check_refusal_codes(root: Path | None = None) -> CheckResult:
                 if not pattern.fullmatch(code.value):
                     offences.append(f"{rel}:{call.lineno} {callee}() raises {code.value!r}, which does not fit "
                                     f"{pattern.pattern}")
-            elif isinstance(code, ast.Attribute) and code.attr == "code":
                 continue
-            elif not (isinstance(code, ast.Name) and code.id in forwarded.get(id(call), set())):
-                offences.append(f"{rel}:{call.lineno} {callee}() takes a code that is neither a literal nor "
-                                "another refusal's .code")
+            read = (rel, ast.unparse(code)) if code is not None else None
+            if read in REFUSAL_CODE_READS:
+                seen.add(read)
+                continue
+            if (isinstance(code, ast.Attribute) and code.attr == "code" and isinstance(code.value, ast.Name)
+                    and code.value.id in caught.get(id(call), set())):
+                continue
+            if isinstance(code, ast.Name) and code.id in forwarded.get(id(call), set()):
+                continue
+            offences.append(f"{rel}:{call.lineno} {callee}() takes a code that is neither a literal nor a caught "
+                            f"refusal's .code nor a listed read: {read[1] if read else 'none'}")
+    offences += [f"{rel}: {what} is listed in REFUSAL_CODE_READS or REFUSAL_CODE_FORWARDERS and no longer found"
+                 for rel, what in sorted((REFUSAL_CODE_READS | REFUSAL_CODE_FORWARDERS) - seen)]
     if offences:
         return CheckResult(
             name, False,
