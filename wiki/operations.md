@@ -187,7 +187,10 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
   So the drill proves that a logical backup restores. **A snapshot drill**, on demand only
   (`.github/workflows/snapshot-drill.yml`, `scripts/infra/snapshot_drill.py`), proves the path a real
   loss takes: it restores the newest scheduled snapshot as a new instance, fences that copy's endpoint
-  to the runner, compares its shape and counts with the live database, and deletes the copy.
+  to the runner, compares its shape and counts with the live database, and deletes the copy. Its one
+  run (2026-11-29, the owner's yes) was green: a 0.9-hour-old snapshot was readable as a copy 4.1
+  minutes after the restore began, with all 45 tables, the same RLS flags, policies, Alembic head and
+  privileges, and only the rows written since the snapshot missing.
 - **A manual backup before a migration** is a logical backup of the `traen` database, as the
   drill's (the Managed Database API's `backups`, or `scw rdb backup create`): a production write,
   taken on the owner's yes each time (WORKLOG D126). Check that it ends `ready` and that its size
@@ -195,9 +198,14 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
 - **Restoring after database loss or corruption**: up to 6 hours of data are lost; there is no
   point-in-time recovery.
   1. Restore the latest backup. A logical one, if a recent one exists (a manual backup, the
-     drill's): `scw rdb backup restore`. Otherwise the newest scheduled snapshot, which restores
-     as a new instance, not into a database: that path has never been run here, so read
-     Scaleway's documentation for it first and expect the later steps to change with it.
+     drill's): `scw rdb backup restore`, then steps 2 to 4. Otherwise the newest scheduled snapshot
+     (`scw rdb snapshot restore`), which comes back as a new instance, not into a database, and
+     carries every role, password, grant and the read-only fence with it, so steps 2 and 3 are not
+     needed (the snapshot drill). Not yet run here: making that instance production's. It is
+     outside Terraform's state and has only a public endpoint, so the private endpoint, the open
+     ACL the Jobs need and the URL secrets Terraform derives from the instance follow from moving
+     `scaleway_rdb_instance.traen` to it (`terraform state rm` the old address, `import` the new
+     id, read the plan; never a destroy).
   2. `scw rdb privilege set` so `traen_owner` can connect: a restored database belongs to
      `_rdb_superadmin`.
   3. Re-grant `traen_app` and `claude_readonly` with `python scripts/infra/bootstrap_db.py grants`,
