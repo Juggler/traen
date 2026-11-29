@@ -420,7 +420,7 @@ def _kept_offenders(
     readers: frozenset[str] = frozenset(),
 ) -> list[str]:
     """What one module does that a kept-data check refuses for ``model`` (its table ``table``, named only in
-    ``modules``, and in ``readers`` only to read it): ``activity-flag-kept`` and ``corrections-kept``."""
+    ``modules``, and in ``readers`` only to read it): ``activity-flag-kept``."""
     parents = {child: node for node in walked(tree) for child in ast.iter_child_nodes(node)}
     reader = key in readers
     allowed = key in modules or reader
@@ -447,9 +447,7 @@ def _kept_offenders(
                 offenders.append(f"{key}:{node.lineno}: erases {table} in SQL")
             if reader and write_sql.search(node.value):
                 offenders.append(f"{key}:{node.lineno}: writes {table} in SQL, which it may only read")
-            # A `name=` keyword is a command's name (`traen corrections`), not the table's.
-            named = isinstance(parents.get(node), ast.keyword) and parents[node].arg == "name"
-            if not allowed and node.value == table and not named:
+            if not allowed and node.value == table:
                 offenders.append(f"{key}:{node.lineno}: names the table outside its module")
         if not allowed and (
             (isinstance(node, ast.alias) and model in (node.name, node.asname)) or names_the_model(node)
@@ -565,48 +563,6 @@ def check_activity_flag_kept(root: Path | None = None) -> CheckResult:
         True,
         f"Only {len(ACTIVITY_FLAG_MODULES)} modules name ActivityFlag and {len(ACTIVITY_FLAG_READERS)} reads it, "
         "nothing deletes a flag row, and a reader writes none.",
-    )
-
-
-#: Who may name a correction's model: where it is declared, and the one module that reads and writes the table.
-CORRECTION_MODULES = frozenset({
-    "traen/db/hr_quality_models.py",
-    "traen/hr_quality/service.py",
-})
-_CORRECTION_ERASE = re.compile(r"\b(?:delete\s+from|truncate(?:\s+table)?)\s+corrections\b", re.IGNORECASE)
-
-
-def check_corrections_kept(root: Path | None = None) -> CheckResult:
-    """No correction of a recording is ever deleted, only withdrawn (WP47).
-
-    Under `traen/`: (1) only `CORRECTION_MODULES` name `Correction` or the table `corrections`; (2) nothing
-    deletes a row: no `delete(Correction)`, no bulk `query(Correction)...delete()`, no `DELETE FROM` or
-    `TRUNCATE` of the table in SQL, and no `.delete(name)` of a name its function bound to a correction row.
-    The same AST reading as `activity-flag-kept`, with its limit; `root` points it at a scratch `traen/` tree.
-    Why: a correction is a decision someone made about a recording (the job's, the athlete's or the
-    operator's), and undo is part of it: a deleted one could not be told from one never made, and its stretch
-    would silently read as measured again. Fix: undo by stamping `withdrawn_at` with `withdraw_reason`
-    (`traen/hr_quality/service.py::withdraw_correction`); applying again writes a new row.
-    """
-    base = root if root is not None else _paths.TRAEN
-    offenders: list[str] = []
-    for path, text in _naming(base, "Correction", "corrections"):
-        key = f"traen/{path.relative_to(base).as_posix()}"
-        offenders += _kept_offenders(
-            parsed(path, text), key, model="Correction", table="corrections",
-            modules=CORRECTION_MODULES, erase=_CORRECTION_ERASE, row="correction",
-        )
-    if offenders:
-        return CheckResult(
-            "corrections-kept",
-            False,
-            "A correction is deleted, or its model is named where this check cannot follow it (WP47): a "
-            "correction is withdrawn, never deleted:\n" + "\n".join(f"  - {o}" for o in offenders),
-        )
-    return CheckResult(
-        "corrections-kept",
-        True,
-        f"Only {len(CORRECTION_MODULES)} modules name Correction, and nothing deletes a correction row.",
     )
 
 

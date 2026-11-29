@@ -73,7 +73,6 @@ from traen.analytics.load_basis import run_load_gap
 from traen.db.errors import loggable_traceback
 from traen.db.models import ActivityResult, RawActivity
 from traen.enums import LoadBasis, SportType, load_basis_key
-from traen.hr_quality.reads import gap_hr_load
 from traen.timezone import athlete_today, utc_bounds_for_local_days
 from traen.transformers.base import TransformerResult
 from traen.transformers.garmin import PUBLISHED_HR_MODELS, is_trail_run
@@ -319,9 +318,6 @@ def _after_row(stored: ActivityResult | None, raw: RawActivity, tr: TransformerR
         load_basis=tr.load_basis,
         hr_load_score=tr.hr_load_score,
         hr_load_model=tr.hr_load_model,
-        # the load gap reads the measured-only HR load under a correction (WP47; `hr_quality.reads`)
-        anomalies=tr.anomalies,
-        hr_layer=tr.hr_layer,
         data_tier=tr.data_tier,
         generated_by="dry_run",
     )
@@ -521,7 +517,7 @@ def retransform_dry_run(
             sport_type=row.sport_type,
             load_basis=row.load_basis,
             load_score=row.load_score,
-            hr_load_score=gap_hr_load(row),  # measured seconds only under a correction (WP47)
+            hr_load_score=row.hr_load_score,
             trail=row.raw_activity_id in trail_raws,
         )
         readings[gap.reading if gap is not None else "none"] += 1

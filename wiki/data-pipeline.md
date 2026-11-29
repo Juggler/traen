@@ -117,11 +117,11 @@ NP and peak gaps), `analytics/zones_view.py::build_threshold_dict`, `db/base.py:
 Stated in code: `schemas/streams.py`, `stream_builder.py::derive_grade`,
 `transformers/base.py::lap_splits`, `schemas/validity.py`.
 
-## Findings and corrections (heart rate)
+## Findings (heart rate)
 
-The pattern (WP47, D114-D115): code detects, a model job evaluates, code corrects with an undo. Built so far
-(PR 1): the part with no model, and **nothing applies by itself**; only the operator's `traen corrections` (and
-the tests) apply and undo.
+Code notes what looks off in a recording's heart rate, and **a finding changes no figure** (WP47). The
+correction layer that answered a finding, its evaluation job and the operator's correction commands were
+removed on the owner's word (D197): every figure is the device's reading as transformed.
 
 - **Findings** (`findings`): the detector (`hr_quality/detector.py`, pure, versioned, constants in
   `hr_quality/config.py`) runs on every transform over the device's own heart rate and writes each finding
@@ -131,23 +131,11 @@ the tests) apply and undo.
   numbers carry a cadence comparison (detector version 2, the rule in `detector._plateau`).
   Output is power, else grade-adjusted speed; no per-second grade-adjusted speed exists, so a run without
   running power gets silence, not "nothing found". `traen findings scan --dry-run` counts them over the
-  archive and writes nothing (with the low reading at 1 s against 5 s bins, both ways).
-- **Corrections** (`corrections`): a layer over the recording, keyed by the provider's activity like a flag,
-  so it survives a retransform and a resync. Two estimates (`hr_quality/estimate.py`; both refuse intervals,
-  a swim, no output, a low reading, a stretch away from the start, too little or too distant reference):
-  `estimate_same_output` (heart rate against its lagged output) and `estimate_drift_aware` (adds a drift
-  term held at zero before the reference; a flat or uncertain drift falls back to the first's form, a clearly
-  negative one refuses), or `no_reading`. Neither
-  estimate is a default: which is used follows the holdout. Withdrawn, never deleted (`corrections-kept`).
-  Applying or undoing retransforms that one recording, stamped first as a flag is, so undo restores every
-  stored figure exactly. `traen corrections holdout` measures both side by side and names every recording
-  it leaves out (E-S73).
-- **What reads what** (said once, `hr_quality/layer.py`): estimated seconds feed only the HR load, zone
-  minutes and the average; the maximum (a lower bound), decoupling, efficiency, the load gap, lap and bout
-  HR, the stored stream's HR and every threshold candidate read measured seconds only, or withhold. The
-  device's summary average and maximum stay as sent; pace and power never change. Under a correction the
-  session classifier reads no decoupling, and an interval detector on heart rate reads the layer. A recording
-  without a correction transforms exactly as before (`hr_layer` NULL, no `hr_not_measured`).
+  archive and writes nothing (with the low reading at 1 s against 5 s bins, both ways). A finding is
+  keyed by the provider's activity like a flag, so a retransform and a resync find it again and write it
+  once.
+- **Left in the schema until the next release** (the two-release rule, `operations.md`): the `corrections`
+  table and `activity_results.hr_layer`, named by nothing but the models that keep `alembic check` clean.
 
 ## Load
 

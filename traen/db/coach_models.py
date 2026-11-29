@@ -5,12 +5,11 @@ mirror tables in models.py). They share the one `Base` metadata — a single
 Postgres database is the source of truth — and the schema is created and evolved
 by Alembic migrations.
 
-Every table is athlete-scoped (step 2b). The former ``singleton`` rows
-(``coach_meta``, ``plan_macro``) are now one-row-per-athlete, keyed by
-``athlete_id``; the natural-key table (``plan_weeks``) folds ``athlete_id`` into its
-composite primary key so two athletes can share an ``iso_week``. RLS scopes every
-read/write to the athlete on the connection, so no query carries a ``WHERE athlete_id``
-filter.
+Every table is athlete-scoped (step 2b). The former ``singleton`` row
+(``plan_macro``) is now one row per athlete, keyed by ``athlete_id``; the natural-key
+table (``plan_weeks``) folds ``athlete_id`` into its composite primary key so two
+athletes can share an ``iso_week``. RLS scopes every read/write to the athlete on the
+connection, so no query carries a ``WHERE athlete_id`` filter.
 
 `prescription` is stored verbatim: the structured-authoring tree is the product.
 """
@@ -38,14 +37,12 @@ from traen.db.identity import AthleteScopedMixin, athlete_id_column
 
 
 class CoachMeta(Base):
+    """Nothing reads or writes this table: it leaves in the next release's migration
+    (`wiki/operations.md`, "two releases"). Kept only so ``alembic check`` matches the schema."""
+
     __tablename__ = "coach_meta"
 
-    # One row per athlete (was a global singleton keyed 1).
     athlete_id: Mapped[uuid.UUID] = athlete_id_column(primary_key=True)
-    # Neither bumped nor read: the plan writes stopped numbering themselves here. Kept, and
-    # seeded 0 (NOT NULL, no default), because the image a deploy replaces still bumps it for
-    # the 45 to 50 seconds it runs on the new schema; it leaves in a later release, with the
-    # table, which then holds nothing anything reads (`wiki/operations.md`, "two releases").
     change_seq: Mapped[int] = mapped_column(Integer, nullable=False)
     updated_at: Mapped[str | None] = mapped_column(Text)
 

@@ -114,7 +114,7 @@ def test_the_downward_directions_pass(scratch_tree):
     _plant(scratch_tree, "traen/coach/_probe_ok.py", "from traen.analytics import week\n")
     _plant(scratch_tree, "traen/analytics/_probe_ok.py",
            "from traen.plan.items_read import set_weeks\nfrom traen.interactions.session_report import report_view\n"
-           "from traen.hr_quality import reads\n")
+           "from traen.hr_quality import series\n")
     _plant(scratch_tree, "traen/_probe_leaf.py", "from traen.db.context import use_athlete\n")
     # a module placed below its package, whose __init__.py imports nothing
     _plant(scratch_tree, "traen/db/_probe_ok.py",

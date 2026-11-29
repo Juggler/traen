@@ -64,7 +64,6 @@ from traen.db.models import (
     ThresholdAnchorCandidate,
 )
 from traen.enums import HrSource
-from traen.hr_quality.layer import HR_NOT_MEASURED
 from traen.memo import bulk_memo_reads, memo_active, memoized, tenant_key
 from traen.plan.match_source import plan_sessions_for_links
 from traen.schemas.streams import StreamPayload, decode_stream
@@ -1082,12 +1081,8 @@ _BELOW_THE_PROVISIONAL_LTHR = frozenset({CandidateSourceType.MANUAL_ENTRY, Candi
 #: A session whose HR channel is itself suspect is not evidence about heart
 #: rate: the file did not parse, or the transform saw a sustained HR gap. A
 #: recording flagged as a glitch is left out too (``_hr_evidence``, through
-#: :func:`athlete_flagged`); the rest of ``BLOCKING_ANOMALIES`` is not read here. A
-#: recording whose heart rate is partly estimated or withheld (``hr_not_measured``,
-#: WP47) gives no window either: no threshold evidence ever reads an estimated second.
-_PROVISIONAL_LTHR_BLOCKING_ANOMALIES: frozenset[str] = frozenset(
-    {"fit_parse_failed", "hr_dropouts", HR_NOT_MEASURED}
-)
+#: :func:`athlete_flagged`); the rest of ``BLOCKING_ANOMALIES`` is not read here.
+_PROVISIONAL_LTHR_BLOCKING_ANOMALIES: frozenset[str] = frozenset({"fit_parse_failed", "hr_dropouts"})
 
 #: The "highest HR seen" the plausibility fraction is measured against — a
 #: 60-second rolling mean, so one optical spike cannot set it.

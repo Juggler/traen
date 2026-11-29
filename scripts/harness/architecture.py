@@ -237,8 +237,8 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     # drift, the athlete's own input, the settings and the leaf helpers.
     ("base", (
         "traen.schemas", "traen.db", "traen.transformers", "traen.plan", "traen.interactions",
-        # The recording's heart-rate layer, its estimate and its reads: the transform writes the layer,
-        # and every reader of a recording reads it. The detector and the corrections are placed above.
+        # The heart-rate detector's quantities and the recording's series it reads. The detector and the
+        # findings' store are placed above.
         "traen.hr_quality",
         # The supersession rule, pure (the enums, the clock, the matcher): the sync applies it and the
         # sync-health read reports it.
@@ -248,17 +248,16 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
     )),
     ("analytics", (
         "traen.analytics",
-        # The heart-rate detector reads the dropout rule (`traen.analytics.validity.dropout`), and its
-        # hold-out measures the detector.
-        "traen.hr_quality.detector", "traen.hr_quality.holdout",
+        # The heart-rate detector reads the dropout rule (`traen.analytics.validity.dropout`).
+        "traen.hr_quality.detector",
     )),
     # The writes and the jobs: the plan's write path and the draft's reads, the sync, Garmin, the shoe
     # pick, the model calls, push, the integrations, feedback, the job queue.
     ("services", (
         "traen.coach", "traen.sync", "traen.garmin", "traen.shoes", "traen.llm", "traen.notifications",
         "traen.integrations", "traen.feedback", "traen.job_queue",
-        # The heart-rate corrections: their store, which retransforms through the sync, and the registry.
-        "traen.hr_quality.service", "traen.hr_quality.registry",
+        # The heart-rate findings' store, which the sync's transform writes through.
+        "traen.hr_quality.service",
         # The athlete-input writes that reach the sync's manual write path or a model job.
         "traen.interactions.swim_jobs", "traen.interactions.completion",
         "traen.interactions.session_report_write",
