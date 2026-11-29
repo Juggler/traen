@@ -101,10 +101,6 @@ def _new(day: str, title: str = "Tempo", minutes: float = 50) -> dict:
     return {"session_yaml": run_yaml(day, title=title, minutes=minutes), "base_revision": "new"}
 
 
-def _gaps(shown: str) -> str:
-    return f"days between hard sessions, seam included, fewest {shown}"
-
-
 def _rows(table: str) -> dict[str, dict[str, str]]:
     head, *lines = table.split("\n")
     columns = head.split("\t")
@@ -120,8 +116,7 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
     assert out["dose"]["changed"] == [
         "2026-W43 run: planned 45 → 140 min (+95) · sessions 1 → 2 · longest 45 → 95 min · low 45 → 140 min",
         "2026-W43 run spike: 44 % under the 30-day longest, projected → 19 % over the 30-day longest, projected",
-        f"2026-W43: hard and quality sessions as before · {_gaps('none → none')} · rest days 5 → 4 · training days "
-        "in a row into the week, at most 1 → 1",
+        "2026-W43: rest days 5 → 4",
         dose.LATER_WEEKS,
     ]
     state, (week,) = out["dose"]["state"], out["dose"]["weeks"]
@@ -175,8 +170,8 @@ def test_a_move_answers_the_week_it_left_and_the_week_it_reached(pushes):
     assert [w["iso_week"] for w in removed["dose"]["weeks"]] == [NEXT]
     assert removed["dose"]["changed"][:2] == [
         "2026-W43 bike: planned 75 → 0 min (-75) · sessions 1 → 0 · longest 75 min → none · mid 75 → 0 min",
-        f"2026-W43: quality (not hard) removed bike 2026-10-22 sweet_spot · {_gaps('none → none')} · rest days 6 → 7 "
-        "· training days in a row into the week, at most 1 → 0",
+        "2026-W43: quality (not hard) removed bike 2026-10-22 sweet_spot · rest days 6 → 7 · training days in a row "
+        "into the week, at most 1 → 0",
     ]
 
 

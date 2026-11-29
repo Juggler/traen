@@ -34,10 +34,11 @@ line per week and sport a changed session was in, before or after, so a move cou
 the planned minutes (the table's ``planned_min``, one definition) before → after with the signed
 difference, the sessions, the longest, and each of the low, mid, high and unresolved minutes that
 differs. Per week, the hard and quality sessions added, removed, moved or retyped, dated (one moved
-to or from a week not shown says so, never added or removed), the fewest days between hard
-sessions with the seam (E-S22), the rest days and the training days in a row into the week, so an
-easy hour turned into threshold work, or a move that puts two hard days side by side, shows even
-when the minutes do not (E-S188). The run spike before → after, in :func:`_against`'s words, the
+to or from a week not shown says so, never added or removed), then the fewest days between hard
+sessions with the seam (E-S22), the rest days and the training days in a row into the week, each
+only where it reads differently and no week line where none does, so an easy hour turned into
+threshold work, or a move that puts two hard days side by side, shows even when the minutes do not
+(E-S188), and ``changed`` shows only what moved. The run spike before → after, in :func:`_against`'s words, the
 reference labelled projected where it is (E-S137), whenever the longest run or its reference
 changed (E-S07); with no reference on either side, that no run is in the 30 days before the week.
 Then the changed weeks not shown, on one line, and :data:`LATER_WEEKS`: what later weeks are
@@ -505,24 +506,28 @@ def _gap(week: WeekAudit) -> str:
 
 
 def _week_change(iso: str, before: WeekAudit, after: WeekAudit, hard: tuple[dict, dict],
-                 quality: tuple[dict, dict], places: Places, shown: Iterable[str]) -> str:
-    """One week's line: its hard and quality sessions that changed, the fewest days between hard
-    sessions (``SpacingSection.min_hard_gap_days``, E-S22), then rest days and the training days in a
-    row into the week (the audit's count, run on from the week before) before → after (E-S188)."""
+                 quality: tuple[dict, dict], places: Places, shown: Iterable[str]) -> str | None:
+    """One week's line: its hard and quality sessions that changed, then each figure that reads
+    differently before → after: the fewest days between hard sessions
+    (``SpacingSection.min_hard_gap_days``, E-S22), the rest days and the training days in a row into
+    the week (the audit's count, run on from the week before) (E-S188). A figure that reads the same
+    is left out, as the intensity minutes are, and a week where nothing on the line differs has no
+    line: an identical block gets skimmed."""
     parts = [
         *_class_changes("hard", _own(before.spacing.hard_sessions), _own(after.spacing.hard_sessions), *hard,
                         places, shown),
         *_class_changes("quality (not hard)", before.spacing.quality_sessions, after.spacing.quality_sessions,
                         *quality, places, shown),
-    ] or ["hard and quality sessions as before"]
-    was, now = before.recovery, after.recovery
-    parts += [
-        f"days between hard sessions, seam included, fewest {_gap(before)} → {_gap(after)}",
-        f"rest days {was.rest_days} → {now.rest_days}",
-        f"training days in a row into the week, at most {was.max_consecutive_training_days} → "
-        f"{now.max_consecutive_training_days}",
     ]
-    return f"{iso}: " + " · ".join(parts)
+    was, now = before.recovery, after.recovery
+    figures = (
+        ("days between hard sessions, seam included, fewest", _gap(before), _gap(after)),
+        ("rest days", was.rest_days, now.rest_days),
+        ("training days in a row into the week, at most", was.max_consecutive_training_days,
+         now.max_consecutive_training_days),
+    )
+    parts += [f"{label} {old} → {new}" for label, old, new in figures if old != new]
+    return f"{iso}: " + " · ".join(parts) if parts else None
 
 
 def _sport_order(before: WeekAudit, after: WeekAudit, sports: Iterable[str]) -> list[str]:
@@ -539,8 +544,9 @@ def changed_lines(
     """``changed``: for each week in ``touched`` (``(iso_week, sport)`` of each session the write
     changed, before and after) and in both audits, earliest first, a line per touched sport
     (:func:`_sport_change`), the run spike when it moved (:func:`_spike_change`) and the week's line
-    (:func:`_week_change`); then the weeks ``places`` holds that are not shown, on one line, and
-    :data:`LATER_WEEKS`. ``places``: where each changed session was and is, by its id."""
+    when something on it differs (:func:`_week_change`); then the weeks ``places`` holds that are not
+    shown, on one line, and :data:`LATER_WEEKS`. ``places``: where each changed session was and is,
+    by its id."""
     touched, places, shown = set(touched), places or {}, set(after)
     hard = tuple({_key(r): r for week in audits.values() for r in _own(week.spacing.hard_sessions)}
                  for audits in (before, after))
@@ -553,7 +559,8 @@ def changed_lines(
                   if (line := _sport_change(iso, sport, was, now)) is not None]
         if (spike := _spike_change(iso, was, now)) is not None:
             lines.append(spike)
-        lines.append(_week_change(iso, was, now, hard, quality, places, shown))
+        if (week := _week_change(iso, was, now, hard, quality, places, shown)) is not None:
+            lines.append(week)
     unshown = sorted({place[0] for pair in places.values() for place in pair if place is not None} - shown)
     if unshown:
         lines.append(f"also changed, not shown: {', '.join(unshown)}; plan_audit reads them")
