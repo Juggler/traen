@@ -170,32 +170,7 @@ class SyncService:
             )
             transformed, attempted = self._transform_unprocessed()
         except Exception as exc:
-            # Record the failure before re-raising. The session may be poisoned by
-            # the error, so roll back first — otherwise the row that explains the
-            # outage is itself lost to the failed transaction.
-            #
-            # Best-effort, and that is deliberate: a database outage is itself a
-            # plausible cause of `exc`, and letting the bookkeeping write raise
-            # would replace the real error with a misleading one. The caller must
-            # always see what actually broke.
-            #
-            # The row is read by `traen doctor` and `sync_status` (SYNC_FAILING), so
-            # it holds `failure_text`: never a database error's text, which can
-            # quote the connection string with its password.
-            try:
-                self._db.rollback()
-                self._db.add(
-                    SyncRun(
-                        window_start=start,
-                        window_end=start,  # a failed run must never advance the window
-                        status="failed",
-                        error=failure_text(exc)[:1000],
-                    )
-                )
-                self._db.commit()
-            except Exception as record_exc:
-                error, sqlstate = error_fields(record_exc)
-                logger.warning("could not record failed SyncRun", error_type=error, sqlstate=sqlstate)
+            self._record_failed(start, exc)
             raise
 
         stats = {
@@ -227,6 +202,47 @@ class SyncService:
         )
         self._db.commit()
         return stats
+
+    def record_failure(self, exc: BaseException, *, days: int | None = None) -> None:
+        """Record a failed run for a pull that failed before :meth:`sync` began: the Garmin
+        sign-in (``traen.garmin.service._pull``). Without its row, an athlete whose every sign-in
+        fails has no ``SyncRun`` at all, and ``check_sync_health`` reads no run as a brand-new
+        athlete's truth, so ``traen doctor`` said OK; with it the feed reads SYNC_FAILING. The
+        window is the one :meth:`sync` would have opened, and it does not move."""
+        today = athlete_today(self.zone)
+        if days is not None:
+            start = today - timedelta(days=days)
+        else:
+            start = self._get_last_completed_window_end() or (today - timedelta(days=DEFAULT_PULL_DAYS))
+        self._record_failed(start, exc)
+
+    def _record_failed(self, start: date, exc: BaseException) -> None:
+        """Write a ``failed`` run for ``exc``, before the caller re-raises it.
+
+        The session may be poisoned by the error, so it is rolled back first: otherwise the row
+        that explains the outage is itself lost to the failed transaction. Best-effort, and that
+        is deliberate: a database outage is itself a plausible cause of ``exc``, and a bookkeeping
+        write that raised would replace the real error with a misleading one. The caller must
+        always see what actually broke.
+
+        The row is read by ``traen doctor`` and ``sync_status`` (SYNC_FAILING), so it holds
+        ``failure_text``: never a database error's text, which can quote the connection string
+        with its password.
+        """
+        try:
+            self._db.rollback()
+            self._db.add(
+                SyncRun(
+                    window_start=start,
+                    window_end=start,  # a failed run must never advance the window
+                    status="failed",
+                    error=failure_text(exc)[:1000],
+                )
+            )
+            self._db.commit()
+        except Exception as record_exc:
+            error, sqlstate = error_fields(record_exc)
+            logger.warning("could not record failed SyncRun", error_type=error, sqlstate=sqlstate)
 
     def retransform(self) -> dict:
         """Re-run the transform over all unprocessed raw activities (no Garmin

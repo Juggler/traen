@@ -13,9 +13,11 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+import structlog
 from sqlalchemy import func, select
 
 from traen.db.context import current_athlete_id
+from traen.db.errors import error_fields
 from traen.db.locks import athlete_batch, athlete_pull_lock_key, try_hold_advisory_lock
 from traen.db.models import ActivityResult, RawActivity
 from traen.db.session import open_session
@@ -23,6 +25,8 @@ from traen.garmin import store, tokens
 from traen.sync.garmin_client import create_garmin_client
 from traen.sync.service import SyncService
 from traen.timezone import athlete_day
+
+logger = structlog.get_logger(__name__)
 
 #: The deepest re-pull an athlete-facing surface asks for: the ``sync_now`` tool
 #: (``traen/app/tools/sync.py``) and the dashboard's refresh route (``POST /api/sync?days=``,
@@ -145,15 +149,32 @@ def _arrivals(session, before: set) -> dict:
     }
 
 
+def _record_sign_in_failure(exc: Exception, days: int | None) -> None:
+    """The sign-in failed before the sync began, so the sync's own failure row was never written:
+    record it (``SyncService.record_failure`` says why it matters). Best-effort, as the sync's own
+    record is: a failure to record is logged by type and SQLSTATE, and the caller still sees the
+    sign-in's error."""
+    try:
+        with open_session() as s:
+            SyncService(s).record_failure(exc, days=days)
+    except Exception as record_exc:  # noqa: BLE001 — never replace the error that broke the pull
+        error, sqlstate = error_fields(record_exc)
+        logger.warning("could not record the failed sign-in", error_type=error, sqlstate=sqlstate)
+
+
 def _pull(creds: dict, days: int | None) -> dict:
     """The pull itself, from the stored credentials (``sync_current_athlete``)."""
     baseline = creds["token_version"]
 
     with tempfile.TemporaryDirectory() as td:
         token_dir = Path(td)
-        if creds["token"] is not None:
-            tokens.load_token_dir(creds["token"], token_dir)
-        client = create_garmin_client(creds["email"], creds["password"], token_dir)
+        try:
+            if creds["token"] is not None:
+                tokens.load_token_dir(creds["token"], token_dir)
+            client = create_garmin_client(creds["email"], creds["password"], token_dir)
+        except Exception as exc:
+            _record_sign_in_failure(exc, days)
+            raise
 
         minted = tokens.dump_token_dir(token_dir)  # capture any refresh the login triggered
         if minted != creds["token"]:
