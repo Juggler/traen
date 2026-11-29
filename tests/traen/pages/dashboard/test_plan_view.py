@@ -331,7 +331,7 @@ def test_build_plan_payload_end_to_end(tmp_path):
 
     coach_engine = get_engine()
     try:
-        seed_athlete(coach_engine)  # the default athlete + its coach_meta; the schema is at head
+        seed_athlete(coach_engine)  # the default athlete; the schema is at head
         import_files(coach_engine, plan_dir, allow_empty=True)
     finally:
         coach_engine.dispose()
