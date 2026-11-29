@@ -24,11 +24,12 @@ locals {
   #                `traen notify test` it runs as a contextual run (operations.md).
   # A variable's secret is the one of its name, but for the app's APP_DATABASE_URL and
   # DB_PROBE_URL, which var.app_database_endpoint places (below). CLAUDE_READONLY_URL is for
-  # agents, never a runtime; OPENAI_API_KEY reaches none while no model ref names OpenAI.
+  # agents, never a runtime; OPENAI_API_KEY reaches none while no model ref names OpenAI, and
+  # MODEL_API_KEY (Meta's) none while no model ref names Meta (WORKLOG D199).
   runtime_secrets = {
     app = [
       "APP_DATABASE_URL", "DB_PROBE_URL", "SESSION_SECRET", "FRESHENER_KEY", "GARMIN_VAULT_KEY",
-      "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MODEL_API_KEY", "ANTHROPIC_API_KEY",
+      "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ANTHROPIC_API_KEY",
       "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY",
     ]
     "mirror-sync" = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"]

@@ -97,6 +97,7 @@ variable "copied_secret_names" {
     "GARMIN_VAULT_KEY",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
+    # Meta's; no runtime receives it while no model ref names Meta (secrets.tf).
     "MODEL_API_KEY",
     "ANTHROPIC_API_KEY",
     # Kept on the owner's word (WORKLOG D24); no runtime receives it while no model ref

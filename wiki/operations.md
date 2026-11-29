@@ -93,9 +93,8 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
   `python scripts/ops/scw_logs.py --container --since 2h` (a Job's runs: `--job mirror-sync`);
   raw lines carry client IPs and request paths, so keep only what `sanitize_capture.py` keeps.
 - **Boot is fail-closed**: the preflight demands a key for every provider a configured model ref
-  names (`traen/app/server.py`: the swim parse's two refs and the shoe pick's, so `MODEL_API_KEY`
-  and `ANTHROPIC_API_KEY` by default); an unset key is a boot failure, not a
-  fallback.
+  names (`traen/app/server.py`: the swim parse's two refs and the shoe pick's, so
+  `ANTHROPIC_API_KEY` alone by default); an unset key is a boot failure, not a fallback.
 
 ## Scheduled work
 
@@ -255,13 +254,14 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
 
 - **Every secret the app or a Job reads is one Secret Manager secret** under `/traen`, never
   committed: `SESSION_SECRET`, `FRESHENER_KEY`, `GARMIN_VAULT_KEY`, the Google OAuth pair,
-  `MODEL_API_KEY` (Meta), the VAPID pair (`VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) and
-  `ANTHROPIC_API_KEY` (the shoe pick's; the boot preflight demands it). Terraform generates the
+  the VAPID pair (`VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) and `ANTHROPIC_API_KEY` (both model
+  calls'; the boot preflight demands it). Terraform generates the
   four database URLs (`DATABASE_URL`, the owner role's; `APP_DATABASE_URL`;
   `PRIVATE_APP_DATABASE_URL`, for the app container alone; `CLAUDE_READONLY_URL`, for agents,
   never a runtime) and `META_RELAY_KEY` (the meta-relay Worker holds a copy as its `RELAY_KEY`;
   rotating means a new version here and the same put there). Secret Manager also keeps
-  `OPENAI_API_KEY` (WORKLOG D24), which no runtime receives while no call runs on OpenAI. Every
+  `OPENAI_API_KEY` (WORKLOG D24) and `MODEL_API_KEY` (Meta's, WORKLOG D199), which no runtime
+  receives while no call runs on OpenAI or Meta. Every
   secret is protected and `prevent_destroy`; the ones Terraform let go of are in the Terraform
   README's bootstrap state.
 - **Each runtime receives only the secrets its code reads**: the secret table in
@@ -377,6 +377,8 @@ Kept short; each earned its line:
   an invalid workflow file** (guarded by `workflows-parse`).
 - **In-place edits to deployed migrations pass CI and never run in production**: the 2026-07-10
   dashboard outage. The rule (stack, never edit) exists because of it.
-- **Meta withholds Muse Spark from Scaleway's network for hours at a time**; Meta calls go
-  through the meta-relay Worker ([data pipeline](data-pipeline.md#swim-reports-a-model-call)
-  reads its failure codes).
+- **Meta withholds Muse Spark from Scaleway's network for hours at a time**, so a Meta call goes
+  through the meta-relay Worker (`infra/meta-relay/`): a relay 403 means the Worker's `RELAY_KEY`
+  differs from Secret Manager's `META_RELAY_KEY`, a 502 `relay_upstream_unreachable` that it cannot
+  reach Meta, a 404 that a driver path is missing from its `PATHS`. No surface names a Meta model
+  since the swim parse moved to Anthropic (WORKLOG D199).

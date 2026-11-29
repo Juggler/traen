@@ -394,17 +394,13 @@ reading; `prime_threshold_reads`), `output_review.py`, `css_review.py`, `battery
 An athlete types a pool session as text; one bounded model call turns it into structured sets. Each
 stage's rules are in its module's docstring; this section names the decisions and where each is stated.
 
-- **Settings** (`traen/config.py`, whose comments say why each value): `swim_parse_model` and
-  `swim_parse_escalation_model` are `meta:muse-spark-1.3-contributor` at one `swim_parse_effort`
-  (`xhigh`), checked for both refs when settings are built; `swim_parse_samples` = 3;
-  `swim_parse_max_tokens` = 128 000, because **Spark pays for its hidden reasoning out of the output
-  ceiling** (at 8 000 every parse came back empty). The contributor tier lets Meta use the prompts
-  to improve its products.
-- **The transport.** Meta calls go through the meta-relay Worker (`infra/meta-relay/`), because
-  Meta withholds Muse Spark from Scaleway's network for hours at a time. A relay 403 means the
-  Worker's `RELAY_KEY` differs from Secret Manager's `META_RELAY_KEY`; a 502
-  `relay_upstream_unreachable` means the Worker cannot reach Meta; a 404 means a driver path is
-  missing from the Worker's `PATHS`.
+- **Settings** (`traen/config.py`, whose comments say why each value and hold the measurement):
+  `swim_parse_model` and `swim_parse_escalation_model` are `anthropic:claude-sonnet-5-5` (Haiku 5.5
+  dropped stated send-offs), at one `swim_parse_effort` (`high`, adaptive thinking), checked for both
+  refs when settings are built;
+  `swim_parse_samples` = 3; `swim_parse_max_tokens` = 16 000, inside the bound a non-streaming
+  Anthropic call can send. On Anthropic because it does not train on API prompts (WORKLOG D199); the
+  parse was Muse Spark's contributor tier before, whose terms let Meta use the text.
 - **A server job, not a request** (`interactions/swim_jobs.py`, whose docstring states the claim,
   the heartbeat, adoption, hand-back at shutdown and the bounded retries; `detached-model-calls`):
   the request starts a job and answers, so a closed tab loses nothing and a failed parse gives the
