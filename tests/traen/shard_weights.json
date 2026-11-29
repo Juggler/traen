@@ -240,6 +240,7 @@
 "tests/traen/garmin/test_sync.py": 0.4,
 "tests/traen/garmin/test_sync_endpoint.py": 0.9,
 "tests/traen/golden/test_corpus.py": 4.3,
+"tests/traen/golden/test_transform_pinned.py": 6.0,
 "tests/traen/harness/test_harness_activity_flag_kept.py": 1.3,
 "tests/traen/harness/test_harness_agent_patterns_size.py": 0.6,
 "tests/traen/harness/test_harness_athlete_calendar.py": 2.0,
