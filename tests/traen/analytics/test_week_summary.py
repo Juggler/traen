@@ -558,7 +558,7 @@ def test_chart_planned_summary_matches_coaching_review_without_unused_signals(tm
 
     with session_scope(engine) as session, analytics_memo():
         with monkeypatch.context() as patch:
-            patch.setattr(week, "_wellness_flags_for_week", unwanted)
+            patch.setattr(week, "wellness_flags_for_days", unwanted)
             patch.setattr(week, "weekly_efficiency_from_rows", unwanted)
             actual = week.get_planned_summary(session, iso_week)
             assert actual == expected
@@ -572,9 +572,9 @@ def test_chart_planned_summary_matches_coaching_review_without_unused_signals(tm
         # the same request. Both signal builders must run and retain their data.
         from unittest.mock import Mock
 
-        wellness = Mock(wraps=week._wellness_flags_for_week)
+        wellness = Mock(wraps=week.wellness_flags_for_days)
         efficiency = Mock(wraps=week.weekly_efficiency_from_rows)
-        monkeypatch.setattr(week, "_wellness_flags_for_week", wellness)
+        monkeypatch.setattr(week, "wellness_flags_for_days", wellness)
         monkeypatch.setattr(week, "weekly_efficiency_from_rows", efficiency)
         assert week.get_week_summary(session, iso_week) == full_summary
         wellness.assert_called_once()
