@@ -13,7 +13,7 @@ week done, the 28-day average and the longest of the last 30 days, dated; the in
 quality sessions; the planned rest days. Once per answer it adds the last 28 days done against planned, the
 reviews' deviations, the latest effort rating and check-in answer, the next goal and the phase. A week after
 today says which figures are projected. No verdict or ratio is in it; the run's longest is one percentage.
-At most four weeks are shown, the rest named. WORKLOG D193.
+At most four weeks are shown, the rest named. WORKLOG D197.
 
 ## Works when
 

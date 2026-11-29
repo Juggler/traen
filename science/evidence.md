@@ -393,7 +393,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** practitioner commentary
 - **Checked:** 2026-11-16, by sport-science-reviewer, for the product wiki truth-check review
 - **Used in:** `traen/analytics/audit/constants.py` (the comment under "Ramp": no planned-week : 28-day ratio), the
-  `audit-no-acwr` guard, which reads the session write's dose renderer too (`traen/coach/dose.py`, WORKLOG D193);
+  `audit-no-acwr` guard, which reads the session write's dose renderer too (`traen/coach/dose.py`, WORKLOG D197);
   **Status:** current
 
 ### E-S36: Efficiency factor is compared only across similar submaximal aerobic sessions

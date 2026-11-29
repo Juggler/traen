@@ -134,7 +134,7 @@ def test_bike_and_swim_show_the_longest_pair_and_no_percentage():
     assert rows["swim"]["planned_load"].endswith("(flat)")
 
 
-# ── intensity, two ways (E-S183) ─────────────────────────────────────────────
+# ── intensity, two ways (E-S185) ─────────────────────────────────────────────
 
 
 def test_three_sweet_spot_rides_list_no_hard_session_and_three_quality_ones():

@@ -16,4 +16,4 @@ by factors of 0.9 and 1.1 in zone 1, and of about 3.0 and 0.33 in zones 2 and 3.
 HR-based, not prescriptions; one altitude training camp.
 
 ## Used by
-E-S183
+E-S185

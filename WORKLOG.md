@@ -70,7 +70,7 @@ Round 3 left, each the owner's call unless it says otherwise (the science review
 - **Package 3 follow-ups, open:** the dashboard's HRV 7-day average (D130; the printers share `weight_measures.py` below the pages, package 5 put the W/kg there), and a removed session's history.
 - **After package 4:** the opening-read test (section 8, test 7, the recorder's four weeks) joins the review follow-up's reading of real use; the owner's two-hour hand test is his, another day; `tool_calls` counts both refusals once in use, by code (D195).
 - **Package 6,** another assistant (call 6 is decided there).
-- **Carried through the build:** a security review in every package that adds tables, changes row-level security or grants, or brings stored text to a model or the browser; every migration only adds and sets a lock timeout. Next free evidence ids: E-A108 and E-S188 (lane C holds E-S185 to E-S187) (round 3 holds E-S164 to E-S166, E-S169 to E-S172 and E-S181 for its own claims).
+- **Carried through the build:** a security review in every package that adds tables, changes row-level security or grants, or brings stored text to a model or the browser; every migration only adds and sets a lock timeout. Next free evidence ids: E-A108 and E-S191 (lane C holds E-S185 to E-S187) (round 3 holds E-S164 to E-S166, E-S169 to E-S172 and E-S181 for its own claims).
 
 ## Waiting for the owner
 1. **His own look at a real session's changes on its screen** (the labels are the orchestrator's: Your Claude, Another assistant, Earlier in-app coach, By hand, Other source), and whether the call record keeps a call's duration (D127; he was told, and can have it removed).

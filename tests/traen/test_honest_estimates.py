@@ -142,7 +142,7 @@ DOSE_RENDERER = "traen/coach/dose.py"
     ("\nacwr = 1.3\n", "traen/coach/dose.py:"),
 ])
 def test_the_session_writes_dose_renderer_shows_no_ratio_against_a_baseline(scratch_tree, plant, finding):
-    """The write's answer shows the audit's figures to the model after every write (WORKLOG D193): the
+    """The write's answer shows the audit's figures to the model after every write (WORKLOG D197): the
     guard reads its renderer, which may divide only by the 30-day longest (the run spike)."""
     assert domain_rules.check_audit_has_no_acwr().ok
     path = scratch_tree / DOSE_RENDERER
