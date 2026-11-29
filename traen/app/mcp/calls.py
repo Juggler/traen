@@ -124,7 +124,7 @@ def outcome_of(exc: Exception) -> Outcome:
        ``NoSurfaceError``, ``DraftRefused``, ``FlagError``, …).
     3. A bare ``ValueError`` is ``refused`` only when traen's own code raised it: the innermost
        frame of its traceback is in a ``traen.`` module (the many ``raise ValueError(...)`` in
-       the core a tool reaches, not yet ``Refused``). One a library raised (numpy, the standard
+       the core a tool reaches, not yet ``Refused``). One a library raised (fitparse, the standard
        library's Python code) is ``error``, and so is one with no traceback.
     4. Everything else is ``error``: a ``KeyError``, a ``TypeError``, a pydantic
        ``ValidationError`` raised inside a tool body, a ``JSONDecodeError`` or another
