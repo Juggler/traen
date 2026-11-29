@@ -420,8 +420,12 @@ def seed_five_by_five(
     rest_cut: tuple[int, int] | None = None,
     iso_week: str | None = None,
     session_id: str = PLANNED_SESSION_ID,
+    ftp_age_days: int = 10,
 ) -> uuid.UUID:
     """Seed the 5 × 5 ride for ``subject`` and return the athlete id.
+
+    The FTP candidate is dated ``ftp_age_days`` before ``day``: ten by default,
+    fresh; past the FTP's aging band it is stale on the ride's day.
 
     ``with_plan=False`` seeds the same activity with no planned week (the
     unplanned-interval case: bouts only). The activity's ``planned_session_id``
@@ -449,7 +453,8 @@ def seed_five_by_five(
                 reason="seed the toolkit week",
             )
     with use_athlete(aid), open_session() as session:
-        _ftp_candidate(session, day=day)
+        # ``anchor_candidate`` dates it ten days before the day it is handed.
+        _ftp_candidate(session, day=day - dt.timedelta(days=ftp_age_days - 10))
         row = raw_and_result(
             session, key=key, sport=SportType.BIKE, day=day, minutes=TOTAL_S // 60,
             title="5x5 threshold", distance_km=25.0, avg_hr=142, max_hr=166, avg_power=182, weighted_power=210,

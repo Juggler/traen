@@ -386,7 +386,8 @@ reading; `prime_threshold_reads`), `output_review.py`, `css_review.py`, `battery
   `utc_bounds_for_local_days`; an instant stays an instant.
 - `db/base.py::UTCDateTime` binds naive values as UTC, so the session zone does not matter. A
   raw-SQL (`text()`) write of a `timestamptz` bypasses it and must bind an aware UTC value.
-- Threshold horizons: pass the day; only `zones_view.normalise_as_of` builds the instant. A
+- Threshold horizons: pass the day; only `zones_view.normalise_as_of` builds the instant, and a read
+  that scores an activity takes `threshold_state/horizon.py::scoring_horizon` instead (E-S185). A
   hand-built `combine(day, time.max)` reads the local day as UTC and misses the per-request memo.
 
 ## Swim reports (a model call)

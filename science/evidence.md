@@ -1741,6 +1741,20 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre)
 - **Used in:** E-S183; **Status:** current
 
+### E-S185: An activity is scored on the thresholds from before its day; its own test counts from the next day
+- **Claim:** Scoring an activity on athlete-local day D (its load, intensity, zone minutes and stored adherence)
+  reads the activity-derived candidates (protocol extraction, the provisional LTHR's pool) only from activities
+  started before the local midnight that opens D. A stored declaration dated on or before D counts, and recency
+  and staleness are counted on D. A read of the threshold now includes today. This is a reproducibility
+  convention: no source says whether a test scores itself. Intervals.icu stores the threshold on each activity when
+  it is processed and applies a later change forward only. The cost is on the test day, whose load errs by the
+  threshold change: TSS scales with IF squared, so a 5 % FTP gain read on the old FTP puts that session's TSS about
+  10 % high. An athlete with no anchor scores a first test day on the provisional estimate or the fallback. A
+  declaration dated D still scores D, even one naming that day's recording: the stated asymmetry.
+- **Source:** [Intervals.icu FAQ 2026](sources/intervals-icu-2026-ftp-faq.md); E-S139, E-S173
+- **Strength:** none (convention); practitioner precedent
+- **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre)
+- **Used in:** `traen/analytics/threshold_state/horizon.py` (`scoring_horizon`, `ScoringHorizon`); **Status:** current
 ### E-S186: Stored decoupling needs at least 20 min of valid 1 Hz pairs per half
 - **Claim:** at least 1,200 valid pairs per half (at least 40 min of paired work). Cardiovascular drift starts after
   10-20 min (E-S65) and HR settles with a time constant of about 58 s (E-S63); House sets a 40-min floor for the

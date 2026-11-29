@@ -96,7 +96,8 @@ def session_context(
 # lengths grouped into reps (targets attached positionally only when the counts
 # agree); `laps`: a lapped swim's work laps; `none`: one steady segment. `steady` (the
 # whole session as one effort) is present whenever reps were not aligned. A target
-# resolves through the comparator's anchor rule on the session's own day:
+# resolves through the comparator's anchor rule on the session's own day, on the one
+# set its outcome is scored on (`session_analysis/subject.py`, "Which anchors"):
 # `resolution` is resolved, no_target (an RPE-only or open step) or no_anchor (no
 # usable anchor that day — no target, never a wrong one). Offsets share the stored
 # bins' time base; ids are stable for the stored rows.

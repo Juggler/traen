@@ -117,6 +117,22 @@ def test_five_reps_and_four_rests_are_addressed_with_their_prescribed_targets(ri
     assert structure.coverage.channels["gct"].value == "not_carried"
 
 
+def test_a_stale_ftp_resolves_each_target_on_the_anchor_its_outcome_used():
+    """An FTP 120 days old on the ride's day is stale: out of the set that targets a session, in the
+    stale-inclusive one the sync scores adherence on. Each rep's target resolves on that same 250 W, so a rep
+    never reads ``no_anchor`` beside the ``on_target`` its comparator read off the anchor (E-S185)."""
+    with time_machine.travel(fx.CLOCK, tick=False):
+        aid = fx.seed_five_by_five(ftp_age_days=120)
+    structure = _structure(aid)
+    assert structure.alignment.applicable is True and structure.alignment.target_metric == "power"
+    for n in range(1, len(fx.REPS) + 1):
+        rep = structure.segment(f"rep:{n}")
+        assert rep is not None and rep.outcome == "on_target"
+        assert rep.target is not None and rep.target.resolution == "resolved", rep.target
+        resolved = rep.target.resolved
+        assert (resolved.anchor, resolved.anchor_value, resolved.value) == ("ftp", fx.FTP, 250.0)
+
+
 def test_the_map_is_the_same_on_every_read(ride):
     a = session_structure_dump(ride)
     b = session_structure_dump(ride)
