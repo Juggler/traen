@@ -61,7 +61,7 @@ def test_the_table_reads_every_row():
     assert rows == {
         "app": [
             "APP_DATABASE_URL", "DB_PROBE_URL", "SESSION_SECRET", "FRESHENER_KEY", "GARMIN_VAULT_KEY",
-            "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "MODEL_API_KEY", "ANTHROPIC_API_KEY",
+            "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ANTHROPIC_API_KEY",
             "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY",
         ],
         "mirror-sync": ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"],
@@ -72,7 +72,7 @@ def test_the_table_reads_every_row():
 def test_each_row_is_all_its_code_reads():
     """The rows are tight: what each runtime's code reaches is its row (the owner URL aside)."""
     commands = {"app": ["serve"], "mirror-sync": ["sync", "doctor"], "migrate": ["db", "coach", "notify", "users"]}
-    model_keys = {"MODEL_API_KEY": ("traen.llm.drivers.openai",), "ANTHROPIC_API_KEY": ("traen.llm.drivers.anthropic",)}
+    model_keys = {"ANTHROPIC_API_KEY": ("traen.llm.drivers.anthropic",)}  # every configured ref is Anthropic's
     readers = {**ci_infra.SECRET_READERS, **model_keys}
     for runtime, row in ci_infra._runtime_secrets(SECRETS_TF)[0].items():
         modules, names = ci_infra._import_reach([f"traen.commands.{word}" for word in commands[runtime]])
@@ -422,11 +422,19 @@ def test_the_owner_url_in_a_scheduled_job_fails(tmp_path):
 
 
 def test_an_app_without_its_models_key_fails(tmp_path):
-    """The swim parse's default is a Meta model: without MODEL_API_KEY the app would not boot."""
-    planted = _planted(tmp_path, SECRETS_TF, ' "MODEL_API_KEY",', "")
+    """The swim parse and the shoe pick run on Anthropic: without ANTHROPIC_API_KEY the app would not boot."""
+    planted = _planted(tmp_path, SECRETS_TF, ' "ANTHROPIC_API_KEY",', "")
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
-    assert "app does not receive MODEL_API_KEY" in result.detail
+    assert "app does not receive ANTHROPIC_API_KEY" in result.detail
+
+
+def test_a_model_key_no_configured_ref_needs_fails(tmp_path):
+    """Meta's key once the swim parse left Meta (WORKLOG D199): held for nothing, so the app is not given it."""
+    planted = _planted(tmp_path, SECRETS_TF, ' "ANTHROPIC_API_KEY",', ' "MODEL_API_KEY", "ANTHROPIC_API_KEY",')
+    result = ci_infra.check_runtime_secrets(secrets_tf=planted)
+    assert not result.ok
+    assert "app receives MODEL_API_KEY, which no code reads" in result.detail
 
 
 def test_a_runtime_without_a_row_fails(tmp_path):

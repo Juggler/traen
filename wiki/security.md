@@ -49,9 +49,10 @@ Athlete data is **never** committed to git; git holds code only.
 - **App → Garmin.** Operator-mediated credential sharing (an accepted non-goal). Token refresh
   runs through the Cloudflare freshener Worker, authenticated with `FRESHENER_KEY`.
 - **App → model provider.** Only through `traen/llm/drivers/*`; Responses calls pin `store=False`.
-  Meta is reached through the meta-relay Worker, gated by `META_RELAY_KEY`, which places the calls
-  from eastern North America. The swim parse sends the athlete's typed text to Meta under the
-  contributor tier, so that text crosses Cloudflare there.
+  Both model calls go to Anthropic. The swim parse sends the athlete's typed text and their CSS
+  there (D199); until 2026-11-29 it went to Meta under the contributor tier, whose terms let Meta
+  use it. No model ref names Meta now, so the meta-relay Worker (gated by
+  `META_RELAY_KEY`) carries nothing.
 - **The shoe pick → Anthropic** (WP45, D108; `traen/llm/shoe_pick.py`). Each call sends one planned run:
   its title, workout type, effective intensity, purpose, description, a summary of its structure and
   targets, its duration and distance, with the table of kinds of run. Nothing about the athlete's
@@ -96,8 +97,8 @@ Athlete data is **never** committed to git; git holds code only.
     answers only once the session names an athlete (`set_config('app.athlete_id', …)`), as the
     app does. A question across athletes loops over them. Exceptions print as principle 6 says.
   - **Where the data goes.** Everything a session reads lands in its transcript. Replaying an
-    athlete's text through the live model sends it to Meta under the contributor tier, as
-    production already does with the same text.
+    athlete's text through the live model sends it to Anthropic, as production already does with
+    the same text.
 
 ## Security principles
 

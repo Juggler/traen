@@ -144,9 +144,10 @@ def test_max_effort_on_a_meta_swim_parse_fails_at_settings_construction(monkeypa
     assert TraenSettings().swim_parse_effort == "xhigh"
 
 
-def test_the_default_deployment_is_spark_for_swims_and_haiku_for_shoes_and_needs_both_keys(monkeypatch):
-    """Cover the full default deployment: the swim parse and its retry on Spark at xhigh, the shoe pick on
-    Claude Haiku 5.5 with thinking off (WP45), and the two keys that boot it."""
+def test_the_default_deployment_is_claude_alone_and_needs_only_the_anthropic_key(monkeypatch):
+    """Cover the full default deployment: the swim parse and its retry on Claude Sonnet 5.5 at effort high
+    (D199), the shoe pick on Haiku 5.5 at high (WP46), and the one key that boots it: no Meta key is asked
+    for any more."""
     model_fields = {name for name in TraenSettings.model_fields if name.endswith("_model")}
     effort_fields = {name for name in TraenSettings.model_fields if name.endswith("_effort")}
     for field in model_fields | effort_fields:
@@ -164,22 +165,18 @@ def test_the_default_deployment_is_spark_for_swims_and_haiku_for_shoes_and_needs
     settings = get_settings()
     defaults = {field: getattr(settings, field) for field in model_fields | effort_fields}
     assert defaults == {
-        "swim_parse_model": "meta:muse-spark-1.3-contributor",
-        "swim_parse_escalation_model": "meta:muse-spark-1.3-contributor",
-        "swim_parse_effort": "xhigh",
+        "swim_parse_model": "anthropic:claude-sonnet-5-5",
+        "swim_parse_escalation_model": "anthropic:claude-sonnet-5-5",
+        "swim_parse_effort": "high",
         "shoe_pick_model": "anthropic:claude-haiku-5-5",
         "shoe_pick_effort": "high",
     }
-    assert configured_providers(settings) == {"meta", "anthropic"}
+    assert configured_providers(settings) == {"anthropic"}
     monkeypatch.setenv("MODEL_API_KEY", "test-meta-key")
     with pytest.raises(RuntimeError, match="Claude API auth"):
         _assert_model_runtime()
     monkeypatch.delenv("MODEL_API_KEY")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-anthropic-key")
-    with pytest.raises(RuntimeError, match="MODEL_API_KEY"):
-        _assert_model_runtime()
-
-    monkeypatch.setenv("MODEL_API_KEY", "test-meta-key")
     _assert_model_runtime()
 
 

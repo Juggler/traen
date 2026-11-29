@@ -109,66 +109,52 @@ class TraenSettings(BaseSettings):
     # provider: one field selects the vendor and the model together, so there is nothing
     # for a second setting to disagree with. Every ref (and its paired effort) is resolved
     # in `_validate_model_refs` below, which runs at settings construction — a typo is a
-    # startup failure, not a spend-time one. The app makes two server-side model calls: the
-    # swim parse (MODEL_API_KEY, for its Muse Spark default) and the shoe pick
-    # (ANTHROPIC_API_KEY, for its Claude Haiku 5.5 default).
+    # startup failure, not a spend-time one. The app makes two server-side model calls, the
+    # swim parse and the shoe pick, both on Anthropic (ANTHROPIC_API_KEY).
     # --- Swim-report parsing ---------------------------------------------------
     # Turning an athlete's written set description into structure is a bounded
-    # extraction with a schema and a deterministic gate behind it, and it was
-    # written for the cheap tier. Measured on the 19-case corpus (2026-07-29,
-    # k=3), Haiku 4.5 could not hold the bar: after four prompt revisions it
-    # still put three sessions outside their physiologically possible load, and
-    # one — 2500 m inside a stated 45 min — failed in EVERY revision, pacing an
-    # aerobic swim at 2:30/100 for a CSS 1:30 athlete. It also broke constraints
-    # the prompt states outright, writing rep times longer than the send-off they
-    # leave on. Sonnet 5 on the identical prompt and corpus: zero breaches, zero
-    # silent errors, 100 % work fidelity. The parse needs the coaching judgment
-    # this feature is built on — handed "CSS 1:20" it must land near 2:00/100 for
-    # easy swimming — and that judgment is what the cheap tier lacked.
+    # extraction with a schema and a deterministic gate behind it. It needs coaching
+    # judgment for the numbers left unstated (handed "CSS 1:20" it must land near
+    # 2:00/100 for easy swimming), which the cheap tier once lacked: Haiku 4.5 on the
+    # corpus (2026-07-29, k=3) put three sessions outside their possible load and wrote
+    # rep times longer than their send-off; Sonnet 5 had zero breaches. Muse Spark's
+    # contributor tier served it from 2026-09-05 at xhigh (the operator's call of
+    # 2026-09-25: the best result, no limit on reasoning).
     #
-    # The cost of the difference is ~$0.055 per logged swim (~$0.018 -> ~$0.073
-    # at k=3). Cheap next step if that matters: keep the small tier as the first
-    # pass and escalate only when the gate returns a blocking flag — most parses
-    # come back clean, and the gate already knows which ones did not.
-    #
-    # 2026-09-05: repointed to Spark contributor at xhigh with every other surface —
-    # and from then on no swim report parsed: the 8 000-token ceiling below held the
-    # object but not Spark's reasoning (see `swim_parse_max_tokens`).
-    #
-    # 2026-09-25, re-measured with the ceiling raised: the corpus (now 30 cases, ten
-    # of them club-style notes) plus the seven real reports production still holds,
-    # at every effort Spark offers — 37 to 67 parses per effort, and zero failures at
-    # any of them. Accuracy rises with effort on the two hard constructs: a per-100
-    # send-off stated once for a whole block, and the athlete's own ambiguous nested
-    # set (read right 5 of 6 times at xhigh, 2 of 6 at low and medium). The price is
-    # the wait — median ~2 min per parse at xhigh against ~30 s at low — which the
-    # job absorbs. The operator's call (2026-09-25): Spark only, the best result, no
-    # limit on reasoning. So xhigh stays.
-    swim_parse_model: str = "meta:muse-spark-1.3-contributor"
+    # The owner's decision (2026-11-29, WORKLOG D199): Anthropic, which does not train
+    # on API prompts, since a report can mention pain or illness and the contributor
+    # tier's terms let Meta use the text; Haiku 5.5 first, Sonnet 5.5 only if Haiku
+    # could not. Measured 2026-11-29 at effort high, ceiling 16 000, k=3, on his 13
+    # recorded reports (`traen swim recorded-cases`, scored against the parses he
+    # accepted) and the 35-case corpus. Haiku 5.5 failed no run and made no silent error
+    # on the corpus, but dropped stated send-offs, a per-100 one above all (structure
+    # 6/12, work fidelity 99.1 %), and read 30 of 39 recorded runs right once each miss
+    # was judged, 3 of the misses silent where the recorded reading was right. Sonnet
+    # 5.5: no failure, no silent error, no bound breached and 100 % fidelity on the
+    # corpus (structure 3/4: the one EZ/CD label Spark also missed), and 11 of 13
+    # recorded reports read right once judged, the twelfth a nested set written 4x3x25
+    # for 3x4x25 (the same metres and load), at a median wait of 28 to 40 s. Several
+    # recorded parses had left out numbers the text states, which Sonnet read. About
+    # $0.05 a logged swim at k=3.
+    swim_parse_model: str = "anthropic:claude-sonnet-5-5"
     # Independent samples per parse. Where they disagree, the disagreement itself
     # localises the ambiguity to a set — far better calibrated than asking the
     # model how confident it is.
     swim_parse_samples: int = 3
-    # Output ceiling for one parse — and a reasoning model's hidden reasoning is
-    # paid out of the SAME ceiling as the answer. The structured object itself is
-    # under ~2k tokens, which is what the old 8 000 was sized for; on Spark that
-    # left nothing: both production parses of 2026-09-14 spent all 8 000 tokens
-    # reasoning and returned no report (`incomplete: max_output_tokens`), and a
-    # replay failed identically at medium, high and xhigh. xhigh needed ~25 000 on a
-    # 367-character session. Spend is per token used, not per token allowed, so this
-    # is a runaway bound rather than a budget — set far above any real parse.
-    swim_parse_max_tokens: int = 128_000
-    # Both parse attempts share this effort. Muse Spark rejects none; xhigh is
-    # supported for structured calls, is the operator's default, and measured best
-    # for this call (see above). It only works because the ceiling
-    # holds its reasoning: xhigh used up to ~26 000 output tokens per sample on the
-    # corpus. Overrides must be valid for BOTH selected parse models.
-    swim_parse_effort: str = "xhigh"
-    # When the primary tier cannot produce a schema-valid parse, retry once here
-    # rather than failing the athlete's log. Escalation is recorded on the stamp.
-    # The default retries the same Spark model with a fresh sample. A different
-    # provider remains configurable if it accepts swim_parse_effort.
-    swim_parse_escalation_model: str = "meta:muse-spark-1.3-contributor"
+    # Output ceiling for one parse, which adaptive thinking is paid out of too. The
+    # object is under ~2k tokens; the rest is room to think. Inside the Anthropic SDK's
+    # non-streaming bound (`models.ANTHROPIC_NONSTREAMING_MAX_TOKENS`), which settings
+    # construction holds: Spark's 128 000 would fail every Claude call. A reply cut off
+    # here is a lost sample; a parse whose every reply was cut off is retried by the job
+    # (`SwimParseTruncatedError`).
+    swim_parse_max_tokens: int = 16_000
+    # Both parse attempts share this effort, so it must be one both refs take (Sonnet
+    # 5.5 refuses thinking off): `high`, adaptive thinking, the arm measured above.
+    swim_parse_effort: str = "high"
+    # When every sample fails to produce a schema-valid parse, one more attempt here
+    # rather than failing the athlete's log; recorded on the stamp. The default is a
+    # fresh sample of the same model, as measured (no run needed it).
+    swim_parse_escalation_model: str = "anthropic:claude-sonnet-5-5"
     # --- The shoe pick (WP45, D108) -------------------------------------------
     # One planned run in, one kind of run out (traen/llm/shoe_pick.py): the classification
     # tier (E-A46) with adaptive thinking at effort `high`, the arm the eval chose (WP46,
