@@ -1072,6 +1072,48 @@ AUDIT_RATIO_IDENTIFIER = re.compile(r"acwr|chronic_ratio|acute_chronic|chronic_r
 AUDIT_ASSEMBLER = "assemble_dated_audit"
 #: The load model, which computes the ACWR: the audit imports it in no form.
 AUDIT_LOAD_MODULE = "traen.analytics.load"
+#: The session write's answer, which renders the audit's figures as its dose (WORKLOG D193): read
+#: with the audit, and held to two rules more (``check_audit_has_no_acwr``).
+DOSE_RENDERER = "traen/coach/dose.py"
+#: A week-over-week ratio the audit computes and the dose must never show (E-S20).
+DOSE_RATIO_IDENTIFIER = re.compile(r"wow_ratio", re.IGNORECASE)
+#: What a dose figure divided by would make it a ratio against a baseline: the 28-day average, or
+#: the previous week (E-S35, E-S20). The run spike divides by the 30-day longest, which this misses.
+DOSE_BASELINE_OPERAND = re.compile(r"28d|weekly_avg|baseline_weekly|prev_week|wow", re.IGNORECASE)
+
+
+def _named(node: ast.AST) -> list[str]:
+    """Every name and attribute an expression reads."""
+    return [n.id if isinstance(n, ast.Name) else n.attr for n in ast.walk(node)
+            if isinstance(n, (ast.Name, ast.Attribute))]
+
+
+def _dose_offenders(path: Path, rel: str) -> list[str]:
+    """The dose renderer's two rules more: no ``wow_ratio`` read in any form (a name, an attribute,
+    a keyword or a string, which ``getattr`` or a dump's key would take; a docstring may name it), and
+    no division by a 28-day or previous-week figure (:data:`DOSE_BASELINE_OPERAND`)."""
+    offenders: list[str] = []
+    tree = parsed(path)
+    prose = docstring_nodes(tree)
+    for node in walked(tree):
+        names: list[str] = []
+        if isinstance(node, ast.Name):
+            names.append(node.id)
+        elif isinstance(node, ast.Attribute):
+            names.append(node.attr)
+        elif isinstance(node, ast.keyword) and node.arg:
+            names.append(node.arg)
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose:
+            names.append(node.value)
+        offenders += [f"{rel}:{node.lineno}: {name}" for name in names if DOSE_RATIO_IDENTIFIER.search(name)]
+        divisor = None
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv)):
+            divisor = node.right
+        elif isinstance(node, ast.AugAssign) and isinstance(node.op, (ast.Div, ast.FloorDiv)):
+            divisor = node.value
+        if divisor is not None and any(DOSE_BASELINE_OPERAND.search(n) for n in _named(divisor)):
+            offenders.append(f"{rel}:{node.lineno}: divides by {ast.unparse(divisor)}")
+    return offenders
 
 
 def _audit_entries(package: Path) -> list[Path]:
@@ -1104,8 +1146,13 @@ def check_audit_has_no_acwr(package: Path | None = None) -> CheckResult:
     any form (`import`, `from traen.analytics import load`, a relative import; `import_targets`), or
     a `FlagCode` value naming a ratio; comments and docstrings may say why it is absent. It fails too
     when no module outside the package names the assembler: the entry was renamed or moved, and would
-    have left the guard (code-quality piece 13). Fix: drop the ratio, or teach the check where the
-    entry went. `package` is for tests.
+    have left the guard (code-quality piece 13). It reads the session write's dose renderer too
+    (`DOSE_RENDERER`, which shows the audit's figures to the model after every write, WORKLOG D193)
+    under the same rules and two more (`_dose_offenders`): no `wow_ratio` in any form, and no division
+    by a 28-day or previous-week figure, so the week-over-week ratio the audit keeps as context (E-S20)
+    and planned ÷ 28-day average (E-S35) never reach the write's answer; the run spike, over the 30-day
+    longest, is the one percentage there. A missing renderer fails too. Fix: drop the ratio, or teach
+    the check where the entry or the renderer went. `package` is for tests.
     Incident: 2026-09-28, #425 — removed after it had come back as `chronic_ratio` under another name.
     """
     package = package or _paths.ROOT / "traen" / "analytics" / "audit"
@@ -1116,6 +1163,13 @@ def check_audit_has_no_acwr(package: Path | None = None) -> CheckResult:
             f"no module under traen/ names {AUDIT_ASSEMBLER}: the audit's DB-backed entry moved or was "
             "renamed; teach this check where it went"
         )
+    dose = _paths.ROOT / DOSE_RENDERER
+    if dose.is_file():
+        offenders += _dose_offenders(dose, DOSE_RENDERER)
+        entries.append(dose)
+    else:
+        offenders.append(f"{DOSE_RENDERER} is missing: the dose renderer moved or was renamed; teach this check "
+                         "where it went")
     for path in [*sorted(package.glob("*.py")), *entries]:
         tree = parsed(path)
         under_root = path.is_relative_to(_paths.ROOT)

@@ -38,9 +38,10 @@ by cause, the latest session-RPE day and check-in answer day, the next open goal
 goal when it differs) with the weeks to it, and the phase holding today.
 
 **At most** ``MAX_AUDIT_WEEKS`` weeks, earliest first; more are named on one line that points to
-``plan_audit``. :func:`dose_answer` is the tool's entry: it runs after the write's transaction
-committed, outside its lock, and a read that raises leaves the write standing and answers one
-line (:data:`DOSE_UNREADABLE`), its exception logged by type, never by text.
+``plan_audit``. :func:`read_dose` takes the caller's session: the tool (``traen.app.tools.plan``)
+reads it after the write's transaction committed, outside its lock, and a read that raises leaves
+the write standing and answers one line (:data:`DOSE_UNREADABLE`), its exception logged by type,
+never by text.
 """
 
 from __future__ import annotations
@@ -49,7 +50,6 @@ import datetime as dt
 from collections.abc import Sequence
 from typing import get_args
 
-import structlog
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
@@ -60,8 +60,6 @@ from traen.analytics.plan_measures import DoneOfPlannedSport
 from traen.output import tsv_table
 from traen.plan.dates import week_monday
 from traen.schemas.plan_items import DeviationCause, GoalFormat, PhaseFormat, ReviewFormat, WeekFormat
-
-log = structlog.get_logger(__name__)
 
 _CFG = ConfigDict(extra="forbid")
 
@@ -403,20 +401,3 @@ def read_dose(session: Session, iso_weeks: Sequence[str], *, today: dt.date) -> 
         weeks=[render_week(audited[iso], item=items.get(iso), today=today) for iso in shown],
         more=more,
     )
-
-
-def dose_answer(iso_weeks: Sequence[str]) -> dict:
-    """``{"dose": …}`` for the weeks a write named, read in the caller's athlete scope after the write's
-    transaction committed; ``{"dose_unreadable": …}`` when the read raises. The write stands either way."""
-    from traen.db.errors import log_swallowed
-    from traen.db.session import open_session
-    from traen.memo import analytics_memo, bounded_reads
-    from traen.timezone import athlete_today
-
-    try:
-        with analytics_memo(), bounded_reads(), open_session() as session:
-            dose = read_dose(session, iso_weeks, today=athlete_today())
-    except Exception as exc:  # noqa: BLE001 — the write committed; a failed read never undoes or hides it
-        log_swallowed(log, "put_sessions dose read failed", exc)
-        return {"dose_unreadable": DOSE_UNREADABLE}
-    return {"dose": dose.model_dump(mode="json", exclude_none=True)}

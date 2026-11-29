@@ -125,6 +125,42 @@ def test_any_module_calling_the_audits_assembler_is_held_to_the_rule(scratch_tre
     assert not result.ok and "traen/pages/_probe_audit.py:1: imports traen.analytics.load" in result.detail
 
 
+DOSE_RENDERER = "traen/coach/dose.py"
+
+
+@pytest.mark.parametrize("plant, finding", [
+    # planned ÷ the 28-day average, the acute:chronic ratio (E-S35), however it is spelled
+    ("\ndef _x(row):\n    return row.planned_minutes / row.baseline_weekly_minutes_28d\n",
+     "divides by row.baseline_weekly_minutes_28d"),
+    ("\ndef _x(row, v):\n    v /= row.weekly_avg_minutes_28d\n    return v\n", "divides by row.weekly_avg_minutes_28d"),
+    # a week-over-week ratio, read off the audit or computed (E-S20)
+    ("\ndef _x(row):\n    return row.wow_ratio\n", "wow_ratio"),
+    ("\ndef _x(row):\n    return getattr(row, 'wow_ratio')\n", "wow_ratio"),
+    ("\ndef _x(row):\n    return row.planned_minutes / row.prev_week_done_minutes\n",
+     "divides by row.prev_week_done_minutes"),
+    # and the audit's own rules
+    ("\nacwr = 1.3\n", "traen/coach/dose.py:"),
+])
+def test_the_session_writes_dose_renderer_shows_no_ratio_against_a_baseline(scratch_tree, plant, finding):
+    """The write's answer shows the audit's figures to the model after every write (WORKLOG D193): the
+    guard reads its renderer, which may divide only by the 30-day longest (the run spike)."""
+    assert domain_rules.check_audit_has_no_acwr().ok
+    path = scratch_tree / DOSE_RENDERER
+    path.write_text(path.read_text(encoding="utf-8") + plant, encoding="utf-8")
+    result = domain_rules.check_audit_has_no_acwr()
+    assert not result.ok and finding in result.detail, result.detail
+
+
+def test_the_dose_renderer_may_say_why_the_ratio_is_absent_and_must_exist(scratch_tree):
+    path = scratch_tree / DOSE_RENDERER
+    path.write_text('"""Never a wow_ratio here."""\n\n\ndef spike(run):\n'
+                    '    return run.longest_planned_minutes / run.longest_minutes_30d\n', encoding="utf-8")
+    assert domain_rules.check_audit_has_no_acwr().ok
+    path.unlink()
+    result = domain_rules.check_audit_has_no_acwr()
+    assert not result.ok and "teach this check" in result.detail, result.detail
+
+
 def test_an_audit_entry_the_check_cannot_find_fails(scratch_tree):
     """Renamed or moved without the assembler, the entry would leave the guard silently."""
     (scratch_tree / AUDIT_ENTRY).write_text("def build_dated_audit():\n    return None\n", encoding="utf-8")

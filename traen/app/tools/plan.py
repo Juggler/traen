@@ -24,6 +24,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Annotated
 
+import structlog
 from pydantic import Field
 
 from traen.app.surface import write_author
@@ -42,6 +43,8 @@ from traen.schemas.plan_sessions import PlanDraft, SessionPut, SessionRemoval
 
 if TYPE_CHECKING:
     from traen.plan.session_read import SessionDocument
+
+log = structlog.get_logger(__name__)
 
 #: The session outcomes of a put_sessions write that changed the plan; ``unchanged`` and
 #: ``existing`` (a retried create that matched a live session) changed nothing.
@@ -258,7 +261,6 @@ def put_sessions(
     from traen.analytics.executed_sessions import executed_reader
     from traen.analytics.zones_view import anchor_reader
     from traen.build_info import build_commit
-    from traen.coach.dose import dose_answer
     from traen.coach.write import put_sessions as _put_sessions
     from traen.db.session import get_engine
 
@@ -276,9 +278,27 @@ def put_sessions(
                 read_anchors=anchor_reader(engine, build=build_commit()), read_executed=executed_reader(engine),
             )
         _announce_sessions(athlete_id, result, reason)
-        # After the commit, outside the write's transaction and lock; it never raises (traen.coach.dose).
-        dose = dose_answer(result.weeks)
+        dose = _dose(result.weeks)
     return {**dose, **result.model_dump(mode="json", exclude_none=True)}
+
+
+def _dose(iso_weeks: list[str]) -> dict:
+    """``{"dose": …}`` for the weeks a ``put_sessions`` call named (``traen.coach.dose``), read in the
+    caller's athlete scope after the write's transaction committed, outside its lock; ``{"dose_unreadable":
+    …}``, one line, when the read raises, logged by its type and never its text. The write stands either way."""
+    from traen.coach.dose import DOSE_UNREADABLE, read_dose
+    from traen.db.errors import log_swallowed
+    from traen.db.session import open_session
+    from traen.memo import analytics_memo, bounded_reads
+    from traen.timezone import athlete_today
+
+    try:
+        with analytics_memo(), bounded_reads(), open_session() as session:
+            dose = read_dose(session, iso_weeks, today=athlete_today())
+    except Exception as exc:  # noqa: BLE001 — the write committed; a failed read never undoes or hides it
+        log_swallowed(log, "put_sessions dose read failed", exc)
+        return {"dose_unreadable": DOSE_UNREADABLE}
+    return {"dose": dose.model_dump(mode="json", exclude_none=True)}
 
 
 #: The one sentence a plan_history call that names none, or more than one, is refused with.
