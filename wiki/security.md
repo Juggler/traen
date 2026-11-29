@@ -51,8 +51,8 @@ Athlete data is **never** committed to git; git holds code only.
 - **App → model provider.** Only through `traen/llm/drivers/*`; Responses calls pin `store=False`.
   Both model calls go to Anthropic. The swim parse sends the athlete's typed text and their CSS
   there (D199); until 2026-11-29 it went to Meta under the contributor tier, whose terms let Meta
-  use it. No model ref names Meta now, so the meta-relay Worker (gated by
-  `META_RELAY_KEY`) carries nothing.
+  use it. No model ref names Meta now, so the meta-relay Worker carries nothing; its gate key
+  (`META_RELAY_KEY`) still reaches the app until the Worker is removed (`WORKLOG.md`).
 - **The shoe pick → Anthropic** (WP45, D108; `traen/llm/shoe_pick.py`). Each call sends one planned run:
   its title, workout type, effective intensity, purpose, description, a summary of its structure and
   targets, its duration and distance, with the table of kinds of run. Nothing about the athlete's

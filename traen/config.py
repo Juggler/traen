@@ -153,7 +153,8 @@ class TraenSettings(BaseSettings):
     swim_parse_effort: str = "high"
     # When every sample fails to produce a schema-valid parse, one more attempt here
     # rather than failing the athlete's log; recorded on the stamp. The default is a
-    # fresh sample of the same model, as measured (no run needed it).
+    # fresh sample of the same model, the arm measured (no run needed it), rather than
+    # a model never measured on this prompt having the last word on a log.
     swim_parse_escalation_model: str = "anthropic:claude-sonnet-5-5"
     # --- The shoe pick (WP45, D108) -------------------------------------------
     # One planned run in, one kind of run out (traen/llm/shoe_pick.py): the classification

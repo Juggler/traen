@@ -72,7 +72,10 @@ def test_the_table_reads_every_row():
 def test_each_row_is_all_its_code_reads():
     """The rows are tight: what each runtime's code reaches is its row (the owner URL aside)."""
     commands = {"app": ["serve"], "mirror-sync": ["sync", "doctor"], "migrate": ["db", "coach", "notify", "users"]}
-    model_keys = {"ANTHROPIC_API_KEY": ("traen.llm.drivers.anthropic",)}  # every configured ref is Anthropic's
+    problems: list[str] = []
+    scaleway = ci_infra._Scaleway({path.name: path for path in sorted(SCALEWAY.glob("*.tf"))})
+    model_keys = {key: tuple(found) for key, found in ci_infra._model_keys(scaleway, problems)[0].items()}
+    assert problems == [] and model_keys  # the configured refs' keys, read the way the check reads them
     readers = {**ci_infra.SECRET_READERS, **model_keys}
     for runtime, row in ci_infra._runtime_secrets(SECRETS_TF)[0].items():
         modules, names = ci_infra._import_reach([f"traen.commands.{word}" for word in commands[runtime]])
