@@ -92,3 +92,50 @@ def test_with_no_read_only_url_the_census_stops_and_names_the_role(monkeypatch, 
     monkeypatch.delenv(unset, raising=False)
     with pytest.raises(SystemExit, match="claude_readonly"):
         script.main([])
+
+
+def test_a_write_counts_each_answered_tool_called_within_the_window_before_it():
+    """The owner's third question of a plugin change: which tools Claude calls before it writes."""
+    from scripts.perf.tool_call_census import write_contexts
+
+    t0 = dt.datetime(2027, 3, 1, 9, 0, tzinfo=dt.UTC)
+
+    def at(minutes: int) -> dt.datetime:
+        return t0 + dt.timedelta(minutes=minutes)
+
+    calls = [
+        ("plan_brief", at(0), "ok"),
+        ("plan_audit", at(5), "refused"),  # never read: precedes nothing
+        ("plan_audit", at(6), "ok"),
+        ("plan_session", at(7), "ok"),
+        ("plan_session", at(8), "ok"),  # one write counts a tool once
+        ("put_sessions", at(10), "ok"),
+        ("put_sessions", at(12), "refused"),  # not a write
+        ("training_load", at(100), "ok"),
+        ("put_sessions", at(130), "ok"),  # 120 min after the brief: outside an hour
+    ]
+
+    out = write_contexts(calls, dt.timedelta(minutes=60))
+
+    assert out == {"put_sessions": {"calls": 2, "preceded_by": {
+        "plan_audit": 1, "plan_brief": 1, "plan_session": 1, "training_load": 1}}}
+    assert write_contexts(calls, dt.timedelta(minutes=180))["put_sessions"]["preceded_by"] == {
+        "plan_audit": 2, "plan_brief": 2, "plan_session": 2, "put_sessions": 1, "training_load": 1}
+
+
+def test_the_census_reads_each_athletes_writes_in_their_own_scope(monkeypatch, capsys):
+    first, second = sorted([provision_user("census-writes-a@example.invalid", name="A"),
+                            provision_user("census-writes-b@example.invalid", name="B")])
+    with use_athlete(first), open_session() as s:
+        s.add_all([ToolCall(tool=tool, duration_ms=10, outcome="ok", caller=caller,
+                            called_at=NOW - dt.timedelta(minutes=back))
+                   for tool, caller, back in (("plan_brief", "mcp", 30), ("plan_audit", "cli", 20),
+                                              ("put_sessions", "mcp", 10))])
+    _calls(second, [("plan_audit", 10, "ok", 1)])
+
+    out = _census(monkeypatch, capsys, "--before", "60")
+
+    assert out["before_minutes"] == 60
+    writes = {a["athlete"]: a["writes"] for a in out["athletes"]}
+    # The command line's call is not the plugin's; the other athlete wrote nothing.
+    assert writes == {1: {"put_sessions": {"calls": 1, "preceded_by": {"plan_brief": 1}}}, 2: {}}

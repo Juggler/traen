@@ -33,6 +33,14 @@ check-in or changes the plan. All state is in **one Postgres database**, athlete
   sizes).
 - A call runs as the athlete its token names, inside RLS, as the `mcp` caller, bound by every gate
   a writer meets. Tools take and return ISO dates; storage keeps `(iso_week, day)`.
+- **Give Claude the right data at the right time** (the owner, 2026-11-29). A change to the plugin
+  is judged three ways: what each tool requires and returns; how the tools work together (what a
+  read hands the next write, what a write answers); and which tools Claude actually calls, read
+  from the call record (`tool_calls`; `scripts/perf/tool_call_census.py`). Everything a write asks
+  for or answers points at the athlete's training dose for their goal and state, not at
+  bookkeeping (`wiki/agent-patterns.md`, E-A100 to E-A107). **Watch for priming:** what fills
+  most of what Claude reads, or comes first, draws its attention (E-A44, E-A106), so a change
+  reports its text's share and position in the brief, the skill and the tool returns.
 
 ## Product invariants
 
