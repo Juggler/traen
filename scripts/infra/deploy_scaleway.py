@@ -154,7 +154,7 @@ def smoke(url: str, *, commit: str | None = None, attempts: int = 6, sleep=time.
                 if healthy and (commit is None or body.get("commit") == commit):
                     return
                 # Another commit: the old container, still answering for a moment after the roll.
-                last =(f"200 from commit {body.get('commit')!r}, not {commit!r}" if healthy
+                last = (f"200 from commit {body.get('commit')!r}, not {commit!r}" if healthy
                         else f"{response.status} without status ok")
         # OSError covers URLError and timeouts, and also a connection the edge resets or drops
         # while the container warms up, which `getresponse()` raises bare; HTTPException covers a
