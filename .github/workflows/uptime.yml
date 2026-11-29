@@ -1,0 +1,57 @@
+name: uptime
+
+# Is https://traen.org up? Every 10 minutes, GET its health route (traen/app/health.py: 200 only
+# when the app's own database pool answers in time) and keep ONE open `app-down` issue while it is
+# not (scripts/ci/uptime_check.sh): opened by the first run that finds the app down, mentioning the
+# owner once so GitHub emails him; left without comments while the app stays down; closed with a
+# comment once it answers again. A run tries for about 3 minutes before it calls the app down, so
+# a deploy's roll or a container restart does not alarm.
+#
+# Why from outside: Scaleway restarts a dead container and tells no one, and offers no container
+# alert (wiki/operations.md, "The uptime alert"); this sees what an athlete sees, DNS and TLS
+# included.
+#
+# Its limits:
+#   - GitHub starts a scheduled run late, or drops it, when Actions is busy (the top of the hour
+#     most), so the minutes below avoid :00 and "every 10 minutes" is a best effort.
+#   - GitHub disables the schedules of a public repository after 60 days without activity in it.
+#     Re-enable this workflow by hand then (the Actions tab, or `gh workflow enable uptime`).
+#   - When GitHub Actions stops (an outage, or a billing freeze, as on 2026-08-20), the check stops
+#     with it and says nothing.
+#
+# The run stays green while the app is down and the issue says so: a red scheduled run emails the
+# cron's last editor, which would be every 10 minutes. It goes red only when the issue could not be
+# read or written. A dispatch runs the same check, issue included.
+
+on:
+  schedule:
+    - cron: "3,13,23,33,43,53 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# One check at a time; a late run waits for the one in progress instead of cancelling it.
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: traen.org answers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+      - name: Ask /health; open, update or close the app-down issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # The owner's GitHub login: the issue mentions him once, and GitHub emails him for it.
+          NOTIFY: Juggler
+        run: bash scripts/ci/uptime_check.sh https://traen.org/health
