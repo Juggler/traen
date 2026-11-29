@@ -1,5 +1,5 @@
 ---
-summary: Names a steady session's type by its likeness to reference sessions.
+summary: Names every session's type from the minutes of its work in each intensity band.
 intent: active
 built: done
 depends_on: [primary-adaptation]
@@ -7,28 +7,31 @@ depends_on: [primary-adaptation]
 
 # Session type
 
-Each session's label has one owner. A session structured on purpose is named from its bands by the
-[primary adaptation detector](../primary-adaptation/README.md): at least two work periods, with
-recovery adding up to a tenth of the work time or more, or with the work at threshold or harder.
+Every recorded session's type is named from its bands by the
+[primary adaptation detector](../primary-adaptation/README.md), a steady effort and a structured
+session alike, read off the work periods the [bout detector](../bout-detector/README.md) finds. A
+warm-up moves no label, and neither does a standing stop that splits one steady effort in two. With
+too little work to read a band, duration and load decide recovery or endurance; on a swim its pace
+stands in for its load.
 
-Any other session, one steady effort or several with no real rest between them, has no structure to
-read. Its type is named by its likeness to a set of reference sessions for its sport: its spread of
-intensity, duration and load are compared, and the closest references vote. When that reading is
-less than 40 % sure, the band label stands. Every label says which reader gave it.
-
-## Open questions
-
-- The reference sessions are synthetic, and on the labelled test runs the band reader alone now scores
-  better than the two together. Should the likeness reader stay?
+A session known only by its summary is named from its average heart rate's zone, at one low
+confidence. Every label says which reading gave it: the bands, the gate for too little work, or the
+average.
 
 ## Works when
 
-- AC-1: WHEN a session holds one steady work period THEN its label is the likeness reading, even where
-  the bands disagree.
-  verified: tests/traen/transformers/test_intent_knn.py::TestComposite::test_single_bout_session_is_the_knns_even_when_the_bands_disagree
-- AC-2: WHEN two work periods have a real recovery between them THEN the bands name the session.
-  verified: tests/traen/transformers/test_intent_knn.py::TestComposite::test_two_work_periods_with_a_real_recovery_between_them_hand_the_label_to_the_bands
-- AC-3: WHEN a steady run is split by one standing stop THEN the likeness reading still names it.
-  verified: tests/traen/transformers/test_intent_knn.py::TestComposite::test_two_work_periods_split_by_a_standing_stop_stay_the_knns
-- AC-4: WHEN the likeness reading is less than 40 % sure THEN the band label stands.
-  verified: tests/traen/transformers/test_intent_knn.py::TestComposite::test_a_low_confidence_knn_defers_to_the_bands_on_a_single_bout
+- AC-1: WHEN a run holds one steady effort after a warm-up THEN its type is the bands' reading of that
+  effort.
+  verified: tests/traen/transformers/test_garmin_transformer.py::test_a_detected_warmup_is_stripped_from_the_work_portion_and_the_label_reads_the_one_bout
+- AC-2: WHEN a steady run is split by one standing stop THEN its type does not move.
+  verified: tests/traen/transformers/test_garmin_transformer.py::test_one_standing_stop_does_not_move_a_steady_runs_label
+- AC-3: WHEN eight 45-second reps run above threshold THEN the session reads VO2max, and four 8-minute
+  reps just above threshold with 60-second jogs read threshold.
+  verified: tests/traen/transformers/test_garmin_transformer.py::test_short_reps_above_threshold_read_vo2max_by_band, tests/traen/transformers/test_garmin_transformer.py::test_cruise_intervals_with_short_jogs_read_threshold_by_band
+- AC-4: WHEN the 50 human-labelled runs are read THEN at least 43 get the analysts' type.
+  verified: tests/traen/transformers/test_session_intent_labeled_set.py::test_band_reader_agreement
+- AC-5: WHEN a run has only its summary THEN its type is its average heart rate's zone, marked as the
+  average's.
+  verified: tests/traen/transformers/test_summary_label.py::test_a_summary_run_reads_its_average_in_the_one_table
+- AC-6: WHEN a session is labelled THEN the label names the reading that gave it.
+  verified: tests/traen/transformers/test_domain_classifier.py::TestLabelSource::test_band_verdicts_say_so, tests/traen/transformers/test_domain_classifier.py::TestLabelSource::test_volume_gate_verdicts_say_so, tests/traen/transformers/test_session_intent_labeled_set.py::test_every_label_is_the_band_readers

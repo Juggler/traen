@@ -1087,10 +1087,10 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S118: The 10 % rest fraction is traen's measurement on runs, not a published cut-off
 - **Claim:** on 50 labelled runs every multi-bout interval session had at least 12.3 % recovery over work and every value from 3 % to 12 % scored the same (40/50); on synthetic run probes (threshold speed 4.0 m/s), steady runs with one to three stops of 40 s to 3 min had at most 5 %. No bike session and no stop over 3 min was measured, and no published source sets a rest-to-work ratio that separates reps from stops. Hence two bouts are reps on it only at tempo or above and only across a ridden or run recovery.
-- **Source:** none (internal measurement, `traen/transformers/intent_knn.py`'s docstring)
+- **Source:** none (internal measurement, recorded beside `traen/transformers/bout_detector.py::STRUCTURED_MIN_REST_FRACTION`; it moved there from `intent_knn.py`'s docstring when the k-NN labeller left, W4d, 2026-11-29)
 - **Strength:** none (heuristic, measured)
 - **Checked:** 2026-11-23, by sport-science-reviewer, H3 pre review
-- **Used in:** `traen/transformers/bout_detector.py::STRUCTURED_MIN_REST_FRACTION` (read by `intent_knn._bands_own_the_label` and `_two_bouts_are_reps`); **Status:** current
+- **Used in:** `traen/transformers/bout_detector.py::STRUCTURED_MIN_REST_FRACTION` (read by `_two_bouts_are_reps`; the label gate `intent_knn._bands_own_the_label` read it too until the k-NN labeller left, W4d, 2026-11-29); **Status:** current
 
 ### E-S119: Friel's HR zone 2 is the aerobic zone; the lap rule's HR work line sits at its floor, its pace and power lines at Z3
 - **Claim:** Friel's run HR zones: Z1 < 85 %, Z2 85-89 %, Z3 90-94 %, Z4 95-99 %, Z5a 100-102 % of LTHR; bike: Z1 < 81 %, Z2 81-89 %, Z3 90-93 %. traen's lap rule calls a lap work when its zone's upper bound is above 0.85 of LTHR (HR Z2 and up), but above 0.89 of threshold speed (pace Z3) and 0.76 of FTP (power Z3). No source sets "HR Z2 = work". The session parts (a title's pressed laps) draw the HR line at 0.90 of LTHR (every HR set traen holds is one of LTHR fractions); the stored lap labels keep the lap rule (its review is apart). The zone names are from memory of Friel's books, unread.
@@ -1443,7 +1443,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none (arithmetic on the classifier's definition)
 - **Strength:** method definition
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
-- **Used in:** `traen/transformers/intent_knn.py::knn_classify`; **Status:** current
+- **Used in:** removed (`intent_knn.py::knn_classify` left with the k-NN labeller, W4d, 2026-11-29); **Status:** current
 
 ### E-S155: A lap is a warm-up or cool-down only beside a work lap
 - **Claim:** a low first or last lap is warm-up or cool-down only when some lap of the activity is work (above the
@@ -1467,7 +1467,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre; the k-NN clause corrected in the
   post review)
 - **Used in:** `traen/transformers/garmin.py` (`_load_unmeasured`, `_volume_gate_reading`, `_session_label`,
-  `_summary_label`); **Status:** current
+  `_summary_label`); the k-NN clause (its load feature 30) left with the k-NN labeller, read by nothing (W4d,
+  2026-11-29); **Status:** current
 
 ### E-S157: A FIT lap or length spans start_time to start_time + total_elapsed_time; its timestamp bounds nothing
 - **Claim:** a summary message's timestamp is when it was written and "should not be used to determine the start or
