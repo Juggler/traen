@@ -18,10 +18,10 @@ Composer = Callable[[OverviewData, Prepared, OverviewDepth], OverviewSection]
 
 #: Every section by its name, in the brief's order — the order a reader needs them: how
 #: much data there is, the anchors everything is scaled by and the evidence behind them,
-#: then the long view down to the last days. A section's name is the key its composer renders the section under
-#: (``OverviewSection.key``): the brief's own name for that heading, which does not change
-#: with the depth the budget sets (the heading's window does). ``athlete_overview``
-#: publishes these names and selects by them (:func:`select`).
+#: then the long view down to the last days. A section's name is the key its composer
+#: renders the section under (``OverviewSection.key``): the brief's own name for that
+#: heading, which does not change with the depth the budget sets (the heading's window
+#: does). ``athlete_overview`` publishes these names and selects by them (:func:`select`).
 SECTIONS: dict[str, Composer] = {
     "coverage": ctx.coverage,
     "thresholds": ctx.thresholds,
