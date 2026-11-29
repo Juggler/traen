@@ -1432,10 +1432,9 @@ def derive_provisional_lthr_candidates(
     sentence = (
         f"provisional LTHR estimated from ordinary sessions, not a test — the median of the {len(top)} "
         f"hardest steady {window_minutes}-min HR windows in {len(considered)} sessions ({source_mix}); "
-        "for load and session classification only, never a zone or session target; adherence scores an "
-        "`of: lthr_*` bout against it, while exporters and prescriptions refuse it as a target; a floor "
-        "if no hard sustained effort occurred; replace it with a threshold test (test_review, then "
-        "declare_threshold)"
+        "for load and session classification, never a zone, a prescription or an export target, while "
+        "adherence and the session reads score an `of: lthr_*` bout against it; a floor if no hard "
+        "sustained effort occurred; replace it with a threshold test (test_review, then declare_threshold)"
     )
     if unstable:
         sentence += f"; the {len(top)} hardest sessions disagree by {spread:g} bpm"

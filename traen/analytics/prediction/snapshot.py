@@ -57,6 +57,18 @@ class AnchorSnapshot(BaseModel):
     #: The commit of the build that read it, handed in by the adapter that built the
     #: reader (``traen.build_info.build_commit``); a record issued from it names it.
     build: str | None = None
+    #: The set a session dated ``read_on`` itself is derived and forecast on, when that day's
+    #: own activities move it; None when no activity started that day, the two being the same.
+    #: :meth:`for_day` chooses (``zones_view.anchor_snapshot``).
+    same_day: AnchorSnapshot | None = None
+
+    def for_day(self, day: dt.date | None) -> AnchorSnapshot:
+        """The snapshot a session dated ``day`` is derived and forecast on, each part at that
+        session's own scoring horizon (E-S185): :attr:`same_day` for a session on the read day
+        (or before it) when there is one, else this one. ``None`` (no day) reads this one."""
+        if self.same_day is not None and day is not None and day <= self.read_on:
+            return self.same_day
+        return self
 
     @classmethod
     def from_values(
@@ -87,3 +99,6 @@ class AnchorSnapshot(BaseModel):
         profile: dict[str, Any] = {key: anchor.value for key, anchor in self.anchors.items()}
         profile[EXECUTED_INSTRUMENT_KEY] = self.instrument
         return profile, {key: [dict(z) for z in zones] for key, zones in self.zone_sets.items()}
+
+
+AnchorSnapshot.model_rebuild()

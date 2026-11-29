@@ -107,7 +107,7 @@ def test_wrist_only_runner_gets_a_provisional_lthr_running(db_session):
 
     sentence = candidate.evidence_summary or ""
     assert "not a test" in sentence
-    assert "for load and session classification only, never a zone or session target" in sentence
+    assert "for load and session classification, never a zone, a prescription or an export target" in sentence
     assert "test_review" in sentence and "declare_threshold" in sentence
 
 
@@ -491,5 +491,5 @@ def test_pipeline_selects_it_provisional_low_unusable_with_the_sentence_on_the_a
     assert row["status"] == "provisional" and row["confidence"] == "low"
     assert row["usable_zones"] == "false" and row["usable_targeting"] == "false"
     assert row["source_type"] == "submax_model"
-    assert "never a zone or session target" in row["selection_reason"]
+    assert "never a zone, a prescription or an export target" in row["selection_reason"]
     assert "lthr_run" not in view["unsupported"]["run"]

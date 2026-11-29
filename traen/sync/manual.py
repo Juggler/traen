@@ -763,12 +763,12 @@ _LOG_WORDS = frozenset({"rpe", "feel", "notes"})
 
 
 def _planned_estimate(db: Session, session, session_date: dt.date):
-    """The planned session's forecast as of its day, on the one anchor snapshot
-    (:func:`_planned_load` says why)."""
+    """The planned session's forecast on its day, on the one anchor snapshot read at that day's
+    scoring horizon, as the transform scores the completion (:func:`_planned_load` says why; E-S185)."""
     from traen.analytics.forecast.estimator import estimate_session_tss
-    from traen.analytics.zones_view import resolver_inputs
+    from traen.analytics.zones_view import resolver_inputs, scoring_horizon
 
-    profile, zone_sets = resolver_inputs(db, as_of=session_date)
+    profile, zone_sets = resolver_inputs(db, as_of=scoring_horizon(session_date))
     return estimate_session_tss(session, profile, zone_sets)
 
 

@@ -1446,7 +1446,9 @@ def _session_execution_reports(
     # over-delivered, and the two tools gave opposite verdicts on the same rep. Read once per
     # distinct day. A missed or future session has no day of its own and reads
     # `metrics`/`zone_sets`. The prediction's "anchors changed since" note reads the same
-    # day's anchors.
+    # day's anchors, at the horizon the prediction was read at for that day
+    # (`AnchorSnapshot.for_day`): a session written after a test on its own day was forecast
+    # on the anchors before the test, as it is scored, so the note names only a real change.
     # Its adherence is scored on that day's stale-inclusive set, the one the sync stored it on
     # (`sync.service._get_athlete_metrics`: `build_threshold_dict(include_stale=True)`), so a
     # stale FTP the sync scored against reads the same score on every reader, and the stored

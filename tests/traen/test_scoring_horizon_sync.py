@@ -15,13 +15,22 @@ import json
 from datetime import timedelta, timezone
 
 import pytest
+import time_machine
 from sqlalchemy import select
 
+from tests.traen.audit_yaml import endurance_session, week_yaml
 from tests.traen.candidate_fixtures import add_candidate
 from tests.traen.engines import create_db_engine
+from tests.traen.plan_seed import seed_session
 from tests.traen.test_activity_flag_rescore import _FTP_WEEK, FTP_DAY, FTP_TEST, _ftp_ride
 from tests.traen.transformers.fit_factory import make_bike_fit_data
 from traen.analytics import execution
+from traen.analytics.overview.collect import collect
+from traen.analytics.overview.fixed_load import yardstick
+from traen.analytics.prediction.models import PredictionRecord
+from traen.analytics.prediction.scoring import anchors_changed
+from traen.analytics.zones_view import anchor_reader, anchor_snapshot, build_threshold_dict, scoring_horizon
+from traen.coach.write.revisions import latest_revision_prediction
 from traen.commands.db import mark_unprocessed
 from traen.db.models import ActivityResult, AnchorId, AnchorSport, RawActivity
 from traen.db.session import session_scope
@@ -173,7 +182,8 @@ def _stored(engine) -> dict[str, dict]:
 def test_the_test_day_is_scored_on_the_ftp_before_it_and_the_next_day_on_the_test(engine, retransformed):
     """The test day reads the 280 W on file (the test's own 285 is not before its day), the next day's ride
     the 285 W the test set, after a first sync and after a retransform alike: a retransform used to score
-    the test on its own 285. Each intensity is its normalised power over that FTP."""
+    the test on its own 285. Each intensity is its normalised power over that FTP, and each load the source
+    formula on it (TSS = hours x IF^2 x 100, Friel 2009): the 40-min test on 280, the hour's ride on 285."""
     _sync(engine, again=False)
     if retransformed:
         _sync(engine, again=True)
@@ -184,6 +194,25 @@ def test_the_test_day_is_scored_on_the_ftp_before_it_and_the_next_day_on_the_tes
     assert test["intensity_ratio"] == pytest.approx(test["weighted_power"] / PRIOR_FTP, abs=0.005)
     assert evening["intensity_ratio"] == pytest.approx(evening["weighted_power"] / PRIOR_FTP, abs=0.005)
     assert ride["intensity_ratio"] == pytest.approx(ride["weighted_power"] / TEST_FTP, abs=0.005)
+    assert test["load_score"] == pytest.approx(2400 / 3600 * (test["weighted_power"] / PRIOR_FTP) ** 2 * 100, abs=0.5)
+    assert ride["load_score"] == pytest.approx(3600 / 3600 * (ride["weighted_power"] / TEST_FTP) ** 2 * 100, abs=0.5)
+
+
+def test_an_ftp_declared_on_the_test_day_scores_that_day(engine):
+    """The stated asymmetry: an FTP the athlete declares on the test day, naming the test's recording, is a
+    stored candidate dated that day, so it scores the test and the evening's session itself (its 285 W),
+    where the test's own extraction only reaches the next day. Without it both read the 280 W (above)."""
+    from traen.analytics.threshold_state.declare import declare_threshold_value
+
+    _sync(engine, again=False)
+    with time_machine.travel(EVENING, tick=False):
+        with session_scope(engine) as s:
+            declare_threshold_value(s, sport="bike", anchor="ftp", value=TEST_FTP, protocol="ftp_20min",
+                                    activity_key=FTP_TEST, via="test")
+        _sync(engine, again=True)
+    stored = _stored(engine)
+    for key in (FTP_TEST, INTERVALS):
+        assert stored[key]["intensity_ratio"] == pytest.approx(stored[key]["weighted_power"] / TEST_FTP, abs=0.005)
 
 
 def test_a_retransform_after_a_first_sync_changes_nothing(engine):
@@ -223,3 +252,102 @@ def test_the_stored_adherence_is_the_live_one_on_the_test_day(engine, monkeypatc
     assert fallback is False
     assert stored["applicable"] is True
     assert json.loads(json.dumps(adherence)) == stored
+
+
+#: The evening of the test day, when the plan is written: after the 16:00 test.
+EVENING = dt.datetime(2026, 6, 10, 20, 0, tzinfo=timezone.utc)
+_TICKED_RUN = (
+    "        - type: segment\n"
+    "          intent: work\n"
+    "          name: main\n"
+    "          prescription: {mode: distance, distance_meters: 8000}\n"
+    "          targets: {intensity: {percent: 90, of: threshold_pace}}\n"
+)
+
+
+def test_a_tick_on_a_run_test_day_times_its_distance_on_the_pace_before_the_day(seed_coach_db):
+    """A threshold-pace test at 07:00 sets 4.1 m/s over the 4.0 on file; the evening's planned 8 km at
+    90 % is ticked done. Its frozen load times the 8 km on the 4.0 m/s from before the day, as the transform
+    scores the completion: 8000 / 3.6 m/s is 2222 s, 0.617 h x 0.9^2 x 100 = 50.0 (on 4.1 it would be 48.8).
+    The threshold now is the test's, which the next day is scored on."""
+    from tests.traen.analytics.threshold_state.evidence_fixtures import protocol_activity
+    from traen.enums import SportType
+    from traen.sync.manual import materialize_completion
+
+    seed_coach_db(weeks={"2026-W24": week_yaml("2026-W24", [endurance_session(
+        sport="run", day="wed", minutes=None, workout_type="threshold", sid="s_horizonrun",
+        title="8 km at 90 %", structure_yaml=_TICKED_RUN)])})
+    engine = create_db_engine()
+    with session_scope(engine) as s:
+        add_candidate(s, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 4.0, "m/s", FTP_DAY - dt.timedelta(days=14))
+        protocol_activity(s, sport=SportType.RUN, protocol_id="threshold_pace_30min", main_duration_seconds=1800,
+                          channel="speed", main_value=4.1, started_at=dt.datetime(2026, 6, 10, 7, 0))
+    with time_machine.travel(EVENING, tick=False), session_scope(engine) as s:
+        assert build_threshold_dict(s)["threshold_speed"] == pytest.approx(4.1)
+        key = materialize_completion(s, "s_horizonrun").activity_key
+        load = s.execute(
+            select(ActivityResult.load_score).join(RawActivity, ActivityResult.raw_activity_id == RawActivity.id)
+            .where(RawActivity.provider_activity_id == key)
+        ).scalar_one()
+    engine.dispose()
+    assert load == pytest.approx(8000 / 3.6 / 3600 * 0.81 * 100, abs=0.1)
+
+
+def test_the_overview_on_the_test_day_reads_the_test_everywhere(engine):
+    """The evening of the test, the overview's fixed yardstick, its status table and its zone tables all
+    read the 285 W the test set: the threshold now, which every later session is scored on. The test's
+    own stored load, scored on the 280 W before its day, does not move what the page calls the FTP."""
+    _sync(engine, again=False)
+    with time_machine.travel(EVENING, tick=False), session_scope(engine) as s:
+        data = collect(s, curves=False)
+    (served,) = [system for system in data.served_zones if system.of == "ftp"]
+    assert yardstick(data).ftp_w == data.anchor_status[AnchorId.FTP].anchor.value == served.threshold == TEST_FTP
+_HR_RIDE = (
+    "        - type: segment\n"
+    "          intent: work\n"
+    "          name: main\n"
+    "          prescription: {mode: time, time_minutes: 60}\n"
+    "          targets: {intensity: {percent: 80.0, of: lthr_bike}}\n"
+)
+
+
+@pytest.fixture
+def first_test(monkeypatch, seed_coach_db):
+    """An athlete with no FTP on file whose first FTP test (285 W) is synced on its day."""
+    fits = {f"fit-{FTP_TEST}".encode(): _ftp_ride()}
+    monkeypatch.setattr("traen.sync.transform.parse_fit", lambda blob: fits[blob])
+    seed_coach_db(weeks={"2026-W24": _FTP_WEEK})
+    engine = create_db_engine()
+    with session_scope(engine) as s:
+        s.add(_raw(FTP_TEST, dt.datetime(2026, 6, 10, 16, 0), "FTP test", 40, 218.0,
+                   detail_data={"summaryDTO": {"directWorkoutRpe": 90}}))
+    _sync(engine, again=False)
+    yield engine
+    engine.dispose()
+
+
+def test_a_plan_written_after_a_first_ftp_test_forecasts_tomorrows_hr_ride_on_power(first_test):
+    """The evening of a first FTP test, a plan write reads one snapshot: tomorrow's HR-targeted ride is
+    forecast on power at the 285 W the test set (the sync will score it so), and a ride written for tonight
+    on HR, as tonight's activity is scored on the day's own horizon, with no FTP before it. Neither record
+    later reads an "anchors changed since" note: each was read on the anchors its day is scored on."""
+    with time_machine.travel(EVENING, tick=False):
+        with session_scope(first_test) as s:
+            snapshot = anchor_snapshot(s, as_of=FTP_DAY)
+        assert (snapshot.instrument.bike, snapshot.anchors["ftp"].value) == ("power", TEST_FTP)
+        assert snapshot.for_day(NEXT_DAY) is snapshot
+        tonight = snapshot.for_day(FTP_DAY)
+        assert tonight.instrument.bike == "hr" and "ftp" not in tonight.anchors
+        for sid, day in (("s_horizonthu", "thu"), ("s_horizonwed", "wed")):
+            seed_session(endurance_session(sport="bike", day=day, minutes=60, workout_type="endurance", sid=sid,
+                                           title=f"HR ride {day}", structure_yaml=_HR_RIDE),
+                         week="2026-W24", read_anchors=anchor_reader(first_test))
+    with session_scope(first_test) as s:
+        ride = PredictionRecord.model_validate(latest_revision_prediction(s, "s_horizonthu"))
+        evening = PredictionRecord.model_validate(latest_revision_prediction(s, "s_horizonwed"))
+        assert (ride.inputs.instrument, ride.inputs.anchors["ftp"].value) == ("power", TEST_FTP)
+        assert "hr_mapped_to_power" in ride.load.basis
+        assert evening.inputs.instrument == "hr" and "ftp" not in evening.inputs.anchors
+        assert "hr_mapped_to_power" not in evening.load.basis
+        for record, day in ((ride, NEXT_DAY), (evening, FTP_DAY)):
+            assert anchors_changed(record, "bike", build_threshold_dict(s, as_of=scoring_horizon(day))) is None

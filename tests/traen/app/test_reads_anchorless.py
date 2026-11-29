@@ -199,11 +199,10 @@ def test_thresholds_shows_the_provisional_lthr_and_the_run_line_goes_away():
     assert row["confidence"] == "low" and row["usable_zones"] == "false" and row["usable_targeting"] == "false"
     assert row["display"] == "168"
     assert "provisional LTHR estimated from ordinary sessions, not a test" in row["selection_reason"]
-    assert "never a zone or session target" in row["selection_reason"]
+    assert "never a zone, a prescription or an export target" in row["selection_reason"]
     # What the coach cannot infer from "provisional": which way each consumer
-    # goes. Adherence scores against it; the exporters refuse it.
-    assert "adherence scores an `of: lthr_*` bout against it" in row["selection_reason"]
-    assert "exporters and prescriptions refuse it as a target" in row["selection_reason"]
+    # goes. Adherence and the session reads score against it; prescriptions and exporters refuse it.
+    assert "adherence and the session reads score an `of: lthr_*` bout against it" in row["selection_reason"]
     assert "lthr_run" not in view["unsupported"]["run"]
     # The rows are still on the duration fallback (retransform pending) — that
     # note stays; the anchorless cause is gone, and the estimate's status and use
@@ -296,3 +295,27 @@ def test_the_current_weeks_anchor_state_is_read_as_of_today_not_next_sunday(monk
         last_sunday = dt.date.fromisocalendar(year, week, 7)
         assert last_sunday.weekday() == 6 and last_sunday < today
         assert last_week == _anchor_horizon(last_sunday)
+
+
+def test_a_first_pace_test_today_is_current_and_what_the_next_runs_load_uses():
+    """The evening of a first threshold-pace test, `training_load` says the pace is current and that
+    load uses it, both read now (today's test in): the next run is scored on it. The test itself was
+    scored on the anchors from before its day (E-S185), which is what its stored load says, not this
+    line. `benchmarks` drops the anchorless run line on the same read."""
+    import time_machine
+
+    from tests.traen.analytics.threshold_state.evidence_fixtures import protocol_activity
+
+    with time_machine.travel(dt.datetime(2026, 4, 1, 20, 0, tzinfo=dt.UTC), tick=False):
+        athlete = provision_user(SUBJECT)
+        _seed_sessions(athlete, [{"sport": SportType.RUN, "days_ago": 3, "minutes": 50, "load": 45.0,
+                                  "basis": LoadBasis.DURATION}])
+        with use_athlete(athlete), open_session() as s:
+            protocol_activity(s, sport=SportType.RUN, protocol_id="threshold_pace_30min",
+                              main_duration_seconds=1800, channel="speed", main_value=4.0,
+                              started_at=dt.datetime(2026, 4, 1, 17, 0))
+        with use_subject(SUBJECT):
+            pace = {row["anchor"]: row for row in tools.training_load()["anchors"]}["threshold_pace"]
+            benchmarks = tools.benchmarks("run")
+    assert (pace["status"], pace["use"]) == ("current", "load uses it")
+    assert RUN_LINE not in benchmarks.get("notes", [])

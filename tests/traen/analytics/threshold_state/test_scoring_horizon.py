@@ -16,6 +16,7 @@ import pytest
 from tests.traen.analytics.threshold_state.evidence_fixtures import (
     LTHR_AS_OF,
     hr_session,
+    protocol_activity,
     seed_wrist_runs,
     steady_series,
 )
@@ -24,7 +25,8 @@ from traen.analytics.threshold_state.candidates import derive_provisional_lthr_c
 from traen.analytics.threshold_state.models import AnchorSport as PA
 from traen.analytics.threshold_state.service import get_threshold_state
 from traen.analytics.zones_view import build_threshold_dict, normalise_as_of, scoring_horizon
-from traen.db.models import AnchorId, AnchorSport
+from traen.db.models import AnchorId, AnchorSport, CandidateSourceType
+from traen.enums import SportType
 from traen.memo import analytics_memo
 from traen.timezone import use_athlete_zone
 
@@ -49,6 +51,40 @@ def test_the_two_instants_come_from_the_day_east_of_utc():
         assert scored.as_of == normalise_as_of(BERLIN_DAY) == datetime(2026, 1, 15, 22, 59, 59, 999999)
         assert scored.activity_horizon == datetime(2026, 1, 14, 22, 59, 59, 999999)
         assert scored.activity_horizon.date() == date(2026, 1, 14)  # why the day is never read back off it
+
+
+def test_the_day_a_clock_change_opens_ends_an_hour_earlier_in_utc():
+    """Berlin's spring change (2026-03-29, UTC+1 to UTC+2): the day opens at 23:00 UTC on the 28th and
+    ends at 22:00 UTC on the 29th, so each instant takes its own date's offset."""
+    with use_athlete_zone("Europe/Berlin"):
+        scored = scoring_horizon(date(2026, 3, 29))
+        assert scored.activity_horizon == datetime(2026, 3, 28, 22, 59, 59, 999999)
+        assert scored.as_of == datetime(2026, 3, 29, 21, 59, 59, 999999)
+
+
+@pytest.mark.parametrize(("zone", "started", "absent_on", "present_on"), [
+    # 00:30 in Berlin on D is 23:30 UTC on D - 1: the test belongs to D, so D + 1 reads it, D does not.
+    ("Europe/Berlin", datetime(2026, 1, 14, 23, 30), BERLIN_DAY, BERLIN_DAY + timedelta(days=1)),
+    # 23:30 in Berlin on D - 1 is 22:30 UTC on D - 1: before D, so D reads it.
+    ("Europe/Berlin", datetime(2026, 1, 14, 22, 30), None, BERLIN_DAY),
+    # 21:00 in New York on D - 1 is 02:00 UTC on D: still before D on the athlete's calendar.
+    ("America/New_York", datetime(2026, 1, 15, 2, 0), None, BERLIN_DAY),
+], ids=["berlin 00:30 on D", "berlin 23:30 the evening before", "new york 21:00 the evening before"])
+def test_a_protocol_test_counts_from_the_athletes_next_local_day(db_session, zone, started, absent_on, present_on):
+    """A planned ftp_20min (20 min at 300 W, FTP 285 W) is evidence for the days after its own local day,
+    on either side of UTC: the athlete's midnight decides, never UTC's."""
+    with use_athlete_zone(zone):
+        protocol_activity(db_session, sport=SportType.BIKE, protocol_id="ftp_20min", main_duration_seconds=1200,
+                          channel="power", main_value=300, started_at=started)
+        db_session.flush()
+
+        def tested(day):
+            return [c.value for c in _ftp_candidates(db_session, scoring_horizon(day))
+                    if c.source_type == CandidateSourceType.PROTOCOL_TEST]
+
+        if absent_on is not None:
+            assert tested(absent_on) == []
+        assert tested(present_on) == [pytest.approx(285.0)]
 
 
 def test_a_declaration_dated_the_day_counts_on_it_east_of_utc(db_session):

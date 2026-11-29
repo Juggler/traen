@@ -299,7 +299,9 @@ def training_load(
     if granularity not in _GRANULARITIES:  # direct-call guard; the schema enforces it on the wire
         raise Refused(f"unknown granularity {granularity!r} (choose day, week, or month)")
     # One request memo: the anchor status and the transform's anchor set are four pipeline
-    # passes over one day, which then share their candidate reads and their workout scans.
+    # passes over one horizon, now (today's own activities in), so they share their candidate
+    # reads and their workout scans, and a test done today is in both: its status and what the
+    # next session's load does with it. A session already stored today was scored before it (E-S185).
     with athlete_context(), analytics_memo(), open_session() as session:
         periods = _periods_covering(days, granularity, athlete_today())
         result = get_load_history(session, granularity=granularity, periods=periods, sports=sports)

@@ -137,15 +137,16 @@ def revert(
     target_week = content["iso_week"]
     refuse_not_finite(model, where=where)
     anchor_read = write_anchors(read_anchors, [model])
-    derive_duration_checked(model, content.get("prescription"), anchor_read.anchors, where=where)
-    derive_intensity_into(model, content.get("prescription"), anchor_read.anchors)
+    anchors = anchor_read.on(past_guard.content_date(content))  # the set of the day it comes back to
+    derive_duration_checked(model, content.get("prescription"), anchors, where=where)
+    derive_intensity_into(model, content.get("prescription"), anchors)
     restored = {field: content[field] for field in CONTENT_FIELDS}
 
     def guard_restore(s: Session) -> frozenset[str]:
         """The past/done guard over the restore, against the session as ``s`` reads it now: refused,
         or the record (the session, when the restore leaves it as authored and it is past or done)."""
         existing = get_plan_session(s, entity_id)
-        stored = baseline(session_content_of(existing), anchor_read.anchors) if existing is not None else None
+        stored = baseline(session_content_of(existing), anchors) if existing is not None else None
         # The revision's ordinal is not restored: it is a place, not something authored, and
         # another session may hold it by now. The session keeps its place in the week, or joins
         # it at its end. No touch: the session exists, and the restore leaves it as authored.
@@ -175,8 +176,9 @@ def revert(
             s, target_week, {},
         )
         sess_content = {**restored, "ordinal": ordinal}
-        changed = upsert_session(s, model.id, sess_content, stamp, anchors=anchor_read.anchors,
-                                  prediction=anchor_read.prediction(model), record=model.id in record)
+        changed = upsert_session(s, model.id, sess_content, stamp, anchors=anchors,
+                                  prediction=anchor_read.prediction(model, past_guard.content_date(content)),
+                                  record=model.id in record)
         written = session_token_for(s, model.id)
     return PutResult(
         entity_ids=[model.id], iso_week=target_week, base_revision=written, changed=changed,
