@@ -1,7 +1,8 @@
 <script>
   // The overnight readings against the athlete's own range. A row's "Off range" chip marks a day
   // the week review reads as adverse, a word so the flag is never colour alone (m003 TASK-010,
-  // UX-014); every line and the summary are the server's (traen/pages/dashboard/readiness.py).
+  // UX-014); every line and the summary are the server's (traen/pages/dashboard/readiness.py). A
+  // row whose night is not the day the panel reads is dated, and greyed when stale.
   import { fmtDate } from "../dates.js";
   let { readiness } = $props();
   const FLAG = { off_range: { word: "Off range", cls: "off" } };
@@ -18,7 +19,7 @@
         </span>
         <span class="val tnum" class:stale={m.stale}>
           {#if !m.stale && FLAG[m.flag]}<span class="flag {FLAG[m.flag].cls}">{FLAG[m.flag].word}</span>{/if}
-          {m.value}{#if m.stale && m.as_of}<small> · {fmtDate(m.as_of)}</small>{/if}
+          {m.value}{#if m.as_of && m.as_of !== readiness.read_day}<small> · {fmtDate(m.as_of)}</small>{/if}
         </span>
       </div>
     {/each}

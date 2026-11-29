@@ -1717,8 +1717,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
   [Meeusen 2013](sources/meeusen-2013-overtraining-consensus.md); E-S84, E-S98, E-S180
 - **Strength:** meta-analysis and consensus (abstracts) for the absence of a single marker; none (heuristic) for the
   count
-- **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre)
-- **Used in:** `traen/pages/dashboard/readiness.py` (module docstring, `HRV_STATE_COPY`); **Status:** current
+- **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre; post 2026-11-29)
+- **Used in:** `traen/pages/dashboard/readiness.py` (module docstring, `HRV_STATE_COPY`, `_summary`, `_unscored`);
+  **Status:** current
 
 ### E-S184: Resting HRV is largely unaffected by overreaching, and no single marker detects it
 - **Claim:** Overreaching (performance decreased): resting RMSSD rose slightly (SMD 0.26, P = 0.01); HF power and SD1

@@ -381,9 +381,16 @@ def wellness_flags_for_days(
     end: datetime.date,
     *,
     today: datetime.date | None = None,
+    readings: list[WellnessReading] | None = None,
 ) -> list[WellnessFlag]:
     """Compute wellness flags for each day in [start, end]: the week summary's, and the
     one day Today's Overnight panel reads (``traen.pages.dashboard.readiness``).
+
+    ``readings`` are the stored rows (``fetch_wellness_observations``) when the caller already
+    holds them, as the panel does: every ``METRIC_CFG`` metric from ``start`` less the history it
+    needs (the longer of the chronic window and ``HRV_CONTEXT_DAYS``) through ``end``. A wider
+    window changes nothing, since each day reads only its own windows. Without them the rows are
+    fetched.
 
     HRV flags use the explicit seven-day ln-HRV trend and only surface
     concern/alarm candidates. Other metrics retain pointwise robust deviations,
@@ -409,7 +416,7 @@ def wellness_flags_for_days(
     # Metrics with configs (same set as wellness_view.py EXPOSED_METRICS — use METRIC_CFG keys)
     requested_metrics = [WellnessMetric(m) for m in METRIC_CFG]
 
-    all_rows = fetch_wellness_observations(
+    all_rows = readings if readings is not None else fetch_wellness_observations(
         db, history_fetch_start, end, metrics=requested_metrics
     )
     obs_lookup: dict[tuple[datetime.date, str], WellnessReading] = {}

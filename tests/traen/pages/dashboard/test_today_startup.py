@@ -134,9 +134,9 @@ def test_summary_keeps_the_target_profile(seed_coach_db):
 
 
 def test_readiness_keeps_complete_68_day_input(monkeypatch):
-    """The bounded read gives the Overnight panel its whole window: 30 days shown and the HRV
-    trend's 38 days of context before them, for the three channels' four metrics; and the week
-    summary's flags of the day read, with their own context (``week.wellness_flags_for_days``)."""
+    """The bounded read gives the Overnight panel its whole window in one fetch: 30 days shown and
+    the HRV trend's 38 days of context before them, for every metric the week summary flags, whose
+    builder takes those rows (``week.wellness_flags_for_days``) instead of fetching them again."""
     from tests.traen.pages.dashboard.test_build import _seed_wellness
     from traen.analytics import week
     from traen.analytics.wellness_view import METRIC_CFG
@@ -155,10 +155,7 @@ def test_readiness_keeps_complete_68_day_input(monkeypatch):
         _seed_wellness(db, date_=TODAY, hrv=55, rhr=50, sleep_min=440)
     with open_session() as db, analytics_memo():
         build_today_payload(db, as_of=TODAY, generated_at=NOW)
-    assert calls == [
-        (TODAY - timedelta(days=67), TODAY, ["overnight_hrv", "resting_hr", "sleep_duration", "sleep_score"]),
-        (TODAY - timedelta(days=38), TODAY, list(METRIC_CFG)),
-    ]
+    assert calls == [(TODAY - timedelta(days=67), TODAY, list(METRIC_CFG))]
 
 
 def test_bounded_readiness_matches_full_history():
