@@ -98,8 +98,10 @@ check-in or changes the plan. All state is in **one Postgres database**, athlete
   policies live in the migrations: bootstrap a database only with `traen coach upgrade`.
 - **Never delete athlete-provided data**; deactivate, close or supersede. The Garmin mirror is a
   cache a resync rebuilds; what the athlete provides is canonical.
-- **Always use Pydantic** at command and tool inputs, structured outputs, boundary schemas and
-  settings, never `dataclasses`, `TypedDict` or raw dicts; fetch current Pydantic docs (context7).
+- **Pydantic at the boundaries:** command and tool inputs, a model call's structured output, the
+  boundary schemas (`traen/schemas/`) and settings are Pydantic models, never `dataclasses`,
+  `TypedDict` or raw dicts; inside a module a plain record (a frozen dataclass, a `NamedTuple`) is
+  fine. Fetch current Pydantic docs (context7).
 - **Tenancy is implicit.** Never write `WHERE athlete_id = …`; enter `use_athlete()` (in the app,
   the resolved subject) and let RLS scope every query.
 - **A new invariant earns a harness check** with a docstring. A seam another reader will need (a
@@ -170,8 +172,8 @@ why, how to reverse it.
 
 `traen --help` and each command's `--help` are the map (`traen/cli.py` wires one thin module per
 command in `traen/commands/`). What they do not say: no command writes the plan; the push key
-`notify keygen` mints is never minted again (a new one orphans every device); `shoes kind-corrections OUT` only reads, and writes
-its cases outside the repository.
+`notify keygen` mints is never minted again (a new one orphans every device); `shoes
+kind-corrections OUT` only reads, and writes its cases outside the repository.
 `scripts/prod/traen_prod.py --subject <email> [--write] -- <command>` runs one command against
 production as one athlete, on the read-only role unless `--write`.
 
