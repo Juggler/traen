@@ -632,9 +632,9 @@ un-superseding is the owner's call case by case, and duplicates are recorded, ne
   between `mirror-sync` slots. There is no per-activity selector:
   to re-score specific rows, mark their raws `processed = false` (as `commands/db.py` does by date)
   and retransform. A pass runs in start order, then by id (`traen.sync.service.in_start_order`,
-  which the dry run runs too, or with `--reverse` backwards), so it is deterministic, but a day's
-  LTHR still derives from rows the same pass rewrites (earlier days' as rewritten, its own as they
-  were); the two-phase fix is open work in `WORKLOG.md`.
+  which the dry run runs too, or with `--reverse` backwards), so it is deterministic. A day's
+  thresholds read only earlier days' activities, already rewritten (`scoring_horizon`, E-S185), so
+  one pass needs no second phase and a second pass changes nothing.
 - **Wellness re-fetch.** `traen sync --athlete S --days N` re-fetches every day, about five calls
   a day (400 days ≈ 2,000 calls, 10–35 min), under the sync lock. Never in a scheduled slot.
 - **Censuses** (`scripts/hr_coverage_census.py`) connect only through
