@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 SKILL = Path(__file__).resolve().parents[3] / "plugins" / "traen" / "skills" / "athlete-notes" / "SKILL.md"
 
 
 def _rule_item() -> str:
+    """The numbered point on rules, found by its opening words, so a renumbering of the list moves it whole."""
     body = SKILL.read_text(encoding="utf-8")
-    return " ".join(body.split("\n4. ", 1)[1].split("\n5. ", 1)[0].split())
+    points = [" ".join(p.split()) for p in re.split(r"\n\d+\. ", body)[1:]]
+    (item,) = [p for p in points if p.startswith("A gate lifts no rule by itself.")]
+    return item
 
 
 def test_a_rule_ends_on_the_athletes_word_except_a_clinicians_limit_on_training():
