@@ -62,7 +62,7 @@ def refuse_structure_in_prose(by_week: dict[str, list[PlannedSession]]) -> None:
     ]
     if blocking:
         lines = "\n".join(f"  {_violation_line(v)}" for v in blocking)
-        raise PlanWriteError(f"validation blocked the write (fail-closed):\n{lines}")
+        raise PlanWriteError(f"validation blocked the write (fail-closed):\n{lines}", code=blocking[0].code)
 
 
 class DatedSession(BaseModel):

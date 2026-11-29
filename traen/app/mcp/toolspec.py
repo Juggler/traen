@@ -23,7 +23,8 @@ validates the input is what makes those failures impossible rather than merely f
 author; there is no call without one.
 
 **Every call is recorded.** The handler writes one ``tool_calls`` row per call, failing open
-(``traen.app.mcp.calls``): the tool, its outcome, its duration, the surface and the client.
+(``traen.app.mcp.calls``): the tool, its outcome (and a refusal's code), its duration, the surface
+and the client.
 """
 
 from __future__ import annotations
@@ -45,7 +46,15 @@ from pydantic.json_schema import GenerateJsonSchema
 from sqlalchemy.exc import SQLAlchemyError
 
 from traen.app import tools as app_tools
-from traen.app.mcp.calls import CallClient, Outcome, database_unreachable, outcome_of, record_call
+from traen.app.mcp.calls import (
+    INVALID_ARGUMENTS,
+    CallClient,
+    Outcome,
+    database_unreachable,
+    outcome_of,
+    record_call,
+    refusal_code_of,
+)
 from traen.app.surface import NoSurfaceError, use_tool_caller
 from traen.db.errors import database_error, error_fields, message_text, safe_text
 from traen.db.tenancy import use_subject
@@ -270,33 +279,36 @@ def _make_handler(
 
     client = client or CallClient()  # no client: both client fields NULL
 
-    def _record(outcome: Outcome, started: float) -> None:
-        record_call(subject, tool=name, caller=caller, outcome=outcome, client=client,
+    def _record(outcome: Outcome, started: float, refusal_code: str | None = None) -> None:
+        record_call(subject, tool=name, caller=caller, outcome=outcome, client=client, refusal_code=refusal_code,
                     duration_ms=round((time.perf_counter() - started) * 1000))
 
     async def handler(args: dict[str, Any]) -> ToolExecutionResult:
         started = time.perf_counter()
         if not all_storable(args):
-            await anyio.to_thread.run_sync(_record, "refused", started)
             unstorable = CodedRefused("FORMAT", f"an argument holds {CANNOT_BE_STORED}. Nothing was written.")
+            await anyio.to_thread.run_sync(_record, "refused", started, refusal_code_of(unstorable))
             return ToolExecutionResult(output=f"ERROR: {unstorable}", is_error=True)
         try:
             kwargs = validated_arguments(fn, args)
         except ValidationError as exc:
-            await anyio.to_thread.run_sync(_record, "refused", started)
+            await anyio.to_thread.run_sync(_record, "refused", started, INVALID_ARGUMENTS)
             return ToolExecutionResult(output=f"ERROR: invalid arguments for {name}: {exc}", is_error=True)
 
         def _call() -> ToolExecutionResult:
             outcome: Outcome = "error"
+            code: str | None = None
             record = True
             try:
                 try:
                     with use_subject(subject), use_tool_caller(caller):
                         value = fn(**kwargs)
                 except Exception as exc:  # surface the error to the caller, don't crash the server
-                    # The answer first; the classification after it never raises (outcome_of).
+                    # The answer first; the classification after it never raises (outcome_of,
+                    # refusal_code_of).
                     answer = ToolExecutionResult(output=tool_error_text(name, exc), is_error=True)
                     outcome = outcome_of(exc)
+                    code = refusal_code_of(exc)
                     # The database is unreachable: a record would only fail again, after the
                     # caller has waited for it a second time.
                     record = not database_unreachable(exc)
@@ -306,7 +318,7 @@ def _make_handler(
                 return result
             finally:
                 if record:
-                    _record(outcome, started)
+                    _record(outcome, started, code)
 
         return await anyio.to_thread.run_sync(_call)
 
