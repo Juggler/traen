@@ -832,11 +832,13 @@ def test_a_transform_runs_in_start_order_whatever_the_raw_ids(engine, monkeypatc
         {"may-31": 240 / 250.0, "june-1-morning": 240 / 254.0, "june-1-evening": 240 / 254.0}, abs=0.001)
 
 
-def test_the_start_order_reads_a_self_report_on_its_stated_clock_and_puts_an_unreadable_start_last(engine):
+def test_the_start_order_reads_a_self_report_on_its_stated_clock_and_puts_an_unreadable_start_last():
     """A Garmin start is read in the athlete's zone, a self-report on its stated date and time (noon
     without one), so the two interleave on one wall clock; equal starts fall back to the id."""
     import uuid
     from zoneinfo import ZoneInfo
+
+    from traen.sync.service import in_start_order
 
     ids = {name: uuid.UUID(int=n) for n, name in enumerate(
         ["unreadable", "noon-report", "evening-ride", "morning-report", "morning-ride", "same-start"], 1)}
@@ -848,10 +850,7 @@ def test_the_start_order_reads_a_self_report_on_its_stated_clock_and_puts_an_unr
         (ids["morning-ride"], "garmin", "2026-06-01T05:00:00.0", None, None),  # 07:00 in Copenhagen
         (ids["same-start"], "garmin", "2026-06-01 05:00:00", None, None),
     ]
-    with session_scope(engine) as session:
-        svc = SyncService(session)
-        svc._zone = ZoneInfo("Europe/Copenhagen")
-        ordered = svc._in_start_order(rows)
+    ordered = in_start_order(rows, ZoneInfo("Europe/Copenhagen"))
     names = {v: k for k, v in ids.items()}
     assert [names[i] for i in ordered] == [
         "morning-ride", "same-start", "morning-report", "noon-report", "evening-ride", "unreadable"]
