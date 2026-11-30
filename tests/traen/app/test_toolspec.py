@@ -10,6 +10,7 @@ import json
 import anyio
 import psycopg
 import pytest
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy.exc import IntegrityError, NoResultFound, OperationalError
 
 from traen.app import tools as app_tools
@@ -21,6 +22,7 @@ from traen.app.mcp.toolspec import (
     schema_for,
     spec_for,
     tool_error_text,
+    validated_arguments,
 )
 from traen.app.surface import NoSurfaceError, use_tool_caller
 from traen.app.tools import iter_optional_tools, iter_tools, plan, reads
@@ -47,11 +49,11 @@ def test_schema_optional_vs_required():
     assert (load["properties"]["days"]["minimum"], load["properties"]["days"]["maximum"]) == (1, 730)
     assert load["properties"]["days"]["default"] == 90
 
-    # `sports` is `list[ActivitySport] | None` — a nullable array of a closed vocabulary.
+    # `sports` is `list[ActivitySport] | None = None` — published as a plain array of a closed
+    # vocabulary: at the top level an explicit null is the omitted argument (WORKLOG D203).
     sports = load["properties"]["sports"]
-    (array,) = [alt for alt in sports["anyOf"] if alt.get("type") == "array"]
-    assert array["items"]["enum"] == ["run", "bike", "swim", "strength", "other"]
-    assert {"type": "null"} in sports["anyOf"]
+    assert "anyOf" not in sports and "default" not in sports and sports["type"] == "array"
+    assert sports["items"]["enum"] == ["run", "bike", "swim", "strength", "other"]
 
     # Every param has a default, so nothing is required — which Pydantic expresses by
     # omitting `required` rather than emitting an empty one.
@@ -61,8 +63,57 @@ def test_schema_optional_vs_required():
     # call, and on each item the document and the base_revision it is written against (#205).
     sessions = schema_for(plan.put_sessions)
     assert sessions["required"] == ["reason"]
-    (items,) = [alt for alt in sessions["properties"]["items"]["anyOf"] if alt.get("type") == "array"]
-    assert set(items["items"]["required"]) == {"session_yaml", "base_revision"}
+    items = sessions["properties"]["items"]
+    assert items["type"] == "array" and set(items["items"]["required"]) == {"session_yaml", "base_revision"}
+
+
+def test_an_optional_top_level_null_is_published_as_omission():
+    """An optional top-level parameter defaulting to None is published as its plain type: no
+    null branch and no ``"default": null``, its own description kept (WORKLOG D203). An
+    explicit null still validates, and reaches the tool as the None omission gives it."""
+    from traen.app.tools import activities, interactions
+
+    week = schema_for(reads.week_review)["properties"]["iso_week"]
+    assert week == {"type": "string", "description": week["description"]} and "Omit" in week["description"]
+    assert validated_arguments(reads.week_review, {"iso_week": None}) == {"iso_week": None}
+    since = schema_for(interactions.list_interactions)["properties"]["since"]
+    assert since["description"] and "anyOf" not in since and "default" not in since
+    assert validated_arguments(interactions.list_interactions, {"since": None}) == {"since": None}
+
+    # A parameter whose default is not None keeps it, and a required one stays required.
+    assert schema_for(reads.training_load)["properties"]["days"]["default"] == 90
+    assert "reason" in schema_for(plan.put_sessions)["required"]
+
+    # A nested model's fields are left as Pydantic emits them: inside record_session_report's
+    # report an explicit null clears a field, so the null stays published.
+    report = schema_for(activities.record_session_report)["properties"]["report"]
+    assert report["properties"]["notes"]["type"] == ["string", "null"]
+    # ...and on a nested model Pydantic renders itself, the null branch and default stay.
+    best = schema_for(_nested_tool)["properties"]["best"]
+    assert "anyOf" not in best and best["type"] == "object"
+    note = best["properties"]["note"]
+    assert {"type": "null"} in note["anyOf"] and note["default"] is None
+    assert validated_arguments(_nested_tool, {"best": {"note": None}})["best"].note is None
+
+
+class _Nested(BaseModel):
+    """A nested model whose field may be null."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    note: str | None = None
+
+
+def _nested_tool(best: _Nested | None = None, days: int | None = 7) -> dict:
+    """A control tool: an optional nested model, and an optional parameter defaulting to 7."""
+    return {}
+
+
+def test_a_nullable_parameter_with_another_default_keeps_its_null():
+    """Only a default of None makes an explicit null the omitted argument: ``days`` defaults
+    to 7, so a null there is a different call and stays published."""
+    days = schema_for(_nested_tool)["properties"]["days"]
+    assert {"type": "null"} in days["anyOf"] and days["default"] == 7
 
 
 def test_every_tool_gets_a_valid_schema():
@@ -137,6 +188,37 @@ def test_a_handler_carries_the_subject_and_the_surface_it_was_built_with(monkeyp
     monkeypatch.setattr(app_tools, "ALL_TOOLS", [probe_scope])
     (spec,) = build_specs("alice@example.com", caller="mcp")
     assert json.loads(anyio.run(spec.handler, {}).output) == {"subject": "alice@example.com", "caller": "mcp"}
+
+
+# ── what a call serves ──────────────────────────────────────────────────────
+
+
+def test_a_result_is_served_as_utf8_not_escaped(monkeypatch):
+    """Each non-ASCII character reaches Claude as written, not as a six-character escape
+    (WORKLOG D203): through ``served_json`` and through a built handler."""
+    value = {"header": "week 48 · run → 10 km", "words": ["søndag", 42]}
+    text = toolspec.served_json(value)
+    assert "·" in text and "→" in text and "ø" in text and "\\u" not in text
+    assert json.loads(text) == value
+
+    def unescaped() -> dict:
+        """A value with three non-ASCII characters."""
+        return value
+
+    monkeypatch.setattr(app_tools, "ALL_TOOLS", [unescaped])
+    (spec,) = build_specs("alice@example.com", caller="mcp")
+    served = anyio.run(spec.handler, {}).output
+    assert served == text and json.loads(served) == value
+
+
+def test_a_lone_surrogate_is_served_escaped_and_still_parses():
+    """A lone surrogate cannot be encoded as UTF-8, so the response would fail to serialise:
+    the escaped form is served, which is ASCII and parses to the same value."""
+    value = {"echo": "a\ud800b", "word": "ø"}
+    text = toolspec.served_json(value)
+    assert text.isascii() and "\\ud800" in text and "\\u00f8" in text
+    text.encode("utf-8")
+    assert json.loads(text) == value
 
 
 # ── what a failed call tells its caller ──────────────────────────────────────

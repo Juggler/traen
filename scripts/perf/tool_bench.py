@@ -145,7 +145,7 @@ class Counter:
 
 def run_one(name: str, args: dict) -> str:
     """One call as the handler runs it: validated, scoped, serialised; a refusal is its text."""
-    from traen.app.mcp.toolspec import tool_error_text, validated_arguments
+    from traen.app.mcp.toolspec import served_json, tool_error_text, validated_arguments
     from traen.app.surface import use_tool_caller
     from traen.db.tenancy import use_subject
 
@@ -156,7 +156,7 @@ def run_one(name: str, args: dict) -> str:
             value = fn(**kwargs)
     except Exception as exc:  # noqa: BLE001 - as the handler answers it
         return json.dumps(tool_error_text(name, exc))
-    return json.dumps(value, default=str)
+    return served_json(value)
 
 
 def _tool(name: str):

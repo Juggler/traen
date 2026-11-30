@@ -163,7 +163,7 @@ def test_the_monthly_bests_vo2max_and_efficiency_leave_a_flagged_recording_out(d
 
 
 def test_the_yearly_hr_maxima_and_the_test_list_leave_a_flagged_recording_out(day):
-    before = _overview("thresholds")
+    before = _overview("tests")
     year = str(day.year)
     assert _cell(before, "sport", "bike", year) == "215/170"
     test_row = next(line for line in before.splitlines() if "FTP test" in line)
@@ -171,7 +171,7 @@ def test_the_yearly_hr_maxima_and_the_test_list_leave_a_flagged_recording_out(da
 
     for key in ("glitchride", "ftptest"):
         _set_flag(key, True)
-    flagged = _overview("thresholds")
+    flagged = _overview("tests")
     assert _cell(flagged, "sport", "bike", year) == "170/100"  # 215 and 180 were the glitches
     # Named by key, so the athlete's Claude can open each one in activity_detail (it cannot run `traen flags`).
     assert "2 recordings flagged as a glitch (glitchride, ftptest) left out of these maxima" in flagged
@@ -183,7 +183,7 @@ def test_the_yearly_hr_maxima_and_the_test_list_leave_a_flagged_recording_out(da
 
     for key in ("glitchride", "ftptest"):
         _set_flag(key, False)
-    assert _overview("thresholds") == before
+    assert _overview("tests") == before
 
 
 def test_a_flagged_recording_is_never_key_on_an_effort_and_its_row_is_marked(day):

@@ -224,10 +224,7 @@ def test_thresholds_shows_the_provisional_lthr_and_the_run_line_goes_away():
 def test_week_review_says_the_week_rests_on_the_estimate():
     """The same line on the week read, joined to the basis note — `week_review`
     is where a coach reads a week's adherence, and those scores were taken
-    against the estimate.
-
-    The estimate's three runs all fall before this week: the current week reads the anchors as of
-    the start of today (E-S185), so on a Monday this week's run is not in the pool yet."""
+    against the estimate."""
 
     athlete = provision_user(SUBJECT)
     _seed_sessions(
@@ -239,8 +236,10 @@ def test_week_review_says_the_week_rests_on_the_estimate():
              "basis": LoadBasis.DURATION, "hr": steady_series(172, 25)},
             {"sport": SportType.RUN, "days_ago": 12, "minutes": 40, "load": 45.0,
              "basis": LoadBasis.DURATION, "hr": steady_series(165, 25)},
-            {"sport": SportType.RUN, "days_ago": 8, "minutes": 40, "load": 45.0,
-             "basis": LoadBasis.DURATION, "hr": steady_series(168, 25)},
+            # The estimate reads only days before today, so on a Monday this week's run is not
+            # among its sessions: the earlier ones must carry it on their own.
+            {"sport": SportType.RUN, "days_ago": 16, "minutes": 40, "load": 45.0,
+             "basis": LoadBasis.DURATION, "hr": steady_series(170, 25)},
         ],
     )
     with use_subject(SUBJECT):

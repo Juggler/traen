@@ -9,7 +9,7 @@ depends_on: [memory]
 
 The skill hands the athlete a short block to paste into their Claude Project's instructions. Every
 conversation in that Project then uses plan_brief, athlete_overview and list_interactions before planning,
-reviewing or recording. If one cannot be read, Claude tells the athlete, treats nothing in it as lapsed,
+reviewing or recording; a log alone needs none of them, a check-in answer only list_interactions (D203). If one cannot be read, Claude tells the athlete, treats nothing in it as lapsed,
 and asks before planning without it. The block carries no safety text and no link to a document.
 
 ## Open questions

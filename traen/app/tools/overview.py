@@ -7,7 +7,7 @@ and adds nothing to it: measured data and what the system derives from it, never
 declared profile, a plan or the athlete's own words (the harness's
 ``overview-measured-only`` guard holds the package; this adapter only chooses the
 sections and the budget). The whole brief runs 12–20k tokens, so the default is a subset
-held to 20 000 characters, and every section is one call away.
+held to 16 000 characters, and every section is one call away.
 
 The sections are named as the overview package names them (``build.SECTIONS``: the key
 each section's heading is rendered under, in the brief's order), and the enum this tool
@@ -29,11 +29,15 @@ from traen.db.tenancy import athlete_context, current_subject
 
 #: The opening read: what data there is, the anchors and zones everything is scaled by, the
 #: long view, the last year week by week, and the last weeks day by day. The rest is one
-#: call away; the every-session list alone is as long as this whole set.
+#: call away; the every-session list alone is as long as this whole set. ``tests`` (all
+#: threshold evidence on record, the test sessions, the HR maxima) left the set with WORKLOG
+#: D203: the set keeps each anchor's one status today, and the history is read for a retest.
 DEFAULT_SECTIONS: tuple[str, ...] = ("coverage", "thresholds", "yearly", "weekly", "daily")
 
-#: The default set's budget, and a named selection's (one that holds the whole brief).
-DEFAULT_SET_MAX_CHARS = 20_000
+#: The default set's budget, and a named selection's (one that holds the whole brief). The
+#: default was 20,000 until ``tests`` left the set (WORKLOG D203); at 16,000 the set stays at
+#: about the depth it had, rather than spending the freed room on more weeks and days.
+DEFAULT_SET_MAX_CHARS = 16_000
 NAMED_MAX_CHARS = 50_000
 
 #: What ``sections`` takes: a section's name, or ``all`` for the whole brief.
@@ -60,13 +64,13 @@ def athlete_overview(
     ] = None,
     max_chars: Annotated[
         int | None,
-        Field(ge=2_000, le=50_000, description="Character budget. Default 20,000 for the default set, else 50,000."),
+        Field(ge=2_000, le=50_000, description="Character budget. Default 16,000 for the default set, else 50,000."),
     ] = None,
 ) -> dict:
-    """Everything measured about the athlete as one plain-text brief since the first activity;
-    power and pace load on today's anchors. Read it first in a new conversation. Sections:
-    coverage, thresholds (anchors, target zone names), yearly, scoring, monthly, weekly,
-    intensity, performance (bests), wellness, key_sessions, daily, activities. Default:
+    """Everything measured about the athlete as one plain-text brief; power and pace load on
+    today's anchors. Read it before planning. Sections: coverage, thresholds
+    (anchors, zone names), tests (threshold evidence, test sessions), yearly, scoring, monthly,
+    weekly, intensity, performance (bests), wellness, key_sessions, daily, activities. Default:
     coverage, thresholds, yearly, weekly, daily."""
     from sqlalchemy import text
 

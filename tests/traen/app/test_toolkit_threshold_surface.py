@@ -78,10 +78,11 @@ def _sport_values(payload, path: str = "") -> list[tuple[str, str]]:
     return found
 
 
-def _overview_section(text: str, number: int) -> str:
+def _overview_section(text: str, number: int | str) -> str:
+    """The overview's section headed ``## <number>.``, up to the next heading."""
     start = text.index(f"## {number}.")
-    end = text.find(f"## {number + 1}.", start)
-    return text[start:] if end < 0 else text[start:end]
+    end = text.find("\n## ", start)
+    return text[start:] if end < 0 else text[start:end + 1]
 
 
 def _tsv_after(text: str, header_start: str) -> list[dict[str, str]]:
@@ -233,8 +234,9 @@ def test_no_published_output_speaks_the_pipelines_vocabulary(athlete):
             assert not OLD_SPORTS.search(text), (name, text)
     # The overview is prose and tables: its sport columns and its sport-qualified lists too.
     overview = json.loads(outputs["athlete_overview"])["text"]
-    section = _overview_section(overview, 2)
-    assert not OLD_SPORTS.search(section), OLD_SPORTS.search(section).group(0)
+    for number in (2, "2b"):
+        section = _overview_section(overview, number)
+        assert not OLD_SPORTS.search(section), OLD_SPORTS.search(section).group(0)
 
 
 def test_declare_threshold_takes_the_plans_names_and_refuses_the_pipelines(athlete):
@@ -288,8 +290,7 @@ def test_declare_thresholds_schema_enumerates_anchor_and_protocol_and_describes_
     schema = schema_for(tools.declare_threshold)
     props = schema["properties"]
     assert set(props["anchor"]["enum"]) == set(ANCHOR_NAMES.values())
-    protocol = next(branch for branch in props["protocol"]["anyOf"] if "enum" in branch)
-    assert set(protocol["enum"]) == set(DECLARABLE_TEST_PROTOCOLS)
+    assert set(props["protocol"]["enum"]) == set(DECLARABLE_TEST_PROTOCOLS)
     assert set(props["sport"]["enum"]) == {"bike", "run", "swim"}
     for name, prop in props.items():
         assert prop.get("description"), name
@@ -495,7 +496,8 @@ def test_a_stale_test_beside_a_newer_bare_number_is_stale_and_names_the_number(a
 
 
 def test_the_overviews_test_table_carries_each_tests_activity_key(athlete):
-    section = _overview_section(_call("athlete_overview", sections=["thresholds"])["text"], 2)
+    """The test sessions are in section 2b, ``tests``, one call from the default set (WORKLOG D203)."""
+    section = _overview_section(_call("athlete_overview", sections=["tests"])["text"], "2b")
     tests = _tsv_after(section, "date\tsport\ttitle")
     assert {row["title"]: row["activity_key"] for row in tests} == {
         "FTP test 20 min": fx.FTP_TEST_KEY, "Threshold run test": fx.RUN_TEST_KEY,

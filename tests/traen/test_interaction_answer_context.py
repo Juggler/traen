@@ -7,7 +7,9 @@ recorded daily-routine retrospectives made. These tests pin the four properties
 that fix costs: the context is really there and really paired, it is joined in a
 bounded query rather than one per answer, it stays inside the athlete's RLS
 scope, and an answer whose question is not visible is neither guessed at nor
-dropped. Since the MCP pivot the schedule rides on the same read, as ``check_ins``.
+dropped. Since the MCP pivot the schedule rides on the same read, as ``check_ins``, and
+since WORKLOG D203 the tool names each question once: on its check-in when that is listed
+beside the answer, on the answer otherwise.
 """
 
 from __future__ import annotations
@@ -66,17 +68,17 @@ def test_a_value_of_one_reads_on_its_own_without_a_second_question_lookup():
         scale_id, bool_id = _two_questions(s)
 
     with use_subject("luka@example.com"):
-        answers = tools.list_interactions(since="2026-06-01")["answers"]
+        out = tools.list_interactions(since="2026-06-01")
 
-    by_id = {a["question_id"]: a for a in answers}
+    by_id = {a["question_id"]: a for a in out["answers"]}
+    asked = {c["id"]: c for c in out["check_ins"]}
     assert set(by_id) == {scale_id, bool_id}
     # Same value on both — the question each answers is the whole difference
-    # between a low symptom score and a yes.
+    # between a low symptom score and a yes. Both check-ins are listed in the same
+    # result, so each answer names its question by question_id alone (WORKLOG D203).
     assert by_id[scale_id]["value"] == by_id[bool_id]["value"] == "1"
-    assert by_id[scale_id]["prompt"] == STIFFNESS
-    assert by_id[scale_id]["kind"] == "scale_0_10"
-    assert by_id[bool_id]["prompt"] == SLEPT_BADLY
-    assert by_id[bool_id]["kind"] == "bool"
+    assert (asked[scale_id]["prompt"], asked[scale_id]["kind"]) == (STIFFNESS, "scale_0_10")
+    assert (asked[bool_id]["prompt"], asked[bool_id]["kind"]) == (SLEPT_BADLY, "bool")
     # The stable handle and the date survive: they are what the write verbs take
     # and what dates the evidence.
     assert by_id[scale_id]["date"] == DAY
@@ -94,13 +96,44 @@ def test_the_schedule_rides_on_the_same_read_as_check_ins():
         out = tools.list_interactions(since="2026-06-01")
 
     # ``given_on`` is there only for an answer given on another day than its own (the seeded
-    # rows here: the gated writer stamps the real clock), never a second lookup's key.
-    keys = {"question_id", "date", "value", "prompt", "kind"}
+    # rows here: the gated writer stamps the real clock), never a second lookup's key. Each
+    # check-in is listed, so its question's prompt and kind are on it alone.
+    keys = {"question_id", "date", "value"}
     assert len(out["answers"]) == 2
     assert all(keys <= set(a) <= keys | {"given_on"} for a in out["answers"])
     [check_in] = [c for c in out["check_ins"] if c["id"] == scale_id]
     assert (check_in["active_from"], check_in["active_to"], check_in["kind"]) == (*WINDOW, "scale_0_10")
     assert {"status", "missing_days", "prompt"} <= set(check_in)
+
+
+def test_an_answer_names_its_question_once_and_keeps_it_when_its_check_in_is_not_listed():
+    """An answer to a check-in listed beside it carries its question_id, date and value; one
+    whose check-in is not listed (its window ended before ``since``: a late answer given in the
+    window to a day before it) keeps the question's prompt and kind (WORKLOG D203). The view
+    inside traen keeps every answer paired."""
+    athlete = provision_user("luka@example.com")
+    with use_athlete(athlete), session_scope(get_engine()) as s:
+        scale_id, bool_id = _two_questions(s)
+        ended = store.create_question(s, "Calf tightness (0-10)?", "scale_0_10", "2026-05-01", "2026-05-31", "daily")
+        s.flush()
+        # Given on 2026-06-21 for a May day: in the window by when it was given, its check-in not.
+        s.add(Answer(question_id=ended.id, answer_date="2026-05-30", value="4", source="athlete",
+                     created_at="2026-06-21T06:00:00+00:00"))
+        s.flush()
+
+    with use_subject("luka@example.com"):
+        out = tools.list_interactions(since="2026-06-01")
+
+    listed = {c["id"] for c in out["check_ins"]}
+    by_id = {a["question_id"]: a for a in out["answers"]}
+    assert scale_id in listed and ended.id not in listed and set(by_id) == {scale_id, bool_id, ended.id}
+    assert {"prompt", "kind"}.isdisjoint(by_id[scale_id]) and {"prompt", "kind"}.isdisjoint(by_id[bool_id])
+    assert (by_id[ended.id]["prompt"], by_id[ended.id]["kind"]) == ("Calf tightness (0-10)?", "scale_0_10")
+    assert by_id[ended.id]["given_on"] == "2026-06-21" and by_id[ended.id]["value"] == "4"
+
+    with use_athlete(athlete), session_scope(get_engine()) as s:
+        view = athlete_input.list_interactions(s, dt.date(2026, 6, 1), today=TODAY)
+    assert all(a.prompt is not None and a.kind is not None for a in view.answers)
 
 
 def _seed_everything(s, question_id: str, days: range) -> None:

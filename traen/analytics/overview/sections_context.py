@@ -479,6 +479,24 @@ def thresholds(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Over
         "a name optionally suffixed -low/-mid/-high — with their bounds on the anchor that sets them:"
     )
     lines.extend(served_zone_lines(data))
+    rhr = [(d, v) for d, m, v in data.wellness if m == "resting_hr"]
+    if rhr:
+        recent = [v for d, v in rhr if d >= data.today - dt.timedelta(days=27)]
+        lines.append(
+            "resting HR (Garmin, overnight): "
+            + (f"last 28 d mean {r1(mean(recent))}, " if recent else "")
+            + f"all-time low {min(v for _, v in rhr):g}"
+        )
+    return OverviewSection(key="thresholds", title="2. Thresholds and zones", body="\n".join(lines))
+
+
+def evidence_and_tests(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewSection:
+    """Section 2b, the history behind section 2's anchors: every piece of threshold evidence on
+    record, the sessions titled as tests (each with the ``activity_key`` ``test_review`` takes) and
+    the session HR maxima per year. Out of the default set (WORKLOG D203): the default keeps each
+    anchor's one status today, and this history is one call away for a retest or a disputed value.
+    """
+    lines: list[str] = []
     history = threshold_evidence_rows(data)
     if history:
         lines.append(
@@ -491,15 +509,8 @@ def thresholds(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Over
                          published_evidence_rows(history)))
     lines.extend(test_session_lines(data, prep))
     lines.extend(_hr_maxima(data, prep))
-    rhr = [(d, v) for d, m, v in data.wellness if m == "resting_hr"]
-    if rhr:
-        recent = [v for d, v in rhr if d >= data.today - dt.timedelta(days=27)]
-        lines.append(
-            "resting HR (Garmin, overnight): "
-            + (f"last 28 d mean {r1(mean(recent))}, " if recent else "")
-            + f"all-time low {min(v for _, v in rhr):g}"
-        )
-    return OverviewSection(key="thresholds", title="2. Thresholds, zones and test history", body="\n".join(lines))
+    return OverviewSection(key="tests", title="2b. Threshold evidence and tests",
+                           body="\n".join(lines) if lines else "none on record")
 
 
 def _implied_reference(a: Any) -> tuple[str, float] | None:
@@ -626,7 +637,7 @@ def scoring_history(data: OverviewData, prep: Prepared, depth: OverviewDepth) ->
         f"hours x {SWIM_TSS_PER_HOUR:g} over its full time, rests and pauses included, the same scale in every "
         "year; strength, other sports and rides without power keep their stored load. "
         "One scale for every year — but a year whose FTP was above today's reads "
-        "harder on it than it was relative to that year's FTP (the test table in section 2 shows each test's "
+        "harder on it than it was relative to that year's FTP (the test table in section 2b shows each test's "
         "power)."
     )
     if not depth.scoring_table:  # the yardstick alone: the per-quarter scoring is history a season does not need

@@ -126,10 +126,11 @@ WellnessMetricName = Literal[
 
 
 def _filter(schema: dict, description: str) -> WithJsonSchema:
-    """One of recent_activities' optional filters as ``/mcp`` publishes it: one object, null
-    beside its type, the definition budget's form of ``X | None``, whose anyOf costs some 20
-    characters more a parameter (the toolkit evaluation's budget; record_session_report's
-    report fields take the same form). The annotation's own type validates the call. The
+    """One of recent_activities' optional filters as ``/mcp`` publishes it: one object of its
+    plain type, without null, as every optional top-level parameter defaulting to None is
+    published (``toolspec._omitted_not_null``, WORKLOG D203): an explicit null and an omitted
+    filter make the same call. The annotation's own type validates the call, and still takes
+    an explicit null. The
     description goes inside: beside ``WithJsonSchema``, a ``Field`` description reaches the
     tool's input model but not Pydantic's own rendering of the signature, which
     ``test_tool_contract`` holds the two to."""
@@ -466,13 +467,13 @@ def benchmarks(
 # `title` a case-insensitive part of the title, its % and _ matched as written.
 def recent_activities(
     limit: Annotated[int, Field(ge=1, le=200, description="Rows, newest first.")] = 20,
-    since: Annotated[dt.date | None, _filter({"format": "date", "type": ["string", "null"]}, "From this day.")] = None,
-    until: Annotated[dt.date | None, _filter({"format": "date", "type": ["string", "null"]}, "To this day.")] = None,
+    since: Annotated[dt.date | None, _filter({"format": "date", "type": "string"}, "From this day.")] = None,
+    until: Annotated[dt.date | None, _filter({"format": "date", "type": "string"}, "To this day.")] = None,
     sport: Annotated[
         ActivitySport | None,
-        _filter({"enum": [*get_args(ActivitySport), None], "type": ["string", "null"]}, "Only this sport."),
+        _filter({"enum": [*get_args(ActivitySport)], "type": "string"}, "Only this sport."),
     ] = None,
-    title: Annotated[str | None, _filter({"type": ["string", "null"]}, "Part of the title, any case.")] = None,
+    title: Annotated[str | None, _filter({"type": "string"}, "Part of the title, any case.")] = None,
 ) -> dict:
     """The athlete's activities as a table, newest first: activity_key (the handle the other
     activity tools take; activity_detail reads one), local date, sport, title, minutes, km, load,
