@@ -378,7 +378,6 @@
 "tests/traen/scripts/test_deploy_scaleway.py": 2.7,
 "tests/traen/scripts/test_dockerfile.py": 0.0,
 "tests/traen/scripts/test_freshener_worker.py": 0.3,
-"tests/traen/scripts/test_hr_coverage_census.py": 4.7,
 "tests/traen/scripts/test_image_renditions.py": 0.1,
 "tests/traen/scripts/test_infra_guard.py": 2.3,
 "tests/traen/scripts/test_plan_guard.py": 0.2,

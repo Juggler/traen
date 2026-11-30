@@ -1,5 +1,5 @@
 """One read-only census connection: what every census script that reads a database opens
-(today ``scripts/hr_coverage_census.py`` and ``scripts/perf/tool_call_census.py``), and the one
+(today ``scripts/perf/tool_call_census.py``), and the one
 place its protections are said.
 
 A census runs this branch's code against PRODUCTION's data, so its connection keeps four rules.
