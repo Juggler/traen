@@ -68,7 +68,7 @@ def athlete_overview(
     ] = None,
 ) -> dict:
     """Everything measured about the athlete as one plain-text brief; power and pace load on
-    today's anchors. Read it first in a new conversation. Sections: coverage, thresholds
+    today's anchors. Read it before planning. Sections: coverage, thresholds
     (anchors, zone names), tests (threshold evidence, test sessions), yearly, scoring, monthly,
     weekly, intensity, performance (bests), wellness, key_sessions, daily, activities. Default:
     coverage, thresholds, yearly, weekly, daily."""
