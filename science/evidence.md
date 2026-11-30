@@ -1663,7 +1663,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none (rule); practitioner (the trim)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 H (pre and post)
 - **Used in:** `traen/transformers/garmin.py` (`session_timer_s`, `hr_coverage`, `_compute_hr_load_score`,
-  `_layer_summary`, `_stream_load`), `traen/sync/hr_coverage_census.py` (`hr_coverage_census`, `longest_gap`: the census lists the rows the longer clock rescales); **Status:** current
+  `_layer_summary`, `_stream_load`); the census that listed the rows the longer clock rescales retired after the full-history retransform of 2026-11-30 applied it; **Status:** current
 
 ### E-S178: A walking step covers about 1.4 m/s, and a run lap below the walk-run transition is a walk
 - **Claim:** a planned walk is estimated at 1.4 m/s. Healthy adults' comfortable walking speed is 1.36-1.43 m/s

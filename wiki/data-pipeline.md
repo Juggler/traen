@@ -633,16 +633,15 @@ un-superseding is the owner's call case by case, and duplicates are recorded, ne
   one pass needs no second phase and a second pass changes nothing.
 - **Wellness re-fetch.** `traen sync --athlete S --days N` re-fetches every day, about five calls
   a day (400 days ≈ 2,000 calls, 10–35 min), under the sync lock. Never in a scheduled slot.
-- **Censuses** (`scripts/hr_coverage_census.py`) connect only through
+- **Censuses** (`scripts/perf/tool_call_census.py`) connect only through
   `scripts/census_db.py` (`census-read-only`): `TRAEN_CENSUS_DSN` as `claude_readonly`
   (`NOBYPASSRLS`), `TZ=Europe/Copenhagen`, read-only transactions, a failure printed as its type
   and SQLSTATE only. Census the source, not the store under suspicion. The load census is a
   command instead (`traen db load-census --athlete S`, what it reads: `traen/sync/load_census.py`),
   so it runs in-region on the deployed build, on `retransform --dry-run`'s read-only engine.
 - **The bug hunt's repairs** (R1–R11, in the bug hunt's record: the [wiki index](README.md) says where; the
-  open ones are listed in `WORKLOG.md`). The census tool stays
-  until its repair runs: R11, the rows below the HR floor (`hr_coverage_census.py`, over
-  `sync/hr_coverage_census.py`). R3 and R5 need no run: the owner found nothing to apply to R3,
+  open ones are listed in `WORKLOG.md`). R11, the rows below the HR floor, ran with the
+  full-history retransform of 2026-11-30, and its census retired with it. R3 and R5 need no run: the owner found nothing to apply to R3,
   and each future session's next write stores its re-derived minutes for R5. R6's census SQL joined a table the cleanup drops, and the capability
   ledger it rebuilt is gone with its command (#662). R8 (Garmin-to-Garmin dedupe) waits on OD-6, and R9 (device
   strength sets and swim reports) on OD-3 and OD-4.
