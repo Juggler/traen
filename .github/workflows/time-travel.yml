@@ -148,7 +148,8 @@ jobs:
       # off — so a 1 s lock_timeout waited out a 6 s holder and a 1 s
       # statement_timeout let pg_sleep(4) finish (verified 2026-09-24). Every test
       # that waits for lock_timeout or statement_timeout inside a pytest.raises, or
-      # shortens the plan writes' LOCK_WAIT, belongs on the --deselect list below;
+      # shortens a bound the server enforces (the plan writes' LOCK_WAIT, the call
+      # recorder's RECORD_TIMEOUT), belongs on the --deselect list below;
       # tests/traen/scripts/test_ci_time_travel_timers.py fails when one is missing (the
       # canary went red on 2026-10-17 for the second).
       - name: Run the suite on the future clock
@@ -164,6 +165,7 @@ jobs:
             --deselect tests/traen/analytics/threshold_state/test_declare_protocol.py::test_an_overlapping_replay_waits_for_the_first_and_is_recognised \
             --deselect tests/traen/app/test_plan_release_blockers.py::test_a_held_week_lock_makes_a_session_restore_busy_within_the_bound \
             --deselect tests/traen/test_repredict.py::test_one_athletes_lock_wait_running_out_is_its_own_busy_error \
+            --deselect tests/traen/app/test_call_recorder.py::test_a_held_lock_delays_the_answer_by_the_records_bound_and_no_more \
             -n auto --timeout=300 \
             2>&1 | tee pytest.log
 
