@@ -8,9 +8,11 @@ review, because nothing kept the workflow's ``--deselect`` list in step with the
 
 A test waits for a Postgres timer when, inside a ``with pytest.raises(...)`` block, it
 sets ``lock_timeout`` or ``statement_timeout`` in SQL, or passes ``lock_timeout_s`` /
-``statement_timeout_s`` to a lock helper; or when it shortens the plan writes' bound
-(``setattr(..., "LOCK_WAIT", ...)``, or by its dotted name, ``setattr("traen.db.scoped.LOCK_WAIT",
-...)``), which only a test of a wait running out does. Each such test must be on the canary's
+``statement_timeout_s`` to a lock helper; or when it shortens a bound the server enforces, the
+plan writes' ``LOCK_WAIT`` or the call recorder's ``RECORD_TIMEOUT`` (``setattr(..., "LOCK_WAIT",
+...)``, or by its dotted name, ``setattr("traen.db.scoped.LOCK_WAIT", ...)``), which only a test
+of a wait running out does. The canary missed ``RECORD_TIMEOUT`` from 2026-11-29: the recorder's
+held-lock test waited out its 6 s holder there on every run. Each such test must be on the canary's
 ``--deselect`` list, and every entry on that list must still name a test.
 """
 
@@ -26,8 +28,10 @@ ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = ROOT / ".github" / "workflows" / "time-travel.yml"
 TIMER_WORDS = ("lock_timeout", "statement_timeout")
 TIMER_KEYWORDS = {"lock_timeout_s", "statement_timeout_s"}
-#: The plan writes' lock-wait bound (``db.scoped.LOCK_WAIT``), which a test shortens to see it run out.
-BOUND = "LOCK_WAIT"
+#: Bounds Postgres enforces as lock_timeout / statement_timeout, which a test shortens to see
+#: them run out: the plan writes' lock wait (``db.scoped.LOCK_WAIT``) and the call recorder's
+#: (``app.mcp.calls.RECORD_TIMEOUT``).
+BOUNDS = {"LOCK_WAIT", "RECORD_TIMEOUT"}
 
 
 def _is_pytest_raises(item: ast.withitem) -> bool:
@@ -52,7 +56,7 @@ def _sets_a_timer(node: ast.AST) -> bool:
 
 
 def _names_the_bound(arg: ast.expr) -> bool:
-    return isinstance(arg, ast.Constant) and isinstance(arg.value, str) and arg.value.split(".")[-1] == BOUND
+    return isinstance(arg, ast.Constant) and isinstance(arg.value, str) and arg.value.split(".")[-1] in BOUNDS
 
 
 def _shortens_the_bound(node: ast.AST) -> bool:
@@ -137,7 +141,9 @@ def test_the_scan_sees_both_shapes_and_ignores_a_lock_held_without_contention(tm
         "def test_bound_shortened(monkeypatch):\n"
         "    monkeypatch.setattr(scoped, 'LOCK_WAIT', '300ms')\n"
         "def test_bound_shortened_by_its_dotted_name(monkeypatch):\n"
-        "    monkeypatch.setattr('traen.db.scoped.LOCK_WAIT', '300ms')\n",
+        "    monkeypatch.setattr('traen.db.scoped.LOCK_WAIT', '300ms')\n"
+        "def test_record_bound_shortened(monkeypatch):\n"
+        "    monkeypatch.setattr(calls, 'RECORD_TIMEOUT', '300ms')\n",
         encoding="utf-8",
     )
     assert timer_tests(tmp_path) == {
@@ -146,4 +152,5 @@ def test_the_scan_sees_both_shapes_and_ignores_a_lock_held_without_contention(tm
         "test_planted.py::TestGroup::test_statement_timer",
         "test_planted.py::test_bound_shortened",
         "test_planted.py::test_bound_shortened_by_its_dotted_name",
+        "test_planted.py::test_record_bound_shortened",
     }
