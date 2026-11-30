@@ -636,7 +636,9 @@ un-superseding is the owner's call case by case, and duplicates are recorded, ne
 - **Censuses** (`scripts/hr_coverage_census.py`) connect only through
   `scripts/census_db.py` (`census-read-only`): `TRAEN_CENSUS_DSN` as `claude_readonly`
   (`NOBYPASSRLS`), `TZ=Europe/Copenhagen`, read-only transactions, a failure printed as its type
-  and SQLSTATE only. Census the source, not the store under suspicion.
+  and SQLSTATE only. Census the source, not the store under suspicion. The load census is a
+  command instead (`traen db load-census --athlete S`, what it reads: `traen/sync/load_census.py`),
+  so it runs in-region on the deployed build, on `retransform --dry-run`'s read-only engine.
 - **The bug hunt's repairs** (R1–R11, in the bug hunt's record: the [wiki index](README.md) says where; the
   open ones are listed in `WORKLOG.md`). The census tool stays
   until its repair runs: R11, the rows below the HR floor (`hr_coverage_census.py`, over
