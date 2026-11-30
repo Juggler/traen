@@ -27,6 +27,7 @@ app is.
 from __future__ import annotations
 
 import copy
+import inspect
 import json
 import typing
 from functools import lru_cache
@@ -598,7 +599,7 @@ def _strength_set_samples() -> list[tuple[Any, bool, bool]]:
     return samples + [([one], True, False) for one in model_only]
 
 
-_DAYS = [("2026-08-19", True, True), (None, True, True), ("19 August", False, False),
+_DAYS = [("2026-08-19", True, True), (None, False, True), ("19 August", False, False),
          ("2026-02-30", False, False), (20260819, False, False)]
 
 #: (tool, parameter) -> (the tool's other arguments, its samples).
@@ -611,10 +612,10 @@ _AGREEMENT_CASES: dict[tuple[str, str], tuple[dict, Any]] = {
     ("recent_activities", "until"): ({}, lambda: _DAYS),
     ("recent_activities", "sport"): ({}, lambda: [
         *[(word, True, True) for word in ("run", "bike", "swim", "strength", "other")],
-        (None, True, True), ("ride", False, False), ("Run", False, False), (1, False, False),
+        (None, False, True), ("ride", False, False), ("Run", False, False), (1, False, False),
     ]),
     ("recent_activities", "title"): ({}, lambda: [
-        ("FTP", True, True), ("50% ftp_x", True, True), ("", True, True), (None, True, True), (5, False, False),
+        ("FTP", True, True), ("50% ftp_x", True, True), ("", True, True), (None, False, True), (5, False, False),
     ]),
 }
 
@@ -639,8 +640,10 @@ def test_a_hand_written_schema_agrees_with_the_model_it_publishes(tool, param):
     rest, samples = _AGREEMENT_CASES[(tool, param)]
     cases = samples()
     # The table keeps the contract itself: no value the model takes is one the schema refuses,
-    # but a top-level null the schema publishes as the omitted argument.
-    assert all(schema_ok for value, schema_ok, model_ok in cases if model_ok and value is not None)
+    # but the null of an optional top-level parameter defaulting to None, which the schema
+    # publishes as the omitted argument (a required parameter's null is held like any value).
+    omitted = inspect.signature(CONTRACT[tool]).parameters[param].default is None
+    assert all(schema_ok for value, schema_ok, model_ok in cases if model_ok and not (value is None and omitted))
     assert {model_ok for _, _, model_ok in cases} == {True, False}
     published = Draft202012Validator(
         schema_for(CONTRACT[tool])["properties"][param], format_checker=Draft202012Validator.FORMAT_CHECKER,

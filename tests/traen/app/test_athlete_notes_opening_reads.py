@@ -1,5 +1,6 @@
-"""The skill's opening reads: planning or reviewing needs all three, a log or a check-in answer alone
-none (WORKLOG D203, plugin 3.2.0), and the safeguards for a read that failed stay."""
+"""The skill's opening reads: planning, reviewing or recording needs all three, a log alone none and a
+check-in answer list_interactions alone, for its id (WORKLOG D203, plugin 3.2.0); the safeguards for a
+read that failed stay."""
 
 from __future__ import annotations
 
@@ -26,19 +27,19 @@ def _skill() -> tuple[str, str]:
     return yaml.safe_load(front)["description"], points[0]
 
 
-def test_the_description_names_the_reads_for_planning_and_reviewing_not_recording():
+def test_the_description_names_the_reads_and_that_a_log_alone_needs_none():
     description, _ = _skill()
-    assert f"read {READS} before planning or reviewing the athlete's training;" in description
-    assert "recording" not in description
+    assert f"read {READS} before planning, reviewing or recording training (a log alone needs none);" in description
 
 
-def test_a_log_or_a_check_in_answer_needs_no_opening_read_and_the_safeguards_stay():
+def test_a_log_needs_no_opening_read_a_check_in_answer_only_its_id_and_the_safeguards_stay():
     _, first = _skill()
     opening = f"Open with {READS}. "
     assert first.startswith(opening)
     # The added sentence comes after the opening, not before it.
     assert first[len(opening):].startswith(
-        "Logging an activity or answering a check-in, and nothing else, needs none of them."
+        "Logging an activity, and nothing else, needs none of them; answering a check-in needs list_interactions"
+        " alone, for the check-in's id."
     )
     assert "Without plan_brief, write no plan change, advise no step from recall and ask what is in force." in first
     assert "Without list_interactions, ask what the athlete has reported before changing the plan." in first
@@ -46,9 +47,11 @@ def test_a_log_or_a_check_in_answer_needs_no_opening_read_and_the_safeguards_sta
 
 def test_the_project_block_says_the_same_in_the_athletes_voice():
     block = _flat(BLOCK.read_text(encoding="utf-8"))
-    assert f"Use {READS} before you plan or review my training;" in block
-    assert "logging my activity or my answer to a check-in, and nothing else, needs none of them." in block
-    assert "record anything" not in block
+    assert f"Use {READS} before you plan, review or record anything about my training;" in block
+    assert (
+        "logging an activity of mine, and nothing else, needs none of them, and my answer to a check-in only"
+        " list_interactions." in block
+    )
 
 
 def test_the_plugin_is_released_as_3_2_0_in_both_manifests():

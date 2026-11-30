@@ -8,8 +8,8 @@ depends_on: [memory]
 # Project block
 
 The skill hands the athlete a short block to paste into their Claude Project's instructions. Every
-conversation in that Project then uses plan_brief, athlete_overview and list_interactions before planning
-or reviewing; a log or a check-in answer alone needs none of them (WORKLOG D203). If one cannot be read, Claude tells the athlete, treats nothing in it as lapsed,
+conversation in that Project then uses plan_brief, athlete_overview and list_interactions before planning,
+reviewing or recording; a log alone needs none of them, a check-in answer only list_interactions (D203). If one cannot be read, Claude tells the athlete, treats nothing in it as lapsed,
 and asks before planning without it. The block carries no safety text and no link to a document.
 
 ## Open questions
