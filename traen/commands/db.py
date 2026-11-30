@@ -196,6 +196,51 @@ def _dry_run(
         raise typer.Exit(3)
 
 
+@db_app.command("load-census")
+def db_load_census(
+    athlete: Annotated[str, typer.Option("--athlete", help="The provisioned subject to read.")],
+) -> None:
+    """Print one athlete's load census on a read-only connection; write nothing.
+
+    What the stored load rests on (`traen.sync.load_census` names every section): the basis
+    mix per sport and year with the flat-rate rules told apart, load per hour by basis and by
+    executed label, the plan's forecast on each matched session's own day against its load,
+    how the anchors each day was scored on were admitted and how old they were, and device
+    recordings that overlap. One compact JSON line per section, `{"athlete", "section", "data"}`,
+    keyed by the athlete id (never the login, an email), so each line stays under a log
+    line's limit; progress goes to stderr. It reads at the code's schema, so it runs on a
+    deployed build; against production, with a DSN that forces read-only, as
+    `retransform --dry-run`."""
+    import json
+    import sys
+
+    from traen.db.context import require_explicit_athlete, use_athlete
+    from traen.db.session import create_read_only_engine, session_scope
+    from traen.db.tenancy import UnknownSubjectError, resolve_athlete_id
+    from traen.sync.load_census import load_census
+
+    require_explicit_athlete()
+    try:
+        athlete_id = resolve_athlete_id(athlete)
+    except UnknownSubjectError:
+        typer.echo("not a provisioned user", err=True)
+        raise typer.Exit(3) from None
+
+    def progress(stage: str, done: int, total: int) -> None:
+        typer.echo(f"load census: {done}/{total} {stage}", err=True)
+
+    engine = create_read_only_engine()
+    try:
+        with use_athlete(athlete_id), session_scope(engine) as session:
+            census = load_census(session, progress=progress)
+    finally:
+        engine.dispose()
+    for section, data in census.model_dump(mode="json").items():
+        typer.echo(json.dumps({"athlete": str(athlete_id), "section": section, "data": data},
+                              separators=(",", ":"), sort_keys=True))
+        sys.stdout.flush()
+
+
 @db_app.command("refreeze-strength")
 def db_refreeze_strength(
     athlete: Annotated[str, typer.Option("--athlete", help="The provisioned subject whose ticks to re-freeze.")],
