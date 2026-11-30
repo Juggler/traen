@@ -9,8 +9,8 @@ depends_on: [memory]
 
 The skill teaches the athlete's Claude to keep the plan in traen. Its description names the three opening
 reads, plan_brief, athlete_overview and list_interactions, and makes it load whenever Claude plans,
-reviews or records anything about the athlete's training. Its body opens with the question the plan
-answers: what each session should accomplish for the athlete's goal, and what dose serves it (WORKLOG
+reviews or records training; a log alone needs none of them (WORKLOG D203). Its body
+opens with the question the plan answers: what each session should accomplish for the athlete's goal, and what dose serves it (WORKLOG
 D202). Then it says where the dose is read, how a record is kept, and what to do when a read fails. It
 carries no safety text (WORKLOG D120). For a new athlete it hands over the Project block.
 

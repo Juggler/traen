@@ -399,9 +399,9 @@ def test_a_mid_week_full_read_with_past_and_done_sessions_round_trips_too():
 def test_the_tool_publishes_no_governance_parameters():
     schema = schema_for(tools.put_sessions)
     assert list(schema["properties"]) == ["items", "remove", "brief", "reason"] and schema["required"] == ["reason"]
-    item = schema["properties"]["items"]["anyOf"][0]["items"]
+    item = schema["properties"]["items"]["items"]
     assert set(item["properties"]) == {"session_yaml", "base_revision", "allow_duplicate"}
-    removal = schema["properties"]["remove"]["anyOf"][0]["items"]
+    removal = schema["properties"]["remove"]["items"]
     assert set(removal["properties"]) == {"session_id", "base_revision"}
     assert tools.tool_annotations(tools.put_sessions) == {
         "readOnlyHint": False, "destructiveHint": True, "idempotentHint": False, "openWorldHint": False,

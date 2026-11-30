@@ -6,16 +6,15 @@ built: done
 
 # athlete_overview
 
-A new conversation knows nothing about the athlete, so Claude reads this first: one plain-text brief of
-what traen measured, from the first recorded activity to today. It has a dozen sections, from coverage,
-thresholds and zone names through years, weeks and days to single activities; Claude can name sections
-or ask for all, and a default set comes otherwise.
+Claude reads this before planning: one plain-text brief of what traen measured, from the first activity
+to today, in thirteen sections from coverage and thresholds to single activities. Claude names sections
+or asks for all; otherwise a default set comes, which leaves the threshold evidence and tests one call
+away (WORKLOG D203).
 
 Power rides and runs are re-scored on today's anchors for the brief alone, so years compare on
-output, not effort felt then; the rest, swims too, keep their stored load. The brief
-holds measured data only: nothing planned, and none of the athlete's own words, answers or profile. It
-has a character budget; over it, windows shrink first and the brief says it was cut. Sessions
-imported from the athlete's pre-device log are named as such.
+output; the rest keep their stored load. The brief holds measured data only: nothing planned, and none
+of the athlete's words, answers or profile. Over its character budget, windows shrink first and the
+brief says it was cut. Sessions imported from the pre-device log are named as such.
 
 ## Open questions
 
@@ -30,3 +29,5 @@ imported from the athlete's pre-device log are named as such.
   verified: tests/traen/analytics/overview/test_overview_brief.py::test_the_budget_is_a_hard_ceiling_and_shrinks_the_windows_first
 - AC-3: WHEN the brief is read THEN nothing is written.
   verified: tests/traen/analytics/overview/test_overview_brief.py::test_the_overview_writes_nothing
+- AC-4: WHEN no section is named THEN the default set holds no threshold evidence table, and `tests` holds it.
+  verified: tests/traen/app/test_tool_athlete_overview.py::test_the_threshold_history_is_one_call_from_the_default_set

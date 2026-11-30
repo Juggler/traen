@@ -71,7 +71,9 @@ def test_the_three_tools_are_optional_reads_mcp_is_not_built_with():
         })
     # months is bounded on the surface, fit defaults off, and the history selectors are both optional.
     history_schema = schema_for(tools.session_history)
-    assert history_schema["properties"]["months"]["anyOf"][0] == {"type": "integer", "minimum": 1, "maximum": 24}
+    months = history_schema["properties"]["months"]
+    assert {k: months[k] for k in ("type", "minimum", "maximum")} == {"type": "integer", "minimum": 1, "maximum": 24}
+    assert "anyOf" not in months and "default" not in months
     assert history_schema.get("required", []) == []
     assert schema_for(tools.session_kinetics)["properties"]["fit"]["default"] is False
 
@@ -170,7 +172,7 @@ def test_the_docstrings_name_the_constants_the_code_enforces():
     history = said(tools.session_history)
     assert f"at most {MAX_HISTORY}" in history and f"the {HISTORY_MONTHS} months before" in history
     # The surface's bound on months IS the read's bound (the annotation is a literal).
-    months = schema_for(tools.session_history)["properties"]["months"]["anyOf"][0]
+    months = schema_for(tools.session_history)["properties"]["months"]
     assert months["maximum"] == MAX_HISTORY_MONTHS
     assert f"Default {HISTORY_MONTHS}." in schema_for(tools.session_history)["properties"]["months"]["description"]
 

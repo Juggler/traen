@@ -34,7 +34,8 @@ from sqlalchemy import Engine, event, select
 from tests.traen.activity_fixtures import add_activity, add_raw
 from tests.traen.mcp_calls import ToolError, mcp_call
 from tests.traen.plan_seed import seed_week
-from traen.app.mcp.toolspec import build_specs
+from traen.app.mcp.toolspec import build_specs, validated_arguments
+from traen.app.tools import reads
 from traen.coach.athlete import set_athlete_timezone
 from traen.db.context import use_athlete
 from traen.db.models import ActivityResult, RawActivity, SyncRun
@@ -287,7 +288,8 @@ def test_strength_sets_are_a_typed_array_of_objects():
     to check (below): the definition budget holds the fields, not the whole model."""
     prop = _spec("log_activity").json_schema["properties"]["strength_sets"]
     check = Draft202012Validator(prop)
-    assert check.is_valid([SET]) and check.is_valid(None)
+    # A top-level null is published as the omitted argument (WORKLOG D203); the model still takes one.
+    assert check.is_valid([SET]) and not check.is_valid(None)
     without_status = {k: v for k, v in SET.items() if k != "status"}
     for bad in (json.dumps([SET]), [json.dumps(SET)], SET, [[SET]], [without_status], [{**SET, "reps": 8}],
                 [{**SET, "actual_reps": "eight"}]):
@@ -548,7 +550,10 @@ def test_the_filters_are_in_the_published_schema_and_checked():
     schema = _spec("recent_activities").json_schema["properties"]
     assert {"limit", "since", "until", "sport", "title"} == set(schema)
     since = Draft202012Validator(schema["since"])
-    assert since.is_valid("2026-08-19") and since.is_valid(None)
+    # A filter is published as its plain type (WORKLOG D203): omitting it is how to leave it off,
+    # and the call still takes an explicit null.
+    assert since.is_valid("2026-08-19") and not since.is_valid(None)
+    assert validated_arguments(reads.recent_activities, {"since": None}) == {"since": None}
     sport = Draft202012Validator(schema["sport"])
     assert all(sport.is_valid(word) for word in ("run", "bike", "swim", "strength", "other"))
     assert not sport.is_valid("ride")

@@ -236,6 +236,10 @@ def test_week_review_says_the_week_rests_on_the_estimate():
              "basis": LoadBasis.DURATION, "hr": steady_series(172, 25)},
             {"sport": SportType.RUN, "days_ago": 12, "minutes": 40, "load": 45.0,
              "basis": LoadBasis.DURATION, "hr": steady_series(165, 25)},
+            # The estimate reads only days before today, so on a Monday this week's run is not
+            # among its sessions: the earlier ones must carry it on their own.
+            {"sport": SportType.RUN, "days_ago": 16, "minutes": 40, "load": 45.0,
+             "basis": LoadBasis.DURATION, "hr": steady_series(170, 25)},
         ],
     )
     with use_subject(SUBJECT):

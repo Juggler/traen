@@ -1,0 +1,61 @@
+"""The skill's opening reads: planning, reviewing or recording needs all three, a log alone none and a
+check-in answer list_interactions alone, for its id (WORKLOG D203, plugin 3.2.0); the safeguards for a
+read that failed stay."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[3]
+SKILL = ROOT / "plugins" / "traen" / "skills" / "athlete-notes" / "SKILL.md"
+BLOCK = SKILL.parent / "assets" / "project-instructions.md"
+READS = "plan_brief, athlete_overview and list_interactions"
+
+
+def _flat(text: str) -> str:
+    return " ".join(text.split())
+
+
+def _skill() -> tuple[str, str]:
+    """The skill's frontmatter description and its first numbered point."""
+    _, front, body = SKILL.read_text(encoding="utf-8").split("---", 2)
+    points = [_flat(p) for p in re.split(r"\n\d+\. ", body)[1:]]
+    return yaml.safe_load(front)["description"], points[0]
+
+
+def test_the_description_names_the_reads_and_that_a_log_alone_needs_none():
+    description, _ = _skill()
+    assert f"read {READS} before planning, reviewing or recording training (a log alone needs none);" in description
+
+
+def test_a_log_needs_no_opening_read_a_check_in_answer_only_its_id_and_the_safeguards_stay():
+    _, first = _skill()
+    opening = f"Open with {READS}. "
+    assert first.startswith(opening)
+    # The added sentence comes after the opening, not before it.
+    assert first[len(opening):].startswith(
+        "Logging an activity, and nothing else, needs none of them; answering a check-in needs list_interactions"
+        " alone, for the check-in's id."
+    )
+    assert "Without plan_brief, write no plan change, advise no step from recall and ask what is in force." in first
+    assert "Without list_interactions, ask what the athlete has reported before changing the plan." in first
+
+
+def test_the_project_block_says_the_same_in_the_athletes_voice():
+    block = _flat(BLOCK.read_text(encoding="utf-8"))
+    assert f"Use {READS} before you plan, review or record anything about my training;" in block
+    assert (
+        "logging an activity of mine, and nothing else, needs none of them, and my answer to a check-in only"
+        " list_interactions." in block
+    )
+
+
+def test_the_plugin_is_released_as_3_2_0_in_both_manifests():
+    plugin = json.loads((ROOT / "plugins" / "traen" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    (entry,) = [p for p in market["plugins"] if p["name"] == "traen"]
+    assert plugin["version"] == entry["version"] == "3.2.0"
