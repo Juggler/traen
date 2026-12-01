@@ -834,6 +834,19 @@ def test_llm_guard_keeps_the_driver_factories_inside_the_ledger(offender):
     assert "_offender_structured_factory.py imports the driver factory `get_structured_driver`" in result.detail
 
 
+def test_llm_guard_keeps_the_turn_factory_inside_the_ledger(offender):
+    """The port's second verb is held like the first: `get_turn_driver(p).turn(spec)` from a script
+    spends outside `tracked_turn`, so importing it anywhere but traen/llm/accounting.py fails."""
+    offender(
+        "scripts/_offender_turn_factory.py",
+        "from traen.llm.drivers import get_turn_driver\n\n\n"
+        "def spend(spec):\n    return get_turn_driver(spec.model.provider).turn(spec)\n",
+    )
+    result = architecture.check_llm_accounting_chokepoint()
+    assert not result.ok
+    assert "_offender_turn_factory.py imports the driver factory `get_turn_driver`" in result.detail
+
+
 def test_llm_guard_admits_only_the_lazy_factories_to_a_drivers_own_names(offender):
     """A driver class reaches three places and only one is legal: the lazy import
     inside a factory of the port module. At module level in the port it becomes a
@@ -881,7 +894,9 @@ def test_llm_guard_port_rules_are_derived_from_definitions_not_hand_lists():
     assert {"AsyncOpenAI", "DefaultAsyncHttpxClient"} <= architecture._vendor_bound_names(
         ROOT / "traen/llm/drivers/openai.py"
     )
-    assert architecture._driver_factories(ROOT / "traen/llm/drivers/__init__.py") == {"get_structured_driver"}
+    assert architecture._driver_factories(ROOT / "traen/llm/drivers/__init__.py") == {
+        "get_structured_driver", "get_turn_driver",
+    }
     assert set(architecture.PORT_MODULES.values()) == {"traen/llm/drivers/__init__.py"}
 
 

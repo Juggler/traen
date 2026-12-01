@@ -6,6 +6,13 @@ for this work, and was a real mistake once: it sends ~16k tokens of harness cont
 call whatever the tool list says, and structured output spends a *second* turn (the
 model answers in prose, then re-expresses it as the object).
 
+``tracked_turn`` is **one turn of a tool loop**: a single Messages API request with tools attached,
+for the one caller that needs Claude's own tool use, the data-quiz eval
+(``scripts/eval/data_quiz.py``). It is still one request, priced and recorded as one: the caller
+drives the loop (runs each tool, sends the results back) and so writes every byte the model reads;
+no agent harness rides along. Its ledger writer is injectable (``ledger_writer``), so an eval run on
+production's read-only role, which cannot insert a ledger row, collects its events instead.
+
 **No vendor SDK is imported here.** The drivers under ``traen/llm/drivers/`` own that,
 and the harness (``check_llm_accounting_chokepoint``) fails any other module that
 imports one — so a future consumer cannot reach a provider directly and spend outside
@@ -217,6 +224,16 @@ async def tracked_message(
         ),
         client=client,
     )
+    await _account(consumer=consumer, subject=subject, spec_model=spec_model, result=result, ledger_writer=None)
+    return result
+
+
+async def _account(*, consumer: str, subject: str, spec_model, result, ledger_writer) -> None:
+    """Price one request's usage and record it, best-effort: the shared tail of both verbs.
+
+    ``ledger_writer`` takes ``(subject=..., events=...)``; None is :func:`record_cost_events`, read
+    when the call is made (so a test's monkeypatch of the module's writer reaches it).
+    """
     # Price and record under the model we ASKED for, not the one the response echoes.
     #
     # This used to pass `result.model` — the provider's own echo — on the reasoning that
@@ -232,12 +249,13 @@ async def tracked_message(
     # is the tier we are invoiced under, whatever the response calls itself.
     if result.model and result.model != spec_model.wire_id:
         logger.warning(
-            "structured_model_echo_differs",
+            "llm_model_echo_differs",
             requested=spec_model.ref,
             echoed=result.model,
             consumer=consumer,
             note="priced under the requested ref; the provider may have substituted a model",
         )
+    writer = ledger_writer or record_cost_events
     try:
         events = cost_events_from_usage(
             consumer=consumer,
@@ -252,7 +270,7 @@ async def tracked_message(
         # lets the timeout actually return rather than joining a stuck thread.
         with anyio.move_on_after(LEDGER_WRITE_TIMEOUT_S) as scope:
             await anyio.to_thread.run_sync(
-                lambda: record_cost_events(subject=subject, events=events),
+                lambda: writer(subject=subject, events=events),
                 abandon_on_cancel=True,
             )
         if scope.cancelled_caught:
@@ -263,6 +281,50 @@ async def tracked_message(
             )
     except Exception:
         logger.exception("llm cost accounting failed", consumer=consumer)
+
+
+async def tracked_turn(
+    *,
+    consumer: str,
+    subject: str,
+    model_ref: str,
+    effort: str,
+    system: str,
+    messages: list[dict],
+    tools: list[dict],
+    max_tokens: int,
+    client=None,
+    ledger_writer=None,
+):
+    """The accounted turn: one Messages API request with tools, the next step of a loop the caller
+    drives. Returns the driver's ``TurnResult`` (the content blocks as the API sent them).
+
+    ``model_ref`` and ``effort`` are checked as the bounded call's are (``resolve_structured``: the
+    registry's efforts and the non-streaming ``max_tokens`` ceiling), before anything is spent. A
+    provider without a turn driver is refused (``get_turn_driver``). ``client`` is injected in tests;
+    ``ledger_writer`` replaces :func:`record_cost_events` (an eval that collects its events rather
+    than writing them). The ledger write is best-effort, as for ``tracked_message``.
+    """
+    if not _CONSUMER_RE.fullmatch(consumer):
+        raise ValueError(f"consumer must look like '<surface>:<variant>', got {consumer!r}")
+
+    from traen.llm.drivers import TurnSpec, get_turn_driver
+    from traen.llm.models import Effort, resolve_structured
+
+    spec_model = resolve_structured(model_ref, effort, max_tokens)
+    driver = get_turn_driver(spec_model.provider)
+    result = await driver.turn(
+        TurnSpec(
+            model=spec_model,
+            effort=Effort(effort),
+            system=system,
+            messages=messages,
+            tools=tools,
+            max_tokens=max_tokens,
+            cache_group=consumer,
+        ),
+        client=client,
+    )
+    await _account(consumer=consumer, subject=subject, spec_model=spec_model, result=result,
+                   ledger_writer=ledger_writer)
     return result
-
-

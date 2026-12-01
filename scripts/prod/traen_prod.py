@@ -73,22 +73,29 @@ def _operator() -> tuple[str, str, str]:
     return profile["secret_key"], profile["default_project_id"], profile.get("default_region", region)
 
 
-def database_url(write: bool) -> str:
-    """The production role's URL (the app's with `write`, else the read-only one); never printed.
+def secret_value(name: str) -> str:
+    """The latest enabled version of the Secret Manager secret ``/traen/<name>``, decoded; never printed.
 
     Over Secret Manager's REST API, not `scw_cli.secret_value`: Windows Application Control
-    blocks the CLI on the operator's machine at times (WORKLOG D162).
+    blocks the CLI on the operator's machine at times (WORKLOG D162). A refusal names the
+    secret and the status, never a value.
     """
     key, project, region = _operator()
     response = httpx.get(
         SECRETS_URL.format(region=region),
-        params={"secret_path": "/traen", "secret_name": WRITE_SECRET if write else READ_SECRET, "project_id": project},
+        params={"secret_path": "/traen", "secret_name": name, "project_id": project},
         headers={"X-Auth-Token": key},
         timeout=30,
     )
     if response.status_code != 200:
-        sys.exit(f"traen_prod: Secret Manager answered {response.status_code}")
-    return base64.b64decode(response.json()["data"]).decode()
+        sys.exit(f"traen_prod: Secret Manager answered {response.status_code} for {name}")
+    # Stripped: a version written with a trailing newline would otherwise break a header or a URL.
+    return base64.b64decode(response.json()["data"]).decode().strip()
+
+
+def database_url(write: bool) -> str:
+    """The production role's URL (the app's with `write`, else the read-only one); never printed."""
+    return secret_value(WRITE_SECRET if write else READ_SECRET)
 
 
 def _scrubber(url: str):

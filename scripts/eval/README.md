@@ -1,12 +1,14 @@
 # `scripts/eval/` — the opt-in, billable evaluation
 
-Nothing in this directory runs in CI. The script here spends tokens, so it runs only when
-someone asks it to.
+The gate never runs these scripts: each spends tokens, so each runs only when someone asks it to,
+or, for the text quiz alone, when `tool-text.yml` runs it on `main`. None gates anything.
 
 | Script | Question it answers |
 |---|---|
 | `swim_parse.py` | Does the schema-constrained swim parse hold on the labelled corpus? |
 | `shoe_pick.py` | Does the shoe pick name the right kind of run, per kind, slice and language? |
+| `tool_text_quiz.py` | Which passages of the text traen gives the athlete's Claude mislead a fresh model? |
+| `data_quiz.py` | Given the read tools, does Claude find the right data with few calls, and answer right? |
 
 ## The swim parse (`swim_parse.py`)
 
@@ -65,3 +67,49 @@ E-A77). All cases are made up; none is athlete data.
 
 Arm B costs about 0.00017 USD a call, and is the default since. The fixed rule scored 48.1 % on the held-out part.
 The held-out part is kept outside the repository as the independent check, and is never tuned against.
+
+## The tool-text quiz (`tool_text_quiz.py`)
+
+Two fresh models (Haiku 5.5 with thinking off, Sonnet 5.5 at `low`) get only the text traen gives the
+athlete's Claude, in three layers (the definitions and the skill's listing; then the skill and its Project
+block; then the contract) and 23 questions with known answers (`tests/traen/tool_text_quiz/questions.json`),
+three runs each. A question every arm misses, with the words its answer quoted, names a passage that misleads;
+one only the cheaper arm misses needs more detail (agent-patterns E-A115). A question whose evidence is no
+longer in the text is reported stale and not asked: update it with the text. The questions are a tuning set;
+`--questions <file>` runs a held-out set kept outside the repository to confirm an edit (E-A113). Under 1 USD a
+run. `.github/workflows/tool-text.yml` runs it on `main` whenever the published text changes and writes the
+report as the job summary; the key comes from Secret Manager (`--from-secret`).
+
+```
+uv run python scripts/eval/tool_text_quiz.py --dry-run
+uv run python scripts/eval/tool_text_quiz.py --from-secret --json <file outside the repo>
+```
+
+## The data quiz (`data_quiz.py`)
+
+Five questions an athlete asks about their own training (`tests/traen/data_quiz/tasks.json`: zones against
+the plan last week, the sessions that went off plan, hours per sport this month against last, the three
+longest runs, the peak load week) go to Sonnet 5.5 in a tool loop over the published read tools on the
+athlete's real data. **The verdict is the answer**, checked against an expected answer built with plain SQL
+from the stored rows, never through the tools under test (E-A114); the calls made against each task's ideal
+path, the wasted, missing and failed calls, the characters of tool output read, seconds, tokens and cost
+stand beside it as a diagnostic. `plan_brief`, `plan_items`, `training_forecast` and `plan_audit` are left
+out: they read the plan-item store the read-only role cannot read, so the run measures finding data with the
+tools alone, without the skill's opening reads.
+
+It reads athlete data, so it runs only from the owner's PC against production on the read-only role, never
+in CI or a cloud session (it refuses to run with `ANTHROPIC_BASE_URL` set), and writes the transcripts and
+expected answers to `--out`, which must lie outside every git work tree. A few dollars a run.
+
+```
+python scripts/eval/data_quiz.py --dry-run --today 2026-12-01
+python scripts/eval/data_quiz.py --from-secret --subject <email> --out <folder outside the repo> [--repeat 3]
+```
+
+## The weekly call report (`scripts/perf/tool_call_census.py --days 7 --markdown`)
+
+Not an eval, but its third measure: from the call record on production, the plugin's failed calls by code,
+whether a failure was retried and got through, the reads the tool text asks for that were skipped before a
+plan write, a tool called three or more times in one sitting, and the published tools nobody called. The
+record holds no arguments, so a call to the wrong tool does not show; the two quizzes cover that.
+`tool-text.yml` runs it every Monday as a job summary, counts only.
