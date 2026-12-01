@@ -74,15 +74,21 @@ def _operator() -> tuple[str, str, str]:
 
 
 def database_url(write: bool) -> str:
-    """The production role's URL (the app's with `write`, else the read-only one); never printed.
+    """The production role's URL (the app's with `write`, else the read-only one); never printed."""
+    return secret_value(WRITE_SECRET if write else READ_SECRET)
+
+
+def secret_value(name: str) -> str:
+    """The latest enabled version of the Secret Manager secret ``/traen/<name>``; never printed.
 
     Over Secret Manager's REST API, not `scw_cli.secret_value`: Windows Application Control
-    blocks the CLI on the operator's machine at times (WORKLOG D162).
+    blocks the CLI on the operator's machine at times (WORKLOG D162). The evals' `--from-secret`
+    reads `ANTHROPIC_API_KEY` through it (`scripts/eval/README.md`).
     """
     key, project, region = _operator()
     response = httpx.get(
         SECRETS_URL.format(region=region),
-        params={"secret_path": "/traen", "secret_name": WRITE_SECRET if write else READ_SECRET, "project_id": project},
+        params={"secret_path": "/traen", "secret_name": name, "project_id": project},
         headers={"X-Auth-Token": key},
         timeout=30,
     )
