@@ -1,14 +1,15 @@
 name: tool text clarity
 
-# Two measures of how clear traen's tool text is to the athlete's own Claude (scripts/eval/README.md,
-# "The tool-text quiz"; wiki/agent-patterns.md E-A110). Neither gates anything: a low score is read in
+# Two measures of how clear traen's tool text is to the athlete's own Claude (scripts/eval/README.md;
+# wiki/agent-patterns.md E-A113 to E-A116; WORKLOG D204). Neither gates anything: a low score is read in
 # the job summary, never a red run.
 #
-#   quiz   The text quiz (scripts/eval/tool_text_quiz.py): a fresh, cheap model gets only the text
-#          traen publishes (the tool definitions, the skill, the contract) and about 20 questions with
-#          known answers; a wrong answer, with the words it quoted, names a passage that misleads. It
-#          runs when that text changes on main, and on demand; about 2 cents a run (Haiku 5.5, three
-#          runs a question). Only repository text reaches the model and the summary.
+#   quiz   The text quiz (scripts/eval/tool_text_quiz.py): two fresh models (Haiku 5.5 with thinking
+#          off, Sonnet 5.5 at low) get only the text traen publishes (the tool definitions, the skill,
+#          the contract) and about 20 questions with known answers, three runs each; a question every
+#          model misses, with the words it quoted, names a passage that misleads. It runs when that
+#          text changes on main, and on demand; under 1 USD a run. Only repository text reaches the
+#          models and the summary.
 #   calls  The weekly confusion report (scripts/perf/tool_call_census.py --days 7 --markdown) from the
 #          call record on production, on the read-only role: failures, retries, reads skipped before a
 #          write, repeats, unused tools. Counts only: `tool_calls` holds no text, and the report prints
@@ -38,14 +39,6 @@ on:
         type: choice
         options: [both, quiz, calls]
         default: both
-      model:
-        description: "The quiz's model ref"
-        type: string
-        default: "anthropic:claude-haiku-5-5"
-      effort:
-        description: "The quiz's effort (none is thinking off)"
-        type: string
-        default: "none"
 
 permissions:
   contents: read
@@ -78,12 +71,9 @@ jobs:
           SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
           SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
           SCW_DEFAULT_REGION: fr-par
-          MODEL: ${{ inputs.model || 'anthropic:claude-haiku-5-5' }}
-          EFFORT: ${{ inputs.effort || 'none' }}
           PYTHONUNBUFFERED: "1"
         run: >-
-          uv run --frozen python scripts/eval/tool_text_quiz.py --from-secret
-          --model "$MODEL" --effort "$EFFORT" --repeat 3
+          uv run --frozen python scripts/eval/tool_text_quiz.py --from-secret --repeat 3
           --markdown "$GITHUB_STEP_SUMMARY" --json quiz.json
       - uses: actions/upload-artifact@v4
         if: always()

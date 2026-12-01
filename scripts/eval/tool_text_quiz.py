@@ -779,31 +779,19 @@ def markdown_report(report: Report) -> str:
 
 
 def _secret_value(name: str) -> str | None:
-    """``/traen/<name>`` from Secret Manager, over its REST API with the operator's credentials (as
-    ``traen_prod.database_url`` reads its URLs); None, with the reason on stderr, when it cannot be read. The
-    value is never printed."""
-    import base64
-
+    """``/traen/<name>`` from Secret Manager through ``traen_prod.secret_value`` (the operator's key, over the
+    REST API); None, with the reason on stderr, when it cannot be read. The value is never printed."""
     import httpx
 
     from scripts.prod import traen_prod
 
     try:
-        key, project, region = traen_prod._operator()
-    except SystemExit as exc:  # it exits with its reason
+        return traen_prod.secret_value(name).strip()
+    except SystemExit as exc:  # it exits with its reason, which names no secret
         print(f"cannot read {name} from Secret Manager: {exc}", file=sys.stderr)
-        return None
-    try:
-        response = httpx.get(traen_prod.SECRETS_URL.format(region=region),
-                             params={"secret_path": "/traen", "secret_name": name, "project_id": project},
-                             headers={"X-Auth-Token": key}, timeout=30)
     except httpx.HTTPError as exc:
         print(f"cannot read {name} from Secret Manager: {type(exc).__name__}", file=sys.stderr)
-        return None
-    if response.status_code != 200:
-        print(f"cannot read {name} from Secret Manager: it answered {response.status_code}", file=sys.stderr)
-        return None
-    return base64.b64decode(response.json()["data"]).decode().strip()
+    return None
 
 
 def key_names(arms: Iterable[Arm]) -> list[str]:
