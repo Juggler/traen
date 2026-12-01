@@ -1,8 +1,9 @@
 """Tool-text quiz: ask fresh, cheap models factual questions about the text traen gives the athlete's Claude, and
 report the passages that mislead them.
 
-Opt-in and billable (cents a run); CI never runs it, and it gates nothing: the exit code is 0 whatever the score
-(its parts are unit-tested without a model: ``tests/traen/eval/test_tool_text_quiz.py``). It measures clarity.
+Billable (under 1 USD a run with both default arms). The gate never runs it, and it gates nothing: the exit code is
+0 whatever the score (its parts are unit-tested without a model: ``tests/traen/eval/test_tool_text_quiz.py``). It
+measures clarity. ``.github/workflows/tool-text.yml`` runs it on ``main`` when the text changes, and on demand.
 Run it after a change to a published tool's definition, the ``athlete-notes`` skill or the Structured Authoring
 Contract, and again after each rewrite of a passage it flagged.
 
