@@ -120,7 +120,8 @@ cannot apply is left out, never passed); a judge (Sonnet 5.5, `high`, structured
 and sorts every gap into the owner's diagnosis chain: absent in Garmin, not kept, kept but not shown, shown but
 hard to retrieve, a calculation missing, selection or interpretation, or too few comparable sessions. The report
 counts the gaps by cause, which says which tool gaps matter. Same place, guards and caller as the data quiz; no run
-starts once `--budget` (6 USD) is spent, and the report gives the cost of one round.
+starts once `--budget` (6 USD) is spent, and the report gives the cost of one round (2.25 USD at the
+defaults, 12-01). A swim without lengths, as one logged from a swim report, is read from its work laps.
 
 ```
 python scripts/eval/data_quiz_hard.py --dry-run --today 2026-12-01

@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import io
 import json
 import os
+import sys
 from types import SimpleNamespace
 from typing import get_args
 from zoneinfo import ZoneInfo
@@ -103,6 +105,42 @@ def test_a_swims_repetitions_are_its_active_lengths_between_rests():
     ]
     assert hq.longest_repeat(reps) == 3 and hq.longest_repeat([]) == 0
 
+
+
+def _lap(kind: str, seconds: float, meters: float | None = None) -> hq.Split:
+    return hq.Split(kind=kind, seconds=seconds, meters=meters, avg_hr=None, avg_power=None, avg_pace=None,
+                    elevation_gain_m=None, strokes=None, stroke=None)
+
+
+def test_a_swim_without_lengths_is_read_from_its_work_laps_and_the_rests_after_them():
+    # A swim logged from the athlete's report: warm-up 200 (an easy lap), 4 x 100 with rests, easy 100, 3 x 100.
+    # The first hard round read none of these, since it looked for lengths only (2026-12-01).
+    splits = [_lap("recovery", 240, 200), _lap("work", 95, 100), _lap("recovery", 20), _lap("work", 97, 100),
+              _lap("recovery", 15), _lap("recovery", 5), _lap("work", 96, 100), _lap("recovery", 20),
+              _lap("work", 99, 100), _lap("recovery", 120, 100), _lap("work", 92, 100), _lap("recovery", 30),
+              _lap("work", 93, 100), _lap("work", 94, 100)]
+    reps = hq.swim_reps(splits)
+    assert [(r["distance_m"], r["swim_s"], r["rest_s"], r["easy"]) for r in reps] == [
+        (200.0, 240.0, None, True),
+        (100.0, 95.0, 20.0, False), (100.0, 97.0, 20.0, False),  # two rest laps in a row are one rest
+        (100.0, 96.0, 20.0, False), (100.0, 99.0, None, False),
+        (100.0, 120.0, None, True),  # an easy swim between sets, not a rest
+        (100.0, 92.0, 30.0, False), (100.0, 93.0, None, False), (100.0, 94.0, None, False),
+    ]
+    assert all(r["lengths"] is None and r["strokes"] is None for r in reps)
+    assert hq.longest_repeat(reps) == 4  # the easy swim ends the first set
+    swim = hq.Activity(
+        id="a", started_at=dt.datetime(2026, 11, 30, 7, tzinfo=CPH), day=dt.date(2026, 11, 30), sport="swim",
+        minutes=40.0, load=None, avg_hr=None, avg_power=None, weighted_power=None, hr_source=None, decoupling=None,
+        indoor=False, anomalies=[], link=None)
+    data = hq.HardData(windows=W, activities=[swim], planned_reps={}, splits={"a": splits}, nights={})
+    facts = hq.facts_swim(data)
+    assert facts["swims"] == [{"date": "2026-11-30", "reps": 9, "longest_repeat": 4, "read_from": "laps"}]
+    answer = _swim((100, 95, 20, None), (100, 97, 20, None), (100, 96, 20, None), (100, 99, None, None),
+                   date="2026-11-30")
+    assert hq.check_swim(answer, facts) == {"swim_found": True, "reps_match_stored": True}
+    easy_named = _swim((100, 120, None, None), date="2026-11-30")
+    assert hq.check_swim(easy_named, facts)["reps_match_stored"] is False  # the easy swim is not a repetition
 
 # ── the checks ───────────────────────────────────────────────────────────────
 
@@ -196,14 +234,14 @@ def _swim(*reps, date="2026-11-25") -> hq.SwimAnswer:
 
 def test_the_swim_and_its_reps_are_stored_ones():
     right = _swim((100, 95, 20, 72), (100, "97 s", 19, 73), (100, 99.5, None, 80))  # no strokes stored on the last
-    assert hq.check_swim(right, SWIM) == {"swim_found": True, "reps_match_lengths": True}
+    assert hq.check_swim(right, SWIM) == {"swim_found": True, "reps_match_stored": True}
     rest_off = _swim((100, 95, 30, 72), (100, 97, 18, 74), (100, 99, None, None))
-    assert hq.check_swim(rest_off, SWIM)["reps_match_lengths"] is False
+    assert hq.check_swim(rest_off, SWIM)["reps_match_stored"] is False
     a_rep_too_many = _swim((100, 95, 20, 72), (100, 97, 18, 74), (100, 99, None, None), (100, 101, None, None))
-    assert hq.check_swim(a_rep_too_many, SWIM)["reps_match_lengths"] is False
-    assert hq.check_swim(_swim(date="2026-11-18"), SWIM) == {"swim_found": False, "reps_match_lengths": None}
-    assert hq.check_swim(_swim(), {"swim": None}) == {"swim_found": None, "reps_match_lengths": None}
-    assert hq.check_swim(_swim(), SWIM)["reps_match_lengths"] is False  # no reps named
+    assert hq.check_swim(a_rep_too_many, SWIM)["reps_match_stored"] is False
+    assert hq.check_swim(_swim(date="2026-11-18"), SWIM) == {"swim_found": False, "reps_match_stored": None}
+    assert hq.check_swim(_swim(), {"swim": None}) == {"swim_found": None, "reps_match_stored": None}
+    assert hq.check_swim(_swim(), SWIM)["reps_match_stored"] is False  # no reps named
 
 
 RESPONSE = {"daily": {"2026-11-24": {"load": 120.0, "sessions": ["run 60 min"]}},
@@ -354,6 +392,20 @@ def test_a_failed_or_refused_judgment_fails_the_run_with_its_reason_and_no_text(
         assert score_.verdict == f"FAIL; judge failed ({why}); 0 calls of 24"
 
 
+
+def test_a_follow_ups_judge_sees_the_calls_its_first_question_made():
+    # The first hard round judged a re-examination as resting on nothing, for its judge never saw the first
+    # question's calls, whose results the follow-up's conversation held (2026-12-01).
+    base = dq.Run(task="bike_hr_at_power", run=1, stop="end_turn", finished=True, answer_text=BIKE_ANSWER,
+                  calls=[dq.CallRecord(tool="activity_detail", arguments={"activity_id": "r1"}, output_chars=900)],
+                  turns=2, seconds=1.0, usage=dq.Usage(), system="s", messages=[])
+    follow = base.model_copy(update={"task": "robustness", "answer_text": ROBUST_ANSWER, "calls": []})
+    prompt = hq.judge_prompt(_task("robustness"), follow, {"checked_rides_exist": True}, RIDES, base)
+    assert ("### Its calls (1), whose results the follow-up's conversation holds\n\n"
+            '- activity_detail {"activity_id": "r1"}: 900 chars') in prompt
+    assert "## The calls made (0, cap 12)\n\n(none)" in prompt
+    assert "earlier answer" not in hq.judge_prompt(_task("bike_hr_at_power"), base, {}, RIDES)
+
 # ── the command ──────────────────────────────────────────────────────────────
 
 
@@ -382,6 +434,17 @@ def test_the_dry_run_fills_the_questions_and_a_follow_up_brings_its_first_questi
     assert "[bike_hr_at_power]" in out and "[robustness]" in out and "[exposure]" not in out
     assert "(2026-09-07 to 2026-11-29)" in out and "a follow-up of bike_hr_at_power" in out
 
+
+
+@pytest.mark.parametrize("quiz", [dq, hq], ids=["data-quiz", "hard-quiz"])
+def test_a_report_with_a_character_the_console_lacks_still_prints(quiz, monkeypatch):
+    # The first hard round crashed printing its report on a Windows console piped as cp1252 (a minus sign, U+2212).
+    console = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr(sys, "stdout", console)
+    monkeypatch.setattr(quiz, "dry_run", lambda tasks, today: "HRV \u22121.9 ms \u2192 lower")
+    assert quiz.main(["--dry-run", "--today", "2026-12-01"]) == 0
+    console.flush()
+    assert console.buffer.getvalue().decode("cp1252") == "HRV ?1.9 ms ? lower\n"
 
 # ── the facts, on stored rows ────────────────────────────────────────────────
 

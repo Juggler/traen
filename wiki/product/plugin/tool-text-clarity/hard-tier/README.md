@@ -16,7 +16,8 @@ or too few comparable sessions. The count per cause says which tool gaps matter.
 
 ## Open questions
 
-- Does the judge sort a gap as a careful reader would? The first run's transcripts are the check.
+- Does the judge sort a gap as a careful reader would? In the first run (12-01) mostly yes; the swim gap
+  and the follow-up were mis-sorted for lack of facts, since fixed.
 
 ## Works when
 
@@ -28,3 +29,5 @@ or too few comparable sessions. The count per cause says which tool gaps matter.
   verified: tests/traen/eval/test_data_quiz_hard.py::test_the_facts_are_read_from_the_stored_rows_and_an_answer_read_off_them_passes_every_check
 - AC-4: WHEN the budget is spent THEN no further run starts.
   verified: tests/traen/eval/test_data_quiz_hard.py::test_no_run_starts_once_the_budget_is_spent_and_a_follow_up_needs_a_finished_first_question
+- AC-5: WHEN a swim has no lengths THEN its repetitions are read from its work laps.
+  verified: tests/traen/eval/test_data_quiz_hard.py::test_a_swim_without_lengths_is_read_from_its_work_laps_and_the_rests_after_them
