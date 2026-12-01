@@ -787,7 +787,7 @@ def _secret_value(name: str) -> str | None:
     from scripts.prod import traen_prod
 
     try:
-        return traen_prod.secret_value(name).strip()
+        return traen_prod.secret_value(name)
     except SystemExit as exc:  # it exits with its reason, which names no secret
         print(f"cannot read {name} from Secret Manager: {exc}", file=sys.stderr)
     except httpx.HTTPError as exc:

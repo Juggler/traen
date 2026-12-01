@@ -870,7 +870,7 @@ def arguments_cover(made: dict[str, Any], wanted: dict[str, Any], w: dict[str, s
         if key == "iso_week":
             ok = _week_value(got, w) == _week_value(want, w)
         elif key in ("since", "start"):
-            ok = str(got) <= str(want)
+            ok = str(got)[:10] <= str(want)
         elif key in ("until", "end"):
             ok = str(got)[:10] >= str(want)
         elif key in ("limit", "days"):
@@ -1067,7 +1067,9 @@ async def take(task: Task, *, today: dt.date, subject: str, run_tool: ToolRunner
             break
         uses = [block for block in result.content if block.get("type") == "tool_use"]
         if not uses:
-            stop, finished = result.stop_reason or "end_turn", True
+            # Only a turn the model ended itself is an answer; a refusal or a paused turn is unfinished.
+            stop = result.stop_reason or "end_turn"
+            finished = stop in ("end_turn", "stop_sequence")
             break
         if len(calls) + len(uses) > max_calls:
             stop = "call_cap"

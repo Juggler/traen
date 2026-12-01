@@ -445,6 +445,16 @@ def test_the_call_cap_ends_the_run_unfinished():
     assert dq.score_run(_task("peak_load_week"), run, PEAK, W).verdict.startswith("UNFINISHED (call_cap)")
 
 
+def test_a_turn_the_model_did_not_end_itself_is_unfinished():
+    client = _Client(lambda n: _message(TextBlock(type="text", text=ANSWER), stop_reason="refusal"))
+    run = _take(_task("peak_load_week"), client, _runner({}, []))
+    assert (run.finished, run.stop) == (False, "refusal")
+
+
+def test_a_since_argument_with_a_time_covers_its_day():
+    assert dq.arguments_cover({"since": "2026-10-05T00:00:00"}, {"since": "2026-10-05"}, W)
+
+
 def test_a_failed_turn_ends_the_run_with_its_type_only():
     def reply(n):
         raise RuntimeError("upstream said: secret-text")

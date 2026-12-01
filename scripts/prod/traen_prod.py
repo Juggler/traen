@@ -89,7 +89,8 @@ def secret_value(name: str) -> str:
     )
     if response.status_code != 200:
         sys.exit(f"traen_prod: Secret Manager answered {response.status_code} for {name}")
-    return base64.b64decode(response.json()["data"]).decode()
+    # Stripped: a version written with a trailing newline would otherwise break a header or a URL.
+    return base64.b64decode(response.json()["data"]).decode().strip()
 
 
 def database_url(write: bool) -> str:

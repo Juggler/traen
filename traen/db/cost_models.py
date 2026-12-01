@@ -45,7 +45,7 @@ class LLMCostEvent(AthleteScopedMixin, Base):
     # wrong number is the one outcome this whole ledger is designed to avoid.
     #
     # A genuine substitution is still not lost: `accounting` logs
-    # `structured_model_echo_differs` with both ids when the echo disagrees.
+    # `llm_model_echo_differs` with both ids when the echo disagrees.
     model: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     cost_usd: Mapped[float | None] = mapped_column(Float, nullable=True)
     # Where cost_usd came from: "computed" (we priced tokens through

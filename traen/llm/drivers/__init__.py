@@ -108,7 +108,13 @@ def get_structured_driver(provider: Provider) -> StructuredDriver:
 
 
 class TurnSpec(BaseModel):
-    """One request of a tool loop: the conversation so far and the tools the model may call."""
+    """One request of a tool loop: the conversation so far and the tools the model may call.
+
+    The messages, tools and returned blocks stay the Messages API's own dicts, not Pydantic models, on
+    purpose: an assistant turn must go back byte for byte (a thinking block's signature included), and
+    a model of each block kind would re-serialize what the API asks to receive unchanged. The boundary
+    that is typed is the spec and the result around them.
+    """
 
     model_config = ConfigDict(frozen=True)
 

@@ -249,7 +249,7 @@ async def _account(*, consumer: str, subject: str, spec_model, result, ledger_wr
     # is the tier we are invoiced under, whatever the response calls itself.
     if result.model and result.model != spec_model.wire_id:
         logger.warning(
-            "structured_model_echo_differs",
+            "llm_model_echo_differs",
             requested=spec_model.ref,
             echoed=result.model,
             consumer=consumer,

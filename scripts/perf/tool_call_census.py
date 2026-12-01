@@ -369,7 +369,9 @@ MARKDOWN_ROWS = 10
 
 
 def _number(value: int | float | None) -> str:
-    return "n/a" if value is None else f"{value:g}"
+    if value is None:
+        return "n/a"
+    return str(int(value)) if float(value).is_integer() else f"{value:g}"
 
 
 def _table(header: Sequence[str], rows: Sequence[Sequence[object]]) -> list[str]:
