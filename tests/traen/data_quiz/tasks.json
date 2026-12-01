@@ -8,6 +8,7 @@
     {"sport": "run | bike | swim | strength | other", "metric": "heart_rate | power | pace", "zone": "Z2", "planned_min": 0.0, "actual_min": 0.0}
    ]
   },
+  "answer_note": "One row per sport, metric and zone with time in it last week, whether or not the plan set any; planned_min is null where it set none.",
   "ideal": [
    {"tool": "week_review", "arguments": {"iso_week": "last", "detail": true}}
   ],
@@ -46,11 +47,11 @@
   "checks": [
    {"id": "missed_named", "text": "Every planned session of last week with no activity is named, as missed."},
    {"id": "changed_named", "text": "Every session done more than 20 % off its planned minutes, or as another sport, is named, as changed."},
-   {"id": "none_done_named", "text": "No session done within 10 % of its planned minutes is named, nor a session the plan does not hold."},
+   {"id": "named_are_real", "text": "Every session named is one the plan held last week, and none the athlete did is named missed."},
    {"id": "minutes_match", "text": "Each named session's planned and actual minutes are within 5 % (or 1 min) of the stored ones."}
   ],
   "unchecked": [
-   "A session done 10-20 % off its planned minutes may be named or not.",
+   "A session done 10-20 % off its planned minutes may be named or not; one done within 10 % may be named changed, for a difference its minutes do not show (fewer sets, another route).",
    "How a changed session differed beyond its minutes and sport (pace, zones, structure)."
   ]
  },
@@ -60,6 +61,7 @@
   "answer_shape": {
    "months": {"YYYY-MM": {"run": 0.0, "bike": 0.0}}
   },
+  "answer_note": "One key per sport trained that month.",
   "ideal": [
    {"tool": "athlete_overview", "arguments": {"sections": ["monthly"]}}
   ],

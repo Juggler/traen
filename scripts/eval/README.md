@@ -99,7 +99,8 @@ tools alone, without the skill's opening reads.
 
 It reads athlete data, so it runs only from the owner's PC against production on the read-only role, never
 in CI or a cloud session (it refuses to run with `ANTHROPIC_BASE_URL` set), and writes the transcripts and
-expected answers to `--out`, which must lie outside every git work tree. A few dollars a run.
+expected answers to `--out`, which must lie outside every git work tree. Its calls leave no row in the call
+record (caller `eval`). Under 1 USD for three runs of each task (2026-12-01).
 
 ```
 python scripts/eval/data_quiz.py --dry-run --today 2026-12-01
