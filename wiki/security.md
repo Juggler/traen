@@ -73,6 +73,13 @@ Athlete data is **never** committed to git; git holds code only.
   `infra.yml`: `apply` on `main` (the key sits in the `production` environment, which only `main`
   may use, so no branch's workflow reads it), and a plan guard that fails any plan deleting or
   replacing a stateful resource (`scripts/infra/plan_guard.py`, whose docstring names them).
+- **GitHub Actions → production, read-only (`tool-text.yml`, WORKLOG D204).** Two jobs on `main`
+  only, through the `production` environment's key: the weekly call report reads `tool_calls` as
+  `claude_readonly` (`scripts/perf/tool_call_census.py --from-secret`, through `scripts/census_db.py`)
+  and prints counts only, never a call's time, an id or an email, since a public repository's job
+  summary is public; the text quiz reads the app's `ANTHROPIC_API_KEY` from Secret Manager and sends
+  the model repository text only (`scripts/eval/tool_text_quiz.py`). Neither prints a secret; the
+  data quiz, which reads athlete data, never runs here (`scripts/eval/README.md`).
 - **An agent → production.** Reads only, from a local session, as `claude_readonly`: SELECT-only,
   `NOBYPASSRLS`, with every table that holds a secret, every fenced table and the stored pages'
   content revoked ([`traen/db/readonly_grants.py`](../traen/db/readonly_grants.py); principle 7).

@@ -1,0 +1,124 @@
+name: tool text clarity
+
+# Two measures of how clear traen's tool text is to the athlete's own Claude (scripts/eval/README.md,
+# "The tool-text quiz"; wiki/agent-patterns.md E-A110). Neither gates anything: a low score is read in
+# the job summary, never a red run.
+#
+#   quiz   The text quiz (scripts/eval/tool_text_quiz.py): a fresh, cheap model gets only the text
+#          traen publishes (the tool definitions, the skill, the contract) and about 20 questions with
+#          known answers; a wrong answer, with the words it quoted, names a passage that misleads. It
+#          runs when that text changes on main, and on demand; about 2 cents a run (Haiku 5.5, three
+#          runs a question). Only repository text reaches the model and the summary.
+#   calls  The weekly confusion report (scripts/perf/tool_call_census.py --days 7 --markdown) from the
+#          call record on production, on the read-only role: failures, retries, reads skipped before a
+#          write, repeats, unused tools. Counts only: `tool_calls` holds no text, and the report prints
+#          no timestamp (a public repository's job summary is public).
+#
+# The Anthropic key and the read-only URL are read from Scaleway Secret Manager per run
+# (scripts/prod/traen_prod.py, secret_value) with the key of the `production` environment, which
+# only `main` may use, so no branch's run reads them (wiki/security.md, "GitHub Actions → production").
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - plugins/traen/**
+      - docs/mcp/authoring-contract.md
+      - traen/app/tools/**
+      - traen/app/mcp/toolspec.py
+      - scripts/eval/tool_text_quiz.py
+      - tests/traen/tool_text_quiz/**
+  # Monday 06:37 UTC: the seven days before. Off the hour, where GitHub delays or drops schedules.
+  schedule:
+    - cron: "37 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      run:
+        description: "Which measure to run"
+        type: choice
+        options: [both, quiz, calls]
+        default: both
+      model:
+        description: "The quiz's model ref"
+        type: string
+        default: "anthropic:claude-haiku-5-5"
+      effort:
+        description: "The quiz's effort (none is thinking off)"
+        type: string
+        default: "none"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tool-text-${{ github.event_name }}
+  cancel-in-progress: false
+
+jobs:
+  quiz:
+    name: text quiz
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.run != 'calls')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d  # v10.0.1
+        with:
+          version: "0.13.7"  # the image's uv (tests/traen/scripts/test_ci_workflow_pins.py)
+          enable-cache: true
+      - run: uv sync --locked --no-dev
+      - name: Quiz
+        env:
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+          SCW_DEFAULT_REGION: fr-par
+          MODEL: ${{ inputs.model || 'anthropic:claude-haiku-5-5' }}
+          EFFORT: ${{ inputs.effort || 'none' }}
+          PYTHONUNBUFFERED: "1"
+        run: >-
+          uv run --frozen python scripts/eval/tool_text_quiz.py --from-secret
+          --model "$MODEL" --effort "$EFFORT" --repeat 3
+          --markdown "$GITHUB_STEP_SUMMARY" --json quiz.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tool-text-quiz
+          path: quiz.json
+          if-no-files-found: ignore
+
+  calls:
+    name: weekly call report
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.run != 'quiz')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d  # v10.0.1
+        with:
+          version: "0.13.7"  # the image's uv (tests/traen/scripts/test_ci_workflow_pins.py)
+          enable-cache: true
+      - run: uv sync --locked --no-dev
+      - name: The last seven days of tool calls
+        shell: bash  # with -o pipefail: a failed census fails the step through the tee
+        env:
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+          SCW_DEFAULT_REGION: fr-par
+          # The deployment's zone: the census reads each athlete's calendar in it (scripts/census_db.py).
+          TZ: Europe/Copenhagen
+          PYTHONUNBUFFERED: "1"
+        run: >-
+          uv run --frozen python scripts/perf/tool_call_census.py --from-secret --days 7 --markdown
+          | tee -a "$GITHUB_STEP_SUMMARY"
