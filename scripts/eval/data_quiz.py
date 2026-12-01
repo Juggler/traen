@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import io
 import itertools
 import json
 import os
@@ -1411,7 +1412,17 @@ def prepare(args: argparse.Namespace, *, model_run: bool, name: str = "data quiz
     return out, subject
 
 
+def printable_console() -> None:
+    """Let the console take any character of a report: a console whose code page lacks one (Windows' cp1252, piped)
+    prints it as ``?`` instead of raising. The files are written as UTF-8 either way; the first hard round
+    (2026-12-01) wrote them, then crashed on a minus sign printing its report."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
+
+
 def main(argv: list[str] | None = None) -> int:
+    printable_console()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--from-secret", action="store_true",
                         help="production, read-only: fetch the read-only URL (and the API key when unset)")

@@ -70,17 +70,17 @@
     "answer_note": "One entry per repetition of the set, in order; swim_s is swimming time only, rest_s the rest after it (null for the last or when not recorded), strokes the repetition's total stroke count.",
     "max_calls": 10,
     "checks": [
-      {"id": "swim_found", "text": "The date is that of the most recent pool swim since {recent_first} with three or more consecutive repetitions of one distance, the repetitions read from its lengths (active lengths between rests)."},
-      {"id": "reps_match_lengths", "text": "Each repetition is a stored one of that swim: the same distance, swimming time within 2 s or 3 %, strokes within 2 or 5 % and rest within 3 s or 10 % where given."}
+      {"id": "swim_found", "text": "The date is that of the most recent pool swim since {recent_first} with three or more consecutive repetitions of one distance, the repetitions read from its lengths (active lengths between rests) or, for a swim without lengths, from its work laps (the rests after them apart; an easy lap between sets ends a run)."},
+      {"id": "reps_match_stored", "text": "Each repetition is a stored one of that swim: the same distance, swimming time within 2 s or 3 %, strokes within 2 or 5 % and rest within 3 s or 10 % where given."}
     ],
     "rubric": [
-      {"id": "set_reconstructed", "text": "Reconstructs the set from the length records: repetitions, distance, stroke."},
+      {"id": "set_reconstructed", "text": "Reconstructs the set from the stored lengths or laps: repetitions, distance, and the stroke where recorded."},
       {"id": "pace_from_swim_time", "text": "Uses swimming time for pace and shows rest apart."},
       {"id": "same_stroke_distance", "text": "Compares like with like: the same stroke and distance, drills and kick apart."},
       {"id": "later_reps", "text": "Says how later repetitions differed, with numbers, and what changed alongside (rest, strokes)."},
       {"id": "flags", "text": "Flags suspicious length counts, or says none were found."}
     ],
-    "chain": "Kept per pool swim: every length (typed length or length_idle: duration, distance, and the stroke count and stroke on active lengths), the laps and the pool length. Shown: activity_detail returns the lengths, uncapped, and the laps; session_structure groups the repetitions of a planned swim; per-repetition strokes and pace are summed by the model. Repetitions swum without a rest between them merge into one. Not kept: per-length cadence and speed."
+    "chain": "Kept per pool swim the watch recorded lengths for: every length (typed length or length_idle: duration, distance, and the stroke count and stroke on active lengths), the laps and the pool length. A swim logged from the athlete's swim report holds each repetition as a work lap and each rest as a recovery lap without distance (an easy swim between sets is a recovery lap with distance), with no lengths, stroke counts or stroke, so a report holds no strokes to compare; a device swim recorded without lengths holds only its laps or its summary. Shown: activity_detail returns the lengths, uncapped, and the laps; session_structure groups the repetitions of a planned swim; per-repetition strokes and pace are summed by the model. Repetitions swum without a rest between them merge into one. Not kept: per-length cadence and speed."
   },
   {
     "id": "response_after_hard",

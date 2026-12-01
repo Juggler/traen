@@ -481,10 +481,23 @@ def facts_rides(data: HardData) -> dict:
 
 
 def swim_reps(splits: list[Split]) -> list[dict]:
-    """A pool swim's repetitions: each run of active lengths (``length``) up to an idle one (``length_idle``, its
-    rest; idle lengths in a row add up), with its distance, swimming time, strokes (None if a length has none) and
-    stroke (``mixed`` when its lengths differ)."""
+    """A pool swim's repetitions. From its lengths when it has them: each run of active lengths (``length``) up to
+    an idle one (``length_idle``, its rest; idle lengths in a row add up), with its distance, swimming time, strokes
+    (None if a length has none) and stroke (``mixed`` when its lengths differ). A swim without lengths (one logged
+    from the athlete's swim report, or a device swim recorded without them) is read from its laps: each ``work`` lap
+    a repetition, a ``recovery`` lap without distance the rest after it, and one with distance an easy swim between
+    sets (``easy``), as :func:`traen.transformers.swim_report.build_splits` writes them."""
     reps: list[dict] = []
+    if not any(s.kind in ("length", "length_idle") for s in splits):
+        for s in splits:
+            if s.kind == "recovery" and not s.meters:
+                if reps and not reps[-1]["easy"]:
+                    reps[-1]["rest_s"] = (reps[-1]["rest_s"] or 0.0) + s.seconds
+            elif s.kind in ("work", "recovery"):
+                reps.append({"distance_m": round(s.meters or 0.0, 1), "swim_s": round(s.seconds, 1),
+                             "strokes": s.strokes, "stroke": s.stroke, "lengths": None, "rest_s": None,
+                             "easy": s.kind == "recovery"})
+        return reps
     lengths: list[Split] = []
 
     def close_rep(rest: float | None) -> None:
@@ -494,6 +507,7 @@ def swim_reps(splits: list[Split]) -> list[dict]:
             "swim_s": round(sum(s.seconds for s in lengths), 1),
             "strokes": None if any(s.strokes is None for s in lengths) else sum(s.strokes or 0 for s in lengths),
             "stroke": strokes.pop() if len(strokes) == 1 else "mixed", "lengths": len(lengths), "rest_s": rest,
+            "easy": False,
         })
 
     for s in splits:
@@ -511,26 +525,35 @@ def swim_reps(splits: list[Split]) -> list[dict]:
 
 
 def longest_repeat(reps: list[dict]) -> int:
-    """The most consecutive repetitions of one distance."""
+    """The most consecutive repetitions of one distance; an easy swim between sets ends a run."""
     best = run = 0
-    for i, rep in enumerate(reps):
-        run = run + 1 if i and abs(rep["distance_m"] - reps[i - 1]["distance_m"]) < 1 else 1
+    previous: dict | None = None
+    for rep in reps:
+        if rep["easy"]:
+            run, previous = 0, None
+            continue
+        run = run + 1 if previous is not None and abs(rep["distance_m"] - previous["distance_m"]) < 1 else 1
+        previous = rep
         best = max(best, run)
     return best
 
 
 def facts_swim(data: HardData) -> dict:
-    """The swims since ``recent_first``, each with its longest repeat of one distance; the latest with three or more,
-    with its repetitions (:func:`swim_reps`)."""
+    """The swims since ``recent_first``, each with its longest repeat of one distance and whether it was read from
+    lengths or laps; the latest with three or more, with its repetitions (:func:`swim_reps`)."""
     swims = [(a, swim_reps(data.splits.get(a.id, []))) for a in _between(data, "recent_first", "today")
              if a.sport == "swim"]
     qualifying = [(a, reps) for a, reps in swims if longest_repeat(reps) >= 3]
     swim = None
     if qualifying:
         a, reps = qualifying[-1]
-        swim = {"date": a.day.isoformat(), "minutes": a.minutes, "reps": reps}
-    return {"swims": [{"date": a.day.isoformat(), "reps": len(reps), "longest_repeat": longest_repeat(reps)}
-                      for a, reps in swims], "swim": swim}
+        swim = {"date": a.day.isoformat(), "minutes": a.minutes, "read_from": _read_from(reps), "reps": reps}
+    return {"swims": [{"date": a.day.isoformat(), "reps": len(reps), "longest_repeat": longest_repeat(reps),
+                       "read_from": _read_from(reps)} for a, reps in swims], "swim": swim}
+
+
+def _read_from(reps: list[dict]) -> str | None:
+    return None if not reps else "lengths" if reps[0]["lengths"] is not None else "laps"
 
 
 def facts_response(data: HardData) -> dict:
@@ -655,15 +678,15 @@ def check_bike(answer: BikeAnswer, facts: dict) -> dict[str, bool | None]:
 def check_swim(answer: SwimAnswer, facts: dict) -> dict[str, bool | None]:
     swim = facts["swim"]
     if swim is None:
-        return {"swim_found": None, "reps_match_lengths": None}
+        return {"swim_found": None, "reps_match_stored": None}
     if _iso(answer.activity_date) != swim["date"]:
-        return {"swim_found": False, "reps_match_lengths": None}
+        return {"swim_found": False, "reps_match_stored": None}
     matched = dq._match_rows(
-        answer.reps, swim["reps"],
+        answer.reps, [rep for rep in swim["reps"] if not rep.get("easy")],
         lambda rep, stored: dq.close(_num(rep.distance_m), stored["distance_m"], absolute=1.0),
         lambda rep, stored: abs((_num(rep.swim_s) or 0.0) - stored["swim_s"]),
     )
-    return {"swim_found": True, "reps_match_lengths": bool(answer.reps) and all(
+    return {"swim_found": True, "reps_match_stored": bool(answer.reps) and all(
         stored is not None and dq.close(_num(rep.swim_s), stored["swim_s"], absolute=2.0, relative=0.03)
         and _close_if_both(rep.strokes, stored["strokes"], 2.0, 0.05)
         and _close_if_both(rep.rest_s, stored["rest_s"], 3.0, 0.10)
@@ -762,17 +785,24 @@ def _check_line(task: HardTask, check_id: str, result: bool | None) -> str:
     return f"- {check_id}: {state}. {text}"
 
 
+def _call_lines(calls: list) -> str:
+    return "\n".join(f"- {c.tool} {json.dumps(c.arguments, ensure_ascii=False, default=str)}: {c.output_chars} chars"
+                     + (f", error {c.error_code}" if c.is_error else "") for c in calls) or "(none)"
+
+
 def judge_prompt(task: HardTask, run: dq.Run, checks: dict[str, bool | None], facts: dict,
-                 base_answer: str | None = None) -> str:
-    calls = [f"- {c.tool} {json.dumps(c.arguments, ensure_ascii=False, default=str)}: {c.output_chars} chars"
-             + (f", error {c.error_code}" if c.is_error else "") for c in run.calls]
+                 base: dq.Run | None = None) -> str:
+    """The judge's brief. A follow-up's brief carries its first question's answer and calls too, since the
+    follow-up's conversation holds their results and a re-examination may rest on them without calling again."""
     parts = [f"## The question\n\n{task.question}\n\n{EVIDENCE}"]
-    if base_answer is not None:
-        parts.append(f"## The earlier answer this follow-up re-examines\n\n{base_answer}")
+    if base is not None:
+        parts.append(f"## The earlier answer this follow-up re-examines\n\n{base.answer_text or '(no text)'}\n\n"
+                     f"### Its calls ({len(base.calls)}), whose results the follow-up's conversation holds\n\n"
+                     + _call_lines(base.calls))
     parts += [
         "## The answer\n\n" + (run.answer_text or "(no text)")
         + ("" if run.finished else f"\n\n(The run did not finish: {run.stop}.)"),
-        f"## The calls made ({len(run.calls)}, cap {task.max_calls})\n\n" + ("\n".join(calls) or "(none)"),
+        f"## The calls made ({len(run.calls)}, cap {task.max_calls})\n\n" + _call_lines(run.calls),
         "## The automatic checks\n\n" + ("\n".join(_check_line(task, k, v) for k, v in checks.items()) or "(none)"),
         "## Facts from the database\n\n```json\n" + json.dumps(facts, ensure_ascii=False, default=str) + "\n```",
         f"## What traen keeps and shows for this question\n\n{task.chain}",
@@ -782,7 +812,7 @@ def judge_prompt(task: HardTask, run: dq.Run, checks: dict[str, bool | None], fa
 
 
 async def judge(task: HardTask, run: dq.Run, checks: dict[str, bool | None], facts: dict, *, subject: str,
-                base_answer: str | None = None, model: str = JUDGE_MODEL, effort: str = JUDGE_EFFORT,
+                base: dq.Run | None = None, model: str = JUDGE_MODEL, effort: str = JUDGE_EFFORT,
                 max_tokens: int = JUDGE_MAX_TOKENS, client=None) -> tuple[Judgment | None, str | None, dq.Usage]:
     """``(judgment, error, usage)``: one structured call; a failed, refused or cut-off call is an error, not a
     crash."""
@@ -796,7 +826,7 @@ async def judge(task: HardTask, run: dq.Run, checks: dict[str, bool | None], fac
     try:
         result = await accounting.tracked_message(
             consumer=JUDGE_CONSUMER, subject=subject, model_ref=model, effort=effort, system=JUDGE_SYSTEM,
-            prompt=judge_prompt(task, run, checks, facts, base_answer), output_format=Judgment,
+            prompt=judge_prompt(task, run, checks, facts, base), output_format=Judgment,
             max_tokens=max_tokens, client=client, ledger_writer=collect,
         )
     except Exception as exc:  # noqa: BLE001 — its type only
@@ -857,7 +887,7 @@ async def score_run(task: HardTask, run: dq.Run, facts: dict, *, subject: str, b
     answer = parse_answer(task.id, run.answer_text) if run.finished else None
     checks = CHECKERS[task.id](answer, facts) if answer is not None else {c.id: False for c in task.checks}
     judgment, judge_error, judge_usage = await judge(
-        task, run, checks, facts, subject=subject, base_answer=base.answer_text if base else None, model=judge_model,
+        task, run, checks, facts, subject=subject, base=base, model=judge_model,
         effort=judge_effort, max_tokens=judge_max_tokens, client=client)
     fields = dict(
         task=task.id, run=run.run, finished=run.finished, parsed=answer is not None, stop=run.stop, checks=checks,
@@ -1000,6 +1030,7 @@ def dry_run(tasks: list[HardTask], today: dt.date) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    dq.printable_console()
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--from-secret", action="store_true",
                         help="production, read-only: fetch the read-only URL (and the API key when unset)")
