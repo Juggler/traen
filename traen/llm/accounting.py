@@ -190,6 +190,7 @@ async def tracked_message(
     output_format,
     max_tokens: int,
     client=None,
+    ledger_writer=None,
 ):
     """The accounted bounded call: one request, a schema, no agent harness.
 
@@ -200,8 +201,9 @@ async def tracked_message(
     ``result.parsed`` and never sees a difference, or any JSON to extract.
 
     ``client`` is injected in tests so the whole path is exercised without a key or a
-    token. The ledger write is best-effort in its own transaction: accounting must never
-    cost an athlete their result.
+    token; ``ledger_writer`` replaces :func:`record_cost_events`, as for ``tracked_turn``. The
+    ledger write is best-effort in its own transaction: accounting must never cost an athlete
+    their result.
     """
     if not _CONSUMER_RE.fullmatch(consumer):
         raise ValueError(f"consumer must look like '<surface>:<variant>', got {consumer!r}")
@@ -224,7 +226,8 @@ async def tracked_message(
         ),
         client=client,
     )
-    await _account(consumer=consumer, subject=subject, spec_model=spec_model, result=result, ledger_writer=None)
+    await _account(consumer=consumer, subject=subject, spec_model=spec_model, result=result,
+                   ledger_writer=ledger_writer)
     return result
 
 

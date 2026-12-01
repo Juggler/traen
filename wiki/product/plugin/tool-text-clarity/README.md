@@ -12,7 +12,8 @@ the text traen publishes and about 20 questions with known answers; a question e
 the words it quoted, names a passage that misleads. The data quiz asks a Claude model five real
 questions about the athlete's own training over the read tools and scores its answer against one built
 from the stored data, with the calls it made beside an ideal path. The weekly call report reads the call
-record for failed calls, retries, reads skipped before a write, repeats and unused tools.
+record for failed calls, retries, reads skipped before a write, repeats and unused tools. The
+[hard tier](hard-tier/README.md) asks harder analysis questions and sorts what stops an answer.
 
 ## Open questions
 

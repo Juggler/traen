@@ -9,6 +9,7 @@ or, for the text quiz alone, when `tool-text.yml` runs it on `main`. None gates 
 | `shoe_pick.py` | Does the shoe pick name the right kind of run, per kind, slice and language? |
 | `tool_text_quiz.py` | Which passages of the text traen gives the athlete's Claude mislead a fresh model? |
 | `data_quiz.py` | Given the read tools, does Claude find the right data with few calls, and answer right? |
+| `data_quiz_hard.py` | On harder analysis questions, where does Claude fail, and is it the data, the tools or the model? |
 
 ## The swim parse (`swim_parse.py`)
 
@@ -105,6 +106,25 @@ record (caller `eval`). Under 1 USD for three runs of each task (2026-12-01).
 ```
 python scripts/eval/data_quiz.py --dry-run --today 2026-12-01
 python scripts/eval/data_quiz.py --from-secret --subject <email> --out <folder outside the repo> [--repeat 3]
+```
+
+## The hard tier (`data_quiz_hard.py`)
+
+Six of twenty analysis questions an outside agent drafted for the owner (12-01), adapted to what traen stores
+(`tests/traen/data_quiz/hard_tasks.json`): what changed in training exposure over four weeks against the eight
+before, how an interval set held up, heart rate at matched power over twelve weeks of rides, a swim set rep by
+rep, the nights after demanding sessions over six months, and a robustness check of the cycling answer asked in
+the same conversation. Each question carries the owner's evidence instruction and its own call cap. Code checks
+hold the answer's numbers against facts built with plain SQL where a stored value settles them (a check the data
+cannot apply is left out, never passed); a judge (Sonnet 5.5, `high`, structured output) grades each task's rubric
+and sorts every gap into the owner's diagnosis chain: absent in Garmin, not kept, kept but not shown, shown but
+hard to retrieve, a calculation missing, selection or interpretation, or too few comparable sessions. The report
+counts the gaps by cause, which says which tool gaps matter. Same place, guards and caller as the data quiz; no run
+starts once `--budget` (6 USD) is spent, and the report gives the cost of one round.
+
+```
+python scripts/eval/data_quiz_hard.py --dry-run --today 2026-12-01
+python scripts/eval/data_quiz_hard.py --from-secret --subject <email> --out <folder outside the repo>
 ```
 
 ## The weekly call report (`scripts/perf/tool_call_census.py --days 7 --markdown`)

@@ -397,18 +397,18 @@ class QuizData(NamedTuple):
     notes: dict[str, int]
 
 
-_FROM_ACTIVITIES = "from activity_results ar join raw_activities ra on ra.id = ar.raw_activity_id "
+FROM_ACTIVITIES = "from activity_results ar join raw_activities ra on ra.id = ar.raw_activity_id "
 # The athlete's activities in the window (RLS scopes them): a superseded raw's result is not one.
 ACTIVITIES_SQL = sa.text(
     "select ar.id, ar.started_at, ar.sport_type, ar.duration_minutes, ar.distance_km, ar.load_score, "
     "ar.zone_distribution, ar.power_zone_distribution, ar.planned_session_id "
-    + _FROM_ACTIVITIES
+    + FROM_ACTIVITIES
     + "where ra.superseded_by is null and ar.started_at >= :start and ar.started_at <= :end "
     "order by ar.started_at, ar.id"
 )
 # Results left behind by a superseded raw (supersession deletes them): counted, as a note on the data.
 SUPERSEDED_SQL = sa.text(
-    "select count(*) " + _FROM_ACTIVITIES
+    "select count(*) " + FROM_ACTIVITIES
     + "where ra.superseded_by is not null and ar.started_at >= :start and ar.started_at <= :end"
 )
 SESSIONS_SQL = sa.text("select id, ordinal, day, sport, prescription from plan_sessions where iso_week = :week "
@@ -1045,14 +1045,18 @@ class Run(BaseModel):
 
 async def take(task: Task, *, today: dt.date, subject: str, run_tool: ToolRunner, definitions: list[dict],
                model: str = DEFAULT_MODEL, effort: str = DEFAULT_EFFORT, max_tokens: int = DEFAULT_MAX_TOKENS,
-               max_calls: int = DEFAULT_MAX_CALLS, client=None, run: int = 1) -> Run:
+               max_calls: int = DEFAULT_MAX_CALLS, client=None, run: int = 1, prompt: str | None = None,
+               prior: list[dict[str, Any]] | None = None) -> Run:
     """One run of the task: turns until the model answers without a tool call (finished), a turn's tool calls
     would pass ``max_calls`` (``call_cap``), a turn is cut off (``max_tokens``) or fails. Each assistant turn goes
-    back exactly as it came, thinking blocks included; each tool call runs in order, its result in the next turn."""
+    back exactly as it came, thinking blocks included; each tool call runs in order, its result in the next turn.
+
+    ``prompt`` replaces :func:`user_message` (the hard tier's own); ``prior`` is a finished run's messages, so the
+    prompt is a follow-up in that conversation (its calls and cost are this run's alone)."""
     from traen.llm import accounting
 
     system = system_prompt(today)
-    messages: list[dict[str, Any]] = [{"role": "user", "content": user_message(task)}]
+    messages: list[dict[str, Any]] = [*(prior or []), {"role": "user", "content": prompt or user_message(task)}]
     spent: list = []  # the cost events, collected here: the read-only role cannot write the ledger
 
     def collect(*, subject: str, events: list) -> None:  # the ledger writer's signature
@@ -1365,6 +1369,48 @@ async def run_all(tasks: list[Task], expected: dict[str, dict], w: dict[str, str
     return scores
 
 
+def prepare(args: argparse.Namespace, *, model_run: bool, name: str = "data quiz") -> tuple[Path, str] | None:
+    """``(out, subject)`` once everything a run needs before it reads or spends holds: ``args.out`` outside every git
+    work tree, no proxy, a subject, production's read-only settings (``args.from_secret``), the API key, and a
+    Claude model the tool loop takes (``args.model``, ``args.effort``, ``args.max_tokens``); the census connection
+    named. None, after printing why, when one does not."""
+
+    def refuse(why: str) -> None:
+        print(f"{name}: {why}", file=sys.stderr)
+
+    if args.out is None:
+        return refuse("--out DIR is required (a folder outside the repository: it holds athlete data)")
+    out = outside_repository(args.out)
+    if out is None:
+        return refuse("--out must lie outside the repository and any git work tree (it holds athlete data)")
+    if model_run and os.environ.get("ANTHROPIC_BASE_URL"):
+        return refuse("ANTHROPIC_BASE_URL is set; the eval calls the API directly, never through a proxy")
+    subject = args.subject or os.environ.get("TRAEN_SUBJECT")
+    if not subject:
+        return refuse("name the athlete (--subject, or TRAEN_SUBJECT)")
+    out.mkdir(parents=True, exist_ok=True)
+    if args.from_secret:
+        os.chdir(out)  # no repository .env is read: the settings come from this environment alone
+        _production_environment(subject, model_run=model_run)
+    if model_run and not os.environ.get("ANTHROPIC_API_KEY"):
+        return refuse("ANTHROPIC_API_KEY is not set (--from-secret fetches it)")
+    if model_run:
+        from traen.llm.models import Provider, resolve_structured
+
+        try:  # refused before anything is read or spent, as the turn itself would refuse it
+            spec = resolve_structured(args.model, args.effort, args.max_tokens)
+        except ValueError as refused:
+            return refuse(str(refused))
+        if spec.provider != Provider.ANTHROPIC:  # the one provider with a turn driver (`get_turn_driver`)
+            return refuse(f"{args.model}: the tool loop runs on Anthropic models only")
+    if not os.environ.get(CENSUS_DSN_ENV):
+        from traen.config import get_settings
+
+        settings = get_settings()
+        os.environ[CENSUS_DSN_ENV] = settings.app_database_url or settings.database_url
+    return out, subject
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--from-secret", action="store_true",
@@ -1402,48 +1448,11 @@ def main(argv: list[str] | None = None) -> int:
         print(dry_run(tasks, args.today or athlete_today(local_zone())))
         return 0
 
-    if args.out is None:
-        print("data quiz: --out DIR is required (a folder outside the repository: it holds athlete data)",
-              file=sys.stderr)
-        return 2
-    out = outside_repository(args.out)
-    if out is None:
-        print("data quiz: --out must lie outside the repository and any git work tree (it holds athlete data)",
-              file=sys.stderr)
-        return 2
     model_run = not args.expected_only
-    if model_run and os.environ.get("ANTHROPIC_BASE_URL"):
-        print("data quiz: ANTHROPIC_BASE_URL is set; the eval calls the API directly, never through a proxy",
-              file=sys.stderr)
+    prepared = prepare(args, model_run=model_run)
+    if prepared is None:
         return 2
-    subject = args.subject or os.environ.get("TRAEN_SUBJECT")
-    if not subject:
-        print("data quiz: name the athlete (--subject, or TRAEN_SUBJECT)", file=sys.stderr)
-        return 2
-    out.mkdir(parents=True, exist_ok=True)
-    if args.from_secret:
-        os.chdir(out)  # no repository .env is read: the settings come from this environment alone
-        _production_environment(subject, model_run=model_run)
-    if model_run and not os.environ.get("ANTHROPIC_API_KEY"):
-        print("data quiz: ANTHROPIC_API_KEY is not set (--from-secret fetches it)", file=sys.stderr)
-        return 2
-    if model_run:
-        from traen.llm.models import Provider, resolve_structured
-
-        try:  # refused before anything is read or spent, as the turn itself would refuse it
-            spec = resolve_structured(args.model, args.effort, args.max_tokens)
-        except ValueError as refused:
-            print(f"data quiz: {refused}", file=sys.stderr)
-            return 2
-        if spec.provider != Provider.ANTHROPIC:  # the one provider with a turn driver (`get_turn_driver`)
-            print(f"data quiz: {args.model}: the tool loop runs on Anthropic models only", file=sys.stderr)
-            return 2
-    if not os.environ.get(CENSUS_DSN_ENV):
-        from traen.config import get_settings
-
-        settings = get_settings()
-        os.environ[CENSUS_DSN_ENV] = settings.app_database_url or settings.database_url
-
+    out, subject = prepared
     try:
         engine = read_only_engine(census_dsn())
         expected, meta = expected_answers(engine, subject, [t.id for t in tasks], args.today)
