@@ -1,4 +1,4 @@
-"""The Anthropic structured driver — the bounded call over the Messages API.
+"""The Anthropic drivers — the bounded call and the tool-loop turn, both over the Messages API.
 
 This file and ``openai.py`` are the only places the repo may import a vendor SDK. This
 one binds ``anthropic`` and nothing else.
@@ -25,6 +25,17 @@ thinking is never read (no reasoning field, no summary kept), so it is not displ
 model takes only the rungs its registration lists (``ModelSpec.structured_efforts``):
 Sonnet 5.5 refuses thinking off, the older models take nothing but. A reply cut off at
 ``max_tokens`` is reported as truncated, and every caller treats it as a failure.
+
+**The turn** (:class:`AnthropicTurnDriver`, the port's second verb) is one ``messages.create`` with
+tools attached, for the data-quiz eval's tool loop. Thinking is rendered as ``parse`` renders it
+(:func:`_thinking`). Three cache breakpoints make the loop's caching incremental: the system prompt
+as one cached block, as ``parse`` sends it; the last tool definition, so the definitions (the
+render order is tools, system, messages) are written once and read on every later turn; and the
+last block of the last message, so each turn reads the conversation the turn before wrote and
+writes only its own new tail. Four is the API's limit, and three is all a loop needs. Every content
+block comes back as a plain dict (``model_dump(mode="json", exclude_none=True)``), thinking blocks
+included: with thinking on, the API requires the previous turn's thinking blocks back unchanged in
+the next request, so the caller appends the assistant turn exactly as it came.
 """
 
 from __future__ import annotations
@@ -33,9 +44,17 @@ from typing import Any
 
 from anthropic import AsyncAnthropic
 
-from traen.llm.drivers import StructuredResult, StructuredSpec
+from traen.llm.drivers import StructuredResult, StructuredSpec, TurnResult, TurnSpec
 from traen.llm.events import TokenUsage
 from traen.llm.models import Effort
+
+
+def _thinking(effort: Effort) -> dict[str, Any]:
+    """The request's thinking: off is the request it always was; any other rung is adaptive
+    thinking at that effort, never displayed (nothing reads it)."""
+    if effort is Effort.NONE:
+        return {"thinking": {"type": "disabled"}}
+    return {"thinking": {"type": "adaptive", "display": "omitted"}, "output_config": {"effort": effort.value}}
 
 
 def _usage(raw: Any) -> TokenUsage | None:
@@ -75,12 +94,7 @@ class AnthropicStructuredDriver:
             async with AsyncAnthropic() as owned:
                 return await self.parse(spec, client=owned)
 
-        # Thinking off is the request it always was; any other rung is adaptive thinking at that effort.
-        thinking_kwargs: dict[str, Any] = (
-            {"thinking": {"type": "disabled"}} if spec.effort is Effort.NONE
-            else {"thinking": {"type": "adaptive", "display": "omitted"},
-                  "output_config": {"effort": spec.effort.value}}
-        )
+        thinking_kwargs = _thinking(spec.effort)
         response = await client.messages.parse(
             model=spec.model.wire_id,
             max_tokens=spec.max_tokens,
@@ -119,4 +133,70 @@ class AnthropicStructuredDriver:
             stop_reason=stop_reason,
             truncated=stop_reason == "max_tokens",
             refusal="refused" if refused else None,
+        )
+
+
+_BREAKPOINT = {"type": "ephemeral"}
+
+
+def _block(raw: Any) -> dict[str, Any]:
+    """One response content block as the plain dict the API sent: what the next request takes back."""
+    if isinstance(raw, dict):
+        return dict(raw)
+    return raw.model_dump(mode="json", exclude_none=True)
+
+
+def _tools_with_breakpoint(tools: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The definitions with a breakpoint on the last one; the caller's list is left as it was."""
+    out = [dict(tool) for tool in tools]
+    if out:
+        out[-1]["cache_control"] = _BREAKPOINT
+    return out
+
+
+def _messages_with_breakpoint(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The conversation with a breakpoint on the last block of its last message (the user's: the
+    question, or the tool results of the turn before). A string content becomes one text block,
+    the form that can carry one. Only that message is copied; the caller's are left as they were,
+    so no breakpoint stays behind in the history the next turn sends (the API takes four at most).
+    """
+    if not messages:
+        return []
+    last = dict(messages[-1])
+    content = last.get("content")
+    blocks = [{"type": "text", "text": content}] if isinstance(content, str) else [dict(b) for b in content or []]
+    if blocks:
+        blocks[-1]["cache_control"] = _BREAKPOINT
+    last["content"] = blocks
+    return [*messages[:-1], last]
+
+
+class AnthropicTurnDriver:
+    """``client.messages.create`` with tools: one turn of a loop the caller drives. No
+    ``tool_choice`` is sent (``auto``): Sonnet 5.5 refuses a forced choice, and the question is
+    which calls the model makes on its own."""
+
+    async def turn(self, spec: TurnSpec, *, client: Any = None) -> TurnResult:
+        if spec.effort is Effort.MINIMAL:  # pragma: no cover — ModelSpec forbids it upstream
+            raise ValueError(f"the Anthropic turn driver has no {spec.effort!r} rung")
+        # Injected in tests; a client made here is this call's own and closed when it ends (``parse``).
+        if client is None:
+            async with AsyncAnthropic() as owned:
+                return await self.turn(spec, client=owned)
+
+        response = await client.messages.create(
+            model=spec.model.wire_id,
+            max_tokens=spec.max_tokens,
+            system=[{"type": "text", "text": spec.system, "cache_control": _BREAKPOINT}],
+            tools=_tools_with_breakpoint(spec.tools),
+            messages=_messages_with_breakpoint(spec.messages),
+            **_thinking(spec.effort),
+        )
+        stop_reason = getattr(response, "stop_reason", None)
+        return TurnResult(
+            content=[_block(block) for block in getattr(response, "content", None) or []],
+            stop_reason=stop_reason,
+            model=getattr(response, "model", None) or spec.model.wire_id,
+            usage=_usage(getattr(response, "usage", None)),
+            truncated=stop_reason == "max_tokens",
         )
