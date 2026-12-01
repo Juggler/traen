@@ -712,3 +712,45 @@ entry is never deleted: a newer source marks it `superseded by E-A…`.
 - **Source:** "Define tools", https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools; undated, read 2026-12-01
 - **Checked:** 2026-12-01, by research-scout, for both quizzes
 - **Effect on traen:** the data quiz leaves `tool_choice` at auto and counts the characters of tool output each answer cost (one `week_review` with `detail=true` was 74,318 characters on 12-01); the text quiz sends no tools; extends E-A112; **Status:** current
+
+### E-A117: claude.ai's code sandbox cannot be shown to read a connector's output; its network egress is a separate setting
+- **Finding:** Egress levels: Off, "Package managers only (default)", an allowlist, all domains; Team and Enterprise owners set it, individual plans toggle "Allow network egress" (an allowlist for them is not stated). MCP traffic is apart: "Network communication remains possible through those connections regardless of the network egress setting." No source found says a connector tool's result, resource or embedded resource reaches the sandbox's files without Claude copying it into code.
+- **Source:** "Create and edit files with Claude", https://support.claude.com/en/articles/12111783-create-and-edit-files-with-claude; undated, read 2026-12-01
+- **Checked:** 2026-12-01, by research-scout, for the general data access design (feature development)
+- **Effect on traen:** bulk tables for Claude's own code have no documented hand-off, so the design computes on the server (the project's `data-access-design/DESIGN.md`); **Status:** current
+
+### E-A118: Connector file downloads (beta) are for directory-listed connectors; one result stays under ~150,000 characters
+- **Finding:** "File transfers are in beta and use an experimental MCP extension ... Expect breaking changes." A tool lists downloads in `_meta["io.modelcontextprotocol/files"]` with a signed URL that Anthropic's servers fetch, only for a connector linked to its Connectors Directory listing ("If a connector isn't linked, Claude sends it no files"), from approved hosts, on MCP 2026-07-28; 30 MB a file. The page does not say the file lands in the code sandbox. The result cap stays "~150,000 characters" (240-second timeout); what claude.ai does above it is not stated, and `anthropic/maxResultSizeChars` is Claude Code's only.
+- **Source:** "Support file uploads and downloads", https://claude.com/docs/connectors/building/files.md; "Build an MCP server for Claude", https://claude.com/docs/connectors/building/index.md; undated, read 2026-12-01
+- **Checked:** 2026-12-01, by research-scout, for the general data access design
+- **Effect on traen:** out of reach for traen's custom connector; a bulk read must answer far under the cap (the design caps a query's answer at 40,000 characters); six months of `wellness` (about 200,000 characters, the hard quiz) is over it; extends E-A10; **Status:** current
+
+### E-A119: Programmatic tool calling is stable on the API but excludes MCP connector tools; the API sandbox has no network
+- **Finding:** A tool opts in with `allowed_callers` naming the code execution tool (`code_execution_20260120` or later); Sonnet 5.5 is supported. "The following tools cannot be called programmatically: Tools provided by an MCP connector". The code execution container: "Internet access: Completely disabled".
+- **Source:** "Programmatic tool calling" and "Code execution tool", https://platform.claude.com/docs/en/agents-and-tools/tool-use/programmatic-tool-calling and https://platform.claude.com/docs/en/agents-and-tools/tool-use/code-execution-tool; undated, read 2026-12-01
+- **Checked:** 2026-12-01, by research-scout, for the general data access design
+- **Effect on traen:** the data quiz's API loop cannot reproduce a connector-to-sandbox path, so a design that needs one could not be measured there; a server-side query can; **Status:** current
+
+### E-A120: Code over many tools: aggregate where the data is, return few rows
+- **Finding:** Anthropic: "Every intermediate result must pass through the model"; with code, "The agent sees five rows instead of 10,000"; a sandbox adds "operational overhead and security considerations that direct tool calls avoid". Cloudflare: "LLMs are better at writing code to call MCP, than at calling MCP directly", reading back "only the final results it needs"; no benchmark figures. Neither says when a specific tool still wins, and both assume a sandbox the agent controls.
+- **Source:** "Code execution with MCP", Anthropic Engineering, https://www.anthropic.com/engineering/code-execution-with-mcp, published 2025-11-04; "Code Mode", https://blog.cloudflare.com/code-mode/, published 2025-09-26; read 2026-12-01
+- **Checked:** 2026-12-01, by research-scout, for the general data access design
+- **Effect on traen:** with no sandbox reachable in claude.ai (E-A117), the same principle is served by a query language on the server, over the athlete's own rows; a short fixed read keeps its tool; **Status:** current, inference
+
+### E-A121: Text-to-SQL benchmark scores are unreliable; no small-schema figure for current models
+- **Finding:** "BIRD Mini-Dev and Spider 2.0-Snow have error rates of 52.8% and 62.8%" in their own annotations; rescoring on corrected subsets moved agent results "from -7% to 31% (in relative terms)" and ranks by up to nine places. No primary source gives current models' accuracy on a small documented schema.
+- **Source:** Jin, Choi, Zhu, Kang, "Pervasive Annotation Errors Break Text-to-SQL Benchmarks and Leaderboards", https://arxiv.org/abs/2601.08778, submitted 2026-01-13; read 2026-12-01
+- **Checked:** 2026-12-01, by research-scout, for the general data access design
+- **Effect on traen:** a query tool's accuracy is measured by traen's database-checked quiz with held-out questions (E-A113, E-A114); **Status:** current
+
+### E-A122: Row-level security under model-written SQL: a tenant held in a session setting can be changed by the query
+- **Finding:** PostgreSQL: "Some parameters can only be changed by superusers and users who have been granted SET privilege"; a custom dotted setting such as `app.athlete_id` is not among them (general PostgreSQL behaviour, not stated on that page), so `set_config` inside a query can change it. Views apply "the row-level security policies of the view owner" unless `security_invoker = true`; leakproof functions may run "ahead of the row-security check"; referential integrity checks "always bypass row security".
+- **Source:** PostgreSQL docs, https://www.postgresql.org/docs/current/ddl-rowsecurity.html, /sql-createview.html, /sql-set.html; current version, read 2026-12-01
+- **Checked:** 2026-12-01, by research-scout, for the general data access design
+- **Effect on traen:** traen's policies read `current_setting('app.athlete_id')` (`traen/db/session.py`, `traen/db/tenancy.py`), so model-written SQL must never run on the live database; a per-call copy of one athlete's rows keeps athletes apart by construction; **Status:** current
+
+### E-A123: Locking down an in-process SQL engine: SQLite's authorizer, limits and progress handler; DuckDB's settings are not a sandbox
+- **Finding:** Python `sqlite3`: `set_authorizer` returns OK, DENY or IGNORE per operation; extension loading is off unless enabled; `setlimit` caps runtime limits such as attached databases; a non-zero return from `set_progress_handler` "will terminate the currently executing query"; `execute` takes one statement. DuckDB: `enable_external_access = false`, then `lock_configuration`; "The order of the statements matters"; DuckDB "executes SQL with the full privileges of the user running it", and the settings "are not a substitute for proper sandboxing".
+- **Source:** https://docs.python.org/3/library/sqlite3.html; https://duckdb.org/docs/2.0/operations_manual/securing_duckdb/overview.html; undated, read 2026-12-01
+- **Checked:** 2026-12-01, by research-scout, for the general data access design
+- **Effect on traen:** the design's query runs on an in-memory SQLite copy behind an allowlisting authorizer, `query_only`, zero attached databases, a time limit and row and character caps; DuckDB is the fallback, its lockdown order read first; **Status:** current
