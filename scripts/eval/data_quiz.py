@@ -17,7 +17,8 @@ through the tools under test, nor the analytics they call.
 tools are attached), the task's question and one closing instruction (:func:`user_message`: end with one fenced
 ``json`` block of the answer's shape). The tools are every published tool the registry says only reads
 (``tools.is_read_only``), each defined exactly as ``/mcp`` publishes it (``description_for``, ``schema_for``),
-except :data:`LEFT_OUT`; each call runs as ``traen tool`` runs a read (``toolspec.spec_for``, caller ``cli``). The
+except :data:`LEFT_OUT`; each call runs as ``traen tool`` runs a read (``toolspec.spec_for``), as the caller
+:data:`EVAL_CALLER`, so it leaves no row in the athlete's call record. The
 loop (:func:`take`) ends when the model answers without a tool call, or at ``--max-calls``: that run is unfinished.
 
 **The verdict is the answer.** A run is right when it finished, its last ``json`` block parses into the task's
@@ -125,6 +126,8 @@ class Task(BaseModel):
     id: str
     question: str
     answer_shape: dict[str, Any]
+    #: What the shape alone leaves open (which rows or keys the answer holds), said after it.
+    answer_note: str = ""
     ideal: list[PlannedCall]
     alternatives: list[list[PlannedCall]] = Field(default_factory=list)
     relevant: list[str] = Field(default_factory=list)
@@ -730,7 +733,10 @@ def check_sessions(answer: SessionsAnswer, expected: dict) -> dict[str, bool]:
     return {
         "missed_named": named("missed"),
         "changed_named": named("changed"),
-        "none_done_named": all(m is not None and m["status"] != "done" for m in matched),
+        # A session done on its minutes may be named changed: a difference its minutes do not show (fewer sets,
+        # another route) is the athlete's to call, and the stored rows cannot check it. It is never missed.
+        "named_are_real": all(m is not None and not (m["status"] == "done" and norm_status(row.status) == "missed")
+                              for row, m in zip(answer.sessions, matched)),
         "minutes_match": all(m is None or minutes_right(row, m) for row, m in zip(answer.sessions, matched)),
     }
 
@@ -935,8 +941,9 @@ def system_prompt(today: dt.date) -> str:
 
 def user_message(task: Task) -> str:
     shape = json.dumps(task.answer_shape, ensure_ascii=False)
+    note = f" {task.answer_note}" if task.answer_note else ""
     return (f"{task.question}\n\nEnd your answer with one fenced ```json block holding the answer as a single JSON "
-            f"object of this shape (the values show each field's type and form): {shape}")
+            f"object of this shape (the values show each field's type and form): {shape}.{note}")
 
 
 def offered_tools() -> list[tuple[str, Callable]]:
@@ -962,13 +969,18 @@ class ToolOutput(NamedTuple):
 ToolRunner = Callable[[str, dict[str, Any]], Awaitable[ToolOutput]]
 
 
-def tool_runner(subject: str) -> ToolRunner:
-    """Each offered tool, run as ``traen tool`` runs a read: ``spec_for`` with caller ``cli``, for ``subject``. A
-    tool not offered answers an error, as ``/mcp`` would for a tool it does not have."""
-    from traen.app.mcp.toolspec import spec_for
-    from traen.commands.tool import CLI_CALLER
+#: The quiz's calling surface: a label outside ``TOOL_CALL_CALLERS``, so ``record_call`` writes no ``tool_calls`` row
+#: (a quiz call is not the athlete's, and the weekly report reads that record) and opens no side connection. Only
+#: read tools are offered, and only a write asks for its author.
+EVAL_CALLER = "eval"
 
-    specs = {name: spec_for(name, fn, subject, caller=CLI_CALLER) for name, fn in offered_tools()}
+
+def tool_runner(subject: str) -> ToolRunner:
+    """Each offered tool, run as ``traen tool`` runs a read: ``spec_for`` with caller :data:`EVAL_CALLER`, for
+    ``subject``. A tool not offered answers an error, as ``/mcp`` would for a tool it does not have."""
+    from traen.app.mcp.toolspec import spec_for
+
+    specs = {name: spec_for(name, fn, subject, caller=EVAL_CALLER) for name, fn in offered_tools()}
 
     async def run(name: str, arguments: dict[str, Any]) -> ToolOutput:
         spec = specs.get(name)

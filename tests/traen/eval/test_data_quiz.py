@@ -37,6 +37,12 @@ def _task(task_id: str) -> dq.Task:
 # ── the tasks and their windows ──────────────────────────────────────────────
 
 
+def test_the_closing_instruction_says_what_the_shape_leaves_open():
+    zones, peak = _task("zones_vs_plan"), _task("peak_load_week")
+    assert zones.answer_note and dq.user_message(zones).endswith(f". {zones.answer_note}")
+    assert dq.user_message(peak).endswith("}.")  # no note
+
+
 def test_every_task_has_its_answer_model_expected_builder_and_checker():
     tasks = dq.load_tasks()
     ids = [t.id for t in tasks]
@@ -172,14 +178,17 @@ def _sessions(*rows) -> dq.SessionsAnswer:
         dq.SessionRow(date=d, sport=s, status=st, planned_min=p, actual_min=a) for d, s, st, p, a in rows])
 
 
-def test_off_plan_sessions_named_and_nothing_done_named():
-    right = {"missed_named": True, "changed_named": True, "none_done_named": True, "minutes_match": True}
+def test_off_plan_sessions_named_and_nothing_invented_or_done_called_missed():
+    right = {"missed_named": True, "changed_named": True, "named_are_real": True, "minutes_match": True}
     assert dq.check_sessions(_sessions(*NAMED), SESSIONS) == right
     assert dq.check_sessions(_sessions(*NAMED, ("2026-11-28", "run", "changed", 100, 85)), SESSIONS) == right
-    done = dq.check_sessions(_sessions(*NAMED, ("2026-11-24", "run", "changed", 50, 52)), SESSIONS)
-    assert done["none_done_named"] is False  # within 10 %: done as planned
+    # Done within 10 % of its minutes, named changed: a difference the minutes do not show (the live run of
+    # 2026-12-01 named two strength sessions with fewer sets logged than planned) is the athlete's to call.
+    assert dq.check_sessions(_sessions(*NAMED, ("2026-11-24", "run", "changed", 50, 52)), SESSIONS) == right
+    done_missed = dq.check_sessions(_sessions(*NAMED, ("2026-11-24", "run", "missed", 50, 0)), SESSIONS)
+    assert done_missed["named_are_real"] is False  # it was done
     unplanned = dq.check_sessions(_sessions(*NAMED, ("2026-11-27", "run", "changed", 30, 45)), SESSIONS)
-    assert unplanned["none_done_named"] is False  # the plan holds no such session
+    assert unplanned["named_are_real"] is False  # the plan holds no such session
     assert dq.check_sessions(_sessions(*NAMED[:1], NAMED[2]), SESSIONS)["missed_named"] is False
     as_changed = [NAMED[0], ("2026-11-26", "run", "changed", 40, 0), NAMED[2]]
     assert dq.check_sessions(_sessions(*as_changed), SESSIONS)["missed_named"] is False
@@ -642,13 +651,24 @@ def test_the_expected_answers_are_read_from_the_stored_rows():
         assert all(checks.values()), (task.id, checks)
 
 
-def test_the_default_runner_runs_a_read_as_traen_tool_does():
-    from traen.db.tenancy import provision_user
+def test_the_default_runner_runs_a_read_as_traen_tool_does_and_leaves_no_call_record():
+    from sqlalchemy import func, select
 
-    provision_user(SUBJECT)
+    from traen.db.session import open_session
+    from traen.db.tenancy import provision_user, use_athlete
+    from traen.db.tool_call_models import ToolCall
+
+    def recorded() -> int:
+        with use_athlete(provision_user(SUBJECT)), open_session() as s:
+            return s.execute(select(func.count()).select_from(ToolCall)).scalar_one()
+
+    before = recorded()
     run = dq.tool_runner(SUBJECT)
     answered = anyio.run(run, "sync_status", {})
     assert answered.is_error is False and json.loads(answered.output) is not None
+    # A quiz call is not the athlete's: the weekly report reads this record (on production the read-only role
+    # cannot write it anyway; the live run of 2026-12-01 warned once a call trying).
+    assert recorded() == before
     refused = anyio.run(run, "put_sessions", {})
     assert refused == dq.ToolOutput("ERROR: no tool named 'put_sessions' is attached", True)
     invalid = anyio.run(run, "recent_activities", {"since": "next tuesday"})
