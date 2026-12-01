@@ -239,6 +239,8 @@ def test_an_arm_is_a_model_ref_and_an_effort_checked_by_the_registry():
         quiz.parse_arm("anthropic:claude-sonnet-5-5:none")  # Sonnet 5.5 refuses thinking off
     with pytest.raises(ValueError, match="MODEL_REF:EFFORT"):
         quiz.parse_arm("claude-haiku-5-5")
+    with pytest.raises(ValueError, match="not a Claude model"):  # the quiz measures what Claude reads
+        quiz.parse_arm("openai:gpt-5.6-sol:low")
 
 
 def test_the_arms_are_ranked_cheapest_first():
@@ -447,13 +449,12 @@ def test_from_secret_reads_a_missing_key_into_the_environment(monkeypatch):
     monkeypatch.delenv(quiz.ANTHROPIC_KEY)
     asked: list[str] = []
 
-    def _secret(name):
-        asked.append(name)
+    def _secret():
+        asked.append(quiz.ANTHROPIC_KEY)
         return "from-the-manager"
 
-    arms = [quiz.parse_arm(HAIKU), quiz.parse_arm(SONNET)]
-    assert quiz.preflight(arms, from_secret=False, secret_value=_secret) is not None and asked == []
-    assert quiz.preflight(arms, from_secret=True, secret_value=_secret) is None
+    assert quiz.preflight(from_secret=False, secret_value=_secret) is not None and asked == []
+    assert quiz.preflight(from_secret=True, secret_value=_secret) is None
     assert asked == [quiz.ANTHROPIC_KEY]
     assert os.environ[quiz.ANTHROPIC_KEY] == "from-the-manager"
 

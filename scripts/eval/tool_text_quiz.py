@@ -34,7 +34,8 @@ is the only guard; no test fails when the text changes, so the quiz never blocks
 **The arms** (``--arm MODEL_REF:EFFORT``, repeatable; default ``anthropic:claude-haiku-5-5:none`` and
 ``anthropic:claude-sonnet-5-5:low``, as Sonnet 5.5 refuses thinking off): each arm answers every question
 ``--repeat`` times into :class:`QuizAnswer` (``answer``, and the ``quote`` of the text it rests on). Every pair
-goes through ``traen.llm.models.resolve_structured`` first, which refuses one a model does not take.
+goes through ``traen.llm.models.resolve_structured`` first, which refuses one a model does not take, and an arm
+is a Claude model: the quiz measures what the athlete's Claude reads.
 ``--max-tokens`` sets the ceiling of every arm; without it an arm with thinking off gets 1024 and a thinking arm
 4096, as its thinking is paid from the same ceiling. The calls go through ``traen.llm.accounting.tracked_message``
 grouped by arm and layer: the layer is the system prompt, the stable prefix the driver caches, so each group's
@@ -56,10 +57,10 @@ every arm), each by wrong runs; a passage whose runs disagree within an arm is f
 arm's usage, with its cache fields, and its cost on the ``traen.llm.pricing`` cards. No ledger row is written
 (:func:`collect_usage`). Thinking off is a harder bar than the athlete's Claude has; the header says so.
 
-**The run's preconditions**: an Anthropic arm needs ``ANTHROPIC_API_KEY`` and refuses to run while
-``ANTHROPIC_BASE_URL`` is set (a Claude Code cloud session sets it for its own harness; the quiz never rides it).
-``--from-secret`` reads a missing key from Scaleway Secret Manager (``/traen/<NAME>``, over its REST API with the
-operator's credentials, as ``scripts/prod/traen_prod.py`` reads its URLs) into the environment, never printed.
+**The run's preconditions**: ``ANTHROPIC_API_KEY``, and no ``ANTHROPIC_BASE_URL`` (a Claude Code cloud session
+sets it for its own harness; the quiz never rides it). ``--from-secret`` reads a missing key from Scaleway Secret
+Manager (``/traen/ANTHROPIC_API_KEY``, over its REST API with the operator's credentials, as
+``scripts/prod/traen_prod.py`` reads its URLs) into the environment, never printed.
 The exit code is 2 when a precondition fails or every call failed, and 0 otherwise.
 """
 
@@ -393,7 +394,8 @@ def parse_arm(text: str, max_tokens: int | None = None) -> Arm:
         raise ValueError(f"arm {text!r} is not MODEL_REF:EFFORT (e.g. anthropic:claude-haiku-5-5:none)")
     if max_tokens is None:
         max_tokens = MAX_TOKENS_PLAIN if effort == Effort.NONE else MAX_TOKENS_THINKING
-    resolve_structured(model, effort, max_tokens)
+    if resolve_structured(model, effort, max_tokens).provider != Provider.ANTHROPIC:
+        raise ValueError(f"arm {text!r} is not a Claude model: the quiz measures what the athlete's Claude reads")
     return Arm(model=model, effort=effort, max_tokens=max_tokens)
 
 
@@ -779,47 +781,35 @@ def markdown_report(report: Report) -> str:
 # ── the run ──────────────────────────────────────────────────────────────────
 
 
-def _secret_value(name: str) -> str | None:
-    """``/traen/<name>`` from Secret Manager through ``traen_prod.secret_value`` (the operator's key, over the
-    REST API); None, with the reason on stderr, when it cannot be read. The value is never printed."""
+def _secret_value() -> str | None:
+    """``/traen/ANTHROPIC_API_KEY`` from Secret Manager through ``traen_prod.secret_value`` (the operator's key,
+    over the REST API); None, with the reason on stderr, when it cannot be read. The value is never printed."""
     import httpx
 
     from scripts.prod import traen_prod
 
     try:
-        return traen_prod.secret_value(name)
-    except SystemExit as exc:  # it exits with its reason, which names no secret
-        print(f"cannot read {name} from Secret Manager: {exc}", file=sys.stderr)
+        return traen_prod.secret_value(ANTHROPIC_KEY)
+    except SystemExit as exc:  # it exits with its reason: the status, never a value
+        print(f"cannot read the key from Secret Manager: {exc}", file=sys.stderr)
     except httpx.HTTPError as exc:
-        print(f"cannot read {name} from Secret Manager: {type(exc).__name__}", file=sys.stderr)
+        print(f"cannot read the key from Secret Manager: {type(exc).__name__}", file=sys.stderr)
     return None
 
 
-def key_names(arms: Iterable[Arm]) -> list[str]:
-    """The environment variables the arms' providers read their keys from."""
-    names: list[str] = []
-    for arm in arms:
-        spec = resolve_structured(arm.model, arm.effort, arm.max_tokens)
-        name = spec.api_key_env or (ANTHROPIC_KEY if spec.provider == Provider.ANTHROPIC else None)
-        if name and name not in names:
-            names.append(name)
-    return names
-
-
-def preflight(arms: list[Arm], *, from_secret: bool, secret_value=_secret_value) -> str | None:
-    """Why the quiz cannot run, or None: an Anthropic arm while ``ANTHROPIC_BASE_URL`` is set, or a key that is
-    not set (``from_secret`` reads a missing one into the environment first)."""
-    anthropic = any(resolve_structured(a.model, a.effort, a.max_tokens).provider == Provider.ANTHROPIC for a in arms)
-    if anthropic and os.environ.get(ANTHROPIC_BASE_URL):
+def preflight(*, from_secret: bool, secret_value=_secret_value) -> str | None:
+    """Why the quiz cannot run, or None: ``ANTHROPIC_BASE_URL`` is set, or ``ANTHROPIC_API_KEY`` is not
+    (``from_secret`` reads a missing one into the environment first). The messages name only these constants:
+    nothing read from the model table reaches a printed line."""
+    if os.environ.get(ANTHROPIC_BASE_URL):
         return (f"{ANTHROPIC_BASE_URL} is set (a Claude Code cloud session sets it for its own harness): the quiz "
                 "never rides it. Run it where it is not set.")
-    for name in key_names(arms):
-        if not os.environ.get(name) and from_secret:
-            value = secret_value(name)
-            if value:
-                os.environ[name] = value
-        if not os.environ.get(name):
-            return f"{name} is not set: set it, or pass --from-secret to read it from Secret Manager."
+    if not os.environ.get(ANTHROPIC_KEY) and from_secret:
+        value = secret_value()
+        if value:
+            os.environ[ANTHROPIC_KEY] = value
+    if not os.environ.get(ANTHROPIC_KEY):
+        return f"{ANTHROPIC_KEY} is not set: set it, or pass --from-secret to read it from Secret Manager."
     return None
 
 
@@ -883,7 +873,7 @@ def main(argv: list[str] | None = None) -> int:
     if not asked:
         print("tool-text quiz: every question is stale; nothing to ask", file=sys.stderr)
         return 2
-    refusal = preflight(arms, from_secret=args.from_secret)
+    refusal = preflight(from_secret=args.from_secret)
     if refusal:
         print(f"tool-text quiz: {refusal}", file=sys.stderr)
         return 2
