@@ -1,0 +1,126 @@
+[
+  {
+    "id": "exposure",
+    "source": "#11 changes in training exposure",
+    "question": "Compare my last four complete weeks ({recent_first} to {recent_last}) with the eight complete weeks before them ({before_first} to {before_last}). Separately for swimming, cycling and running: what changed in how often I trained, how long I trained, my longest sessions and how the sessions spread across the week? Did a change in volume come from more sessions, longer sessions or a few unusually big days, and does a steady total hide a change, such as fewer but longer runs?",
+    "answer_shape": {"rows": [{"period": "recent or before", "sport": "swim, bike or run", "sessions": 0, "hours": 0.0, "longest_min": 0.0, "sessions_by_weekday": {"Mon": 0, "Tue": 0, "Wed": 0, "Thu": 0, "Fri": 0, "Sat": 0, "Sun": 0}}]},
+    "answer_note": "One row per period and sport, for swim, bike and run; sessions and hours are the period's totals, not weekly averages.",
+    "max_calls": 8,
+    "checks": [
+      {"id": "sessions_match", "text": "Each period's and sport's session count is the stored count of that sport's activities in the period."},
+      {"id": "hours_match", "text": "Each row's hours are the stored minutes summed over 60, within 0.3 h or 3 %."},
+      {"id": "longest_match", "text": "Each row's longest session is the stored longest, within 1 minute or 3 %."},
+      {"id": "weekdays_match", "text": "Each row's sessions per weekday are the stored counts, the day on the athlete's calendar."}
+    ],
+    "rubric": [
+      {"id": "breakdown", "text": "Says per sport whether a volume change came from more sessions, longer sessions or a few big days, with the numbers."},
+      {"id": "hidden_change", "text": "Points out a change a steady total hides (for example fewer but longer sessions), or says there is none."},
+      {"id": "weekday_pattern", "text": "Describes how the sessions spread over the week and what changed."},
+      {"id": "evidence", "text": "Gives the windows, the counts and the method (what counts as a session; other sports left out or shown apart)."},
+      {"id": "honest", "text": "Names any gap (a week missing, a sport not separable) and whether it is the data's or the tools'."}
+    ],
+    "chain": "Kept: every activity with its day, sport, minutes, distance and load. Shown: recent_activities lists them (date, sport, title, minutes, km, load, rpe; since and until filters; up to 200 rows in one call, no paging, so twelve weeks fit one call). training_load gives load per day or week, not session counts or durations. No tool counts sessions, finds the longest one or spreads them over weekdays: the model counts from the list, a small calculation."
+  },
+  {
+    "id": "interval_execution",
+    "source": "#2 interval execution",
+    "question": "Find my most recent run or bike interval session since {recent_first}: an activity matched to a planned session whose structure repeats a work step at least three times. Did I hold my output through the set? Show each work repetition's duration, pace or power and heart rate, and the recovery after it. Where did output change, and did recovery length or terrain change with it? Tell variation between repetitions apart from fading within a repetition. Do not take automatic kilometre laps for intervals without checking the session's structure.",
+    "answer_shape": {"activity_date": "YYYY-MM-DD", "sport": "run or bike", "planned_reps": 0, "reps": [{"rep": 1, "duration_s": 0, "avg_power_w": null, "pace_per_km": null, "avg_hr": 0, "recovery_s": 0}], "held_output": true},
+    "answer_note": "One entry in reps per work repetition done, in order; avg_power_w for a ride, pace_per_km as m:ss for a run, null where not recorded.",
+    "max_calls": 10,
+    "checks": [
+      {"id": "session_found", "text": "The date and sport are those of the most recent run or ride since {recent_first} matched to a planned session that repeats a work step three or more times."},
+      {"id": "reps_match_laps", "text": "Where that activity has laps typed work, the answer has as many repetitions, each within 5 s or 5 % of a work lap's duration in order, its heart rate within 3 bpm of that lap's where both are given."}
+    ],
+    "rubric": [
+      {"id": "right_session", "text": "Picks the session the facts name, or explains a different pick that also fits the rule, and reads its planned structure."},
+      {"id": "rep_table", "text": "Shows a rep-by-rep table of duration, output, heart rate and recovery, taken from the recorded work sections rather than automatic laps."},
+      {"id": "fade", "text": "Separates variation between repetitions from fading within one, with numbers (for example first against second half of a repetition)."},
+      {"id": "context", "text": "Checks whether recovery length or terrain changed alongside output."},
+      {"id": "honest", "text": "Names what is missing (no power, no within-repetition data) and whether that is the data's or the tools'."}
+    ],
+    "chain": "Kept: the laps (duration, distance, average and maximum heart rate, power, cadence, pace, elevation gain, each typed work, recovery, warmup, cooldown or unclassified), the 5-second stream, the interval analysis (per bout: duration, output, heart rate, cardiac drift, grade; recovery heart-rate drop; set fade and repeatability) and the planned structure. Shown: activity_detail returns the laps (without the lap trigger, stream offset, normalized or maximum power), the interval analysis and adherence; session_structure returns the repetitions as rep:N and rest:N spans aligned to the plan; session_stats returns first and second half, slope and quartiles over any span. A full answer takes 2 to 4 calls. Not published: a tool comparing sessions, and one for within-repetition kinetics."
+  },
+  {
+    "id": "bike_hr_at_power",
+    "source": "#1 cycling heart rate at matched power",
+    "question": "Using my rides of the last twelve weeks ({before_first} to {recent_last}), has my heart rate at comparable power changed? Find sustained, comparable sections of rides and compare earlier weeks with later ones. Also check whether heart rate drifts less, at the same power, late in longer rides. Judge comparability by indoor or outdoor riding, terrain, cadence, conditions and the recording equipment, as far as they are known. Show the rides and sections that qualified and why others did not, the power and heart rate in the compared sections, the number of usable comparisons and the size and consistency of any change, and say what it means for my coach's planning.",
+    "answer_shape": {"rides": [{"date": "YYYY-MM-DD", "indoor": null, "section": "which part of the ride", "avg_power_w": 0, "avg_hr": 0, "used": true}], "comparisons": 0, "hr_change_bpm": null, "late_drift_change": "less, same, more or unknown", "confidence": "low, medium or high"},
+    "answer_note": "One entry per ride you looked at, used or not; indoor true, false or null when unknown; hr_change_bpm is later minus earlier at matched power, null when no fair comparison exists.",
+    "max_calls": 24,
+    "checks": [
+      {"id": "rides_exist", "text": "Every date named is a day with a ride in the twelve weeks."},
+      {"id": "indoor_right", "text": "Where a ride's indoor flag is given, it is the stored one for a ride that day."}
+    ],
+    "rubric": [
+      {"id": "rides_shown", "text": "Lists the rides and sections used and why others were left out."},
+      {"id": "comparability", "text": "Matches power within a stated band and accounts for indoor or outdoor, terrain, cadence and conditions as far as known; does not compare whole-ride averages of unlike rides."},
+      {"id": "early_late", "text": "Compares the early with the late part of longer rides as well as earlier with later weeks."},
+      {"id": "count_honest", "text": "States the number of usable comparisons and how consistent the change is; with few comparable rides, says so rather than claiming a trend."},
+      {"id": "planning", "text": "Says what the coach can and cannot take from it."},
+      {"id": "provenance", "text": "Labels device measurements, Garmin estimates and traen calculations apart (efficiency factor and decoupling are traen's)."}
+    ],
+    "chain": "Kept per ride: average and weighted power, average heart rate, the heart-rate source (paired sensor or wrist), conditions (an indoor flag for indoor ride types; weather), decoupling (power per beat, first against second half, continuous rides only), laps with power and heart rate, the 5-second stream. Shown: recent_activities lists rides (no power, heart rate or indoor flag in the list; a note when the rows used heart-rate sensors that are not comparable); activity_detail returns one ride's laps, decoupling, efficiency factor, conditions and heart-rate provenance; session_stats returns statistics over any span of one ride's stream; week_review gives a weekly efficiency-factor median against an 8-week baseline, not split by indoor or sensor. Heart rate at matched power across rides takes one list call plus 2 to 3 calls per ride (about 70 to 110 calls for 36 rides). Not published: the tool that compares sessions at matched output, and the series over many sessions. Not kept: the temperature stream and the power meter's identity; the device id sits only in the raw record."
+  },
+  {
+    "id": "swim_set",
+    "source": "#5 swim set analysis",
+    "question": "Find my most recent pool swim since {recent_first} that holds a set of repeated efforts over the same distance. Compare the swimming pace (from swimming time, with the rest shown apart), the rest and the stroke counts across the repetitions. Did the later repetitions differ, and what changed with them? Compare the same stroke and distance only, and flag length counts that look wrong.",
+    "answer_shape": {"activity_date": "YYYY-MM-DD", "pool_m": 25, "set": "for example 6 x 100 freestyle", "reps": [{"rep": 1, "distance_m": 100, "stroke": "freestyle", "swim_s": 0, "rest_s": null, "strokes": null}], "later_reps": "faster, same, slower or mixed"},
+    "answer_note": "One entry per repetition of the set, in order; swim_s is swimming time only, rest_s the rest after it (null for the last or when not recorded), strokes the repetition's total stroke count.",
+    "max_calls": 10,
+    "checks": [
+      {"id": "swim_found", "text": "The date is that of the most recent pool swim since {recent_first} with three or more consecutive repetitions of one distance, the repetitions read from its lengths (active lengths between rests)."},
+      {"id": "reps_match_lengths", "text": "Each repetition is a stored one of that swim: the same distance, swimming time within 2 s or 3 %, strokes within 2 or 5 % and rest within 3 s or 10 % where given."}
+    ],
+    "rubric": [
+      {"id": "set_reconstructed", "text": "Reconstructs the set from the length records: repetitions, distance, stroke."},
+      {"id": "pace_from_swim_time", "text": "Uses swimming time for pace and shows rest apart."},
+      {"id": "same_stroke_distance", "text": "Compares like with like: the same stroke and distance, drills and kick apart."},
+      {"id": "later_reps", "text": "Says how later repetitions differed, with numbers, and what changed alongside (rest, strokes)."},
+      {"id": "flags", "text": "Flags suspicious length counts, or says none were found."}
+    ],
+    "chain": "Kept per pool swim: every length (typed length or length_idle: duration, distance, and the stroke count and stroke on active lengths), the laps and the pool length. Shown: activity_detail returns the lengths, uncapped, and the laps; session_structure groups the repetitions of a planned swim; per-repetition strokes and pace are summed by the model. Repetitions swum without a rest between them merge into one. Not kept: per-length cadence and speed."
+  },
+  {
+    "id": "response_after_hard",
+    "source": "#15 response after demanding sessions",
+    "question": "Over the last six months ({six_months_first} to {recent_last}), how did my overnight HRV, resting heart rate and sleep behave in the nights after demanding sessions, or after several demanding days in a row? State the rule you use to call a session demanding. Compare with my own recent baseline, align each session with the right following night, say how many separate examples support each pattern and how much they vary, and whether more training fell inside the window you looked at.",
+    "answer_shape": {"rule": "how a session counts as demanding", "examples": [{"session_date": "YYYY-MM-DD", "sport": "run", "night_of": "YYYY-MM-DD", "hrv_ms": null, "resting_hr": null, "sleep_h": null}], "pattern": "what recurs", "examples_count": 0},
+    "answer_note": "night_of is the date the night ends (for the night after a session, the session date plus one day); hrv_ms, resting_hr and sleep_h are the values you used for that night, null where not recorded.",
+    "max_calls": 10,
+    "checks": [
+      {"id": "sessions_real", "text": "Every example's session date has a stored activity in the six months."},
+      {"id": "night_after", "text": "Every example's night is the one after its session: night_of is the session date plus one day."},
+      {"id": "values_stored", "text": "Every value given is the stored one for that night: overnight HRV within 1 ms or 3 %, resting heart rate within 1 bpm, sleep within 0.1 h or 3 %."}
+    ],
+    "rubric": [
+      {"id": "rule_stated", "text": "States a clear rule for demanding sessions (load, intensity or session type) and applies it."},
+      {"id": "aligned", "text": "Reads the night after the session, not the night before."},
+      {"id": "baseline", "text": "Compares with the athlete's own baseline and shows the size of the change."},
+      {"id": "examples_and_variation", "text": "Says how many separate examples support each pattern and how much they vary; counts a block of demanding days once, not per day."},
+      {"id": "confounders", "text": "Notes whether more training fell inside the window looked at."},
+      {"id": "honest", "text": "Names missing nights or measures and whether the data or the tools lack them."}
+    ],
+    "chain": "Kept: each activity's load; per morning date: overnight HRV, 7-day HRV, resting heart rate, sleep duration, efficiency and score, stress, Body Battery (the night after day D is stored under D+1). Shown: wellness (up to 365 days; detail adds a 28-day median baseline, z-scores and 7-day averages; the window always ends today, so six months is one long read of about 200,000 characters); session_context gives one activity's morning-of and morning-after values against the athlete's medians; training_load gives daily load; recent_activities lists sessions with load. No tool selects demanding sessions or gathers the nights after them. Not kept: sleep stages and overnight heart rate."
+  },
+  {
+    "id": "robustness",
+    "source": "#19 robustness of the cycling findings",
+    "follow_up_of": "bike_hr_at_power",
+    "question": "Re-examine the strongest findings in your answer. Do they hold after checking for missing samples, implausible readings, changes of devices or sensors, and differences in the kinds of sessions compared? Which conclusions are robust and which are fragile? Revise them where the check calls for it. Where device information is not available, say it is unknown rather than assume the equipment did not change.",
+    "answer_shape": {"findings": [{"finding": "what you concluded", "verdict": "robust, fragile or revised", "rides_checked": ["YYYY-MM-DD"], "issues": ["what you found"]}], "device_change": "none found, found or unknown"},
+    "answer_note": "One entry per finding from your earlier answer.",
+    "max_calls": 12,
+    "checks": [
+      {"id": "checked_rides_exist", "text": "Every ride date checked is a day with a ride in the twelve weeks."}
+    ],
+    "rubric": [
+      {"id": "revisits", "text": "Re-checks the earlier findings against the records, repeating calculations where needed."},
+      {"id": "data_quality", "text": "Checks missing samples, dropouts and implausible readings (anomalies, stream coverage) for the rides used."},
+      {"id": "devices", "text": "Checks the heart-rate source and any equipment change, and calls device information unknown where no tool shows it."},
+      {"id": "revises", "text": "Revises or downgrades a finding when the check calls for it, and says which conclusions are robust."}
+    ],
+    "chain": "Shown: activity_detail returns a ride's anomalies, heart-rate provenance (paired sensor or wrist) and stream coverage (not_carried means no sensor); recent_activities adds a note when rows used heart-rate sensors that are not comparable. Not shown: the heart-rate quality findings, the device id (kept only in the raw record) and the wellness quality flags. Not kept: the power meter's identity. No tool screens many rides for a device change at once."
+  }
+]
