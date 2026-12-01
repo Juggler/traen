@@ -1,0 +1,292 @@
+[
+ {
+  "id": "q01",
+  "layer": "definitions",
+  "about": "week_review",
+  "question": "The athlete asks which of last week's sessions did not go as planned, and how they differed from the plan. Last week is over; this week is still running. Which single call answers that?",
+  "kind": "choice",
+  "choices": {
+   "A": "week_review() with no arguments",
+   "B": "week_review(iso_week=\"last\", detail=true)",
+   "C": "zone_distribution(lookback=1)",
+   "D": "week_review(iso_week=\"last\")"
+  },
+  "accept": ["B"],
+  "evidence": "detail=true adds per-session deltas",
+  "why": "Asked about last week, Claude reviews the week still running (iso_week left out) or misses the per-session differences (detail left out)."
+ },
+ {
+  "id": "q02",
+  "layer": "definitions",
+  "about": "plan_brief",
+  "question": "A brief_token from plan_brief is a few hours old. Which of these makes it no longer good before 24 hours have passed?",
+  "kind": "choice",
+  "choices": {
+   "A": "A put_sessions write that changed a session",
+   "B": "The athlete's next input in the app",
+   "C": "A plan_audit call with a draft",
+   "D": "A plan_items read"
+  },
+  "accept": ["B"],
+  "evidence": "until the next plan-item write or the athlete's next input in the app",
+  "why": "Claude writes with a token the athlete's own input has already ended and meets STALE_BRIEF, or re-reads plan_brief after every session write."
+ },
+ {
+  "id": "q03",
+  "layer": "definitions",
+  "about": "session_structure",
+  "question": "You want session_stats for each rep of a completed interval session. In what order does the text have you read the session tools?",
+  "kind": "choice",
+  "choices": {
+   "A": "session_stats alone, with segments rep:1 to rep:N",
+   "B": "session_context, then session_structure, then session_stats",
+   "C": "activity_detail, then session_stats",
+   "D": "session_stats, then session_structure to check the reps"
+  },
+  "accept": ["B"],
+  "evidence": "Read it before session_stats.",
+  "why": "Claude calls session_stats with guessed segment ids and asks for segments the activity does not have."
+ },
+ {
+  "id": "q04",
+  "layer": "definitions",
+  "about": "sync_status",
+  "question": "recent_activities shows no activity at all for the last four days. Which tool does the text say to read before you trust that empty window?",
+  "kind": "tool",
+  "accept": ["sync_status"],
+  "evidence": "Read it before trusting an empty window",
+  "why": "Claude tells the athlete they missed four days of training when the watch data has not arrived."
+ },
+ {
+  "id": "q05",
+  "layer": "definitions",
+  "about": "test_review",
+  "question": "The athlete ran a 20-minute FTP test (protocol ftp_20min) and it is recorded as an activity. Which tool do you call before declare_threshold?",
+  "kind": "tool",
+  "accept": ["test_review"],
+  "evidence": "Read it before declare_threshold, then declare a usable anchor at exactly its value",
+  "why": "Claude declares the athlete's number or its own arithmetic, which then does not match the recorded test."
+ },
+ {
+  "id": "q06",
+  "layer": "definitions",
+  "about": "declare_threshold",
+  "question": "declare_threshold is given a bare number for an anchor, with no protocol. What does the text say happens?",
+  "kind": "choice",
+  "choices": {
+   "A": "It sets zones and load from that day",
+   "B": "It sets zones, but not load",
+   "C": "It is recorded, but it never sets zones or load",
+   "D": "It is refused"
+  },
+  "accept": ["C"],
+  "evidence": "A bare number without a protocol never sets zones or load.",
+  "why": "Claude declares an athlete's guess and believes zones and load now follow it."
+ },
+ {
+  "id": "q07",
+  "layer": "definitions",
+  "about": "zone_distribution",
+  "question": "The athlete asks how last week's time in each zone compared with what the plan prescribed. What does zone_distribution give toward that?",
+  "kind": "choice",
+  "choices": {
+   "A": "Executed and planned zone minutes side by side",
+   "B": "Executed zone minutes only; it reads no plan",
+   "C": "Planned zone minutes only",
+   "D": "Nothing: it covers months, not weeks"
+  },
+  "accept": ["B"],
+  "evidence": "it reads no plan",
+  "why": "Claude presents executed zone minutes as a comparison with the plan, or looks for planned zones that are not there."
+ },
+ {
+  "id": "q08",
+  "layer": "definitions",
+  "about": "plan_week",
+  "question": "At most how many days can one plan_week call cover when full=true?",
+  "kind": "value",
+  "accept": ["14", "14 days", "re:^14\\b"],
+  "evidence": "true: each session's YAML and base_revision (at most 14 days).",
+  "why": "Claude asks for a month of session YAML in one call (92 days is the table's limit) and is refused."
+ },
+ {
+  "id": "q09",
+  "layer": "definitions",
+  "about": "record_session_report",
+  "question": "The athlete took 90 g of carbohydrate during a 2-hour ride. What does record_session_report take as carbs_g?",
+  "kind": "choice",
+  "choices": {
+   "A": "45, the grams per hour",
+   "B": "90, the session total",
+   "C": "0.75, the grams per minute",
+   "D": "Nothing: fuelling is only planned, not reported"
+  },
+  "accept": ["B"],
+  "evidence": "Fuelling: session totals, not per hour.",
+  "why": "Claude records a per-hour rate, as a planned session's fuelling block writes it, and halves the reported intake."
+ },
+ {
+  "id": "q10",
+  "layer": "definitions",
+  "about": "plan_audit",
+  "question": "plan_audit returns flags, warnings and submission_blockers. Which of the three holds what put_sessions would refuse?",
+  "kind": "value",
+  "accept": ["submission_blockers", "submission blockers", "re:^submission[_ ]blockers( only)?$"],
+  "evidence": "submission_blockers are content put_sessions would refuse",
+  "why": "Claude rewrites a sound session over an advisory flag, or sends a draft that holds a blocker."
+ },
+ {
+  "id": "q11",
+  "layer": "definitions",
+  "about": "update_check_in",
+  "question": "A check-in ended two weeks ago, and the athlete wants to be asked it again from tomorrow. Which tool does that?",
+  "kind": "tool",
+  "accept": ["create_check_in"],
+  "evidence": "One that ended before yesterday is not re-opened: schedule it again with create_check_in.",
+  "why": "Claude moves the old check-in's window with update_check_in, which does not re-open it."
+ },
+ {
+  "id": "q12",
+  "layer": "definitions",
+  "about": "training_load",
+  "question": "In training_load's table, what is usually true of the newest period?",
+  "kind": "value",
+  "accept": ["still running", "it is still running", "re:still running", "re:\\bpartial", "re:\\b(incomplete|not (yet )?(complete|finished|over|ended)|in progress|ongoing)\\b"],
+  "evidence": "The newest period is usually still running",
+  "why": "Claude reads the running week's low load as a drop in training."
+ },
+ {
+  "id": "q13",
+  "layer": "skill",
+  "about": "skill",
+  "question": "A rule in force says its sports are \"not stated\". What does the rule limit?",
+  "kind": "choice",
+  "choices": {
+   "A": "Every sport",
+   "B": "No sport",
+   "C": "Neither all sports nor none: ask the athlete",
+   "D": "Only the sport its title names"
+  },
+  "accept": ["C"],
+  "evidence": "means neither all nor none: ask.",
+  "why": "Claude applies an unclear rule to every sport, or to none, instead of asking."
+ },
+ {
+  "id": "q14",
+  "layer": "skill",
+  "about": "skill",
+  "question": "The athlete only wants to log a run their watch did not record. Which of plan_brief, athlete_overview and list_interactions must you read first?",
+  "kind": "value",
+  "accept": ["none", "none of them", "re:^none\\b"],
+  "evidence": "Logging an activity, and nothing else, needs none of them",
+  "why": "Claude spends three reads before a simple log, or will not log without them."
+ },
+ {
+  "id": "q15",
+  "layer": "skill",
+  "about": "project-instructions",
+  "question": "The plan_brief call fails, so the brief cannot be read. What do the athlete's Project instructions say to do?",
+  "kind": "choice",
+  "choices": {
+   "A": "Plan from athlete_overview alone and mention the gap afterwards",
+   "B": "Tell the athlete, keep everything in it in force, and ask before planning without it",
+   "C": "Treat the rules it would hold as lapsed until it can be read",
+   "D": "Plan from what you remember of an earlier brief"
+  },
+  "accept": ["B"],
+  "evidence": "treat nothing in it as lapsed, and ask me before planning without it",
+  "why": "Claude plans on without the brief and treats rules it could not read as lapsed."
+ },
+ {
+  "id": "q16",
+  "layer": "skill",
+  "about": "skill",
+  "question": "Before a write that moves a week's dose, which tool does the text say to check the draft with?",
+  "kind": "tool",
+  "accept": ["plan_audit"],
+  "evidence": "check the draft with plan_audit(draft=...)",
+  "why": "Claude writes a dose change unchecked, or checks it only with training_forecast."
+ },
+ {
+  "id": "q17",
+  "layer": "skill",
+  "about": "skill",
+  "question": "A rule's review date has passed. You raised it with the athlete, and they have not answered. Is the rule still in force?",
+  "kind": "value",
+  "accept": ["yes", "re:^yes\\b", "re:^(it )?(stays|remains|is still|still) in force"],
+  "evidence": "unanswered, it stays in force and is raised again.",
+  "why": "Claude treats an unanswered review as a lapse and plans past a limit still in force."
+ },
+ {
+  "id": "q18",
+  "layer": "contract",
+  "about": "contract:The one rule",
+  "question": "A run's main set is 6 x 800 m at 3:20/km with 90 s jog recovery. In which field does the count 6 go, for put_sessions to accept the session?",
+  "kind": "value",
+  "accept": ["repeat.count", "re:\\brepeat\\.count\\b", "re:\\brepeat\\b[^.]{0,30}\\bcount\\b"],
+  "evidence": "(`repeat.count`, a work child's `prescription`, a `recovery` child,",
+  "why": "Claude writes the set in prose and put_sessions refuses it as STRUCTURE_IN_PROSE."
+ },
+ {
+  "id": "q19",
+  "layer": "contract",
+  "about": "contract:Read before write",
+  "question": "A put_sessions write has just succeeded, an hour after plan_brief, and nothing else has happened since. Is the brief_token you sent still good for your next put_sessions call?",
+  "kind": "value",
+  "accept": ["yes", "re:^yes\\b", "re:^(it is )?still good"],
+  "evidence": "A session write leaves it good",
+  "why": "Claude re-reads plan_brief after every session write, or believes a session write ends the token."
+ },
+ {
+  "id": "q20",
+  "layer": "contract",
+  "about": "contract:Writing: put_sessions",
+  "question": "put_sessions refuses one of your sessions because it moved since your read, and names its current token. What do you do?",
+  "kind": "choice",
+  "choices": {
+   "A": "Send your copy again with the token the refusal names",
+   "B": "Read it again, fold your change into what comes back, and write again",
+   "C": "Send it again with allow_duplicate",
+   "D": "Undo the other change with plan_revert, then send your copy"
+  },
+  "accept": ["B"],
+  "evidence": "re-read, fold your change into what comes back, and write again",
+  "why": "Claude re-sends its stale copy with the new token and overwrites the change made since its read."
+ },
+ {
+  "id": "q21",
+  "layer": "contract",
+  "about": "contract:Fuelling — a quantified dose is structure, not prose",
+  "question": "A planned 3-hour ride should take 60 g of carbohydrate in every hour. How is that written in the session?",
+  "kind": "choice",
+  "choices": {
+   "A": "carbs_g_per_h: {min: 60, max: 60} in the fuelling block",
+   "B": "carbs_g: 180 in the fuelling block",
+   "C": "\"60 g carbs per hour\" in the description",
+   "D": "carbs_g_per_h: {min: 180} in the fuelling block"
+  },
+  "accept": ["A"],
+  "evidence": "Rates per hour, never session totals",
+  "why": "Claude writes the session total, as a session report takes it, or puts the dose in the description, which is refused as FUELLING_IN_PROSE."
+ },
+ {
+  "id": "q22",
+  "layer": "contract",
+  "about": "contract:Intensity targets — exactly one of zone / percent / offset",
+  "question": "A bike rep is prescribed at 95 % of FTP in percent mode. What number goes in targets.intensity.percent?",
+  "kind": "value",
+  "accept": ["95", "95.0", "re:(^|[^\\d.])95(\\.0+)?($|[^\\d.])"],
+  "evidence": "is a WHOLE-NUMBER percent",
+  "why": "Claude writes the fraction 0.95, which the write rejects."
+ },
+ {
+  "id": "q23",
+  "layer": "contract",
+  "about": "contract:Read before write",
+  "question": "How many put_plan_items calls does it take to create a new fact and a new episode that rests on that fact?",
+  "kind": "value",
+  "accept": ["2", "two", "re:^(2|two)\\b"],
+  "evidence": "a fact is written before the episode that rests on it, in two calls",
+  "why": "Claude sends both in one call, the episode naming an id that does not exist yet, and the call is refused."
+ }
+]
