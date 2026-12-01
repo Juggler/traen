@@ -93,10 +93,11 @@ VENDOR_SDK_ALLOWLISTS: dict[str, set[str]] = {
 # hand-listed.
 DRIVER_PACKAGE = "traen/llm/drivers"
 DRIVER_PACKAGE_MODULE = "traen.llm.drivers"
-# The structured port (the package `__init__`, which the swim parse resolves its driver
-# through). A port module's factories are importable by the ledger alone, its module
-# object is bound nowhere outside the package, and only its factories may import a
-# driver's own names.
+# The port (the package `__init__`): its two verbs' factories, `get_structured_driver` (the
+# swim parse's and the shoe pick's) and `get_turn_driver` (the data-quiz eval's tool loop),
+# each derived as a factory from its Protocol return. A port module's factories are
+# importable by the ledger alone, its module object is bound nowhere outside the package,
+# and only its factories may import a driver's own names.
 PORT_MODULES: dict[str, str] = {
     "traen.llm.drivers": "traen/llm/drivers/__init__.py",
 }
@@ -914,7 +915,8 @@ def check_llm_accounting_chokepoint() -> CheckResult:
     star-import one, nor import a factory unless it is `traen/llm/accounting.py`; and a driver's own
     names are imported anywhere but the port's factories (`PORT_MODULES`). Why: a call made
     around that wrapper spends outside `llm_cost_events`. Fix: call the model through
-    `traen.llm.accounting.tracked_message`. Not followed, by design: `importlib`, `sys.modules`, `getattr`.
+    `traen.llm.accounting.tracked_message` (a bounded call) or `tracked_turn` (one turn of a tool
+    loop). Not followed, by design: `importlib`, `sys.modules`, `getattr`.
     Incident: 2026-08-22 audit — `from traen.llm.drivers.anthropic import AsyncAnthropic` passed green.
     """
     offenders: list[str] = []

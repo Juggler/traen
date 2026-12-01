@@ -4,13 +4,26 @@ The harness (``check_llm_accounting_chokepoint``) fails any module outside this 
 that imports ``anthropic`` or ``openai``, so a new consumer cannot reach a provider
 directly and spend outside the ``llm_cost_events`` ledger.
 
-One verb: **structured** — a bounded one-shot call with a schema and no tools (the
-swim-report parse). Both providers do this natively and almost identically:
-``messages.parse`` and ``responses.parse`` each take a Pydantic model, constrain
-generation to it, and hand back a validated instance. This module is that port, and
-``anthropic.py`` and ``openai.py`` are its drivers. Nothing here imports the tool
-registry, so the model calls the app makes load no tool code — not at import, and not
-when it resolves its driver (``tests/traen/llm/test_structured_port.py``).
+Two verbs:
+
+- **structured** — a bounded one-shot call with a schema and no tools (the swim-report
+  parse, the shoe pick). Both providers do this natively and almost identically:
+  ``messages.parse`` and ``responses.parse`` each take a Pydantic model, constrain
+  generation to it, and hand back a validated instance. ``anthropic.py`` and
+  ``openai.py`` are its drivers.
+- **turn** — ONE Messages API request with tools attached: the model's next turn of a
+  conversation, its content blocks returned exactly as the API sent them. It exists for
+  one caller, the data-quiz eval (``scripts/eval/data_quiz.py``), which measures whether
+  Claude finds an athlete's data with traen's read tools: that needs the tool loop the
+  athlete's own Claude runs, and the structured verb has no tools by construction. The
+  caller drives the loop (runs each ``tool_use``, appends the results, asks again), so
+  there is no agent harness here and nothing is sent that the caller did not write.
+  Anthropic only: the eval measures Claude (:func:`get_turn_driver`).
+
+Nothing here imports the tool registry, so the model calls the app makes load no tool
+code — not at import, and not when it resolves its driver
+(``tests/traen/llm/test_structured_port.py``); a turn's tools arrive as plain
+definitions.
 
 The spec objects are typed on what traen needs, not on the union of both SDKs. Anything
 a provider offers that traen does not use does not appear here — a leak shows up as a
@@ -92,3 +105,55 @@ def get_structured_driver(provider: Provider) -> StructuredDriver:
 
         return OpenAIStructuredDriver()
     raise ValueError(f"no structured driver for provider {provider!r}")
+
+
+class TurnSpec(BaseModel):
+    """One request of a tool loop: the conversation so far and the tools the model may call."""
+
+    model_config = ConfigDict(frozen=True)
+
+    model: ModelSpec
+    effort: Effort
+    system: str
+    # Messages API message dicts, oldest first, as the caller sends them: an assistant turn is
+    # its content as ``TurnResult.content`` returned it (thinking blocks included, which the API
+    # requires back unchanged), a user turn its text or its ``tool_result`` blocks. The last
+    # message is the user's (the question, or the results of the turn before).
+    messages: list[dict[str, Any]]
+    # Tool definitions as the Messages API takes them: ``{name, description, input_schema}``.
+    tools: list[dict[str, Any]]
+    max_tokens: int
+    # Which calls share this one's prompt prefix, in traen's terms: the consumer label
+    # (``accounting.tracked_turn`` sets it). The Anthropic driver caches by breakpoints and
+    # does not send it.
+    cache_group: str | None = None
+
+
+class TurnResult(BaseModel):
+    """The model's turn: its content blocks as the API returned them, and what it cost."""
+
+    # Each content block as a plain dict, exactly as the API returned it (``type`` first:
+    # ``thinking``, ``text``, ``tool_use``, ...), so the caller can send the assistant turn back
+    # unchanged and read its ``tool_use`` blocks.
+    content: list[dict[str, Any]]
+    stop_reason: str | None = None
+    model: str  # the wire id that actually served, as the provider names it
+    usage: TokenUsage | None = None
+    # The turn hit ``max_tokens``: its last block may be cut off mid-way, a ``tool_use`` among
+    # them, so a caller treats it as a failure rather than a turn to act on.
+    truncated: bool = False
+
+
+class TurnDriver(Protocol):
+    async def turn(self, spec: TurnSpec, *, client: Any = None) -> TurnResult: ...
+
+
+def get_turn_driver(provider: Provider) -> TurnDriver:
+    """The turn driver for ``provider``: Anthropic's Messages API, the only one. The one caller
+    measures Claude with traen's tools, so a second vendor's tool loop would be code nobody runs;
+    any other provider is refused by name rather than served by a dialect nobody tested."""
+    if provider == Provider.ANTHROPIC:
+        from traen.llm.drivers.anthropic import AnthropicTurnDriver
+
+        return AnthropicTurnDriver()
+    raise ValueError(f"no turn driver for provider {provider!r}: the tool loop runs on Anthropic only")

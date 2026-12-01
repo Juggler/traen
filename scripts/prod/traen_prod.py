@@ -73,17 +73,12 @@ def _operator() -> tuple[str, str, str]:
     return profile["secret_key"], profile["default_project_id"], profile.get("default_region", region)
 
 
-def database_url(write: bool) -> str:
-    """The production role's URL (the app's with `write`, else the read-only one); never printed."""
-    return secret_value(WRITE_SECRET if write else READ_SECRET)
-
-
 def secret_value(name: str) -> str:
-    """The latest enabled version of the Secret Manager secret ``/traen/<name>``; never printed.
+    """The latest enabled version of the Secret Manager secret ``/traen/<name>``, decoded; never printed.
 
     Over Secret Manager's REST API, not `scw_cli.secret_value`: Windows Application Control
-    blocks the CLI on the operator's machine at times (WORKLOG D162). The evals' `--from-secret`
-    reads `ANTHROPIC_API_KEY` through it (`scripts/eval/README.md`).
+    blocks the CLI on the operator's machine at times (WORKLOG D162). A refusal names the
+    secret and the status, never a value.
     """
     key, project, region = _operator()
     response = httpx.get(
@@ -93,8 +88,13 @@ def secret_value(name: str) -> str:
         timeout=30,
     )
     if response.status_code != 200:
-        sys.exit(f"traen_prod: Secret Manager answered {response.status_code}")
+        sys.exit(f"traen_prod: Secret Manager answered {response.status_code} for {name}")
     return base64.b64decode(response.json()["data"]).decode()
+
+
+def database_url(write: bool) -> str:
+    """The production role's URL (the app's with `write`, else the read-only one); never printed."""
+    return secret_value(WRITE_SECRET if write else READ_SECRET)
 
 
 def _scrubber(url: str):
