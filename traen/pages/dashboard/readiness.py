@@ -28,7 +28,7 @@ functions (``week.wellness_flags_for_days``, given the rows the panel already ho
 The summary (:func:`_summary`) says what was read, never what to do: the adverse day's channels,
 each other channel's lines, each channel it could not score on the day and why (:func:`_unscored`),
 and, only when all three were scored and none has a 7-day line, that the three 7-day averages are
-within the range.
+within the range; the HRV row then carries no line, since the sentence says it of all three.
 
 The two-channel count is a heuristic, not a validated threshold (E-S183): no single marker
 detects overreaching (E-S184), and the count's 1-3 % of days is a noise-only simulated rate
@@ -324,8 +324,12 @@ def build_readiness(session: Session, *, as_of: dt.date) -> ReadinessView | None
         if reason is not None:
             facts[channel].append(reason)
             unscored = True
+    all_clear = not unscored and not off_range
+    if all_clear:
+        # The all-clear says it of every row, so the HRV row's "within your usual range" line, the
+        # only row to carry it, is not said twice (the redesign of 2026-12-02).
+        metrics = [m.model_copy(update={"sub": None}) if m.key == "hrv" else m for m in metrics]
     return ReadinessView(
         metrics=metrics, read_day=read_day, as_of=as_of,
-        summary=_summary(as_of=as_of, read_day=read_day, adverse=adverse, facts=facts,
-                         all_clear=not unscored and not off_range),
+        summary=_summary(as_of=as_of, read_day=read_day, adverse=adverse, facts=facts, all_clear=all_clear),
     )

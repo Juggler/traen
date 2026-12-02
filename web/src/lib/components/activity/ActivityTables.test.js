@@ -7,6 +7,8 @@ import ActivityLaps from "./ActivityLaps.svelte";
 import ActivityOverview from "./ActivityOverview.svelte";
 import ActivityResult from "./ActivityResult.svelte";
 import ActivityRow from "./ActivityRow.svelte";
+import ActivityIndex, { activityWeeks, OPEN_WEEKS } from "./ActivityIndex.svelte";
+import { activityStore } from "../../activity.svelte.js";
 
 // The activity screen's tables, server-rendered: the units and words each cell is written in.
 // Synthetic bouts, laps and sets.
@@ -174,5 +176,51 @@ describe("the numbers, written the app's one way", () => {
   test("the overview's steps have the app's thousands separator", () => {
     const body = text(render(ActivityOverview, { props: { payload: { sport: "run", headline: { steps: 12345 } } } }).body);
     expect(body).toContain("12,345");
+  });
+});
+
+describe("the activities list, by training week", () => {
+  const row = (key, date, over = {}) => ({ key, sport: "run", title: "Run", date, duration_min: 45,
+                                          distance_km: 8, load_score: 40, estimated_load: false, ...over });
+  // Wednesday 2 Dec 2026: its week runs Monday 30 Nov to Sunday 6 Dec.
+  const today = "2026-12-02";
+
+  test("groups the rows Monday to Sunday, latest first, and names each week", () => {
+    const weeks = activityWeeks([row("a", "2026-12-01"), row("b", "2026-11-30"), row("c", "2026-11-29"),
+                                 row("d", "2026-11-17"), row("e", "2026-01-02"), row("f", "2025-12-23")], today);
+    // A week that ended in a past year carries that year; one that runs into this year needs none.
+    expect(weeks.map((w) => w.name)).toEqual(["This week", "Last week", "16–22 Nov", "29 Dec – 4 Jan", "22–28 Dec 2025"]);
+    expect(weeks[0].rows.map((a) => a.key)).toEqual(["a", "b"]);
+    // A Sunday is the end of its week, not the start of the next.
+    expect(weeks[1].rows.map((a) => a.key)).toEqual(["c"]);
+  });
+
+  test("totals a week's time and load, and its distance only with one sport shown", () => {
+    const held = [row("a", "2026-12-01", { duration_min: 50, distance_km: 2.1, load_score: 35.4, sport: "swim" }),
+                  row("b", "2026-11-30", { duration_min: 70, distance_km: 30, load_score: 60, sport: "bike" })];
+    expect(activityWeeks(held, today)[0].totals).toBe("2:00 h · 95 load");
+    // A week with an estimated load in it totals an estimate, marked as its row is.
+    const rough = [held[0], { ...held[1], estimated_load: true }];
+    expect(activityWeeks(rough, today)[0].totals).toBe("2:00 h · ≈ 95 load");
+    expect(activityWeeks(held.slice(0, 1), today, { sport: "swim" })[0].totals).toBe("50 min · 2.1 km · 35 load");
+    // A strength week has no distance or load to total: its time alone.
+    const lift = row("c", "2026-12-01", { sport: "strength", distance_km: null, load_score: null, duration_min: 28 });
+    expect(activityWeeks([lift], today, { sport: "strength" })[0].totals).toBe("28 min");
+  });
+
+  test("shows the latest weeks open and folds the earlier ones under one control", () => {
+    const mondays = ["2025-03-31", "2025-03-24", "2025-03-17", "2025-03-10", "2025-03-03", "2025-02-24"];
+    activityStore.index = mondays.map((d, i) => row(`k${i}`, d));
+    try {
+      const { body } = render(ActivityIndex);
+      const shown = body.split(/class="earlier/)[0];
+      expect(shown.match(/<section class="week/g)).toHaveLength(OPEN_WEEKS);
+      expect(text(body)).toContain("Show 2 earlier weeks");
+      expect(body).toMatch(/aria-expanded="false"/);
+      expect(body).toMatch(/<div class="earlier[^"]*" id="[^"]*-earlier" hidden/);
+      expect(text(shown)).toContain("31 Mar – 6 Apr 2025 45 min · 40 load");
+    } finally {
+      activityStore.index = [];
+    }
   });
 });
