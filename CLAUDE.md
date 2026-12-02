@@ -70,10 +70,12 @@ A deploy that changes stored data or published text is read back on production, 
 
 The dashboard (`web/`, Svelte → `web/dist`) is served single-origin by the app, which stores each
 page until its data changes; **rebuild it (`npm --prefix web run build`) when `web/src` changes**,
-then `traen serve`. Screens follow `ui-ux.md` and `design-direction/`. Two design skills sit in
-`.claude/skills/` for screen work (WORKLOG D210), `frontend-design` and `impeccable`: they work inside those
-two, which win where they differ, so impeccable's `init` and `document` (a `PRODUCT.md`, a `DESIGN.md`) are not
-run here.
+then `traen serve`. Screens follow `ui-ux.md` and `design-direction/`. Six design skills sit in
+`.claude/skills/` for screen work: `frontend-design` and `impeccable` (WORKLOG D210), and Emil Kowalski's
+`emil-design-eng`, `review-animations` and `mobile-native` and Vercel's `web-design-guidelines` (D211). They work
+inside those two, which win where they differ (sentence case, not the guidelines' Title Case), so impeccable's
+`init` and `document` (a `PRODUCT.md`, a `DESIGN.md`) are not run here. The browser for a screen is the
+repository's Playwright or Chrome DevTools server (`.mcp.json`), or `scripts/ui_review/`.
 
 ## Claude Code here
 
