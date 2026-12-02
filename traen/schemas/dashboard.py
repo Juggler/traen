@@ -919,15 +919,15 @@ class PlanPayload(BaseModel):
 
 
 class ReadinessMetric(BaseModel):
-    """One row of Today's Overnight panel (``traen.pages.dashboard.readiness``): a channel's night
-    on the day read, or its latest (``as_of``). ``sub`` is the line under the label; ``flag`` is
-    ``off_range`` only on a day the week review reads as adverse, on each persistent channel's row."""
+    """One figure of Today's Overnight panel (``traen.pages.dashboard.readiness``): a channel's night
+    on the day read, or its latest (``as_of``). ``flag`` is ``off_range`` only on a day the week
+    review reads as adverse, on each persistent channel's row; what each reading says is the
+    panel's summary."""
 
     model_config = ConfigDict(extra="forbid")
     key: Literal["hrv", "resting_hr", "sleep"]
     label: str
     value: str
-    sub: str | None = None
     as_of: date | None = None
     flag: Literal["off_range"] | None = None
     stale: bool = False
