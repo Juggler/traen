@@ -4,7 +4,8 @@
   // in tabular figures so the distances line up down the table, and its name beside it; under the
   // name its target (absolute, with the relative target beside it, or the relative one labelled as
   // such), then one quiet spec line with the rest between its efforts, its send-off and an RPE, said
-  // once each. A regular set reads as one row ("8 × 100 m", 1:55 /100 m, "20 s rest between"); an
+  // once each; a step without a target draws no line for it (the profile's key says "No target" once,
+  // the design critic of 2026-12-02). A regular set reads as one row ("8 × 100 m", 1:55 /100 m, "20 s rest between"); an
   // irregular one lists its steps under its name, their amounts in the same column. The main
   // effort's step sits on a panel with its number in ink. Every number is a structured field the
   // server wrote (StepView), never a description; the expected line (session stimulus W2b) sits under
@@ -30,8 +31,6 @@
     step.stroke && !/^free/i.test(step.stroke) ? step.stroke.replace(/_/g, " ") : null,
     ...extraTargets(step),
   ].filter(Boolean);
-  /** "No target" for a work step with neither a target nor an RPE, as the spec line's first word. */
-  const untargeted = (step) => !step.intensity_target && !step.rpe && !isRest(step) && !step.drill;
   /** Whether a name the plan wrote already says the send-off ("100 @ 1:40, on 1:55"): the row then
    *  says it once, in the plan's words. */
   const says = (name, sendOff) => !!name && String(name).toLowerCase().includes(`on ${String(sendOff).toLowerCase()}`);
@@ -92,7 +91,7 @@
       {@render head(step, step.name)}
       {@render kit(step.equipment)}
       {@render target(step)}
-      {@render spec([untargeted(step) ? "No target" : null, step.rpe])}
+      {@render spec([step.rpe])}
       {@render fine(step)}
     </div>
   </li>
@@ -116,7 +115,6 @@
         {@render kit(setKit(group, set))}
         {@render target(effort)}
         {@render spec([
-          untargeted(effort) ? "No target" : null,
           between(set.rest),
           group.send_off && !says(named ?? effort.name, group.send_off) ? `On ${group.send_off}` : null,
           effort.rpe,

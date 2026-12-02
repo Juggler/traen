@@ -490,7 +490,7 @@ class DeltaView(BaseModel):
     ``actual`` are the labels' numbers in the metric's unit (minutes, km, load), for a screen that
     writes them its own way (the dashboard's "1:02 h", a swim's metres): it reads these and never
     parses a label back into a number. A swim with a planned distance has its distance labels in
-    metres (``plan_view._delta_views``)."""
+    metres (``plan_view.delta_views``)."""
 
     model_config = ConfigDict(extra="forbid")
     metric: Literal["duration", "distance", "load"]

@@ -333,7 +333,11 @@ def _usable_thresholds(metrics: dict[str, float | None] | None) -> dict[str, flo
 
 
 def _relative_label(intensity: dict) -> str:
-    """The target as authored, in words: "98% FTP", "CSS +5 s/100 m", "Z2"."""
+    """The target as authored, in words: "98% FTP", "CSS +5 s/100 m", "CSS", "Z2".
+
+    A zero offset is the threshold itself, so it reads as the name alone ("CSS +0 s/100 m"
+    said a change that is not there; the design critic of 2026-12-02).
+    """
     name = _THRESHOLD_NAME[intensity["of"]]
     if intensity.get("zone"):
         return _zone_label(intensity["zone"])
@@ -341,6 +345,8 @@ def _relative_label(intensity: dict) -> str:
         return f"{_num(intensity['percent'])}% {name}"
     offset = intensity.get("offset") or ""
     match = _OFFSET.match(offset)
+    if match and int(match.group(1)) == 0:
+        return name
     return f"{name} {match.group(1)} s/100 m" if match else f"{name} {offset}".strip()
 
 
@@ -779,7 +785,9 @@ def _signed_metres(delta_km: float | None) -> str | None:
     return f"{'+' if d > 0 else '−'}{fmt_distance_m(abs(d))}"
 
 
-def _delta_views(report: SessionExecutionReport) -> list[DeltaView]:
+def delta_views(report: SessionExecutionReport) -> list[DeltaView]:
+    """The planned → done rows of a session's result, with their units ("45 min", "1,800 m", "+2 min"),
+    as the Session screen and the activity's "How it went" both draw them (activity_detail)."""
     out: list[DeltaView] = []
     for d in report.deltas:
         fmt = _DELTA_FMT.get(d.metric)
@@ -850,7 +858,7 @@ def _execution_view(report: SessionExecutionReport | None) -> ExecutionView | No
         components=components,
         adherence_score=report.adherence_score,
         adherence_verdict=report.adherence_verdict,
-        deltas=_delta_views(report),
+        deltas=delta_views(report),
         sets=_set_compare_views(report),
         zones=[
             ZoneCompareView(sport=z.sport, metric=z.metric, zone=z.zone, planned_min=z.planned_min,

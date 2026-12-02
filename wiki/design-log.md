@@ -87,23 +87,41 @@ filters have 8 px between them; the week's strip draws a dot for each key sessio
 over "5 key sessions" where a day held two). It ranked the rest (below): the main set said three times on a
 planned run's screen, the amber shoe warning, four rating scales, Today's four counts of progress.
 
+## Round 4 (12-02): said once
+
+Built:
+
+- **The card says its main set once**: the main-set row gives "3 × 10 min" and the profile keeps the
+  other steps' figures under their marks, not the main set's (it was the row, the profile and the
+  table). The table below stays the full spec; a screen reader still hears every step.
+- **A score of one part that the table states is left out**: "100 of 100 · duration only" over
+  "Duration 45 → 45" was that row again, and read as a verdict the row did not give. A score of
+  several parts still leads.
+- **A zero CSS offset reads "CSS"**, not "CSS +0 s/100 m".
+
+The critic (blind, 12-02): before 6/10, after 6.5/10, better by taking out. Fixed in the round: the
+activity's "How it went" read "Duration 45 / 45" with no unit (the activity built its own rows; it now
+serves the Session screen's, "45 min" and "+2 min"); a step with no target draws no "No target" line
+(the profile's key says it once). Its Plan tab "gone" was the capture, which opened no Today first.
+It ranked the rest (below): a result of one duration row repeats the card's time; the run's title as a
+sentence; the kit's shoe row; "Nerd" and "Load 42" on the activity.
+
 ## Open, ranked
 
-1. **A planned run says its main set three times**: the card's main-set row, the profile and the step
-   list with that step open. One of them is enough before the session too.
-2. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10 and feel 1 to 5, and the
+1. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10 and feel 1 to 5, and the
    check-in's 0 to 10.
-3. **Today counts progress four ways**: "1 of 3 done", the week's meter, planned and done hours, the
-   strip's key sessions; the Overnight card's title and its 7-day averages disagree.
-4. **A hand-logged strength session's** log, opened, still reads as a form; its exercises are cards
+2. **Today counts progress four ways**: "1 of 3 done", the week's meter, planned and done hours, the
+   strip's key sessions; the Overnight card's title and its 7-day averages disagree, and its closing
+   sentence repeats the HRV row.
+3. **A hand-logged strength session's** log, opened, still reads as a form; its exercises are cards
    inside the sheet.
-5. **The kit's shoe row** has five pieces for one shoe (the pick's rule as an arrow, which is the
+4. **The kit's shoe row** has five pieces for one shoe (the pick's rule as an arrow, which is the
    science-reviewed line in the shoe rules, "Not confirmed" beside Confirm, the 800 km line in amber);
    Today's run card repeats it.
-6. **Words**: "Execution score · duration only" (a score of 100 that rests on duration alone, beside
-   28 of 30 min), "CSS +0 s/100 m", "by Other source", the Overnight closing sentence.
-7. **A short title leaves a band beside the photo** once the figures sit below it.
-8. **After a session**: one place to write (the note and the post-session record are two).
-9. **Desktop at 1280 px**, Plan's density, Profile's shoe-per-run selects; a motion review.
-10. **A title longer than a name** (five lines of display type) is the authoring contract's to cap,
-    a tier 2 change for the plugin, not a screen fix.
+5. **A short title leaves a band beside the photo** once the figures sit below it.
+6. **The activity's result** can be one duration row beside the card's time: caption the time with its
+   plan and say the row once. The activity's "Nerd" tab and its "Training load / Load 42" group.
+7. **After a session**: one place to write (the note and the post-session record are two).
+8. **Desktop at 1280 px**, Plan's density, Profile's shoe-per-run selects; a motion review.
+9. **A title longer than a name** (five lines of display type) is the authoring contract's to cap,
+   a tier 2 change for the plugin, not a screen fix.

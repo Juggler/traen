@@ -37,6 +37,18 @@ describe("the session result", () => {
     expect(html).not.toContain("Duration on plan");
   });
 
+  // "100 of 100 · duration only" over "Duration 22 → 24" said the row twice, and read as a verdict the
+  // row did not give (the design critic of 2026-12-02): the row says it alone.
+  it("leaves out a score of one part that its table row states", () => {
+    const duration = { metric: "duration", label: "Duration", planned_label: "22", actual_label: "24", delta_label: "+2",
+                       planned: 22, actual: 24 };
+    const html = render(ExecutionSummary, { props: { status: "completed", execution: { executed: true, score: 100,
+      components: [{ name: "duration", value: 100, weight: 1 }], deltas: [duration] } } }).body;
+    expect(html).not.toContain("of 100");
+    expect(html).not.toContain("Execution score");
+    expect(html).toMatch(/Duration/);
+  });
+
   it("a score of several parts lists each, out of 100", () => {
     const html = scored([{ name: "duration", value: 90, weight: 0.5 }, { name: "intensity", value: 86, weight: 0.5 }]);
     expect(html).toContain("Duration on plan");

@@ -63,8 +63,10 @@ describe("the set sheet", () => {
     expect(main).toMatch(/^ [^"]*main[^"]*">/);
     expect(main).toMatch(/<span class="amt[^"]*">8 × 100 m<\/span>[\s\S]*<p class="nm[^"]*">Main set<\/p> <p class="sub[^"]*">100 hard<\/p>/);
     expect(warm).not.toMatch(/main/);
-    // A step with neither a target nor an RPE says so, as the first word of its spec line.
-    expect(warm).toMatch(/<p class="spec[^"]*">[\s\S]*No target/);
+    // A step with neither a target nor an RPE draws no line for it: the profile's hatch and its key say
+    // "No target" once (the design critic of 2026-12-02 counted it three times).
+    expect(warm).not.toContain("No target");
+    expect(warm).not.toMatch(/class="spec/);
     // The rest between the efforts, one part of the line.
     expect(main).toMatch(/<p class="spec[^"]*">[\s\S]*>20 s rest between<\/span>/);
   });

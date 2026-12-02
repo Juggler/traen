@@ -18,6 +18,7 @@ from traen.analytics.validity import (
 )
 from traen.clock_text import clock_seconds, clock_text
 from traen.enums import LoadBasis, SportType
+from traen.pages.dashboard.plan_view import delta_views
 from traen.schemas.activity_detail import (
     ActivityDetailPayload,
     ActivityExecution,
@@ -29,7 +30,6 @@ from traen.schemas.activity_detail import (
     ActivityWeather,
     ActivityZones,
     BoutRow,
-    DeltaRow,
     IntervalAnalysis,
     PeakEntry,
     RunningDynamics,
@@ -250,25 +250,6 @@ def _headline(a: "ActivityResult", read: "StreamRead | None" = None) -> Activity
     )
 
 
-_DELTA_LABELS = {"duration_min": ("duration", "Duration"),
-                 "distance_km": ("distance", "Distance"), "load": ("load", "Load")}
-
-
-def _num(v: float | None) -> str | None:
-    if v is None:
-        return None
-    return str(int(v)) if float(v).is_integer() else str(round(v, 1))
-
-
-def _signed(v: float | None) -> str | None:
-    if not v:
-        return None
-    d = round(v, 1)
-    if float(d).is_integer():
-        d = int(d)
-    return f"+{d}" if d > 0 else f"−{abs(d)}"  # Traen minus sign (U+2212)
-
-
 def _execution(report: "SessionExecutionReport | None") -> ActivityExecution | None:
     if report is None or (
         report.scores is None and not report.bouts and not report.zones
@@ -284,17 +265,6 @@ def _execution(report: "SessionExecutionReport | None") -> ActivityExecution | N
             if v is not None:
                 components.append(ScoreComponent(name=name, value=v,
                                                  weight=report.scores.weights.get(name, 0.0)))
-    deltas: list[DeltaRow] = []
-    for d in report.deltas:
-        m = _DELTA_LABELS.get(d.metric)
-        if m is None or (d.planned is None and d.actual is None):
-            continue
-        metric, label = m
-        deltas.append(DeltaRow(
-            metric=metric, label=label,
-            planned_label=_num(d.planned), actual_label=_num(d.actual),
-            delta_label=_signed(d.delta),
-        ))
     name_by_set: dict[int | None, str] = {}
     for b in report.bouts:
         if b.planned_name and b.set_id not in name_by_set:
@@ -316,7 +286,7 @@ def _execution(report: "SessionExecutionReport | None") -> ActivityExecution | N
     return ActivityExecution(
         session_id=report.session_id, status=report.status.value, score=score,
         components=components, adherence_score=report.adherence_score,
-        adherence_verdict=report.adherence_verdict, deltas=deltas, sets=sets,
+        adherence_verdict=report.adherence_verdict, deltas=delta_views(report), sets=sets,
         zones=zones, bouts=bouts, strength=report.strength,
         fuelling=report.fuelling,
     )
