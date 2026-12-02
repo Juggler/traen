@@ -352,6 +352,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("mcp-surface", served_text.check_mcp_surface),
     _check("plugin-skill", served_text.check_plugin_skills),
     _check("mcp-tool-budget", served_text.check_mcp_tool_budget),
+    _check("query-dictionary", served_text.check_query_dictionary),
     _check("census-live-schema-confined", ci_infra.check_census_live_schema_confined),
     _check("census-read-only", ci_infra.check_census_read_only),
     _check("audit-no-acwr", domain_rules.check_audit_has_no_acwr),

@@ -1259,3 +1259,99 @@ def check_taught_zones_resolve() -> CheckResult:
             + "\n".join(f"  - {p}" for p in problems),
         )
     return CheckResult("taught-zones-resolve", True, "Every zone the authoring contract teaches resolves.")
+
+
+# ── The query tool's data dictionary ─────────────────────────────────────────
+#: The name ending each unit's columns carry (the dictionary's "units" rule): a column with a unit
+#: ends in its suffix, so a query reads the unit off the name.
+UNIT_SUFFIXES: dict[str, str] = {
+    "min": "_min", "s": "_s", "ms": "_ms", "km": "_km", "m": "_m", "bpm": "_bpm", "W": "_w", "kg": "_kg",
+    "%": "_pct", "°C": "_c", "s/km": "_s_per_km", "s/100m": "_s_per_100m", "1/min": "_per_min",
+}
+_QUERY_TYPES = ("INTEGER", "REAL", "TEXT")
+
+
+def query_dictionary_problems(ddl: str, tables: tuple) -> list[str]:
+    """How the dictionary ``tables`` and the snapshot's ``ddl`` disagree, both ways."""
+    import sqlite3
+
+    from traen.analytics.training_query.dictionary import MEASURED_BY
+
+    db = sqlite3.connect(":memory:")
+    try:
+        db.executescript(ddl)
+        made = {
+            name: kind for name, kind in db.execute(
+                "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view')"
+            )
+        }
+        real = {name: [(row[1], row[2]) for row in db.execute(f'PRAGMA table_info("{name}")')] for name in made}
+    finally:
+        db.close()
+    problems: list[str] = []
+    described = {t.name: t for t in tables}
+    problems += [f"the snapshot's {made[n]} {n} is not in the dictionary" for n in sorted(set(made) - set(described))]
+    problems += [f"the dictionary's {described[n].kind} {n} is not in the snapshot" for n in sorted(set(described) - set(made))]
+    for name in sorted(set(made) & set(described)):
+        t = described[name]
+        if t.kind != made[name]:
+            problems.append(f"{name} is a {made[name]} in the snapshot, a {t.kind} in the dictionary")
+        names = [c.name for c in t.columns]
+        built = [col for col, _ in real[name]]
+        if names != built:
+            missing, extra = [c for c in built if c not in names], [c for c in names if c not in built]
+            problems.append(
+                f"{name}'s columns differ: the snapshot's {built} against the dictionary's {names}"
+                + (f" (not described: {missing})" if missing else "") + (f" (not built: {extra})" if extra else "")
+            )
+        if t.kind == "table":
+            types = dict(real[name])
+            problems += [
+                f"{name}.{c.name} is {types[c.name]} in the snapshot, {c.type} in the dictionary"
+                for c in t.columns if c.name in types and types[c.name] != c.type
+            ]
+        for c in t.columns:
+            if c.type not in _QUERY_TYPES:
+                problems.append(f"{name}.{c.name}'s type {c.type!r} is none of {', '.join(_QUERY_TYPES)}")
+            if c.measured_by not in MEASURED_BY:
+                problems.append(f"{name}.{c.name} is measured by {c.measured_by!r}, none of {', '.join(MEASURED_BY)}")
+            suffix = UNIT_SUFFIXES.get(c.unit) if c.unit else None
+            if c.unit and suffix is None:
+                problems.append(f"{name}.{c.name}'s unit {c.unit!r} has no name ending in UNIT_SUFFIXES")
+            elif suffix and not c.name.endswith(suffix):
+                problems.append(f"{name}.{c.name} is in {c.unit} but does not end in {suffix}")
+    return problems
+
+
+def check_query_dictionary(ddl: str | None = None, tables: tuple | None = None) -> CheckResult:
+    """The query tool's data dictionary describes exactly the snapshot's columns, both ways.
+
+    `query_training_data` (WORKLOG D206) answers SQL over a per-athlete SQLite snapshot whose tables are
+    written out in `traen/analytics/training_query/schema.py` (`DDL`), and Claude learns them from the
+    `data_dictionary` table, generated from the one constant `dictionary.TABLES`. This runs `DDL` in an
+    empty in-memory database and fails when a table or view, or a column of one, is on one side only,
+    in another order, of another kind, or (a table's) of another type; when a column's type is not
+    INTEGER, REAL or TEXT or its `measured_by` is not one of `MEASURED_BY`; and when a column with a unit
+    does not end in that unit's suffix (`UNIT_SUFFIXES`). Why: a dictionary that drifts from the
+    snapshot sends Claude after a column that is not there, or hides one that is, and the unit in
+    the name is how a query reads it. Fix: change `schema.DDL` and `dictionary.TABLES` together.
+    `ddl` and `tables` are for its own test.
+    """
+    name = "query-dictionary"
+    from traen.analytics.training_query import dictionary, schema
+
+    ddl = schema.DDL if ddl is None else ddl
+    tables = dictionary.TABLES if tables is None else tables
+    try:
+        problems = query_dictionary_problems(ddl, tables)
+    except Exception as exc:  # noqa: BLE001 - a DDL SQLite cannot run is the failure to report
+        return CheckResult(name, False, f"The snapshot's DDL does not run: {_exception_text(exc)}")
+    if problems:
+        return CheckResult(
+            name, False,
+            "The query tool's data dictionary and its snapshot disagree (change schema.DDL and "
+            "dictionary.TABLES together):\n" + "\n".join(f"  - {p}" for p in problems),
+        )
+    columns = sum(len(t.columns) for t in tables)
+    return CheckResult(name, True, f"The data dictionary describes the snapshot's {len(tables)} tables and "
+                                   f"views, {columns} columns, exactly.")
