@@ -17,6 +17,7 @@ import uuid
 
 import pytest
 from sqlalchemy import event
+from structlog.testing import capture_logs
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.candidate_fixtures import add_candidate
@@ -223,6 +224,16 @@ def test_the_cache_serves_each_athlete_its_own_snapshot_until_its_version_moves(
     assert builds == [alice, bob, alice]
 
 
+def test_the_cache_keeps_to_its_byte_cap_newest_first(monkeypatch, builds):
+    alice, bob = _seed_alice(), _seed_bob()
+    monkeypatch.setattr(snapshot, "CACHE_BYTES", 1)  # any two snapshots are over it
+    _rows(ALICE, "SELECT count(*) FROM days")
+    _rows(BOB, "SELECT count(*) FROM days")
+    assert list(snapshot._CACHE) == [bob]  # the newest stays, however large
+    _rows(ALICE, "SELECT count(*) FROM days")
+    assert builds == [alice, bob, alice]
+
+
 def test_a_write_during_a_build_reaches_the_next_snapshot_not_this_one(monkeypatch, builds):
     alice = _seed_alice()
     real = snapshot._collect
@@ -321,6 +332,15 @@ def test_an_error_names_the_columns_of_the_tables_the_query_named():
         _ask(ALICE, "SELECT pace FROM laps")
     assert refused.value.code == "SQL_ERROR"
     assert "no such column: pace" in str(refused.value) and "pace_s_per_km" in str(refused.value)
+
+
+def test_a_failed_query_logs_its_length_and_digest_never_its_text():
+    _seed_alice()
+    with capture_logs() as logs, pytest.raises(CodedRefused):
+        _ask(ALICE, "SELECT nosuchcolumn FROM activities WHERE title = 'my private words'")
+    line = next(entry for entry in logs if entry["event"] == "training_query")
+    assert line["error"] == "SQL_ERROR" and line["sql_chars"] > 0 and len(line["sql_sha"]) == 12
+    assert "private" not in repr(logs)
 
 
 def test_a_busy_process_refuses_rather_than_queue(monkeypatch):
@@ -635,6 +655,43 @@ def test_the_deadline_reaches_inside_median_and_stdev(empty_snapshot, monkeypatc
         "SELECT max(s) FROM (SELECT stdev(i) OVER (ORDER BY i ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED "
         "FOLLOWING) AS s FROM n)"))
     assert failure.code == "SQL_TIMEOUT" and time.monotonic() - started < 2.0
+
+
+def test_a_query_runs_in_a_process_of_its_own_killed_at_the_wall_clock(empty_snapshot, monkeypatch):
+    # The kill reaches what no progress handler does: here a long recursion, cut at 0.5 s.
+    monkeypatch.setattr(sqlite_run, "PROCESS_SECONDS", 0.5)
+    started = time.monotonic()
+    with pytest.raises(sqlite_run.QueryFailure) as failure:
+        sqlite_run.run_isolated(empty_snapshot, "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n) "
+                                                "SELECT count(*) FROM n", 10)
+    assert failure.value.code == "SQL_TIMEOUT" and time.monotonic() - started < 2.0
+
+
+def test_a_hostile_prepare_is_stopped_with_its_process(empty_snapshot):
+    # Seventeen CTEs each joining the one before twice: SQLite spent ~29 s of CPU preparing it in the
+    # app's own process before the query had its own process.
+    ctes = ", ".join(["c0(x) AS (SELECT 1)"] + [f"c{i}(x) AS (SELECT p.x FROM c{i - 1} p, c{i - 1} q)"
+                                                for i in range(1, 18)])
+    started = time.monotonic()
+    with pytest.raises(sqlite_run.QueryFailure) as failure:
+        sqlite_run.run_isolated(empty_snapshot, f"WITH {ctes} SELECT count(*) FROM c17", 10)
+    assert failure.value.code in ("SQL_MEMORY", "SQL_TIMEOUT")
+    assert time.monotonic() - started < sqlite_run.PROCESS_SECONDS + 1
+
+
+def test_the_query_process_gets_the_snapshot_and_no_secret(empty_snapshot, monkeypatch):
+    monkeypatch.setenv("TRAEN_DATABASE_URL", "postgresql://not-for-the-query")
+    seen: dict = {}
+    real = subprocess.run
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(sqlite_run.subprocess, "run", spy)
+    rows = sqlite_run.run_isolated(empty_snapshot, "SELECT count(*), median(is_today) FROM days", 10)
+    assert rows.rows == [[30, 0.0]] and rows.read == frozenset({"days"})
+    assert "TRAEN_DATABASE_URL" not in seen["env"] and set(seen["env"]) <= set(sqlite_run._CHILD_ENV)
 
 
 def test_a_statement_of_wide_characters_within_the_limit_runs(empty_snapshot):

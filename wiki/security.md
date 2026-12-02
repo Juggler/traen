@@ -38,7 +38,10 @@ Athlete data is **never** committed to git; git holds code only.
   guard or a stale revision. `sync_now` is the one call that leaves traen, for the athlete's own
   Garmin account. A database error reaches the caller only as its type and SQLSTATE. Text the
   athlete's Claude writes as a plan reason is shown on the session page in that athlete's own
-  browser, as escaped text only, never markup.
+  browser, as escaped text only, never markup. The query tool (`query_training_data`, D206) runs
+  model-written SQL only over a SQLite copy of the caller's own rows, in a child process with no
+  secret in its environment, killed at its time limit; the app log keeps its codes, never its text
+  (`traen/analytics/training_query/`).
 - **App → Postgres.** The runtime role `traen_app` is a non-superuser with `NOBYPASSRLS`; a
   superuser bypasses RLS even under `FORCE ROW LEVEL SECURITY`, so CI creates a non-superuser
   role to prove tenant isolation. `traen_owner` owns the schema and is used by migrations only.

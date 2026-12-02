@@ -2183,10 +2183,12 @@ REFUSAL_CODE_EXCEPTIONS = ("CodedRefused", "PlanItemsRefused", "BriefTokenRefuse
 #: Every other ``.code`` a coded raise may pass, by file and expression, each a code its type holds to
 #: traen's own: the item store's fault (``Fault.code`` is the ``Code`` Literal of
 #: ``traen.coach.items.checks``) and the validation gate's first blocking finding (``Violation.code``,
-#: set from ``traen.plan.validation``'s own literals).
+#: set from ``traen.plan.validation``'s own literals), and the query tool's process answer, held to
+#: ``sqlite_run.QUERY_CODES`` (its own literals) before it is raised.
 REFUSAL_CODE_READS = {
     ("traen/coach/items/write.py", "fault.code"),
     ("traen/coach/write/validate.py", "blocking[0].code"),
+    ("traen/analytics/training_query/sqlite_run.py", "code"),
 }
 
 

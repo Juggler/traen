@@ -1,18 +1,29 @@
-"""One read-only query over a snapshot, on a fresh in-memory SQLite connection, locked down.
+"""One read-only query over a snapshot, in a process of its own, on a fresh in-memory SQLite
+connection, locked down.
+
+**Its own process** (:func:`run_isolated`, what the tool calls): the query runs in a child Python
+process that gets the snapshot on its stdin and nothing else (no database URL, no secret in its
+environment), held to ``PROCESS_MEMORY_BYTES`` of address space and killed once
+``PROCESS_SECONDS`` of wall clock have passed. SQLite can spend many seconds preparing a hostile
+statement (chained self-joining CTEs) where no progress handler or interrupt reaches it; the kill
+does, and the memory a query took leaves with its process, so the app keeps neither the CPU nor the
+memory of one query.
 
 Every call deserializes the snapshot into its own ``:memory:`` connection, so a query never sees
 another call's connection, another athlete's snapshot or the disk, and nothing it does outlives it.
-Before the query runs:
+Before the query runs (:func:`run_query`):
+
+- **Defensive** (``SQLITE_DBCONFIG_DEFENSIVE``), as SQLite advises for untrusted SQL.
 
 - **Read-only.** ``PRAGMA query_only = ON``, and temporary storage stays in memory
   (``temp_store = MEMORY``).
 - **Limits** (``setlimit``): no attached database (``ATTACHED`` 0), a statement of at most
   ``MAX_SQL_CHARS`` characters (``SQL_LENGTH`` counts bytes, so it is set to four per character),
   a string or blob of at most ``MAX_VALUE_BYTES`` (``LENGTH``; an answer never carries a longer
-  one), at most ``MAX_COLUMNS`` result columns (``COLUMN``), no worker threads. SQLite's heap is
-  held to ``HEAP_LIMIT_BYTES`` (``hard_heap_limit``, which is process-wide and can only be lowered:
-  the query tool is this process's only SQLite user), so a query that would sort or group past it
-  fails with ``SQL_MEMORY`` instead of growing the process.
+  one), at most ``MAX_COLUMNS`` result columns (``COLUMN``), short LIKE patterns and few function
+  arguments, no worker threads. SQLite's heap is held to ``HEAP_LIMIT_BYTES`` (``hard_heap_limit``,
+  process-wide and only ever lowered, so it is set in the query's own process), so a query that
+  would sort or group past it fails with ``SQL_MEMORY``.
 - **Rows stop at the answer's size.** Rows are fetched one at a time, and fetching stops once
   their JSON passes ``max_chars`` (the answer's limit), so Python never holds more than an answer
   can carry plus one row.
@@ -23,7 +34,10 @@ Before the query runs:
   (the pragma table-valued functions too), CREATE, INSERT, UPDATE, DELETE, a transaction,
   ``sqlite_master``/``sqlite_schema``, and every function off the list (``randomblob``,
   ``zeroblob``, ``load_extension``, the JSON and full-text ones). Extension loading is never
-  enabled.
+  enabled. The authorizer sees only what a statement reads column by column: a ``count(*)`` of
+  ``sqlite_master`` or of the ``sqlite_stmt`` and ``json_each`` virtual tables passes it unseen,
+  and reaches no more than the snapshot's own schema, the connection's own statements and the
+  query's own literals, which hold nothing of anyone's.
 - **One statement**, opening with SELECT or WITH (after any comment); ``sqlite3`` refuses a
   second statement itself.
 - **A deadline**: a progress handler stops the query once ``QUERY_SECONDS`` have passed, fetching
@@ -40,9 +54,13 @@ from __future__ import annotations
 import bisect
 import json
 import math
+import os
 import re
+import signal
 import sqlite3
 import statistics
+import subprocess
+import sys
 import time
 from typing import NamedTuple
 
@@ -53,7 +71,12 @@ QUERY_SECONDS = 5.0
 MAX_SQL_CHARS = 10_000
 MAX_VALUE_BYTES = 50_000
 MAX_COLUMNS = 100
-HEAP_LIMIT_BYTES = 256 * 1024 * 1024
+HEAP_LIMIT_BYTES = 128 * 1024 * 1024
+#: The query's process: its wall clock, start and the snapshot's load included, and its address space.
+PROCESS_SECONDS = QUERY_SECONDS + 2.0
+PROCESS_MEMORY_BYTES = 512 * 1024 * 1024
+#: The environment the query's process gets: enough to start Python, nothing of the app's.
+_CHILD_ENV = ("PATH", "PYTHONPATH", "VIRTUAL_ENV", "LANG", "LC_ALL", "SYSTEMROOT")
 MAX_AGGREGATE_VALUES = 100_000
 #: Virtual-machine steps between two looks at the clock.
 _PROGRESS_STEPS = 10_000
@@ -81,6 +104,9 @@ ALLOWED_FUNCTIONS: frozenset[str] = frozenset({
     "row_number", "rank", "dense_rank", "percent_rank", "cume_dist", "ntile", "lag", "lead",
     "first_value", "last_value", "nth_value",
 })
+
+#: Every code a :class:`QueryFailure` carries: the query's process answers with one of them.
+QUERY_CODES = ("SQL_REFUSED", "SQL_ERROR", "SQL_TIMEOUT", "SQL_MEMORY")
 
 _RECURSIVE = getattr(sqlite3, "SQLITE_RECURSIVE", 33)
 
@@ -259,6 +285,7 @@ def run_query(snapshot: bytes, sql: str, max_rows: int, max_chars: int | None = 
 
     conn = sqlite3.connect(":memory:", isolation_level=None)
     try:
+        conn.setconfig(sqlite3.SQLITE_DBCONFIG_DEFENSIVE, True)
         conn.deserialize(snapshot)
         conn.execute("PRAGMA query_only = ON")
         conn.execute("PRAGMA temp_store = MEMORY")
@@ -267,6 +294,8 @@ def run_query(snapshot: bytes, sql: str, max_rows: int, max_chars: int | None = 
         conn.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, 4 * MAX_SQL_CHARS)
         conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE_BYTES)
         conn.setlimit(sqlite3.SQLITE_LIMIT_COLUMN, MAX_COLUMNS)
+        conn.setlimit(sqlite3.SQLITE_LIMIT_LIKE_PATTERN_LENGTH, 1_000)
+        conn.setlimit(sqlite3.SQLITE_LIMIT_FUNCTION_ARG, 32)
         conn.setlimit(sqlite3.SQLITE_LIMIT_WORKER_THREADS, 0)
         conn.create_window_function("median", 1, counted(_Median, "median"))
         conn.create_window_function("stdev", 1, counted(_Stdev, "stdev"))
@@ -315,3 +344,59 @@ def _failure(exc: sqlite3.Error, denied: list[str], overflow: list[str], late: l
     if isinstance(exc, sqlite3.DataError) and "too big" in message:
         return QueryFailure("SQL_MEMORY", f"a value grew past {MAX_VALUE_BYTES:,} bytes, more than an answer carries")
     return QueryFailure("SQL_ERROR", message)
+
+
+def run_isolated(snapshot: bytes, sql: str, max_rows: int, max_chars: int | None = None) -> QueryRows:
+    """:func:`run_query` in a process of its own (the module docstring): the same rows or the same
+    :class:`QueryFailure`; ``SQL_TIMEOUT`` when the process was killed at ``PROCESS_SECONDS`` or ran
+    out of CPU, ``SQL_MEMORY`` when it died otherwise."""
+    header = json.dumps({"sql": sql, "max_rows": max_rows, "max_chars": max_chars}).encode() + b"\n"
+    env = {name: os.environ[name] for name in _CHILD_ENV if name in os.environ}
+    try:
+        done = subprocess.run(
+            [sys.executable, "-m", "traen.analytics.training_query.sqlite_run"], input=header + snapshot,
+            capture_output=True, timeout=PROCESS_SECONDS, env=env, check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise QueryFailure("SQL_TIMEOUT", f"the query ran past {QUERY_SECONDS:g} s and was stopped") from None
+    try:
+        answer = json.loads(done.stdout)
+    except ValueError:
+        answer = None
+    if not isinstance(answer, dict):
+        if done.returncode == -getattr(signal, "SIGXCPU", 0):
+            raise QueryFailure("SQL_TIMEOUT", f"the query ran past {QUERY_SECONDS:g} s and was stopped")
+        raise QueryFailure("SQL_MEMORY", "the query needed more memory than a query may use; aggregate in "
+                                         "smaller steps or select fewer rows")
+    if "code" in answer:
+        code = answer["code"] if answer["code"] in QUERY_CODES else "SQL_ERROR"
+        raise QueryFailure(code, answer["detail"])
+    return QueryRows(columns=answer["columns"], rows=answer["rows"], more=answer["more"], cut=answer["cut"],
+                     read=frozenset(answer["read"]))
+
+
+def _child() -> None:
+    """The query's process: limits first, then one header line and the snapshot from stdin, one JSON
+    answer to stdout. The address-space and CPU limits are POSIX (the app's image); on Windows, where
+    the owner's evaluations run, the wall-clock kill and SQLite's heap limit hold alone."""
+    try:
+        import resource
+    except ImportError:
+        resource = None
+    if resource is not None:
+        resource.setrlimit(resource.RLIMIT_AS, (PROCESS_MEMORY_BYTES, PROCESS_MEMORY_BYTES))
+        cpu = math.ceil(PROCESS_SECONDS)
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+    header = json.loads(sys.stdin.buffer.readline())
+    snapshot = sys.stdin.buffer.read()
+    try:
+        rows = run_query(snapshot, header["sql"], header["max_rows"], header["max_chars"])
+        answer = {"columns": rows.columns, "rows": rows.rows, "more": rows.more, "cut": rows.cut,
+                  "read": sorted(rows.read)}
+    except QueryFailure as failure:
+        answer = {"code": failure.code, "detail": failure.detail}
+    sys.stdout.buffer.write(json.dumps(answer).encode())
+
+
+if __name__ == "__main__":
+    _child()

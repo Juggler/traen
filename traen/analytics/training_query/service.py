@@ -17,11 +17,13 @@ the columns of the tables the query read (``tables``).
 carry the columns of the tables the query named, or the table list when it named none.
 
 **Logging**: one ``training_query`` line per call, with the tables read, rows, characters,
-milliseconds and the refusal code; the SQL text only on a failure.
+milliseconds and the refusal code; on a failure the SQL's length and the first 12 hex digits of
+its SHA-256, never its text (a query can carry the athlete's words, and the app log keeps none).
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import threading
@@ -32,7 +34,7 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.training_query.dictionary import TABLES, column_names
 from traen.analytics.training_query.snapshot import Snapshot, current_snapshot
-from traen.analytics.training_query.sqlite_run import QueryFailure, run_query
+from traen.analytics.training_query.sqlite_run import QueryFailure, run_isolated
 from traen.refusal import CodedRefused
 
 logger = structlog.get_logger(__name__)
@@ -71,7 +73,7 @@ def query_training_data(session: Session, sql: str, max_rows: int) -> dict:
     try:
         snapshot = current_snapshot(session)
         try:
-            result = run_query(snapshot.data, sql, max_rows, MAX_ANSWER_CHARS)
+            result = run_isolated(snapshot.data, sql, max_rows, MAX_ANSWER_CHARS)
         except QueryFailure as failure:
             _log(started, code=failure.code, sql=sql)
             raise CodedRefused(failure.code, _refusal_text(failure, sql)) from None
@@ -131,6 +133,6 @@ def _log(started: float, *, code: str | None, sql: str | None, tables: list[str]
     if tables is not None:
         fields |= {"tables": tables, "rows": rows, "chars": chars}
     if sql is not None:
-        fields["sql"] = sql
+        fields |= {"sql_chars": len(sql), "sql_sha": hashlib.sha256(sql.encode()).hexdigest()[:12]}
     logger.info("training_query", **fields)
 
