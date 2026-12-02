@@ -9,15 +9,19 @@
   // A day's value is its time: what a done session took, else what is planned. A day holds what
   // its rows hold: its planned sessions, an activity no session matched (training
   // done, drawn done) and a standing commitment the athlete expects (drawn outlined, "expected").
-  // Only a day with none of them is a rest day.
+  // Only a day with none of them is a rest day. A day part done and part still to do (today, between
+  // its sessions) splits its bar: the time done filled from the foot in its state's colour, the rest
+  // drawn to do above it, and a screen reader hears both times.
   //
   // `compact` is the Week screen's profile of the shown week, under its figures: the same bars and
   // values on a shorter track, and a one-line legend (the unit, the key dot, the outlines), its key
-  // dot named "Key" as the rows' tag is. `label` names the strip for a screen reader.
+  // dot named "Key" as the rows' tag is. Today's full legend counts the key sessions at the key dot,
+  // the week's only key count. `label` names the strip for a screen reader.
   import { addDays, DOW_LONG } from "../dates.js";
   import { fmtDuration, hhmm } from "../durations.js";
-  import { dayStatus } from "../status.js";
-  import { doneMinutes } from "../weekView.js";
+  import { dayStatus, isExecuted } from "../status.js";
+  import { doneMinutes, weekFigures } from "../weekView.js";
+  import { count } from "../words.js";
 
   let { week, today, compact = false, label = "This week, day by day" } = $props();
 
@@ -40,22 +44,32 @@
       // flat "missed" — see dayStatus in status.js. A day with only an unplanned activity was
       // trained; a day with only a commitment is expected.
       const status = ss.length ? dayStatus(ss) : uu.length ? "done" : cc.length ? "expected" : "rest";
+      const dur = minutes(ss) + minutes(uu) + minutes(cc);
+      // Still to do with some of it done: the done part's time and the state its sessions fold to.
+      const doneRows = ss.filter((s) => isExecuted(s.status));
+      const doneDur = status === "pending" ? minutes(doneRows) + minutes(uu) : 0;
+      const split = doneDur > 0 && doneDur < dur;
       out.push({
-        i, iso, dur: minutes(ss) + minutes(uu) + minutes(cc), isToday: iso === today,
+        i, iso, dur, isToday: iso === today,
         rest: !ss.length && !uu.length && !cc.length, status, anyKey: ss.some((s) => s.key),
         unplanned: uu.length > 0, standing: cc.length > 0,
+        split, doneDur: split ? doneDur : 0, doneStatus: split ? (doneRows.length ? dayStatus(doneRows) : "done") : null,
       });
     }
     return out;
   });
   const maxDur = $derived(Math.max(1, ...days.map((d) => d.dur)));
   const pct = (d) => (d.rest ? 0 : d.dur > 0 ? Math.max(8, Math.round((d.dur / maxDur) * 100)) : 30);
+  // The done part's share of a split bar, kept visible however small.
+  const donePct = (d) => Math.min(92, Math.max(8, Math.round((d.doneDur / d.dur) * 100)));
   const spoken = (d) => [
     DOW_LONG[d.i], d.isToday ? "today" : null, d.rest ? "rest" : fmtDuration(d.dur) || "time not set",
-    d.rest ? null : STATE[d.status], d.anyKey ? "key session" : null, d.unplanned ? "an unplanned activity" : null,
+    d.rest ? null : d.split ? `${fmtDuration(d.doneDur)} ${STATE[d.doneStatus]}, ${fmtDuration(d.dur - d.doneDur)} to do`
+      : STATE[d.status],
+    d.anyKey ? "key session" : null, d.unplanned ? "an unplanned activity" : null,
     d.standing ? "a standing commitment" : null,
   ].filter(Boolean).join(", ");
-  // Only the states this week has.
+  // Only the states this week has, a split bar's done part among them.
   const legend = $derived(
     [
       { k: "done", label: "Done" },
@@ -63,9 +77,10 @@
       { k: "modified", label: "Modified" },
       { k: "missed", label: "Missed" },
       { k: "pending", label: "To do" },
-    ].filter((e) => days.some((d) => !d.rest && d.status === e.k)),
+    ].filter((e) => days.some((d) => !d.rest && (d.status === e.k || d.doneStatus === e.k))),
   );
   const anyKey = $derived(days.some((d) => d.anyKey));
+  const keyCount = $derived(weekFigures(week).key);
   const anyUntimed = $derived(days.some((d) => !d.rest && !d.dur));
   const anyExpected = $derived(days.some((d) => d.status === "expected"));
   const anyMissed = $derived(days.some((d) => d.status === "missed"));
@@ -85,7 +100,13 @@
       <span class="track" aria-hidden="true">
         {#if d.rest}<span class="restbar"></span>{:else}
           {#if d.anyKey}<span class="kdot ontrack"></span>{/if}
-          <span class="bar {d.status}" class:unknown={!d.dur || d.status === "expected"} style="height:{pct(d)}%"></span>
+          {#if d.split}
+            <span class="bar split" style="height:{pct(d)}%">
+              <span class="part pending"></span><span class="part {d.doneStatus}" style="height:{donePct(d)}%"></span>
+            </span>
+          {:else}
+            <span class="bar {d.status}" class:unknown={!d.dur || d.status === "expected"} style="height:{pct(d)}%"></span>
+          {/if}
         {/if}
       </span>
       <span class="time tnum {d.rest ? '' : d.status}" aria-hidden="true">
@@ -97,13 +118,15 @@
 </ul>
 <!-- The rows below say each state in words, so the compact legend keeps to the unit and the marks. -->
 <p class="legend" class:compact aria-hidden="true">
-  <span class="lg">Time per day, h:mm</span>
+  <span class="lg">h:mm per day</span>
   {#if !compact}{#each legend as e (e.k)}<span class="lg"><span class="lgdot {e.k}"></span>{e.label}</span>{/each}{/if}
   {#if anyUntimed}<span class="lg"><span class="lgdot untimed"></span>No planned time</span>{/if}
   {#if anyExpected}<span class="lg"><span class="lgdot untimed"></span>Standing, expected</span>{/if}
   {#if compact && anyMissed}<span class="lg"><span class="lgdot missed"></span>Missed, planned time</span>{/if}
-  {#if anyKey}<span class="lg"><span class="kdot"></span>{compact ? "Key" : "Key session"}</span>{/if}
+  {#if anyKey}<span class="lg"><span class="kdot"></span>{compact ? "Key" : count(keyCount, "key session")}</span>{/if}
 </p>
+<!-- The legend is drawn for the eye; the key sessions' count is said once in words. -->
+{#if !compact && anyKey}<p class="sr">{count(keyCount, "key session")} this week</p>{/if}
 
 <style>
   .strip { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-1); }
@@ -112,7 +135,9 @@
   /* Today: the chart's one highlighted mark (UX-001), an outline and the day's letter. No tint
      behind it, so a bar still to do keeps its 3:1 against the card (UX-014). */
   .col.today { border-color: var(--accent); }
-  .track { position: relative; height: 56px; width: 100%; display: flex; align-items: flex-end; justify-content: center; }
+  /* The bars rise in the 56 px under 8 px of headroom, where a key day's dot sits clear of the tallest bar. */
+  .track { position: relative; box-sizing: content-box; height: 56px; padding-top: var(--space-2); width: 100%; display: flex;
+           align-items: flex-end; justify-content: center; }
   /* Bar height = the day's planned minutes; fill = whether it was done. */
   .bar { width: 64%; border-radius: var(--r-bar) var(--r-bar) 0 0; background: var(--pending-bar); }
   .bar.done { background: var(--done); }
@@ -121,6 +146,12 @@
   .bar.missed { background: transparent; border: 1.5px dashed var(--missed); border-bottom: none; }
   .bar.modified { background: var(--partial); }
   .bar.unknown { background: transparent; border: 1.5px dashed var(--border-control); border-bottom: none; }
+  /* Part done, part to do: the done part from the foot, the rest above it, a hairline of the card between. */
+  .bar.split { display: flex; flex-direction: column; gap: 2px; background: none; }
+  .part { display: block; flex: 0 0 auto; }
+  .part.pending { flex: 1 1 auto; border-radius: var(--r-bar) var(--r-bar) 0 0; background: var(--pending-bar); }
+  .part.done { background: var(--done); }
+  .part.partial, .part.modified { background: var(--partial); }
   .restbar { width: 60%; height: 0; border-top: 1.5px dashed var(--border-2); }
   .kdot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-0); flex: 0 0 auto; }
   .kdot.ontrack { position: absolute; top: 0; left: 50%; transform: translateX(-50%); }
@@ -143,9 +174,12 @@
   .legend.compact { gap: 0 var(--space-3); margin: 0; padding: 0; border: none; }
   .legend.compact .lg { font-size: var(--fs-caption); }
   .letter.tnow { color: var(--accent-text); font-weight: 700; }
-  .legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0 0;
+  /* One line on a phone where the week's states allow ("h:mm per day · Done · To do · 5 key sessions"),
+     wrapping rather than cut where they do not. */
+  .legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 0;
             padding-top: var(--space-2); border-top: 1px solid var(--divider); }
-  .lg { display: inline-flex; align-items: center; gap: var(--space-1); font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
+  .lg { display: inline-flex; align-items: center; gap: var(--space-1); font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2);
+        white-space: nowrap; }
   .lgdot { width: 8px; height: 8px; border-radius: calc(var(--r-bar) / 2); background: var(--pending-bar); }
   .lgdot.done { background: var(--done); }
   .lgdot.partial { background: var(--partial); }

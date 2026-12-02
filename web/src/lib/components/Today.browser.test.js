@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import Today from "./Today.svelte";
 import { interactions } from "../interactions.svelte.js";
+import { activityStore } from "../activity.svelte.js";
 import { resetShoeWrites, shoeWrites } from "../shoes.svelte.js";
 import { grey, planned, soft } from "../fixtures/shoes.js";
 import { json } from "../testing.js";
@@ -50,9 +51,9 @@ describe("Today on the present week", () => {
     show({ today: "2026-12-21", current_week: "2026-W52", available_weeks: [], next_session: null,
            weeks: [week("2026-W52", "2026-12-21", "2026-12-27", { role })] });
     expect([title(), line()]).toEqual(["Nothing planned today", "This week's sessions are not written yet."]);
-    expect(target.querySelector(".role-tag").textContent).toBe("Week role: Unload");
-    expect(target.querySelector(".intent p").textContent).toBe("Easy and short, family first.");
-    expect(figures()).toEqual(["No planned time", "Sessions", "Hours aimed for"]);
+    expect(target.querySelector(".role-tag").textContent).toBe("Week role: Unload week");
+    expect(target.querySelector(".note p").textContent).toBe("Easy and short, family first.");
+    expect(figures()).toEqual(["No planned time", "Hours aimed for"]);
     expect(target.querySelector(".totals").textContent).toContain("5–6");
     expect(target.textContent).not.toContain("No plan yet");
   });
@@ -65,7 +66,7 @@ describe("Today on the present week", () => {
     expect(target.querySelector(".next-what").textContent).toBe("Easy run with strides");
     expect(button("Open next session")).toBeTruthy();
     expect(target.querySelector(".role-tag")).toBeNull();
-    expect(target.querySelector(".intent")).toBeNull();
+    expect(target.querySelector(".note")).toBeNull();
   });
 
   it("shows the server's week, never a later one the payload also carries", () => {
@@ -84,8 +85,8 @@ describe("Today on the present week", () => {
                                                                     sessions: [run("s_sun0000001", "2026-11-22")] })] });
     expect([title(), line()]).toEqual(["Rest day", "Nothing is planned today."]);
     expect(target.querySelector("h2#rest-h").textContent).toBe("Rest day"); // the card's heading
-    expect(target.querySelector(".role-tag").textContent).toBe("Week role: Step");
-    expect(target.querySelector(".intent p").textContent).toBe("More bike time; run unchanged.");
+    expect(target.querySelector(".role-tag").textContent).toBe("Week role: Step week");
+    expect(target.querySelector(".note p").textContent).toBe("More bike time; run unchanged.");
     expect(figures()).not.toContain("Hours aimed for");
     // The next session is the week's own next one: what, how long and when, one tap away; no hero card.
     expect(target.querySelector(".next-what").textContent).toBe("Easy run with strides");
@@ -101,6 +102,58 @@ describe("Today on the present week", () => {
     expect(title()).toBe("No plan yet");
     expect(target.querySelector(".rest-line.empty").textContent).toBe("No training weeks are planned yet.");
     expect(target.textContent).not.toContain("Ask your coach");
+  });
+});
+
+describe("the week's note (the UI review of 2026-12-02)", () => {
+  // jsdom lays nothing out: the note's clamped box is given the heights a browser would measure.
+  const heights = (scroll, client) => {
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function () {
+      return this.id === "week-note" && !this.classList.contains("open") ? scroll : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function () {
+      return this.id === "week-note" ? client : 0;
+    });
+  };
+  afterEach(() => vi.restoreAllMocks());
+  const noted = (intent) => ({ today: "2026-11-21", current_week: "2026-W47", available_weeks: ["2026-W47"],
+    next_session: null, weeks: [week("2026-W47", "2026-11-16", "2026-11-22", {
+      role: { ...role, role: "hold", intent }, sessions: [run("s_sun0000001", "2026-11-22")] })] });
+
+  it("that fits in two lines draws no More", () => {
+    heights(44, 44);
+    show(noted("hold the volume"));
+    expect(target.querySelector(".note .more")).toBeNull();
+  });
+
+  it("that runs longer offers More, which opens it and then says Less", () => {
+    heights(110, 44);
+    show(noted("a long week note that runs over two lines on a phone"));
+    const more = target.querySelector(".note .more");
+    expect([more.textContent, more.getAttribute("aria-expanded"), more.getAttribute("aria-controls")])
+      .toEqual(["More", "false", "week-note"]);
+    more.click();
+    flushSync();
+    expect([more.textContent, more.getAttribute("aria-expanded")]).toEqual(["Less", "true"]);
+    expect(target.querySelector("#week-note").classList.contains("open")).toBe(true);
+    more.click();
+    flushSync();
+    expect([more.textContent, more.getAttribute("aria-expanded")]).toEqual(["More", "false"]);
+  });
+});
+
+describe("Today's recent activities", () => {
+  it("lists the five latest, today's among them", async () => {
+    const entries = Array.from({ length: 7 }, (_, i) => ({
+      key: `70${i}`, sport: "run", title: `Run ${i}`, date: `2026-11-${21 - i}`, duration_min: 40, distance_km: 8,
+      load_score: 40, estimated_load: false,
+    }));
+    fetch.mockImplementation(async () => json({ activities: entries }));
+    Object.assign(activityStore, { index: [], indexLimit: 0, indexError: null });
+    show({ today: "2026-11-21", current_week: "2026-W47", available_weeks: ["2026-W47"], next_session: null,
+           weeks: [week("2026-W47", "2026-11-16", "2026-11-22", { sessions: [run("s_sun0000001", "2026-11-22")] })] });
+    await vi.waitFor(() => expect(target.querySelectorAll(".list .row")).toHaveLength(5));
+    expect(target.querySelector(".list .row .ttl").textContent).toBe("Run 0");
   });
 });
 
@@ -127,9 +180,9 @@ describe("a run's shoe line", () => {
         shoe: planned({ shoe, chosen_by: "athlete", rule_line: null, warning: null }) })] })] });
     shoeWrites.sessions = { s_easy100042: { shoe_id: "b" } }; // chosen on the session page
     show(day(grey)); // the payload carries it
-    expect(target.querySelector(".tsub").textContent).toBe("Shoe: Grey pair");
+    expect(target.querySelector(".tshoe").textContent).toBe("Shoe: Grey pair");
     await unmount(app);
     show(day(soft)); // changed on the phone
-    expect(target.querySelector(".tsub").textContent).toBe("Shoe: Soft pair");
+    expect(target.querySelector(".tshoe").textContent).toBe("Shoe: Soft pair");
   });
 });

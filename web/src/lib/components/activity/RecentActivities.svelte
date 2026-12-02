@@ -1,13 +1,14 @@
 <script>
   // A compact "recent activities" card for the Today screen — the ledger's most
-  // recent entries. Every completed activity (planned or not) is reachable here.
+  // recent entries, today's among them (the card above it says the session, this row opens what
+  // was recorded). Every completed activity (planned or not) is reachable here, the rest by See all.
   import { untrack } from "svelte";
   import ActivityRow from "./ActivityRow.svelte";
   import LoadError from "../LoadError.svelte";
   import { activityStore, loadActivityIndex } from "../../activity.svelte.js";
   import { goTo } from "../../routes.js";
 
-  let { limit = 6 } = $props();
+  let { limit = 5 } = $props();
 
   // On mount and after each refresh (`indexEpoch`): the store skips a list read since the last one.
   $effect(() => { void activityStore.indexEpoch; untrack(() => loadActivityIndex(60)); });

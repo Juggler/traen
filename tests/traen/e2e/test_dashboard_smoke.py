@@ -230,11 +230,12 @@ def test_a_check_in_is_answered_by_keyboard_and_reads_back_after_reload(page_fac
     takes the answer), held to the UI floor at 375 px:
 
     - the card says what it is and why it is asked;
-    - a score is answered by keyboard; the result is said in the card's status line, the
-      card folds over the answer and the athlete keeps their place on its row (the phase 4
-      review, P4-06), and it opens and folds again by keyboard, the place kept each time;
-    - the answer is the day's row on the answers table, and a reload shows the server's
-      answer, not the click's memory.
+    - a score is answered by keyboard; the result is said in the card's status line, and the
+      card stays open over the answer, the pressed number keeping the focus (the phase 4
+      review, P4-06; the UI review of 2026-12-02: a card folding under the thumb jumped);
+    - the answer is the day's row on the answers table, and a reload (the next visit) shows
+      the server's answer folded, not the click's memory; it opens and folds again by
+      keyboard, the place kept each time.
     """
     from sqlalchemy import select
 
@@ -253,18 +254,14 @@ def test_a_check_in_is_answered_by_keyboard_and_reads_back_after_reload(page_fac
     expect(card).to_contain_text("the knee swelled after the long run")
     _floor_checks(page, "Today with a check-in")
 
-    card.get_by_role("button", name="3", exact=True).focus()
+    three = card.get_by_role("button", name="3", exact=True)
+    three.focus()
     page.keyboard.press("Enter")
     expect(page.locator("[data-inbox-status]")).to_have_text("Answer saved.", timeout=TIMEOUT)
-    fold = card.locator("button.foldrow")
-    expect(fold).to_be_focused(timeout=TIMEOUT)
-    expect(fold).to_contain_text("3")
-    # Opened again and folded again by keyboard, the place is kept each time.
-    page.keyboard.press("Enter")
-    expect(card).to_contain_text("Sent: 3", timeout=TIMEOUT)
-    expect(card.locator("button.headbtn")).to_be_focused(timeout=TIMEOUT)
-    page.keyboard.press("Enter")
-    expect(fold).to_be_focused(timeout=TIMEOUT)
+    expect(card).to_contain_text("Answered 3", timeout=TIMEOUT)
+    expect(three).to_be_focused()
+    expect(three).to_have_attribute("aria-pressed", "true")
+    expect(card.locator("button.foldrow")).to_have_count(0)
 
     with use_athlete(athlete):
         today = athlete_today().isoformat()
@@ -273,8 +270,16 @@ def test_a_check_in_is_answered_by_keyboard_and_reads_back_after_reload(page_fac
     assert [tuple(r) for r in rows] == [(today, "3")]
 
     page.reload()
-    reloaded = page.locator(f'article[data-inbox-item="{question_id}"] button.foldrow')
-    expect(reloaded).to_contain_text("3", timeout=TIMEOUT)
+    fold = page.locator(f'article[data-inbox-item="{question_id}"] button.foldrow')
+    expect(fold).to_contain_text("3", timeout=TIMEOUT)
+    # Opened again and folded again by keyboard, the place is kept each time.
+    fold.focus()
+    page.keyboard.press("Enter")
+    reopened = page.locator(f'article[data-inbox-item="{question_id}"]')
+    expect(reopened).to_contain_text("Answered 3", timeout=TIMEOUT)
+    expect(reopened.locator("button.headbtn")).to_be_focused(timeout=TIMEOUT)
+    page.keyboard.press("Enter")
+    expect(fold).to_be_focused(timeout=TIMEOUT)
 
 
 # ── the floor every smoke screen meets ──────────────────────────────────────

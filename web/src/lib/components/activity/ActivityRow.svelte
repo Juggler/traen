@@ -42,6 +42,10 @@
   .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-tag); }
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .ttl { font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Today's rows keep their numbers on the right, so a long title wraps to a second line rather than
+     being cut at one (the UI review of 2026-12-02). */
+  .row:not(.detail) .ttl { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal;
+                           line-height: 1.3; overflow-wrap: anywhere; }
   .date { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .inl { display: none; }
   .est { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--warn); background: var(--warn-soft);

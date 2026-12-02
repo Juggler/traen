@@ -27,9 +27,10 @@
 </button>
 
 <style>
-  .sync { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; border: none; background: none;
-          padding: 0 8px; border-radius: var(--r-input); color: var(--ink-2); font: 500 12px var(--font-ui); line-height: 1;
-          cursor: pointer; }
+  /* On the spacing scale: the icon 4 px from its word, the target 8 px either side of them, 44 px tall. */
+  .sync { display: inline-flex; align-items: center; gap: var(--space-1); min-height: 44px; border: none; background: none;
+          padding: 0 var(--space-2); border-radius: var(--r-input); color: var(--ink-2); font: 500 var(--fs-caption) var(--font-ui);
+          line-height: 1; cursor: pointer; }
   .sync:hover:not(:disabled) { color: var(--ink-0); }
   .sync:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .sync:disabled { cursor: default; }
@@ -39,7 +40,6 @@
   @keyframes rot { to { transform: rotate(360deg); } }
   .lbl { white-space: nowrap; }
   @media (max-width: 720px) {
-    .sync { padding: 0 6px; }
     .lbl { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
   }
 </style>

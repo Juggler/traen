@@ -31,16 +31,53 @@ describe("TrainingWeekStrip", () => {
     const { body } = render(TrainingWeekStrip, { props: { week, today: "2026-10-05", compact: true } });
     expect(body).toContain("1:15");
     expect(body).toContain("Rest");
-    expect(body).toContain("Time per day, h:mm");
+    expect(body).toContain("h:mm per day");
     expect(body).toContain("Standing, expected");
   });
 
   // Week's legend stays one line (UX-009's fit), so its key dot is named as the rows' tag names it;
-  // Today's full legend keeps the longer words.
-  test("the key dot is Key on Week and Key session on Today", () => {
-    const legend = (compact) => render(TrainingWeekStrip, { props: { week, today: "2026-10-05", compact } }).body
-      .match(/<p class="legend[^"]*"[^>]*>(.*)<\/p>/s)[1];
-    expect(legend(true)).toMatch(/<\/span>Key<\/span>/);
-    expect(legend(false)).toMatch(/<\/span>Key session<\/span>/);
+  // Today's full legend counts the key sessions there, the week's one key count (the UI review of
+  // 2026-12-02), and says it once more for a screen reader, since the legend is drawn for the eye.
+  test("the key dot is Key on Week and counts the key sessions on Today", () => {
+    const render_ = (compact, w = week) => render(TrainingWeekStrip, { props: { week: w, today: "2026-10-05", compact } }).body;
+    const legend = (body) => body.match(/<p class="legend[^"]*"[^>]*>(.*?)<\/p>/s)[1];
+    expect(legend(render_(true))).toMatch(/<\/span>Key<\/span>/);
+    expect(legend(render_(false))).toMatch(/<\/span>1 key session<\/span>/);
+    expect(render_(false)).toContain('<p class="sr">1 key session this week</p>');
+    const two = { ...week, sessions: [...week.sessions, { id: "c", date: "2026-09-26", duration_min: 30, status: "planned", key: true }] };
+    expect(legend(render_(false, two))).toMatch(/<\/span>2 key sessions<\/span>/);
+  });
+});
+
+describe("today's bar, part done and part to do (the UI review of 2026-12-02)", () => {
+  const day = "2026-09-23";
+  const split = {
+    start_date: "2026-09-21",
+    sessions: [
+      { id: "a", date: day, duration_min: 30, actual_duration_min: 28, status: "completed" },
+      { id: "b", date: day, duration_min: 45, status: "today" },
+    ],
+    unplanned: [],
+    commitments: [],
+  };
+  const body = (w = split) => render(TrainingWeekStrip, { props: { week: w, today: day } }).body;
+
+  test("fills the done part from the foot and draws the rest to do", () => {
+    const html = body();
+    // 28 of the day's 73 minutes are done: 38 % of the bar from its foot, the rest to do above it.
+    expect(html).toMatch(/<span class="bar split[^"]*" style="height:100%">\s*<span class="part pending[^"]*"><\/span>\s*<span class="part done[^"]*" style="height:38%"><\/span>/);
+    expect(html).toMatch(/<span class="lgdot done[^"]*"><\/span>Done<\/span>/);
+    expect(html).toMatch(/<span class="lgdot pending[^"]*"><\/span>To do<\/span>/);
+  });
+
+  test("says both times to a screen reader", () => {
+    expect(spoken(body())[2]).toBe("Wednesday, today, 1:13 h, 28 min done, 45 min to do");
+  });
+
+  test("a day all to do, or all done, draws one bar", () => {
+    const todo = { ...split, sessions: split.sessions.map((s) => ({ ...s, status: "today" })) };
+    expect(body(todo)).not.toContain("split");
+    const done = { ...split, sessions: split.sessions.map((s) => ({ ...s, status: "completed" })) };
+    expect(body(done)).not.toContain("split");
   });
 });
