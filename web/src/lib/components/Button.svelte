@@ -6,18 +6,23 @@
   //
   // A disabled button stays focusable (aria-disabled, not the native attribute), so a keyboard
   // and a screen reader still find it, and `reason` says why it cannot act: its description, and
-  // on the screen under it once it takes focus or is pressed. It is drawn quiet (ink-3 on the
-  // panel, a dashed edge), never faded, so its label still reads.
+  // on the screen under it once it takes focus or is pressed, until it can act again. `explain`
+  // shows the reason whenever the button is disabled, for a control whose reason is not obvious
+  // where it stands. It is drawn as a flat panel (ink-3 on the panel colour, no edge), never
+  // dashed and never faded, so its label still reads (UI review 2026-12-02).
   // A busy one (aria-busy) is acting already ("Saving…"). Either ignores presses, a form's
   // submit included, and the primary one drops its chevron: it no longer points anywhere.
   // `chevron={false}` drops it too for a primary action that acts where it is ("Try again"):
   // the chevron means "this takes you somewhere".
+  // A toggle (`aria-pressed`) once pressed is a state, not an action: drawn calm in the done tint,
+  // at its own size, so nothing around it moves and no orange is left where the thumb was.
   let {
     variant = "primary",
     type = "button",
     disabled = false,
     busy = false,
     reason = null,
+    explain = false,
     full = false,
     chevron = true,
     onclick,
@@ -27,14 +32,19 @@
   } = $props();
 
   const uid = $props.id();
-  let shown = $state(false); // the reason, on the screen once the disabled button is focused or pressed
+  let focused = $state(false);
+  let asked = $state(false); // pressed while disabled: the reason stays until the button can act
+  $effect(() => {
+    if (!disabled) asked = false;
+  });
   const inert = $derived(disabled || busy);
+  const shown = $derived(!!reason && disabled && (explain || focused || asked));
   const description = $derived([describedby, reason ? `${uid}-reason` : null].filter(Boolean).join(" ") || undefined);
 
   function press(event) {
     if (inert) {
       event.preventDefault();
-      if (reason && disabled) shown = true;
+      if (disabled) asked = true;
       return;
     }
     onclick?.(event);
@@ -43,7 +53,7 @@
 
 <button {...rest} {type} class="btn {variant}" class:full class:inert aria-disabled={disabled ? "true" : undefined}
         aria-busy={busy ? "true" : undefined} aria-describedby={description} onclick={press}
-        onfocus={() => (shown = !!reason && disabled)} onblur={() => (shown = false)}>
+        onfocus={() => (focused = true)} onblur={() => (focused = false)}>
   <span class="lbl">{@render children?.()}</span>
   {#if variant === "primary" && chevron && !inert}
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
@@ -56,9 +66,7 @@
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-3); min-height: 44px;
          border: none; cursor: pointer; transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
   .btn.inert { cursor: default; }
-  .btn[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-3); border: 1.5px dashed var(--border-control); }
-  .quiet[aria-disabled="true"] { background: none; border: none; }
-  .reason { display: block; margin-top: var(--space-1); font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
+  .reason { display: block; margin-top: var(--space-1); font: 500 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); }
   .reason[hidden] { display: none; }
   .btn[aria-busy="true"] { cursor: progress; }
   .full { width: 100%; }
@@ -75,4 +83,13 @@
   .quiet { padding: 0 var(--space-1); background: none; color: var(--ink-0); font: 600 var(--fs-ui) var(--font-ui);
            text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .secondary:focus-visible, .quiet:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Disabled: a flat panel with quiet ink, never a dashed edge. */
+  .btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover { background: var(--surface-2); color: var(--ink-3);
+                                                                  border-color: transparent; }
+  .quiet[aria-disabled="true"], .quiet[aria-disabled="true"]:hover { background: none; }
+  /* A pressed toggle: the done tint and its ink, the same box. */
+  .primary[aria-pressed="true"], .primary[aria-pressed="true"]:hover:not(.inert),
+  .secondary[aria-pressed="true"], .secondary[aria-pressed="true"]:hover:not(.inert) {
+    background: var(--done-surface); border-color: transparent; color: var(--done-ink); }
+  .primary[aria-pressed="true"] { font: 600 var(--fs-body) var(--font-ui); }
 </style>

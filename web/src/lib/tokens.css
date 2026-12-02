@@ -44,6 +44,9 @@
   /* type: Archivo, one family; display at 62% width for screen titles, session titles and figures */
   --font-ui:"Archivo",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   --font-display:"Archivo","Arial Narrow",sans-serif; --display-stretch:62%;
+  /* the display face's word space: at 62% width its own space is so narrow that "Easy run" reads
+     "Easyrun", so a display title adds this much to it */
+  --display-word-space:0.14em;
   --font-mono:ui-monospace,"SF Mono","Cascadia Mono",Consolas,monospace;
   /* every text size a screen uses, smallest first; a size not named here is not used */
   --fs-caption:12px; --fs-meta:13px; --fs-small:14px; --fs-ui:15px; --fs-body:16px; --fs-lead:17px;

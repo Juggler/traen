@@ -84,8 +84,8 @@ const deltaOf = (session, metric) => (session?.execution?.deltas ?? []).find((d)
  *   and nothing else, so the result is stated once: "How it went" carries the distance and the
  *   execution score (a done distance only when no duration was recorded);
  * - **a distance the thresholds cannot time** (a swim without CSS, a run without threshold pace):
- *   the planned distance, with a caption saying the time needs that threshold, and no duration,
- *   because the derived one would count only the timed rests;
+ *   the planned distance, with a caption saying plainly that its time shows once that threshold is
+ *   known, and no duration, because the derived one would count only the timed rests;
  * - **otherwise** the plan: its duration, and its distance when it has one.
  *
  * Each is `{ value, unit, caption, size, metric, done }`: `caption` is its parts ("Duration",
@@ -113,7 +113,7 @@ export function keyFigures(session) {
   }
   if (untimedDistance(session.structure?.steps)) {
     const anchor = PACE_ANCHOR[session.sport] ?? "threshold";
-    push(splitAmount(planDistance(session)), ["Distance", `time needs your ${anchor}`], "distance");
+    push(splitAmount(planDistance(session)), ["Distance", `time shows once your ${anchor} is known`], "distance");
     return out;
   }
   push(durationParts(session.duration_min), ["Duration"], "duration");
@@ -300,13 +300,14 @@ export function strengthCounts(session) {
  * - **a strength log with sets still to log**: logging them as prescribed (the old log's filled
  *   "Log rest as prescribed"), "Log all sets", then "Log remaining sets", each as prescribed, which
  *   the screen says under it. A strength session not yet done has no toggle: it completes by its sets.
- * - **completed, with an activity behind it**: "View activity data", the old screen's one action
- *   link once a session was done; the toggle beside it was its state ("✓ Completed"), and a device
- *   match locked it. The toggle stays as a secondary control, so a manual mark can be taken back;
- *   a locked one is a line that says why, not a control.
- * - **otherwise** (planned run, ride or other, missed, or completed before its activity has
- *   arrived): the completion toggle, "Mark completed", the old screen's one button once its
- *   handler-less "Export to Garmin" is gone.
+ * - **recorded by a device**: "View activity data", the old screen's one action link once a
+ *   session was done; the device match locks the toggle, which is a line that says why, not a
+ *   control.
+ * - **otherwise** (planned run, ride or other, missed, or completed by the athlete's own mark):
+ *   the completion toggle, "Mark completed", the old screen's one button once its handler-less
+ *   "Export to Garmin" is gone. Pressed, it is the done state in the same place ("Completed"),
+ *   and the activity the mark made is "View activity data" under it (`activity`), never a new
+ *   primary action above it: one landed under the athlete's thumb (UI review 2026-12-02).
  *
  * A session dated after the athlete's today (status "planned": the server's ladder says it only
  * of a day ahead) offers neither the toggle, the set log nor the swim report: its load would land on
@@ -331,7 +332,7 @@ export function sessionActions(session, strength = null) {
     primary = { kind: "swim", label: "Send" };
   } else if (log && !locked && !ahead && strength && strength.pending > 0) {
     primary = { kind: "log", label: strength.logged ? "Log remaining sets" : "Log all sets" };
-  } else if (activity) {
+  } else if (activity && locked) {
     primary = { kind: "activity", label: "View activity data" };
   } else if (toggle) {
     primary = { kind: "toggle", label: done ? "Completed" : "Mark completed" };

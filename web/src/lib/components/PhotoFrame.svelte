@@ -3,7 +3,9 @@
   // WebP, with its own width and height so nothing shifts as it loads. The "sweep" crop curves
   // it out of the card's top-right corner, and a few quiet contour lines follow that curve
   // inside the photo's own box, so they never run under text. No text is ever set on a photo.
-  let { photo, crop = "sweep", sizes = "(max-width: 720px) 45vw, 260px", eager = false } = $props();
+  // `contours` is how many: the session card, whose text flows around the curve, draws two, so
+  // none comes near the text beside it.
+  let { photo, crop = "sweep", sizes = "(max-width: 720px) 45vw, 260px", eager = false, contours = 4 } = $props();
 
   let w = $state(0);
   let h = $state(0);
@@ -26,7 +28,7 @@
   <div class="frame {crop}" bind:clientWidth={w} bind:clientHeight={h}>
     {#if crop === "sweep" && w && h}
       <svg class="contour" width={w} height={h} aria-hidden="true">
-        {#each arcs(w, h, 4, CONTOUR_GAP) as d}<path {d} />{/each}
+        {#each arcs(w, h, contours, CONTOUR_GAP) as d}<path {d} />{/each}
       </svg>
     {/if}
     <picture>
