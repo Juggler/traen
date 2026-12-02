@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render } from "svelte/server";
+import { bare } from "../testing.js";
 
 vi.mock("../api.js", () => ({ fetchJson: vi.fn(), setUnauthorizedHandler: vi.fn() }));
 const { interactions } = await import("../interactions.svelte.js");
@@ -43,7 +44,7 @@ describe("SwimReportComposer", () => {
     expect(html()).toMatch(/class="btn secondary/);
     // Its label is the heading of the card it finishes the swim in, primary or not.
     for (const markup of [body, html()]) {
-      expect(markup.replace(/<!--[\s\S]*?-->/g, "")).toMatch(/<h2 class="h[^"]*"><label class="lbl[^"]*"[^>]*>\s*Log what you swam/);
+      expect(bare(markup)).toMatch(/<h2 class="h[^"]*"><label class="lbl[^"]*"[^>]*>\s*Log what you swam/);
     }
   });
 

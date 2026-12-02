@@ -78,8 +78,8 @@ describe("the Overnight panel", () => {
     const hrv = { key: "hrv", label: "HRV trend", value: "62 ms", sub: "7-day average within your usual range",
                   as_of: "2026-06-18", flag: null, stale: false };
     const summary = "HRV, resting HR and sleep 7-day averages are within your usual range.";
-    expect(html({ as_of: "2026-06-18", read_day: "2026-06-18", metrics: [hrv], summary }))
-      .toMatch(new RegExp(`class="sum[^"]*">${summary.replace(/\./g, "\\.")}</p>`));
+    const body = html({ as_of: "2026-06-18", read_day: "2026-06-18", metrics: [hrv], summary });
+    expect(body.match(/<p class="sum[^"]*">([^<]*)<\/p>/)?.[1]).toBe(summary);
   });
 
   it("dates a row whose night is not the day read, though it is not stale", () => {
