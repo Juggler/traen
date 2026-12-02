@@ -33,8 +33,9 @@
 
 <style>
   .bnav { display: none; }
-  .tab { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px;
-         background: none; border: none; padding: 9px 0 7px; color: var(--ink-3); cursor: pointer; }
+  /* On the spacing scale: 8 px above the icon and below the label, 4 px between them. */
+  .tab { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-height: 52px;
+         background: none; border: none; padding: var(--space-2) 0; color: var(--ink-3); cursor: pointer; }
   .tab svg { width: 22px; height: 22px; }
   .tab .lbl { font: 600 var(--fs-caption) var(--font-ui); letter-spacing: 0.01em; }
   /* Selected: ink and bold, and a short bar of the accent above it, so colour is never the only sign (UX-001, UX-014). */

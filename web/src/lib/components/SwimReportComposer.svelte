@@ -26,10 +26,15 @@
   } from "../interactions.svelte.js";
 
   // `primary`: Send is the screen's one primary action (a planned swim, m003 TASK-011); otherwise
-  // it is secondary, as on a swim already marked done, whose report upgrades the mark in place. As
-  // the primary, its label is the card's module heading, so nothing on the screen outranks it.
+  // it is secondary, as on a swim already marked done, whose report upgrades the mark in place. Its
+  // label is the heading of the card it finishes the swim in (SessionDetail), with marking it done
+  // without the sets under it. Send is never drawn disabled: a grey Send read as broken to every
+  // reviewer (UI review 2026-12-02), so it stays ready and, pressed with the box empty, says what it
+  // needs and puts the cursor there (ui-ux.md, "Disabled buttons").
   let { session, primary = false } = $props();
   let text = $state("");
+  let box = $state(null);
+  let askedForText = $state(false);
   // set order → chosen option string. Held here, not in the table, so answering
   // the second question does not discard the answer to the first.
   let selected = $state({});
@@ -106,7 +111,8 @@
 
   async function send() {
     const t = text.trim();
-    if (!t || sending || working) return;
+    if (!t) { askedForText = true; box?.focus(); return; }
+    if (sending || working) return;
     selected = {};  // a new parse invalidates answers to the old one's questions
     const result = await submitSwimReport(session.id, t);
     if (result?.status === "written") text = "";
@@ -156,18 +162,19 @@
     </div>
   {/if}
 
-  {#snippet label()}
-    <label class="lbl" class:heading={primary} for="swim-{session.id}">
+  <h2 class="h">
+    <label class="lbl" for="swim-{session.id}">
       {draft ? "Try again" : failure ? "Fix it and send again" : "Log what you swam"}
     </label>
-  {/snippet}
-  {#if primary}<h2 class="h">{@render label()}</h2>{:else}{@render label()}{/if}
+  </h2>
   <textarea
     class="cinput"
     id="swim-{session.id}"
     name="swim-report"
     rows="3"
     bind:value={text}
+    bind:this={box}
+    aria-describedby={askedForText && !text.trim() ? `swim-${session.id}-need` : undefined}
     disabled={sending || working}
     placeholder="Sets, times and send-offs, however you wrote them down"
   ></textarea>
@@ -186,12 +193,14 @@
     </p>
   {:else}
     <div class="row">
-      <!-- The shared Button: an empty field leaves it focusable, and its reason says what it needs. -->
-      <div class="sendwrap" class:full={primary}>
-        <Button variant={primary ? "primary" : "secondary"} full={primary} chevron={false} onclick={send}
-                disabled={!text.trim()} busy={sending} reason="Write what you swam first.">
+      <!-- The shared Button, always ready: pressed with the box empty, it says what it needs. -->
+      <div class="sendwrap">
+        <Button variant={primary ? "primary" : "secondary"} full chevron={false} onclick={send} busy={sending}>
           {sending ? "Sending…" : failure ? "Send again" : "Send"}
         </Button>
+        {#if askedForText && !text.trim()}
+          <p class="need" id="swim-{session.id}-need" role="alert">Write what you swam first.</p>
+        {/if}
       </div>
       {#if failure}
         <span class="err">{failure.error}</span>
@@ -208,24 +217,24 @@
      Keep it is secondary (outlined in the control colour) and Discard the quiet text action; each
      is at least 44 px tall. */
   .composer { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-  .lbl { font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0); }
-  /* The screen's next action: its label set as a module heading, as "Session structure" is. */
+  /* The card's heading, as "Session structure" is. */
   .h { margin: 0 0 var(--space-1); }
-  .lbl.heading { font: 700 var(--fs-lead)/1.25 var(--font-ui); }
+  .lbl { font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
   .cinput { resize: vertical; min-height: 88px; padding: var(--space-2) var(--space-3); background: var(--surface);
             border: 1px solid var(--border-control); border-radius: var(--r-input);
             font: 400 var(--fs-body)/1.5 var(--font-ui); color: var(--ink-0); }
   .cinput::placeholder { color: var(--ink-2); }
   .cinput:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .need { margin: var(--space-1) 0 0; font: 500 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-1); }
   .cinput:disabled { background: var(--surface-2); color: var(--ink-1); }
   .row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-  .sendwrap { display: flex; flex-direction: column; }
-  .sendwrap.full { flex: 1 1 100%; }
+  .sendwrap { display: flex; flex-direction: column; flex: 1 1 100%; }
   .keep { min-height: 44px; padding: 0 var(--space-5); background: var(--surface); color: var(--ink-0);
                  border: 1.5px solid var(--border-control); border-radius: var(--r-control);
                  font: 600 var(--fs-body) var(--font-ui); cursor: pointer; }
   .keep:hover:not(:disabled) { background: var(--surface-2); }
-  .keep:disabled { color: var(--ink-3); border-style: dashed; background: var(--surface-2); cursor: default; }
+  /* Disabled: a flat panel, never dashed (Button). */
+  .keep:disabled { color: var(--ink-3); border-color: transparent; background: var(--surface-2); cursor: default; }
   .keep:focus-visible, .discard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .actions { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
   .discard { min-height: 44px; padding: 0 var(--space-2); background: none; border: none; cursor: pointer;

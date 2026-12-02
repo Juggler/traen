@@ -7,12 +7,13 @@ depends_on: [revision-history]
 
 # Changes to this session
 
-Under the comments, the session lists its changes newest first: what each was (created, changed,
-removed, or restored when it follows a removal), who made it ("Your Claude", "Another assistant",
-"Earlier in-app coach", "By hand" for a person at the command line, else "Other source"), the day and
-time on the athlete's own calendar, and the reason as plain text. A removal's reason drops the
-"(removed)" the plan adds to it; empty, it shows none. The newest three show; earlier ones fold behind
-one control. A session with no changes shows no section; a removed session opens as not in the plan.
+Under the notes, one row says how many changes the session has, the latest's day and who made it, and,
+still folded, that change's reason in two lines. Opened, it lists the changes newest first: what each was
+(created, changed, removed, or restored after a removal), who made it ("Your Claude", "Another assistant",
+"Earlier in-app coach", "By hand", else "Other source"), the day and time on the athlete's calendar, and
+the reason as plain text. A removal's reason drops the plan's "(removed)"; empty, it shows none. The newest
+three show; earlier ones fold behind one control. No changes, no row; a removed session opens as not in
+the plan.
 
 ## Works when
 

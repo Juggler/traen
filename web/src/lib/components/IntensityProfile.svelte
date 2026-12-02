@@ -7,14 +7,16 @@
   // resolved main effort; the key names each once ("No target", "No FTP yet"). A step without a duration takes
   // a fixed share, outlined, labelled by the distance the plan wrote ("400 m") or as "Open", and
   // the key says why once ("No duration"); when every effort is a distance the plan wrote, the
-  // row is laid out by those distances and the key says so ("Widths by distance"). The threshold
+  // row is laid out by those distances and the key says so ("Bar widths show distance"). The threshold
   // is a dashed reference line behind the segments, named in the key above them, never inside
   // the drawing, so its words never sit on a bar. The geometry and the key's words are
   // intensityProfile.js's; nothing here invents a number. `sport` names the threshold a distance needs.
+  // `showTarget` puts the main effort's target under its label; the session card turns it off where
+  // its main-set row above already states that target, so it is said once.
   // Drawn at one size, the opened session's card's (SessionHero).
   import { describe, heightOf, keyOf, labels, layout, placeLabels, segmentsOf } from "../intensityProfile.js";
 
-  let { steps = [], unresolved = null, threshold = null, sport = null } = $props();
+  let { steps = [], unresolved = null, threshold = null, sport = null, showTarget = true } = $props();
 
   const laid = $derived(layout(segmentsOf(steps), { sport }));
   const lbls = $derived(labels(steps, laid));
@@ -61,7 +63,8 @@
   const barsHeight = $derived(peak === 1 ? HEIGHT : Math.max(24, Math.round(HEIGHT * peak)));
   const thresholdNote = $derived(threshold ? threshold.replace(/^Threshold pace /, "Threshold ") : null);
   // What the drawing's marks mean, each once, however many steps it holds.
-  const key = $derived(keyOf(laid, { sport }));
+  const key = $derived(keyOf(laid));
+  const targeted = $derived(showTarget && lbls.some((l) => l.target));
   const WHY = {
     strength: "Strength is counted in sets and reps, so it has no intensity profile.",
     no_steps: "This session has no steps to draw.",
@@ -89,14 +92,14 @@
               style="left:{s.x * 100}%; width:{s.width * 100}%; height:{Math.min(1, s.height / peak) * 100}%"></span>
       {/each}
     </div>
-    <div class="labels" class:tight class:staggered={!!stack} aria-hidden="true" bind:clientWidth={rowWidth}
+    <div class="labels" class:tight class:staggered={!!stack} class:targeted aria-hidden="true" bind:clientWidth={rowWidth}
          style={stack ? `height:${stack.height}px` : undefined}>
       {#each lbls as l, i (l.top)}
         <span class="lbl" class:end={i === lbls.length - 1 && lbls.length > 1} bind:this={labelEls[i]}
               style={positions ? `left:${positions[i].x}px;top:${positions[i].row ? stack?.top ?? 0 : 0}px`
                 : i === lbls.length - 1 && lbls.length > 1 ? "right:0" : `left:${l.x * 100}%`}>
           <b class="tnum">{l.value}</b><span class="nm">{l.name}</span>
-          {#if l.target}<span class="tv tnum">{l.target.is_relative ? l.target.relative
+          {#if showTarget && l.target}<span class="tv tnum">{l.target.is_relative ? l.target.relative
             : `${l.target.value} ${l.target.unit}`}</span>{/if}
         </span>
       {/each}
@@ -113,7 +116,7 @@
   .item { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
   .thr-key { margin-left: auto; }
   .swatch { width: 14px; height: 10px; border-top: 2px solid var(--chart-2);
-            background: repeating-linear-gradient(135deg, var(--chart-2) 0 2px, transparent 2px 5px); }
+            background: repeating-linear-gradient(135deg, var(--border-2) 0 1px, transparent 1px 4px); }
   /* A target whose threshold is missing, as the drawing dots it. */
   .swatch.dots { background: radial-gradient(circle, var(--chart-2) 1.2px, transparent 1.6px) 0 0 / 4px 4px; }
   /* A step without a duration, as the drawing outlines it. */
@@ -127,8 +130,9 @@
   .seg.first { border-top-left-radius: var(--r-bar); }
   .seg.last { border-top-right-radius: var(--r-bar); }
   .seg.main { background: var(--ink-2); }
-  /* No target: chart-grey stripes over the card, with a solid top edge, so the shape reads at 3:1. */
-  .seg.no-target { background: repeating-linear-gradient(135deg, var(--chart-2) 0 2px, transparent 2px 6px);
+  /* No target: a light hatch of hairlines under a solid chart-grey top edge, which keeps the shape at
+     3:1, so a step with nothing to aim at reads as quiet ground, not as missing data. */
+  .seg.no-target { background: repeating-linear-gradient(135deg, var(--border-2) 0 1px, transparent 1px 6px);
                    border-top: 2px solid var(--chart-2); }
   /* A target whose threshold is missing: dots under a solid top edge, drawn low, the height unknown. */
   .seg.relative { background: radial-gradient(circle, var(--chart-2) 1.2px, transparent 1.6px) 0 0 / 4px 4px;
@@ -139,14 +143,14 @@
                       border-top: 2px solid var(--ink-2); }
   .seg.unresolved { background: transparent; border: 1.5px dashed var(--border-control); border-bottom: none;
                     box-shadow: none; }
-  .labels { position: relative; height: 38px; }
+  .labels { position: relative; height: calc(var(--fs-meta) * 1.3 * 2); }
   .lbl { position: absolute; top: 0; display: flex; flex-direction: column; white-space: nowrap;
-         font: 500 var(--fs-small)/1.3 var(--font-ui); color: var(--ink-2); }
+         font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); }
   .lbl.end { align-items: flex-end; }
   /* Too many steps for their names: the durations stay; the screen-reader line keeps every name. */
   .tight .nm { display: none; }
   .tv { font-weight: 600; color: var(--ink-0); }
-  .labels:has(.tv) { height: calc(var(--fs-small) * 1.3 * 3); }
+  .labels.targeted { height: calc(var(--fs-meta) * 1.3 * 3); }
   .staggered .tv { display: none; }
   .lbl b { font-weight: 600; color: var(--ink-0); }
   .none { margin: 0; font: 400 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-2); }

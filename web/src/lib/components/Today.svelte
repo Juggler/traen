@@ -2,11 +2,12 @@
   import { tick } from "svelte";
   import { todayUsable } from "../todayTiming.js";
   import { contentRendered } from "../navigationTiming.js";
-  // Today (m003 TASK-010; UX-007, FEAT-008, STORY-001; D161). The day, said once with "N of M done",
-  // then its sessions, each one compact card of the same size (title; duration, sport, key; Done badge
-  // or distance and shoe; its photo) that opens the session, where the target, profile and purpose
-  // are; a finished one in the done surface. Then the day's check-ins, the week, the daily work, recent
-  // activities and readiness, in one column at every width (UX-016).
+  // Today (m003 TASK-010; UX-007, FEAT-008, STORY-001; D161). The day, said once with "N of M done"
+  // and the time still to do, then its sessions, each one compact card of the same size (title on up to
+  // two lines; duration, sport, distance and key; a Done badge or the shoe; its photo) that opens the
+  // session, where the target, profile and purpose are; a finished one in the done surface. Then the
+  // day's check-ins, the week, the daily work, recent activities and readiness, in one column at every
+  // width (UX-016). The UI review of 2026-12-02 (WORKLOG D209) set this layout.
   import Button from "./Button.svelte";
   import CompletionMeter from "./CompletionMeter.svelte";
   import FigureBlock from "./FigureBlock.svelte";
@@ -51,20 +52,25 @@
   // (rehab, mobility) is a checklist under them, not a card.
   const micro = $derived(todaySessions.filter((s) => (s.duration_min ?? 0) <= 15 && !s.key));
   const daySessions = $derived(todaySessions.filter((s) => !micro.includes(s)));
-  // Done as the week meter beside it counts done (status.js), so the day and the week agree.
+  // Done as the week meter beside it counts done (status.js), so the day and the week agree; what is
+  // left is the planned time of the day's sessions not done yet (a missed one is not left to do).
   const doneCount = $derived(todaySessions.filter(doneAsPlanned).length);
+  const leftMinutes = $derived(todaySessions.filter((s) => !isExecuted(s.status) && s.status !== "missed")
+    .reduce((t, s) => t + (s.duration_min ?? 0), 0));
+  const dayCount = $derived([`${doneCount} of ${todaySessions.length} done`,
+    leftMinutes ? `${fmtDuration(leftMinutes)} left` : null].filter(Boolean).join(" · "));
   // A rest day points at the next session, so the screen still answers "what is next".
   const next = $derived(
     plan?.next_session ?? weeks.flatMap((w) => w.sessions ?? []).filter((s) => today && s.date > today)
       .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))[0] ?? null,
   );
 
-  // A card's small print: its sport, its part and whether it is key; the day is said once above.
-  const eyebrow = (s) => [SPORT_LABEL[s.sport] ?? "Session", s.part, s.key ? "Key session" : null]
-    .filter(Boolean).join(" · ");
-  // What a card says under its title before it is done: its target or distance, else its shoe.
-  const subline = (s) => [distanceLine(s), s.shoe ? shoeLine(s.shoe, shoeWrites.sessions[s.id]) : null]
-    .filter(Boolean).join(" · ");
+  // A card's line beside its duration: its sport, its part, its distance while it is still to do, and
+  // whether it is key; the day is said once above.
+  const eyebrow = (s, todo) => [SPORT_LABEL[s.sport] ?? "Session", s.part, todo ? distanceLine(s) : null,
+    s.key ? "Key session" : null].filter(Boolean).join(" · ");
+  // A run's shoe, on a line of its own under it, before it is done.
+  const shoeOf = (s) => (s.shoe ? shoeLine(s.shoe, shoeWrites.sessions[s.id]) : "");
   // A shoe line shows this tab's own choice until the payload carries it, then the payload's (shoes.svelte.js).
   $effect(() => {
     for (const s of [...todaySessions, next]) if (s?.shoe) settleShoeWrites("session", s.id, s.shoe);
@@ -97,6 +103,32 @@
   // sessions yet to count.
   const role = $derived(week?.role ?? null);
   const aimed = $derived(!weekHasSessions ? hoursAimed(role) : null);
+  const figuresShown = $derived(!!(planned || !weekHasSessions || doneTime || aimed));
+  // The role's chip names what it is: "Hold week" (WEEK_ROLE's word; "Off week" already says it).
+  const roleName = (r) => {
+    const word = WEEK_ROLE[r] ?? r;
+    return /week$/i.test(word) ? word : `${word} week`;
+  };
+
+  // The week's note, last in its card: two lines, and "More" only when it holds more than two. It is
+  // measured clamped, so a note that fits draws no button, and again when the card's width changes.
+  let noteEl = $state(null);
+  let noteOpen = $state(false);
+  let noteLong = $state(false);
+  $effect(() => {
+    const el = noteEl;
+    void role?.intent;
+    if (!el) return;
+    const measure = () => { if (!el.classList.contains("open")) noteLong = el.scrollHeight > el.clientHeight + 1; };
+    measure();
+    // Again once the display font has loaded: the text reflows inside the same clamped box, which
+    // fires no resize (the code review of 12-02).
+    document.fonts?.ready.then(measure);
+    if (typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  });
 </script>
 
 {#snippet checkIns()}
@@ -132,27 +164,29 @@
       <!-- The day, said once, and how much of it is done; then its sessions, one card each. -->
       <div class="dayhead">
         <h2 class="daytitle" id="day-h">{fmtDate(today)}</h2>
-        {#if todaySessions.length > 1}<span class="daycount tnum">{doneCount} of {todaySessions.length} done</span>{/if}
+        {#if todaySessions.length > 1}<span class="daycount tnum">{dayCount}</span>{/if}
       </div>
       <ul class="days" aria-labelledby="day-h">
         {#each daySessions as s (s.id)}
           {@const executed = isExecuted(s.status) || s.status === "missed"}
           {@const time = durationParts(s.duration_min)}
-          {@const sub = subline(s)}
+          {@const shoe = executed ? "" : shoeOf(s)}
           <li>
-            <!-- One session: a compact card, the same for every session of the day, opening it. -->
+            <!-- One session: a compact card, the same for every session of the day and as tall as the
+                 tallest of them, opening it. -->
             <button type="button" class="tile" class:done={finished(s)} data-session={s.id} onclick={() => openSession(s.id)}>
               <span class="ttext">
                 <span class="ttitle">{displayTitle(s.title)}</span>
                 <span class="tfoot">
                   {#if time}<span class="tdur tnum"><span class="tv">{time.value}</span><span class="tu">{time.unit}</span></span>{/if}
-                  <span class="teye">{eyebrow(s)}</span>
+                  <span class="teye">{eyebrow(s, !executed)}</span>
                   {#if executed}
                     {#if s.status === "completed"}
                       <span class="donebadge"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-6" /></svg>Done</span>
                     {:else}<StatusBadge status={s.status} />{/if}
-                  {:else if sub}<span class="tsub">{sub}</span>{/if}
+                  {/if}
                 </span>
+                {#if shoe}<span class="tshoe">{shoe}</span>{/if}
               </span>
               {#if photoOf(s)}<span class="tphoto"><PhotoFrame photo={photoOf(s)} crop="plain" sizes="240px" /></span>{/if}
             </button>
@@ -185,31 +219,36 @@
     {@render checkIns()}
 
     {#if week}
-      <section class="card" aria-labelledby="week-h">
+      <!-- The week: its title, role and meter on one line; its planned and done time; its days; then the
+           plan's note on it. The meter counts the sessions, the strip's legend the key ones. -->
+      <section class="card week" aria-labelledby="week-h">
         <div class="weekhead">
           <div class="wname">
             <h2 class="wtitle" id="week-h">This week</h2>
-            {#if role}<span class="tag role-tag"><span class="sr">{"Week role: "}</span>{WEEK_ROLE[role.role] ?? role.role}</span>{/if}
+            {#if role}<span class="role-tag"><span class="sr">{"Week role: "}</span>{roleName(role.role)}</span>{/if}
           </div>
           {#if weekHasSessions}<CompletionMeter {week} />{/if}
         </div>
-        {#if role?.intent}
-          <!-- The week's intent, the plan's words beside the week they are about. -->
-          <div class="intent">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v10H9l-4 3.5v-3.5H4z" /></svg>
-            <p>{asLine(role.intent)}</p>
+        {#if figuresShown}
+          <div class="totals">
+            {#if planned}<FigureBlock value={planned.value} unit={planned.unit}
+                                      caption={untimed ? `Planned, plus ${untimed} untimed` : "Planned"} size="normal" />
+            {:else if !weekHasSessions}<FigureBlock value="–" caption="No planned time" size="normal" />{/if}
+            {#if doneTime}<FigureBlock value={doneTime.value} unit={doneTime.unit} caption="Done" size="normal" />{/if}
+            {#if aimed}<FigureBlock value={aimed.value} unit={aimed.unit} caption="Hours aimed for" size="normal" />{/if}
           </div>
         {/if}
         {#if weekHasSessions || (week.unplanned ?? []).length}<TrainingWeekStrip {week} {today} />{/if}
-        <div class="totals">
-          {#if planned}<FigureBlock value={planned.value} unit={planned.unit}
-                                    caption={untimed ? `Planned, plus ${untimed} untimed` : "Planned"} size="normal" />
-          {:else if !weekHasSessions}<FigureBlock value="–" caption="No planned time" size="normal" />{/if}
-          {#if doneTime}<FigureBlock value={doneTime.value} unit={doneTime.unit} caption="Done" size="normal" />{/if}
-          <FigureBlock value={week.rollup?.session_count ?? 0} caption="Sessions" size="normal" />
-          {#if week.rollup?.key_count}<FigureBlock value={week.rollup.key_count} caption="Key" size="normal" />{/if}
-          {#if aimed}<FigureBlock value={aimed.value} unit={aimed.unit} caption="Hours aimed for" size="normal" />{/if}
-        </div>
+        {#if role?.intent}
+          <!-- The week's intent, the plan's words beside the week they are about, as the plan wrote them. -->
+          <div class="note">
+            <p id="week-note" class:open={noteOpen} bind:this={noteEl}>{asLine(role.intent)}</p>
+            {#if noteLong}
+              <button type="button" class="more" aria-expanded={noteOpen} aria-controls="week-note"
+                      onclick={() => (noteOpen = !noteOpen)}>{noteOpen ? "Less" : "More"}</button>
+            {/if}
+          </div>
+        {/if}
       </section>
     {/if}
 
@@ -236,7 +275,7 @@
       </section>
     {/if}
 
-    <RecentActivities limit={6} />
+    <RecentActivities limit={5} />
 
     {#if readiness}<ReadinessPanel {readiness} />{/if}
   {/if}
@@ -249,7 +288,9 @@
      would size to its content, and a long unbroken title could push it past the viewport. */
   .page { width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column;
           gap: var(--space-4); min-width: 0; overflow-x: clip; }
-  .checkins { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+  /* No gap of its own: the check-ins' live region is mounted even when empty, and a gap after it put
+     12 px more above the first card than between any other two (Inbox spaces its error from its cards). */
+  .checkins { display: flex; flex-direction: column; min-width: 0; }
   .checkins.quiet { margin-top: calc(-1 * var(--space-4)); }
   .card { padding: var(--space-4) var(--space-5) var(--space-3); }
 
@@ -262,7 +303,7 @@
   .rest-photo { min-height: 168px; }
   .eyebrow { margin: 0; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .rest-title { margin: 0; font: 700 var(--fs-title)/1.05 var(--font-display); font-stretch: var(--display-stretch);
-                color: var(--ink-0); text-wrap: balance; }
+                word-spacing: var(--display-word-space); color: var(--ink-0); text-wrap: balance; }
   .rest-line, .empty { margin: 0; font: 400 var(--fs-body)/1.5 var(--font-ui); color: var(--ink-1); }
   .rest-next { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 var(--space-5); }
   .next-line { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-3);
@@ -276,8 +317,12 @@
   .dayhead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3);
              padding: 0 var(--space-1); margin-bottom: calc(-1 * var(--space-2)); }
   .daytitle { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
-  .daycount { font: 600 var(--fs-small) var(--font-ui); color: var(--ink-2); }
-  .days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+  /* The day's count in the week meter's style, so the two counts read alike. */
+  .daycount { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-1); text-align: right; }
+  /* The day's cards, in the plan's order, each as tall as the tallest (rows of one fraction each), so
+     none outweighs another (owner, 2026-11-22). */
+  .days { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-rows: 1fr; gap: var(--space-3); }
+  .days > li { display: flex; min-width: 0; }
   /* A session: one compact card, the same for each, its photo curving out of the right edge. */
   .tile { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 124px; width: 100%; min-height: 72px;
           padding: 0; border: none; border-radius: var(--r-card); background: var(--surface); box-shadow: var(--shadow-card);
@@ -287,22 +332,22 @@
   .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .ttext { display: flex; flex-direction: column; justify-content: center; gap: var(--space-1); min-width: 0;
            padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); }
-  .teye { font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-  .ttitle { font: 700 var(--fs-num)/1.1 var(--font-display); font-stretch: var(--display-stretch); color: var(--ink-0);
-            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tfoot { display: flex; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; overflow: hidden; }
-  .tdur { display: inline-flex; align-items: baseline; gap: 3px; }
+  /* The title wraps to two lines at most, never cut at one. */
+  .ttitle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+            font: 700 var(--fs-num)/1.1 var(--font-display); font-stretch: var(--display-stretch); color: var(--ink-0);
+            word-spacing: var(--display-word-space); overflow-wrap: anywhere; text-wrap: pretty; }
+  .tfoot { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); min-width: 0; }
+  .tdur { display: inline-flex; align-items: baseline; gap: var(--space-1); }
   .tv { font: var(--fw-figure) var(--fs-num)/1 var(--font-display); font-stretch: var(--display-stretch); color: var(--ink-0); }
-  .tu { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .tsub { min-width: 0; font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); overflow: hidden;
-          text-overflow: ellipsis; white-space: nowrap; }
+  /* The card's one small style: the duration's unit, the sport line and the shoe. */
+  .tu, .teye, .tshoe { font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); }
+  .teye, .tshoe { min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
   .tphoto { position: relative; }
   /* A landscape photo (3:2) in a box of about the same shape, so the athlete stays whole; its left edge
      curves gently into the card, a quarter of the photo at most, never across the subject. */
   .tphoto > :global(.frame) { position: absolute; inset: 0; }
   .tphoto :global(picture) { clip-path: ellipse(100% 130% at 100% 50%); }
-  .days { gap: var(--space-3); }
-  .donebadge { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2) 2px 6px;
+  .donebadge { display: inline-flex; align-items: center; align-self: center; gap: var(--space-1); padding: 2px var(--space-2);
                border-radius: var(--r-chip); background: var(--done); color: var(--surface);
                font: 700 var(--fs-meta)/1.4 var(--font-ui); }
   .donebadge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2;
@@ -311,8 +356,6 @@
   /* Rows: the daily work. */
   .rows { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: flex; flex-direction: column; }
   .rows > li + li { border-top: 1px solid var(--divider); }
-  .tag { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2);
-         border-radius: var(--r-chip); background: var(--surface-2); font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-1); }
 
   .mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-height: 52px; }
   .merror { flex-basis: 100%; margin: 0 0 var(--space-2); font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); }
@@ -333,18 +376,24 @@
   .mtitle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-bar); }
   .mdur { flex: 0 0 auto; font: 500 var(--fs-small) var(--font-ui); color: var(--ink-2); }
 
-  /* The week: its strip, then three figures. */
-  .weekhead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3);
-              min-height: 44px; margin-bottom: var(--space-2); }
-  .wname { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-width: 0; }
-  .wtitle { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
-  .role-tag { color: var(--ink-0); }
-  /* The week's intent: a note plate inside the card, in the panel surface. */
-  .intent { display: grid; grid-template-columns: 20px minmax(0, 1fr); gap: var(--space-3); margin: 0 0 var(--space-2);
-            padding: var(--space-3); border-radius: var(--r-inner); background: var(--surface-2); }
-  .intent svg { width: 20px; height: 20px; fill: none; stroke: var(--ink-2); stroke-width: 1.6; stroke-linejoin: round; }
-  .intent p { margin: 0; font: 400 var(--fs-body)/1.4 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
-  .totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: var(--space-3);
-            margin: var(--space-3) 0 0; padding: var(--space-3) 0 var(--space-1); border-top: 1px solid var(--divider); }
+  /* The week: its head on one line (title, role, meter; the meter takes a line of its own only where the
+     three do not fit), its time, its days, then its note. */
+  .week { padding-bottom: var(--space-5); }
+  .weekhead { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); min-height: 44px; }
+  .wname { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-right: auto; }
+  .wtitle { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); white-space: nowrap; }
+  /* The role in words ("Hold week"), in the chip's own ink. */
+  .role-tag { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 2px var(--space-2); border-radius: var(--r-chip);
+              background: var(--surface-2); font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-1); white-space: nowrap; }
+  .totals { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin: var(--space-2) 0 var(--space-4); }
+  /* The week's intent, last: the plan's words in the card's prose, two lines and then "More". */
+  .note { margin-top: var(--space-4); }
+  .note p { margin: 0; font: 400 var(--fs-ui)/1.5 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere;
+            display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .note p.open { display: block; }
+  .more { display: block; min-width: 44px; min-height: 44px; margin-bottom: calc(-1 * var(--space-3)); padding: 0;
+          border: none; background: none; cursor: pointer; text-align: left; font: 600 var(--fs-ui) var(--font-ui);
+          color: var(--ink-0); text-decoration: underline; text-underline-offset: 3px; }
+  .more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 </style>

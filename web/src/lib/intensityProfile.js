@@ -192,22 +192,30 @@ export function layout(segments, { sport = null } = {}) {
  * The profile's key, once per meaning: the hatching of steps without a target ("No target"), the
  * dots of steps whose threshold is missing, by its name ("No FTP yet"), on every sport and whether
  * or not the main work is one of them, the outlined steps without a duration ("No duration"), and,
- * laid out by distance, a note that says so, with the threshold the time needs when nothing before
- * it names that threshold.
+ * laid out by distance, a plain note that the bars' widths are distances ("Bar widths show
+ * distance"). Why there is no time is the session card's to say, once, beside its distance
+ * (sessionView.keyFigures): every reviewer of 2026-12-02 found "Widths by distance · no CSS yet"
+ * cryptic.
  */
-export function keyOf(laid, { sport = null } = {}) {
+export function keyOf(laid) {
   const out = [];
   if (laid.some((s) => s.tone === "no-target")) out.push({ swatch: "hatch", word: "No target" });
   for (const word of new Set(laid.filter((s) => s.missing).map((s) => s.word))) out.push({ swatch: "dots", word });
   for (const word of new Set(laid.filter((s) => s.tone === "unresolved").map((s) => s.word))) {
     if (!out.some((k) => k.word === word)) out.push({ swatch: "outline", word });
   }
-  if (laid[0]?.basis === "distance") {
-    const anchor = PACE_ANCHOR[sport] ? `No ${PACE_ANCHOR[sport]} yet` : null;
-    const named = !anchor || out.some((k) => k.word === anchor);
-    out.push({ swatch: null, word: named ? "Widths by distance" : `Widths by distance · ${anchor[0].toLowerCase()}${anchor.slice(1)}` });
-  }
+  if (laid[0]?.basis === "distance") out.push({ swatch: null, word: "Bar widths show distance" });
   return out;
+}
+
+/**
+ * Whether the profile would only repeat the session's one step: a session of a single step (not a
+ * set) without a target draws one flat hatched bar, which says nothing the card and the table do
+ * not, so the session card draws no profile for it (UI review 2026-12-02, all three reviewers).
+ */
+export function repeatsTheStep(steps) {
+  const list = steps ?? [];
+  return list.length === 1 && list[0]?.kind !== "group" && !list[0]?.intensity_target;
 }
 
 /** One rep as the plan wrote it: a distance rep by its distance ("800 m"), anything else by its time. */

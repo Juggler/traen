@@ -3,9 +3,10 @@ import { render } from "svelte/server";
 import SessionChanges from "./SessionChanges.svelte";
 import { bare } from "../testing.js";
 
-// The session's changes (plan-store package 1, PR D): newest first as the server sends them, each
-// with its kind, who made it and when on the athlete's own day and clock, and the reason in full,
-// as text. The newest three show; earlier ones fold behind one control.
+// The session's changes (plan-store package 1, PR D), a row of the record card: how many, the latest's
+// day and author, and, folded, the latest reason (clamped to two lines by its style). Opened, newest
+// first as the server sends them, each with its kind, who made it and when on the athlete's own day
+// and clock, and the reason in full, as text. The newest three show; earlier ones fold behind one control.
 // November 2026; the date carries its year only in another year than the viewer's.
 const change = (n, extra = {}) => ({
   day: `2026-11-${String(n).padStart(2, "0")}`, time: "09:05", author: "Your Claude", kind: "changed",
@@ -16,9 +17,23 @@ const show = (changes) => bare(render(SessionChanges, { props: { changes } }).bo
 describe("the session's changes", () => {
   it("lists each change with its kind, who, when and its reason, in the order given", () => {
     const body = show([change(18, { time: "13:00" }), change(17, { kind: "created", time: "00:30", reason: "First plan" })]);
-    expect(body).toContain("Changes to this session");
-    expect(body).toMatch(/Changed[\s\S]*Your Claude[\s\S]*Wed 18 Nov( 2026)?, 13:00[\s\S]*Reason 18[\s\S]*Created[\s\S]*Tue 17 Nov( 2026)?, 00:30[\s\S]*First plan/);
+    expect(body).toContain("2 changes to this session");
+    const list = body.slice(body.indexOf('<ol class="list'));
+    expect(list).toMatch(/Changed[\s\S]*Your Claude[\s\S]*Wed 18 Nov( 2026)?, 13:00[\s\S]*Reason 18[\s\S]*Created[\s\S]*Tue 17 Nov( 2026)?, 00:30[\s\S]*First plan/);
     expect(body).not.toContain("earlier change");
+  });
+
+  it("folded, says how many, the latest's day and author, and the latest reason, the list closed", () => {
+    const body = show([change(18, { reason: "Moved for the pool's hours" }), change(17, { kind: "created", reason: "First plan" })]);
+    expect(body).toMatch(/<button type="button" class="row[^"]*" aria-expanded="false" aria-controls="([^"]+)"/);
+    expect(body).toMatch(/2 changes to this session<\/span> <span class="m[^"]*">Latest Wed 18 Nov( 2026)?, by Your Claude<\/span>/);
+    expect(body).toMatch(/<p class="peek[^"]*">Moved for the pool's hours<\/p>/);
+    const id = body.match(/class="row[^"]*" aria-expanded="false" aria-controls="([^"]+)"/)[1];
+    expect(body).toMatch(new RegExp(`<div class="all[^"]*" id="${id}" hidden=""`));
+    // One change: no "Latest", the count in the singular; a latest change without a reason, no peek.
+    const one = show([change(17, { kind: "created", author: "Other source", reason: "" })]);
+    expect(one).toMatch(/1 change to this session<\/span> <span class="m[^"]*">Tue 17 Nov( 2026)?, by Other source<\/span>/);
+    expect(one).not.toContain('class="peek');
   });
 
   it("renders nothing when the session has no changes, and one change alone", () => {
@@ -33,7 +48,7 @@ describe("the session's changes", () => {
     const body = show(Array.from({ length: 30 }, (_, i) => change(30 - i)));
     expect(body.match(/<li class="change/g)).toHaveLength(30);
     expect(body).toMatch(/<button type="button" class="fold[^"]*" aria-expanded="false" aria-controls="([^"]+)"[^>]*>\s*<span>27 earlier changes<\/span>/);
-    const id = body.match(/aria-controls="([^"]+)"/)[1];
+    const id = body.match(/class="fold[^"]*" aria-expanded="false" aria-controls="([^"]+)"/)[1];
     expect(body).toMatch(new RegExp(`<ol class="list[^"]*" id="${id}" hidden=""`));
     // The newest three sit before the fold, the 27 after it.
     const [before, after] = body.split("earlier changes</span>");

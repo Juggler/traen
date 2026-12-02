@@ -1,5 +1,5 @@
 ---
-summary: "Beside a planned run's shoe, the kind traen read it as, and a control to set another kind."
+summary: "With a planned run's shoe choice, the kind traen read it as, and a control to set another kind."
 intent: active
 built: done
 depends_on: [shoe-pick]
@@ -7,7 +7,7 @@ depends_on: [shoe-pick]
 
 # The kind of run, shown and corrected
 
-Beside the shoe on the session page, a run still to come says "Read as: <kind>" when the model read it, and "Kind: <kind>" when the kind came from the plan's workout type, from the athlete ("Set by you") or is a test. A kind from the plan's workout type keeps its sentence on the line; a test has no extra sentence.
+Behind the shoe row's Change on the session page, with the shoe's own control, a run still to come says "Read as: <kind>" when the model read it, and "Kind: <kind>" when the kind came from the plan's workout type, from the athlete ("Set by you") or is a test. A kind from the plan's workout type keeps its sentence on the shoe's rule line; a test has no extra sentence.
 
 "Change kind" lists the kinds and "traen's reading", never "Test". A set kind holds until the session itself
 changes, then it is read again. A shoe traen picked is re-picked at once, with no model call; a shoe the

@@ -266,7 +266,7 @@
           color: var(--ink-0); cursor: pointer; }
   .step:hover:not([aria-disabled="true"]) { background: var(--surface-2); }
   .step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .step[aria-disabled="true"] { cursor: default; background: var(--surface-2); color: var(--ink-3); border-style: dashed; }
+  .step[aria-disabled="true"] { cursor: default; background: var(--surface-2); color: var(--ink-3); border-color: transparent; }
   .step svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
               stroke-linejoin: round; }
   .why { margin: calc(-1 * var(--space-1)) 0 0; text-align: right; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }

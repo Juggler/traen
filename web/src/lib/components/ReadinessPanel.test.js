@@ -53,6 +53,35 @@ describe("the Overnight panel", () => {
     expect(text(body)).toContain("51 bpm · Sat 13 Jun");
   });
 
+  it("dates the day read beside its heading, and says it nowhere else", () => {
+    const hrv = { key: "hrv", label: "HRV trend", value: "60 ms", sub: "7-day average above your usual range",
+                  as_of: "2026-06-17", flag: null, stale: false };
+    const body = html({ as_of: "2026-06-18", read_day: "2026-06-17", metrics: [hrv],
+                        summary: "Latest reading, Wed 17 Jun. HRV: 7-day average above your usual range." });
+    expect(body).toMatch(/id="overnight-h">Overnight<\/h2>\s*<span class="when[^"]*">Latest reading Wed 17 Jun<\/span>/);
+    // The rest of the sentence is the row's own line: nothing is said under the rows.
+    expect(body).not.toContain('class="sum');
+    expect(text(body).match(/Wed 17 Jun/g)).toHaveLength(1);
+  });
+
+  it("keeps a summary that adds to the rows, and drops only what a row already says", () => {
+    const rhr = { key: "resting_hr", label: "Resting HR", value: "55 bpm", sub: "7-day average above your usual range",
+                  as_of: "2026-06-18", flag: null, stale: false };
+    const sleep = { key: "sleep", label: "Sleep", value: "7:10 h", sub: null, as_of: "2026-06-18", flag: null, stale: false };
+    const body = html({ as_of: "2026-06-18", read_day: "2026-06-18", metrics: [rhr, sleep],
+                        summary: "Resting HR: 7-day average above your usual range. Sleep: too few nights in the last 7 days." });
+    expect(body).not.toContain('class="when');
+    expect(body).toMatch(/class="sum[^"]*">Sleep: too few nights in the last 7 days\.<\/p>/);
+  });
+
+  it("keeps the all-clear: it says what the rows do not", () => {
+    const hrv = { key: "hrv", label: "HRV trend", value: "62 ms", sub: "7-day average within your usual range",
+                  as_of: "2026-06-18", flag: null, stale: false };
+    const summary = "HRV, resting HR and sleep 7-day averages are within your usual range.";
+    const body = html({ as_of: "2026-06-18", read_day: "2026-06-18", metrics: [hrv], summary });
+    expect(body.match(/<p class="sum[^"]*">([^<]*)<\/p>/)?.[1]).toBe(summary);
+  });
+
   it("dates a row whose night is not the day read, though it is not stale", () => {
     const hrv = { key: "hrv", label: "HRV trend", value: "60 ms", sub: "7-day average within your usual range",
                   as_of: "2026-06-17", flag: null, stale: false };

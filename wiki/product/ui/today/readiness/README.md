@@ -8,11 +8,11 @@ depends_on: [wellness-baselines, adverse-wellness-day]
 # Overnight
 
 The Overnight panel reads one day: the newest of the last three that holds all of HRV, resting heart rate
-and sleep, else the newest with any, dated when it is not today. A row from another night is dated, and
+and sleep, else the newest with any, dated beside the heading when it is not today. A row from another night is dated, and
 greyed past two days. Only on an [adverse wellness day](../../../data/wellness/adverse-wellness-day/README.md)
 does a row carry the words Off range, on each channel that persists. Any other 7-day reading outside the
 range (on either side), or one night beyond the band, is a factual line under its row, with no chip. The
-sentence names each channel it could not score and why (a short history, or too few nights in the last
+sentence, less what only repeats the rows, names each channel it could not score and why (a short history, or too few nights in the last
 seven); it says the three 7-day averages are within range only when all three were scored. It gives no
 score and no advice, and the load balance (TSB) stays off it.
 

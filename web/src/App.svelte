@@ -32,6 +32,7 @@
   import { localToday, updatedStamp } from "./lib/dates.js";
   import { mergePlanCompletions } from "./lib/status.js";
   import { planTab, setPlanTab } from "./lib/planTab.svelte.js";
+  import { createScrollMemory } from "./lib/scrollMemory.js";
 
   // The screens nothing of Today needs load the first time they open, so the opening chunk is Today's:
   // Stats (the reel and its cards, the index; m003 TASK-013, ARCH-017), the Plan, the Profile and an
@@ -113,13 +114,25 @@
   }
   applyHash();
 
-  // An opened session starts at its top: opening one session from another (the week's desktop
-  // panel) must not land halfway down the next. The page scrolls the document on a phone and the
-  // shell's main column on a wide screen; reset both.
+  // Where a screen opens (scrollMemory.js): a new screen at its top, a screen gone Back to where it was
+  // left; opening one session from another (the week's desktop panel) is a new screen too. A screen is
+  // its route without the week a Calendar shows or the card Stats shows, which step in place. The page
+  // scrolls the document on a phone and the shell's main column on a wide screen; both are kept.
+  const mainColumn = () => document.querySelector("main.content");
+  const scrollMemory = createScrollMemory({
+    history: window.history,
+    read: () => ({ y: window.scrollY, main: mainColumn()?.scrollTop ?? 0 }),
+    write: ({ y, main }) => { window.scrollTo(0, y); mainColumn()?.scrollTo(0, main); },
+  });
+  const place = $derived([mode, activityNav.openKey ? "activity" : activityMode ?? "", activityNav.openKey ?? "",
+    sessionNav.openId ?? "", profileSub].join("|"));
+  $effect.pre(() => { void place; untrack(() => scrollMemory.leave()); });
+  // Every move between entries fires popstate, a link to the address already open too (which fires no
+  // hashchange): that entry is the screen on show.
   $effect(() => {
-    if (!sessionNav.openId) return;
-    window.scrollTo(0, 0);
-    document.querySelector("main.content")?.scrollTo(0, 0);
+    const kept = () => scrollMemory.keep();
+    window.addEventListener("popstate", kept);
+    return () => window.removeEventListener("popstate", kept);
   });
 
   $effect(() => {
@@ -140,10 +153,18 @@
     // Chart-to-chart flips (including swipes) and week-to-week steps replace the entry — back
     // should leave Stats or the Week, not replay every chart or week. Everything else is a real
     // navigation.
+    // A flip keeps the entry's state, which carries its scroll mark (scrollMemory.js).
     const flip = (prefix) => cur.startsWith(prefix) && want.startsWith(prefix);
-    if (flip(routeHash({ kind: "stats" })) || flip(routeHash({ kind: "calendar" }))) history.replaceState(null, "", want);
-    else window.location.hash = want;
+    if (flip(routeHash({ kind: "stats" })) || flip(routeHash({ kind: "calendar" }))) {
+      history.replaceState(history.state, "", want);
+      scrollMemory.stepped();
+    } else window.location.hash = want;
   });
+  // After the hash effect above, so a navigation the app made has its own history entry by now.
+  $effect(() => { void place; untrack(() => scrollMemory.arrive()); });
+  // An in-app Back is the browser's Back when the screen was opened from one this tab showed, so the
+  // screen returned to opens where it was left; opened from a link or a notification, it closes.
+  const backOr = (close) => () => (scrollMemory.cameFromHere() ? history.back() : close());
 
   // Overlay routes have their own data even when mode names the page underneath.
   // Profile sub-pages with independent reads never need a snapshot.
@@ -399,14 +420,14 @@
   {#snippet body()}
     {#if activityNav.openKey}
       {#snippet activity(m)}
-        <m.default key={activityNav.openKey} onback={() => history.back()} {refreshVersion} onread={trackForeground} />
+        <m.default key={activityNav.openKey} onback={backOr(closeActivity)} {refreshVersion} onread={trackForeground} />
       {/snippet}
       {@render lazyScreen(SCREENS.activity, activity)}
     {:else if activityMode === "index"}
       {#snippet activities(m)}<m.default {refreshVersion} onread={trackForeground} />{/snippet}
       {@render lazyScreen(SCREENS.activities, activities)}
     {:else if sessionNav.openId}
-      {#key sessionNav.openId}<SessionPage id={sessionNav.openId} onback={closeSession} {refreshVersion} onread={trackForeground}
+      {#key sessionNav.openId}<SessionPage id={sessionNav.openId} onback={backOr(closeSession)} {refreshVersion} onread={trackForeground}
                                                 bind:day={sessionDay} />{/key}
     {:else if mode === "today"}
       {#if todayError}

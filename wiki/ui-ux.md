@@ -43,8 +43,9 @@ The non-negotiables:
    fill behind a small white label, use the darker text accent (`--accent-text`). If orange is there to make something pop, remove it.
 3. **One typeface, two widths.** Archivo throughout. At 62 % width (`--font-display` with
    `--display-stretch`) it sets screen titles, session titles and key figures; at full width, the
-   text. Uppercase belongs only to the screen title and the wordmark; module labels are in sentence
-   case.
+   text. A display title adds `--display-word-space` to its word space, which at that width is too
+   narrow to part the words ("Easy run" read as "Easyrun"). Uppercase belongs only to the screen
+   title and the wordmark; module labels are in sentence case.
 4. **Surfaces are softly sculpted, selectively.** The large radius (`--r-hero`) and the shaped
    photo belong to the session card; other cards are quieter (`--r-card`), and tables, charts and
    controls stay orderly. Fine contour lines (`--contour`) play a supporting role and never run
@@ -59,6 +60,14 @@ The non-negotiables:
   literal anywhere else.
 - **Lines**: `--border-1`, `--divider` and `--border-2` only decorate; a control's edge is
   `--border-control` (3:1).
+- **Disabled buttons, as few as possible**: a button that sends what the athlete wrote is never
+  disabled for an empty box; pressed empty, it says what it needs and puts the cursor there (a grey
+  Send read as broken to every reviewer on 12-02; the GOV.UK Design System, "Disabled buttons":
+  they "can confuse some users, so avoid them if possible"). Where one must be disabled, it is a flat
+  panel (`--surface-2`, its label in `--ink-3`, no edge), never dashed and never faded (a disabled
+  field keeps a dashed edge: a field with none reads as plain text). It stays focusable
+  (`aria-disabled`) and says why it cannot act, as its description: under it once focused or
+  pressed, or at once where the reason is not obvious (`Button.svelte`, `reason` and `explain`).
 - **Components**: `web/src/lib/components/` (the intensity profile, the session card, the figure
   block, the photo frame, among others).
 - **Cards**: one card, `.card` in `web/src/app.css` (`--surface`, `--r-card`, `--shadow-card`, no
@@ -179,7 +188,9 @@ you bring up to it. The
 5. **Reduced motion respected.** Motion only orients (a sheet, a selection, a screen change), lasting
    150 to 300 ms; `app.css` stops it all under `prefers-reduced-motion`.
 
-Primary actions, navigation items and row actions are at least 44 × 44 CSS px.
+Primary actions, navigation items, row actions and the answers of a check-in are at least 44 × 44
+CSS px; a 0 to 10 scale takes two rows, 0 to 5 and 6 to 10 (owner, 2026-12-02). A new screen opens
+at its top, and Back or Forward returns to where a screen was left (`web/src/lib/scrollMemory.js`).
 
 ## Responsive behaviour
 

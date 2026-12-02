@@ -43,7 +43,7 @@ describe("the expected line", () => {
     };
     const body = bare(render(SessionStructure, { props: { steps: [step] } }).body);
     // Under the step's name and its other targets, never in their place (m003 TASK-011's table).
-    expect(body).toMatch(/<span class="nm[^"]*">Steady<\/span>[\s\S]*class="meta[^"]*">70% ftp<\/p>[\s\S]*class="expected[\s\S]*≈ 178–208 W/);
+    expect(body).toMatch(/<p class="nm[^"]*">Steady<\/p>[\s\S]*class="meta[^"]*">70% ftp<\/p>[\s\S]*class="expected[\s\S]*≈ 178–208 W/);
     // A step without one renders as before.
     const plain = bare(render(SessionStructure, { props: { steps: [{ ...step, expected: null }] } }).body);
     expect(plain).not.toContain('class="expected');

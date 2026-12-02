@@ -15,6 +15,21 @@ beforeEach(() => {
 afterEach(() => { if (app) unmount(app); app = null; });
 
 describe("the session's changes, mounted", () => {
+  it("opens from its row: the folded reason gives way to the full list, and comes back when closed", () => {
+    app = mount(SessionChanges, { target, props: { changes: [5, 4].map(change) } });
+    const row = target.querySelector("button.row");
+    const all = target.querySelector(`#${row.getAttribute("aria-controls")}`);
+    const peek = () => target.querySelector(".peek")?.textContent ?? null;
+    expect([row.getAttribute("aria-expanded"), all.hidden, peek()]).toEqual(["false", true, "Reason 5"]);
+    row.click();
+    flushSync();
+    expect([row.getAttribute("aria-expanded"), all.hidden, peek()]).toEqual(["true", false, null]);
+    expect([...all.querySelectorAll(".reason")].map((p) => p.textContent)).toEqual(["Reason 5", "Reason 4"]);
+    row.click();
+    flushSync();
+    expect([row.getAttribute("aria-expanded"), all.hidden, peek()]).toEqual(["false", true, "Reason 5"]);
+  });
+
   it("opens and closes the earlier changes from one control", () => {
     app = mount(SessionChanges, { target, props: { changes: [5, 4, 3, 2, 1].map(change) } });
     const fold = target.querySelector("button.fold");

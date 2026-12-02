@@ -7,18 +7,18 @@ depends_on: [shoes-card]
 
 # A planned run's shoe
 
-A run still to come names its shoe in a line on Today's card (D161), and shows it at the head of the session's structure: the
-shoe's name and type, and for a pick the athlete has not made, the line of the rule that chose it ("Easy
-run → max-cushion shoe") and "Not confirmed". One tap confirms it; a control puts another active shoe on
-the run or takes it off. A run with no shoe says "No shoe yet", and a test with none says "Pick the shoe
-you test in." When the shoe has reached the limit set, its sentence shows here too. The athlete's own
-choice carries no rule line and is never overwritten. A change shows at once and is taken back, with the
-reason, when the server refuses it. A run already done shows its shoe on the activity instead.
+A run still to come names its shoe in a line on Today's card (D161), and shows it as the first row of the
+session's kit: the shoe's name and type, Change beside it, and for a pick the athlete has not made, the rule
+that chose it ("Easy run → max-cushion shoe") and "Not confirmed" as an amber tag. Confirm turns the tag
+into "Confirmed" in place. Change opens the choice: another active shoe, or none. A run with no shoe says
+"No shoe yet", a test with none "Pick the shoe you test in." A shoe past the limit set shows its sentence.
+The athlete's own choice carries no rule line and is never overwritten. A change shows at once and is
+taken back, with the reason, when refused. A run already done shows its shoe on the activity instead.
 
 ## Works when
 
 - AC-1: WHEN a run carries a pick the athlete has not made THEN it shows its rule line and "Not confirmed",
-  and one tap makes it the athlete's.
+  and one tap makes it the athlete's, "Confirmed" in place, Change and the rows under it unmoved.
   verified: tests/traen/e2e/test_shoe_screens.py::test_a_planned_runs_shoe_is_confirmed_changed_and_a_refusal_taken_back
 - AC-2: WHEN the server refuses a change THEN the screen takes it back and says why.
   verified: tests/traen/e2e/test_shoe_screens.py::test_a_planned_runs_shoe_is_confirmed_changed_and_a_refusal_taken_back

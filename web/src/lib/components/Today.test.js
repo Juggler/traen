@@ -38,12 +38,36 @@ afterEach(() => {
 });
 
 describe("Today's sessions (m003 UX-007, FEAT-008)", () => {
-  test("says the day once, each card its duration, sport and whether it is key", () => {
+  test("says the day once, each card its duration, sport, distance and whether it is key", () => {
     const body = bare(render(Today, { props: { plan: plan() } }).body);
     expect(body).toMatch(/class="daytitle[^"]*" id="day-h">Mon 28 Sep</);
-    expect(body).toMatch(/class="tv[^"]*">1:00<[\s\S]*?class="teye[^"]*">Run · Key session</);
+    // The distance joins the sport's line (the UI review of 2026-12-02).
+    expect(body).toMatch(/class="tv[^"]*">1:00<[\s\S]*?class="teye[^"]*">Run · 11 km · Key session</);
     expect(body).toMatch(/class="tv[^"]*">45<[\s\S]*?class="teye[^"]*">Bike</);
-    expect(body).toMatch(/class="tsub[^"]*">11 km</);
+  });
+
+  test("the day's head says how much is done and the planned time still to do", () => {
+    const p = plan();
+    p.weeks[0].sessions[0].status = "completed";
+    expect(bare(render(Today, { props: { plan: p } }).body)).toMatch(/class="daycount[^"]*">1 of 2 done · 45 min left</);
+    p.weeks[0].sessions[0].status = "today";
+    expect(bare(render(Today, { props: { plan: p } }).body)).toMatch(/class="daycount[^"]*">0 of 2 done · 1:45 h left</);
+  });
+
+  test("the day's head says nothing is left once every session is done, or done in part", () => {
+    const p = plan();
+    p.weeks[0].sessions[0].status = "completed";
+    p.weeks[0].sessions[1].status = "partial";
+    expect(bare(render(Today, { props: { plan: p } }).body)).toMatch(/class="daycount[^"]*">1 of 2 done</);
+  });
+
+  test("a done session's card says Done and no distance, and its shoe is not offered", () => {
+    const p = plan();
+    p.weeks[0].sessions[0] = { ...p.weeks[0].sessions[0], status: "completed",
+                               shoe: planned({ warning: null, options: [soft], session_id: "s_hero" }) };
+    const body = bare(render(Today, { props: { plan: p } }).body);
+    expect(body).toMatch(/class="teye[^"]*">Run · Key session</);
+    expect(body).not.toContain('class="tshoe');
   });
 
   test("every session of the day is the same compact card, opening its session", () => {
@@ -119,13 +143,45 @@ describe("Today's other states (m003 UX-007, UX-017)", () => {
   });
 });
 
+describe("Today's week card (the UI review of 2026-12-02)", () => {
+  const withRole = (role) => {
+    const p = plan();
+    p.weeks[0].role = { role, intent: "hold the volume while travelling", hours_min: null, hours_max: null };
+    return bare(render(Today, { props: { plan: p } }).body);
+  };
+
+  test("names its role as a week, once", () => {
+    expect(withRole("hold")).toMatch(/class="role-tag[^"]*"><span class="sr">Week role: <\/span>Hold week</);
+    expect(withRole("off")).toMatch(/class="role-tag[^"]*"><span class="sr">Week role: <\/span>Off week</);
+  });
+
+  test("reads head, time, days, then the plan's note, with no session or key figure", () => {
+    const body = withRole("step");
+    const at = (text) => body.indexOf(text);
+    expect(at("This week")).toBeLessThan(at(">Planned<"));
+    expect(at(">Planned<")).toBeLessThan(at('class="strip'));
+    expect(at('class="strip')).toBeLessThan(at("Hold the volume while travelling."));
+    expect(body).not.toMatch(/class="cap[^"]*">(Sessions|Key)</);
+    // The key sessions are counted once, at the strip's key mark.
+    expect(body).toMatch(/<\/span>1 key session<\/span>/);
+  });
+
+  test("the note is not a plate, and offers More only once measured longer than two lines", () => {
+    const body = withRole("step");
+    expect(body).toMatch(/<div class="note[^"]*"><p id="week-note"[^>]*>Hold the volume while travelling\.<\/p>\s*<\/div>/);
+    expect(body).not.toContain('class="intent');
+  });
+});
+
 describe("a planned run's shoe on Today (WP45)", () => {
   const shoe = (over) => planned({ warning: null, options: [soft], ...over });
 
-  test("a run still to do names its shoe on its card", () => {
+  test("a run still to do names its shoe on a line of its own, under its distance and sport", () => {
     const p = plan();
-    p.weeks[0].sessions[1] = { ...p.weeks[0].sessions[1], sport: "run", shoe: shoe({ session_id: "s_also" }) };
-    expect(bare(render(Today, { props: { plan: p } }).body)).toContain(">Shoe: Soft pair, not confirmed<");
+    p.weeks[0].sessions[0] = { ...p.weeks[0].sessions[0], shoe: shoe({ session_id: "s_hero" }) };
+    const body = bare(render(Today, { props: { plan: p } }).body);
+    // The shoe follows the duration's line, outside it.
+    expect(body).toMatch(/class="teye[^"]*">Run · 11 km · Key session<\/span>\s*<\/span>\s*<span class="tshoe[^"]*">Shoe: Soft pair, not confirmed</);
   });
 
   test("the next session on a rest day names its shoe in a line", () => {

@@ -348,7 +348,7 @@
   .index { padding: 0 var(--space-4) 0 var(--space-3); font: 600 var(--fs-ui) var(--font-ui); }
   .step:hover:not([aria-disabled="true"]), .index:hover { background: var(--surface-2); }
   .step:focus-visible, .index:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .step[aria-disabled="true"] { cursor: default; background: var(--surface-2); color: var(--ink-3); border-style: dashed; }
+  .step[aria-disabled="true"] { cursor: default; background: var(--surface-2); color: var(--ink-3); border-color: transparent; }
   .step svg, .index svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2;
                           stroke-linecap: round; stroke-linejoin: round; }
   .index svg { width: 18px; height: 18px; stroke-width: 1.8; }

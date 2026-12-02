@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { render } from "svelte/server";
+import { bare } from "../testing.js";
 
 vi.mock("../api.js", () => ({ fetchJson: vi.fn(), setUnauthorizedHandler: vi.fn() }));
 const { interactions } = await import("../interactions.svelte.js");
@@ -32,15 +33,19 @@ describe("SwimReportComposer", () => {
     expect(body).not.toContain("role=\"status\"");
   });
 
-  test("Send is the shared button: the primary action on a planned swim, focusable while empty, saying why", () => {
+  test("Send is the shared button: the primary action on a planned swim, never drawn disabled", () => {
     const body = render(SwimReportComposer, { props: { session, primary: true } }).body;
-    expect(body).toMatch(/class="btn primary[^"]*"[^>]*aria-disabled="true"/);
+    expect(body).toMatch(/class="btn primary/);
+    // A grey Send read as broken to every reviewer (UI review 2026-12-02): it stays ready, and says
+    // what it needs only once pressed with the box empty (SessionDetail.browser.test.js).
+    expect(body).not.toMatch(/aria-disabled="true"/);
     expect(body).not.toMatch(/<button[^>]*\sdisabled/);
-    expect(body).toContain("Write what you swam first.");
+    expect(body).not.toContain("Write what you swam first.");
     expect(html()).toMatch(/class="btn secondary/);
-    // As the primary, its label is the card's module heading; as a secondary, a plain label.
-    expect(body.replace(/<!--[\s\S]*?-->/g, "")).toMatch(/<h2 class="h[^"]*"><label class="lbl[^"]*heading[^"]*"[^>]*>\s*Log what you swam/);
-    expect(html()).not.toContain("<h2");
+    // Its label is the heading of the card it finishes the swim in, primary or not.
+    for (const markup of [body, html()]) {
+      expect(bare(markup)).toMatch(/<h2 class="h[^"]*"><label class="lbl[^"]*"[^>]*>\s*Log what you swam/);
+    }
   });
 
     test("working: where the reading stands, a way out, and permission to leave", () => {

@@ -52,6 +52,20 @@ def _put(path_end: str):
     return lambda r: r.url.endswith(path_end) and r.request.method == "PUT"
 
 
+def _choice(shoe) -> None:
+    """Opens a planned run's choice behind its row's Change ("Pick a shoe" with none): the shoe's control and the
+    kind's, closed until asked for (UI review 2026-12-02). By the keyboard, as the focus checks after it assume."""
+    opener = shoe.locator("button[aria-expanded]")
+    expect(opener).to_have_attribute("aria-expanded", "false", timeout=TIMEOUT)
+    opener.press("Enter")
+    expect(opener).to_have_attribute("aria-expanded", "true")
+
+
+#: Where an element starts on the page, its scroll (the document's, or the shell's content's) taken out.
+_PAGE_TOP = """(el) => el.getBoundingClientRect().top + window.scrollY
+  + (document.querySelector('.content')?.scrollTop ?? 0)"""
+
+
 def _job_pick(session_id: str, shoe: str) -> None:
     """A pick as the job (PR 3) leaves it: not the athlete's, with the row it read."""
     with use_athlete(provision_user(SMOKE_EMAIL)), open_session() as s:
@@ -73,19 +87,34 @@ def test_a_planned_runs_shoe_is_confirmed_changed_and_a_refusal_taken_back(page_
     page.goto(f"{dashboard_url}/#/session/{seed.TODAY_RUN}")
     shoe = page.locator("div.detail").get_by_role("group", name="Shoe")
     expect(shoe).to_contain_text("Not confirmed", timeout=TIMEOUT)
+    page.wait_for_load_state("networkidle")
+    # Confirming changes the state in place: Change stays where it was and nothing under the row moves, through
+    # the tap and the pages read again after it (a reviewer saw the controls vanish and the rows jump about
+    # 90 px, UI review 2026-12-02).
+    change = shoe.get_by_role("button", name="Change")
+    below = page.get_by_role("region", name="About this session")
+    before = [change.evaluate(_PAGE_TOP), below.evaluate(_PAGE_TOP)]
     with page.expect_response(_put(f"/api/sessions/{seed.TODAY_RUN}/shoe"), timeout=TIMEOUT) as answer:
         shoe.get_by_role("button", name="Confirm").click()
     assert answer.value.ok, answer.value.text()
     assert answer.value.json()["chosen_by"] == "athlete"
+    expect(shoe.get_by_role("status")).to_have_text("Confirmed")
+    page.wait_for_load_state("networkidle")
+    expect(shoe).to_contain_text("Easy run → max-cushion shoe")  # the line the athlete confirmed stays
+    after = [change.evaluate(_PAGE_TOP), below.evaluate(_PAGE_TOP)]
+    assert all(abs(a - b) < 1 for a, b in zip(before, after, strict=True)), (
+        f"confirming moved Change and the next card from {before} to {after}")
     page.reload()
     expect(shoe).to_contain_text("Cushion pair · Max-cushion shoe", timeout=TIMEOUT)
     expect(shoe).not_to_contain_text("Not confirmed")
+    expect(shoe).to_contain_text("Confirmed")
     expect(shoe).not_to_contain_text("Easy run →")
     expect(shoe.locator(".warn")).to_have_text(WARNING)
     _floor(page, "the session page")
 
-    # A change by keyboard: the control is focusable, shows its focus, and takes the arrow keys.
-    control = shoe.get_by_role("combobox")
+    # A change by keyboard: the control, behind Change, is focusable, shows its focus, and takes the arrow keys.
+    _choice(shoe)
+    control = shoe.get_by_role("combobox", name="Shoe for this run")
     control.focus()
     assert page.evaluate(FOCUS_RING), "the shoe control shows no focus"
     with page.expect_response(_put(f"/api/sessions/{seed.TODAY_RUN}/shoe"), timeout=TIMEOUT) as answer:
@@ -99,6 +128,7 @@ def test_a_planned_runs_shoe_is_confirmed_changed_and_a_refusal_taken_back(page_
     with use_athlete(provision_user(SMOKE_EMAIL)), open_session() as s:
         cushion = s.execute(select(Shoe).where(Shoe.name == "Cushion pair")).scalar_one()
         cushion.retired_at = cushion.created_at
+    _choice(shoe)
     with page.expect_response(_put(f"/api/sessions/{seed.TODAY_RUN}/shoe"), timeout=TIMEOUT) as answer:
         control.select_option(label="Cushion pair (max-cushion shoe)")
     assert answer.value.status == 409
@@ -154,8 +184,10 @@ def test_the_offer_after_a_change_pins_the_kind_on_the_session_page(page_factory
     page = _open(page_factory, dashboard_url, f"#/session/{seed.TODAY_RUN}")
     shoe = page.locator("div.detail").get_by_role("group", name="Shoe")
     expect(shoe).to_contain_text("Not confirmed", timeout=TIMEOUT)
+    _choice(shoe)
+    control = shoe.get_by_role("combobox", name="Shoe for this run")
     with page.expect_response(_put(f"/api/sessions/{seed.TODAY_RUN}/shoe"), timeout=TIMEOUT) as answer:
-        shoe.get_by_role("combobox").select_option(label="Daily trainer (daily shoe)")
+        control.select_option(label="Daily trainer (daily shoe)")
     assert answer.value.ok and answer.value.json()["offer"]["kind"] == "easy"
     offer = shoe.get_by_role("button", name="Use Daily trainer for every Easy run")
     expect(offer).to_be_visible(timeout=TIMEOUT)
@@ -164,11 +196,12 @@ def test_the_offer_after_a_change_pins_the_kind_on_the_session_page(page_factory
     # Opened again: back to the table's own shoe offers nothing; the change again offers it once more.
     page.reload()
     expect(shoe).to_contain_text("Daily trainer · Daily shoe", timeout=TIMEOUT)
+    _choice(shoe)
     with page.expect_response(_put(f"/api/sessions/{seed.TODAY_RUN}/shoe"), timeout=TIMEOUT):
-        shoe.get_by_role("combobox").select_option(label="Cushion pair (max-cushion shoe)")
+        control.select_option(label="Cushion pair (max-cushion shoe)")
     expect(shoe.get_by_role("button", name=re.compile("^Use "))).to_have_count(0)  # the table's own shoe
     with page.expect_response(_put(f"/api/sessions/{seed.TODAY_RUN}/shoe"), timeout=TIMEOUT):
-        shoe.get_by_role("combobox").select_option(label="Daily trainer (daily shoe)")
+        control.select_option(label="Daily trainer (daily shoe)")
     offer = shoe.get_by_role("button", name="Use Daily trainer for every Easy run")
     offer.focus()
     assert page.evaluate(FOCUS_RING), "the offer shows no focus"
@@ -187,17 +220,19 @@ def test_the_offer_after_a_change_pins_the_kind_on_the_session_page(page_factory
 
 
 def test_the_kind_is_read_changed_and_given_back_to_traens_reading(page_factory, dashboard_url):
-    """WP46 PR 3, part 2: "Read as: <label>" (or "Kind: <label>" where the model did not read it) beside the
-    shoe on the session page; "Change kind" lists the kinds (never Test) and "traen's reading"; a
-    changed kind is the athlete's ("Set by you") and re-picks the job's shoe at once; traen's reading takes it
-    off. A test shows its kind and has the control too."""
+    """WP46 PR 3, part 2: "Read as: <label>" (or "Kind: <label>" where the model did not read it) with the
+    shoe's control on the session page, behind the shoe row's Change (UI review 2026-12-02); "Change kind"
+    lists the kinds (never Test) and "traen's reading"; a changed kind is the athlete's ("Set by you") and
+    re-picks the job's shoe at once; traen's reading takes it off. A test shows its kind and has the control
+    too."""
     seed.seed_gallery_athlete(SMOKE_EMAIL, shoes=True, history=False)
     page = _open(page_factory, dashboard_url, f"#/session/{seed.TODAY_RUN}")
+    shoe = page.locator("div.detail").get_by_role("group", name="Shoe")
     kind = page.locator("div.detail").get_by_role("group", name="Change kind")
+    _choice(shoe)
     expect(kind).to_contain_text("Read as: Easy run", timeout=TIMEOUT)
     expect(kind).not_to_contain_text("Set by you")
     _floor(page, "the session page with the kind")
-    shoe = page.locator("div.detail").get_by_role("group", name="Shoe")
     control = kind.get_by_role("combobox")
     expect(control).to_be_visible(timeout=TIMEOUT)
     labels = [o.strip() for o in control.locator("option").all_text_contents()]
@@ -209,6 +244,7 @@ def test_the_kind_is_read_changed_and_given_back_to_traens_reading(page_factory,
     assert answer.value.ok, answer.value.text()
     assert (answer.value.json()["kind"], answer.value.json()["kind_source"]) == ("long", "athlete")
     page.reload()
+    _choice(shoe)
     expect(kind).to_contain_text("Kind: Long run", timeout=TIMEOUT)
     expect(kind).to_contain_text("Set by you")
     expect(shoe).to_contain_text("Daily trainer · Daily shoe")  # re-picked from the table at once
@@ -219,6 +255,7 @@ def test_the_kind_is_read_changed_and_given_back_to_traens_reading(page_factory,
         control.select_option(label="traen's reading")
     assert answer.value.ok and answer.value.json()["kind"] == "easy"
     page.reload()
+    _choice(shoe)
     expect(kind).to_contain_text("Read as: Easy run", timeout=TIMEOUT)
     expect(kind).not_to_contain_text("Set by you")
     expect(shoe).to_contain_text("Cushion pair · Max-cushion shoe")
@@ -227,13 +264,15 @@ def test_the_kind_is_read_changed_and_given_back_to_traens_reading(page_factory,
     with use_athlete(provision_user(SMOKE_EMAIL)), open_session() as s:
         s.execute(update(SessionShoe).where(SessionShoe.session_id == seed.TODAY_RUN).values(kind_source="plan"))
     page.reload()
+    _choice(shoe)
     expect(kind).to_contain_text("Kind: Easy run", timeout=TIMEOUT)
     expect(kind).not_to_contain_text("Set by you")
     expect(shoe.locator(".sub")).to_have_text(
         "Easy run → max-cushion shoe. Kind from the plan's workout type; the session's text was not read.")
 
     page.goto(f"{dashboard_url}/#/session/{seed.SHOE_TEST}")
-    kind = page.locator("div.detail").get_by_role("group", name="Change kind")
+    expect(shoe.locator(".none")).to_have_text("Pick the shoe you test in.", timeout=TIMEOUT)
+    _choice(shoe)
     expect(kind).to_contain_text("Kind: Test", timeout=TIMEOUT)
     expect(kind.get_by_role("combobox")).to_be_visible()
     _floor(page, "a test with its kind")
