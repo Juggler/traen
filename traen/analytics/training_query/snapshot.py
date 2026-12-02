@@ -34,7 +34,8 @@ The rules every table of it keeps (``dictionary`` says what each column means):
 
 Cost: a handful of bulk reads (the activity history, the raw rows' type and device, the reports,
 the weather temperatures, the laps, the peaks, the wellness rows, the plan), one plan matching
-per planned week and the threshold pipeline per sample; no read per activity. Each build logs one
+per planned week and the threshold pipeline per sample, its sources read in one batch
+(``prime_threshold_reads``); no read per activity. Each build logs one
 ``training_query.snapshot_built`` line with its time and row counts.
 """
 
@@ -58,7 +59,7 @@ from traen.analytics.environment import resolve_activity_conditions
 from traen.analytics.load import compute_load_curve
 from traen.analytics.overview.fixed_load import moving_seconds
 from traen.analytics.sanity import SanityVerdict, check_pace
-from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES
+from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, prime_threshold_reads
 from traen.analytics.threshold_state.service import get_threshold_state
 from traen.analytics.threshold_state.status import SELECTED_STATUSES
 from traen.analytics.threshold_state.vocabulary import ANCHOR_NAMES, SPORT_WORDS
@@ -531,6 +532,8 @@ def _threshold_samples(today: dt.date) -> list[tuple[dt.date, dt.datetime]]:
 def _threshold_rows(session: Session, today: dt.date) -> list[dict]:
     """Each anchor's periods at one value, from the pipeline's selection at each sample."""
     samples = _threshold_samples(today)
+    # Every sample's sources in one batch, as the Stats card's threshold history reads its replays.
+    prime_threshold_reads(session, [as_of for _day, as_of in samples])
     seen: dict[tuple[str, str], dict[int, tuple]] = {}
     for index, (_day, as_of) in enumerate(samples):
         result = get_threshold_state(
