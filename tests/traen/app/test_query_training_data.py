@@ -697,6 +697,13 @@ def test_the_query_process_gets_the_snapshot_and_no_secret(empty_snapshot, monke
     assert "TRAEN_DATABASE_URL" not in seen["env"] and set(seen["env"]) <= set(sqlite_run._CHILD_ENV)
 
 
+def test_a_table_only_counted_is_not_listed_as_read(empty_snapshot):
+    # Found on the production read-back (12-02): the authorizer sees columns, so the logged tables of
+    # a bare count(*) are empty; whoever counts the tables a query used reads this first.
+    assert sqlite_run.run_isolated(empty_snapshot, "SELECT count(*) FROM days", 10).read == frozenset()
+    assert sqlite_run.run_isolated(empty_snapshot, "SELECT count(*) FROM days WHERE is_today = 0", 10).read == {"days"}
+
+
 def test_a_statement_of_wide_characters_within_the_limit_runs(empty_snapshot):
     sql = "SELECT '" + "ø" * 9_000 + "' AS x"
     assert sqlite_run.run_query(empty_snapshot, sql, 1).rows == [["ø" * 9_000]]
