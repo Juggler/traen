@@ -192,6 +192,30 @@ lines of their own, the heading's spacing, the score named. Kept: a dated HRV fi
 reading on" today, two facts (the figure's night, and why HRV is unscored). Left (below): what "Off
 range" counts.
 
+## Round 10 (12-03): the strength log joins the sheet
+
+Built:
+
+- **Each exercise is a row of the sheet** under a hairline, not a grey card with a coloured rail: the
+  set dots carry its progress. Its dose sits under the title, quieter, the load joined by "·".
+- **A set's row**: a round mark, so a logged set is the tick in a green disc; Skip is an underlined
+  word (a cross read as delete); no hairline between one exercise's sets.
+- **The counter** sits on the sheet over a hairline, not in a well; its meter leaves once every set is
+  logged. A session already done offers no Start session, and a watch's read-only log says "From your
+  watch".
+- **Said once**: a single block titled as its kind ("Main") has no heading under Exercises; a block's
+  kind is not set above a title that says it. "Set details and session ratings are athlete-reported"
+  left the result (principle 7).
+- **After the session** is a section under a hairline, not a well; the duration field is as wide as
+  its figure.
+
+Fixed: round 9's line read "HRV:7-day average" on production, the space after the name dropped by the
+template; a test now reads each line as the page does.
+
+The critic (blind, 12-03): 4 to 6.5. Taken in the round: the set rows, the dose's weight, the block
+heading, Skip as a word, the meter. Left (below): done said several times on a done strength session,
+"Autosaves" above a "Save session" button, a watch-recorded log still drawn with its set controls.
+
 ## Open, ranked
 
 1. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10 and feel 1 to 5, and the
@@ -200,9 +224,9 @@ range" counts.
 2. **"Off range" marks only an adverse day's counted channels** (E-S183): a channel whose 7-day average
    is out on its own, or HRV on watch beside two counted channels, has its line and no mark, and the
    screen does not say what the mark counts. The science keeps the rule; the words for it are open.
-3. **A hand-logged strength session's** log, opened, still reads as a form; its exercises are cards
-   inside the sheet. It holds the effort and feel answers, which the record now takes from the watch
-   first (D213, live 12-02): next.
+3. **A done strength session says done several times**: the card's Done, the Completed pill, "Completed
+   9 of 9", the count and the dots. Its log says "Autosaves" above a "Save session" button (the button
+   also stops the clock). A watch-recorded log is read only but still draws its set controls.
 4. **The kit's shoe row** has five pieces for one shoe (the pick's rule as an arrow, which is the
    science-reviewed line in the shoe rules, "Not confirmed" beside Confirm, the 800 km line in amber);
    Today's run card repeats it. The activity's kit picks its shoe from a select.

@@ -8,7 +8,8 @@ Opt-in, like the gallery: it is evidence for a review, not a gate.
 Into `.ui-review/<label>/` (gitignored; `UI_REVIEW_LABEL` names the run, a UTC timestamp by default),
 for each screen in `UI_REVIEW_SCREENS` (all of `SCREENS` by default):
 
-- `<screen>.html`: the screen as `scripts/ui_review/snapshot.js` takes it, at 390 x 844;
+- `<screen>.html`: the screen as `scripts/ui_review/snapshot.js` takes it, at 390 x 844, a fold of
+  `OPENED` opened first;
 - `<screen>.png` and `<screen>.measure.json`: drawn and measured from that file by
   `scripts/ui_review/render.py`, the path every sketch takes too, so the two compare like for like;
 - with `UI_REVIEW_WALK=1`, `walk-<screen>.webm`: every control on the screen tapped in turn, each
@@ -49,11 +50,14 @@ SCREENS = {
     "session-swim": f"#/session/{seed.BUSY_SWIM}",
     "session-ride": f"#/session/{seed.PLANNED_RIDE}",
     "session-strength-done": f"#/session/{seed.BUSY_STRENGTH}",
+    "session-strength-log": f"#/session/{seed.BUSY_STRENGTH}",
     "activity-run": f"#/activity/{seed.RUN_KEY}",
     "activities": "#/activities",
     "stats": "#/stats/load.weekly",
     "profile": "#/profile",
 }
+#: The screens taken with a fold opened: the button's accessible name, tapped once the screen is open.
+OPENED = {"session-strength-log": "Exercises"}
 #: What the walk taps: every control a person can reach, but not the navigation, which only leaves.
 _TAPPABLE = ", ".join(f"main {s}" for s in ("a[href]", "button", "input", "textarea", "select", "[role=button]",
                                              "[role=tab]", "summary"))
@@ -132,6 +136,9 @@ def test_ui_review_capture(chromium, dashboard_url):
         files = []
         for name, route in screens.items():
             _open(page, dashboard_url, route)
+            if name in OPENED:
+                page.get_by_role("button", name=OPENED[name]).click()
+                page.wait_for_timeout(400)
             path = OUT / f"{name}.html"
             path.write_text(page.evaluate(SNAPSHOT_JS), encoding="utf-8")
             files.append(path)

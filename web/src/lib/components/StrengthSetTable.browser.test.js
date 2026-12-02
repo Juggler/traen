@@ -553,6 +553,48 @@ describe("the session clock", () => {
     expect(target.querySelector(".start")).not.toBeNull();
     expect(target.querySelector(".clock")).toBeNull();
   });
+
+  it("is not offered on a session already done: there is nothing left to time", () => {
+    open({ session: { ...blank(), status: "completed" } });
+    expect(target.querySelector(".start")).toBeNull();
+    expect(target.textContent).not.toContain("Start session");
+    expect(logged()).toBe("0"); // the counter stays
+  });
+});
+
+describe("the log's blocks", () => {
+  it("name a block's kind above its title, once: never \"Main\" over \"Main\"", () => {
+    const blocks = [
+      { block_type: "main", title: "Main", items: [{ kind: "exercise", title: "Back squat", sets: [row(1)] }] },
+      { block_type: "accessory", title: "Core", items: [{ kind: "exercise", title: "Plank", sets: [] }] },
+    ];
+    open({ session: { ...blank(), structure: { kind: "strength", blocks } } });
+    const heads = [...target.querySelectorAll(".blockhead")].map((h) => h.textContent.replace(/\s+/g, " ").trim());
+    expect(heads).toEqual(["Main", "Accessory Core"]);
+  });
+
+  it("head nothing when the one block is titled as its kind", () => {
+    const blocks = [{ block_type: "main", title: "Main", items: [{ kind: "exercise", title: "Back squat", sets: [row(1)] }] }];
+    open({ session: { ...blank(), structure: { kind: "strength", blocks } } });
+    expect(target.querySelector(".blockhead")).toBeNull();
+    expect(target.querySelector(".exercisehead").textContent).toContain("Back squat");
+  });
+});
+
+describe("a set's row", () => {
+  it("skips with a word, not a cross, and the meter leaves once every set is logged", () => {
+    open();
+    expect(target.querySelector(".meter")).not.toBeNull();
+    const skip = target.querySelector('button[aria-label="Skip set 1"]');
+    expect(skip.textContent.trim()).toBe("Skip");
+    expect(skip.querySelector("svg")).toBeNull();
+    skip.click();
+    flushSync();
+    target.querySelector('button[aria-label="Set 2 as prescribed"]').click();
+    flushSync();
+    expect(logged()).toBe("2");
+    expect(target.querySelector(".meter")).toBeNull();
+  });
 });
 
 describe("a save of the log that did not land", () => {
