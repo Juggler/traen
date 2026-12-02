@@ -60,8 +60,8 @@ The non-negotiables:
   literal anywhere else.
 - **Lines**: `--border-1`, `--divider` and `--border-2` only decorate; a control's edge is
   `--border-control` (3:1).
-- **Disabled controls**: a flat panel (`--surface-2`, its label in `--ink-3`, no edge), never dashed
-  and never faded. It stays focusable (`aria-disabled`) and says why it cannot act, as its
+- **Disabled buttons**: a flat panel (`--surface-2`, its label in `--ink-3`, no edge), never dashed
+  and never faded (a disabled field keeps a dashed edge: a field with none reads as plain text). It stays focusable (`aria-disabled`) and says why it cannot act, as its
   description: under it once focused or pressed, or at once where the reason is not obvious
   (`Button.svelte`, `reason` and `explain`).
 - **Components**: `web/src/lib/components/` (the intensity profile, the session card, the figure
@@ -184,7 +184,9 @@ you bring up to it. The
 5. **Reduced motion respected.** Motion only orients (a sheet, a selection, a screen change), lasting
    150 to 300 ms; `app.css` stops it all under `prefers-reduced-motion`.
 
-Primary actions, navigation items and row actions are at least 44 × 44 CSS px.
+Primary actions, navigation items, row actions and the answers of a check-in are at least 44 × 44
+CSS px; a 0 to 10 scale takes two rows, 0 to 5 and 6 to 10 (owner, 2026-12-02). A new screen opens
+at its top, and Back or Forward returns to where a screen was left (`web/src/lib/scrollMemory.js`).
 
 ## Responsive behaviour
 

@@ -481,7 +481,7 @@
     border-radius: var(--r-control); background: var(--surface); color: var(--ink-0);
     font: 600 var(--fs-ui) var(--font-ui); cursor: pointer; }
   .start:hover, .rounddone:hover, .savebutton:hover, .retry:hover { background: var(--surface-2); }
-  .start:disabled, .savebutton:disabled { color: var(--ink-3); border-style: dashed; cursor: default; }
+  .start:disabled, .savebutton:disabled { background: var(--surface-2); color: var(--ink-3); border-color: transparent; cursor: default; }
   .clock { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px;
            padding: 0 var(--space-3); border: 1.5px solid var(--border-control); border-radius: var(--r-control);
            background: var(--surface); font: 700 var(--fs-lead) var(--font-ui); font-variant-numeric: tabular-nums;

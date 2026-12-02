@@ -221,7 +221,7 @@
   }
   .send:hover:not([aria-disabled="true"]) { background: var(--accent-text-press); }
   /* Nothing to send yet: quiet, never faded, so its label still reads. */
-  .send[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-3); border: 1.5px dashed var(--border-control); cursor: default; }
+  .send[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-3); border: 1.5px solid transparent; cursor: default; }
   .send[aria-busy="true"] { cursor: progress; }
   .send:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 

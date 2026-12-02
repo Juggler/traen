@@ -300,7 +300,7 @@
   .rest-photo { min-height: 168px; }
   .eyebrow { margin: 0; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .rest-title { margin: 0; font: 700 var(--fs-title)/1.05 var(--font-display); font-stretch: var(--display-stretch);
-                color: var(--ink-0); text-wrap: balance; }
+                word-spacing: var(--display-word-space); color: var(--ink-0); text-wrap: balance; }
   .rest-line, .empty { margin: 0; font: 400 var(--fs-body)/1.5 var(--font-ui); color: var(--ink-1); }
   .rest-next { display: flex; flex-direction: column; gap: var(--space-3); padding: 0 var(--space-5); }
   .next-line { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-3);
@@ -332,7 +332,7 @@
   /* The title wraps to two lines at most, never cut at one. */
   .ttitle { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
             font: 700 var(--fs-num)/1.1 var(--font-display); font-stretch: var(--display-stretch); color: var(--ink-0);
-            overflow-wrap: anywhere; text-wrap: pretty; }
+            word-spacing: var(--display-word-space); overflow-wrap: anywhere; text-wrap: pretty; }
   .tfoot { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); min-width: 0; }
   .tdur { display: inline-flex; align-items: baseline; gap: var(--space-1); }
   .tv { font: var(--fw-figure) var(--fs-num)/1 var(--font-display); font-stretch: var(--display-stretch); color: var(--ink-0); }

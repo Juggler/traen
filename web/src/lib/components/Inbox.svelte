@@ -240,7 +240,7 @@
   .opt:hover, .sbtn:hover { background: var(--surface-2); }
   .opt:focus-visible, .sbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* While an answer is sent the choices hold still, drawn quiet rather than faded (UX-014). */
-  .opt[aria-disabled="true"], .sbtn[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-3); border-style: dashed; cursor: default; }
+  .opt[aria-disabled="true"], .sbtn[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-3); border-color: transparent; cursor: default; }
 
   .row { display: flex; gap: var(--space-2); }
   .opt { flex: 1; padding: var(--space-2) var(--space-3); }
@@ -265,7 +265,7 @@
           border-radius: var(--r-control); background: var(--surface); color: var(--ink-0);
           font: 600 var(--fs-ui) var(--font-ui); cursor: pointer; }
   /* Disabled: quiet, not faded, so its label still reads (UX-014). */
-  .send[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-3); border-style: dashed; cursor: default; }
+  .send[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-3); border-color: transparent; cursor: default; }
   .why-not { margin: var(--space-1) 0 0; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .send:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
