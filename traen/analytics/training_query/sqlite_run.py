@@ -1,0 +1,279 @@
+"""One read-only query over a snapshot, on a fresh in-memory SQLite connection, locked down.
+
+Every call deserializes the snapshot into its own ``:memory:`` connection, so a query never sees
+another call's connection, another athlete's snapshot or the disk, and nothing it does outlives it.
+Before the query runs:
+
+- **Read-only.** ``PRAGMA query_only = ON``, and temporary storage stays in memory
+  (``temp_store = MEMORY``).
+- **Limits** (``setlimit``): no attached database (``ATTACHED`` 0), a statement of at most
+  ``MAX_SQL_CHARS`` (``SQL_LENGTH``), a string or blob of at most ``MAX_VALUE_BYTES`` (``LENGTH``),
+  no worker threads. SQLite's heap is held to ``HEAP_LIMIT_BYTES`` (``hard_heap_limit``, which is
+  process-wide: the query tool is this process's only SQLite user), so a query that would sort or
+  group past it fails with ``SQL_MEMORY`` instead of growing the process.
+- **The authorizer** allows a SELECT, a READ of a snapshot table or view (``TABLE_NAMES``) or of
+  a CTE's own rows (a READ with no database), a recursive CTE, and a FUNCTION on
+  ``ALLOWED_FUNCTIONS``: SQLite's core scalar, date, aggregate and window functions and the two
+  added aggregates. It denies everything else: ATTACH, DETACH, PRAGMA
+  (the pragma table-valued functions too), CREATE, INSERT, UPDATE, DELETE, a transaction,
+  ``sqlite_master``/``sqlite_schema``, and every function off the list (``randomblob``,
+  ``zeroblob``, ``load_extension``, the JSON and full-text ones). Extension loading is never
+  enabled.
+- **One statement**, opening with SELECT or WITH (after any comment); ``sqlite3`` refuses a
+  second statement itself.
+- **A deadline**: a progress handler stops the query once ``QUERY_SECONDS`` have passed, fetching
+  included (``SQL_TIMEOUT``).
+- **median() and stdev()**, added as aggregate window functions, take at most
+  ``MAX_AGGREGATE_VALUES`` values each and refuse beyond.
+
+A failure raises :class:`QueryFailure` with a stable code; ``service`` words the refusal.
+"""
+
+from __future__ import annotations
+
+import bisect
+import math
+import re
+import sqlite3
+import statistics
+import time
+from typing import NamedTuple
+
+from traen.analytics.training_query.dictionary import TABLE_NAMES
+from traen.refusal import CodedRefused
+
+QUERY_SECONDS = 5.0
+MAX_SQL_CHARS = 10_000
+MAX_VALUE_BYTES = 1_000_000
+HEAP_LIMIT_BYTES = 256 * 1024 * 1024
+MAX_AGGREGATE_VALUES = 100_000
+#: Virtual-machine steps between two looks at the clock.
+_PROGRESS_STEPS = 10_000
+
+#: The functions a query may call: SQLite's core scalar, math, date, aggregate and window
+#: functions, and the two added here. Not ``random``/``randomblob``/``zeroblob`` (output nobody
+#: asked the data for), ``load_extension``, the ``sqlite_*`` introspection, ``changes`` and kin,
+#: or the JSON, full-text, R-tree and geopoly families (the snapshot holds none of their data).
+ALLOWED_FUNCTIONS: frozenset[str] = frozenset({
+    # scalar
+    "abs", "char", "coalesce", "concat", "concat_ws", "format", "glob", "hex", "if", "ifnull", "iif",
+    "instr", "length", "like", "likelihood", "likely", "lower", "ltrim", "max", "min", "nullif",
+    "octet_length", "printf", "quote", "replace", "round", "rtrim", "sign", "substr", "substring",
+    "trim", "typeof", "unicode", "unlikely", "upper",
+    # math
+    "acos", "acosh", "asin", "asinh", "atan", "atan2", "atanh", "ceil", "ceiling", "cos", "cosh",
+    "degrees", "exp", "floor", "ln", "log", "log10", "log2", "mod", "pi", "pow", "power", "radians",
+    "sin", "sinh", "sqrt", "tan", "tanh", "trunc",
+    # date and time
+    "date", "time", "datetime", "julianday", "unixepoch", "strftime", "timediff", "current_date",
+    "current_time", "current_timestamp",
+    # aggregate
+    "avg", "count", "group_concat", "string_agg", "sum", "total", "median", "stdev",
+    # window
+    "row_number", "rank", "dense_rank", "percent_rank", "cume_dist", "ntile", "lag", "lead",
+    "first_value", "last_value", "nth_value",
+})
+
+_RECURSIVE = getattr(sqlite3, "SQLITE_RECURSIVE", 33)
+
+#: What a denied authorizer action is called in a refusal.
+_ACTIONS: dict[int, str] = {
+    sqlite3.SQLITE_ATTACH: "ATTACH", sqlite3.SQLITE_DETACH: "DETACH", sqlite3.SQLITE_PRAGMA: "PRAGMA",
+    sqlite3.SQLITE_INSERT: "INSERT", sqlite3.SQLITE_UPDATE: "UPDATE", sqlite3.SQLITE_DELETE: "DELETE",
+    sqlite3.SQLITE_TRANSACTION: "a transaction", sqlite3.SQLITE_SAVEPOINT: "a savepoint",
+    sqlite3.SQLITE_ANALYZE: "ANALYZE", sqlite3.SQLITE_REINDEX: "REINDEX",
+    sqlite3.SQLITE_ALTER_TABLE: "ALTER TABLE",
+}
+
+_LEADING_COMMENTS = re.compile(r"\A(?:\s+|--[^\n]*(?:\n|\Z)|/\*.*?\*/)*", re.DOTALL)
+_OPENING = re.compile(r"(?:select|with)\b", re.IGNORECASE)
+
+
+class QueryFailure(CodedRefused):
+    """A query that did not run to its rows: ``code`` is stable, ``detail`` SQLite's or ours.
+    ``service`` re-raises it with the columns of the tables the query named."""
+
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(code, detail)
+        self.detail = detail
+
+
+class QueryRows(NamedTuple):
+    columns: list[str]
+    #: At most ``max_rows`` rows, each value int, float, str or None.
+    rows: list[list]
+    #: Whether a row existed past ``max_rows`` (one more is fetched, never counted further).
+    more: bool
+    #: The snapshot tables and views the query read.
+    read: frozenset[str]
+
+
+class _Aggregate:
+    """The values a ``median()`` or ``stdev()`` holds, kept sorted, at most ``MAX_AGGREGATE_VALUES``.
+
+    Registered as a window function, so it also serves as a plain aggregate. Only a number counts:
+    NULL and text are skipped, as ``avg()`` skips NULL."""
+
+    def __init__(self) -> None:
+        self.values: list[float] = []
+
+    def step(self, value) -> None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return
+        if len(self.values) >= MAX_AGGREGATE_VALUES:
+            raise OverflowError(f"at most {MAX_AGGREGATE_VALUES:,} values")
+        bisect.insort(self.values, float(value))
+
+    def inverse(self, value) -> None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return
+        at = bisect.bisect_left(self.values, float(value))
+        if at < len(self.values) and self.values[at] == float(value):
+            del self.values[at]
+
+    def value(self):
+        raise NotImplementedError
+
+    def finalize(self):
+        return self.value()
+
+
+class _Median(_Aggregate):
+    def value(self):
+        return statistics.median(self.values) if self.values else None
+
+
+class _Stdev(_Aggregate):
+    def value(self):
+        return statistics.stdev(self.values) if len(self.values) >= 2 else None
+
+
+def _action_name(action: int) -> str:
+    """A denied authorizer action as a refusal names it: SQLite numbers its CREATE actions 1-8 and
+    29 (a virtual table), its DROP actions 10-17 and 30."""
+    if action in _ACTIONS:
+        return _ACTIONS[action]
+    if 1 <= action <= 8 or action == 29:
+        return "CREATE"
+    if 10 <= action <= 17 or action == 30:
+        return "DROP"
+    return f"authorizer action {action}"
+
+
+def authorizer(read: set[str], denied: list[str]):
+    """The authorizer callback of one query: it records each snapshot table read into ``read`` and
+    each denied operation, worded for the refusal, into ``denied``."""
+
+    def authorize(action: int, arg1, arg2, database, _inner) -> int:
+        if action == sqlite3.SQLITE_SELECT or action == _RECURSIVE:
+            return sqlite3.SQLITE_OK
+        if action == sqlite3.SQLITE_READ:
+            if database is None:
+                # A recursive CTE's own queue (SQLite 3.45 reports it with no database): no stored row.
+                return sqlite3.SQLITE_OK
+            if database == "main" and arg1 in TABLE_NAMES:
+                read.add(arg1)
+                return sqlite3.SQLITE_OK
+            denied.append(f"reading {arg1}")
+            return sqlite3.SQLITE_DENY
+        if action == sqlite3.SQLITE_FUNCTION:
+            if (arg2 or "").lower() in ALLOWED_FUNCTIONS:
+                return sqlite3.SQLITE_OK
+            denied.append(f"the function {arg2}()")
+            return sqlite3.SQLITE_DENY
+        denied.append(_action_name(action))
+        return sqlite3.SQLITE_DENY
+
+    return authorize
+
+
+def opens_as_a_query(sql: str) -> bool:
+    """Whether ``sql`` opens with SELECT or WITH, after any whitespace and comments."""
+    return _OPENING.match(sql, _LEADING_COMMENTS.match(sql).end()) is not None
+
+
+def _value(value):
+    """A SQLite value as JSON carries it: a float rounded to 6 decimals (NULL when not finite), a
+    blob as hex text."""
+    if isinstance(value, float):
+        return round(value, 6) if math.isfinite(value) else None
+    if isinstance(value, bytes):
+        return value.hex()
+    return value
+
+
+def run_query(snapshot: bytes, sql: str, max_rows: int) -> QueryRows:
+    """Run ``sql`` over ``snapshot`` (``Connection.serialize()`` bytes) under the lockdown above,
+    returning at most ``max_rows`` rows. Raises :class:`QueryFailure`."""
+    if len(sql) > MAX_SQL_CHARS:
+        raise QueryFailure("SQL_REFUSED", f"the statement is longer than {MAX_SQL_CHARS:,} characters")
+    if not opens_as_a_query(sql):
+        raise QueryFailure("SQL_REFUSED", "the statement must be one SELECT (or WITH … SELECT)")
+
+    read: set[str] = set()
+    denied: list[str] = []
+    overflow: list[str] = []
+
+    authorize = authorizer(read, denied)
+    deadline = time.monotonic() + QUERY_SECONDS
+
+    def past_deadline() -> int:
+        return 1 if time.monotonic() > deadline else 0
+
+    def counted(kind: type[_Aggregate], name: str) -> type[_Aggregate]:
+        class Counted(kind):
+            def step(self, value) -> None:
+                try:
+                    super().step(value)
+                except OverflowError:
+                    overflow.append(name)
+                    raise
+
+        return Counted
+
+    conn = sqlite3.connect(":memory:", isolation_level=None)
+    try:
+        conn.deserialize(snapshot)
+        conn.execute("PRAGMA query_only = ON")
+        conn.execute("PRAGMA temp_store = MEMORY")
+        conn.execute(f"PRAGMA hard_heap_limit = {HEAP_LIMIT_BYTES}")
+        conn.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
+        conn.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, MAX_SQL_CHARS)
+        conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE_BYTES)
+        conn.setlimit(sqlite3.SQLITE_LIMIT_WORKER_THREADS, 0)
+        conn.create_window_function("median", 1, counted(_Median, "median"))
+        conn.create_window_function("stdev", 1, counted(_Stdev, "stdev"))
+        conn.set_authorizer(authorize)
+        conn.set_progress_handler(past_deadline, _PROGRESS_STEPS)
+        cursor = conn.execute(sql)
+        columns = [d[0] for d in cursor.description or ()]
+        fetched = cursor.fetchmany(max_rows + 1)
+    except MemoryError as exc:
+        raise QueryFailure("SQL_MEMORY", "the query needed more memory than a query may use; aggregate in "
+                                         "smaller steps or select fewer rows") from exc
+    except sqlite3.Error as exc:
+        raise _failure(exc, denied, overflow) from exc
+    finally:
+        conn.close()
+    rows = [[_value(v) for v in row] for row in fetched[:max_rows]]
+    return QueryRows(columns=columns, rows=rows, more=len(fetched) > max_rows, read=frozenset(read))
+
+
+def _failure(exc: sqlite3.Error, denied: list[str], overflow: list[str]) -> QueryFailure:
+    """The :class:`QueryFailure` a SQLite error stands for."""
+    message = str(exc)
+    if denied:
+        return QueryFailure(
+            "SQL_REFUSED",
+            f"{', '.join(dict.fromkeys(denied))} is not allowed: a query reads the snapshot's tables "
+            "with SQLite's core functions only",
+        )
+    if overflow:
+        return QueryFailure("SQL_REFUSED", f"{overflow[0]}() takes at most {MAX_AGGREGATE_VALUES:,} values")
+    if message == "interrupted":
+        return QueryFailure("SQL_TIMEOUT", f"the query ran past {QUERY_SECONDS:g} s and was stopped")
+    if isinstance(exc, sqlite3.ProgrammingError) and "one statement" in message:
+        return QueryFailure("SQL_REFUSED", "one statement only")
+    if isinstance(exc, sqlite3.DataError) and "too big" in message:
+        return QueryFailure("SQL_MEMORY", f"a value grew past {MAX_VALUE_BYTES:,} bytes")
+    return QueryFailure("SQL_ERROR", message)

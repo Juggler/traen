@@ -1,0 +1,404 @@
+"""The snapshot's data dictionary: every table and column the query tool serves, said once.
+
+``TABLES`` is the ONE source. The snapshot's ``data_dictionary`` table is generated from it
+(:func:`dictionary_rows`), the tool's 0-row answer and its refusals list a table's columns from
+it, and the harness's ``query-dictionary`` check holds it equal, both ways, to the tables
+``schema.DDL`` creates. A column the builder writes is added here, in ``schema`` and in the
+builder together, or the check (and the build's strict insert) fails.
+
+What a row says: the column's SQLite type, its unit (also the end of its name), what it means,
+who measured it (``MEASURED_BY``) and, for a closed vocabulary, its allowed values. A table's own
+row (``column_name`` ``*``) says its grain, key and joins; the rows of table ``*`` are the rules
+that hold for every table and the recipes for the usual traps.
+"""
+
+from __future__ import annotations
+
+from typing import NamedTuple
+
+DEVICE = "device"
+GARMIN = "Garmin estimate"
+TRAEN = "traen calculation"
+ATHLETE = "athlete"
+
+#: Who measured a column: the watch or sensor, Garmin's own model, traen's derivation, the athlete.
+MEASURED_BY = (DEVICE, GARMIN, TRAEN, ATHLETE)
+
+
+class Column(NamedTuple):
+    name: str
+    type: str  # INTEGER, REAL or TEXT
+    unit: str | None
+    meaning: str
+    measured_by: str
+    allowed: str | None = None
+
+
+class Table(NamedTuple):
+    name: str
+    kind: str  # table or view
+    grain: str
+    key: str
+    joins: str
+    columns: tuple[Column, ...]
+
+
+def _c(name: str, type_: str, unit: str | None, meaning: str, measured_by: str, allowed: str | None = None) -> Column:
+    return Column(name, type_, unit, meaning, measured_by, allowed)
+
+
+_BINARY = "0, 1"
+_SPORTS = "run, bike, swim, strength, other"
+_WEEKDAYS = "Mon, Tue, Wed, Thu, Fri, Sat, Sun"
+
+
+def _calendar(day: str) -> tuple[Column, ...]:
+    """The weekday and week of a row's ``day`` column."""
+    return (
+        _c("weekday", "TEXT", None, f"Weekday of {day}.", TRAEN, _WEEKDAYS),
+        _c("iso_week", "TEXT", None, f"ISO week of {day}, YYYY-Www.", TRAEN),
+        _c("week_start", "TEXT", None, "Monday of that ISO week; joins days.week_start.", TRAEN),
+    )
+
+
+def _load_state(prefix: str, scope: str) -> tuple[Column, ...]:
+    name = f"{prefix}_" if prefix else ""
+    return (
+        _c(f"{name}load", "REAL", None, f"Load done that day, {scope} (sum of activities.load).", TRAEN),
+        _c(f"{name}ctl", "REAL", None, f"Chronic training load (42-day EMA of load), {scope}.", TRAEN),
+        _c(f"{name}atl", "REAL", None, f"Acute training load (7-day EMA of load), {scope}.", TRAEN),
+        _c(f"{name}tsb", "REAL", None, f"Training stress balance, ctl − atl, {scope}.", TRAEN),
+    )
+
+
+TABLES: tuple[Table, ...] = (
+    Table(
+        "days", "table",
+        "One row per day on the athlete's calendar, from the first activity to 28 days ahead "
+        "(further when a session is planned later).",
+        "date",
+        "Any table's date, morning_date or week_start.",
+        (
+            _c("date", "TEXT", None, "The day, YYYY-MM-DD.", TRAEN),
+            *_calendar("date"),
+            _c("is_today", "INTEGER", None, "1 on the athlete's today.", TRAEN, _BINARY),
+            _c("is_future", "INTEGER", None, "1 after today.", TRAEN, _BINARY),
+        ),
+    ),
+    Table(
+        "activities", "table",
+        "One row per session that stands: recorded by a device or logged by the athlete. A "
+        "self-report a recording replaced, and one the athlete took back, are not here.",
+        "activity_key",
+        "laps, swim_lengths, zones and peak_efforts by activity_key; planned_sessions by "
+        "planned_session_id = session_id; days by date.",
+        (
+            _c("activity_key", "TEXT", None, "The session's key (Garmin's id, or man_… for a self-report): "
+               "what activity_detail takes.", DEVICE),
+            _c("date", "TEXT", None, "Day the session started.", DEVICE),
+            _c("start_local", "TEXT", None, "Start on the athlete's clock, YYYY-MM-DD HH:MM.", DEVICE),
+            *_calendar("date"),
+            _c("sport", "TEXT", None, "Sport.", TRAEN, _SPORTS),
+            _c("sub_sport", "TEXT", None, "Garmin's activity type (road_biking, virtual_ride, treadmill_running, "
+               "lap_swimming …); NULL for a self-report.", DEVICE),
+            _c("indoor", "INTEGER", None, "1 indoors (trainer, treadmill, pool, gym), 0 outdoors, NULL when the "
+               "type is unknown.", TRAEN, _BINARY),
+            _c("source", "TEXT", None, "How the session was recorded: typed_in is entered by hand in Garmin "
+               "Connect, self_report logged in traen, import from the athlete's pre-device log.", TRAEN,
+               "device, typed_in, self_report, import"),
+            _c("device", "TEXT", None, "Garmin's id of the recording device; NULL when none is stored.", DEVICE),
+            _c("title", "TEXT", None, "The session's name, first 60 characters.", ATHLETE),
+            _c("duration_min", "INTEGER", "min", "Recorded duration, whole minutes.", DEVICE),
+            _c("moving_min", "REAL", "min", "Moving time; NULL when the device recorded none.", DEVICE),
+            _c("distance_km", "REAL", "km", "Distance.", DEVICE),
+            _c("load", "REAL", None, "Training load on traen's scale (100 = one hour at threshold): what "
+               "fitness and training_load sum.", TRAEN),
+            _c("load_basis", "TEXT", None, "What the load was computed from.", TRAEN,
+               "power, hr, pace, css, rpe, planned, explicit, duration"),
+            _c("intensity_ratio", "REAL", None, "Intensity relative to the threshold the load used (IF for "
+               "power).", TRAEN),
+            _c("data_tier", "TEXT", None, "full: a second-by-second recording; partial: a summary with heart "
+               "rate; volume_only: duration and distance only.", TRAEN, "full, partial, volume_only"),
+            _c("avg_hr_bpm", "INTEGER", "bpm", "Average heart rate.", DEVICE),
+            _c("max_hr_bpm", "INTEGER", "bpm", "Highest heart rate.", DEVICE),
+            _c("hr_source", "TEXT", None, "Where the heart rate came from.", DEVICE,
+               "paired_sensor, wrist_optical, unknown"),
+            _c("avg_power_w", "INTEGER", "W", "Average power.", DEVICE),
+            _c("normalized_power_w", "INTEGER", "W", "Normalized (weighted) power.", TRAEN),
+            _c("max_power_w", "INTEGER", "W", "Highest power.", DEVICE),
+            _c("pace_s_per_km", "REAL", "s/km", "Runs only: moving time over distance.", TRAEN),
+            _c("pace_s_per_100m", "REAL", "s/100m", "Swims only: moving time over distance.", TRAEN),
+            _c("avg_cadence_per_min", "REAL", "1/min", "Average cadence: rpm on the bike, steps a minute "
+               "running.", DEVICE),
+            _c("elevation_gain_m", "REAL", "m", "Total ascent.", DEVICE),
+            _c("decoupling_pct", "REAL", "%", "Aerobic decoupling: (first-half EF − second-half EF) / "
+               "first-half EF × 100.", TRAEN),
+            _c("decoupling_basis", "TEXT", None, "What decoupling_pct compares with heart rate.", TRAEN,
+               "speed_hr, power_hr"),
+            _c("efficiency_factor", "REAL", None, "Output per heartbeat: normalized power / avg HR on the bike "
+               "(W/bpm), speed / avg HR running ((m/s)/bpm).", TRAEN),
+            _c("ef_basis", "TEXT", None, "The output efficiency_factor divides.", TRAEN,
+               "weighted_power, grade_adjusted_speed, raw_speed"),
+            _c("rpe", "REAL", None, "Session effort, 1-10.", ATHLETE),
+            _c("rpe_source", "TEXT", None, "Whose rpe: athlete (traen's post-session record), athlete_log (a "
+               "self-report), watch (asked by the watch).", ATHLETE, "athlete, athlete_log, watch"),
+            _c("feel", "INTEGER", None, "How the athlete felt, 1 (very weak) to 5 (very strong).", ATHLETE),
+            _c("planned_session_id", "TEXT", None, "The planned session this one completed "
+               "(planned_sessions.session_id); NULL when unplanned.", TRAEN),
+            _c("has_notes", "INTEGER", None, "1 when the athlete wrote notes on it (activity_detail has them).",
+               ATHLETE, _BINARY),
+            _c("flags", "TEXT", None, "Comma-separated recording anomalies (power_spikes, hr_dropouts …); "
+               "athlete_flagged: the athlete marked the recording a glitch.", TRAEN),
+            _c("aerobic_te", "REAL", None, "Garmin's aerobic training effect, 0-5.", GARMIN),
+            _c("anaerobic_te", "REAL", None, "Garmin's anaerobic training effect, 0-5.", GARMIN),
+            _c("temperature_c", "REAL", "°C", "Air temperature from the weather record; outdoor sessions "
+               "only.", GARMIN),
+        ),
+    ),
+    Table(
+        "laps", "table",
+        "One row per recorded lap or interval of an activity. Pool lengths are in swim_lengths, never here.",
+        "activity_key, lap",
+        "activities by activity_key.",
+        (
+            _c("activity_key", "TEXT", None, "The activity.", DEVICE),
+            _c("lap", "INTEGER", None, "Lap number within the activity, from 1.", DEVICE),
+            _c("kind", "TEXT", None, "The lap's kind as the file records it (a workout step's warmup, active, "
+               "recovery, cooldown …); NULL when it records none.", DEVICE),
+            _c("trigger", "TEXT", None, "What ended the lap (manual, distance, time …).", DEVICE),
+            _c("start_offset_s", "INTEGER", "s", "Wall-clock seconds from the activity's start.", DEVICE),
+            _c("duration_s", "INTEGER", "s", "Lap time.", DEVICE),
+            _c("distance_m", "REAL", "m", "Lap distance.", DEVICE),
+            _c("pace_s_per_km", "REAL", "s/km", "Lap pace per km, every sport (divide by 10 for a swim's "
+               "per 100 m).", DEVICE),
+            _c("avg_hr_bpm", "INTEGER", "bpm", "Average heart rate.", DEVICE),
+            _c("max_hr_bpm", "INTEGER", "bpm", "Highest heart rate.", DEVICE),
+            _c("avg_power_w", "INTEGER", "W", "Average power.", DEVICE),
+            _c("max_power_w", "INTEGER", "W", "Highest power.", DEVICE),
+            _c("normalized_power_w", "INTEGER", "W", "Normalized power.", DEVICE),
+            _c("avg_cadence_per_min", "INTEGER", "1/min", "Average cadence.", DEVICE),
+            _c("elevation_gain_m", "REAL", "m", "Ascent.", DEVICE),
+            _c("elevation_loss_m", "REAL", "m", "Descent.", DEVICE),
+            _c("dominant_zone", "TEXT", None, "traen's zone holding most of the lap's time.", TRAEN),
+        ),
+    ),
+    Table(
+        "swim_lengths", "table",
+        "One row per pool length of a swim: swum, or a rest at the wall (idle = 1).",
+        "activity_key, length",
+        "activities by activity_key.",
+        (
+            _c("activity_key", "TEXT", None, "The swim.", DEVICE),
+            _c("length", "INTEGER", None, "Length number within the swim, from 1.", DEVICE),
+            _c("idle", "INTEGER", None, "1 for a rest at the wall.", DEVICE, _BINARY),
+            _c("start_offset_s", "INTEGER", "s", "Wall-clock seconds from the swim's start.", DEVICE),
+            _c("duration_s", "INTEGER", "s", "Time.", DEVICE),
+            _c("distance_m", "REAL", "m", "The pool length; NULL on a rest.", DEVICE),
+            _c("stroke_count", "INTEGER", None, "Strokes; NULL on a rest.", DEVICE),
+            _c("stroke", "TEXT", None, "Stroke (freestyle, breaststroke, backstroke, butterfly, drill, mixed); "
+               "NULL on a rest.", DEVICE),
+        ),
+    ),
+    Table(
+        "zones", "table",
+        "One row per activity, zone basis and zone with time in it: hr zones Z1-Z5c on lactate threshold "
+        "HR, power zones Z1-Z6 on FTP. Pace zones are not stored.",
+        "activity_key, basis, zone",
+        "activities by activity_key.",
+        (
+            _c("activity_key", "TEXT", None, "The activity.", DEVICE),
+            _c("date", "TEXT", None, "Day of the activity.", DEVICE),
+            _c("sport", "TEXT", None, "Sport of the activity.", TRAEN, _SPORTS),
+            _c("basis", "TEXT", None, "What the zones are of.", TRAEN, "hr, power"),
+            _c("is_primary", "INTEGER", None, "1 on the one basis that counts for the activity: its load's, "
+               "else power where a ride has it, else hr.", TRAEN, _BINARY),
+            _c("zone", "TEXT", None, "Zone name.", TRAEN, "Z1, Z2, Z3, Z4, Z5a, Z5b, Z5c (hr); Z1-Z6 (power)"),
+            _c("time_min", "REAL", "min", "Time in the zone. On a partial-tier activity the hr time is the "
+               "whole duration, in the zone of the average HR.", TRAEN),
+        ),
+    ),
+    Table(
+        "wellness", "table",
+        "One row per morning with any stored reading. Night metrics (HRV, sleep, resting HR) are of the "
+        "night that ended that morning; stress and body_battery_low are of the whole day morning_date.",
+        "morning_date",
+        "days by morning_date = date; activities of the day before by night_of = date.",
+        (
+            _c("morning_date", "TEXT", None, "The morning the readings belong to.", DEVICE),
+            _c("night_of", "TEXT", None, "The evening the night began: morning_date − 1 day.", TRAEN),
+            *_calendar("morning_date"),
+            _c("overnight_hrv_ms", "REAL", "ms", "Overnight heart-rate variability.", DEVICE),
+            _c("hrv_7day_avg_ms", "REAL", "ms", "Garmin's 7-day HRV average.", GARMIN),
+            _c("resting_hr_bpm", "REAL", "bpm", "Resting heart rate.", DEVICE),
+            _c("sleep_duration_min", "REAL", "min", "Sleep time.", DEVICE),
+            _c("sleep_efficiency_ratio", "REAL", None, "Time asleep over time in bed, 0-1.", GARMIN),
+            _c("sleep_score", "REAL", None, "Garmin's sleep score, 0-100.", GARMIN),
+            _c("stress_score", "REAL", None, "Garmin's all-day stress, 0-100; NULL on today, the day so far.",
+               GARMIN),
+            _c("body_battery_high", "REAL", None, "Garmin's Body Battery on waking, 0-100.", GARMIN),
+            _c("body_battery_low", "REAL", None, "Garmin's lowest Body Battery of the day, 0-100; NULL on "
+               "today, the day so far.", GARMIN),
+            _c("weight_kg", "REAL", "kg", "Weigh-in.", DEVICE),
+            _c("endurance_score", "REAL", None, "Garmin's endurance score.", GARMIN),
+            _c("missing", "TEXT", None, "The columns with no reading, each with why (column:reason, "
+               "comma-separated).", TRAEN,
+               "missing_device_not_worn, missing_worn_no_signal, missing_vendor_gap, not_available_in_source, "
+               "unknown_missing_reason, day_in_progress"),
+        ),
+    ),
+    Table(
+        "fitness", "table",
+        "One row per day from the first activity to today: the day's load and the fitness model after it, "
+        "for all sports and per sport (the curve training_load reads). ctl, atl and tsb are NULL in a "
+        "curve's first 7 days.",
+        "date",
+        "days by date.",
+        (
+            _c("date", "TEXT", None, "The day.", TRAEN),
+            _c("iso_week", "TEXT", None, "ISO week of date.", TRAEN),
+            _c("week_start", "TEXT", None, "Monday of that ISO week.", TRAEN),
+            *_load_state("", "all sports"),
+            *(column for sport in ("run", "bike", "swim", "strength", "other")
+              for column in _load_state(sport, f"{sport} only")),
+        ),
+    ),
+    Table(
+        "planned_sessions", "table",
+        "One row per session in the athlete's plan, past and future.",
+        "session_id",
+        "activities by session_id = activities.planned_session_id; days by date.",
+        (
+            _c("session_id", "TEXT", None, "The session's id (s_…): what plan_session takes.", ATHLETE),
+            _c("date", "TEXT", None, "Day it is planned for.", ATHLETE),
+            *_calendar("date"),
+            _c("sport", "TEXT", None, "Sport.", ATHLETE, _SPORTS),
+            _c("title", "TEXT", None, "Title, first 60 characters.", ATHLETE),
+            _c("intent", "TEXT", None, "Its workout type (easy, long, threshold, vo2max, endurance, "
+               "sweet_spot …).", ATHLETE),
+            _c("intensity", "TEXT", None, "Its effective intensity, the stricter of the type's and the "
+               "structure's.", TRAEN, "hard, quality, easy"),
+            _c("planned_min", "REAL", "min", "Planned duration.", TRAEN),
+            _c("status", "TEXT", None, "done: an activity completed it; missed: its day passed without one; "
+               "planned: today or later.", TRAEN, "done, missed, planned"),
+        ),
+    ),
+    Table(
+        "thresholds", "table",
+        "One row per threshold anchor and period it stood at one value, as the selection pipeline chose it "
+        "on each month start over the last 24 months and today. A period starts on its evidence_date when "
+        "that falls between two samples, else on the sample that first saw it.",
+        "sport, anchor, valid_from",
+        "activities by sport and date BETWEEN valid_from AND coalesce(valid_to, date).",
+        (
+            _c("sport", "TEXT", None, "Sport.", TRAEN, "bike, run, swim"),
+            _c("anchor", "TEXT", None, "The anchor (ftp, lthr_bike, threshold_pace, lthr_run, css, "
+               "critical_power, hr_max_run …).", TRAEN),
+            _c("value", "REAL", None, "The value, in unit.", TRAEN),
+            _c("unit", "TEXT", None, "The value's unit (W, bpm, m/s …); a pace anchor is a speed.", TRAEN),
+            _c("display", "TEXT", None, "The value as the athlete reads it (a pace as m:ss /km).", TRAEN),
+            _c("selection", "TEXT", None, "authoritative, or provisional (thin evidence).", TRAEN,
+               "authoritative, provisional"),
+            _c("source", "TEXT", None, "What the evidence was.", TRAEN,
+               "protocol_test, lab_test, race_derived, workout_derived, submax_model, vendor_estimate, "
+               "manual_entry"),
+            _c("evidence_date", "TEXT", None, "Day of the evidence.", TRAEN),
+            _c("valid_from", "TEXT", None, "First day of the period.", TRAEN),
+            _c("valid_to", "TEXT", None, "Last day of the period; NULL while it stands.", TRAEN),
+        ),
+    ),
+    Table(
+        "peak_efforts", "table",
+        "One row per best effort inside one activity: a ride's best average power over 5 s, 30 s, 1, 3, 5, "
+        "12, 20 and 60 min; a run's fastest time over 400 m, 800 m, 1 km, 1 mile, 3, 5 and 10 km. Efforts of "
+        "a recording with a sensor artefact or flagged by the athlete, of a run whose speed spiked, and "
+        "faster than the world record are left out.",
+        "activity_key, kind, duration_s, distance_m",
+        "activities by activity_key.",
+        (
+            _c("activity_key", "TEXT", None, "The activity.", DEVICE),
+            _c("date", "TEXT", None, "Day of the effort.", DEVICE),
+            _c("sport", "TEXT", None, "Sport.", TRAEN, "bike, run"),
+            _c("kind", "TEXT", None, "power (a ride's) or pace (a run's).", TRAEN, "power, pace"),
+            _c("duration_s", "INTEGER", "s", "Window of a power effort; NULL for pace.", TRAEN),
+            _c("distance_m", "REAL", "m", "Distance of a pace effort; NULL for power.", TRAEN),
+            _c("power_w", "REAL", "W", "Best average power over duration_s.", TRAEN),
+            _c("time_s", "REAL", "s", "Fastest time over distance_m.", TRAEN),
+        ),
+    ),
+    Table(
+        "weekly_by_sport", "view",
+        "One row per ISO week and sport, from the first activity's week to this week, 0 where the week "
+        "had no session of the sport.",
+        "week_start, sport",
+        "days by week_start.",
+        (
+            _c("week_start", "TEXT", None, "Monday of the week.", TRAEN),
+            _c("iso_week", "TEXT", None, "ISO week.", TRAEN),
+            _c("sport", "TEXT", None, "Sport.", TRAEN, _SPORTS),
+            _c("sessions", "INTEGER", None, "Activities.", TRAEN),
+            _c("duration_min", "INTEGER", "min", "Sum of duration_min.", TRAEN),
+            _c("distance_km", "REAL", "km", "Sum of distance_km.", TRAEN),
+            _c("load", "REAL", None, "Sum of load.", TRAEN),
+            _c("longest_min", "INTEGER", "min", "Longest session's duration_min.", TRAEN),
+        ),
+    ),
+    Table(
+        "data_dictionary", "table",
+        "One row per column of every table, a row per table (column_name *) with its grain, key and joins, "
+        "and the rules of table * that hold everywhere.",
+        "table_name, column_name",
+        "None.",
+        (
+            _c("table_name", "TEXT", None, "The table, or * for a rule of every table.", TRAEN),
+            _c("column_name", "TEXT", None, "The column, * for the table itself, or the rule's name.", TRAEN),
+            _c("type", "TEXT", None, "SQLite type.", TRAEN, "INTEGER, REAL, TEXT"),
+            _c("unit", "TEXT", None, "Unit, which also ends the column's name.", TRAEN),
+            _c("meaning", "TEXT", None, "What it is.", TRAEN),
+            _c("measured_by", "TEXT", None, "Who measured it.", TRAEN, ", ".join(MEASURED_BY)),
+            _c("allowed_values", "TEXT", None, "The values it may hold, for a closed vocabulary.", TRAEN),
+        ),
+    ),
+)
+
+#: The rules of every table, and the recipes for the usual traps: the rows of table ``*``.
+RULES: tuple[tuple[str, str], ...] = (
+    ("dates", "Every date is a day on the athlete's own calendar, YYYY-MM-DD; weeks are ISO weeks from "
+              "Monday. SQLite's date('now') is UTC: use days.is_today."),
+    ("nulls", "NULL is not measured or not derived, never 0: count(column) counts measured rows, and avg() "
+              "skips NULL."),
+    ("units", "A unit ends its column's name: _min, _s, _km, _m, _bpm, _w, _ms, _kg, _pct, _c, _s_per_km."),
+    ("weighted_pace", "A pace over several sessions or laps is total time over total distance: runs "
+                      "sum(moving_min * 60) / sum(distance_km); laps sum(duration_s) / sum(distance_m) * 1000. "
+                      "avg(pace_s_per_km) weights a short lap like a long one."),
+    ("one_zone_basis", "zones holds a ride's hr and power zones as separate rows: sum time_min over one basis "
+                       "(basis = 'hr', or is_primary = 1), never over both."),
+    ("functions", "median(x) and stdev(x) (sample standard deviation) are added, as aggregates and window "
+                  "functions, each over at most 100,000 values."),
+)
+
+
+def table(name: str) -> Table:
+    """The table ``name`` (a ``KeyError`` for one the snapshot has not)."""
+    return _BY_NAME[name]
+
+
+_BY_NAME: dict[str, Table] = {t.name: t for t in TABLES}
+
+#: Every table and view the snapshot holds, which a query may read.
+TABLE_NAMES: frozenset[str] = frozenset(_BY_NAME)
+
+
+def column_names(name: str) -> list[str]:
+    """The columns of table ``name``, in order."""
+    return [c.name for c in _BY_NAME[name].columns]
+
+
+def dictionary_rows() -> list[tuple]:
+    """The ``data_dictionary`` table's rows, in its column order."""
+    rows: list[tuple] = []
+    for t in TABLES:
+        meaning = f"{t.kind.capitalize()}. {t.grain} Key: {t.key}. Joins: {t.joins}"
+        rows.append((t.name, "*", None, None, meaning, None, None))
+        rows.extend((t.name, c.name, c.type, c.unit, c.meaning, c.measured_by, c.allowed) for c in t.columns)
+    rows.extend(("*", name, None, None, rule, None, None) for name, rule in RULES)
+    return rows

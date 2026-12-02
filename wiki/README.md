@@ -120,6 +120,7 @@ docstring in [`scripts/harness/`](../scripts/harness/) (`python scripts/harness/
 | `/mcp` publishes the registry and nothing else, within its definition budget | `mcp-surface`, `mcp-tool-budget` |
 | The served contract, the plugin's skill and the tool definitions name only published tools | `prompt-tool-refs` |
 | The plugin's skill keeps the published frontmatter, its description and body caps and its files | `plugin-skill` |
+| The query tool's data dictionary describes exactly its snapshot's columns, each named for its unit | `query-dictionary` |
 | Every model call goes through the cost ledger; no request handler awaits one (the swim parse is a server job) | `llm-accounting-chokepoint`, `detached-model-calls` |
 | Untrusted text reaches the filesystem only through `contained_path` | `contained-paths` |
 | A production census connects read-only | `census-read-only` |

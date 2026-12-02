@@ -2171,13 +2171,15 @@ def check_fenced_tables(root: Path | None = None) -> CheckResult:
 REFUSAL_CODE_MODULE = "traen/db/tool_call_models.py"
 REFUSAL_CODE_PATTERN_NAME = "REFUSAL_CODE_PATTERN"
 #: The constructors that take a refusal's code, by name, with the code's position (or keyword ``code``).
-REFUSAL_CODE_CALLS: dict[str, int] = {"CodedRefused": 0, "refused": 1, "PlanItemsRefused": 0, "BriefTokenRefused": 0}
+REFUSAL_CODE_CALLS: dict[str, int] = {
+    "CodedRefused": 0, "refused": 1, "PlanItemsRefused": 0, "BriefTokenRefused": 0, "QueryFailure": 0,
+}
 #: The plan write errors, which take a code by keyword only (``traen.coach.write.txn.PlanWriteError``).
 REFUSAL_CODE_KEYWORD_CALLS = ("PlanWriteError", "PlanWriteConflict", "PastOrDoneRefused")
 #: The one function that forwards its own ``code`` parameter: its callers are held to the rule instead.
 REFUSAL_CODE_FORWARDERS = {("traen/app/tools/plan_gate.py", "refused")}
 #: The coded refusals whose ``.code`` a handler passes on, as ``except <one> as exc: ... exc.code``.
-REFUSAL_CODE_EXCEPTIONS = ("CodedRefused", "PlanItemsRefused", "BriefTokenRefused")
+REFUSAL_CODE_EXCEPTIONS = ("CodedRefused", "PlanItemsRefused", "BriefTokenRefused", "QueryFailure")
 #: Every other ``.code`` a coded raise may pass, by file and expression, each a code its type holds to
 #: traen's own: the item store's fault (``Fault.code`` is the ``Code`` Literal of
 #: ``traen.coach.items.checks``) and the validation gate's first blocking finding (``Violation.code``,
