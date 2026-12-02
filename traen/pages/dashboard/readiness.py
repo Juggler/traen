@@ -281,8 +281,9 @@ def build_readiness(session: Session, *, as_of: dt.date) -> ReadinessView | None
     hrv_night = night((WellnessMetric.OVERNIGHT_HRV,))
     hrv = hrv_on(hrv_night) if hrv_night is not None else None
     if hrv is not None:
+        # The figure is the night's HRV, so the row is named "HRV"; its line says where the trend stands.
         metrics.append(ReadinessMetric(
-            key="hrv", label="HRV trend", value=f"{hrv.latest_ms:.0f} ms", sub=HRV_STATE_COPY[hrv.state],
+            key="hrv", label="HRV", value=f"{hrv.latest_ms:.0f} ms", sub=HRV_STATE_COPY[hrv.state],
             as_of=hrv.as_of, stale=stale(hrv.as_of), flag="off_range" if HRV_CHANNEL in adverse else None,
         ))
         if hrv.as_of == read_day and hrv.state in _HRV_OFF_RANGE:

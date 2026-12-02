@@ -24,6 +24,13 @@
     return sentences.filter((s) => !repeats(s.trim())).join(" ");
   }
 
+  /** A served value as its figure and its unit: "62 ms" is 62 and ms, "7:30 h" 7:30 and h, a sleep score
+   *  "82/100" 82 and /100; a value with no number leading stays whole. */
+  export function figureParts(value) {
+    const m = String(value ?? "").match(/^([\d.,:]+)\s*(.*)$/);
+    return m ? { num: m[1], unit: m[2] || null } : { num: String(value ?? ""), unit: null };
+  }
+
   /** The day the panel reads, for beside its heading, when it is not today: "Latest reading Tue 1 Dec". */
   export function readingDate(readiness) {
     const day = readiness?.read_day;
@@ -32,8 +39,10 @@
 </script>
 
 <script>
-  // The overnight readings against the athlete's own range. A row's "Off range" chip marks a day
-  // the week review reads as adverse, a word so the flag is never colour alone (m003 TASK-010,
+  // The overnight readings against the athlete's own range. Each row leads with its figure, set in
+  // the display face with its unit smaller, as every key figure is (the redesign of 2026-12-02: the
+  // label was as loud as the value). "Off range" in words before the figure marks a day the week
+  // review reads as adverse, so the flag is never colour alone and never a chip (m003 TASK-010,
   // UX-014); every line and the summary are the server's (traen/pages/dashboard/readiness.py). A
   // row whose night is not the day the panel reads is dated, and greyed when stale; the day read,
   // when it is not today, is dated beside the heading.
@@ -50,14 +59,15 @@
   </div>
   <div class="rows">
     {#each readiness.metrics as m}
+      {@const fig = figureParts(m.value)}
       <div class="row">
         <span class="label-wrap">
           <span class="lab">{m.label}</span>
           {#if m.sub}<small class="sub">{m.sub}</small>{/if}
         </span>
-        <span class="val tnum" class:stale={m.stale}>
+        <span class="val" class:stale={m.stale}>
           {#if !m.stale && FLAG[m.flag]}<span class="flag {FLAG[m.flag].cls}">{FLAG[m.flag].word}</span>{/if}
-          {m.value}{#if m.as_of && m.as_of !== readiness.read_day}<small> · {fmtDate(m.as_of)}</small>{/if}
+          <span class="num tnum">{fig.num}</span>{#if fig.unit}<span class="unit">{fig.unit}</span>{/if}{#if m.as_of && m.as_of !== readiness.read_day}<small> · {fmtDate(m.as_of)}</small>{/if}
         </span>
       </div>
     {/each}
@@ -71,19 +81,26 @@
   .cap { margin: 0; font: 700 var(--fs-lead) var(--font-ui); color: var(--ink-0); }
   .when { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); text-align: right; }
   .rows { display: flex; flex-direction: column; }
-  .row { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); min-height: 44px; }
+  /* The figure sits on the last line's baseline at its left: the label's, or its line's when it has one. */
+  .row { display: flex; justify-content: space-between; align-items: last baseline; gap: var(--space-4);
+         padding: var(--space-3) 0; }
   .row + .row { border-top: 1px solid var(--divider); }
   .label-wrap { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1); }
-  /* A row in the screen's list style (a row title, its line under it, its value), so the panel adds no
-     text style of its own. */
-  .lab { font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0); }
+  /* The label and its line in the label role, quieter than the figure beside them. */
+  .lab { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .sub { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .val { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-2);
-         font: 700 var(--fs-lead) var(--font-ui); color: var(--ink-0); }
-  .val.stale { color: var(--ink-3); }
+  .val { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: var(--space-1); color: var(--ink-0);
+         white-space: nowrap; }
+  /* The `font` shorthand resets font-variant-numeric, so the tabular digits come after it. */
+  .num { font: 700 var(--fs-figure-sm)/1 var(--font-display); font-stretch: var(--display-stretch);
+         font-variant-numeric: tabular-nums; }
+  /* The units hold one width, so the three figures end on one edge. */
+  .unit { min-width: 2.2em; font: 500 var(--fs-small) var(--font-ui); color: var(--ink-2); }
+  .val.stale .num { color: var(--ink-3); }
   .val small { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .flag { font: 600 var(--fs-meta) var(--font-ui); padding: 2px var(--space-2); border-radius: var(--r-chip); }
-  .flag.off { color: var(--warn); background: var(--warn-soft); }
-  .sum { margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--divider);
+  .flag { font: 600 var(--fs-meta) var(--font-ui); margin-right: var(--space-2); }
+  .flag.off { color: var(--warn); }
+  /* Its hairline is the rows' own, at the same distance under the last figure. */
+  .sum { margin: 0; padding-top: var(--space-3); border-top: 1px solid var(--divider);
          font: 400 var(--fs-ui)/1.5 var(--font-ui); color: var(--ink-1); }
 </style>

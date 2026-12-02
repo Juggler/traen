@@ -112,7 +112,7 @@ def test_build_readiness_picks_latest_wellness():
     out = _read()
     rows = _rows(out)
     assert rows["hrv"].value == "60 ms" and rows["hrv"].stale is False and rows["hrv"].as_of == AS_OF
-    assert rows["hrv"].label == "HRV trend" and rows["hrv"].sub == "too few nights to score"
+    assert rows["hrv"].label == "HRV" and rows["hrv"].sub == "too few nights to score"
     assert rows["resting_hr"].value == "48 bpm" and rows["resting_hr"].sub is None
     assert rows["sleep"].value == "7:30 h" and rows["sleep"].sub is None
     assert "form" not in rows and _chipped(out) == set()

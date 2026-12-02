@@ -148,14 +148,31 @@ The critic (blind, 12-02): the activities list 4 to 7, Overnight 5 to 6. Taken i
 an outline button, not orange text on the page; the totals end at the rows' arrow on a phone; "≈" for
 "(est.)"; 20 px inside the card. Left (below): Overnight's figures do not lead.
 
+## Round 7 (12-02): Overnight's figures lead
+
+Built:
+
+- **Each Overnight row leads with its figure**, in the display face of the screen's other key figures,
+  its unit smaller in a column of its own so the three figures end on one edge; the label and its line
+  take the label role. The rows keep one rhythm, the closing sentence's hairline included.
+- **"Off range" is words** in the warning ink before the figure, no longer a tinted chip (DESIGN.md:
+  chips only to choose).
+- **The HRV row is named "HRV"**: its figure is one night's, and its line says where the 7-day trend
+  stands ("HRV trend" headed a single night's number).
+
+The critic (blind, 12-02): 4 to 6. Taken in the round: the labels' role, the figures on the labels'
+last baseline, even rows. Left (below): three figures in a column where Today's week sets them in a row.
+
 ## Open, ranked
 
 1. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10 and feel 1 to 5, and the
    check-in's 0 to 10. Effort and feel after a session are their own thread since 12-02 (the watch's
    answers first): the redesign leaves those answers alone.
-2. **Overnight's figures do not lead**: the labels are as loud as the values, "HRV trend" heads one
-   night's figure, no figure shows the athlete's range, and the verdict comes last. Today's other
-   counts ("1 of 3 done", "7 of 13 done", planned and done hours, the strip) now agree.
+2. **Overnight sets three figures in a column**, where Today's week sets its figures in a row with the
+   label under (DESIGN.md, principle 2). A row of three leaves no room for each row's line, so the
+   lines would move into the sentence, which already names each one: a change to the panel's builder
+   and its tests, with its science-reviewed wording kept. The all-clear could then be the heading's
+   answer ("Overnight · within your usual range"), as the week's role is.
 3. **A hand-logged strength session's** log, opened, still reads as a form; its exercises are cards
    inside the sheet.
 4. **The kit's shoe row** has five pieces for one shoe (the pick's rule as an arrow, which is the
