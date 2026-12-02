@@ -152,6 +152,69 @@ def test_a_malformed_key_is_refused_before_the_lookup(client, monkeypatch):
     assert client.put("/api/activities/bad key!/report", json={"session_rpe": 5}).status_code == 400
 
 
+# ── the watch's answers: shown, never asked again ───────────────────────────
+#
+# The owner rates every run on his watch (effort and feel, 2026-12-02); the record's card asked
+# the same two questions again. The read hands the card the watch's answers on the record's
+# scales, and the card asks only what the watch left out.
+
+
+def _watch_run(athlete_id, key="g-run-88", *, garmin=True, **fields) -> None:
+    """A recording whose row holds what its transform derives: the watch's answers in the raw's
+    detail and on the row (a feel the detail lacks would read as one carried from a self-report)."""
+    summary = {"directWorkoutRpe": fields.get("workout_rpe"), "directWorkoutFeel": fields.get("feel")}
+    with use_athlete(athlete_id), open_session() as s:
+        add_activity(s, dt.datetime(2026, 7, 9, 7, 0, tzinfo=dt.timezone.utc), minutes=45, key=key,
+                     provider="garmin" if garmin else "manual", data_tier="full" if garmin else "manual",
+                     raw_data={"activityId": key},
+                     raw_fields={"detail_data": {"summaryDTO": summary}} if garmin else None, **fields)
+
+
+def test_the_watchs_effort_and_feel_come_with_the_record_on_its_scales(client, monkeypatch):
+    aid = provision_user("dev@example.com")
+    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
+    _watch_run(aid, workout_rpe=70, feel=75)  # CR10 x 10 and the 0-100 feel grid
+
+    body = client.get("/api/activities/g-run-88/report").json()
+    assert body == {"report": None, "watch": {"session_rpe": 7, "feel": 4}}
+    # The coach reads the same answers, from the watch, until the athlete gives their own.
+    detail = client.get("/api/activity/g-run-88").json()
+    assert detail["internal_load"]["session_rpe"] == 7.0 and detail["internal_load"]["rpe_source"] == "watch"
+
+
+def test_the_athletes_own_answer_wins_and_the_watchs_stays_beside_it(client, monkeypatch):
+    aid = provision_user("dev@example.com")
+    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
+    _watch_run(aid, workout_rpe=70, feel=75)
+
+    client.put("/api/activities/g-run-88/report", json={"session_rpe": 5, "feel": None, "notes": "windy"})
+    body = client.get("/api/activities/g-run-88/report").json()
+    assert body["report"]["session_rpe"] == 5 and body["report"]["feel"] is None
+    assert body["watch"] == {"session_rpe": 7, "feel": 4}
+    detail = client.get("/api/activity/g-run-88").json()
+    assert detail["internal_load"]["session_rpe"] == 5.0 and detail["internal_load"]["rpe_source"] == "athlete"
+
+
+def test_a_watch_that_gave_one_answer_hands_over_that_one(client, monkeypatch):
+    aid = provision_user("dev@example.com")
+    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
+    _watch_run(aid, workout_rpe=30)
+
+    assert client.get("/api/activities/g-run-88/report").json()["watch"] == {"session_rpe": 3, "feel": None}
+
+
+def test_no_watch_answers_means_the_card_asks(client, monkeypatch):
+    """A ride the watch was not asked about, and a self-report, whose columns are the athlete's own
+    log rather than a watch's: no watch block, so the card asks both questions."""
+    aid = provision_user("dev@example.com")
+    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
+    _watch_run(aid)
+    _watch_run(aid, key="man_log1", garmin=False, rpe=6, feel=75)
+
+    assert client.get("/api/activities/g-run-88/report").json()["watch"] is None
+    assert client.get("/api/activities/man_log1/report").json()["watch"] is None
+
+
 # ── the strength tail writes the SAME record ────────────────────────────────
 #
 # The strength form sends every word it has held: clearing RPE means the

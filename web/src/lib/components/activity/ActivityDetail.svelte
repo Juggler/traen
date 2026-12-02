@@ -26,7 +26,7 @@
   import { fmtDate } from "../../dates.js";
   import { capitalised } from "../../words.js";
   import { hms } from "../../durations.js";
-  import { borg, fmtNum, kmh, pace, paceUnit, tempC, whole } from "../../units.js";
+  import { fmtNum, kmh, pace, paceUnit, tempC, whole } from "../../units.js";
   import { contentRendered } from "../../navigationTiming.js";
   import { pageRead } from "../../pageRead.svelte.js";
 
@@ -82,13 +82,12 @@
   const status = $derived(payload?.linkage?.status ?? null);
   const done = $derived(status === "completed");
   const h = $derived(payload?.headline ?? {});
-  // Where and how it felt, as one line of parts under the title (they were chips).
+  // Where and in what weather, as one line of parts under the title (they were chips). How it felt is the
+  // record's below, the watch's answers among it, on the scales the athlete picks on.
   const meta = $derived(payload ? [
     h.location_name,
     payload.weather?.temp_c != null
       ? [tempC(payload.weather.temp_c), payload.weather.description].filter(Boolean).join(", ") : null,
-    h.feel != null ? `Feel ${h.feel}/100` : null,
-    h.workout_rpe != null ? `RPE ${borg(h.workout_rpe)}` : null,
   ] : []);
   // The key figures, in a row: time, distance, pace (speed on a ride) and heart rate; an empty one drops.
   const figures = $derived.by(() => {

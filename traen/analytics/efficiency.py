@@ -437,6 +437,22 @@ def resolve_effort(a: ActivityResult, report: SessionReport | None = None) -> Re
     )
 
 
+def watch_effort(a: ActivityResult) -> tuple[int | None, int | None]:
+    """``(effort 1-10, feel 1-5)`` as the watch recorded them: the answers that count, by
+    :func:`resolve_effort`'s order, while the athlete's record holds none of its own.
+
+    The dashboard's post-session record shows these as its answers and asks only what the
+    watch left out (the owner, 2026-12-02: he rates every run on the watch, a ride or a swim
+    rarely), so nothing is asked twice; an answer the athlete picks there is a record and
+    outranks the watch. Both None on a self-reported row, whose columns are the athlete's log.
+    The watch asks whole numbers, so its CR10 × 10 is a step of 10 on every stored row; a
+    value off that grid rounds for the picker, while the reads keep the resolver's tenth."""
+    if _self_reported(a):
+        return None, None
+    effort = round(a.workout_rpe / 10) if a.workout_rpe is not None else None
+    return effort, _feel_1_5(a.feel)
+
+
 def reported_rpe(
     a: ActivityResult, report: SessionReport | None = None
 ) -> tuple[float | None, EffortSource | None]:

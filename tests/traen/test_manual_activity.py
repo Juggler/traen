@@ -126,8 +126,8 @@ def test_reported_fields_land_on_the_result(engine):
         assert act.avg_hr == 150
         # `rpe` is the athlete's own 1-10; `workout_rpe` is Garmin's CR10 x 10
         # copy and a self-report has no device, so the manual path leaves it
-        # unset. Writing the 1-10 value there made borg() (x / 10) render a
-        # reported RPE 6 as 0.6 on the activity detail.
+        # unset. Writing the 1-10 value there read a reported RPE 6 as the
+        # watch's 0.6 on the activity detail.
         assert act.rpe == 6 and act.workout_rpe is None
         assert act.athlete_notes == "Felt strong"
         assert act.avg_pace == "6:00"  # 60 min / 10 km

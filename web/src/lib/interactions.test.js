@@ -331,6 +331,16 @@ describe("a session report read never puts back a record older than a save that 
     await loadSessionReport("race_c");
     expect(sessionReports.byKey.race_c).toEqual({ notes: "typed" });
   });
+
+  it("keeps the watch's answers the read hands over beside the record", async () => {
+    fetchJson.mockResolvedValueOnce({ report: null, watch: { session_rpe: 7, feel: 4 } });
+    await loadSessionReport("watch_a", { force: true });
+    expect(sessionReports.byKey.watch_a).toBeNull();
+    expect(sessionReports.watch.watch_a).toEqual({ session_rpe: 7, feel: 4 });
+    fetchJson.mockResolvedValueOnce({ report: null });
+    await loadSessionReport("watch_b", { force: true });
+    expect(sessionReports.watch.watch_b).toBeNull();
+  });
 });
 
 describe("a write the server took but whose answer could not be read", () => {

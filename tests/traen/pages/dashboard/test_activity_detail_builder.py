@@ -74,7 +74,9 @@ def test_run_payload_is_complete_and_typed(tmp_path):
     assert p.headline.aerobic_te == 2.6
     assert p.headline.te_label_human == "Aerobic base"
     assert p.headline.aerobic_te_message_human == "Maintaining aerobic fitness"
-    assert p.headline.vo2max == 49.0 and p.headline.feel == 75 and p.headline.workout_rpe == 30
+    assert p.headline.vo2max == 49.0
+    # The watch's raw effort encodings stay off the page: the record card shows them on its own scales.
+    assert "feel" not in p.headline.model_dump() and "workout_rpe" not in p.headline.model_dump()
     assert p.weather.temp_c == 17.8 and p.weather.description == "Partly Cloudy"
     assert p.zones.hr == {"Z1": 2.4, "Z2": 26.8, "Z3": 4.9}
     assert p.zones.garmin_hr == {"Z1": 2.4, "Z2": 26.8, "Z3": 4.9}

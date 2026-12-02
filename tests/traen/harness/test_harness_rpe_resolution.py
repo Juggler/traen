@@ -35,8 +35,7 @@ def _scratch(tmp_path: Path) -> Path:
             "def resolve_effort(a, report=None):\n"
             "    return a.rpe if a.data_tier == 'manual' else a.workout_rpe / 10\n"
         ),
-        # the dashboard headline, allowlisted; the threshold review evidence, through the resolver
-        "pages/dashboard/activity_detail.py": "def head(a):\n    return {'workout_rpe': a.workout_rpe}\n",
+        # the threshold review evidence, through the resolver
         "analytics/threshold_state/lthr_review.py": (
             "def f(activity, evidence, stored):\n"
             "    effort = resolve_effort(activity, stored)\n"

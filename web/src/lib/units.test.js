@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  anchorWords, bare, borg, compass, km, kmh, measure, metresOf, pace, paceUnit, reading, signed, speedText, tempC, total, whole,
+  anchorWords, bare, compass, km, kmh, measure, metresOf, pace, paceUnit, reading, signed, speedText, tempC, total, whole,
   windMs,
 } from "./units.js";
 
@@ -101,8 +101,6 @@ describe("numbers with their units, on the activity screen", () => {
   it("units", () => {
     expect(tempC(25.6)).toBe("25.6 °C");
     expect(windMs(7.2)).toBe("7.2 m/s");
-    expect(borg(20)).toBe("2");     // Borg CR10 ×10
-    expect(borg(35)).toBe("3.5");
     expect(compass(45)).toBe("NE");
     expect(compass(0)).toBe("N");
   });

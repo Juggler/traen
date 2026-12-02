@@ -393,6 +393,11 @@ def test_the_activity_page_meets_the_floor(page_factory, dashboard_url, shared_s
     assert len(answers) == 15, answers
     assert all(a["w"] >= 44 - 0.5 and a["h"] >= 44 - 0.5 for a in answers), answers
     assert len({a["top"] for a in answers if a["group"].startswith("Effort")}) == 2, answers
+    # The run was rated on the watch: its answers are marked, said to be the watch's, and not asked again.
+    for group, value in (("Effort", "3"), ("Feel", "4")):
+        expect(page.get_by_role("group", name=re.compile(f"^{group}")).get_by_role("button", pressed=True)
+               ).to_have_text(value)
+    expect(page.locator(".report .name").first).to_have_text(re.compile(r"^Effort\s+1 to 10, from your watch$"))
     foreign = _foreign_hosts(requests, dashboard_url)
     assert not foreign, f"the activity page made requests to other hosts: {foreign}"
 

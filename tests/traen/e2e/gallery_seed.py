@@ -629,6 +629,9 @@ def _seed_done_activities(aid, today: dt.date) -> None:
             s, key=RUN_KEY, sport=SportType.RUN, day=today - dt.timedelta(days=2), minutes=45,
             title="Easy aerobic run", distance_km=7.5, avg_hr=140, max_hr=151, load_score=42.0,
             hr_source=HrSource.WRIST_OPTICAL, planned_session_id=DONE_RUN,
+            # Rated on the watch, as a run usually is (effort 3 as CR10 x 10, feel 4 on the 0-100 grid):
+            # its record shows these as the answers and asks nothing.
+            workout_rpe=30, feel=75,
         )
         fx.add_stream(s, run, fx.steady_run_channels(n=540, hr=140.0, speed=1000.0 / 360.0))
         offset = 0

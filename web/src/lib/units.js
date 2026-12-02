@@ -106,8 +106,6 @@ export function fmtNum(v, dp = 0) {
 
 export const tempC = (v) => (v == null ? DASH : `${round(v, 1)} °C`);
 export const windMs = (v) => (v == null ? DASH : `${round(v, 1)} m/s`);
-/** An RPE the device stores ×10 (Borg CR10), as the athlete reads it: 35 → "3.5". */
-export const borg = (rpe10) => (rpe10 == null ? DASH : String(round(rpe10 / 10, 1)));
 
 const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
 export function compass(deg) {

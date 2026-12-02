@@ -607,14 +607,13 @@ def check_checkin_schedule(root: Path | None = None) -> CheckResult:
 RPE_RESOLUTION_PACKAGES = ("analytics", "pages", "app", "commands", "coach")
 #: The two rating columns of an activity row.
 RPE_RATING_COLUMNS = ("rpe", "workout_rpe")
-#: The modules that may read a rating column directly. The resolver itself, and the dashboard's
-#: activity headline, which hands the raw device columns to the SPA's own ``borg()`` rendering
-#: on their stated scales. The threshold reviews' evidence publishes the resolver's answer since
-#: the bug hunt's WP7, so it needs no entry. The transformers and the sync WRITE the columns and
-#: sit outside the scanned packages.
+#: The modules that may read a rating column directly: the resolver itself. The dashboard's
+#: activity headline handed the raw device columns to the SPA until 2026-12-02, when the
+#: post-session record took the watch's answers through ``efficiency.watch_effort``; the
+#: threshold reviews' evidence publishes the resolver's answer since the bug hunt's WP7. The
+#: transformers and the sync WRITE the columns and sit outside the scanned packages.
 RPE_RESOLUTION_ALLOWLIST = frozenset({
     "traen/analytics/efficiency.py",
-    "traen/pages/dashboard/activity_detail.py",
 })
 #: The names this tree binds an activity row to. ``rpe`` is a common attribute name (a
 #: plan step's RPE target, a list row's resolved figure), so a read of ``.rpe`` counts as a
