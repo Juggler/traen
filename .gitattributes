@@ -14,3 +14,8 @@ infra/**/*.tf text eol=lf
 # The plugin's skill is served byte for byte as frozen (WP35), and `plugin-skill`
 # fails a CR in it: keep it LF in every checkout.
 plugins/traen/skills/** text eol=lf
+
+# The impeccable skill's launchers (WORKLOG D210) run in every checkout: the sh one under Git Bash
+# too, which chokes on a CR, and the Windows one under cmd, which wants CRLF.
+.claude/skills/impeccable/scripts/impeccable text eol=lf
+.claude/skills/impeccable/scripts/impeccable.cmd text eol=crlf
