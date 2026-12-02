@@ -23,7 +23,7 @@
   import { contentRendered } from "../../navigationTiming.js";
   import { pageRead } from "../../pageRead.svelte.js";
 
-  let { key, onback, refreshVersion = 0, onread = () => {} } = $props();
+  let { key, refreshVersion = 0, onread = () => {} } = $props();
 
   // Every open re-reads — the store's one rule (activity.svelte.js): the
   // payload changes behind this page's back (an answer given on the inbox, a later sync), so a
@@ -90,8 +90,6 @@
 </script>
 
 <div class="wrap">
-  <button class="back" onclick={() => onback?.()}>← Back</button>
-
   {#if err && !payload}
     <LoadError what="this activity" error={err} onretry={page.retry} retrying={reading} />
   {:else if !payload}
@@ -156,9 +154,6 @@
 
 <style>
   .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 1080px; margin: 0 auto; width: 100%; }
-  .back { display: inline-flex; align-items: center; min-height: 44px; background: none; border: none;
-          color: var(--ink-2); font: 600 12px var(--font-ui); cursor: pointer; padding: 0 var(--space-2) 0 0; }
-  .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .shoecard { background: var(--surface); border: 1px solid var(--border-1); border-radius: var(--r-card);
               padding: var(--space-4); margin-bottom: var(--space-4); }
   .head { display: flex; gap: 14px; align-items: flex-start; padding-bottom: 14px; }

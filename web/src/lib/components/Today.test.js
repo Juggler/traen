@@ -84,7 +84,9 @@ describe("Today's sessions (m003 UX-007, FEAT-008)", () => {
     p.weeks[0].sessions[1].status = "completed";
     const body = bare(render(Today, { props: { plan: p } }).body);
     expect(body.match(/class="tile[^"]* done/g)).toHaveLength(1);
-    expect(body).toMatch(/class="donebadge[^"]*">[\s\S]*?Done</);
+    // Done is the card's surface and a tick named "Done", not a badge that says it twice (12-02).
+    expect(body).toMatch(/class="tick[^"]*" role="img" aria-label="Done"/);
+    expect(body).not.toContain("donebadge");
     expect(body).toContain("1 of 2 done");
   });
 
@@ -112,7 +114,7 @@ describe("Today's sessions (m003 UX-007, FEAT-008)", () => {
     p.weeks[0].sessions = [{ ...p.weeks[0].sessions[0], status: "completed" }];
     const body = bare(render(Today, { props: { plan: p } }).body);
     expect(body).toContain("VO2max 5x4 min");
-    expect(body).toMatch(/class="donebadge[^"]*">[\s\S]*?Done</);
+    expect(body).toMatch(/class="tick[^"]*" role="img" aria-label="Done"/);
     expect(body).not.toContain('class="daycount');
   });
 });

@@ -12,7 +12,6 @@
     clearDraft,
   } from "../suggestions.svelte.js";
 
-  let { onback } = $props();
 
   const KINDS = [
     { id: "idea", label: "Idea" },
@@ -94,8 +93,6 @@
 </script>
 
 <div class="page">
-  <button class="back" onclick={() => onback?.()}>← Profile</button>
-
   <header class="intro">
     <span class="cap">Submit a suggestion</span>
     <!-- The top bar holds the screen's h1. -->
@@ -178,10 +175,6 @@
      otherwise fit-content-sizes it and a wide descendant overflows the viewport on
      WebKit (see Today.svelte .page for the full rationale). */
   .page { width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
-  .back { align-self: flex-start; min-height: 44px; background: none; border: none; padding: 0 var(--space-2) 0 0; cursor: pointer;
-          font: 600 12px var(--font-ui); letter-spacing: 0.04em; color: var(--ink-2); }
-  .back:hover { color: var(--accent-text); }
-  .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
 
   .intro { display: flex; flex-direction: column; gap: 6px; }
   .h { font: 700 22px var(--font-ui); letter-spacing: -0.01em; color: var(--ink-0); margin: 2px 0 0; line-height: 1.25; }

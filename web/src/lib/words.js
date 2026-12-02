@@ -16,9 +16,18 @@ export function capitalised(text) {
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : "";
 }
 
+/**
+ * Text the athlete's Claude wrote, without the store's ids it cites for its own tools: "R37
+ * (i_3660alfntw4v) runs" reads "R37 runs", "(facts i_g2, i_fo)" goes. The athlete reads the words; the
+ * ids are Claude's handles (the redesign of 2026-12-02: three reviewers flagged them as noise).
+ */
+export function withoutIds(text) {
+  return String(text ?? "").replace(/\s*\((?:facts?\s+)?i_[a-z0-9]+(?:\s*(?:,|and)\s*i_[a-z0-9]+)*\)/giu, "");
+}
+
 /** A phrase as a sentence: "build aerobic endurance" reads "Build aerobic endurance." */
 export function asLine(text) {
-  const t = (text ?? "").trim();
+  const t = withoutIds(text).trim();
   if (!t) return "";
   const s = t.charAt(0).toUpperCase() + t.slice(1);
   return /[.!?]$/.test(s) ? s : `${s}.`;

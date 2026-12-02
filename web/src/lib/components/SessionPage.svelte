@@ -4,13 +4,12 @@
   import { loadSession } from "../pages.js";
   import { contentRendered } from "../navigationTiming.js";
   import { pagePayload } from "../pageRead.svelte.js";
-  import BackButton from "./BackButton.svelte";
   import LoadError from "./LoadError.svelte";
   import SessionDetail from "./SessionDetail.svelte";
   import Skeleton from "./Skeleton.svelte";
 
   // `day`: the athlete's day this page states, for App's midnight retry.
-  let { id, onback, embedded = false, refreshVersion = 0, onread = () => {}, day = $bindable(null) } = $props();
+  let { id, embedded = false, refreshVersion = 0, onread = () => {}, day = $bindable(null) } = $props();
   const page = pagePayload({
     key: () => id, load: loadSession, refresh: () => refreshVersion, onread: (p) => onread(p),
     missing: (e) => e.status === 404, onData: (session) => { day = session.today ?? null; }, keepError: true,
@@ -25,11 +24,10 @@
 </script>
 
 {#if page.error}
-  {#if !embedded && !page.loaded}<BackButton {onback} />{/if}
   <LoadError what="this session" error={page.error} onretry={page.retry} retrying={page.loading} />
 {/if}
 {#if page.loaded}
-  <SessionDetail {session} {onback} {embedded} />
+  <SessionDetail {session} {embedded} />
 {:else if !page.error}
   <Skeleton kind="session" />
 {/if}

@@ -5,7 +5,7 @@
   import TopBar from "./TopBar.svelte";
   import PullToRefresh from "./PullToRefresh.svelte";
   import { IMMERSIVE_QUERY } from "../immersive.js";
-  let { active, onselect, title, meta, body, withPlan = false } = $props();
+  let { active, onselect, title, meta, back = null, body, withPlan = false } = $props();
 
   // Phone-in-landscape on Stats → immersive: strip all chrome so the graph
   // owns the screen (the reel is the mobile Stats presentation). Every other
@@ -18,7 +18,7 @@
   <div class="main">
     <!-- Immersive stats owns its gestures (the reel), so the pull-to-refresh layer mounts only on
          the document-scrolled views. -->
-    {#if !immersive}<TopBar {title} {meta} /><PullToRefresh />{/if}
+    {#if !immersive}<TopBar {title} {meta} {back} /><PullToRefresh />{/if}
     <main class="content" class:immersive>{@render body()}</main>
   </div>
   {#if !immersive}<BottomNav {active} {onselect} {withPlan} />{/if}

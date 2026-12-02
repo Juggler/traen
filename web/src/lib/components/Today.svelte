@@ -169,7 +169,8 @@
       <ul class="days" aria-labelledby="day-h">
         {#each daySessions as s (s.id)}
           {@const executed = isExecuted(s.status) || s.status === "missed"}
-          {@const time = durationParts(s.duration_min)}
+          <!-- A finished session states what was done (its recorded time), as the session it opens does. -->
+          {@const time = durationParts(finished(s) ? (s.actual_duration_min ?? s.duration_min) : s.duration_min)}
           {@const shoe = executed ? "" : shoeOf(s)}
           <li>
             <!-- One session: a compact card, the same for every session of the day and as tall as the
@@ -180,11 +181,11 @@
                 <span class="tfoot">
                   {#if time}<span class="tdur tnum"><span class="tv">{time.value}</span><span class="tu">{time.unit}</span></span>{/if}
                   <span class="teye">{eyebrow(s, !executed)}</span>
-                  {#if executed}
-                    {#if s.status === "completed"}
-                      <span class="donebadge"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.5 5 9l4.5-6" /></svg>Done</span>
-                    {:else}<StatusBadge status={s.status} />{/if}
-                  {/if}
+                  <!-- Done is the card's own surface and a tick after its line, not a badge that wraps onto a
+                       line of its own (the owner, 12-02: a Done chip on a green card says it twice), and not
+                       before the time, which would push it out of line with the cards above and below. -->
+                  {#if finished(s)}<span class="tick" role="img" aria-label="Done"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 8.4 7 10.8l4.5-5.6" /></svg></span>{/if}
+                  {#if executed && !finished(s)}<StatusBadge status={s.status} />{/if}
                 </span>
                 {#if shoe}<span class="tshoe">{shoe}</span>{/if}
               </span>
@@ -347,11 +348,11 @@
      curves gently into the card, a quarter of the photo at most, never across the subject. */
   .tphoto > :global(.frame) { position: absolute; inset: 0; }
   .tphoto :global(picture) { clip-path: ellipse(100% 130% at 100% 50%); }
-  .donebadge { display: inline-flex; align-items: center; align-self: center; gap: var(--space-1); padding: 2px var(--space-2);
-               border-radius: var(--r-chip); background: var(--done); color: var(--surface);
-               font: 700 var(--fs-meta)/1.4 var(--font-ui); }
-  .donebadge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2;
-                   stroke-linecap: round; stroke-linejoin: round; }
+  /* Done: a tick in the done colour, closing the card's line. */
+  .tick { align-self: center; display: inline-flex; width: 20px; height: 20px; flex: 0 0 auto; border-radius: 50%;
+          background: var(--done); color: var(--surface); }
+  .tick svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2;
+              stroke-linecap: round; stroke-linejoin: round; }
 
   /* Rows: the daily work. */
   .rows { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: flex; flex-direction: column; }

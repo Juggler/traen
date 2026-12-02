@@ -10,7 +10,7 @@ Five destinations reach everything: Today, Calendar, Plan, Stats and Profile. Pl
 has a goal, phase, week, gate or rule. On a phone they sit
 in a bar along the bottom; on a wider screen, in a bar down the left side. The one selected is marked by weight
 and a short bar (a dot on the side bar), not by colour alone. A session, an activity and the activity
-list open over the page they came from, and going back returns to it.
+list open over the page they came from, and Back, named for it, returns there.
 
 Every screen has its own address, so a reload keeps the athlete where they were, a link can be shared,
 and the phone's back button steps back through the app rather than leaving it. Stepping between Stats
