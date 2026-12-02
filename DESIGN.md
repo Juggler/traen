@@ -73,7 +73,7 @@ athlete of the road and the pool. Calm, dense where density helps, never decorat
   updates is set in tabular figures: Archivo's default digits differ in width by a unit or two.
 - **Space.** 16 px page gutters on a phone; 20 to 24 px inside a card or sheet; sections 16 px apart
   inside a sheet with a hairline (`--divider`) inset by the sheet's padding, 16 px between cards.
-  One column, 640 px at most; Stats alone lays out a grid.
+  One column, 640 px at most, its edges the top bar's too; Stats alone lays out a grid.
 - **Surfaces.** `--app-bg` page; `--surface` card and sheet; `--surface-2` for a selected row or a
   recessed well, never as a tile behind a figure. The large radius only on the session card. On
   the done surface a hairline takes the done colour's soft tint (`--done-soft`).

@@ -120,9 +120,9 @@ def test_the_week_head_and_the_check_in_scale_fit_a_phone(page_factory, dashboar
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
     page = _phone(page_factory, {"width": width, "height": 844})
     _today(page, dashboard_url)
-    title, chip, meter = (page.locator(s).first.evaluate(_BOX) for s in ("#week-h", ".role-tag", ".meter"))
-    middles = [b["y"] + b["h"] / 2 for b in (title, chip, meter)]
-    assert max(middles) - min(middles) < 2, f"the week head is not one line at {width} px: {title, chip, meter}"
+    title, chip, count = (page.locator(s).first.evaluate(_BOX) for s in ("#week-h", ".role-tag", ".wcount"))
+    middles = [b["y"] + b["h"] / 2 for b in (title, chip, count)]
+    assert max(middles) - min(middles) < 2, f"the week head is not one line at {width} px: {title, chip, count}"
 
     answers = [b.evaluate(_BOX) for b in page.locator("article[data-inbox-item] .sbtn").all()]
     assert len(answers) == 11

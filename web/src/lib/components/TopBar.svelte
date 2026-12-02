@@ -27,8 +27,11 @@
   </div>
 </header>
 <style>
+  /* On a wide screen the bar is as wide as the screen's column (`--column`, AppShell) and padded as the
+     content is, so Back or the title starts where the content starts and Sync ends where it ends. */
   .top { height: 64px; display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
-         padding: 0 var(--space-5); background: var(--app-bg); }
+         box-sizing: border-box; width: 100%; max-width: calc(var(--column, 100%) + 52px); margin: 0 auto;
+         padding: 0 26px; background: var(--app-bg); }
   /* The screen title: the display face, uppercase (UX-002 reserves uppercase for it and the wordmark). */
   .t { margin: 0; font: 700 var(--fs-title)/1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: 0.005em;
        text-transform: uppercase; color: var(--ink-0); }
@@ -47,6 +50,7 @@
   .meta { font: 500 var(--fs-caption) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
   @media (max-width: 720px) {
     .top {
+      max-width: none;
       height: calc(60px + env(safe-area-inset-top));
       padding:
         env(safe-area-inset-top)

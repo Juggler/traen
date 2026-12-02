@@ -4,7 +4,7 @@
   // (ActivityResult), and how it felt and its key figures (time, distance, pace or speed, average
   // heart rate) sit on its card, so they are not said again here. Null metrics are dropped, so absence
   // is honest, and a group is named for what it holds. Every word here is for the athlete: the sentences written for the athlete's Claude
-  // (the HR sensor's and the terrain's caveats) stay in the tool and in Nerd's raw fields.
+  // (the HR sensor's and the terrain's caveats) stay in the tool and in the Raw tab.
   import StatGrid from "./StatGrid.svelte";
   import { hms } from "../../durations.js";
   import { compass, fmtNum, kmh, pace, tempC, whole, windMs } from "../../units.js";

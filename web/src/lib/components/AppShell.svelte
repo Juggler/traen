@@ -12,8 +12,12 @@
   // tab keeps its nav.
   const landscape = new MediaQuery(IMMERSIVE_QUERY);
   const immersive = $derived(active === "stats" && landscape.current);
+  // The width of the screen's column on a wide screen, which the top bar takes too, so Back, the title and
+  // Sync line up with the content's edges (desktop review 2026-12-02): Profile's pages are 1040 px, Stats
+  // uses the whole width, every other screen (and a session or activity opened from it) reads at 640.
+  const column = $derived(active === "stats" ? null : active === "profile" ? "1040px" : "640px");
 </script>
-<div class="shell" class:immersive>
+<div class="shell" class:immersive class:columned={!!column} style={column ? `--column: ${column}` : undefined}>
   {#if !immersive}<SideNav {active} {onselect} {withPlan} />{/if}
   <div class="main">
     <!-- Immersive stats owns its gestures (the reel), so the pull-to-refresh layer mounts only on
@@ -29,6 +33,8 @@
      can't shrink below its content and the column overflows the viewport. */
   .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .content { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 26px; overflow-y: auto; }
+  /* A gutter on both edges keeps a centred column where the top bar centres its own, scrollbar or not. */
+  .columned .content { scrollbar-gutter: stable both-edges; }
   .shell.immersive { height: 100dvh; }
   .content.immersive { padding: 0; overflow: hidden; }
   @media (max-width: 720px) {

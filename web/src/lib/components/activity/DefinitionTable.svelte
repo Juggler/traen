@@ -1,5 +1,5 @@
 <script>
-  // A tidy term ↔ value definition table for the Nerd page. rows = [{term, value, mono}].
+  // A tidy term ↔ value definition table for the Raw tab. rows = [{term, value, mono}].
   let { rows = [] } = $props();
   const shown = $derived(rows.filter((r) => r && r.value != null && r.value !== ""));
 </script>

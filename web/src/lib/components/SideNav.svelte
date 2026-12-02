@@ -8,7 +8,6 @@
 
 <nav class="side">
   <div class="brand">TRAEN</div>
-  <div class="cap modes-h">Modes</div>
   {#each modes as m (m.id)}
     <button class="mode" class:active={m.id === active} aria-current={m.id === active ? "page" : undefined}
             onclick={() => onselect(m.id)}>{m.label}</button>
@@ -22,7 +21,6 @@
   /* The wordmark: the display face, uppercase (UX-002), at the size of the screen title beside it. */
   .brand { font: 700 var(--fs-title)/1 var(--font-display); font-stretch: var(--display-stretch); letter-spacing: 0.01em;
            text-transform: uppercase; color: var(--ink-0); margin: 0 var(--space-3) var(--space-5); }
-  .modes-h { margin: var(--space-2) var(--space-3); }
   .mode { text-align: left; background: none; border: none; border-radius: var(--r-input); padding: var(--space-2) var(--space-3);
           min-height: 44px; font: 500 var(--fs-ui) var(--font-ui); color: var(--ink-2); cursor: pointer; }
   .mode:hover { background: var(--surface-2); color: var(--ink-0); }

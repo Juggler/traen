@@ -92,13 +92,17 @@ describe("Today's sessions (m003 UX-007, FEAT-008)", () => {
     expect(body).toContain("1 of 2 done");
   });
 
-  test("counts the day's done as the week meter beside it does: a session done in part is said on its card", () => {
+  test("counts the day's done as the week's count does: a session done in part is said on its card", () => {
     const p = plan();
     p.weeks[0].sessions[0].status = "completed";
     p.weeks[0].sessions[1].status = "partial";
     const body = bare(render(Today, { props: { plan: p } }).body);
     expect(body).toMatch(/class="daycount[^"]*">1 of 2 done</);
-    expect(body).toMatch(/class="lab[^"]*">1 of 3 done</);
+    expect(body).toMatch(/class="wcount[^"]*">1 of 3 done</);
+    // The week's count is words alone: a bar beside it said it again (the design critics of 2026-12-02).
+    const head = body.slice(body.indexOf('class="weekhead'), body.indexOf('class="totals'));
+    expect(head).toContain("1 of 3 done");
+    expect(head).not.toContain("track");
     expect(body).toContain("Partial");
   });
 

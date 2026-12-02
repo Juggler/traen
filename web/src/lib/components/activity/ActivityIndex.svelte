@@ -65,7 +65,8 @@
 </div>
 
 <style>
-  .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 860px; margin: 0 auto; width: 100%; }
+  /* Today's column, as its recent activities list (desktop review 2026-12-02). */
+  .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 640px; margin: 0 auto; width: 100%; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
   .h { margin: 0; font: 700 20px var(--font-ui); color: var(--ink-0); }
   .filters { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
