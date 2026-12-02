@@ -39,7 +39,7 @@ def test_list_names_every_read_tool_and_marks_the_unpublished_and_no_write():
     for line, (name, _, published) in zip(lines, _reads()):
         assert ("(unpublished)" in line) is (not published), line
     assert not set(_writes()) & {line.split()[0] for line in lines}
-    assert len(lines) == 29 and sum("(unpublished)" in line for line in lines) == 7
+    assert len(lines) == 29 and sum("(unpublished)" in line for line in lines) == 6
 
 
 @pytest.mark.parametrize("name", [

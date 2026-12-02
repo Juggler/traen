@@ -330,10 +330,13 @@ def _failure(exc: sqlite3.Error, denied: list[str], overflow: list[str], late: l
     """The :class:`QueryFailure` a SQLite error stands for."""
     message = str(exc)
     if denied:
+        # The quiz (12-02) saw Claude reach for sqlite_master or PRAGMA to learn the columns: say
+        # where they are, to a schema reader only.
+        schema = any(d.startswith(("reading sqlite_", "reading pragma_")) for d in denied)
         return QueryFailure(
             "SQL_REFUSED",
             f"{', '.join(dict.fromkeys(denied))} is not allowed: a query reads the snapshot's tables "
-            "with SQLite's core functions only",
+            "with SQLite's core functions only" + ("; each table's columns are in data_dictionary" if schema else ""),
         )
     if overflow:
         return QueryFailure("SQL_REFUSED", f"{overflow[0]}() takes at most {MAX_AGGREGATE_VALUES:,} values")

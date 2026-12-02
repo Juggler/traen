@@ -41,7 +41,7 @@ def questions() -> list[quiz.Question]:
 
 
 def test_the_question_file_parses_with_unique_ids(questions):
-    assert 18 <= len(questions) <= 24
+    assert 18 <= len(questions) <= 27
     assert len({q.id for q in questions}) == len(questions)
     assert {q.layer for q in questions} == set(quiz.LAYERS)
     assert {q.kind for q in questions} == {"tool", "choice", "value"}

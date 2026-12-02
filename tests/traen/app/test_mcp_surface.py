@@ -1,4 +1,4 @@
-"""/mcp — the traen plugin's server: every published tool (the core 32) for the
+"""/mcp — the traen plugin's server: every published tool (the core 33) for the
 athlete's own Claude, behind the app's own OAuth sign-in (the owner's decision of 16 October 2026).
 
 What Claude needs from it, and what the closed circle needs from it:

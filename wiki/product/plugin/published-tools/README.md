@@ -1,12 +1,12 @@
 ---
-summary: The 32 tools every conversation carries, grouped by what they serve.
+summary: The 33 tools every conversation carries, grouped by what they serve.
 intent: active
 built: done
 ---
 
 # Published tools
 
-The published tools are all the athlete's Claude can call: 32 tools, listed in one fixed order with the
+The published tools are all the athlete's Claude can call: 33 tools, listed in one fixed order with the
 opening reads first, the brief before the rest. Each page here says what its tool is for, what it returns and when Claude should call
 it. The tool's own description in the code is its published definition and stays canonical; a page
 summarises it and does not copy it.

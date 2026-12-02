@@ -56,7 +56,7 @@ def _write(name: str) -> dict:
 def test_the_brief_is_the_first_published_tool_and_the_three_are_published():
     names = [name for name, _ in tools.iter_tools()]
     assert names[0] == "plan_brief"
-    assert {"plan_items", "put_plan_items"} <= set(names) and len(names) == 32
+    assert {"plan_items", "put_plan_items"} <= set(names) and len(names) == 33
 
 
 def test_no_published_plan_write_is_ungated_but_the_revert():

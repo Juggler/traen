@@ -68,7 +68,7 @@ nothing else").
   (WORKLOG D120); its frontmatter and caps are `plugin-skill`'s. A release raises `version` in both files; Claude reads `plugin.json`'s.
 - **What `/mcp` serves** (`traen/app/mcp/server.py`): the MCP SDK's low-level server over
   stateless Streamable HTTP, answering in JSON. `tools/list` is exactly `ALL_TOOLS` in
-  `traen/app/tools/__init__.py`, the core 32; the 9 `OPTIONAL_TOOLS` are implemented, tested
+  `traen/app/tools/__init__.py`, the core 33; the 8 `OPTIONAL_TOOLS` are implemented, tested
   and never served. Each definition is the tool's whole docstring and its schema, plus a title
   and behaviour hints (`tools.tool_annotations`: reads run unprompted, a destructive write
   always asks, `sync_now` is the one open-world tool). No prompts, resources or instructions.

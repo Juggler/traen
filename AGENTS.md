@@ -21,11 +21,11 @@ check-in or changes the plan. All state is in **one Postgres database**, athlete
 
 ## The MCP surface
 
-- `/mcp` publishes exactly `ALL_TOOLS` (`traen/app/tools/__init__.py`, the core 32) and serves one
+- `/mcp` publishes exactly `ALL_TOOLS` (`traen/app/tools/__init__.py`, the core 33) and serves one
   document, the Structured Authoring Contract (`docs/mcp/authoring-contract.md`, via
   `read_authoring_contract`). The plugin is a manifest, one server URL and one skill,
   `athlete-notes` (`mcp-surface`, `plugin-skill`).
-- `OPTIONAL_TOOLS` (9) are implemented, tested and unpublished; publishing one means moving it
+- `OPTIONAL_TOOLS` (8) are implemented, tested and unpublished; publishing one means moving it
   alone into `ALL_TOOLS`. Registering and classifying a tool: `architecture.md`, "Tool rules".
 - **The definitions are a budget**, sent in every conversation the athlete's Claude holds:
   `mcp-tool-budget` holds the published set and every tool, description and parameter to the caps

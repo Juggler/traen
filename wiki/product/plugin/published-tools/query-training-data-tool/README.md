@@ -1,7 +1,7 @@
 ---
-summary: "Unpublished; one read-only SQL query over a snapshot of the athlete's own data, answered as rows."
+summary: "One read-only SQL query over a snapshot of the athlete's own data, answered as rows."
 intent: active
-built: partial
+built: done
 ---
 
 # query_training_data
@@ -13,8 +13,8 @@ periods and best efforts, and a weekly summary by sport. A data dictionary table
 unit, grain and joins.
 
 The tool's definition says what the answer and a refusal carry; the snapshot's rules are in its
-module's docstring. It stays unpublished until the paired data quiz shows it earns its definition's
-budget.
+module's docstring. Published in plugin 3.3.0 after the paired data quiz (WORKLOG D206 has the
+result); each query runs in a process of its own, killed at its time limit.
 
 ## Works when
 - AC-1: WHEN two athletes ask the same query THEN each reads only their own rows, from a fresh snapshot or the cache.
