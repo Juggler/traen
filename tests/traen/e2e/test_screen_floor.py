@@ -172,12 +172,13 @@ def _enter_marks_it_completed(page, control, screen: str) -> None:
     The toggle flips before the server answers and flips back if the write is refused, so its pressed state
     proves nothing until the write's own response is in. (The gallery's session ids were once not hex, the
     API refused every completion with a 400, and this test passed whenever its poll caught the flip before
-    the refusal undid it.) Both re-renders move the toggle down: the flip puts the result above it, and the
-    accepted write makes the screen refetch its snapshot, whose session now has an activity, so the
-    activity's data takes the primary place and the toggle steps below it. A keyboard or screen-reader
-    athlete keeps their place through both (UX-014, WCAG 2.4.3): the toggle keeps the focus and stays in
-    sight. So the toggle starts just above the bottom navigation, where a move down takes it out of sight
-    first, and the refetch is held while the toggle is read in its first place."""
+    the refusal undid it.) Both re-renders change the screen around the toggle: the flip puts the result above
+    it, and the accepted write makes the screen refetch its snapshot, whose session now has an activity, so
+    the activity's data appears under it, a secondary action (UI review 2026-12-02: as a new primary above
+    it, it landed under the thumb). A keyboard or screen-reader athlete keeps their place through both
+    (UX-014, WCAG 2.4.3): the toggle keeps the focus and stays in sight. So the toggle starts just above the
+    bottom navigation, where a move down takes it out of sight first, and the refetch is held while the
+    toggle is read in its first place."""
     page.evaluate(_TO_THE_FOOT, control)
     held: list = []
     page.route(_READS_ROUTE, lambda route: held.append(route))
@@ -195,11 +196,63 @@ def _enter_marks_it_completed(page, control, screen: str) -> None:
         page.unroute(_READS_ROUTE)
     expect(page.get_by_role("button", name="View activity data", exact=True)).to_be_visible(timeout=TIMEOUT)
     moved = page.get_by_role("button", name="Completed", exact=True, pressed=True)
-    expect(moved, f"{screen}: the toggle lost the focus when the activity's data took its place").to_be_focused(
+    expect(moved, f"{screen}: the toggle lost the focus when the activity's data appeared").to_be_focused(
         timeout=TIMEOUT)
-    _assert_in_sight(moved, screen, "below the activity's data")
+    _assert_in_sight(moved, screen, "with the activity's data in")
     page.reload()
     expect(page.get_by_role("button", name="Completed", exact=True, pressed=True)).to_be_visible(timeout=TIMEOUT)
+
+
+#: The button drawn at a point of the screen, if any: its name, whether it is pressed and its fill; and the
+#: accent's fill, resolved the same way, to compare it with.
+_UNDER = """([x, y]) => {
+  const el = document.elementFromPoint(x, y)?.closest('button');
+  const probe = document.createElement('span');
+  probe.style.background = 'var(--accent)';
+  document.body.append(probe);
+  const accent = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return { accent, button: el && { name: el.innerText.trim(), pressed: el.getAttribute('aria-pressed'),
+                                   fill: getComputedStyle(el).backgroundColor } };
+}"""
+
+
+@pytest.mark.parametrize("anchoring", [pytest.param(True, id="anchoring"), pytest.param(False, id="no-anchoring")])
+def test_marking_a_run_completed_lands_nothing_new_under_the_thumb(page_factory, dashboard_url, shared_seed, anchoring):
+    """A tap on a run's "Mark completed" (UI review 2026-12-02: a reviewer saw a new orange button land under the
+    thumb, the activity's data taking the primary place above the toggle). Tapped, the toggle stays where it was
+    pressed, through the flip that puts the result above it and the refetch that brings its activity, in a
+    browser that anchors its scroll and in one that does not (Safari; `overflow-anchor: none` stands in for it).
+    What is under the thumb then is the toggle itself, pressed and calm, in the done tint, never the accent; the
+    activity's data is a secondary control under it."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
+    page = page_factory(viewport={"width": 375, "height": 812}, has_touch=True)
+    _sign_in(page, dashboard_url)
+    page.goto(f"{dashboard_url}/#/session/{seed.TODAY_RUN}")
+    toggle = page.get_by_role("button", name="Mark completed", exact=True)
+    expect(toggle).to_be_visible(timeout=TIMEOUT)
+    page.wait_for_load_state("networkidle")
+    if not anchoring:
+        page.add_style_tag(content="* { overflow-anchor: none !important; }")
+    control = toggle.element_handle()
+    control.evaluate("(el) => el.scrollIntoView({ block: 'center' })")
+    pressed_at = control.bounding_box()
+    thumb = [pressed_at["x"] + pressed_at["width"] / 2, pressed_at["y"] + pressed_at["height"] / 2]
+    with page.expect_response(_completion_write, timeout=TIMEOUT) as written:
+        page.touchscreen.tap(*thumb)
+    assert written.value.ok, f"the server refused the completion: {written.value.status}"
+    activity = page.get_by_role("button", name="View activity data", exact=True)
+    expect(activity).to_be_visible(timeout=TIMEOUT)
+    page.wait_for_load_state("networkidle")
+
+    moved = control.bounding_box()["y"] - pressed_at["y"]
+    assert abs(moved) < 1, f"the toggle moved {moved:.0f} px from under the thumb once pressed"
+    under = page.evaluate(_UNDER, thumb)
+    assert under["button"], "no button under the thumb once the toggle was pressed"
+    assert (under["button"]["name"], under["button"]["pressed"]) == ("Completed", "true"), under
+    assert under["button"]["fill"] != under["accent"], f"an accent-filled button under the thumb: {under}"
+    assert activity.bounding_box()["y"] > pressed_at["y"] + pressed_at["height"], "the activity's data is not under it"
+    expect(activity).to_have_class(re.compile(r"\bsecondary\b"))
 
 
 @pytest.mark.parametrize(("screen", "route", "primary", "leads_to"), SCREENS)

@@ -174,8 +174,16 @@
     if (keepAt == null || !box) return;
     const moved = box.getBoundingClientRect().top - keepAt;
     keepAt = null;
-    if (Math.abs(moved) >= 1) window.scrollBy(0, moved);
+    if (Math.abs(moved) >= 1) scrollerOf(box).scrollBy(0, moved);
   });
+  /** What scrolls the screen: the document on a phone, the shell's content (or the week's panel) wider. */
+  function scrollerOf(el) {
+    for (let p = el.parentElement; p; p = p.parentElement) {
+      const y = getComputedStyle(p).overflowY;
+      if ((y === "auto" || y === "scroll") && p.scrollHeight > p.clientHeight) return p;
+    }
+    return window;
+  }
   function toggle() {
     pressedAt = performance.now();
     toggleCompletion(session.id, actions.toggle.done);
@@ -398,7 +406,9 @@
 
     <!-- Last, and quiet: one record card, the athlete's notes and how the session came to be as it
          is, a row each (UI review 2026-12-02). -->
-    <section class="card rows record" aria-label="Notes and changes">
+    <!-- Unnamed: its rows name themselves, and a name holding "notes" would compete with the post-session
+         record's Notes field for that label. -->
+    <section class="card rows record">
       <div class="rec">
         <button type="button" class="recrow" aria-expanded={noteOpen} aria-controls="{uid}-note" onclick={openNote}>
           <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h4l10-10-4-4L5 15z" /><path d="M13 7l4 4" /></svg>
@@ -415,7 +425,7 @@
           {#if commentError}<p class="writeerror" role="alert">{commentError}</p>{/if}
         </div>
         {#if comments.length}
-          <ol class="notes" aria-label="Your notes">
+          <ol class="notes">
             {#each comments as c (c.id)}
               <li class="comment">
                 <p class="cbody">{c.body}</p>
