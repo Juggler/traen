@@ -14,6 +14,8 @@
   const mins = (v) => (v == null ? "none" : `${Math.round(v)}`);
   // Drawn, a side with no minutes is a dash: "none to 24" read as an error (the UI review of 2026-12-02).
   const shown = (v) => (v == null ? "–" : `${Math.round(v)}`);
+  // ...and draws no bar: a sliver beside "–" claimed time that was not there (the design critic, 12-02).
+  const none = (v) => !(Math.round(v ?? 0) > 0);
 </script>
 
 {#if rows.length}
@@ -30,8 +32,8 @@
         <li class="zrow" aria-label="{z.label}: {mins(z.planned_min)} planned, {mins(z.actual_min)} done">
           <span class="zlab tnum" aria-hidden="true">{z.label}</span>
           <span class="bars" aria-hidden="true">
-            <span class="bar planned" style="width:{pct(z.planned_min)}"></span>
-            <span class="bar done" style="width:{pct(z.actual_min)}"></span>
+            <span class="bar planned" class:none={none(z.planned_min)} style="width:{pct(z.planned_min)}"></span>
+            <span class="bar done" class:none={none(z.actual_min)} style="width:{pct(z.actual_min)}"></span>
           </span>
           <span class="nums tnum" aria-hidden="true"><span class="p">{shown(z.planned_min)}</span><span class="to">→</span><span class="d">{shown(z.actual_min)}</span></span>
         </li>
@@ -56,6 +58,7 @@
   .bar { display: block; height: 6px; border-radius: var(--r-bar); min-width: 2px; }
   .bar.planned { background: var(--pending-bar); }
   .bar.done { background: var(--z4); }
+  .bar.none { visibility: hidden; }
   /* Planned, an arrow, done: each number in a column of its own width, so the rows line up. */
   .nums { display: inline-grid; grid-template-columns: 3ch auto 3ch; column-gap: var(--space-1); align-items: baseline;
           font: 600 var(--fs-meta) var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink-0); white-space: nowrap; }

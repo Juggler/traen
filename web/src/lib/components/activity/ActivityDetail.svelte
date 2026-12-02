@@ -1,8 +1,13 @@
 <script>
   // The rich completed-activity view: a dense, tabbed, TrainingPeaks-class read
   // of one executed activity. Fed by /api/activity/{key}, not the snapshot.
+  //
+  // Laid out as the Session screen is (DESIGN.md): the activity's card (its done state, sport and day,
+  // title, where and how it felt, and its key figures in a row), then one sheet: how it went against
+  // its session, what the athlete records after it, the recorded detail in tabs, and the run's shoe.
   import { untrack } from "svelte";
-  import SportGlyph from "../SportGlyph.svelte";
+  import FigureBlock from "../FigureBlock.svelte";
+  import Parts from "../Parts.svelte";
   import StatusBadge from "../StatusBadge.svelte";
   import Skeleton from "../Skeleton.svelte";
   import LoadError from "../LoadError.svelte";
@@ -13,13 +18,15 @@
   import ActivityCurve from "./ActivityCurve.svelte";
   import ActivityDynamics from "./ActivityDynamics.svelte";
   import ActivityNerd from "./ActivityNerd.svelte";
+  import ActivityResult from "./ActivityResult.svelte";
   import SessionReportCard from "../SessionReportCard.svelte";
   import ShoePick from "../ShoePick.svelte";
   import { activityStore, loadActivity } from "../../activity.svelte.js";
   import { loadSessionReport, sessionReports } from "../../interactions.svelte.js";
   import { fmtDate } from "../../dates.js";
   import { capitalised } from "../../words.js";
-  import { borg, tempC } from "../../units.js";
+  import { hms } from "../../durations.js";
+  import { borg, fmtNum, kmh, pace, paceUnit, tempC, whole } from "../../units.js";
   import { contentRendered } from "../../navigationTiming.js";
   import { pageRead } from "../../pageRead.svelte.js";
 
@@ -70,6 +77,36 @@
   const caption = $derived(payload ? `${capitalised(payload.sport)} · ${fmtDate(dateISO)}` : "");
   const title = $derived(payload?.linkage?.title || payload?.intervals?.summary || payload?.title
     || payload?.headline?.location_name || (payload ? capitalised(payload.sport) : ""));
+  // Done as everywhere: the done surface and the tick over the date line (DESIGN.md, principle 3); the
+  // states a word must name (partial, modified, missed) keep their badge under the title.
+  const status = $derived(payload?.linkage?.status ?? null);
+  const done = $derived(status === "completed");
+  const h = $derived(payload?.headline ?? {});
+  // Where and how it felt, as one line of parts under the title (they were chips).
+  const meta = $derived(payload ? [
+    h.location_name,
+    payload.weather?.temp_c != null
+      ? [tempC(payload.weather.temp_c), payload.weather.description].filter(Boolean).join(", ") : null,
+    h.feel != null ? `Feel ${h.feel}/100` : null,
+    h.workout_rpe != null ? `RPE ${borg(h.workout_rpe)}` : null,
+  ] : []);
+  // The key figures, in a row: time, distance, pace (speed on a ride) and heart rate; an empty one drops.
+  const figures = $derived.by(() => {
+    if (!payload) return [];
+    const sport = payload.sport;
+    const secs = h.moving_duration_s || h.duration_s;
+    const speed = secs && h.distance_km != null ? (h.distance_km * 1000) / secs : null;
+    const swim = sport === "swim";
+    const paced = h.avg_pace ?? (speed ? pace(speed, sport).split(" ")[0] : null);
+    return [
+      { caption: "Time", value: h.duration_s != null ? hms(h.duration_s) : null },
+      { caption: "Distance", value: h.distance_km == null ? null : swim ? whole(h.distance_km * 1000) : fmtNum(h.distance_km, 2),
+        unit: swim ? "m" : "km" },
+      sport === "bike" ? { caption: "Avg speed", value: speed ? kmh(speed) : null, unit: "km/h" }
+        : { caption: "Avg pace", value: paced, unit: paceUnit(sport) },
+      { caption: "Avg HR", value: h.avg_hr ?? null, unit: "bpm" },
+    ].filter((f) => f.value != null && f.value !== "—");
+  });
 
   const tabs = $derived.by(() => {
     if (!payload) return [];
@@ -95,84 +132,99 @@
   {:else if !payload}
     <Skeleton />
   {:else}
-    <header class="head">
-      <SportGlyph sport={payload.sport} size={46} />
-      <div class="htext">
-        <div class="caprow">
-          <span class="cap">{caption}</span>
-          {#if payload.linkage?.status}<StatusBadge status={payload.linkage.status} />{/if}
-          {#if payload.estimated_load}<span class="est">Estimated</span>{/if}
+    <article class="card head" class:done aria-labelledby="activity-title">
+      {#if done}<p class="state"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 8.4 7 10.8l4.5-5.6" /></svg>Done</p>{/if}
+      <p class="cap">{caption}</p>
+      <h2 class="title" id="activity-title">{title}</h2>
+      {#if status && !done}<div class="badge"><StatusBadge {status} /></div>{/if}
+      {#if meta.some(Boolean)}<p class="meta"><Parts parts={meta} /></p>{/if}
+      {#if figures.length}
+        <div class="figs">
+          {#each figures as f (f.caption)}<FigureBlock value={f.value} unit={f.unit} caption={f.caption} size="normal" />{/each}
         </div>
-        <h2 class="title">{title}</h2>
-        <div class="meta">
-          {#if payload.headline?.location_name}<span class="mchip">{payload.headline.location_name}</span>{/if}
-          {#if payload.weather?.temp_c != null}
-            <span class="mchip">{tempC(payload.weather.temp_c)}{#if payload.weather.description}, {payload.weather.description}{/if}</span>
-          {/if}
-          {#if payload.headline?.feel != null}<span class="mchip">Feel {payload.headline.feel}<small>/100</small></span>{/if}
-          {#if payload.headline?.workout_rpe != null}<span class="mchip">RPE {borg(payload.headline.workout_rpe)}</span>{/if}
-        </div>
-      </div>
-    </header>
+      {/if}
+    </article>
 
-    {#if payload.shoe}
-      <!-- A run's shoe and where it came from (WP45); no other sport has a shoe line. -->
-      <section class="shoecard" aria-label="The run's shoe">
-        <ShoePick kind="activity" id={payload.shoe.activity_key} view={payload.shoe} />
+    <!-- The activity's sections, one sheet under its card (DESIGN.md, principle 1). -->
+    <div class="sheet">
+      {#if payload.execution}
+        <section class="sec" aria-labelledby="activity-result">
+          <ActivityResult execution={payload.execution} sport={payload.sport} labelledby="activity-result" />
+        </section>
+      {/if}
+
+      <!-- Keyed for the same reason as on the session detail: this component is
+           reused across hash navigations, and its draft is per-activity. -->
+      <section class="sec">
+        {#key key}
+          <SessionReportCard
+            activityKey={key}
+            durationMinutes={payload.duration_minutes ?? 0}
+            plannedFuelling={payload.execution?.fuelling?.prescribed ?? null}
+            compact
+          />
+        {/key}
       </section>
-    {/if}
 
-    <!-- Keyed for the same reason as on the session detail: this component is
-         reused across hash navigations, and its draft is per-activity. -->
-    {#key key}
-      <SessionReportCard
-        activityKey={key}
-        durationMinutes={payload.duration_minutes ?? 0}
-        plannedFuelling={payload.execution?.fuelling?.prescribed ?? null}
-        compact
-      />
-    {/key}
+      <section class="sec data" aria-label="Recorded data">
+        <nav class="tabs" aria-label="Activity sections">
+          {#each tabs as t (t.id)}
+            <button class="tab" class:on={activeTab === t.id} aria-current={activeTab === t.id ? "true" : undefined}
+                    onclick={() => (tab = t.id)}>{t.label}</button>
+          {/each}
+        </nav>
 
-    <nav class="tabs" aria-label="Activity sections">
-      {#each tabs as t (t.id)}
-        <button class="tab" class:on={activeTab === t.id} aria-current={activeTab === t.id ? "true" : undefined}
-                onclick={() => (tab = t.id)}>{t.label}</button>
-      {/each}
-    </nav>
+        <div class="page">
+          {#if activeTab === "overview"}<ActivityOverview {payload} />
+          {:else if activeTab === "charts"}<ActivityCharts {payload} />
+          {:else if activeTab === "laps"}<ActivityLaps {payload} />
+          {:else if activeTab === "intervals"}<ActivityIntervals {payload} />
+          {:else if activeTab === "curve"}<ActivityCurve {payload} />
+          {:else if activeTab === "dynamics"}<ActivityDynamics {payload} />
+          {:else if activeTab === "nerd"}<ActivityNerd {payload} />{/if}
+        </div>
+      </section>
 
-    <section class="page">
-      {#if activeTab === "overview"}<ActivityOverview {payload} />
-      {:else if activeTab === "charts"}<ActivityCharts {payload} />
-      {:else if activeTab === "laps"}<ActivityLaps {payload} />
-      {:else if activeTab === "intervals"}<ActivityIntervals {payload} />
-      {:else if activeTab === "curve"}<ActivityCurve {payload} />
-      {:else if activeTab === "dynamics"}<ActivityDynamics {payload} />
-      {:else if activeTab === "nerd"}<ActivityNerd {payload} />{/if}
-    </section>
+      {#if payload.shoe}
+        <!-- A run's shoe and where it came from (WP45), last, as the Session screen's kit; no other
+             sport has a shoe line. -->
+        <section class="sec" aria-labelledby="activity-kit">
+          <h2 class="h" id="activity-kit">Kit</h2>
+          <ShoePick kind="activity" id={payload.shoe.activity_key} view={payload.shoe} />
+        </section>
+      {/if}
+    </div>
   {/if}
 </div>
 
 <style>
-  .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 1080px; margin: 0 auto; width: 100%; }
-  .shoecard { background: var(--surface); border: 1px solid var(--border-1); border-radius: var(--r-card);
-              padding: var(--space-4); margin-bottom: var(--space-4); }
-  .head { display: flex; gap: 14px; align-items: flex-start; padding-bottom: 14px; }
-  .htext { min-width: 0; flex: 1; }
-  .caprow { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
-  .est { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--warn); background: var(--warn-soft);
-         border-radius: var(--r-chip); padding: 2px var(--space-2); }
-  .title { margin: 6px 0 0; font: 700 22px var(--font-ui); letter-spacing: -0.015em; color: var(--ink-0); line-height: 1.15; }
-  .meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
-  .mchip { font: 500 12px var(--font-ui); color: var(--ink-2); background: var(--surface-2);
-           border: 1px solid var(--border-1); border-radius: 6px; padding: 3px 9px; }
-  .mchip small { color: var(--ink-3); }
-  .tabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--divider);
-          margin: 16px 0; scrollbar-width: none; }
+  .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 1080px; margin: 0 auto; width: 100%;
+          display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-7); }
+  /* The activity's card: as the session's, without a photo. */
+  .head { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); }
+  .head.done { background: var(--done-surface); }
+  .state { margin: 0; display: flex; align-items: center; gap: var(--space-1); font: 700 var(--fs-meta)/1.4 var(--font-ui);
+           color: var(--done-ink); }
+  .state svg { width: 16px; height: 16px; flex: 0 0 auto; border-radius: 50%; background: var(--done); fill: none;
+               stroke: var(--surface); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .state + .cap { margin-top: calc(-1 * var(--space-1)); }
+  .cap { margin: 0; }
+  .title { margin: 0; font: 700 var(--fs-title)/1.05 var(--font-display); font-stretch: var(--display-stretch);
+           letter-spacing: -0.005em; word-spacing: var(--display-word-space); color: var(--ink-0);
+           text-wrap: pretty; overflow-wrap: anywhere; }
+  .meta { margin: 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
+  .figs { display: flex; flex-wrap: wrap; column-gap: var(--space-4); row-gap: var(--space-3); margin-top: var(--space-2); }
+
+  .sec { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-5); min-width: 0; }
+  .h { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
+  .tabs { display: flex; gap: var(--space-1); overflow-x: auto; border-bottom: 1px solid var(--divider);
+          margin: calc(-1 * var(--space-2)) 0 0; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tab { flex: 0 0 auto; min-height: 44px; background: none; border: none; cursor: pointer; padding: 9px 12px;
-         font: 600 12.5px var(--font-ui); color: var(--ink-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab { flex: 0 0 auto; min-height: 44px; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-3);
+         font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tab:first-child { padding-left: 0; }
   .tab:hover { color: var(--ink-1); }
   .tab.on { color: var(--ink-0); font-weight: 700; border-bottom-color: var(--accent); }
   .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .page { display: flex; flex-direction: column; gap: 16px; min-width: 0; padding-bottom: 40px; }
+  .page { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 </style>

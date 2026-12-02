@@ -32,7 +32,7 @@
   import { photoFor } from "../photos.js";
   import { fmtDate, localToday } from "../dates.js";
   import { completionLocked, isExecuted, strengthCapture } from "../status.js";
-  import { asLine, athleteNotes, noteParagraphs, SPORT_LABEL } from "../words.js";
+  import { asLine, athleteNotes, count, noteParagraphs, SPORT_LABEL } from "../words.js";
   import { amountOf, keyFigures, mainSet, planDistance, sessionActions, splitAmount, strengthCounts, targetParts } from "../sessionView.js";
 
   let { session = null, embedded = false } = $props();
@@ -197,6 +197,13 @@
     toggleCompletion(session.id, actions.toggle.done);
   }
   let whyOpen = $state(false);
+  // Once the session is done the step list folds to one line, its count beside its name, since the result
+  // above it is what the athlete came for and the card still draws the shape (DESIGN.md, principle 6); a
+  // strength session's exercises fold once a watch recorded it, when they are a log with nothing to log,
+  // with no count, since its card leads with the exercises and the sets.
+  const folds = $derived(!!result && (kind === "strength" ? locked : kind === "endurance" && hasStructure));
+  const foldCount = $derived(kind === "strength" ? "" : count(session?.structure?.steps?.length ?? 0, "step"));
+  let structureOpen = $state(false);
 </script>
 
 {#snippet heroFigures()}
@@ -355,15 +362,25 @@
       {#if kind === "strength"}{@render about()}{/if}
 
       <section class="card" aria-labelledby="{uid}-structure">
-        <h2 class="h" id="{uid}-structure">{kind === "strength" ? "Exercises" : "Session structure"}</h2>
-        {#if kind === "strength"}
-          <StrengthSetTable {session} {locked} bind:live={strengthLive} bind:this={strengthLog} after={logRow} />
-        {:else if kind === "endurance" && hasStructure}
-          <SessionStructure steps={session.structure.steps} main={main?.top ?? null} />
+        {#if folds}
+          <h2 class="h fh" id="{uid}-structure">
+            <Fold title open={structureOpen} controls="{uid}-steps" ontoggle={() => (structureOpen = !structureOpen)}>
+              {kind === "strength" ? "Exercises" : "Session structure"}{#if foldCount}{" "}<span class="foldcount">{foldCount}</span>{/if}
+            </Fold>
+          </h2>
         {:else}
-          <p class="plain">{[session.structure.effort, session.structure.activity_type].filter(Boolean).join(" · ")
-            || "No steps are written for this session."}</p>
+          <h2 class="h" id="{uid}-structure">{kind === "strength" ? "Exercises" : "Session structure"}</h2>
         {/if}
+        <div class="steps" id="{uid}-steps" hidden={folds && !structureOpen}>
+          {#if kind === "strength"}
+            <StrengthSetTable {session} {locked} bind:live={strengthLive} bind:this={strengthLog} after={logRow} />
+          {:else if kind === "endurance" && hasStructure}
+            <SessionStructure steps={session.structure.steps} main={main?.top ?? null} />
+          {:else}
+            <p class="plain">{[session.structure.effort, session.structure.activity_type].filter(Boolean).join(" · ")
+              || "No steps are written for this session."}</p>
+          {/if}
+        </div>
       </section>
 
       {#if session.shoe || prep}
@@ -453,16 +470,15 @@
             min-width: 0; overflow-x: clip; }
 
   .card { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-5); }
-  /* The sheet under the session card: one surface, its sections divided by hairlines. */
-  .sheet { display: flex; flex-direction: column; min-width: 0; background: var(--surface); border-radius: var(--r-card);
-           box-shadow: var(--shadow-card); }
-  .sheet > .card { background-color: transparent; box-shadow: none; border-radius: 0; }
-  /* Inset by the sheet's padding, as the hairlines between the rows inside a section are: one line style
-     in one sheet (the design critic of 2026-12-02). */
-  .sheet > * + * { background-image: linear-gradient(var(--divider), var(--divider)); background-repeat: no-repeat;
-                   background-position: top center; background-size: calc(100% - 2 * var(--space-5)) 1px; }
+  /* The sheet under the session card is the app's one (app.css, `.sheet`). */
   .sheet > .actions { padding: var(--space-4) var(--space-5); }
   .h { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
+  /* A folded section's heading: the fold takes the heading's own type, its count quiet beside it. */
+  .fh { margin: calc(-1 * var(--space-2)) 0; }
+  .fh :global(.fold) { font: inherit; }
+  .foldcount { margin-left: var(--space-1); font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
+  .steps { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+  .steps[hidden] { display: none; }
 
   /* The main set inside the session card: its name, then its key figures in a row. */
   .mainset { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3);

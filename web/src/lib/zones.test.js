@@ -41,4 +41,12 @@ describe("ZoneCompareBar", () => {
     expect(labels).toEqual(["HR Z1: none planned, 20 done", "HR Z2: none planned, 40 done",
       "Power Z2: 80 planned, none done"]);
   });
+
+  it("draws no bar for a side with no minutes, so a dash never sits beside a sliver", () => {
+    const doc = new JSDOM(render(ZoneCompareBar, { props: { zones: POWERED } }).body).window.document;
+    const drawn = [...doc.querySelectorAll(".zrow")].map((row) =>
+      [...row.querySelectorAll(".bar")].map((b) => !b.classList.contains("none")));
+    expect(drawn).toEqual([[true, true], [false, true]]);
+    expect(doc.querySelectorAll(".zrow")[1].querySelector(".nums").textContent).toBe("–→10");
+  });
 });

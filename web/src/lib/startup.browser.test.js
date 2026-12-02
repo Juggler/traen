@@ -11,6 +11,11 @@ import { isRunning, refreshNow, setRefreshHandler } from "./refresh.svelte.js";
 import { activityStore } from "./activity.svelte.js";
 import { json, navigate } from "./testing.js";
 
+// Stats is a lazy screen: the first test in a run to open it waits for its chunk, which a cold CI
+// runner's test server transforms on demand in over a second (the default wait); both tests that
+// open it first failed so on PR 81 while every later one passed. Waiting longer changes no assertion.
+const STATS_CHUNK = { timeout: 5000 };
+
 const identity = { email: "athlete@example.test" };
 const full = {
   id: "s_open", date: "2026-10-19", sport: "run", title: "Full session detail", status: "today",
@@ -201,7 +206,7 @@ describe("mounted startup routes", () => {
     await vi.waitFor(() => expect(target.textContent).toContain("No plan yet"));
     expect(requests("/api/snapshot")).toBe(0);
     navigate("stats");
-    await vi.waitFor(() => expect(target.querySelector(".stats")).not.toBeNull());
+    await vi.waitFor(() => expect(target.querySelector(".stats")).not.toBeNull(), STATS_CHUNK);
     navigate("stats");
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(requests("/api/snapshot")).toBe(1);
@@ -227,7 +232,7 @@ describe("mounted startup routes", () => {
     expect(target.querySelector(".stats")).toBeNull();
     second.resolve(json(snapshot));
     await refreshing;
-    await vi.waitFor(() => expect(target.querySelector(".stats")).not.toBeNull());
+    await vi.waitFor(() => expect(target.querySelector(".stats")).not.toBeNull(), STATS_CHUNK);
     expect(snapshots).toBe(2);
     expect(requests("/api/today")).toBe(0);
   });
