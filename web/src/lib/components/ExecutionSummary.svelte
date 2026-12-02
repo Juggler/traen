@@ -26,11 +26,13 @@
   // A score of one part names it in its caption ("Execution score · duration only"); one of
   // several lists them, each out of 100.
   const caption = $derived(scoreCaption(ex?.components));
-  // A score of one part that the table states is that row again ("100 of 100 · duration only" over
-  // "Duration 22 → 24"): it is left out and the row says it (the design critic of 2026-12-02). A score of
-  // several parts, or of one the table has no row for, leads.
+  // A score of one part that the screen states is that figure again ("100 of 100 · duration only" over
+  // "Duration 22 → 24", or under the Session card's "24 min, planned 22 min", which `omit` names): it is
+  // left out and the figure says it (the design critic of 2026-12-02; read back on production). A score of
+  // several parts, or of one the screen does not state, leads.
+  const stated = (name) => omit.includes(name) || rows.some((d) => d.metric === name);
   const scored = $derived(ex?.score != null
-    && !((ex.components?.length ?? 0) === 1 && rows.some((d) => d.metric === ex.components[0].name)));
+    && !((ex.components?.length ?? 0) === 1 && stated(ex.components[0].name)));
   const parts = $derived((ex?.components?.length ?? 0) > 1 ? scoreParts(ex.components) : []);
   const statusWord = $derived(
     status === "partial" ? "Cut short"
