@@ -28,10 +28,13 @@
   // `primary`: Send is the screen's one primary action (a planned swim, m003 TASK-011); otherwise
   // it is secondary, as on a swim already marked done, whose report upgrades the mark in place. Its
   // label is the heading of the card it finishes the swim in (SessionDetail), with marking it done
-  // without the sets under it; Send says what it needs while the box is empty, on the screen, since a
-  // flat Send alone read as broken (UI review 2026-12-02).
+  // without the sets under it. Send is never drawn disabled: a grey Send read as broken to every
+  // reviewer (UI review 2026-12-02), so it stays ready and, pressed with the box empty, says what it
+  // needs and puts the cursor there (ui-ux.md, "Disabled buttons").
   let { session, primary = false } = $props();
   let text = $state("");
+  let box = $state(null);
+  let askedForText = $state(false);
   // set order → chosen option string. Held here, not in the table, so answering
   // the second question does not discard the answer to the first.
   let selected = $state({});
@@ -108,7 +111,8 @@
 
   async function send() {
     const t = text.trim();
-    if (!t || sending || working) return;
+    if (!t) { askedForText = true; box?.focus(); return; }
+    if (sending || working) return;
     selected = {};  // a new parse invalidates answers to the old one's questions
     const result = await submitSwimReport(session.id, t);
     if (result?.status === "written") text = "";
@@ -169,6 +173,8 @@
     name="swim-report"
     rows="3"
     bind:value={text}
+    bind:this={box}
+    aria-describedby={askedForText && !text.trim() ? `swim-${session.id}-need` : undefined}
     disabled={sending || working}
     placeholder="Sets, times and send-offs, however you wrote them down"
   ></textarea>
@@ -187,12 +193,14 @@
     </p>
   {:else}
     <div class="row">
-      <!-- The shared Button: an empty field leaves it focusable, and its reason says what it needs. -->
+      <!-- The shared Button, always ready: pressed with the box empty, it says what it needs. -->
       <div class="sendwrap">
-        <Button variant={primary ? "primary" : "secondary"} full chevron={false} onclick={send}
-                disabled={!text.trim()} busy={sending} reason="Write what you swam first." explain>
+        <Button variant={primary ? "primary" : "secondary"} full chevron={false} onclick={send} busy={sending}>
           {sending ? "Sending…" : failure ? "Send again" : "Send"}
         </Button>
+        {#if askedForText && !text.trim()}
+          <p class="need" id="swim-{session.id}-need" role="alert">Write what you swam first.</p>
+        {/if}
       </div>
       {#if failure}
         <span class="err">{failure.error}</span>
@@ -217,6 +225,7 @@
             font: 400 var(--fs-body)/1.5 var(--font-ui); color: var(--ink-0); }
   .cinput::placeholder { color: var(--ink-2); }
   .cinput:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .need { margin: var(--space-1) 0 0; font: 500 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-1); }
   .cinput:disabled { background: var(--surface-2); color: var(--ink-1); }
   .row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
   .sendwrap { display: flex; flex-direction: column; flex: 1 1 100%; }

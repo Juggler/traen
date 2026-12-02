@@ -54,21 +54,23 @@ describe("the record card's note", () => {
     expect(note.hidden).toBe(true);
   });
 
-  // The bug (UI review 2026-12-02): "Add" did nothing with the box empty, and nothing said why.
-  it("says why Add cannot act while the box is empty, sends nothing when pressed, and acts once there is a note", () => {
+  // The bug (UI review 2026-12-02): "Add" did nothing with the box empty, and nothing said why. It is never
+  // drawn disabled (ui-ux.md, "Disabled buttons"): pressed empty, it says what it needs and focuses the box.
+  it("says what Add needs when pressed with the box empty, sends nothing, and acts once there is a note", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     show();
     row().click();
     flushSync();
     const add = button("Add");
-    const reason = () => document.getElementById(add.getAttribute("aria-describedby").split(" ").at(-1));
-    expect([add.getAttribute("aria-disabled"), reason().textContent, reason().hidden]).toEqual(["true", "Write a note first.", false]);
+    const need = () => target.querySelector('.note [role="alert"]');
+    expect([add.getAttribute("aria-disabled"), need()]).toEqual([null, null]);
     add.click();
     flushSync();
     expect(fetch).not.toHaveBeenCalled();
-    expect(reason().hidden).toBe(false);
+    expect(need().textContent).toBe("Write a note first.");
+    expect(document.activeElement).toBe(target.querySelector("textarea[name=comment]"));
     write("Felt fine");
-    expect([add.getAttribute("aria-disabled"), reason().hidden]).toEqual([null, true]);
+    expect(need()).toBe(null);
     add.click();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -103,7 +105,13 @@ describe("finishing", () => {
     const mark = button("Mark completed");
     expect([card.contains(send), card.contains(mark)]).toEqual([true, true]);
     expect([send.classList.contains("primary"), mark.classList.contains("secondary")]).toEqual([true, true]);
-    expect(card.textContent).toContain("Write what you swam first.");
+    // Never drawn disabled: pressed with the box empty, Send says what it needs and focuses the box.
+    expect(send.getAttribute("aria-disabled")).toBe(null);
+    expect(card.textContent).not.toContain("Write what you swam first.");
+    send.click();
+    flushSync();
+    expect(card.querySelector('[role="alert"]').textContent).toBe("Write what you swam first.");
+    expect(document.activeElement).toBe(card.querySelector("textarea"));
   });
 });
 

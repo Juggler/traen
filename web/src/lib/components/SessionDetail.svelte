@@ -43,6 +43,7 @@
   let draft = $state("");
   let noteOpen = $state(false);
   let noteBox = $state(null);
+  let askedForNote = $state(false); // Add pressed with the box empty
   const comments = $derived(session ? interactions.comments[session.id] ?? [] : []);
   function openNote() {
     noteOpen = !noteOpen;
@@ -53,7 +54,10 @@
   let sending = $state(false);
   async function submit() {
     const typed = draft;
-    if (!typed.trim() || sending) return;
+    // Add is never drawn disabled (ui-ux.md, "Disabled buttons"): pressed with the box empty, it says
+    // what it needs and puts the cursor there.
+    if (!typed.trim()) { askedForNote = true; noteBox?.focus(); return; }
+    if (sending) return;
     sending = true;
     draft = "";
     try {
@@ -417,11 +421,12 @@
         </button>
         <div class="note" id="{uid}-note" hidden={!noteOpen}>
           <textarea class="cinput" id="comment-{session.id}" name="comment" aria-label="Your note about this session"
-                    bind:value={draft} bind:this={noteBox} rows="3"></textarea>
+                    bind:value={draft} bind:this={noteBox} rows="3"
+                    aria-describedby={askedForNote && !draft.trim() ? `${uid}-need` : undefined}></textarea>
           <div class="noteacts">
-            <Button variant="secondary" disabled={!draft.trim()} busy={sending} reason="Write a note first." explain
-                    onclick={submit}>Add</Button>
+            <Button variant="secondary" busy={sending} onclick={submit}>Add</Button>
           </div>
+          {#if askedForNote && !draft.trim()}<p class="need" id="{uid}-need" role="alert">Write a note first.</p>{/if}
           {#if commentError}<p class="writeerror" role="alert">{commentError}</p>{/if}
         </div>
         {#if comments.length}
@@ -500,6 +505,7 @@
                   stroke-linecap: round; stroke-linejoin: round; }
   /* A write that did not land: quiet, beside its control, as the strength log's save error. */
   .writeerror { margin: 0; font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); }
+  .need { margin: var(--space-1) 0 0; font: 500 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-1); }
   .toggle .writeerror { margin-top: var(--space-2); text-align: center; }
   .withicon { display: inline-flex; align-items: center; gap: var(--space-2); }
   .withicon svg { width: 22px; height: 22px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8;

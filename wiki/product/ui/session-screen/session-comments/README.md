@@ -9,7 +9,8 @@ built: done
 At the foot of every session, in one record card with its [changes](../session-changes/README.md), the
 athlete can add a note about it: anything they want their Claude to know, before or after the session. A
 row, "Add a note about this session", opens the box. Each comment is listed under it with its date. Add
-stays disabled until something is written, and says so beside it: "Write a note first." The athlete's
+is never drawn disabled: pressed with the box empty, it says "Write a note first." and puts the cursor in
+the box. The athlete's
 Claude reads the comments with the session's date and title. How comments are kept is
 [the plan's](../../../plan/athlete-input/athlete-comments/README.md).
 

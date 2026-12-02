@@ -8,7 +8,7 @@ depends_on: [completion-tick, swim-reports]
 # Swim report
 
 On a planned swim no device has recorded, the athlete types what they swam and presses Send, the screen's
-primary action, which says what it needs until something is typed; the same card offers
+primary action, never drawn disabled (pressed empty, it asks for the words); the same card offers
 [Mark completed](../completion-tick/README.md) without the sets. The reading runs on the server, so the
 athlete can leave and find it where it stands. A clean reading is recorded on that one press, as a set
 table. A reading in doubt comes back as a draft, one question per contested set, recorded once answered.

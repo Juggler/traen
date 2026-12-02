@@ -60,10 +60,14 @@ The non-negotiables:
   literal anywhere else.
 - **Lines**: `--border-1`, `--divider` and `--border-2` only decorate; a control's edge is
   `--border-control` (3:1).
-- **Disabled buttons**: a flat panel (`--surface-2`, its label in `--ink-3`, no edge), never dashed
-  and never faded (a disabled field keeps a dashed edge: a field with none reads as plain text). It stays focusable (`aria-disabled`) and says why it cannot act, as its
-  description: under it once focused or pressed, or at once where the reason is not obvious
-  (`Button.svelte`, `reason` and `explain`).
+- **Disabled buttons, as few as possible**: a button that sends what the athlete wrote is never
+  disabled for an empty box; pressed empty, it says what it needs and puts the cursor there (a grey
+  Send read as broken to every reviewer on 12-02; the GOV.UK Design System, "Disabled buttons":
+  they "can confuse some users, so avoid them if possible"). Where one must be disabled, it is a flat
+  panel (`--surface-2`, its label in `--ink-3`, no edge), never dashed and never faded (a disabled
+  field keeps a dashed edge: a field with none reads as plain text). It stays focusable
+  (`aria-disabled`) and says why it cannot act, as its description: under it once focused or
+  pressed, or at once where the reason is not obvious (`Button.svelte`, `reason` and `explain`).
 - **Components**: `web/src/lib/components/` (the intensity profile, the session card, the figure
   block, the photo frame, among others).
 - **Cards**: one card, `.card` in `web/src/app.css` (`--surface`, `--r-card`, `--shadow-card`, no

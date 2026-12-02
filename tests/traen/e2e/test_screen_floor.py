@@ -14,10 +14,11 @@ A screen joins `SCREENS` in the PR that redesigns it, with its primary action's 
 what Enter on it must lead to: a URL; for an action that acts where it is, `PRESSED` (the
 server accepts its write, the control reports itself pressed and keeps the focus, in sight,
 through the re-render the write brings, and a reload still shows it pressed); or, for an action
-that cannot act yet, `DESCRIBED` (it stays focused and shows the reason it describes itself
-with). Today is the first (TASK-010). Session follows (TASK-011): a planned run (its completion
+that needs an entry first, `DESCRIBED` (it is never disabled for it, ui-ux.md "Disabled buttons":
+Enter puts the focus in the field it needs, which shows what to write as its description).
+Today is the first (TASK-010). Session follows (TASK-011): a planned run (its completion
 toggle), a done run (its activity) and a planned swim (the swim report's Send, which says what it
-needs while the field is empty: the gallery's swim is two days ahead, which offers no report, so
+needs when pressed with the field empty: the gallery's swim is two days ahead, which offers no report, so
 the test reads it as today's, `_AS_TODAY`). Week (TASK-012) and Stats (TASK-013) are `READING` screens: their
 one action, "Ask coach about this week" and "about this chart", went with the in-app coach (the
 final-design cleanup, decision D5), so they meet the rest of the floor, with the content they show
@@ -58,7 +59,8 @@ MAX_TABS = 80
 
 #: What Enter on a primary action that acts in place must lead to: its write accepted, the control pressed.
 PRESSED = "pressed"
-#: What Enter on a primary action that cannot act yet must lead to: its reason, shown.
+#: What Enter on a primary action that needs an entry first must lead to: the focus in that field, which
+#: shows what to write as its description.
 DESCRIBED = "described"
 #: A screen with no primary action, read rather than acted on: it meets the rest of the floor.
 READING = "reading"
@@ -302,10 +304,12 @@ def test_a_redesigned_screen_meets_the_floor(page_factory, dashboard_url, shared
     else:
         page.keyboard.press("Enter")
     if leads_to == DESCRIBED:
-        page.wait_for_function("""(el) => el === document.activeElement && el.getAttribute('aria-disabled') === 'true'
-            && (el.getAttribute('aria-describedby') || '').split(' ').some((id) => {
-                 const r = document.getElementById(id);
-                 return r && r.getClientRects().length > 0 && r.innerText.trim().length > 0; })""",
+        page.wait_for_function("""(el) => {
+            const field = document.activeElement;
+            return el.getAttribute('aria-disabled') !== 'true' && field?.matches('textarea, input')
+              && (field.getAttribute('aria-describedby') || '').split(' ').some((id) => {
+                   const r = document.getElementById(id);
+                   return r && r.getClientRects().length > 0 && r.innerText.trim().length > 0; }); }""",
                                arg=control, timeout=TIMEOUT)
     elif leads_to != PRESSED:
         expect(page).to_have_url(re.compile(leads_to), timeout=TIMEOUT)

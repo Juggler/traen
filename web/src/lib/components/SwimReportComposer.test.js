@@ -32,14 +32,14 @@ describe("SwimReportComposer", () => {
     expect(body).not.toContain("role=\"status\"");
   });
 
-  test("Send is the shared button: the primary action on a planned swim, focusable while empty, saying why", () => {
+  test("Send is the shared button: the primary action on a planned swim, never drawn disabled", () => {
     const body = render(SwimReportComposer, { props: { session, primary: true } }).body;
-    expect(body).toMatch(/class="btn primary[^"]*"[^>]*aria-disabled="true"/);
+    expect(body).toMatch(/class="btn primary/);
+    // A grey Send read as broken to every reviewer (UI review 2026-12-02): it stays ready, and says
+    // what it needs only once pressed with the box empty (SessionDetail.browser.test.js).
+    expect(body).not.toMatch(/aria-disabled="true"/);
     expect(body).not.toMatch(/<button[^>]*\sdisabled/);
-    // Said on the screen while the box is empty, not only once it is pressed: a flat Send alone read as
-    // broken (UI review 2026-12-02).
-    expect(body).toMatch(/<span id="[^"]+-reason" class="reason[^"]*">Write what you swam first\.<\/span>/);
-    expect(body).not.toMatch(/class="reason[^"]*" hidden/);
+    expect(body).not.toContain("Write what you swam first.");
     expect(html()).toMatch(/class="btn secondary/);
     // Its label is the heading of the card it finishes the swim in, primary or not.
     for (const markup of [body, html()]) {
