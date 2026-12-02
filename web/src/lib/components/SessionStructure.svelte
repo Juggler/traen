@@ -39,10 +39,10 @@
   const sendOffs = (list) => (list ?? []).some((s) => s.kind === "group" && (s.send_off || sendOffs(s.children)));
   const explained = $derived(sendOffs(steps));
   /** The rest between a set's efforts, with the recovery's target: "5 min recovery between, 130 W (52% FTP)".
-   *  One part of the spec line, so it breaks only before or after it, never inside it. */
+   *  One part of the spec line; a line too narrow for it breaks it before the target, never inside it. */
   const between = (rest) => {
     if (!rest) return null;
-    const at = targetWords(rest.intensity_target);
+    const at = targetWords(rest.intensity_target)?.replace(/ /g, " ");
     return `${restWords(rest)} between${at ? `, ${at}` : ""}`;
   };
 </script>

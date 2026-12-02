@@ -315,8 +315,9 @@ export function strengthCounts(session) {
  * bug hunt's BH-49). A mark made before that rule stays a toggle, so it can be taken back.
  *
  * `toggle` is the completion control and whether it is locked. `activity` says "View activity
- * data" shows. `swim` says the swim report's composer shows: as the primary action, or below the
- * actions on a swim already marked done by hand. `strength` is the live set count of the log,
+ * data" shows. `swim` says the swim report's composer shows, in one card with the toggle: its Send
+ * the primary action, or a secondary one on a swim already marked done by hand, whose report upgrades
+ * the mark. `strength` is the live set count of the log,
  * `{ planned, logged, pending }`, or null.
  */
 export function sessionActions(session, strength = null) {

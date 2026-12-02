@@ -7,8 +7,8 @@ import { grey, planned as plannedShoe } from "../fixtures/shoes.js";
 import { json } from "../testing.js";
 
 // The kind of run on a planned run's shoe (WP46 PR 3, part 2), as traen/schemas/shoes.py serves it: "Read as:
-// <label>", "Set by you" when the athlete set it, and "Change kind" listing the kinds (never "Test") and
-// "traen's reading".
+// <label>", "Set by you" when the athlete set it, and "Kind of run" listing the kinds (never "Test") and
+// "traen's reading", behind the row's Change with the shoe's own control.
 const KINDS = [
   ["race", "Race or race-pace run"], ["track_intervals", "Track session"],
   ["fast_intervals", "Fast intervals off the track"], ["tempo", "Tempo, threshold or fartlek"],
@@ -48,7 +48,7 @@ describe("the kind of a planned run", () => {
     show(planned());
     expect(readAs()).toBe("Read as: Easy run");
     expect(setBy()).toBeNull();
-    expect(target.querySelector(".kind label").textContent).toContain("Change kind");
+    expect(target.querySelector(".kind label").textContent).toContain("Kind of run");
   });
 
   it("offers every kind by its label and traen's reading, never Test", () => {

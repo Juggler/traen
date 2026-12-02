@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { EASY_RUN, OPEN_RUN, SWEET_SPOT, SWIM_WITHOUT_CSS } from "./fixtures/sessions.js";
-import { describe as describeProfile, heightOf, keyOf, labels, layout, mainSegment, NO_TARGET_HEIGHT, placeLabels, placeRow, REST_SHARE, segmentsOf } from "./intensityProfile.js";
+import { describe as describeProfile, heightOf, keyOf, labels, layout, mainSegment, NO_TARGET_HEIGHT, placeLabels, placeRow, repeatsTheStep, REST_SHARE, segmentsOf } from "./intensityProfile.js";
 import { stepDuration } from "./durations.js";
 
 const laid = (session) => layout(segmentsOf(session.structure.steps));
@@ -142,8 +142,8 @@ describe("the intensity profile's geometry (m003 FEAT-005, UX-006)", () => {
     expect(segs.every((s) => s.basis === "distance" && s.tone === "no-target")).toBe(true);
     segs.forEach((s) => near(s.width, 1 / 6));
     near(segs.reduce((t, s) => t + s.width, 0), 1);
-    // The key says the row is by distance, and why: the time needs CSS.
-    expect(keyOf(segs, { sport: "swim" }).map((k) => k.word)).toEqual(["No target", "Widths by distance · no CSS yet"]);
+    // The key says plainly that the bars' widths are distances; why there is no time is the card's to say.
+    expect(keyOf(segs).map((k) => k.word)).toEqual(["No target", "Bar widths show distance"]);
     expect(labels(SWIM_WITHOUT_CSS.structure.steps, segs).map((l) => `${l.value} ${l.name}`))
       .toEqual(["300 m Warm-up", "4 × 300 m Main set", "300 m Cool-down"]);
     expect(describeProfile(lbls(SWIM_WITHOUT_CSS.structure.steps))).toBe("300 m warm-up, 4 × 300 m main set, 300 m cool-down");
@@ -209,12 +209,12 @@ describe("the intensity profile's geometry (m003 FEAT-005, UX-006)", () => {
     expect(reps.every((s) => s.tone === "main" && s.missing && s.word === "No CSS yet" && s.height === NO_TARGET_HEIGHT))
       .toBe(true);
     // The key dots the missing threshold, as on every sport, though only the main work lacks it.
-    expect(keyOf(segs, { sport: "swim" })).toEqual([
-      { swatch: "hatch", word: "No target" }, { swatch: "dots", word: "No CSS yet" }, { swatch: null, word: "Widths by distance" },
+    expect(keyOf(segs)).toEqual([
+      { swatch: "hatch", word: "No target" }, { swatch: "dots", word: "No CSS yet" }, { swatch: null, word: "Bar widths show distance" },
     ]);
-    // A run's distances without threshold pace are keyed by that.
+    // A run's distances say the same, in the same words.
     const run = layout(segmentsOf([untimed("Warm-up", "2 km"), untimed("Cool-down", "1 km")]), { sport: "run" });
-    expect(keyOf(run, { sport: "run" }).at(-1).word).toBe("Widths by distance · no threshold pace yet");
+    expect(keyOf(run).at(-1).word).toBe("Bar widths show distance");
   });
 
   it("keys a target without its threshold by the threshold it is missing, never as no target", () => {
@@ -238,11 +238,20 @@ describe("the intensity profile's geometry (m003 FEAT-005, UX-006)", () => {
     expect(laid(SWEET_SPOT).some((s) => s.missing)).toBe(false);
   });
 
+  it("knows a profile that would only repeat the session's one step: a single step without a target", () => {
+    expect(repeatsTheStep([step("Easy run", 2400, null)])).toBe(true);
+    // A target, a second step or a set each give the drawing something the step alone does not say.
+    expect(repeatsTheStep([step("Steady", 2400, 0.8, watts("200", "80% FTP"))])).toBe(false);
+    expect(repeatsTheStep([warm, step("Easy run", 2400, null)])).toBe(false);
+    expect(repeatsTheStep([group("Strides", 6, [step("Stride", 20, null), step("Walk", 60, null, null, "rest")])])).toBe(false);
+    expect(repeatsTheStep([])).toBe(false);
+  });
+
   it("keeps the fixed share for a step with no duration that is not a distance, outlined and named", () => {
     const segs = layout(segmentsOf([step("Warm-up", 600, null), untimed("Climb", "to the top", "open_step"), untimed("Swim", "400 m")]),
       { sport: "swim" });
     expect(segs.map((s) => s.basis)).toEqual(["time", "time", "time"]);
-    expect(keyOf(segs, { sport: "swim" }).map((k) => k.word)).toEqual(["No target", "No duration", "No CSS yet"]);
+    expect(keyOf(segs).map((k) => k.word)).toEqual(["No target", "No duration", "No CSS yet"]);
   });
 
   it("draws a step without a duration as tall as its intensity, and as low as no target without one", () => {

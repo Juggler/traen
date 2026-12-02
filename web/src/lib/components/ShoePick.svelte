@@ -8,11 +8,12 @@
   // every run of the run's kind (WP46 PR 2): one tap sets the pin; ignored, it changes nothing else.
   //
   // On the session page the shoe is one compact row of the session's kit (UI review 2026-12-02): a "Shoe"
-  // label column, the name, the rule line, the warning, and a line of state and actions: "Not confirmed" as
-  // its amber tag, then Confirm and Change as text buttons 44 px tall. Change opens the choice (the shoe and
-  // the kind of run, each a select, with the kind's line) instead of showing it always. Confirmed, the tag
-  // gives way to "Confirmed" in the same place, the rule line the athlete confirmed stays, and Change stays
-  // beside it, so nothing under the row moves (a reviewer saw the controls vanish and the rows jump 90 px).
+  // label column, the name with Change beside it, the rule line, the warning, and the state: "Not confirmed"
+  // as its amber tag with Confirm, text buttons 44 px tall. Change opens the choice (the shoe and the kind of
+  // run, each a select, with the kind's line) instead of showing it always. Confirmed, the tag and Confirm
+  // give way to "Confirmed" on a line of the same height, the rule line the athlete confirmed stays, and
+  // Change stays where it was, so nothing under the row moves (a reviewer saw the controls vanish and the
+  // rows jump 90 px).
   import { flushSync } from "svelte";
   import Button from "./Button.svelte";
   import ShoeWarning from "./ShoeWarning.svelte";
@@ -108,49 +109,53 @@
   <div class="kitrow" role="group" aria-labelledby="{uid}-cap" aria-busy={busy ? "true" : undefined}>
     <span class="cap" id="{uid}-cap">Shoe</span>
     <div class="val">
-      {#if shown.shoe}
-        <span class="name">{shown.shoe.name}<span class="type">{` · ${typeLabel(shown.shoe.word)}`}</span></span>
-      {:else}
-        <span class="none" class:prompt={shown.emptyLine !== "No shoe yet"}>{shown.emptyLine}</span>
-      {/if}
-      {#if rule}<span class="sub">{rule}</span>{/if}
-      {#if shown.warning}<ShoeWarning warning={shown.warning} />{/if}
-
-      <div class="line">
-        {#if shown.notConfirmed && shown.shoe}
-          <span class="tag">Not confirmed</span>
-          <button type="button" class="txt" aria-busy={busy ? "true" : undefined} onclick={confirm}>Confirm</button>
-        {:else if confirmed}
-          <span class="ok" role="status">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4 9-9.5" /></svg>Confirmed
-          </span>
+      <div class="top">
+        {#if shown.shoe}
+          <!-- The type breaks to a line of its own, never at its hyphen ("Max-cushion"). -->
+          <span class="name">{shown.shoe.name}<span class="type">{" · "}<span class="nw">{typeLabel(shown.shoe.word)}</span></span></span>
+        {:else}
+          <span class="none" class:prompt={shown.emptyLine !== "No shoe yet"}>{shown.emptyLine}</span>
         {/if}
         <button type="button" class="txt" bind:this={changeButton} aria-expanded={open} aria-controls="{uid}-choice"
                 onclick={() => (open = !open)}>{open ? "Done" : shown.shoe ? "Change" : "Pick a shoe"}</button>
       </div>
+      {#if rule}<span class="sub">{rule}</span>{/if}
+      {#if shown.warning}<ShoeWarning warning={shown.warning} />{/if}
+
+      {#if (shown.notConfirmed && shown.shoe) || confirmed}
+        <!-- One line, the same height in either state, so confirming moves nothing under it. -->
+        <div class="line">
+          {#if shown.notConfirmed}
+            <span class="tag">Not confirmed</span>
+            <button type="button" class="txt" aria-busy={busy ? "true" : undefined} onclick={confirm}>Confirm</button>
+          {:else}
+            <span class="ok" role="status">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4 4 9-9.5" /></svg>Confirmed
+            </span>
+          {/if}
+        </div>
+      {/if}
       {#if error}<p class="err" role="alert">{error}</p>{/if}
 
       <div class="choice" id="{uid}-choice" hidden={!open}>
-        {#if open}
-          <label class="field">
-            <span class="lbl">Shoe for this run</span>
-            {@render shoeSelect(undefined)}
-          </label>
-          {#if shown.kinds.length}
-            <div class="kind" aria-labelledby="{uid}-kind" role="group" aria-busy={kindBusy ? "true" : undefined}>
-              <label class="field">
-                <span class="lbl" id="{uid}-kind">Kind of run</span>
-                <select value={shown.kindValue} disabled={kindBusy} onchange={(e) => chooseKind(e.currentTarget.value)}>
-                  <option value="">traen's reading</option>
-                  {#each shown.kinds as k (k.kind)}<option value={k.kind}>{k.label}</option>{/each}
-                </select>
-              </label>
-              {#if shown.kindLine}
-                <p class="kline"><span class="read">{shown.kindLine}</span>{#if shown.kindSetByYou}{" "}<span class="setby">Set by you</span>{/if}</p>
-              {/if}
-              {#if kindError}<p class="err" role="alert">{kindError}</p>{/if}
-            </div>
-          {/if}
+        <label class="field">
+          <span class="lbl">Shoe for this run</span>
+          {@render shoeSelect(undefined)}
+        </label>
+        {#if shown.kinds.length}
+          <div class="kind" aria-labelledby="{uid}-kind" role="group" aria-busy={kindBusy ? "true" : undefined}>
+            <label class="field">
+              <span class="lbl" id="{uid}-kind">Kind of run</span>
+              <select value={shown.kindValue} disabled={kindBusy} onchange={(e) => chooseKind(e.currentTarget.value)}>
+                <option value="">traen's reading</option>
+                {#each shown.kinds as k (k.kind)}<option value={k.kind}>{k.label}</option>{/each}
+              </select>
+            </label>
+            {#if shown.kindLine}
+              <p class="kline"><span class="read">{shown.kindLine}</span>{#if shown.kindSetByYou}{" "}<span class="setby">Set by you</span>{/if}</p>
+            {/if}
+            {#if kindError}<p class="err" role="alert">{kindError}</p>{/if}
+          </div>
         {/if}
       </div>
       {@render offerRow()}
@@ -195,25 +200,31 @@
 
 <style>
   /* The session's kit row: the label column the kit's other rows use (SessionDetail .kit), then the value. */
-  .kitrow { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: var(--space-3); min-width: 0; }
+  .kitrow { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: var(--space-3); align-items: baseline;
+            min-width: 0; }
   .cap { font: 600 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
   .val { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .name { font: 500 var(--fs-ui)/1.45 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
+  .name { font: 500 var(--fs-body)/1.45 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
   .type { font-weight: 500; color: var(--ink-2); }
-  .none { font: 500 var(--fs-ui)/1.45 var(--font-ui); color: var(--ink-2); }
+  .nw { white-space: nowrap; }
+  .none { font: 500 var(--fs-body)/1.45 var(--font-ui); color: var(--ink-2); }
   .none.prompt { color: var(--ink-1); }
   .sub { font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
   .val :global(.warn) { margin-top: var(--space-1); }
-  /* State and actions on one line; the 44 px buttons reach into the space around it rather than push it. */
-  .line { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-3);
+  /* The name, and Change at its end; the 44 px button reaches into the space around the line rather than
+     push it. */
+  .top { display: flex; align-items: baseline; justify-content: space-between; column-gap: var(--space-3); min-width: 0; }
+  .top .txt { flex: none; margin: calc(-1 * var(--space-3)) calc(-1 * var(--space-1)) calc(-1 * var(--space-3)) 0; }
+  /* The state, one line 44 px tall whichever it shows. */
+  .line { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-3); min-height: 44px;
           margin: calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-2)); }
-  .tag { font: 600 var(--fs-caption)/1.4 var(--font-ui); color: var(--warn); background: var(--warn-soft);
+  .tag { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--warn); background: var(--warn-soft);
          border-radius: var(--r-chip); padding: 2px var(--space-2); white-space: nowrap; }
   .ok { display: inline-flex; align-items: center; gap: var(--space-1); font: 600 var(--fs-meta)/1.4 var(--font-ui);
         color: var(--done-ink); white-space: nowrap; }
   .ok svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
             stroke-linejoin: round; }
-  .txt { min-height: 44px; padding: 0 var(--space-1); background: none; border: none; cursor: pointer; white-space: nowrap;
+  .txt { min-width: 44px; min-height: 44px; padding: 0 var(--space-1); background: none; border: none; cursor: pointer; white-space: nowrap;
          font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0); text-decoration: underline; text-underline-offset: 3px;
          text-decoration-thickness: 1px; }
   .txt[aria-busy="true"] { cursor: progress; color: var(--ink-3); }

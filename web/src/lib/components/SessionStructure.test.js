@@ -18,7 +18,7 @@ describe("swim drills and kit", () => {
     const block = { kind: "group", name: "Drills", intent: "technique", equipment: [],
       children: [drillSet("Catch-up", ["fins", "snorkel"]), drillSet("Fist", ["fins"])] };
     const body = bare(render(SessionStructure, { props: { steps: [block] } }).body);
-    expect(body).toMatch(/<span class="nm[^"]*">Catch-up<span class="tag[^"]*">Drill<\/span><\/span><span class="amt[^"]*">2 × 50 m<\/span>/);
+    expect(body).toMatch(/<span class="amt[^"]*">2 × 50 m<\/span> <div class="cell[^"]*"><p class="nm[^"]*">Catch-up<span class="tag[^"]*">Drill<\/span><\/p>/);
     expect(body).toContain("Focus: feel the catch-up");
     expect(body).toMatch(/<ul class="kit[^"]*" aria-label="Kit"><li class="chip[^"]*">Fins<\/li><li class="chip[^"]*">Snorkel<\/li><\/ul>/);
     // The kit is no longer fine print.
@@ -37,7 +37,61 @@ describe("swim drills and kit", () => {
     const body = bare(render(SessionStructure, { props: { steps: [step] } }).body);
     expect(body).not.toContain('class="kit');
     expect(body).not.toContain('class="tag');
-    expect(body).toMatch(/<span class="nm[^"]*">Steady<\/span>/);
+    expect(body).toMatch(/<p class="nm[^"]*">Steady<\/p>/);
+  });
+});
+
+// The set sheet (UI review 2026-12-02): each row leads with its amount in a column of its own, the
+// name beside it; the rest, the send-off and an RPE without a target are one quiet spec line, the
+// send-off said once per row; what a send-off is, said once under the table; the main step on a panel.
+describe("the set sheet", () => {
+  const pace = (value) => ({ of: "css", relative: "CSS +0 s/100 m", is_relative: false, value, unit: "/100 m",
+                             threshold: "CSS 1:50/100 m" });
+  const swim = (name, measure, extra = {}) => ({ kind: "work", name, intent: "work", measure, rpe: null, targets: [],
+                                                 equipment: [], ...extra });
+  const rest = { kind: "rest", name: "Rest", intent: "rest", measure: "20 s", targets: [], equipment: [] };
+  const set = (name, effort, extra = {}) => ({ kind: "group", name, intent: "work", count: 8, equipment: [],
+                                               children: [effort, rest], ...extra });
+  const rows = (body) => body.split('<li class="row').slice(1);
+
+  it("leads each row with its amount, the name beside it, and the main step on a panel", () => {
+    const steps = [swim("Warm-up", "400 m"), set("Main set", swim("100 hard", "100 m", { intensity_target: pace("1:45") })),
+      swim("Cool-down", "200 m")];
+    const body = bare(render(SessionStructure, { props: { steps, main: 1 } }).body);
+    const [warm, main, cool] = rows(body);
+    expect(warm).toMatch(/<span class="no[^"]*">1<\/span> <span class="amt[^"]*">400 m<\/span> <div class="cell[^"]*"><p class="nm[^"]*">Warm-up<\/p>/);
+    expect(main).toMatch(/^ [^"]*main[^"]*">/);
+    expect(main).toMatch(/<span class="amt[^"]*">8 × 100 m<\/span>[\s\S]*<p class="nm[^"]*">Main set<\/p> <p class="sub[^"]*">100 hard<\/p>/);
+    expect(warm).not.toMatch(/main/);
+    // A step with neither a target nor an RPE says so, as the first word of its spec line.
+    expect(warm).toMatch(/<p class="spec[^"]*">[\s\S]*No target/);
+    // The rest between the efforts, one part of the line.
+    expect(main).toMatch(/<p class="spec[^"]*">[\s\S]*>20 s rest between<\/span>/);
+  });
+
+  it("says a send-off once in its row, and once under the table what a send-off is", () => {
+    const steps = [set("Main set", swim("100 steady", "100 m"), { send_off: "1:55" }),
+      set("Second set", swim("100 @ 1:40, on 1:50", "100 m"), { send_off: "1:50" })];
+    const body = bare(render(SessionStructure, { props: { steps } }).body);
+    const [first, second] = rows(body);
+    expect(first.match(/On 1:55/g)).toHaveLength(1);
+    // The plan's own words already say it: the row says it once, in them.
+    expect(second).toContain("100 @ 1:40, on 1:50");
+    expect(second).not.toContain("On 1:50");
+    expect(body.match(/is a send-off/g)).toHaveLength(1);
+    expect(body).toMatch(/<\/ol>\s*<p class="note[^"]*">“On” is a send-off/);
+    // No send-off, no note.
+    const plain = bare(render(SessionStructure, { props: { steps: [set("Main set", swim("100 steady", "100 m"))] } }).body);
+    expect(plain).not.toContain("send-off");
+  });
+
+  it("keeps a recovery's target with its rest, never broken inside the target", () => {
+    const watts = { of: "ftp", relative: "52% FTP", is_relative: false, value: "130", unit: "W", threshold: "FTP 250 W" };
+    const ride = set("Main set", swim("Work", "10 min", { intensity_target: { ...watts, value: "245", relative: "98% FTP" } }),
+      { count: 3, children: [swim("Work", "10 min"), { kind: "work", name: "Recovery", intent: "recovery", measure: "5 min",
+                                                       intensity_target: watts, targets: [], equipment: [] }] });
+    const body = render(SessionStructure, { props: { steps: [ride] } }).body;
+    expect(body).toContain("5 min recovery between, 130 W (52% FTP)");
   });
 });
 

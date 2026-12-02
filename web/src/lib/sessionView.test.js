@@ -141,12 +141,16 @@ describe("the session's one primary action (UX-004, UX-008)", () => {
     expect(sessionActions({ ...run, status: "missed" }).primary.label).toBe("Mark completed");
   });
 
-  it("opens the activity once the session is done, and keeps the toggle beside it", () => {
+  it("keeps a hand mark's toggle as the primary, its activity beside it, and opens a device's activity", () => {
+    // Marked by hand: the pressed toggle stays where the thumb pressed it and the activity the mark made is
+    // a secondary action, never a new primary one landing under the thumb (UI review 2026-12-02).
     const done = { ...run, status: "completed", activity_key: "7300000001", execution: { provenance: "manual_logged" } };
-    expect(sessionActions(done)).toEqual({ primary: { kind: "activity", label: "View activity data" },
+    expect(sessionActions(done)).toEqual({ primary: { kind: "toggle", label: "Completed" },
                                           toggle: { done: true, locked: false }, activity: true, swim: false });
+    // Recorded by a device: its data is the one action, the toggle locked.
     const watch = { ...done, execution: { provenance: "garmin_matched" } };
-    expect(sessionActions(watch).toggle).toEqual({ done: true, locked: true });
+    expect(sessionActions(watch)).toEqual({ primary: { kind: "activity", label: "View activity data" },
+                                           toggle: { done: true, locked: true }, activity: true, swim: false });
   });
 
   it("keeps the pressed toggle while a fresh mark's activity is still on its way", () => {
@@ -159,7 +163,9 @@ describe("the session's one primary action (UX-004, UX-008)", () => {
       primary: { kind: "log", label: "Log all sets" }, toggle: null, activity: false, swim: false });
     const logging = { ...strength, status: "completed", activity_key: "m1", execution: { provenance: "manual_logged" } };
     expect(sessionActions(logging, { planned: 8, logged: 3, pending: 5 }).primary.label).toBe("Log remaining sets");
-    expect(sessionActions(logging, { planned: 8, logged: 8, pending: 0 }).primary.label).toBe("View activity data");
+    // Every set logged: the done state, calm, with the activity beside it.
+    expect(sessionActions(logging, { planned: 8, logged: 8, pending: 0 })).toMatchObject({
+      primary: { kind: "toggle", label: "Completed" }, activity: true });
     expect(sessionActions({ ...logging, execution: { provenance: "garmin_matched" } }, { planned: 8, logged: 3, pending: 5 })
       .primary.label).toBe("View activity data"); // a device owns the log: read only
   });
@@ -169,10 +175,10 @@ describe("the session's one primary action (UX-004, UX-008)", () => {
                    execution: null };
     expect(sessionActions(swim)).toEqual({ primary: { kind: "swim", label: "Send" },
                                           toggle: { done: false, locked: false }, activity: false, swim: true });
-    // Done: the activity, as on every sport, with the composer below it to upgrade a mark; recorded by a
-    // watch, the composer is gone with the toggle.
+    // Marked by hand: the pressed toggle, as on every sport, the composer still there to upgrade the mark;
+    // recorded by a watch, the composer is gone with the toggle.
     const done = { ...swim, status: "completed", activity_key: "s9", execution: { provenance: "manual_logged" } };
-    expect(sessionActions(done)).toMatchObject({ primary: { kind: "activity" }, swim: true });
+    expect(sessionActions(done)).toMatchObject({ primary: { kind: "toggle" }, activity: true, swim: true });
     expect(sessionActions({ ...done, execution: { provenance: "garmin_matched" } }))
       .toMatchObject({ primary: { kind: "activity" }, swim: false });
   });
@@ -282,7 +288,7 @@ describe("the session card's figures, true in every state (UX-003, UX-008)", () 
                    structure: { kind: "endurance", steps: SWIM.map(untimed) }, execution: null };
     expect(untimedDistance(swim.structure.steps)).toBe(true);
     expect(untimedDistance(SWIM)).toBe(false);
-    expect(keyFigures(swim)).toEqual([{ value: "1,800", unit: "m", caption: ["Distance", "time needs your CSS"],
+    expect(keyFigures(swim)).toEqual([{ value: "1,800", unit: "m", caption: ["Distance", "time shows once your CSS is known"],
                                         size: "hero", metric: "distance", done: false }]);
   });
 });

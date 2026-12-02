@@ -39,6 +39,74 @@ const write = (text) => {
   flushSync();
 };
 
+describe("the record card's note", () => {
+  const row = () => button("Add a note about this session");
+
+  it("opens its box from the row, and the box takes the focus", () => {
+    show();
+    const note = target.querySelector(`#${row().getAttribute("aria-controls")}`);
+    expect([row().getAttribute("aria-expanded"), note.hidden, note.contains(box())]).toEqual(["false", true, true]);
+    row().click();
+    flushSync();
+    expect([row().getAttribute("aria-expanded"), note.hidden, document.activeElement]).toEqual(["true", false, box()]);
+    row().click();
+    flushSync();
+    expect(note.hidden).toBe(true);
+  });
+
+  // The bug (UI review 2026-12-02): "Add" did nothing with the box empty, and nothing said why.
+  it("says why Add cannot act while the box is empty, sends nothing when pressed, and acts once there is a note", () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    show();
+    row().click();
+    flushSync();
+    const add = button("Add");
+    const reason = () => document.getElementById(add.getAttribute("aria-describedby").split(" ").at(-1));
+    expect([add.getAttribute("aria-disabled"), reason().textContent, reason().hidden]).toEqual(["true", "Write a note first.", false]);
+    add.click();
+    flushSync();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(reason().hidden).toBe(false);
+    write("Felt fine");
+    expect([add.getAttribute("aria-disabled"), reason().hidden]).toEqual([null, true]);
+    add.click();
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("finishing", () => {
+  it("keeps a hand mark's pressed toggle first, calm, with the activity it made after it", () => {
+    show();
+    // The props are read once; a completed run marked by hand stands in for the screen after the press.
+    unmount(app);
+    app = mount(SessionDetail, { target, props: { session: { ...run(), status: "completed", activity_key: "m_1",
+      execution: { provenance: "manual_logged", executed: false } }, embedded: true } });
+    flushSync();
+    const toggle = button("Completed");
+    const activity = button("View activity data");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    // Nothing orange lands where the thumb pressed: the only primary is the pressed toggle, and the
+    // activity's data comes after it, secondary.
+    expect(toggle.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(activity.classList.contains("secondary")).toBe(true);
+    expect([...target.querySelectorAll(".btn.primary")]).toEqual([toggle]);
+  });
+
+  it("finishes a swim in one card: the report, its Send saying what it needs, and marking it done without the sets", () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json({ job: null })));
+    app = mount(SessionDetail, { target, props: { session: { ...run(), id: "s_swim000042", sport: "swim", title: "Pool swim" },
+                                                  embedded: true } });
+    flushSync();
+    const card = target.querySelector('[aria-label="Log what you swam"]');
+    expect(card.querySelector("h2").textContent.trim()).toBe("Log what you swam");
+    const send = button("Send");
+    const mark = button("Mark completed");
+    expect([card.contains(send), card.contains(mark)]).toEqual([true, true]);
+    expect([send.classList.contains("primary"), mark.classList.contains("secondary")]).toEqual([true, true]);
+    expect(card.textContent).toContain("Write what you swam first.");
+  });
+});
+
 describe("a comment", () => {
   const listed = () => [...target.querySelectorAll(".comment .cbody")].map((c) => c.textContent);
   const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };

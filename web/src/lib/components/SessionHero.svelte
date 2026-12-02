@@ -5,8 +5,8 @@
   // (`figures`), a full-width row between the top and the profile (`lead`, the main set), and the
   // intensity profile at full size.
   //
-  // The photo floats in the card's top-right corner, half the card wide and of a fixed height, and the
-  // text flows around its curve (`shape-outside` on the same ellipse the crop cuts, held a space-5
+  // The photo floats in the card's top-right corner, under half the card wide and of a fixed height, and
+  // the text flows around its curve (`shape-outside` on the same ellipse the crop cuts, held a space-4
   // clear of it), so a long title runs on under the curve instead of down a narrow column, and the
   // figures sit side by side wherever the curve leaves them room (UI review 2026-12-02: a six-line
   // title in a column). The figures stay the largest text on the card. Without a photo the card keeps
@@ -34,7 +34,7 @@
 <article class="hero" aria-labelledby="hero-{session.id}">
   <div class="top">
     {#if photo}
-      <div class="photo"><PhotoFrame {photo} eager contours={2} sizes="(max-width: 720px) 50vw, 320px" /></div>
+      <div class="photo"><PhotoFrame {photo} eager contours={2} sizes="(max-width: 720px) 44vw, 280px" /></div>
     {:else}
       <svg class="sweep" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         <path class="fill" d="M100,0 H22 A78,78 0 0 0 100,78 Z" />
@@ -65,10 +65,12 @@
           box-shadow: var(--shadow-card); }
   /* Holds the floated corner, so what follows starts below the photo when the text is shorter. */
   .top { display: flow-root; }
-  /* UX-005 holds the photo to a quarter of the first viewport. The text keeps a space-5 off the curve,
-     clear of the two contour lines drawn outside it. */
-  .photo { float: right; width: 50%; height: clamp(232px, 62vw, 288px);
-           shape-outside: ellipse(100% 100% at 100% 0%); shape-margin: var(--space-5); }
+  /* UX-005 holds the photo to a quarter of the first viewport. Under half the card wide and not much
+     taller than the title's first lines, so the curve opens while the title is still running and a long
+     one widens under it. The text keeps a space-4 off the curve, clear of the two contour lines drawn
+     outside it. */
+  .photo { float: right; width: 44%; height: clamp(208px, 56vw, 248px);
+           shape-outside: ellipse(100% 100% at 100% 0%); shape-margin: var(--space-4); }
   .sweep { float: right; display: block; width: 30%; height: clamp(148px, 40vw, 196px);
            shape-outside: ellipse(100% 100% at 100% 0%); shape-margin: var(--space-4); }
   .sweep .fill { fill: var(--surface-2); }

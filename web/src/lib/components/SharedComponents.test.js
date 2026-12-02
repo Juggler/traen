@@ -69,7 +69,9 @@ describe("IntensityProfile (FEAT-005, UX-006)", () => {
   it("lays a swim without CSS out by distance, says so once in the key, labels each by its distance, and draws it low", () => {
     const doc = dom(IntensityProfile, { steps: SWIM_WITHOUT_CSS.structure.steps, sport: "swim" });
     const key = doc.querySelector(".key");
-    expect(key.textContent.match(/Widths by distance · no CSS yet/g)).toHaveLength(1);
+    // Plain words (UI review 2026-12-02): what the widths are; why there is no time is the card's to say.
+    expect(key.textContent.match(/Bar widths show distance/g)).toHaveLength(1);
+    expect(key.textContent).not.toContain("CSS");
     const labelled = [...doc.querySelectorAll(".lbl")].map((l) => text(l.innerHTML));
     expect(labelled).toEqual(["300 m Warm-up", "4 × 300 m Main set", "300 m Cool-down"]);
     expect(doc.querySelector(".labels").textContent).not.toContain("by distance");
@@ -162,12 +164,30 @@ describe("SessionHero, the opened session's card (UX-003, UX-004, TASK-011)", ()
     expect(withPhoto).not.toContain('class="sweep');
     const without = card({ photo: null });
     expect(without).not.toContain("<picture");
-    expect(without).toMatch(/class="top [^"]*nophoto/);
     expect(without).toMatch(/class="sweep/);
-    // Without a photo the figures sit in a row, and wrap when narrow.
-    const figs = rule("SessionHero", ".nophoto .figs");
-    expect(figs).toMatch(/flex-direction:\s*row\b/);
-    expect(figs).toMatch(/flex-wrap:\s*wrap\b/);
+    // The corner, photo or sweep, comes first and floats, the text flowing round its curve (UI review
+    // 2026-12-02: a long title ran down a narrow column beside the photo).
+    expect(withPhoto.indexOf('class="photo')).toBeLessThan(withPhoto.indexOf('class="text'));
+    expect(without.indexOf('class="sweep')).toBeLessThan(without.indexOf('class="text'));
+    for (const corner of [".photo", ".sweep"]) {
+      expect(rule("SessionHero", corner)).toMatch(/float:\s*right/);
+      expect(rule("SessionHero", corner)).toMatch(/shape-outside:\s*ellipse\(100% 100% at 100% 0%\)/);
+    }
+    // The figures run inline, side by side wherever the curve leaves them room.
+    expect(rule("SessionHero", ".figs :global(.fig)")).toMatch(/display:\s*inline-flex/);
+    // A display title's word space is the token's ("Easy run" read as "Easyrun").
+    expect(rule("SessionHero", ".title")).toContain("word-spacing: var(--display-word-space)");
+  });
+
+  it("draws no profile that would only repeat the session's one step, and says a main target once", () => {
+    const single = structuredClone(EASY_RUN);
+    single.structure.steps = [{ ...single.structure.steps[0], name: "Easy run", intensity_target: null }];
+    expect(card({ session: single })).not.toContain('class="profile');
+    expect(card()).toContain('class="profile');
+    // With the main-set row above stating its target, the profile does not say it again under its label.
+    const lead = snippet("<p>Main set 32 min</p>");
+    expect(card({ lead })).not.toMatch(/<span class="tv[^"]*">5:07–5:46 \/km<\/span>/);
+    expect(card()).toMatch(/<span class="tv[^"]*">5:07–5:46 \/km<\/span>/);
   });
 });
 

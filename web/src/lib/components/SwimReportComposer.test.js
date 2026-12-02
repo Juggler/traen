@@ -36,11 +36,15 @@ describe("SwimReportComposer", () => {
     const body = render(SwimReportComposer, { props: { session, primary: true } }).body;
     expect(body).toMatch(/class="btn primary[^"]*"[^>]*aria-disabled="true"/);
     expect(body).not.toMatch(/<button[^>]*\sdisabled/);
-    expect(body).toContain("Write what you swam first.");
+    // Said on the screen while the box is empty, not only once it is pressed: a flat Send alone read as
+    // broken (UI review 2026-12-02).
+    expect(body).toMatch(/<span id="[^"]+-reason" class="reason[^"]*">Write what you swam first\.<\/span>/);
+    expect(body).not.toMatch(/class="reason[^"]*" hidden/);
     expect(html()).toMatch(/class="btn secondary/);
-    // As the primary, its label is the card's module heading; as a secondary, a plain label.
-    expect(body.replace(/<!--[\s\S]*?-->/g, "")).toMatch(/<h2 class="h[^"]*"><label class="lbl[^"]*heading[^"]*"[^>]*>\s*Log what you swam/);
-    expect(html()).not.toContain("<h2");
+    // Its label is the heading of the card it finishes the swim in, primary or not.
+    for (const markup of [body, html()]) {
+      expect(markup.replace(/<!--[\s\S]*?-->/g, "")).toMatch(/<h2 class="h[^"]*"><label class="lbl[^"]*"[^>]*>\s*Log what you swam/);
+    }
   });
 
     test("working: where the reading stands, a way out, and permission to leave", () => {

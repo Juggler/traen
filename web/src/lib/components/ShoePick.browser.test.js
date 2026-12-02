@@ -20,6 +20,7 @@ afterEach(async () => {
 });
 
 const text = () => target.textContent.replace(/\s+/g, " ");
+const button = (label) => [...target.querySelectorAll("button")].find((b) => b.textContent.trim() === label);
 function choose(value) {
   const select = target.querySelector("select");
   select.value = value;
@@ -35,7 +36,15 @@ describe("a planned run's shoe", () => {
     expect(target.querySelector(".warn").textContent).toBe(WARNING);
     expect(target.querySelector(".warn svg").innerHTML).not.toContain("M12 4 2.5 20h19z"); // no hazard sign
     expect(target.querySelector(".warn svg path")).not.toBeNull();
-    expect([...target.querySelectorAll("button")].map((b) => b.textContent.trim())).toEqual(["Confirm"]);
+    // Change and Confirm, text buttons; the choice is behind Change, closed.
+    expect([...target.querySelectorAll("button")].map((b) => b.textContent.trim())).toEqual(["Change", "Confirm"]);
+    const change = button("Change");
+    const choice = target.querySelector(`#${change.getAttribute("aria-controls")}`);
+    expect([change.getAttribute("aria-expanded"), choice.hidden]).toEqual(["false", true]);
+    change.click();
+    flushSync();
+    expect([change.getAttribute("aria-expanded"), choice.hidden, change.textContent.trim()]).toEqual(["true", false, "Done"]);
+    expect(choice.querySelector("label").textContent).toContain("Shoe for this run");
   });
 
   it("confirms the pick with one tap: the athlete's choice at once, then the pages read again", async () => {
@@ -43,13 +52,35 @@ describe("a planned run's shoe", () => {
                                                              chosen_by: "athlete", rule_row: null }))));
     const before = interactions.planVersion;
     app = mount(ShoePick, { target, props: { kind: "session", id: "s_easy100042", view: planned() } });
-    target.querySelector("button").click();
+    button("Confirm").click();
     flushSync();
     expect(target.querySelector(".tag")).toBeNull(); // no longer "not confirmed", before the server answers
-    expect(target.querySelector(".sub")).toBeNull(); // an athlete's choice has no rule line
     const [url, init] = fetch.mock.calls[0];
     expect([url, init.method, JSON.parse(init.body)]).toEqual(["/api/sessions/s_easy100042/shoe", "PUT", { shoe_id: "a" }]);
     await vi.waitFor(() => expect(interactions.planVersion).toBe(before + 1));
+  });
+
+  // A reviewer saw the controls vanish and the rows under them jump about 90 px once Confirm was pressed
+  // (UI review 2026-12-02): the state now changes in place.
+  it("shows Confirmed in place: the rule line, the state's line and Change all stay", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    app = mount(ShoePick, { target, props: { kind: "session", id: "s_easy100042", view: planned() } });
+    const change = button("Change");
+    const line = target.querySelector(".line");
+    button("Confirm").focus();
+    button("Confirm").click();
+    flushSync();
+    expect(target.querySelector(".ok").textContent.trim()).toBe("Confirmed");
+    expect(target.querySelector(".ok").getAttribute("role")).toBe("status");
+    // The line that held the tag and Confirm holds the state now, and Change is the same control.
+    expect(target.querySelector(".line")).toBe(line);
+    expect(line.contains(target.querySelector(".ok"))).toBe(true);
+    expect(button("Change")).toBe(change);
+    expect(button("Confirm")).toBeUndefined();
+    // The rule line the athlete confirmed stays where it was, though an athlete's own pick carries none.
+    expect(target.querySelector(".sub").textContent).toBe("Easy run → max-cushion shoe");
+    // A keyboard keeps its place: the focus moves to Change, not to the page.
+    expect(document.activeElement).toBe(change);
   });
 
   it("changes the shoe at once and takes it back, with the server's sentence, when refused", async () => {
@@ -73,7 +104,9 @@ describe("a planned run's shoe", () => {
     expect(target.querySelector(".none").textContent).toBe("No shoe yet");
     expect([...target.querySelectorAll("option")].map((o) => o.textContent))
       .toEqual(["No shoe", "Soft pair (max-cushion shoe)", "Grey pair (daily shoe)"]);
-    expect(target.querySelector("label").textContent).toContain("Pick a shoe"); // the control is labelled
+    expect(button("Pick a shoe").getAttribute("aria-expanded")).toBe("false"); // the row's control says what it does
+    expect(target.querySelector("label").textContent).toContain("Shoe for this run"); // the choice is labelled
+    expect(target.querySelector(".line")).toBeNull(); // no shoe, no state to confirm
     choose("a");
     await tick();
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ shoe_id: "a" });

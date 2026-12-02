@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 import { createRawSnippet } from "svelte";
@@ -37,5 +39,21 @@ describe("Button", () => {
     expect(b.getAttribute("aria-busy")).toBe("true");
     expect(b.hasAttribute("aria-disabled")).toBe(false);
     expect(b.querySelector("svg")).toBe(null);
+  });
+
+  it("shows the reason at once where it is not obvious (`explain`), and only while disabled", () => {
+    const explained = button({ disabled: true, explain: true, reason: "Write what you swam first.", children: label("Send") });
+    expect(explained.ownerDocument.getElementById(explained.getAttribute("aria-describedby")).hidden).toBe(false);
+    const able = button({ explain: true, reason: "Write what you swam first.", children: label("Send") });
+    expect(able.ownerDocument.getElementById(able.getAttribute("aria-describedby")).hidden).toBe(true);
+  });
+
+  it("draws a disabled button as a flat panel, never with a dashed edge (UI review 2026-12-02)", () => {
+    const css = (readFileSync(join(import.meta.dirname, "Button.svelte"), "utf8").match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "")
+      .replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).not.toMatch(/dashed/);
+    const disabled = css.match(/\.btn\[aria-disabled="true"\][^{]*\{([^}]*)\}/)?.[1] ?? "";
+    expect(disabled).toContain("background: var(--surface-2)");
+    expect(disabled).toContain("border-color: transparent");
   });
 });
