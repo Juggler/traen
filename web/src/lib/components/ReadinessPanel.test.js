@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { render } from "svelte/server";
-import ReadinessPanel from "./ReadinessPanel.svelte";
+import ReadinessPanel, { figureParts } from "./ReadinessPanel.svelte";
 import { bare } from "../testing.js";
 
 // Today's Overnight panel lays out the server's words (traen/pages/dashboard/readiness.py): the
-// "Off range" chip only where the server sends `off_range`, never on a stale row, every line and
+// words "Off range" only where the server sends `off_range`, never on a stale row, every line and
 // the summary as served, and a date on each row whose night is not the day the panel reads.
 const ADVERSE = {
   as_of: "2026-06-18",
   read_day: "2026-06-18",
   summary: "HRV and resting HR 7-day averages are both outside your usual range.",
   metrics: [
-    { key: "hrv", label: "HRV trend", value: "52 ms", sub: "7-day average below your usual range for 3 or more days",
+    { key: "hrv", label: "HRV", value: "52 ms", sub: "7-day average below your usual range for 3 or more days",
       as_of: "2026-06-18", flag: "off_range", stale: false },
     { key: "resting_hr", label: "Resting HR", value: "51 bpm", sub: "7-day average above your usual range",
       as_of: "2026-06-18", flag: "off_range", stale: false },
@@ -26,11 +26,21 @@ const subs = (body) => [...body.matchAll(/<small class="sub[^"]*">([^<]*)<\/smal
 const text = (body) => body.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 describe("the Overnight panel", () => {
-  it("is headed Overnight and chips each row the server marks off range", () => {
+  it("leads each row with its figure, its unit set apart, as every key figure", () => {
+    const body = html(ADVERSE);
+    const figures = [...body.matchAll(/<span class="num[^"]*">([^<]*)<\/span><span class="unit[^"]*">([^<]*)<\/span>/g)]
+      .map((m) => [m[1], m[2]]);
+    expect(figures).toEqual([["52", "ms"], ["51", "bpm"], ["7:30", "h"]]);
+    expect(figureParts("82/100")).toEqual({ num: "82", unit: "/100" });
+    expect(figureParts("—")).toEqual({ num: "—", unit: null });
+  });
+
+  it("is headed Overnight and says Off range in words on each row the server marks, before its figure", () => {
     const body = html(ADVERSE);
     expect(body).toMatch(/<h2 class="cap[^"]*" id="overnight-h">Overnight<\/h2>/);
     expect(body).not.toContain("Readiness");
     expect(chips(body)).toEqual([["off", "Off range"], ["off", "Off range"]]);
+    expect(body).toMatch(/Off range<\/span>\s*<span class="num/);
     expect(subs(body)).toEqual([ADVERSE.metrics[0].sub, ADVERSE.metrics[1].sub]);
     expect(body).toContain(ADVERSE.summary);
     expect(body).not.toContain("Watch");
@@ -54,7 +64,7 @@ describe("the Overnight panel", () => {
   });
 
   it("dates the day read beside its heading, and says it nowhere else", () => {
-    const hrv = { key: "hrv", label: "HRV trend", value: "60 ms", sub: "7-day average above your usual range",
+    const hrv = { key: "hrv", label: "HRV", value: "60 ms", sub: "7-day average above your usual range",
                   as_of: "2026-06-17", flag: null, stale: false };
     const body = html({ as_of: "2026-06-18", read_day: "2026-06-17", metrics: [hrv],
                         summary: "Latest reading, Wed 17 Jun. HRV: 7-day average above your usual range." });
@@ -75,7 +85,7 @@ describe("the Overnight panel", () => {
   });
 
   it("keeps the all-clear: it says what the rows do not", () => {
-    const hrv = { key: "hrv", label: "HRV trend", value: "62 ms", sub: "7-day average within your usual range",
+    const hrv = { key: "hrv", label: "HRV", value: "62 ms", sub: "7-day average within your usual range",
                   as_of: "2026-06-18", flag: null, stale: false };
     const summary = "HRV, resting HR and sleep 7-day averages are within your usual range.";
     const body = html({ as_of: "2026-06-18", read_day: "2026-06-18", metrics: [hrv], summary });
@@ -83,7 +93,7 @@ describe("the Overnight panel", () => {
   });
 
   it("dates a row whose night is not the day read, though it is not stale", () => {
-    const hrv = { key: "hrv", label: "HRV trend", value: "60 ms", sub: "7-day average within your usual range",
+    const hrv = { key: "hrv", label: "HRV", value: "60 ms", sub: "7-day average within your usual range",
                   as_of: "2026-06-17", flag: null, stale: false };
     const rhr = { key: "resting_hr", label: "Resting HR", value: "48 bpm", sub: null,
                   as_of: "2026-06-18", flag: null, stale: false };
