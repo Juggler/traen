@@ -1727,11 +1727,13 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/execution.py` (`_DONE_BAND`, `_in_done_band`, `_COMPARABLE_LOAD_BASES`,
   `_comparable_load`, `_load_may_decide`, `_classify_completed` rule 0, `_session_report`); **Status:** current
 
-### E-S183: Today shows a wellness chip only on an adverse day; one persistent channel or one night is a dated, factual line
+### E-S183: Today marks a channel Off range only on an adverse day; one persistent channel or one night is a factual line
 - **Claim:** Today reads the week review's rule (`adverse_wellness_days`): a chip only when 2 or more channels (HRV
   trend concern or alarm; resting HR 7-day mean high; sleep 7-day mean, duration or score, low; MILD or beyond) are
-  persistent on the latest observed day within 2 days. One persistent channel, or one night beyond the band, shows as
-  a dated, factual line. A 7-day mean at MILD is about 2.6 standard errors from the median under independence. For
+  persistent on the latest observed day within 2 days. One persistent channel, or one night beyond the band, is a
+  factual line in the panel's sentence about the day read (dated beside the heading when it is not today), with no
+  mark; on an adverse day each counted channel's line still gives its direction, and HRV's its 7-day-average
+  streak. A 7-day mean at MILD is about 2.6 standard errors from the median under independence. For
   resting HR that is 2-3.5 bpm or more, above the ~2 % smallest worthwhile change (E-S98). The HRV 3-day streak comes
   from overlapping windows, so one night about 3.5 sigma low can produce it. The 2-channel count is a heuristic (F-1,
   E-S180). The per-day one-channel rate is unmeasured.
@@ -1739,7 +1741,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   [Meeusen 2013](sources/meeusen-2013-overtraining-consensus.md); E-S84, E-S98, E-S180
 - **Strength:** meta-analysis and consensus (abstracts) for the absence of a single marker; none (heuristic) for the
   count
-- **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre; post 2026-11-29)
+- **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre; post 2026-11-29); post 2026-12-02, Overnight redesign (lines moved to the summary)
 - **Used in:** `traen/pages/dashboard/readiness.py` (module docstring, `HRV_STATE_COPY`, `_summary`, `_unscored`);
   **Status:** current
 

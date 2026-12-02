@@ -172,19 +172,37 @@ beside the photo, which DESIGN.md never allows. A test now holds the figures in 
 Before that, a shorter photo for such a card was tried: the critic (blind, 12-02, 6 to 6.5) found it
 changed the card's shape (two photo sizes, two arcs, the swimmer's cap cut). The band stays open (below).
 
+## Round 9 (12-02): Overnight's figures in a row
+
+Built:
+
+- **Overnight's three figures are one row**, each label under its figure, as Today's week sets its
+  figures (DESIGN.md, principle 2). "Off range" is words under the label it marks; a figure from another
+  night has its date on a line of its own.
+- **Each reading is said under the figures**, a line per channel with its name first. On an adverse day
+  each counted channel's line gives its direction, and HRV's its streak, where the sentence said only
+  "both outside your usual range" and the rows held the rest. No line's wording changed (the
+  sport-science review, post, 12-02: sound, with the builder's own account narrowed to HRV's streak).
+- **A sleep score is labelled "Sleep score"**: on a night with no duration the figure is the watch's
+  score, not a duration.
+- The heading row is the other cards' 44 px.
+
+The critic (blind, 12-02): better than before. Taken: a line per channel, the mark and the date on
+lines of their own, the heading's spacing, the score named. Kept: a dated HRV figure beside "HRV: no
+reading on" today, two facts (the figure's night, and why HRV is unscored). Left (below): what "Off
+range" counts.
+
 ## Open, ranked
 
 1. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10 and feel 1 to 5, and the
    check-in's 0 to 10. Effort and feel after a session are their own thread since 12-02 (the watch's
    answers first): the redesign leaves those answers alone.
-2. **Overnight sets three figures in a column**, where Today's week sets its figures in a row with the
-   label under (DESIGN.md, principle 2). A row of three leaves no room for each row's line, and on an
-   adverse day those lines alone carry the direction and the streak ("below your usual range for 3 or
-   more days"): the sentence says only which channels are off. So the row waits for the panel's builder
-   to say each line in its sentence, a change to science-reviewed wording, not a screen fix.
+2. **"Off range" marks only an adverse day's counted channels** (E-S183): a channel whose 7-day average
+   is out on its own, or HRV on watch beside two counted channels, has its line and no mark, and the
+   screen does not say what the mark counts. The science keeps the rule; the words for it are open.
 3. **A hand-logged strength session's** log, opened, still reads as a form; its exercises are cards
-   inside the sheet. It holds the effort and feel answers, which their own thread is changing (12-02):
-   it waits for that thread.
+   inside the sheet. It holds the effort and feel answers, which the record now takes from the watch
+   first (D213, live 12-02): next.
 4. **The kit's shoe row** has five pieces for one shoe (the pick's rule as an arrow, which is the
    science-reviewed line in the shoe rules, "Not confirmed" beside Confirm, the 800 km line in amber);
    Today's run card repeats it. The activity's kit picks its shoe from a select.
