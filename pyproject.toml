@@ -85,11 +85,13 @@ testpaths = ["tests/traen"]
 # them deliberately with `-m live` when the schema or the prompt changes.
 # `gallery` captures the redesign's screen gallery (m003, ARCH-014): evidence for
 # the builder, the design evaluator and the owner, not a gate, and minutes long.
-# Run it with `-m gallery`.
-addopts = "-m 'not live and not gallery'"
+# Run it with `-m gallery`. `ui_review` captures the screens a UI review asks for into .ui-review/
+# (wiki/ui-ux.md, "Reviewing a screen"), likewise evidence: run it with `-m ui_review`.
+addopts = "-m 'not live and not gallery and not ui_review'"
 markers = [
     "live: hits a real model endpoint — costs money, needs ANTHROPIC_API_KEY",
     "gallery: captures every screen x width x state into .gallery/ — run with -m gallery",
+    "ui_review: captures the UI review's screens into .ui-review/ — run with -m ui_review",
     "fail_closed: runs in production's tenancy mode, no implicit default athlete (tests/traen/conftest.py)",
 ]
 

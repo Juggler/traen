@@ -38,6 +38,9 @@ web/node_modules/
 # The m003 screen gallery (`pytest -m gallery`): screenshots, request logs, contact sheet
 .gallery/
 
+# The UI review's captures and sketches (`pytest -m ui_review`, scripts/ui_review/)
+.ui-review/
+
 # Local tooling / agent artifacts — never source
 .claire/
 .playwright-mcp/
