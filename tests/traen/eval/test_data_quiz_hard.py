@@ -406,6 +406,44 @@ def test_a_follow_ups_judge_sees_the_calls_its_first_question_made():
     assert "## The calls made (0, cap 12)\n\n(none)" in prompt
     assert "earlier answer" not in hq.judge_prompt(_task("bike_hr_at_power"), base, {}, RIDES)
 
+HELD_OUT = {"id": "held_out", "source": "held-out", "question": "How many rides since {recent_first}?",
+            "answer_shape": {"rides": 0}, "max_calls": 4, "checks": [],
+            "rubric": [{"id": "count", "text": "states the stored count"}], "chain": "Kept: rides.",
+            "facts_sql": {"rides": "select count(*) as n from activity_results "
+                                   "where started_at >= cast(:recent_first as date)"}}
+
+
+def test_a_held_out_task_from_a_file_outside_the_repo_is_judged_on_its_own_facts_alone(tmp_path):
+    # A held-out set lives outside git (the data-access design, section 7), so a task there has no answer model,
+    # facts builder or checker here: it brings its facts as queries and the judge alone decides.
+    path = tmp_path / "held_out.json"
+    path.write_text(json.dumps([HELD_OUT]), encoding="utf-8")
+    (task,) = hq.load_tasks(path)
+    task = hq.fill(task, W)
+    assert task.question == "How many rides since 2026-11-02?"
+    run = dq.Run(task=task.id, run=1, stop="end_turn", finished=True, answer_text='Three.\n```json\n{"rides": 3}\n```',
+                 calls=[], turns=1, seconds=1.0, usage=dq.Usage(), system="s", messages=[])
+    client = _Client(turns=[], judgments=[_judgment("pass")])
+    score_ = anyio.run(lambda: hq.score_run(task, run, {"rides": [{"n": 3}]}, subject="quiz@example.invalid",
+                                            client=client))
+    assert (score_.parsed, score_.checks, score_.passed) == (True, {}, True)
+    assert '"n": 3' in client.parsed[0]["messages"][0]["content"]  # the judge sees the facts the queries read
+
+
+def test_an_unpublished_read_tool_is_offered_only_when_named(capsys):
+    published = [name for name, _ in dq.offered_tools()]
+    try:
+        assert not dq.offer_optional("put_sessions,nope", name="hard quiz")
+        assert "not one: put_sessions, nope" in capsys.readouterr().err
+        assert dq.OFFERED_EXTRA == []
+        assert dq.offer_optional("session_series")
+        assert [name for name, _ in dq.offered_tools()] == [*published, "session_series"]
+        assert "session_series" in {d["name"] for d in dq.tool_definitions()}
+    finally:
+        dq.OFFERED_EXTRA.clear()
+    assert [name for name, _ in dq.offered_tools()] == published
+
+
 # ── the command ──────────────────────────────────────────────────────────────
 
 
@@ -547,12 +585,14 @@ def test_the_facts_are_read_from_the_stored_rows_and_an_answer_read_off_them_pas
     engine = read_only_engine(os.environ["DATABASE_URL"])  # the test database (conftest forces it)
     try:
         facts, meta = hq.load_facts(engine, SUBJECT, list(hq.FACTS), TODAY)
+        held, _ = hq.load_facts(engine, SUBJECT, ["held_out"], TODAY, {"held_out": HELD_OUT["facts_sql"]})
         with pytest.raises(LookupError):
             hq.load_facts(engine, "nobody@example.invalid", ["exposure"], TODAY)
     finally:
         engine.dispose()
 
     assert meta["windows"] == W
+    assert held == {"held_out": {"rides": [{"n": 6}]}}  # every seeded row from 2 November on (the query is the task's)
     assert meta["notes"] == {"activities": 7, "linked_run_or_ride_sessions": 1, "activities_with_splits": 3,
                              "nights": 2}
 
