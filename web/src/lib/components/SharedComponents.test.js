@@ -205,6 +205,16 @@ describe("SessionHero, the opened session's card (UX-003, UX-004, TASK-011)", ()
     expect(rule("SessionHero", ".title")).toContain("word-spacing: var(--display-word-space)");
   });
 
+  it("keeps two figures beside the curve under a title of one line, so no blank band stands above them", () => {
+    // The open list of 12-02: "CSS swim" ended well above the photo's foot, and two figures started below it.
+    // A shorter photo closed the band only by changing the card's shape (the design critic of round 8).
+    const hero = (title) => card({ session: { ...EASY_RUN, title } }).match(/<article class="([^"]*)"/)[1];
+    expect(hero("CSS swim")).toMatch(/\bshort\b/);
+    expect(hero("Easy aerobic run along the coast path")).not.toMatch(/\bshort\b/);
+    expect(rule("SessionHero", ".short .figs:has(> :global(.fig + .fig))")).toMatch(/clear:\s*none/);
+    expect(rule("SessionHero", ".figs:has(> :global(.fig + .fig))")).toMatch(/clear:\s*right/);
+  });
+
   it("draws no profile that would only repeat the session's one step, and keeps only its figures", () => {
     const single = structuredClone(EASY_RUN);
     single.structure.steps = [{ ...single.structure.steps[0], name: "Easy run", intensity_target: null }];

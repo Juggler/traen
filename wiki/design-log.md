@@ -163,22 +163,35 @@ Built:
 The critic (blind, 12-02): 4 to 6. Taken in the round: the labels' role, the figures on the labels'
 last baseline, even rows. Left (below): three figures in a column where Today's week sets them in a row.
 
+## Round 8 (12-02): a short title keeps its figures beside the curve
+
+Built: under a session title of one line ("CSS swim") the two key figures stay beside the photo's curve,
+where the arc leaves them room, instead of starting below it under a band of nothing (120 px on the swim).
+A longer title still sets them in one row below the curve.
+
+Tried and taken back: a shorter photo for such a card. The critic (blind, 12-02, 6 to 6.5) found it
+closed half the band by changing the card's shape: two photo sizes and two arcs, and the swimmer's cap cut.
+Its first fix, the figures in the white the arc leaves, is what was built. It also named the main set's legend repeating "CSS 1:50 /100 m" under its figure, and the top figures and
+the main set's on two different columns (below).
+
 ## Open, ranked
 
 1. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10 and feel 1 to 5, and the
    check-in's 0 to 10. Effort and feel after a session are their own thread since 12-02 (the watch's
    answers first): the redesign leaves those answers alone.
 2. **Overnight sets three figures in a column**, where Today's week sets its figures in a row with the
-   label under (DESIGN.md, principle 2). A row of three leaves no room for each row's line, so the
-   lines would move into the sentence, which already names each one: a change to the panel's builder
-   and its tests, with its science-reviewed wording kept. The all-clear could then be the heading's
-   answer ("Overnight · within your usual range"), as the week's role is.
+   label under (DESIGN.md, principle 2). A row of three leaves no room for each row's line, and on an
+   adverse day those lines alone carry the direction and the streak ("below your usual range for 3 or
+   more days"): the sentence says only which channels are off. So the row waits for the panel's builder
+   to say each line in its sentence, a change to science-reviewed wording, not a screen fix.
 3. **A hand-logged strength session's** log, opened, still reads as a form; its exercises are cards
-   inside the sheet.
+   inside the sheet. It holds the effort and feel answers, which their own thread is changing (12-02):
+   it waits for that thread.
 4. **The kit's shoe row** has five pieces for one shoe (the pick's rule as an arrow, which is the
    science-reviewed line in the shoe rules, "Not confirmed" beside Confirm, the 800 km line in amber);
-   Today's run card repeats it.
-5. **A short title leaves a band beside the photo** once the figures sit below it.
+   Today's run card repeats it. The activity's kit picks its shoe from a select.
+5. **The session card's figures**: the main set's legend repeats its target ("CSS 1:50 /100 m") under
+   the figure, and the top figures and the main set's sit on different columns.
 6. **The activity's result** can be one duration row beside the card's time (a caption with the plan
    wraps the card's four figures); the "Training load / Load 42" group of one row. On a wide screen the
    activities list's figures end in one edge but are not columns.
