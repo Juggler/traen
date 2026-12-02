@@ -221,14 +221,14 @@ def test_the_offer_after_a_change_pins_the_kind_on_the_session_page(page_factory
 
 def test_the_kind_is_read_changed_and_given_back_to_traens_reading(page_factory, dashboard_url):
     """WP46 PR 3, part 2: "Read as: <label>" (or "Kind: <label>" where the model did not read it) with the
-    shoe's control on the session page, behind the shoe row's Change (UI review 2026-12-02); "Kind of run"
+    shoe's control on the session page, behind the shoe row's Change (UI review 2026-12-02); "Change kind"
     lists the kinds (never Test) and "traen's reading"; a changed kind is the athlete's ("Set by you") and
     re-picks the job's shoe at once; traen's reading takes it off. A test shows its kind and has the control
     too."""
     seed.seed_gallery_athlete(SMOKE_EMAIL, shoes=True, history=False)
     page = _open(page_factory, dashboard_url, f"#/session/{seed.TODAY_RUN}")
     shoe = page.locator("div.detail").get_by_role("group", name="Shoe")
-    kind = page.locator("div.detail").get_by_role("group", name="Kind of run")
+    kind = page.locator("div.detail").get_by_role("group", name="Change kind")
     _choice(shoe)
     expect(kind).to_contain_text("Read as: Easy run", timeout=TIMEOUT)
     expect(kind).not_to_contain_text("Set by you")

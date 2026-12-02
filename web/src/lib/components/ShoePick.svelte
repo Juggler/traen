@@ -145,7 +145,7 @@
         {#if shown.kinds.length}
           <div class="kind" aria-labelledby="{uid}-kind" role="group" aria-busy={kindBusy ? "true" : undefined}>
             <label class="field">
-              <span class="lbl" id="{uid}-kind">Kind of run</span>
+              <span class="lbl" id="{uid}-kind">Change kind</span>
               <select value={shown.kindValue} disabled={kindBusy} onchange={(e) => chooseKind(e.currentTarget.value)}>
                 <option value="">traen's reading</option>
                 {#each shown.kinds as k (k.kind)}<option value={k.kind}>{k.label}</option>{/each}
