@@ -60,3 +60,7 @@ crash.log
 
 # The product wiki's viewer (`python -m scripts.productmap build`): built, never committed
 wiki/product/_build/
+
+# The impeccable design skill (`.claude/skills/impeccable`, WORKLOG D210): its engine binary and its runtime state
+.claude/skills/impeccable/scripts/bin/
+**/.impeccable/
