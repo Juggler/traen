@@ -47,6 +47,19 @@ describe("TrainingWeekStrip", () => {
     const two = { ...week, sessions: [...week.sessions, { id: "c", date: "2026-09-26", duration_min: 30, status: "planned", key: true }] };
     expect(legend(render_(false, two))).toMatch(/<\/span>2 key sessions<\/span>/);
   });
+
+  // The legend counts sessions, so a day of two key sessions draws two dots: four dots under "5 key
+  // sessions" read as a miscount (the design critic of 2026-12-02).
+  test("draws a dot for each key session, so the dots add up to the legend's count", () => {
+    const thursday = week.sessions.find((x) => x.key);
+    const two = { ...week, sessions: [...week.sessions, { ...thursday, id: "k2", duration_min: 20 }] };
+    const body = render(TrainingWeekStrip, { props: { week: two, today: "2026-10-05" } }).body;
+    // One day's dots, two of them; the legend draws the third.
+    expect(body.match(/class="kdots[ "]/g)).toHaveLength(1);
+    expect(body.match(/class="kdot[ "]/g)).toHaveLength(3);
+    expect(spoken(body)[3]).toContain("2 key sessions");
+    expect(body).toMatch(/<\/span>2 key sessions<\/span>/);
+  });
 });
 
 describe("today's bar, part done and part to do (the UI review of 2026-12-02)", () => {

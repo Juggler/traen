@@ -83,7 +83,8 @@ The critic (blind, 12-02): before 5.5/10, after 6.5/10; every change follows a r
 larger problems. Fixed in the round: time in zone is drawn only with a planned and a done minute to
 compare, on both screens ("32 → –" was a plan alone; on production a plan with no zone time drew
 "– → 24" and "– → 0"); the heart-rate sensor is named without its caveat; the
-filters have 8 px between them. It ranked the rest (below): the main set said three times on a
+filters have 8 px between them; the week's strip draws a dot for each key session (four dots stood
+over "5 key sessions" where a day held two). It ranked the rest (below): the main set said three times on a
 planned run's screen, the amber shoe warning, four rating scales, Today's four counts of progress.
 
 ## Open, ranked

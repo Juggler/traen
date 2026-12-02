@@ -1,7 +1,8 @@
 <script>
   // The week at a glance on Today (m003 TASK-010; UX-011, UX-014): a bar per day, as tall as its
   // time (planned, or what a done session took) and filled by whether it was done, with the day's
-  // time under it and its state as a shape as well as a colour. A key session is marked in ink; today is the one highlighted
+  // time under it and its state as a shape as well as a colour. Each key session is a dot in ink over its day (two on a
+  // day of two, so the dots add up to the legend's count: the design critic of 2026-12-02); today is the one highlighted
   // column. A screen reader hears each day in words. A day whose sessions have no minutes yet (a
   // swim planned by distance before a CSS was set) is drawn outlined, as the intensity profile
   // draws a step it cannot time, never as a rest day.
@@ -51,7 +52,7 @@
       const split = doneDur > 0 && doneDur < dur;
       out.push({
         i, iso, dur, isToday: iso === today,
-        rest: !ss.length && !uu.length && !cc.length, status, anyKey: ss.some((s) => s.key),
+        rest: !ss.length && !uu.length && !cc.length, status, keys: ss.filter((s) => s.key).length,
         unplanned: uu.length > 0, standing: cc.length > 0,
         split, doneDur: split ? doneDur : 0, doneStatus: split ? (doneRows.length ? dayStatus(doneRows) : "done") : null,
       });
@@ -66,7 +67,7 @@
     DOW_LONG[d.i], d.isToday ? "today" : null, d.rest ? "rest" : fmtDuration(d.dur) || "time not set",
     d.rest ? null : d.split ? `${fmtDuration(d.doneDur)} ${STATE[d.doneStatus]}, ${fmtDuration(d.dur - d.doneDur)} to do`
       : STATE[d.status],
-    d.anyKey ? "key session" : null, d.unplanned ? "an unplanned activity" : null,
+    d.keys > 1 ? count(d.keys, "key session") : d.keys ? "key session" : null, d.unplanned ? "an unplanned activity" : null,
     d.standing ? "a standing commitment" : null,
   ].filter(Boolean).join(", ");
   // Only the states this week has, a split bar's done part among them.
@@ -79,7 +80,7 @@
       { k: "pending", label: "To do" },
     ].filter((e) => days.some((d) => !d.rest && (d.status === e.k || d.doneStatus === e.k))),
   );
-  const anyKey = $derived(days.some((d) => d.anyKey));
+  const anyKey = $derived(days.some((d) => d.keys));
   const keyCount = $derived(weekFigures(week).key);
   const anyUntimed = $derived(days.some((d) => !d.rest && !d.dur));
   const anyExpected = $derived(days.some((d) => d.status === "expected"));
@@ -99,7 +100,7 @@
       <span class="sr">{spoken(d)}</span>
       <span class="track" aria-hidden="true">
         {#if d.rest}<span class="restbar"></span>{:else}
-          {#if d.anyKey}<span class="kdot ontrack"></span>{/if}
+          {#if d.keys}<span class="kdots">{#each Array(d.keys) as _, k (k)}<span class="kdot"></span>{/each}</span>{/if}
           {#if d.split}
             <span class="bar split" style="height:{pct(d)}%">
               <span class="part pending"></span><span class="part {d.doneStatus}" style="height:{donePct(d)}%"></span>
@@ -154,7 +155,7 @@
   .part.partial, .part.modified { background: var(--partial); }
   .restbar { width: 60%; height: 0; border-top: 1.5px dashed var(--border-2); }
   .kdot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink-0); flex: 0 0 auto; }
-  .kdot.ontrack { position: absolute; top: 0; left: 50%; transform: translateX(-50%); }
+  .kdots { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: inline-flex; gap: 3px; }
   /* One line high, whatever it holds, so the day letters stay on one line. */
   .time { display: inline-flex; align-items: center; gap: 2px; height: 16px; font: 600 var(--fs-caption)/1 var(--font-ui);
           color: var(--ink-1); white-space: nowrap; }
