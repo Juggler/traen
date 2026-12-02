@@ -40,6 +40,7 @@ import time
 from typing import NamedTuple
 
 from traen.analytics.training_query.dictionary import TABLE_NAMES
+from traen.refusal import CodedRefused
 
 QUERY_SECONDS = 5.0
 MAX_SQL_CHARS = 10_000
@@ -88,12 +89,12 @@ _LEADING_COMMENTS = re.compile(r"\A(?:\s+|--[^\n]*(?:\n|\Z)|/\*.*?\*/)*", re.DOT
 _OPENING = re.compile(r"(?:select|with)\b", re.IGNORECASE)
 
 
-class QueryFailure(Exception):
-    """A query that did not run to its rows: ``code`` is stable, ``detail`` SQLite's or ours."""
+class QueryFailure(CodedRefused):
+    """A query that did not run to its rows: ``code`` is stable, ``detail`` SQLite's or ours.
+    ``service`` re-raises it with the columns of the tables the query named."""
 
     def __init__(self, code: str, detail: str) -> None:
-        super().__init__(f"{code}: {detail}")
-        self.code = code
+        super().__init__(code, detail)
         self.detail = detail
 
 
