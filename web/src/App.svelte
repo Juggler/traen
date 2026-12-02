@@ -398,6 +398,17 @@
     todayRead?.plan ? mergePlanCompletions(todayRead.plan, completionsFor(todayStamp), todayRead.plan.today) : null,
   );
   const titles = Object.fromEntries(PAGES.map((p) => [p.id, p.label]));
+  // An opened screen's way back, named for the screen beneath it (TopBar): an activity opened from the
+  // list goes back to it, one opened from a session to the session, everything else to the page under it.
+  const beneath = $derived(titles[mode] ?? "Today");
+  const back = $derived(
+    activityNav.openKey ? { label: activityMode === "index" ? "Activities" : sessionNav.openId ? "Session" : beneath,
+                            onback: backOr(closeActivity) }
+    : activityMode === "index" ? { label: beneath, onback: backOr(() => (activityMode = null)) }
+    : sessionNav.openId ? { label: beneath, onback: backOr(closeSession) }
+    : (mode === "profile" && profileSub === "suggest") ? { label: "Profile", onback: () => (profileSub = "overview") }
+    : null
+  );
   const title = $derived(
     activityNav.openKey ? "Activity"
     : activityMode === "index" ? "Activities"
@@ -416,18 +427,18 @@
   <Login forbidden={auth.forbidden} />
 {:else}
 <AppShell active={mode} onselect={(m) => { mode = m; closeSession(); closeActivity(); activityMode = null; profileSub = "overview"; showWeek(null); }}
-          {title} {meta} withPlan={planTab.shown || mode === "plan"}>
+          {title} {meta} {back} withPlan={planTab.shown || mode === "plan"}>
   {#snippet body()}
     {#if activityNav.openKey}
       {#snippet activity(m)}
-        <m.default key={activityNav.openKey} onback={backOr(closeActivity)} {refreshVersion} onread={trackForeground} />
+        <m.default key={activityNav.openKey} {refreshVersion} onread={trackForeground} />
       {/snippet}
       {@render lazyScreen(SCREENS.activity, activity)}
     {:else if activityMode === "index"}
       {#snippet activities(m)}<m.default {refreshVersion} onread={trackForeground} />{/snippet}
       {@render lazyScreen(SCREENS.activities, activities)}
     {:else if sessionNav.openId}
-      {#key sessionNav.openId}<SessionPage id={sessionNav.openId} onback={backOr(closeSession)} {refreshVersion} onread={trackForeground}
+      {#key sessionNav.openId}<SessionPage id={sessionNav.openId} {refreshVersion} onread={trackForeground}
                                                 bind:day={sessionDay} />{/key}
     {:else if mode === "today"}
       {#if todayError}
@@ -455,7 +466,7 @@
       {#snippet profile({ Profile, ProfileNav, Suggest, Zones })}
         {#if profileSub === "suggest"}
           <!-- Sub-page loads its own data; reachable even when the snapshot failed. -->
-          <Suggest onback={() => (profileSub = "overview")} />
+          <Suggest />
         {:else if error}
           <LoadError error={error} onretry={retrySnapshot} {retrying} />
         {:else if !snap}

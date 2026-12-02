@@ -2,9 +2,11 @@
   // One recorded activity as a list row, on Today's recent activities and the Activities list
   // (#/activities): its sport, its title (its sport's name when it has none, as the activity's own page
   // titles it: "Other"), its day (with the year when it is not this one) and its time and distance,
-  // one tap from the activity. `detail` is the Activities list's: it adds the load, the "est" mark of
-  // an estimated one, and on a phone moves the numbers onto the date line, so a real title is not
-  // squeezed to "Bi…". It keeps the list's own measure, so that line holds them on a 375 px phone.
+  // one tap from the activity. Its numbers ride the date line, so a real title keeps the row's width
+  // (Today's rows had them in a column of their own, which squeezed the title to two cut lines: the
+  // redesign of 2026-12-02). `detail` is the Activities list's: it adds the load and the "est" mark of an
+  // estimated one, and on a wide screen gives the numbers their own column. It keeps the list's own
+  // measure, so the date line holds them on a 375 px phone.
   import SportGlyph from "../SportGlyph.svelte";
   import { openActivity } from "../../activityNav.svelte.js";
   import { fmtDate, localToday } from "../../dates.js";
@@ -27,10 +29,10 @@
   <SportGlyph sport={a.sport} size={detail ? 38 : 34} />
   <span class="main">
     <span class="ttl">{a.title || capitalised(a.sport)}</span>
-    <span class="date tnum">{day}{#if detail && sub}<span class="inl">{` · ${sub}`}</span>{/if}</span>
+    <span class="date tnum">{day}{#if sub}<span class="inl">{` · ${sub}`}</span>{/if}</span>
   </span>
   {#if detail && a.estimated_load}<span class="est" title="Estimated load">Est.</span>{/if}
-  {#if sub}<span class="sub tnum">{sub}</span>{/if}
+  {#if detail && sub}<span class="sub tnum">{sub}</span>{/if}
   <svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
 </button>
 
@@ -42,12 +44,8 @@
   .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-tag); }
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .ttl { font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  /* Today's rows keep their numbers on the right, so a long title wraps to a second line rather than
-     being cut at one (the UI review of 2026-12-02). */
-  .row:not(.detail) .ttl { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal;
-                           line-height: 1.3; overflow-wrap: anywhere; }
   .date { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .inl { display: none; }
+  .detail .inl { display: none; }
   .est { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--warn); background: var(--warn-soft);
          border-radius: var(--r-chip); padding: 2px var(--space-2); flex: 0 0 auto; }
   .sub { font: 500 var(--fs-small) var(--font-ui); color: var(--ink-1); flex: 0 0 auto; }

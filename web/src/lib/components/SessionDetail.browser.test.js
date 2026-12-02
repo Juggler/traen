@@ -88,8 +88,10 @@ describe("finishing", () => {
     const activity = button("View activity data");
     expect(toggle.getAttribute("aria-pressed")).toBe("true");
     // Nothing orange lands where the thumb pressed: the only primary is the pressed toggle, and the
-    // activity's data comes after it, secondary.
+    // activity's data comes after it, secondary, at the foot of "How it went" as on every sport (the
+    // redesign of 2026-12-02).
     expect(toggle.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(target.querySelector('[aria-labelledby$="-result"]').contains(activity)).toBe(true);
     expect(activity.classList.contains("secondary")).toBe(true);
     expect([...target.querySelectorAll(".btn.primary")]).toEqual([toggle]);
   });

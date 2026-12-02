@@ -2,6 +2,7 @@
   import Notifications from "./Notifications.svelte";
   import SectionHeader from "./SectionHeader.svelte";
   import ShoesCard from "./ShoesCard.svelte";
+  import { withoutIds } from "../words.js";
   let { profile, shoes = null, onsuggest = null, onzones = null } = $props();
 
   // Injuries face the live record forward; the builder already ordered them.
@@ -79,7 +80,7 @@
                 {#if inj.onset}<div><span class="il">Onset</span><span class="iv">{inj.onset}</span></div>{/if}
                 {#if inj.kind}<div class="wide"><span class="il">Type</span><span class="iv">{inj.kind}</span></div>{/if}
               </div>
-              {#if inj.note}<p class="injnote serif">{inj.note}</p>{/if}
+              {#if inj.note}<p class="injnote serif">{withoutIds(inj.note)}</p>{/if}
             </div>
           {/each}
           {#each resolvedInjuries as inj (inj.id)}
@@ -92,7 +93,7 @@
                 {#if inj.onset}<div><span class="il">Onset</span><span class="iv">{inj.onset}</span></div>{/if}
                 {#if inj.kind}<div class="wide"><span class="il">Type</span><span class="iv">{inj.kind}</span></div>{/if}
               </div>
-              {#if inj.note}<p class="injnote serif">{inj.note}</p>{/if}
+              {#if inj.note}<p class="injnote serif">{withoutIds(inj.note)}</p>{/if}
             </div>
           {/each}
         </div>

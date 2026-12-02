@@ -135,10 +135,11 @@ describe("SessionHero, the opened session's card (UX-003, UX-004, TASK-011)", ()
     session: EASY_RUN, photo, eyebrow: ["Sat 3 Oct", "Run"], figures: snippet("<span>45 min Duration</span>"), ...props,
   });
 
-  it("puts the date line, the title, the status, the figures, the small print, the main set and the profile in that order", () => {
-    const out = text(card({ badge: snippet("<span>To do</span>"), details: ["Difficulty 3/10"],
+  it("puts the date line, the title, the status, the small print, the figures, the main set and the profile in that order", () => {
+    // The small print sits beside the photo and the figures make one row below it (the design critic of 12-02).
+    const out = text(card({ badge: snippet("<span>Partial</span>"), details: ["Difficulty 3/10"],
                             lead: snippet("<p>Main set 32 min</p>") }));
-    const order = ["Sat 3 Oct", "Run", "Easy aerobic run", "To do", "45 min Duration", "Difficulty 3/10", "Main set 32 min",
+    const order = ["Sat 3 Oct", "Run", "Easy aerobic run", "Partial", "Difficulty 3/10", "45 min Duration", "Main set 32 min",
                    "32 min Steady run"];
     let at = -1;
     for (const part of order) {
@@ -147,6 +148,14 @@ describe("SessionHero, the opened session's card (UX-003, UX-004, TASK-011)", ()
       at = next;
     }
     expect(card()).not.toContain("<button");
+  });
+
+  // The bug (the design critic of 12-02): a done strength card said "Strength is counted in sets and reps,
+  // so it has no intensity profile", a sentence about the system, under its exercise counts.
+  it("leaves the profile out, unexplained, when there is nothing to draw", () => {
+    const out = card({ session: MOBILITY });
+    expect(out).not.toContain("intensity profile");
+    expect(out).not.toContain('class="profile');
   });
 
   it("draws the main effort's threshold in the profile once it resolves", () => {

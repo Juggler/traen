@@ -95,7 +95,10 @@ and pages cite:
     current sources on how agents are built and used here. The sports science lives in
     [`science/`](../science/README.md) at the repository root.
   - [UI/UX](ui-ux.md): the design language, tokens, copy,
-    charts, accessibility and responsive floor, and how a screen is validated.
+    charts, accessibility and responsive floor, and how a screen is validated. The direction for
+    every screen is [`DESIGN.md`](../DESIGN.md) at the repository root.
+  - [Design log](design-log.md): the redesign's rounds, what each changed, what its critic found,
+    and what is still open.
   - [Design direction](design-direction/README.md): the
     approved brief, the image library, the UX requirements and the feature inventory.
 

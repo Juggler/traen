@@ -10,7 +10,7 @@
   import Fold from "./Fold.svelte";
   import Parts from "./Parts.svelte";
   import { fmtDate } from "../dates.js";
-  import { count } from "../words.js";
+  import { count, withoutIds } from "../words.js";
 
   let { changes = [] } = $props();
   const uid = $props.id();
@@ -36,7 +36,7 @@
 {#snippet item(c)}
   <li class="change">
     <p class="meta"><Parts parts={meta(c)} /></p>
-    {#if c.reason}<p class="reason">{c.reason}</p>{/if}
+    {#if c.reason}<p class="reason">{withoutIds(c.reason)}</p>{/if}
   </li>
 {/snippet}
 
@@ -52,7 +52,7 @@
     </h2>
     {#if !open && latest?.reason}
       <!-- The latest reason, folded: two lines of it, the rest a tap away. -->
-      <p class="peek">{latest.reason}</p>
+      <p class="peek">{withoutIds(latest.reason)}</p>
     {/if}
     <div class="all" id="{uid}-list" hidden={!open}>
       <ol class="list">

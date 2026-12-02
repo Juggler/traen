@@ -96,7 +96,9 @@ describe("today is the athlete's day, as the page states it", () => {
     navigate("session/s_wed");
     app = mount(App, { target });
     await vi.waitFor(() => expect(target.textContent).toContain("Session s_wed"));
-    expect(target.querySelector(".badge").textContent).toBe("To do");
+    // Today's session says no state word (DESIGN.md, principle 3: planned says nothing), and it can be
+    // marked done: neither missed nor still to come.
+    expect([target.querySelector(".hero .badge"), target.querySelector(".hero .state")]).toEqual([null, null]);
     expect([...target.querySelectorAll("button")].some((b) => b.textContent.includes("Mark completed"))).toBe(true);
   });
 });
@@ -130,11 +132,12 @@ describe("a mark gives way to the server's page once that page holds the write",
     mark().click();
     await vi.waitFor(() => expect(requests("/api/plan/sessions/s1")).toBe(2));
     await settled();
-    expect(target.querySelector(".badge").textContent).toBe("Done");
+    expect(target.querySelector(".hero .state").textContent).toBe("Done");
 
     server.done = false;  // the other tab
     await refreshNow("full");
-    await vi.waitFor(() => expect(target.querySelector(".badge").textContent).toBe("To do"));
+    await vi.waitFor(() => expect(target.querySelector(".hero .state")).toBeNull());
+    expect([...target.querySelectorAll("button")].some((b) => b.textContent.includes("Mark completed"))).toBe(true);
     expect(target.textContent).not.toContain("Marked completed");
   });
 });

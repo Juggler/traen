@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { athleteNotes, count, displayTitle, roleLabel } from "./words.js";
+import { asLine, athleteNotes, count, displayTitle, roleLabel, withoutIds } from "./words.js";
 
 describe("displayTitle", () => {
   test("strips plan codenames and AM/PM halves", () => {
@@ -53,5 +53,20 @@ describe("roleLabel", () => {
   test("names a week's role, and says when it has none", () => {
     expect(roleLabel("off")).toBe("Off week");
     expect(roleLabel(null)).toBe("No role");
+  });
+});
+
+describe("withoutIds", () => {
+  test("drops the store's ids Claude cites, and keeps the words around them", () => {
+    expect(withoutIds("R37 (i_3660alfntw4v) runs Wednesday's run")).toBe("R37 runs Wednesday's run");
+    expect(withoutIds("The athlete's correction (fact i_2zto0qwn524): the foot")).toBe("The athlete's correction: the foot");
+    expect(withoutIds("small nuisance (facts i_g23957m978w1, i_fop45y9ygh6q). Before")).toBe("small nuisance. Before");
+  });
+  test("leaves text without ids, and brackets that hold words, alone", () => {
+    expect(withoutIds("2 × 20 min (sweet spot)")).toBe("2 × 20 min (sweet spot)");
+    expect(withoutIds(null)).toBe("");
+  });
+  test("is part of a line as the screens shape it", () => {
+    expect(asLine("hold the foot (fact i_abc123)")).toBe("Hold the foot.");
   });
 });
