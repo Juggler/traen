@@ -316,7 +316,7 @@
   "question": "Which table in query_training_data's snapshot gives each column's unit, grain and joins?",
   "kind": "value",
   "accept": ["data_dictionary", "re:^data_dictionary\\b"],
-  "evidence": "data_dictionary gives each column's unit, grain and joins",
+  "evidence": "data_dictionary (each column's unit, grain and joins)",
   "why": "Claude guesses units and joins: it sums laps with the lengths inside them, or reads seconds as minutes."
  }
 ]
