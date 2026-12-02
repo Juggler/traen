@@ -155,11 +155,16 @@
     // navigation.
     // A flip keeps the entry's state, which carries its scroll mark (scrollMemory.js).
     const flip = (prefix) => cur.startsWith(prefix) && want.startsWith(prefix);
-    if (flip(routeHash({ kind: "stats" })) || flip(routeHash({ kind: "calendar" }))) history.replaceState(history.state, "", want);
-    else window.location.hash = want;
+    if (flip(routeHash({ kind: "stats" })) || flip(routeHash({ kind: "calendar" }))) {
+      history.replaceState(history.state, "", want);
+      scrollMemory.stepped();
+    } else window.location.hash = want;
   });
   // After the hash effect above, so a navigation the app made has its own history entry by now.
   $effect(() => { void place; untrack(() => scrollMemory.arrive()); });
+  // An in-app Back is the browser's Back when the screen was opened from one this tab showed, so the
+  // screen returned to opens where it was left; opened from a link or a notification, it closes.
+  const backOr = (close) => () => (scrollMemory.cameFromHere() ? history.back() : close());
 
   // Overlay routes have their own data even when mode names the page underneath.
   // Profile sub-pages with independent reads never need a snapshot.
@@ -415,14 +420,14 @@
   {#snippet body()}
     {#if activityNav.openKey}
       {#snippet activity(m)}
-        <m.default key={activityNav.openKey} onback={() => history.back()} {refreshVersion} onread={trackForeground} />
+        <m.default key={activityNav.openKey} onback={backOr(closeActivity)} {refreshVersion} onread={trackForeground} />
       {/snippet}
       {@render lazyScreen(SCREENS.activity, activity)}
     {:else if activityMode === "index"}
       {#snippet activities(m)}<m.default {refreshVersion} onread={trackForeground} />{/snippet}
       {@render lazyScreen(SCREENS.activities, activities)}
     {:else if sessionNav.openId}
-      {#key sessionNav.openId}<SessionPage id={sessionNav.openId} onback={closeSession} {refreshVersion} onread={trackForeground}
+      {#key sessionNav.openId}<SessionPage id={sessionNav.openId} onback={backOr(closeSession)} {refreshVersion} onread={trackForeground}
                                                 bind:day={sessionDay} />{/key}
     {:else if mode === "today"}
       {#if todayError}

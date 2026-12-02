@@ -61,12 +61,44 @@ describe("scrollMemory", () => {
     expect(history.state).toMatchObject({ other: 1, traenEntry: expect.any(String) });
   });
 
-  it("leaves a screen alone when its entry was marked by an earlier load", () => {
+  it("opens a screen at its top when its entry was marked by an earlier load (the code review of 12-02)", () => {
+    // After a reload, Back to an entry the earlier load marked: its offset went with that load, and
+    // leaving the page where it was kept the offset of the screen just left.
     const { history, scroll, memory } = page();
     history.replaceState({ traenEntry: "old:1" });
-    scroll.y = 420;
-    expect(memory.arrive()).toBe("kept");
-    expect(scroll.y).toBe(420);
+    history.push("#/activities");
+    history.replaceState({ traenEntry: "old:2" });
+    expect(memory.arrive()).toBe("top"); // the reloaded list
+    scroll.y = 1500;
+    memory.leave();
+    history.back();
+    expect(memory.arrive()).toBe("top");
+    expect(scroll.y).toBe(0);
+  });
+
+  it("says an in-app Back may go back through history only from an entry pushed from one it showed", () => {
+    const { history, memory } = page();
+    memory.arrive();
+    expect(memory.cameFromHere()).toBe(false); // the first screen: Back would leave the app
+    memory.leave();
+    history.push("#/session/s1");
+    memory.arrive();
+    expect(memory.cameFromHere()).toBe(true);
+    memory.leave();
+    history.back();
+    memory.arrive();
+    expect(memory.cameFromHere()).toBe(false);
+  });
+
+  it("still marks a link to a screen that stepped in place (the code review of 12-02)", () => {
+    // A Calendar week step replaces the address, not the entry; a link to the new address is this screen.
+    const { history, entries, memory } = page();
+    memory.arrive();
+    entries[0].url = "#/calendar/2026-12-07";
+    memory.stepped();
+    history.push("#/calendar/2026-12-07");
+    memory.keep();
+    expect(history.state).toMatchObject({ traenEntry: entries[0].state.traenEntry });
   });
 
   it("tries again on the next frames while the screen returned to is still too short", () => {

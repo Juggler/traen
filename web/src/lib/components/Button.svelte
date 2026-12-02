@@ -88,8 +88,8 @@
                                                                   border-color: transparent; }
   .quiet[aria-disabled="true"], .quiet[aria-disabled="true"]:hover { background: none; }
   /* A pressed toggle: the done tint and its ink, the same box. */
-  .primary[aria-pressed="true"], .primary[aria-pressed="true"]:hover:not(.inert),
-  .secondary[aria-pressed="true"], .secondary[aria-pressed="true"]:hover:not(.inert) {
+  .primary[aria-pressed="true"]:not([aria-disabled="true"]), .primary[aria-pressed="true"]:not([aria-disabled="true"]):hover:not(.inert),
+  .secondary[aria-pressed="true"]:not([aria-disabled="true"]), .secondary[aria-pressed="true"]:not([aria-disabled="true"]):hover:not(.inert) {
     background: var(--done-surface); border-color: transparent; color: var(--done-ink); }
   .primary[aria-pressed="true"] { font: 600 var(--fs-body) var(--font-ui); }
 </style>

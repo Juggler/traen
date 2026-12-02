@@ -121,6 +121,9 @@
     if (!el) return;
     const measure = () => { if (!el.classList.contains("open")) noteLong = el.scrollHeight > el.clientHeight + 1; };
     measure();
+    // Again once the display font has loaded: the text reflows inside the same clamped box, which
+    // fires no resize (the code review of 12-02).
+    document.fonts?.ready.then(measure);
     if (typeof ResizeObserver === "undefined") return;
     const watch = new ResizeObserver(measure);
     watch.observe(el);

@@ -8,7 +8,7 @@
 // and its hash written. Each history entry the app has shown carries a mark in `history.state`
 // (`traenEntry`), unique to this page load: an entry without one is new; one whose mark this load saved
 // an offset for is a return. A mark from an earlier load (after a reload) names no saved offset, so its
-// screen is left where it is. An entry pushed onto the screen on show without a change of screen (a link
+// screen opens at its top: left alone, it would keep the offset of the screen just left. An entry pushed onto the screen on show without a change of screen (a link
 // to the address already open) has no mark either: `keep()`, on the browser's popstate, gives it the
 // screen's own, so Back still returns to where it was. The browser's own restoration is turned off (`scrollRestoration`):
 // on a traversal it restores the offset before the app has drawn the screen returned to, onto the screen
@@ -34,6 +34,7 @@ export function createScrollMemory({ history, read, write, frame = (run) => requ
   let here = null;     // the address its screen was drawn at
   let generation = 0;  // a newer arrival stops an older one's tries
   const saved = new Map();
+  const pushedFrom = new Map(); // mark -> whether its entry was pushed from one this load showed
   const stateNow = () => (history.state && typeof history.state === "object" ? history.state : {});
   try { history.scrollRestoration = "manual"; } catch { /* a browser without it restores nothing */ }
 
@@ -53,21 +54,40 @@ export function createScrollMemory({ history, read, write, frame = (run) => requ
         history.replaceState({ ...state, [KEY]: current }, "");
       }
     },
-    /** The new screen is drawn: "top" for a new entry, "restored" for a return, "kept" otherwise. */
+    /**
+     * The screen on show stepped in place (a Calendar week, a Stats card): its address changed and its
+     * entry did not, so a link to the new address is still a link to this screen (`keep()`).
+     */
+    stepped() {
+      here = address();
+    },
+    /**
+     * Whether the entry on show was pushed from one this load showed, so the browser's Back returns
+     * there, where it was left; an in-app Back goes back through history only then.
+     */
+    cameFromHere() {
+      return current != null && pushedFrom.get(current) === true;
+    },
+    /** The new screen is drawn: "top" for a new entry or one this load never saw, "restored" for a return. */
     arrive() {
       const mine = ++generation;
       const state = stateNow();
       const mark = state[KEY] ?? null;
       here = address();
       if (mark == null) {
+        const from = current;
         current = `${load}:${++made}`;
+        pushedFrom.set(current, from != null);
         history.replaceState({ ...state, [KEY]: current }, "");
         write({ y: 0, main: 0 });
         return "top";
       }
       current = mark;
       const at = saved.get(mark);
-      if (!at) return "kept";
+      if (!at) {
+        write({ y: 0, main: 0 });
+        return "top";
+      }
       let tries = 0;
       const place = () => {
         if (mine !== generation) return;

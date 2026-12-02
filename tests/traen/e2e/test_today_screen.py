@@ -2,7 +2,9 @@
 screen"): what layout and navigation do, which the component tests cannot see.
 
 - "See all" opens the activity list at its top, and Back returns to where Today was left: the app scrolls the
-  document on a phone, and the list used to open at Today's offset (`web/src/lib/scrollMemory.js`).
+  document on a phone, and the list used to open at Today's offset (`web/src/lib/scrollMemory.js`). The
+  session's own Back does the same (the code review of 12-02: it closed the session onto a new entry,
+  and Today opened at its top).
 - Sync stands in the same place on Today and on a session opened straight from a link, which has no freshness
   stamp: the stamp after it moved it about 95 px.
 - The day's session cards are one height, the tallest's, and the check-in sits under them at the page's gap.
@@ -69,6 +71,20 @@ def test_see_all_opens_the_activity_list_at_its_top_and_back_returns_to_where_to
     expect(see_all).to_be_visible(timeout=TIMEOUT)
     page.wait_for_function(f"() => Math.abs(window.scrollY - {left_at}) <= 2", timeout=TIMEOUT)
 
+
+
+def test_a_sessions_own_back_returns_to_where_today_was_left(page_factory, dashboard_url, shared_seed):
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
+    page = _phone(page_factory)
+    _today(page, dashboard_url)
+    page.evaluate("() => window.scrollTo(0, 300)")
+    page.wait_for_function("() => window.scrollY === 300", timeout=TIMEOUT)
+
+    page.locator(f'button.tile[data-session="{seed.BUSY_SWIM}"]').click()
+    expect(page).to_have_url(re.compile(rf"#/session/{seed.BUSY_SWIM}$"), timeout=TIMEOUT)
+    page.get_by_role("button", name="Back").first.click()
+    expect(page).to_have_url(re.compile(r"#/today$"), timeout=TIMEOUT)
+    page.wait_for_function("() => Math.abs(window.scrollY - 300) <= 2", timeout=TIMEOUT)
 
 def test_sync_stands_in_one_place_on_today_and_on_a_session_opened_from_a_link(
         page_factory, dashboard_url, shared_seed):

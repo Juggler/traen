@@ -57,6 +57,15 @@ describe("Button", () => {
     expect(disabled).toContain("border-color: transparent");
   });
 
+  it("draws a pressed toggle that is also disabled as disabled, not in the done tint (the code review of 12-02)", () => {
+    const css = (readFileSync(join(import.meta.dirname, "Button.svelte"), "utf8").match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "")
+      .replace(/\/\*[\s\S]*?\*\//g, "");
+    const pressed = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(([, , body]) => body.includes("--done-surface"))
+      .flatMap(([, selector]) => selector.split(",").map((s) => s.trim()));
+    expect(pressed.length).toBeGreaterThan(0);
+    for (const s of pressed) expect(s).toContain(':not([aria-disabled="true"])');
+  });
+
   it("draws no disabled button of any component with a dashed edge (ui-ux.md, Disabled buttons)", () => {
     // A component's own disabled button (aria-disabled, or :disabled on a button-like class) follows
     // the same rule; a disabled field (input, select, textarea) keeps its dashed edge.
