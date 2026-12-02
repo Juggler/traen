@@ -103,6 +103,8 @@ The critic (blind, 12-02): before 6/10, after 6.5/10, better by taking out. Fixe
 activity's "How it went" read "Duration 45 / 45" with no unit (the activity built its own rows; it now
 serves the Session screen's, "45 min" and "+2 min"); a step with no target draws no "No target" line
 (the profile's key says it once). Its Plan tab "gone" was the capture, which opened no Today first.
+Read back on production: the Session screen still showed "100 of 100 · duration only" under its card's
+"24 min, planned 22 min" (the card states it, so the table had no row to match); fixed after the round.
 It ranked the rest (below): a result of one duration row repeats the card's time; the run's title as a
 sentence; the kit's shoe row; "Nerd" and "Load 42" on the activity.
 

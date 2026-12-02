@@ -49,6 +49,17 @@ describe("the session result", () => {
     expect(html).toMatch(/Duration/);
   });
 
+  // On production the Session screen still said "100 of 100 · duration only" under its card's "24 min,
+  // planned 22 min": the card states the duration, so the table leaves its row out (`omit`) and the score too.
+  it("leaves out a score of one part that the screen states elsewhere", () => {
+    const duration = { metric: "duration", label: "Duration", planned_label: "22 min", actual_label: "24 min",
+                       planned: 22, actual: 24 };
+    const html = render(ExecutionSummary, { props: { status: "completed", omit: ["duration"], execution: {
+      executed: true, score: 100, components: [{ name: "duration", value: 100, weight: 1 }], deltas: [duration] } } }).body;
+    expect(html).not.toContain("of 100");
+    expect(html).not.toContain("Execution score");
+  });
+
   it("a score of several parts lists each, out of 100", () => {
     const html = scored([{ name: "duration", value: 90, weight: 0.5 }, { name: "intensity", value: 86, weight: 0.5 }]);
     expect(html).toContain("Duration on plan");
