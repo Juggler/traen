@@ -8,12 +8,14 @@
   import SetTableCompare from "../SetTableCompare.svelte";
   import ZoneCompareBar from "../ZoneCompareBar.svelte";
   import { deltaRows } from "../../sessionView.js";
+  import { comparesZones } from "../../zones.js";
   import { verdictWords } from "../../weekView.js";
 
   let { execution, sport, labelledby } = $props();
   const verdict = $derived(verdictWords({ status: execution.status, execution }));
   const unplanned = $derived(deltaRows(execution).filter((d) => !d.planned).map((d) => d.metric));
-  const hasZones = $derived((execution.zones ?? []).some((z) => z.actual_min != null || z.planned_min != null));
+  // Drawn only with a planned and a done minute to compare (zones.js), as the Session screen draws it.
+  const hasZones = $derived(comparesZones(execution.zones));
 </script>
 
 <h2 class="h" id={labelledby}>How it went</h2>

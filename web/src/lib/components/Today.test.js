@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, test, expect } from "vitest";
 import { render } from "svelte/server";
 import Today from "./Today.svelte";
@@ -155,6 +157,9 @@ describe("Today's week card (the UI review of 2026-12-02)", () => {
   test("names its role as a week, once", () => {
     expect(withRole("hold")).toMatch(/class="role-tag[^"]*"><span class="sr">Week role: <\/span>Hold week</);
     expect(withRole("off")).toMatch(/class="role-tag[^"]*"><span class="sr">Week role: <\/span>Off week</);
+    // In words beside the title, not on a chip (DESIGN.md: chips only to choose).
+    const css = readFileSync(join(import.meta.dirname, "Today.svelte"), "utf8").match(/\.role-tag \{([^}]*)\}/)[1];
+    expect(css).not.toMatch(/background|border-radius/);
   });
 
   test("reads head, time, days, then the plan's note, with no session or key figure", () => {

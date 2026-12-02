@@ -34,6 +34,7 @@
   import { completionLocked, isExecuted, strengthCapture } from "../status.js";
   import { asLine, athleteNotes, count, noteParagraphs, SPORT_LABEL } from "../words.js";
   import { amountOf, keyFigures, mainSet, planDistance, sessionActions, splitAmount, strengthCounts, targetParts } from "../sessionView.js";
+  import { comparesZones } from "../zones.js";
 
   let { session = null, embedded = false } = $props();
   const uid = $props.id();
@@ -347,7 +348,7 @@
           {:else if session.execution?.sets?.length}
             <SetTableCompare sets={session.execution.sets} />
           {/if}
-          {#if session.execution?.zones?.some((z) => z.actual_min != null)}
+          {#if comparesZones(session.execution?.zones)}
             <ZoneCompareBar zones={session.execution.zones} />
           {/if}
           {#if hasActivity}

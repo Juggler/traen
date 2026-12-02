@@ -10,16 +10,27 @@
 
 const SYSTEM_LABELS = { power: "Power", heart_rate: "HR", pace: "Pace" };
 
-/** The rows worth drawing (a planned or a done minute), each with a unique `key` and the
- * `label` it is shown under. */
+/** The rows worth drawing (a planned or a done minute, as the chart writes it: whole minutes, so a
+ * 0.3 minute row read "– → 0"), each with a unique `key` and the `label` it is shown under. */
 export function zoneRows(zones = []) {
-  const rows = zones.filter((z) => (z.planned_min ?? 0) > 0 || (z.actual_min ?? 0) > 0);
+  const rows = zones.filter((z) => minute(z.planned_min) || minute(z.actual_min));
   const mixed = new Set(rows.map((z) => z.metric ?? "")).size > 1;
   return rows.map((z) => ({
     ...z,
     key: `${z.sport ?? ""}:${z.metric ?? ""}:${z.zone}`,
     label: mixed && SYSTEM_LABELS[z.metric] ? `${SYSTEM_LABELS[z.metric]} ${z.zone}` : z.zone,
   }));
+}
+
+const minute = (v) => Math.round(v ?? 0) > 0;
+
+/** Whether planned against done time in zone has anything to compare: a planned minute and a done
+ * one. A plan with no zone time drew "Planned" over done minutes alone, and a session without its
+ * recording drew a plan alone (production, 2026-12-02); both screens ask this (SessionDetail,
+ * ActivityResult). */
+export function comparesZones(zones = []) {
+  const rows = zoneRows(zones);
+  return rows.some((z) => minute(z.planned_min)) && rows.some((z) => minute(z.actual_min));
 }
 
 // Zone label -> its palette token ("Z2" -> var(--z2), "Z5a" -> var(--z5));

@@ -132,7 +132,10 @@ def test_the_strength_log_saves_set_after_set_and_the_words_stay(page_factory, d
     _seed(_strength_week)
     page = page_factory(viewport={"width": 1280, "height": 900})
     detail = _open_session(page, dashboard_url, STRENGTH_ID)
-    effort = detail.get_by_label("Effort")
+    # Effort is picked from its answers (ReportFields): 7 pressed, or none.
+    efforts = detail.get_by_role("group", name="Effort, 1 to 10")
+    seven = efforts.get_by_role("button", name="7", exact=True)
+    pressed = efforts.locator('[aria-pressed="true"]')
     notes = detail.get_by_label("Notes")
 
     def _log_set(number: int) -> dict:
@@ -144,7 +147,7 @@ def test_the_strength_log_saves_set_after_set_and_the_words_stay(page_factory, d
     first = _log_set(1)
     assert "rpe" not in first["sent"] and "notes" not in first["sent"]  # a blank it never held says nothing
     with page.expect_response(_completion, timeout=TIMEOUT) as answer:
-        effort.fill("7")
+        seven.click()
     assert answer.value.ok
     with page.expect_response(_completion, timeout=TIMEOUT) as answer:
         notes.fill(WORDS)
@@ -155,7 +158,7 @@ def test_the_strength_log_saves_set_after_set_and_the_words_stay(page_factory, d
 
     # Opened again, the form is empty: nothing behind it, and it never saw the report.
     page.reload()
-    expect(effort).to_have_value("", timeout=TIMEOUT)
+    expect(pressed).to_have_count(0, timeout=TIMEOUT)
     expect(notes).to_have_value("")
 
     again = _log_set(1)  # the first save of a new log: the re-tick
@@ -166,14 +169,14 @@ def test_the_strength_log_saves_set_after_set_and_the_words_stay(page_factory, d
     assert "rpe" not in later["sent"] and "notes" not in later["sent"]
 
     page.reload()
-    expect(effort).to_have_value("7", timeout=TIMEOUT)
+    expect(seven).to_have_attribute("aria-pressed", "true", timeout=TIMEOUT)
     expect(notes).to_have_value(WORDS)
 
-    # What it holds now it may clear: emptied by the athlete, the field goes out as the null that clears it.
+    # What it holds now it may clear: tapped again by the athlete, the answer goes out as the null that clears it.
     with page.expect_response(_completion, timeout=TIMEOUT) as answer:
-        effort.fill("")
+        seven.click()
     assert answer.value.ok
     assert answer.value.request.post_data_json["strength"]["rpe"] is None
     page.reload()
     expect(notes).to_have_value(WORDS, timeout=TIMEOUT)
-    expect(effort).to_have_value("")
+    expect(pressed).to_have_count(0)

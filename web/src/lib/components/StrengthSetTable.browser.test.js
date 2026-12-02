@@ -201,10 +201,10 @@ describe("the log's words after the session", () => {
   it("go out with the save: effort, feel and notes, beside the duration typed", async () => {
     open();
     type(duration(), "35");
-    type(target.querySelector('.tail input[placeholder="1–10"]'), "7");
-    const feel = target.querySelector(".tail select");
-    feel.value = "4";
-    feel.dispatchEvent(new Event("change", { bubbles: true }));
+    const answer = (group, n) => [...target.querySelectorAll(`.tail [aria-label^="${group}"] button`)]
+      .find((b) => b.textContent.trim() === String(n));
+    answer("Effort", 7).click();
+    answer("Feel", 4).click();
     flushSync();
     type(target.querySelector(".tail textarea"), "Felt strong");
 

@@ -383,9 +383,9 @@
   .weekhead { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); min-height: 44px; }
   .wname { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-right: auto; }
   .wtitle { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); white-space: nowrap; }
-  /* The role in words ("Hold week"), in the chip's own ink. */
-  .role-tag { flex: 0 0 auto; display: inline-flex; align-items: center; padding: 2px var(--space-2); border-radius: var(--r-chip);
-              background: var(--surface-2); font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-1); white-space: nowrap; }
+  /* The role in words ("Hold week") beside the title, not on a chip: DESIGN.md keeps chips to choosing. */
+  .role-tag { flex: 0 0 auto; font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+  .role-tag::before { content: "·" / ""; margin-right: var(--space-2); }
   .totals { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin: var(--space-2) 0 var(--space-4); }
   /* The week's intent, last: the plan's words in the card's prose, two lines and then "More". */
   .note { margin-top: var(--space-4); }

@@ -24,15 +24,15 @@
   // Which sensor produced the HR (gap 8). A strap-vs-watch difference is the
   // cheapest explanation for a surprising HR reading and it was previously
   // visible on no surface at all. `unclassified` is shown, not hidden — a blank
-  // would read as "fine". Its note is the athlete's short form of the sensor's
-  // validity (traen/analytics/validity/hr.py), in ink: a fact, not an alarm.
+  // would read as "fine". The sensor's name alone: its validity caveat
+  // (traen/analytics/validity/hr.py) is written for the athlete's Claude and stays off the screen
+  // (DESIGN.md; the design critic of 2026-12-02).
   const SENSOR_LABEL = {
     paired_sensor: "Strap or armband",
     wrist_optical: "Wrist",
     unknown: "Not identified",
     unclassified: "Unclassified",
   };
-  const SENSOR_NOTE = { paired_sensor: "external", wrist_optical: "less exact in hard efforts" };
   const prov = $derived(h.hr_provenance);
   const sensorKey = $derived(prov ? (prov.source ?? "unclassified") : null);
 
@@ -47,7 +47,6 @@
       ? {
           label: "HR sensor",
           value: SENSOR_LABEL[sensorKey] ?? sensorKey,
-          sub: SENSOR_NOTE[sensorKey] ?? null,
         }
       : null,
     { label: "Decoupling", value: h.hr_pace_decoupling != null ? fmtNum(h.hr_pace_decoupling, 1) : null, unit: " %",

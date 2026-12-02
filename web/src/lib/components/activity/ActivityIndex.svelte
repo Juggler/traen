@@ -28,7 +28,7 @@
   let filter = $state("all");
   const FILTERS = [
     { id: "all", label: "All" }, { id: "run", label: "Run" },
-    { id: "bike", label: "Bike" }, { id: "swim", label: "Swim" },
+    { id: "bike", label: "Bike" }, { id: "swim", label: "Swim" }, { id: "strength", label: "Strength" },
   ];
   const rows = $derived(
     filter === "all" ? activityStore.index : activityStore.index.filter((a) => a.sport === filter)
@@ -68,7 +68,7 @@
   .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 860px; margin: 0 auto; width: 100%; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
   .h { margin: 0; font: 700 20px var(--font-ui); color: var(--ink-0); }
-  .filters { display: inline-flex; gap: 2px; }
+  .filters { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
   .f { background: none; border: 1px solid var(--border-control); color: var(--ink-2); cursor: pointer;
        font: 600 12px var(--font-ui); min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 8px; }
   .f.on { background: var(--dark-surface); color: var(--dark-fg); border-color: var(--dark-surface); }

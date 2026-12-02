@@ -111,8 +111,9 @@ describe("the activity page", () => {
       .toEqual(["45:00 Time", "7.5km Distance", "6:00/km Avg pace", "140bpm Avg HR"]);
     expect(target.textContent).not.toContain("do not attribute");
     const sensor = [...target.querySelectorAll(".page .row")].find((r) => r.querySelector(".lab")?.textContent === "HR sensor");
-    expect([sensor.querySelector(".val").textContent, sensor.querySelector(".sub").textContent])
-      .toEqual(["Wrist", "less exact in hard efforts"]);
+    // The sensor by name; its validity caveat is written for the athlete's Claude (DESIGN.md).
+    expect([sensor.querySelector(".val").textContent, sensor.querySelector(".sub")]).toEqual(["Wrist", null]);
+    expect(target.textContent).not.toContain("hard efforts");
     expect(target.querySelector(".accent")).toBeNull();
   });
 });

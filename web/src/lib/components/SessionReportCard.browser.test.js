@@ -30,28 +30,37 @@ afterEach(async () => {
 });
 
 describe("the post-session record", () => {
-  it("saves the effort, feel and notes typed into its fields", async () => {
+  it("saves the effort and feel picked and the notes typed", async () => {
     app = mount(SessionReportCard, { target, props: { activityKey: "a_rec", durationMinutes: 40 } });
     flushSync();
     expect(target.querySelector(".report textarea").disabled).toBe(false);
 
-    type(target.querySelector('.report input[placeholder="1–10"]'), "6");
-    const feel = target.querySelector(".report select");
-    feel.value = "4";
-    feel.dispatchEvent(new Event("change", { bubbles: true }));
+    const answer = (group, n) => [...target.querySelectorAll(`.report [aria-label^="${group}"] button`)]
+      .find((b) => b.textContent.trim() === String(n));
+    // Effort 1 to 10 and feel 1 to 5, picked (their size and rows: test_screen_floor.py, the activity page).
+    const effort = [...target.querySelectorAll('.report [aria-label^="Effort"] button')];
+    expect(effort.map((b) => b.textContent.trim())).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]);
+    answer("Effort", 6).click();
+    answer("Feel", 4).click();
     flushSync();
+    expect(answer("Effort", 6).getAttribute("aria-pressed")).toBe("true");
+    expect(answer("Feel", 1).getAttribute("aria-label")).toBe("1, poor");
     type(target.querySelector(".report textarea"), "Legs heavy");
 
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled(), { timeout: 3000 });
     const [url, init] = fetch.mock.calls.at(-1);
     expect(url).toBe("/api/activities/a_rec/report");
     expect(JSON.parse(init.body)).toMatchObject({ session_rpe: 6, feel: 4, notes: "Legs heavy" });
+    // Tapped again, an answer clears.
+    answer("Feel", 4).click();
+    flushSync();
+    expect(answer("Feel", 4).getAttribute("aria-pressed")).toBe("false");
   });
 
   it("holds its fields while the stored record has not landed", () => {
     sessionReports.byKey = {};
     app = mount(SessionReportCard, { target, props: { activityKey: "a_rec", durationMinutes: 40 } });
     flushSync();
-    expect([...target.querySelectorAll(".report input, .report select, .report textarea")].every((f) => f.disabled)).toBe(true);
+    expect([...target.querySelectorAll(".report button.sbtn, .report textarea")].every((f) => f.disabled)).toBe(true);
   });
 });

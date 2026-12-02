@@ -11,8 +11,7 @@ The Overview is the rest of the activity at a glance: every headline figure the 
 with (time, distance, pace or speed, average heart rate), as spec rows in groups named for what they
 hold (time and speed; heart; power; load; body; running dynamics; terrain; weather). A figure the
 activity lacks is left out, never shown as zero. The heart-rate sensor is named beside the heart
-figures, with a short note for a wrist sensor; the caveats written for the athlete's Claude stay off
-the screen.
+figures; its caveats, written for the athlete's Claude, stay off the screen.
 
 Planned against done, when the activity completed a session, leads the screen's sheet above the tabs:
 the status in words, the execution score with its parts, each measure the plan set and what was done,
