@@ -243,7 +243,7 @@ def _headline(a: "ActivityResult", read: "StreamRead | None" = None) -> Activity
         avg_cadence=a.avg_cadence, max_cadence=a.max_cadence, steps=a.steps,
         moderate_intensity_min=a.moderate_intensity_min,
         vigorous_intensity_min=a.vigorous_intensity_min,
-        feel=a.feel, workout_rpe=a.workout_rpe, location_name=a.location_name,
+        location_name=a.location_name,
         hr_provenance=hr_provenance(a.hr_source, has_hr=a.avg_hr is not None),
         grade_context=grade,
         hr_dropout=dropout,

@@ -11,15 +11,35 @@
   // (Inbox; the owner, 2026-12-02), effort's 1 to 10 on two rows of five; a number field and a select
   // asked for two keyboards after a session (the design critic of 2026-12-02). The chosen answer is
   // marked by the accent's edge and tint; tapped again, it clears.
+  //
+  // `watchEffort` and `watchFeel` (the post-session record passes the server's, D213) are marked as
+  // the answer while the athlete has none of their own, and the row says so. Another answer picked
+  // is the athlete's, and the row names what the watch said; tapped again it clears, and the
+  // watch's is marked once more. Tapping the watch's answer changes nothing: copying it into the
+  // record would log it twice.
   let {
     effort = $bindable(), feel = $bindable(), notes = $bindable(), onedit, disabled = false,
-    duration = $bindable(), ondurationinput = null, hint = null,
+    duration = $bindable(), ondurationinput = null, hint = null, watchEffort = null, watchFeel = null,
   } = $props();
   const EFFORT = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   const FEEL = [[1, "Poor"], [2, ""], [3, "Okay"], [4, ""], [5, "Great"]];
-  const picked = (value, n) => value !== "" && value != null && Number(value) === n;
-  function pickEffort(n) { effort = picked(effort, n) ? "" : n; onedit?.(); }
-  function pickFeel(n) { feel = picked(feel, n) ? "" : n; onedit?.(); }
+  const given = (value) => value !== "" && value != null;
+  // The answer that counts: the athlete's own, else the watch's.
+  const counts = (own, watch) => (given(own) ? Number(own) : watch);
+  const effortShown = $derived(counts(effort, watchEffort));
+  const feelShown = $derived(counts(feel, watchFeel));
+  // Where the marked answer came from, said only when a watch answered.
+  const source = (own, watch) =>
+    watch == null ? null : !given(own) ? "from your watch" : Number(own) !== watch ? `your watch said ${watch}` : null;
+  const effortSource = $derived(source(effort, watchEffort));
+  const feelSource = $derived(source(feel, watchFeel));
+  function pick(own, watch, n) {
+    if (given(own) && Number(own) === n) return "";
+    if (!given(own) && watch === n) return own;
+    return n;
+  }
+  function pickEffort(n) { const next = pick(effort, watchEffort, n); if (next === effort) return; effort = next; onedit?.(); }
+  function pickFeel(n) { const next = pick(feel, watchFeel, n); if (next === feel) return; feel = next; onedit?.(); }
 </script>
 
 {#if ondurationinput}
@@ -27,19 +47,19 @@
     bind:value={duration} oninput={ondurationinput} /><small>min</small></label>
 {/if}
 <div class="pick">
-  <span class="name">Effort <small>1 to 10</small></span>
+  <span class="name">Effort <small>1 to 10{#if effortSource}, {effortSource}{/if}</small></span>
   <div class="scale effort" role="group" aria-label="Effort, 1 to 10">
     {#each EFFORT as n (n)}
-      <button type="button" class="sbtn tnum" class:selected={picked(effort, n)} aria-pressed={picked(effort, n)}
+      <button type="button" class="sbtn tnum" class:selected={effortShown === n} aria-pressed={effortShown === n}
               {disabled} onclick={() => pickEffort(n)}>{n}</button>
     {/each}
   </div>
 </div>
 <div class="pick">
-  <span class="name">Feel</span>
+  <span class="name">Feel{#if feelSource}{" "}<small>{feelSource}</small>{/if}</span>
   <div class="scale feel" role="group" aria-label="Feel, 1 poor to 5 great">
     {#each FEEL as [n, word] (n)}
-      <button type="button" class="sbtn tnum" class:selected={picked(feel, n)} aria-pressed={picked(feel, n)}
+      <button type="button" class="sbtn tnum" class:selected={feelShown === n} aria-pressed={feelShown === n}
               aria-label={word ? `${n}, ${word.toLowerCase()}` : `${n}`} {disabled} onclick={() => pickFeel(n)}>{n}</button>
     {/each}
   </div>

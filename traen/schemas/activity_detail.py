@@ -282,8 +282,6 @@ class ActivityHeadline(BaseModel):
     steps: int | None = None
     moderate_intensity_min: int | None = None
     vigorous_intensity_min: int | None = None
-    feel: int | None = None
-    workout_rpe: int | None = None
     location_name: str | None = None
     #: Which sensor produced this activity's HR, and what that licenses (gap 8).
     #: The dashboard renders a value the athlete can act on — a strap-vs-watch

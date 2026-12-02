@@ -305,7 +305,8 @@ Stated in code: `sync/manual.py` (the claim in the INSERT; `refuse_a_day_ahead`;
   `rpe-resolution`), in the order of bug hunt OD-1: the athlete's post-session record
   (`SessionReport.session_rpe`), then `ActivityResult.rpe` on manual rows only, then the watch's
   `workout_rpe` ÷ 10. Tools publish `rpe` with `rpe_source`, and `watch_rpe` beside it when they
-  differ. Never read `workout_rpe` or `ActivityResult.rpe` directly. The device's other RPE fields
+  differ. Never read `workout_rpe` or `ActivityResult.rpe` directly. The dashboard's record shows
+  the watch's own answers and asks only what it left out (`efficiency.watch_effort`, D213). The device's other RPE fields
   (FIT 192/193, `perceivedWorkoutEffort`) stay unread (OD-2).
 - **Patch semantics.** A field absent from a patch is untouched; an explicit null clears it.
   Test set-then-clear, never set-only. Count described fields, never rows (a blank report row is

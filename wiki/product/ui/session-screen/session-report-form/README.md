@@ -1,5 +1,5 @@
 ---
-summary: "Effort, feel, notes and fuelling after the session, saved field by field as typed."
+summary: "Effort, feel, notes and fuelling after the session, saved as typed; what the watch rated is filled in."
 intent: active
 built: done
 depends_on: [session-reports]
@@ -12,7 +12,7 @@ Once a session has an activity behind it, the athlete can say how it went: effor
 what they ate and drank (carbs, fluid, sodium) and any stomach trouble, folded behind one tap, with the
 prescribed dose beside it as context. The same record sits on [the Activity screen](../../activity-screen/README.md)
 for every activity, a synced one included. [A strength log](../strength-logging/README.md) collects the
-same three fields beside its sets.
+same three fields beside its sets. What the watch rated is [filled in](watch-answers/README.md).
 
 Each field saves as it is typed, and the record says Saving or Saved. A field changed leaves the others
 alone, and a field cleared is cleared. Soreness and pain are not asked here: pain belongs to [a check-in](../../today/check-in-answers/README.md).

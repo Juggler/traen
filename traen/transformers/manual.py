@@ -194,7 +194,7 @@ class ManualTransformer:
             # `workout_rpe` is Garmin's OWN copy of the effort rating, on the
             # CR10 x 10 scale (10-100) its transformer writes. A self-report has
             # no device, so the manual path leaves it unset: writing the 1-10
-            # value here made `borg()` (x / 10) render a reported RPE 8 as 0.8,
+            # value here read a reported RPE 8 as the watch's 0.8 (every reader divides it by 10),
             # and duplicated a number `rpe` already holds. The one resolution
             # chain is `analytics/efficiency.py::reported_rpe`.
         )

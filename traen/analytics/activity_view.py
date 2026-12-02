@@ -98,7 +98,7 @@ _LENGTH_FIELDS = (
 #: The raw device encodings of the athlete's ratings: ``workout_rpe`` is CR10 × 10
 #: (10-100) and ``feel`` a 0-100 grid. The detail publishes them resolved, on the
 #: athlete's scales and with their source, never raw beside a 1-10 RPE and a 1-5 feel
-#: (BH-42). The dashboard renders the columns itself (``borg()``).
+#: (BH-42); the dashboard's record takes the watch's through ``efficiency.watch_effort``.
 _RAW_RATING_FIELDS = frozenset({"workout_rpe", "feel"})
 
 #: What the published ``activity_detail`` leaves out of :func:`activity_detail_view`'s

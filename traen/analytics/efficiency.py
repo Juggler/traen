@@ -437,6 +437,26 @@ def resolve_effort(a: ActivityResult, report: SessionReport | None = None) -> Re
     )
 
 
+def watch_effort(a: ActivityResult, report: SessionReport | None) -> tuple[int | None, int | None]:
+    """``(effort 1-10, feel 1-5)``: the watch's answers where they are what :func:`resolve_effort`
+    reads while the record (``report``, the caller's load, as there) holds no answer of its own.
+
+    The dashboard's post-session record shows these as its answers and asks only what is None
+    here (WORKLOG D213: the owner rates every run on the watch, a ride or a swim rarely), so
+    nothing is asked twice; an answer the athlete picks there is a record and outranks them.
+    Both None on a self-reported row, whose columns are the athlete's log. The effort is None
+    where rung 2 outranks the watch (a rating carried from a superseded self-report, no record
+    yet; none on production on 12-02), and for a value off the watch's whole-number grid (CR10
+    × 10 in steps of 10), rather than a guess, as :func:`_feel_1_5` treats the feel. A carried
+    feel cannot be told from the watch's here either (the resolver's known residual)."""
+    if _self_reported(a):
+        return None, None
+    stored = a.workout_rpe
+    carried = report is None and a.rpe is not None
+    on_grid = stored is not None and stored % 10 == 0 and 10 <= stored <= 100
+    return (stored // 10 if on_grid and not carried else None), _feel_1_5(a.feel)
+
+
 def reported_rpe(
     a: ActivityResult, report: SessionReport | None = None
 ) -> tuple[float | None, EffortSource | None]:

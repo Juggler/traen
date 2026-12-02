@@ -72,7 +72,7 @@ def report_for_raw(db: Session, raw_activity_id: uuid.UUID) -> SessionReport | N
     ).scalar_one_or_none()
 
 
-def _result_for_raw(db: Session, raw_activity_id: uuid.UUID) -> ActivityResult | None:
+def result_for_raw(db: Session, raw_activity_id: uuid.UUID) -> ActivityResult | None:
     return db.execute(
         select(ActivityResult).where(ActivityResult.raw_activity_id == raw_activity_id)
     ).scalar_one_or_none()
@@ -115,7 +115,7 @@ def reports_by_raw_id(db: Session, raw_ids: list[uuid.UUID]) -> dict[uuid.UUID, 
 
 def build_view(db: Session, raw: RawActivity, report: SessionReport) -> SessionReportView:
     """Render one record, deriving the fuelling rates from the session duration."""
-    result = _result_for_raw(db, raw.id)
+    result = result_for_raw(db, raw.id)
     minutes = result.duration_minutes if result is not None else None
     return report_view(raw.provider_activity_id, report, minutes)
 

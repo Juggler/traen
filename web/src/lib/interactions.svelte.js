@@ -620,7 +620,8 @@ export function _resetSwimPolls() {
 // `epoch` moves on each dashboard refresh (`invalidateSessionReports`): a record read in an
 // earlier epoch is read again by the next load, while the card keeps showing it meanwhile. The
 // callers' effects track it, so a record on screen is re-read by the refresh itself.
-export const sessionReports = $state({ byKey: {}, errors: {}, epoch: 0 });
+// `watch` holds, per key, the watch's answers the same read hands over (null when none; D213).
+export const sessionReports = $state({ byKey: {}, watch: {}, errors: {}, epoch: 0 });
 const readIn = new Map();  // key → the epoch its held record was read (or saved) in
 const saves = new Map();   // key → how many saves of it have landed: a read issued before one is dropped
 
@@ -663,6 +664,7 @@ export async function loadSessionReport(activityKey, { force = false } = {}) {
     // before a save that has landed since, is dropped.
     if ((readIn.get(activityKey) ?? -1) <= epoch && (saves.get(activityKey) ?? 0) === saved) {
       sessionReports.byKey = { ...sessionReports.byKey, [activityKey]: data.report };
+      sessionReports.watch = { ...sessionReports.watch, [activityKey]: data.watch ?? null };
       readIn.set(activityKey, epoch);
     }
   } catch (e) {

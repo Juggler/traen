@@ -166,6 +166,16 @@ class SessionReportView(BaseModel):
         return view
 
 
+class WatchEffort(BaseModel):
+    """The watch's effort and feel for one activity on the record's scales, as the dashboard's
+    record shows them (``traen.analytics.efficiency.watch_effort``). Never stored."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_rpe: int | None = None
+    feel: int | None = None
+
+
 class InternalLoad(BaseModel):
     """Session-RPE load: the athlete's effort rating times the session's minutes.
 

@@ -32,7 +32,7 @@ def test_headline_and_execution_carry_typed_values():
         key="1", sport="run", date="2026-07-01", started_at="2026-07-01T18:32:00+02:00",
         duration_min=32, data_tier="full",
         headline=ActivityHeadline(aerobic_te=2.9, te_label_human="Aerobic base",
-                                  vo2max=52.0, feel=50, workout_rpe=20),
+                                  vo2max=52.0),
         execution=ActivityExecution(
             score=92.5, adherence_verdict="mostly",
             bouts=[BoutRow(order=1, outcome="on_target", planned_name="4 min hard",

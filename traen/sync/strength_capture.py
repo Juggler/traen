@@ -43,7 +43,7 @@ def apply_strength_capture(activity: ActivityResult, payload: dict, *, words: bo
         if activity.rpe is None:
             activity.rpe = payload.get("rpe")
         # `workout_rpe` is the DEVICE's own CR10 x 10 copy — never the athlete's
-        # 1-10 value, which `borg()` would render as a tenth of what they said.
+        # 1-10 value, which every reader would take as a tenth of what they said.
         if activity.feel is None:
             activity.feel = normalize_feel(payload.get("feel"))
         if not activity.athlete_notes:

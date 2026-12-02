@@ -265,15 +265,18 @@ def get_activity_report(
     activity_key: str,
     athlete_id: uuid.UUID = Depends(require_athlete),
 ) -> dict:
-    """The record for one activity, or ``{"report": null}`` when none exists."""
-    from traen.interactions.session_report import SessionReportError, get_session_report
+    """The record for one activity (``{"report": null}`` when none exists), and ``watch``, the
+    watch's answers the card shows (``null`` when none; ``efficiency.watch_effort``)."""
+    from traen.interactions.session_report import SessionReportError
+    from traen.pages.dashboard.session_report import report_with_watch
 
     if not is_activity_key(activity_key):
         raise HTTPException(status_code=400, detail="invalid activity key")
     try:
         with use_athlete(athlete_id), open_session() as s:
-            view = get_session_report(s, activity_key)
-            return {"report": view.model_dump(mode="json") if view is not None else None}
+            view, watch = report_with_watch(s, activity_key)
+            return {"report": view.model_dump(mode="json") if view is not None else None,
+                    "watch": watch.model_dump(mode="json") if watch is not None else None}
     except SessionReportError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

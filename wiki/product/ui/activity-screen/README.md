@@ -7,7 +7,7 @@ built: done
 # Activity
 
 The Activity screen is the full read of one activity, recorded by a device or logged by the athlete. Its
-card gives done as the session does, the sport, date and title, where and how it felt, and its key
+card gives done as the session does, the sport, date and title, where and in what weather, and its key
 figures (time, distance, pace or speed, heart rate). Under it, one sheet: how it went against the
 session it completed, the athlete's own [record](../session-screen/session-report-form/README.md), then
 its tabs (two always there, the rest only when the activity holds what they draw), then a run's shoe.
