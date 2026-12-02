@@ -140,7 +140,8 @@ class QueryRows(NamedTuple):
     more: bool
     #: Whether fetching stopped because the rows passed ``max_chars``; more rows may exist.
     cut: bool
-    #: The snapshot tables and views the query read.
+    #: The snapshot tables and views whose columns the query read: the authorizer sees columns, so a
+    #: table only counted or tested for rows (``count(*)``, ``SELECT 1 FROM t``) is not listed.
     read: frozenset[str]
 
 
