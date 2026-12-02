@@ -23,11 +23,14 @@ MAX_ROWS = 2_000
 # E-A119). A per-athlete SQLite copy keeps athletes apart by construction, where SQL on Postgres
 # could switch tenant with set_config (E-A122). The definition names the tables so Claude knows
 # what it may ask without a first call, and points one session to activity_detail, which reads
-# its notes and streams. Unpublished until the paired quiz shows it earns its definition's budget.
+# its notes and streams. The paired quiz (12-02) saw Claude guess a column on its first query in
+# 12 of 18 runs and call data_dictionary as a tool twice, so the definition names it a table and
+# the parameter says where a column's name is found.
 def query_training_data(
     sql: Annotated[
         str,
-        Field(min_length=1, max_length=10_000, description="One SELECT or WITH statement in SQLite's dialect."),
+        Field(min_length=1, max_length=10_000, description=(
+            "One SELECT or WITH in SQLite's dialect. Unsure of a column? Query data_dictionary for its table.")),
     ],
     max_rows: Annotated[
         int, Field(ge=1, le=MAX_ROWS, description="Rows to return; the note says when more exist."),
@@ -35,9 +38,9 @@ def query_training_data(
 ) -> dict:
     """One read-only SQLite query over a snapshot of this athlete's data, answered as rows. Tables:
     days, activities, laps, swim_lengths, zones, wellness, fitness, planned_sessions, thresholds,
-    peak_efforts, weekly_by_sport; data_dictionary gives each column's unit, grain and joins. Adds
-    median() and stdev(). Use it to count, compare or line up many sessions or days; for one
-    session read activity_detail."""
+    peak_efforts, weekly_by_sport, and data_dictionary (each column's unit, grain and joins). Adds
+    median(), stdev(). Use it to count, compare or line up many sessions or days; for one session
+    read activity_detail."""
     from traen.analytics.training_query.service import query_training_data as answer
     from traen.db.session import open_session
 
