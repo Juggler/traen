@@ -1,5 +1,5 @@
 ---
-summary: "Nine tools built and tested but not published; one joins when a real conversation needs it."
+summary: "Eight tools built and tested but not published; one joins when a real conversation needs it."
 intent: active
 built: partial
 ---

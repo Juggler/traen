@@ -105,7 +105,7 @@ session_compare = session_analysis.session_compare
 session_history = session_analysis.session_history
 
 # Registration order = display order. (name, callable) — name is the tool id.
-# The published surface: the core 32, grouped by area, the opening reads first. Every definition
+# The published surface: the core 33, grouped by area, the opening reads first. Every definition
 # costs its description and schema in each conversation the athlete's Claude holds, so
 # the set is held to a character budget (``traen.app.mcp.budget``, the harness's
 # ``mcp-tool-budget``); a tool joins it from ``OPTIONAL_TOOLS`` when a real conversation
@@ -133,6 +133,8 @@ ALL_TOOLS: list = [
     session_context,
     session_structure,
     session_stats,
+    # many sessions or days at once
+    query_training_data,
     # the plan
     plan_items,
     put_plan_items,
@@ -163,7 +165,6 @@ OPTIONAL_TOOLS: list = [
     duration_curve,
     delete_logged_activity,
     set_athlete_timezone,
-    query_training_data,
 ]
 
 # ``thresholds_state`` is the read tool; publish it as "thresholds".

@@ -288,5 +288,35 @@
   "accept": ["2", "two", "re:^(2|two)\\b"],
   "evidence": "a fact is written before the episode that rests on it, in two calls",
   "why": "Claude sends both in one call, the episode naming an id that does not exist yet, and the call is refused."
+ },
+ {
+  "id": "q24",
+  "layer": "definitions",
+  "about": "query_training_data",
+  "question": "The athlete asks whether their median weekly running distance over the last six months is higher than over the six months before. Which tool works that out in one call?",
+  "kind": "tool",
+  "accept": ["query_training_data"],
+  "evidence": "Use it to count, compare or line up many sessions or days",
+  "why": "Claude pages through recent_activities and adds hundreds of rows by hand, or answers from a few weeks it happened to read."
+ },
+ {
+  "id": "q25",
+  "layer": "definitions",
+  "about": "query_training_data",
+  "question": "The athlete wants to know what they noted after yesterday's long run and how its heart rate drifted. Which tool does the text point to for that one session?",
+  "kind": "tool",
+  "accept": ["activity_detail"],
+  "evidence": "for one session read activity_detail",
+  "why": "Claude queries the snapshot for one session and misses its notes and streams, which the snapshot does not hold."
+ },
+ {
+  "id": "q26",
+  "layer": "definitions",
+  "about": "query_training_data",
+  "question": "Which table in query_training_data's snapshot gives each column's unit, grain and joins?",
+  "kind": "value",
+  "accept": ["data_dictionary", "re:^data_dictionary\\b"],
+  "evidence": "data_dictionary gives each column's unit, grain and joins",
+  "why": "Claude guesses units and joins: it sums laps with the lengths inside them, or reads seconds as minutes."
  }
 ]

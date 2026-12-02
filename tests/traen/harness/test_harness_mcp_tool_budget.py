@@ -47,8 +47,9 @@ def test_the_registry_is_within_its_budget_and_the_report_carries_the_total():
     # stand-ins, FINAL-DESIGN-v2 §4), so the pin is a ceiling just above what was published, far
     # under the hard cap: a growth past it is a decision, not a drift. 31,255 after fix round 1; the
     # swim change's 18 fit in the room left (WORKLOG D150). 31,658 with the check-ins' on_session
-    # (D165, +348: without it a long-run question could only be asked daily).
-    assert len(sizes) == 32 and total <= 31_660 <= budget.HARD_CAP_CHARS
+    # (D165, +348: without it a long-run question could only be asked daily). The core 33 with
+    # query_training_data (D206, +762) measured 29,809.
+    assert len(sizes) == 33 and total <= 31_660 <= budget.HARD_CAP_CHARS
 
 
 def test_a_published_set_over_the_hard_cap_fails_though_every_tool_fits():
