@@ -10,7 +10,8 @@ The rules every table of it keeps (``dictionary`` says what each column means):
   (``athlete_data_versions``) and every table, so the snapshot holds the data as it stood when the
   version was read, whatever a sync writes meanwhile.
 - **Cached by version.** Kept in process memory as ``Connection.serialize()`` bytes, one entry per
-  athlete (at most ``CACHED_ATHLETES``), keyed by the athlete, the data version, ``SNAPSHOT_BUILD``,
+  athlete (at most ``CACHED_ATHLETES``, and at most ``CACHE_BYTES`` in all, the least recently
+  used leaving first), keyed by the athlete, the data version, ``SNAPSHOT_BUILD``,
   the athlete's today and zone. Every committed write to the athlete's data moves the version
   (the ``bump_athlete_data_version`` trigger, ``traen.pages.cache``), so the next query rebuilds;
   a write during a build lands in a later version, never in this one. Raise ``SNAPSHOT_BUILD``
@@ -101,6 +102,7 @@ TITLE_CHARS = 60
 FUTURE_DAYS = 28
 THRESHOLD_MONTHS = 24
 CACHED_ATHLETES = 8
+CACHE_BYTES = 128 * 1024 * 1024
 
 _SPORTS = tuple(s.value for s in SportType)
 #: The (sport, effort) pairs the duration curve reads: a ride's power, a run's pace.
@@ -162,7 +164,9 @@ def current_snapshot(session: Session) -> Snapshot:
     snapshot = _build(session, athlete_id, key, today, zone)
     _CACHE[athlete_id] = snapshot
     _CACHE.move_to_end(athlete_id)
-    while len(_CACHE) > CACHED_ATHLETES:
+    while len(_CACHE) > CACHED_ATHLETES or (
+        len(_CACHE) > 1 and sum(len(s.data) for s in _CACHE.values()) > CACHE_BYTES
+    ):
         _CACHE.popitem(last=False)
     return snapshot
 
@@ -191,7 +195,7 @@ def _build(session: Session, athlete_id: uuid.UUID, key: tuple, today: dt.date, 
         conn.close()
     build_ms = round((time.perf_counter() - started) * 1000)
     logger.info(
-        "training_query.snapshot_built", ms=build_ms, bytes=len(data),
+        "training_query.snapshot_built", ms=build_ms, bytes=len(data), sqlite=sqlite3.sqlite_version,
         rows={name: len(rows) for name, rows in tables.items()},
     )
     return Snapshot(

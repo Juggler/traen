@@ -22,6 +22,9 @@ SHIPPED = {
         'def gate(blocking):\n    raise PlanWriteError("validation blocked", code=blocking[0].code)\n'
     ),
     "traen/app/tools/plan_gate.py": "def refused(tool, code, message):\n    return CodedRefused(code, message)\n",
+    "traen/analytics/training_query/sqlite_run.py": (
+        'def answered(answer):\n    code = answer["code"]\n    raise QueryFailure(code, answer["detail"])\n'
+    ),
 }
 
 
@@ -49,7 +52,7 @@ def test_the_shipped_tree_passes():
 def test_the_shipped_shapes_pass(tmp_path):
     result = _check(tmp_path)
     assert result.ok, result.detail
-    assert result.detail.startswith("3 coded refusals")
+    assert result.detail.startswith("4 coded refusals")
 
 
 def test_literal_codes_and_a_caught_refusals_code_pass(tmp_path):
@@ -66,7 +69,7 @@ def test_literal_codes_and_a_caught_refusals_code_pass(tmp_path):
                 raise refused("put_sessions", caught.code, caught.message) from None
     ''')
     assert result.ok, result.detail
-    assert result.detail.startswith("7 coded refusals")
+    assert result.detail.startswith("8 coded refusals")
 
 
 @pytest.mark.parametrize("raise_line, said", [
