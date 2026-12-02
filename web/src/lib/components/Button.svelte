@@ -38,6 +38,8 @@
     if (!disabled) asked = false;
   });
   const inert = $derived(disabled || busy);
+  // The chevron: a primary action that takes you somewhere and can act now.
+  const pointsOn = $derived(variant === "primary" && chevron && !inert);
   const shown = $derived(!!reason && disabled && (explain || focused || asked));
   const description = $derived([describedby, reason ? `${uid}-reason` : null].filter(Boolean).join(" ") || undefined);
 
@@ -51,11 +53,11 @@
   }
 </script>
 
-<button {...rest} {type} class="btn {variant}" class:full class:inert aria-disabled={disabled ? "true" : undefined}
+<button {...rest} {type} class="btn {variant}" class:full class:inert class:bare={!chevron} aria-disabled={disabled ? "true" : undefined}
         aria-busy={busy ? "true" : undefined} aria-describedby={description} onclick={press}
         onfocus={() => (focused = true)} onblur={() => (focused = false)}>
   <span class="lbl">{@render children?.()}</span>
-  {#if variant === "primary" && chevron && !inert}
+  {#if pointsOn}
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
   {/if}
 </button>
@@ -73,6 +75,10 @@
   .primary { height: 56px; justify-content: space-between; padding: 0 var(--space-5) 0 var(--space-6);
              border-radius: var(--r-control); background: var(--accent); color: var(--on-accent);
              font: 700 var(--fs-button) var(--font-ui); letter-spacing: 0.005em; }
+  /* A primary drawn without a chevron (`chevron={false}`) centres its label: alone at the left of a
+     full-width button it read as unfinished (the UI review's re-score, 12-02). One with a chevron keeps
+     its place while busy or disabled, so the label does not jump. */
+  .primary.bare { justify-content: center; padding: 0 var(--space-5); }
   .primary:hover:not(.inert) { background: var(--accent-press); }
   .primary svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2;
                  stroke-linecap: round; stroke-linejoin: round; }

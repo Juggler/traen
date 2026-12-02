@@ -18,8 +18,11 @@ describe("Button", () => {
     expect(button({ variant: "secondary", children: label("Mark completed") }).querySelector("svg")).toBe(null);
   });
 
-  it("drops the chevron from a primary action that stays where it is", () => {
-    expect(button({ chevron: false, children: label("Try again") }).querySelector("svg")).toBe(null);
+  it("drops the chevron from a primary action that stays where it is, and centres its label", () => {
+    const b = button({ chevron: false, children: label("Try again") });
+    expect(b.querySelector("svg")).toBe(null);
+    expect(b.classList.contains("bare")).toBe(true);
+    expect(button({ variant: "primary", children: label("Open session") }).classList.contains("bare")).toBe(false);
   });
 
   it("keeps a disabled button focusable, with its reason as its description, hidden until it is needed", () => {
