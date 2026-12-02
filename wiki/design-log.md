@@ -163,16 +163,14 @@ Built:
 The critic (blind, 12-02): 4 to 6. Taken in the round: the labels' role, the figures on the labels'
 last baseline, even rows. Left (below): three figures in a column where Today's week sets them in a row.
 
-## Round 8 (12-02): a short title keeps its figures beside the curve
+## Round 8 (12-02): taken back on read-back
 
-Built: under a session title of one line ("CSS swim") the two key figures stay beside the photo's curve,
-where the arc leaves them room, instead of starting below it under a band of nothing (120 px on the swim).
-A longer title still sets them in one row below the curve.
-
-Tried and taken back: a shorter photo for such a card. The critic (blind, 12-02, 6 to 6.5) found it
-closed half the band by changing the card's shape: two photo sizes and two arcs, and the swimmer's cap cut.
-Its first fix, the figures in the white the arc leaves, is what was built. It also named the main set's legend repeating "CSS 1:50 /100 m" under its figure, and the top figures and
-the main set's on two different columns (below).
+Built and taken back the same night: under a one-line title ("CSS swim") the two key figures stayed beside
+the photo's curve instead of below it under a blank band. The seed's swim fit there; on production a real
+session's second figure carried a longer caption, did not fit, and the two figures stacked into a column
+beside the photo, which DESIGN.md never allows. A test now holds the figures in one row below the curve.
+Before that, a shorter photo for such a card was tried: the critic (blind, 12-02, 6 to 6.5) found it
+changed the card's shape (two photo sizes, two arcs, the swimmer's cap cut). The band stays open (below).
 
 ## Open, ranked
 
@@ -190,8 +188,10 @@ the main set's on two different columns (below).
 4. **The kit's shoe row** has five pieces for one shoe (the pick's rule as an arrow, which is the
    science-reviewed line in the shoe rules, "Not confirmed" beside Confirm, the 800 km line in amber);
    Today's run card repeats it. The activity's kit picks its shoe from a select.
-5. **The session card's figures**: the main set's legend repeats its target ("CSS 1:50 /100 m") under
-   the figure, and the top figures and the main set's sit on different columns.
+5. **The session card's figures**: under a one-line title a band of up to 120 px stands beside the photo
+   above them (round 8: neither a shorter photo nor figures beside the curve holds on every session); the
+   main set's legend repeats its target ("CSS 1:50 /100 m") under its figure; the top figures and the main
+   set's sit on different columns.
 6. **The activity's result** can be one duration row beside the card's time (a caption with the plan
    wraps the card's four figures); the "Training load / Load 42" group of one row. On a wide screen the
    activities list's figures end in one edge but are not columns.
