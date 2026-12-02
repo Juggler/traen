@@ -190,6 +190,38 @@ Primary actions, navigation items and row actions are at least 44 × 44 CSS px.
   `SideNav.svelte`. Horizontal page scroll is a defect at every supported width; wide content
   scrolls inside its own container.
 
+## Reviewing a screen
+
+How a screen is judged and a redesign chosen (WORKLOG D209): measured facts, blind reviewers who
+agree, then sketches compared blind. The tools are `scripts/ui_review/`; each file's header says how
+to run it.
+
+1. **Capture.** `snapshot.js` freezes a screen into one HTML file, and `render.py shoot` draws it
+   390 px wide and whole, the navigation at its foot, and measures it (`measure.js`: text styles,
+   off-scale spacing, left edges, truncated text, tap targets, contrast, repeated text, card gaps).
+   Two sources: production, through the built-in browser on the owner's PC, which is signed in
+   (real text: Claude reviewers only, kept outside git); and the synthetic athlete on a busy day,
+   `pytest -m ui_review`, which any reviewer may see, with a tap-through video on request. The
+   two score alike (12-02: Today 6 and 6, Session 4–5 and 5–6), so the synthetic one stands in.
+2. **Diagnose, blind.** Each reviewer gets the picture and `questions.md`'s *Diagnose*, nothing
+   else: three fresh Claude runs (`panel.py`), and Neon, Astra and Fable on the synthetic picture
+   (wiki/workflow.md, "Consulting the advisors", told to read nothing but the picture); Neon also
+   judges the video's interactions.
+3. **Read the agreement.** A finding most reviewers name is acted on; a finding one reviewer names,
+   only when a measurement or a rule on this page backs it. A measurement overrules an eye: three
+   reviewers called the header's grey text low in contrast, and every pair measured passes. A
+   finding against an owner's decision (Today's cards of equal weight, the uppercase screen title)
+   is reported, not built.
+4. **Sketch.** Two variants as patches on the snapshot (`render.py sketch`): B fixes the agreed
+   findings in place, C is bolder within the rules. A patch is CSS and, where CSS cannot reach, a
+   little script, so one patch draws on the production and the synthetic snapshot alike; it is a
+   sketch of what the Svelte change would do, not the change.
+5. **Compare, blind.** The current screen and the sketches, lettered in a new random order for
+   each reviewer, with the screen's tasks (`panel.py compare`; the advisors on the synthetic set).
+   The majority's first choice wins, with what the panel says to borrow from the others.
+6. **Build and read back.** The winner is built as a pull request with the gallery's before and
+   after; once deployed, the live screen is captured and measured again.
+
 ## Validation
 
 - **Unit tests**: `npm --prefix web run test` (vitest) covers the pure `lib/` logic.

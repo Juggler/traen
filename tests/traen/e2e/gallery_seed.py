@@ -62,6 +62,10 @@ reads relative (FEAT-004's "no threshold" state). Four options shape the Week sc
   HRV, the endurance score and weight). Every value is invented. Its weekly runs and rides are steady
   aerobic sessions (`STEADY_AEROBIC`), the only ones the Efficiency card counts.
 - `suggestion=True` stores one suggestion of the athlete's, so Suggest shows its filled list.
+- `busy_day=True` gives today three sessions, as a training camp's day has them: the board's run, a
+  strength session already done (`BUSY_STRENGTH`, matched to a recording of today's) whose long title
+  runs past a card's width, and a key swim still to come (`BUSY_SWIM`, a CSS set). The UI review
+  captures this day (`tests/traen/e2e/test_ui_review.py`), so a reviewer sees Today as it is used.
 - `shoes=True` adds the shoe screens' states (WP45): three shoes (`SHOES`: one past the limit set, one retired),
   the job's pick on today's run, the athlete's on a tempo run tomorrow (`SHOE_TEMPO`), a threshold test the day
   after with none (`SHOE_TEST`), and a self-report kept beside a watch run on the board's rest day (`KEPT_KEY`).
@@ -135,6 +139,12 @@ PLANNED_RIDE = "s_fc49400452"
 PLANNED_SWIM = "s_7240900dbd"
 MOBILITY = "s_981de01c9b"
 PLANNED_LONG_RIDE = "s_1d646025b0"
+
+#: Today's two more sessions on a busy day (`busy_day=True`) and the recording of the done one.
+BUSY_STRENGTH = "s_b05d000001"
+BUSY_SWIM = "s_b05d000002"
+BUSY_STRENGTH_KEY = "7300000009"
+BUSY_STRENGTH_TITLE = "Strength A - squat, split squat, calf raises and core"
 
 #: The nine-session week's extra sessions (`nine_sessions=True`), in the order they are placed.
 EXTRA_IDS = ("s_16b1300b67", "s_16b1300b64", "s_16b1300b65", "s_16b1300b62", "s_16b1300b63")
@@ -289,6 +299,27 @@ def technique_swim(session_id: str, day: dt.date) -> dict:
                  _seg("Rest", "recovery", "rest", {"mode": "time", "time_seconds": 20.0}),
              ]},
             _seg("Cool-down", "cooldown", "easy_swim", _metres(400)),
+        ],
+    })
+
+
+def css_swim(session_id: str, day: dt.date) -> dict:
+    """A key swim: threshold work at CSS is a hard workout type, so the plan marks it key."""
+    title = "CSS swim"
+    purpose = "hold CSS pace evenly through the main set"
+    return _envelope(session_id, day, "swim", title, purpose, {
+        "description": "a full warm-up, then even 200s at CSS",
+        "general_info": {"title": title, "purpose": purpose, "workout_type": "threshold_css",
+                         "pool_length": "25m", "difficulty": 7},
+        "session_structure": [
+            _seg("Warm-up", "warmup", "easy_swim", _metres(400)),
+            {"type": "repeat", "name": "Main set", "intent": "work", "repeat": {"count": 6},
+             "children": [
+                 _seg("CSS 200", "work", "swim", _metres(200),
+                      targets={"intensity": {"offset": "+0s/100m", "of": "css"}}),
+                 _seg("Rest", "recovery", "rest", {"mode": "time", "time_seconds": 20.0}),
+             ]},
+            _seg("Cool-down", "cooldown", "easy_swim", _metres(200)),
         ],
     })
 
@@ -478,9 +509,10 @@ def fixed_monday(email: str, which: str) -> str:
     return week_monday(email, FIXED_WEEKS[which])
 
 
-def board_sessions(today: dt.date, *, long_text: bool = False, rest_day: bool = False) -> list[dict]:
+def board_sessions(today: dt.date, *, long_text: bool = False, rest_day: bool = False,
+                   busy_day: bool = False) -> list[dict]:
     """The board week's sessions with their dates (see the module docstring's table); with
-    ``rest_day``, without today's run."""
+    ``rest_day``, without today's run; with ``busy_day``, two more today."""
     def day(offset: int) -> dt.date:
         return today + dt.timedelta(days=offset)
 
@@ -496,6 +528,11 @@ def board_sessions(today: dt.date, *, long_text: bool = False, rest_day: bool = 
         mobility(MOBILITY, day(3)),
         long_ride(PLANNED_LONG_RIDE, day(4)),
     ]
+    if busy_day:
+        strength = mobility(BUSY_STRENGTH, day(0), title=BUSY_STRENGTH_TITLE)
+        # Half an hour, so it is a card of its own rather than a line of the daily work.
+        strength["prescription"]["general_info"] |= {"workout_type": "strength", "estimated_duration_minutes": 30.0}
+        sessions[5:5] = [strength, css_swim(BUSY_SWIM, day(0))]
     return [s for s in sessions if not (rest_day and s["id"] == TODAY_RUN)]
 
 
@@ -510,9 +547,10 @@ def _fixed_mondays(today: dt.date) -> dict[str, dt.date]:
 
 
 def _week_sessions(today: dt.date, *, long_text: bool, rest_day: bool, nine_sessions: bool,
-                   empty_week: bool, week_states: bool = False, fixed_weeks: bool = False) -> list[dict]:
+                   empty_week: bool, week_states: bool = False, fixed_weeks: bool = False,
+                   busy_day: bool = False) -> list[dict]:
     """The board week, shaped for the state asked for (see the module docstring)."""
-    sessions = board_sessions(today, long_text=long_text, rest_day=rest_day)
+    sessions = board_sessions(today, long_text=long_text, rest_day=rest_day, busy_day=busy_day)
     if week_states:
         sessions += _states_sessions(today)
     this_week = _iso_week(today)
@@ -536,10 +574,11 @@ def _week_sessions(today: dt.date, *, long_text: bool, rest_day: bool, nine_sess
 
 def _write_board_weeks(today: dt.date, *, long_text: bool, rest_day: bool, nine_sessions: bool = False,
                        empty_week: bool = False, week_states: bool = False, fixed_weeks: bool = False,
-                       shoes: bool = False) -> None:
+                       shoes: bool = False, busy_day: bool = False) -> None:
     weeks: dict[str, list[dict]] = {}
     sessions = _week_sessions(today, long_text=long_text, rest_day=rest_day, nine_sessions=nine_sessions,
-                              empty_week=empty_week, week_states=week_states, fixed_weeks=fixed_weeks)
+                              empty_week=empty_week, week_states=week_states, fixed_weeks=fixed_weeks,
+                              busy_day=busy_day)
     if shoes:
         sessions += [tempo_shoe_run(SHOE_TEMPO, today + dt.timedelta(days=1)),
                      threshold_test(SHOE_TEST, today + dt.timedelta(days=2))]
@@ -1054,7 +1093,7 @@ def seed_gallery_athlete(email: str, *, long_text: bool = False, rest_day: bool 
                          nine_sessions: bool = False, empty_week: bool = False,
                          thresholds: bool = True, week_states: bool = False, fixed_weeks: bool = False,
                          stats: bool = False, suggestion: bool = False, shoes: bool = False,
-                         plan_items: bool = False, history: bool = True) -> None:
+                         plan_items: bool = False, history: bool = True, busy_day: bool = False) -> None:
     """Seed the whole gallery athlete for ``email``; ``plan_items`` adds the plan above the sessions
     (``_seed_plan_items``), which shows the Plan tab. ``history=False`` leaves out the twelve weeks of
     self-reports (``_seed_history``, most of the seed's time), for a test whose screens show none of them."""
@@ -1079,11 +1118,17 @@ def seed_gallery_athlete(email: str, *, long_text: bool = False, rest_day: bool 
                                 unit="m/s", day=today)
     with use_subject(email):
         _write_board_weeks(today, long_text=long_text, rest_day=rest_day, nine_sessions=nine_sessions,
-                           empty_week=empty_week, week_states=week_states, fixed_weeks=fixed_weeks, shoes=shoes)
+                           empty_week=empty_week, week_states=week_states, fixed_weeks=fixed_weeks, shoes=shoes,
+                           busy_day=busy_day)
     if week_states:
         _seed_states_context(aid, today)
         _seed_states_recordings(aid, today)
     _seed_done_activities(aid, today)
+    if busy_day:
+        with use_athlete(aid), open_session() as s:
+            fx.raw_and_result(s, key=BUSY_STRENGTH_KEY, sport=SportType.STRENGTH, day=today, minutes=28,
+                              title=BUSY_STRENGTH_TITLE, avg_hr=104, max_hr=131, load_score=14.0,
+                              hr_source=HrSource.WRIST_OPTICAL, planned_session_id=BUSY_STRENGTH)
     if fixed_weeks:
         _seed_progressed_activities(aid, today, nine_sessions=nine_sessions)
     if history:
