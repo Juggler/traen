@@ -140,7 +140,7 @@ describe("SessionHero, the opened session's card (UX-003, UX-004, TASK-011)", ()
     const out = text(card({ badge: snippet("<span>Partial</span>"), details: ["Difficulty 3/10"],
                             lead: snippet("<p>Main set 32 min</p>") }));
     const order = ["Sat 3 Oct", "Run", "Easy aerobic run", "Partial", "Difficulty 3/10", "45 min Duration", "Main set 32 min",
-                   "32 min Steady run"];
+                   "Intensity profile:"];
     let at = -1;
     for (const part of order) {
       const next = out.indexOf(part, at + 1);
@@ -190,15 +190,21 @@ describe("SessionHero, the opened session's card (UX-003, UX-004, TASK-011)", ()
     expect(rule("SessionHero", ".title")).toContain("word-spacing: var(--display-word-space)");
   });
 
-  it("draws no profile that would only repeat the session's one step, and says a main target once", () => {
+  it("draws no profile that would only repeat the session's one step, and keeps only its figures", () => {
     const single = structuredClone(EASY_RUN);
     single.structure.steps = [{ ...single.structure.steps[0], name: "Easy run", intensity_target: null }];
     expect(card({ session: single })).not.toContain('class="profile');
     expect(card()).toContain('class="profile');
-    // With the main-set row above stating its target, the profile does not say it again under its label.
-    const lead = snippet("<p>Main set 32 min</p>");
-    expect(card({ lead })).not.toMatch(/<span class="tv[^"]*">5:07–5:46 \/km<\/span>/);
-    expect(card()).toMatch(/<span class="tv[^"]*">5:07–5:46 \/km<\/span>/);
+    // The step list under the card names each step and its target, so the card's profile keeps each step's
+    // figure under its mark and drops the names and the target (the design critics of 12-02: the structure
+    // was said three times, and a bare strip lost its minutes); a screen reader still hears every name.
+    const doc = new JSDOM(card({ lead: snippet("<p>Main set 32 min</p>") })).window.document;
+    const labels = doc.querySelector(".labels");
+    expect(labels.classList.contains("figures")).toBe(true);
+    expect(labels.classList.contains("tight")).toBe(true); // `.tight .nm` hides the names
+    expect([...labels.querySelectorAll(".lbl b")].map((b) => b.textContent)).toEqual(["8 min", "32 min", "5 min"]);
+    expect(labels.querySelector(".tv")).toBeNull();
+    expect(doc.querySelector("figcaption.sr").textContent).toMatch(/^Intensity profile: [^.]*steady run/);
   });
 });
 

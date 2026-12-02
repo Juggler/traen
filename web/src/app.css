@@ -60,6 +60,15 @@ body {
    layout (a scoped selector outranks this one, so a recessed state such as Inbox's folded card still
    wins). */
 .card { background: var(--surface); border-radius: var(--r-card); box-shadow: var(--shadow-card); min-width: 0; }
+/* The sheet: an opened screen's sections under its card (a session's, an activity's), on one surface,
+   divided by hairlines inset by the sheet's padding, as the rows inside a section are (DESIGN.md,
+   principle 1: an object is a card, a screen is a sheet). A `.card` section inside it gives up its own
+   surface. */
+.sheet { display: flex; flex-direction: column; min-width: 0; background: var(--surface); border-radius: var(--r-card);
+         box-shadow: var(--shadow-card); }
+.sheet > .card { background-color: transparent; box-shadow: none; border-radius: 0; }
+.sheet > * + * { background-image: linear-gradient(var(--divider), var(--divider)); background-repeat: no-repeat;
+                 background-position: top center; background-size: calc(100% - 2 * var(--space-5)) 1px; }
 /* Text for a screen reader only: kept in the reading order, drawn nowhere. The one copy every component
    uses (`class="sr"`); `clip-path` hides it in current browsers and `clip` in older ones. A component
    that needs it on a condition (Calendar's sport words in a narrow card) writes it in its own rule. */

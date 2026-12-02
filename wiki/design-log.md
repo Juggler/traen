@@ -40,23 +40,45 @@ The critic (blind to the build, 12-02): before 5/10, after 6/10. Calmer, shorter
 one look for done; it found the stacked figures, the misaligned tick, the lost hairline on the done
 surface, the buried action and two hairline styles, all fixed in the round.
 
+## Round 2 (12-02): the activity joins the system; the structure said once
+
+Built:
+
+- **The activity is a card and a sheet**, as the session is. The card: Done as everywhere (the done
+  surface and the word), its sport and day, its title in the display face, where and how it felt on
+  one line (they were chips), and its key figures in a row (time, distance, pace or speed, heart
+  rate). The sheet: how it went against its session first, then what the athlete records, then the
+  recorded detail in its tabs, then the run's shoe as Kit.
+- **Spec rows, not tiles**: every metric group (and the weather, which was chips) is a label and a
+  value on one baseline, two columns on a phone, divided by hairlines.
+- **No text written for the athlete's Claude** on the screen: the heart-rate sensor and terrain
+  caveats, which told their reader what not to attribute, are gone (Nerd keeps the raw fields); the
+  sensor row says "Wrist", "less exact in hard efforts", in ink. No orange to alarm (the sensor, a high
+  training effect), no "Estimated" chip (the load row says it).
+- **The structure is said once**: the card's profile keeps each step's figure and drops its names
+  (the step list under it names every step; a screen reader still hears them), and once the session is done the list folds to one
+  line, "Session structure · 3 steps", as a watch-recorded strength session's exercises do.
+
+The critic (blind to the build, 12-02): before 5/10, after 6.5/10. The activity now reads as the
+session does; it found the figures said three times (card, How it went, Overview), a bare strip with no
+minutes beside its marks, a zone bar drawn beside "–", and the fold repeating the strength card's count.
+Fixed in the round: the Overview leaves out the card's figures and names each group for what it holds
+("Heart", "Training load"); How it went keeps only the rows the plan set; the strip's figures are back
+(it was drawn bare at first); a side with no minutes draws no bar; the strength fold has no count.
+
 ## Open, ranked
 
-1. **Activity** has none of the system yet: a grey tile behind every figure, a "Done" chip, the form
-   before any figure; its heart-rate caveat is a sentence written for the athlete's Claude, and the
-   wrist sensor is set in orange to alarm. Next round.
-2. **The session's structure is said three times** (the main-set row, the profile's label row and
-   key, the numbered list).
-3. **A done strength session** shows its log as if empty ("0 / 8 sets", empty boxes, ×), its
-   exercises as cards inside the sheet.
-4. **The kit's shoe row** has six pieces for one shoe; Today's run card repeats it.
-5. **Chips that state** ("Est." on activity rows, "Hold week" with a bar and a count that repeat the
+1. **A hand-logged strength session's** log, opened, still reads as a form; its exercises are cards
+   inside the sheet.
+2. **The kit's shoe row** has six pieces for one shoe (the pick rule, "Not confirmed" beside Confirm,
+   the 800 km line in amber); Today's run card repeats it.
+3. **Chips that state** ("Est." on activity rows, "Hold week" with a bar and a count that repeat the
    figures under them); the activity filters lack Strength.
-6. **Words**: "Execution score · duration only", "CSS +0 s/100 m", "by Other source", the
-   Overnight closing sentence.
-7. **A short title leaves a band beside the photo** once the figures sit below it.
-8. **After a session**: one place to write (the note and the post-session record are two), Effort
+4. **Words**: "Execution score · duration only" (a score of 100 that rests on duration alone, beside
+   28 of 30 min), "CSS +0 s/100 m", "by Other source", the Overnight closing sentence.
+5. **A short title leaves a band beside the photo** once the figures sit below it.
+6. **After a session**: one place to write (the note and the post-session record are two), Effort
    and Feel as buttons.
-9. **Desktop at 1280 px**, Plan's density, Profile's shoe-per-run selects; a motion review.
-10. **A title longer than a name** (five lines of display type) is the authoring contract's to cap,
+7. **Desktop at 1280 px**, Plan's density, Profile's shoe-per-run selects; a motion review.
+8. **A title longer than a name** (five lines of display type) is the authoring contract's to cap,
     a tier 2 change for the plugin, not a screen fix.

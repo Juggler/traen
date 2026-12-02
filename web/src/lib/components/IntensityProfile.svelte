@@ -12,11 +12,15 @@
   // the drawing, so its words never sit on a bar. The geometry and the key's words are
   // intensityProfile.js's; nothing here invents a number. `sport` names the threshold a distance needs.
   // `showTarget` puts the main effort's target under its label; the session card turns it off where
-  // its main-set row above already states that target, so it is said once.
+  // its main-set row above already states that target, so it is said once. `named` false keeps only
+  // each step's figure under its mark (its duration, distance or set) and drops the names and the
+  // target, for a screen whose step list names every step beside it (the Session screen, where the
+  // names said the structure a third time; the design critics of 2026-12-02 wanted the figures kept);
+  // the screen-reader line still names them.
   // Drawn at one size, the opened session's card's (SessionHero).
   import { describe, heightOf, keyOf, labels, layout, placeLabels, segmentsOf } from "../intensityProfile.js";
 
-  let { steps = [], unresolved = null, threshold = null, sport = null, showTarget = true } = $props();
+  let { steps = [], unresolved = null, threshold = null, sport = null, showTarget = true, named = true } = $props();
 
   const laid = $derived(layout(segmentsOf(steps), { sport }));
   const lbls = $derived(labels(steps, laid));
@@ -64,7 +68,7 @@
   const thresholdNote = $derived(threshold ? threshold.replace(/^Threshold pace /, "Threshold ") : null);
   // What the drawing's marks mean, each once, however many steps it holds.
   const key = $derived(keyOf(laid));
-  const targeted = $derived(showTarget && lbls.some((l) => l.target));
+  const targeted = $derived(showTarget && named && lbls.some((l) => l.target));
   const WHY = {
     strength: "Strength is counted in sets and reps, so it has no intensity profile.",
     no_steps: "This session has no steps to draw.",
@@ -92,14 +96,14 @@
               style="left:{s.x * 100}%; width:{s.width * 100}%; height:{Math.min(1, s.height / peak) * 100}%"></span>
       {/each}
     </div>
-    <div class="labels" class:tight class:staggered={!!stack} class:targeted aria-hidden="true" bind:clientWidth={rowWidth}
+    <div class="labels" class:tight={tight || !named} class:figures={!named} class:staggered={!!stack} class:targeted aria-hidden="true" bind:clientWidth={rowWidth}
          style={stack ? `height:${stack.height}px` : undefined}>
       {#each lbls as l, i (l.top)}
         <span class="lbl" class:end={i === lbls.length - 1 && lbls.length > 1} bind:this={labelEls[i]}
               style={positions ? `left:${positions[i].x}px;top:${positions[i].row ? stack?.top ?? 0 : 0}px`
                 : i === lbls.length - 1 && lbls.length > 1 ? "right:0" : `left:${l.x * 100}%`}>
           <b class="tnum">{l.value}</b><span class="nm">{l.name}</span>
-          {#if showTarget && l.target}<span class="tv tnum">{l.target.is_relative ? l.target.relative
+          {#if showTarget && named && l.target}<span class="tv tnum">{l.target.is_relative ? l.target.relative
             : `${l.target.value} ${l.target.unit}`}</span>{/if}
         </span>
       {/each}
@@ -149,6 +153,7 @@
   .lbl.end { align-items: flex-end; }
   /* Too many steps for their names: the durations stay; the screen-reader line keeps every name. */
   .tight .nm { display: none; }
+  .labels.figures { height: calc(var(--fs-meta) * 1.3); }
   .tv { font-weight: 600; color: var(--ink-0); }
   .labels.targeted { height: calc(var(--fs-meta) * 1.3 * 3); }
   .staggered .tv { display: none; }

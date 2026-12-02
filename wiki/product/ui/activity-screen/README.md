@@ -1,5 +1,5 @@
 ---
-summary: "One recorded or logged activity in up to seven tabs, with its sensor caveats and weather."
+summary: "One recorded or logged activity: its card and key figures, how it went, the athlete's record, then up to seven tabs."
 intent: active
 built: done
 ---
@@ -7,12 +7,11 @@ built: done
 # Activity
 
 The Activity screen is the full read of one activity, recorded by a device or logged by the athlete. Its
-head gives the sport, date and title, the status of the session it completed, "estimated" when its load
-is an estimate, and where and in what weather it was done. The athlete's own
-[record of how it went](../session-screen/session-report-form/README.md) sits under the head, on every
-activity. Then its tabs: two are always there, and the rest show only when the
-activity holds what they draw. It opens on the first, and each opening
-re-reads the activity, so a later sync or answer always shows.
+card gives done as the session does, the sport, date and title, where and how it felt, and its key
+figures (time, distance, pace or speed, heart rate). Under it, one sheet: how it went against the
+session it completed, the athlete's own [record](../session-screen/session-report-form/README.md), then
+its tabs (two always there, the rest only when the activity holds what they draw), then a run's shoe.
+Each opening re-reads the activity, so a later sync or answer always shows.
 
 Every figure is [Data's](../../data/README.md); the screen draws and labels it, converting a unit at most.
 

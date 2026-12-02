@@ -78,13 +78,41 @@ describe("the activity page", () => {
 
   it("writes its sport and day in sentence case, and its captions as the Session screen does", async () => {
     vi.stubGlobal("fetch", vi.fn((url) => Promise.resolve(json(url.endsWith("/report") ? { report: null }
-      : { ...payload, estimated_load: true }))));
+      : { ...payload, estimated_load: true, headline: { ...payload.headline, load_score: 42 } }))));
     app = mount(ActivityDetail, { target, props: { key: "1001" } });
     await vi.waitFor(() => expect(target.querySelector(".tabs")).not.toBeNull());
     expect(target.querySelector(".head .cap").textContent).toBe("Run · Tue 10 Nov");
-    expect(target.querySelector(".head .est").textContent).toBe("Estimated");
-    expect([...target.querySelectorAll(".page .cap")].map((el) => el.textContent)).toContain("Time & distance");
+    // An estimate is said where the load is, not as a chip on the card (DESIGN.md: chips only to choose).
+    const load = [...target.querySelectorAll(".page .row")].find((r) => r.querySelector(".lab")?.textContent === "Load");
+    expect(load.querySelector(".sub").textContent).toBe("estimated");
+    expect(target.querySelector(".head .est")).toBeNull();
+    // The overview holds what the card does not say, its groups named for what they hold: here a load alone.
+    expect([...target.querySelectorAll(".page .cap")].map((el) => el.textContent)).toEqual(["Training load"]);
     [...target.querySelectorAll(".tab")].find((el) => el.textContent === "Laps").click();
     await vi.waitFor(() => expect(target.querySelector(".page .cap")?.textContent).toBe("Splits · 1 lap"));
+  });
+
+  // The redesign of 12-02 (DESIGN.md): the page the session's "View activity data" opens says done as the
+  // session does, leads with its figures, and sets no sentence written for the athlete's Claude on the
+  // screen (the critic of 12-02: a wrist-sensor caveat telling the reader what not to attribute, in orange).
+  it("says done as the session does, leads with its figures, and speaks to the athlete", async () => {
+    const statement = "HR came from the watch's wrist optical sensor. Use the HR, but do not attribute a high-intensity reading.";
+    vi.stubGlobal("fetch", vi.fn((url) => Promise.resolve(json(url.endsWith("/report") ? { report: null } : {
+      ...payload, linkage: { status: "completed", title: "Easy run", session_id: "s_1" },
+      headline: { duration_s: 2700, distance_km: 7.5, avg_pace: "6:00", avg_hr: 140,
+                  hr_provenance: { source: "wrist_optical", state: "observed_caveated", statement } },
+    }))));
+    app = mount(ActivityDetail, { target, props: { key: "1001" } });
+    await vi.waitFor(() => expect(target.querySelector(".tabs")).not.toBeNull());
+    const card = target.querySelector(".head");
+    expect([card.classList.contains("done"), card.querySelector(".state")?.textContent]).toEqual([true, "Done"]);
+    expect(card.querySelector(".badge")).toBeNull();
+    expect([...card.querySelectorAll(".fig")].map((f) => f.textContent.replace(/\s+/g, " ").trim()))
+      .toEqual(["45:00 Time", "7.5km Distance", "6:00/km Avg pace", "140bpm Avg HR"]);
+    expect(target.textContent).not.toContain("do not attribute");
+    const sensor = [...target.querySelectorAll(".page .row")].find((r) => r.querySelector(".lab")?.textContent === "HR sensor");
+    expect([sensor.querySelector(".val").textContent, sensor.querySelector(".sub").textContent])
+      .toEqual(["Wrist", "less exact in hard efforts"]);
+    expect(target.querySelector(".accent")).toBeNull();
   });
 });

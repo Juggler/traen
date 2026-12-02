@@ -14,8 +14,9 @@
   // it never sits under text.
   //
   // The profile is left out when it has nothing to draw (strength, no steps) or would only repeat the
-  // session's one step (a single step without a target, `repeatsTheStep`), and the main effort's target is not said again under it when the
-  // main-set row (`lead`) states it.
+  // session's one step (a single step without a target, `repeatsTheStep`). It keeps each step's figure
+  // under its mark and drops the names: the step list under the card names every step (the design
+  // critics of 2026-12-02).
   import { displayTitle } from "../words.js";
   import { mainSegment, repeatsTheStep } from "../intensityProfile.js";
   import IntensityProfile from "./IntensityProfile.svelte";
@@ -59,8 +60,8 @@
   {#if lead}<div class="pad">{@render lead()}</div>{/if}
   {#if drawn}
     <div class="pad">
-      <IntensityProfile steps={profile.steps} sport={session.sport}
-                        threshold={target && !target.is_relative ? target.threshold : null} showTarget={!lead} />
+      <IntensityProfile steps={profile.steps} sport={session.sport} named={false}
+                        threshold={target && !target.is_relative ? target.threshold : null} />
     </div>
   {/if}
 </article>

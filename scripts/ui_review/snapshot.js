@@ -20,6 +20,11 @@ async (opts) => {
     const copy = copies[i];
     if (!copy) return;
     if (el.tagName === "TEXTAREA") copy.textContent = el.value;
+    // A select's choice is the live element's too: without it the copy draws its first option (the
+    // production read-back of 2026-12-02 drew "No shoe" beside the run's chosen shoe).
+    else if (el.tagName === "SELECT") {
+      [...copy.options].forEach((o, j) => o.toggleAttribute("selected", el.options[j]?.selected === true));
+    }
     else if (el.type === "checkbox" || el.type === "radio") { if (el.checked) copy.setAttribute("checked", ""); }
     else if (el.tagName === "INPUT") copy.setAttribute("value", el.value);
   });

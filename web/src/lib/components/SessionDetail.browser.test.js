@@ -3,6 +3,7 @@ import { flushSync, mount, unmount } from "svelte";
 import SessionDetail from "./SessionDetail.svelte";
 import { interactions } from "../interactions.svelte.js";
 import { json } from "../testing.js";
+import { EASY_RUN } from "../fixtures/sessions.js";
 
 // The session screen's own writes, mounted: a comment and the completion tick that did not land say so
 // beside their control (interactions.writeErrors), and a failed comment keeps the athlete's text.
@@ -220,5 +221,30 @@ describe("why this session", () => {
     fold.click();
     flushSync();
     expect([fold.getAttribute("aria-expanded"), notes.hidden]).toEqual(["false", true]);
+  });
+});
+
+// The redesign of 12-02 (DESIGN.md, principle 6): once a session is done its result leads and its step list
+// folds to one line, its count beside its name; before, the list stands open with no fold.
+describe("the step list", () => {
+  const heading = () => target.querySelector('[id$="-structure"]');
+  it("stands open before the session, and folds to its count once it is done", () => {
+    app = mount(SessionDetail, { target, props: { session: structuredClone(EASY_RUN), embedded: true } });
+    flushSync();
+    expect(heading().querySelector("button")).toBeNull();
+    expect(target.querySelector(".structure")).not.toBeNull();
+    unmount(app);
+
+    const done = { ...structuredClone(EASY_RUN), status: "completed", activity_key: "a_1",
+                   execution: { executed: true, provenance: "device", status: "completed" } };
+    app = mount(SessionDetail, { target, props: { session: done, embedded: true } });
+    flushSync();
+    const fold = heading().querySelector("button");
+    const list = target.querySelector(`#${fold.getAttribute("aria-controls")}`);
+    expect([fold.textContent.trim().replace(/\s+/g, " "), fold.getAttribute("aria-expanded"), list.hidden])
+      .toEqual(["Session structure 3 steps", "false", true]);
+    fold.click();
+    flushSync();
+    expect([fold.getAttribute("aria-expanded"), list.hidden, list.textContent.includes("Warm-up")]).toEqual(["true", false, true]);
   });
 });
