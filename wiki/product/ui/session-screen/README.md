@@ -7,12 +7,12 @@ built: done
 # Session
 
 The Session screen holds one planned session in the order the athlete needs it: the session card (photo,
-title, status, key figures, main set, full intensity profile), then how it went once done, then the
-structure, then the purpose, then the actions, then what the athlete records, then its changes.
-It reads the same alone and beside the week.
+title, status, key figures, main set, intensity profile), then how it went once done, the steps, the kit,
+the purpose, the actions, what the athlete records, and a card of their notes and its changes. It reads
+the same beside the week.
 
 It has one primary action: Send for a swim's report, logging the sets for strength, View activity
-data once an activity is in, else Mark completed; a later day's session has none but a swim's Send. Every
+data once a device recorded it, else Mark completed; a later day's session has none but a swim's Send. Every
 planned number comes from [the plan's](../../plan/README.md) structured
 fields, never its prose. A link to a session no longer planned says so and offers the week.
 

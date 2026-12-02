@@ -8,14 +8,15 @@ depends_on: [completion-tick, swim-reports]
 # Swim report
 
 On a planned swim no device has recorded, the athlete types what they swam and presses Send, the screen's
-primary action. The reading runs on the server, so the athlete can leave: a reload or another device picks
-it up where it stands. A clean reading is recorded on that one press, as a set table. A reading with
-something in doubt comes back as a draft, asking one question per contested set, and is recorded once the
-athlete answers. Sent for a session already ticked done, the report upgrades [the tick](../completion-tick/README.md) in place.
+primary action, which says what it needs until something is typed; the same card offers
+[Mark completed](../completion-tick/README.md) without the sets. The reading runs on the server, so the
+athlete can leave and find it where it stands. A clean reading is recorded on that one press, as a set
+table. A reading in doubt comes back as a draft, one question per contested set, recorded once answered.
+Sent for a session already ticked done, the report upgrades [the tick](../completion-tick/README.md) in place.
 
 The athlete's words are never lost: they stay in the box while it is read, and come back with a reason
-when the reading fails. A number is corrected by rewording and sending again, never by editing it. The
-reading and its checks are [Data's](../../../data/README.md).
+when the reading fails. A number is corrected by rewording and sending again. The reading and its checks
+are [Data's](../../../data/README.md).
 
 ## Works when
 

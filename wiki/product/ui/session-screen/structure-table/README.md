@@ -7,16 +7,16 @@ depends_on: [structured-authoring, expected-response, prediction-record]
 
 # Structure table
 
-The table lists a session's steps, numbered, each with its exact amount, its target and, for a set, the
-rest between efforts. A regular set reads as one line ("8 × 100 m", its pace, "20 s rest between"); an
-irregular one lists its steps under its name. The main set is marked, and the session card repeats its
-work, target and rest. Every number is a structured field of [the plan](../../../plan/README.md),
-never read from a description, so the table is exact.
+The table lists a session's steps only, numbered, each led by its exact amount in a column of its own,
+its name beside it, its target under that. The rest, a send-off and an effort without a target share one
+quiet line, each said once; what a send-off is, is said once under the table. A regular set is one row
+("8 × 100 m", its pace, "20 s rest between"); an irregular one lists its steps. The main set sits on a
+panel. Every number is a structured field of [the plan](../../../plan/README.md), never read from a
+description, so the table is exact.
 
 Under a work step's target, an Expected line may give the response predicted when the session was
-written: heart rate from minute 3, an approximate power or pace, an expected effort. It is quieter than
-the target and says on request that it is a prediction from population tables, not a target, and is
-never sent to the watch.
+written (heart rate from minute 3, a power or pace, an effort), quieter than the target. It says on
+request that it is a prediction, and is never sent to the watch.
 
 ## Open questions
 
@@ -27,3 +27,4 @@ never sent to the watch.
 - AC-1: WHEN a set repeats one rep THEN it reads as one line with its count, amount, target and rest.
 - AC-2: WHEN a work step carries a recorded prediction THEN its Expected line shows under the target,
   never in its place.
+- AC-3: WHEN a set has a send-off THEN its row says it once, and the table says once what a send-off is.

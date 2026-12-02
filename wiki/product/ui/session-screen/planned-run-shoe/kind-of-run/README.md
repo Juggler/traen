@@ -1,5 +1,5 @@
 ---
-summary: "Beside a planned run's shoe, the kind traen read it as, and a control to set another kind."
+summary: "With a planned run's shoe choice, the kind traen read it as, and a control to set another kind."
 intent: active
 built: done
 depends_on: [shoe-pick]
@@ -7,9 +7,9 @@ depends_on: [shoe-pick]
 
 # The kind of run, shown and corrected
 
-Beside the shoe on the session page, a run still to come says "Read as: <kind>" when the model read it, and "Kind: <kind>" when the kind came from the plan's workout type, from the athlete ("Set by you") or is a test. A kind from the plan's workout type keeps its sentence on the line; a test has no extra sentence.
+Behind the shoe row's Change on the session page, with the shoe's own control, a run still to come says "Read as: <kind>" when the model read it, and "Kind: <kind>" when the kind came from the plan's workout type, from the athlete ("Set by you") or is a test. A kind from the plan's workout type keeps its sentence on the shoe's rule line; a test has no extra sentence.
 
-"Change kind" lists the kinds and "traen's reading", never "Test". A set kind holds until the session itself
+"Kind of run" lists the kinds and "traen's reading", never "Test". A set kind holds until the session itself
 changes, then it is read again. A shoe traen picked is re-picked at once, with no model call; a shoe the
 athlete chose or confirmed stays. On a test, another kind drops the last test's shoe, and "traen's reading"
 brings it back. A run already done keeps its kind. The offer names the athlete's kind.
@@ -26,5 +26,5 @@ brings it back. A run already done keeps its kind. The offer names the athlete's
   verified: tests/traen/app/test_rest_session_kind.py::test_a_test_changed_to_another_kind_loses_its_continuity_pick_and_traens_reading_restores_it
 - AC-5: WHEN the sweep runs THEN the athlete's kind holds, until the session changes and is read again.
   verified: tests/traen/app/test_rest_session_kind.py::test_the_athletes_kind_holds_across_sweeps, tests/traen/app/test_rest_session_kind.py::test_a_job_in_flight_never_lands_over_the_athletes_kind, tests/traen/app/test_rest_session_kind.py::test_the_kind_is_read_again_when_the_session_changes
-- AC-6: WHEN the screen shows a run's kind THEN it reads "Read as", "Set by you" and "Change kind" as served.
+- AC-6: WHEN the screen shows a run's kind THEN it reads "Read as", "Set by you" and "Kind of run" as served.
   verified: tests/traen/e2e/test_shoe_screens.py::test_the_kind_is_read_changed_and_given_back_to_traens_reading

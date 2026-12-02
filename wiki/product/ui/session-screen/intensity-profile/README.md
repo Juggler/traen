@@ -6,16 +6,15 @@ built: done
 
 # Intensity profile
 
-Each step of a planned session is a segment as wide as it lasts and as tall as its intensity, so the
-shape reads at a glance, on the Session screen (Today shows none since D161). The main effort is in ink,
-the rest in grey, the threshold a dashed line behind.
+Each step of a planned session is a segment as wide as it lasts and as tall as its intensity, on the
+Session screen (Today shows none since D161). The main effort is in ink, the rest in grey, the threshold a
+dashed line behind. A session of one step without a target has none: it would only repeat the step.
 
-It never invents a shape. A step with no target is hatched. A percent or zone target is drawn at its own
-height before the athlete has the threshold ("98% FTP" at 0.98). One with no height of its own (an offset
-such as "CSS +5 s/100 m" without a CSS, or a zone the table lacks) is dotted and drawn low. A step with no
-duration (an open step, or a
-distance with no pace to time it) takes a fixed share, outlined and labelled with its distance or "Open".
-A key above names each of these once.
+It never invents a shape. A step with no target is lightly hatched. A percent or zone target is drawn at
+its own height before the athlete has the threshold ("98% FTP" at 0.98). One with no height of its own (an
+offset such as "CSS +5 s/100 m" without a CSS) is dotted and drawn low. A step with no duration takes a
+fixed share, outlined and labelled with its distance or "Open". A key above names each once, in plain
+words ("Bar widths show distance").
 
 Lists: [FEAT-005](../../../../design-direction/evaluation/feature-inventory.md),
 [UX-006](../../../../design-direction/evaluation/ux-requirements.md).
@@ -29,3 +28,4 @@ Lists: [FEAT-005](../../../../design-direction/evaluation/feature-inventory.md),
   THEN it is dotted and drawn low.
 - AC-3: WHEN a step has no duration THEN it takes a fixed share, outlined, labelled by its distance or as
   open.
+- AC-4: WHEN a session is one step without a target THEN the card draws no profile.

@@ -43,8 +43,9 @@ The non-negotiables:
    fill behind a small white label, use the darker text accent (`--accent-text`). If orange is there to make something pop, remove it.
 3. **One typeface, two widths.** Archivo throughout. At 62 % width (`--font-display` with
    `--display-stretch`) it sets screen titles, session titles and key figures; at full width, the
-   text. Uppercase belongs only to the screen title and the wordmark; module labels are in sentence
-   case.
+   text. A display title adds `--display-word-space` to its word space, which at that width is too
+   narrow to part the words ("Easy run" read as "Easyrun"). Uppercase belongs only to the screen
+   title and the wordmark; module labels are in sentence case.
 4. **Surfaces are softly sculpted, selectively.** The large radius (`--r-hero`) and the shaped
    photo belong to the session card; other cards are quieter (`--r-card`), and tables, charts and
    controls stay orderly. Fine contour lines (`--contour`) play a supporting role and never run
@@ -59,6 +60,10 @@ The non-negotiables:
   literal anywhere else.
 - **Lines**: `--border-1`, `--divider` and `--border-2` only decorate; a control's edge is
   `--border-control` (3:1).
+- **Disabled controls**: a flat panel (`--surface-2`, its label in `--ink-3`, no edge), never dashed
+  and never faded. It stays focusable (`aria-disabled`) and says why it cannot act, as its
+  description: under it once focused or pressed, or at once where the reason is not obvious
+  (`Button.svelte`, `reason` and `explain`).
 - **Components**: `web/src/lib/components/` (the intensity profile, the session card, the figure
   block, the photo frame, among others).
 - **Cards**: one card, `.card` in `web/src/app.css` (`--surface`, `--r-card`, `--shadow-card`, no

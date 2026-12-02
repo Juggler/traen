@@ -14,9 +14,10 @@ removes that self-report and its load. The [words](../session-report-form/README
 [sets](../strength-logging/README.md) the athlete recorded on it are kept aside, and a new tick brings
 them back.
 
-Once a device recording has completed the session, the tick becomes a line saying the watch recorded it,
-so it stays completed. A session planned after today offers no tick. A strength session not yet done has
-none either: it completes by its logged sets.
+Pressed, the tick stays put, drawn calm, and the activity it made appears under it as a quieter control.
+On a swim it sits in the report's card. Once a device recording has completed the session, the tick
+becomes a line saying the watch recorded it. A session planned after today offers no tick, nor does a
+strength session not yet done: it completes by its logged sets.
 
 ## Open questions
 
@@ -30,3 +31,6 @@ none either: it completes by its logged sets.
   verified: tests/traen/test_manual_activity.py::test_materialize_refused_when_device_recorded
 - AC-3: WHEN the athlete unticks and ticks again THEN the words they wrote after the session come back.
   verified: tests/traen/e2e/test_unticking_keeps_the_report.py::test_a_report_card_comes_back_with_its_words_on_a_re_tick
+- AC-4: WHEN the athlete taps Mark completed THEN the tick keeps its place, calm, and nothing in the accent
+  lands under the thumb, whether or not the browser anchors its scroll.
+  verified: tests/traen/e2e/test_screen_floor.py::test_marking_a_run_completed_lands_nothing_new_under_the_thumb
