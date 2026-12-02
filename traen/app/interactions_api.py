@@ -265,9 +265,8 @@ def get_activity_report(
     activity_key: str,
     athlete_id: uuid.UUID = Depends(require_athlete),
 ) -> dict:
-    """The record for one activity (``{"report": null}`` when none exists), and ``watch``: the
-    watch's own effort and feel for it, which the card shows as its answers while the record
-    holds none (``null`` when the watch gave neither; ``efficiency.watch_effort``)."""
+    """The record for one activity (``{"report": null}`` when none exists), and ``watch``, the
+    watch's answers the card shows (``null`` when none; ``efficiency.watch_effort``)."""
     from traen.interactions.session_report import SessionReportError
     from traen.pages.dashboard.session_report import report_with_watch
 

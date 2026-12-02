@@ -12,12 +12,11 @@
   // asked for two keyboards after a session (the design critic of 2026-12-02). The chosen answer is
   // marked by the accent's edge and tint; tapped again, it clears.
   //
-  // What the watch already answered is not asked again (the owner, 2026-12-02): `watchEffort` and
-  // `watchFeel` (the post-session record passes them; `efficiency.watch_effort` on the server) are
-  // marked as the answer while the athlete has none of their own, and the row says so. Another
-  // answer picked is the athlete's, outranks the watch's, and the row names what the watch said;
-  // tapped again it clears, and the watch's counts once more. Tapping the watch's answer changes
-  // nothing: it already counts, and copying it into the record would log it twice.
+  // `watchEffort` and `watchFeel` (the post-session record passes the server's, D213) are marked as
+  // the answer while the athlete has none of their own, and the row says so. Another answer picked
+  // is the athlete's, and the row names what the watch said; tapped again it clears, and the
+  // watch's is marked once more. Tapping the watch's answer changes nothing: copying it into the
+  // record would log it twice.
   let {
     effort = $bindable(), feel = $bindable(), notes = $bindable(), onedit, disabled = false,
     duration = $bindable(), ondurationinput = null, hint = null, watchEffort = null, watchFeel = null,

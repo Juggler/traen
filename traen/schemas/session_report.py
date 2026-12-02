@@ -167,10 +167,8 @@ class SessionReportView(BaseModel):
 
 
 class WatchEffort(BaseModel):
-    """The watch's own effort and feel for one activity, on the record's scales: what the
-    dashboard's post-session record shows while the athlete has given no answer of their own
-    (``traen.analytics.efficiency.watch_effort`` says the rule). Never stored: read off the
-    synced activity each time."""
+    """The watch's effort and feel for one activity on the record's scales, as the dashboard's
+    record shows them (``traen.analytics.efficiency.watch_effort``). Never stored."""
 
     model_config = ConfigDict(extra="forbid")
 

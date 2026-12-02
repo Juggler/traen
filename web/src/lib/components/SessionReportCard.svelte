@@ -47,8 +47,7 @@
   // No `??` on this line, deliberately: `reportLoadState` needs `undefined` (not
   // fetched) and `null` (fetched, none exists) to stay distinct, and says why.
   const stored = $derived(sessionReports.byKey[ownKey]);
-  // The watch's own effort and feel, from the same read: shown as the answers while the record has
-  // none, so a run rated on the watch is not asked again (the owner, 2026-12-02).
+  // The watch's answers, from the same read, for ReportFields to show (D213).
   const watch = $derived(sessionReports.watch[ownKey] ?? null);
   const loadState = $derived(reportLoadState(stored, sessionReports.errors[ownKey]));
   // Both unsettled states lock the form. A failed load is terminal, so it also

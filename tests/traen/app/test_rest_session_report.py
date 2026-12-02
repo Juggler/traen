@@ -215,6 +215,20 @@ def test_no_watch_answers_means_the_card_asks(client, monkeypatch):
     assert client.get("/api/activities/man_log1/report").json()["watch"] is None
 
 
+def test_the_watchs_effort_is_offered_only_where_the_coach_reads_it(client, monkeypatch):
+    """The card marks the watch's effort only where `resolve_effort` reads it too: not over a rating
+    carried from a superseded self-report while no record exists (rung 2, the coach reads the carried
+    8), and not for a value off the watch's whole-number grid, which no answer matches."""
+    aid = provision_user("dev@example.com")
+    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
+    _watch_run(aid, workout_rpe=50, rpe=8)
+    _watch_run(aid, key="g-run-89", workout_rpe=35)
+
+    assert client.get("/api/activities/g-run-88/report").json()["watch"] is None
+    assert client.get("/api/activity/g-run-88").json()["internal_load"]["rpe_source"] == "athlete_log"
+    assert client.get("/api/activities/g-run-89/report").json()["watch"] is None
+
+
 # ── the strength tail writes the SAME record ────────────────────────────────
 #
 # The strength form sends every word it has held: clearing RPE means the
