@@ -360,13 +360,21 @@ TABLES: tuple[Table, ...] = (
     ),
 )
 
+#: The name ending each unit's columns carry (the "units" rule below, held by ``query-dictionary``):
+#: a column with a unit ends in its suffix, so a query reads the unit off the name.
+UNIT_SUFFIXES: dict[str, str] = {
+    "min": "_min", "s": "_s", "ms": "_ms", "km": "_km", "m": "_m", "bpm": "_bpm", "W": "_w", "kg": "_kg",
+    "%": "_pct", "°C": "_c", "s/km": "_s_per_km", "s/100m": "_s_per_100m", "1/min": "_per_min",
+}
+
 #: The rules of every table, and the recipes for the usual traps: the rows of table ``*``.
 RULES: tuple[tuple[str, str], ...] = (
     ("dates", "Every date is a day on the athlete's own calendar, YYYY-MM-DD; weeks are ISO weeks from "
               "Monday. SQLite's date('now') is UTC: use days.is_today."),
     ("nulls", "NULL is not measured or not derived, never 0: count(column) counts measured rows, and avg() "
               "skips NULL."),
-    ("units", "A unit ends its column's name: _min, _s, _km, _m, _bpm, _w, _ms, _kg, _pct, _c, _s_per_km."),
+    ("units", "A unit ends its column's name: "
+              + ", ".join(f"{suffix} ({unit})" for unit, suffix in UNIT_SUFFIXES.items()) + "."),
     ("weighted_pace", "A pace over several sessions or laps is total time over total distance: runs "
                       "sum(moving_min * 60) / sum(distance_km); laps sum(duration_s) / sum(distance_m) * 1000. "
                       "avg(pace_s_per_km) weights a short lap like a long one."),

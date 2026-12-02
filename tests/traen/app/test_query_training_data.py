@@ -10,6 +10,9 @@ from __future__ import annotations
 import datetime as dt
 import sqlite3
 import statistics
+import subprocess
+import sys
+import time
 import uuid
 
 import pytest
@@ -28,6 +31,7 @@ from traen.db.models import (
     AnchorId,
     AnchorSport,
     PeakEffort,
+    SyncRun,
     WellnessMetric,
     WellnessObservation,
     WellnessStatus,
@@ -37,7 +41,7 @@ from traen.db.tenancy import provision_user, use_subject
 from traen.enums import LoadBasis, SportType
 from traen.plan.dates import iso_week_of, monday_of
 from traen.refusal import CodedRefused, Refused
-from traen.timezone import athlete_today, athlete_zone
+from traen.timezone import athlete_local, athlete_today, athlete_zone
 
 ALICE = "github|query-alice"
 BOB = "github|query-bob"
@@ -105,6 +109,9 @@ def _seed_alice() -> uuid.UUID:
             s.add(PeakEffort(activity_result_id=activity.id, sport_type=SportType.BIKE, effort_type="power",
                              duration_seconds=seconds, distance_meters=None, value=watts,
                              recorded_at=activity.started_at))
+        # A run's power is not on the duration curve: it must not read as a ride's best.
+        s.add(PeakEffort(activity_result_id=run.id, sport_type=SportType.RUN, effort_type="power",
+                         duration_seconds=300, distance_meters=None, value=330.0, recorded_at=run.started_at))
         add_activity(s, _noon(4), sport=SportType.STRENGTH, minutes=30, key="man_alice01", provider="manual",
                      raw_data={"source": "dashboard"}, generated_by="manual")
         _wellness(s, today - dt.timedelta(days=2), WellnessMetric.RESTING_HR, 48.0)
@@ -296,7 +303,7 @@ def test_an_answer_is_cut_at_a_row_boundary_at_40000_characters():
     assert len(served_json(answer)) <= service.MAX_ANSWER_CHARS
     kept = len(answer["rows"])
     assert 0 < kept < 2000 and answer["rows"][-1][0] == kept
-    assert f"{kept:,} rows, cut from 2,000" in answer["note"]
+    assert f"{kept:,} rows, cut at the 40,000-character limit" in answer["note"]
 
 
 def test_no_rows_names_each_tables_span_and_the_queried_tables_columns():
@@ -428,7 +435,33 @@ def test_thresholds_are_the_pipelines_periods():
     assert rows[-2][:2] == ["ftp", 250.0] and rows[-2][3] == (newer - dt.timedelta(days=1)).isoformat()
 
 
-def test_peak_efforts_leave_out_a_flagged_recording():
+def test_a_threshold_replaced_on_its_first_day_gets_no_period():
+    # On the 1st the month-start sample and today's share a day: a state that held only between
+    # them must not leave a one-day period beside its successor's.
+    days = [dt.date(2026, 11, 1), dt.date(2026, 12, 1), dt.date(2026, 12, 1)]
+    held = (250.0, "W", None, "selected", "declared", dt.date(2026, 10, 1))
+    passing = (260.0, "W", None, "selected", "declared", dt.date(2026, 10, 20))
+    newest = (270.0, "W", None, "selected", "declared", dt.date(2026, 12, 1))
+    assert snapshot._periods(days, {0: held, 1: passing, 2: newest}) == [
+        (held, dt.date(2026, 11, 1), dt.date(2026, 11, 30)), (newest, dt.date(2026, 12, 1), None),
+    ]
+
+
+def test_the_note_names_the_last_sync_that_did_not_fail():
+    alice = _seed_alice()
+    now = dt.datetime.now(dt.UTC)
+    with use_athlete(alice), open_session() as s:
+        s.add(SyncRun(window_start=now.date(), window_end=now.date(), status="ok",
+                      completed_at=now - dt.timedelta(days=2)))
+        s.add(SyncRun(window_start=now.date(), window_end=now.date(), status="failed",
+                      completed_at=now - dt.timedelta(hours=1)))
+    with use_athlete(alice):
+        zone = athlete_zone()
+    note = _ask(ALICE, "SELECT count(*) FROM days")["note"]
+    assert f"last sync {athlete_local(now - dt.timedelta(days=2), zone):%Y-%m-%d %H:%M}" in note
+
+
+def test_peak_efforts_are_the_duration_curves_leaving_out_a_flagged_recording_and_a_runs_power():
     _seed_alice()
     assert _rows(ALICE, "SELECT activity_key, duration_s, power_w FROM peak_efforts ORDER BY duration_s") == [
         ["a-ride-1", 300, 280.0], ["a-ride-1", 1200, 250.0],
@@ -552,17 +585,61 @@ def test_a_runaway_recursion_and_a_huge_cross_join_are_stopped(empty_snapshot, m
                     ).code == "SQL_TIMEOUT"
 
 
-def test_memory_is_bounded(empty_snapshot, monkeypatch):
-    monkeypatch.setattr(sqlite_run, "HEAP_LIMIT_BYTES", 32 * 1024 * 1024)
-    try:
-        assert _refused(empty_snapshot, (
-            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000000) "
-            "SELECT count(*) FROM (SELECT DISTINCT printf('%050d', i) FROM n)")).code == "SQL_MEMORY"
-        assert _refused(empty_snapshot, (
-            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000) "
-            "SELECT length(group_concat(printf('%020d', i))) FROM n")).code == "SQL_MEMORY"
-    finally:
-        sqlite3.connect(":memory:").execute("PRAGMA hard_heap_limit = 0")
+_HEAP_PROBE = """
+import sqlite3, sys
+from traen.analytics.training_query import sqlite_run
+sqlite_run.HEAP_LIMIT_BYTES = 32 * 1024 * 1024
+try:
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE t (x)")
+    sqlite_run.run_query(db.serialize(), sys.argv[1], 10)
+    print("ran")
+except sqlite_run.QueryFailure as failure:
+    print(failure.code)
+"""
+
+
+def test_memory_is_bounded(empty_snapshot):
+    # SQLite's heap limit is process-wide and can only be lowered, so the small one runs in a
+    # process of its own and never reaches the tests after it.
+    probe = subprocess.run(
+        [sys.executable, "-c", _HEAP_PROBE,
+         "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000000) "
+         "SELECT count(*) FROM (SELECT DISTINCT printf('%050d', i) FROM n)"],
+        capture_output=True, text=True, timeout=120, check=True,
+    )
+    assert probe.stdout.strip() == "SQL_MEMORY"
+    assert _refused(empty_snapshot, (
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000) "
+        "SELECT length(group_concat(printf('%020d', i))) FROM n")).code == "SQL_MEMORY"
+
+
+def test_no_value_and_no_fetch_outgrows_an_answer(empty_snapshot):
+    # A value longer than an answer can carry is refused; wide rows stop being fetched once they
+    # pass the answer's size, so Python never holds 2,000 of them.
+    assert _refused(empty_snapshot, "SELECT replace(printf('%.*c', 40000, 'x'), 'x', 'xx')").code == "SQL_MEMORY"
+    wide = sqlite_run.run_query(empty_snapshot, "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n "
+                                "WHERE i < 400) SELECT printf('%.*c', 30000, 'x'), printf('%.*c', 30000, 'y') "
+                                "FROM n", 2_000, 40_000)
+    assert wide.cut and not wide.more and len(wide.rows) == 1
+    too_wide = ", ".join(f"{i} AS c{i}" for i in range(sqlite_run.MAX_COLUMNS + 1))
+    assert _refused(empty_snapshot, f"SELECT {too_wide}").code == "SQL_ERROR"
+
+
+def test_the_deadline_reaches_inside_median_and_stdev(empty_snapshot, monkeypatch):
+    # The progress handler never runs inside a Python aggregate, so each checks the clock itself.
+    monkeypatch.setattr(sqlite_run, "QUERY_SECONDS", 0.3)
+    started = time.monotonic()
+    failure = _refused(empty_snapshot, (
+        "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 99000) "
+        "SELECT max(s) FROM (SELECT stdev(i) OVER (ORDER BY i ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED "
+        "FOLLOWING) AS s FROM n)"))
+    assert failure.code == "SQL_TIMEOUT" and time.monotonic() - started < 2.0
+
+
+def test_a_statement_of_wide_characters_within_the_limit_runs(empty_snapshot):
+    sql = "SELECT '" + "ø" * 9_000 + "' AS x"
+    assert sqlite_run.run_query(empty_snapshot, sql, 1).rows == [["ø" * 9_000]]
 
 
 def test_median_and_stdev_refuse_past_their_cap(empty_snapshot, monkeypatch):
