@@ -54,8 +54,11 @@ def test_the_project_block_says_the_same_in_the_athletes_voice():
     )
 
 
-def test_the_plugin_is_released_as_3_2_0_in_both_manifests():
+def test_the_plugin_is_released_at_3_2_0_or_later_in_both_manifests():
+    # A later release keeps this skill text, so the pin is a floor, not an exact version (an exact pin
+    # failed the 3.3.0 release, which changed only the published tools).
     plugin = json.loads((ROOT / "plugins" / "traen" / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
     market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
     (entry,) = [p for p in market["plugins"] if p["name"] == "traen"]
-    assert plugin["version"] == entry["version"] == "3.2.0"
+    assert plugin["version"] == entry["version"]
+    assert tuple(int(part) for part in plugin["version"].split(".")) >= (3, 2, 0)
