@@ -83,8 +83,11 @@
            text-wrap: pretty; overflow-wrap: anywhere; }
   .badge { display: block; }
   /* The figures run inline, so they sit side by side wherever the curve leaves room, and drop below
-     it where it does not. */
-  .figs :global(.fig) { display: inline-flex; vertical-align: top; max-width: 100%;
+     it where it does not. A figure is at most half the column wide, so a long caption wraps between its
+     parts beside the curve instead of carrying its figure below the photo (the production read-back of
+     2026-12-02: a swim with no CSS known, "Distance · time shows once your CSS is known", left a blank
+     band under the title). */
+  .figs :global(.fig) { display: inline-flex; vertical-align: top; max-width: 50%;
                         margin: var(--space-2) var(--space-5) 0 0; }
   .details { font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .text > .details { margin: var(--space-3) 0 0; }

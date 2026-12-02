@@ -175,6 +175,8 @@ describe("SessionHero, the opened session's card (UX-003, UX-004, TASK-011)", ()
     }
     // The figures run inline, side by side wherever the curve leaves them room.
     expect(rule("SessionHero", ".figs :global(.fig)")).toMatch(/display:\s*inline-flex/);
+    // At most half the column, so a long caption wraps beside the curve (layout: test_screen_floor.py).
+    expect(rule("SessionHero", ".figs :global(.fig)")).toMatch(/max-width:\s*50%/);
     // A display title's word space is the token's ("Easy run" read as "Easyrun").
     expect(rule("SessionHero", ".title")).toContain("word-spacing: var(--display-word-space)");
   });
