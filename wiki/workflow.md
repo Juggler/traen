@@ -128,35 +128,45 @@ code, commit or touch production, and no other model stands in for one that cann
   and his local `peer-agents` plugin runs them (`peer.mjs`, its `peer-feedback` skill). Name both
   CLI models on every run; the plugin's default for Codex is `gpt-6-astra`.
 - **Their copy.** `~\Documents\GitHub\traen-advisors`, a plain clone of this repository with
-  its push URL disabled: no `.env`, no `.venv`, nobody's work in progress. Bring it to
-  `origin/main` first (`git -C <clone> pull --ff-only`). A working checkout is never their root:
-  it holds `.env`, and another agent's edit there fails the run.
+  its push URL disabled: no `.env`, no `.venv`, nobody's work in progress. Several threads consult
+  at once, and a moved checkout fails a running consult (exit 3), so nobody pulls or checks out in
+  it. Each consult fetches (`git -C <clone> fetch origin main`), works in a detached worktree of
+  its own (`git -C <clone> worktree add --detach <clone>-runs\<name> origin/main`, which keeps the
+  disabled push URL), and removes it after (`git -C <clone> worktree remove --force <path>`). A
+  working checkout is never their root: it holds `.env`, and another agent's edit there fails the
+  run.
 - **A consult.** The request goes in a file outside the clone: the question, what to read first,
   the answer wanted (findings with file and line, confidence, what could not be checked), and
   "read only inside this worktree" (Codex's sandbox limits writes, not reads). Then
   `node <plugin>/scripts/peer.mjs ask --agent both --mode review --json --codex-model
-  gpt-6.2-astra --antigravity-model gemini-4-neon-xhigh --cwd <clone> --prompt-file <request>`,
+  gpt-6.2-astra --antigravity-model gemini-4-neon-xhigh --cwd <worktree> --prompt-file <request>`,
   and beside it Fable through the Agent tool (`subagent_type: "Explore"`, `model: "fable"`) with
-  the same request, the clone's path and "consult no advisor tool" (one backed by another model
+  the same request, the worktree's path and "consult no advisor tool" (one backed by another model
   would mix a second voice into Fable's). Review mode is Codex's read-only sandbox and Antigravity
   with file writes and every state-changing git command denied; the run fails with exit 3 if a
-  file in the clone changed. After Fable, `git -C <clone> status --porcelain` is empty.
+  file in the worktree changed. After Fable, `git -C <worktree> status --porcelain` is empty.
 - **What they can do there.** Open, search and read every file and the whole git history (grep,
-  log, blame, show). Astra also runs commands that only read; Neon runs git's read commands only.
-  None runs the tests or the CLI: the clone has no `.venv` and no test database, and the sandbox
-  refuses writes.
+  log, blame, show), and run commands that read: Astra inside Codex's read-only sandbox; Neon too,
+  since `agy` 1.5.21 ran its PowerShell although the plugin allows only git's read commands (its
+  file writes stay denied; a write by command would fail the run only inside the worktree), so
+  the request's "read only" and the disabled push URL are what hold it outside. None runs the
+  tests or the CLI: no `.venv`, no test database, and on 12-02 no Python or `sqlite3` they could
+  run, so they read the data's CSVs (PowerShell's `Import-Csv` sums and filters them).
 - **What they see.** This repository, which is public; what the request carries, structure-only
   material and never athlete text; and, when a question needs them, the owner's own training
   numbers (his word of 12-02, D208). For those, export a fresh snapshot on his PC, on the
   read-only role, to a new folder outside git (`traen_prod.py --subject <his login> -- db
-  export-snapshot --athlete <his login> <folder>`), replace the clone's `.advisor-data/` (excluded
-  in `.git/info/exclude`) with it, and name it in the request: `csv/<table>.csv` for every table,
-  `csv/data_dictionary.csv` for what each column means, `training.sqlite` for a command that can
-  read it. It holds what `query_training_data` serves: numbers, no notes or comments, titles cut
-  short. It reaches OpenAI and Google when Astra and Neon read it, and Codex keeps memories across
-  runs. Another athlete's data never goes to them.
+  export-snapshot --athlete <his login> <folder>`), copy it into the worktree's `.advisor-data/`
+  (excluded in the clone's `.git/info/exclude`, which every worktree shares), and name it in the
+  request: `csv/<table>.csv` for every table, `csv/data_dictionary.csv` for what each column
+  means, `training.sqlite` for a command that can read it. It holds what `query_training_data`
+  serves: numbers, no notes or comments, titles cut short. It reaches OpenAI and Google when Astra
+  and Neon read it, and Codex keeps memories across runs. Another athlete's data never goes to
+  them.
 
 Measured on 12-02 with one navigation question (where the past/done guard is enforced and who
 calls it, the commit that published a tool, the published count): each advisor opened 5 to 22
 files and ran its own searches, all three cited the same lines, correctly, and the clone was
-unchanged; Astra took 96 s, Neon 181 s, Fable 96 s.
+unchanged; Astra took 96 s, Neon 181 s, Fable 96 s. With the owner's first export (12 tables, 12
+MB), each answered a count, a sum and a maximum over his activities from the CSVs, all three equal
+to `query_training_data`'s answer (Astra 42 s, Neon 174 s, Fable 15 s).
