@@ -9,6 +9,8 @@ lies outside every git work tree.
     python scripts/eval/data_quiz_hard.py --from-secret --subject <email> --out <a folder outside the repo>
     python scripts/eval/data_quiz_hard.py --dry-run [--today 2026-12-01]     # no database, no model
     python scripts/eval/data_quiz_hard.py --facts-only --out <folder>         # the database facts alone, no model
+    ... --tasks-file <held-out.json outside the repo>    # another set of questions in the same format
+    ... --offer <tool>[,<tool>]                         # also offer unpublished read tools (OPTIONAL_TOOLS)
 
 **The questions** (``tests/traen/data_quiz/hard_tasks.json``) are six of twenty an outside agent drafted for the
 athlete (2026-12-01), adapted to what traen stores: training exposure, interval execution, cycling heart rate at
@@ -36,6 +38,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import decimal
 import json
 import statistics
 import sys
@@ -117,6 +120,11 @@ class HardTask(BaseModel):
     rubric: list[dq.Check]
     #: What traen keeps and what its tools show for this question: the judge's ground for sorting a gap.
     chain: str
+    #: Facts a task file outside the repository brings without code here (a held-out set): name to one read-only
+    #: SELECT over the stored tables, run in the athlete's scope; its rows become ``facts[name]``. The windows of
+    #: :func:`windows` are bind parameters (``cast(:recent_first as date)``; a ``::`` cast right after one is not
+    #: read as a parameter). A task with no checker of its own here is judged on these facts alone.
+    facts_sql: dict[str, str] = Field(default_factory=dict)
 
 
 def load_tasks(path: Path = TASKS_FILE) -> list[HardTask]:
@@ -177,6 +185,12 @@ def _iso(value: Any) -> str | None:
 
 class _Lenient(BaseModel):
     model_config = ConfigDict(extra="ignore")
+
+
+class _Free(_Lenient):
+    """The answer of a task with no shape of its own here (a held-out set): any JSON object."""
+
+    model_config = ConfigDict(extra="allow")
 
 
 class ExposureRow(_Lenient):
@@ -287,7 +301,7 @@ def parse_answer(task_id: str, text: str) -> _Lenient | None:
     if not isinstance(raw, dict):
         return None
     try:
-        return ANSWER_MODELS[task_id].model_validate(raw)
+        return ANSWER_MODELS.get(task_id, _Free).model_validate(raw)
     except ValidationError:
         return None
 
@@ -584,10 +598,34 @@ FACTS: dict[str, Callable[[HardData], dict]] = {
 }
 
 
+def _jsonable(value: Any) -> Any:
+    """A stored value as a fact: a date or time as ISO text, a decimal as a float, an id as text."""
+    if isinstance(value, (dt.date, dt.datetime)):
+        return value.isoformat()
+    if isinstance(value, decimal.Decimal):
+        return float(value)
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    return value
+
+
+def _sql_facts(session, queries: dict[str, str], w: dict[str, str]) -> dict[str, list[dict]]:
+    """A task's :attr:`HardTask.facts_sql`, each query's rows as JSON-ready dicts."""
+    out: dict[str, list[dict]] = {}
+    for name, sql in queries.items():
+        params = {key: value for key, value in w.items() if f":{key}" in sql}
+        rows = session.execute(sa.text(sql), params).mappings().all()
+        out[name] = [{key: _jsonable(value) for key, value in row.items()} for row in rows]
+    return out
+
+
 def load_facts(engine: sa.Engine, subject: str, task_ids: list[str],
-               today: dt.date | None = None) -> tuple[dict[str, dict], dict]:
+               today: dt.date | None = None,
+               facts_sql: dict[str, dict[str, str]] | None = None) -> tuple[dict[str, dict], dict]:
     """``({task id: facts}, meta)``, read in one read-only transaction scoped to the subject's athlete; ``today``
-    defaults to the athlete's own. ``LookupError`` when the subject is not provisioned."""
+    defaults to the athlete's own. A task id with a builder in :data:`FACTS` gets its facts; ``facts_sql`` (task id
+    to its :attr:`HardTask.facts_sql`) adds rows read by a task's own queries. ``LookupError`` when the subject is not
+    provisioned."""
     from traen.timezone import athlete_today
 
     athlete_id = dq.athlete_of(engine, subject)
@@ -597,9 +635,11 @@ def load_facts(engine: sa.Engine, subject: str, task_ids: list[str],
         own_today = athlete_today()
         w = windows(today or own_today)
         data = load_data(session, w)
+        extra = {task_id: _sql_facts(session, queries, w) for task_id, queries in (facts_sql or {}).items() if queries}
     notes = {"activities": len(data.activities), "linked_run_or_ride_sessions": len(data.planned_reps),
              "activities_with_splits": len(data.splits), "nights": len(data.nights)}
-    return ({task_id: FACTS[task_id](data) for task_id in task_ids},
+    return ({task_id: {**(FACTS[task_id](data) if task_id in FACTS else {}), **extra.get(task_id, {})}
+             for task_id in task_ids},
             {"athlete_today": own_today.isoformat(), "windows": w, "notes": notes})
 
 
@@ -885,7 +925,11 @@ async def score_run(task: HardTask, run: dq.Run, facts: dict, *, subject: str, b
                     judge_model: str = JUDGE_MODEL, judge_effort: str = JUDGE_EFFORT,
                     judge_max_tokens: int = JUDGE_MAX_TOKENS, client=None) -> HardScore:
     answer = parse_answer(task.id, run.answer_text) if run.finished else None
-    checks = CHECKERS[task.id](answer, facts) if answer is not None else {c.id: False for c in task.checks}
+    checker = CHECKERS.get(task.id)  # none for a task from a file outside the repo: the judge alone decides
+    if answer is None:
+        checks = {c.id: False for c in task.checks}
+    else:
+        checks = checker(answer, facts) if checker else {}
     judgment, judge_error, judge_usage = await judge(
         task, run, checks, facts, subject=subject, base=base, model=judge_model,
         effort=judge_effort, max_tokens=judge_max_tokens, client=client)
@@ -956,7 +1000,9 @@ def render_markdown(tasks: list[HardTask], scores: list[HardScore], skipped: lis
         f"{today}. Data: " + ", ".join(f"{k} {v}" for k, v in notes.items()) + ".",
         "",
         f"**Passed: {sum(s.passed for s in scores)} of {len(scores)} runs.** A run passes when every applicable "
-        "check holds and the judge passes it.",
+        "check holds and the judge passes it. Overclaims (statements the facts contradict or the evidence cannot "
+        f"carry): {sum(len(s.judgment.overclaims) for s in scores if s.judgment)}."
+        + (f" Also offered, unpublished: {', '.join(dq.OFFERED_EXTRA)}." if dq.OFFERED_EXTRA else ""),
         "",
         "| task | passed | judge pass/partial/fail | checks failed | calls (median) | cap | failed calls | chars read "
         "| seconds | taker USD | judge USD |",
@@ -1040,6 +1086,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--today", type=dt.date.fromisoformat, help="the day the windows count from (YYYY-MM-DD); "
                                                                     "default the athlete's today")
     parser.add_argument("--tasks", help="comma-separated task ids (default all; a follow-up brings its first question)")
+    parser.add_argument("--tasks-file", type=Path, default=TASKS_FILE,
+                        help="the questions (default the repository's six); a held-out set lives outside the repo")
+    parser.add_argument("--offer", help="comma-separated unpublished read tools (OPTIONAL_TOOLS) to offer as well")
     parser.add_argument("--model", default=dq.DEFAULT_MODEL)
     parser.add_argument("--effort", default=dq.DEFAULT_EFFORT)
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
@@ -1053,7 +1102,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="no database, no model: the filled questions")
     args = parser.parse_args(argv)
 
-    tasks = load_tasks()
+    tasks = load_tasks(args.tasks_file)
+    if args.offer and not dq.offer_optional(args.offer, name="hard quiz"):
+        return 2
     if args.tasks:
         wanted = {t.strip() for t in args.tasks.split(",") if t.strip()}
         unknown = sorted(wanted - {t.id for t in tasks})
@@ -1087,7 +1138,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     try:
         engine = read_only_engine(census_dsn())
-        facts, meta = load_facts(engine, subject, [t.id for t in tasks], args.today)
+        facts, meta = load_facts(engine, subject, [t.id for t in tasks], args.today,
+                                 {t.id: t.facts_sql for t in tasks if t.facts_sql})
     except LookupError:
         print("hard quiz: no user is provisioned for that subject", file=sys.stderr)
         return 2

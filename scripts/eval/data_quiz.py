@@ -947,11 +947,35 @@ def user_message(task: Task) -> str:
             f"object of this shape (the values show each field's type and form): {shape}.{note}")
 
 
-def offered_tools() -> list[tuple[str, Callable]]:
-    """Every published tool that only reads, in the registry's order, but :data:`LEFT_OUT`."""
+#: Unpublished read tools (``OPTIONAL_TOOLS``) offered as well, by name: set by ``--offer`` through
+#: :func:`offer_optional`, to measure a tool before it is published. Empty, the quiz offers what ``/mcp`` publishes.
+OFFERED_EXTRA: list[str] = []
+
+
+def offer_optional(names: str, *, name: str = "data quiz") -> bool:
+    """Offer the comma-separated unpublished read tools ``names`` as well; False, after printing why, when one is not
+    an optional read tool."""
     from traen.app import tools
 
-    return [(name, fn) for name, fn in tools.iter_tools() if tools.is_read_only(fn) and name not in LEFT_OUT]
+    optional = {tool: fn for tool, fn in tools.iter_optional_tools() if tools.is_read_only(fn)}
+    wanted = [n.strip() for n in names.split(",") if n.strip()]
+    unknown = [n for n in wanted if n not in optional]
+    if unknown:
+        print(f"{name}: --offer takes unpublished read tools; not one: {', '.join(unknown)} "
+              f"(they are: {', '.join(sorted(optional)) or 'none'})", file=sys.stderr)
+        return False
+    OFFERED_EXTRA[:] = wanted
+    return True
+
+
+def offered_tools() -> list[tuple[str, Callable]]:
+    """Every published tool that only reads, in the registry's order, but :data:`LEFT_OUT`; then the unpublished
+    read tools :data:`OFFERED_EXTRA` names."""
+    from traen.app import tools
+
+    published = [(name, fn) for name, fn in tools.iter_tools() if tools.is_read_only(fn) and name not in LEFT_OUT]
+    extra = [(name, fn) for name, fn in tools.iter_optional_tools() if name in OFFERED_EXTRA]
+    return published + extra
 
 
 def tool_definitions() -> list[dict[str, Any]]:
@@ -1432,6 +1456,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--today", type=dt.date.fromisoformat, help="the day the windows count from (YYYY-MM-DD); "
                                                                     "default the athlete's today")
     parser.add_argument("--tasks", help="comma-separated task ids (default all)")
+    parser.add_argument("--offer", help="comma-separated unpublished read tools (OPTIONAL_TOOLS) to offer as well")
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--effort", default=DEFAULT_EFFORT)
     parser.add_argument("--max-tokens", type=int, default=DEFAULT_MAX_TOKENS)
@@ -1442,6 +1467,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     tasks = load_tasks()
+    if args.offer and not offer_optional(args.offer):
+        return 2
     if args.tasks:
         wanted = [t.strip() for t in args.tasks.split(",") if t.strip()]
         unknown = sorted(set(wanted) - {t.id for t in tasks})
