@@ -117,7 +117,7 @@
       t.push({ id: "intervals", label: "Intervals" });
     if (payload.peaks?.length) t.push({ id: "curve", label: "Curve" });
     if (payload.dynamics) t.push({ id: "dynamics", label: "Dynamics" });
-    t.push({ id: "nerd", label: "Nerd" });
+    t.push({ id: "nerd", label: "Raw" });
     return t;
   });
 
@@ -198,7 +198,9 @@
 </div>
 
 <style>
-  .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 1080px; margin: 0 auto; width: 100%;
+  /* The Session screen's column: on a wide screen the activity's card, its answers and its tables read at
+     the width the session does (at 1080 px each effort answer was 180 px wide; desktop review 2026-12-02). */
+  .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 640px; margin: 0 auto; width: 100%;
           display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-7); }
   /* The activity's card: as the session's, without a photo. */
   .head { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); }

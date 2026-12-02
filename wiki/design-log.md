@@ -108,6 +108,25 @@ Read back on production: the Session screen still showed "100 of 100 · duration
 It ranked the rest (below): a result of one duration row repeats the card's time; the run's title as a
 sentence; the kit's shoe row; "Nerd" and "Load 42" on the activity.
 
+## Round 5 (12-02): the desktop joins the column
+
+Built:
+
+- **One column on a wide screen**: the activity (1080 px, each effort answer 180 px wide) and the
+  activities list (860 px) read at the 640 px the session and Today do. The top bar takes the screen's
+  column, so Back or the title starts where the content starts and Sync ends where it ends (Profile's
+  1040 px, Stats the whole width); the sidebar drops its "Modes" label.
+- **The week's count in words**: "3 of 11 done", without the 32 px bar beside it that said it again.
+- **"Nerd" is "Raw"**, which says what the tab holds and fits beside the others on a phone.
+
+Tried and taken back: the activity card's time captioned with its plan ("Time · planned 45 min") so the
+result could leave its duration row out: the caption pushed the fourth figure onto a second row.
+
+The critic (blind, 12-02): after 7/10; its "before" desktop pictures had lost their stylesheet (old
+assets), so its before score says nothing. Fixed in the round: the bar and the content on two grids.
+It ranked the rest (below): the activity's result as one duration row, again; the activities list as one
+long run with no weeks; Strength A both as Today's done card and as the first recent activity.
+
 ## Open, ranked
 
 1. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10 and feel 1 to 5, and the
@@ -121,9 +140,10 @@ sentence; the kit's shoe row; "Nerd" and "Load 42" on the activity.
    science-reviewed line in the shoe rules, "Not confirmed" beside Confirm, the 800 km line in amber);
    Today's run card repeats it.
 5. **A short title leaves a band beside the photo** once the figures sit below it.
-6. **The activity's result** can be one duration row beside the card's time: caption the time with its
-   plan and say the row once. The activity's "Nerd" tab and its "Training load / Load 42" group.
+6. **The activity's result** can be one duration row beside the card's time (a caption with the plan
+   wraps the card's four figures); the "Training load / Load 42" group of one row.
+   **The activities list** is one long run: weeks with their totals, the older ones folded.
 7. **After a session**: one place to write (the note and the post-session record are two).
-8. **Desktop at 1280 px**, Plan's density, Profile's shoe-per-run selects; a motion review.
+8. **Plan's density**, Profile's shoe-per-run selects; a motion review.
 9. **A title longer than a name** (five lines of display type) is the authoring contract's to cap,
    a tier 2 change for the plugin, not a screen fix.

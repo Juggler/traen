@@ -9,7 +9,6 @@
   // day's check-ins, the week, the daily work, recent activities and readiness, in one column at every
   // width (UX-016). The UI review of 2026-12-02 (WORKLOG D209) set this layout.
   import Button from "./Button.svelte";
-  import CompletionMeter from "./CompletionMeter.svelte";
   import FigureBlock from "./FigureBlock.svelte";
   import Inbox from "./Inbox.svelte";
   import PhotoFrame from "./PhotoFrame.svelte";
@@ -28,7 +27,7 @@
   import { asLine, displayTitle, SPORT_LABEL, WEEK_ROLE } from "../words.js";
   import { fmtDate, localToday } from "../dates.js";
   import { durationParts, fmtDuration } from "../durations.js";
-  import { completionLocked, doneAsPlanned, isExecuted } from "../status.js";
+  import { completionLocked, doneAsPlanned, isExecuted, weekCompletion } from "../status.js";
 
   let { plan, readiness = null, fresh = true } = $props();
 
@@ -220,15 +219,16 @@
     {@render checkIns()}
 
     {#if week}
-      <!-- The week: its title, role and meter on one line; its planned and done time; its days; then the
-           plan's note on it. The meter counts the sessions, the strip's legend the key ones. -->
+      <!-- The week: its title, role and count on one line; its planned and done time; its days; then the
+           plan's note on it. The count is the sessions done, in words (a bar beside it said it again, the
+           design critics of 2026-12-02); the strip's legend counts the key ones. -->
       <section class="card week" aria-labelledby="week-h">
         <div class="weekhead">
           <div class="wname">
             <h2 class="wtitle" id="week-h">This week</h2>
             {#if role}<span class="role-tag"><span class="sr">{"Week role: "}</span>{roleName(role.role)}</span>{/if}
           </div>
-          {#if weekHasSessions}<CompletionMeter {week} />{/if}
+          {#if weekHasSessions}{@const c = weekCompletion(week)}<span class="wcount tnum">{c.done} of {c.total} done</span>{/if}
         </div>
         {#if figuresShown}
           <div class="totals">
@@ -382,6 +382,7 @@
   .week { padding-bottom: var(--space-5); }
   .weekhead { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); min-height: 44px; }
   .wname { display: flex; align-items: center; gap: var(--space-2); min-width: 0; margin-right: auto; }
+  .wcount { white-space: nowrap; font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-1); }
   .wtitle { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); white-space: nowrap; }
   /* The role in words ("Hold week") beside the title, not on a chip: DESIGN.md keeps chips to choosing. */
   .role-tag { flex: 0 0 auto; font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
