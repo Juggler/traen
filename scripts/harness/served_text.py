@@ -1290,8 +1290,10 @@ def query_dictionary_problems(ddl: str, tables: tuple) -> list[str]:
         db.close()
     problems: list[str] = []
     described = {t.name: t for t in tables}
-    problems += [f"the snapshot's {made[n]} {n} is not in the dictionary" for n in sorted(set(made) - set(described))]
-    problems += [f"the dictionary's {described[n].kind} {n} is not in the snapshot" for n in sorted(set(described) - set(made))]
+    problems += [f"the snapshot's {made[n]} {n} is not in the dictionary" for n in sorted(made.keys() - described)]
+    problems += [
+        f"the dictionary's {described[n].kind} {n} is not in the snapshot" for n in sorted(described.keys() - made)
+    ]
     for name in sorted(set(made) & set(described)):
         t = described[name]
         if t.kind != made[name]:
