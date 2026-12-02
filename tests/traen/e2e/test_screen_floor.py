@@ -257,6 +257,26 @@ def test_marking_a_run_completed_lands_nothing_new_under_the_thumb(page_factory,
     expect(activity).to_have_class(re.compile(r"\bsecondary\b"))
 
 
+def test_a_long_caption_keeps_the_session_s_figure_beside_the_photo(page_factory, dashboard_url, shared_seed):
+    """The session card's key figure sits beside the photo's curve, its caption wrapping between its parts,
+    even when the caption runs wider than the room there (the production read-back of 2026-12-02: a swim with
+    no CSS known, "Distance · time shows once your CSS is known", dropped below the photo and left a blank
+    band under the title). The gallery without thresholds gives its planned swim that caption."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, thresholds=False)
+    page = page_factory(viewport={"width": 390, "height": 844}, has_touch=True)
+    _sign_in(page, dashboard_url)
+    page.goto(f"{dashboard_url}/#/session/{seed.PLANNED_SWIM}")
+    hero = page.locator("article.hero")
+    figure = hero.locator(".fig").first
+    expect(figure).to_contain_text("once your CSS is known", timeout=TIMEOUT)
+    photo = hero.locator(".photo")
+    expect(photo).to_be_visible(timeout=TIMEOUT)
+    page.wait_for_load_state("networkidle")
+    fig, pic = figure.bounding_box(), photo.bounding_box()
+    assert fig["y"] < pic["y"] + pic["height"], (
+        f"the figure starts {fig['y'] - pic['y'] - pic['height']:.0f} px below the photo, under a blank band")
+
+
 @pytest.mark.parametrize(("screen", "route", "primary", "leads_to"), SCREENS)
 def test_a_redesigned_screen_meets_the_floor(page_factory, dashboard_url, shared_seed, screen, route, primary,
                                             leads_to):
