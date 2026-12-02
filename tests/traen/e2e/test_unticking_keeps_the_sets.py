@@ -255,7 +255,7 @@ def test_a_first_save_with_no_sets_brings_the_whole_log_back_into_the_open_form(
     _blank(page, detail)
 
     with page.expect_response(_completion, timeout=TIMEOUT) as answer:
-        detail.get_by_label("Effort").fill("7")
+        detail.get_by_role("group", name="Effort, 1 to 10").get_by_role("button", name="7", exact=True).click()
     assert answer.value.ok, answer.value.text()
     assert _sets_of(answer.value) == []
     assert "duration_minutes" not in answer.value.request.post_data_json["strength"]
@@ -356,7 +356,7 @@ def test_log_the_rest_as_prescribed_goes_around_what_came_back(page_factory, das
     _blank(page, detail)
 
     with page.expect_response(_completion, timeout=TIMEOUT) as answer:
-        detail.get_by_label("Effort").fill("7")
+        detail.get_by_role("group", name="Effort, 1 to 10").get_by_role("button", name="7", exact=True).click()
     assert answer.value.ok, answer.value.text()
     expect(_reps(detail, 1)).to_have_value(str(FIRST["actual_reps"]), timeout=TIMEOUT)
     saves = _watch_saves(page)
