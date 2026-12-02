@@ -37,9 +37,15 @@
   // (the card's main row counts a strength session's sets, and the structure says it has no steps; a
   // sentence about the profile explained the system, the design critic of 2026-12-02).
   const drawn = $derived((profile?.steps?.length ?? 0) > 0 && !repeatsTheStep(profile.steps));
+  // A title of one line ("CSS swim") ends well above the photo's foot, and two figures, which start below
+  // the curve, left a band of nothing beside it (the design log's open list, 12-02): under such a title
+  // they stay beside the curve, where the arc leaves them room. One line of the title's face beside the
+  // photo holds about 16 characters.
+  const SHORT_TITLE = 16;
+  const short = $derived(displayTitle(session.title).length <= SHORT_TITLE);
 </script>
 
-<article class="hero" class:done aria-labelledby="hero-{session.id}">
+<article class="hero" class:done class:short aria-labelledby="hero-{session.id}">
   <div class="top">
     {#if photo}
       <div class="photo"><PhotoFrame {photo} eager contours={2} sizes="(max-width: 720px) 44vw, 280px" /></div>
@@ -104,6 +110,7 @@
      instead of leaving a blank band under the title ("Distance · time shows once your CSS is known", the
      production read-back of 2026-12-02). The small print (pool, difficulty) comes before them. */
   .figs:has(> :global(.fig + .fig)) { clear: right; }
+  .short .figs:has(> :global(.fig + .fig)) { clear: none; }
   .figs :global(.fig) { display: inline-flex; vertical-align: top; max-width: 50%;
                         margin: var(--space-2) var(--space-5) 0 0; }
   .details { font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
