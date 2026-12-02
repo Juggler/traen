@@ -1,7 +1,7 @@
 ---
 summary: "One read-only SQL query over a snapshot of the athlete's own data, answered as rows."
 intent: active
-built: partial
+built: done
 ---
 
 # query_training_data

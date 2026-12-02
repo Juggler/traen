@@ -90,7 +90,8 @@ def _refusal_text(failure: QueryFailure, sql: str) -> str:
     if names:
         columns = "; ".join(f"{name}: {', '.join(cols)}" for name, cols in _columns_of(names).items())
         return f"{failure.detail}. Columns — {columns}"
-    return f"{failure.detail}. Tables: {', '.join(t.name for t in TABLES)} (data_dictionary describes each)"
+    pointer = "" if "data_dictionary" in failure.detail else " (data_dictionary describes each)"
+    return f"{failure.detail}. Tables: {', '.join(t.name for t in TABLES)}{pointer}"
 
 
 def _answer(snapshot: Snapshot, read: frozenset[str], columns: list[str], rows: list[list], *, more: bool,

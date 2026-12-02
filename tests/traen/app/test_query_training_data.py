@@ -573,7 +573,9 @@ def test_a_statement_that_is_not_one_select_is_refused(empty_snapshot, sql):
 def test_the_authorizer_refuses_what_a_select_reaches_for(empty_snapshot, sql, named):
     failure = _refused(empty_snapshot, sql)
     assert failure.code == "SQL_REFUSED" and named in failure.detail
-    assert "columns are in data_dictionary" in failure.detail  # where the schema reader should look
+    # A schema reader is told where the columns are; nobody else is.
+    schema = named.startswith(("reading sqlite_", "reading pragma_"))
+    assert ("columns are in data_dictionary" in failure.detail) == schema
 
 
 @pytest.mark.parametrize("action, named", [
