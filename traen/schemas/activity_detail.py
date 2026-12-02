@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from traen.enums import SportName
 from traen.schemas.conditions import ObservedConditions
+from traen.schemas.dashboard import DeltaView
 from traen.schemas.fuelling import FuellingComparison
 from traen.schemas.session_report import SessionReportView
 from traen.schemas.shoes import RecordedShoe
@@ -206,15 +207,6 @@ class ScoreComponent(BaseModel):
     weight: float
 
 
-class DeltaRow(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    metric: str
-    label: str
-    planned_label: str | None = None
-    actual_label: str | None = None
-    delta_label: str | None = None
-
-
 class ActivityExecution(BaseModel):
     """Planned-vs-executed projection for a plan-matched activity."""
 
@@ -229,7 +221,8 @@ class ActivityExecution(BaseModel):
     components: list[ScoreComponent] = Field(default_factory=list)
     adherence_score: float | None = None
     adherence_verdict: str | None = None
-    deltas: list[DeltaRow] = Field(default_factory=list)
+    #: The Session screen's rows (``plan_view.delta_views``), so both screens say them alike.
+    deltas: list[DeltaView] = Field(default_factory=list)
     sets: list[SetRow] = Field(default_factory=list)
     zones: list[ZoneRow] = Field(default_factory=list)
     bouts: list[BoutRow] = Field(default_factory=list)

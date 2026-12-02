@@ -190,6 +190,10 @@ def test_execution_attaches_bouts_when_report_given(tmp_path):
     assert p.linkage.session_id == "s_abc" and p.linkage.title == "Shakeout"
     assert [c.name for c in p.execution.components] == ["duration", "intensity"]
     assert {d.metric for d in p.execution.deltas} == {"duration"}
+    # The Session screen's rows, units and numbers included: the activity's own read "34" beside "34"
+    # (the design critic of 2026-12-02).
+    duration = p.execution.deltas[0]
+    assert (duration.planned_label, duration.actual_label, duration.planned) == ("34 min", "34 min", 34.0)
 
 
 @pytest.mark.parametrize(

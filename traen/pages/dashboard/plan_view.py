@@ -785,7 +785,9 @@ def _signed_metres(delta_km: float | None) -> str | None:
     return f"{'+' if d > 0 else '−'}{fmt_distance_m(abs(d))}"
 
 
-def _delta_views(report: SessionExecutionReport) -> list[DeltaView]:
+def delta_views(report: SessionExecutionReport) -> list[DeltaView]:
+    """The planned → done rows of a session's result, with their units ("45 min", "1,800 m", "+2 min"),
+    as the Session screen and the activity's "How it went" both draw them (activity_detail)."""
     out: list[DeltaView] = []
     for d in report.deltas:
         fmt = _DELTA_FMT.get(d.metric)
@@ -856,7 +858,7 @@ def _execution_view(report: SessionExecutionReport | None) -> ExecutionView | No
         components=components,
         adherence_score=report.adherence_score,
         adherence_verdict=report.adherence_verdict,
-        deltas=_delta_views(report),
+        deltas=delta_views(report),
         sets=_set_compare_views(report),
         zones=[
             ZoneCompareView(sport=z.sport, metric=z.metric, zone=z.zone, planned_min=z.planned_min,
