@@ -96,13 +96,15 @@ logger = structlog.get_logger(__name__)
 
 #: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
 #: build is never served.
-SNAPSHOT_BUILD = 1
+SNAPSHOT_BUILD = 2
 TITLE_CHARS = 60
 FUTURE_DAYS = 28
 THRESHOLD_MONTHS = 24
 CACHED_ATHLETES = 8
 
 _SPORTS = tuple(s.value for s in SportType)
+#: The (sport, effort) pairs the duration curve reads: a ride's power, a run's pace.
+_CURVE_EFFORTS = frozenset({("bike", "power"), ("run", "pace")})
 #: The table whose date column a span reads, for the 0-row answer.
 _SPAN_COLUMNS: dict[str, str | None] = {
     "days": "date", "activities": "date", "laps": None, "swim_lengths": None, "zones": "date",
@@ -119,7 +121,7 @@ class Snapshot(NamedTuple):
     zone: str
     #: When the snapshot's transaction read the data, on the athlete's clock.
     read_at: dt.datetime
-    #: The newest completed sync, on the athlete's clock; None before the first.
+    #: The newest sync that did not fail, on the athlete's clock; None before the first.
     last_sync: dt.datetime | None
     #: Each table's date span and row count, as the 0-row answer prints it.
     spans: dict[str, str]
@@ -251,7 +253,9 @@ def _collect(session: Session, today: dt.date, zone: dt.tzinfo) -> tuple[dict[st
         "thresholds": _threshold_rows(session, today),
         "peak_efforts": _peak_rows(session, activities, raws, zone),
     }
-    last_sync = session.execute(select(func.max(SyncRun.completed_at))).scalar()
+    last_sync = session.execute(
+        select(func.max(SyncRun.completed_at)).where(SyncRun.status != "failed")
+    ).scalar()
     return tables, last_sync
 
 
@@ -551,39 +555,55 @@ def _threshold_rows(session: Session, today: dt.date) -> list[dict]:
                     anchor.source_type.value if anchor.source_type is not None else None,
                     anchor.source_date,
                 )
-    rows = []
-    for (sport, anchor), states in sorted(seen.items()):
-        period: dict | None = None
-        for index, (day, _as_of) in enumerate(samples):
-            state = states.get(index)
-            if period is not None and state == period["state"]:
-                continue
-            start = None
-            if state is not None:
-                evidence = state[5]
-                start = evidence if index and evidence and samples[index - 1][0] < evidence <= day else day
-            if period is not None:
-                end = (start or day) - dt.timedelta(days=1)
-                rows.append(_threshold_row(sport, anchor, period, max(end, period["from"])))
-            period = {"state": state, "from": start} if state is not None else None
+    days = [day for day, _as_of in samples]
+    return [
+        _threshold_row(sport, anchor, state, start, end)
+        for (sport, anchor), states in sorted(seen.items())
+        for state, start, end in _periods(days, states)
+    ]
+
+
+def _periods(days: list[dt.date], states: dict[int, tuple]) -> list[tuple[tuple, dt.date, dt.date | None]]:
+    """``(state, valid_from, valid_to)`` for each run of one state across the sample ``days`` (the
+    state at sample ``i`` is ``states[i]``, absent when none was selected). A period starts at its
+    evidence date when that falls after the previous sample, else at its sample's day, and ends the
+    day before the next one starts. A state the next one replaced on its own first day (the
+    month-start and today samples share the 1st) never held for a day: it gets no period, so no
+    date reads two values."""
+    out: list[tuple[tuple, dt.date, dt.date | None]] = []
+    period: tuple[tuple, dt.date] | None = None
+    for index, day in enumerate(days):
+        state = states.get(index)
+        if period is not None and state == period[0]:
+            continue
+        start = None
+        if state is not None:
+            evidence = state[5]
+            start = evidence if index and evidence and days[index - 1] < evidence <= day else day
         if period is not None:
-            rows.append(_threshold_row(sport, anchor, period, None))
-    return rows
+            end = (start or day) - dt.timedelta(days=1)
+            if end >= period[1]:
+                out.append((period[0], period[1], end))
+        period = (state, start) if state is not None else None
+    if period is not None:
+        out.append((period[0], period[1], None))
+    return out
 
 
-def _threshold_row(sport: str, anchor: str, period: dict, valid_to: dt.date | None) -> dict:
-    value, unit, display, selection, source, evidence = period["state"]
+def _threshold_row(sport: str, anchor: str, state: tuple, valid_from: dt.date, valid_to: dt.date | None) -> dict:
+    value, unit, display, selection, source, evidence = state
     return {
         "sport": sport, "anchor": anchor, "value": value, "unit": unit, "display": display, "selection": selection,
         "source": source, "evidence_date": evidence.isoformat() if evidence else None,
-        "valid_from": period["from"].isoformat(), "valid_to": valid_to.isoformat() if valid_to else None,
+        "valid_from": valid_from.isoformat(), "valid_to": valid_to.isoformat() if valid_to else None,
     }
 
 
 def _peak_rows(session: Session, activities: list, raws: dict, zone: dt.tzinfo) -> list[dict]:
-    """Every peak effort the duration curve would count: none from a recording with a
-    ``BLOCKING_ANOMALIES`` code (the athlete's flag among them), none from a run whose speed
-    spiked past ``RUN_MAX_CREDIBLE_SPEED_MS``, no run time faster than the world record."""
+    """Every peak effort the duration curve would count (``duration_curve._efforts``): a ride's power
+    and a run's pace only (a run's power or a ride's speed is not on the curve), none from a
+    recording with a ``BLOCKING_ANOMALIES`` code (the athlete's flag among them), none from a run
+    whose speed spiked past ``RUN_MAX_CREDIBLE_SPEED_MS``, no run time faster than the world record."""
     by_id = {a.id: a for a in activities}
     p = PeakEffort
     rows = []
@@ -592,12 +612,12 @@ def _peak_rows(session: Session, activities: list, raws: dict, zone: dt.tzinfo) 
                p.recorded_at).order_by(p.recorded_at, p.effort_type, p.duration_seconds, p.distance_meters)
     ):
         a = by_id.get(peak.activity_result_id)
-        if a is None or peak.effort_type not in ("power", "pace"):
+        if a is None or (peak.sport_type.value, peak.effort_type) not in _CURVE_EFFORTS:
             continue
         if BLOCKING_ANOMALIES.intersection(a.anomalies or []):
             continue
         pace = peak.effort_type == "pace"
-        if pace and (a.max_speed_ms or 0.0) > RUN_MAX_CREDIBLE_SPEED_MS:
+        if peak.sport_type.value == "run" and (a.max_speed_ms or 0.0) > RUN_MAX_CREDIBLE_SPEED_MS:
             continue
         if pace and check_pace("run", peak.distance_meters, peak.value) is SanityVerdict.IMPOSSIBLE:
             continue

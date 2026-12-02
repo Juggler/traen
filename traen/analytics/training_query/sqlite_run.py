@@ -7,10 +7,15 @@ Before the query runs:
 - **Read-only.** ``PRAGMA query_only = ON``, and temporary storage stays in memory
   (``temp_store = MEMORY``).
 - **Limits** (``setlimit``): no attached database (``ATTACHED`` 0), a statement of at most
-  ``MAX_SQL_CHARS`` (``SQL_LENGTH``), a string or blob of at most ``MAX_VALUE_BYTES`` (``LENGTH``),
-  no worker threads. SQLite's heap is held to ``HEAP_LIMIT_BYTES`` (``hard_heap_limit``, which is
-  process-wide: the query tool is this process's only SQLite user), so a query that would sort or
-  group past it fails with ``SQL_MEMORY`` instead of growing the process.
+  ``MAX_SQL_CHARS`` characters (``SQL_LENGTH`` counts bytes, so it is set to four per character),
+  a string or blob of at most ``MAX_VALUE_BYTES`` (``LENGTH``; an answer never carries a longer
+  one), at most ``MAX_COLUMNS`` result columns (``COLUMN``), no worker threads. SQLite's heap is
+  held to ``HEAP_LIMIT_BYTES`` (``hard_heap_limit``, which is process-wide and can only be lowered:
+  the query tool is this process's only SQLite user), so a query that would sort or group past it
+  fails with ``SQL_MEMORY`` instead of growing the process.
+- **Rows stop at the answer's size.** Rows are fetched one at a time, and fetching stops once
+  their JSON passes ``max_chars`` (the answer's limit), so Python never holds more than an answer
+  can carry plus one row.
 - **The authorizer** allows a SELECT, a READ of a snapshot table or view (``TABLE_NAMES``) or of
   a CTE's own rows (a READ with no database), a recursive CTE, and a FUNCTION on
   ``ALLOWED_FUNCTIONS``: SQLite's core scalar, date, aggregate and window functions and the two
@@ -22,7 +27,8 @@ Before the query runs:
 - **One statement**, opening with SELECT or WITH (after any comment); ``sqlite3`` refuses a
   second statement itself.
 - **A deadline**: a progress handler stops the query once ``QUERY_SECONDS`` have passed, fetching
-  included (``SQL_TIMEOUT``).
+  included, and ``median()``/``stdev()`` check it on every value they take or give, since the
+  handler does not run inside them (``SQL_TIMEOUT``).
 - **median() and stdev()**, added as aggregate window functions, take at most
   ``MAX_AGGREGATE_VALUES`` values each and refuse beyond.
 
@@ -32,6 +38,7 @@ A failure raises :class:`QueryFailure` with a stable code; ``service`` words the
 from __future__ import annotations
 
 import bisect
+import json
 import math
 import re
 import sqlite3
@@ -44,7 +51,8 @@ from traen.refusal import CodedRefused
 
 QUERY_SECONDS = 5.0
 MAX_SQL_CHARS = 10_000
-MAX_VALUE_BYTES = 1_000_000
+MAX_VALUE_BYTES = 50_000
+MAX_COLUMNS = 100
 HEAP_LIMIT_BYTES = 256 * 1024 * 1024
 MAX_AGGREGATE_VALUES = 100_000
 #: Virtual-machine steps between two looks at the clock.
@@ -104,6 +112,8 @@ class QueryRows(NamedTuple):
     rows: list[list]
     #: Whether a row existed past ``max_rows`` (one more is fetched, never counted further).
     more: bool
+    #: Whether fetching stopped because the rows passed ``max_chars``; more rows may exist.
+    cut: bool
     #: The snapshot tables and views the query read.
     read: frozenset[str]
 
@@ -202,9 +212,10 @@ def _value(value):
     return value
 
 
-def run_query(snapshot: bytes, sql: str, max_rows: int) -> QueryRows:
+def run_query(snapshot: bytes, sql: str, max_rows: int, max_chars: int | None = None) -> QueryRows:
     """Run ``sql`` over ``snapshot`` (``Connection.serialize()`` bytes) under the lockdown above,
-    returning at most ``max_rows`` rows. Raises :class:`QueryFailure`."""
+    returning at most ``max_rows`` rows, and no more once their JSON passes ``max_chars``. Raises
+    :class:`QueryFailure`."""
     if len(sql) > MAX_SQL_CHARS:
         raise QueryFailure("SQL_REFUSED", f"the statement is longer than {MAX_SQL_CHARS:,} characters")
     if not opens_as_a_query(sql):
@@ -213,6 +224,7 @@ def run_query(snapshot: bytes, sql: str, max_rows: int) -> QueryRows:
     read: set[str] = set()
     denied: list[str] = []
     overflow: list[str] = []
+    late: list[str] = []
 
     authorize = authorizer(read, denied)
     deadline = time.monotonic() + QUERY_SECONDS
@@ -220,14 +232,28 @@ def run_query(snapshot: bytes, sql: str, max_rows: int) -> QueryRows:
     def past_deadline() -> int:
         return 1 if time.monotonic() > deadline else 0
 
+    def in_time() -> None:
+        if time.monotonic() > deadline:
+            late.append("late")
+            raise TimeoutError
+
     def counted(kind: type[_Aggregate], name: str) -> type[_Aggregate]:
         class Counted(kind):
             def step(self, value) -> None:
+                in_time()
                 try:
                     super().step(value)
                 except OverflowError:
                     overflow.append(name)
                     raise
+
+            def inverse(self, value) -> None:
+                in_time()
+                super().inverse(value)
+
+            def value(self):
+                in_time()
+                return super().value()
 
         return Counted
 
@@ -238,8 +264,9 @@ def run_query(snapshot: bytes, sql: str, max_rows: int) -> QueryRows:
         conn.execute("PRAGMA temp_store = MEMORY")
         conn.execute(f"PRAGMA hard_heap_limit = {HEAP_LIMIT_BYTES}")
         conn.setlimit(sqlite3.SQLITE_LIMIT_ATTACHED, 0)
-        conn.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, MAX_SQL_CHARS)
+        conn.setlimit(sqlite3.SQLITE_LIMIT_SQL_LENGTH, 4 * MAX_SQL_CHARS)
         conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE_BYTES)
+        conn.setlimit(sqlite3.SQLITE_LIMIT_COLUMN, MAX_COLUMNS)
         conn.setlimit(sqlite3.SQLITE_LIMIT_WORKER_THREADS, 0)
         conn.create_window_function("median", 1, counted(_Median, "median"))
         conn.create_window_function("stdev", 1, counted(_Stdev, "stdev"))
@@ -247,19 +274,30 @@ def run_query(snapshot: bytes, sql: str, max_rows: int) -> QueryRows:
         conn.set_progress_handler(past_deadline, _PROGRESS_STEPS)
         cursor = conn.execute(sql)
         columns = [d[0] for d in cursor.description or ()]
-        fetched = cursor.fetchmany(max_rows + 1)
+        rows: list[list] = []
+        more = cut = False
+        size = 0
+        for row in cursor:
+            if len(rows) == max_rows:
+                more = True
+                break
+            values = [_value(v) for v in row]
+            rows.append(values)
+            size += len(json.dumps(values, ensure_ascii=False)) + 2
+            if max_chars is not None and size > max_chars:
+                cut = True
+                break
     except MemoryError as exc:
         raise QueryFailure("SQL_MEMORY", "the query needed more memory than a query may use; aggregate in "
                                          "smaller steps or select fewer rows") from exc
     except sqlite3.Error as exc:
-        raise _failure(exc, denied, overflow) from exc
+        raise _failure(exc, denied, overflow, late) from exc
     finally:
         conn.close()
-    rows = [[_value(v) for v in row] for row in fetched[:max_rows]]
-    return QueryRows(columns=columns, rows=rows, more=len(fetched) > max_rows, read=frozenset(read))
+    return QueryRows(columns=columns, rows=rows, more=more, cut=cut, read=frozenset(read))
 
 
-def _failure(exc: sqlite3.Error, denied: list[str], overflow: list[str]) -> QueryFailure:
+def _failure(exc: sqlite3.Error, denied: list[str], overflow: list[str], late: list[str]) -> QueryFailure:
     """The :class:`QueryFailure` a SQLite error stands for."""
     message = str(exc)
     if denied:
@@ -270,10 +308,10 @@ def _failure(exc: sqlite3.Error, denied: list[str], overflow: list[str]) -> Quer
         )
     if overflow:
         return QueryFailure("SQL_REFUSED", f"{overflow[0]}() takes at most {MAX_AGGREGATE_VALUES:,} values")
-    if message == "interrupted":
+    if message == "interrupted" or late:
         return QueryFailure("SQL_TIMEOUT", f"the query ran past {QUERY_SECONDS:g} s and was stopped")
     if isinstance(exc, sqlite3.ProgrammingError) and "one statement" in message:
         return QueryFailure("SQL_REFUSED", "one statement only")
     if isinstance(exc, sqlite3.DataError) and "too big" in message:
-        return QueryFailure("SQL_MEMORY", f"a value grew past {MAX_VALUE_BYTES:,} bytes")
+        return QueryFailure("SQL_MEMORY", f"a value grew past {MAX_VALUE_BYTES:,} bytes, more than an answer carries")
     return QueryFailure("SQL_ERROR", message)

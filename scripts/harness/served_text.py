@@ -1262,12 +1262,6 @@ def check_taught_zones_resolve() -> CheckResult:
 
 
 # ── The query tool's data dictionary ─────────────────────────────────────────
-#: The name ending each unit's columns carry (the dictionary's "units" rule): a column with a unit
-#: ends in its suffix, so a query reads the unit off the name.
-UNIT_SUFFIXES: dict[str, str] = {
-    "min": "_min", "s": "_s", "ms": "_ms", "km": "_km", "m": "_m", "bpm": "_bpm", "W": "_w", "kg": "_kg",
-    "%": "_pct", "°C": "_c", "s/km": "_s_per_km", "s/100m": "_s_per_100m", "1/min": "_per_min",
-}
 _QUERY_TYPES = ("INTEGER", "REAL", "TEXT")
 
 
@@ -1275,7 +1269,7 @@ def query_dictionary_problems(ddl: str, tables: tuple) -> list[str]:
     """How the dictionary ``tables`` and the snapshot's ``ddl`` disagree, both ways."""
     import sqlite3
 
-    from traen.analytics.training_query.dictionary import MEASURED_BY
+    from traen.analytics.training_query.dictionary import MEASURED_BY, UNIT_SUFFIXES
 
     db = sqlite3.connect(":memory:")
     try:
@@ -1319,7 +1313,7 @@ def query_dictionary_problems(ddl: str, tables: tuple) -> list[str]:
                 problems.append(f"{name}.{c.name} is measured by {c.measured_by!r}, none of {', '.join(MEASURED_BY)}")
             suffix = UNIT_SUFFIXES.get(c.unit) if c.unit else None
             if c.unit and suffix is None:
-                problems.append(f"{name}.{c.name}'s unit {c.unit!r} has no name ending in UNIT_SUFFIXES")
+                problems.append(f"{name}.{c.name}'s unit {c.unit!r} has no name ending in dictionary.UNIT_SUFFIXES")
             elif suffix and not c.name.endswith(suffix):
                 problems.append(f"{name}.{c.name} is in {c.unit} but does not end in {suffix}")
     return problems
@@ -1334,7 +1328,7 @@ def check_query_dictionary(ddl: str | None = None, tables: tuple | None = None) 
     empty in-memory database and fails when a table or view, or a column of one, is on one side only,
     in another order, of another kind, or (a table's) of another type; when a column's type is not
     INTEGER, REAL or TEXT or its `measured_by` is not one of `MEASURED_BY`; and when a column with a unit
-    does not end in that unit's suffix (`UNIT_SUFFIXES`). Why: a dictionary that drifts from the
+    does not end in that unit's suffix (`dictionary.UNIT_SUFFIXES`). Why: a dictionary that drifts from the
     snapshot sends Claude after a column that is not there, or hides one that is, and the unit in
     the name is how a query reads it. Fix: change `schema.DDL` and `dictionary.TABLES` together.
     `ddl` and `tables` are for its own test.

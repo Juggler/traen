@@ -8,9 +8,9 @@ up to seconds, so a module lock serializes calls; a call that cannot take it wit
 opens with the athlete's today and zone, when the snapshot read the data and the last sync, and
 how many rows came back; when one more row existed past ``max_rows`` it says more exist (it never
 counts them). The whole answer, as ``/mcp`` serves it (JSON, characters as written), is at most
-``MAX_ANSWER_CHARS``: past that the rows are cut at a row boundary and the note says so. An answer
-with no rows adds every table's date span (``spans``) and the columns of the tables the query named
-(``tables``).
+``MAX_ANSWER_CHARS``: past that the rows are cut at a row boundary and the note says so (rows past
+the limit are never fetched). An answer with no rows adds every table's date span (``spans``) and
+the columns of the tables the query read (``tables``).
 
 **A refusal** (``CodedRefused``) is ``SQL_REFUSED`` (an operation the lockdown denies),
 ``SQL_ERROR`` (SQLite's own message), ``SQL_TIMEOUT``, ``SQL_MEMORY`` or ``BUSY``; the first four
@@ -71,13 +71,13 @@ def query_training_data(session: Session, sql: str, max_rows: int) -> dict:
     try:
         snapshot = current_snapshot(session)
         try:
-            result = run_query(snapshot.data, sql, max_rows)
+            result = run_query(snapshot.data, sql, max_rows, MAX_ANSWER_CHARS)
         except QueryFailure as failure:
             _log(started, code=failure.code, sql=sql)
             raise CodedRefused(failure.code, _refusal_text(failure, sql)) from None
     finally:
         _LOCK.release()
-    answer = _answer(snapshot, sql, result.columns, result.rows, more=result.more, max_rows=max_rows)
+    answer = _answer(snapshot, result.read, result.columns, result.rows, more=result.more, max_rows=max_rows)
     _log(started, code=None, sql=None, tables=sorted(result.read), rows=len(answer["rows"]),
          chars=_served_chars(answer))
     return answer
@@ -91,7 +91,8 @@ def _refusal_text(failure: QueryFailure, sql: str) -> str:
     return f"{failure.detail}. Tables: {', '.join(t.name for t in TABLES)} (data_dictionary describes each)"
 
 
-def _answer(snapshot: Snapshot, sql: str, columns: list[str], rows: list[list], *, more: bool, max_rows: int) -> dict:
+def _answer(snapshot: Snapshot, read: frozenset[str], columns: list[str], rows: list[list], *, more: bool,
+            max_rows: int) -> dict:
     head = (
         f"today {snapshot.today.isoformat()} ({snapshot.zone}); data read {snapshot.read_at:%Y-%m-%d %H:%M}, "
         + (f"last sync {snapshot.last_sync:%Y-%m-%d %H:%M}" if snapshot.last_sync else "no sync on record")
@@ -100,7 +101,7 @@ def _answer(snapshot: Snapshot, sql: str, columns: list[str], rows: list[list], 
     if not rows:
         answer["note"] = f"{head}; 0 rows."
         answer["spans"] = snapshot.spans
-        answer["tables"] = _columns_of(named_tables(sql))
+        answer["tables"] = _columns_of([t.name for t in TABLES if t.name in read])
         return answer
     tail = ""
     if more:
@@ -118,8 +119,8 @@ def _answer(snapshot: Snapshot, sql: str, columns: list[str], rows: list[list], 
         kept += 1
     answer["rows"] = rows[:kept]
     answer["note"] = (
-        f"{head}; {kept:,} rows, cut from {len(rows):,} at the {MAX_ANSWER_CHARS:,}-character limit of an "
-        f"answer: select fewer columns or aggregate.{tail}"
+        f"{head}; {kept:,} rows, cut at the {MAX_ANSWER_CHARS:,}-character limit of an answer (more rows "
+        f"exist): select fewer columns or aggregate."
     )
     return answer
 
