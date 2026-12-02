@@ -4,8 +4,9 @@
   // titles it: "Other"), its day (with the year when it is not this one) and its time and distance,
   // one tap from the activity. Its numbers ride the date line, so a real title keeps the row's width
   // (Today's rows had them in a column of their own, which squeezed the title to two cut lines: the
-  // redesign of 2026-12-02). `detail` is the Activities list's: it adds the load and the "est" mark of an
-  // estimated one, and on a wide screen gives the numbers their own column. It keeps the list's own
+  // redesign of 2026-12-02). `detail` is the Activities list's: it adds the load, "(est.)" after an
+  // estimated one (it was an amber chip: DESIGN.md keeps chips to choosing), and on a wide screen gives the
+  // numbers their own column. It keeps the list's own
   // measure, so the date line holds them on a 375 px phone.
   import SportGlyph from "../SportGlyph.svelte";
   import { openActivity } from "../../activityNav.svelte.js";
@@ -22,7 +23,8 @@
   const sub = $derived(
     [fmtDuration(a.duration_min) || null,
      a.distance_km != null ? `${a.distance_km.toFixed(1)} km` : null,
-     detail && a.load_score != null ? `${Math.round(a.load_score)} load` : null].filter(Boolean).join(" · "));
+     detail && a.load_score != null ? `${Math.round(a.load_score)} load${a.estimated_load ? " (est.)" : ""}` : null,
+    ].filter(Boolean).join(" · "));
 </script>
 
 <button class="row" class:detail onclick={() => openActivity(a.key)} title={a.title ?? a.sport}>
@@ -31,7 +33,6 @@
     <span class="ttl">{a.title || capitalised(a.sport)}</span>
     <span class="date tnum">{day}{#if sub}<span class="inl">{` · ${sub}`}</span>{/if}</span>
   </span>
-  {#if detail && a.estimated_load}<span class="est" title="Estimated load">Est.</span>{/if}
   {#if detail && sub}<span class="sub tnum">{sub}</span>{/if}
   <svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
 </button>
@@ -46,8 +47,6 @@
   .ttl { font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .date { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .detail .inl { display: none; }
-  .est { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--warn); background: var(--warn-soft);
-         border-radius: var(--r-chip); padding: 2px var(--space-2); flex: 0 0 auto; }
   .sub { font: 500 var(--fs-small) var(--font-ui); color: var(--ink-1); flex: 0 0 auto; }
   .go { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: var(--ink-2); stroke-width: 2;
         stroke-linecap: round; stroke-linejoin: round; }

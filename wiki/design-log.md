@@ -66,19 +66,42 @@ Fixed in the round: the Overview leaves out the card's figures and names each gr
 ("Heart", "Training load"); How it went keeps only the rows the plan set; the strip's figures are back
 (it was drawn bare at first); a side with no minutes draws no bar; the strength fold has no count.
 
+## Round 3 (12-02): picked, not typed; no chip states
+
+Built:
+
+- **Effort and feel are picked**: after a session, effort is ten 44 px answers on two rows of five
+  and feel five with "Poor", "Okay" and "Great" under its ends and middle, as the check-in's 0 to 10
+  (a number field and a select were two keyboards; DESIGN.md: never a select where a few buttons fit).
+  Tapped again, an answer clears. The strength log asks the same way.
+- **No chip states**: an estimated load is "(est.)" on the activity's line, the week's role is words
+  beside "This week", and a shoe the athlete has not confirmed says "Not confirmed" in words beside
+  Confirm (each was an amber or grey chip).
+- **The activities list filters Strength** too.
+
+The critic (blind, 12-02): before 5.5/10, after 6.5/10; every change follows a rule, none reaches the
+larger problems. Fixed in the round: the activity draws time in zone only with a done minute, as the
+session does ("32 → –" was a plan alone); the heart-rate sensor is named without its caveat; the
+filters have 8 px between them. It ranked the rest (below): the main set said three times on a
+planned run's screen, the amber shoe warning, four rating scales, Today's four counts of progress.
+
 ## Open, ranked
 
-1. **A hand-logged strength session's** log, opened, still reads as a form; its exercises are cards
+1. **A planned run says its main set three times**: the card's main-set row, the profile and the step
+   list with that step open. One of them is enough before the session too.
+2. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10 and feel 1 to 5, and the
+   check-in's 0 to 10.
+3. **Today counts progress four ways**: "1 of 3 done", the week's meter, planned and done hours, the
+   strip's key sessions; the Overnight card's title and its 7-day averages disagree.
+4. **A hand-logged strength session's** log, opened, still reads as a form; its exercises are cards
    inside the sheet.
-2. **The kit's shoe row** has six pieces for one shoe (the pick rule, "Not confirmed" beside Confirm,
-   the 800 km line in amber); Today's run card repeats it.
-3. **Chips that state** ("Est." on activity rows, "Hold week" with a bar and a count that repeat the
-   figures under them); the activity filters lack Strength.
-4. **Words**: "Execution score · duration only" (a score of 100 that rests on duration alone, beside
+5. **The kit's shoe row** has five pieces for one shoe (the pick's rule as an arrow, which is the
+   science-reviewed line in the shoe rules, "Not confirmed" beside Confirm, the 800 km line in amber);
+   Today's run card repeats it.
+6. **Words**: "Execution score · duration only" (a score of 100 that rests on duration alone, beside
    28 of 30 min), "CSS +0 s/100 m", "by Other source", the Overnight closing sentence.
-5. **A short title leaves a band beside the photo** once the figures sit below it.
-6. **After a session**: one place to write (the note and the post-session record are two), Effort
-   and Feel as buttons.
-7. **Desktop at 1280 px**, Plan's density, Profile's shoe-per-run selects; a motion review.
-8. **A title longer than a name** (five lines of display type) is the authoring contract's to cap,
+7. **A short title leaves a band beside the photo** once the figures sit below it.
+8. **After a session**: one place to write (the note and the post-session record are two).
+9. **Desktop at 1280 px**, Plan's density, Profile's shoe-per-run selects; a motion review.
+10. **A title longer than a name** (five lines of display type) is the authoring contract's to cap,
     a tier 2 change for the plugin, not a screen fix.

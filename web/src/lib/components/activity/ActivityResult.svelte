@@ -13,7 +13,8 @@
   let { execution, sport, labelledby } = $props();
   const verdict = $derived(verdictWords({ status: execution.status, execution }));
   const unplanned = $derived(deltaRows(execution).filter((d) => !d.planned).map((d) => d.metric));
-  const hasZones = $derived((execution.zones ?? []).some((z) => z.actual_min != null || z.planned_min != null));
+  // Drawn only with a done minute to compare, as the Session screen draws it: planned zones alone read "32 → –".
+  const hasZones = $derived((execution.zones ?? []).some((z) => z.actual_min != null));
 </script>
 
 <h2 class="h" id={labelledby}>How it went</h2>

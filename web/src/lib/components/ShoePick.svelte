@@ -9,7 +9,7 @@
   //
   // On the session page the shoe is one compact row of the session's kit (UI review 2026-12-02): a "Shoe"
   // label column, the name with Change beside it, the rule line, the warning, and the state: "Not confirmed"
-  // as its amber tag with Confirm, text buttons 44 px tall. Change opens the choice (the shoe and the kind of
+  // in words with Confirm, text buttons 44 px tall. Change opens the choice (the shoe and the kind of
   // run, each a select, with the kind's line) instead of showing it always. Confirmed, the tag and Confirm
   // give way to "Confirmed" on a line of the same height, the rule line the athlete confirmed stays, and
   // Change stays where it was, so nothing under the row moves (a reviewer saw the controls vanish and the
@@ -218,8 +218,9 @@
   /* The state, one line 44 px tall whichever it shows. */
   .line { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-3); min-height: 44px;
           margin: calc(-1 * var(--space-1)) 0 calc(-1 * var(--space-2)); }
-  .tag { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--warn); background: var(--warn-soft);
-         border-radius: var(--r-chip); padding: 2px var(--space-2); white-space: nowrap; }
+  /* "Not confirmed" in words, not on an amber chip: a state said beside its action, not an alarm (DESIGN.md:
+     chips only to choose; the design critic of 2026-12-02). */
+  .tag { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
   .ok { display: inline-flex; align-items: center; gap: var(--space-1); font: 600 var(--fs-meta)/1.4 var(--font-ui);
         color: var(--done-ink); white-space: nowrap; }
   .ok svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;

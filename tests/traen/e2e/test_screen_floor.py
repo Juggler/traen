@@ -127,6 +127,13 @@ _SMALL_TARGETS = """(primary) => {
     .filter((t) => t.w < 44 - 0.5 || t.h < 44 - 0.5);
 }"""
 
+#: The post-session record's answers: each one's box and the group it answers.
+_REPORT_ANSWERS = """() => [...document.querySelectorAll('.report .sbtn')].map((b) => {
+  const r = b.getBoundingClientRect();
+  const group = b.closest('[role=group]').getAttribute('aria-label');
+  return { w: r.width, h: r.height, top: Math.round(r.top), group };
+})"""
+
 #: The reads a screen refreshes from once a write lands: the plan read, then the snapshot.
 _READS_ROUTE = re.compile(r"/api/(today|snapshot)(\?|$)")
 
@@ -381,6 +388,11 @@ def test_the_activity_page_meets_the_floor(page_factory, dashboard_url, shared_s
     small = page.evaluate(_SMALL_TARGETS, None)
     assert not small, "targets on the activity page under 44 x 44 px:\n" + "\n".join(
         f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
+    # Effort and feel are picked from 44 px answers, effort's ten on two rows of five (ReportFields).
+    answers = page.evaluate(_REPORT_ANSWERS)
+    assert len(answers) == 15, answers
+    assert all(a["w"] >= 44 - 0.5 and a["h"] >= 44 - 0.5 for a in answers), answers
+    assert len({a["top"] for a in answers if a["group"].startswith("Effort")}) == 2, answers
     foreign = _foreign_hosts(requests, dashboard_url)
     assert not foreign, f"the activity page made requests to other hosts: {foreign}"
 
