@@ -135,7 +135,9 @@ def test_a_flat_series_is_the_usual_range_and_the_all_clear():
     _seed_flat()
     out = _read()
     rows = _rows(out)
-    assert (rows["hrv"].sub, rows["hrv"].flag) == ("7-day average within your usual range", None)
+    # The all-clear says it of every row, so the HRV row's own "within your usual range" line, the
+    # only row that carried it, is not said twice (the redesign of 2026-12-02).
+    assert (rows["hrv"].sub, rows["hrv"].flag) == (None, None)
     assert rows["resting_hr"].sub is None and rows["sleep"].sub is None
     assert out.summary == ALL_CLEAR
 

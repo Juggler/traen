@@ -12,9 +12,9 @@ and sleep, else the newest with any, dated beside the heading when it is not tod
 greyed past two days. Only on an [adverse wellness day](../../../data/wellness/adverse-wellness-day/README.md)
 does a row carry the words Off range, on each channel that persists. Any other 7-day reading outside the
 range (on either side), or one night beyond the band, is a factual line under its row, with no chip. The
-sentence, less what only repeats the rows, names each channel it could not score and why (a short history, or too few nights in the last
-seven); it says the three 7-day averages are within range only when all three were scored. It gives no
-score and no advice, and the load balance (TSB) stays off it.
+sentence, less what only repeats the rows, names each channel it could not score and why (a short history
+or a short week); it says the three 7-day averages are within range only when all three were scored, and then
+no row says it again. It gives no score and no advice, and no load balance (TSB).
 
 ## Open questions
 

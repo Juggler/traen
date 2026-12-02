@@ -127,13 +127,35 @@ assets), so its before score says nothing. Fixed in the round: the bar and the c
 It ranked the rest (below): the activity's result as one duration row, again; the activities list as one
 long run with no weeks; Strength A both as Today's done card and as the first recent activity.
 
+## Round 6 (12-02): the list by week; the all-clear said once
+
+Built:
+
+- **The activities list by training week**, Monday to Sunday, newest first: each week is named ("This
+  week", "Last week", "16–22 Nov") above its own list with its time and load, and its distance when one
+  sport is shown (a swim's and a ride's kilometres do not add up). The four latest weeks are open; the
+  rest open under one outline button ("Show 9 earlier weeks"). A week reads as the plan is written,
+  in microcycles, and its totals are the weekly volume and load a training log is read by.
+- **An estimated load is "≈ 35 load"**, as an estimated distance is "≈ 8.1 km", and a week whose total
+  holds one says "≈" too; "(est.)" stood on most rows. The list's card is 20 px inside, as every card.
+- **Overnight says the all-clear once**: when the sentence says all three 7-day averages are within the
+  range, the HRV row no longer says it of itself.
+
+Fixed on the way: two gallery tests still looked for a planned run's shoe controls in the open (they
+sit behind Change since D209) and failed before this round; they open the choice first.
+
+The critic (blind, 12-02): the activities list 4 to 7, Overnight 5 to 6. Taken in the round: the fold as
+an outline button, not orange text on the page; the totals end at the rows' arrow on a phone; "≈" for
+"(est.)"; 20 px inside the card. Left (below): Overnight's figures do not lead.
+
 ## Open, ranked
 
 1. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10 and feel 1 to 5, and the
-   check-in's 0 to 10.
-2. **Today counts progress four ways**: "1 of 3 done", the week's meter, planned and done hours, the
-   strip's key sessions; the Overnight card's title and its 7-day averages disagree, and its closing
-   sentence repeats the HRV row.
+   check-in's 0 to 10. Effort and feel after a session are their own thread since 12-02 (the watch's
+   answers first): the redesign leaves those answers alone.
+2. **Overnight's figures do not lead**: the labels are as loud as the values, "HRV trend" heads one
+   night's figure, no figure shows the athlete's range, and the verdict comes last. Today's other
+   counts ("1 of 3 done", "7 of 13 done", planned and done hours, the strip) now agree.
 3. **A hand-logged strength session's** log, opened, still reads as a form; its exercises are cards
    inside the sheet.
 4. **The kit's shoe row** has five pieces for one shoe (the pick's rule as an arrow, which is the
@@ -141,8 +163,8 @@ long run with no weeks; Strength A both as Today's done card and as the first re
    Today's run card repeats it.
 5. **A short title leaves a band beside the photo** once the figures sit below it.
 6. **The activity's result** can be one duration row beside the card's time (a caption with the plan
-   wraps the card's four figures); the "Training load / Load 42" group of one row.
-   **The activities list** is one long run: weeks with their totals, the older ones folded.
+   wraps the card's four figures); the "Training load / Load 42" group of one row. On a wide screen the
+   activities list's figures end in one edge but are not columns.
 7. **After a session**: one place to write (the note and the post-session record are two).
 8. **Plan's density**, Profile's shoe-per-run selects; a motion review.
 9. **A title longer than a name** (five lines of display type) is the authoring contract's to cap,

@@ -567,6 +567,16 @@ def _into_view(locate):
     return act
 
 
+def _shoe_choice(page):
+    """A planned run's shoe row, its choice opened: since the UI review (D209) the shoe and kind controls sit
+    behind its Change, so a state that uses them opens it first."""
+    group = page.get_by_role("group", name="Shoe")
+    change = group.locator("button[aria-controls]").first
+    if change.get_attribute("aria-expanded") != "true":
+        change.click()
+    return group
+
+
 def _press(name: str, then=None):
     """Press the button ``name``, then bring ``then`` (the page), or the button, into view."""
     def act(page) -> None:
@@ -598,7 +608,7 @@ def test_gallery_shoes(chromium, dashboard_url):
         return page.get_by_role("region", name="Shoes")
 
     def shoe(page):
-        return page.get_by_role("group", name="Shoe")
+        return _shoe_choice(page)
 
     _shoe_shots(chromium, dashboard_url, "profile-shoes", "#/profile", _into_view(card))
     _shoe_shots(chromium, dashboard_url, "profile-shoes-add", "#/profile",
@@ -650,6 +660,7 @@ def test_gallery_shoe_kind(chromium, dashboard_url):
     athlete = provision_user(SMOKE_EMAIL)
 
     def kind(page):
+        _shoe_choice(page)
         return page.locator("div.detail").get_by_role("group", name="Change kind")
 
     def set_kind(value):
@@ -659,7 +670,7 @@ def test_gallery_shoe_kind(chromium, dashboard_url):
         return act
 
     route = f"#/session/{seed.TODAY_RUN}"
-    _shoe_shots(chromium, dashboard_url, "kind-read", route, _into_view(lambda page: page.locator(".shoepick")))
+    _shoe_shots(chromium, dashboard_url, "kind-read", route, _into_view(lambda page: page.locator(".kitrow")))
 
     def opened(page) -> None:
         control = kind(page).get_by_role("combobox")
@@ -667,14 +678,14 @@ def test_gallery_shoe_kind(chromium, dashboard_url):
         control.evaluate("(el) => { el.size = el.options.length; el.style.height = 'auto'; el.style.flex = '1 1 100%';"
                          " el.style.borderRadius = '12px'; el.style.padding = '8px';"
                          " el.parentElement.style.flexWrap = 'wrap'; }")
-        page.locator(".shoepick").first.evaluate(_TO_TOP)
+        page.locator(".kitrow").first.evaluate(_TO_TOP)
     _shoe_shots(chromium, dashboard_url, "kind-control-open", route, opened)
 
     def changed(page) -> None:
         with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith("/kind")):
             kind(page).get_by_role("combobox").select_option(label="Long run")
         kind(page).get_by_text("Set by you").wait_for(timeout=TIMEOUT)
-        page.locator(".shoepick").first.evaluate(_TO_TOP)
+        page.locator(".kitrow").first.evaluate(_TO_TOP)
     _shoe_shots(chromium, dashboard_url, "kind-set-by-you", route, changed, before=set_kind(None))
 
     def from_the_plan() -> None:
@@ -682,9 +693,9 @@ def test_gallery_shoe_kind(chromium, dashboard_url):
         with use_athlete(athlete), open_session() as s:
             s.execute(update(SessionShoe).where(SessionShoe.session_id == seed.TODAY_RUN).values(kind_source="plan"))
     _shoe_shots(chromium, dashboard_url, "kind-from-the-plan", route,
-                _into_view(lambda page: page.locator(".shoepick")), before=from_the_plan)
+                _into_view(lambda page: page.locator(".kitrow")), before=from_the_plan)
     _shoe_shots(chromium, dashboard_url, "kind-test", f"#/session/{seed.SHOE_TEST}",
-                _into_view(lambda page: page.locator(".shoepick")))
+                _into_view(lambda page: page.locator(".kitrow")))
     _write_contact_sheet()
 
 
@@ -710,7 +721,7 @@ def test_gallery_shoe_table(chromium, dashboard_url):
         return page.get_by_role("list", name="Which shoe for which run")
 
     def shoe(page):
-        return page.get_by_role("group", name="Shoe")
+        return _shoe_choice(page)
 
     _shoe_shots(chromium, dashboard_url, "table", "#/profile", _into_view(lambda page: page.locator(".ktable")))
 
@@ -730,7 +741,8 @@ def test_gallery_shoe_table(chromium, dashboard_url):
         def act(page) -> None:
             group = locate(page)
             with page.expect_response(lambda r: r.request.method == "PUT" and r.url.endswith("/shoe")):
-                group.get_by_role("combobox").select_option(label="Daily trainer (daily shoe)")
+                choice = group.get_by_role("combobox", name="Shoe for this run")
+                choice.select_option(label="Daily trainer (daily shoe)")
             group.get_by_role("button", name="Use Daily trainer for every Easy run").wait_for(timeout=TIMEOUT)
             group.first.evaluate(_TO_TOP)
         return act
@@ -742,7 +754,7 @@ def test_gallery_shoe_table(chromium, dashboard_url):
         change_the_shoe(shoe)(page)
         with page.expect_response(lambda r: r.request.method == "PUT" and "/api/shoes/kinds/" in r.url):
             shoe(page).get_by_role("button", name="Use Daily trainer for every Easy run").click()
-        shoe(page).get_by_role("status").wait_for(timeout=TIMEOUT)
+        shoe(page).locator(".taken[role=status]").wait_for(timeout=TIMEOUT)
 
     def no_easy_pin() -> None:
         run_back_to_the_jobs_pick()

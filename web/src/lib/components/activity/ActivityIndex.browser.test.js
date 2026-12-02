@@ -71,15 +71,16 @@ describe("the activity list", () => {
     expect([...target.querySelectorAll(".f")].map((el) => el.textContent)).toEqual(["All", "Run", "Bike", "Swim", "Strength"]);
   });
 
-  it("says an estimated load in words on its line, not in a chip", async () => {
+  it("marks an estimated load as the app marks an estimate, and its week's total too, never in a chip", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ activities: [
       { ...entry, load_score: 42, estimated_load: true }, { ...entry, key: "1002", load_score: 50, estimated_load: false }] }))));
     app = mount(ActivityIndex, { target });
     await vi.waitFor(() => expect(target.querySelectorAll(".list .row")).toHaveLength(2));
     const rows = [...target.querySelectorAll(".list .row")];
-    expect(rows[0].querySelector(".sub").textContent).toContain("42 load (est.)");
-    expect(rows[1].querySelector(".sub").textContent).toMatch(/50 load$/);
+    expect(rows[0].querySelector(".sub").textContent).toMatch(/· ≈ 42 load$/);
+    expect(rows[1].querySelector(".sub").textContent).toMatch(/· 50 load$/);
     expect(target.querySelector(".est")).toBeNull();
+    expect(target.querySelector(".wh .tot").textContent).toMatch(/≈ 92 load$/);
   });
 
   it("writes a row's time as every duration on its own is written: 40 min, never 40m", async () => {

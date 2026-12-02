@@ -4,8 +4,9 @@
   // titles it: "Other"), its day (with the year when it is not this one) and its time and distance,
   // one tap from the activity. Its numbers ride the date line, so a real title keeps the row's width
   // (Today's rows had them in a column of their own, which squeezed the title to two cut lines: the
-  // redesign of 2026-12-02). `detail` is the Activities list's: it adds the load, "(est.)" after an
-  // estimated one (it was an amber chip: DESIGN.md keeps chips to choosing), and on a wide screen gives the
+  // redesign of 2026-12-02). `detail` is the Activities list's: it adds the load, "≈" before an
+  // estimated one as before an estimated distance (it was an amber chip, then "(est.)" on most rows:
+  // DESIGN.md keeps chips to choosing), and on a wide screen gives the
   // numbers their own column. It keeps the list's own
   // measure, so the date line holds them on a 375 px phone.
   import SportGlyph from "../SportGlyph.svelte";
@@ -23,7 +24,7 @@
   const sub = $derived(
     [fmtDuration(a.duration_min) || null,
      a.distance_km != null ? `${a.distance_km.toFixed(1)} km` : null,
-     detail && a.load_score != null ? `${Math.round(a.load_score)} load${a.estimated_load ? " (est.)" : ""}` : null,
+     detail && a.load_score != null ? `${a.estimated_load ? "≈ " : ""}${Math.round(a.load_score)} load` : null,
     ].filter(Boolean).join(" · "));
 </script>
 
@@ -50,7 +51,7 @@
   .sub { font: 500 var(--fs-small) var(--font-ui); color: var(--ink-1); flex: 0 0 auto; }
   .go { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: var(--ink-2); stroke-width: 2;
         stroke-linecap: round; stroke-linejoin: round; }
-  /* The Activities list's measure: 4 px inside its card's 11 px, a 38 px glyph and a 16 px arrow, and
+  /* The Activities list's measure: 4 px inside its card's 16 px, a 38 px glyph and a 16 px arrow, and
      on a phone a 12 px date line, which carries the numbers there. */
   .detail { padding: 9px 4px; }
   .detail .go { width: 16px; height: 16px; }
