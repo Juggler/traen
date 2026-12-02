@@ -10,13 +10,13 @@ how many rows came back; when one more row existed past ``max_rows`` it says mor
 counts them). The whole answer, as ``/mcp`` serves it (JSON, characters as written), is at most
 ``MAX_ANSWER_CHARS``: past that the rows are cut at a row boundary and the note says so (rows past
 the limit are never fetched). An answer with no rows adds every table's date span (``spans``) and
-the columns of the tables the query read (``tables``).
+the columns of the tables whose columns it read (``QueryRows.read``; ``tables``).
 
 **A refusal** (``CodedRefused``) is ``SQL_REFUSED`` (an operation the lockdown denies),
 ``SQL_ERROR`` (SQLite's own message), ``SQL_TIMEOUT``, ``SQL_MEMORY`` or ``BUSY``; the first four
 carry the columns of the tables the query named, or the table list when it named none.
 
-**Logging**: one ``training_query`` line per call, with the tables read, rows, characters,
+**Logging**: one ``training_query`` line per call, with the tables whose columns it read, rows, characters,
 milliseconds and the refusal code; on a failure the SQL's length and the first 12 hex digits of
 its SHA-256, never its text (a query can carry the athlete's words, and the app log keeps none).
 """

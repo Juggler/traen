@@ -153,7 +153,9 @@ why, how to reverse it.
   text, an email address or a secret's value. Never read `.env`.
 - No athlete text in git: structure, ids and counts only. Raw text stays in local folders outside
   the repository, and a held-out evaluation set stays outside it too.
-- An agent of another vendor gets repository content and structure-only material, nothing else.
+- An agent of another vendor reads the repository itself, in its own clone (`wiki/workflow.md`,
+  "Consulting the advisors"), and gets structure-only material beside it, nothing else, except
+  the owner's own training numbers that `traen db export-snapshot` writes (his word, 2026-12-02).
 
 ## Tech stack and development
 
