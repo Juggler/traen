@@ -205,14 +205,12 @@ describe("SessionHero, the opened session's card (UX-003, UX-004, TASK-011)", ()
     expect(rule("SessionHero", ".title")).toContain("word-spacing: var(--display-word-space)");
   });
 
-  it("keeps two figures beside the curve under a title of one line, so no blank band stands above them", () => {
-    // The open list of 12-02: "CSS swim" ended well above the photo's foot, and two figures started below it.
-    // A shorter photo closed the band only by changing the card's shape (the design critic of round 8).
-    const hero = (title) => card({ session: { ...EASY_RUN, title } }).match(/<article class="([^"]*)"/)[1];
-    expect(hero("CSS swim")).toMatch(/\bshort\b/);
-    expect(hero("Easy aerobic run along the coast path")).not.toMatch(/\bshort\b/);
-    expect(rule("SessionHero", ".short .figs:has(> :global(.fig + .fig))")).toMatch(/clear:\s*none/);
+  it("sets two figures or more in one row below the curve, whatever the title's length", () => {
+    // Round 8 let two figures stay beside the curve under a one-line title; on production a real swim's
+    // second caption ("Distance · estimated") did not fit there and the figures stacked into a column
+    // (DESIGN.md: two figures or more make one row). No rule lets them back beside the curve.
     expect(rule("SessionHero", ".figs:has(> :global(.fig + .fig))")).toMatch(/clear:\s*right/);
+    expect(styles("SessionHero")).not.toMatch(/clear:\s*none/);
   });
 
   it("draws no profile that would only repeat the session's one step, and keeps only its figures", () => {
