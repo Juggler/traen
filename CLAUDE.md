@@ -59,6 +59,10 @@ carrying the git rules in `AGENTS.md`. Three helpers, each only when its trigger
 - **An independent read of the diff** for every tier 2 change (the `code-review` skill; the
   `security-review` skill where row-level security, grants, sign-in or athlete text is touched).
 
+The owner's outside advisors (Astra, Neon, Fable) advise on architecture and sports science when a
+project brief asks; they read their own clone of the repository on his PC (`wiki/workflow.md`,
+"Consulting the advisors").
+
 A deploy that changes stored data or published text is read back on production, read-only.
 `WORKLOG.md` is updated in the PR that does the work.
 

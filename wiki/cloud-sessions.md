@@ -144,8 +144,9 @@ so the key never enters it.
 - **The desktop app's browser pane, Claude in Chrome and computer use** do not exist in a cloud
   session. UI checks here run headless through Playwright.
 - **The Codex and Antigravity peers** are a plugin on the owner's PC that needs both CLIs and his
-  logins; they are not set up here. Whether to set them up is his call (`WORKLOG.md`, "Waiting for
-  the owner").
+  logins; they are not set up here, which is his call (`WORKLOG.md`, "Waiting for the owner"). A
+  cloud session consults them through a Remote Control session on his PC
+  ([workflow](workflow.md#consulting-the-advisors)).
 
 ## Sources
 
