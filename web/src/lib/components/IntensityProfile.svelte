@@ -16,14 +16,21 @@
   // each step's figure under its mark (its duration, distance or set) and drops the names and the
   // target, for a screen whose step list names every step beside it (the Session screen, where the
   // names said the structure a third time; the design critics of 2026-12-02 wanted the figures kept);
-  // the screen-reader line still names them.
+  // the screen-reader line still names them. `stated` is the top-level step whose figure the card's
+  // main-set row already gives ("3 × 10 min" over the bars): its mark keeps no figure, so the card says
+  // the main set once and the other steps' figures stay under theirs (the design critic of 2026-12-02).
   // Drawn at one size, the opened session's card's (SessionHero).
   import { describe, heightOf, keyOf, labels, layout, placeLabels, segmentsOf } from "../intensityProfile.js";
 
-  let { steps = [], unresolved = null, threshold = null, sport = null, showTarget = true, named = true } = $props();
+  let { steps = [], unresolved = null, threshold = null, sport = null, showTarget = true, named = true,
+        stated = null } = $props();
 
   const laid = $derived(layout(segmentsOf(steps), { sport }));
-  const lbls = $derived(labels(steps, laid));
+  // Every step, for the screen-reader line; the ones drawn, without the step the card states.
+  const all = $derived(labels(steps, laid));
+  const lbls = $derived(all.filter((l) => l.top !== stated));
+  // The session's last step sits flush right; when that is the step the card states, no figure does.
+  const ends = $derived(all.length > 1 && lbls.at(-1)?.top === all.at(-1).top);
 
   // Labels sit where their step starts, the last one flush right. Measured in the browser, a
   // label that would run into the next steps aside. Labels that still cannot share one row are
@@ -44,7 +51,7 @@
     if (!width || count < 2 || els.some((el) => !el)) { positions = null; stack = null; return; }
     if (width !== measuredAt) { measuredAt = width; if (tight) { tight = false; return; } }
     const widths = els.map((el) => el.scrollWidth);
-    const placed = placeLabels(lbls.map((l) => l.x), widths, width, { rows: 2 });
+    const placed = placeLabels(lbls.map((l) => l.x), widths, width, { rows: 2, flushLast: ends });
     if (!placed && !tight) { tight = true; return; }
     const at = placed ?? lbls.map((l, i) => ({ x: Math.max(0, Math.min(l.x * width, width - widths[i])), row: 0 }));
     if (at.some((p) => p.row === 1)) {
@@ -96,19 +103,21 @@
               style="left:{s.x * 100}%; width:{s.width * 100}%; height:{Math.min(1, s.height / peak) * 100}%"></span>
       {/each}
     </div>
+    {#if lbls.length}
     <div class="labels" class:tight={tight || !named} class:figures={!named} class:staggered={!!stack} class:targeted aria-hidden="true" bind:clientWidth={rowWidth}
          style={stack ? `height:${stack.height}px` : undefined}>
       {#each lbls as l, i (l.top)}
-        <span class="lbl" class:end={i === lbls.length - 1 && lbls.length > 1} bind:this={labelEls[i]}
+        <span class="lbl" class:end={ends && i === lbls.length - 1} bind:this={labelEls[i]}
               style={positions ? `left:${positions[i].x}px;top:${positions[i].row ? stack?.top ?? 0 : 0}px`
-                : i === lbls.length - 1 && lbls.length > 1 ? "right:0" : `left:${l.x * 100}%`}>
+                : ends && i === lbls.length - 1 ? "right:0" : `left:${l.x * 100}%`}>
           <b class="tnum">{l.value}</b><span class="nm">{l.name}</span>
           {#if showTarget && named && l.target}<span class="tv tnum">{l.target.is_relative ? l.target.relative
             : `${l.target.value} ${l.target.unit}`}</span>{/if}
         </span>
       {/each}
     </div>
-    <figcaption class="sr">Intensity profile: {describe(lbls)}{thresholdNote ? `. ${thresholdNote}` : ""}{key.length ? `. ${key.map((k) => k.word).join(", ")}` : ""}</figcaption>
+    {/if}
+    <figcaption class="sr">Intensity profile: {describe(all)}{thresholdNote ? `. ${thresholdNote}` : ""}{key.length ? `. ${key.map((k) => k.word).join(", ")}` : ""}</figcaption>
   </figure>
 {/if}
 

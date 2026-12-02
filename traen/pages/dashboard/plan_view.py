@@ -333,7 +333,11 @@ def _usable_thresholds(metrics: dict[str, float | None] | None) -> dict[str, flo
 
 
 def _relative_label(intensity: dict) -> str:
-    """The target as authored, in words: "98% FTP", "CSS +5 s/100 m", "Z2"."""
+    """The target as authored, in words: "98% FTP", "CSS +5 s/100 m", "CSS", "Z2".
+
+    A zero offset is the threshold itself, so it reads as the name alone ("CSS +0 s/100 m"
+    said a change that is not there; the design critic of 2026-12-02).
+    """
     name = _THRESHOLD_NAME[intensity["of"]]
     if intensity.get("zone"):
         return _zone_label(intensity["zone"])
@@ -341,6 +345,8 @@ def _relative_label(intensity: dict) -> str:
         return f"{_num(intensity['percent'])}% {name}"
     offset = intensity.get("offset") or ""
     match = _OFFSET.match(offset)
+    if match and int(match.group(1)) == 0:
+        return name
     return f"{name} {match.group(1)} s/100 m" if match else f"{name} {offset}".strip()
 
 

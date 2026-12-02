@@ -348,6 +348,14 @@ def test_missing_threshold_keeps_the_target_relative_and_labelled():
     assert _steps(sessions["s_techswim01"])["Hold CSS plus five"].profile.intensity is None
 
 
+def test_a_css_offset_of_zero_reads_as_css_alone():
+    # "CSS +0 s/100 m" said a change that is not there (the design critic of 2026-12-02).
+    assert pv._relative_label({"of": "css", "offset": "+0s/100m"}) == "CSS"
+    assert pv._relative_label({"of": "css", "offset": "-0s/100m"}) == "CSS"
+    assert pv._relative_label({"of": "css", "offset": "+5s/100m"}) == "CSS +5 s/100 m"
+    assert pv._relative_label({"of": "css", "offset": "-3s/100m"}) == "CSS -3 s/100 m"
+
+
 def test_a_relative_target_draws_at_the_same_share_with_or_without_its_threshold():
     """The profile's shape does not depend on whether the athlete has the threshold yet: a
     percent or zone target is drawn at its own share either way (FEAT-005, the owner's

@@ -299,7 +299,7 @@
   {:else}
     <SessionHero {session} {photo} {eyebrow} {details} figures={heroFigures} done={session.status === "completed" && !logging}
                  badge={logging || ["partial", "modified", "missed"].includes(session.status) ? status : null}
-                 lead={main || counts?.exercises ? mainRow : null} />
+                 lead={main || counts?.exercises ? mainRow : null} stated={mainAmount ? main.top : null} />
 
     <!-- Everything the card leads to, as sections of one sheet divided by hairlines, not a stack of
          cards (DESIGN.md, principle 1: an object is a card, a screen is a sheet). -->

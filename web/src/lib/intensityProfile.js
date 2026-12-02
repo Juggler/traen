@@ -313,18 +313,19 @@ export function placeRow(xs, widths, width, gap, flushLast = true) {
  * The labels laid out in one row, or, when `rows` allows two and one is crowded, staggered over
  * two: the first, third, … above, the second, fourth, … below, each still at its step's start, so
  * every label keeps its name. Returns `{ x, row }` per label, or null when even that is crowded.
- * The last label stays flush right in whichever row holds it.
+ * The last label stays flush right in whichever row holds it, unless `flushLast` is false (the
+ * session's last step is not among them).
  */
-export function placeLabels(fractions, widths, width, { gap = 8, rows = 1 } = {}) {
+export function placeLabels(fractions, widths, width, { gap = 8, rows = 1, flushLast = true } = {}) {
   const xs = fractions.map((f) => f * width);
-  const one = placeRow(xs, widths, width, gap);
+  const one = placeRow(xs, widths, width, gap, flushLast);
   if (one) return one.map((x) => ({ x, row: 0 }));
   if (rows < 2 || xs.length < 2) return null;
   const last = xs.length - 1;
   const placed = new Array(xs.length);
   for (const row of [0, 1]) {
     const idx = xs.map((_, i) => i).filter((i) => i % 2 === row);
-    const got = placeRow(idx.map((i) => xs[i]), idx.map((i) => widths[i]), width, gap, idx.includes(last));
+    const got = placeRow(idx.map((i) => xs[i]), idx.map((i) => widths[i]), width, gap, flushLast && idx.includes(last));
     if (!got) return null;
     idx.forEach((i, k) => { placed[i] = { x: got[k], row }; });
   }

@@ -186,6 +186,8 @@ describe("the intensity profile's geometry (m003 FEAT-005, UX-006)", () => {
     expect(placeLabels([0, 0.25, 0.5, 0.75], [90, 90, 90, 90], 300)).toBe(null); // one row only
     expect(placeLabels([0, 0.1, 0.2, 0.3], [160, 160, 160, 160], 300, { rows: 2 })).toBe(null);
     expect(placeRow([], [], 100, 8)).toEqual([]);
+    // Without the session's last step among them, the last label stays at its own step's start.
+    expect(placeLabels([0, 0.3], [40, 40], 200, { flushLast: false })).toEqual([{ x: 0, row: 0 }, { x: 60, row: 0 }]);
   });
 
   it("gives a swim without CSS its plan's distances, the rests fixed slivers, and names the missing CSS", () => {

@@ -60,6 +60,21 @@ describe("IntensityProfile (FEAT-005, UX-006)", () => {
     expect(text(html(IntensityProfile, { steps: SWEET_SPOT.structure.steps }))).toContain("3 × 10 min / 5 min Main set");
   });
 
+  // "3 × 10 min" in the card's main-set row, again under its bars and again in the table said the
+  // main set three times (the design critic of 2026-12-02): the stated step's mark keeps no figure.
+  it("leaves the figure the card's main-set row states off its mark, and keeps it for a screen reader", () => {
+    const doc = dom(IntensityProfile, { steps: SWEET_SPOT.structure.steps, named: false, stated: 1 });
+    const shown = [...doc.querySelectorAll(".lbl b")].map((b) => b.textContent);
+    expect(shown).toEqual(["10 min", "10 min"]);
+    expect(doc.querySelector(".lbl:last-child").classList.contains("end")).toBe(true);
+    expect(doc.querySelector("figcaption").textContent).toContain("3 × 10 min main set");
+    // The session's last step stated: no figure goes flush right in its place.
+    const last = [...dom(IntensityProfile, { steps: SWEET_SPOT.structure.steps.slice(0, 2), named: false, stated: 1 })
+      .querySelectorAll(".lbl")];
+    expect(last.map((l) => l.querySelector("b").textContent)).toEqual(["10 min"]);
+    expect(last[0].classList.contains("end")).toBe(false);
+  });
+
   it("marks a step without a duration, and a session without a profile, in words", () => {
     expect(text(html(IntensityProfile, { steps: OPEN_RUN.structure.steps }))).toContain("Open Run by feel");
     const strength = text(html(IntensityProfile, { steps: [], unresolved: MOBILITY.structure.profile_unresolved }));

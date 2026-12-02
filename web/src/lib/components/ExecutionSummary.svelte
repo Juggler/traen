@@ -26,6 +26,11 @@
   // A score of one part names it in its caption ("Execution score · duration only"); one of
   // several lists them, each out of 100.
   const caption = $derived(scoreCaption(ex?.components));
+  // A score of one part that the table states is that row again ("100 of 100 · duration only" over
+  // "Duration 22 → 24"): it is left out and the row says it (the design critic of 2026-12-02). A score of
+  // several parts, or of one the table has no row for, leads.
+  const scored = $derived(ex?.score != null
+    && !((ex.components?.length ?? 0) === 1 && rows.some((d) => d.metric === ex.components[0].name)));
   const parts = $derived((ex?.components?.length ?? 0) > 1 ? scoreParts(ex.components) : []);
   const statusWord = $derived(
     status === "partial" ? "Cut short"
@@ -48,9 +53,9 @@
       <p class="quiet">Logged manually: the duration is what you reported and the load is estimated from it, with no device data to compare.</p>
     {:else if manualLogged}
       <p class="quiet">Logged manually: the duration and load are what you reported, with no device data to compare.</p>
-    {:else if statusWord || ex.score != null}
+    {:else if statusWord || scored}
       <div class="headline">
-        {#if ex.score != null}
+        {#if scored}
           <FigureBlock value={Math.round(ex.score)} unit="of 100" {caption} size="normal" />
         {/if}
         {#if statusWord}<p class="word">{statusWord}</p>{/if}

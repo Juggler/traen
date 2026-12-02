@@ -16,7 +16,8 @@
   // The profile is left out when it has nothing to draw (strength, no steps) or would only repeat the
   // session's one step (a single step without a target, `repeatsTheStep`). It keeps each step's figure
   // under its mark and drops the names: the step list under the card names every step (the design
-  // critics of 2026-12-02).
+  // critics of 2026-12-02). The main set's figure is left off its mark when the `lead` row states it
+  // (`stated`, the step's index), so the card says it once.
   import { displayTitle } from "../words.js";
   import { mainSegment, repeatsTheStep } from "../intensityProfile.js";
   import IntensityProfile from "./IntensityProfile.svelte";
@@ -26,7 +27,8 @@
   // `done`: a finished session, which wears the done surface Today's card wears and says Done over its
   // date line, so the session reads the same on both screens (the redesign of 2026-12-02); `badge` is for
   // the states a word must name (partial, modified, missed, a log filling in).
-  let { session, photo = null, eyebrow = [], details = [], badge = null, figures, lead = null, done = false } = $props();
+  let { session, photo = null, eyebrow = [], details = [], badge = null, figures, lead = null, stated = null,
+        done = false } = $props();
 
   const profile = $derived(session?.preview ?? session?.structure);
   // The main effort's threshold, which the profile draws as its reference line once it resolves.
@@ -60,7 +62,7 @@
   {#if lead}<div class="pad">{@render lead()}</div>{/if}
   {#if drawn}
     <div class="pad">
-      <IntensityProfile steps={profile.steps} sport={session.sport} named={false}
+      <IntensityProfile steps={profile.steps} sport={session.sport} named={false} {stated}
                         threshold={target && !target.is_relative ? target.threshold : null} />
     </div>
   {/if}
