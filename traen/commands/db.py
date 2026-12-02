@@ -241,6 +241,73 @@ def db_load_census(
         sys.stdout.flush()
 
 
+@db_app.command("export-snapshot")
+def db_export_snapshot(
+    athlete: Annotated[str, typer.Option("--athlete", help="The provisioned subject to read.")],
+    out: Annotated[str, typer.Argument(help="A new folder, outside every git work tree.")],
+) -> None:
+    """Write one athlete's training-data snapshot to OUT, on a read-only connection; write nothing.
+
+    The snapshot is the one `query_training_data` queries (`traen.analytics.training_query.snapshot`
+    says what it holds: the athlete's own numbers, no notes or comments, titles cut short), as
+    `training.sqlite` and one CSV per table, `data_dictionary.csv` saying what each column means.
+    OUT must not exist and must lie outside every git work tree: athlete data never enters git. It
+    is how the owner's outside advisors read his data, on his word (`wiki/workflow.md`, "Consulting
+    the advisors"). Prints one JSON line keyed by the athlete id (never the login, an email): the
+    athlete's today and each table's rows. Against production, run it on the read-only role."""
+    import csv
+    import json
+    import sqlite3
+    from pathlib import Path
+
+    from traen.analytics.training_query.dictionary import TABLES
+    from traen.analytics.training_query.snapshot import current_snapshot
+    from traen.db.context import require_explicit_athlete, use_athlete
+    from traen.db.session import create_read_only_engine, session_scope
+    from traen.db.tenancy import UnknownSubjectError, resolve_athlete_id
+
+    folder = Path(out).expanduser().resolve()
+    if folder.exists():
+        typer.echo(f"{out} exists: name a new folder", err=True)
+        raise typer.Exit(2)
+    if any((parent / ".git").exists() for parent in folder.parents):
+        typer.echo(f"{out} lies inside a git work tree: athlete data never enters git", err=True)
+        raise typer.Exit(2)
+    require_explicit_athlete()
+    try:
+        athlete_id = resolve_athlete_id(athlete)
+    except UnknownSubjectError:
+        typer.echo("not a provisioned user", err=True)
+        raise typer.Exit(3) from None
+
+    engine = create_read_only_engine()
+    try:
+        with use_athlete(athlete_id), session_scope(engine) as session:
+            snap = current_snapshot(session)
+    finally:
+        engine.dispose()
+
+    (folder / "csv").mkdir(parents=True)
+    (folder / "training.sqlite").write_bytes(snap.data)
+    conn = sqlite3.connect(":memory:")
+    rows: dict[str, int] = {}
+    try:
+        conn.deserialize(snap.data)
+        for table in TABLES:
+            cursor = conn.execute(f'SELECT * FROM "{table.name}"')  # the names are the dictionary's
+            with (folder / "csv" / f"{table.name}.csv").open("w", newline="", encoding="utf-8") as fh:
+                writer = csv.writer(fh)
+                writer.writerow([c[0] for c in cursor.description])
+                rows[table.name] = 0
+                for row in cursor:
+                    writer.writerow(row)
+                    rows[table.name] += 1
+    finally:
+        conn.close()
+    typer.echo(json.dumps({"athlete": str(athlete_id), "today": snap.today.isoformat(), "rows": rows},
+                          separators=(",", ":"), sort_keys=True))
+
+
 @db_app.command("refreeze-strength")
 def db_refreeze_strength(
     athlete: Annotated[str, typer.Option("--athlete", help="The provisioned subject whose ticks to re-freeze.")],
