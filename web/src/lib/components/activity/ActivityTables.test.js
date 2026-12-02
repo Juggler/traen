@@ -121,11 +121,12 @@ describe("the activity's result", () => {
     expect(body).not.toContain("Load");
   });
 
-  test("draws time in zone only with a done minute to compare, as the Session screen does", () => {
-    const zone = (actual) => ({ sport: "run", metric: "heart_rate", zone: "Z2", planned_min: 32, actual_min: actual });
+  test("draws time in zone only with a planned and a done minute to compare, as the Session screen does", () => {
+    const zone = (planned, actual) => ({ sport: "run", metric: "heart_rate", zone: "Z2", planned_min: planned, actual_min: actual });
     const drawn = (zones) => render(ActivityResult, { props: { execution: { ...execution, zones }, sport: "run" } }).body;
-    expect(drawn([zone(null)])).not.toContain("Time in zone");
-    expect(drawn([zone(30)])).toContain("Time in zone");
+    expect(drawn([zone(32, null)])).not.toContain("Time in zone");
+    expect(drawn([zone(null, 24)])).not.toContain("Time in zone");
+    expect(drawn([zone(32, 30)])).toContain("Time in zone");
   });
 
   test("a difference is a number in ink, never a status colour: a run 20 % short is not green", () => {

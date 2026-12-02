@@ -4,7 +4,7 @@ import { JSDOM } from "jsdom";
 import { render } from "svelte/server";
 
 import ZoneCompareBar from "./components/ZoneCompareBar.svelte";
-import { zoneRows } from "./zones.js";
+import { comparesZones, zoneRows } from "./zones.js";
 
 // A Z2-of-FTP ride recorded without a power meter: planned in power zones, done in HR zones.
 const UNPOWERED = [
@@ -29,8 +29,21 @@ describe("zoneRows", () => {
     expect(zoneRows(POWERED).map((r) => r.label)).toEqual(["Z2", "Z3"]);
   });
 
-  it("drops a row with neither a planned nor a done minute", () => {
+  it("drops a row with neither a planned nor a done minute, as the chart writes them (whole minutes)", () => {
     expect(zoneRows([{ sport: "run", metric: "pace", zone: "Z4", planned_min: 0, actual_min: null }])).toEqual([]);
+    // Production, 2026-12-02: a 0.3 minute Z2 drew "– → 0".
+    expect(zoneRows([{ sport: "run", metric: "heart_rate", zone: "Z2", planned_min: null, actual_min: 0.3 }])).toEqual([]);
+  });
+});
+
+describe("comparesZones", () => {
+  const z = (planned_min, actual_min, zone = "Z2") => ({ sport: "run", metric: "heart_rate", zone, planned_min, actual_min });
+  it("asks for a planned minute and a done one: neither a plan alone nor a recording alone is compared", () => {
+    expect(comparesZones([z(32, 30)])).toBe(true);
+    expect(comparesZones([z(32, null)])).toBe(false); // the plan, no recording ("32 → –")
+    expect(comparesZones([z(null, 24, "Z1"), z(null, 0.3)])).toBe(false); // a plan with no zone time
+    expect(comparesZones(UNPOWERED)).toBe(true); // planned in power, done in heart rate: still the session's
+    expect(comparesZones([])).toBe(false);
   });
 });
 
