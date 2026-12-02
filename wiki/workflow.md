@@ -145,9 +145,16 @@ code, commit or touch production, and no other model stands in for one that cann
   log, blame, show). Astra also runs commands that only read; Neon runs git's read commands only.
   None runs the tests or the CLI: the clone has no `.venv` and no test database, and the sandbox
   refuses writes.
-- **What they see.** This repository, which is public, and what the request carries:
-  structure-only material, never athlete text or data (`AGENTS.md`, "Production and athlete
-  data").
+- **What they see.** This repository, which is public; what the request carries, structure-only
+  material and never athlete text; and, when a question needs them, the owner's own training
+  numbers (his word of 12-02, D208). For those, export a fresh snapshot on his PC, on the
+  read-only role, to a new folder outside git (`traen_prod.py --subject <his login> -- db
+  export-snapshot --athlete <his login> <folder>`), replace the clone's `.advisor-data/` (excluded
+  in `.git/info/exclude`) with it, and name it in the request: `csv/<table>.csv` for every table,
+  `csv/data_dictionary.csv` for what each column means, `training.sqlite` for a command that can
+  read it. It holds what `query_training_data` serves: numbers, no notes or comments, titles cut
+  short. It reaches OpenAI and Google when Astra and Neon read it, and Codex keeps memories across
+  runs. Another athlete's data never goes to them.
 
 Measured on 12-02 with one navigation question (where the past/done guard is enforced and who
 calls it, the commit that published a tool, the published count): each advisor opened 5 to 22

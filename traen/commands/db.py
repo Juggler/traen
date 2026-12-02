@@ -252,8 +252,8 @@ def db_export_snapshot(
     says what it holds: the athlete's own numbers, no notes or comments, titles cut short), as
     `training.sqlite` and one CSV per table, `data_dictionary.csv` saying what each column means.
     OUT must not exist and must lie outside every git work tree: athlete data never enters git. It
-    is how the owner's outside advisors read his data, on his word (`wiki/workflow.md`, "Consulting
-    the advisors"). Prints one JSON line keyed by the athlete id (never the login, an email): the
+    is how the owner's outside advisors read his data, on his word (D208; `wiki/workflow.md`,
+    "Consulting the advisors"). Prints one JSON line keyed by the athlete id (never the login, an email): the
     athlete's today and each table's rows. Against production, run it on the read-only role."""
     import csv
     import json

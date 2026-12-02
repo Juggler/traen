@@ -109,6 +109,11 @@ Athlete data is **never** committed to git; git holds code only.
   - **Where the data goes.** Everything a session reads lands in its transcript. Replaying an
     athlete's text through the live model sends it to Anthropic, as production already does with
     the same text.
+  - **The owner's numbers to his outside advisors** (his word of 12-02, D208). `traen db
+    export-snapshot` writes one athlete's `query_training_data` snapshot (numbers, no notes or
+    comments, titles cut short) to a folder outside git; copied into the advisors' clone, it goes to
+    OpenAI and Google when Astra and Neon read it, under the owner's own accounts and their terms.
+    The owner's data only: another athlete's goes to them only on that athlete's own word.
 
 ## Security principles
 
