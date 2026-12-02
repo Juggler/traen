@@ -77,7 +77,7 @@
      quiet (dashed, on the panel colour), not faded. */
   label, .pick { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   label > span, .name { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .name small { font-weight: 500; margin-left: var(--space-1); }
+  .name small { font: 500 var(--fs-caption) var(--font-ui); margin-left: var(--space-1); }
   /* Five answers a row, each at least 44 x 44 px (WCAG 2.5.5): a card at 390 px gives each 58 px. */
   .scale { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-2); }
   .sbtn { min-width: 0; min-height: 44px; padding: 0; border: 1px solid var(--border-control); border-radius: var(--r-input);
@@ -98,6 +98,7 @@
   input:disabled, textarea:disabled { background: var(--surface-2); color: var(--ink-2); border-style: dashed; }
   textarea { min-height: 72px; padding: var(--space-2) var(--space-3); resize: vertical; line-height: 1.45; }
   /* The duration's unit sits inside its field. */
-  .timed { position: relative; }
+  /* A two- or three-digit figure: the field is as wide as it needs, not the card's width. */
+  .timed { position: relative; max-width: 160px; }
   .timed small { position: absolute; right: var(--space-3); bottom: 13px; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
 </style>

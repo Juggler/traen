@@ -49,7 +49,8 @@
 {:else if ex}
   <div class="wrap">
     {#if strengthLogged}
-      <p class="quiet">{ex.strength.statement} Set details and session ratings are athlete-reported.</p>
+      <!-- The athlete logged these sets: the screen does not tell them so (DESIGN.md, principle 7). -->
+      <p class="quiet">{ex.strength.statement}</p>
     {:else if manualLogged && sport === "swim"}
       <!-- A swim's load is its minutes times one rate, whatever was reported (traen/swim_load.py). -->
       <p class="quiet">Logged manually: the duration is what you reported and the load is estimated from it, with no device data to compare.</p>

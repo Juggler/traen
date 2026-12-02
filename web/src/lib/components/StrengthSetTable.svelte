@@ -240,7 +240,9 @@
       loggingAll = false;
     }
   }
-  function issueFor(row) {
+  /** Whether a block's kind and its title say the same word ("main" and "Main"). */
+  const sameWords = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+    function issueFor(row) {
     const value = `${row.block_index}:${row.item_index}:${row.set_index}`;
     return issues.find((issue) => issue.key === value)?.message ?? null;
   }
@@ -347,7 +349,7 @@
                   class="skip" class:on={row.status === "skipped"} disabled={locked}
                   aria-label={`Skip set ${row.set_index}`} aria-pressed={row.status === "skipped"}
                   onclick={() => skip(row)}
-                ><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg></button>
+                ><span aria-hidden="true">Skip</span></button>
                 {#if issueFor(row)}
                   <span class="rowissue">{issueFor(row)}</span>
                 {:else if outcome !== "pending" && outcome !== "on_target" && outcome !== "skipped"}
@@ -369,12 +371,15 @@
       <span class="counts tnum">
         <strong>{progress.logged}</strong> / {progress.planned} sets
       </span>
-      <span class="meter" aria-hidden="true">
-        <span style="width: {progress.planned ? (progress.logged / progress.planned) * 100 : 0}%"></span>
-      </span>
+      <!-- The meter shows the way through the log; once every set is logged the count says it alone. -->
+      {#if progress.pending}
+        <span class="meter" aria-hidden="true">
+          <span style="width: {progress.planned ? (progress.logged / progress.planned) * 100 : 0}%"></span>
+        </span>
+      {/if}
     </div>
     {#if locked}
-      <span class="save">Recorded by your watch, so read only</span>
+      <span class="save">From your watch</span>
     {:else}
       {#if timer}
         <span
@@ -385,7 +390,8 @@
           <span class="tnum">{formatElapsed(elapsed)}</span>
         </span>
         <button class="clockoff" aria-label="Discard the session clock" onclick={discardClock}><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" /></svg></button>
-      {:else}
+      {:else if !isExecuted(session.status)}
+        <!-- A clock times the session to come: a session already done has nothing left to start. -->
         <button class="start" disabled={starting} onclick={startClock}>Start session</button>
       {/if}
       {#if saveState === "error"}
@@ -402,9 +408,12 @@
       {@const group = roundGroup(block)}
       {@const round = group?.rounds ? currentRound(draft, blockIndex) : null}
       <section class="block">
+        <!-- One block titled as its kind ("Main") has nothing to head: the Exercises heading above says it. -->
+        {#if session.structure.blocks.length > 1 || !sameWords(block.block_type, block.title) || (group && block.format_label)}
         <header class="blockhead">
           <div>
-            <span class="blocktype">{capitalised(block.block_type)}</span>
+            <!-- The block's kind above its title, unless the title already says it ("Main" over "Main"). -->
+            {#if !sameWords(block.block_type, block.title)}<span class="blocktype">{capitalised(block.block_type)}</span>{/if}
             <h3>{block.title}</h3>
           </div>
           <!-- "Straight sets" and "Cool-down" restate the obvious on every block.
@@ -412,6 +421,7 @@
                block is executed — that is exactly when it is a round group. -->
           {#if group && block.format_label}<span class="format">{block.format_label}</span>{/if}
         </header>
+        {/if}
         {#if block.summary}<p class="summary">{block.summary}</p>{/if}
 
         <div class="items" class:bracket={group}>
@@ -464,9 +474,11 @@
   svg { display: block; }
 
   /* Sticky session counter: the one always-visible answer to "where am I". */
+  /* On the sheet's own surface, which it keeps while it sticks, over a hairline: never a well (DESIGN.md,
+     principle 1). */
   .statusbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center;
-               gap: var(--space-2) var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--r-inner);
-               background: var(--surface-2); }
+               gap: var(--space-2) var(--space-3); padding: var(--space-2) 0 var(--space-3);
+               border-bottom: 1px solid var(--divider); background: var(--surface); }
   .count { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; flex: 1 1 150px; max-width: 300px; }
   .counts { font: 500 var(--fs-small) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
   .counts strong { font: 700 var(--fs-lead) var(--font-ui); color: var(--ink-0); }
@@ -492,46 +504,49 @@
   .clock.running .dot { background: var(--done); }
   .clockoff { flex: none; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-control);
               background: transparent; color: var(--ink-2); cursor: pointer; display: inline-grid; place-items: center; }
-  .clockoff svg, .skip svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  .clockoff svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
   .clockoff:hover { color: var(--missed); }
   .clockerror { flex: 1 1 100%; margin: 0; font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); }
   .save { flex: none; margin-left: auto; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
 
   .blocks { display: flex; flex-direction: column; gap: var(--space-5); }
   .blockhead { display: flex; justify-content: space-between; gap: var(--space-3); align-items: end; }
-  .blockhead h3, .tail h3 { margin: 0; font: 700 var(--fs-lead)/1.3 var(--font-ui); color: var(--ink-0); }
+  /* A block heads its exercises one level under the screen's Exercises heading; the record is a section of
+     its own, at the section heading's level. */
+  .blockhead h3 { margin: 0; font: 600 var(--fs-ui)/1.3 var(--font-ui); color: var(--ink-1); }
+  .tail h3 { margin: 0; font: 700 var(--fs-lead)/1.3 var(--font-ui); color: var(--ink-0); }
   .blocktype { display: block; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .format { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); text-align: right; }
   .summary { margin: var(--space-1) 0 var(--space-2); font: 400 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-2); }
-  .items { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+  .items { display: flex; flex-direction: column; margin-top: var(--space-1); }
   /* Superset/circuit members execute together: one bracket, one round counter. */
   .items.bracket { padding-left: var(--space-3); border-left: 2px solid var(--border-2); }
   .roundbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .roundlabel { font: 600 var(--fs-small) var(--font-ui); color: var(--ink-1); }
 
-  /* Exercise card: the rail and the dots are the whole progress story. */
-  .exercise { border: 1px solid var(--border-1); border-radius: var(--r-inner); background: var(--surface); }
+  /* An exercise is a row of the sheet, its hairline between it and the next: never a card in the sheet
+     (DESIGN.md, principle 1; the redesign of 2026-12-02). The dots are the whole progress story. */
+  .exercise + .exercise, .note + .exercise, .exercise + .note { border-top: 1px solid var(--divider); }
   .exercise.nice .titleline strong::after { content: " · optional"; font-weight: 500; color: var(--ink-2); }
-  .exercise[data-state="partial"] { box-shadow: inset 3px 0 0 var(--partial); }
-  .exercise[data-state="done"] { box-shadow: inset 3px 0 0 var(--done); background: var(--surface-2); }
   .exercisehead { display: flex; width: 100%; min-height: 56px; align-items: center; gap: var(--space-3);
-                  padding: var(--space-2) var(--space-3); background: transparent; border: 0; border-radius: var(--r-inner);
+                  padding: var(--space-3) 0; background: transparent; border: 0; border-radius: var(--r-inner);
                   text-align: left; cursor: pointer; }
   .move { display: flex; flex-direction: column; gap: 2px; min-width: 0; width: 100%; }
   .titleline { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
-  .titleline strong { font: 600 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
+  .titleline strong { font: 600 var(--fs-ui)/1.3 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
   .exercise[data-state="done"] .titleline strong { color: var(--ink-1); }
-  .targets { display: flex; flex-wrap: wrap; gap: var(--space-2); font: 700 var(--fs-ui) var(--font-ui);
-             font-variant-numeric: tabular-nums; color: var(--ink-0); }
-  .targets i { font-style: normal; font-weight: 500; color: var(--ink-1); padding-left: var(--space-2);
-               border-left: 1px solid var(--border-2); }
+  /* The dose under the title, quieter than it; the load after it as the system's parts are joined, by "·". */
+  .targets { display: flex; flex-wrap: wrap; gap: var(--space-2); font: 600 var(--fs-ui) var(--font-ui);
+             font-variant-numeric: tabular-nums; color: var(--ink-1); }
+  .targets i { font-style: normal; font-weight: 500; color: var(--ink-2); }
+  .targets i::before { content: "·" / ""; margin-right: var(--space-2); }
   .metrics { margin-top: 2px; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .right { display: flex; align-items: center; gap: var(--space-2); flex: none; }
+  .right { display: flex; align-items: center; gap: var(--space-3); flex: none; }
   .caret { width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round;
            stroke-linejoin: round; transform: rotate(90deg); transition: transform var(--dur-1) var(--ease); }
   .caret.open { transform: rotate(-90deg); }
 
-  .panel { padding: 0 var(--space-3) var(--space-3); }
+  .panel { padding: 0 0 var(--space-3); }
   .panelmeta { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-2);
                font: 500 var(--fs-small) var(--font-ui); color: var(--ink-1); }
   .panelmeta span:not(:first-child) { padding-left: var(--space-2); border-left: 1px solid var(--border-2); }
@@ -544,13 +559,14 @@
      zero and the two fields split the row as before. */
   .setrow { display: grid;
             grid-template-columns: 44px 16px minmax(0, 190px) minmax(0, 190px) minmax(0, 1fr) 44px;
-            gap: 6px; align-items: center; min-height: 48px; border-top: 1px solid var(--divider); }
+            gap: 6px; align-items: center; min-height: 48px; }
   .setrow.skipped .setno, .setrow.skipped input { text-decoration: line-through; color: var(--ink-2); }
   /* Full-cell hit targets; the visual box is inset so the row still reads at 44px. */
   .check { position: relative; width: 44px; height: 44px; padding: 0; border: 0;
            background: transparent; color: transparent; cursor: pointer; display: inline-grid; place-items: center; }
+  /* A round mark, so a logged set is the system's tick in a green disc. */
   .check::before { content: ""; position: absolute; inset: 9px; border: 1.5px solid var(--border-control);
-                   border-radius: var(--r-tag); background: var(--surface); }
+                   border-radius: 50%; background: var(--surface); }
   .check svg { position: relative; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2;
                stroke-linecap: round; stroke-linejoin: round; }
   .check[data-outcome="on_target"] { color: var(--surface); }
@@ -584,14 +600,18 @@
   input::placeholder { color: var(--ink-2); font-weight: 500; font-size: var(--fs-small); }
   .bodyweight { display: flex; min-height: 44px; align-items: center; padding: 0 6px;
                 font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
+  /* Skip is an inline action, so an underlined word (DESIGN.md, principle 4); a cross read as delete. */
   .skip { width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-control); background: transparent;
-          color: var(--ink-2); cursor: pointer; display: inline-grid; place-items: center; }
+          color: var(--ink-2); cursor: pointer; display: inline-grid; place-items: center;
+          font: 500 var(--fs-meta) var(--font-ui); text-decoration: underline; text-underline-offset: 3px; }
   .skip:hover { color: var(--missed); }
-  .skip.on { color: var(--missed); background: var(--missed-soft); }
+  .skip.on { color: var(--missed); }
+  .skip:disabled { text-decoration: none; color: var(--ink-3); }
   .rowissue { grid-column: 3 / -1; padding: 0 0 var(--space-2); font: 600 var(--fs-meta) var(--font-ui); color: var(--warn); }
   .note { margin: var(--space-2) 2px; font: 400 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-2); }
 
-  .tail { padding: var(--space-4); border-radius: var(--r-inner); background: var(--surface-2); }
+  /* The record is a section of the sheet under its hairline, as the log's blocks are, not a well inside it. */
+  .tail { padding-top: var(--space-4); border-top: 1px solid var(--divider); }
   .tailhead { display: flex; justify-content: space-between; gap: var(--space-3); align-items: start; }
   .record { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-3); }
   .clockhint { margin: 0; font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); }
@@ -605,6 +625,8 @@
     /* Phone: the counter takes the first row on its own, so the clock and its
        buttons get a full-width second row instead of three cramped columns. */
     .count { flex: 1 1 100%; max-width: none; }
+    /* With no clock to offer (a session done, or read only), the save word keeps the counter's row. */
+    .statusbar:not(:has(.start, .clock)) .count { flex-basis: 0; }
     .blockhead { align-items: start; }
     /* The reps column holds its placeholder ("8 reps/side"); the load or BW takes what is left. */
     .setrow { grid-template-columns: 44px 14px minmax(88px, 1.6fr) minmax(44px, 1fr) 0 44px; gap: var(--space-1); }

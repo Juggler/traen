@@ -49,6 +49,8 @@ describe("the Overnight panel", () => {
       "Resting HR: 7-day average above your usual range.",
     ]);
     expect(body).toMatch(/<span class="who[^"]*">Resting HR:<\/span>/);
+    // A space follows each channel's name, inside its line (production, 12-03, read "HRV:7-day average").
+    expect(body.match(/<span class="who[^"]*">[^<]*<\/span>\s/g)).toHaveLength(2);
     expect(text(body)).not.toContain("·"); // every night is the day read: no figure is dated
   });
 

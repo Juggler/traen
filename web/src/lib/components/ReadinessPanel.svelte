@@ -68,7 +68,7 @@
   </ul>
   {#if lines.length}
     <ul class="sum">
-      {#each lines as line}<li>{#if line.name}<span class="who">{line.name}:</span> {/if}{line.text}</li>{/each}
+      {#each lines as line}<li>{#if line.name}<span class="who">{line.name}:</span>{" "}{/if}{line.text}</li>{/each}
     </ul>
   {/if}
 </section>
