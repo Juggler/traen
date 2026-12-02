@@ -176,11 +176,11 @@ def test_put_sessions_write_through_tool():
 
 
 def test_the_published_and_optional_lists_are_exactly_the_pivots_surface():
-    """``ALL_TOOLS`` is the core 32 and ``OPTIONAL_TOOLS`` the optional 8, exactly, each
+    """``ALL_TOOLS`` is the core 32 and ``OPTIONAL_TOOLS`` the optional 9, exactly, each
     name once: enabling an optional tool is moving it from one list to the other, and
     this test is where that decision is made. No dropped or merged-away name is
     registered in either list."""
-    assert len(DROPPED_TOOLS) == 72 and len(CORE_TOOLS) == 32 and len(OPTIONAL_TOOLS) == 8
+    assert len(DROPPED_TOOLS) == 72 and len(CORE_TOOLS) == 32 and len(OPTIONAL_TOOLS) == 9
     published = [name for name, _ in tools.iter_tools()]
     optional = [name for name, _ in tools.iter_optional_tools()]
     assert len(published) == len(set(published)) and len(optional) == len(set(optional))
@@ -204,7 +204,7 @@ ANNOTATIONS = {
         "wellness", "zone_distribution", "training_forecast", "thresholds", "test_review", "session_context",
         "session_structure", "session_stats", "plan_week", "plan_session", "plan_audit", "plan_history",
         "read_authoring_contract", "list_interactions", "session_series", "session_kinetics", "session_compare",
-        "session_history", "benchmarks", "duration_curve", "plan_brief", "plan_items",
+        "session_history", "benchmarks", "duration_curve", "plan_brief", "plan_items", "query_training_data",
     ), READ),
     # Pulls from Garmin Connect: adds what is new and refreshes the mirror, a cache; it
     # deletes nothing the athlete entered (a self-report a device session overlaps is kept,

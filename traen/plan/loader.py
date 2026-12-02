@@ -114,6 +114,14 @@ def load_all_weeks() -> list[WeekFile]:
     return memoized(("all_weeks", tenant_key()), lambda: load_all_weeks_via(get_engine()))
 
 
+def load_all_weeks_into_memo(s: Session) -> list[WeekFile]:
+    """:func:`load_all_weeks`, read in the caller's session and memoized under the same key, so
+    every week read after it in this request memo (``load_week_file`` in bulk mode, the plan
+    matching) sees the caller's transaction rather than a session of its own. The query tool's
+    snapshot reads the plan this way, inside its one repeatable-read transaction."""
+    return memoized(("all_weeks", tenant_key()), lambda: load_all_weeks_in(s))
+
+
 def stored_week_labels(session: Session) -> list[str]:
     """The navigation index only: no session prescriptions are fetched or validated."""
     return memoized(("plan_week_labels", tenant_key()), lambda: list(session.scalars(

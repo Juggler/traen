@@ -23,6 +23,7 @@ from traen.app.tools import (
     overview,
     plan,
     plan_store,
+    query,
     reads,
     session_analysis,
     skills,
@@ -53,6 +54,9 @@ sync_status = reads.sync_status
 sync_now = sync.sync_now
 # The athlete's calendar zone (audit §2.14) — a fact about where they live and train.
 set_athlete_timezone = athlete.set_athlete_timezone
+# General data access: one read-only SQLite query over a snapshot of the athlete's own rows
+# (WORKLOG D206).
+query_training_data = query.query_training_data
 
 # plan reads
 plan_week = plan.plan_week
@@ -159,6 +163,7 @@ OPTIONAL_TOOLS: list = [
     duration_curve,
     delete_logged_activity,
     set_athlete_timezone,
+    query_training_data,
 ]
 
 # ``thresholds_state`` is the read tool; publish it as "thresholds".
@@ -175,6 +180,7 @@ _READ_ONLY = {
     session_context, session_structure, session_series, session_stats,
     session_kinetics, session_compare, session_history,
     plan_history, list_interactions, read_authoring_contract, test_review,
+    query_training_data,
 }
 
 # The hints /mcp publishes to the athlete's own Claude (``tool_annotations``), which

@@ -1,0 +1,105 @@
+"""The snapshot's SQLite tables, view and indexes, as DDL.
+
+Written out rather than generated from ``dictionary.TABLES``, so the dictionary is checked against
+something: the harness's ``query-dictionary`` runs ``DDL`` in an empty in-memory database and holds
+every table's and view's columns (and a table column's type) equal to the dictionary's, both ways.
+The builder inserts by these column lists (``snapshot``), so a row that names a column not here, or
+leaves one out, fails the build.
+
+``weekly_by_sport`` is a view over ``days`` and ``activities``: its weeks come from ``days``, so a
+week with no session of a sport is a row of zeros rather than a missing row.
+"""
+
+from __future__ import annotations
+
+_LOAD = ", ".join(
+    f"{prefix}{measure} REAL"
+    for prefix in ("", "run_", "bike_", "swim_", "strength_", "other_")
+    for measure in ("load", "ctl", "atl", "tsb")
+)
+
+DDL = f"""
+CREATE TABLE days (
+    date TEXT, weekday TEXT, iso_week TEXT, week_start TEXT, is_today INTEGER, is_future INTEGER
+);
+CREATE TABLE activities (
+    activity_key TEXT, date TEXT, start_local TEXT, weekday TEXT, iso_week TEXT, week_start TEXT,
+    sport TEXT, sub_sport TEXT, indoor INTEGER, source TEXT, device TEXT, title TEXT,
+    duration_min INTEGER, moving_min REAL, distance_km REAL, load REAL, load_basis TEXT,
+    intensity_ratio REAL, data_tier TEXT, avg_hr_bpm INTEGER, max_hr_bpm INTEGER, hr_source TEXT,
+    avg_power_w INTEGER, normalized_power_w INTEGER, max_power_w INTEGER, pace_s_per_km REAL,
+    pace_s_per_100m REAL, avg_cadence_per_min REAL, elevation_gain_m REAL, decoupling_pct REAL,
+    decoupling_basis TEXT, efficiency_factor REAL, ef_basis TEXT, rpe REAL, rpe_source TEXT,
+    feel INTEGER, planned_session_id TEXT, has_notes INTEGER, flags TEXT, aerobic_te REAL,
+    anaerobic_te REAL, temperature_c REAL
+);
+CREATE TABLE laps (
+    activity_key TEXT, lap INTEGER, kind TEXT, trigger TEXT, start_offset_s INTEGER,
+    duration_s INTEGER, distance_m REAL, pace_s_per_km REAL, avg_hr_bpm INTEGER, max_hr_bpm INTEGER,
+    avg_power_w INTEGER, max_power_w INTEGER, normalized_power_w INTEGER,
+    avg_cadence_per_min INTEGER, elevation_gain_m REAL, elevation_loss_m REAL, dominant_zone TEXT
+);
+CREATE TABLE swim_lengths (
+    activity_key TEXT, length INTEGER, idle INTEGER, start_offset_s INTEGER, duration_s INTEGER,
+    distance_m REAL, stroke_count INTEGER, stroke TEXT
+);
+CREATE TABLE zones (
+    activity_key TEXT, date TEXT, sport TEXT, basis TEXT, is_primary INTEGER, zone TEXT, time_min REAL
+);
+CREATE TABLE wellness (
+    morning_date TEXT, night_of TEXT, weekday TEXT, iso_week TEXT, week_start TEXT,
+    overnight_hrv_ms REAL, hrv_7day_avg_ms REAL, resting_hr_bpm REAL, sleep_duration_min REAL,
+    sleep_efficiency_ratio REAL, sleep_score REAL, stress_score REAL, body_battery_high REAL,
+    body_battery_low REAL, weight_kg REAL, endurance_score REAL, missing TEXT
+);
+CREATE TABLE fitness (date TEXT, iso_week TEXT, week_start TEXT, {_LOAD});
+CREATE TABLE planned_sessions (
+    session_id TEXT, date TEXT, weekday TEXT, iso_week TEXT, week_start TEXT, sport TEXT,
+    title TEXT, intent TEXT, intensity TEXT, planned_min REAL, status TEXT
+);
+CREATE TABLE thresholds (
+    sport TEXT, anchor TEXT, value REAL, unit TEXT, display TEXT, selection TEXT, source TEXT,
+    evidence_date TEXT, valid_from TEXT, valid_to TEXT
+);
+CREATE TABLE peak_efforts (
+    activity_key TEXT, date TEXT, sport TEXT, kind TEXT, duration_s INTEGER, distance_m REAL,
+    power_w REAL, time_s REAL
+);
+CREATE TABLE data_dictionary (
+    table_name TEXT, column_name TEXT, type TEXT, unit TEXT, meaning TEXT, measured_by TEXT,
+    allowed_values TEXT
+);
+CREATE VIEW weekly_by_sport AS
+WITH weeks AS (SELECT DISTINCT week_start, iso_week FROM days WHERE is_future = 0),
+     sports (sport) AS (VALUES ('run'), ('bike'), ('swim'), ('strength'), ('other'))
+SELECT w.week_start AS week_start,
+       w.iso_week AS iso_week,
+       s.sport AS sport,
+       count(a.activity_key) AS sessions,
+       coalesce(sum(a.duration_min), 0) AS duration_min,
+       round(coalesce(sum(a.distance_km), 0), 2) AS distance_km,
+       round(coalesce(sum(a.load), 0), 1) AS load,
+       coalesce(max(a.duration_min), 0) AS longest_min
+  FROM weeks w
+ CROSS JOIN sports s
+  LEFT JOIN activities a ON a.week_start = w.week_start AND a.sport = s.sport
+ GROUP BY w.week_start, w.iso_week, s.sport;
+CREATE INDEX ix_days_date ON days (date);
+CREATE INDEX ix_days_week ON days (week_start);
+CREATE INDEX ix_activities_key ON activities (activity_key);
+CREATE INDEX ix_activities_date ON activities (date);
+CREATE INDEX ix_activities_week ON activities (week_start, sport);
+CREATE INDEX ix_laps_key ON laps (activity_key, lap);
+CREATE INDEX ix_lengths_key ON swim_lengths (activity_key, length);
+CREATE INDEX ix_zones_key ON zones (activity_key);
+CREATE INDEX ix_wellness_date ON wellness (morning_date);
+CREATE INDEX ix_fitness_date ON fitness (date);
+CREATE INDEX ix_planned_date ON planned_sessions (date);
+CREATE INDEX ix_peaks_key ON peak_efforts (activity_key);
+"""
+
+#: The tables the builder fills (every table of ``DDL``; the view fills itself), in DDL order.
+FILLED_TABLES: tuple[str, ...] = (
+    "days", "activities", "laps", "swim_lengths", "zones", "wellness", "fitness", "planned_sessions",
+    "thresholds", "peak_efforts", "data_dictionary",
+)

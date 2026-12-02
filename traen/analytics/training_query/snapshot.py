@@ -1,0 +1,607 @@
+"""The snapshot: the calling athlete's own training data as an in-memory SQLite database.
+
+The rules every table of it keeps (``dictionary`` says what each column means):
+
+- **The athlete's own rows only.** It is built inside the athlete's scope (``use_athlete``, entered
+  by the tool before the session begins), through the ORM and the core reads the athlete's other
+  surfaces use, so row-level security scopes every read; nothing here filters by athlete. The
+  database's athlete is checked against the scope's before anything is read or served from the cache.
+- **One instant.** One read-only, REPEATABLE READ transaction reads the athlete's data version
+  (``athlete_data_versions``) and every table, so the snapshot holds the data as it stood when the
+  version was read, whatever a sync writes meanwhile.
+- **Cached by version.** Kept in process memory as ``Connection.serialize()`` bytes, one entry per
+  athlete (at most ``CACHED_ATHLETES``), keyed by the athlete, the data version, ``SNAPSHOT_BUILD``,
+  the athlete's today and zone. Every committed write to the athlete's data moves the version
+  (the ``bump_athlete_data_version`` trigger, ``traen.pages.cache``), so the next query rebuilds;
+  a write during a build lands in a later version, never in this one. Raise ``SNAPSHOT_BUILD``
+  when a table or a rule here changes. Each query deserializes a fresh connection
+  (``sqlite_run``); nothing touches disk.
+- **The same numbers as the athlete's other reads.** Days are the athlete's local days
+  (``athlete_day``); the effort and feel resolve through ``efficiency.resolve_effort``, EF and
+  decoupling through ``efficiency``, the fitness curve is ``load.compute_load_curve`` over the whole
+  history (what ``training_load`` reads), wellness rows come through
+  ``wellness_view.fetch_wellness_observations`` (a negative sentinel is no reading; today's
+  whole-day aggregates are the day so far and are left out), plan status through the week's
+  matching (``week.get_planned_summary``), whose link is the one ``activities.planned_session_id``
+  carries. Thresholds come only from the selection pipeline (``get_threshold_state``), sampled at
+  each month start over the last ``THRESHOLD_MONTHS`` months and today; peak efforts leave out what
+  the duration curve leaves out (``BLOCKING_ANOMALIES``, a run's speed spike, a time faster than
+  the world record).
+- **No athlete words.** The only free text is ``activities.title`` and ``planned_sessions.title``,
+  cut to ``TITLE_CHARS``; notes are a ``has_notes`` flag. The one field no other read serves is
+  Garmin's ``deviceId`` (``activities.device``).
+- **NULL is unmeasured**, never 0, and a unit ends a column's name.
+
+Cost: a handful of bulk reads (the activity history, the raw rows' type and device, the reports,
+the weather temperatures, the laps, the peaks, the wellness rows, the plan), one plan matching
+per planned week and the threshold pipeline per sample; no read per activity. Each build logs one
+``training_query.snapshot_built`` line with its time and row counts.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import sqlite3
+import time
+import uuid
+from collections import OrderedDict
+from typing import Any, NamedTuple
+
+import structlog
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from traen.analytics.activity_history import all_activities
+from traen.analytics.duration_curve import RUN_MAX_CREDIBLE_SPEED_MS
+from traen.analytics.efficiency import decoupling_basis, decoupling_pct, resolve_effort, session_efficiency
+from traen.analytics.environment import resolve_activity_conditions
+from traen.analytics.load import compute_load_curve
+from traen.analytics.overview.fixed_load import moving_seconds
+from traen.analytics.sanity import SanityVerdict, check_pace
+from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES
+from traen.analytics.threshold_state.service import get_threshold_state
+from traen.analytics.threshold_state.status import SELECTED_STATUSES
+from traen.analytics.threshold_state.vocabulary import ANCHOR_NAMES, SPORT_WORDS
+from traen.analytics.training_query.dictionary import column_names, dictionary_rows
+from traen.analytics.training_query.schema import DDL
+from traen.analytics.week import get_planned_summary
+from traen.analytics.wellness_view import COLUMN_NAMES, fetch_wellness_observations, is_partial_day
+from traen.analytics.zones_view import normalise_as_of
+from traen.clock_text import clock_seconds
+from traen.db.context import current_athlete_id
+from traen.db.identity import ATHLETE_ID_DEFAULT
+from traen.db.models import (
+    ActivityResult,
+    ActivitySplit,
+    PeakEffort,
+    RawActivity,
+    SyncRun,
+    WellnessMetric,
+    WellnessStatus,
+)
+from traen.db.page_cache_models import AthleteDataVersion
+from traen.enums import LoadBasis, SportType
+from traen.interactions.session_report import reports_by_raw_id
+from traen.memo import analytics_memo
+from traen.plan.dates import iso_week_of, monday_of, weekday_abbr
+from traen.plan.loader import load_all_weeks_into_memo
+from traen.plan.match_source import planned_session_to_dict
+from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS, ConditionsState
+from traen.schemas.plan_vocabulary import EFFECTIVE_INTENSITY_FIELD
+from traen.timezone import athlete_day, athlete_local, athlete_today, athlete_zone, zone_label
+from traen.transformers.base import is_length_split
+
+logger = structlog.get_logger(__name__)
+
+#: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
+#: build is never served.
+SNAPSHOT_BUILD = 1
+TITLE_CHARS = 60
+FUTURE_DAYS = 28
+THRESHOLD_MONTHS = 24
+CACHED_ATHLETES = 8
+
+_SPORTS = tuple(s.value for s in SportType)
+#: The table whose date column a span reads, for the 0-row answer.
+_SPAN_COLUMNS: dict[str, str | None] = {
+    "days": "date", "activities": "date", "laps": None, "swim_lengths": None, "zones": "date",
+    "wellness": "morning_date", "fitness": "date", "planned_sessions": "date", "thresholds": "valid_from",
+    "peak_efforts": "date", "weekly_by_sport": "week_start", "data_dictionary": None,
+}
+
+
+class Snapshot(NamedTuple):
+    athlete_id: uuid.UUID
+    key: tuple
+    data: bytes
+    today: dt.date
+    zone: str
+    #: When the snapshot's transaction read the data, on the athlete's clock.
+    read_at: dt.datetime
+    #: The newest completed sync, on the athlete's clock; None before the first.
+    last_sync: dt.datetime | None
+    #: Each table's date span and row count, as the 0-row answer prints it.
+    spans: dict[str, str]
+    build_ms: int
+
+
+_CACHE: OrderedDict[uuid.UUID, Snapshot] = OrderedDict()
+
+
+def clear_cache() -> None:
+    """Forget every cached snapshot (a test's clean start)."""
+    _CACHE.clear()
+
+
+def current_snapshot(session: Session) -> Snapshot:
+    """The athlete in scope's snapshot at its current data version: the cached one when the
+    version, build, day and zone still match, else a new build. ``session`` must not have begun
+    its transaction: this opens it read-only and REPEATABLE READ."""
+    athlete_id = current_athlete_id()
+    # The scope's zone first: its read of the athlete row runs on a connection of its own, before
+    # this transaction takes one.
+    zone = athlete_zone()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ", "postgresql_readonly": True})
+    version_of_me = select(AthleteDataVersion.version).where(
+        AthleteDataVersion.athlete_id == ATHLETE_ID_DEFAULT
+    ).scalar_subquery()
+    stamped, version = session.execute(
+        select(func.current_setting("app.athlete_id"), func.coalesce(version_of_me, 0))
+    ).one()
+    if stamped != str(athlete_id):
+        raise RuntimeError("the transaction's athlete is not the scope's: the scope was entered too late")
+    today = athlete_today(zone)
+    key = (int(version), SNAPSHOT_BUILD, today, zone_label(zone))
+    cached = _CACHE.get(athlete_id)
+    if cached is not None and cached.key == key:
+        _CACHE.move_to_end(athlete_id)
+        return cached
+    snapshot = _build(session, athlete_id, key, today, zone)
+    _CACHE[athlete_id] = snapshot
+    _CACHE.move_to_end(athlete_id)
+    while len(_CACHE) > CACHED_ATHLETES:
+        _CACHE.popitem(last=False)
+    return snapshot
+
+
+def _build(session: Session, athlete_id: uuid.UUID, key: tuple, today: dt.date, zone: dt.tzinfo) -> Snapshot:
+    started = time.perf_counter()
+    read_at = dt.datetime.now(dt.timezone.utc).astimezone(zone)
+    # A fresh request memo in bulk mode: every windowed read below is a slice of one load, and the
+    # plan's weeks are read in this session (not one of their own), inside this transaction.
+    with analytics_memo():
+        load_all_weeks_into_memo(session)
+        tables, last_sync = _collect(session, today, zone)
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.executescript(DDL)
+        for name, rows in tables.items():
+            _insert(conn, name, rows)
+        conn.executemany(
+            f"INSERT INTO data_dictionary VALUES ({', '.join('?' * len(column_names('data_dictionary')))})",
+            dictionary_rows(),
+        )
+        conn.commit()
+        spans = _spans(conn)
+        data = conn.serialize()
+    finally:
+        conn.close()
+    build_ms = round((time.perf_counter() - started) * 1000)
+    logger.info(
+        "training_query.snapshot_built", ms=build_ms, bytes=len(data),
+        rows={name: len(rows) for name, rows in tables.items()},
+    )
+    return Snapshot(
+        athlete_id=athlete_id, key=key, data=data, today=today, zone=key[3], read_at=read_at,
+        last_sync=athlete_local(last_sync, zone) if last_sync is not None else None, spans=spans,
+        build_ms=build_ms,
+    )
+
+
+def _insert(conn: sqlite3.Connection, table: str, rows: list[dict[str, Any]]) -> None:
+    """Insert ``rows`` by the table's dictionary columns. A row with a column more or less than
+    the table has fails the build: the dictionary and the builder never drift apart silently."""
+    columns = column_names(table)
+    values = []
+    for row in rows:
+        if len(row) != len(columns):
+            raise KeyError(f"{table}: a row has {sorted(set(row) ^ set(columns))} beyond the table's columns")
+        values.append(tuple(row[c] for c in columns))
+    conn.executemany(f"INSERT INTO {table} ({', '.join(columns)}) VALUES ({', '.join('?' * len(columns))})", values)
+
+
+def _spans(conn: sqlite3.Connection) -> dict[str, str]:
+    spans: dict[str, str] = {}
+    for table, column in _SPAN_COLUMNS.items():
+        if column is None:
+            (count,) = conn.execute(f"SELECT count(*) FROM {table}").fetchone()
+            spans[table] = f"{count:,} rows"
+            continue
+        first, last, count = conn.execute(f"SELECT min({column}), max({column}), count(*) FROM {table}").fetchone()
+        spans[table] = f"{first} … {last}, {count:,} rows" if count else "no rows"
+    return spans
+
+
+# ── what the snapshot reads ─────────────────────────────────────────────────
+
+
+class _Raw(NamedTuple):
+    key: str
+    provider: str
+    type_key: str | None
+    source: str
+    device: str | None
+
+
+def _collect(session: Session, today: dt.date, zone: dt.tzinfo) -> tuple[dict[str, list[dict]], dt.datetime | None]:
+    activities = all_activities(session)
+    raws = _raw_facts(session)
+    day_of = {a.id: athlete_day(a.started_at, zone) for a in activities}
+    planned, links, last_planned = _planned_rows(session, today)
+    first = min(day_of.values(), default=today)
+    tables = {
+        "days": _day_rows(min(first, today), max(today + dt.timedelta(days=FUTURE_DAYS), last_planned), today),
+        "activities": _activity_rows(session, activities, raws, links, zone),
+        **_split_rows(session, activities, raws),
+        "zones": _zone_rows(activities, raws, day_of),
+        "wellness": _wellness_rows(session, today),
+        "fitness": _fitness_rows(activities, first, today),
+        "planned_sessions": planned,
+        "thresholds": _threshold_rows(session, today),
+        "peak_efforts": _peak_rows(session, activities, raws, zone),
+    }
+    last_sync = session.execute(select(func.max(SyncRun.completed_at))).scalar()
+    return tables, last_sync
+
+
+def _calendar(day: dt.date) -> dict[str, str]:
+    return {"weekday": weekday_abbr(day), "iso_week": iso_week_of(day), "week_start": monday_of(day).isoformat()}
+
+
+def _clip(text: str | None) -> str | None:
+    if not text:
+        return None
+    return " ".join(text.split())[:TITLE_CHARS] or None
+
+
+def _r(value: float | None, digits: int = 1) -> float | None:
+    return None if value is None else round(float(value), digits)
+
+
+def _day_rows(start: dt.date, end: dt.date, today: dt.date) -> list[dict]:
+    return [
+        {"date": day.isoformat(), **_calendar(day), "is_today": int(day == today), "is_future": int(day > today)}
+        for day in (start + dt.timedelta(days=i) for i in range((end - start).days + 1))
+    ]
+
+
+def _raw_facts(session: Session) -> dict[uuid.UUID, _Raw]:
+    """Each raw row's key, provider, Garmin activity type, how it was recorded and its device: one
+    read of four JSON fields, never the payloads."""
+    data = RawActivity.raw_data
+    rows = session.execute(
+        select(
+            RawActivity.id, RawActivity.provider_activity_id, RawActivity.provider,
+            data["activityType"]["typeKey"].as_string(), data["manualActivity"].as_string(),
+            data["source"].as_string(), data["deviceId"].as_string(),
+        )
+    )
+    facts: dict[uuid.UUID, _Raw] = {}
+    for raw_id, key, provider, type_key, typed_in, source, device in rows:
+        if provider == "manual":
+            how, type_key, device = ("import" if source == "import" else "self_report"), None, None
+        else:
+            how = "typed_in" if typed_in == "true" else "device"
+        facts[raw_id] = _Raw(key, provider, type_key or None, how, device or None)
+    return facts
+
+
+def _activity_rows(session: Session, activities: list, raws: dict, links: dict, zone: dt.tzinfo) -> list[dict]:
+    reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities])
+    temperatures = dict(session.execute(select(ActivityResult.id, ActivityResult.weather["temp_c"].as_float())).all())
+    rows = []
+    for a in activities:
+        raw = raws[a.raw_activity_id]
+        report = reports.get(a.raw_activity_id)
+        effort = resolve_effort(a, report)
+        efficiency = session_efficiency(a, report)
+        start = athlete_local(a.started_at, zone)
+        sport = a.sport_type.value
+        seconds = moving_seconds(a)
+        km = a.distance_km if a.distance_km and a.distance_km > 0 else None
+        temperature = temperatures.get(a.id)
+        conditions = resolve_activity_conditions(
+            type_key=raw.type_key, provider=raw.provider,
+            weather={"temp_c": temperature} if temperature is not None else None, has_gps=False,
+        )
+        rows.append({
+            "activity_key": raw.key,
+            "date": start.date().isoformat(),
+            "start_local": start.strftime("%Y-%m-%d %H:%M"),
+            **_calendar(start.date()),
+            "sport": sport,
+            "sub_sport": raw.type_key,
+            "indoor": None if raw.type_key is None else int(raw.type_key in NOT_OUTDOOR_TYPE_KEYS),
+            "source": raw.source,
+            "device": raw.device,
+            "title": _clip(a.title),
+            "duration_min": a.duration_minutes,
+            "moving_min": _r(a.moving_duration_s / 60.0) if a.moving_duration_s else None,
+            "distance_km": a.distance_km,
+            "load": a.load_score,
+            "load_basis": a.load_basis.value if a.load_basis is not None else None,
+            "intensity_ratio": a.intensity_ratio,
+            "data_tier": a.data_tier,
+            "avg_hr_bpm": a.avg_hr,
+            "max_hr_bpm": a.max_hr,
+            "hr_source": a.hr_source.value if a.hr_source is not None else None,
+            "avg_power_w": a.avg_power,
+            "normalized_power_w": a.weighted_power,
+            "max_power_w": a.max_power_activity,
+            "pace_s_per_km": _r(seconds / km) if sport == "run" and km and seconds else None,
+            "pace_s_per_100m": _r(seconds / (km * 10.0)) if sport == "swim" and km and seconds else None,
+            "avg_cadence_per_min": a.avg_cadence,
+            "elevation_gain_m": a.elevation_gain_m,
+            "decoupling_pct": decoupling_pct(a),
+            "decoupling_basis": decoupling_basis(a),
+            "efficiency_factor": efficiency.efficiency_factor,
+            "ef_basis": efficiency.ef_basis,
+            "rpe": effort.rpe,
+            "rpe_source": effort.rpe_source,
+            "feel": effort.feel,
+            "planned_session_id": links.get(str(a.id)),
+            "has_notes": int(bool(a.athlete_notes) or bool(report is not None and report.notes)),
+            "flags": ",".join(str(code) for code in a.anomalies) if isinstance(a.anomalies, list) and a.anomalies
+            else None,
+            "aerobic_te": a.aerobic_te,
+            "anaerobic_te": a.anaerobic_te,
+            "temperature_c": conditions.temp_c if conditions.state is ConditionsState.OBSERVED else None,
+        })
+    return rows
+
+
+def _split_rows(session: Session, activities: list, raws: dict) -> dict[str, list[dict]]:
+    """Every split in one read: the laps, and the pool lengths apart (``is_length_split``)."""
+    key_of = {a.id: raws[a.raw_activity_id].key for a in activities}
+    s = ActivitySplit
+    rows = session.execute(
+        select(
+            s.activity_result_id, s.split_type, s.lap_trigger, s.stream_offset_s, s.duration_seconds,
+            s.distance_meters, s.avg_pace, s.avg_hr, s.max_hr, s.avg_power, s.max_power, s.normalized_power,
+            s.avg_cadence, s.elevation_gain_m, s.elevation_loss_m, s.dominant_zone, s.stroke_count, s.swim_stroke,
+        ).order_by(s.activity_result_id, s.split_order)
+    )
+    laps: list[dict] = []
+    lengths: list[dict] = []
+    counts: dict[tuple[uuid.UUID, bool], int] = {}
+    for split in rows:
+        key = key_of.get(split.activity_result_id)
+        if key is None:
+            continue
+        length = is_length_split(split.split_type)
+        number = counts[(split.activity_result_id, length)] = counts.get((split.activity_result_id, length), 0) + 1
+        if length:
+            idle = split.split_type != "length"
+            lengths.append({
+                "activity_key": key, "length": number, "idle": int(idle), "start_offset_s": split.stream_offset_s,
+                "duration_s": split.duration_seconds, "distance_m": None if idle else split.distance_meters,
+                "stroke_count": split.stroke_count, "stroke": split.swim_stroke,
+            })
+            continue
+        pace = clock_seconds(split.avg_pace)
+        laps.append({
+            "activity_key": key, "lap": number, "kind": split.split_type, "trigger": split.lap_trigger,
+            "start_offset_s": split.stream_offset_s, "duration_s": split.duration_seconds,
+            "distance_m": split.distance_meters, "pace_s_per_km": float(pace) if pace else None,
+            "avg_hr_bpm": split.avg_hr, "max_hr_bpm": split.max_hr, "avg_power_w": split.avg_power,
+            "max_power_w": split.max_power, "normalized_power_w": split.normalized_power,
+            "avg_cadence_per_min": split.avg_cadence, "elevation_gain_m": split.elevation_gain_m,
+            "elevation_loss_m": split.elevation_loss_m, "dominant_zone": split.dominant_zone,
+        })
+    return {"laps": laps, "swim_lengths": lengths}
+
+
+def _primary_basis(a: ActivityResult, has_hr: bool, has_power: bool) -> str:
+    """The one zone basis that counts for an activity: its load's where it has those zones, else
+    power on a ride that has power zones, else hr."""
+    if a.load_basis is LoadBasis.POWER and has_power:
+        return "power"
+    if a.load_basis is LoadBasis.HR and has_hr:
+        return "hr"
+    if a.sport_type is SportType.BIKE and has_power:
+        return "power"
+    return "hr" if has_hr else "power"
+
+
+def _zone_rows(activities: list, raws: dict, day_of: dict) -> list[dict]:
+    rows = []
+    for a in activities:
+        bases = {
+            basis: {zone: time for zone, time in stored.items() if isinstance(time, (int, float)) and time > 0}
+            for basis, stored in (("hr", a.zone_distribution), ("power", a.power_zone_distribution))
+            if isinstance(stored, dict)
+        }
+        bases = {basis: zones for basis, zones in bases.items() if zones}
+        if not bases:
+            continue
+        primary = _primary_basis(a, "hr" in bases, "power" in bases)
+        for basis, zones in bases.items():
+            for zone, minutes in zones.items():
+                rows.append({
+                    "activity_key": raws[a.raw_activity_id].key, "date": day_of[a.id].isoformat(),
+                    "sport": a.sport_type.value, "basis": basis, "is_primary": int(basis == primary),
+                    "zone": str(zone), "time_min": _r(minutes, 2),
+                })
+    return rows
+
+
+def _wellness_rows(session: Session, today: dt.date) -> list[dict]:
+    """One row per morning with a stored reading, pivoted from every reading on file."""
+    by_day: dict[dt.date, dict[WellnessMetric, Any]] = {}
+    for reading in fetch_wellness_observations(session, dt.date.min, today):
+        by_day.setdefault(reading.date, {})[reading.metric] = reading
+    rows = []
+    for day in sorted(by_day):
+        row: dict[str, Any] = {
+            "morning_date": day.isoformat(), "night_of": (day - dt.timedelta(days=1)).isoformat(), **_calendar(day),
+        }
+        missing = []
+        for metric in WellnessMetric:
+            column = COLUMN_NAMES[metric.value]
+            reading = by_day[day].get(metric)
+            value = None
+            if reading is None:
+                missing.append(f"{column}:{WellnessStatus.UNKNOWN_MISSING_REASON.value}")
+            elif reading.status != WellnessStatus.OBSERVED:
+                missing.append(f"{column}:{reading.status.value}")
+            elif reading.value is None:
+                missing.append(f"{column}:{WellnessStatus.UNKNOWN_MISSING_REASON.value}")
+            elif is_partial_day(metric.value, day, today):
+                missing.append(f"{column}:day_in_progress")
+            else:
+                value = float(reading.value)
+            row[column] = value
+        row["missing"] = ", ".join(missing) or None
+        rows.append(row)
+    return rows
+
+
+def _fitness_rows(activities: list, first: dt.date, today: dt.date) -> list[dict]:
+    """The load curve ``training_load`` reads, all sports and each sport, one row per day."""
+    if not activities or first > today:
+        return []
+    span = (today - first).days + 1
+    curves = {"": compute_load_curve(activities, today, lookback_days=span)}
+    for sport in _SPORTS:
+        curves[f"{sport}_"] = compute_load_curve(activities, today, lookback_days=span, sport=SportType(sport))
+    rows = []
+    for i, point in enumerate(curves[""]):
+        row: dict[str, Any] = {"date": point.date.isoformat(), "iso_week": iso_week_of(point.date),
+                               "week_start": monday_of(point.date).isoformat()}
+        for prefix, curve in curves.items():
+            p = curve[i]
+            row |= {f"{prefix}load": _r(p.load), f"{prefix}ctl": p.ctl, f"{prefix}atl": p.atl, f"{prefix}tsb": p.tsb}
+        rows.append(row)
+    return rows
+
+
+def _planned_rows(session: Session, today: dt.date) -> tuple[list[dict], dict[str, str], dt.date]:
+    """The plan's sessions with their status from each week's matching, the activity -> session
+    links that matching made (by ``ActivityResult`` id), and the last planned day."""
+    rows: list[dict] = []
+    links: dict[str, str] = {}
+    last = today
+    for week in load_all_weeks_into_memo(session):
+        if not week.sessions:
+            continue
+        entries = {entry.id: entry for entry in get_planned_summary(session, week.iso_week).sessions}
+        for stored in week.sessions:
+            if not stored.id:
+                continue
+            match = planned_session_to_dict(week.iso_week, stored)
+            day = match["week_start"] + dt.timedelta(days=match["day_of_week"])
+            general = (match["generated_data"] or {}).get("general_info") or {}
+            entry = entries.get(stored.id)
+            done = entry is not None and entry.executed
+            if done and entry.matched_activity_id:
+                links[entry.matched_activity_id] = stored.id
+            last = max(last, day)
+            rows.append({
+                "session_id": stored.id, "date": day.isoformat(), **_calendar(day), "sport": stored.sport,
+                "title": _clip(stored.title), "intent": general.get("workout_type"),
+                "intensity": general.get(EFFECTIVE_INTENSITY_FIELD), "planned_min": match["duration_minutes"],
+                "status": "done" if done else "planned" if day >= today else "missed",
+            })
+    return rows, links, last
+
+
+def _threshold_samples(today: dt.date) -> list[tuple[dt.date, dt.datetime]]:
+    """``(day, as_of)`` for each sample: the state at the start of each month start over the last
+    ``THRESHOLD_MONTHS`` months, then today as ``thresholds`` reads it (the end of today)."""
+    month = today.replace(day=1)
+    starts = []
+    for back in range(THRESHOLD_MONTHS - 1, -1, -1):
+        year, index = divmod(month.year * 12 + month.month - 1 - back, 12)
+        starts.append(dt.date(year, index + 1, 1))
+    samples = [(day, normalise_as_of(day - dt.timedelta(days=1))) for day in starts]
+    samples.append((today, normalise_as_of(today)))
+    return samples
+
+
+def _threshold_rows(session: Session, today: dt.date) -> list[dict]:
+    """Each anchor's periods at one value, from the pipeline's selection at each sample."""
+    samples = _threshold_samples(today)
+    seen: dict[tuple[str, str], dict[int, tuple]] = {}
+    for index, (_day, as_of) in enumerate(samples):
+        result = get_threshold_state(
+            sports=None, anchor_ids=None, anchor_families=None, as_of=as_of, include_candidates=False,
+            max_candidates_per_anchor=1, include_stale_candidates=False, session=session,
+            include_execution_flags=False,
+        )
+        for sport, state in result.sport_states.items():
+            for anchor in state.interpretation.authoritative_anchors:
+                if anchor.selection_status not in SELECTED_STATUSES or anchor.value is None:
+                    continue
+                display = " ".join(p for p in (anchor.display_value, anchor.display_unit) if p) or None
+                seen.setdefault((SPORT_WORDS[sport], ANCHOR_NAMES[anchor.anchor_id]), {})[index] = (
+                    float(anchor.value), anchor.unit, display, anchor.selection_status.value,
+                    anchor.source_type.value if anchor.source_type is not None else None,
+                    anchor.source_date,
+                )
+    rows = []
+    for (sport, anchor), states in sorted(seen.items()):
+        period: dict | None = None
+        for index, (day, _as_of) in enumerate(samples):
+            state = states.get(index)
+            if period is not None and state == period["state"]:
+                continue
+            start = None
+            if state is not None:
+                evidence = state[5]
+                start = evidence if index and evidence and samples[index - 1][0] < evidence <= day else day
+            if period is not None:
+                end = (start or day) - dt.timedelta(days=1)
+                rows.append(_threshold_row(sport, anchor, period, max(end, period["from"])))
+            period = {"state": state, "from": start} if state is not None else None
+        if period is not None:
+            rows.append(_threshold_row(sport, anchor, period, None))
+    return rows
+
+
+def _threshold_row(sport: str, anchor: str, period: dict, valid_to: dt.date | None) -> dict:
+    value, unit, display, selection, source, evidence = period["state"]
+    return {
+        "sport": sport, "anchor": anchor, "value": value, "unit": unit, "display": display, "selection": selection,
+        "source": source, "evidence_date": evidence.isoformat() if evidence else None,
+        "valid_from": period["from"].isoformat(), "valid_to": valid_to.isoformat() if valid_to else None,
+    }
+
+
+def _peak_rows(session: Session, activities: list, raws: dict, zone: dt.tzinfo) -> list[dict]:
+    """Every peak effort the duration curve would count: none from a recording with a
+    ``BLOCKING_ANOMALIES`` code (the athlete's flag among them), none from a run whose speed
+    spiked past ``RUN_MAX_CREDIBLE_SPEED_MS``, no run time faster than the world record."""
+    by_id = {a.id: a for a in activities}
+    p = PeakEffort
+    rows = []
+    for peak in session.execute(
+        select(p.activity_result_id, p.sport_type, p.effort_type, p.duration_seconds, p.distance_meters, p.value,
+               p.recorded_at).order_by(p.recorded_at, p.effort_type, p.duration_seconds, p.distance_meters)
+    ):
+        a = by_id.get(peak.activity_result_id)
+        if a is None or peak.effort_type not in ("power", "pace"):
+            continue
+        if BLOCKING_ANOMALIES.intersection(a.anomalies or []):
+            continue
+        pace = peak.effort_type == "pace"
+        if pace and (a.max_speed_ms or 0.0) > RUN_MAX_CREDIBLE_SPEED_MS:
+            continue
+        if pace and check_pace("run", peak.distance_meters, peak.value) is SanityVerdict.IMPOSSIBLE:
+            continue
+        rows.append({
+            "activity_key": raws[a.raw_activity_id].key, "date": athlete_day(peak.recorded_at, zone).isoformat(),
+            "sport": peak.sport_type.value, "kind": peak.effort_type,
+            "duration_s": None if pace else peak.duration_seconds, "distance_m": peak.distance_meters if pace else None,
+            "power_w": None if pace else _r(peak.value), "time_s": _r(peak.value) if pace else None,
+        })
+    return rows
