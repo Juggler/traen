@@ -9,7 +9,7 @@ built: done
 A line across the season shows each phase as a bar, the current one in orange and marked "Now" in
 words, today as a line down to its word, and each goal as a triangle (filled for an A goal). The first
 month of a new year carries the whole year ("Jan 2027"). Under it, the phases in
-date order, the current one with its dates, its length in weeks and its purpose; then the planned
+date order, the current one with its dates, its length in weeks and its purpose; then, under their own name, the planned
 goals by day, each with its priority, its day, its target and the measures it names, as they were
 when it was written and, for a threshold, today.
 
