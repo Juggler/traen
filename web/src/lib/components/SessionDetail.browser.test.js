@@ -178,6 +178,26 @@ describe("a comment", () => {
   });
 });
 
+// The design audit of 12-03: traen sends no session to a watch, so the plan's flag drew a line ("Not sent to
+// your watch") that said something of no session, and on a ride or a swim it was the Kit section's one row.
+describe("the kit", () => {
+  it("draws no watch line, and no Kit section with nothing else in it", () => {
+    app = mount(SessionDetail, { target, props: { session: { ...run(), sport: "bike", export_to_garmin: false }, embedded: true } });
+    flushSync();
+    expect(target.textContent).not.toContain("watch");
+    expect([...target.querySelectorAll("h2")].map((h) => h.textContent.trim())).not.toContain("Kit");
+  });
+
+  it("keeps the gear the session needs", () => {
+    app = mount(SessionDetail, { target, props: { session: { ...run(), export_to_garmin: false, equipment: ["mat"] },
+                                                  embedded: true } });
+    flushSync();
+    const kit = [...target.querySelectorAll("h2")].find((h) => h.textContent.trim() === "Kit")?.closest("section");
+    expect([...kit.querySelectorAll("dt, dd")].map((el) => el.textContent.trim())).toEqual(["Gear", "mat"]);
+    expect(kit.textContent).not.toContain("watch");
+  });
+});
+
 describe("the completion tick", () => {
   it("that did not land is taken back and says so beside the button", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ detail: "boom" }, 500)));

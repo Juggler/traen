@@ -156,7 +156,9 @@
   const hasStructure = $derived(
     (kind === "endurance" && session.structure.steps?.length > 0) || (kind === "strength" && session.structure.blocks?.length > 0)
   );
-  const prep = $derived(!!(session?.fuelling || session?.equipment?.length || session?.export_to_garmin === false));
+  // No row for the plan's "not sent to your watch" flag: traen sends no session to a watch, so the line
+  // said something of no session, and on a ride or a swim it was the Kit's one row (the audit of 12-03).
+  const prep = $derived(!!(session?.fuelling || session?.equipment?.length));
   const result = $derived(!!session && (isExecuted(session.status) || session.status === "missed"
     || session.marked === true));
   // Pressing the toggle changes what stands around it: the result appears under it, a swim's Send
@@ -385,7 +387,7 @@
       </section>
 
       {#if session.shoe || prep}
-        <!-- The kit, after the work it serves: the run's shoe, then fuel, gear and the device, a row each
+        <!-- The kit, after the work it serves: the run's shoe, then fuel and gear, a row each
              in one label column, read before the session and before the log. -->
         <section class="card" aria-labelledby="{uid}-kit">
           <h2 class="h" id="{uid}-kit">Kit</h2>
@@ -399,7 +401,6 @@
                   <div><dt>Fuel</dt><dd><span class="tnum">{fuellingPlanLabel(session.fuelling)}</span>{#if session.fuelling.notes}<span class="soft">. {session.fuelling.notes}</span>{/if}</dd></div>
                 {/if}
                 {#if session.equipment?.length}<div><dt>Gear</dt><dd>{session.equipment.join(", ")}</dd></div>{/if}
-                {#if session.export_to_garmin === false}<div><dt>Device</dt><dd>Not sent to your watch</dd></div>{/if}
               </dl>
             {/if}
           </div>

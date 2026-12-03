@@ -53,7 +53,6 @@
                 </div>
               {/each}
             </div>
-            <p class="hint serif">Anchors come from the threshold pipeline; a dash means no current test.</p>
             <!-- The zone tables these anchors produce live in their own sub-tab —
                  six of them, which is a page, not a card. -->
             <button class="zoneslink" type="button" onclick={() => onzones?.()}>
