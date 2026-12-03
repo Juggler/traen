@@ -729,6 +729,8 @@ def test_gallery_shoe_table(chromium, dashboard_url):
         """The long run set to the cushion pair, its answer held: the row as the card shows it at once."""
         page.route("**/api/shoes/kinds/**", lambda route: None)  # never answered while the picture is taken
         row = table(page).locator(".kind", has_text="Long run").filter(has_not_text="quality").first
+        # The row opens its choice (redesign round 16); the picture stopped there until this click.
+        row.locator("button.khead").click()
         row.get_by_role("combobox").select_option(label="Cushion pair (max-cushion shoe)")
         row.evaluate(_TO_TOP)
     _shoe_shots(chromium, dashboard_url, "table-choosing", "#/profile", choosing)

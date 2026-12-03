@@ -399,12 +399,35 @@ The first build gave every row the heading (critic: 4 to 6 of 10, "a settings me
 dressed as a heading, the foot as loud as the session, "this session" three times in four headings). The
 two tiers answer it. The purpose's text no longer leaves a word alone on its last line (`text-wrap: pretty`).
 
+## Round 22 (12-03): the Calendar's rows read as rows
+
+The time sat in a column on the right in the figures' face, cutting every title near it ("Easy aerobic
+run along the c…"), against DESIGN.md's row rule (numbers ride the line under the title). A Calendar row
+is now the list's row: glyph, title on the row's width, a line under it (state, time, Key, target or
+distance) and the chevron that says it opens. The unplanned and standing rows follow it, two lines each;
+"Standing" is a word, not a dashed chip. Today's rows no longer say "To do" (planned says nothing,
+principle 3; today's band says the day). The week card loses its photo (photos belong to the session
+card and Today's cards).
+
+The critic (5 → 6) found the line's state pushing the time to three places down one week ("Done",
+"Done · Unplanned"), and three rows' distance dropped. The line now leads with the figures in one order,
+time, distance, Key, target (DESIGN.md, Rows), and ends on the state, a mark and a word before the
+chevron; an unplanned activity ends on a done mark and "Unplanned", a commitment on "Standing", and a row
+with no chevron keeps its place, so the end words line up too. A browser check measures both columns and
+fails when a row drops its time or distance; it failed with the state first. The critic's second look:
+7. "Unplanned" now sits in the line's quiet ink beside the done mark, so it never outweighs Done. Kept
+on purpose: a phone's line holds the time, the distance and one more, so a key run's pace drops before
+its distance (the week is read for its load; the pace is one tap away). Making Key a mark by the title,
+which would free that place, goes with the week card, where Key is a dot.
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
 
-1. **Calendar's rows**: the time column cuts titles; durations read "1:00 h", "45 min" and the strip's
-   "0:45"; "To do" on today's rows only. The Calendar's week card carries a photo.
+1. **The week card** (the critic of round 22): the strip's "h:mm per day" and "• Key" are legends; Key is a
+   dot there and a word in the rows; "Planned:" repeats the figure above it; Done counts unplanned time
+   that "3 of 10" does not; the bars span 16 px, so a 15-minute day is a hairline. A day's total beside
+   its date would carry its load down the rows.
 2. **A done session says it several times**: a done strength session's Done, the pressed "Completed"
    toggle and "Completed 12 of 12 planned sets"; "Autosaves" beside "Save session". The toggle in one
    place, its look one state, is a deliberate rule: change it with its reason.

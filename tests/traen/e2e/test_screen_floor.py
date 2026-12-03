@@ -26,12 +26,13 @@ final-design cleanup, decision D5), so they meet the rest of the floor, with the
 
 Week also has a measure of its own (UX-009): with a nine-session week seeded, all seven days are
 visible at 375 x 812 without scrolling, with room to spare, its rows and week steps are 44 px
-targets, and the week's slim photo takes at most 12% of the first viewport and meets no text,
-figure or control (UX-005). The week's height must not depend on the day the suite runs, so the
-measure is taken on the seed's fixed weeks (`fixed_weeks=True`): a fresh week, nothing done yet,
-and a progressed week, every session past and in every state a row takes; and the days' place on
-the states seed's commitment week, which no other week's days reach (`test_gallery_seed.py` checks
-all seven weekdays). This week is measured too, as it stands on the day.
+targets, it shows no photo (DESIGN.md: only the session card and Today's cards; its slim one went in
+redesign round 22), and its rows' lines line up: every first figure starts at one place, every end
+word ends at one place, and no row drops its time or distance. The week's height must not depend on
+the day the suite runs, so the measure is taken on the seed's fixed weeks (`fixed_weeks=True`): a
+fresh week, nothing done yet, and a progressed week, every session past and in every state a row
+takes; and the days' place on the states seed's commitment week, which no other week's days reach
+(`test_gallery_seed.py` checks all seven weekdays). This week is measured too, as it stands on the day.
 
 Stats shows no photo at all (WP24, the owner's 2026-11-08 call): no card has one, on a phone or in
 the wide grid, the HRV and resting heart rate cards that had one included.
@@ -675,18 +676,44 @@ _WEEK_TARGETS = """() => [...document.querySelectorAll('ol.days button, .step')]
   .filter((t) => t.w < 44 - 0.5 || t.h < 44 - 0.5)"""
 
 
-#: The week's slim photo (UX-005): its box's share of the viewport, and any text, figure or control
-#: whose box it meets.
-_WEEK_PHOTO = """() => {
-  const frame = document.querySelector('.sum .frame');
-  if (!frame) return { share: 0, overlaps: [] };
-  const p = frame.getBoundingClientRect();
-  const meets = (r) => r.left < p.right && r.right > p.left && r.top < p.bottom && r.bottom > p.top;
-  const overlaps = [...document.querySelectorAll('.sum .fig, .sum .aside, .sum .split, .sum .strip, .head, button')]
-    .filter((el) => el.getClientRects().length > 0 && meets(el.getBoundingClientRect()))
-    .map((el) => el.outerHTML.slice(0, 80));
-  return { share: (p.width * p.height) / (innerWidth * innerHeight) * 100, overlaps };
-}"""
+#: A picture anywhere in the week: photos stand only on the session card and Today's cards (DESIGN.md);
+#: the week's slim one went in redesign round 22.
+_WEEK_PICTURES = """() => [...document.querySelectorAll('main img, main picture, main .frame')]
+  .filter((el) => el.getClientRects().length > 0).map((el) => el.outerHTML.slice(0, 80))"""
+
+#: Each row's line under its title, measured (redesign round 22): where its first figure starts, where
+#: the word at its end (a state, "Unplanned", "Standing") ends, and the time or distance it dropped. The
+#: design critic of 2026-12-03 found the time at three places down one week, pushed along by "Done" and
+#: "Done · Unplanned", and three rows' distance gone.
+_ROW_LINES = """() => [...document.querySelectorAll('ol.days .figs')].filter((el) => el.getClientRects().length > 0)
+  .map((figs) => {
+    const box = figs.getBoundingClientRect();
+    const items = [...figs.children];
+    const end = figs.parentElement.querySelector(':scope > .st, :scope > .kind');
+    return {
+      row: figs.closest('.main').querySelector('.ttl').textContent.trim().slice(0, 40),
+      left: items.length ? items[0].getBoundingClientRect().left : null,
+      end: end ? end.getBoundingClientRect().right : null,
+      dropped: items.filter((el) => el.matches('.amt, .dist') && el.getBoundingClientRect().top >= box.bottom - 1)
+        .map((el) => el.textContent.trim()),
+    };
+  })"""
+
+
+def _row_lines_line_up(page) -> None:
+    """Every row's first figure starts at one place and every end word ends at one place, and no row
+    drops its time or distance (redesign round 22)."""
+    rows = page.evaluate(_ROW_LINES)
+    assert rows, "the week shows no row with figures"
+    lefts = [r["left"] for r in rows if r["left"] is not None]
+    assert max(lefts) - min(lefts) <= 0.5, "the rows' first figures start at different places:\n" + "\n".join(
+        f"{r['left']:.1f}: {r['row']}" for r in rows if r["left"] is not None)
+    ends = [r["end"] for r in rows if r["end"] is not None]
+    assert not ends or max(ends) - min(ends) <= 0.5, "the rows' end words end at different places:\n" + "\n".join(
+        f"{r['end']:.1f}: {r['row']}" for r in rows if r["end"] is not None)
+    dropped = [r for r in rows if r["dropped"]]
+    assert not dropped, "rows dropped their time or distance: " + "; ".join(
+        f"{r['row']}: {r['dropped']}" for r in dropped)
 
 
 @pytest.mark.parametrize("week", [*WEEKS, pytest.param("commitment", id="commitment")])
@@ -709,6 +736,7 @@ def test_the_week_s_days_are_whole_on_a_phone(page_factory, dashboard_url, share
     hidden = [d for d in measured["days"] if d["bottom"] > measured["navTop"] + 0.5]
     assert not hidden, (f"days end under the bottom navigation (top {measured['navTop']:.0f}px): "
                         + ", ".join(f"{d['day']} {d['bottom']:.0f}" for d in hidden))
+    _row_lines_line_up(page)
 
 
 @pytest.mark.parametrize("week", [*WEEKS, pytest.param("this", id="this-week")])
@@ -737,9 +765,9 @@ def test_a_nine_session_week_fits_a_phone(page_factory, dashboard_url, shared_se
     assert not small, "week rows or steps under 44 x 44 px:\n" + "\n".join(
         f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
 
-    photo = page.evaluate(_WEEK_PHOTO)
-    assert photo["share"] <= 12, f"the week's photo takes {photo['share']:.1f}% of the first viewport (UX-005: 12%)"
-    assert not photo["overlaps"], f"the week's photo sits over text or a figure: {photo['overlaps']}"
+    pictures = page.evaluate(_WEEK_PICTURES)
+    assert not pictures, f"the week shows a photo (DESIGN.md: only the session card and Today's cards): {pictures}"
+    _row_lines_line_up(page)
 
 
 #: Every picture a mounted Stats card holds: a photo is an `img` (PhotoFrame's), wherever it sits in the card.

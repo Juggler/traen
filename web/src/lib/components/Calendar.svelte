@@ -3,7 +3,8 @@
   // at a time, so all seven days fit a phone's screen: the week and its dates with the
   // steps to the weeks around it; then the week itself, one card: its figures (planned against
   // done, sessions completed), its time by sport, its seven-day profile (Today's week strip, drawn
-  // from the same minutes) and a slim photo of its key session in the card's corner; then the
+  // from the same minutes), with no photo (DESIGN.md: photos on the session card and Today's cards
+  // only; the design audit of 2026-12-03); then the
   // days, then the week's role from the plan (its intent, the hours aimed for, its phase), or, on a
   // week, the note its row stores. A row opens its session: beside the week where
   // there is room for both, on its own otherwise. Everything the old agenda showed is
@@ -20,15 +21,13 @@
   import Button from "./Button.svelte";
   import FigureBlock from "./FigureBlock.svelte";
   import SportGlyph from "./SportGlyph.svelte";
-  import PhotoFrame from "./PhotoFrame.svelte";
   import SessionPage from "./SessionPage.svelte";
   import TrainingWeekStrip from "./TrainingWeekStrip.svelte";
   import WeekAgenda from "./WeekAgenda.svelte";
   import { openSession } from "../sessionNav.svelte.js";
   import { showWeek, weekNav } from "../weekNav.svelte.js";
   import { localToday, mondayOf, weekDates } from "../dates.js";
-  import { photoFor } from "../photos.js";
-  import { countAside, defaultSession, keySession, nextPlannedWeek, quietLine, roleLine, weekFigures, weekList, weekTitle } from "../weekView.js";
+  import { countAside, defaultSession, nextPlannedWeek, quietLine, roleLine, weekFigures, weekList, weekTitle } from "../weekView.js";
   import { WEEK_ROLE } from "../words.js";
 
   let { plan, refreshVersion = 0 } = $props();
@@ -57,14 +56,6 @@
   // The sports the time-by-sport line can draw as a glyph where the card is narrow; any other keeps
   // its word.
   const GLYPHED = new Set(["swim", "bike", "run", "strength"]);
-  // The week's photo, slim (UX-005: at most 12% of the first viewport): its key session's sport and
-  // type, else its longest session's, in the month the week starts.
-  const photo = $derived.by(() => {
-    const lead = keySession(week);
-    if (!lead) return null;
-    return photoFor({ key: lead.id, sport: lead.sport, workoutType: lead.workout_type,
-                      month: Number(week.start_date.slice(5, 7)) });
-  });
   // An empty week points on to the next week that has sessions.
   const onwardLabel = $derived(
     !onward ? "" : weekTitle(onward, today) === "Next week" ? "Go to next week" : `Go to ${weekDates(onward)}`,
@@ -176,9 +167,7 @@
 
       {#if hasRows}
         <section class="card sum" aria-label="{title} in figures">
-          <!-- Beside an open session the panel carries the photo, so the week's card goes without. -->
-          {#if photo && !besideWeek}<div class="ph"><PhotoFrame {photo} crop="sweep" sizes="160px" /></div>{/if}
-          <div class="figs" class:withphoto={!!photo && !besideWeek}>
+          <div class="figs">
             {#if figures.planned}
               <FigureBlock value={figures.planned.value} unit={figures.planned.unit} size="normal"
                            caption={figures.untimed ? `Planned, plus ${figures.untimed} untimed` : "Planned"} />
@@ -272,14 +261,10 @@
   .why { margin: calc(-1 * var(--space-1)) 0 0; text-align: right; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .why[hidden] { display: none; }
 
-  /* The week itself: its figures, its time by sport and its seven-day profile, one card, with a
-     slim photo curving out of its top-right corner beside the figures, never under them. */
+  /* The week itself: its figures, its time by sport and its seven-day profile, one card. */
   .sum { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: var(--space-1);
          padding: var(--space-2) var(--space-4); container-type: inline-size; }
-  /* The photo ends above the first line under the figures, so that line has the card's width. */
-  .ph { position: absolute; top: 0; right: 0; width: 31%; height: 52px; }
   .figs { display: flex; gap: var(--space-3); min-width: 0; }
-  .figs.withphoto { padding-right: calc(31% - var(--space-2)); }
   /* A figure keeps its unit beside it; a long caption wraps under it instead. */
   .figs > :global(*) { flex: 0 1 auto; }
   .figs :global(.num) { flex-wrap: nowrap; }
