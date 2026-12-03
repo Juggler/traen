@@ -269,6 +269,25 @@ text still never reaches the page; a session since removed as "a removed session
 that cites an id (11 on production) reads alike. Round 12 read back on production: the check-in
 first, every state a word, no chip.
 
+## Round 14 (12-03): Plan reads in one pass
+
+Round 13 read back on production: no store id left in Plan's 50 changes (352 before) or a session's;
+a hidden kind reads by its kind ("a fact", "an injury or illness note"). On a phone the real Plan ran
+13,500 px, its ten changes 6,300 of them and its 13 gates 2,450: principle 6, long lists fold. Built:
+
+- **A change says its day, its item, its reason in three lines and the fields it changed**
+  ("Changed: role, intent"), and opens to its whole reason and each before and after. Only a row
+  that opens cuts its text; a shut row is one control from edge to edge.
+- **A gate says its title, check day and check in two lines**, and opens to what follows and its
+  measures; a gate due above is open from the start. The gates with a check day show (at least
+  three); the rest fold behind All gates.
+- **A due line goes to its item** (a gate, a rule, a hypothesis): a folded gate comes out, opens,
+  and takes the focus.
+
+The critic (blind, 12-03): 4.5 to 6.5 on the seed, weighed for the real page (about 8,500 px), before
+its fixes were taken (a reason cut with nothing to tap at 320 px, only the title line opening a row,
+gates not folding, due lines leading nowhere, "Changed:" in Title Case).
+
 ## Open, ranked
 
 1. **A done session says it several times** (the audit's second): a done strength session's Done,
@@ -289,5 +308,5 @@ first, every state a word, no chip.
 9. **The activity's result** can be one duration row beside the card's time.
 10. **After a session**: one place to write (the note and the post-session record are two).
 11. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin).
-12. **Plan's long lists**: 13 gates in one list, and Due and open prints a hypothesis's whole claim
-    (seven lines on a phone) where its title would do.
+12. **An item named by its claim**: a cited hypothesis reads as its whole claim in quotes inside
+    Claude's reason; the season and weeks still run 2,500 px on a phone.
