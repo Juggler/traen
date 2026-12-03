@@ -4,8 +4,8 @@ import TrainingWeekStrip from "./TrainingWeekStrip.svelte";
 
 // The week strip draws what the rows under it say (m003 TASK-012, UX-009, UX-011): a day done in
 // part is partial, a day with only an unplanned activity was trained, a day with only a standing
-// commitment is expected; only an empty day is rest. Compact or not, it carries its values and a
-// legend with the unit.
+// commitment is expected; only an empty day is rest. Today's carries each day's time and a legend
+// with the unit; Week's compact one is the shape alone, its rows carrying the times.
 const week = {
   start_date: "2026-09-21",
   sessions: [
@@ -27,25 +27,29 @@ describe("TrainingWeekStrip", () => {
     expect(days[4]).toBe("Friday, 50 min, done, an unplanned activity");
   });
 
-  test("compact keeps each day's value and a legend with the unit and the marks", () => {
+  // On Week the rows under the strip say Key and each state in words, and the figures above say the
+  // unit, so the strip keeps each day's time (DESIGN.md: the minutes beside the marks) and drops its
+  // legend and its key dots, a second look for Key (the design critic of 2026-12-03).
+  test("compact keeps each day's time and mark, with no legend and no key dots", () => {
     const { body } = render(TrainingWeekStrip, { props: { week, today: "2026-10-05", compact: true } });
+    expect(spoken(body)[3]).toBe("Thursday, 1:15 h, partly done, key session");
     expect(body).toContain("1:15");
     expect(body).toContain("Rest");
-    expect(body).toContain("h:mm per day");
-    expect(body).toContain("Standing, expected");
+    expect(body).not.toContain("h:mm per day");
+    expect(body).not.toContain('class="legend');
+    expect(body).not.toContain('class="kdot');
+    expect(body).toMatch(/<span class="time tnum partial[^"]*"[^>]*>\s*<!--[^>]*-->(<!--[^>]*-->)*<svg class="st half/);
   });
 
-  // Week's legend stays one line (UX-009's fit), so its key dot is named as the rows' tag names it;
-  // Today's full legend counts the key sessions there, the week's one key count (the UI review of
-  // 2026-12-02), and says it once more for a screen reader, since the legend is drawn for the eye.
-  test("the key dot is Key on Week and counts the key sessions on Today", () => {
-    const render_ = (compact, w = week) => render(TrainingWeekStrip, { props: { week: w, today: "2026-10-05", compact } }).body;
+  // Today's full legend counts the key sessions at the key dot, the week's one key count (the UI review
+  // of 2026-12-02), and says it once more for a screen reader, since the legend is drawn for the eye.
+  test("the key dot counts the key sessions on Today", () => {
+    const render_ = (w = week) => render(TrainingWeekStrip, { props: { week: w, today: "2026-10-05" } }).body;
     const legend = (body) => body.match(/<p class="legend[^"]*"[^>]*>(.*?)<\/p>/s)[1];
-    expect(legend(render_(true))).toMatch(/<\/span>Key<\/span>/);
-    expect(legend(render_(false))).toMatch(/<\/span>1 key session<\/span>/);
-    expect(render_(false)).toContain('<p class="sr">1 key session this week</p>');
+    expect(legend(render_())).toMatch(/<\/span>1 key session<\/span>/);
+    expect(render_()).toContain('<p class="sr">1 key session this week</p>');
     const two = { ...week, sessions: [...week.sessions, { id: "c", date: "2026-09-26", duration_min: 30, status: "planned", key: true }] };
-    expect(legend(render_(false, two))).toMatch(/<\/span>2 key sessions<\/span>/);
+    expect(legend(render_(two))).toMatch(/<\/span>2 key sessions<\/span>/);
   });
 
   // The legend counts sessions, so a day of two key sessions draws two dots: four dots under "5 key

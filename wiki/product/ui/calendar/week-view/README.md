@@ -14,8 +14,8 @@ width and a chevron; under the title, its time, distance, Key and target, and at
 word (Done, Partial, Modified, Missed). Today has its band and name. Every row is two lines, so a week's height
 never depends on its titles or progress.
 
-Above the days, the week in figures: planned and done time, sessions done of those planned with what
-the count leaves out ("1 modified, 1 missed"), time by sport and the seven-day strip.
+Above the days, the week in figures: planned and trained time, sessions done of those planned with what
+the count leaves out ("1 modified, 1 missed"), time by sport and each day's bar and time.
 
 ## Works when
 

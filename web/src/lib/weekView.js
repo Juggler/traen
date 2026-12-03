@@ -90,7 +90,8 @@ export function doneMinutes(session) {
  * - `planned`: the planned time; `untimed`: the sessions with no minutes, said beside it;
  * - `done`: the training done, over the same days the week strip draws as done: the time the
  *   sessions done (completed, partial, modified) took, and every activity no session
- *   matched;
+ *   matched. The screens caption it "Trained", not "Done", so it never reads as the plan's share
+ *   done beside "Planned" (the design critic of 2026-12-03);
  * - `sessions`; `completed`: the sessions done as planned (status `completed`, "Done" on their
  *   rows); `partial`, `modified` and `missed` are said beside it;
  *   `key`;

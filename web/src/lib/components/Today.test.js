@@ -106,6 +106,19 @@ describe("Today's sessions (m003 UX-007, FEAT-008)", () => {
     expect(body).toContain("Partial");
   });
 
+  // The week's training time counts the unplanned training too, so it is "Trained", never "Done": beside
+  // "Planned" a "Done" read as the plan's share done (the design critic of 2026-12-03). The Calendar's
+  // week card captions the same figure the same way.
+  test("the week's training time is Trained, as on the Calendar", () => {
+    const p = plan();
+    p.weeks[0].sessions[0] = { ...p.weeks[0].sessions[0], status: "completed" };
+    p.weeks[0].unplanned = [{ date: "2026-09-28", sport: "run", duration_min: 20 }];
+    const body = bare(render(Today, { props: { plan: p } }).body);
+    expect(body).toMatch(/1:20<\/span><span class="unit[^"]*">h<\/span>.*?<span class="cap[^"]*">Trained</s);
+    const calendar = readFileSync(join(import.meta.dirname, "Calendar.svelte"), "utf8");
+    expect(calendar).toMatch(/figures\.done\.unit\} size="normal" caption="Trained"/);
+  });
+
   test("reads in order: the day's sessions in the plan's order, the check-ins, then the week", () => {
     inbox.items = [checkIn("q_knee")];
     const body = bare(render(Today, { props: { plan: plan() } }).body);

@@ -235,7 +235,7 @@
             {#if planned}<FigureBlock value={planned.value} unit={planned.unit}
                                       caption={untimed ? `Planned, plus ${untimed} untimed` : "Planned"} size="normal" />
             {:else if !weekHasSessions}<FigureBlock value="–" caption="No planned time" size="normal" />{/if}
-            {#if doneTime}<FigureBlock value={doneTime.value} unit={doneTime.unit} caption="Done" size="normal" />{/if}
+            {#if doneTime}<FigureBlock value={doneTime.value} unit={doneTime.unit} caption="Trained" size="normal" />{/if}
             {#if aimed}<FigureBlock value={aimed.value} unit={aimed.unit} caption="Hours aimed for" size="normal" />{/if}
           </div>
         {/if}

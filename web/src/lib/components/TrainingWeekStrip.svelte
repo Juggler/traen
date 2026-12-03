@@ -14,10 +14,15 @@
   // its sessions) splits its bar: the time done filled from the foot in its state's colour, the rest
   // drawn to do above it, and a screen reader hears both times.
   //
-  // `compact` is the Week screen's profile of the shown week, under its figures: the same bars and
-  // values on a shorter track, and a one-line legend (the unit, the key dot, the outlines), its key
-  // dot named "Key" as the rows' tag is. Today's full legend counts the key sessions at the key dot,
-  // the week's only key count. `label` names the strip for a screen reader.
+  // `compact` is the Week screen's profile of the shown week, under its figures: the same bars on a
+  // shorter track, each day's time under its bar (DESIGN.md: the minutes beside the marks) in the
+  // quiet ink, with its state's mark in colour, and no key dots and no legend. The rows under it say
+  // Key and each state in words, and the week's figures above say the unit, so the legend read as
+  // clutter and the dot as a second look for Key (the design critic of 2026-12-03). Today's full
+  // strip, with no rows under it, keeps its legend, which counts the key sessions at the key dot.
+  // Today's column is its letter, in the accent: the one highlighted mark (UX-001); an outline round
+  // the column was the loudest mark on the card. `label` names the strip for a screen reader, which
+  // hears each day whole.
   import { addDays, DOW_LONG } from "../dates.js";
   import { fmtDuration, hhmm } from "../durations.js";
   import { dayStatus, isExecuted } from "../status.js";
@@ -33,7 +38,7 @@
   const days = $derived.by(() => {
     const out = [];
     const on = (rows, iso) => (rows ?? []).filter((r) => r.date === iso);
-    // A done session counts the time it took, as its row and the week's "Done" do; any other row
+    // A done session counts the time it took, as its row and the week's "Trained" do; any other row
     // its planned (or expected, or recorded) minutes.
     const minutes = (rows) => rows.reduce((a, r) => a + (doneMinutes(r) ?? r.duration_min ?? 0), 0);
     for (let i = 0; i < 7; i++) {
@@ -84,7 +89,6 @@
   const keyCount = $derived(weekFigures(week).key);
   const anyUntimed = $derived(days.some((d) => !d.rest && !d.dur));
   const anyExpected = $derived(days.some((d) => d.status === "expected"));
-  const anyMissed = $derived(days.some((d) => d.status === "missed"));
 </script>
 
 {#snippet mark(status)}
@@ -100,7 +104,7 @@
       <span class="sr">{spoken(d)}</span>
       <span class="track" aria-hidden="true">
         {#if d.rest}<span class="restbar"></span>{:else}
-          {#if d.keys}<span class="kdots">{#each Array(d.keys) as _, k (k)}<span class="kdot"></span>{/each}</span>{/if}
+          {#if d.keys && !compact}<span class="kdots">{#each Array(d.keys) as _, k (k)}<span class="kdot"></span>{/each}</span>{/if}
           {#if d.split}
             <span class="bar split" style="height:{pct(d)}%">
               <span class="part pending"></span><span class="part {d.doneStatus}" style="height:{donePct(d)}%"></span>
@@ -117,25 +121,24 @@
     </li>
   {/each}
 </ul>
-<!-- The rows below say each state in words, so the compact legend keeps to the unit and the marks. -->
-<p class="legend" class:compact aria-hidden="true">
-  <span class="lg">h:mm per day</span>
-  {#if !compact}{#each legend as e (e.k)}<span class="lg"><span class="lgdot {e.k}"></span>{e.label}</span>{/each}{/if}
-  {#if anyUntimed}<span class="lg"><span class="lgdot untimed"></span>No planned time</span>{/if}
-  {#if anyExpected}<span class="lg"><span class="lgdot untimed"></span>Standing, expected</span>{/if}
-  {#if compact && anyMissed}<span class="lg"><span class="lgdot missed"></span>Missed, planned time</span>{/if}
-  {#if anyKey}<span class="lg"><span class="kdot"></span>{compact ? "Key" : count(keyCount, "key session")}</span>{/if}
-</p>
+{#if !compact}
+  <p class="legend" aria-hidden="true">
+    <span class="lg">h:mm per day</span>
+    {#each legend as e (e.k)}<span class="lg"><span class="lgdot {e.k}"></span>{e.label}</span>{/each}
+    {#if anyUntimed}<span class="lg"><span class="lgdot untimed"></span>No planned time</span>{/if}
+    {#if anyExpected}<span class="lg"><span class="lgdot untimed"></span>Standing, expected</span>{/if}
+    {#if anyKey}<span class="lg"><span class="kdot"></span>{count(keyCount, "key session")}</span>{/if}
+  </p>
+{/if}
 <!-- The legend is drawn for the eye; the key sessions' count is said once in words. -->
 {#if !compact && anyKey}<p class="sr">{count(keyCount, "key session")} this week</p>{/if}
 
 <style>
   .strip { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--space-1); }
   .col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-1);
-         padding: var(--space-1) 0; border-radius: var(--r-input); border: 1px solid transparent; }
-  /* Today: the chart's one highlighted mark (UX-001), an outline and the day's letter. No tint
+         padding: var(--space-1) 0; }
+  /* Today: the chart's one highlighted mark (UX-001) is its letter, in the accent and bold. No tint
      behind it, so a bar still to do keeps its 3:1 against the card (UX-014). */
-  .col.today { border-color: var(--accent); }
   /* The bars rise in the 56 px under 8 px of headroom, where a key day's dot sits clear of the tallest bar. */
   .track { position: relative; box-sizing: content-box; height: 56px; padding-top: var(--space-2); width: 100%; display: flex;
            align-items: flex-end; justify-content: center; }
@@ -167,13 +170,16 @@
         stroke-linecap: round; stroke-linejoin: round; }
   .st.half path { fill: currentColor; stroke: none; }
   .letter { font: 600 var(--fs-meta)/1 var(--font-ui); color: var(--ink-2); }
-  /* Compact (Week): a shorter track, the same values and letters, a one-line legend. */
-  .compact .col { gap: 1px; padding: 1px 0; }
-  .compact .track { height: 16px; }
-  .compact .time { height: var(--fs-meta); }
+  /* Compact (Week): the bars on a shorter track, room enough that a 15-minute day still reads as a
+     bar (a 16 px track drew it as a hairline: the design critic of 2026-12-03); the time in the quiet
+     ink, its mark keeping its state's colour; the letters. */
+  .compact .col { gap: 2px; padding: 1px 0; }
+  .compact .track { height: 28px; padding-top: 0; }
+  .compact .time { height: var(--fs-meta); color: var(--ink-2); }
+  .compact .time.done .st { color: var(--done-ink); }
+  .compact .time.partial .st, .compact .time.modified .st { color: var(--partial); }
+  .compact .time.missed .st { color: var(--missed); }
   .compact .letter { font-size: var(--fs-caption); }
-  .legend.compact { gap: 0 var(--space-3); margin: 0; padding: 0; border: none; }
-  .legend.compact .lg { font-size: var(--fs-caption); }
   .letter.tnow { color: var(--accent-text); font-weight: 700; }
   /* One line on a phone where the week's states allow ("h:mm per day · Done · To do · 5 key sessions"),
      wrapping rather than cut where they do not. */
