@@ -7,7 +7,7 @@ depends_on: [revision-history]
 
 # Changes to this session
 
-Under the notes, one row says how many changes the session has, the latest's day and who made it, and,
+Under the notes, a quiet row says how many changes the session has, the latest's day and who made it, and,
 still folded, that change's reason in two lines. Opened, it lists the changes newest first: what each was
 (created, changed, removed, or restored after a removal), who made it ("Your Claude", "Another assistant",
 "Earlier in-app coach", "By hand", else "Other source"), the day and time on the athlete's calendar, and

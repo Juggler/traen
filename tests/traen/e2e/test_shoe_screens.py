@@ -92,7 +92,7 @@ def test_a_planned_runs_shoe_is_confirmed_changed_and_a_refusal_taken_back(page_
     # the tap and the pages read again after it (a reviewer saw the controls vanish and the rows jump about
     # 90 px, UI review 2026-12-02).
     change = shoe.get_by_role("button", name="Change")
-    below = page.get_by_role("region", name="About this session")
+    below = page.get_by_role("region", name="Purpose")
     before = [change.evaluate(_PAGE_TOP), below.evaluate(_PAGE_TOP)]
     with page.expect_response(_put(f"/api/sessions/{seed.TODAY_RUN}/shoe"), timeout=TIMEOUT) as answer:
         shoe.get_by_role("button", name="Confirm").click()

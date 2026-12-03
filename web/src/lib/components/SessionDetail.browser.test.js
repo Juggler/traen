@@ -41,7 +41,7 @@ const write = (text) => {
 };
 
 describe("the record card's note", () => {
-  const row = () => button("Add a note about this session");
+  const row = () => button("Add a note");
 
   it("opens its box from the row, and the box takes the focus", () => {
     show();
@@ -224,6 +224,44 @@ describe("a swim", () => {
     app = mount(SessionDetail, { target, props: { session: swim("today"), embedded: true } });
     flushSync();
     expect(target.querySelector('[aria-label="Log what you swam"]')).not.toBeNull();
+  });
+});
+
+// The design audit of 2026-12-03: "Session structure" and "Kit" were headings, while the purpose, the why,
+// the note and the changes were rows behind a glyph, three systems on one sheet. Now two tiers: each section
+// of the session opens with the one heading, the why folds under the purpose it explains, and the foot (the
+// note and the changes) is quiet, below the headings' weight (the design critic of 2026-12-03).
+describe("the sheet's sections", () => {
+  const session = { ...run(), purpose: "Build aerobic endurance.", description: "Keep it conversational.",
+                    changes: [{ kind: "created", author: "Claude", day: "2026-11-27", time: "08:00", reason: "Base week." }] };
+  const words = (el) => el.textContent.replace(/\s+/g, " ").trim();
+
+  it("each open with one heading, the why folded under the purpose, and no section leads with a glyph", () => {
+    app = mount(SessionDetail, { target, props: { session, embedded: true } });
+    flushSync();
+    const sections = [...target.querySelectorAll("section.card")];
+    const headed = sections.filter((s) => s.querySelector("h2.h"));
+    expect(headed.map((s) => words(s.querySelector("h2.h")))).toEqual(["Session structure", "Purpose"]);
+    expect(headed.filter((s) => !words(s).startsWith(words(s.querySelector("h2.h"))))).toEqual([]);
+    const purpose = headed[1];
+    expect(purpose.querySelector("button[aria-expanded]").textContent.trim()).toBe("Why this session?");
+    expect(target.querySelectorAll("section.card svg.ic")).toHaveLength(0);
+  });
+
+  it("ends in a quiet foot: the note an underlined word, then the changes, neither a heading", () => {
+    app = mount(SessionDetail, { target, props: { session, embedded: true } });
+    flushSync();
+    const foot = target.querySelector("section.card.foot");
+    expect(foot.querySelector("h2.h")).toBeNull();
+    expect([...foot.querySelectorAll("button[aria-expanded]")].map((b) => words(b)))
+      .toEqual(["Add a note", "1 change to this session Fri 27 Nov, by Claude"]);
+    expect(foot.querySelector(".addnote").textContent).toBe("Add a note");
+  });
+
+  it("with no purpose, heads the why on its own", () => {
+    app = mount(SessionDetail, { target, props: { session: { ...session, purpose: null }, embedded: true } });
+    flushSync();
+    expect([...target.querySelectorAll("section.card h2.h")].map(words)).toEqual(["Session structure", "Why this session?"]);
   });
 });
 

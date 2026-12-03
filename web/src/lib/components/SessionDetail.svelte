@@ -237,27 +237,25 @@
 {/snippet}
 
 {#snippet about()}
-  <!-- The explanation (UX-008): the purpose and why, each when the session has it. -->
+  <!-- The explanation (UX-008): the purpose, and the plan's why folded under it, one section under the
+       sheet's one heading (the design audit of 2026-12-03: a heading, a grey label and glyph rows read as
+       three systems). With no purpose, the why heads its own section. -->
   {#if purpose || notes.length}
-    <section class="card rows" aria-label="About this session">
+    <section class="card" aria-labelledby="{uid}-about">
       {#if purpose}
-        <div class="aboutrow">
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="4" /><circle cx="12" cy="12" r="0.8" /></svg>
-          <div class="ab">
-            <h2 class="abh">Purpose</h2>
-            <p class="abt">{purpose}</p>
-          </div>
-        </div>
+        <h2 class="h" id="{uid}-about">Purpose</h2>
+        <p class="abt">{purpose}</p>
+        {#if notes.length}
+          <div class="whyfold"><Fold open={whyOpen} controls="{uid}-why" ontoggle={() => (whyOpen = !whyOpen)}>Why this session?</Fold></div>
+        {/if}
+      {:else}
+        <h2 class="h fh" id="{uid}-about">
+          <Fold title open={whyOpen} controls="{uid}-why" ontoggle={() => (whyOpen = !whyOpen)}>Why this session?</Fold>
+        </h2>
       {/if}
       {#if notes.length}
-        <div class="aboutrow why">
-          <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5c2.5-1 5-1 8 1 3-2 5.5-2 8-1v13c-2.5-1-5-1-8 1-3-2-5.5-2-8-1z" /><path d="M12 6.5v13" /></svg>
-          <div class="ab">
-            <Fold title open={whyOpen} controls="{uid}-why" ontoggle={() => (whyOpen = !whyOpen)}>Why this session?</Fold>
-            <div class="whytext" id="{uid}-why" hidden={!whyOpen}>
-              {#each notes as para, i (i)}<p>{para}</p>{/each}
-            </div>
-          </div>
+        <div class="whytext" id="{uid}-why" hidden={!whyOpen}>
+          {#each notes as para, i (i)}<p>{para}</p>{/each}
         </div>
       {/if}
     </section>
@@ -426,40 +424,37 @@
         {/key}
       {/if}
 
-      <!-- Last, and quiet: one record card, the athlete's notes and how the session came to be as it
-           is, a row each (UI review 2026-12-02). -->
-      <!-- Unnamed: its rows name themselves, and a name holding "notes" would compete with the post-session
-           record's Notes field for that label. -->
-      <section class="card rows record">
-        <div class="rec">
-          <button type="button" class="recrow" aria-expanded={noteOpen} aria-controls="{uid}-note" onclick={openNote}>
-            <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h4l10-10-4-4L5 15z" /><path d="M13 7l4 4" /></svg>
-            <span class="t">{comments.length ? "Add a note" : "Add a note about this session"}</span>
-            <svg class="go" class:open={noteOpen} viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
-          </button>
-          <div class="note" id="{uid}-note" hidden={!noteOpen}>
-            <textarea class="cinput" id="comment-{session.id}" name="comment" aria-label="Your note about this session"
-                      bind:value={draft} bind:this={noteBox} rows="3"
-                      aria-describedby={askedForNote && !draft.trim() ? `${uid}-need` : undefined}></textarea>
-            <div class="noteacts">
-              <Button variant="secondary" busy={sending} onclick={submit}>Add</Button>
-            </div>
-            {#if askedForNote && !draft.trim()}<p class="need" id="{uid}-need" role="alert">Write a note first.</p>{/if}
-            {#if commentError}<p class="writeerror" role="alert">{commentError}</p>{/if}
+      <!-- Last, and quiet: the athlete's notes and how the session came to be as it is (UI review
+           2026-12-02), under the sections and below their headings' weight (the design critic of 2026-12-03:
+           headed alike, the foot competed with the session). Adding a note is an inline action, an
+           underlined word (DESIGN.md, principle 4). Unnamed: a name holding "notes" would compete with the
+           post-session record's Notes field for that label. -->
+      <section class="card foot">
+        {#if comments.length}
+          <ol class="notes">
+            {#each comments as c (c.id)}
+              <li class="comment">
+                <p class="cbody">{c.body}</p>
+                <span class="cmeta">{fmtDate(localToday(new Date(c.created_at)))}</span>
+              </li>
+            {/each}
+          </ol>
+        {/if}
+        <div class="noterow">
+          <button type="button" class="addnote" aria-expanded={noteOpen} aria-controls="{uid}-note" onclick={openNote}>Add a note</button>
+        </div>
+        <div class="note" id="{uid}-note" hidden={!noteOpen}>
+          <textarea class="cinput" id="comment-{session.id}" name="comment" aria-label="Your note about this session"
+                    bind:value={draft} bind:this={noteBox} rows="3"
+                    aria-describedby={askedForNote && !draft.trim() ? `${uid}-need` : undefined}></textarea>
+          <div class="noteacts">
+            <Button variant="secondary" busy={sending} onclick={submit}>Add</Button>
           </div>
-          {#if comments.length}
-            <ol class="notes">
-              {#each comments as c (c.id)}
-                <li class="comment">
-                  <p class="cbody">{c.body}</p>
-                  <span class="cmeta">{fmtDate(localToday(new Date(c.created_at)))}</span>
-                </li>
-              {/each}
-            </ol>
-          {/if}
+          {#if askedForNote && !draft.trim()}<p class="need" id="{uid}-need" role="alert">Write a note first.</p>{/if}
+          {#if commentError}<p class="writeerror" role="alert">{commentError}</p>{/if}
         </div>
         {#if session.changes?.length}
-          <div class="rec"><SessionChanges changes={session.changes} /></div>
+          <div class="changesrow"><SessionChanges changes={session.changes} /></div>
         {/if}
       </section>
     </div>
@@ -502,18 +497,7 @@
   .prep dd { margin: 0; font: 500 var(--fs-body)/1.45 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
   .soft { font-weight: 400; color: var(--ink-1); }
 
-  /* A card of rows (the purpose and why; notes and changes): each with its mark in a 24 px column,
-     as quiet as text can be and still read. */
-  .rows { gap: 0; padding-top: var(--space-2); padding-bottom: var(--space-2); }
-  .aboutrow { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: var(--space-3); padding: var(--space-3) 0; }
-  .aboutrow + .aboutrow, .rec + .rec { border-top: 1px solid var(--divider); }
-  .ic { width: 22px; height: 22px; fill: none; stroke: var(--ink-2); stroke-width: 1.6; stroke-linejoin: round;
-        stroke-linecap: round; }
-  .ab { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-  .abh { margin: 0; font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
-  .abt { margin: 0; font: 400 var(--fs-body)/1.5 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
-  .why { padding: var(--space-1) 0; }
-  .why .ic { margin-top: var(--space-3); }
+  .abt { margin: 0; font: 400 var(--fs-body)/1.5 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; text-wrap: pretty; }
   .whytext { display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-2);
              font: 400 var(--fs-body)/1.55 var(--font-ui); color: var(--ink-1); white-space: pre-line; overflow-wrap: anywhere; }
   .whytext p { margin: 0; }
@@ -539,19 +523,17 @@
   .withicon svg { width: 22px; height: 22px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8;
                   stroke-linecap: round; stroke-linejoin: round; }
 
-  /* The record card: a row that opens the note's box, the notes under it, then the changes' row. */
-  .rec { display: flex; flex-direction: column; min-width: 0; }
-  .recrow { display: grid; grid-template-columns: 24px minmax(0, 1fr) 20px; column-gap: var(--space-3); align-items: center;
-            width: 100%; min-height: 56px; padding: var(--space-2) 0; background: none; border: none; text-align: left;
-            cursor: pointer; color: inherit; }
-  .recrow:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tag); }
-  .t { font: 600 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
-  .go { width: 20px; height: 20px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round;
-        transition: transform var(--dur-1) var(--ease); }
-  .go.open { transform: rotate(45deg); }
-  /* Under the row's words, clear of its mark's column. */
-  .note, .notes { margin: 0 0 0 calc(24px + var(--space-3)); }
-  .note { display: flex; flex-direction: column; gap: var(--space-2); padding-bottom: var(--space-3); }
+  /* The foot: the notes, the underlined word that opens the note's box, then the changes under a hairline. */
+  .foot { gap: var(--space-2); padding-top: var(--space-3); padding-bottom: var(--space-3); }
+  .noterow { display: flex; }
+  .addnote { display: inline-flex; align-items: center; min-height: 44px; padding: 0; background: none; border: none;
+             cursor: pointer; font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0);
+             text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .addnote:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tag); }
+  .changesrow { border-top: 1px solid var(--divider); padding-top: var(--space-1); }
+  /* The why, folded under the purpose it explains. */
+  .whyfold { margin: calc(-1 * var(--space-2)) 0; }
+  .note { display: flex; flex-direction: column; gap: var(--space-2); }
   .note[hidden] { display: none; }
   .noteacts { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-3); }
   .noteacts :global(.reason) { margin-top: 0; }
@@ -559,7 +541,7 @@
             background: var(--surface); border: 1px solid var(--border-control); border-radius: var(--r-input);
             font: 400 var(--fs-body)/1.5 var(--font-ui); color: var(--ink-0); }
   .cinput:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .notes { list-style: none; padding: 0 0 var(--space-2); display: flex; flex-direction: column; }
+  .notes { margin: 0; list-style: none; padding: 0; display: flex; flex-direction: column; }
   .comment { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2) 0; }
   .comment + .comment { border-top: 1px solid var(--divider); }
   .cbody { margin: 0; font: 400 var(--fs-body)/1.5 var(--font-ui); color: var(--ink-0); white-space: pre-wrap; overflow-wrap: anywhere; }
