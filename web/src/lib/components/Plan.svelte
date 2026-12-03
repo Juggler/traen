@@ -184,7 +184,10 @@
         </ul>
       {/if}
       {#if season.goals.length}
-        <ul class="rows goals-list" aria-label="Goals">
+        <!-- Named, so the goals read as their own list, not as phases out of date order (a December race
+             under January's phase, the critic of round 27). -->
+        <h3 class="subh" id="plan-goals-h">Goals</h3>
+        <ul class="rows goals-list" aria-labelledby="plan-goals-h">
           {#each season.goals as g (g.id)}
             <li>
               <div class="line">
@@ -425,7 +428,9 @@
   .gmark { width: 12px; height: 10px; margin-right: var(--space-2); fill: none; stroke: var(--ink-0); stroke-width: 1.5; vertical-align: 0; }
   .ph.cur { background: var(--surface-2); border-radius: var(--r-inner); padding: var(--space-3); margin: var(--space-1) calc(-1 * var(--space-3)); }
   .ph.cur + li { border-top: none; }
-  .goals-list { margin-top: var(--space-2); border-top: 1px solid var(--divider); }
+  .subh { margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--divider);
+          font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
+  .goals-list { margin-top: 0; }
 
   /* Weeks: each opens its week in the Calendar. */
   .wk { display: grid; grid-template-columns: minmax(0, 1fr) 18px; gap: var(--space-1) var(--space-3); align-items: start;

@@ -503,6 +503,12 @@ photo at its most, as before. Fitted shorter, the photo keeps its top, where eve
 one orange item are: a centred crop cut the rider at the forehead and lost the helmet's orange (the
 critic's first look). The critic: 6 → 6 on its first look, 7 with the crop held at the top.
 
+## Round 30 (12-03): the season's goals under their own name
+
+Under the season's line the phases and the goals were two lists divided by a hairline, and the critic of
+round 27 read them as one list out of date order (a December race under January's Build 1). The goals
+now sit under a quiet "Goals" heading, which also names their list for a screen reader.
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
@@ -518,8 +524,7 @@ From the audit of 12-03, merged with what was open.
 4. **Profile's shoes**: the warning repeats the shoe's name on two lines under it (its words are the
    science pre-review's template, E-S47, and the run's shoe pick needs the name); "traen's order is a
    convention; your choice always wins." explains the system over the open table.
-5. **Plan's season**: the goals list after the phases reads as one list out of date order (a December
-   race under January's Build 1); Base 2's Now well and This week's row say now two ways.
+5. **Plan's season**: Base 2's Now well and This week's row say now two ways.
 6. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "2026-11-23" beside "23 Nov".
 7. **The session card's band** is down to 60 to 80 px on a short title, decided by the photo's floor; the
    figures could start under the text beside the receding curve.

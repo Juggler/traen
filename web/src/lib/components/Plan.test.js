@@ -61,6 +61,8 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     expect(html).toMatch(/class="state now[^"]*">Now</);
     expect(html).toContain('aria-label="Season from Nov 2026 to Jun 2027: 2 phases, 2 goals; today in Base 2."');
     expect(text(html)).toContain("Raise the aerobic floor on the bike.");
+    // The goals are their own list under a visible name, not phases out of date order (round 30).
+    expect(html).toMatch(/<h3 class="subh[^"]*" id="plan-goals-h">Goals<\/h3>\s*<ul class="rows goals-list[^"]*" aria-labelledby="plan-goals-h"/);
   });
 
   // A week is named as the Calendar names it, its days beside the name: a 56 px column of "W49" over
