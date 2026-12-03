@@ -434,6 +434,20 @@ on the card. The critic: 5 (before) → 6 with the times taken out (a first buil
 minutes-beside-the-marks rule) → the times put back. Kept on purpose: "Planned:" before the by-sport
 split, so a plan figure never reads as a result once something is done.
 
+## Round 24 (12-03): a strength session the watch recorded reads as its plan
+
+The watch-recorded strength session showed the log as if waiting to be filled: "0 / 8 sets" over an
+empty meter beside "From your watch", a grey ring and a grey Skip on every set, and two grey dots per
+exercise, under a green Done card. Such a log is now the plan to read, headed "Planned" as How it went
+heads its column: each exercise one flat row, its dose, rest and tempo on one line, with no counter,
+dots, ticks, Skips or chevrons. A block heads with its title over one quiet line, its kind where blocks
+differ by it and a round group's format ("Mobility" over "Flow"); "Main" over the title, "Flow" beside
+it and the round counter under them ran together. A bodyweight set no longer says "BW" on every row; the
+exercise's line says "Bodyweight" where the plan does. The critic: 4 → 7; its second look's fixes
+(no sentence explaining the watch, no "2 rounds" over "2 × 8/side", flat rows) are in. Left: the session
+card's "8 Sets" is the plan's count on a done card; the seed's strength title names lifts its list
+does not hold.
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
@@ -443,8 +457,8 @@ From the audit of 12-03, merged with what was open.
 2. **A done session says it several times**: a done strength session's Done, the pressed "Completed"
    toggle and "Completed 12 of 12 planned sets"; "Autosaves" beside "Save session". The toggle in one
    place, its look one state, is a deliberate rule: change it with its reason.
-3. **The strength log** reads "0 / 8 sets" under a done card; block labels run together; "Skip" (grey, not
-   underlined) and "BW"; the set ticks are 26 px circles (the critic of round 20).
+3. **The strength card's figures** ("4 Exercises, 8 Sets") are the plan's on a done card, where the
+   duration beside them says "planned 30 min"; the set ticks are 26 px rings in 44 px targets.
 4. **Profile**: headings inside some cards and outside others; a card for one value or for "No injuries
    on record"; the FTP row's sub-line ("weight declared, date not stated · FTP 2026-11-23", the shared
    measure printer's, which Claude reads too); the shoe past its limit in amber, repeating the line above.

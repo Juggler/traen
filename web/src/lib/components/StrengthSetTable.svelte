@@ -5,6 +5,13 @@
   // Opening one reveals its sets as single 44px lines; confirming the last set
   // collapses it and opens the next unlogged exercise. A sticky bar carries the
   // session counter and the bulk action, so "where am I" never requires a scroll.
+  //
+  // `locked`: the watch recorded the session (`completionLocked`), so nothing is logged here. The log
+  // is then the plan to read, headed "Planned" as How it went heads its column: each exercise one flat
+  // row, its dose, rest and cue in view, with no counter, no dot per set, no tick, no Skip and nothing
+  // to open. Those read "0 / 8 sets" and greyed controls under a done session (the design audit of
+  // 2026-12-03), and a sentence saying so explained the system (its critic). What a set already
+  // holds still shows (its dots, the top set).
   import { onDestroy, untrack } from "svelte";
   import ReportFields from "./ReportFields.svelte";
   import SetDots from "./SetDots.svelte";
@@ -55,9 +62,9 @@
   // svelte-ignore state_referenced_locally
   let draft = $state(createStrengthDraft(session));
   // Open the first exercise still holding pending sets — on a finished session
-  // that is null, so a completed log opens flat.
+  // that is null, so a completed log opens flat, as does one the watch recorded.
   // svelte-ignore state_referenced_locally
-  let openKey = $state(nextPendingExercise(draft, null));
+  let openKey = $state(locked ? null : nextPendingExercise(draft, null));
   let saveState = $state("idle");
 
   // Top set and volume load are the only things the old server-side roll-up
@@ -240,8 +247,17 @@
       loggingAll = false;
     }
   }
+  /** An exercise's effort, tempo and rest, as its open panel says them. */
+  const panelFacts = (item) => [item.effort_label, item.tempo ? `Tempo ${item.tempo}` : null, item.rest_label].filter(Boolean);
   /** Whether a block's kind and its title say the same word ("main" and "Main"). */
   const sameWords = (a, b) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+  /** The line under a block's title: its kind where blocks differ by it and the title does not say it, and a
+   *  round group's format. Not its rounds: each exercise's dose says them ("2 × 8/side"), and "2 rounds"
+   *  over it read as four sets each (the design critic of 2026-12-03). */
+  const blockLine = (block, group) => [
+    session.structure.blocks.length < 2 || sameWords(block.block_type, block.title) ? null : capitalised(block.block_type),
+    group ? block.format_label : null,
+  ].filter(Boolean).join(" · ");
     function issueFor(row) {
     const value = `${row.block_index}:${row.item_index}:${row.set_index}`;
     return issues.find((issue) => issue.key === value)?.message ?? null;
@@ -268,12 +284,12 @@
   {@const state = exerciseState(rows)}
   {@const open = openKey === key}
   <article class="exercise" class:nice={item.priority === "nice_to_have"} data-state={state}>
-    <button class="exercisehead" aria-expanded={open} onclick={() => toggleOpen(key)}>
+    {#snippet head()}
       <span class="move">
         <span class="titleline">
           <strong>{item.title}</strong>
           <span class="right">
-            {#if rows.length}
+            {#if rows.length && (!locked || rows.some((row) => row.status !== "pending"))}
               <SetDots
                 outcomes={rows.map(liveOutcome)}
                 label={`${rows.filter((row) => row.status !== "pending").length} of ${rows.length} sets logged`}
@@ -281,22 +297,29 @@
             {/if}
             <!-- The dots are the state; the caret is the only thing saying the
                  card opens. Quiet, but it has to be there. -->
-            <svg class="caret" class:open viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+            {#if !locked}<svg class="caret" class:open viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>{/if}
           </span>
         </span>
         <span class="targets tnum">
           {item.dose_label ?? ""}
           {#if item.load_label}<i>{item.load_label}</i>{/if}
+          <!-- On a row to read, the rest of the dose joins its line, as a session row's meta line holds its figures. -->
+          {#if locked}{#each panelFacts(item) as fact (fact)}<i>{fact}</i>{/each}{/if}
         </span>
         {#if metrics.get(key)?.length}
           <span class="metrics tnum">{metrics.get(key).join(" · ")}</span>
         {/if}
       </span>
-    </button>
+    {/snippet}
+    {#if locked}
+      <div class="exercisehead flat">{@render head()}</div>
+    {:else}
+      <button class="exercisehead" aria-expanded={open} onclick={() => toggleOpen(key)}>{@render head()}</button>
+    {/if}
 
-    {#if open}
+    {#if open || locked}
       <div class="panel">
-        {#if item.effort_label || item.tempo || item.rest_label}
+        {#if !locked && panelFacts(item).length}
           <p class="panelmeta tnum">
             {#if item.effort_label}<span>{item.effort_label}</span>{/if}
             {#if item.tempo}<span>Tempo {item.tempo}</span>{/if}
@@ -306,7 +329,7 @@
         {#if item.cue}<p class="cue">{item.cue}</p>{/if}
         {#if item.regression}<p class="cue">If needed: {item.regression}</p>{/if}
 
-        {#if rows.length}
+        {#if rows.length && !locked}
           <div class="settable">
             {#each rows as row (row.set_index)}
               {@const outcome = liveOutcome(row)}
@@ -333,7 +356,9 @@
                   oninput={(event) => exact(row, row.mode === "time" ? "actual_seconds" : "actual_reps", event)}
                 />
                 {#if row.load_semantics === "bodyweight"}
-                  <span class="bodyweight">BW</span>
+                  <!-- Nothing to load: the exercise's line says "Bodyweight" where the plan does ("BW" on
+                       every set was shorthand to decode, the design audit of 2026-12-03). -->
+                  <span class="bodyweight"></span>
                 {:else}
                   <input
                     class="ghost"
@@ -366,6 +391,9 @@
 {/snippet}
 
 <div class="workout">
+  {#if locked}
+    <p class="watchline">Planned</p>
+  {:else}
   <div class="statusbar">
     <div class="count">
       <span class="counts tnum">
@@ -378,9 +406,6 @@
         </span>
       {/if}
     </div>
-    {#if locked}
-      <span class="save">From your watch</span>
-    {:else}
       {#if timer}
         <span
           class="clock" class:running={timer.running} role="timer"
@@ -400,8 +425,8 @@
         <span class="save">{saveLabel}</span>
       {/if}
       {#if clockError}<p class="clockerror" role="alert">{clockError}</p>{/if}
-    {/if}
   </div>
+  {/if}
 
   <div class="blocks">
     {#each session.structure.blocks as block, blockIndex}
@@ -410,27 +435,23 @@
       <section class="block">
         <!-- One block titled as its kind ("Main") has nothing to head: the Exercises heading above says it. -->
         {#if session.structure.blocks.length > 1 || !sameWords(block.block_type, block.title) || (group && block.format_label)}
+        <!-- The title, then one quiet line with what kind of block it is and how it runs ("Main · Flow ·
+             2 rounds"): the kind sat over the title and the format beside it, and with the round counter
+             under them the labels ran together (the design audit of 2026-12-03). The kind goes where the
+             title says it ("Main" over "Main"); the format earns its place only where it changes how the
+             block runs, which is exactly a round group ("Straight sets" restated the obvious). -->
         <header class="blockhead">
-          <div>
-            <!-- The block's kind above its title, unless the title already says it ("Main" over "Main"). -->
-            {#if !sameWords(block.block_type, block.title)}<span class="blocktype">{capitalised(block.block_type)}</span>{/if}
-            <h3>{block.title}</h3>
-          </div>
-          <!-- "Straight sets" and "Cool-down" restate the obvious on every block.
-               The label earns its place only when the format changes how the
-               block is executed — that is exactly when it is a round group. -->
-          {#if group && block.format_label}<span class="format">{block.format_label}</span>{/if}
+          <h3>{block.title}</h3>
+          {#if blockLine(block, group)}<p class="blockline">{blockLine(block, group)}</p>{/if}
         </header>
         {/if}
         {#if block.summary}<p class="summary">{block.summary}</p>{/if}
 
         <div class="items" class:bracket={group}>
-          {#if group && round}
+          {#if group && round && !locked}
             <div class="roundbar">
               <span class="roundlabel">Round {round} of {group.rounds}</span>
-              {#if !locked}
-                <button class="rounddone" onclick={() => roundDone(blockIndex, round)}>Round {round} done</button>
-              {/if}
+              <button class="rounddone" onclick={() => roundDone(blockIndex, round)}>Round {round} done</button>
             </div>
           {/if}
           {#each block.items as item, itemIndex}
@@ -510,13 +531,14 @@
   .save { flex: none; margin-left: auto; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
 
   .blocks { display: flex; flex-direction: column; gap: var(--space-5); }
-  .blockhead { display: flex; justify-content: space-between; gap: var(--space-3); align-items: end; }
+  .blockhead { display: flex; flex-direction: column; gap: 2px; }
   /* A block heads its exercises one level under the screen's Exercises heading; the record is a section of
      its own, at the section heading's level. */
   .blockhead h3 { margin: 0; font: 600 var(--fs-ui)/1.3 var(--font-ui); color: var(--ink-1); }
   .tail h3 { margin: 0; font: 700 var(--fs-lead)/1.3 var(--font-ui); color: var(--ink-0); }
-  .blocktype { display: block; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .format { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); text-align: right; }
+  .blockline { margin: 0; font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); }
+  /* The list's label, as How it went labels its columns. */
+  .watchline { margin: 0; font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); }
   .summary { margin: var(--space-1) 0 var(--space-2); font: 400 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-2); }
   .items { display: flex; flex-direction: column; margin-top: var(--space-1); }
   /* Superset/circuit members execute together: one bracket, one round counter. */
@@ -531,6 +553,8 @@
   .exercisehead { display: flex; width: 100%; min-height: 56px; align-items: center; gap: var(--space-3);
                   padding: var(--space-3) 0; background: transparent; border: 0; border-radius: var(--r-inner);
                   text-align: left; cursor: pointer; }
+  /* A row of the plan to read: nothing opens, so nothing invites a tap; its panel follows close under it. */
+  .exercisehead.flat { min-height: 0; padding-bottom: var(--space-1); cursor: default; }
   .move { display: flex; flex-direction: column; gap: 2px; min-width: 0; width: 100%; }
   .titleline { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .titleline strong { font: 600 var(--fs-ui)/1.3 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
@@ -598,8 +622,7 @@
   input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   /* The prescribed dose as the placeholder, a size down so "8 reps/side" holds in a phone's column. */
   input::placeholder { color: var(--ink-2); font-weight: 500; font-size: var(--fs-small); }
-  .bodyweight { display: flex; min-height: 44px; align-items: center; padding: 0 6px;
-                font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
+  .bodyweight { min-height: 44px; }
   /* Skip is an inline action, so an underlined word (DESIGN.md, principle 4); a cross read as delete. */
   .skip { width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-control); background: transparent;
           color: var(--ink-2); cursor: pointer; display: inline-grid; place-items: center;
@@ -627,7 +650,6 @@
     .count { flex: 1 1 100%; max-width: none; }
     /* With no clock to offer (a session done, or read only), the save word keeps the counter's row. */
     .statusbar:not(:has(.start, .clock)) .count { flex-basis: 0; }
-    .blockhead { align-items: start; }
     /* The reps column holds its placeholder ("8 reps/side"); the load or BW takes what is left. */
     .setrow { grid-template-columns: 44px 14px minmax(88px, 1.6fr) minmax(44px, 1fr) 0 44px; gap: var(--space-1); }
   }
