@@ -20,20 +20,23 @@ export function dueText(row) {
   }
 }
 
-/** A due row's tag: its state in words, never by colour alone. `warn` marks what is overdue. */
-export function dueTag(row) {
-  if (row.state === "gap") return { text: "Gap", warn: false };
-  if (row.state === "today") return { text: "Today", warn: false };
+/**
+ * A due row's state, in words and in the quiet ink: what is due is the athlete's Claude's to settle,
+ * so the screen says it and does not alarm (the design critic of 2026-12-03). The plan's gaps fold
+ * into one line of their own and take no state.
+ */
+export function dueState(row) {
+  if (row.state === "today") return "Today";
   const days = Math.abs(row.days ?? 0);
-  if (row.state === "overdue") return { text: `${count(days, "day")} overdue`, warn: true };
-  return { text: days === 1 ? "Tomorrow" : `In ${days} days`, warn: false };
+  if (row.state === "overdue") return `${count(days, "day")} overdue`;
+  return days === 1 ? "Tomorrow" : `In ${days} days`;
 }
 
-/** A week's line under its intent: the hours aimed for and what is drafted. */
+/** A week's facts under its intent, each kept whole on a narrow line: the hours aimed for and what is drafted. */
 export function weekFacts(week) {
   const hours = hoursText(week.hours_min, week.hours_max);
   const drafted = week.sessions ? `${count(week.sessions, "session")} drafted` : "Not drafted yet";
-  return [hours ? `Aimed for ${hours}` : null, drafted].filter(Boolean).join(" · ");
+  return [hours ? `Aimed for ${hours}` : null, drafted].filter(Boolean);
 }
 
 /** A week's handle beside its number: this week and the next by name. */
@@ -72,16 +75,12 @@ export function ruleTag(rule) {
   return rule.rule_class === "restriction" ? "Restriction" : "Plan rule";
 }
 
-/** A hypothesis's check day as its tag says it; `warn` once the day has passed. */
-export function checkTag(hypothesis, today) {
-  if (!hypothesis.check_on) return { text: "No check date", warn: false };
-  if (hypothesis.check_on < today) return { text: `Check was ${fmtDate(hypothesis.check_on)}`, warn: true };
-  return { text: `Check ${fmtDate(hypothesis.check_on)}`, warn: false };
-}
-
-/** A gate's tag: its state and its day. */
-export function gateTag(gate) {
-  return gate.due_on ? `Open · ${fmtDate(gate.due_on)}` : "Open";
+/**
+ * A gate's or a hypothesis's check day, said the same way in both sections and whether it has passed
+ * or not: Due and open alone says how late a check is, once.
+ */
+export function checkDay(on) {
+  return on ? `Check ${fmtDate(on)}` : "No check date";
 }
 
 /** A measure on one line: "CSS when written: 1:22 /100 m, today: 1:21 /100 m". */

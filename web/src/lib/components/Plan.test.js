@@ -18,17 +18,39 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  test("a due line says its state in words, never by colour alone", () => {
-    const html = text(render(Plan, { props: { plan: fullPlan() } }).body);
+  test("a due line says its state in words, never by colour alone, and never as a chip", () => {
+    const body = bare(render(Plan, { props: { plan: fullPlan() } }).body);
+    const html = text(body);
     for (const words of ["Gate: Base 2 exit 5 days overdue", "Injury check 1 day overdue",
-      "Review: No downhill run repeats Today", "Check: Two swims a week hold CSS. In 14 days",
-      "Week 51, 2026 has no role yet Gap", "Half-distance triathlon: no phase covers it Gap",
-      "No phase from Mon 21 Dec to Sun 27 Dec Gap"]) expect(html).toContain(words);
+      "Review: No downhill run repeats Today", "Check: Two swims a week hold CSS. In 14 days"]) expect(html).toContain(words);
+    // DESIGN.md: chips only to choose, never to state (the design audit of 2026-12-03 counted about 25).
+    expect(body).not.toMatch(/class="tag[ "]/);
+    // What is due is the athlete's Claude's to settle: said in the quiet ink, never as an alarm.
+    expect(body).not.toMatch(/\bwarn\b/);
   });
 
-  test("the check-ins that wait come from the inbox count, with a way to Today", () => {
+  // A change says New or Withdrawn as a word in its line, its space kept (a template's {#if} drops
+  // the space at its start: the first capture read "Other source· Added").
+  test("a change says Added in its line, not a chip", () => {
+    const body = bare(render(Plan, { props: { plan: fullPlan() } }).body);
+    const whens = [...body.matchAll(/<span class="when[^"]*">([^<]*)<\/span>/g)].map((m) => m[1]);
+    expect(whens.some((w) => w.endsWith(" · Added"))).toBe(true);
+    expect(whens.every((w) => !/\S· /.test(w))).toBe(true);
+    expect(text(body)).not.toMatch(/\bNew\b/);
+  });
+
+  // The plan's gaps are the athlete's Claude's to fill, and the weeks below say which have no role:
+  // one line says how many, and Show lists them (the audit found four gap rows opening the screen).
+  test("the plan's gaps fold into one line", () => {
+    const html = text(render(Plan, { props: { plan: fullPlan() } }).body);
+    expect(html).toContain("3 gaps in the plan Show");
+    expect(html).not.toContain("has no role yet");
+    expect(html).not.toContain("Gap");
+  });
+
+  test("the check-ins that wait come first, from the inbox count, with a way to Today", () => {
     const one = bare(render(Plan, { props: { plan: fullPlan(), waiting: 1 } }).body);
-    expect(text(one)).toContain("1 check-in waits on you");
+    expect(text(one)).toContain("Due and open 1 check-in waits on you Today ›");
     expect(one).toMatch(/<button[^>]*class="go[^"]*"[^>]*>Today/);
     expect(text(render(Plan, { props: { plan: fullPlan(), waiting: 2 } }).body)).toContain("2 check-ins wait on you");
     expect(text(render(Plan, { props: { plan: fullPlan(), waiting: 0 } }).body)).not.toContain("wait on you");
@@ -36,7 +58,7 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
 
   test("the current phase is marked by its word as well as its colour", () => {
     const html = bare(render(Plan, { props: { plan: fullPlan() } }).body);
-    expect(html).toMatch(/class="tag now[^"]*">Now</);
+    expect(html).toMatch(/class="state now[^"]*">Now</);
     expect(html).toContain('aria-label="Season from Nov 2026 to Jun 2027: 2 phases, 2 goals; today in Base 2."');
     expect(text(html)).toContain("Raise the aerobic floor on the bike.");
   });
@@ -44,9 +66,12 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
   test("each week is a named button to its Calendar week, with its role, hours and drafts", () => {
     const html = bare(render(Plan, { props: { plan: fullPlan() } }).body);
     expect(html).toContain('aria-label="Week 48, 23–29 Nov, this week: Hold. Open it in the Calendar"');
-    expect(text(html)).toContain("Aimed for 7:30–8 h · 5 sessions drafted");
+    // The role is a word at the row's end, as every section's state is; never a chip.
+    expect(html).toMatch(/<span class="state[^"]*">Hold<\/span>/);
+    // Each fact whole, so a narrow line breaks after the dot (the critic read "10 / sessions drafted").
+    expect(html).toMatch(/<span class="fact[^"]*">Aimed for 7:30–8 h<\/span>(\u00a0|&nbsp;)· <span class="fact[^"]*">5 sessions drafted</);
     expect(text(html)).toContain("Aimed for 8–9:30 h · Not drafted yet");
-    expect(text(html)).toContain("W51 14–20 Dec No role");
+    expect(text(html)).toContain("W51 14–20 Dec No role Not drafted yet");
   });
 
   test("a rule says who set it, its sports, what lifts it and its review", () => {
@@ -65,10 +90,14 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     expect(text(html)).toContain("When written: Thu 12 Nov.");
   });
 
-  test("a hypothesis past its check day says so in words", () => {
+  // How late a check is, Due and open says once; a gate and a hypothesis say their check day alike,
+  // passed or not (the critic of 2026-12-03 read "4 days overdue" and "Check was Sun 29 Nov" as two facts).
+  test("a gate and a hypothesis say their check day alike, passed or not", () => {
     const html = text(render(Plan, { props: { plan: fullPlan() } }).body);
-    expect(html).toContain("Two swims a week hold CSS. Check was Sun 15 Nov");
+    expect(html).toContain("Two swims a week hold CSS. Check Sun 15 Nov");
     expect(html).toContain("The lower saddle helps. Check Sat 12 Dec");
+    expect(html).not.toContain("Check was");
+    expect(html).not.toMatch(/Open · /);
   });
 
   test("ten changes show; the rest behind All changes; a before is said, not only struck", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { dueTag, fieldValue, measureLine, sportsText, timeline, weekFacts, weekName } from "./planScreen.js";
+import { checkDay, dueState, fieldValue, measureLine, sportsText, timeline, weekFacts, weekName } from "./planScreen.js";
 
 describe("the Plan screen's words", () => {
   test("a stamped value with no plain figure is said, not dashed", () => {
@@ -9,18 +9,22 @@ describe("the Plan screen's words", () => {
       .toBe("CSS when written: 1:22 /100 m, today: 1:21 /100 m");
   });
 
-  test("a due tag counts its days and never leans on colour alone", () => {
-    expect(dueTag({ state: "overdue", days: -1 })).toEqual({ text: "1 day overdue", warn: true });
-    expect(dueTag({ state: "overdue", days: -6 })).toEqual({ text: "6 days overdue", warn: true });
-    expect(dueTag({ state: "today", days: 0 }).text).toBe("Today");
-    expect(dueTag({ state: "soon", days: 1 }).text).toBe("Tomorrow");
-    expect(dueTag({ state: "soon", days: 8 }).text).toBe("In 8 days");
-    expect(dueTag({ state: "gap" }).text).toBe("Gap");
+  test("a due state counts its days in words", () => {
+    expect(dueState({ state: "overdue", days: -1 })).toBe("1 day overdue");
+    expect(dueState({ state: "overdue", days: -6 })).toBe("6 days overdue");
+    expect(dueState({ state: "today", days: 0 })).toBe("Today");
+    expect(dueState({ state: "soon", days: 1 })).toBe("Tomorrow");
+    expect(dueState({ state: "soon", days: 8 })).toBe("In 8 days");
+  });
+
+  test("a gate's and a hypothesis's check day read alike, passed or not", () => {
+    expect(checkDay("2026-11-28")).toBe("Check Sat 28 Nov");
+    expect(checkDay(null)).toBe("No check date");
   });
 
   test("a week's facts and its name", () => {
-    expect(weekFacts({ hours_min: 8, hours_max: 10, sessions: 1 })).toBe("Aimed for 8–10 h · 1 session drafted");
-    expect(weekFacts({ hours_min: null, hours_max: null, sessions: 0 })).toBe("Not drafted yet");
+    expect(weekFacts({ hours_min: 8, hours_max: 10, sessions: 1 })).toEqual(["Aimed for 8–10 h", "1 session drafted"]);
+    expect(weekFacts({ hours_min: null, hours_max: null, sessions: 0 })).toEqual(["Not drafted yet"]);
     const weeks = [{ current: false }, { current: true }, { current: false }, { current: false }];
     expect(weeks.map((w) => weekName(w, weeks))).toEqual(["", "This week", "Next week", ""]);
   });

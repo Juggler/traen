@@ -1,18 +1,20 @@
 ---
-summary: "What is due: overdue, today and the next 14 days; the plan's gaps; the check-ins waiting."
+summary: "The check-ins waiting, then what is due: overdue, today and the next 14 days; the plan's gaps in one line."
 intent: active
 built: done
 ---
 
 # Due and open
 
-The first section lists each open gate, hypothesis check, rule review, goal and injury or illness
-check that is overdue, due today or due within 14 days, oldest first, each with its state in words
-("5 days overdue", "Today", "In 8 days"). An injury or illness check is named by its type alone.
+The first section opens on the day's check-ins still to answer, counted from Today's own read, with a
+way to Today: the one thing the athlete does here. Then each open gate, hypothesis check, rule review,
+goal and injury or illness check that is overdue, due today or due within 14 days, oldest first, each
+with its state as a word ("5 days overdue", "Today", "In 8 days"). An injury or illness check is named
+by its type alone.
 
-Then the plan's gaps: a coming week of the current phase with no role, a goal no phase covers, and
-days between two phases. Last, the day's check-ins still to answer, counted from Today's own read,
-with a way to Today. The same rules decide what the opening read for the athlete's Claude lists.
+Last, the plan's gaps fold into one line ("3 gaps in the plan") that Show opens: a coming week of the
+current phase with no role, a goal no phase covers, and days between two phases. The same rules decide
+what the opening read for the athlete's Claude lists.
 
 ## Works when
 

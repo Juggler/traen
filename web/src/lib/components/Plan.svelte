@@ -3,8 +3,11 @@
   // and open, the season, the weeks of the current phase, what is in force, the gates, the open
   // hypotheses, and the changes. An empty section is left out. Read-only: nothing here writes.
   // Every text is the plan's own, rendered as text. Orange marks the current phase alone; a state is
-  // said in words beside any colour (UX-014).
-  import { changeWhen, checkTag, dueTag, dueText, fieldValue, gateTag, measureLine, ruleTag, reviewText, setByLabel, sportsText, timeline, timelineLabel, weekFacts, weekName, weekNumber } from "../planScreen.js";
+  // said in words beside any colour (UX-014), a word, never a chip (DESIGN.md: chips only to choose).
+  // Due and open leads with the one thing the athlete does here, the check-ins that wait, and folds
+  // the plan's gaps into one line: they are the athlete's Claude's to fill, and the weeks below say
+  // which have no role (the design audit of 2026-12-03 found Plan opening on bookkeeping).
+  import { changeWhen, checkDay, dueState, dueText, fieldValue, measureLine, ruleTag, reviewText, setByLabel, sportsText, timeline, timelineLabel, weekFacts, weekName, weekNumber } from "../planScreen.js";
   import { dayRange, fmtDate, weekDates } from "../dates.js";
   import { count, roleLabel } from "../words.js";
 
@@ -12,12 +15,15 @@
 
   const SHOWN = 10;
   let allChanges = $state(false);
+  let showGaps = $state(false);
 
   const season = $derived(plan.season);
   const line = $derived(season ? timeline(season, plan.today) : null);
   const current = $derived(season?.phases.find((p) => p.current) ?? null);
   const changes = $derived(allChanges ? plan.changes : plan.changes.slice(0, SHOWN));
   const hidden = $derived(plan.changes.length - SHOWN);
+  const dueNow = $derived(plan.due.filter((row) => row.state !== "gap"));
+  const gaps = $derived(plan.due.filter((row) => row.state === "gap"));
   const empty = $derived(!plan.due.length && !season && !plan.weeks.length && !plan.rules.length
                          && !plan.gates.length && !plan.hypotheses.length && !plan.changes.length);
 </script>
@@ -58,19 +64,27 @@
     <section class="card" aria-labelledby="plan-due-h">
       <h2 id="plan-due-h">Due and open</h2>
       <ul class="rows">
-        {#each plan.due as row, i (row.kind + (row.item_id ?? row.iso_week ?? row.gap_from) + i)}
-          {@const tag = dueTag(row)}
-          <li class="due">
-            <span class="ititle">{dueText(row)}</span>
-            <span class="tag" class:warn={tag.warn}>
-              {#if tag.warn}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 2.5v4.2M6 9.2v.3" /></svg>{/if}{tag.text}
-            </span>
-          </li>
-        {/each}
         {#if waiting}
           <li class="due">
             <span class="ititle">{count(waiting, "check-in waits", "check-ins wait")} on you</span>
             <button type="button" class="go" onclick={ontoday}>Today<span aria-hidden="true"> ›</span></button>
+          </li>
+        {/if}
+        {#each dueNow as row, i (row.kind + (row.item_id ?? row.iso_week ?? row.gap_from) + i)}
+          <li class="due"><span class="ititle">{dueText(row)}</span><span class="state">{dueState(row)}</span></li>
+        {/each}
+        {#if gaps.length}
+          <li class="gaps">
+            <div class="due">
+              <span class="ititle">{count(gaps.length, "gap")} in the plan</span>
+              <button type="button" class="go" aria-expanded={showGaps} aria-controls="plan-gaps"
+                      onclick={() => (showGaps = !showGaps)}>{showGaps ? "Hide" : "Show"}</button>
+            </div>
+            {#if showGaps}
+              <ul class="gaplist" id="plan-gaps">
+                {#each gaps as row, i (row.kind + (row.item_id ?? row.iso_week ?? row.gap_from) + i)}<li>{dueText(row)}</li>{/each}
+              </ul>
+            {/if}
           </li>
         {/if}
       </ul>
@@ -103,7 +117,7 @@
             <li class="ph" class:cur={p.current}>
               <div class="line">
                 <span class="ititle">{p.title}</span>
-                {#if p.current}<span class="tag now">Now</span>{:else}<span class="d tnum">{dayRange(p.starts_on, p.ends_on)}</span>{/if}
+                {#if p.current}<span class="state now">Now</span>{:else}<span class="d tnum">{dayRange(p.starts_on, p.ends_on)}</span>{/if}
               </div>
               {#if p.current}
                 <p class="d tnum">{dayRange(p.starts_on, p.ends_on)} · {count(p.weeks, "week")}</p>
@@ -119,7 +133,7 @@
             <li>
               <div class="line">
                 <span class="ititle"><svg class="gmark" class:a={g.priority === "A"} viewBox="0 0 12 10" aria-hidden="true"><path d="M6 1 11 9H1z" /></svg>{g.title}</span>
-                <span class="tag">{g.priority} · {fmtDate(g.on)}</span>
+                <span class="state tnum">{g.priority} · {fmtDate(g.on)}</span>
               </div>
               <p class="sub">Target: {g.target}</p>
               {#each g.measures as m, i (i)}<p class="sub tnum">{measureLine(m)}</p>{/each}
@@ -142,12 +156,10 @@
                     aria-label="Week {weekNumber(w.iso_week)}, {weekDates(w)}{name ? `, ${name.toLowerCase()}` : ""}: {roleLabel(w.role)}. Open it in the Calendar">
               <span class="n"><span>W{weekNumber(w.iso_week)}</span><small>{weekDates(w)}</small></span>
               <span class="wmain">
-                <span class="line">
-                  <span class="ititle">{name}</span>
-                  <span class="tag" class:warn={!w.role}>{roleLabel(w.role)}</span>
-                </span>
+                <span class="line"><span class="ititle">{name}</span><span class="state">{roleLabel(w.role)}</span></span>
                 {#if w.intent}<span class="body">{w.intent}</span>{/if}
-                <span class="nums tnum">{weekFacts(w)}</span>
+                <!-- Each fact whole: a narrow line breaks after the dot, never inside "10 sessions drafted". -->
+                <span class="nums tnum">{#each weekFacts(w) as fact, i (i)}{i ? "\u00a0· " : ""}<span class="fact">{fact}</span>{/each}</span>
               </span>
               <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
             </button>
@@ -164,7 +176,7 @@
       <ul class="rows">
         {#each plan.rules as r (r.id)}
           <li>
-            <div class="line"><span class="ititle">{r.title}</span><span class="tag">{ruleTag(r)}</span></div>
+            <div class="line"><span class="ititle">{r.title}</span><span class="state">{ruleTag(r)}</span></div>
             <dl class="kv">
               <dt>Set by</dt><dd>{setByLabel(r.set_by)}</dd>
               <dt>Sports</dt><dd>{sportsText(r)}</dd>
@@ -184,7 +196,7 @@
       <ul class="rows">
         {#each plan.gates as g (g.id)}
           <li>
-            <div class="line"><span class="ititle">{g.title}</span><span class="tag">{gateTag(g)}</span></div>
+            <div class="line"><span class="ititle">{g.title}</span><span class="state">{checkDay(g.due_on)}</span></div>
             {#if g.about}<p class="sub">About {g.about}</p>{/if}
             <p class="body">{g.check}</p>
             <dl class="kv">
@@ -203,9 +215,8 @@
       <h2 id="plan-hyp-h">Open hypotheses</h2>
       <ul class="rows">
         {#each plan.hypotheses as h (h.id)}
-          {@const tag = checkTag(h, plan.today)}
           <li>
-            <div class="line"><span class="ititle">{h.claim}</span><span class="tag" class:warn={tag.warn}>{tag.text}</span></div>
+            <div class="line"><span class="ititle">{h.claim}</span><span class="state">{checkDay(h.check_on)}</span></div>
             <dl class="kv">
               <dt>Would change it</dt><dd>{h.would_change}</dd>
               {#if h.measures.length}<dt>Measures</dt><dd>{#each h.measures as m, i (i)}<span class="mline tnum">{measureLine(m)}</span>{/each}</dd>{/if}
@@ -222,8 +233,8 @@
       <ul class="rows" id="plan-changes-list">
         {#each changes as c, i (c.item_id + c.on + i)}
           <li class="chg">
-            <span class="when">{changeWhen(c)}</span>
-            <div class="line"><span class="ititle">{c.label}</span>{#if c.withdrawn}<span class="tag">Withdrawn</span>{:else if c.created}<span class="tag">New</span>{/if}</div>
+            <span class="when">{changeWhen(c)}{c.withdrawn ? " · Withdrawn" : c.created ? " · Added" : ""}</span>
+            <p class="ititle">{c.label}</p>
             <p class="body">{c.reason}</p>
             {#if c.fields.length}
               <dl class="diff">
@@ -270,18 +281,18 @@
   .cap { margin: var(--space-2) 0 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .foot { text-align: center; }
   .d, .nums { font: 500 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); }
-  .tag { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2);
-         border-radius: var(--r-chip); background: var(--surface-2); font: 600 var(--fs-meta)/1.4 var(--font-ui);
-         color: var(--ink-1); white-space: nowrap; }
-  .tag.warn { background: var(--warn-soft); color: var(--warn); }
-  .tag svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-  .tag.now { background: var(--accent-chip-bg); color: var(--accent-text); }
+  /* A state is a word at the row's end in the quiet ink, never a chip and never an alarm: what is due
+     is the athlete's Claude's to settle. The current phase's Now takes ink, its bar the orange. */
+  .state { flex: 0 0 auto; font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+  .state.now { color: var(--ink-0); }
 
   /* Due and open */
   .due { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .go { flex: 0 0 auto; min-height: 44px; min-width: 44px; padding: 0 var(--space-2); margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0;
         border: none; background: none; cursor: pointer; font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0);
         text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; border-radius: var(--r-bar); }
+  .gaplist { margin: 0 0 var(--space-1); padding: 0 0 0 var(--space-4); font: 400 var(--fs-small)/1.6 var(--font-ui);
+             color: var(--ink-1); }
   .go:focus-visible, .more:focus-visible, .wk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* The season's line: months, the phases as bars (the current one orange), today, the goals. */
@@ -312,6 +323,7 @@
   .n small { font: 500 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2); }
   .wmain { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .wmain .body { margin: 0; }
+  .fact { white-space: nowrap; }
   .chev { width: 18px; height: 18px; align-self: center; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
   /* Rules, gates, hypotheses: their fields as a short list. */
@@ -329,6 +341,7 @@
 
   /* Changes */
   .when { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
+  .chg .ititle { display: block; margin: 0; }
   .diff { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 0;
           font: 500 var(--fs-small)/1.4 var(--font-ui); }
   .diff dt { color: var(--ink-2); font-weight: 600; }

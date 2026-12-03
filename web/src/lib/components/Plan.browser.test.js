@@ -61,6 +61,21 @@ describe("the Plan screen, mounted", () => {
     expect(el.querySelectorAll("li.chg")[1].textContent).toContain("Withdrawn");
   });
 
+  it("Show lists the plan's gaps under their line, and Hide folds them again", () => {
+    const el = show(fullPlan());
+    const fold = [...el.querySelectorAll("li.gaps button.go")][0];
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    expect(el.querySelector("#plan-gaps")).toBeNull();
+    fold.click();
+    flushSync();
+    expect(fold.getAttribute("aria-expanded")).toBe("true");
+    expect([...el.querySelectorAll("#plan-gaps li")].map((li) => li.textContent)).toEqual([
+      "Week 51, 2026 has no role yet", "Half-distance triathlon: no phase covers it", "No phase from Mon 21 Dec to Sun 27 Dec"]);
+    fold.click();
+    flushSync();
+    expect(el.querySelector("#plan-gaps")).toBeNull();
+  });
+
   it("the Plan tab's flag is kept for its own account only", () => {
     setPlanTab(true, "a@example.test");
     restorePlanTab("b@example.test");

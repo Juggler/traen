@@ -8,7 +8,7 @@ built: done
 
 Each change to a goal, phase, week, gate, rule or hypothesis shows its day, who made it (named as on a
 session's changes: "Your Claude" for the athlete's own Claude, "By hand" for a person at the command
-line, else "Other source"), the item, the reason given and, for each named field it changed, the
+line, else "Other source") and whether it added or withdrew the item, the item, the reason given and, for each named field it changed, the
 value before (struck through and said as "before") and after. Ten show; "All changes" shows up to fifty,
 and says how many there are in all.
 
