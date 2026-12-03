@@ -203,6 +203,14 @@ describe("thinLabels", () => {
     expect(out.map((l) => [l.text, l.anchor, l.x])).toEqual([["May", "start", 0], ["Nov", "end", 200]]);
   });
 
+  // Production's case at 1280 px, 3 December: "Today" hugs the right edge, and the month before it
+  // was kept by a width per letter under what the caption sets (it overlapped "Today" by a pixel).
+  it("takes a label's width as the caption sets it, so a month never runs into Today", () => {
+    const out = thinLabels([{ x: 445, text: "Today", today: true }, { x: 412.2, text: "Nov" }, { x: 380.4, text: "Oct" }],
+                           { left: 34, right: 458 });
+    expect(out.map((l) => l.text)).toEqual(["Oct", "Today"]);
+  });
+
   it("drops a label wider than the axis", () => {
     expect(thinLabels([{ x: 10, text: "A very long label indeed" }], { left: 0, right: 40, charW: 10 })).toEqual([]);
   });

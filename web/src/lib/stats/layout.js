@@ -167,8 +167,13 @@ export function yearEndLabels({ priors, current, lines = [], bounds, charW = 7, 
   return { priors: placedPriors, current: placed ?? placeLabels([{ candidates }], { points, taken, bounds })[0] ?? null };
 }
 
-/** How wide a tick label at the caption size is taken to be, per character: a touch over the widest figure. */
-const CHAR_W = 6.4;
+/**
+ * How wide a tick label at the caption size (12 px) is taken to be, per character. Measured in Archivo:
+ * a figure is 7 px, a month's name 7 to 8 px a letter ("Nov" 23 px), the current day's "Today" in bold
+ * 35 px. At 6.4 (an older, smaller caption) "Nov" ran into "Today" on the weekly load's year once the
+ * day fell early in December (CI, 2026-12-03).
+ */
+const CHAR_W = 7.6;
 
 /**
  * X-axis labels that never collide and never leave the plot. `items`, most important first, each hold
