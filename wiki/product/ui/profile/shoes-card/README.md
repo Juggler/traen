@@ -9,11 +9,11 @@ built: done
 The Shoes card lists each active shoe with its type, its distance in whole km, its runs, the runs that
 carried no distance and its limit, and once it is reached the sentence "<shoe> has reached <n> km, the
 limit you set." in its place. Retired
-shoes sit apart, folded. The athlete adds a shoe (name, one of seven types with its one line, the distance
-it has already run, and a warn-at that starts empty because traen suggests no number), edits one, marks
-the first choice of its type, retires one from its edit and brings it back. No shoe is ever deleted. Below the list:
+ones sit apart, folded. The athlete adds a shoe (name, one of seven types with its one line, the distance
+it has already run, and a warn-at that starts empty because traen suggests no number). A shoe's row opens its
+edit, which also marks it first choice of its type or retires it, to bring back later. No shoe is deleted. Below the list:
 the km in runs with no shoe, with those runs one tap away to put a shoe on each, and the self-reports kept
-beside a recording that may count a run twice. Then which shoe traen uses for which kind of run (its own
+beside a recording that may count a run twice. Then which shoe traen uses for each kind of run (its own
 page).
 
 ## Works when
@@ -26,3 +26,5 @@ page).
   verified: tests/traen/pages/test_shoe_pages.py::test_the_runs_with_no_shoe_add_up_to_the_kilometres_with_no_shoe
 - AC-4: WHEN a self-report is kept beside its recording THEN it is not listed as a run with no shoe.
   verified: tests/traen/pages/test_shoe_pages.py::test_a_kept_self_report_is_not_listed_as_a_run_with_no_shoe
+- AC-5: WHEN the athlete taps a shoe's row THEN its edit opens there, with its first choice and Retire, and no other button stands on the row.
+  verified: web-tests

@@ -178,9 +178,9 @@ export function changedRows(before, after, retiredName = null) {
 
 /**
  * The add or edit form's fields as the API takes them, or `{ error }` naming what to fix. Warn-at stays
- * empty unless filled (null), and is a whole number of kilometres when it is.
+ * empty unless filled (null), and is a whole number of kilometres when it is. Both forms set the first choice.
  */
-export function shoeBody(fields, { edit = false } = {}) {
+export function shoeBody(fields) {
   const name = String(fields.name ?? "").trim();
   if (!name) return { error: "Give the shoe a name." };
   if (name.length > 60) return { error: "Keep the name to 60 characters." };
@@ -194,7 +194,7 @@ export function shoeBody(fields, { edit = false } = {}) {
     if (!Number.isInteger(warn) || warn <= 0) return { error: "Warn at is a whole number of km, or empty." };
   }
   const body = { name, shoe_type: fields.shoe_type, starting_km: starting, warn_at_km: warn };
-  if (!edit) body.first_choice = !!fields.first_choice;
+  body.first_choice = !!fields.first_choice;
   return { body };
 }
 

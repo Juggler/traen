@@ -142,8 +142,8 @@ describe("the shoes card", () => {
     expect(shoeBody({ name: "x", shoe_type: "daily", warn_at_km: "499.6" }).error).toBe("Warn at is a whole number of km, or empty.");
     expect(shoeBody({ name: "x", shoe_type: "daily", warn_at_km: 600 }).body.warn_at_km).toBe(600);
     expect(shoeBody({ name: "", shoe_type: "daily" }).error).toBe("Give the shoe a name.");
-    expect(shoeBody({ name: "x", shoe_type: "daily", warn_at_km: null }, { edit: true }).body)
-      .toEqual({ name: "x", shoe_type: "daily", starting_km: 0, warn_at_km: null });
+    expect(shoeBody({ name: "x", shoe_type: "daily", warn_at_km: null, first_choice: true }).body)
+      .toEqual({ name: "x", shoe_type: "daily", starting_km: 0, warn_at_km: null, first_choice: true });
   });
 
   it("reads a refusal's sentence, and a 422's fields", () => {
