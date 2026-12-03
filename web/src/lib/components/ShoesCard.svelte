@@ -7,7 +7,9 @@
   // after each one the list is read again and the pages refresh (shoes.svelte.js). Under the shoes, "Which shoe
   // for which run" (WP46 PR 2): every kind of run with the shoe traen uses, as the server computes it, and a
   // control per row to set another active shoe or go back to traen's order; after a shoe is added or retired,
-  // the rows whose shoe changed are marked until the card is read again.
+  // the rows whose shoe changed are marked until the card is read again. A row says its kind and shoe, and
+  // opens to its control: eleven open selects took 1,500 px of the phone's Profile and nine said "traen's
+  // order" (the design critic of 2026-12-03; DESIGN.md principle 6).
   import Button from "./Button.svelte";
   import Fold from "./Fold.svelte";
   import LoadError from "./LoadError.svelte";
@@ -16,6 +18,7 @@
   import { openActivity } from "../activityNav.svelte.js";
   import { fmtDate } from "../dates.js";
   import { count } from "../words.js";
+  import { tick } from "svelte";
   import {
     addShoe, changeInList, changeShoe, changedRows, loadShoes, loadUnassignedRuns, runCount, setActivityShoe, setKindShoe,
     shoeBody, shoeWrites, splitShoes, tableWithPin, typeLabel, wholeKm,
@@ -70,6 +73,14 @@
   // "Which shoe for which run": the rows whose shoe an add or a retirement changed, kind -> mark. Kept while
   // this card stays mounted: the snapshot's refetch after a write does not read the change again.
   let changed = $state({});
+  // The one row whose control is open, by its kind.
+  let editing = $state(null);
+  async function editKind(kind) {
+    editing = editing === kind ? null : kind;
+    if (editing === null) return;
+    await tick();
+    document.getElementById(`${uid}-k-${kind}`)?.focus();
+  }
   const table = $derived(list?.table ?? []);
   const activeShoes = $derived(groups.active);
 
@@ -232,24 +243,36 @@
             {#each table as row (row.kind)}
               {@const mark = row.retired_note ?? changed[row.kind] ?? null}
               <li class="kind">
-                <div class="kwhat">
-                  <span class="klabel">{row.label}</span>
-                  <span class="kshoe" class:empty={!row.shoe}>{row.shoe?.name ?? row.sentence ?? "No shoe"}</span>
-                  {#if row.set_by_you || row.stand_in || mark}
-                    <span class="kmarks">
-                      {#if row.set_by_you}<span class="kset">Set by you</span>{/if}
-                      {#if row.stand_in}<span class="kmark">{row.stand_in}</span>{/if}
-                      {#if mark}<span class="kmark kchanged">{mark}</span>{/if}
-                    </span>
-                  {/if}
-                </div>
+                {#snippet what()}
+                  <span class="kwhat">
+                    <span class="klabel">{row.label}</span>
+                    <span class="kshoe" class:empty={!row.shoe}>{row.shoe?.name ?? row.sentence ?? "No shoe"}</span>
+                    {#if row.set_by_you || row.stand_in || mark}
+                      <span class="kmarks">
+                        {#if row.set_by_you}<span class="kset">Set by you</span>{/if}
+                        {#if row.stand_in}<span class="kmark">{row.stand_in}</span>{/if}
+                        {#if mark}<span class="kmark kchanged">{mark}</span>{/if}
+                      </span>
+                    {/if}
+                  </span>
+                {/snippet}
                 {#if row.kind !== "test"}
-                  <select class="kpick" aria-label="Shoe for {row.label}" value={row.set_by_you ? row.shoe?.id ?? "" : ""}
-                          disabled={!!shoeWrites.busy[`kind:${row.kind}`]}
-                          onchange={(e) => pinKind(row, e.currentTarget.value)}>
-                    <option value="">traen's order</option>
-                    {#each activeShoes as s (s.id)}<option value={s.id}>{s.name} ({wordOf[s.shoe_type] ?? s.shoe_type})</option>{/each}
-                  </select>
+                  <button type="button" class="khead" aria-expanded={editing === row.kind} aria-controls="{uid}-k-{row.kind}"
+                          onclick={() => editKind(row.kind)}>
+                    {@render what()}
+                    <svg class="kchev" class:up={editing === row.kind} viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                  </button>
+                  {#if editing === row.kind}
+                    <select id="{uid}-k-{row.kind}" class="kpick" aria-label="Shoe for {row.label}"
+                            value={row.set_by_you ? row.shoe?.id ?? "" : ""}
+                            disabled={!!shoeWrites.busy[`kind:${row.kind}`]}
+                            onchange={(e) => pinKind(row, e.currentTarget.value)}>
+                      <option value="">traen's order</option>
+                      {#each activeShoes as s (s.id)}<option value={s.id}>{s.name} ({wordOf[s.shoe_type] ?? s.shoe_type})</option>{/each}
+                    </select>
+                  {/if}
+                {:else}
+                  {@render what()}
                 {/if}
                 {#if shoeWrites.errors[`kind:${row.kind}`]}<p class="kerr" role="alert">{shoeWrites.errors[`kind:${row.kind}`]}</p>{/if}
               </li>
@@ -420,7 +443,16 @@
   .kinds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   .kind { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--divider); min-width: 0; }
   .kind:last-child { border-bottom: none; }
-  .kwhat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .kwhat { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+  /* A kind's row is one control that opens to its shoe's choice; the chevron turns over as it opens. */
+  .khead { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; padding: 0; border: none;
+           background: none; text-align: left; cursor: pointer; color: inherit; border-radius: var(--r-tag); }
+  .khead:hover .kshoe { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .khead:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .kchev { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round;
+           stroke-linejoin: round; transition: transform var(--dur-1) var(--ease); }
+  .kchev.up { transform: rotate(180deg); }
+  .kpick { max-width: 320px; }
   .klabel { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .kshoe { font: 700 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
   .kshoe.empty { font-weight: 500; color: var(--ink-2); }
@@ -430,8 +462,4 @@
   .kmark { font: 400 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .kchanged { font-weight: 600; color: var(--ink-1); }
   .kerr { margin: 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--missed); }
-  @media (min-width: 721px) {
-    .kind { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); align-items: center; column-gap: var(--space-4); }
-    .kind .kerr { grid-column: 1 / -1; }
-  }
 </style>

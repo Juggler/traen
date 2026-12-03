@@ -49,6 +49,11 @@ afterEach(async () => {
 const text = (el = target) => el.textContent.replace(/\s+/g, " ").trim();
 const rows = () => [...target.querySelectorAll(".kinds .kind")];
 const rowOf = (label) => rows().find((r) => text(r.querySelector(".klabel")) === label);
+// A kind's control shows once its row is opened (one row at a time).
+const selectOf = (label) => {
+  if (!rowOf(label).querySelector("select")) { rowOf(label).querySelector("button.khead").click(); flushSync(); }
+  return rowOf(label).querySelector("select");
+};
 const button = (label) => [...target.querySelectorAll("button")].find((b) => text(b) === label);
 
 describe("Which shoe for which run", () => {
@@ -72,12 +77,29 @@ describe("Which shoe for which run", () => {
   it("offers every active shoe and traen's order on a row, each control labelled", () => {
     vi.stubGlobal("fetch", vi.fn());
     app = mount(ShoesCard, { target, props: { card: card() } });
-    const select = rowOf("Long run").querySelector("select");
+    const select = selectOf("Long run");
     expect(select.getAttribute("aria-label")).toBe("Shoe for Long run");
     expect([...select.options].map((o) => o.textContent)).toEqual([
       "traen's order", "Soft pair (max-cushion shoe)", "Grey pair (daily shoe)", "Fast pair (race shoe)"]);
     expect(select.value).toBe(""); // from the order
-    expect(rowOf("Fast intervals off the track").querySelector("select").value).toBe("c"); // set by you
+    expect(selectOf("Fast intervals off the track").value).toBe("c"); // set by you
+  });
+
+  // Eleven open selects took 1,500 px of the phone's Profile (the design critic of 2026-12-03).
+  it("shows each kind as a row that opens to its choice, one row at a time", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    app = mount(ShoesCard, { target, props: { card: card() } });
+    expect(target.querySelectorAll(".kinds select")).toHaveLength(0);
+    const head = rowOf("Long run").querySelector("button.khead");
+    expect(head.getAttribute("aria-expanded")).toBe("false");
+    head.click();
+    flushSync();
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    await vi.waitFor(() => expect(document.activeElement).toBe(rowOf("Long run").querySelector("select")));
+    selectOf("Easy run");
+    expect(target.querySelectorAll(".kinds select")).toHaveLength(1);
+    expect(rowOf("Long run").querySelector("select")).toBeNull();
+    expect(rowOf("Test").querySelector("button")).toBeNull(); // a test cannot be set by hand
   });
 
   it("an empty row says it has no shoe", () => {
@@ -92,7 +114,7 @@ describe("Which shoe for which run", () => {
     let answer;
     vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { answer = resolve; })));
     app = mount(ShoesCard, { target, props: { card: card() } });
-    const select = rowOf("Long run").querySelector("select");
+    const select = selectOf("Long run");
     select.value = "c";
     select.dispatchEvent(new Event("change", { bubbles: true }));
     flushSync();
@@ -108,7 +130,7 @@ describe("Which shoe for which run", () => {
     const answered = TABLE.map((r) => (r.kind === "fast_intervals" ? { ...r, set_by_you: false } : r));
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(card({ table: answered })))));
     app = mount(ShoesCard, { target, props: { card: card() } });
-    const select = rowOf("Fast intervals off the track").querySelector("select");
+    const select = selectOf("Fast intervals off the track");
     select.value = "";
     select.dispatchEvent(new Event("change", { bubbles: true }));
     const [url, init] = fetch.mock.calls[0];
@@ -122,7 +144,7 @@ describe("Which shoe for which run", () => {
       .mockResolvedValueOnce(new Response('{"shoes": [', { status: 200 }))
       .mockResolvedValueOnce(json(card({ table: answered }))));
     app = mount(ShoesCard, { target, props: { card: card() } });
-    const select = rowOf("Long run").querySelector("select");
+    const select = selectOf("Long run");
     select.value = "c";
     select.dispatchEvent(new Event("change", { bubbles: true }));
     await vi.waitFor(() => expect(fetch.mock.calls[1]?.[0]).toBe("/api/shoes"));
@@ -133,7 +155,7 @@ describe("Which shoe for which run", () => {
   it("takes a refused pin back and says why", async () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json({ detail: "That shoe is retired." }, 409))));
     app = mount(ShoesCard, { target, props: { card: card() } });
-    const select = rowOf("Long run").querySelector("select");
+    const select = selectOf("Long run");
     select.value = "c";
     select.dispatchEvent(new Event("change", { bubbles: true }));
     await vi.waitFor(() => expect(text(rowOf("Long run").querySelector(".kerr"))).toBe("That shoe is retired."));
