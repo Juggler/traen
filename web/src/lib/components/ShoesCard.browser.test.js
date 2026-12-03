@@ -215,8 +215,8 @@ describe("Profile's Shoes card", () => {
     app = mount(ShoesCard, { target, props: { card: card() } });
     expect(text(target.querySelector(".nofoot .line"))).toBe("23 km in runs with no shoe (3 runs)");
     expect(text(target.querySelector(".doubles"))).toBe("1 run may be counted twice: a run you reported "
-      + "yourself is kept beside a watch recording of the same sport it overlaps. Only the recording counts "
-      + "here until you confirm the two are separate runs (tell your Claude they are separate).");
+      + "yourself overlaps a watch recording of the same sport, and only the recording counts here. If they "
+      + "were two runs, tell your Claude.");
     expect(fetch).not.toHaveBeenCalled();
 
     button("Show the runs and put a shoe on each").click();

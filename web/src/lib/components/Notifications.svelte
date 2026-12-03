@@ -1,4 +1,5 @@
 <script>
+  import Fold from "./Fold.svelte";
   import LoadError from "./LoadError.svelte";
   import SectionHeader from "./SectionHeader.svelte";
   import { fmtDate, localToday } from "../dates.js";
@@ -15,6 +16,8 @@
     syncPushSubscription,
   } from "../notifications.js";
 
+  const uid = $props.id();
+  let aboutOpen = $state(false); // what a notification carries, folded under the phone's state
   let settings = $state(null); // GET /api/notifications
   let loadError = $state(null); // the settings read's failure (the Error, for LoadError), until one lands
   let reading = $state(false);
@@ -175,12 +178,16 @@
           {/if}
         </div>
 
-        <!-- The answer first, this phone's state, and then what a notification carries (DESIGN.md, principle 2). -->
-        <p class="about">
-          Your phone can be told when a check-in is added or your training plan changes — with the
-          app closed. A check-in’s notification shows its question; a session change’s shows the reason
-          Claude gave for it, or what changed; a change to the plan itself says only “Plan updated”.
-        </p>
+        <!-- The answer first, this phone's state; what a notification carries one tap under it, folded as the
+             Profile's other long notes are (DESIGN.md, principles 2 and 6; the critic of round 26). -->
+        <div class="aboutfold">
+          <Fold open={aboutOpen} controls="{uid}-about" ontoggle={() => (aboutOpen = !aboutOpen)}>What a notification shows</Fold>
+          <p class="about" id="{uid}-about" hidden={!aboutOpen}>
+            Your phone can be told when a check-in is added or your training plan changes — with the
+            app closed. A check-in’s notification shows its question; a session change’s shows the reason
+            Claude gave for it, or what changed; a change to the plan itself says only “Plan updated”.
+          </p>
+        </div>
 
         {#if configured}
           <ul class="kinds" aria-label="Which notifications to receive">
@@ -246,7 +253,9 @@
 <style>
   .wrap { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
   .wrap > :global(.sh) { margin-bottom: calc(-1 * var(--space-1)); }
-  .about { max-width: 58ch; margin: var(--space-3) 0 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
+  .aboutfold { margin-top: var(--space-2); }
+  .about { max-width: 58ch; margin: 0 0 var(--space-2); font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
+  .about[hidden] { display: none; }
   .err { margin: 0 0 10px; color: var(--missed); }
   .ok { margin: 0 0 10px; color: var(--done-ink); }
   .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }

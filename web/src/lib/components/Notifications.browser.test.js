@@ -59,6 +59,11 @@ describe("the notifications card", () => {
     const about = target.querySelector(".about");
     expect(row.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(target.querySelector("section.card > .sh h2").textContent).toBe("Notifications");
+    // The explanation waits one tap under the state, folded (the critic of round 26).
+    const fold = [...target.querySelectorAll("button")].find((b) => b.textContent.trim() === "What a notification shows");
+    expect([fold.getAttribute("aria-controls"), fold.getAttribute("aria-expanded"), about.hidden]).toEqual([about.id, "false", true]);
+    fold.click();
+    await vi.waitFor(() => expect(about.hidden).toBe(false));
   });
 
   it("says what a push carries, and does not claim it holds nothing beyond the dashboard", async () => {

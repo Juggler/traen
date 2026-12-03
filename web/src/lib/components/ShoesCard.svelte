@@ -86,6 +86,12 @@
   // "Set by you" in a column said one thing ten times (read back on production, 12-03). Otherwise a set
   // row is marked, and its shoe stands out in weight among traen's.
   const allSet = $derived(table.some((r) => r.kind !== "test") && table.every((r) => r.kind === "test" || r.set_by_you));
+  // The table folds (DESIGN.md, principle 6: a long list folds): eleven rows always open were more than half the
+  // phone's Profile (the critic of round 25). It opens by itself while a row carries news, a retirement's note
+  // or a change this card made, and the athlete's own press wins from then on.
+  let kindsPressed = $state(null);
+  const kindsNews = $derived(table.some((r) => r.retired_note || changed[r.kind]));
+  const kindsOpen = $derived(kindsPressed ?? kindsNews);
   const activeShoes = $derived(groups.active);
 
   /** Set one kind's shoe (or, "", go back to traen's order): shown at once, taken back on a refusal. */
@@ -239,9 +245,15 @@
 
     {#if table.length}
       <div class="ktable">
-        <h3 class="ktitle" id="{uid}-kinds">Which shoe for which run</h3>
-        <p class="khelp">{allSet ? "You set the shoe for every kind of run." : "traen's order is a convention; your choice always wins."}</p>
-        <ul class="kinds" aria-labelledby="{uid}-kinds">
+        <h3 class="ktitle" id="{uid}-kinds">
+          <Fold open={kindsOpen} controls="{uid}-kindlist" ontoggle={() => (kindsPressed = !kindsOpen)}>Which shoe for which run</Fold>
+        </h3>
+        <!-- Folded, the line says what is behind the fold when it can ("You set…"); the convention is said only
+             over the rows it is about (the critic's third look). -->
+        {#if allSet || kindsOpen}
+          <p class="khelp">{allSet ? "You set the shoe for every kind of run." : "traen's order is a convention; your choice always wins."}</p>
+        {/if}
+        <ul class="kinds" id="{uid}-kindlist" hidden={!kindsOpen} aria-labelledby="{uid}-kinds">
           {#each table as row (row.kind)}
             {@const mark = row.retired_note ?? changed[row.kind] ?? null}
             <li class="kind">
@@ -331,11 +343,11 @@
         </div>
       {/if}
       {#if list.possible_double_runs}
+        <!-- What happened and what to do, in three lines rather than five (the critic of round 25). -->
         <p class="line doubles">
           <span class="strong">{count(list.possible_double_runs, "run")} may be counted twice</span>:
-          a run you reported yourself is kept beside a watch recording of the same sport it
-          overlaps. Only the recording counts here until you confirm the two are separate runs
-          (tell your Claude they are separate).
+          a run you reported yourself overlaps a watch recording of the same sport, and only the
+          recording counts here. If they were two runs, tell your Claude.
         </p>
       {/if}
     </div>
@@ -455,8 +467,10 @@
   .doubles { color: var(--ink-2); }
   /* Which shoe for which run: a row per kind; on a phone the control under the kind, wide beside it. */
   .ktable { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--divider); padding-top: var(--space-3); min-width: 0; }
-  .ktitle { margin: 0; font: 700 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
+  /* The card's three folds share one look, the small type in ink (Fold.svelte). */
+  .ktitle { margin: 0; font: inherit; }
   .khelp { margin: 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
+  .kinds[hidden] { display: none; }
   .kinds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   .kind { display: flex; flex-direction: column; gap: var(--space-2); border-bottom: 1px solid var(--divider); min-width: 0; }
   .kind:last-child { border-bottom: none; }
@@ -474,17 +488,19 @@
   .kpick { max-width: 320px; }
   /* The kind of run names the row and the shoe is its value, on one line: the kinds are what the eye scans
      down, and a shoe the athlete set stands out in weight among the ones traen's order gives. */
-  /* The shoe stays on the kind's first line, at the right, and the kind wraps under itself when the two do not
-     fit: the shoe dropping to a line of its own read as a broken row (the critic of round 25). A shoe's name
-     breaks only past 55 % of the row, so a long kind and a long shoe never both break in two, side by side. */
-  .kline { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%); align-items: baseline;
+  /* The shoe stays whole on the kind's first line, at the right, and the kind wraps under itself when the two
+     do not fit: the shoe dropping to a line of its own read as a broken row (the critic of round 25), and a long
+     kind and a long shoe each breaking in two, side by side, as on production on 12-03, cannot happen: the shoe
+     never breaks. Past 60 % of the row its name ends in an ellipsis; the row's choice names it whole. */
+  .kline { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(60%); align-items: baseline;
            column-gap: var(--space-3); min-width: 0; }
   .klabel { font: 500 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
-  .kshoe { justify-self: end; font: 400 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-1); text-align: right;
-           overflow-wrap: anywhere; }
+  .kshoe { justify-self: end; max-width: 100%; font: 400 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-1); text-align: right;
+           white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kshoe.own { font-weight: 700; color: var(--ink-0); }
   .kshoe.empty { color: var(--ink-2); }
-  .ksentence { font-size: var(--fs-meta); line-height: 1.5; color: var(--ink-2); text-align: left; }
+  .ksentence { justify-self: start; font-size: var(--fs-meta); line-height: 1.5; color: var(--ink-2); text-align: left;
+               white-space: normal; overflow: visible; }
   .kmarks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1, 4px) var(--space-2); margin-top: 2px; }
   /* "Set by you" says a state: a word, never a chip (DESIGN.md: chips only to choose). */
   .kset { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-1); white-space: nowrap; }

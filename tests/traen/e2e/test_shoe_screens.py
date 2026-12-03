@@ -295,17 +295,20 @@ def test_the_shoes_card_table_pins_a_row_and_goes_back_to_the_order(page_factory
         "Stand-in: you have no active tempo shoe")
     expect(table.locator(".kind", has_text="Race or race-pace run")).to_contain_text("Changed: Old racer retired")
     _floor(page, "Profile with the table")
-    # A long kind beside a long shoe (read back on production, 12-03: each broke in two, side by side): neither
-    # half breaks; the shoe takes the next line, at the right.
+    # A long kind beside a long shoe (read back on production, 12-03: each broke in two, side by side): the shoe
+    # never breaks and stays on the kind's first line, at the right; the kind wraps under itself (round 25: the
+    # shoe dropping to a line of its own read as a broken row). CI's fonts broke both on round 25's first build.
     race = table.locator(".kind", has_text="Race or race-pace run")
     race.locator(".kshoe").evaluate("el => { el.textContent = 'ASICS magic speed 4'; }")
     lines = race.evaluate("""row => {
       const line = (el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight));
       const [label, shoe] = [row.querySelector('.klabel'), row.querySelector('.kshoe')];
       const edge = row.querySelector('.kline').getBoundingClientRect().right;
-      return { label: line(label), shoe: line(shoe), right: Math.round(edge - shoe.getBoundingClientRect().right) };
+      return { shoe: line(shoe), right: Math.round(edge - shoe.getBoundingClientRect().right),
+               first: Math.round(shoe.getBoundingClientRect().top - label.getBoundingClientRect().top),
+               whole: shoe.scrollWidth <= shoe.clientWidth };
     }""")
-    assert lines == {"label": 1, "shoe": 1, "right": 0}, lines
+    assert lines == {"shoe": 1, "right": 0, "first": 0, "whole": True}, lines
 
     long_row = table.locator(".kind", has_text="Long run").filter(has_not_text="quality").first
     # A kind's row opens to its control (round 16 of the redesign): by keyboard, the focus lands on it.
