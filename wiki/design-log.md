@@ -494,6 +494,15 @@ keeps its words (the server's sentence, E-S47) and its amber flag, and says them
 semibold it read as a second orange. A shoe with no runs no longer says "0 runs" beside its km. The
 critic: 5 → 7; its point on the warning's length stays with the science's template.
 
+## Round 29 (12-03): the session card's photo fits its text
+
+The session card's photo stood at a fixed height, so a short title ("Sweet-spot intervals", "CSS swim")
+left a band of about 130 px under itself before the figures. The photo is now as tall as the text beside
+it, down to a floor that keeps it about square, and the figures come up some 60 px; a long title keeps the
+photo at its most, as before. Fitted shorter, the photo keeps its top, where every subject's head and its
+one orange item are: a centred crop cut the rider at the forehead and lost the helmet's orange (the
+critic's first look). The critic: 6 → 6 on its first look, 7 with the crop held at the top.
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
@@ -512,7 +521,8 @@ From the audit of 12-03, merged with what was open.
 5. **Plan's season**: the goals list after the phases reads as one list out of date order (a December
    race under January's Build 1); Base 2's Now well and This week's row say now two ways.
 6. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "2026-11-23" beside "23 Nov".
-7. **The session card's band**: a short title leaves 110 px empty beside the photo on a ride or a swim.
+7. **The session card's band** is down to 60 to 80 px on a short title, decided by the photo's floor; the
+   figures could start under the text beside the receding curve.
 8. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
    0 to 10. Effort and feel after a session are their own thread (the watch's answers first).
 9. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
