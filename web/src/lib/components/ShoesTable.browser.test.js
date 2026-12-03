@@ -57,6 +57,28 @@ const selectOf = (label) => {
 const button = (label) => [...target.querySelectorAll("button")].find((b) => text(b) === label);
 
 describe("Which shoe for which run", () => {
+  // DESIGN.md, principle 6: a long list folds. Eleven rows always open were more than half the phone's Profile
+  // (the critic of round 25); the table opens by itself while a row has news, and a press wins after that.
+  it("folds when no row has news, opens itself for a retirement's note, and a press opens and shuts it", () => {
+    const quiet = TABLE.map((r) => ({ ...r, retired_note: null }));
+    app = mount(ShoesCard, { target, props: { card: card({ table: quiet }) } });
+    const fold = button("Which shoe for which run");
+    const list = target.querySelector(`#${fold.getAttribute("aria-controls")}`);
+    expect([fold.getAttribute("aria-expanded"), list.hidden, fold.closest("h3")?.id]).toEqual(["false", true, list.getAttribute("aria-labelledby")]);
+    expect(target.querySelector(".khelp")).toBeNull(); // the convention is said over the rows it is about
+    fold.click();
+    flushSync();
+    expect([fold.getAttribute("aria-expanded"), list.hidden]).toEqual(["true", false]);
+    expect(text(target.querySelector(".khelp"))).toBe("traen's order is a convention; your choice always wins.");
+    unmount(app);
+    app = mount(ShoesCard, { target, props: { card: card() } }); // the easy row's "Changed: Old racer retired"
+    const open = button("Which shoe for which run");
+    expect([open.getAttribute("aria-expanded"), target.querySelector(".kinds").hidden]).toEqual(["true", false]);
+    open.click();
+    flushSync();
+    expect([open.getAttribute("aria-expanded"), target.querySelector(".kinds").hidden]).toEqual(["false", true]);
+  });
+
   it("lists every kind with its shoe and its marks, the convention said once, and never 'rotation'", () => {
     vi.stubGlobal("fetch", vi.fn());
     app = mount(ShoesCard, { target, props: { card: card() } });
@@ -182,6 +204,8 @@ describe("Which shoe for which run", () => {
         : json(card({ shoes: [view(soft), view(grey), view(fast, { retired: true })], table: after })),
     )));
     app = mount(ShoesCard, { target, props: { card: card() } });
+    target.querySelector('button[aria-label="Edit Fast pair"]').click(); // retiring waits in the edit
+    flushSync();
     target.querySelector('button[aria-label="Retire Fast pair"]').click();
     await vi.waitFor(() => expect(text(rowOf("Race or race-pace run"))).toContain("Changed: Fast pair retired"));
     expect(text(rowOf("Track session"))).toContain("Changed: Fast pair retired");

@@ -537,9 +537,9 @@ _CARD_OVERLAPS = """() => {
 
 def test_the_profile_without_a_season_profile_is_the_athletes_own(page_factory, dashboard_url):
     """Plan-store package 3: an athlete with no season-plan profile sees their Profile, not "not
-    set up": their own name, the sex-only Physiology, the three thresholds with the zones link,
-    Injuries saying none are on record, at 390 x 844 within the floor (no horizontal scroll, no two
-    cards overlapping, every control named and 44 px)."""
+    set up": their own name, the three thresholds with the zones link, Injuries saying none are on
+    record, all on one sheet, at 390 x 844 within the floor (no horizontal scroll, no two cards
+    overlapping, every control named and 44 px)."""
     from traen.db.tenancy import provision_user
 
     provision_user(SMOKE_EMAIL, name="Ada Okafor")
@@ -549,7 +549,7 @@ def test_the_profile_without_a_season_profile_is_the_athletes_own(page_factory, 
     expect(page.locator(".head .name")).to_have_text("Ada Okafor", timeout=TIMEOUT)
     expect(page.locator(".head .avatar")).to_have_text("AO")
     expect(page.get_by_text("not set up yet")).to_have_count(0)
-    thresholds = page.locator(".card", has=page.get_by_role("heading", name="Thresholds"))
+    thresholds = page.locator(".athlete .part", has=page.get_by_role("heading", name="Thresholds"))
     expect(thresholds.locator(".sl")).to_have_text(["FTP", "Threshold pace", "Swim CSS"])
     expect(page.get_by_role("heading", name="Physiology")).to_have_count(0)  # no sex recorded, no season rows
     expect(page.get_by_text("No injuries on record.")).to_be_visible()

@@ -1061,7 +1061,10 @@ class ProfileStat(BaseModel):
     model_config = ConfigDict(extra="forbid")
     label: str
     value: str
-    sub: str | None = None       # secondary context, e.g. "≈ 4.1 W/kg" or a source date
+    sub: str | None = None       # secondary context under the value: the FTP's W/kg, "not setting targets"
+    #: The day the value holds from: a declared value's day said, a threshold's source day. None for a
+    #: row with no day (sex, age, max HR, a threshold not tested) or a declared value said undated.
+    on: date | None = None
     stale: bool = False          # render muted / flagged (e.g. thresholds reflect old fitness)
 
 

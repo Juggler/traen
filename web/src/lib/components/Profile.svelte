@@ -2,102 +2,109 @@
   import Notifications from "./Notifications.svelte";
   import SectionHeader from "./SectionHeader.svelte";
   import ShoesCard from "./ShoesCard.svelte";
+  import { fullDate, localToday, shortDate } from "../dates.js";
   import { withoutIds } from "../words.js";
   let { profile, shoes = null, onsuggest = null, onzones = null } = $props();
+  const uid = $props.id();
 
   // Injuries face the live record forward; the builder already ordered them.
   const activeInjuries = $derived((profile?.injuries ?? []).filter((i) => i.status !== "resolved"));
   const resolvedInjuries = $derived((profile?.injuries ?? []).filter((i) => i.status === "resolved"));
 
   const statusLabel = { monitoring: "Monitoring", active: "Active", resolved: "Resolved" };
+
+  // A row's day in the athlete's own form, as every screen writes a date: "1 Jul" this year, "12 Mar 2025"
+  // before it (it read "declared 2026-07-01" on each of five rows; the redesign's round 25).
+  const thisYear = localToday().slice(0, 4);
+  const day = (iso) => (iso.startsWith(thisYear) ? shortDate(iso) : fullDate(iso));
+  // The day column is the sheet's: when any section has a day, every section keeps the column, so all the
+  // figures end at one right edge (the critic's second look: "70 kg" ended 54 px right of "250 W").
+  const anyDay = $derived([...(profile?.bio ?? []), ...(profile?.core_stats ?? [])].some((s) => s.on));
+  // A figure's unit in the smaller second ink, as a shoe's "km" (DESIGN.md, principle 2). Only the units the
+  // builder prints are split off; any other value ("Male", "193 run · 187 bike") stays whole.
+  const UNIT = /^([\d.:]+) (W|kg|cm|bpm|ms|\/km|\/100 m)$/;
+  const figure = (value) => UNIT.exec(value)?.slice(1) ?? [value, null];
 </script>
+
+<!-- A section's figures as one table: the label, the value and, when any row has one, the day it holds
+     from in a column of its own, named once at its head ("Declared", "Since") rather than on every row
+     (DESIGN.md: spec rows; Tufte's label once). A second figure, or what is wrong with the value, is a line
+     under it. -->
+{#snippet figures(id, title, rows, dayword)}
+  <div class="table" class:dated={anyDay}>
+    <div class="thead">
+      <SectionHeader {title} {id} />
+      {#if rows.some((s) => s.on)}<span class="colhead">{dayword}</span>{/if}
+    </div>
+    {#each rows as s (s.label)}
+      {@const [num, unit] = figure(s.value)}
+      <div class="stat" class:muted={s.stale}>
+        <span class="sl">{s.label}</span>
+        <span class="sv tnum">{num}{#if unit}<span class="unit">{` ${unit}`}</span>{/if}</span>
+        {#if anyDay}<span class="on tnum">{s.on ? day(s.on) : ""}</span>{/if}
+        {#if s.sub}<span class="ssub">{s.sub}</span>{/if}
+      </div>
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet injury(inj)}
+  <div class="injury" class:well={inj.status !== "resolved"} class:resolved={inj.status === "resolved"}>
+    <div class="injhead">
+      <span class="injloc">{inj.location}</span>
+      <span class="injstatus {inj.status}">{statusLabel[inj.status] ?? inj.status}</span>
+    </div>
+    {#if inj.onset || inj.kind}
+      <div class="injgrid">
+        {#if inj.onset}<div><span class="il">Onset</span><span class="iv">{inj.onset}</span></div>{/if}
+        {#if inj.kind}<div class="wide"><span class="il">Type</span><span class="iv">{inj.kind}</span></div>{/if}
+      </div>
+    {/if}
+    {#if inj.note}<p class="injnote serif">{withoutIds(inj.note)}</p>{/if}
+  </div>
+{/snippet}
 
 <div class="page">
   {#if !profile}
     <p class="serif empty">Your athlete profile is not set up yet.</p>
   {:else}
-    <div class="cols">
-      <!-- LEFT: identity, physiology, threshold anchors -->
-      <div class="col">
-        <div class="card head">
-          <div class="avatar">{profile.initials}</div>
-          <div class="who">
-            <span class="name">{profile.name}</span>
-            {#if profile.descriptor}<span class="descriptor">{profile.descriptor}</span>{/if}
-          </div>
-          <span class="ro" title="Identity, physiology and thresholds are read-only here: they come from your athlete profile and your thresholds">Read-only</span>
+    <!-- The athlete is one object, so one sheet (DESIGN.md, principle 1): who they are, then their body,
+         their thresholds and their injuries as its sections, divided by inset hairlines. Nothing on it is
+         edited here, and no word says so: the absence of a control does. -->
+    <article class="sheet athlete" aria-labelledby="{uid}-name">
+      <header class="head">
+        <div class="avatar" aria-hidden="true">{profile.initials}</div>
+        <div class="who">
+          <span class="name" id="{uid}-name">{profile.name}</span>
+          {#if profile.descriptor}<span class="descriptor">{profile.descriptor}</span>{/if}
         </div>
+      </header>
 
-        {#if profile.bio?.length}
-          <div class="card">
-            <SectionHeader title="Physiology" />
-            <div class="rows">
-              {#each profile.bio as s (s.label)}
-                <div class="stat">
-                  <span class="sl">{s.label}</span>
-                  <span class="sv tnum">{s.value}{#if s.sub}<span class="ssub">{` · ${s.sub}`}</span>{/if}</span>
-                </div>
-              {/each}
-            </div>
-          </div>
+      {#if profile.bio?.length}
+        <section class="part bio" aria-labelledby="{uid}-bio">
+          {@render figures(`${uid}-bio`, "Physiology", profile.bio, "Declared")}
+        </section>
+      {/if}
+
+      {#if profile.core_stats?.length}
+        <section class="part thr" aria-labelledby="{uid}-thr">
+          {@render figures(`${uid}-thr`, "Thresholds", profile.core_stats, "Since")}
+          <!-- The zone tables these anchors produce live in their own sub-tab: six of them, a page. -->
+          <button class="zoneslink" type="button" onclick={() => onzones?.()}>
+            Training zones<span aria-hidden="true">{" →"}</span>
+          </button>
+        </section>
+      {/if}
+
+      <section class="part inj" aria-labelledby="{uid}-inj">
+        <SectionHeader title="Injuries" id="{uid}-inj" />
+        {#if activeInjuries.length === 0 && resolvedInjuries.length === 0}
+          <p class="hint">No injuries on record.</p>
         {/if}
-
-        {#if profile.core_stats?.length}
-          <div class="card">
-            <SectionHeader title="Thresholds" />
-            <div class="rows">
-              {#each profile.core_stats as s (s.label)}
-                <div class="stat" class:muted={s.stale}>
-                  <span class="sl">{s.label}</span>
-                  <span class="sv tnum">{s.value}{#if s.sub}<span class="ssub">{` · ${s.sub}`}</span>{/if}</span>
-                </div>
-              {/each}
-            </div>
-            <!-- The zone tables these anchors produce live in their own sub-tab —
-                 six of them, which is a page, not a card. -->
-            <button class="zoneslink" type="button" onclick={() => onzones?.()}>
-              Training zones<span aria-hidden="true">{" →"}</span>
-            </button>
-          </div>
-        {/if}
-      </div>
-
-      <!-- RIGHT: injuries -->
-      <div class="col">
-        <div class="card">
-          <SectionHeader title="Injuries" />
-          {#if activeInjuries.length === 0 && resolvedInjuries.length === 0}
-            <p class="hint serif">No injuries on record.</p>
-          {/if}
-          {#each activeInjuries as inj (inj.id)}
-            <div class="injury well">
-              <div class="injhead">
-                <span class="injloc">{inj.location}</span>
-                <span class="injstatus {inj.status}">{statusLabel[inj.status] ?? inj.status}</span>
-              </div>
-              <div class="injgrid">
-                {#if inj.onset}<div><span class="il">Onset</span><span class="iv">{inj.onset}</span></div>{/if}
-                {#if inj.kind}<div class="wide"><span class="il">Type</span><span class="iv">{inj.kind}</span></div>{/if}
-              </div>
-              {#if inj.note}<p class="injnote serif">{withoutIds(inj.note)}</p>{/if}
-            </div>
-          {/each}
-          {#each resolvedInjuries as inj (inj.id)}
-            <div class="injury resolved">
-              <div class="injhead">
-                <span class="injloc">{inj.location}</span>
-                <span class="injstatus resolved">{statusLabel[inj.status] ?? inj.status}</span>
-              </div>
-              <div class="injgrid">
-                {#if inj.onset}<div><span class="il">Onset</span><span class="iv">{inj.onset}</span></div>{/if}
-                {#if inj.kind}<div class="wide"><span class="il">Type</span><span class="iv">{inj.kind}</span></div>{/if}
-              </div>
-              {#if inj.note}<p class="injnote serif">{withoutIds(inj.note)}</p>{/if}
-            </div>
-          {/each}
-        </div>
-      </div>
-    </div>
+        {#each activeInjuries as inj (inj.id)}{@render injury(inj)}{/each}
+        {#each resolvedInjuries as inj (inj.id)}{@render injury(inj)}{/each}
+      </section>
+    </article>
   {/if}
 
   <!-- Always reachable, profile or not: the athlete's running shoes and how far each has run (WP45). -->
@@ -127,13 +134,15 @@
   /* width: 100% pins this flex-item page root to its container; an auto cross-margin
      otherwise fit-content-sizes it and a wide descendant overflows the viewport on
      WebKit (see Today.svelte .page for the full rationale). */
-  .page { width: 100%; max-width: 1040px; margin: 0 auto; }
+  /* The screen's cards 16 px apart (DESIGN.md, space). */
+  .page { width: 100%; max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-4); }
 
   /* Submit-a-suggestion entry — links to the #/profile/suggest sub-page */
+  /* A card like every other: the card's shadow, never a line around it (app.css, `.card`). */
   .suggestcard { display: flex; align-items: center; gap: 13px; width: 100%; text-align: left;
-                 background: var(--surface); border: 1px solid var(--border-1); border-radius: var(--r-card);
-                 padding: 15px 16px; margin-top: 12px; cursor: pointer; }
-  .suggestcard:hover { border-color: var(--border-2); background: var(--surface-2); }
+                 background: var(--surface); border: none; border-radius: var(--r-card); box-shadow: var(--shadow-card);
+                 padding: var(--space-4) var(--space-5); cursor: pointer; }
+  .suggestcard:hover { background: var(--surface-2); }
   .suggestcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* Orange marks the screen's one action (DESIGN.md): the suggestion's icon and arrow are ink. */
   .scicon { width: 34px; height: 34px; flex: 0 0 auto; border-radius: 9px; display: grid; place-items: center;
@@ -146,65 +155,84 @@
   .scarrow { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2;
              stroke-linecap: round; stroke-linejoin: round; }
   .suggestcard:hover .scarrow { stroke: var(--ink-1); }
-  .cols { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-  .card { padding: 16px; }
-
-  /* header */
-  .head { display: flex; align-items: center; gap: 14px; }
+  /* The athlete's sheet: its parts padded as a sheet's sections are (ActivityDetail's), the global `.sheet`
+     drawing the hairline inset by that padding above each. */
+  .head { display: flex; align-items: center; gap: 14px; padding: var(--space-5); }
+  /* As much room under a hairline as over it (the critic measured 38 px over, 19 under). The thresholds end in
+     the zones link, whose 44 px target holds its own room under it. */
+  .part { display: flex; flex-direction: column; padding: var(--space-5); min-width: 0; }
+  .part.thr { padding-bottom: var(--space-3); }
   .avatar { width: 46px; height: 46px; flex: 0 0 auto; border-radius: 50%; background: var(--surface-2);
-            border: 1px solid var(--border-1); display: grid; place-items: center;
-            font: 700 16px var(--font-ui); letter-spacing: 0.04em; color: var(--ink-1); }
+            display: grid; place-items: center; font: 700 16px var(--font-ui); letter-spacing: 0.04em; color: var(--ink-1); }
   .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .name { font: 700 20px var(--font-ui); letter-spacing: -0.01em; color: var(--ink-0); }
-  .descriptor { font: 500 13px var(--font-ui); color: var(--ink-2); }
-  /* Read-only says a state: a word, never an outlined pill that reads as a button (DESIGN.md). */
-  .ro { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); flex: 0 0 auto; }
+  /* The sheet's title, as a session card's: the display width at the title size, over its section headings. */
+  .name { font: 800 var(--fs-title)/1.1 var(--font-display); font-stretch: var(--display-stretch); color: var(--ink-0); }
+  .descriptor { font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
 
-  /* A card's heading is a module's (SectionHeader), its rows under it. */
-  .card > :global(.sh) { margin-bottom: var(--space-3); }
+  /* A section's figures: one grid, each row on it (subgrid), so the values stand in one column and the days
+     in another down the section. A row's second line spans the label's column and the value's, ending under
+     the value, so it never widens the value's column and squeezes the label (it wrapped "Threshold pace"). */
+  .table { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-3); }
+  .table.dated { grid-template-columns: minmax(0, 1fr) auto minmax(3.5em, max-content); }
+  .thead, .stat { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; }
+  .thead { margin-bottom: var(--space-1); }
+  .thead > :global(.sh) { grid-column: 1 / span 2; }
+  .colhead { grid-column: 3; justify-self: end; font: 500 var(--fs-caption) var(--font-ui); color: var(--ink-2); }
+  .stat { padding: 10px 0; }
+  .stat:last-child { padding-bottom: 0; }
+  .stat + .stat { border-top: 1px solid var(--divider); }
+  .sl { font: 500 var(--fs-small)/1.35 var(--font-ui); color: var(--ink-2); }
+  /* The athlete's figures lead (DESIGN.md, principle 2): the display width, as every key figure, in tabular
+     figures, a size step under a shoe's distance no more (it outranked them at 36 px against 15). */
+  .sv { justify-self: end; text-align: right; font: 700 var(--fs-num)/1.2 var(--font-display);
+        font-stretch: var(--display-stretch); color: var(--ink-0); }
+  .ssub { grid-column: 1 / span 2; justify-self: end; margin-top: 2px; text-align: right;
+          font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
+  .on { justify-self: end; font: 500 var(--fs-meta)/1.35 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+  /* A threshold past its age band, or one not tested: quiet by its ink, never faded (UX-014). */
+  .unit { font: 500 var(--fs-meta) var(--font-ui); font-stretch: normal; color: var(--ink-2); }
+  .stat.muted .sv { font: 500 var(--fs-small)/1.35 var(--font-ui); color: var(--ink-2); }
 
   /* A quiet inline link into the Zones sub-tab: ink, underlined, as every link on a sheet. */
-  .zoneslink { display: inline-flex; align-items: center; min-height: 44px; margin-top: var(--space-1); padding: 0 var(--space-2) 0 0;
-               background: none; border: none; cursor: pointer;
+  .zoneslink { display: inline-flex; align-items: center; align-self: flex-start; min-height: 44px; margin-top: var(--space-2);
+               padding: 0 var(--space-2) 0 0; background: none; border: none; cursor: pointer;
                font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-0); text-decoration: underline;
                text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .zoneslink:hover { text-decoration-thickness: 2px; }
   .zoneslink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
-  /* label ↔ value stat rows */
-  .rows { display: flex; flex-direction: column; }
-  .stat { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-          padding: 8px 0; border-bottom: 1px solid var(--divider); }
-  .stat:last-child { border-bottom: none; }
-  .sl { font: 500 13px var(--font-ui); color: var(--ink-2); }
-  .sv { font: 700 14px var(--font-ui); color: var(--ink-0); text-align: right; }
-  .ssub { font-weight: 500; color: var(--ink-3); }
-  .stat.muted .sv { color: var(--ink-3); }
-  .hint { margin: 10px 0 0; font-size: 12px; color: var(--ink-3); }
+  .part > :global(.sh) { margin-bottom: var(--space-3); }
+  .hint { margin: 0; font: 500 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
 
   /* injuries */
-  .injury { border-radius: 10px; padding: 12px; margin-top: 10px; }
-  .injury:first-of-type { margin-top: 0; }
-  .injury.well { background: var(--surface-2); border: 1px solid var(--border-1); }
+  .injury { border-radius: 10px; padding: 12px; }
+  .injury + .injury { margin-top: 10px; }
+  .injury.well { background: var(--surface-2); }
   /* A resolved injury is quiet by its ink, never by fading (UX-014): its site, values and note in ink-2. */
-  .injury.resolved { border-top: 1px solid var(--divider); padding: 12px 2px 2px; }
+  .injury.resolved { border-top: 1px solid var(--divider); border-radius: 0; padding: 12px 0 2px; }
+  .injury.resolved:first-of-type { border-top: none; padding-top: 0; }
   .injury.resolved .injloc, .injury.resolved .iv, .injury.resolved .injnote { color: var(--ink-2); }
-  .injhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
-  .injloc { font: 700 14px var(--font-ui); color: var(--ink-0); }
+  .injhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .injloc { font: 700 var(--fs-small) var(--font-ui); color: var(--ink-0); }
   /* An injury's state is a word at its row's end, never a chip nor an alarm (DESIGN.md): an active
      one in ink, one watched in the second ink, a resolved one quiet. */
   .injstatus { flex: 0 0 auto; font: 600 var(--fs-meta)/1.4 var(--font-ui); white-space: nowrap; }
   .injstatus.active { color: var(--ink-0); }
   .injstatus.monitoring { color: var(--ink-1); }
   .injstatus.resolved { color: var(--ink-2); }
-  .injgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  .injgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: 9px; }
   .injgrid .wide { grid-column: 1 / -1; }
   .il { display: block; font: 500 var(--fs-caption) var(--font-ui); color: var(--ink-2); margin-bottom: 2px; }
-  .iv { font: 500 12px var(--font-ui); color: var(--ink-1); }
-  .injnote { margin: 10px 0 0; font-size: 12px; color: var(--ink-2); }
+  .iv { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-1); }
+  .injnote { margin: 10px 0 0; font-size: var(--fs-meta); color: var(--ink-2); }
 
+  /* Wide: the body and the thresholds on the left, the injuries beside them, under the athlete's name. */
   @media (min-width: 721px) {
-    .cols { display: grid; grid-template-columns: 1.15fr 1fr; align-items: start; }
+    .athlete { display: grid; grid-template-columns: 1.15fr 1fr; grid-template-areas: "head head" "bio inj" "thr inj";
+               grid-template-rows: auto auto 1fr; align-items: start; }
+    .head { grid-area: head; }
+    .bio { grid-area: bio; }
+    .thr { grid-area: thr; }
+    .inj { grid-area: inj; }
   }
 </style>

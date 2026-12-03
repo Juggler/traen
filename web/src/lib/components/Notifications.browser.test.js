@@ -44,9 +44,26 @@ describe("the notifications card", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(settings()))));
     app = mount(Notifications, { target });
     await vi.waitFor(() => expect(switches(target)).toHaveLength(2));
-    const intro = target.querySelector(".intro p").textContent.replace(/\s+/g, " ");
+    const intro = target.querySelector(".about").textContent.replace(/\s+/g, " ");
     expect(intro).toContain("a check-in is added or your training plan changes");
     expect(intro).not.toMatch(/coach|decision|message/i);
+  });
+
+  // DESIGN.md, principle 2: a section opens with its answer. The phone's state stood under five lines of
+  // explanation (the critic of round 25); it now leads, the explanation under it.
+  it("opens with this phone's state, and says what a push carries after it", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(settings()))));
+    app = mount(Notifications, { target });
+    await vi.waitFor(() => expect(switches(target)).toHaveLength(2));
+    const row = target.querySelector(".row");
+    const about = target.querySelector(".about");
+    expect(row.compareDocumentPosition(about) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(target.querySelector("section.card > .sh h2").textContent).toBe("Notifications");
+    // The explanation waits one tap under the state, folded (the critic of round 26).
+    const fold = [...target.querySelectorAll("button")].find((b) => b.textContent.trim() === "What a notification shows");
+    expect([fold.getAttribute("aria-controls"), fold.getAttribute("aria-expanded"), about.hidden]).toEqual([about.id, "false", true]);
+    fold.click();
+    await vi.waitFor(() => expect(about.hidden).toBe(false));
   });
 
   it("says what a push carries, and does not claim it holds nothing beyond the dashboard", async () => {
@@ -56,7 +73,7 @@ describe("the notifications card", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(settings()))));
     app = mount(Notifications, { target });
     await vi.waitFor(() => expect(switches(target)).toHaveLength(2));
-    const intro = target.querySelector(".intro p").textContent.replace(/\s+/g, " ");
+    const intro = target.querySelector(".about").textContent.replace(/\s+/g, " ");
     expect(intro).not.toContain("already on the dashboard");
     expect(intro).toContain(
       "A check-in’s notification shows its question; a session change’s shows the reason Claude gave for it, or what changed; "

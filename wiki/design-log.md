@@ -448,6 +448,31 @@ exercise's line says "Bodyweight" where the plan does. The critic: 4 → 7; its 
 card's "8 Sets" is the plan's count on a done card; the seed's strength title names lifts its list
 does not hold.
 
+## Round 25 (12-03): the Profile is one sheet for the athlete
+
+The athlete's name, Physiology, Thresholds and Injuries were five cards, one for a single weight and one
+for "No injuries on record", their headings inside while Shoes' and Notifications' sat outside. They are
+one sheet now, its sections divided by inset hairlines, with no "Read-only" word; every card carries its
+heading inside. Each figure's day stood on its row ("declared 2026-07-01" five times, and the FTP's line
+"3.87 W/kg · 2 readings to 2026-10-28 · FTP 2026-10-28" wrapped to three lines with the same day twice); a
+day is now a column named once, "Declared" or "Since", in the screens' date form, and the thresholds carry
+theirs (D214). The name and the figures take the display width; a shoe's km is on the same step, not over
+them. A shoe past its limit no longer says "warn at 800 km" above the warning; Retire waits in a shoe's
+edit, so its row's buttons fit a phone. Run kinds keep their shoe and chevron on the first line.
+Notifications opens with the phone's state. The critic: 4 → 6, then 7 on its second look, whose fixes
+(one day column across the sheet so the figures end at one edge, units in the second ink, even room
+around the hairlines) are in.
+
+## Round 26 (12-03): the shoe table folds
+
+"Which shoe for which run" was eleven rows always open, more than half the Profile on a phone. It folds
+under its heading now, as the retired shoes do, and opens by itself while a row carries news (a
+retirement's note, a change just made); with every kind set, the line "You set the shoe for every kind
+of run." says what is behind the fold, and the convention is said only over the rows. The card's three
+folds share one look. Notifications keeps the phone's state and folds what a notification shows under it.
+"May be counted twice" says what happened and what to do in fewer lines. The critic: 7 → 8; left: the
+shoe warning's colour and length (its words are the science's template).
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
@@ -459,9 +484,9 @@ From the audit of 12-03, merged with what was open.
    place, its look one state, is a deliberate rule: change it with its reason.
 3. **The strength card's figures** ("4 Exercises, 8 Sets") are the plan's on a done card, where the
    duration beside them says "planned 30 min"; the set ticks are 26 px rings in 44 px targets.
-4. **Profile**: headings inside some cards and outside others; a card for one value or for "No injuries
-   on record"; the FTP row's sub-line ("weight declared, date not stated · FTP 2026-11-23", the shared
-   measure printer's, which Claude reads too); the shoe past its limit in amber, repeating the line above.
+4. **Profile's shoes**: every shoe carries a row of buttons where the row itself could open its edit;
+   the warning repeats the shoe's name, in an amber near the accent, on two lines (its words are the
+   science pre-review's template, E-S47).
 5. **Plan**: week dates wrap to three lines; the season strip's "Today" sits under the race marker.
 6. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "Jan 27" and "2026-11-23".
 7. **The session card's band**: a short title leaves 110 px empty beside the photo on a ride or a swim.

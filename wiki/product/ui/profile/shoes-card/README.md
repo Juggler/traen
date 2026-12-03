@@ -7,13 +7,14 @@ built: done
 # Shoes
 
 The Shoes card lists each active shoe with its type, its distance in whole km, its runs, the runs that
-carried no distance, and the sentence "<shoe> has reached <n> km, the limit you set." once it has. Retired
+carried no distance and its limit, and once it is reached the sentence "<shoe> has reached <n> km, the
+limit you set." in its place. Retired
 shoes sit apart, folded. The athlete adds a shoe (name, one of seven types with its one line, the distance
 it has already run, and a warn-at that starts empty because traen suggests no number), edits one, marks
-the first choice of its type, retires one and brings it back. No shoe is ever deleted. Below the list:
+the first choice of its type, retires one from its edit and brings it back. No shoe is ever deleted. Below the list:
 the km in runs with no shoe, with those runs one tap away to put a shoe on each, and the self-reports kept
-beside a recording that may count a run twice. Under the list, which shoe traen uses for which kind of run
-(its own page).
+beside a recording that may count a run twice. Then which shoe traen uses for which kind of run (its own
+page).
 
 ## Works when
 
