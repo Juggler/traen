@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from "svelte";
 import SessionDetail from "./SessionDetail.svelte";
 import { interactions } from "../interactions.svelte.js";
 import { json } from "../testing.js";
-import { EASY_RUN } from "../fixtures/sessions.js";
+import { EASY_RUN, MOBILITY } from "../fixtures/sessions.js";
 
 // The session screen's own writes, mounted: a comment and the completion tick that did not land say so
 // beside their control (interactions.writeErrors), and a failed comment keeps the athlete's text.
@@ -304,5 +304,35 @@ describe("the step list", () => {
     fold.click();
     flushSync();
     expect([fold.getAttribute("aria-expanded"), list.hidden, list.textContent.includes("Warm-up")]).toEqual(["true", false, true]);
+  });
+});
+
+// A done strength card's counts are the plan's, labelled so as the main set's are; before the session
+// they need no label (the design audit of 2026-12-03 read "4 Exercises, 8 Sets" as done figures).
+describe("a strength session's counts", () => {
+  const set = { block_index: 0, item_index: 0, set_index: 1, title: "Split squat", mode: "reps", target_reps_min: 6,
+                target_reps_max: 8, load_unit: "kg", outcome: "pending", actual: null };
+  const strength = (extra = {}) => ({
+    ...structuredClone(MOBILITY), status: "today", duration_min: 30, export_to_garmin: false,
+    structure: { kind: "strength", steps: [], blocks: [{ items: [
+      { kind: "exercise", sets: [set, { ...set, set_index: 2 }] },
+      { kind: "exercise", sets: [{ ...set, item_index: 1, title: "Calf raise" }] },
+    ] }] },
+    ...extra,
+  });
+  const counts = () => target.querySelector('section.mainset[aria-label="Exercises"]');
+
+  it("says the plan's counts bare before the session and as Planned once it is done", () => {
+    app = mount(SessionDetail, { target, props: { session: strength(), embedded: true } });
+    flushSync();
+    expect(counts().querySelector(".ms-name")).toBeNull();
+    expect(counts().textContent.replace(/\s+/g, " ").trim()).toBe("2 Exercises 3 Sets");
+    unmount(app);
+
+    const done = strength({ status: "completed", activity_key: "a_1",
+                            execution: { executed: true, provenance: "device", status: "completed" } });
+    app = mount(SessionDetail, { target, props: { session: done, embedded: true } });
+    flushSync();
+    expect(counts().querySelector(".ms-name").textContent).toBe("Planned");
   });
 });

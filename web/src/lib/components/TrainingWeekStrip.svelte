@@ -19,7 +19,8 @@
   // quiet ink, with its state's mark in colour, and no key dots and no legend. The rows under it say
   // Key and each state in words, and the week's figures above say the unit, so the legend read as
   // clutter and the dot as a second look for Key (the design critic of 2026-12-03). Today's full
-  // strip, with no rows under it, keeps its legend, which counts the key sessions at the key dot.
+  // strip, with no rows under it, keeps its legend of colours, which counts the key sessions at the key
+  // dot; its "h:mm per day" went, as on Week: the figures above it say the unit (the audit of 2026-12-03).
   // Today's column is its letter, in the accent: the one highlighted mark (UX-001); an outline round
   // the column was the loudest mark on the card. `label` names the strip for a screen reader, which
   // hears each day whole.
@@ -123,7 +124,6 @@
 </ul>
 {#if !compact}
   <p class="legend" aria-hidden="true">
-    <span class="lg">h:mm per day</span>
     {#each legend as e (e.k)}<span class="lg"><span class="lgdot {e.k}"></span>{e.label}</span>{/each}
     {#if anyUntimed}<span class="lg"><span class="lgdot untimed"></span>No planned time</span>{/if}
     {#if anyExpected}<span class="lg"><span class="lgdot untimed"></span>Standing, expected</span>{/if}
@@ -181,7 +181,7 @@
   .compact .time.missed .st { color: var(--missed); }
   .compact .letter { font-size: var(--fs-caption); }
   .letter.tnow { color: var(--accent-text); font-weight: 700; }
-  /* One line on a phone where the week's states allow ("h:mm per day · Done · To do · 5 key sessions"),
+  /* One line on a phone where the week's states allow ("Done · To do · 5 key sessions"),
      wrapping rather than cut where they do not. */
   .legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: var(--space-2) 0 0;
             padding-top: var(--space-2); border-top: 1px solid var(--divider); }

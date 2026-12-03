@@ -48,6 +48,8 @@ describe("TrainingWeekStrip", () => {
     const legend = (body) => body.match(/<p class="legend[^"]*"[^>]*>(.*?)<\/p>/s)[1];
     expect(legend(render_())).toMatch(/<\/span>1 key session<\/span>/);
     expect(render_()).toContain('<p class="sr">1 key session this week</p>');
+    // The figures above the strip say the unit, so the legend says only what its colours and dot mean.
+    expect(render_()).not.toContain("h:mm per day");
     const two = { ...week, sessions: [...week.sessions, { id: "c", date: "2026-09-26", duration_min: 30, status: "planned", key: true }] };
     expect(legend(render_(two))).toMatch(/<\/span>2 key sessions<\/span>/);
   });

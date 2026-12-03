@@ -39,20 +39,6 @@ export function weekFacts(week) {
   return [hours ? `Aimed for ${hours}` : null, drafted].filter(Boolean);
 }
 
-/** A week's handle beside its number: this week and the next by name. */
-export function weekName(week, weeks) {
-  const index = weeks.findIndex((w) => w.current);
-  const at = weeks.indexOf(week);
-  if (index < 0) return "";
-  if (at === index) return "This week";
-  if (at === index + 1) return "Next week";
-  return "";
-}
-
-export function weekNumber(isoWeek) {
-  return Number(isoWeek.slice(6));
-}
-
 const SET_BY = { athlete: "You", clinician: "Clinician", planner: "Your Claude" };
 
 export function setByLabel(setBy) {
@@ -107,8 +93,9 @@ export function fieldValue(value) {
 
 // A month's first day as a `dayNumber`; `m` counts from 0 and may run past December.
 const monthStart = (y, m) => Date.UTC(y, m, 1) / 86_400_000;
-// The most month labels the timeline writes; a longer season labels every second or third month.
-const MAX_TICKS = 7;
+// The most month labels the timeline writes; a longer season labels every second, third or fourth
+// month. Five leave a phone's 300 px line room for a whole year ("Jan 2027") beside the next month.
+const MAX_TICKS = 5;
 
 /** Where each phase, goal and today sit on the season's line, as percentages of its width: the
  *  span runs from the first of the month that holds the earliest day to the end of the month that
@@ -127,8 +114,8 @@ export function timeline(season, today) {
   for (let i = 0; i < months; i += step) {
     const y = sy + Math.floor((sm - 1 + i) / 12);
     const m = (sm - 1 + i) % 12;
-    // The first label of a new year carries the year.
-    ticks.push({ key: `${y}-${m}`, label: y !== year ? `${MON[m]} ${String(y).slice(2)}` : MON[m],
+    // The first label of a new year carries the year, whole: "Jan 27" read as a day (the design audit of 2026-12-03).
+    ticks.push({ key: `${y}-${m}`, label: y !== year ? `${MON[m]} ${y}` : MON[m],
                  left: ((monthStart(y, m) - start) / span) * 100 });
     year = y;
   }
