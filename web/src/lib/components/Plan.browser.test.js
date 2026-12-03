@@ -61,6 +61,57 @@ describe("the Plan screen, mounted", () => {
     expect(el.querySelectorAll("li.chg")[1].textContent).toContain("Withdrawn");
   });
 
+  it("a change opens to each field's before and after, and shuts again", () => {
+    const el = show(fullPlan());
+    const head = el.querySelector('button.head[aria-controls="plan-change-0"]');
+    const region = () => el.querySelector("#plan-change-0");
+    expect(region().textContent.replace(/\s+/g, " ")).toContain("Changed: role, starts");
+    head.click();
+    flushSync();
+    expect(head.getAttribute("aria-expanded")).toBe("true");
+    const said = region().textContent.replace(/\s+/g, " ");
+    expect(said).toContain("Role Before: step After: hold");
+    expect(said).toContain("Starts Before: not stated After: Mon 23 Nov");
+    expect(region().querySelector(".clamp")).toBeNull();
+    head.click();
+    flushSync();
+    expect(region().textContent).not.toContain("Before:");
+  });
+
+  it("a folded gate opens to what follows it and its measures; an open one shuts", () => {
+    const plan = fullPlan();
+    plan.gates.push({ ...plan.gates[0], id: "i_g2", title: "Build 1 exit", due_on: null });
+    const el = show(plan);
+    const [due, later] = [...el.querySelectorAll("li.gate button.head")];
+    expect(el.querySelector("#gate-i_g2 .kv")).toBeNull();
+    later.click();
+    flushSync();
+    expect(later.getAttribute("aria-expanded")).toBe("true");
+    expect(el.querySelector("#gate-i_g2 .kv").textContent).toContain("If it passes");
+    expect(el.querySelector("#gate-i_g2 .meas")).not.toBeNull();
+    due.click();
+    flushSync();
+    expect(due.getAttribute("aria-expanded")).toBe("false");
+    expect(el.querySelector("#gate-i_g .kv")).toBeNull();
+  });
+
+  it("a due gate's line brings out a folded gate, opens it and lands on it", async () => {
+    const plan = fullPlan();
+    const undated = (n) => ({ ...plan.gates[0], id: `i_u${n}`, title: `Standing ${n}`, due_on: null });
+    plan.gates = [undated(1), undated(2), undated(3), undated(4)];
+    plan.due = [{ kind: "gate", state: "soon", label: "Standing 4", item_id: "i_u4", due_on: "2026-12-01", days: 6 }];
+    const el = show(plan);
+    expect(el.querySelector("#item-i_u4")).toBeNull();
+    el.querySelector("button.jump").click();
+    await new Promise((r) => setTimeout(r, 0));
+    flushSync();
+    const gate = el.querySelector("#item-i_u4");
+    expect(gate).not.toBeNull();
+    expect(document.activeElement).toBe(gate);
+    expect(gate.querySelector("button.head").getAttribute("aria-expanded")).toBe("true");
+    expect(gate.querySelector(".kv").textContent).toContain("If it passes");
+  });
+
   it("Show lists the plan's gaps under their line, and Hide folds them again", () => {
     const el = show(fullPlan());
     const fold = [...el.querySelectorAll("li.gaps button.go")][0];

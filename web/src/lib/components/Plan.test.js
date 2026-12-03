@@ -100,12 +100,56 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     expect(html).not.toMatch(/Open · /);
   });
 
-  test("ten changes show; the rest behind All changes; a before is said, not only struck", () => {
+  // A change folds to its day, item, reason in two lines and the fields it changed: production's ten
+  // changes ran 6,300 px on a phone (2026-12-03). Opened, it says each before and after (the browser test).
+  test("ten changes show, the rest behind All changes; each names the fields it changed", () => {
     const html = bare(render(Plan, { props: { plan: fullPlan() } }).body);
     expect((html.match(/class="chg/g) ?? []).length).toBe(10);
     expect(html).toMatch(/aria-expanded="false"[^>]*>All changes \(12\)/);
-    expect(text(html)).toContain("Role Before: step After: hold");
-    expect(text(html)).toContain("Starts Before: not stated After: Mon 23 Nov");
+    expect(text(html)).toContain("Week 40 Reason 0. Changed: role, starts");
+    expect(text(html)).not.toContain("Before:");
+    expect(html).toMatch(/<button[^>]*class="head[^"]*"[^>]*aria-expanded="false"[^>]*aria-controls="plan-change-0"/);
+    expect(html).toMatch(/<p class="body[^"]*\bclamp\b[^"]*">Reason 0\.<\/p>/);
+    // A change with nothing more to say than its row is no control, and its reason is never cut: the
+    // critic found a cut reason with nothing to tap at 320 px.
+    expect(html).not.toContain('aria-controls="plan-change-1"');
+    expect(html).toMatch(/<p class="body[^"]*">Reason 1\.<\/p>/);
+    expect(html).not.toMatch(/<p class="body[^"]*\bclamp\b[^"]*">Reason 1\./);
+  });
+
+  test("the gates with a check day show, at least three, and the rest fold behind All gates", () => {
+    const plan = fullPlan();
+    const undated = (n) => ({ ...plan.gates[0], id: `i_u${n}`, title: `Standing ${n}`, due_on: null });
+    plan.gates.push(undated(1), undated(2), undated(3));
+    const html = text(render(Plan, { props: { plan } }).body);
+    expect(html).toContain("Standing 2");
+    expect(html).not.toContain("Standing 3");
+    expect(html).toContain("All gates (4)");
+    plan.gates.splice(1, 0, { ...plan.gates[0], id: "i_g9", title: "Dated", due_on: "2026-12-20" },
+                      { ...plan.gates[0], id: "i_g8", title: "Dated too", due_on: "2026-12-27" });
+    const more = text(render(Plan, { props: { plan } }).body);
+    expect(more).toContain("Dated too");
+    expect(more).not.toContain("Standing 1");
+    expect(more).toContain("All gates (6)");
+  });
+
+  test("a due line with its item below is a control that goes to it", () => {
+    const html = bare(render(Plan, { props: { plan: fullPlan() } }).body);
+    expect(html).toMatch(/<button type="button" class="jump[^"]*">\s*<span class="ititle[^"]*">Gate: Base 2 exit<\/span>/);
+    expect(html).toMatch(/<button type="button" class="jump[^"]*">\s*<span class="ititle[^"]*">Review: No downhill run repeats/);
+    // An injury check has no item on this screen: a line, not a control.
+    expect(html).not.toMatch(/class="jump[^"]*">\s*<span class="ititle[^"]*">Injury check/);
+    expect(html).toMatch(/<li[^>]*id="item-i_g"/);
+  });
+
+  test("a gate due above is open; any other folds to its title, check day and check", () => {
+    const plan = fullPlan();
+    plan.gates.push({ ...plan.gates[0], id: "i_g2", title: "Build 1 exit", due_on: null, check: "FTP 280 W." });
+    const html = bare(render(Plan, { props: { plan } }).body);
+    expect(html).toMatch(/aria-expanded="true" aria-controls="gate-i_g"/);
+    expect(html).toMatch(/aria-expanded="false" aria-controls="gate-i_g2"/);
+    expect(text(html)).toContain("Build 1 exit No check date About Base 2 FTP 280 W.");
+    expect((text(html).match(/If it passes/g) ?? []).length).toBe(1);
   });
 
   test("empty sections are left out", () => {
