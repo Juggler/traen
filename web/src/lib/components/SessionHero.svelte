@@ -37,10 +37,44 @@
   // (the card's main row counts a strength session's sets, and the structure says it has no steps; a
   // sentence about the profile explained the system, the design critic of 2026-12-02).
   const drawn = $derived((profile?.steps?.length ?? 0) > 0 && !repeatsTheStep(profile.steps));
+
+  // The corner is as tall as the text beside it, between CORNER_MIN and its CSS height (the most): at a fixed
+  // height a short title left a 110 px band under itself before the figures (the design audit of
+  // 2026-12-03). A shorter corner only widens the lines beside it, so a second measure settles it. It is
+  // fitted again when the card's width changes, once the fonts are in, and when its words change; never on
+  // its own height, which the fit sets. Two figures or more start below the corner, so they are not beside it.
+  const CORNER_MIN = 160;
+  const CORNER_GAP = 12;
+  function fitCorner(node) {
+    let width = 0;
+    const fit = () => {
+      const corner = node.querySelector(".photo, .sweep");
+      const text = node.querySelector(".text");
+      if (!corner || !text) return;
+      corner.style.height = "";
+      const most = corner.getBoundingClientRect().height;
+      if (!most) return; // not laid out (a hidden tab, a test without layout)
+      const beside = [...text.children].filter((el) => !(el.classList.contains("figs") && el.querySelectorAll(".fig").length > 1));
+      for (let pass = 0; pass < 2; pass += 1) {
+        const last = beside.at(-1);
+        if (!last) return;
+        const need = last.getBoundingClientRect().bottom - node.getBoundingClientRect().top + CORNER_GAP;
+        corner.style.height = `${Math.round(Math.min(most, Math.max(CORNER_MIN, need)))}px`;
+      }
+    };
+    const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(([entry]) => {
+      if (Math.round(entry.contentRect.width) === width) return;
+      width = Math.round(entry.contentRect.width);
+      fit();
+    });
+    watch?.observe(node);
+    document.fonts?.ready.then(fit);
+    return { update: fit, destroy: () => watch?.disconnect() };
+  }
 </script>
 
 <article class="hero" class:done aria-labelledby="hero-{session.id}">
-  <div class="top">
+  <div class="top" use:fitCorner={{ title: session.title, eyebrow, details, done, badge, photo }}>
     {#if photo}
       <div class="photo"><PhotoFrame {photo} eager contours={2} sizes="(max-width: 720px) 44vw, 280px" /></div>
     {:else}
@@ -77,9 +111,12 @@
   /* UX-005 holds the photo to a quarter of the first viewport. Under half the card wide and not much
      taller than the title's first lines, so the curve opens while the title is still running and a long
      one widens under it. The text keeps a space-4 off the curve, clear of the two contour lines drawn
-     outside it. */
+     outside it. The height here is the most; `fitCorner` brings it down to the text beside it. */
   .photo { float: right; width: 44%; height: clamp(208px, 56vw, 248px);
            shape-outside: ellipse(100% 100% at 100% 0%); shape-margin: var(--space-4); }
+  /* Fitted shorter, the photo keeps its top: the subject's head and its one orange item (a helmet, a cap)
+     are high in every photo, and a centred crop cut the rider at the forehead (the critic of round 29). */
+  .photo :global(img) { object-position: 50% 0%; }
   .sweep { float: right; display: block; width: 30%; height: clamp(148px, 40vw, 196px);
            shape-outside: ellipse(100% 100% at 100% 0%); shape-margin: var(--space-4); }
   .sweep .fill { fill: var(--surface-2); }

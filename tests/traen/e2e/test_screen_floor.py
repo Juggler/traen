@@ -293,6 +293,26 @@ def test_a_long_caption_keeps_the_session_s_figure_beside_the_photo(page_factory
         f"the figure starts {fig['y'] - pic['y'] - pic['height']:.0f} px below the photo, under a blank band")
 
 
+def test_a_short_title_leaves_no_band_under_itself(page_factory, dashboard_url, shared_seed):
+    """The session card's photo is as tall as the text beside it, down to a floor: at a fixed height a short
+    title ("Sweet-spot intervals") left a 110 px band under itself before the figures (the design audit of
+    2026-12-03). A long title still runs on under the curve, with the photo at its most."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
+    page = page_factory(viewport={"width": 390, "height": 844}, has_touch=True)
+    _sign_in(page, dashboard_url)
+    page.goto(f"{dashboard_url}/#/session/{seed.PLANNED_RIDE}")
+    hero = page.locator("article.hero")
+    expect(hero.locator(".fig").nth(1)).to_be_visible(timeout=TIMEOUT)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("document.fonts.ready")
+    box = hero.evaluate("""el => {
+      const r = (s) => el.querySelector(s).getBoundingClientRect();
+      return { text: r('.details').bottom, photo: r('.photo').bottom, fig: r('.fig').top };
+    }""")
+    assert box["photo"] >= box["text"], f"the text runs below the photo: {box}"
+    assert box["fig"] - box["text"] < 90, f"a band of {box['fig'] - box['text']:.0f} px under the title: {box}"
+
+
 @pytest.mark.parametrize(("screen", "route", "primary", "leads_to"), SCREENS)
 def test_a_redesigned_screen_meets_the_floor(page_factory, dashboard_url, shared_seed, screen, route, primary,
                                             leads_to):

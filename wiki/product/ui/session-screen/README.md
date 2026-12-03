@@ -17,3 +17,10 @@ fields, never its prose. A link to a session no longer planned says so and offer
 
 Lists: [FEAT-002, FEAT-004, FEAT-005, FEAT-006, FEAT-008](../../../design-direction/evaluation/feature-inventory.md),
 [UX-003, UX-004, UX-005, UX-006, UX-008, UX-017](../../../design-direction/evaluation/ux-requirements.md).
+
+## Works when
+
+- AC-1: WHEN a session's title is short THEN its photo is as tall as the text beside it, down to a floor, and the figures follow with no band.
+  verified: tests/traen/e2e/test_screen_floor.py::test_a_short_title_leaves_no_band_under_itself
+- AC-2: WHEN the card's one figure has a long caption THEN the figure stays beside the photo.
+  verified: tests/traen/e2e/test_screen_floor.py::test_a_long_caption_keeps_the_session_s_figure_beside_the_photo
