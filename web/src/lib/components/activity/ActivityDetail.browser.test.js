@@ -116,4 +116,34 @@ describe("the activity page", () => {
     expect(target.textContent).not.toContain("hard efforts");
     expect(target.querySelector(".accent")).toBeNull();
   });
+
+  // Round 17 (12-03): the card says the plan under its figures, and "How it went", which then held only
+  // "Duration 45 min 45 min" under the card's 45:00, goes; a row the card does not state keeps it.
+  it("says the result once: the card says the plan, and How it went keeps only what the card lacks", async () => {
+    const execution = { session_id: "s_1", status: "completed", score: 100, adherence_verdict: null,
+      components: [{ name: "duration", value: 100, weight: 1 }],
+      deltas: [{ metric: "duration", label: "Duration", planned: 45, actual: 45, planned_label: "45 min", actual_label: "45 min" }] };
+    const read = (ex) => ({ ...payload, linkage: { status: "completed", title: "Easy run", session_id: "s_1" },
+      headline: { duration_s: 2700, distance_km: 7.5 }, execution: ex });
+    let answer = read(execution);
+    vi.stubGlobal("fetch", vi.fn((url) => Promise.resolve(json(url.endsWith("/report") ? { report: null } : answer))));
+    app = mount(ActivityDetail, { target, props: { key: "1001" } });
+    await vi.waitFor(() => expect(target.querySelector(".tabs")).not.toBeNull());
+    const figs = () => [...target.querySelectorAll(".head .fig")].map((f) => f.textContent.replace(/\s+/g, " ").trim());
+    expect(figs().slice(0, 2)).toEqual(["45:00 Time", "7.5km Distance"]);
+    expect(target.querySelector(".head .planned").textContent).toBe("Planned 45 min");
+    expect(target.querySelector("#activity-result")).toBeNull();
+    expect(target.textContent).not.toContain("How it went");
+
+    await unmount(app);
+    activityStore.byKey = {};
+    answer = read({ ...execution, deltas: [...execution.deltas,
+      { metric: "load", label: "Load", planned: 50, actual: 42, planned_label: "50", actual_label: "42", delta_label: "−8" }] });
+    app = mount(ActivityDetail, { target, props: { key: "1001" } });
+    await vi.waitFor(() => expect(target.querySelector(".tabs")).not.toBeNull());
+    const result = target.querySelector("#activity-result")?.closest("section");
+    const rows = [...result.querySelectorAll("tbody tr")]
+      .map((tr) => [...tr.cells].map((c) => c.textContent.replace(/\s+/g, " ").trim()).join(" "));
+    expect(rows).toEqual(["Load 50 42−8"]);
+  });
 });

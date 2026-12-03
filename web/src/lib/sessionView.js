@@ -149,6 +149,19 @@ export function deltaRows(ex, { omit = [], plannedDistance = null } = {}) {
     });
 }
 
+/**
+ * Whether "How it went" leads with the execution score. A score of one part that the screen states
+ * is that figure again ("100 of 100 · duration only" over "Duration 22 → 24", or under a card's
+ * "24 min · planned 22 min", which `omit` names): it is left out and the figure says it (the design
+ * critic of 2026-12-02; read back on production). A score of several parts, or of one the screen does
+ * not state, leads. `rows`: the comparison's rows the screen draws (deltaRows).
+ */
+export function scoreShown(ex, { omit = [], rows = [] } = {}) {
+  if (ex?.score == null) return false;
+  const one = (ex.components?.length ?? 0) === 1 ? ex.components[0].name : null;
+  return !one || !(omit.includes(one) || rows.some((d) => d.metric === one));
+}
+
 /** The execution score's parts, in words: "Duration on plan", 100 (of 100). */
 export function scoreParts(components) {
   const NAME = { duration: "Duration", intensity: "Intensity", structure: "Structure" };

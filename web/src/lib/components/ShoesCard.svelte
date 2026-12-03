@@ -82,6 +82,10 @@
     document.getElementById(`${uid}-k-${kind}`)?.focus();
   }
   const table = $derived(list?.table ?? []);
+  // When the athlete set every kind that can be set, the card says so once and the rows carry no mark: ten
+  // "Set by you" in a column said one thing ten times (read back on production, 12-03). Otherwise a set
+  // row is marked, and its shoe stands out in weight among traen's.
+  const allSet = $derived(table.some((r) => r.kind !== "test") && table.every((r) => r.kind === "test" || r.set_by_you));
   const activeShoes = $derived(groups.active);
 
   /** Set one kind's shoe (or, "", go back to traen's order): shown at once, taken back on a refusal. */
@@ -238,7 +242,7 @@
       {#if table.length}
         <div class="ktable">
           <h3 class="ktitle" id="{uid}-kinds">Which shoe for which run</h3>
-          <p class="khelp">traen's order is a convention; your choice always wins.</p>
+          <p class="khelp">{allSet ? "You set the shoe for every kind of run." : "traen's order is a convention; your choice always wins."}</p>
           <ul class="kinds" aria-labelledby="{uid}-kinds">
             {#each table as row (row.kind)}
               {@const mark = row.retired_note ?? changed[row.kind] ?? null}
@@ -248,13 +252,13 @@
                     <span class="kline">
                       <span class="klabel">{row.label}</span>
                       {#if row.shoe || !row.sentence}
-                        <span class="kshoe" class:empty={!row.shoe} class:own={row.set_by_you}>{row.shoe?.name ?? "No shoe"}</span>
+                        <span class="kshoe" class:empty={!row.shoe} class:own={row.set_by_you && !allSet}>{row.shoe?.name ?? "No shoe"}</span>
                       {/if}
                     </span>
                     {#if !row.shoe && row.sentence}<span class="kshoe ksentence">{row.sentence}</span>{/if}
-                    {#if row.set_by_you || row.stand_in || mark}
+                    {#if (row.set_by_you && !allSet) || row.stand_in || mark}
                       <span class="kmarks">
-                        {#if row.set_by_you}<span class="kset">Set by you</span>{/if}
+                        {#if row.set_by_you && !allSet}<span class="kset">Set by you</span>{/if}
                         {#if row.stand_in}<span class="kmark">{row.stand_in}</span>{/if}
                         {#if mark}<span class="kmark kchanged">{mark}</span>{/if}
                       </span>
@@ -461,9 +465,13 @@
   .kpick { max-width: 320px; }
   /* The kind of run names the row and the shoe is its value, on one line: the kinds are what the eye scans
      down, and a shoe the athlete set stands out in weight among the ones traen's order gives. */
-  .kline { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-width: 0; }
-  .klabel { font: 500 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
-  .kshoe { font: 400 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-1); text-align: right; overflow-wrap: anywhere; }
+  /* Neither half breaks inside a column: when the two do not fit on one line, the shoe takes the next, still
+     at the right (on production a long kind and a long shoe each broke in two, side by side). */
+  .kline { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--space-3);
+           min-width: 0; }
+  .klabel { flex: 1 1 auto; font: 500 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
+  .kshoe { margin-left: auto; max-width: 100%; font: 400 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-1); text-align: right;
+           overflow-wrap: anywhere; }
   .kshoe.own { font-weight: 700; color: var(--ink-0); }
   .kshoe.empty { color: var(--ink-2); }
   .ksentence { font-size: var(--fs-meta); line-height: 1.5; color: var(--ink-2); text-align: left; }

@@ -7,13 +7,14 @@ depends_on: [shoe-pins]
 
 # Which shoe for which run
 
-Under the shoes, a row per kind of run: its label and the shoe traen uses. A tap opens that row's choice, one
-row at a time, to set another active shoe or go back to traen's order. A row the athlete set says "Set by you"; a shoe of a later type says
-"Stand-in: you have no active <type>"; a row whose set shoe was retired says "Changed: <shoe> retired" until that shoe is brought back. A test row
-says it keeps the shoe of the last test if the athlete chose or confirmed it, else the athlete picks,
-with no control. The card says once that traen's order is a
-convention and the athlete's choice always wins. After a shoe is added or retired, the rows whose shoe changed
-are marked until the card is read again. No word on it says a shoe is better for a run.
+A row per kind of run: its label and its shoe. A tap opens that row's choice, one at a time, to set another
+active shoe or go back to traen's order. A row the athlete set says "Set by you";
+a shoe of a later type says "Stand-in: you have no active <type>"; a row whose set shoe was retired says
+"Changed: <shoe> retired" until that shoe is brought back. A test row says it keeps the last test's shoe if the
+athlete chose or confirmed it, else the athlete picks, with no control. The card says once that
+traen's order is a convention and the athlete's choice always wins, or, with every kind set, that the athlete
+set them all, and then marks no row. After a shoe is added or retired, the rows whose shoe changed are marked
+until the card is read again. No word on it says a shoe is better for a run.
 
 ## Works when
 

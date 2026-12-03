@@ -18,14 +18,14 @@
   import ActivityCurve from "./ActivityCurve.svelte";
   import ActivityDynamics from "./ActivityDynamics.svelte";
   import ActivityNerd from "./ActivityNerd.svelte";
-  import ActivityResult from "./ActivityResult.svelte";
+  import ActivityResult, { saysMore } from "./ActivityResult.svelte";
   import SessionReportCard from "../SessionReportCard.svelte";
   import ShoePick from "../ShoePick.svelte";
   import { activityStore, loadActivity } from "../../activity.svelte.js";
   import { loadSessionReport, sessionReports } from "../../interactions.svelte.js";
   import { fmtDate } from "../../dates.js";
   import { capitalised } from "../../words.js";
-  import { hms } from "../../durations.js";
+  import { fmtDuration, hms } from "../../durations.js";
   import { fmtNum, kmh, pace, paceUnit, tempC, whole } from "../../units.js";
   import { contentRendered } from "../../navigationTiming.js";
   import { pageRead } from "../../pageRead.svelte.js";
@@ -89,6 +89,16 @@
     payload.weather?.temp_c != null
       ? [tempC(payload.weather.temp_c), payload.weather.description].filter(Boolean).join(", ") : null,
   ] : []);
+  // The plan's time and distance for a plan-matched activity, from its comparison: the card says them in one
+  // line under its figures ("Planned 45 min, 8 km"; in a caption they pushed the row's fourth figure to a
+  // line of its own), and "How it went" leaves those rows out, so the result is said once (DESIGN.md,
+  // principle 4).
+  const plan = $derived.by(() => {
+    const of = (metric) => payload?.execution?.deltas?.find((d) => d.metric === metric && d.planned != null) ?? null;
+    const dur = of("duration");
+    const dist = of("distance");
+    return { duration: dur ? fmtDuration(dur.planned) || dur.planned_label : null, distance: dist?.planned_label ?? null };
+  });
   // The key figures, in a row: time, distance, pace (speed on a ride) and heart rate; an empty one drops.
   const figures = $derived.by(() => {
     if (!payload) return [];
@@ -98,14 +108,17 @@
     const swim = sport === "swim";
     const paced = h.avg_pace ?? (speed ? pace(speed, sport).split(" ")[0] : null);
     return [
-      { caption: "Time", value: h.duration_s != null ? hms(h.duration_s) : null },
-      { caption: "Distance", value: h.distance_km == null ? null : swim ? whole(h.distance_km * 1000) : fmtNum(h.distance_km, 2),
+      { metric: "duration", caption: "Time", value: h.duration_s != null ? hms(h.duration_s) : null },
+      { metric: "distance", caption: "Distance", value: h.distance_km == null ? null : swim ? whole(h.distance_km * 1000) : fmtNum(h.distance_km, 2),
         unit: swim ? "m" : "km" },
       sport === "bike" ? { caption: "Avg speed", value: speed ? kmh(speed) : null, unit: "km/h" }
         : { caption: "Avg pace", value: paced, unit: paceUnit(sport) },
       { caption: "Avg HR", value: h.avg_hr ?? null, unit: "bpm" },
     ].filter((f) => f.value != null && f.value !== "—");
   });
+  // The metrics the card states with their plan, which "How it went" then leaves out.
+  const stated = $derived(figures.filter((f) => plan[f.metric]).map((f) => f.metric));
+  const plannedLine = $derived(stated.length ? `Planned ${stated.map((m) => plan[m]).join(", ")}` : null);
 
   const tabs = $derived.by(() => {
     if (!payload) return [];
@@ -141,14 +154,15 @@
         <div class="figs">
           {#each figures as f (f.caption)}<FigureBlock value={f.value} unit={f.unit} caption={f.caption} size="normal" />{/each}
         </div>
+        {#if plannedLine}<p class="planned">{plannedLine}</p>{/if}
       {/if}
     </article>
 
     <!-- The activity's sections, one sheet under its card (DESIGN.md, principle 1). -->
     <div class="sheet">
-      {#if payload.execution}
+      {#if saysMore(payload.execution, stated)}
         <section class="sec" aria-labelledby="activity-result">
-          <ActivityResult execution={payload.execution} sport={payload.sport} labelledby="activity-result" />
+          <ActivityResult execution={payload.execution} sport={payload.sport} {stated} labelledby="activity-result" />
         </section>
       {/if}
 
@@ -214,6 +228,7 @@
            letter-spacing: -0.005em; word-spacing: var(--display-word-space); color: var(--ink-0);
            text-wrap: pretty; overflow-wrap: anywhere; }
   .meta { margin: 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
+  .planned { margin: var(--space-2) 0 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .figs { display: flex; flex-wrap: wrap; column-gap: var(--space-4); row-gap: var(--space-3); margin-top: var(--space-2); }
 
   .sec { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-5); min-width: 0; }
