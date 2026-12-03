@@ -6,8 +6,8 @@ built: done
 
 # Weeks of the phase
 
-Each week of the current phase shows its number and dates, its role (step, hold, unload, taper or an
-off week) or "No role", its intent, the hours it aims for and how many sessions are drafted in it.
+Each week of the current phase shows its number and dates, its intent, and a line with its role (step,
+hold, unload, taper or an off week) or "No role", the hours it aims for and the sessions drafted in it.
 This week and the next are named. A week opens on the Calendar, which shows its planned and done
 time; the Plan screen does not repeat those numbers.
 

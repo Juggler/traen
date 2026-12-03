@@ -236,25 +236,44 @@ the plan's target on a done row). Left: rows at 44 px with no chevron (DESIGN.md
 that goes somewhere; the nine-session week's floor holds them at two lines); a time under the hour in
 minutes, over it in hours.
 
+## Round 12 (12-03): Plan opens on what the athlete does
+
+The audit's third: Plan opened on the plan's bookkeeping (overdue gates in amber, four gap rows) and
+put the check-in, the one thing the athlete does there, last; about 25 chips stated things. The
+sections keep the owner's order. Built:
+
+- **Due and open leads with the check-ins** that wait, then what is due, each state a word in the
+  quiet ink; what is due is the athlete's Claude's to settle, so nothing there alarms.
+- **The plan's gaps fold into one line** ("4 gaps in the plan", Show): the weeks below already say
+  which have no role.
+- **Every state is a word at the row's end**, never a chip: a week's role, a rule's kind, a goal's
+  priority and day, Now (in ink; the current phase's bar keeps the orange).
+- **One check day, said alike**: a gate and a hypothesis read "Check Sat 28 Nov", passed or not;
+  Due and open alone says how late.
+- **A change says Added or Withdrawn** in its line; a week's facts break between them, never inside.
+
+The critic (blind, 12-03): 5 to 7, before its fixes were taken (the amber flags, the check day said
+two ways, Now in orange, a fact broken across lines). Left: Changes is the longest section and its
+additions could fold to one line; a goal's triangle sits over the season's Today label; the measures'
+caption explains the system.
+
 ## Open, ranked
 
-1. **Plan opens with bookkeeping** (the audit's third): a week with no role, "5 days overdue" in amber,
-   the check-in (the one thing to act on) last; about 25 status pills.
-2. **A done session says it several times** (the audit's second): a done strength session's Done,
+1. **A done session says it several times** (the audit's second): a done strength session's Done,
    Completed pill, "Completed 9 of 9", count and dots; an activity's duration three times; "Autosaves"
    above "Save session"; a watch-recorded log still drawn with its set controls.
-3. **The week drawn two ways**: Today's week card and the Calendar's strip are two charts with two
+2. **The week drawn two ways**: Today's week card and the Calendar's strip are two charts with two
    legends for one week.
-4. **Orange beyond the one action**: Profile's links, "First choice", "Set by you"; amber warnings.
+3. **Orange beyond the one action**: Profile's links, "First choice", "Set by you"; amber warnings.
    Profile's shoe-per-run selects (ten native selects).
-5. **Parts built several ways**: card padding 16, 20 or 24 px; boxed and bare glyphs; two sport filters.
+4. **Parts built several ways**: card padding 16, 20 or 24 px; boxed and bare glyphs; two sport filters.
    "Load" and "TSS" name one number.
-6. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
+5. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
    0 to 10. Effort and feel after a session are their own thread (the watch's answers first).
-7. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
+6. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
    what the mark counts. The science keeps the rule; the words for it are open.
-8. **The kit's shoe row** has five pieces for one shoe; Today's run card repeats it.
-9. **The session card's figures**: the band beside the photo; the main set's legend repeats its target.
-10. **The activity's result** can be one duration row beside the card's time.
-11. **After a session**: one place to write (the note and the post-session record are two).
-12. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin).
+7. **The kit's shoe row** has five pieces for one shoe; Today's run card repeats it.
+8. **The session card's figures**: the band beside the photo; the main set's legend repeats its target.
+9. **The activity's result** can be one duration row beside the card's time.
+10. **After a session**: one place to write (the note and the post-session record are two).
+11. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin).
