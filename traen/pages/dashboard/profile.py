@@ -85,10 +85,6 @@ def _fmt_pace_per_100m(mps: float) -> str:
     return f"{clock_text(100.0 / mps)} /100 m"
 
 
-def _declared(value: DeclaredValue) -> str:
-    return f"declared {value.said_on.isoformat()}" if value.said_on else "declared, date not stated"
-
-
 #: The declared rows, in the order the Profile shows them, with each value's unit.
 _DECLARED_ROWS = (
     ("born_on", "Age", ""), ("height_cm", "Height", "cm"), ("weight_kg", "Weight", "kg"),
@@ -97,17 +93,21 @@ _DECLARED_ROWS = (
 
 
 def declared_rows(declared: dict[str, DeclaredValue], as_of: dt.date) -> list[ProfileStat]:
-    """The rows of the profile values the athlete declared (``FactFormat.declares``), each with the
-    day it was said: Age from ``born_on``, Height, Weight, Resting HR, HRV. HRV names no metric or
-    window, so it shows as declared and nothing else (E-S86)."""
+    """The rows of the profile values the athlete declared (``FactFormat.declares``): Age from
+    ``born_on``, Height, Weight, Resting HR, HRV. Each but Age carries the day it was said (``on``),
+    which the screen sets once under "Declared" (E-S126: a declared weight is labelled as declared),
+    or says "declared, date not stated"; an age is today's, so its day said is not shown. HRV names
+    no metric or window, so it shows as declared and nothing else (E-S86)."""
     out: list[ProfileStat] = []
     for name, label, unit in _DECLARED_ROWS:
         found = declared.get(name)
         if found is None or found.name != name:
             continue
-        value = found.value
-        shown = str(_age(value, as_of)) if name == "born_on" else f"{_num(value)} {unit}"
-        out.append(ProfileStat(label=label, value=shown, sub=_declared(found)))
+        if name == "born_on":
+            out.append(ProfileStat(label=label, value=str(_age(found.value, as_of))))
+            continue
+        out.append(ProfileStat(label=label, value=f"{_num(found.value)} {unit}", on=found.said_on,
+                               sub=None if found.said_on else "declared, date not stated"))
     return out
 
 
@@ -125,7 +125,7 @@ def _bio_stats(athlete: Athlete | None, declared: dict[str, DeclaredValue],
     out += [row for row in rows if row.label != "HRV"]
     max_hr = _max_hr_label(anchors)
     if unreadable:
-        out.append(ProfileStat(label="Max HR", value="—", sub="couldn't be read", stale=True))
+        out.append(ProfileStat(label="Max HR", value="Couldn't be read", stale=True))
     elif max_hr:
         out.append(ProfileStat(label="Max HR", value=max_hr))
     out += [row for row in rows if row.label == "HRV"]
@@ -158,6 +158,7 @@ class _Anchor(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     value: float
+    on: dt.date | None = None        # the source day: the test, the reading or the declaration it rests on
     stale: bool                      # age crossed this anchor's staleness band
     prescribing: bool                # usable_for_zone_setting — drives real targets
     limiting: tuple[str, ...] = ()   # the pipeline's own reasons, when it is not
@@ -196,7 +197,7 @@ def _load_anchors(session: Session, as_of: dt.date) -> dict[tuple[AnchorSport, A
                 continue
             conf = conf_by_id.get(a.anchor_id)
             out[(sport, a.anchor_id)] = _Anchor(
-                value=a.value,
+                value=a.value, on=a.source_date,
                 stale=a.staleness_band in STALE_BANDS,
                 # The pipeline's own verdict, not a re-derivation: this is the
                 # exact flag zones_view and build_threshold_dict filter on, so
@@ -227,13 +228,13 @@ def _why_not_prescribing(anchor: _Anchor) -> str:
 
 def _threshold_stats(anchors: dict[tuple[AnchorSport, AnchorId], _Anchor],
                      w_per_kg: str | None, *, unreadable: bool = False) -> list[ProfileStat]:
-    """The three headline anchors, each row saying which fact is wrong with it.
+    """The three headline anchors, each dated by its source day (``on``) and saying which fact is
+    wrong with it.
 
     `stale` drives the muted row and now means AGE only — a fresh but untrusted
     anchor reads at full strength and says "not setting targets" in its sub-line,
     which is the true statement about it. ``unreadable``: the read failed, so each
-    row says that, never "not tested". ``w_per_kg`` is the FTP's W/kg with its days
-    (:func:`_w_per_kg`).
+    row says that, never "Not tested". ``w_per_kg`` is the FTP's W/kg (:func:`_w_per_kg`).
     """
     out: list[ProfileStat] = []
 
@@ -244,8 +245,7 @@ def _threshold_stats(anchors: dict[tuple[AnchorSport, AnchorId], _Anchor],
     ):
         anchor = anchors.get(key)
         if anchor is None:
-            sub = "couldn't be read" if unreadable else "not tested"
-            out.append(ProfileStat(label=label, value="—", sub=sub, stale=True))
+            out.append(ProfileStat(label=label, value="Couldn't be read" if unreadable else "Not tested", stale=True))
             continue
         subs: list[str] = []
         if label == "FTP" and w_per_kg:
@@ -257,6 +257,7 @@ def _threshold_stats(anchors: dict[tuple[AnchorSport, AnchorId], _Anchor],
                 label=label,
                 value=fmt(anchor.value),
                 sub=" · ".join(subs) or None,
+                on=anchor.on,
                 stale=anchor.stale,
             )
         )
@@ -496,20 +497,17 @@ def _zone_scales(anchors: dict, *, unreadable: bool = False) -> list[ProfileZone
 
 def _w_per_kg(session: Session, as_of: dt.date) -> str | None:
     """The FTP over body weight, as the measure printer gives it (``print_w_per_kg``): over the
-    7-day mean of measured weight to the FTP's source day, else over the declared weight, labelled
-    with its own day; each with the FTP's source day (E-S89, E-S126). None without an FTP or a
-    weight."""
+    7-day mean of measured weight to the FTP's source day, else over the declared weight, said so
+    (E-S89, E-S126). The days are on the screen once each: the week ends on the FTP's source day,
+    the row's own day (``on``), and the declared weight's day is its row's in Physiology (D167).
+    None without an FTP or a weight."""
     value = print_w_per_kg(session, WPerKgMeasure(measure="w_per_kg", anchor="ftp"), on=as_of)
-    source = value.threshold.source_date
-    if source is None or not value.threshold.value:
+    if value.threshold.source_date is None or not value.threshold.value:
         return None
     if value.available and value.w_per_kg is not None and value.weight is not None:
-        readings = f"{value.weight.n} reading{'' if value.weight.n == 1 else 's'}"
-        return (f"{w_per_kg_text(value.w_per_kg)} · {readings} to {value.weight.ends_on.isoformat()} · "
-                f"FTP {source.isoformat()}")
+        return w_per_kg_text(value.w_per_kg)
     if value.declared is not None and value.declared.kg > 0:
-        ratio = value.threshold.value / value.declared.kg
-        return f"{w_per_kg_text(ratio)} · weight {value.declared.label} · FTP {source.isoformat()}"
+        return f"{w_per_kg_text(value.threshold.value / value.declared.kg)} over the declared weight"
     return None
 
 

@@ -134,20 +134,15 @@
   const day = (iso) => (iso ? fmtDate(localToday(new Date(iso))) : "");
 </script>
 
-<section class="wrap" aria-label="Notifications">
-  <div class="intro">
+<!-- The card carries its own title, as every card's heading sits inside it (DESIGN.md, principle 5); a
+     settings read that failed is its own card, which names what it could not load. -->
+{#if loadError}
+  <LoadError what="your notification settings" error={loadError} onretry={load} retrying={reading} />
+{:else}
+  <section class="card wrap" aria-label="Notifications">
     <SectionHeader title="Notifications" />
-    <p class="serif">
-      Your phone can be told when a check-in is added or your training plan changes — with the
-      app closed. A check-in’s notification shows its question; a session change’s shows the reason
-      Claude gave for it, or what changed; a change to the plan itself says only “Plan updated”.
-    </p>
-  </div>
 
-  {#if loadError}
-    <LoadError what="your notification settings" error={loadError} onretry={load} retrying={reading} />
-  {:else}
-    <div class="card">
+    <div class="body">
       {#if error}
         <p class="err serif">Couldn't update notifications: {error}</p>
       {/if}
@@ -179,6 +174,13 @@
             </button>
           {/if}
         </div>
+
+        <!-- The answer first, this phone's state, and then what a notification carries (DESIGN.md, principle 2). -->
+        <p class="about">
+          Your phone can be told when a check-in is added or your training plan changes — with the
+          app closed. A check-in’s notification shows its question; a session change’s shows the reason
+          Claude gave for it, or what changed; a change to the plan itself says only “Plan updated”.
+        </p>
 
         {#if configured}
           <ul class="kinds" aria-label="Which notifications to receive">
@@ -238,23 +240,25 @@
         {/if}
       {/if}
     </div>
-  {/if}
-</section>
+  </section>
+{/if}
 
 <style>
-  .wrap { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
-  .intro { display: flex; flex-direction: column; gap: 6px; }
-  .intro p { max-width: 58ch; margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
-  .card { padding: 14px 16px; }
+  .wrap { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
+  .wrap > :global(.sh) { margin-bottom: calc(-1 * var(--space-1)); }
+  .about { max-width: 58ch; margin: var(--space-3) 0 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
   .err { margin: 0 0 10px; color: var(--missed); }
   .ok { margin: 0 0 10px; color: var(--done-ink); }
   .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-2); flex: 0 0 auto; }
   .dot.on { background: var(--done); }
   .line { flex: 1 1 200px; margin: 0; font-size: 13px; color: var(--ink-1); line-height: 1.45; }
-  .act { min-height: 44px; padding: 0 14px; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: 8px;
-         font: 600 12px var(--font-ui); color: var(--ink-1); cursor: pointer; flex: 0 0 auto; }
-  .act:hover { border-color: var(--accent); color: var(--accent-text); }
+  /* The app's buttons (Button.svelte): a pill outlined in the control edge, the one action to take (enabling)
+     in the orange fill. Drawn here, not with Button, for the queue's pressing rules above. */
+  .act { min-height: 44px; padding: 0 var(--space-4); background: var(--surface); border: 1.5px solid var(--border-control);
+         border-radius: var(--r-control); font: 600 var(--fs-small) var(--font-ui); color: var(--ink-0); cursor: pointer; flex: 0 0 auto; }
+  .act:hover { background: var(--surface-2); }
+  /* The darker orange behind a 14 px label, for its contrast (the primary Button's label is 20 px). */
   .act.primary { background: var(--accent-text); border-color: var(--accent-text); color: var(--on-accent); }
   .act.primary:hover { color: var(--on-accent); background: var(--accent-text-press); border-color: var(--accent-text-press); }
   .act[aria-busy="true"], .ghost[aria-busy="true"], .switch[aria-busy="true"] { cursor: progress; }

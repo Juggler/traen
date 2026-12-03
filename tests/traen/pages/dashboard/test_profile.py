@@ -83,15 +83,16 @@ def test_profile_payload_without_threshold_data(tmp_path):
     assert payload.descriptor == "Triathlete · 70.3 focus"
 
     bio = {s.label: s for s in payload.bio}
-    assert (bio["Age"].value, bio["Age"].sub) == ("37", "declared 2026-02-01")
-    assert (bio["Weight"].value, bio["Weight"].sub) == ("72 kg", "declared 2026-06-01")
-    assert (bio["Height"].value, bio["Height"].sub) == ("180 cm", "declared, date not stated")
+    # A declared row's day is a field the screen sets once, under "Declared"; an age is today's, undated.
+    assert (bio["Age"].value, bio["Age"].sub, bio["Age"].on) == ("37", None, None)
+    assert (bio["Weight"].value, bio["Weight"].sub, bio["Weight"].on) == ("72 kg", None, date(2026, 6, 1))
+    assert (bio["Height"].value, bio["Height"].sub, bio["Height"].on) == ("180 cm", "declared, date not stated", None)
     assert "Max HR" not in bio  # no HR-max anchor: a max HR is the pipeline's, never declared
 
     # No anchors in the DB → thresholds render as "not tested". The zone grid
     # still ships every surface, each carrying what would fill it.
     core = {s.label: s for s in payload.core_stats}
-    assert core["FTP"].value == "—"
+    assert (core["FTP"].value, core["FTP"].sub, core["FTP"].on) == ("Not tested", None, None)
     assert core["FTP"].stale is True
     assert [(z.sport, z.metric) for z in payload.zones] == [
         ("swim", "pace"), ("swim", "heart_rate"),
@@ -272,13 +273,14 @@ def test_the_profile_is_the_plan_stores_facts_and_never_the_season_row():
             payload = pf.build_profile_payload(session, as_of=as_of)
 
     assert payload.name == "Ada Okafor" and payload.descriptor == "Triathlete, made-up seed"
-    assert [(s.label, s.value, s.sub) for s in payload.bio] == [
-        ("Sex", "Female", None), ("Age", "35", "declared 2026-03-01"), ("Height", "178 cm", "declared 2026-03-01"),
-        ("Weight", "75 kg", "declared 2026-03-01"), ("Resting HR", "50 bpm", "declared 2026-03-01"),
-        ("HRV", "58 ms", "declared 2026-03-01"),
+    said = date(2026, 3, 1)
+    assert [(s.label, s.value, s.sub, s.on) for s in payload.bio] == [
+        ("Sex", "Female", None, None), ("Age", "35", None, None), ("Height", "178 cm", None, said),
+        ("Weight", "75 kg", None, said), ("Resting HR", "50 bpm", None, said), ("HRV", "58 ms", None, said),
     ]
+    # The ratio over the declared weight says so (E-S126); its day is the Weight row's, the FTP's its own.
     ftp = {s.label: s for s in payload.core_stats}["FTP"]
-    assert (ftp.value, ftp.sub) == ("285 W", "3.80 W/kg · weight declared 2026-03-01 · FTP 2026-04-01")
+    assert (ftp.value, ftp.sub, ftp.on) == ("285 W", "3.80 W/kg over the declared weight", as_of)
     assert _scale(payload.zones, "bike", "power").zones
     assert [(i.location, i.status, i.onset) for i in payload.injuries] == [
         ("Left knee", "active", "2026-02"), ("Lower back", "monitoring", "Nov 2025"),
@@ -305,9 +307,10 @@ def test_the_ftp_ratio_is_over_the_measured_week_to_the_test_when_there_is_one(t
         with session_scope(engine) as session:
             payload = pf.build_profile_payload(session, as_of=date(2026, 4, 1))
     ftp = {s.label: s for s in payload.core_stats}["FTP"]
-    # Two decimals, as the Plan page prints the same measure (F-11; it read "4.1" here).
-    assert ftp.sub == "4.07 W/kg · 2 readings to 2026-04-01 · FTP 2026-04-01"
-    assert {s.label: s.sub for s in payload.bio}["Weight"] == "declared 2026-01-10"
+    # Two decimals, as the Plan page prints the same measure (F-11; it read "4.1" here). The week ends on
+    # the FTP's own day, the row's: one date, said once (it read "2 readings to 2026-04-01 · FTP 2026-04-01").
+    assert (ftp.sub, ftp.on) == ("4.07 W/kg", date(2026, 4, 1))
+    assert {s.label: s.on for s in payload.bio}["Weight"] == date(2026, 1, 10)
 
 
 def test_max_hr_is_the_selected_anchor_and_a_carried_max_hr_fact_alone_gives_none(tmp_path):
@@ -504,14 +507,14 @@ def test_threshold_rows_separate_age_from_trust():
                 ftp=(315.0, True),                                        # old, trusted
                 css=(100 / 86.0, False, False, ["best source is manual_entry"]),  # fresh, untrusted
             ),
-            w_per_kg="4.1 W/kg · weight declared 2026-01-10 · FTP 2025-11-02",
+            w_per_kg="4.10 W/kg over the declared weight",
         )
     }
     assert rows["FTP"].stale is True
-    assert rows["FTP"].sub == "4.1 W/kg · weight declared 2026-01-10 · FTP 2025-11-02"
+    assert rows["FTP"].sub == "4.10 W/kg over the declared weight"
     assert rows["Swim CSS"].stale is False
     assert rows["Swim CSS"].sub == "not setting targets"
-    assert rows["Threshold pace"].value == "—"  # absent entirely
+    assert (rows["Threshold pace"].value, rows["Threshold pace"].sub) == ("Not tested", None)  # absent entirely
 
 
 def test_every_band_has_a_label_and_a_tone():
@@ -565,9 +568,9 @@ def test_a_failed_threshold_read_says_so_on_the_profile_and_a_database_failure_s
         payload = pf.build_profile_payload(session, as_of=date(2026, 4, 1))
     from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE
 
-    assert {s.sub for s in payload.core_stats} == {"couldn't be read"}
+    assert {(s.value, s.sub) for s in payload.core_stats} == {("Couldn't be read", None)}
     max_hr = {s.label: s for s in payload.bio}["Max HR"]  # says so too, never just gone
-    assert (max_hr.value, max_hr.sub) == ("—", "couldn't be read")
+    assert (max_hr.value, max_hr.sub) == ("Couldn't be read", None)
     anchored = [z for z in payload.zones if (z.sport, z.metric) != ("swim", "heart_rate")]
     assert len(anchored) == 5 and all(z.unavailable == THRESHOLDS_UNREADABLE for z in anchored)
     assert "not prescribed by heart rate" in _scale(payload.zones, "swim", "heart_rate").unavailable

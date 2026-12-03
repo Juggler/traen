@@ -41,30 +41,95 @@ describe("Profile's injuries", () => {
 });
 
 // Svelte drops the space at the start of an element's text when it mounts: the capture of
-// 2026-12-03 read "70 kg· declared" and "Training zones→".
+// 2026-12-03 read "Training zones→".
 describe("Profile's figures and links", () => {
-  it("keep the space before a figure's note and the zones link's arrow", () => {
+  it("set a second figure under its value and keep the zones link's arrow", () => {
     app = mount(Profile, {
       target: document.querySelector("#page"),
       props: { profile: { ...profile([]), core_stats: [{ label: "FTP", value: "250 W", sub: "3.57 W/kg" }] },
                onzones: () => {} },
     });
     flushSync();
-    expect(document.querySelector(".sv").textContent).toBe("250 W · 3.57 W/kg");
+    const stat = document.querySelector(".stat");
+    expect([stat.querySelector(".sv").textContent, stat.querySelector(".ssub").textContent]).toEqual(["250 W", "3.57 W/kg"]);
     expect(document.querySelector(".zoneslink").textContent.trim()).toBe("Training zones →");
   });
 
-  // The audit of 12-03 (DESIGN.md, principle 7): no sentence explains the system. A row with no test
-  // already says "not tested".
-  it("says nothing of where the thresholds come from", () => {
+  // The audit of 12-03 (DESIGN.md, principle 7): no sentence explains the system, and no word says the
+  // sheet is read-only: it has no control to edit with.
+  it("says nothing of where the thresholds come from, nor that they are read-only", () => {
     app = mount(Profile, {
       target: document.querySelector("#page"),
-      props: { profile: { ...profile([]), core_stats: [{ label: "FTP", value: "—", sub: "not tested", stale: true }] },
+      props: { profile: { ...profile([]), core_stats: [{ label: "FTP", value: "Not tested", stale: true }] },
                onzones: () => {} },
     });
     flushSync();
-    expect(document.body.textContent).not.toMatch(/pipeline|anchors/i);
-    expect(document.querySelector(".sv").textContent).toBe("— · not tested");
+    expect(document.querySelector(".athlete").textContent).not.toMatch(/pipeline|anchors|read-only/i);
+    expect(document.querySelector(".sv").textContent).toBe("Not tested");
   });
 });
 
+// The athlete is one sheet (DESIGN.md, principle 1): name, body, thresholds and injuries are its sections,
+// never a card each (it was five, one of them for "No injuries on record").
+describe("Profile's sheet", () => {
+  it("holds the athlete's parts as sections of one sheet", () => {
+    app = mount(Profile, {
+      target: document.querySelector("#page"),
+      props: { profile: { ...profile([]), bio: [{ label: "Sex", value: "Female" }],
+                          core_stats: [{ label: "FTP", value: "250 W" }] } },
+    });
+    flushSync();
+    const sheet = document.querySelector("article.sheet.athlete");
+    expect([...sheet.querySelectorAll(".part h2")].map((h) => h.textContent))
+      .toEqual(["Physiology", "Thresholds", "Injuries"]);
+    expect(sheet.querySelector(".card")).toBeNull();
+    expect(sheet.getAttribute("aria-labelledby")).toBe(sheet.querySelector(".name").id);
+  });
+
+  // "declared 2026-07-01" stood on each of five rows: the day is now a column, named once at its head, in
+  // the date the screens write ("1 Jul"; the year only before this one), and an age carries none.
+  it("dates each figure in one column across the sheet, named once where its section has days", () => {
+    const year = new Date().getFullYear();
+    app = mount(Profile, {
+      target: document.querySelector("#page"),
+      props: { profile: { ...profile([]),
+        bio: [{ label: "Sex", value: "Female" }, { label: "Age", value: "38" },
+              { label: "Weight", value: "76 kg", on: `${year}-07-01` },
+              { label: "Height", value: "178 cm", sub: "declared, date not stated" },
+              { label: "HRV", value: "61 ms", on: `${year - 1}-08-02` }],
+        core_stats: [{ label: "FTP", value: "250 W" }, { label: "Swim CSS", value: "Not tested", stale: true }] } },
+    });
+    flushSync();
+    const [bio, thr] = document.querySelectorAll(".table");
+    expect(bio.querySelector(".colhead").textContent).toBe("Declared");
+    expect([...bio.querySelectorAll(".stat")].map((r) => r.querySelector(".on").textContent))
+      .toEqual(["", "", "1 Jul", "", `2 Aug ${year - 1}`]);
+    expect(bio.textContent).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+    // The thresholds hold no day here, yet keep the column, so every figure ends at one right edge.
+    expect([thr.classList.contains("dated"), thr.querySelector(".colhead")]).toEqual([true, null]);
+    expect([...thr.querySelectorAll(".on")].map((d) => d.textContent)).toEqual(["", ""]);
+  });
+
+  it("leaves the day column out where no row on the sheet has a day", () => {
+    app = mount(Profile, {
+      target: document.querySelector("#page"),
+      props: { profile: { ...profile([]), bio: [{ label: "Sex", value: "Female" }],
+                          core_stats: [{ label: "FTP", value: "250 W" }] } },
+    });
+    flushSync();
+    expect([...document.querySelectorAll(".table")].map((t) => t.classList.contains("dated"))).toEqual([false, false]);
+    expect(document.querySelector(".on")).toBeNull();
+  });
+
+  // A unit is set smaller in the second ink, as a shoe's km; a value with no unit the builder prints stays whole.
+  it("sets a figure's unit apart, and leaves any other value whole", () => {
+    app = mount(Profile, {
+      target: document.querySelector("#page"),
+      props: { profile: { ...profile([]), bio: [{ label: "Sex", value: "Male" }, { label: "Max HR", value: "193 run · 187 bike" }],
+                          core_stats: [{ label: "FTP", value: "250 W" }, { label: "Swim CSS", value: "1:50 /100 m" }] } },
+    });
+    flushSync();
+    const units = [...document.querySelectorAll(".sv")].map((v) => [v.textContent, v.querySelector(".unit")?.textContent ?? null]);
+    expect(units).toEqual([["Male", null], ["193 run · 187 bike", null], ["250 W", " W"], ["1:50 /100 m", " /100 m"]]);
+  });
+});

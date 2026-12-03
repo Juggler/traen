@@ -331,6 +331,7 @@ def test_the_shoes_card_table_pins_a_row_and_goes_back_to_the_order(page_factory
 
     # Retiring the daily trainer: the rows it held refill and are marked until the card is read again.
     shoe = card.locator(".shoe", has_text="Daily trainer").first
+    shoe.get_by_role("button", name="Edit Daily trainer").click()  # retiring waits in the edit
     with _write(page, "PATCH", "") as answer:
         shoe.get_by_role("button", name="Retire Daily trainer").click()
     assert answer.value.ok
@@ -400,7 +401,8 @@ def test_the_shoes_card_adds_retires_and_shoes_the_runs_with_none(page_factory, 
     trail = card.locator(".shoe", has_text="Trail pair").first
     expect(trail).to_contain_text("Trail shoe", timeout=TIMEOUT)
 
-    # Retire it: it moves to the folded list, and comes back.
+    # Retire it, from its edit: it moves to the folded list, and comes back.
+    trail.get_by_role("button", name="Edit Trail pair").click()
     with _write(page, "PATCH", "") as answer:
         trail.get_by_role("button", name="Retire Trail pair").click()
     assert answer.value.ok and answer.value.json()["retired"] is True

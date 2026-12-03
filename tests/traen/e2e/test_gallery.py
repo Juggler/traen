@@ -774,6 +774,7 @@ def test_gallery_shoe_table(chromium, dashboard_url):
 
     def retire(page) -> None:
         card = page.get_by_role("region", name="Shoes")
+        card.get_by_role("button", name="Edit Daily trainer").click()  # retiring waits in the edit
         with page.expect_response(lambda r: r.request.method == "PATCH"):
             card.get_by_role("button", name="Retire Daily trainer").click()
         table(page).get_by_text("Changed: Daily trainer retired").first.wait_for(timeout=TIMEOUT)

@@ -1,7 +1,7 @@
 <script>
   // Profile's Shoes card (WP45 PR 2): the athlete's running shoes, each with its distance in whole km, its runs
   // and its warning sentence as the server gives it; the retired ones apart, folded. Add a shoe, edit one, mark
-  // the first choice of its type, retire one and bring it back; no shoe is ever deleted. Below the list, the
+  // the first choice of its type, retire one (from its edit) and bring it back; no shoe is ever deleted. Below the list, the
   // kilometres in runs with no shoe, with those runs one tap away (read on demand) and a shoe to put on each,
   // and the self-reports that may count a run twice. Changes show at once and are taken back on a refusal;
   // after each one the list is read again and the pages refresh (shoes.svelte.js). Under the shoes, "Which shoe
@@ -123,6 +123,10 @@
   }
 
   /** One change to one shoe, shown at once and taken back on a refusal. */
+  async function retire(id) {
+    if (await change(id, { retired: true })) form = null;
+  }
+
   async function change(id, changes) {
     const before = list;
     local = { ...list, shoes: changeInList(list.shoes, id, changes) };
@@ -158,191 +162,184 @@
   const runOptions = $derived(runs?.options ?? []);
 </script>
 
-<section class="wrap" aria-labelledby="{uid}-cap">
-  <div class="intro">
-    <SectionHeader title="Shoes" id="{uid}-cap" />
-    <p class="serif">How far each of your running shoes has run.</p>
-  </div>
-
-  <div class="card">
-    {#if !list}
-      <p class="quiet">Your shoes could not be read with this page. Pull to refresh.</p>
-    {:else}
-      {#if groups.active.length === 0}
-        <p class="quiet">No shoes yet. Add the shoes you run in; a run's distance counts on its shoe from the day you add it.</p>
-      {/if}
-      <ul class="shoes" aria-label="Your shoes">
-        {#each groups.active as shoe (shoe.id)}
-          <li class="shoe">
-            <div class="row">
-              <div class="who">
-                <span class="name">{shoe.name}</span>
-                <span class="meta">{typeLabel(wordOf[shoe.shoe_type] ?? shoe.shoe_type)}{#if shoe.first_choice}{" · "}<span class="first">First choice</span>{/if}</span>
-              </div>
-              <div class="km"><span class="fig tnum">{wholeKm(shoe.km)}</span><span class="unit">km</span></div>
+<!-- A card carries its own title, as every card's heading sits inside it (DESIGN.md, principle 5). -->
+<section class="card" aria-labelledby="{uid}-cap">
+  <SectionHeader title="Shoes" id="{uid}-cap" />
+  {#if !list}
+    <p class="quiet">Your shoes could not be read with this page. Pull to refresh.</p>
+  {:else}
+    {#if groups.active.length === 0}
+      <p class="quiet">No shoes yet. Add the shoes you run in; a run's distance counts on its shoe from the day you add it.</p>
+    {/if}
+    <ul class="shoes" aria-label="Your shoes">
+      {#each groups.active as shoe (shoe.id)}
+        <li class="shoe">
+          <div class="row">
+            <div class="who">
+              <span class="name">{shoe.name}</span>
+              <span class="meta">{typeLabel(wordOf[shoe.shoe_type] ?? shoe.shoe_type)}{#if shoe.first_choice}{" · "}<span class="first">First choice</span>{/if}</span>
             </div>
-            <p class="counts tnum">
-              {runCount(shoe.runs)}{#if shoe.no_distance_runs}{` · ${shoe.no_distance_runs}`} with no distance, counted as 0 km{/if}{#if shoe.warn_at_km != null}{" · "}warn at {shoe.warn_at_km} km{/if}
-            </p>
-            {#if shoe.warning}
-              <ShoeWarning warning={shoe.warning} />
-            {/if}
-            {#if form?.mode === "edit" && form.id === shoe.id}
-              {@render shoeForm()}
-            {:else}
+            <div class="km"><span class="fig tnum">{wholeKm(shoe.km)}</span><span class="unit">km</span></div>
+          </div>
+          <p class="counts tnum">
+            {runCount(shoe.runs)}{#if shoe.no_distance_runs}{` · ${shoe.no_distance_runs}`} with no distance, counted as 0 km{/if}{#if shoe.warn_at_km != null && !shoe.warning}{" · "}warn at {shoe.warn_at_km} km{/if}
+          </p>
+          {#if shoe.warning}
+            <ShoeWarning warning={shoe.warning} />
+          {/if}
+          {#if form?.mode === "edit" && form.id === shoe.id}
+            {@render shoeForm()}
+          {:else}
+            <div class="acts">
+              <Button variant="secondary" chevron={false} onclick={() => openEdit(shoe)} aria-label="Edit {shoe.name}">Edit</Button>
+              {#if !shoe.first_choice}
+                <Button variant="secondary" chevron={false} busy={!!shoeWrites.busy[`shoe:${shoe.id}`]}
+                        onclick={() => change(shoe.id, { first_choice: true })}
+                        aria-label="Make {shoe.name} the first choice for its type">Make first choice</Button>
+              {/if}
+            </div>
+            {#if shoeWrites.errors[`shoe:${shoe.id}`]}<p class="err" role="alert">{shoeWrites.errors[`shoe:${shoe.id}`]}</p>{/if}
+          {/if}
+        </li>
+      {/each}
+    </ul>
+
+    {#if form?.mode === "add"}
+      {@render shoeForm()}
+    {:else}
+      <Button variant="secondary" full chevron={false} onclick={openAdd}>Add a shoe</Button>
+    {/if}
+
+    {#if groups.retired.length}
+      <div class="retired">
+        <Fold open={retiredOpen} controls="{uid}-retired" ontoggle={() => (retiredOpen = !retiredOpen)}>
+          Retired shoes ({groups.retired.length})
+        </Fold>
+        <ul class="shoes" id="{uid}-retired" hidden={!retiredOpen} aria-label="Retired shoes">
+          {#each groups.retired as shoe (shoe.id)}
+            <li class="shoe gone">
+              <div class="row">
+                <div class="who">
+                  <span class="name">{shoe.name}</span>
+                  <span class="meta">{typeLabel(wordOf[shoe.shoe_type] ?? shoe.shoe_type)} · Retired</span>
+                </div>
+                <div class="km"><span class="fig tnum">{wholeKm(shoe.km)}</span><span class="unit">km</span></div>
+              </div>
+              <p class="counts tnum">{runCount(shoe.runs)}</p>
               <div class="acts">
-                <Button variant="secondary" chevron={false} onclick={() => openEdit(shoe)} aria-label="Edit {shoe.name}">Edit</Button>
-                {#if !shoe.first_choice}
-                  <Button variant="secondary" chevron={false} busy={!!shoeWrites.busy[`shoe:${shoe.id}`]}
-                          onclick={() => change(shoe.id, { first_choice: true })}
-                          aria-label="Make {shoe.name} the first choice for its type">Make first choice</Button>
-                {/if}
                 <Button variant="quiet" chevron={false} busy={!!shoeWrites.busy[`shoe:${shoe.id}`]}
-                        onclick={() => change(shoe.id, { retired: true })} aria-label="Retire {shoe.name}">Retire</Button>
+                        onclick={() => change(shoe.id, { retired: false })} aria-label="Bring {shoe.name} back">Bring back</Button>
               </div>
               {#if shoeWrites.errors[`shoe:${shoe.id}`]}<p class="err" role="alert">{shoeWrites.errors[`shoe:${shoe.id}`]}</p>{/if}
-            {/if}
-          </li>
-        {/each}
-      </ul>
-
-      {#if form?.mode === "add"}
-        {@render shoeForm()}
-      {:else}
-        <Button variant="secondary" full chevron={false} onclick={openAdd}>Add a shoe</Button>
-      {/if}
-
-      {#if groups.retired.length}
-        <div class="retired">
-          <Fold open={retiredOpen} controls="{uid}-retired" ontoggle={() => (retiredOpen = !retiredOpen)}>
-            Retired shoes ({groups.retired.length})
-          </Fold>
-          <ul class="shoes" id="{uid}-retired" hidden={!retiredOpen} aria-label="Retired shoes">
-            {#each groups.retired as shoe (shoe.id)}
-              <li class="shoe gone">
-                <div class="row">
-                  <div class="who">
-                    <span class="name">{shoe.name}</span>
-                    <span class="meta">{typeLabel(wordOf[shoe.shoe_type] ?? shoe.shoe_type)} · Retired</span>
-                  </div>
-                  <div class="km"><span class="fig tnum">{wholeKm(shoe.km)}</span><span class="unit">km</span></div>
-                </div>
-                <p class="counts tnum">{runCount(shoe.runs)}</p>
-                <div class="acts">
-                  <Button variant="quiet" chevron={false} busy={!!shoeWrites.busy[`shoe:${shoe.id}`]}
-                          onclick={() => change(shoe.id, { retired: false })} aria-label="Bring {shoe.name} back">Bring back</Button>
-                </div>
-                {#if shoeWrites.errors[`shoe:${shoe.id}`]}<p class="err" role="alert">{shoeWrites.errors[`shoe:${shoe.id}`]}</p>{/if}
-              </li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
-
-      {#if table.length}
-        <div class="ktable">
-          <h3 class="ktitle" id="{uid}-kinds">Which shoe for which run</h3>
-          <p class="khelp">{allSet ? "You set the shoe for every kind of run." : "traen's order is a convention; your choice always wins."}</p>
-          <ul class="kinds" aria-labelledby="{uid}-kinds">
-            {#each table as row (row.kind)}
-              {@const mark = row.retired_note ?? changed[row.kind] ?? null}
-              <li class="kind">
-                {#snippet what()}
-                  <span class="kwhat">
-                    <span class="kline">
-                      <span class="klabel">{row.label}</span>
-                      {#if row.shoe || !row.sentence}
-                        <span class="kshoe" class:empty={!row.shoe} class:own={row.set_by_you && !allSet}>{row.shoe?.name ?? "No shoe"}</span>
-                      {/if}
-                    </span>
-                    {#if !row.shoe && row.sentence}<span class="kshoe ksentence">{row.sentence}</span>{/if}
-                    {#if (row.set_by_you && !allSet) || row.stand_in || mark}
-                      <span class="kmarks">
-                        {#if row.set_by_you && !allSet}<span class="kset">Set by you</span>{/if}
-                        {#if row.stand_in}<span class="kmark">{row.stand_in}</span>{/if}
-                        {#if mark}<span class="kmark kchanged">{mark}</span>{/if}
-                      </span>
-                    {/if}
-                  </span>
-                {/snippet}
-                {#if row.kind !== "test"}
-                  <button type="button" class="khead" aria-expanded={editing === row.kind} aria-controls="{uid}-k-{row.kind}"
-                          onclick={() => editKind(row.kind)}>
-                    {@render what()}
-                    <svg class="kchev" class:up={editing === row.kind} viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
-                  </button>
-                  {#if editing === row.kind}
-                    <select id="{uid}-k-{row.kind}" class="kpick" aria-label="Shoe for {row.label}"
-                            value={row.set_by_you ? row.shoe?.id ?? "" : ""}
-                            disabled={!!shoeWrites.busy[`kind:${row.kind}`]}
-                            onchange={(e) => pinKind(row, e.currentTarget.value)}>
-                      <option value="">traen's order</option>
-                      {#each activeShoes as s (s.id)}<option value={s.id}>{s.name} ({wordOf[s.shoe_type] ?? s.shoe_type})</option>{/each}
-                    </select>
-                  {/if}
-                {:else}
-                  {@render what()}
-                {/if}
-                {#if shoeWrites.errors[`kind:${row.kind}`]}<p class="kerr" role="alert">{shoeWrites.errors[`kind:${row.kind}`]}</p>{/if}
-              </li>
-            {/each}
-          </ul>
-        </div>
-      {/if}
-
-      <div class="nofoot">
-        <p class="line"><span class="tnum strong">{wholeKm(list.unassigned_km)} km</span> in runs with no shoe{#if list.unassigned_runs}{` (${runCount(list.unassigned_runs)})`}{/if}</p>
-        {#if list.unassigned_runs}
-          <Fold open={runsOpen} controls="{uid}-runs" ontoggle={toggleRuns}>
-            {runsOpen ? "Hide the runs" : "Show the runs and put a shoe on each"}
-          </Fold>
-          <div id="{uid}-runs" hidden={!runsOpen}>
-            {#if runsLoading && runs === null}
-              <p class="quiet">Loading the runs…</p>
-            {:else if runsError}
-              <LoadError what="the runs with no shoe" error={runsError} onretry={readRuns} retrying={runsLoading} />
-            {:else if runs}
-              {#if runs.runs.length === 0}<p class="quiet">Every run has a shoe now.</p>{/if}
-              <ul class="runs" aria-label="Runs with no shoe">
-                {#each runs.runs as run (run.activity_key)}
-                  <li class="run">
-                    <button type="button" class="runlink" onclick={() => openActivity(run.activity_key)}>
-                      <span class="rdate">{fmtDate(run.day)}</span>
-                      <span class="rtitle">{run.title || "Run"}</span>
-                      <span class="rkm tnum">{run.distance_km ? `${run.distance_km.toFixed(1)} km` : "No distance"}</span>
-                    </button>
-                    <label class="pick">
-                      <span class="lbl">Shoe</span>
-                      <select value="" disabled={!!shoeWrites.busy[`activity:${run.activity_key}`]}
-                              aria-label="Shoe for the run on {fmtDate(run.day)}"
-                              onchange={(e) => shoeRun(run, e.currentTarget.value)}>
-                        <option value="">Pick a shoe</option>
-                        {#each runOptions.filter((o) => !o.retired) as o (o.id)}<option value={o.id}>{o.name} ({o.word})</option>{/each}
-                        {#if runOptions.some((o) => o.retired)}
-                          <optgroup label="Retired">
-                            {#each runOptions.filter((o) => o.retired) as o (o.id)}<option value={o.id}>{o.name} ({o.word})</option>{/each}
-                          </optgroup>
-                        {/if}
-                      </select>
-                    </label>
-                    {#if shoeWrites.errors[`activity:${run.activity_key}`]}<p class="err" role="alert">{shoeWrites.errors[`activity:${run.activity_key}`]}</p>{/if}
-                  </li>
-                {/each}
-              </ul>
-            {/if}
-          </div>
-        {/if}
-        {#if list.possible_double_runs}
-          <p class="line doubles">
-            <span class="strong">{count(list.possible_double_runs, "run")} may be counted twice</span>:
-            a run you reported yourself is kept beside a watch recording of the same sport it
-            overlaps. Only the recording counts here until you confirm the two are separate runs
-            (tell your Claude they are separate).
-          </p>
-        {/if}
+            </li>
+          {/each}
+        </ul>
       </div>
     {/if}
-  </div>
+
+    {#if table.length}
+      <div class="ktable">
+        <h3 class="ktitle" id="{uid}-kinds">Which shoe for which run</h3>
+        <p class="khelp">{allSet ? "You set the shoe for every kind of run." : "traen's order is a convention; your choice always wins."}</p>
+        <ul class="kinds" aria-labelledby="{uid}-kinds">
+          {#each table as row (row.kind)}
+            {@const mark = row.retired_note ?? changed[row.kind] ?? null}
+            <li class="kind">
+              {#snippet what()}
+                <span class="kwhat">
+                  <span class="kline">
+                    <span class="klabel">{row.label}</span>
+                    {#if row.shoe || !row.sentence}
+                      <span class="kshoe" class:empty={!row.shoe} class:own={row.set_by_you && !allSet}>{row.shoe?.name ?? "No shoe"}</span>
+                    {/if}
+                  </span>
+                  {#if !row.shoe && row.sentence}<span class="kshoe ksentence">{row.sentence}</span>{/if}
+                  {#if (row.set_by_you && !allSet) || row.stand_in || mark}
+                    <span class="kmarks">
+                      {#if row.set_by_you && !allSet}<span class="kset">Set by you</span>{/if}
+                      {#if row.stand_in}<span class="kmark">{row.stand_in}</span>{/if}
+                      {#if mark}<span class="kmark kchanged">{mark}</span>{/if}
+                    </span>
+                  {/if}
+                </span>
+              {/snippet}
+              {#if row.kind !== "test"}
+                <button type="button" class="khead" aria-expanded={editing === row.kind} aria-controls="{uid}-k-{row.kind}"
+                        onclick={() => editKind(row.kind)}>
+                  {@render what()}
+                  <svg class="kchev" class:up={editing === row.kind} viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+                </button>
+                {#if editing === row.kind}
+                  <select id="{uid}-k-{row.kind}" class="kpick" aria-label="Shoe for {row.label}"
+                          value={row.set_by_you ? row.shoe?.id ?? "" : ""}
+                          disabled={!!shoeWrites.busy[`kind:${row.kind}`]}
+                          onchange={(e) => pinKind(row, e.currentTarget.value)}>
+                    <option value="">traen's order</option>
+                    {#each activeShoes as s (s.id)}<option value={s.id}>{s.name} ({wordOf[s.shoe_type] ?? s.shoe_type})</option>{/each}
+                  </select>
+                {/if}
+              {:else}
+                {@render what()}
+              {/if}
+              {#if shoeWrites.errors[`kind:${row.kind}`]}<p class="kerr" role="alert">{shoeWrites.errors[`kind:${row.kind}`]}</p>{/if}
+            </li>
+          {/each}
+        </ul>
+      </div>
+    {/if}
+
+    <div class="nofoot">
+      <p class="line"><span class="tnum strong">{wholeKm(list.unassigned_km)} km</span> in runs with no shoe{#if list.unassigned_runs}{` (${runCount(list.unassigned_runs)})`}{/if}</p>
+      {#if list.unassigned_runs}
+        <Fold open={runsOpen} controls="{uid}-runs" ontoggle={toggleRuns}>
+          {runsOpen ? "Hide the runs" : "Show the runs and put a shoe on each"}
+        </Fold>
+        <div id="{uid}-runs" hidden={!runsOpen}>
+          {#if runsLoading && runs === null}
+            <p class="quiet">Loading the runs…</p>
+          {:else if runsError}
+            <LoadError what="the runs with no shoe" error={runsError} onretry={readRuns} retrying={runsLoading} />
+          {:else if runs}
+            {#if runs.runs.length === 0}<p class="quiet">Every run has a shoe now.</p>{/if}
+            <ul class="runs" aria-label="Runs with no shoe">
+              {#each runs.runs as run (run.activity_key)}
+                <li class="run">
+                  <button type="button" class="runlink" onclick={() => openActivity(run.activity_key)}>
+                    <span class="rdate">{fmtDate(run.day)}</span>
+                    <span class="rtitle">{run.title || "Run"}</span>
+                    <span class="rkm tnum">{run.distance_km ? `${run.distance_km.toFixed(1)} km` : "No distance"}</span>
+                  </button>
+                  <label class="pick">
+                    <span class="lbl">Shoe</span>
+                    <select value="" disabled={!!shoeWrites.busy[`activity:${run.activity_key}`]}
+                            aria-label="Shoe for the run on {fmtDate(run.day)}"
+                            onchange={(e) => shoeRun(run, e.currentTarget.value)}>
+                      <option value="">Pick a shoe</option>
+                      {#each runOptions.filter((o) => !o.retired) as o (o.id)}<option value={o.id}>{o.name} ({o.word})</option>{/each}
+                      {#if runOptions.some((o) => o.retired)}
+                        <optgroup label="Retired">
+                          {#each runOptions.filter((o) => o.retired) as o (o.id)}<option value={o.id}>{o.name} ({o.word})</option>{/each}
+                        </optgroup>
+                      {/if}
+                    </select>
+                  </label>
+                  {#if shoeWrites.errors[`activity:${run.activity_key}`]}<p class="err" role="alert">{shoeWrites.errors[`activity:${run.activity_key}`]}</p>{/if}
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      {/if}
+      {#if list.possible_double_runs}
+        <p class="line doubles">
+          <span class="strong">{count(list.possible_double_runs, "run")} may be counted twice</span>:
+          a run you reported yourself is kept beside a watch recording of the same sport it
+          overlaps. Only the recording counts here until you confirm the two are separate runs
+          (tell your Claude they are separate).
+        </p>
+      {/if}
+    </div>
+  {/if}
 </section>
 
 {#snippet shoeForm()}
@@ -382,15 +379,24 @@
         {form?.mode === "edit" ? "Save" : "Add shoe"}
       </Button>
       <Button variant="quiet" chevron={false} onclick={() => { form = null; formError = null; }}>Cancel</Button>
+      <!-- Retiring is rarer than editing, and undone from the retired list: it waits in the edit, so a shoe's
+           row holds two buttons that fit a phone (three wrapped there; the redesign's round 25). -->
+      {#if form?.mode === "edit"}
+        {@const editing = list.shoes.find((s) => s.id === form.id)}
+        {#if editing}
+          <span class="retire">
+            <Button variant="quiet" chevron={false} busy={!!shoeWrites.busy[`shoe:${editing.id}`]}
+                    onclick={() => retire(editing.id)} aria-label="Retire {editing.name}">Retire</Button>
+          </span>
+        {/if}
+      {/if}
     </div>
   </form>
 {/snippet}
 
 <style>
-  .wrap { margin-top: 12px; }
-  .intro { padding: 0 2px 8px; }
-  .intro p { margin: 6px 0 0; font-size: var(--fs-meta); color: var(--ink-2); }
-  .card { padding: 16px; display: flex; flex-direction: column; gap: var(--space-4); }
+  .card { padding: var(--space-4) var(--space-5) var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
+  .card > :global(.sh) { margin-bottom: calc(-1 * var(--space-1)); }
   .quiet { margin: 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
   .shoes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
   .shoes[hidden] { display: none; }
@@ -403,10 +409,12 @@
   /* First choice is a word in the line, in ink: orange marks the screen's one action (DESIGN.md). */
   .first { color: var(--ink-1); font-weight: 600; }
   .km { flex: 0 0 auto; display: flex; align-items: baseline; gap: 3px; }
-  .fig { font: var(--fw-figure) var(--fs-figure)/1 var(--font-display); font-stretch: var(--display-stretch); color: var(--ink-0); }
+  /* A shoe's distance on the same step as the athlete's figures above it (Profile's thresholds), not over them. */
+  .fig { font: 700 var(--fs-num)/1 var(--font-display); font-stretch: var(--display-stretch); color: var(--ink-0); }
   .unit { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
   .counts { margin: 0; font: 400 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  .retire { margin-left: auto; }
   .gone .name { color: var(--ink-1); }
   .runlink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
   .nofoot { display: flex; flex-direction: column; gap: var(--space-2); border-top: 1px solid var(--divider); padding-top: var(--space-3); }
@@ -450,27 +458,29 @@
   .ktitle { margin: 0; font: 700 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
   .khelp { margin: 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
   .kinds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-  .kind { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1, 4px) 0; border-bottom: 1px solid var(--divider); min-width: 0; }
+  .kind { display: flex; flex-direction: column; gap: var(--space-2); border-bottom: 1px solid var(--divider); min-width: 0; }
   .kind:last-child { border-bottom: none; }
   .kwhat { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
-  .kind > .kwhat { padding: var(--space-2) 0; } /* the test row: no control, so the row's own room */
-  /* A kind's row is one control that opens to its shoe's choice; the chevron turns over as it opens. */
-  .khead { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; padding: 0; border: none;
-           background: none; text-align: left; cursor: pointer; color: inherit; border-radius: var(--r-tag); }
+  .kind > .kwhat { padding: var(--space-3) 0; } /* the test row: no control, so the row's own room */
+  /* A kind's row is one control that opens to its shoe's choice; the chevron turns over as it opens. It stands on
+     the kind's first line, as the shoe does, however many lines the row's marks take. */
+  .khead { display: flex; align-items: flex-start; gap: var(--space-3); width: 100%; min-height: 44px; padding: var(--space-3) 0;
+           border: none; background: none; text-align: left; cursor: pointer; color: inherit; border-radius: var(--r-tag); }
   .khead:hover .kshoe { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .khead:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .kchev { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round;
-           stroke-linejoin: round; transition: transform var(--dur-1) var(--ease); }
+  .kchev { flex: 0 0 auto; width: 18px; height: 18px; margin-top: 1px; fill: none; stroke: var(--ink-2); stroke-width: 2;
+           stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-1) var(--ease); }
   .kchev.up { transform: rotate(180deg); }
   .kpick { max-width: 320px; }
   /* The kind of run names the row and the shoe is its value, on one line: the kinds are what the eye scans
      down, and a shoe the athlete set stands out in weight among the ones traen's order gives. */
-  /* Neither half breaks inside a column: when the two do not fit on one line, the shoe takes the next, still
-     at the right (on production a long kind and a long shoe each broke in two, side by side). */
-  .kline { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: var(--space-3);
-           min-width: 0; }
-  .klabel { flex: 1 1 auto; font: 500 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
-  .kshoe { margin-left: auto; max-width: 100%; font: 400 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-1); text-align: right;
+  /* The shoe stays on the kind's first line, at the right, and the kind wraps under itself when the two do not
+     fit: the shoe dropping to a line of its own read as a broken row (the critic of round 25). A shoe's name
+     breaks only past 55 % of the row, so a long kind and a long shoe never both break in two, side by side. */
+  .kline { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%); align-items: baseline;
+           column-gap: var(--space-3); min-width: 0; }
+  .klabel { font: 500 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
+  .kshoe { justify-self: end; font: 400 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-1); text-align: right;
            overflow-wrap: anywhere; }
   .kshoe.own { font-weight: 700; color: var(--ink-0); }
   .kshoe.empty { color: var(--ink-2); }

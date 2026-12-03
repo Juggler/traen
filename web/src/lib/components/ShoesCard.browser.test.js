@@ -58,15 +58,48 @@ describe("Profile's Shoes card", () => {
     const rows = [...target.querySelectorAll(".shoes")[0].querySelectorAll(".shoe")];
     expect(rows.map((r) => text(r.querySelector(".name")))).toEqual(["Soft pair", "Grey pair"]);
     expect(text(rows[0].querySelector(".km"))).toBe("821km");
-    expect(text(rows[0].querySelector(".counts"))).toBe("3 runs · 1 with no distance, counted as 0 km · warn at 800 km");
+    // The warning says the limit, so the line above it does not say it again (the audit of 12-03).
+    expect(text(rows[0].querySelector(".counts"))).toBe("3 runs · 1 with no distance, counted as 0 km");
     expect(text(rows[0].querySelector(".warn"))).toBe("Soft pair has reached 800 km, the limit you set.");
     // A neutral marker, never the hazard triangle (the science post-review of #799).
     expect(rows[0].querySelector(".warn svg").innerHTML).not.toContain("M12 4 2.5 20h19z");
     expect(rows[0].querySelector(".warn svg path")).not.toBeNull();
     expect(text(rows[1].querySelector(".meta"))).toBe("Daily shoe · First choice");
-    expect(text(target)).toContain("How far each of your running shoes has run.");
+    // The card carries its own title (DESIGN.md, principle 5), and no line restates what its figures say.
+    expect(target.querySelector("section.card > .sh h2").textContent).toBe("Shoes");
+    expect(text(target)).not.toContain("How far each of your running shoes has run.");
     expect([...target.querySelectorAll("button")].some((b) => /delete|remove/i.test(text(b)))).toBe(false);
     expect(fetch).not.toHaveBeenCalled(); // nothing is read on a first load
+  });
+
+  it("names a shoe's limit until it is reached, and then only the warning says it", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    app = mount(ShoesCard, { target, props: { card: { ...card(), shoes: [
+      shoe({ id: "a", km: 612, runs: 3, no_distance_runs: 0, warning: null }),
+      shoe({ id: "e", name: "Old pair", km: 812, runs: 9, no_distance_runs: 0 }),
+    ] } } });
+    const rows = [...target.querySelectorAll(".shoes")[0].querySelectorAll(".shoe")];
+    expect(rows.map((r) => text(r.querySelector(".counts")))).toEqual(["3 runs · warn at 800 km", "9 runs"]);
+    expect(rows.map((r) => !!r.querySelector(".warn"))).toEqual([false, true]);
+  });
+
+  // Three buttons wrapped on a phone (round 25): a shoe's row offers Edit and the first choice, and retiring,
+  // the rarer change, waits in the edit, which closes once it lands.
+  it("retires a shoe from its edit, and its row offers no Retire of its own", async () => {
+    vi.stubGlobal("fetch", vi.fn((url, init) => Promise.resolve(
+      init?.method === "PATCH" ? json(shoe({ retired: true })) : json(card()),
+    )));
+    app = mount(ShoesCard, { target, props: { card: card() } });
+    const row = target.querySelectorAll(".shoes")[0].querySelector(".shoe");
+    expect([...row.querySelectorAll("button")].map(text)).toEqual(["Edit", "Make first choice"]);
+    button("Edit").click();
+    flushSync();
+    expect(row.querySelector("form")).not.toBeNull();
+    row.querySelector('button[aria-label="Retire Soft pair"]').click();
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    const [url, init] = fetch.mock.calls[0];
+    expect([url, init.method, JSON.parse(init.body)]).toEqual(["/api/shoes/a", "PATCH", { retired: true }]);
+    await vi.waitFor(() => expect(target.querySelector("form")).toBeNull());
   });
 
   it("keeps the retired shoes apart and folded, and brings one back", async () => {
