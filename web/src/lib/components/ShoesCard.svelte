@@ -245,8 +245,13 @@
               <li class="kind">
                 {#snippet what()}
                   <span class="kwhat">
-                    <span class="klabel">{row.label}</span>
-                    <span class="kshoe" class:empty={!row.shoe}>{row.shoe?.name ?? row.sentence ?? "No shoe"}</span>
+                    <span class="kline">
+                      <span class="klabel">{row.label}</span>
+                      {#if row.shoe || !row.sentence}
+                        <span class="kshoe" class:empty={!row.shoe} class:own={row.set_by_you}>{row.shoe?.name ?? "No shoe"}</span>
+                      {/if}
+                    </span>
+                    {#if !row.shoe && row.sentence}<span class="kshoe ksentence">{row.sentence}</span>{/if}
                     {#if row.set_by_you || row.stand_in || mark}
                       <span class="kmarks">
                         {#if row.set_by_you}<span class="kset">Set by you</span>{/if}
@@ -441,9 +446,10 @@
   .ktitle { margin: 0; font: 700 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
   .khelp { margin: 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
   .kinds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-  .kind { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--divider); min-width: 0; }
+  .kind { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1, 4px) 0; border-bottom: 1px solid var(--divider); min-width: 0; }
   .kind:last-child { border-bottom: none; }
   .kwhat { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+  .kind > .kwhat { padding: var(--space-2) 0; } /* the test row: no control, so the row's own room */
   /* A kind's row is one control that opens to its shoe's choice; the chevron turns over as it opens. */
   .khead { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 44px; padding: 0; border: none;
            background: none; text-align: left; cursor: pointer; color: inherit; border-radius: var(--r-tag); }
@@ -453,9 +459,14 @@
            stroke-linejoin: round; transition: transform var(--dur-1) var(--ease); }
   .kchev.up { transform: rotate(180deg); }
   .kpick { max-width: 320px; }
-  .klabel { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
-  .kshoe { font: 700 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
-  .kshoe.empty { font-weight: 500; color: var(--ink-2); }
+  /* The kind of run names the row and the shoe is its value, on one line: the kinds are what the eye scans
+     down, and a shoe the athlete set stands out in weight among the ones traen's order gives. */
+  .kline { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+  .klabel { font: 500 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
+  .kshoe { font: 400 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-1); text-align: right; overflow-wrap: anywhere; }
+  .kshoe.own { font-weight: 700; color: var(--ink-0); }
+  .kshoe.empty { color: var(--ink-2); }
+  .ksentence { font-size: var(--fs-meta); line-height: 1.5; color: var(--ink-2); text-align: left; }
   .kmarks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1, 4px) var(--space-2); margin-top: 2px; }
   /* "Set by you" says a state: a word, never a chip (DESIGN.md: chips only to choose). */
   .kset { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-1); white-space: nowrap; }

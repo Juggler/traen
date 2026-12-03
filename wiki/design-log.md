@@ -311,8 +311,13 @@ shoe-per-run selects (1,500 px), one tall Shoes card, sentences that explain the
 The open list's third item, first half. Profile drew a select for each kind of run, eleven open at once
 (1,500 px on a phone; nine read "traen's order"). Each kind is now one row of 44 px: the run, the shoe
 traen uses, its marks ("Set by you", "Stand-in", "Changed") and a chevron. A tap opens that row's choice,
-focused, and closes the one open before; a test row has no chevron, since it has no choice. Profile on
-the seed page runs 2,800 px, from 3,300.
+focused, and closes the one open before; a test row has no chevron, since it has no choice.
+
+The critic (blind, 12-03) scored the first cut 4: the shoe was the big line and read "Daily trainer" in
+nine rows, the kind that tells them apart a small label above it. The kind now names the row and the
+shoe is its value on the same line, in weight only where the athlete set it. Profile on the seed page
+runs 2,540 px, from 3,300. Still open from that read: the stand-in sentences, the limit warning in amber
+and the double-count paragraph explain the system.
 
 ## Open, ranked
 
