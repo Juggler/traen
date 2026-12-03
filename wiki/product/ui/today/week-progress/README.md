@@ -11,7 +11,7 @@ role from the plan (Step, Hold, Unload, Taper or Off week) and a meter of the se
 Under it stand planned and trained time (all training done, the unplanned too). A session with no minutes is named beside the planned time ("plus 1
 untimed"); a week with no sessions yet says "No planned time" and the hours it aims for. The strip draws a
 bar per day, as tall as its time; today is its letter in the accent, and a day partly done fills from
-its foot by its done time. The legend counts the key sessions. Last comes the plan's intent for the week,
+its foot by its done time. The legend names its colours and counts the key sessions. Last comes the plan's intent for the week,
 on two lines with More for the rest. [The Calendar](../../calendar/week-view/README.md) counts the week the
 same way.
 

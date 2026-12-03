@@ -627,7 +627,7 @@ def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_see
     assert landed["gate"] and 0 <= landed["top"] < landed["h"], landed
 
     # This week's row, by keyboard: focus shows, and Enter opens the Calendar on it.
-    week = page.get_by_role("button", name=re.compile(r"this week: Hold\. Open it in the Calendar$"))
+    week = page.get_by_role("button", name=re.compile(r"^This week, .+: Hold\. Open it in the Calendar$"))
     page.evaluate("() => { document.activeElement?.blur(); window.scrollTo(0, 0); }")
     page.locator("body").focus()
     for _ in range(MAX_TABS):

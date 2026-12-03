@@ -473,22 +473,35 @@ folds share one look. Notifications keeps the phone's state and folds what a not
 "May be counted twice" says what happened and what to do in fewer lines. The critic: 7 → 8; left: the
 shoe warning's colour and length (its words are the science's template).
 
+## Round 27 (12-03): Plan's weeks read as the Calendar's, the season's year is whole
+
+Plan's weeks stood in a 56 px column of "W49" over their days, which broke "30 Nov – 6 Dec" over three
+lines on a phone. Each week is now named as the Calendar names it (Last week, This week, Next week,
+Week 51), its days beside the name and its role at the line's end. The season's line wrote a new year as
+"Jan 27", read as a day; it says "Jan 2027", with at most five month labels so a whole year fits beside
+the next month. Today is a line down to its word, the word centred under it, so it no longer sits under
+the B race's mark as if it labelled it. Today's strip legend drops "h:mm per day", as Week's did: the
+figures above say the unit. A done strength card's exercise and set counts say Planned, as a done main
+set does. The critic: Plan 5 → 7, Today's strip 7 → 7, the strength card 6 → 7.
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
 
-1. **Today's strip** keeps "h:mm per day" in its legend; with Week's strip read without it, Today's may
-   not need it either.
+1. **Today's strip on a day part done**: Thursday's "1:54" is the day's whole time in ink beside done
+   days' green times with a tick, and the critic could not tell planned, done or left (the day's head
+   says "1:26 h left"). One meaning for every figure in the row, the bar and tick carrying done.
 2. **A done session says it several times**: a done strength session's Done, the pressed "Completed"
    toggle and "Completed 12 of 12 planned sets"; "Autosaves" beside "Save session". The toggle in one
    place, its look one state, is a deliberate rule: change it with its reason.
-3. **The strength card's figures** ("4 Exercises, 8 Sets") are the plan's on a done card, where the
-   duration beside them says "planned 30 min"; the set ticks are 26 px rings in 44 px targets.
+3. **The strength card** says planned twice once done ("Duration · planned 30 min", the counts' Planned)
+   and "Difficulty 2/10" does not say whose; the set ticks are 26 px rings in 44 px targets.
 4. **Profile's shoes**: every shoe carries a row of buttons where the row itself could open its edit;
    the warning repeats the shoe's name, in an amber near the accent, on two lines (its words are the
    science pre-review's template, E-S47).
-5. **Plan**: week dates wrap to three lines; the season strip's "Today" sits under the race marker.
-6. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "Jan 27" and "2026-11-23".
+5. **Plan's season**: the goals list after the phases reads as one list out of date order (a December
+   race under January's Build 1); Base 2's Now well and This week's row say now two ways.
+6. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "2026-11-23" beside "23 Nov".
 7. **The session card's band**: a short title leaves 110 px empty beside the photo on a ride or a swim.
 8. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
    0 to 10. Effort and feel after a session are their own thread (the watch's answers first).

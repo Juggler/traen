@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { checkDay, dueState, fieldValue, measureLine, sportsText, timeline, weekFacts, weekName } from "./planScreen.js";
+import { checkDay, dueState, fieldValue, measureLine, sportsText, timeline, weekFacts } from "./planScreen.js";
 
 describe("the Plan screen's words", () => {
   test("a stamped value with no plain figure is said, not dashed", () => {
@@ -22,11 +22,9 @@ describe("the Plan screen's words", () => {
     expect(checkDay(null)).toBe("No check date");
   });
 
-  test("a week's facts and its name", () => {
+  test("a week's facts", () => {
     expect(weekFacts({ hours_min: 8, hours_max: 10, sessions: 1 })).toEqual(["Aimed for 8–10 h", "1 session drafted"]);
     expect(weekFacts({ hours_min: null, hours_max: null, sessions: 0 })).toEqual(["Not drafted yet"]);
-    const weeks = [{ current: false }, { current: true }, { current: false }, { current: false }];
-    expect(weeks.map((w) => weekName(w, weeks))).toEqual(["", "This week", "Next week", ""]);
   });
 
   test("a rule's sports: all of them, the list as a sentence, or not stated", () => {
@@ -65,9 +63,10 @@ describe("the season's line", () => {
   test("a long season labels fewer months, so no two touch", () => {
     const long = { ...season, ends_on: "2028-03-31" };
     const ticks = timeline(long, "2026-11-25").ticks;
-    expect(ticks.length).toBeLessThanOrEqual(7);
+    expect(ticks.length).toBeLessThanOrEqual(5);
     for (let i = 1; i < ticks.length; i += 1) expect(ticks[i].left - ticks[i - 1].left).toBeGreaterThan(10);
-    // Nov 26 to Mar 28, every third month: the first label of each new year carries it.
-    expect(ticks.filter((t) => / \d\d$/.test(t.label)).map((t) => t.label)).toEqual(["Feb 27", "Feb 28"]);
+    // Nov 26 to Mar 28, every fourth month: the first label of each new year carries it, whole ("Mar 27"
+    // read as a day).
+    expect(ticks.filter((t) => / \d{4}$/.test(t.label)).map((t) => t.label)).toEqual(["Mar 2027", "Mar 2028"]);
   });
 });

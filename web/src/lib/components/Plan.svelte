@@ -14,7 +14,8 @@
   // check day show and the rest fold behind All gates; a gate due above is open from the start, and
   // its line above takes the athlete to it, as a rule's and a hypothesis's do. A shut row is one
   // control from edge to edge; text is cut only where the row opens to it.
-  import { changeWhen, checkDay, dueState, dueText, fieldValue, measureLine, ruleTag, reviewText, setByLabel, sportsText, timeline, timelineLabel, weekFacts, weekName, weekNumber } from "../planScreen.js";
+  import { changeWhen, checkDay, dueState, dueText, fieldValue, measureLine, ruleTag, reviewText, setByLabel, sportsText, timeline, timelineLabel, weekFacts } from "../planScreen.js";
+  import { weekTitle } from "../weekView.js";
   import { dayRange, fmtDate, weekDates } from "../dates.js";
   import { count, inSentence, roleLabel } from "../words.js";
   import { tick } from "svelte";
@@ -153,15 +154,17 @@
         </div>
         <div class="track" aria-hidden="true">
           {#each line.phases as p (p.id)}<span class="bar" class:cur={p.current} style:left="{p.left}%" style:width="{p.width}%"></span>{/each}
-          <span class="todayline" style:left="{line.today}%"></span>
         </div>
         <div class="goals" aria-hidden="true">
           {#each line.goals as g (g.id)}
             <svg class="mark" class:a={g.priority === "A"} style:left="{g.left}%" viewBox="0 0 12 10"><path d="M6 1 11 9H1z" /></svg>
           {/each}
         </div>
+        <!-- Today is a line from the phases down to its word, the word centred under it, so it never reads
+             as the label of a goal's mark beside it (the design audit of 2026-12-03). -->
+        <span class="todayline" aria-hidden="true" style:left="{line.today}%"></span>
         <div class="todayrow" aria-hidden="true">
-          <span class="nowlabel" style:left="{line.today}%" class:end={line.today > 70}>Today</span>
+          <span class="nowlabel" style:left="{line.today}%" class:start={line.today < 8} class:end={line.today > 92}>Today</span>
         </div>
       </div>
       {#if season.phases.length}
@@ -203,13 +206,13 @@
       <h2 id="plan-weeks-h">Weeks of {plan.current_phase}</h2>
       <ul class="rows">
         {#each plan.weeks as w (w.iso_week)}
-          {@const name = weekName(w, plan.weeks)}
+          {@const title = weekTitle(w, plan.today)}
           <li>
             <button type="button" class="wk" onclick={() => onweek(w.start_date)}
-                    aria-label="Week {weekNumber(w.iso_week)}, {weekDates(w)}{name ? `, ${name.toLowerCase()}` : ""}: {roleLabel(w.role)}. Open it in the Calendar">
-              <span class="n"><span>W{weekNumber(w.iso_week)}</span><small>{weekDates(w)}</small></span>
+                    aria-label="{title}, {weekDates(w)}: {roleLabel(w.role)}. Open it in the Calendar">
               <span class="wmain">
-                <span class="line"><span class="ititle">{name}</span><span class="state">{roleLabel(w.role)}</span></span>
+                <!-- Named as the Calendar names it (This week, Next week, Week 51), its days beside the name. -->
+                <span class="line"><span class="wname"><span class="ititle">{title}</span><span class="d tnum">{weekDates(w)}</span></span><span class="state">{roleLabel(w.role)}</span></span>
                 {#if w.intent}<span class="body">{w.intent}</span>{/if}
                 <!-- Each fact whole: a narrow line breaks after the dot, never inside "10 sessions drafted". -->
                 <span class="nums tnum">{#each weekFacts(w) as fact, i (i)}{i ? "\u00a0· " : ""}<span class="fact">{fact}</span>{/each}</span>
@@ -412,23 +415,25 @@
   .bar { position: absolute; top: 0; height: 16px; border-radius: var(--r-bar); background: var(--ink-3);
          box-shadow: inset 0 0 0 1px var(--surface); }
   .bar.cur { background: var(--accent); }
-  .todayline { position: absolute; top: -6px; bottom: -6px; width: 2px; margin-left: -1px; background: var(--ink-0); border-radius: 1px; }
+  /* From 6 px over the phases (months 18 + gap 4) to the top of its word (track 16, gap 4, goals 14). */
+  .todayline { position: absolute; top: 16px; height: 42px; width: 2px; margin-left: -1px; background: var(--ink-0); border-radius: 1px; }
   .mark { position: absolute; top: 2px; width: 12px; height: 10px; margin-left: -6px; fill: none; stroke: var(--ink-0); stroke-width: 1.5; }
   .mark.a, .gmark.a { fill: var(--ink-0); }
-  .nowlabel { position: absolute; top: 0; margin-left: 4px; font: 600 var(--fs-caption) var(--font-ui); color: var(--ink-0); white-space: nowrap; }
-  .nowlabel.end { transform: translateX(-100%); margin-left: -4px; }
+  .nowlabel { position: absolute; top: 2px; transform: translateX(-50%); font: 600 var(--fs-caption) var(--font-ui); color: var(--ink-0); white-space: nowrap; }
+  .nowlabel.start { transform: none; margin-left: -1px; }
+  .nowlabel.end { transform: translateX(-100%); margin-left: 1px; }
   .gmark { width: 12px; height: 10px; margin-right: var(--space-2); fill: none; stroke: var(--ink-0); stroke-width: 1.5; vertical-align: 0; }
   .ph.cur { background: var(--surface-2); border-radius: var(--r-inner); padding: var(--space-3); margin: var(--space-1) calc(-1 * var(--space-3)); }
   .ph.cur + li { border-top: none; }
   .goals-list { margin-top: var(--space-2); border-top: 1px solid var(--divider); }
 
   /* Weeks: each opens its week in the Calendar. */
-  .wk { display: grid; grid-template-columns: 56px minmax(0, 1fr) 18px; gap: var(--space-1) var(--space-3); align-items: start;
+  .wk { display: grid; grid-template-columns: minmax(0, 1fr) 18px; gap: var(--space-1) var(--space-3); align-items: start;
         width: 100%; min-height: 44px; padding: 0; border: none; background: none; text-align: left; cursor: pointer; color: inherit;
         border-radius: var(--r-tag); }
   .wk:hover .ititle, .wk:hover .body { text-decoration: underline; text-decoration-thickness: 1px; }
-  .n { display: flex; flex-direction: column; font: 700 var(--fs-ui) var(--font-ui); color: var(--ink-0); }
-  .n small { font: 500 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2); }
+  .wname { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-2); min-width: 0; }
+  .wname .d { white-space: nowrap; }
   .wmain { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .wmain .body { margin: 0; }
   .fact { white-space: nowrap; }

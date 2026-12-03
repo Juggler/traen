@@ -280,6 +280,8 @@
     </section>
   {:else if counts?.exercises}
     <section class="mainset" aria-label="Exercises">
+      <!-- Once done, the counts are the plan's, said as the main set's are (the audit of 2026-12-03). -->
+      {#if executed}<p class="ms-name">Planned</p>{/if}
       <div class="ms-figs">
         <FigureBlock value={counts.exercises} caption={counts.exercises === 1 ? "Exercise" : "Exercises"} size="normal" />
         {#if counts.sets}<FigureBlock value={counts.sets} caption={counts.sets === 1 ? "Set" : "Sets"} size="normal" />{/if}

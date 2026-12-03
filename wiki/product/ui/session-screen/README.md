@@ -7,13 +7,12 @@ built: done
 # Session
 
 The Session screen holds one planned session in the order the athlete needs it: its card (photo, title,
-done state, key figures, main set, intensity profile), then one sheet: the action first from its day on,
+done state, key figures, main set or exercise counts (marked planned once done), intensity profile), then one sheet: the action first from its day on,
 how it went once done (the activity at its foot), the steps, the kit, the purpose, the athlete's record,
-and their notes and its changes. It reads the same beside the week.
+notes and changes. It reads the same beside the week.
 
 One primary action: Send for a swim's report, logging the sets for strength, else Mark completed; none
-once done or while ahead. Every
-planned number comes from [the plan's](../../plan/README.md) structured
+once done or while ahead. Every planned number comes from [the plan's](../../plan/README.md) structured
 fields, never its prose. A link to a session no longer planned says so and offers the week.
 
 Lists: [FEAT-002, FEAT-004, FEAT-005, FEAT-006, FEAT-008](../../../design-direction/evaluation/feature-inventory.md),

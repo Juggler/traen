@@ -63,15 +63,20 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     expect(text(html)).toContain("Raise the aerobic floor on the bike.");
   });
 
+  // A week is named as the Calendar names it, its days beside the name: a 56 px column of "W49" over
+  // its days broke "30 Nov – 6 Dec" over three lines on a phone (the design audit of 2026-12-03).
   test("each week is a named button to its Calendar week, with its role, hours and drafts", () => {
     const html = bare(render(Plan, { props: { plan: fullPlan() } }).body);
-    expect(html).toContain('aria-label="Week 48, 23–29 Nov, this week: Hold. Open it in the Calendar"');
+    expect(html).toContain('aria-label="This week, 23–29 Nov: Hold. Open it in the Calendar"');
+    expect(text(html)).toContain("Last week 16–22 Nov Step More bike time.");
+    expect(text(html)).toContain("Next week 30 Nov – 6 Dec Step Long ride to 3:30 h.");
     // The role is a word at the row's end, as every section's state is; never a chip.
     expect(html).toMatch(/<span class="state[^"]*">Hold<\/span>/);
     // Each fact whole, so a narrow line breaks after the dot (the critic read "10 / sessions drafted").
     expect(html).toMatch(/<span class="fact[^"]*">Aimed for 7:30–8 h<\/span>(\u00a0|&nbsp;)· <span class="fact[^"]*">5 sessions drafted</);
     expect(text(html)).toContain("Aimed for 8–9:30 h · Not drafted yet");
-    expect(text(html)).toContain("W51 14–20 Dec No role Not drafted yet");
+    expect(text(html)).toContain("Week 51 14–20 Dec No role Not drafted yet");
+    expect(html).not.toMatch(/>W\d\d</);
   });
 
   test("a rule says who set it, its sports, what lifts it and its review", () => {
