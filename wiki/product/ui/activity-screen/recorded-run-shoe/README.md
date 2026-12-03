@@ -8,10 +8,11 @@ depends_on: [shoes-card, planned-run-shoe]
 # A recorded run's shoe
 
 A run's activity page names its shoe and where it came from: the athlete's own choice, the planned
-session's shoe, or the planned session's shoe not yet confirmed. A control puts any of the athlete's shoes
-on the run, retired ones included, or takes the shoe off; a confirm tap makes an unconfirmed shoe the
-athlete's. A run dated before the shoe was added says it adds nothing to that shoe's distance. When the
-shoe has reached the limit set, its sentence shows. A ride, swim or any other sport shows no shoe line.
+session's shoe, or the planned session's shoe not yet confirmed, in the session's kit row. Its Change opens
+a control that puts any of the athlete's shoes on the run, retired ones included, or takes the shoe off; a
+confirm tap makes an unconfirmed shoe the athlete's. A run dated before the shoe was added says it adds
+nothing to that shoe's distance. When the shoe has reached the limit set, its sentence shows. A ride, swim
+or any other sport shows no shoe line.
 
 ## Works when
 

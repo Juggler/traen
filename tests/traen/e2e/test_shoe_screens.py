@@ -53,7 +53,7 @@ def _put(path_end: str):
 
 
 def _choice(shoe) -> None:
-    """Opens a planned run's choice behind its row's Change ("Pick a shoe" with none): the shoe's control and the
+    """Opens a run's choice behind its row's Change ("Pick a shoe" with none): the shoe's control and the
     kind's, closed until asked for (UI review 2026-12-02). By the keyboard, as the focus checks after it assume."""
     opener = shoe.locator("button[aria-expanded]")
     expect(opener).to_have_attribute("aria-expanded", "false", timeout=TIMEOUT)
@@ -164,7 +164,10 @@ def test_the_activity_page_says_where_the_shoe_came_from_and_a_ride_has_none(pag
     page.reload()
     expect(shoe).to_contain_text("Your choice", timeout=TIMEOUT)
 
-    # The max-cushion pair counts from today; this run is two days old, so it adds nothing to it.
+    # The max-cushion pair counts from today; this run is two days old, so it adds nothing to it. The choice is
+    # behind the row's Change, as on the session page (round 18 of the redesign).
+    expect(shoe.get_by_role("combobox")).to_be_hidden()
+    _choice(shoe)
     with page.expect_response(_put(f"/api/activities/{seed.RUN_KEY}/shoe"), timeout=TIMEOUT) as answer:
         shoe.get_by_role("combobox").select_option(label="Cushion pair (max-cushion shoe)")
     assert answer.value.ok
