@@ -1,7 +1,7 @@
 <script>
   // Profile's Shoes card (WP45 PR 2): the athlete's running shoes, each with its distance in whole km, its runs
-  // and its warning sentence as the server gives it; the retired ones apart, folded. Add a shoe, edit one, mark
-  // the first choice of its type, retire one (from its edit) and bring it back; no shoe is ever deleted. Below the list, the
+  // and its warning sentence as the server gives it; the retired ones apart, folded. Add a shoe; a shoe's row opens
+  // its edit, which also marks the first choice of its type and retires it; bring one back. No shoe is ever deleted. Below the list, the
   // kilometres in runs with no shoe, with those runs one tap away (read on demand) and a shoe to put on each,
   // and the self-reports that may count a run twice. Changes show at once and are taken back on a refusal;
   // after each one the list is read again and the pages refresh (shoes.svelte.js). Under the shoes, "Which shoe
@@ -48,9 +48,17 @@
              starting_km: "", warn_at_km: "", first_choice: false };
   }
   function openAdd() { fields = blank(); formError = null; form = { mode: "add" }; }
+  function closeForm() { form = null; formError = null; }
+  // A shoe's runs, the ones with no distance and its limit while not reached; none of them drawn when absent:
+  // "0 runs" beside a shoe's km read as a contradiction (the critic of round 28; DESIGN.md principle 7).
+  const countsLine = (shoe) => [
+    shoe.runs ? runCount(shoe.runs) : null,
+    shoe.no_distance_runs ? `${shoe.no_distance_runs} with no distance, counted as 0 km` : null,
+    shoe.warn_at_km != null && !shoe.warning ? `warn at ${shoe.warn_at_km} km` : null,
+  ].filter(Boolean).join(" · ");
   function openEdit(shoe) {
     fields = { name: shoe.name, shoe_type: shoe.shoe_type, starting_km: String(shoe.starting_km),
-               warn_at_km: shoe.warn_at_km == null ? "" : String(shoe.warn_at_km) };
+               warn_at_km: shoe.warn_at_km == null ? "" : String(shoe.warn_at_km), first_choice: !!shoe.first_choice };
     formError = null;
     form = { mode: "edit", id: shoe.id };
   }
@@ -112,7 +120,7 @@
   async function submit(event) {
     event.preventDefault();
     const edit = form?.mode === "edit";
-    const out = shoeBody(fields, { edit });
+    const out = shoeBody(fields);
     if (out.error) { formError = out.error; return; }
     formError = null;
     if (edit) {
@@ -179,32 +187,28 @@
     {/if}
     <ul class="shoes" aria-label="Your shoes">
       {#each groups.active as shoe (shoe.id)}
+        {@const open = form?.mode === "edit" && form.id === shoe.id}
         <li class="shoe">
-          <div class="row">
-            <div class="who">
+          <!-- The shoe's row is one control that opens its edit, as a kind's row opens its choice: a row of
+               Edit and Make first choice under every shoe read as a list of buttons (the audit of 12-03). -->
+          <button type="button" class="row shead" aria-expanded={open} aria-controls="{uid}-edit-{shoe.id}"
+                  onclick={() => (open ? closeForm() : openEdit(shoe))}>
+            <span class="sr">{"Edit "}</span>
+            <span class="who">
               <span class="name">{shoe.name}</span>
               <span class="meta">{typeLabel(wordOf[shoe.shoe_type] ?? shoe.shoe_type)}{#if shoe.first_choice}{" · "}<span class="first">First choice</span>{/if}</span>
-            </div>
-            <div class="km"><span class="fig tnum">{wholeKm(shoe.km)}</span><span class="unit">km</span></div>
-          </div>
-          <p class="counts tnum">
-            {runCount(shoe.runs)}{#if shoe.no_distance_runs}{` · ${shoe.no_distance_runs}`} with no distance, counted as 0 km{/if}{#if shoe.warn_at_km != null && !shoe.warning}{" · "}warn at {shoe.warn_at_km} km{/if}
-          </p>
+            </span>
+            <span class="km"><span class="fig tnum">{wholeKm(shoe.km)}</span><span class="unit">km</span></span>
+            <svg class="kchev" class:up={open} viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </button>
+          {#if countsLine(shoe)}<p class="counts tnum">{countsLine(shoe)}</p>{/if}
           {#if shoe.warning}
             <ShoeWarning warning={shoe.warning} />
           {/if}
-          {#if form?.mode === "edit" && form.id === shoe.id}
-            {@render shoeForm()}
-          {:else}
-            <div class="acts">
-              <Button variant="secondary" chevron={false} onclick={() => openEdit(shoe)} aria-label="Edit {shoe.name}">Edit</Button>
-              {#if !shoe.first_choice}
-                <Button variant="secondary" chevron={false} busy={!!shoeWrites.busy[`shoe:${shoe.id}`]}
-                        onclick={() => change(shoe.id, { first_choice: true })}
-                        aria-label="Make {shoe.name} the first choice for its type">Make first choice</Button>
-              {/if}
-            </div>
-            {#if shoeWrites.errors[`shoe:${shoe.id}`]}<p class="err" role="alert">{shoeWrites.errors[`shoe:${shoe.id}`]}</p>{/if}
+          {#if open}
+            {@render shoeForm(`${uid}-edit-${shoe.id}`)}
+          {:else if shoeWrites.errors[`shoe:${shoe.id}`]}
+            <p class="err" role="alert">{shoeWrites.errors[`shoe:${shoe.id}`]}</p>
           {/if}
         </li>
       {/each}
@@ -231,7 +235,7 @@
                 </div>
                 <div class="km"><span class="fig tnum">{wholeKm(shoe.km)}</span><span class="unit">km</span></div>
               </div>
-              <p class="counts tnum">{runCount(shoe.runs)}</p>
+              {#if shoe.runs}<p class="counts tnum">{runCount(shoe.runs)}</p>{/if}
               <div class="acts">
                 <Button variant="quiet" chevron={false} busy={!!shoeWrites.busy[`shoe:${shoe.id}`]}
                         onclick={() => change(shoe.id, { retired: false })} aria-label="Bring {shoe.name} back">Bring back</Button>
@@ -354,8 +358,8 @@
   {/if}
 </section>
 
-{#snippet shoeForm()}
-  <form class="form" onsubmit={submit} aria-label={form?.mode === "edit" ? "Edit the shoe" : "Add a shoe"} novalidate>
+{#snippet shoeForm(id = undefined)}
+  <form class="form" {id} onsubmit={submit} aria-label={form?.mode === "edit" ? "Edit the shoe" : "Add a shoe"} novalidate>
     <label class="field">
       <span class="flabel">Name</span>
       <input type="text" maxlength="60" required autocomplete="off" bind:value={fields.name} />
@@ -378,19 +382,18 @@
         <span class="help" id="{uid}-warnhelp">Optional. traen suggests no number.</span>
       </label>
     </div>
-    {#if form?.mode === "add"}
-      <label class="check">
-        <input type="checkbox" bind:checked={fields.first_choice} />
-        <span>First choice for its type</span>
-      </label>
-    {/if}
+    <!-- The first choice is set here, in the add and the edit alike (its own button sat under every shoe). -->
+    <label class="check">
+      <input type="checkbox" bind:checked={fields.first_choice} />
+      <span>First choice for its type</span>
+    </label>
     {#if formError}<p class="err" role="alert">{formError}</p>{/if}
     <div class="acts">
       <Button type="submit" variant="primary" chevron={false}
               busy={form?.mode === "add" ? !!shoeWrites.busy.add : !!shoeWrites.busy[`shoe:${form?.id}`]}>
         {form?.mode === "edit" ? "Save" : "Add shoe"}
       </Button>
-      <Button variant="quiet" chevron={false} onclick={() => { form = null; formError = null; }}>Cancel</Button>
+      <Button variant="quiet" chevron={false} onclick={closeForm}>Cancel</Button>
       <!-- Retiring is rarer than editing, and undone from the retired list: it waits in the edit, so a shoe's
            row holds two buttons that fit a phone (three wrapped there; the redesign's round 25). -->
       {#if form?.mode === "edit"}
@@ -415,6 +418,13 @@
   .shoe { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) 0; border-bottom: 1px solid var(--divider); min-width: 0; }
   .shoe:first-child { padding-top: 0; }
   .row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); min-width: 0; }
+  /* An active shoe's row opens its edit: the whole row, 44 px at least, its chevron on the name's line. */
+  .shead { width: 100%; min-height: 44px; padding: 0; border: none; background: none; text-align: left; cursor: pointer;
+           color: inherit; border-radius: var(--r-tag); }
+  .shead .who { flex: 1 1 auto; }
+  .shead .kchev { align-self: center; }
+  .shead:hover .name { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .shead:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .name { font: 700 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
   .meta { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }

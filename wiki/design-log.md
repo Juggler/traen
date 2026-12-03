@@ -484,6 +484,16 @@ the B race's mark as if it labelled it. Today's strip legend drops "h:mm per day
 figures above say the unit. A done strength card's exercise and set counts say Planned, as a done main
 set does. The critic: Plan 5 → 7, Today's strip 7 → 7, the strength card 6 → 7.
 
+## Round 28 (12-03): a shoe's row opens its edit
+
+Every shoe carried a row of pill buttons, Edit and Make first choice, under its name and km, so the card
+read as a list of buttons. A shoe's row is now one control that opens its edit in place, with the down
+chevron every fold and kind row on the card uses for "opens here"; the first choice is a box in the edit,
+as it is when a shoe is added, beside Retire. "Add a shoe" is the card's one button. The limit's warning
+keeps its words (the server's sentence, E-S47) and its amber flag, and says them in regular ink: in amber
+semibold it read as a second orange. A shoe with no runs no longer says "0 runs" beside its km. The
+critic: 5 → 7; its point on the warning's length stays with the science's template.
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
@@ -496,9 +506,9 @@ From the audit of 12-03, merged with what was open.
    place, its look one state, is a deliberate rule: change it with its reason.
 3. **The strength card** says planned twice once done ("Duration · planned 30 min", the counts' Planned)
    and "Difficulty 2/10" does not say whose; the set ticks are 26 px rings in 44 px targets.
-4. **Profile's shoes**: every shoe carries a row of buttons where the row itself could open its edit;
-   the warning repeats the shoe's name, in an amber near the accent, on two lines (its words are the
-   science pre-review's template, E-S47).
+4. **Profile's shoes**: the warning repeats the shoe's name on two lines under it (its words are the
+   science pre-review's template, E-S47, and the run's shoe pick needs the name); "traen's order is a
+   convention; your choice always wins." explains the system over the open table.
 5. **Plan's season**: the goals list after the phases reads as one list out of date order (a December
    race under January's Build 1); Base 2's Now well and This week's row say now two ways.
 6. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "2026-11-23" beside "23 Nov".

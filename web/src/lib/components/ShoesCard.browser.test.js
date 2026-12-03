@@ -46,6 +46,8 @@ afterEach(async () => {
 
 const text = (el = target) => el.textContent.replace(/\s+/g, " ").trim();
 const button = (label) => [...target.querySelectorAll("button")].find((b) => text(b) === label);
+// A shoe's row: one control that opens its edit, named "Edit <shoe>" first for a screen reader.
+const shoeRow = (name) => [...target.querySelectorAll("button.shead")].find((b) => text(b).startsWith(`Edit ${name} `));
 function type(input, value) {
   input.value = value;
   input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -83,18 +85,38 @@ describe("Profile's Shoes card", () => {
     expect(rows.map((r) => !!r.querySelector(".warn"))).toEqual([false, true]);
   });
 
-  // Three buttons wrapped on a phone (round 25): a shoe's row offers Edit and the first choice, and retiring,
-  // the rarer change, waits in the edit, which closes once it lands.
-  it("retires a shoe from its edit, and its row offers no Retire of its own", async () => {
+  // "0 runs" beside a shoe's 812 km (its distance already run) read as a contradiction: what is absent is not
+  // drawn (the critic of round 28; DESIGN.md principle 7), and a line with nothing to say is left out.
+  it("draws no count of none, and no counts line with nothing in it", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    app = mount(ShoesCard, { target, props: { card: { ...card(), shoes: [
+      shoe({ id: "a", km: 812, runs: 0, no_distance_runs: 0 }),
+      shoe({ id: "f", name: "New pair", km: 0, runs: 0, no_distance_runs: 0, warn_at_km: 700, warning: null }),
+    ] } } });
+    const rows = [...target.querySelectorAll(".shoes")[0].querySelectorAll(".shoe")];
+    expect(rows.map((r) => r.querySelector(".counts") && text(r.querySelector(".counts")))).toEqual([null, "warn at 700 km"]);
+    expect(text(target)).not.toContain("0 runs");
+  });
+
+  // A row of Edit and Make first choice stood under every shoe (the audit of 12-03): the row itself opens the
+  // edit, as a kind's row opens its choice, and the edit holds the first choice and retiring, which closes it.
+  it("opens a shoe's edit from its row, the row's one control, and retires the shoe from there", async () => {
     vi.stubGlobal("fetch", vi.fn((url, init) => Promise.resolve(
       init?.method === "PATCH" ? json(shoe({ retired: true })) : json(card()),
     )));
     app = mount(ShoesCard, { target, props: { card: card() } });
     const row = target.querySelectorAll(".shoes")[0].querySelector(".shoe");
-    expect([...row.querySelectorAll("button")].map(text)).toEqual(["Edit", "Make first choice"]);
-    button("Edit").click();
+    const head = shoeRow("Soft pair");
+    expect([row.querySelectorAll("button").length, head.getAttribute("aria-expanded")]).toEqual([1, "false"]);
+    head.click();
     flushSync();
-    expect(row.querySelector("form")).not.toBeNull();
+    const form = row.querySelector("form");
+    expect([head.getAttribute("aria-expanded"), form?.id]).toEqual(["true", head.getAttribute("aria-controls")]);
+    head.click();
+    flushSync();
+    expect(row.querySelector("form")).toBeNull();
+    head.click();
+    flushSync();
     row.querySelector('button[aria-label="Retire Soft pair"]').click();
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     const [url, init] = fetch.mock.calls[0];
@@ -164,15 +186,22 @@ describe("Profile's Shoes card", () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it("marks a first choice at once and takes it back, with the reason, when refused", async () => {
+  it("marks a first choice from the edit at once and takes it back, with the reason, when refused", async () => {
     let answer;
     vi.stubGlobal("fetch", vi.fn(() => new Promise((resolve) => { answer = resolve; })));
     app = mount(ShoesCard, { target, props: { card: card({ shoes: [
       shoe({ warning: null, warn_at_km: null }),
       shoe({ id: "b", name: "Easy pair", first_choice: true, warning: null, warn_at_km: null }),
     ] }) } });
-    button("Make first choice").click();
+    shoeRow("Soft pair").click();
     flushSync();
+    const check = target.querySelector("form input[type=checkbox]");
+    expect(check.checked).toBe(false);
+    check.click();
+    flushSync();
+    target.querySelector("form button[type=submit]").click();
+    flushSync();
+    expect(JSON.parse(fetch.mock.calls[0][1].body).first_choice).toBe(true);
     const metas = () => [...target.querySelectorAll(".meta")].map((m) => text(m));
     expect(metas()).toEqual(["Max-cushion shoe · First choice", "Max-cushion shoe"]);
     answer(json({ detail: "You have no such shoe." }, 404));
@@ -185,19 +214,20 @@ describe("Profile's Shoes card", () => {
       init?.method === "PATCH" ? json(shoe({ warn_at_km: null, warning: null })) : json(card()),
     )));
     app = mount(ShoesCard, { target, props: { card: card() } });
-    target.querySelector('button[aria-label="Edit Soft pair"]').click();
+    shoeRow("Soft pair").click();
     flushSync();
     const form = target.querySelector("form");
     const [name, starting, warn] = form.querySelectorAll("input");
     expect([name.value, starting.value, warn.value]).toEqual(["Soft pair", "812", "800"]);
-    expect(form.querySelector("input[type=checkbox]")).toBeNull();
+    expect(form.querySelector("input[type=checkbox]").checked).toBe(false);
     type(warn, "");
     flushSync();
     form.querySelector("button[type=submit]").click();
     await vi.waitFor(() => expect(fetch.mock.calls.some(([, i]) => i?.method === "PATCH")).toBe(true));
     const [url, init] = fetch.mock.calls.find(([, i]) => i?.method === "PATCH");
     expect(url).toBe("/api/shoes/a");
-    expect(JSON.parse(init.body)).toEqual({ name: "Soft pair", shoe_type: "max_cushion", starting_km: 812, warn_at_km: null });
+    expect(JSON.parse(init.body)).toEqual({ name: "Soft pair", shoe_type: "max_cushion", starting_km: 812, warn_at_km: null,
+                                            first_choice: false });
   });
 
   it("shows the km in runs with no shoe and reads those runs only when asked, to put a shoe on each", async () => {

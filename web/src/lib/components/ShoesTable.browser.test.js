@@ -204,7 +204,7 @@ describe("Which shoe for which run", () => {
         : json(card({ shoes: [view(soft), view(grey), view(fast, { retired: true })], table: after })),
     )));
     app = mount(ShoesCard, { target, props: { card: card() } });
-    target.querySelector('button[aria-label="Edit Fast pair"]').click(); // retiring waits in the edit
+    [...target.querySelectorAll("button.shead")].find((b) => b.textContent.includes("Fast pair")).click(); // retiring waits in the edit
     flushSync();
     target.querySelector('button[aria-label="Retire Fast pair"]').click();
     await vi.waitFor(() => expect(text(rowOf("Race or race-pace run"))).toContain("Changed: Fast pair retired"));
