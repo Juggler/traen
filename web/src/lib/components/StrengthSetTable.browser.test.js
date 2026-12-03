@@ -562,15 +562,60 @@ describe("the session clock", () => {
   });
 });
 
+// A session the watch recorded is not logged here: the log is the plan to read. It said "0 / 8 sets" with
+// greyed ticks and Skips under a done session (the design audit of 2026-12-03).
+describe("a log the watch recorded", () => {
+  // Headed "Planned" as How it went heads its column; a sentence saying the watch recorded it explained the
+  // system (the critic of round 24), and a row that opened to nothing invited a tap.
+  it("is the plan, labelled Planned: flat rows, no counter, set dots, ticks or Skips", () => {
+    const session = blank();
+    session.structure.blocks[0].items[0].rest_label = "rest 2 min";
+    open({ session, locked: true });
+    expect(target.querySelector(".watchline").textContent).toBe("Planned");
+    expect(target.querySelector(".statusbar")).toBeNull();
+    expect(target.querySelector(".counts")).toBeNull();
+    expect(target.querySelector(".dots")).toBeNull();
+    expect(target.querySelector("button.exercisehead")).toBeNull();
+    expect(target.querySelector(".exercisehead").textContent).toContain("Back squat");
+    expect(target.querySelector(".targets").textContent.replace(/\s+/g, " ")).toContain("rest 2 min");
+    expect(target.querySelector(".panelmeta")).toBeNull();
+    expect(target.querySelector("button.check")).toBeNull();
+    expect(target.querySelector("button.skip")).toBeNull();
+  });
+
+  it("still shows what a set already holds", () => {
+    const session = blank();
+    session.structure.blocks[0].items[0].sets[0] = { ...row(1), actual: stored(1, 5) };
+    open({ session, locked: true });
+    expect(target.querySelector("[aria-label='1 of 2 sets logged']")).not.toBeNull();
+  });
+});
+
 describe("the log's blocks", () => {
-  it("name a block's kind above its title, once: never \"Main\" over \"Main\"", () => {
+  // The title, then a quiet line with the kind and how the block runs: the kind over the title, the format
+  // beside it and the round counter under them ran together (the design audit of 2026-12-03).
+  it("name a block's kind under its title, once: never \"Main\" over \"Main\"", () => {
     const blocks = [
       { block_type: "main", title: "Main", items: [{ kind: "exercise", title: "Back squat", sets: [row(1)] }] },
       { block_type: "accessory", title: "Core", items: [{ kind: "exercise", title: "Plank", sets: [] }] },
     ];
     open({ session: { ...blank(), structure: { kind: "strength", blocks } } });
-    const heads = [...target.querySelectorAll(".blockhead")].map((h) => h.textContent.replace(/\s+/g, " ").trim());
-    expect(heads).toEqual(["Main", "Accessory Core"]);
+    const heads = [...target.querySelectorAll(".blockhead")]
+      .map((h) => [h.querySelector("h3").textContent.trim(), h.querySelector(".blockline")?.textContent.trim() ?? null]);
+    expect(heads).toEqual([["Main", null], ["Core", "Accessory"]]);
+  });
+
+  it("say a round group's format on the line under its title, its round under it while logging", () => {
+    const two = (title, i) => ({ kind: "exercise", title, sets: [{ ...row(1), item_index: i }, { ...row(2), item_index: i }] });
+    const blocks = [{ block_type: "main", title: "Mobility", format_kind: "circuit", format_label: "Flow",
+                      items: [two("Hip airplane", 0), two("Ankle rocker", 1)] }];
+    open({ session: { ...blank(), structure: { kind: "strength", blocks } } });
+    const head = target.querySelector(".blockhead");
+    expect(head.querySelector("h3").textContent.trim()).toBe("Mobility");
+    // The rounds are each dose's ("2 × 8"): "2 rounds" over it read as four sets each (the critic of round 24);
+    // and the kind of a session's only block names nothing.
+    expect(head.querySelector(".blockline")?.textContent.trim()).toBe("Flow");
+    expect(target.querySelector(".roundlabel").textContent.trim()).toBe("Round 1 of 2");
   });
 
   it("head nothing when the one block is titled as its kind", () => {
