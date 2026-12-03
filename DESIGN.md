@@ -84,6 +84,11 @@ athlete of the road and the pool. Calm, dense where density helps, never decorat
   by hairlines; groups under a section label.
 - **Controls.** 44 px targets; pill buttons; chips only to choose (filters, ranges), never to state.
   A choice of up to 11 values is a row of buttons, as the check-in, not a select.
+- **Selected, one look for each kind.** A chosen answer (a number on the one scale, a swim option, a
+  kind) takes the accent's thicker edge and tint and a bold label, so it never rests on colour alone; a
+  view of the same figures (a range, a sport, an axis) is the segmented control, a white pill on a
+  grey track; a part of a screen is a tab, in ink over an underline as wide as its word; the screen
+  you are on is the navigation's orange mark. Never a chip filled in ink.
 - **Charts and state.** The plan is drawn under what was done, in the quiet grey, with the minutes
   or the figures beside the marks; a state is a word or a shape as well as a colour; a week's
   count runs only to today; a body figure (HRV, resting HR, sleep) is read against the athlete's

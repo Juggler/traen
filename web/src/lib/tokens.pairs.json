@@ -32,7 +32,6 @@
     {"fg": "--on-accent", "bg": "--accent", "role": "large", "where": "the primary action's bold label, 18.66 px and up"},
     {"fg": "--on-accent", "bg": "--accent-press", "role": "large", "where": "the primary action's label on hover"},
     {"fg": "--app-bg", "bg": "--ink-0", "role": "text", "where": "the finished chapter's button in the Stats index (ReelIndex .done)"},
-    {"fg": "--dark-fg", "bg": "--dark-surface", "role": "text", "where": "selected toggles (ActivityCharts, ActivityIndex)"},
     {"fg": "--done-ink", "bg": "--surface", "role": "text", "where": "done tags (Today .donetag)"},
     {"fg": "--done", "bg": "--surface", "role": "text", "where": "a done day's duration in the week strip (TrainingWeekStrip .dur.done) and an answered check-in's mark (Inbox .check)"},
     {"fg": "--partial", "bg": "--surface", "role": "text", "where": "partial status words (ExecutionSummary .word, TrainingWeekStrip .dur.partial)"},

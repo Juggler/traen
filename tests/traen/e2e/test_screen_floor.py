@@ -131,8 +131,16 @@ _SMALL_TARGETS = """(primary) => {
 _REPORT_ANSWERS = """() => [...document.querySelectorAll('.report .sbtn')].map((b) => {
   const r = b.getBoundingClientRect();
   const group = b.closest('[role=group]').getAttribute('aria-label');
-  return { w: r.width, h: r.height, top: Math.round(r.top), group };
+  return { w: r.width, h: r.height, top: Math.round(r.top), left: Math.round(r.left), group,
+           pressed: b.getAttribute('aria-pressed') === 'true', weight: getComputedStyle(b).fontWeight };
 })"""
+
+#: How far the shown tab's box runs past its scrolling bar's padding box, which clips it.
+_UNDERLINE_CLIPPED = """(nav) => {
+  const tab = nav.querySelector('[aria-current]').getBoundingClientRect();
+  const r = nav.getBoundingClientRect();
+  return tab.bottom - (r.top + nav.clientTop + nav.clientHeight);
+}"""
 
 #: The reads a screen refreshes from once a write lands: the plan read, then the snapshot.
 _READS_ROUTE = re.compile(r"/api/(today|snapshot)(\?|$)")
@@ -378,8 +386,11 @@ def test_the_activity_page_meets_the_floor(page_factory, dashboard_url, shared_s
     page.on("request", lambda req: requests.append(req.url))
     _sign_in(page, dashboard_url)
     page.goto(f"{dashboard_url}/#/activity/{seed.RUN_KEY}")
-    expect(page.get_by_role("navigation", name="Activity sections")).to_be_visible(timeout=TIMEOUT)
+    tabs = page.get_by_role("navigation", name="Activity sections")
+    expect(tabs).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
+    # The shown tab's underline is whole: a scrolling bar clipped it to 1 px, which read as black.
+    assert tabs.evaluate(_UNDERLINE_CLIPPED) <= 0.5, "the shown tab's underline is cut by its bar"
 
     overflow = page.evaluate(_ACTIVITY_OVERFLOW)
     assert overflow <= 1, f"the activity page scrolls horizontally at 375 px by {overflow}px"
@@ -388,11 +399,19 @@ def test_the_activity_page_meets_the_floor(page_factory, dashboard_url, shared_s
     small = page.evaluate(_SMALL_TARGETS, None)
     assert not small, "targets on the activity page under 44 x 44 px:\n" + "\n".join(
         f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
-    # Effort and feel are picked from 44 px answers, effort's ten on two rows of five (ReportFields).
+    # Effort and feel are picked from 44 px answers on the check-in's scale (Scale): one size, at most the
+    # scale's 64 px column, effort's ten on two rows of five in the same columns as feel's five.
     answers = page.evaluate(_REPORT_ANSWERS)
     assert len(answers) == 15, answers
     assert all(a["w"] >= 44 - 0.5 and a["h"] >= 44 - 0.5 for a in answers), answers
-    assert len({a["top"] for a in answers if a["group"].startswith("Effort")}) == 2, answers
+    widths = [a["w"] for a in answers]
+    assert max(widths) - min(widths) < 0.5 and max(widths) <= 64 + 0.5, answers
+    effort, feel = answers[:10], answers[10:]
+    assert len({a["top"] for a in effort}) == 2, answers
+    assert [a["left"] for a in effort[:5]] == [a["left"] for a in effort[5:]] == [a["left"] for a in feel], answers
+    # A chosen answer is bold as well as orange: the accent and the control edge are alike in greyscale.
+    assert {a["weight"] for a in answers if a["pressed"]} == {"700"}, answers
+    assert {a["weight"] for a in answers if not a["pressed"]} == {"600"}, answers
     # The run was rated on the watch: its answers are marked, said to be the watch's, and not asked again.
     for group, value in (("Effort", "3"), ("Feel", "4")):
         expect(page.get_by_role("group", name=re.compile(f"^{group}")).get_by_role("button", pressed=True)
@@ -462,6 +481,7 @@ def test_the_profile_meets_the_floor(page_factory, dashboard_url, shared_seed, r
     nav = page.get_by_role("navigation", name="Profile sections")
     expect(nav).to_be_visible(timeout=TIMEOUT)
     expect(nav.get_by_role("button")).to_have_text(["Overview", "Zones"])
+    assert nav.evaluate(_UNDERLINE_CLIPPED) <= 0.5, "the shown section's underline is cut by its bar"
     page.wait_for_load_state("networkidle")
 
     overflow = page.evaluate(OVERFLOW)

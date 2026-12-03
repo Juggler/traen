@@ -359,31 +359,56 @@ Taken back before it shipped: leaving the main set's target out of the structure
 states it. The Expected line under it would then stand where the target stood, which the table's rule
 forbids (a prediction never in a target's place). The card and the table each keep it.
 
+## Round 20 (12-03): one look for "selected"
+
+The audit found four looks for a selection: a square black chip (the Activities filter, the chart's axis),
+a white pill on a grey track (Stats), an orange tint (effort and feel) and the tab underline; and the
+effort scale built apart from the check-in's (five wide answers a row against six, a 1 px edge against
+1.5 px). DESIGN.md now says one look for each kind of selection:
+
+- **A chosen answer** keeps the accent's edge and tint, on one scale (a new shared component): the
+  check-in's 0 to 10, effort's 1 to 10 in two rows of five and feel's 1 to 5 under it are one size, in
+  the same columns. The feedback screen's kind takes the same look.
+- **A view of the same figures** (a range, a sport, an axis) is Stats' segmented control: the Activities
+  filter and the chart's Time and Distance moved onto it. The black chip and its tokens are gone; a guard
+  fails a selection filled in ink.
+- **A part of a screen** is a tab: the Profile's Overview and Zones now use the activity's tab bar (words
+  left aligned, the accent's underline), not halves of the width with a grey hover fill.
+
+Found on the way: the activity's underline was orange, but its scrolling bar clipped it to 1 px over the
+hairline, so it read as black (the audit's "black on another"). The hairline is now drawn under the tabs,
+and a browser test fails a cut underline.
+
+The critic (selection 5 to 7 of 10, overall 6 to 6.5) found the switch's grey track invisible on the
+page's grey, its chip a circle on "All", a chosen answer marked by colour alone (the accent and the
+control edge are alike in greyscale) and the underline running past its word. Fixed: the track has a
+hairline, a chip is wider than tall, a chosen answer has a thicker edge and a bold numeral (a browser
+test holds it), the underline is as wide as the word. Kept: the chip's edge, its 3:1 against the track.
+Left: effort's five a row leave the sixth column empty, the cost of one answer size.
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
 
-1. **One selected look**: a black chip, a white pill on grey, an orange tint and tab underlines orange
-   on one screen and black on another; the effort scale laid out apart from the check-in's.
-2. **One section heading on a session**: "Session structure" and "Kit" as headings, "Purpose", "Why this
+1. **One section heading on a session**: "Session structure" and "Kit" as headings, "Purpose", "Why this
    session?" and the note as glyph rows.
-3. **Calendar's rows**: the time column cuts titles; durations read "1:00 h", "45 min" and the strip's
+2. **Calendar's rows**: the time column cuts titles; durations read "1:00 h", "45 min" and the strip's
    "0:45"; "To do" on today's rows only. The Calendar's week card carries a photo.
-4. **A done session says it several times**: a done strength session's Done, the pressed "Completed"
+3. **A done session says it several times**: a done strength session's Done, the pressed "Completed"
    toggle and "Completed 12 of 12 planned sets"; "Autosaves" beside "Save session". The toggle in one
    place, its look one state, is a deliberate rule: change it with its reason.
-5. **The strength log** reads "0 / 8 sets" under a done card; block labels run together; "Skip" and "BW".
-6. **Profile**: headings inside some cards and outside others; a card for one value or for "No injuries
+4. **The strength log** reads "0 / 8 sets" under a done card; block labels run together; "Skip" and "BW".
+5. **Profile**: headings inside some cards and outside others; a card for one value or for "No injuries
    on record"; the FTP row's sub-line ("weight declared, date not stated · FTP 2026-11-23", the shared
    measure printer's, which Claude reads too); the shoe past its limit in amber, repeating the line above.
-7. **Plan**: week dates wrap to three lines; the season strip's "Today" sits under the race marker.
-8. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "Jan 27" and "2026-11-23".
-9. **The session card's band**: a short title leaves 110 px empty beside the photo on a ride or a swim.
-10. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
-    0 to 10. Effort and feel after a session are their own thread (the watch's answers first).
-11. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
+6. **Plan**: week dates wrap to three lines; the season strip's "Today" sits under the race marker.
+7. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "Jan 27" and "2026-11-23".
+8. **The session card's band**: a short title leaves 110 px empty beside the photo on a ride or a swim.
+9. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
+   0 to 10. Effort and feel after a session are their own thread (the watch's answers first).
+10. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
     what the mark counts. The science keeps the rule; the words for it are open.
-12. **Today's run card** repeats the kit's shoe row; one place to write after a session (the note and the
+11. **Today's run card** repeats the kit's shoe row; one place to write after a session (the note and the
     post-session record are two).
-13. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin); a cited
+12. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin); a cited
     hypothesis reads as its whole claim in quotes inside Claude's reason.

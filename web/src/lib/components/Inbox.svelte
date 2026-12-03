@@ -4,6 +4,7 @@
   // their own words. The day's answer can be changed until the day ends; Claude reads it back
   // (list_interactions). A check-in carries no words for the scale's ends, so none are shown.
   import { tick } from "svelte";
+  import Scale from "./Scale.svelte";
   import { inbox, answerItem } from "../inbox.svelte.js";
   import { interactions, retryInteractions } from "../interactions.svelte.js";
 
@@ -29,6 +30,7 @@
   // answered here keeps the head it had, so its controls do not move under the thumb.
   const foldable = (item) => item.answered && opened[item.id] === true;
   // How the answer is changed, said under it.
+  const ZERO_TO_TEN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   const CHANGE = { scale_0_10: "tap another number to change it", bool: "tap the other to change it" };
   // The row a card is reached by once answered: the folded row, or the open card's head.
   // Each replaces the other on a toggle or an answer, so focus is handed across rather than
@@ -131,18 +133,9 @@
           {#if item.body}<p class="body">{item.body}</p>{/if}
 
           {#if item.kind === "scale_0_10"}
-            <div class="scale" role="group" aria-label="{item.title} — pick 0 to 10">
-              {#each Array(11) as _, n}
-                <button
-                  type="button"
-                  class="sbtn tnum"
-                  class:selected={item.answer === String(n)}
-                  aria-pressed={item.answer === String(n)}
-                  aria-disabled={busy(item)}
-                  onclick={() => send(item, String(n))}
-                >{n}</button>
-              {/each}
-            </div>
+            <Scale values={ZERO_TO_TEN} label="{item.title} — pick 0 to 10" busy={busy(item)}
+                   chosen={ZERO_TO_TEN.find((n) => String(n) === item.answer) ?? null}
+                   onpick={(n) => send(item, String(n))} />
           {:else if item.kind === "bool"}
             <div class="row">
               <button type="button" class="opt" class:selected={item.answer === "yes"}
@@ -234,25 +227,18 @@
 
   /* Controls are edged in the control colour (3:1). A chosen one is marked by the accent's
      border and tint and by its words (UX-001: the accent marks a selection). */
-  .opt, .sbtn { min-height: 44px; border: 1.5px solid var(--border-control); border-radius: var(--r-input);
-                background: var(--surface); color: var(--ink-0); font: 600 var(--fs-ui) var(--font-ui); cursor: pointer;
-                transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
-  .opt:hover, .sbtn:hover { background: var(--surface-2); }
-  .opt:focus-visible, .sbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .opt { min-height: 44px; border: 1.5px solid var(--border-control); border-radius: var(--r-input);
+         background: var(--surface); color: var(--ink-0); font: 600 var(--fs-ui) var(--font-ui); cursor: pointer;
+         transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease); }
+  .opt:hover { background: var(--surface-2); }
+  .opt:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   /* While an answer is sent the choices hold still, drawn quiet rather than faded (UX-014). */
-  .opt[aria-disabled="true"], .sbtn[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-3); border-color: transparent; cursor: default; }
+  .opt[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-3); border-color: transparent; cursor: default; }
 
   .row { display: flex; gap: var(--space-2); }
   .opt { flex: 1; padding: var(--space-2) var(--space-3); }
-  .opt.selected, .sbtn.selected { border-color: var(--accent); background: var(--accent-chip-bg); color: var(--ink-0); }
-
-  /* 0 to 10 on two rows of full-size answers, 0 to 5 then 6 to 10 (owner, 2026-12-02): each answer at
-     least 44 x 44 px (WCAG 2.5.5), so a thumb lands on the number it means. Six columns with 8 px gaps
-     take 304 px, which a card holds from a 384 px phone; below that the gaps close to 4 px, so a 375 px
-     phone still gives each answer 45 px. A column stops at 64 px on a wider screen. */
-  .scale { display: grid; grid-template-columns: repeat(6, minmax(0, 64px)); gap: var(--space-2); }
-  .sbtn { min-width: 0; min-height: 44px; padding: 0; }
-  @media (max-width: 383px) { .scale { column-gap: var(--space-1); } }
+  .opt.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-chip-bg);
+                  color: var(--ink-0); font-weight: 700; }
 
   .freeform { display: flex; gap: var(--space-2); align-items: flex-end; margin-top: var(--space-2); }
   /* 16 px minimum: any smaller and iOS Safari zooms the page on focus. */

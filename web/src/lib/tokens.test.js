@@ -104,3 +104,23 @@ describe("the orange chip tint", () => {
     expect(fills).toEqual([]);
   });
 });
+
+// One look for "selected" (DESIGN.md, Controls; the design audit of 2026-12-03 found four): a chosen answer
+// takes the accent's tint, a view of the same figures the segmented control's white chip, a part of a
+// screen the tab's underline. The black chip the sport filter and the chart's axis wore is gone, and a
+// selection filled in ink would bring it back.
+describe("a selected control", () => {
+  it("is never filled in ink", () => {
+    const fills = [];
+    for (const path of files(SRC)) {
+      for (const line of readFileSync(path, "utf8").split("\n")) {
+        if (!/background:\s*var\(--ink-\d\)/.test(line)) continue;
+        const selector = line.trim().split("{")[0].trim();
+        if (/\.(selected|chosen|on|active)\b|aria-(pressed|checked|selected)="true"/.test(selector)) {
+          fills.push(`${relative(SRC, path)}: ${selector}`);
+        }
+      }
+    }
+    expect(fills).toEqual([]);
+  });
+});

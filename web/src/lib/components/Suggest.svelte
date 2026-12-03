@@ -183,13 +183,13 @@
   .card { padding: 16px; }
   .composer { display: flex; flex-direction: column; gap: 12px; }
 
-  /* category segmented control */
-  .kinds { display: flex; gap: 6px; }
-  .kind { flex: 1; min-height: 44px; padding: 0 10px; background: var(--surface-2); border: 1px solid var(--border-2);
-          border-radius: 9px; font: 600 12px var(--font-ui); color: var(--ink-2); cursor: pointer; }
-  .kind:hover { color: var(--ink-0); }
-  .kind.on { background: var(--accent-chip-bg); border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent-text); }
-  .kind:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  /* The kind is an answer, drawn as every chosen answer is: the accent's edge and tint (Scale). */
+  .kinds { display: flex; gap: var(--space-2); }
+  .kind { flex: 1; min-height: 44px; padding: 0 var(--space-3); background: var(--surface); border: 1.5px solid var(--border-control);
+          border-radius: var(--r-input); font: 600 var(--fs-small) var(--font-ui); color: var(--ink-0); cursor: pointer; }
+  .kind:hover { background: var(--surface-2); }
+  .kind.on { background: var(--accent-chip-bg); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 700; }
+  .kind:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   textarea {
     width: 100%; box-sizing: border-box; resize: none; min-height: 128px; overflow: hidden;

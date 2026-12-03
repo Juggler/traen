@@ -43,6 +43,7 @@
   // 2026-12-02: the list was one run of 120 rows). The latest weeks are open; the rest fold.
   import ActivityRow from "./ActivityRow.svelte";
   import Button from "../Button.svelte";
+  import SegmentedControl from "../SegmentedControl.svelte";
   import Skeleton from "../Skeleton.svelte";
   import LoadError from "../LoadError.svelte";
   import { activityStore, loadActivityIndex } from "../../activity.svelte.js";
@@ -87,11 +88,8 @@
   <div class="top">
     <!-- The top bar holds the screen's h1. -->
     <h2 class="h">Recent activities</h2>
-    <div class="filters" role="group" aria-label="Filter by sport">
-      {#each FILTERS as f (f.id)}
-        <button class="f" class:on={filter === f.id} aria-pressed={filter === f.id} onclick={() => (filter = f.id)}>{f.label}</button>
-      {/each}
-    </div>
+    <!-- A view of the same list, so the switch Stats uses for its ranges (the design audit of 2026-12-03). -->
+    <SegmentedControl label="Filter by sport" options={FILTERS} value={filter} onchange={(id) => (filter = id)} />
   </div>
 
   {#if activityStore.indexError}
@@ -137,11 +135,6 @@
   .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 640px; margin: 0 auto; width: 100%; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: var(--space-5); }
   .h { margin: 0; font: 700 20px var(--font-ui); color: var(--ink-0); }
-  .filters { display: inline-flex; flex-wrap: wrap; gap: var(--space-2); }
-  .f { background: none; border: 1px solid var(--border-control); color: var(--ink-2); cursor: pointer;
-       font: 600 12px var(--font-ui); min-height: 44px; min-width: 44px; padding: 0 12px; border-radius: 8px; }
-  .f.on { background: var(--dark-surface); color: var(--dark-fg); border-color: var(--dark-surface); }
-  .f:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .empty { padding: 30px 4px; color: var(--ink-3); }
   .failed { margin-bottom: var(--space-4); }
   /* The rows' measure is the list's own (ActivityRow's `detail`): 16 px and the row's 4, so their

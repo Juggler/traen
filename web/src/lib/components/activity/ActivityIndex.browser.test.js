@@ -62,13 +62,15 @@ describe("the activity list", () => {
     await vi.waitFor(() => expect(target.querySelectorAll(".list .row")).toHaveLength(1));
     expect(target.querySelector("h1")).toBeNull();
     expect(target.querySelector("h2").textContent).toBe("Recent activities");
-    const pressed = () => [...target.querySelectorAll(".f")].filter((el) => el.getAttribute("aria-pressed") === "true")
-      .map((el) => el.textContent);
-    expect(pressed()).toEqual(["All"]);
-    [...target.querySelectorAll(".f")].find((el) => el.textContent === "Swim").click();
-    await vi.waitFor(() => expect(pressed()).toEqual(["Swim"]));
+    // The filter is the switch Stats uses for its ranges: one radio group, one look for "selected".
+    const filters = () => [...target.querySelectorAll('[role="radiogroup"][aria-label="Filter by sport"] [role="radio"]')];
+    const name = (el) => el.querySelector(".t").textContent;
+    const checked = () => filters().filter((el) => el.getAttribute("aria-checked") === "true").map(name);
+    expect(checked()).toEqual(["All"]);
+    filters().find((el) => name(el) === "Swim").click();
+    await vi.waitFor(() => expect(checked()).toEqual(["Swim"]));
     // Every sport the list holds has its filter, strength too.
-    expect([...target.querySelectorAll(".f")].map((el) => el.textContent)).toEqual(["All", "Run", "Bike", "Swim", "Strength"]);
+    expect(filters().map(name)).toEqual(["All", "Run", "Bike", "Swim", "Strength"]);
   });
 
   it("marks an estimated load as the app marks an estimate, and its week's total too, never in a chip", async () => {
