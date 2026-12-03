@@ -257,6 +257,18 @@ two ways, Now in orange, a fact broken across lines). Left: Changes is the longe
 additions could fold to one line; a goal's triangle sits over the season's Today label; the measures'
 caption explains the system.
 
+## Round 13 (12-03): Claude's reasons in words
+
+Principle 7 at its biggest leak: Claude's reasons cite the store's ids for its own tools, and on
+production 49 of the Plan screen's 50 changes did, 352 ids, about two thirds of them in a sentence
+("rests on i_…"), where the screen's bracket filter could not reach. The server now words them once,
+for Plan's changes and a session's alike: a citation in brackets goes; an id in a sentence reads as
+what it names, a shown item by its handle and a session by its title, in quotes; an item of a kind
+the page never reads (a note, a fact, a review, a question, an injury note) by its kind alone, so its
+text still never reaches the page; a session since removed as "a removed session". A field's value
+that cites an id (11 on production) reads alike. Round 12 read back on production: the check-in
+first, every state a word, no chip.
+
 ## Open, ranked
 
 1. **A done session says it several times** (the audit's second): a done strength session's Done,
@@ -277,3 +289,5 @@ caption explains the system.
 9. **The activity's result** can be one duration row beside the card's time.
 10. **After a session**: one place to write (the note and the post-session record are two).
 11. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin).
+12. **Plan's long lists**: 13 gates in one list, and Due and open prints a hypothesis's whole claim
+    (seven lines on a phone) where its title would do.

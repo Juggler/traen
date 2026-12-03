@@ -52,6 +52,8 @@ from traen.intensity_resolver import (
     intensity_fraction,
 )
 from traen.intensity_resolver import resolve as resolve_intensity
+from traen.pages.dashboard.cited import cited_ids, cited_names
+from traen.pages.dashboard.plan_page import SHOWN_KINDS
 from traen.pages.dashboard.session_changes import session_changes
 from traen.pages.dashboard.week_roles import week_roles
 from traen.plan.commitment_read import list_commitments
@@ -1151,8 +1153,11 @@ def build_session_detail(session: Session, *, as_of: dt.date, iso_week: str, ses
         prediction=_latest_record(revisions, ps.id), metrics=metrics, zone_sets=zone_sets, executed=executed,
         speed_book=book,
     )
-    # The session's changes, from the revisions read above for the prediction: the page only.
-    view.changes = session_changes(revisions.get(ps.id, []))
+    # The session's changes, from the revisions read above for the prediction: the page only. The ids
+    # their reasons cite read as the Plan screen names them.
+    stamps = revisions.get(ps.id, [])
+    names = cited_names(session, cited_ids(stamp.reason for stamp in stamps), shown=SHOWN_KINDS)
+    view.changes = session_changes(stamps, names)
     return view
 
 

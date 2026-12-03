@@ -257,6 +257,19 @@ def items_of_kinds(session: Session, kinds: tuple[str, ...]) -> PageItems:
     return PageItems(rows=rows, unreadable=unreadable)
 
 
+def cited_items(session: Session, ids: list[str], shown: tuple[str, ...]) -> dict[str, tuple[str, dict]]:
+    """Each of ``ids``' kind, with its content for a kind in ``shown`` and an empty one otherwise: what
+    a page names an item its reasons cite by (``pages.dashboard.cited``). A hidden kind's content is
+    never read, so its text cannot reach a page."""
+    if not ids:
+        return {}
+    kinds = dict(session.execute(select(PlanItem.id, PlanItem.kind).where(PlanItem.id.in_(sorted(ids)))).all())
+    readable = sorted(i for i, kind in kinds.items() if kind in shown)
+    content = dict(session.execute(
+        select(PlanItem.id, PlanItem.content).where(PlanItem.id.in_(readable))).all()) if readable else {}
+    return {i: (kind, _object(content.get(i)) or {}) for i, kind in kinds.items()}
+
+
 class EpisodeDue(BaseModel):
     """An episode as the Plan page's due list reads it: its type and its derived due day, never
     its text (the site, the onset, the current state are the Profile's)."""

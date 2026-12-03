@@ -13,7 +13,8 @@ row-level security), so the list costs no second query.
   for the revision that directly follows a removal (the session was brought back, by
   ``plan_revert`` or a plain write alike); "changed"
   for everything else, a ``plan_revert`` of a session still in the plan among them.
-- **The reason** is passed verbatim, but for one thing: on a tombstone only, the exact trailing
+- **The reason** is passed verbatim but for two things: the ids it cites read in words
+  (``cited.in_words``, with the ``names`` the caller read), and on a tombstone only, the exact trailing
   ``" (removed)"`` the write path appends (``traen.coach.write.revisions.tombstone_session``) is dropped,
   since the kind already says it; empty after that, the change has no reason. Every other suffix
   stays, ``" (revert to rN)"`` included. The screen renders the reason as text.
@@ -21,10 +22,11 @@ row-level security), so the list costs no second query.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 
 from traen.analytics.prediction.scoring import RevisionStamp
 from traen.pages.dashboard._text import author_label
+from traen.pages.dashboard.cited import in_words
 from traen.plan.drift import TOMBSTONE_SUFFIX
 from traen.schemas.dashboard import SessionChange
 from traen.timezone import athlete_zone
@@ -41,13 +43,14 @@ def _kind(stamp: RevisionStamp, previous: RevisionStamp | None) -> str:
     return "restored" if previous is not None and previous.tombstone else "changed"
 
 
-def _reason(stamp: RevisionStamp) -> str:
+def _reason(stamp: RevisionStamp, names: Mapping[str, str]) -> str:
     reason = stamp.reason or ""
-    return reason.removesuffix(REMOVED_TAIL) if stamp.tombstone else reason
+    return in_words(reason.removesuffix(REMOVED_TAIL) if stamp.tombstone else reason, names)
 
 
-def session_changes(revisions: Iterable[RevisionStamp]) -> list[SessionChange]:
-    """The session's changes, newest first, their times on the athlete's zone."""
+def session_changes(revisions: Iterable[RevisionStamp], names: Mapping[str, str]) -> list[SessionChange]:
+    """The session's changes, newest first, their times on the athlete's zone, each id its reason cites
+    in words (``names``, from ``cited.cited_names``)."""
     zone = athlete_zone()
     ordered = sorted(revisions, key=lambda r: r.revision)
     out = []
@@ -55,6 +58,6 @@ def session_changes(revisions: Iterable[RevisionStamp]) -> list[SessionChange]:
         local = stamp.issued.astimezone(zone)
         out.append(SessionChange(
             day=local.date(), time=local.strftime("%H:%M"), author=author_label(stamp.author),
-            kind=_kind(stamp, ordered[i - 1] if i else None), reason=_reason(stamp),
+            kind=_kind(stamp, ordered[i - 1] if i else None), reason=_reason(stamp, names),
         ))
     return out[::-1]
