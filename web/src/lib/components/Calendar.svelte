@@ -174,7 +174,8 @@
             {:else}
               <FigureBlock value="–" size="normal" caption="No planned time" />
             {/if}
-            {#if figures.done}<FigureBlock value={figures.done.value} unit={figures.done.unit} size="normal" caption="Done" />{/if}
+            <!-- All the training done, unplanned too: "Trained", so it never reads as the plan's share done. -->
+            {#if figures.done}<FigureBlock value={figures.done.value} unit={figures.done.unit} size="normal" caption="Trained" />{/if}
             <!-- The count: sessions done as planned ("Done" on their rows). -->
             <FigureBlock value={String(figures.completed)} unit="of {figures.sessions}" size="normal" caption="Sessions done" />
           </div>

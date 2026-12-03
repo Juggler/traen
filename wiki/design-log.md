@@ -420,14 +420,26 @@ on purpose: a phone's line holds the time, the distance and one more, so a key r
 its distance (the week is read for its load; the pace is one tap away). Making Key a mark by the title,
 which would free that place, goes with the week card, where Key is a dot.
 
+## Round 23 (12-03): the week card says its two measures and drops its legends
+
+On Week the strip under the figures carried two legends, "h:mm per day" and "• Key", over rows that
+say Key and each state in words: Key had two looks, the legend more ink than it explained. The strip
+there now has no legend and no key dots; each day keeps its time under its bar in the quiet ink
+(DESIGN.md: the minutes beside the marks) with its state's mark in colour, the figures above saying the
+unit; the bars rise on a track nearly twice as tall, so a 15-minute day is a bar, not a hairline. The
+week's training time is captioned "Trained", on Week and Today: it counts the unplanned training too,
+so beside "Planned" it read as the plan's share done, and beside "Sessions done" as the same count.
+Today's column, on both strips, is its letter in the accent; the outline round it was the loudest mark
+on the card. The critic: 5 (before) → 6 with the times taken out (a first build that broke the
+minutes-beside-the-marks rule) → the times put back. Kept on purpose: "Planned:" before the by-sport
+split, so a plan figure never reads as a result once something is done.
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
 
-1. **The week card** (the critic of round 22): the strip's "h:mm per day" and "• Key" are legends; Key is a
-   dot there and a word in the rows; "Planned:" repeats the figure above it; Done counts unplanned time
-   that "3 of 10" does not; the bars span 16 px, so a 15-minute day is a hairline. A day's total beside
-   its date would carry its load down the rows.
+1. **Today's strip** keeps "h:mm per day" in its legend; with Week's strip read without it, Today's may
+   not need it either.
 2. **A done session says it several times**: a done strength session's Done, the pressed "Completed"
    toggle and "Completed 12 of 12 planned sets"; "Autosaves" beside "Save session". The toggle in one
    place, its look one state, is a deliberate rule: change it with its reason.
