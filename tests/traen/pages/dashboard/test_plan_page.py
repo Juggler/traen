@@ -238,6 +238,37 @@ def test_no_text_of_a_kind_the_screen_leaves_out_reaches_the_page(engine):
     assert not any(c.withdrawn for c in page.changes if c.item_id not in (W50X, P_OLD))
 
 
+def test_a_changes_reason_names_what_it_cites_in_words(engine):
+    """Claude's reason cites the store's ids (49 of production's 50 changes did, 2026-12-03): a bracketed
+    citation goes, a shown item reads as its handle, a session as its title, a hidden kind as its kind's
+    word alone (its text never read), and a session the plan no longer holds as a removed one."""
+    from traen.db.coach_models import PlanSession, PlanWeek
+    from traen.pages.dashboard.cited import ID_TOKEN
+
+    with session_scope(engine) as s:
+        seed_plan(s)
+        s.add(PlanWeek(iso_week="2026-W48", revision=1))
+        s.flush()
+        s.add(PlanSession(id="s_ride000001", iso_week="2026-W48", ordinal=0, title="Long  ride",
+                          prescription={}, revision=1))
+        reason = (f"Note {NOTE} gains; {FACT} rested on {GATE_OPEN} (phase {P_BASE}; s_gone000001). "
+                  "s_ride000001 moves to Thursday; session s_gone000001 is gone.")
+        week = {**MINIMAL["week"], "week": "2026-W47", "role": "hold",
+                "intent": f"More bike time (fact {FACT}), after {GATE_OPEN}."}
+        _revision(s, W47, week, revision=2, ts=NOW, reason=reason)
+    page = _page(engine)
+    change = next(c for c in page.changes if c.item_id == W47 and c.reason.startswith("A note"))
+    assert change.reason == ("A note gains; a fact rested on “Base 2 exit”. “Long ride” moves to Thursday; "
+                             "a removed session is gone.")
+    # A field's value cites ids too (11 of production's did): read alike.
+    intent = next(f for f in change.fields if f.after and f.after.startswith("More bike time"))
+    assert intent.after == "More bike time, after “Base 2 exit”."
+    shown = " ".join([change.reason, *(f"{f.before} {f.after}" for f in change.fields)])
+    assert not ID_TOKEN.search(shown)
+    for name in ("fact", "note", "note_title"):
+        assert SENTINELS[name] not in shown
+
+
 def test_a_threshold_reads_today_through_the_pipeline(engine):
     with session_scope(engine) as s:
         seed_plan(s)

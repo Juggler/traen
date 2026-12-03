@@ -6,11 +6,12 @@
   // newest first, each with what it was, who made it, when (the athlete's own day and clock, from the
   // server) and the reason in full; the newest three show and any earlier ones fold behind one more
   // control, as Profile's retired shoes do, so one change or thirty read the same. The reason is
-  // text, never markup, and shown as the plan wrote it.
+  // text, never markup, and shown as the server words it: the ids it cites read in words
+  // (pages/dashboard/cited.py).
   import Fold from "./Fold.svelte";
   import Parts from "./Parts.svelte";
   import { fmtDate } from "../dates.js";
-  import { count, withoutIds } from "../words.js";
+  import { count } from "../words.js";
 
   let { changes = [] } = $props();
   const uid = $props.id();
@@ -36,7 +37,7 @@
 {#snippet item(c)}
   <li class="change">
     <p class="meta"><Parts parts={meta(c)} /></p>
-    {#if c.reason}<p class="reason">{withoutIds(c.reason)}</p>{/if}
+    {#if c.reason}<p class="reason">{c.reason}</p>{/if}
   </li>
 {/snippet}
 
@@ -52,7 +53,7 @@
     </h2>
     {#if !open && latest?.reason}
       <!-- The latest reason, folded: two lines of it, the rest a tap away. -->
-      <p class="peek">{withoutIds(latest.reason)}</p>
+      <p class="peek">{latest.reason}</p>
     {/if}
     <div class="all" id="{uid}-list" hidden={!open}>
       <ol class="list">

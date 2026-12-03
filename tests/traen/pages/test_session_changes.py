@@ -130,6 +130,15 @@ def test_the_page_lists_the_changes_newest_first_in_the_athletes_zone(client, at
     ]
 
 
+def test_a_reason_names_the_sessions_it_cites_in_words(client, athlete):
+    """Claude cites the store's ids in a reason (13 in one production session's changes, 2026-12-03): a
+    session reads as its title and a citation in brackets goes (``cited``; the write path refuses an
+    id the plan never held)."""
+    _write(athlete, FIRST, "Easy  run", f"Kept easy (session {SID}). {SID} stays on Tuesday")
+
+    assert _changes(client)[0]["reason"] == "Kept easy. “Easy run” stays on Tuesday"
+
+
 def test_a_session_with_one_revision_lists_one_change_and_an_unknown_author_reads_neutral(client, athlete):
     _write(athlete, FIRST, "Easy run", "seed", author="test")
 
@@ -234,7 +243,7 @@ def test_only_a_removals_own_tail_is_dropped_and_an_empty_one_leaves_no_reason()
         _stamp(2, " (removed)", tombstone=True),           # a removal with no reason of its own
         _stamp(3, "Back (revert to r1)"),                  # brought back by a revert: its suffix stays
         _stamp(4, "Twice (removed) (removed)", tombstone=True),  # only the one tail the write added goes
-    ])
+    ], {})
     assert [(c.kind, c.reason) for c in changes] == [
         ("removed", "Twice (removed)"), ("restored", "Back (revert to r1)"), ("removed", ""),
         ("created", "Keep (removed)"),
@@ -244,7 +253,7 @@ def test_only_a_removals_own_tail_is_dropped_and_an_empty_one_leaves_no_reason()
 def test_a_time_in_the_repeated_dst_hour_reads_the_wall_clock():
     """25 October 2026, Copenhagen leaves summer time at 03:00: 00:30 and 01:30 UTC both read 02:30."""
     autumn = dt.datetime(2026, 10, 25, 0, 30, tzinfo=UTC)
-    changes = session_changes([_stamp(2, "b", at=autumn), _stamp(3, None, at=autumn + dt.timedelta(hours=1))])
+    changes = session_changes([_stamp(2, "b", at=autumn), _stamp(3, None, at=autumn + dt.timedelta(hours=1))], {})
     assert [(c.day.isoformat(), c.time, c.reason) for c in changes] == [("2026-10-25", "02:30", ""),
                                                                       ("2026-10-25", "02:30", "b")]
 

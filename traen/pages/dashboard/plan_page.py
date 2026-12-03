@@ -10,19 +10,21 @@ first.
 
 **What it reads.** Items only through ``traen.plan.items_read``, and only of the kinds the screen
 shows (``SHOWN_KINDS``) and an episode's due day, never its text: facts, reviews, notes and asks are
-not read at all, so none of their text can reach the stored page (``page_cache.payload``). It
-imports neither the brief nor the measure printers (``plan_measures``; ``page-cache-reads``): the due
-and gap rules are ``plan_due``'s, held equal to the brief's by a test. A measure prints what the
-item's latest stamp stored (a W/kg in ``weight_measures.w_per_kg_text``'s wording); a threshold
-also prints what the pipeline selects today (``get_threshold_state``), and no other measure is
-recomputed. The check-ins that wait on the athlete are the client's own
-read (trap 6). No verdict: nothing here judges a gate, a rule or a week.
+not read at all, so none of their text can reach the stored page (``page_cache.payload``). A change's
+reason and values name the items and sessions they cite in words (``cited``): a hidden kind by its
+kind alone. It imports neither the brief nor the measure printers (``plan_measures``;
+``page-cache-reads``): the due and gap rules are ``plan_due``'s, held equal to the brief's by a test.
+A measure prints what the item's latest stamp stored (a W/kg in ``weight_measures.w_per_kg_text``'s
+wording); a threshold also prints what the pipeline selects today (``get_threshold_state``), and no
+other measure is recomputed. The check-ins that wait on the athlete are the client's own read (trap 6).
+No verdict: nothing here judges a gate, a rule or a week.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import math
+from collections.abc import Iterator
 from typing import Any
 
 import structlog
@@ -32,6 +34,7 @@ from sqlalchemy.orm import Session
 from traen.analytics.weight_measures import w_per_kg_text
 from traen.db.errors import log_swallowed
 from traen.pages.dashboard._text import THRESHOLDS_UNREADABLE, author_label
+from traen.pages.dashboard.cited import cited_ids, cited_names, in_words, item_handle
 from traen.pages.dashboard.plan_due import (
     current_phase,
     due_state,
@@ -294,18 +297,6 @@ def _a_day(value: Any) -> dt.date | None:
 # ── the sections ─────────────────────────────────────────────────────────────
 
 
-def _label(kind: str, content: dict) -> str:
-    """An item's handle on screen, from its content: a title, a claim, or a week's number and year
-    (a season crosses New Year)."""
-    if kind == "week":
-        week = str(content.get("week", ""))
-        return f"Week {int(week[6:])}, {week[:4]}" if len(week) == 8 and week[6:].isdigit() else "Week"
-    for name in ("title", "claim"):
-        if isinstance(content.get(name), str):
-            return " ".join(content[name].split())
-    return kind.capitalize()
-
-
 def _due(rows: list[ItemRow], episodes: list[EpisodeDue], phases: list[tuple[dt.date, dt.date, str]],
          today: dt.date, phase_now: ItemRow | None, set_weeks: set[str]) -> list[PlanDueRow]:
     dated: list[PlanDueRow] = []
@@ -315,7 +306,8 @@ def _due(rows: list[ItemRow], episodes: list[EpisodeDue], phases: list[tuple[dt.
         state = due_state(row.due_on, today)
         if state is None:
             continue
-        dated.append(PlanDueRow(kind=row.kind, state=state, label=_label(row.kind, row.item.model_dump(mode="json")),
+        dated.append(PlanDueRow(kind=row.kind, state=state,
+                                label=item_handle(row.kind, row.item.model_dump(mode="json")),
                                 item_id=row.id, due_on=row.due_on, days=(row.due_on - today).days))
     for episode in episodes:
         state = due_state(episode.due_on, today) if episode.is_open else None
@@ -334,7 +326,8 @@ def _due(rows: list[ItemRow], episodes: list[EpisodeDue], phases: list[tuple[dt.
     goals = {row.id: row for row in rows if row.kind == "goal" and row.is_open}
     for goal_id in uncovered_goals([(gid, g.item.on) for gid, g in goals.items()], phases):
         goal = goals[goal_id]
-        gaps.append(PlanDueRow(kind="uncovered", state="gap", label=_label("goal", goal.item.model_dump(mode="json")),
+        gaps.append(PlanDueRow(kind="uncovered", state="gap",
+                               label=item_handle("goal", goal.item.model_dump(mode="json")),
                                item_id=goal_id, due_on=goal.item.on))
     for _first, _second, start, end in phase_gaps(phases, today):
         gaps.append(PlanDueRow(kind="phase_gap", state="gap", label="No phase", gap_from=start, gap_to=end))
@@ -471,20 +464,35 @@ def _flat(content: dict, titles: dict[str, str]) -> dict[str, Any]:
     return out
 
 
-def _change(rev: RevisionRow, titles: dict[str, str]) -> PlanChangeView:
+def _value_words(value: Any, name: str, names: dict[str, str]) -> str | None:
+    """A field's value as the change shows it: in words (``_text``), the ids its text cites too."""
+    text = _text(value, name)
+    return in_words(text, names) if text else text
+
+
+def _cited_texts(rev: RevisionRow) -> Iterator[str | None]:
+    """The texts of a change that may cite ids: its reason and its fields' values, not the fields
+    that hold an id by design (``REF_FIELDS``, ``QUIET_FIELDS``)."""
+    yield rev.reason
+    for content in (rev.content, rev.before or {}):
+        yield from (str(v) for k, v in content.items() if k not in QUIET_FIELDS and k not in REF_FIELDS)
+
+
+def _change(rev: RevisionRow, titles: dict[str, str], names: dict[str, str]) -> PlanChangeView:
     after = _flat(rev.content, titles)
     fields: list[PlanFieldChange] = []
     if rev.before is not None:
         before = _flat(rev.before, titles)
         for name in [*after, *(n for n in before if n not in after)]:
             # Compared as shown: a value that reads the same before and after is no change on screen.
-            was, now = _text(before.get(name), name), _text(after.get(name), name)
+            was, now = _value_words(before.get(name), name, names), _value_words(after.get(name), name, names)
             if was != now:
                 fields.append(PlanFieldChange(field=_field_label(name), before=was, after=now))
     return PlanChangeView(
         on=athlete_day(rev.ts),
         author=author_label(rev.author),
-        item_id=rev.item_id, kind=rev.kind, label=_label(rev.kind, rev.content), reason=rev.reason,
+        item_id=rev.item_id, kind=rev.kind, label=item_handle(rev.kind, rev.content),
+        reason=in_words(rev.reason, names),
         created=rev.revision == 1, withdrawn=rev.item_status == "withdrawn", fields=fields,
     )
 
@@ -506,6 +514,7 @@ def build_plan_page(session: Session, *, as_of: dt.date, generated_at: dt.dateti
     stamps = latest_stamps(session, [r.id for r in rows if getattr(r.item, "measures", None) and r.is_open])
     thresholds = _Thresholds(session, as_of)
     changes, total = recent_revisions(session, CHANGE_KINDS, limit=CHANGES_CARRIED)
+    names = cited_names(session, cited_ids(t for rev in changes for t in _cited_texts(rev)), shown=SHOWN_KINDS)
     return PlanScreenPayload(
         generated_at=generated_at, today=as_of, has_plan=has_plan_items(session),
         due=_due(rows, episodes, phases, as_of, phase_now, set(weeks)),
@@ -515,7 +524,7 @@ def build_plan_page(session: Session, *, as_of: dt.date, generated_at: dt.dateti
         rules=_rules(rows, titles),
         gates=_gates(rows, titles, stamps, thresholds),
         hypotheses=_hypotheses(rows, stamps, thresholds),
-        changes=[_change(rev, titles) for rev in changes], changes_total=total,
+        changes=[_change(rev, titles, names) for rev in changes], changes_total=total,
         unreadable=read.unreadable,
         thresholds_note=THRESHOLDS_UNREADABLE if thresholds.unreadable else None,
     )

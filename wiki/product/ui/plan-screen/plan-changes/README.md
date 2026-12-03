@@ -8,9 +8,10 @@ built: done
 
 Each change to a goal, phase, week, gate, rule or hypothesis shows its day, who made it (named as on a
 session's changes: "Your Claude" for the athlete's own Claude, "By hand" for a person at the command
-line, else "Other source") and whether it added or withdrew the item, the item, the reason given and, for each named field it changed, the
-value before (struck through and said as "before") and after. Ten show; "All changes" shows up to fifty,
-and says how many there are in all.
+line, else "Other source") and whether it added or withdrew the item, the item, the reason given and,
+for each named field it changed, the value before (struck through and said as "before") and after. The
+ids Claude cites read in words: a session or a shown item by its name, any other item by its kind alone.
+Ten show; "All changes" shows up to fifty, and says how many there are in all.
 
 ## Works when
 
@@ -21,3 +22,6 @@ and says how many there are in all.
 - AC-3: WHEN a change was stored by a known author THEN it reads the label a session's changes give that
   author, and an author the screen cannot name reads "Other source".
   verified: tests/traen/pages/dashboard/test_plan_page.py::test_each_stored_author_reads_as_a_sessions_changes_name_it
+- AC-4: WHEN a reason or a value cites the store's ids THEN a citation in brackets goes and each other id
+  reads as what it names, a note, fact, review, question or injury note by its kind alone.
+  verified: tests/traen/pages/dashboard/test_plan_page.py::test_a_changes_reason_names_what_it_cites_in_words, tests/traen/pages/test_cited.py::test_a_reasons_ids_read_as_words
