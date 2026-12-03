@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "vitest";
 import {
-  countAside, defaultSession, doneMinutes, emptyWeek, hoursAimed, keySession, nextPlannedWeek, phasePlace, quietDay, quietLine,
-  calendarPlan, roleLine, rowAmount, rowFacts, verdictWords, weekDays, weekFigures, weekList, weekTitle,
+  countAside, defaultSession, doneMinutes, emptyWeek, hoursAimed, nextPlannedWeek, phasePlace, quietDay, quietLine,
+  calendarPlan, roleLine, rowAmount, rowDistance, rowTarget, verdictWords, weekDays, weekFigures, weekList, weekTitle,
 } from "./weekView.js";
 
 const week = (start, sessions = [], extra = {}) => ({
@@ -86,19 +86,20 @@ describe("weekFigures", () => {
     expect(weekFigures(wk).done).toEqual({ value: "1:35", unit: "h" });
   });
 
-  test("a row says a session's target and distance before it, and the distance it covered after", () => {
+  test("a row says a session's distance and target before it, and the distance it covered after", () => {
     const steps = [{ kind: "work", intent: "work", name: "Steady", measure: "30 min",
                      profile: { duration_s: 1800, intensity: 0.5 },
                      intensity_target: { relative: "50% FTP", is_relative: false, value: "125", unit: "W" } }];
-    expect(rowFacts({ status: "planned", structure: { kind: "endurance", steps } })).toEqual(["125 W"]);
-    // Each fact apart, so the line drops a whole one rather than cutting a figure.
-    expect(rowFacts({ status: "planned", estimated_distance_label: "32 km", structure: { kind: "endurance", steps } }))
-      .toEqual(["125 W", "≈ 32 km"]);
+    const planned = { status: "planned", estimated_distance_label: "32 km", structure: { kind: "endurance", steps } };
+    expect(rowTarget(planned)).toBe("125 W");
+    expect(rowDistance(planned)).toBe("≈ 32 km");
+    expect(rowDistance({ ...planned, estimated_distance_label: null })).toBeNull();
     // Done, the plan's target is not the result: the row says what was covered, or nothing.
-    const done = { status: "completed", estimated_distance_label: "32 km", structure: { kind: "endurance", steps } };
-    expect(rowFacts(done)).toEqual([]);
+    const done = { ...planned, status: "completed" };
+    expect(rowTarget(done)).toBeNull();
+    expect(rowDistance(done)).toBeNull();
     const covered = { metric: "distance", label: "Distance", planned_label: "32 km", actual_label: "33.4 km" };
-    expect(rowFacts({ ...done, execution: { deltas: [covered] } })).toEqual(["33.4 km"]);
+    expect(rowDistance({ ...done, execution: { deltas: [covered] } })).toBe("33.4 km");
   });
 
   test("done is the time the done sessions took, else their plan when nothing was recorded", () => {
@@ -137,12 +138,6 @@ describe("weekFigures", () => {
     const untimed = { ...empty, sessions: [{ date: "2026-10-06", title: "Swim", status: "planned" }] };
     expect(weekFigures(untimed)).toMatchObject({ planned: null, untimed: 1, sessions: 1, completed: 0 });
   });
-
-  test("the key session leads the week's photo, else its longest", () => {
-    expect(keySession(w).id).toBe("a");
-    expect(keySession(week("x", [{ id: "p", duration_min: 30 }, { id: "q", duration_min: 90 }])).id).toBe("q");
-    expect(keySession(week("x"))).toBeNull();
-  });
 });
 
 describe("a row's words", () => {
@@ -174,7 +169,7 @@ describe("defaultSession and nextPlannedWeek", () => {
   });
 });
 
-describe("rowFacts", () => {
+describe("rowTarget", () => {
   const ride = (target) => ({ structure: { kind: "endurance", steps: [
     { kind: "work", intent: "warmup", name: "Warm-up", measure: "10 min", profile: { duration_s: 600, intensity: 0.6 },
       intensity_target: { relative: "60% FTP", is_relative: false, value: "150", unit: "W" } },
@@ -187,13 +182,13 @@ describe("rowFacts", () => {
   ] } });
 
   test("the main set's target, absolute with its unit, else relative", () => {
-    expect(rowFacts(ride({ relative: "98% FTP", is_relative: false, value: "245", unit: "W" }))).toEqual(["245 W"]);
-    expect(rowFacts(ride({ relative: "98% FTP", is_relative: true, value: null, unit: null }))).toEqual(["98% FTP"]);
+    expect(rowTarget(ride({ relative: "98% FTP", is_relative: false, value: "245", unit: "W" }))).toBe("245 W");
+    expect(rowTarget(ride({ relative: "98% FTP", is_relative: true, value: null, unit: null }))).toBe("98% FTP");
   });
 
   test("no target for a session without an endurance structure", () => {
-    expect(rowFacts({ structure: { kind: "strength", blocks: [] } })).toEqual([]);
-    expect(rowFacts({})).toEqual([]);
+    expect(rowTarget({ structure: { kind: "strength", blocks: [] } })).toBeNull();
+    expect(rowTarget({})).toBeNull();
   });
 });
 

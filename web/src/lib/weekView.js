@@ -131,28 +131,23 @@ export function countAside(figures) {
     .filter(([n]) => n).map(([n, word]) => `${n}\u00a0${word}`).join(", ");
 }
 
-/** The session the week is built around: its first key session, else its longest, else none. */
-export function keySession(week) {
-  const sessions = week?.sessions ?? [];
-  return sessions.find((s) => s.key)
-    ?? sessions.reduce((a, b) => (!a || (b.duration_min ?? 0) > (a.duration_min ?? 0) ? b : a), null);
+/**
+ * A row's distance, its second figure after the time (DESIGN.md, Rows: time · distance · load): once
+ * done, the distance it covered, if recorded; before, a run's or ride's estimated distance ("≈ 30 km").
+ */
+export function rowDistance(session) {
+  if (isExecuted(session?.status)) {
+    return (session.execution?.deltas ?? []).find((d) => d.metric === "distance")?.actual_label ?? null;
+  }
+  return estimatedDistance(session);
 }
 
 /**
- * What a session's row says after its state, as whole facts its line drops rather than cuts (a cut
- * figure reads as another number: the design critic of 2026-12-03). Before the session: the main
- * set's target in absolute units ("245 W", "5:07–5:46 /km"), or relative when the threshold is
- * missing ("98% FTP"), then a run's or ride's estimated distance ("≈ 30 km"). Once done: the
- * distance it covered, if recorded; the plan's target is the plan, not the result, and the verdict
- * beside it says how closely it was followed.
+ * A planned row's main target, after its distance and Key: the main set's target in absolute units
+ * ("245 W", "5:07–5:46 /km"), or relative when the threshold is missing ("98% FTP"). None once done:
+ * the plan's target is the plan, not the result, and the verdict says how closely it was followed.
  */
-export function rowFacts(session) {
-  if (isExecuted(session?.status)) {
-    const covered = (session.execution?.deltas ?? []).find((d) => d.metric === "distance")?.actual_label;
-    return covered ? [covered] : [];
-  }
-  return [mainTarget(session), estimatedDistance(session)].filter(Boolean);
-}
+export const rowTarget = (session) => (isExecuted(session?.status) ? null : mainTarget(session));
 
 function mainTarget(session) {
   const steps = session?.structure?.kind === "endurance" ? session.structure.steps ?? [] : [];

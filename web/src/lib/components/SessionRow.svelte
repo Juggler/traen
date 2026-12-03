@@ -1,23 +1,25 @@
 <script>
-  // One planned session on the Week screen (m003 UX-009): its sport as a glyph (a screen reader
-  // hears it as a word), its title over a line, and on the right its planned time in the figures'
-  // face. The line holds the state as a mark and a word (a planned session's says nothing: the date
-  // does, DESIGN.md principle 3), "Key" when it applies (the word Today's card says, the week's bars a
-  // dot), how closely a done session followed the plan, and its facts (`rowFacts`): the main target
-  // and distance before it, the distance covered after. A done session whose time differs from the
-  // plan shows the time it took, "planned 50 min" in its line, as Session states it. The week's shape
-  // is drawn once, above the days, so a row carries no bar. The whole row opens the session; its
-  // description is its day (`dayId`, the agenda's words for it). `selected` marks the session open
-  // beside the week on a wide screen. The row is two lines whatever it holds, so a week's height never
-  // depends on its titles or its progress (UX-009): the title takes the row's width but the time's, a
-  // long one ending in an ellipsis; the line keeps whole items and drops the last that do not fit,
-  // never cutting a figure; a screen reader hears both in full. (The target sat under the time and,
-  // wider than its column, ran over the line beside it: the design audit of 2026-12-03.)
+  // One planned session on the Week screen (m003 UX-009), read as every list row is (DESIGN.md, Rows): its
+  // sport as a glyph (a screen reader hears it as a word), its title on the row's width, a line under it,
+  // and the chevron that says it opens. The line leads with the figures in one order, so the time stands
+  // at the same place on every row and the eye runs down it: the time ("45 min", "1:00 h"), the distance
+  // (estimated, or covered once done), "Key" when it applies (the word Today's card says, the week's
+  // bars a dot), then what fits of the time planned when the time it took differs ("planned 50 min", as
+  // Session states it), the main target and how closely it followed the plan: the time and the distance
+  // lead, so a narrow line drops the rest first. The state, a
+  // mark and a word, stands at the line's end before the chevron, so it never pushes a figure aside (the
+  // design critic of 2026-12-03); a planned session's says nothing (the date does, DESIGN.md principle
+  // 3), nor does today's (its band does). The week's shape is drawn once, above the days, so a row
+  // carries no bar. The whole row opens the session; its description is its day (`dayId`, the agenda's
+  // words for it). `selected` marks the session open beside the week on a wide screen. The row is two
+  // lines whatever it holds, so a week's height never depends on its titles or its progress (UX-009): a
+  // long title ends in an ellipsis; the figures keep whole items and drop the last that do not fit,
+  // never cutting one; a screen reader hears both in full.
   import SportGlyph from "./SportGlyph.svelte";
   import StateMark from "./StateMark.svelte";
-  import { durationParts, fmtDuration } from "../durations.js";
+  import { fmtDuration } from "../durations.js";
   import { displayTitle, SPORT_LABEL } from "../words.js";
-  import { doneMinutes, rowAmount, rowFacts, verdictWords } from "../weekView.js";
+  import { doneMinutes, rowAmount, rowDistance, rowTarget, verdictWords } from "../weekView.js";
   import { sessionState } from "../status.js";
 
   let { session, selected = false, onopen, dayId = null } = $props();
@@ -28,12 +30,14 @@
     const done = doneMinutes(session);
     return done != null && Math.abs(done - (session.duration_min ?? 0)) >= 1 ? done : null;
   });
-  const time = $derived(durationParts(took ?? session.duration_min));
-  const amount = $derived(time ? null : rowAmount(session));
-  const facts = $derived([
-    ...(took == null ? [] : [session.duration_min ? `planned ${fmtDuration(session.duration_min)}` : "not timed in the plan"]),
-    ...rowFacts(session),
-  ]);
+  // Its time, or with none its amount (a distance); the time it took leads a done session's plan.
+  const amount = $derived(fmtDuration(took ?? session.duration_min) || rowAmount(session));
+  const distance = $derived(rowDistance(session));
+  const target = $derived(rowTarget(session));
+  const planned = $derived(took == null ? null
+    : session.duration_min ? `planned ${fmtDuration(session.duration_min)}` : "not timed in the plan");
+  // Planned and today's say nothing (DESIGN.md principle 3).
+  const said = $derived(status.mark !== "planned" && status.mark !== "todo");
   const sport = $derived(SPORT_LABEL[session.sport] ?? SPORT_LABEL.other);
 </script>
 
@@ -46,14 +50,18 @@
   <span class="main">
     <span class="ttl"><span class="tt">{displayTitle(session.title)}</span><span class="sr">, {sport}{session.key ? ", key session" : ""}</span></span>
     <span class="meta">
-      {#if status.mark !== "planned"}<span class="st {status.mark}"><StateMark mark={status.mark} />{status.label}</span>{/if}
-      {#if session.key}<span class="key" aria-hidden="true">Key</span>{/if}
-      {#if verdict}<span class="vd">{verdict}</span>{/if}
-      {#each facts as fact, i (i)}<span class="fact tnum">{fact}</span>{/each}
+      <span class="figs">
+        {#if amount}<span class="amt tnum">{amount}</span>{/if}
+        {#if distance}<span class="dist tnum">{distance}</span>{/if}
+        {#if session.key}<span class="key" aria-hidden="true">Key</span>{/if}
+        {#if planned}<span class="fact tnum">{planned}</span>{/if}
+        {#if target}<span class="fact tnum">{target}</span>{/if}
+        {#if verdict}<span class="vd">{verdict}</span>{/if}
+      </span>
+      {#if said}<span class="st {status.mark}"><StateMark mark={status.mark} />{status.label}</span>{/if}
     </span>
   </span>
-  {#if time}<span class="amt tnum"><span class="av">{time.value}</span><span class="au">{time.unit}</span></span>
-  {:else if amount}<span class="amt tnum"><span class="au">{amount}</span></span>{/if}
+  <svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
 </button>
 </div>
 
@@ -74,27 +82,27 @@
          color: var(--ink-0); }
   .tt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .missed .ttl { color: var(--ink-2); }
-  /* One line of whole items: what does not fit wraps to a second line that is never shown, so a
-     figure is dropped whole, never cut (a cut figure reads as another number). */
-  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0;
-          height: calc(var(--fs-meta) * 1.3); overflow: hidden; white-space: nowrap;
-          font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); }
-  .meta > * { flex: 0 0 auto; }
-  .st { flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 600;
+  /* The figures, one line of whole items: what does not fit wraps to a second line that is never shown,
+     so a figure is dropped whole, never cut (a cut figure reads as another number). The state keeps its
+     place at the end. */
+  .meta { display: flex; align-items: center; gap: var(--space-2); min-width: 0;
+          font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+  .figs { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0;
+          height: calc(var(--fs-meta) * 1.3); overflow: hidden; }
+  .figs > * { flex: 0 0 auto; }
+  .st { flex: 0 0 auto; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 600;
         color: var(--ink-1); }
   .st.done { color: var(--done-ink); }
   .st.partial, .st.modified { color: var(--partial); }
   .st.missed { color: var(--missed); }
-  /* A dot before every item but the first, whichever that is (a planned row opens on Key or a fact). */
-  .meta > * + *::before { content: "·" / ""; margin-right: var(--space-2); color: var(--ink-3); }
+  /* A dot before every figure but the first, whichever that is (an untimed row opens on its distance). */
+  .figs > * + *::before { content: "·" / ""; margin-right: var(--space-2); color: var(--ink-3); }
   /* Key is a word in the line, kept whole as the state is; never a chip (DESIGN.md: chips only to choose). */
   .key { font-weight: 600; color: var(--ink-1); }
-  .fact { font-variant-numeric: tabular-nums; }
-  /* The training carries the row's weight: the time in the figures' face, on the title's line. */
-  .amt { flex: 0 0 auto; align-self: flex-start; display: inline-flex; align-items: baseline; gap: var(--space-1);
-         white-space: nowrap; }
-  .av { font: var(--fw-figure) var(--fs-num)/1 var(--font-display); font-stretch: var(--display-stretch);
-        font-variant-numeric: tabular-nums; color: var(--ink-0); }
-  .au { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .missed .av { color: var(--ink-2); }
+  .fact, .dist { font-variant-numeric: tabular-nums; }
+  /* The training's dose, first of the figures and in ink, so the line still leads with it. */
+  .amt { font-weight: 600; color: var(--ink-1); }
+  .missed .amt { color: var(--ink-2); }
+  .go { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2;
+        stroke-linecap: round; stroke-linejoin: round; }
 </style>

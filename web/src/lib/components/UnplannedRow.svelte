@@ -1,21 +1,23 @@
 <script>
   // An executed activity that matched no planned session, shown on its day (m003 UX-009, FEAT-008):
-  // the training happened and its load is real. A commitment's occurrence (a commute leg) says
-  // "Standing" in its line, so it never reads as extra training; anything else says "Unplanned". Its
-  // distance sits in that line and its time alone on the right, as the plan's rows set theirs. It
-  // opens the activity when the device recorded it.
+  // the training happened and its load is real. Its line reads as the plan's rows (SessionRow; DESIGN.md,
+  // Rows): its time and distance lead, at the same place as theirs, and the end of the line, where a
+  // session says its state, says how it stands with the plan: the done mark, for it happened, and
+  // "Unplanned", or "Standing" for a commitment's occurrence (a commute leg), so it never reads as the
+  // plan's own done or as extra training. It opens the activity when the device recorded it, and then
+  // ends in the chevron; without one an empty place keeps that end in line with the rows around it.
   import SportGlyph from "./SportGlyph.svelte";
   import StateMark from "./StateMark.svelte";
   import { openActivity } from "../activityNav.svelte.js";
-  import { durationParts } from "../durations.js";
+  import { fmtDuration } from "../durations.js";
   import { rowAmount } from "../weekView.js";
 
   let { activity, dayId = null } = $props();
   const standing = $derived(Boolean(activity.commitment_label));
   const sport = $derived(["run", "bike", "swim", "strength"].includes(activity.sport) ? activity.sport : "other");
   const title = $derived(activity.commitment_label ?? activity.title ?? `Unplanned ${activity.sport}`);
-  const time = $derived(durationParts(activity.duration_min));
-  const amount = $derived(time ? null : rowAmount(activity));
+  const time = $derived(fmtDuration(activity.duration_min));
+  const amount = $derived(time || rowAmount(activity));
 </script>
 
 {#snippet inner()}
@@ -23,13 +25,15 @@
   <span class="main">
     <span class="ttl">{title}</span>
     <span class="meta">
-      <span class="st"><StateMark mark="done" />Done</span>
-      <span class="kind">{standing ? "Standing" : "Unplanned"}</span>
-      {#if time && activity.distance_label}<span class="dist tnum">{activity.distance_label}</span>{/if}
+      <span class="figs">
+        {#if amount}<span class="amt tnum">{amount}</span>{/if}
+        {#if time && activity.distance_label}<span class="dist tnum">{activity.distance_label}</span>{/if}
+      </span>
+      <span class="st"><StateMark mark="done" />{standing ? "Standing" : "Unplanned"}</span>
     </span>
   </span>
-  {#if time}<span class="amt tnum"><span class="av">{time.value}</span>{time.unit}</span>
-  {:else if amount}<span class="amt tnum">{amount}</span>{/if}
+  {#if activity.activity_key}<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+  {:else}<span class="go" aria-hidden="true"></span>{/if}
 {/snippet}
 
 {#if activity.activity_key}
@@ -46,18 +50,23 @@
   button.row { cursor: pointer; }
   button.row:hover .ttl { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   button.row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .ttl { font: 500 var(--fs-ui)/1.3 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
-  .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2);
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* Two lines, as the plan's rows (SessionRow): a long title ends in an ellipsis, and the figures keep
+     whole items, dropping the last that do not fit rather than wrapping to a third line. */
+  .ttl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+         font: 500 var(--fs-ui)/1.3 var(--font-ui); color: var(--ink-1); }
+  .meta { display: flex; align-items: center; gap: var(--space-2); min-width: 0; white-space: nowrap;
           font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); }
-  .st { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 600; color: var(--done-ink); }
-  /* Words in the line, never a chip (DESIGN.md: chips only to choose). */
-  .kind::before, .dist::before { content: "·" / ""; margin-right: var(--space-2); color: var(--ink-3); }
-  .dist { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .figs { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); min-width: 0;
+          height: calc(var(--fs-meta) * 1.3); overflow: hidden; }
+  .figs > * { flex: 0 0 auto; }
+  .figs > * + *::before { content: "·" / ""; margin-right: var(--space-2); color: var(--ink-3); }
+  /* A word, never a chip (DESIGN.md: chips only to choose); the mark keeps the done colour and the word the
+     line's quiet ink, so it never outweighs the plan's Done (the design critic of 2026-12-03). */
+  .st { flex: 0 0 auto; margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-1); }
+  .dist { font-variant-numeric: tabular-nums; }
   .row > :global(svg) { flex: 0 0 auto; }
-  /* The time in the figures' face, as the plan's rows set it, in the quieter ink of context. */
-  .amt { flex: 0 0 auto; align-self: flex-start; text-align: right; white-space: nowrap; font: 500 var(--fs-meta) var(--font-ui);
-         font-variant-numeric: tabular-nums; color: var(--ink-2); }
-  .av { font: var(--fw-figure) var(--fs-num)/1 var(--font-display); font-stretch: var(--display-stretch);
-        font-variant-numeric: tabular-nums; color: var(--ink-1); margin-right: 3px; }
+  .amt { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink-1); }
+  .go { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2;
+        stroke-linecap: round; stroke-linejoin: round; }
 </style>

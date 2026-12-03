@@ -77,9 +77,10 @@ athlete of the road and the pool. Calm, dense where density helps, never decorat
 - **Surfaces.** `--app-bg` page; `--surface` card and sheet; `--surface-2` for a selected row or a
   recessed well, never as a tile behind a figure. The large radius only on the session card. On
   the done surface a hairline takes the done colour's soft tint (`--done-soft`).
-- **Rows.** A list row is 56 px or more: glyph, title on one line, a meta line under it (date ·
-  time · distance · load), the chevron. Numbers ride the meta line, so a title keeps its width, and
-  the same row reads the same on every screen.
+- **Rows.** A list row is 56 px or more (the week's are 44, so nine sessions fit a phone): glyph,
+  title on one line, a meta line under it (date · time · distance · load) with a state, when it says
+  one, at its end, the chevron. Numbers ride the meta line in that order, so a title keeps its width,
+  the time stands at one place down a list, and the same row reads the same on every screen.
 - **Spec rows.** A metric is a label and a value on one baseline, two columns on a phone, divided
   by hairlines; groups under a section label.
 - **Controls.** 44 px targets; pill buttons; chips only to choose (filters, ranges), never to state.
