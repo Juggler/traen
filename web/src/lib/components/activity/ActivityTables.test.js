@@ -5,7 +5,7 @@ import ActivityIntervals from "./ActivityIntervals.svelte";
 import LapTable from "./LapTable.svelte";
 import ActivityLaps from "./ActivityLaps.svelte";
 import ActivityOverview from "./ActivityOverview.svelte";
-import ActivityResult from "./ActivityResult.svelte";
+import ActivityResult, { saysMore } from "./ActivityResult.svelte";
 import ActivityRow from "./ActivityRow.svelte";
 import ActivityIndex, { activityWeeks, OPEN_WEEKS } from "./ActivityIndex.svelte";
 import { activityStore } from "../../activity.svelte.js";
@@ -129,6 +129,17 @@ describe("the activity's result", () => {
     expect(drawn([zone(32, null)])).not.toContain("Time in zone");
     expect(drawn([zone(null, 24)])).not.toContain("Time in zone");
     expect(drawn([zone(32, 30)])).toContain("Time in zone");
+  });
+
+  test("leaves out what the card states with its plan, and has nothing more to say when that was all", () => {
+    const body = text(render(ActivityResult, { props: { execution, sport: "run", stated: ["duration"] } }).body);
+    expect(body).not.toContain("Duration 60 48");
+    expect(body).toContain("Cut short");
+    const onPlan = { ...execution, status: "completed", adherence_verdict: null, components: [execution.components[0]] };
+    expect(saysMore(onPlan, ["duration"])).toBe(false);
+    expect(saysMore(onPlan, [])).toBe(true);
+    expect(saysMore(execution, ["duration"])).toBe(true);
+    expect(saysMore(null)).toBe(false);
   });
 
   test("a difference is a number in ink, never a status colour: a run 20 % short is not green", () => {

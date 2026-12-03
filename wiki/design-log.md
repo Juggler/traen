@@ -319,6 +319,20 @@ shoe is its value on the same line, in weight only where the athlete set it. Pro
 runs 2,540 px, from 3,300. Still open from that read: the stand-in sentences, the limit warning in amber
 and the double-count paragraph explain the system.
 
+## Round 17 (12-03): said once, on real data
+
+Round 16 read back on production: no choice open, rows of 44 px. The athlete had set every kind, so ten
+rows each read "Set by you" in bold, and a long kind beside a long shoe ("ASICS magic speed") broke each
+in two, side by side. With every kind set the card now says so once and marks no row; neither half of a
+row breaks, and the shoe takes the next line, at the right, when the two do not fit. An end-to-end check
+holds the layout and failed on the old one.
+
+The activity page said its time three times: 45:00 on the card, then "How it went" with one row, Duration
+45 min against 45 min. The card says the plan in one line under its figures ("Planned 45 min"; as a
+caption it pushed heart rate to a row of its own), "How it went" leaves those rows out, and with nothing
+else to say (no verdict, score, other row, sets or zones) the section goes: the seed's run page is 1,170 px,
+from 1,260. The score's rule, left out when it is one part the screen states, is said once for both screens.
+
 ## Open, ranked
 
 1. **A done session says it several times** (the audit's second): a done strength session's Done,
@@ -336,8 +350,7 @@ and the double-count paragraph explain the system.
    what the mark counts. The science keeps the rule; the words for it are open.
 7. **The kit's shoe row** has five pieces for one shoe; Today's run card repeats it.
 8. **The session card's figures**: the band beside the photo; the main set's legend repeats its target.
-9. **The activity's result** can be one duration row beside the card's time.
-10. **After a session**: one place to write (the note and the post-session record are two).
-11. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin).
-12. **An item named by its claim**: a cited hypothesis reads as its whole claim in quotes inside
+9. **After a session**: one place to write (the note and the post-session record are two).
+10. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin).
+11. **An item named by its claim**: a cited hypothesis reads as its whole claim in quotes inside
     Claude's reason; the season and weeks still run 2,500 px on a phone.

@@ -102,6 +102,17 @@ describe("Which shoe for which run", () => {
     expect(rowOf("Test").querySelector("button")).toBeNull(); // a test cannot be set by hand
   });
 
+  // Read back on production (12-03): with every kind set, ten rows each read "Set by you", all in bold.
+  it("with every kind set by the athlete, says so once and marks no row", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    const table = TABLE.map((r) => (r.kind === "test" ? r : { ...r, set_by_you: true, stand_in: null }));
+    app = mount(ShoesCard, { target, props: { card: card({ table }) } });
+    expect(text(target.querySelector(".khelp"))).toBe("You set the shoe for every kind of run.");
+    expect(target.querySelectorAll(".kinds .kset")).toHaveLength(0);
+    expect(target.querySelectorAll(".kinds .kshoe.own")).toHaveLength(0);
+    expect(text(target)).not.toContain("traen's order is a convention");
+  });
+
   it("an empty row says it has no shoe", () => {
     vi.stubGlobal("fetch", vi.fn());
     const table = TABLE.map((r) => (r.kind === "easy" ? row("easy", "Easy run", null) : r));

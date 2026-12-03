@@ -5,7 +5,7 @@
   // activity row, duration and load shown, no device recording to score against). Never
   // judgmental: the numbers state what happened, in ink, and the tone stays neutral.
   import FigureBlock from "./FigureBlock.svelte";
-  import { deltaRows, scoreCaption, scoreParts } from "../sessionView.js";
+  import { deltaRows, scoreCaption, scoreParts, scoreShown } from "../sessionView.js";
 
   // `execution`: the session's or the activity's comparison, present once the activity is in;
   // `status`: the session's. `marked`: just marked done, no page read since holds the activity yet
@@ -26,13 +26,8 @@
   // A score of one part names it in its caption ("Execution score · duration only"); one of
   // several lists them, each out of 100.
   const caption = $derived(scoreCaption(ex?.components));
-  // A score of one part that the screen states is that figure again ("100 of 100 · duration only" over
-  // "Duration 22 → 24", or under the Session card's "24 min, planned 22 min", which `omit` names): it is
-  // left out and the figure says it (the design critic of 2026-12-02; read back on production). A score of
-  // several parts, or of one the screen does not state, leads.
-  const stated = (name) => omit.includes(name) || rows.some((d) => d.metric === name);
-  const scored = $derived(ex?.score != null
-    && !((ex.components?.length ?? 0) === 1 && stated(ex.components[0].name)));
+  // The score leads unless it is one part the screen already states (sessionView's scoreShown).
+  const scored = $derived(scoreShown(ex, { omit, rows }));
   const parts = $derived((ex?.components?.length ?? 0) > 1 ? scoreParts(ex.components) : []);
   const statusWord = $derived(
     status === "partial" ? "Cut short"
