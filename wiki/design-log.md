@@ -333,6 +333,14 @@ caption it pushed heart rate to a row of its own), "How it went" leaves those ro
 else to say (no verdict, score, other row, sets or zones) the section goes: the seed's run page is 1,170 px,
 from 1,260. The score's rule, left out when it is one part the screen states, is said once for both screens.
 
+## Round 18 (12-03): the activity's shoe is the kit's row
+
+The activity page drew a run's shoe as an icon, "Shoe", the name, its source, then "Pick a shoe" beside an
+open select that read the same name again: five pieces for one shoe, built another way than the session's
+kit. It is now the session's kit row: "Shoe" in the label column, the name with Change beside it, where it
+came from, the warning, and Confirm as a text button; the choice opens behind Change. The seed's run page
+is 1,100 px.
+
 ## Open, ranked
 
 1. **A done session says it several times** (the audit's second): a done strength session's Done,
@@ -348,7 +356,7 @@ from 1,260. The score's rule, left out when it is one part the screen states, is
    0 to 10. Effort and feel after a session are their own thread (the watch's answers first).
 6. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
    what the mark counts. The science keeps the rule; the words for it are open.
-7. **The kit's shoe row** has five pieces for one shoe; Today's run card repeats it.
+7. **Today's run card** repeats the kit's shoe row.
 8. **The session card's figures**: the band beside the photo; the main set's legend repeats its target.
 9. **After a session**: one place to write (the note and the post-session record are two).
 10. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin).

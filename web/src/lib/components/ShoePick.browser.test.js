@@ -146,6 +146,23 @@ describe("a recorded run's shoe", () => {
     expect(target.querySelector("optgroup option").textContent).toBe("Old racer (race shoe)");
   });
 
+  // Round 18 of the redesign: the activity page drew the shoe as an icon, "Shoe", the name, then "Pick a shoe"
+  // beside an open select reading the same name; it is now the session's kit row.
+  it("is the session's kit row: the name with Change beside it, the choice behind Change, Confirm a text button", () => {
+    app = mount(ShoePick, { target, props: { kind: "activity", id: "7300000001", view: recorded() } });
+    const row = target.querySelector(".kitrow");
+    expect(row.querySelector(".cap").textContent).toBe("Shoe");
+    expect(row.querySelector(".name").textContent).toBe("Soft pair · Max-cushion shoe");
+    expect([...row.querySelectorAll("button")].map((b) => b.textContent.trim())).toEqual(["Change", "Confirm"]);
+    expect(row.querySelector(".choice").hidden).toBe(true);
+    button("Change").click();
+    flushSync();
+    expect(row.querySelector(".choice").hidden).toBe(false);
+    expect(row.querySelector(".choice select").getAttribute("aria-label")).toBeNull();
+    expect(row.querySelector(".choice .lbl").textContent).toBe("Shoe for this run");
+    expect(target.querySelector(".ic")).toBeNull();
+  });
+
   it("says a run before the shoe was added adds nothing to its distance", () => {
     app = mount(ShoePick, { target, props: { kind: "activity", id: "7300000001",
                                               view: recorded({ source: "athlete", adds_nothing: true }) } });
