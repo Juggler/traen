@@ -81,7 +81,7 @@ describe("the activity page", () => {
       : { ...payload, estimated_load: true, headline: { ...payload.headline, load_score: 42 } }))));
     app = mount(ActivityDetail, { target, props: { key: "1001" } });
     await vi.waitFor(() => expect(target.querySelector(".tabs")).not.toBeNull());
-    expect(target.querySelector(".head .cap").textContent).toBe("Run · Tue 10 Nov");
+    expect(target.querySelector(".head .cap").textContent).toBe("Tue 10 Nov · Run");
     // An estimate is said where the load is, not as a chip on the card (DESIGN.md: chips only to choose).
     const load = [...target.querySelectorAll(".page .row")].find((r) => r.querySelector(".lab")?.textContent === "Load");
     expect(load.querySelector(".sub").textContent).toBe("estimated");
@@ -108,7 +108,7 @@ describe("the activity page", () => {
     expect([card.classList.contains("done"), card.querySelector(".state")?.textContent]).toEqual([true, "Done"]);
     expect(card.querySelector(".badge")).toBeNull();
     expect([...card.querySelectorAll(".fig")].map((f) => f.textContent.replace(/\s+/g, " ").trim()))
-      .toEqual(["45:00 Time", "7.5km Distance", "6:00/km Avg pace", "140bpm Avg HR"]);
+      .toEqual(["45:00 Duration", "7.5km Distance", "6:00/km Avg pace", "140bpm Avg HR"]);
     expect(target.textContent).not.toContain("do not attribute");
     const sensor = [...target.querySelectorAll(".page .row")].find((r) => r.querySelector(".lab")?.textContent === "HR sensor");
     // The sensor by name; its validity caveat is written for the athlete's Claude (DESIGN.md).
@@ -130,7 +130,7 @@ describe("the activity page", () => {
     app = mount(ActivityDetail, { target, props: { key: "1001" } });
     await vi.waitFor(() => expect(target.querySelector(".tabs")).not.toBeNull());
     const figs = () => [...target.querySelectorAll(".head .fig")].map((f) => f.textContent.replace(/\s+/g, " ").trim());
-    expect(figs().slice(0, 2)).toEqual(["45:00 Time", "7.5km Distance"]);
+    expect(figs().slice(0, 2)).toEqual(["45:00 Duration", "7.5km Distance"]);
     expect(target.querySelector(".head .planned").textContent).toBe("Planned 45 min");
     expect(target.querySelector("#activity-result")).toBeNull();
     expect(target.textContent).not.toContain("How it went");

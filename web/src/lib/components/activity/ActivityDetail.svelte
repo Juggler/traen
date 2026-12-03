@@ -24,7 +24,7 @@
   import { activityStore, loadActivity } from "../../activity.svelte.js";
   import { loadSessionReport, sessionReports } from "../../interactions.svelte.js";
   import { fmtDate } from "../../dates.js";
-  import { capitalised } from "../../words.js";
+  import { capitalised, SPORT_LABEL } from "../../words.js";
   import { fmtDuration, hms } from "../../durations.js";
   import { fmtNum, kmh, pace, paceUnit, tempC, whole } from "../../units.js";
   import { contentRendered } from "../../navigationTiming.js";
@@ -74,7 +74,8 @@
   // The athlete's day, as the payload dates it: slicing `started_at` read the UTC date,
   // the day before for a session after local midnight (BH-61).
   const dateISO = $derived(payload ? payload.date : null);
-  const caption = $derived(payload ? `${capitalised(payload.sport)} · ${fmtDate(dateISO)}` : "");
+  // The date first, then the sport, in the session card's words, so the two cards of one session read alike.
+  const caption = $derived(payload ? `${fmtDate(dateISO)} · ${SPORT_LABEL[payload.sport] ?? capitalised(payload.sport)}` : "");
   const title = $derived(payload?.linkage?.title || payload?.intervals?.summary || payload?.title
     || payload?.headline?.location_name || (payload ? capitalised(payload.sport) : ""));
   // Done as everywhere: the done surface and the tick over the date line (DESIGN.md, principle 3); the
@@ -99,7 +100,8 @@
     const dist = of("distance");
     return { duration: dur ? fmtDuration(dur.planned) || dur.planned_label : null, distance: dist?.planned_label ?? null };
   });
-  // The key figures, in a row: time, distance, pace (speed on a ride) and heart rate; an empty one drops.
+  // The key figures, in a row: duration (the session card's word), distance, pace (speed on a ride) and heart
+  // rate; an empty one drops.
   const figures = $derived.by(() => {
     if (!payload) return [];
     const sport = payload.sport;
@@ -108,7 +110,7 @@
     const swim = sport === "swim";
     const paced = h.avg_pace ?? (speed ? pace(speed, sport).split(" ")[0] : null);
     return [
-      { metric: "duration", caption: "Time", value: h.duration_s != null ? hms(h.duration_s) : null },
+      { metric: "duration", caption: "Duration", value: h.duration_s != null ? hms(h.duration_s) : null },
       { metric: "distance", caption: "Distance", value: h.distance_km == null ? null : swim ? whole(h.distance_km * 1000) : fmtNum(h.distance_km, 2),
         unit: swim ? "m" : "km" },
       sport === "bike" ? { caption: "Avg speed", value: speed ? kmh(speed) : null, unit: "km/h" }

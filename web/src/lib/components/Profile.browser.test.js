@@ -53,5 +53,18 @@ describe("Profile's figures and links", () => {
     expect(document.querySelector(".sv").textContent).toBe("250 W · 3.57 W/kg");
     expect(document.querySelector(".zoneslink").textContent.trim()).toBe("Training zones →");
   });
+
+  // The audit of 12-03 (DESIGN.md, principle 7): no sentence explains the system. A row with no test
+  // already says "not tested".
+  it("says nothing of where the thresholds come from", () => {
+    app = mount(Profile, {
+      target: document.querySelector("#page"),
+      props: { profile: { ...profile([]), core_stats: [{ label: "FTP", value: "—", sub: "not tested", stale: true }] },
+               onzones: () => {} },
+    });
+    flushSync();
+    expect(document.body.textContent).not.toMatch(/pipeline|anchors/i);
+    expect(document.querySelector(".sv").textContent).toBe("— · not tested");
+  });
 });
 

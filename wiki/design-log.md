@@ -341,24 +341,49 @@ kit. It is now the session's kit row: "Shoe" in the label column, the name with 
 came from, the warning, and Confirm as a text button; the choice opens behind Change. The seed's run page
 is 1,100 px.
 
+## Round 19 (12-03): said one way
+
+A blind audit of every screen on the seed (12-03) scored the app 6 of 10 overall (Today 7.5, Profile 4):
+the parts are good, and the same thing is said or built two to four ways. Three of its findings, small
+and sure:
+
+- **No watch line.** The Kit drew "Device: Not sent to your watch" from a plan flag, but traen sends no
+  session to a watch, so the line implied the others were sent; on a ride or a swim it was the Kit's one
+  row. It is gone, and so is a Kit section with nothing else in it.
+- **The activity's card in the session card's words.** "Tue 1 Dec · Run" (it read "Run · Tue 1 Dec") and
+  "Duration" (it read "Time").
+- **Profile says nothing of the pipeline.** "Anchors come from the threshold pipeline; a dash means no
+  current test" explained the system; a row with no test already says "not tested".
+
+Taken back before it shipped: leaving the main set's target out of the structure table because the card
+states it. The Expected line under it would then stand where the target stood, which the table's rule
+forbids (a prediction never in a target's place). The card and the table each keep it.
+
 ## Open, ranked
 
-1. **A done session says it several times** (the audit's second): a done strength session's Done,
-   Completed pill, "Completed 9 of 9", count and dots; an activity's duration three times; "Autosaves"
-   above "Save session"; a watch-recorded log still drawn with its set controls.
-2. **The week drawn two ways**: Today's week card and the Calendar's strip are two charts with two
-   legends for one week.
-3. **Profile's shoes**: one tall card holds the shoes, the shoe for each run and the runs with no shoe;
-   a shoe past its limit in amber; sentences that explain the system.
-4. **Parts built several ways**: card padding 16, 20 or 24 px; boxed and bare glyphs; two sport filters.
-   "Load" and "TSS" name one number.
-5. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
-   0 to 10. Effort and feel after a session are their own thread (the watch's answers first).
-6. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
-   what the mark counts. The science keeps the rule; the words for it are open.
-7. **Today's run card** repeats the kit's shoe row.
-8. **The session card's figures**: the band beside the photo; the main set's legend repeats its target.
-9. **After a session**: one place to write (the note and the post-session record are two).
-10. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin).
-11. **An item named by its claim**: a cited hypothesis reads as its whole claim in quotes inside
-    Claude's reason; the season and weeks still run 2,500 px on a phone.
+From the audit of 12-03, merged with what was open.
+
+1. **One selected look**: a black chip, a white pill on grey, an orange tint and tab underlines orange
+   on one screen and black on another; the effort scale laid out apart from the check-in's.
+2. **One section heading on a session**: "Session structure" and "Kit" as headings, "Purpose", "Why this
+   session?" and the note as glyph rows.
+3. **Calendar's rows**: the time column cuts titles; durations read "1:00 h", "45 min" and the strip's
+   "0:45"; "To do" on today's rows only. The Calendar's week card carries a photo.
+4. **A done session says it several times**: a done strength session's Done, the pressed "Completed"
+   toggle and "Completed 12 of 12 planned sets"; "Autosaves" beside "Save session". The toggle in one
+   place, its look one state, is a deliberate rule: change it with its reason.
+5. **The strength log** reads "0 / 8 sets" under a done card; block labels run together; "Skip" and "BW".
+6. **Profile**: headings inside some cards and outside others; a card for one value or for "No injuries
+   on record"; the FTP row's sub-line ("weight declared, date not stated · FTP 2026-11-23", the shared
+   measure printer's, which Claude reads too); the shoe past its limit in amber, repeating the line above.
+7. **Plan**: week dates wrap to three lines; the season strip's "Today" sits under the race marker.
+8. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "Jan 27" and "2026-11-23".
+9. **The session card's band**: a short title leaves 110 px empty beside the photo on a ride or a swim.
+10. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
+    0 to 10. Effort and feel after a session are their own thread (the watch's answers first).
+11. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
+    what the mark counts. The science keeps the rule; the words for it are open.
+12. **Today's run card** repeats the kit's shoe row; one place to write after a session (the note and the
+    post-session record are two).
+13. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin); a cited
+    hypothesis reads as its whole claim in quotes inside Claude's reason.
