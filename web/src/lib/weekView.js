@@ -139,15 +139,19 @@ export function keySession(week) {
 }
 
 /**
- * A session's main target, as its row says it: the main set's target in absolute units ("245 W",
- * "5:07–5:46 /km"), or relative when the threshold is missing ("98% FTP"). None without a target.
+ * What a session's row says after its state, as whole facts its line drops rather than cuts (a cut
+ * figure reads as another number: the design critic of 2026-12-03). Before the session: the main
+ * set's target in absolute units ("245 W", "5:07–5:46 /km"), or relative when the threshold is
+ * missing ("98% FTP"), then a run's or ride's estimated distance ("≈ 30 km"). Once done: the
+ * distance it covered, if recorded; the plan's target is the plan, not the result, and the verdict
+ * beside it says how closely it was followed.
  */
-export function rowTarget(session) {
-  const target = mainTarget(session);
-  // Once a session is done, its target is the plan, not the result, and says so (as Session does).
-  if (isExecuted(session?.status)) return target ? `planned ${target}` : target;
-  // Before it, a run's or ride's estimated distance follows its target ("RPE 2–3 · ≈ 5.6 km").
-  return [target, estimatedDistance(session)].filter(Boolean).join(" · ") || null;
+export function rowFacts(session) {
+  if (isExecuted(session?.status)) {
+    const covered = (session.execution?.deltas ?? []).find((d) => d.metric === "distance")?.actual_label;
+    return covered ? [covered] : [];
+  }
+  return [mainTarget(session), estimatedDistance(session)].filter(Boolean);
 }
 
 function mainTarget(session) {

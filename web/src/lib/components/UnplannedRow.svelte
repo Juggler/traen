@@ -1,8 +1,9 @@
 <script>
   // An executed activity that matched no planned session, shown on its day (m003 UX-009, FEAT-008):
-  // the training happened and its load is real. A commitment's occurrence (a commute leg) is tagged
-  // "Standing", so it never reads as extra training; anything else is tagged "Unplanned". It opens
-  // the activity when the device recorded it.
+  // the training happened and its load is real. A commitment's occurrence (a commute leg) says
+  // "Standing" in its line, so it never reads as extra training; anything else says "Unplanned". Its
+  // distance sits in that line and its time alone on the right, as the plan's rows set theirs. It
+  // opens the activity when the device recorded it.
   import SportGlyph from "./SportGlyph.svelte";
   import StateMark from "./StateMark.svelte";
   import { openActivity } from "../activityNav.svelte.js";
@@ -23,16 +24,12 @@
     <span class="ttl">{title}</span>
     <span class="meta">
       <span class="st"><StateMark mark="done" />Done</span>
-      <span class="tag">{standing ? "Standing" : "Unplanned"}</span>
-    </span>
-  </span>
-  {#if time || amount}
-    <span class="amtcol">
-      {#if time}<span class="amt tnum"><span class="av">{time.value}</span>{time.unit}</span>
-      {:else}<span class="amt tnum">{amount}</span>{/if}
+      <span class="kind">{standing ? "Standing" : "Unplanned"}</span>
       {#if time && activity.distance_label}<span class="dist tnum">{activity.distance_label}</span>{/if}
     </span>
-  {/if}
+  </span>
+  {#if time}<span class="amt tnum"><span class="av">{time.value}</span>{time.unit}</span>
+  {:else if amount}<span class="amt tnum">{amount}</span>{/if}
 {/snippet}
 
 {#if activity.activity_key}
@@ -54,13 +51,12 @@
   .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-2);
           font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); }
   .st { display: inline-flex; align-items: center; gap: var(--space-1); font-weight: 600; color: var(--done-ink); }
-  .tag { padding: 0 var(--space-2); border: 1px dashed var(--border-control); border-radius: var(--r-chip);
-         font: 600 var(--fs-caption)/1.4 var(--font-ui); color: var(--ink-2); }
+  /* Words in the line, never a chip (DESIGN.md: chips only to choose). */
+  .kind::before, .dist::before { content: "·" / ""; margin-right: var(--space-2); color: var(--ink-3); }
+  .dist { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .row > :global(svg) { flex: 0 0 auto; }
   /* The time in the figures' face, as the plan's rows set it, in the quieter ink of context. */
-  .amtcol { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; }
-  .dist { font: 600 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-  .amt { text-align: right; white-space: nowrap; font: 500 var(--fs-meta) var(--font-ui);
+  .amt { flex: 0 0 auto; align-self: flex-start; text-align: right; white-space: nowrap; font: 500 var(--fs-meta) var(--font-ui);
          font-variant-numeric: tabular-nums; color: var(--ink-2); }
   .av { font: var(--fw-figure) var(--fs-num)/1 var(--font-display); font-stretch: var(--display-stretch);
         font-variant-numeric: tabular-nums; color: var(--ink-1); margin-right: 3px; }

@@ -8,9 +8,9 @@ depends_on: [standing-commitments, session-matching, commitment-matching]
 # Unplanned and commitment rows
 
 Training the plan did not prescribe still happened, and its load is real, so it shows on its day. An
-activity that matched no planned session is a row tagged Unplanned and marked Done, with its time, and it
-opens its activity. An activity that is an occurrence of a standing commitment, such as a commute leg, is
-tagged Standing instead, so it never reads as extra training.
+activity that matched no planned session is a row that says Done and Unplanned under its title, with its
+time, and it opens its activity. An activity that is an occurrence of a standing commitment, such as a commute leg, says
+Standing instead, so it never reads as extra training.
 
 A standing commitment the athlete expects on a day (declared by the athlete, not prescribed by the plan)
 is a quiet row tagged Standing, with how many and how long ("2 × 25 min"). It has no status and no page

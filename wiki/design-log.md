@@ -216,28 +216,45 @@ The critic (blind, 12-03): 4 to 6.5. Taken in the round: the set rows, the dose'
 heading, Skip as a word, the meter. Left (below): done said several times on a done strength session,
 "Autosaves" above a "Save session" button, a watch-recorded log still drawn with its set controls.
 
+## Round 11 (12-03): the week's rows read whole
+
+A whole-app audit (blind, 12-03) ranked the Calendar's rows first: a title cut to a word ("Tempo r…")
+and, on Thursday, a pace printed over the line beside it. Built:
+
+- **The title takes the row**, the time alone on the right. The target left the time's column for the
+  line under the title, where the state word, Key and the verdict sit.
+- **Whole facts, never a cut figure**: the line holds whole items and drops the last that do not fit
+  ("≈ 8.1 km" goes, "≈ 8.…" never shows); a screen reader still hears them all.
+- **Key is a word**, not a chip; the sport word left (the glyph says it, a screen reader hears it).
+- **Planned says nothing** (principle 3): a future session's line opens on Key or its target.
+- **A done row says what was done**: Done, the verdict, the distance covered; no longer the plan's
+  target labelled "planned".
+- **Unplanned rows** match: Unplanned or Standing is a word in the line beside the distance.
+
+The critic (blind, 12-03): 4 to 7, before its three findings were taken (cut figures, the Planned word,
+the plan's target on a done row). Left: rows at 44 px with no chevron (DESIGN.md asks 56 px for a row
+that goes somewhere; the nine-session week's floor holds them at two lines); a time under the hour in
+minutes, over it in hours.
+
 ## Open, ranked
 
-1. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10 and feel 1 to 5, and the
-   check-in's 0 to 10. Effort and feel after a session are their own thread since 12-02 (the watch's
-   answers first): the redesign leaves those answers alone.
-2. **"Off range" marks only an adverse day's counted channels** (E-S183): a channel whose 7-day average
-   is out on its own, or HRV on watch beside two counted channels, has its line and no mark, and the
-   screen does not say what the mark counts. The science keeps the rule; the words for it are open.
-3. **A done strength session says done several times**: the card's Done, the Completed pill, "Completed
-   9 of 9", the count and the dots. Its log says "Autosaves" above a "Save session" button (the button
-   also stops the clock). A watch-recorded log is read only but still draws its set controls.
-4. **The kit's shoe row** has five pieces for one shoe (the pick's rule as an arrow, which is the
-   science-reviewed line in the shoe rules, "Not confirmed" beside Confirm, the 800 km line in amber);
-   Today's run card repeats it. The activity's kit picks its shoe from a select.
-5. **The session card's figures**: under a one-line title a band of up to 120 px stands beside the photo
-   above them (round 8: neither a shorter photo nor figures beside the curve holds on every session); the
-   main set's legend repeats its target ("CSS 1:50 /100 m") under its figure; the top figures and the main
-   set's sit on different columns.
-6. **The activity's result** can be one duration row beside the card's time (a caption with the plan
-   wraps the card's four figures); the "Training load / Load 42" group of one row. On a wide screen the
-   activities list's figures end in one edge but are not columns.
-7. **After a session**: one place to write (the note and the post-session record are two).
-8. **Plan's density**, Profile's shoe-per-run selects; a motion review.
-9. **A title longer than a name** (five lines of display type) is the authoring contract's to cap,
-   a tier 2 change for the plugin, not a screen fix.
+1. **Plan opens with bookkeeping** (the audit's third): a week with no role, "5 days overdue" in amber,
+   the check-in (the one thing to act on) last; about 25 status pills.
+2. **A done session says it several times** (the audit's second): a done strength session's Done,
+   Completed pill, "Completed 9 of 9", count and dots; an activity's duration three times; "Autosaves"
+   above "Save session"; a watch-recorded log still drawn with its set controls.
+3. **The week drawn two ways**: Today's week card and the Calendar's strip are two charts with two
+   legends for one week.
+4. **Orange beyond the one action**: Profile's links, "First choice", "Set by you"; amber warnings.
+   Profile's shoe-per-run selects (ten native selects).
+5. **Parts built several ways**: card padding 16, 20 or 24 px; boxed and bare glyphs; two sport filters.
+   "Load" and "TSS" name one number.
+6. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
+   0 to 10. Effort and feel after a session are their own thread (the watch's answers first).
+7. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
+   what the mark counts. The science keeps the rule; the words for it are open.
+8. **The kit's shoe row** has five pieces for one shoe; Today's run card repeats it.
+9. **The session card's figures**: the band beside the photo; the main set's legend repeats its target.
+10. **The activity's result** can be one duration row beside the card's time.
+11. **After a session**: one place to write (the note and the post-session record are two).
+12. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin).
