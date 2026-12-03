@@ -288,6 +288,24 @@ The critic (blind, 12-03): 4.5 to 6.5 on the seed, weighed for the real page (ab
 its fixes were taken (a reason cut with nothing to tap at 320 px, only the title line opening a row,
 gates not folding, due lines leading nowhere, "Changed:" in Title Case).
 
+## Round 15 (12-03): orange marks the one action
+
+The audit's third open item. Orange stated things across Profile and its neighbours: the zones link,
+the suggestion's icon, a shoe's "First choice", "Set by you" and an injury's "Active" (both chips),
+a run's link, "This device", a suggestion's kind, a drill's tag, and every small fold's words. Each is
+now a word or a link in ink; the chip tint stays only on an answer the athlete chose, which a test
+holds. On the way: Svelte drops the space at the start of an element's text once mounted, so Profile
+read "70 kg· declared" and "Training zones→", Plan "Today›" and a zone's bar "12.5min"; each keeps
+its space now, under a mount test. "Read-only" is a word, not an outlined pill, and the suggestion row
+ends in a chevron.
+
+Round 14 read back on production: Plan 13,500 to 7,500 px on a phone (Changes 6,300 to 2,300,
+Gates 2,450 to 600). A due gate's line focused its gate but left it 4,000 px below: the smooth scroll
+drew no frame in a hidden pane. It now jumps at once, and the floor test checks the gate lands in view.
+
+The critic (blind, 12-03): colour discipline 8; overall 5, for what remains on Profile: eleven open
+shoe-per-run selects (1,500 px), one tall Shoes card, sentences that explain the system.
+
 ## Open, ranked
 
 1. **A done session says it several times** (the audit's second): a done strength session's Done,
@@ -295,8 +313,8 @@ gates not folding, due lines leading nowhere, "Changed:" in Title Case).
    above "Save session"; a watch-recorded log still drawn with its set controls.
 2. **The week drawn two ways**: Today's week card and the Calendar's strip are two charts with two
    legends for one week.
-3. **Orange beyond the one action**: Profile's links, "First choice", "Set by you"; amber warnings.
-   Profile's shoe-per-run selects (ten native selects).
+3. **Profile's shoes**: eleven open shoe-per-run selects (1,500 px, nine read "traen's order"), one
+   tall card holding shoes, the mapping and the runs with no shoe; a shoe past its limit in amber.
 4. **Parts built several ways**: card padding 16, 20 or 24 px; boxed and bare glyphs; two sport filters.
    "Load" and "TSS" name one number.
 5. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's

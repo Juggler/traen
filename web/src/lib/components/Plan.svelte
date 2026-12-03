@@ -61,8 +61,9 @@
     await tick();
     const el = document.getElementById(`item-${row.item_id}`);
     if (!el) return;
-    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    el.scrollIntoView?.({ behavior: still ? "auto" : "smooth", block: "start" });
+    // At once, not smooth: the jump can cross several screens, and production's hidden pane drew
+    // no frame of a smooth one (2026-12-03), leaving the focus far below the view.
+    el.scrollIntoView?.({ block: "start" });
     el.focus({ preventScroll: true });
   }
   const empty = $derived(!plan.due.length && !season && !plan.weeks.length && !plan.rules.length
@@ -112,7 +113,7 @@
         {#if waiting}
           <li class="due">
             <span class="ititle">{count(waiting, "check-in waits", "check-ins wait")} on you</span>
-            <button type="button" class="go" onclick={ontoday}>Today<span aria-hidden="true"> ›</span></button>
+            <button type="button" class="go" onclick={ontoday}>Today<span aria-hidden="true">{" ›"}</span></button>
           </li>
         {/if}
         {#each dueNow as row, i (row.kind + (row.item_id ?? row.iso_week ?? row.gap_from) + i)}

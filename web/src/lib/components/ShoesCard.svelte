@@ -368,7 +368,8 @@
   .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .name { font: 700 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
   .meta { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .first { color: var(--accent-text); font-weight: 700; }
+  /* First choice is a word in the line, in ink: orange marks the screen's one action (DESIGN.md). */
+  .first { color: var(--ink-1); font-weight: 600; }
   .km { flex: 0 0 auto; display: flex; align-items: baseline; gap: 3px; }
   .fig { font: var(--fw-figure) var(--fs-figure)/1 var(--font-display); font-stretch: var(--display-stretch); color: var(--ink-0); }
   .unit { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
@@ -384,7 +385,7 @@
   .runlink { display: flex; align-items: baseline; gap: var(--space-2); min-height: 44px; width: 100%; padding: 0; background: none; border: none;
           cursor: pointer; text-align: left; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-1); min-width: 0; }
   .rdate { flex: 0 0 auto; color: var(--ink-2); }
-  .rtitle { flex: 1; min-width: 0; color: var(--accent-text); text-decoration: underline; text-underline-offset: 3px;
+  .rtitle { flex: 1; min-width: 0; color: var(--ink-0); text-decoration: underline; text-underline-offset: 3px;
             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rkm { flex: 0 0 auto; color: var(--ink-1); }
   .pick { display: flex; align-items: center; gap: var(--space-2); }
@@ -424,8 +425,8 @@
   .kshoe { font: 700 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; }
   .kshoe.empty { font-weight: 500; color: var(--ink-2); }
   .kmarks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1, 4px) var(--space-2); margin-top: 2px; }
-  .kset { font: 700 var(--fs-caption) var(--font-ui); color: var(--accent-text); background: var(--accent-chip-bg);
-          border-radius: var(--r-chip); padding: 3px 8px; white-space: nowrap; }
+  /* "Set by you" says a state: a word, never a chip (DESIGN.md: chips only to choose). */
+  .kset { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-1); white-space: nowrap; }
   .kmark { font: 400 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .kchanged { font-weight: 600; color: var(--ink-1); }
   .kerr { margin: 0; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--missed); }

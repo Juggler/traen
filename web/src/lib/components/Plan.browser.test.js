@@ -112,6 +112,13 @@ describe("the Plan screen, mounted", () => {
     expect(gate.querySelector(".kv").textContent).toContain("If it passes");
   });
 
+  // Svelte drops the space at the start of an element's text when it mounts: the capture of
+  // 2026-12-03 read "Today›" and Profile's "Training zones→".
+  it("keeps the space before the way to Today", () => {
+    const el = show(fullPlan(), { waiting: 1 });
+    expect(el.querySelector("button.go").textContent).toBe("Today ›");
+  });
+
   it("Show lists the plan's gaps under their line, and Hide folds them again", () => {
     const el = show(fullPlan());
     const fold = [...el.querySelectorAll("li.gaps button.go")][0];

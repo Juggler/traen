@@ -598,6 +598,12 @@ def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_see
     expect(change).to_have_attribute("aria-expanded", "true")
     expect(row.locator("dl.diff")).to_contain_text("Before:")
     expect(page.locator("li.gate button.head").first).to_have_attribute("aria-expanded", "true")
+    # A due gate's line lands on its gate, in view and focused (a smooth scroll drew no frame on
+    # production's hidden pane and left the gate 4,000 px below, 2026-12-03).
+    page.locator("button.jump", has_text="Gate:").first.click()
+    landed = page.evaluate("""() => { const el = document.activeElement;
+      return { gate: el.matches('li.gate'), top: el.getBoundingClientRect().top, h: innerHeight }; }""")
+    assert landed["gate"] and 0 <= landed["top"] < landed["h"], landed
 
     # This week's row, by keyboard: focus shows, and Enter opens the Calendar on it.
     week = page.get_by_role("button", name=re.compile(r"this week: Hold\. Open it in the Calendar$"))

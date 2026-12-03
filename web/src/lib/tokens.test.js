@@ -87,3 +87,20 @@ describe("the screen-reader-only rule", () => {
     expect(copies).toEqual([]);
   });
 });
+
+// DESIGN.md: orange marks the one action, and a chip is only for choosing, never for stating. The
+// design audit of 2026-12-03 found the orange chip tint on states ("Set by you", "First choice", an
+// injury's "Active", "This device", a drill's tag): the tint stays only on an answer the athlete chose.
+describe("the orange chip tint", () => {
+  it("fills only a chosen answer", () => {
+    const fills = [];
+    for (const path of files(SRC)) {
+      for (const line of readFileSync(path, "utf8").split("\n")) {
+        if (!/background:\s*var\(--accent-chip-bg\)/.test(line)) continue;
+        const selector = line.trim().split("{")[0].trim();
+        if (!/\.(selected|chosen|on)\b/.test(selector)) fills.push(`${relative(SRC, path)}: ${selector}`);
+      }
+    }
+    expect(fills).toEqual([]);
+  });
+});

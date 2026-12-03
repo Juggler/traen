@@ -296,8 +296,8 @@
   .device:last-child { border-bottom: none; }
   .dtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .dlabel { font: 600 13px var(--font-ui); color: var(--ink-1); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .chip { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--accent-text);
-          background: var(--accent-chip-bg); border-radius: var(--r-chip); padding: 2px var(--space-2); }
+  /* "This device" is a word in the line, never a chip (DESIGN.md: chips only to choose). */
+  .chip { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .dmeta { font: 500 11px var(--font-ui); color: var(--ink-3); }
   .derr { color: var(--missed); }
   .ghost { min-height: 44px; min-width: 44px; background: none; border: none; padding: 0 var(--space-2); font: 600 12px var(--font-ui);

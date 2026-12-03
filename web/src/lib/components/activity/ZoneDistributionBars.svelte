@@ -22,7 +22,7 @@
       <div class="row">
         <span class="zl tnum">{r.zone}</span>
         <span class="track"><span class="fill" style="width:{(100 * r.min) / total}%;background:{tone(r.zone)}"></span></span>
-        <span class="min tnum">{fmtNum(r.min, 1)}<small> min</small></span>
+        <span class="min tnum">{fmtNum(r.min, 1)}<small>{" min"}</small></span>
       </div>
     {/each}
   </div>
