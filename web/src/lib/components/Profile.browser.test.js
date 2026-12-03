@@ -39,3 +39,19 @@ describe("Profile's injuries", () => {
       .toEqual(["Active", "Monitoring", "Resolved", "Resolved"]);
   });
 });
+
+// Svelte drops the space at the start of an element's text when it mounts: the capture of
+// 2026-12-03 read "70 kg· declared" and "Training zones→".
+describe("Profile's figures and links", () => {
+  it("keep the space before a figure's note and the zones link's arrow", () => {
+    app = mount(Profile, {
+      target: document.querySelector("#page"),
+      props: { profile: { ...profile([]), core_stats: [{ label: "FTP", value: "250 W", sub: "3.57 W/kg" }] },
+               onzones: () => {} },
+    });
+    flushSync();
+    expect(document.querySelector(".sv").textContent).toBe("250 W · 3.57 W/kg");
+    expect(document.querySelector(".zoneslink").textContent.trim()).toBe("Training zones →");
+  });
+});
+

@@ -223,10 +223,8 @@
   .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .item { background: var(--surface); border: 1px solid var(--border-1); border-radius: 10px; padding: 12px 14px; }
   .itemhead { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-  .badge { font: 600 var(--fs-meta)/1.4 var(--font-ui); border-radius: var(--r-chip); padding: 2px var(--space-2); }
-  .badge.idea { color: var(--accent-text); background: var(--accent-chip-bg); }
-  .badge.bug { color: var(--warn); background: var(--warn-soft); }
-  .badge.other { color: var(--ink-2); background: var(--surface-2); }
+  /* A suggestion's kind is a word, never a chip nor an alarm (DESIGN.md: chips only to choose). */
+  .badge { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-1); }
   .stamp { font: 500 11px var(--font-ui); color: var(--ink-3); margin-left: auto; }
   .itembody { margin: 0; color: var(--ink-1); font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
 

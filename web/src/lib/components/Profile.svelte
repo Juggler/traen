@@ -35,7 +35,7 @@
               {#each profile.bio as s (s.label)}
                 <div class="stat">
                   <span class="sl">{s.label}</span>
-                  <span class="sv tnum">{s.value}{#if s.sub}<span class="ssub"> · {s.sub}</span>{/if}</span>
+                  <span class="sv tnum">{s.value}{#if s.sub}<span class="ssub">{` · ${s.sub}`}</span>{/if}</span>
                 </div>
               {/each}
             </div>
@@ -49,7 +49,7 @@
               {#each profile.core_stats as s (s.label)}
                 <div class="stat" class:muted={s.stale}>
                   <span class="sl">{s.label}</span>
-                  <span class="sv tnum">{s.value}{#if s.sub}<span class="ssub"> · {s.sub}</span>{/if}</span>
+                  <span class="sv tnum">{s.value}{#if s.sub}<span class="ssub">{` · ${s.sub}`}</span>{/if}</span>
                 </div>
               {/each}
             </div>
@@ -57,7 +57,7 @@
             <!-- The zone tables these anchors produce live in their own sub-tab —
                  six of them, which is a page, not a card. -->
             <button class="zoneslink" type="button" onclick={() => onzones?.()}>
-              Training zones<span aria-hidden="true"> →</span>
+              Training zones<span aria-hidden="true">{" →"}</span>
             </button>
           </div>
         {/if}
@@ -119,7 +119,7 @@
       <span class="sctitle">Submit a suggestion</span>
       <span class="scsub">Report a bug or suggest an improvement</span>
     </span>
-    <span class="scarrow" aria-hidden="true">→</span>
+    <svg class="scarrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
   </button>
 </div>
 
@@ -136,14 +136,17 @@
                  padding: 15px 16px; margin-top: 12px; cursor: pointer; }
   .suggestcard:hover { border-color: var(--border-2); background: var(--surface-2); }
   .suggestcard:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  /* Orange marks the screen's one action (DESIGN.md): the suggestion's icon and arrow are ink. */
   .scicon { width: 34px; height: 34px; flex: 0 0 auto; border-radius: 9px; display: grid; place-items: center;
-            background: var(--accent-chip-bg); color: var(--accent-text); }
+            background: var(--surface-2); color: var(--ink-1); }
   .scicon svg { width: 18px; height: 18px; }
   .sctext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .sctitle { font: 700 14px var(--font-ui); color: var(--ink-0); }
   .scsub { font: 500 12px var(--font-ui); color: var(--ink-2); }
-  .scarrow { flex: 0 0 auto; color: var(--ink-3); font: 600 16px var(--font-ui); }
-  .suggestcard:hover .scarrow { color: var(--accent-text); }
+  /* A row that opens a page ends in a chevron, as Plan's weeks do. */
+  .scarrow { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: var(--ink-2); stroke-width: 2;
+             stroke-linecap: round; stroke-linejoin: round; }
+  .suggestcard:hover .scarrow { stroke: var(--ink-1); }
   .cols { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .card { padding: 16px; }
@@ -156,17 +159,18 @@
   .who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .name { font: 700 20px var(--font-ui); letter-spacing: -0.01em; color: var(--ink-0); }
   .descriptor { font: 500 13px var(--font-ui); color: var(--ink-2); }
-  .ro { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2);
-        border: 1px solid var(--border-2); border-radius: var(--r-chip); padding: 2px var(--space-2); flex: 0 0 auto; }
+  /* Read-only says a state: a word, never an outlined pill that reads as a button (DESIGN.md). */
+  .ro { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); flex: 0 0 auto; }
 
   /* A card's heading is a module's (SectionHeader), its rows under it. */
   .card > :global(.sh) { margin-bottom: var(--space-3); }
 
-  /* quiet inline link into the Zones sub-tab */
+  /* A quiet inline link into the Zones sub-tab: ink, underlined, as every link on a sheet. */
   .zoneslink { display: inline-flex; align-items: center; min-height: 44px; margin-top: var(--space-1); padding: 0 var(--space-2) 0 0;
                background: none; border: none; cursor: pointer;
-               font: 600 12px var(--font-ui); color: var(--accent-text); }
-  .zoneslink:hover { color: var(--accent-text-press); }
+               font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-0); text-decoration: underline;
+               text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .zoneslink:hover { text-decoration-thickness: 2px; }
   .zoneslink:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 
   /* label ↔ value stat rows */
@@ -189,10 +193,12 @@
   .injury.resolved .injloc, .injury.resolved .iv, .injury.resolved .injnote { color: var(--ink-2); }
   .injhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px; }
   .injloc { font: 700 14px var(--font-ui); color: var(--ink-0); }
-  .injstatus { font: 600 var(--fs-meta)/1.4 var(--font-ui); border-radius: var(--r-chip); padding: 2px var(--space-2); }
-  .injstatus.monitoring { color: var(--warn); background: var(--partial-soft); }
-  .injstatus.active { color: var(--accent-text); background: var(--accent-chip-bg); }
-  .injstatus.resolved { color: var(--ink-3); background: var(--surface-2); }
+  /* An injury's state is a word at its row's end, never a chip nor an alarm (DESIGN.md): an active
+     one in ink, one watched in the second ink, a resolved one quiet. */
+  .injstatus { flex: 0 0 auto; font: 600 var(--fs-meta)/1.4 var(--font-ui); white-space: nowrap; }
+  .injstatus.active { color: var(--ink-0); }
+  .injstatus.monitoring { color: var(--ink-1); }
+  .injstatus.resolved { color: var(--ink-2); }
   .injgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
   .injgrid .wide { grid-column: 1 / -1; }
   .il { display: block; font: 500 var(--fs-caption) var(--font-ui); color: var(--ink-2); margin-bottom: 2px; }

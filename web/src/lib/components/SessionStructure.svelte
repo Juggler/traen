@@ -187,8 +187,8 @@
           overflow-wrap: anywhere; }
   .sub, .meta, .note { margin: 0; font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); overflow-wrap: anywhere; }
   .note { padding-top: var(--space-3); border-top: 1px solid var(--divider); }
-  .tag { margin-left: var(--space-2); padding: 1px var(--space-2); border-radius: var(--r-chip); vertical-align: 1px;
-         background: var(--accent-chip-bg); font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--accent-text); }
+  /* "Drill" is a word after the name, never a chip (DESIGN.md: chips only to choose). */
+  .tag { margin-left: var(--space-2); font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
   .focus { margin: 0; font: 500 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
   .kit { list-style: none; margin: var(--space-1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-1); }
   .chip { font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-1); background: var(--surface-2);

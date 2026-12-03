@@ -262,6 +262,6 @@
   .offer :global(button) { max-width: 100%; white-space: normal; text-align: left; }
   .taken { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0;
            font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-1); }
-  .setby { font: 700 var(--fs-caption) var(--font-ui); color: var(--accent-text); background: var(--accent-chip-bg);
-           border-radius: var(--r-chip); padding: 3px 8px; white-space: nowrap; }
+  /* "Set by you" says a state: a word, never a chip (DESIGN.md: chips only to choose). */
+  .setby { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-1); white-space: nowrap; }
 </style>
