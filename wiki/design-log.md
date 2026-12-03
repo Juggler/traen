@@ -306,6 +306,19 @@ drew no frame in a hidden pane. It now jumps at once, and the floor test checks 
 The critic (blind, 12-03): colour discipline 8; overall 5, for what remains on Profile: eleven open
 shoe-per-run selects (1,500 px), one tall Shoes card, sentences that explain the system.
 
+## Round 16 (12-03): the shoe for each run folds into its row
+
+The open list's third item, first half. Profile drew a select for each kind of run, eleven open at once
+(1,500 px on a phone; nine read "traen's order"). Each kind is now one row of 44 px: the run, the shoe
+traen uses, its marks ("Set by you", "Stand-in", "Changed") and a chevron. A tap opens that row's choice,
+focused, and closes the one open before; a test row has no chevron, since it has no choice.
+
+The critic (blind, 12-03) scored the first cut 4: the shoe was the big line and read "Daily trainer" in
+nine rows, the kind that tells them apart a small label above it. The kind now names the row and the
+shoe is its value on the same line, in weight only where the athlete set it. Profile on the seed page
+runs 2,540 px, from 3,300. Still open from that read: the stand-in sentences, the limit warning in amber
+and the double-count paragraph explain the system.
+
 ## Open, ranked
 
 1. **A done session says it several times** (the audit's second): a done strength session's Done,
@@ -313,8 +326,8 @@ shoe-per-run selects (1,500 px), one tall Shoes card, sentences that explain the
    above "Save session"; a watch-recorded log still drawn with its set controls.
 2. **The week drawn two ways**: Today's week card and the Calendar's strip are two charts with two
    legends for one week.
-3. **Profile's shoes**: eleven open shoe-per-run selects (1,500 px, nine read "traen's order"), one
-   tall card holding shoes, the mapping and the runs with no shoe; a shoe past its limit in amber.
+3. **Profile's shoes**: one tall card holds the shoes, the shoe for each run and the runs with no shoe;
+   a shoe past its limit in amber; sentences that explain the system.
 4. **Parts built several ways**: card padding 16, 20 or 24 px; boxed and bare glyphs; two sport filters.
    "Load" and "TSS" name one number.
 5. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's

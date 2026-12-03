@@ -294,8 +294,12 @@ def test_the_shoes_card_table_pins_a_row_and_goes_back_to_the_order(page_factory
     _floor(page, "Profile with the table")
 
     long_row = table.locator(".kind", has_text="Long run").filter(has_not_text="quality").first
+    # A kind's row opens to its control (round 16 of the redesign): by keyboard, the focus lands on it.
+    expect(table.locator("select")).to_have_count(0)
+    long_row.locator("button.khead").focus()
+    page.keyboard.press("Enter")
     control = long_row.get_by_role("combobox", name="Shoe for Long run")
-    control.focus()
+    expect(control).to_be_focused()
     assert page.evaluate(FOCUS_RING), "the table's control shows no focus"
     with _write(page, "PUT", "/api/shoes/kinds/long") as answer:
         control.select_option(label="Cushion pair (max-cushion shoe)")
@@ -303,6 +307,7 @@ def test_the_shoes_card_table_pins_a_row_and_goes_back_to_the_order(page_factory
     page.reload()
     expect(long_row).to_contain_text("Cushion pair", timeout=TIMEOUT)
     expect(long_row).to_contain_text("Set by you")
+    long_row.locator("button.khead").click()
     with _write(page, "PUT", "/api/shoes/kinds/long") as answer:
         long_row.get_by_role("combobox").select_option(label="traen's order")
     assert answer.value.ok
@@ -332,6 +337,7 @@ def test_a_pin_set_on_the_card_shows_on_today_at_once(page_factory, dashboard_ur
     table = page.get_by_role("region", name="Shoes").get_by_role("list", name="Which shoe for which run")
     easy = table.locator(".kind", has_text="Easy run").first
     expect(easy).to_contain_text("Cushion pair", timeout=TIMEOUT)
+    easy.locator("button.khead").click()
     with _write(page, "PUT", "/api/shoes/kinds/easy") as answer:
         easy.get_by_role("combobox").select_option(label="Daily trainer (daily shoe)")
     assert answer.value.ok, answer.value.text()
