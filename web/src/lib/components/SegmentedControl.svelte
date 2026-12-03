@@ -39,12 +39,16 @@
 </div>
 
 <style>
-  .seg { display: inline-flex; max-width: 100%; border-radius: var(--r-control); background: var(--surface-2); }
-  button { display: inline-grid; place-items: center; min-height: 36px; min-width: 36px; padding: 0 var(--space-3); border: none;
+  /* The track's hairline shows it on the page as on a card: on the page's grey alone it vanished (the design
+     critic of 2026-12-03, the Activities filter). */
+  .seg { display: inline-flex; max-width: 100%; border-radius: var(--r-control); background: var(--surface-2);
+         box-shadow: inset 0 0 0 1px var(--border-1); }
+  /* Wider than tall, so the chosen chip is a pill on a short label ("All", "6m"), never a radio's circle. */
+  button { display: inline-grid; place-items: center; min-height: 36px; min-width: 44px; padding: 0 var(--space-3); border: none;
            border-radius: var(--r-control); background: none; font: 600 var(--fs-small) var(--font-ui); color: var(--ink-2);
            cursor: pointer; white-space: nowrap; touch-action: manipulation;
            transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
-  @media (pointer: coarse) { button { min-height: 44px; min-width: 44px; } }
+  @media (pointer: coarse) { button { min-height: 44px; min-width: 52px; } }
   .t, .w { grid-area: 1 / 1; }
   .w { font-weight: 700; visibility: hidden; }
   button.on { background: var(--surface); color: var(--ink-0); font-weight: 700;

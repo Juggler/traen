@@ -6,11 +6,12 @@ built: done
 
 # Design rules
 
-Every screen follows one design: the precision of a training instrument with the character of an
-endurance field guide. Numbers carry the hierarchy. Photography is part of the interface but never sits
+One design: a training instrument's precision, an endurance field guide's character. Numbers carry the
+hierarchy. Photography is part of the interface but never sits
 under a figure, a target or a control. The plan's words sit beside what they are about. Nothing looks
 like an "AI product": no glossy chrome, persona, badges, streaks or slogans. Cool neutrals with one
-sparing orange accent; one typeface at two widths; status never by colour alone. Every control works by
+sparing orange accent; one typeface at two widths; status never by colour alone; one look for each kind of
+selection (an answer, a view, a part). Every control works by
 keyboard, is labelled and meets the contrast floor. Motion only orients. The phone is the design, and
 wider screens adapt it.
 
@@ -28,3 +29,5 @@ The rules themselves are in [the UI/UX page](../../../ui-ux.md) and the requirem
   text and non-text UI.
   verified: ui-token-contrast
 - AC-2: WHEN a state such as done or missed is shown THEN a word or a shape carries it, not colour alone.
+- AC-3: WHEN a numbered answer is asked (the check-in, effort, feel) THEN it is one scale, every answer one size.
+  verified: tests/traen/e2e/test_screen_floor.py::test_the_activity_page_meets_the_floor

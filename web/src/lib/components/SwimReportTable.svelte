@@ -229,7 +229,7 @@
   /* The chosen chip has to read as chosen after focus moves to the NEXT
      question: a focus ring alone looked like a selection that kept being
      taken away. */
-  .opt.chosen { background: var(--accent-chip-bg); border-color: var(--accent); font-weight: 700; }
+  .opt.chosen { background: var(--accent-chip-bg); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 700; }
   .opt.chosen:hover { background: var(--accent-chip-bg); }
   .totals { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); padding-top: var(--space-2);
             border-top: 1px solid var(--divider); font: 600 var(--fs-small) var(--font-ui); font-variant-numeric: tabular-nums;

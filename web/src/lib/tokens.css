@@ -17,8 +17,6 @@
   --accent:#F24E0D; --accent-press:#C9420B; --on-accent:#FFFFFF;
   --accent-text:#AD390B; --accent-text-press:#8F2F09;
   --accent-area:#F24E0D12; --accent-chip-bg:#F24E0D1F;
-  /* dark surface */
-  --dark-surface:#131518; --dark-fg:#F5F6F7;
   /* training zones: one cool ramp, darker as the effort rises */
   --z1:#8A919B; --z2:#6B7380; --z3:#4D5563; --z4:#343A46; --z5:#131518;
   /* status: never colour alone, always with a word or an icon */

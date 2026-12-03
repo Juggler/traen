@@ -10,6 +10,7 @@
   import Parts from "../Parts.svelte";
   import StatusBadge from "../StatusBadge.svelte";
   import Skeleton from "../Skeleton.svelte";
+  import Tabs from "../Tabs.svelte";
   import LoadError from "../LoadError.svelte";
   import ActivityOverview from "./ActivityOverview.svelte";
   import ActivityCharts from "./ActivityCharts.svelte";
@@ -182,12 +183,7 @@
       </section>
 
       <section class="sec data" aria-label="Recorded data">
-        <nav class="tabs" aria-label="Activity sections">
-          {#each tabs as t (t.id)}
-            <button class="tab" class:on={activeTab === t.id} aria-current={activeTab === t.id ? "true" : undefined}
-                    onclick={() => (tab = t.id)}>{t.label}</button>
-          {/each}
-        </nav>
+        <Tabs {tabs} active={activeTab} onselect={(id) => (tab = id)} label="Activity sections" />
 
         <div class="page">
           {#if activeTab === "overview"}<ActivityOverview {payload} />
@@ -235,14 +231,6 @@
 
   .sec { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-5) var(--space-5); min-width: 0; }
   .h { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
-  .tabs { display: flex; gap: var(--space-1); overflow-x: auto; border-bottom: 1px solid var(--divider);
-          margin: calc(-1 * var(--space-2)) 0 0; scrollbar-width: none; }
-  .tabs::-webkit-scrollbar { display: none; }
-  .tab { flex: 0 0 auto; min-height: 44px; background: none; border: none; cursor: pointer; padding: var(--space-2) var(--space-3);
-         font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); border-bottom: 2px solid transparent; margin-bottom: -1px; }
-  .tab:first-child { padding-left: 0; }
-  .tab:hover { color: var(--ink-1); }
-  .tab.on { color: var(--ink-0); font-weight: 700; border-bottom-color: var(--accent); }
-  .tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .data > :global(.tabs) { margin-top: calc(-1 * var(--space-2)); }
   .page { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 </style>

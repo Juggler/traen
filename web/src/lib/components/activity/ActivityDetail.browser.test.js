@@ -65,15 +65,17 @@ describe("the activity page", () => {
     app = mount(ActivityDetail, { target, props: { key: "1001" } });
     await vi.waitFor(() => expect(target.querySelector(".tabs")).not.toBeNull());
     [...target.querySelectorAll(".tab")].find((el) => el.textContent === "Charts").click();
-    await vi.waitFor(() => expect(target.querySelector(".toggle")).not.toBeNull());
-    const [time, distance] = target.querySelectorAll(".toggle button");
-    expect(time.getAttribute("aria-pressed")).toBe("true");
-    expect(distance.getAttribute("aria-pressed")).toBe("false");
+    const axis = () => target.querySelector('[role="radiogroup"][aria-label="X axis"]');
+    await vi.waitFor(() => expect(axis()).not.toBeNull());
+    const [time, distance] = axis().querySelectorAll('[role="radio"]');
+    expect(time.getAttribute("aria-checked")).toBe("true");
+    expect(distance.getAttribute("aria-checked")).toBe("false");
     expect(distance.disabled).toBe(false);
     expect(distance.getAttribute("aria-disabled")).toBe("true");
+    expect(distance.title).toBe("No distance recorded");
     distance.click();
     await new Promise((settled) => setTimeout(settled, 0));
-    expect(time.getAttribute("aria-pressed")).toBe("true");
+    expect(time.getAttribute("aria-checked")).toBe("true");
   });
 
   it("writes its sport and day in sentence case, and its captions as the Session screen does", async () => {
