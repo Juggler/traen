@@ -386,29 +386,41 @@ hairline, a chip is wider than tall, a chosen answer has a thicker edge and a bo
 test holds it), the underline is as wide as the word. Kept: the chip's edge, its 3:1 against the track.
 Left: effort's five a row leave the sixth column empty, the cost of one answer size.
 
+## Round 21 (12-03): one heading on a session
+
+"Session structure", "Kit" and "How it went" were headings, while the purpose, the why, the note and the
+changes were rows behind a grey glyph, a small grey label above the purpose: three systems on one sheet.
+Now two tiers. Each section of the session (how it went, the structure, the kit, the purpose) opens with
+the one heading; the why folds under the purpose it explains (its own heading only when there is no
+purpose). The foot is quiet: the notes, an underlined "Add a note" (an inline action, principle 4) and the
+changes' row in the body type, under a hairline. The glyphs are gone; tests hold the two tiers.
+
+The first build gave every row the heading (critic: 4 to 6 of 10, "a settings menu": the note an action
+dressed as a heading, the foot as loud as the session, "this session" three times in four headings). The
+two tiers answer it. The purpose's text no longer leaves a word alone on its last line (`text-wrap: pretty`).
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
 
-1. **One section heading on a session**: "Session structure" and "Kit" as headings, "Purpose", "Why this
-   session?" and the note as glyph rows.
-2. **Calendar's rows**: the time column cuts titles; durations read "1:00 h", "45 min" and the strip's
+1. **Calendar's rows**: the time column cuts titles; durations read "1:00 h", "45 min" and the strip's
    "0:45"; "To do" on today's rows only. The Calendar's week card carries a photo.
-3. **A done session says it several times**: a done strength session's Done, the pressed "Completed"
+2. **A done session says it several times**: a done strength session's Done, the pressed "Completed"
    toggle and "Completed 12 of 12 planned sets"; "Autosaves" beside "Save session". The toggle in one
    place, its look one state, is a deliberate rule: change it with its reason.
-4. **The strength log** reads "0 / 8 sets" under a done card; block labels run together; "Skip" and "BW".
-5. **Profile**: headings inside some cards and outside others; a card for one value or for "No injuries
+3. **The strength log** reads "0 / 8 sets" under a done card; block labels run together; "Skip" (grey, not
+   underlined) and "BW"; the set ticks are 26 px circles (the critic of round 20).
+4. **Profile**: headings inside some cards and outside others; a card for one value or for "No injuries
    on record"; the FTP row's sub-line ("weight declared, date not stated · FTP 2026-11-23", the shared
    measure printer's, which Claude reads too); the shoe past its limit in amber, repeating the line above.
-6. **Plan**: week dates wrap to three lines; the season strip's "Today" sits under the race marker.
-7. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "Jan 27" and "2026-11-23".
-8. **The session card's band**: a short title leaves 110 px empty beside the photo on a ride or a swim.
-9. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
+5. **Plan**: week dates wrap to three lines; the season strip's "Today" sits under the race marker.
+6. **One name per quantity**: "TSS" on Stats, "Load" on the activity; "Jan 27" and "2026-11-23".
+7. **The session card's band**: a short title leaves 110 px empty beside the photo on a ride or a swim.
+8. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
    0 to 10. Effort and feel after a session are their own thread (the watch's answers first).
-10. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
-    what the mark counts. The science keeps the rule; the words for it are open.
-11. **Today's run card** repeats the kit's shoe row; one place to write after a session (the note and the
+9. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
+   what the mark counts. The science keeps the rule; the words for it are open.
+10. **Today's run card** repeats the kit's shoe row; one place to write after a session (the note and the
     post-session record are two).
-12. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin); a cited
+11. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin); a cited
     hypothesis reads as its whole claim in quotes inside Claude's reason.

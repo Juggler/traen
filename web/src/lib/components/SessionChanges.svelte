@@ -1,6 +1,6 @@
 <script>
-  // The session's changes (plan-store package 1, PR D), a row of the record card at the foot of the
-  // session (SessionDetail): how many there are, the latest's day and who made it, and, still folded,
+  // The session's changes (plan-store package 1, PR D), the last row of the session's sheet, in its quiet
+  // foot (SessionDetail): how many there are, the latest's day and who made it, and, still folded,
   // the latest change's reason clamped to two lines (UI review 2026-12-02: five of six reviewers wanted
   // the reason without a tap, and the full list filled the screen). Opened, every stored revision,
   // newest first, each with what it was, who made it, when (the athlete's own day and clock, from the
@@ -45,7 +45,6 @@
   <div class="changes">
     <h2 class="hd">
       <button type="button" class="row" aria-expanded={open} aria-controls="{uid}-list" onclick={() => (open = !open)}>
-        <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><path d="M12 8v4l3 2" /></svg>
         <span class="t">{count(list.length, "change")} to this session</span>
         <span class="m">{summary}</span>
         <svg class="chev" class:open viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
@@ -72,26 +71,23 @@
 {/if}
 
 <style>
-  /* The record card's row: its mark in a 24 px column, the words, the chevron (as Purpose's rows). */
-  .changes { display: flex; flex-direction: column; min-width: 0; }
+  /* A quiet row at the foot of the session's sheet, below the sections' headings: how many changes, the
+     latest's day and author under it, the chevron at its end, as a fold's. */
+  .changes { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   .hd { margin: 0; font: inherit; }
-  .row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 20px; column-gap: var(--space-3); align-items: center;
-         width: 100%; min-height: 56px; padding: var(--space-2) 0; background: none; border: none; text-align: left;
+  .row { display: grid; grid-template-columns: minmax(0, 1fr) 20px; column-gap: var(--space-3); align-items: center;
+         width: 100%; min-height: 52px; padding: var(--space-1) 0; background: none; border: none; text-align: left;
          cursor: pointer; color: inherit; }
   .row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-tag); }
-  .ic { grid-row: 1 / span 2; width: 22px; height: 22px; fill: none; stroke: var(--ink-2); stroke-width: 1.6;
-        stroke-linecap: round; stroke-linejoin: round; }
-  .t { grid-column: 2; font: 600 var(--fs-body)/1.3 var(--font-ui); color: var(--ink-0); }
-  .m { grid-column: 2; font: 500 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); }
-  .chev { grid-column: 3; grid-row: 1 / span 2; width: 20px; height: 20px; fill: none; stroke: var(--ink-2); stroke-width: 2;
+  .t { grid-column: 1; font: 600 var(--fs-ui)/1.3 var(--font-ui); color: var(--ink-0); }
+  .m { grid-column: 1; font: 500 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2); }
+  .chev { grid-column: 2; grid-row: 1 / span 2; width: 20px; height: 20px; fill: none; stroke: var(--ink-2); stroke-width: 2;
           stroke-linecap: round; stroke-linejoin: round; transition: transform var(--dur-1) var(--ease); }
   .chev.open { transform: rotate(180deg); }
-  /* Under the words, clear of the mark's column. */
-  .peek, .all { margin: 0 0 0 calc(24px + var(--space-3)); }
-  .peek { margin-bottom: var(--space-3); font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2);
+  .peek, .all { margin: 0; }
+  .peek { font: 400 var(--fs-meta)/1.45 var(--font-ui); color: var(--ink-2);
           display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
           white-space: pre-line; overflow-wrap: anywhere; }
-  .all { padding-bottom: var(--space-2); }
   .all[hidden] { display: none; }
   .list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
   .list[hidden] { display: none; }
