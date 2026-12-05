@@ -12,8 +12,8 @@ local midnight in the week before (BH-61). Both cards have the range row (``_ran
 their 26 weeks. One pass over the activities serves both (``build_volume_views``).
 
 A Weekly volume bar opens its week on the Calendar. A Long sessions bar opens the session it stands
-for (``_long_session``): a past week's longest done, a drafted week's longest planned, and this
-week's longest planned while it has one, whose page shows the result once it is done.
+for (``_long_session``): a past week's longest done, a drafted week's longest planned, and on this
+week's the taller of the two its bar draws.
 """
 from __future__ import annotations
 
@@ -82,7 +82,7 @@ class _Weeks:
                 self.minutes[key][week] += mins
                 self.first.setdefault(key, day)
             held = self.longest[sport].get(week)
-            if held is None or mins > float(held.duration_minutes or 0):
+            if mins > 0 and (held is None or mins > float(held.duration_minutes or 0)):
                 self.longest[sport][week] = a
             if a.distance_km:
                 self.km[sport][week] += a.distance_km
@@ -197,14 +197,16 @@ def _long_session(
     ctx: StatsContext, slot: WeekSlot, sport: str, done: dict[dt.date, ActivityResult], keys: dict[str, str], *,
     planned: bool,
 ) -> WeekSession | None:
-    """The session a week's bar stands for: the longest drafted one where the bar draws a planned
-    outline (a week ahead, and this week while it has one: its page shows the result once it is
-    done), else the week's longest done activity; None for a week with neither."""
+    """The session a week's bar stands for, the top of what the bar draws: the week's longest done
+    activity, or its longest drafted session where that outline stands above it (a week ahead, and
+    this week until a session done is as long); None for a week with neither."""
+    act = done.get(slot.monday) if slot.state != "drafted" else None
     if planned and slot.state != "past" and ctx.drafted(slot.iso_week):
         drafted = ctx.longest_drafted(slot.monday, _sunday(slot.monday), sport)
-        if drafted is not None and drafted.id:
+        if drafted is not None and drafted.id and (
+            act is None or float(act.duration_minutes or 0) < (drafted.minutes or 0.0)
+        ):
             return WeekSession(session_id=drafted.id)
-    act = done.get(slot.monday) if slot.state != "drafted" else None
     key = keys.get(str(act.id)) if act is not None else None
     return WeekSession(activity_key=key) if key else None
 

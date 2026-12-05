@@ -72,7 +72,7 @@
 
   // One tab stop for the chart: this week until a key moves on (stats/pointer.js, `rove`).
   let stop = $state(null);
-  const tabStop = $derived(stop ?? weeks.length - 1);
+  const tabStop = $derived(weeks[stop] ? stop : weeks.length - 1);
 </script>
 
 <Frame bind:w bind:h legend={[

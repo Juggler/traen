@@ -222,7 +222,7 @@ def test_a_long_session_bar_opens_the_session_it_stands_for(seed_coach_db):
     snap = snapshot()
     run = _opens(option(snap, "vol.longest", "time.run"))
     assert run["2026-W39"] == ("activity", "k-long")  # a past week: its longest done
-    assert run["2026-W40"] == ("session", "s_lng0000007")  # this week: its longest planned, done or not
+    assert run["2026-W40"] == ("session", "s_lng0000007")  # this week: its longest planned, still ahead
     assert run["2026-W41"] == ("session", "s_lng0000008")  # a week ahead: its longest planned
     assert run["2026-W38"] is None  # a week with no run opens nothing
     # This week with no ride drafted: the ride done so far.
@@ -232,6 +232,16 @@ def test_a_long_session_bar_opens_the_session_it_stands_for(seed_coach_db):
     assert km["2026-W41"] is None  # a distance has nothing planned
     # Every other card's bars open their week: they name no session.
     assert option(snap, "load.weekly", "tss.all").plot.sessions is None
+
+
+def test_this_weeks_long_session_bar_opens_the_run_done_once_it_is_as_long_as_the_plan(seed_coach_db):
+    seed_coach_db(weeks={"2026-W40": week("2026-W40", run_session("s_lng0000009", "sun", "Long run", 95.0, "long"))})
+    with open_session() as s:
+        add_activity(s, MONDAY, minutes=100, key="k-done")
+        add_activity(s, dt.date(2026, 9, 22), minutes=0, km=None, key="k-empty")  # no time: no bar to open
+    run = _opens(option(snapshot(), "vol.longest", "time.run"))
+    assert run["2026-W40"] == ("activity", "k-done")  # the done run stands above the plan's outline
+    assert run["2026-W39"] is None
 
 
 def test_long_sessions_with_nothing_yet_is_one_option_with_no_plot():

@@ -59,7 +59,8 @@
 
   // One tab stop for the chart: this week's bar until a key moves on (stats/pointer.js, `rove`).
   let stop = $state(null);
-  const tabStop = $derived(stop ?? (weeks[nowIndex]?.href ? nowIndex : weeks.findLastIndex((wk) => wk.href)));
+  const tabStop = $derived(weeks[stop]?.href ? stop
+    : weeks[nowIndex]?.href ? nowIndex : weeks.findLastIndex((wk) => wk.href));
 </script>
 
 {#snippet hit(wk, i)}
