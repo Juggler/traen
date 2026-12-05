@@ -5,7 +5,8 @@
   // the bulk of a usual week, is a light tint of its blue, so the rarer hard minutes are the loudest
   // mark and the three still darken as effort rises. The week still running is drawn and marked as partial
   // (chart rule 8): hatched over its stack and named "So far", once it has any. Unread minutes are never
-  // stacked and never dropped: the tooltip names them, and the sentence the time left out.
+  // stacked and never dropped: the tooltip names them, and the sentence the time left out. A week opens
+  // on the Calendar: a mouse at once, a finger on the second tap (stats/pointer.js).
   import Frame from "./Frame.svelte";
   import Hatch from "./Hatch.svelte";
   import Tip from "./Tip.svelte";
@@ -13,12 +14,14 @@
   import { thinLabels, weekAxis, weekMonthItems } from "../../stats/layout.js";
   import { shortDate, weekLabel } from "../../dates.js";
   import { hm } from "../../durations.js";
-  import { leave } from "../../stats/pointer.js";
+  import { leave, opener, rove } from "../../stats/pointer.js";
 
   let { data } = $props();
   let w = $state(0);
   let h = $state(0);
   let tip = $state(null);
+  const opens = opener();
+  $effect(() => { if (!tip) opens.disarm(); });
   const uid = $props.id();
   /** Easy's tint of Z2, as the bars wear it. */
   const EASY = "color-mix(in srgb, var(--z2) 45%, var(--surface))";
@@ -53,17 +56,23 @@
     return out;
   }
 
-  function show(event, wk) {
+  const title = (wk) => `${weekLabel(wk.iso_week)} · ${shortDate(wk.start)}${wk.state === "current" ? " · so far" : ""}`;
+  const rows = (wk) => [
+    ...BANDS.map(([key, label]) => [label, hm(wk[key])]),
+    ...(wk.unread > 0 ? [["No zone data", hm(wk.unread)]] : []),
+  ];
+  // The readout by the pointer, or (`at`, a week's index) over its stack for a key.
+  function show(event, wk, { tapped = false, at = null } = {}) {
     const box = event.currentTarget.ownerSVGElement.getBoundingClientRect();
     tip = {
-      x: event.clientX - box.left, y: event.clientY - box.top,
-      title: `${weekLabel(wk.iso_week)} · ${shortDate(wk.start)}${wk.state === "current" ? " · so far" : ""}`,
-      rows: [
-        ...BANDS.map(([key, label]) => [label, hm(wk[key])]),
-        ...(wk.unread > 0 ? [["No zone data", hm(wk.unread)]] : []),
-      ],
+      x: at == null ? event.clientX - box.left : s.center(at), y: at == null ? event.clientY - box.top : y(total(wk)),
+      title: title(wk), rows: [...rows(wk), ...(tapped ? [["Tap again", "opens the week"]] : [])],
     };
   }
+
+  // One tab stop for the chart: this week until a key moves on (stats/pointer.js, `rove`).
+  let stop = $state(null);
+  const tabStop = $derived(weeks[stop] ? stop : weeks.length - 1);
 </script>
 
 <Frame bind:w bind:h legend={[
@@ -71,7 +80,7 @@
   { label: "Moderate", swatch: "box", tone: "var(--z4)" },
   { label: "Hard", swatch: "box", tone: "var(--z5)" },
 ]}>
-  <svg width={w} height={h} role="img" aria-label="Easy, moderate and hard minutes by week">
+  <svg width={w} height={h} role="group" aria-label="Easy, moderate and hard minutes by week">
     <defs>
       <Hatch id="partial-{uid}" />
     </defs>
@@ -90,10 +99,16 @@
         <path d={barPath(s.x(i), s.width, parts[0].bottom, parts.at(-1).top, 2)} fill="url(#partial-{uid})" />
         <rect x={s.x(i)} y={yBase + 2} width={s.width} height="2.5" class="now" />
       {/if}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <rect x={PAD.l + i * s.step} y={PAD.t} width={s.step} height={Math.max(0, yBase - PAD.t)} class="hit"
-            onpointerenter={(e) => show(e, wk)} onpointerdown={(e) => show(e, wk)}
-            onpointerleave={leave(() => (tip = null))} onpointercancel={() => (tip = null)} />
+      <a href={wk.href} data-mark tabindex={i === tabStop ? 0 : -1}
+         aria-label="{title(wk)}: {rows(wk).map(([label, value]) => `${label} ${value}`).join(', ')}"
+         onpointerdown={(e) => opens.down(e)} onclick={(e) => { if (opens.arm(e, i)) show(e, wk, { tapped: true }); }}
+         onkeydown={rove} onfocus={(e) => { stop = i; opens.focus(e, () => show(e, wk, { at: i })); }}
+         onblur={() => opens.blur(() => (tip = null))}>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <rect x={PAD.l + i * s.step} y={PAD.t} width={s.step} height={Math.max(0, yBase - PAD.t)} class="hit"
+              onpointerenter={(e) => show(e, wk)} onpointerdown={(e) => show(e, wk)}
+              onpointerleave={leave(() => (tip = null))} onpointercancel={() => (tip = null)} />
+      </a>
     {/each}
     <line x1={PAD.l} x2={w - PAD.r} y1={yBase} y2={yBase} class="base" />
     {#each labels as label}
@@ -109,4 +124,7 @@
   .seg.moderate { fill: var(--z4); }
   .seg.high { fill: var(--z5); }
   .now { fill: var(--accent); }
+  a .hit { cursor: pointer; }
+  a:focus-visible { outline: none; }
+  a:focus-visible .hit { stroke: var(--accent); stroke-width: 2; }
 </style>

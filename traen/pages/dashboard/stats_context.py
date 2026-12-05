@@ -58,6 +58,7 @@ class PlannedDay(BaseModel):
     """One drafted session with the forecast estimator's load for it."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+    id: str | None = None  # the session's id, which its page opens by
     date: dt.date
     sport: str
     minutes: float | None
@@ -174,10 +175,10 @@ class StatsContext(BaseModel):
         )
         return sessions + commitments
 
-    def longest_drafted(self, start: dt.date, end: dt.date, sport: str) -> float | None:
+    def longest_drafted(self, start: dt.date, end: dt.date, sport: str) -> PlannedDay | None:
         """The longest drafted session of a sport over [start, end]; None when none is drafted."""
-        minutes = [p.minutes or 0.0 for p in self.planned if start <= p.date <= end and p.sport == sport]
-        return max(minutes) if minutes else None
+        drafted = [p for p in self.planned if start <= p.date <= end and p.sport == sport]
+        return max(drafted, key=lambda p: p.minutes or 0.0) if drafted else None
 
 
 def _last_drafted_sunday(week_files: dict[str, WeekFile], today: dt.date) -> dt.date | None:
@@ -239,6 +240,7 @@ def build_stats_context(
                 info = dump.get("general_info") or {}
                 day = first + dt.timedelta(days=day_of_week(ps.day))
                 planned.append(PlannedDay(
+                    id=ps.id,
                     date=day,
                     sport=ps.sport,
                     minutes=info.get("estimated_duration_minutes") or dump.get("duration_minutes"),

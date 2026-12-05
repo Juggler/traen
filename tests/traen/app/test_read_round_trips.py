@@ -104,7 +104,11 @@ EMAIL = "dev@example.com"
 # Snapshot re-measured 2026-11-21 at 22, two ABOVE (plan-store package 3, PR C): the Profile is
 # built without the old season profile too, as this seeded shape has none, so it now reads the
 # athletes row (name, sex) and its threshold anchors, the reads a season profile always cost.
-SNAPSHOT_CEILING = 22
+#
+# Snapshot re-measured 2026-12-05 at 23, one ABOVE (D217): Long sessions' bars open the activity each
+# stands for, so the card reads the provider keys of the weeks' longest and farthest runs and rides it
+# draws, one SELECT of two light columns (none with no run or ride in its range).
+SNAPSHOT_CEILING = 23
 
 # Answer reads are batched by cadence. Once a cadence is represented, more
 # due questions must add ZERO statements (daily by date, others latest-created).

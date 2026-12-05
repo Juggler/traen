@@ -483,7 +483,10 @@ def test_today_draws_before_the_snapshot_answers(page_factory, dashboard_url):
     page.on("request", lambda r: order.append(r.url.split("/api/")[1].split("?")[0]) if "/api/" in r.url
             and any(k in r.url for k in ("/api/today", "/api/snapshot")) else None)
     held = []
-    page.route("**/api/snapshot**", lambda r: held.append(r))
+    released = []
+    # A snapshot request that reaches the handler after the held ones were let go would hang: `unroute`
+    # does not release a route its handler kept. Once released, a late one goes at once.
+    page.route("**/api/snapshot**", lambda r: r.continue_() if released else held.append(r))
     try:
         _sign_in(page, dashboard_url)
         card = page.locator(f'button.tile[data-session="{SESSION_ID}"]')
@@ -491,7 +494,8 @@ def test_today_draws_before_the_snapshot_answers(page_factory, dashboard_url):
         assert order[:1] == ["today"], f"the first read was not Today's: {order}"
         assert identity_reads == [], "Today still waited for a separate identity request"
     finally:
-        for route in held:  # before the unroute, which would let them go itself
+        released.append(True)
+        for route in held:
             route.continue_()
         page.unroute("**/api/snapshot**")
     page.locator("nav.side").get_by_role("button", name="Stats").click()

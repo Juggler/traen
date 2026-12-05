@@ -9,9 +9,9 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Callable
 
-from traen.pages.dashboard.stats_context import StatsContext
+from traen.pages.dashboard.stats_context import StatsContext, WeekSlot
 from traen.plan.dates import iso_week_of
-from traen.schemas.dashboard import CardOption, Chip, ChipRow, ViewPayload, WeekBar, WeekBarsPlot
+from traen.schemas.dashboard import CardOption, Chip, ChipRow, ViewPayload, WeekBar, WeekBarsPlot, WeekSession
 
 #: How far back a done-and-planned card's "average" reads, in whole weeks.
 RECENT_WEEKS = 4
@@ -55,11 +55,13 @@ def chip_view(
 def week_bars(
     ctx: StatsContext, *, unit: str, weeks_back: int,
     done: Callable[[dt.date], float], planned: Callable[[dt.date], float | None] | None,
+    sessions: Callable[[WeekSlot], WeekSession | None] | None = None,
 ) -> WeekBarsPlot:
     """The load, hours, distance and long-session axis, ``ctx.week_frame(weeks_back)``: ``done`` where
     a week has happened or is happening, ``planned`` where a stored week covers it and it has not all
     happened, so the past is solid only. Each reads a week by its Monday. ``planned`` None: the
-    measure has no planned value (a distance)."""
+    measure has no planned value (a distance). ``sessions`` names the session each week's bar stands
+    for, where the bars are sessions (Long sessions); without it a bar opens its week."""
     frame = ctx.week_frame(weeks_back)
     return WeekBarsPlot(
         unit=unit, today=ctx.today, start=frame[0].monday,
@@ -70,6 +72,7 @@ def week_bars(
             else None
             for slot in frame
         ],
+        sessions=[sessions(slot) for slot in frame] if sessions is not None else None,
     )
 
 

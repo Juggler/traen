@@ -211,8 +211,10 @@ def test_commitments_are_part_of_the_expected_load_and_no_split_is_served(seed_c
     card = _tss(snapshot())
     drafted = _weeks(card)["2026-W41"]
     assert drafted.planned == pytest.approx(_planned_load("2026-W41") + 10 * 19.0, abs=0.05)
-    # The wire holds the week's columns alone: no origin split, no block, no unload.
-    assert set(card.plot.model_dump()) == {"kind", "unit", "today", "start", "current", "done", "planned"}
+    # The wire holds the week's columns alone: no origin split, no block, no unload. No session either:
+    # a weekly volume bar opens its week.
+    assert set(card.plot.model_dump()) == {"kind", "unit", "today", "start", "current", "done", "planned", "sessions"}
+    assert card.plot.sessions is None
 
 
 def test_with_nothing_at_all_the_card_says_so_in_the_plots_place():
