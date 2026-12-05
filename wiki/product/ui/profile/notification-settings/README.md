@@ -7,8 +7,9 @@ built: done
 # Notification settings
 
 Here the athlete decides whether their phone is told when their Claude adds a check-in or changes the
-plan. Enable on this device asks the browser's permission and registers the device; Turn off removes it.
-Two switches, [Check-ins](../../push-notifications/check-in-push/README.md) and
+plan, and when a check-in is still unanswered at 8 pm. Enable on this device asks the browser's permission and registers the device; Turn off removes it.
+Two switches, Check-ins ([new](../../push-notifications/check-in-push/README.md) and
+[still unanswered](../../push-notifications/check-in-reminder/README.md)) and
 [Plan changes](../../push-notifications/plan-change-push/README.md), choose what is sent. Send a test pushes a message to every
 device the athlete enabled, whatever the switches say. Each device is listed with when it was last seen
 and last notified, and whether its last push failed, and can be removed. The last message sent is named.

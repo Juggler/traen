@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from traen.db.notification_models import NotificationLog, NotificationPreference, PushSubscription
-from traen.notifications.kinds import SWITCHABLE_KINDS, NotificationKind
+from traen.notifications.kinds import SWITCHABLE_KINDS, NotificationKind, switch_for
 
 
 def _now() -> dt.datetime:
@@ -129,13 +129,12 @@ def set_preferences(s: Session, changes: dict[str, bool]) -> NotificationPrefere
 
 
 def enabled(row: NotificationPreference | None, kind: NotificationKind) -> bool:
-    """Whether ``kind`` may be sent. No row yet = the defaults = every kind on;
-    a kind with no switch (``TEST``) is always on."""
-    if kind not in SWITCHABLE_KINDS:
+    """Whether ``kind`` may be sent, by the switch that governs it (``kinds.switch_for``). No row
+    yet = the defaults = every kind on; a kind no switch governs (``TEST``) is always on."""
+    switch = switch_for(kind)
+    if switch is None or row is None:
         return True
-    if row is None:
-        return True
-    return bool(getattr(row, kind.value))
+    return bool(getattr(row, switch.value))
 
 
 # ── the log ──────────────────────────────────────────────────────────────────
@@ -174,6 +173,14 @@ def last_log_at(s: Session, kind: NotificationKind, *, delivered: bool) -> dt.da
     reached = NotificationLog.delivered > 0 if delivered else NotificationLog.delivered == 0
     return s.execute(select(func.max(NotificationLog.created_at)).where(
         NotificationLog.kind == kind.value, reached)).scalar()
+
+
+def delivered_for(s: Session, kind: NotificationKind, source_id: str) -> bool:
+    """Whether a ``kind`` push for ``source_id`` already reached one of this athlete's devices: the
+    evening reminder's once-a-day key, its ``source_id`` being the athlete's day."""
+    return s.execute(select(NotificationLog.id).where(
+        NotificationLog.kind == kind.value, NotificationLog.source_id == source_id, NotificationLog.delivered > 0,
+    ).limit(1)).first() is not None
 
 
 def recent_logs(s: Session, limit: int = 5) -> list[dict]:

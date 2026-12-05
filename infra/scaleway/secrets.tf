@@ -18,6 +18,8 @@ locals {
   #   app          `traen serve`.
   #   mirror-sync  cron/run.sh's `sync` slot: `traen sync --all` reads the runtime role's URL
   #                and the Garmin vault key, `traen doctor --all` the URL.
+  #   evening-push cron/run.sh's `evening` slot: `traen notify remind --all` reads the runtime
+  #                role's URL and signs its pushes with the VAPID pair.
   #   migrate      `traen db wait-idle && traen coach upgrade`: Alembic and the grant steps run
   #                as the owner role (DATABASE_URL, the one runtime that holds it), the lock wait
   #                and the RLS check as the runtime role. The VAPID pair serves the one-off
@@ -32,8 +34,9 @@ locals {
       "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ANTHROPIC_API_KEY",
       "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY",
     ]
-    "mirror-sync" = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"]
-    migrate       = ["DATABASE_URL", "APP_DATABASE_URL", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]
+    "mirror-sync"  = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"]
+    "evening-push" = ["APP_DATABASE_URL", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]
+    migrate        = ["DATABASE_URL", "APP_DATABASE_URL", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]
   }
 
   # The app's two database URLs: APP_DATABASE_URL on the endpoint var.app_database_endpoint

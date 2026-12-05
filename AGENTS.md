@@ -16,7 +16,8 @@ commercial product. One core, the `traen/` Python package (also a CLI), serves:
 
 The app makes two model calls, each as a background job: the swim-report parse and the shoe pick
 (which row of the shoe table a planned run is). Push tells the athlete when their Claude adds a
-check-in or changes the plan. All state is in **one Postgres database**, athlete-scoped by
+check-in or changes the plan, and at 20:00 when a check-in on Today is still unanswered (the
+Scaleway Job `evening-push`). All state is in **one Postgres database**, athlete-scoped by
 **row-level security**, its schema owned by **Alembic**. It runs on Scaleway.
 
 ## The MCP surface

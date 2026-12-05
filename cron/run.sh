@@ -1,11 +1,14 @@
 #!/bin/sh
-# One slot of traen's scheduled work. The Scaleway Job `mirror-sync` runs
-# `sh /app/cron/run.sh sync` every 8 hours (infra/scaleway/jobs.tf). A slot this
-# script has no case for exits 64.
+# One slot of traen's scheduled work, each run by its Scaleway Job (infra/scaleway/jobs.tf):
+# `mirror-sync` runs `sh /app/cron/run.sh sync` every 8 hours, `evening-push` runs
+# `sh /app/cron/run.sh evening` at 20:00 Copenhagen time. A slot this script has no case
+# for exits 64.
 #
 #   sync — the 8-hourly mirror pull, then `traen doctor`, whose CRITICAL findings
 #   (a dead feed, a stalled pull) make the slot exit non-zero: a red here always
 #   means something a human must fix.
+#   evening — the push for a check-in on Today still unanswered: `traen notify remind`,
+#   whose --help says when it exits non-zero (traen/notifications/evening.py).
 #
 # `timeout` stands in for step-level timeouts: SIGTERM at the cap, -k adds a
 # SIGKILL grace so a hung step cannot outlive its slot. The Job's own timeout
@@ -16,7 +19,7 @@
 # owner (infra/scaleway/cockpit.tf).
 set -u
 
-slot="${1:?usage: run.sh sync}"
+slot="${1:?usage: run.sh sync|evening}"
 
 # The PROCESS zone (traen.timezone.local_zone): the fallback calendar for an
 # athlete with no stored `athletes.timezone`, and "today" on the paths that run
@@ -35,6 +38,10 @@ case "$slot" in
     timeout -k 30 300 traen doctor --all
     doctor_rc=$?
     [ "$sync_rc" -eq 0 ] && [ "$doctor_rc" -eq 0 ]
+    exit $?
+    ;;
+  evening)
+    timeout -k 30 300 traen notify remind --all
     exit $?
     ;;
   *)

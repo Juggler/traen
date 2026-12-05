@@ -61,7 +61,7 @@ from traen.integrations.webpush import (
     Urgency,
 )
 from traen.notifications import store
-from traen.notifications.kinds import SWITCHABLE_KINDS, NotificationKind
+from traen.notifications.kinds import NotificationKind
 from traen.plan.dates import monday_of
 
 logger = structlog.get_logger(__name__)
@@ -180,7 +180,7 @@ def _notify(
     # 1. READ — one short transaction; nothing slow has happened yet.
     now = dt.datetime.now(dt.timezone.utc)
     with open_session() as s:
-        if kind in SWITCHABLE_KINDS and not store.enabled(store.get_preferences(s), kind):
+        if not store.enabled(store.get_preferences(s), kind):
             return NotifyOutcome(kind=kind, skipped="disabled")
         if coalesce_within is not None:
             naive_now = now.replace(tzinfo=None)
@@ -384,12 +384,27 @@ def notify_plan_items_change(write_id: str) -> NotifyOutcome:
     )
 
 
+def notify_check_in_reminder(prompts: list[str], day: dt.date) -> NotifyOutcome:
+    """Check-ins Today asks on ``day`` are still unanswered in the evening (``traen.notifications.evening``,
+    which sends it once a day): ONE push however many, titled by how many, its text their questions,
+    its ``source_id`` the day; a tap opens Today. Under the check-ins switch."""
+    count = len(prompts)
+    return notify(
+        NotificationKind.CHECK_IN_REMINDER,
+        title="Check-in still unanswered" if count == 1 else f"{count} check-ins still unanswered",
+        body=" · ".join(prompts),
+        navigate=NAVIGATE_TODAY,
+        tag="traen-check-in-reminder",
+        source_id=day.isoformat(),
+    )
+
+
 def notify_test() -> NotifyOutcome:
     """The athlete pressed "send a test" on the profile card."""
     return notify(
         NotificationKind.TEST,
         title="Notifications are on",
-        body="This phone will be told when a check-in is added or your training plan changes.",
+        body="This phone will be told about your check-ins and changes to your training plan.",
         navigate=NAVIGATE_PROFILE,
         tag="traen-test",
     )

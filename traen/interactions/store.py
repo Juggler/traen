@@ -421,20 +421,14 @@ def latest_answer_day(s: Session, start: dt.date, end: dt.date) -> dt.date | Non
 # ── dashboard state (comments + due questions for a date) ───────────────────
 
 
-def get_state(s: Session, for_date: str) -> dict:
-    """Today's overlay for ``for_date``, any ISO form ``fromisoformat`` reads: it is compared and
-    returned as the stored ``YYYY-MM-DD``, so ``20261016`` reads the same day as ``2026-10-16``."""
-    day = dt.date.fromisoformat(for_date)
-    for_date = day.isoformat()
-    comments: dict[str, list] = {}
-    for c in s.execute(select(SessionComment).order_by(SessionComment.created_at.asc())).scalars():
-        comments.setdefault(c.session_id, []).append({"id": c.id, "body": c.body, "created_at": c.created_at})
-
-    # Today shows the check-ins asked on this day (``traen.interactions.schedule``), with the
-    # day's answer. Which day is asked is the schedule's alone: the payload carries no cadence
-    # or channel for the browser to decide it again.
+def due_check_ins(s: Session, day: dt.date) -> list[tuple[Question, str | None]]:
+    """The check-ins Today asks on ``day``, oldest first, each with that day's answer (None when
+    unanswered). Which day is asked is the schedule's alone (``traen.interactions.schedule``). Two
+    readers: Today's card (:func:`get_state`) and the evening reminder
+    (``traen.notifications.evening``), so the reminder counts what the card shows unanswered."""
     from traen.interactions.schedule import asked_today
 
+    for_date = day.isoformat()
     window = s.execute(
         select(Question)
         .where(Question.active_from <= for_date, Question.active_to >= for_date)
@@ -446,9 +440,23 @@ def get_state(s: Session, for_date: str) -> dict:
             Answer.question_id.in_([q.id for q in asked]), Answer.answer_date == for_date,
         )
     ).all()) if asked else {}
+    return [(q, answers.get(q.id)) for q in asked]
+
+
+def get_state(s: Session, for_date: str) -> dict:
+    """Today's overlay for ``for_date``, any ISO form ``fromisoformat`` reads: it is compared and
+    returned as the stored ``YYYY-MM-DD``, so ``20261016`` reads the same day as ``2026-10-16``."""
+    day = dt.date.fromisoformat(for_date)
+    for_date = day.isoformat()
+    comments: dict[str, list] = {}
+    for c in s.execute(select(SessionComment).order_by(SessionComment.created_at.asc())).scalars():
+        comments.setdefault(c.session_id, []).append({"id": c.id, "body": c.body, "created_at": c.created_at})
+
+    # Today shows the check-ins asked on this day, with the day's answer: the payload carries no
+    # cadence or channel for the browser to decide it again.
     due_questions = [
-        {"id": q.id, "prompt": q.prompt, "kind": q.kind, "answer": answers.get(q.id), "why": q.why}
-        for q in asked
+        {"id": q.id, "prompt": q.prompt, "kind": q.kind, "answer": answer, "why": q.why}
+        for q, answer in due_check_ins(s, day)
     ]
     return {
         # The day the due questions are for: the dashboard answers a check-in for this day,
