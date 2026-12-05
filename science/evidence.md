@@ -899,7 +899,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [TrainingPeaks, Form (TSB)](sources/trainingpeaks-nd-form-tsb.md)
 - **Strength:** practitioner (vendor help page; search summary only)
 - **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (load_model)
-- **Used in:** `traen/analytics/load.py` (`load_point`); the load-model printer's TSB label; **Status:** current, re-read
+- **Used in:** `traen/analytics/load.py` (`load_point`); the load-model printer's TSB label; **Status:** current; narrowed by E-S197
   before relying
 
 ### E-S97: A CTL seeded from zero needs months of history; after 126 days the seed still weighs about 5 %
@@ -1928,8 +1928,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
   performance was found. Acute-minus-chronic differences predicted injury no better than an intercept-only model
   (E-S193), and the fatigue term added no cross-validated prediction (E-S95). traen's daily load mixes heuristic rates
   (E-S94, E-S107), so its points match Friel's only roughly. traen uses the edges only as display bands: absolute
-  points, history only, descriptive words (load against the longer average), never a flag or a verdict, and on a
-  diverging blue-to-red scale with no green, so no colour states Friel's "optimal" or "risk".
+  points, history only, descriptive words (load against the longer average), never a flag or a verdict, on a
+  diverging scale whose ends are CTL's blue and ATL's red, so a bar's colour says which average is higher; no green.
+  The far-above red coincides with Friel's high-risk red, so the key's words, not the hue, carry its meaning.
 - **Source:** [Friel 2015a](sources/friel-2015-applying-numbers-tsb.md),
   [Friel 2015b](sources/friel-2015-managing-training-tsb.md),
   [intervals.icu 2021](sources/intervals-icu-2021-form-zones-origin.md); E-S95, E-S193
@@ -1964,3 +1965,18 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** practitioner
 - **Checked:** 2026-12-05, by sport-science-reviewer, for the TSB bar bands (pre review)
 - **Used in:** `traen/analytics/load.py` (`load_point`), as context; **Status:** current
+
+### E-S198: A value on a zone bound counts in the zone above; Coggan's power table counts it in the zone below
+- **Claim:** traen counts a value on a shared bound in the higher zone, both in `zone_defaults.zone_containing` and in
+  time in zone (`transformers/zones.py`). Friel's HR and pace tables agree (run HR Z2 85-89, Z5a 100-102 % of LTHR).
+  Coggan's power table does not: L2 56-75, L3 76-90, L4 91-105 and L5 106-120 % of FTP put 75, 90, 105 and 120 % in
+  the lower level. So a step at exactly 90 % or 105 % of FTP reads one zone higher in traen (Z4, Z5) than in Coggan's
+  table (L3, L4). The rule is kept so that one rule serves every zone table and screen; for power it is a heuristic.
+  A change to it moves `zone_containing` and `transformers/zones.py` together, or two screens disagree.
+- **Source:** [Coggan, TrainingPeaks](sources/coggan-nd-power-training-levels.md),
+  [Friel](sources/friel-nd-quick-guide-zones.md)
+- **Strength:** method definition (each table); none for the shared rule
+- **Checked:** 2026-12-05, by sport-science-reviewer, for the zone colours (post review; the source notes; Coggan's was
+  read through a fetch summary)
+- **Used in:** `traen/zone_defaults.py` (`zone_containing`), `traen/pages/dashboard/plan_view.py` (`_zone_rank`),
+  `traen/transformers/zones.py`; **Status:** current

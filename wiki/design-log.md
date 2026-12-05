@@ -533,7 +533,8 @@ grey read as the near band (now a dashed line); the key gave numbers, not meanin
 the expected bulk was loudest (easy a light tint, the build step lighter, profile steps tinted); the ochre
 Z4 read as the accent under deuteranopia (ΔE 0.4; now a light amber, 9.4); zone pills looked like chips.
 Second look: 9, 7, 8, 7, 7. Kept as decided: the −10 to −30 step stays a clear salmon, since the owner
-asked to see a hard block; Z5a and Z5b share Z5's red, one rank (open below).
+asked to see a hard block; Z5a and Z5b share Z5's red, one rank (open below). The science review's
+point that the far-above red sits near Z5's (Stats' hard minutes) is kept too: each card has its own key.
 
 ## Open, ranked
 

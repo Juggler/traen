@@ -28,7 +28,10 @@ def test_the_ranks_are_the_fixtures_and_name_every_zone_a_table_holds():
 
 
 @pytest.mark.parametrize(("fraction", "zone"), [
-    (0.0, "Z1"), (0.549, "Z1"), (0.55, "Z2"), (0.98, "Z4"), (1.05, "Z5"), (2.0, "Z6"), (-0.1, None),
+    (0.0, "Z1"), (0.549, "Z1"), (0.55, "Z2"), (0.98, "Z4"), (2.0, "Z6"), (-0.1, None),
+    # A bound counts in the zone above, as time in zone counts it (E-S198); Coggan's table puts 90 % and
+    # 105 % of FTP in L3 and L4, one lower.
+    (0.90, "Z4"), (1.05, "Z5"),
 ])
 def test_a_fraction_falls_in_the_highest_zone_whose_floor_it_reaches(fraction, zone):
     assert zone_containing(fraction, _DEFAULTS_MAP[("bike", "power")]) == zone

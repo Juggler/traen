@@ -75,8 +75,9 @@ ZONE_RANKS: dict[str, int] = {
 
 def zone_containing(fraction: float, zones: list[ZoneBoundary]) -> str | None:
     """The name of the zone a fraction of its threshold falls in: the highest zone whose lower bound
-    it reaches (a bound belongs to the zone above it, an open top holds everything over it). None
-    for no zones."""
+    it reaches (a bound belongs to the zone above it, as time in zone counts it in
+    ``transformers/zones.py``: change the two together; E-S198), an open top holds everything over
+    it. None for no zones."""
     reached = [z for z in zones if float(z["lower"]) <= fraction]
     return str(max(reached, key=lambda z: float(z["lower"]))["name"]) if reached else None
 
