@@ -1,7 +1,12 @@
 <script>
   // A session's intensity profile (m003 FEAT-005, UX-006): one contiguous structure, each
-  // segment as wide as its duration and as tall as its intensity. The main effort is drawn in
-  // ink and the rest in the chart grey; a step without a target is hatched, and a step whose
+  // segment as wide as its duration and as tall as its intensity, in the colour of the zone its
+  // target sits in (the server's zone rank: grey, blue, green, amber, red, as a watch draws zones),
+  // so the height and the colour say the intensity twice and the zone names on the Profile match.
+  // Planned, it is the light tint a plan wears in time in zone, under a top edge in the zone's full
+  // colour, so it reads as a level and the figures under it stay the loudest thing on the card;
+  // a step with no zone is drawn as before, the main effort in ink and the rest in the chart grey.
+  // A step without a target is hatched, and a step whose
   // target's threshold the athlete does not have yet is dotted (the main work's dots in ink), drawn
   // low and never at a guessed height, on every sport alike, so solid ink only ever means a
   // resolved main effort; the key names each once ("No target", "No FTP yet"). A step without a duration takes
@@ -99,7 +104,9 @@
     <div class="bars" style="height:{barsHeight}px" aria-hidden="true">
       {#if thresholdNote}<span class="thr" style="bottom:{(heightOf(1) / peak) * 100}%"></span>{/if}
       {#each laid as s, i (i)}
-        <span class="seg {s.tone}" class:missing={s.missing} class:first={i === 0} class:last={i === laid.length - 1}
+        {@const zoned = s.zone != null && ["main", "work", "rest"].includes(s.tone)}
+        <span class="seg {s.tone}" class:missing={s.missing} class:zoned class:first={i === 0} class:last={i === laid.length - 1}
+              style:--zc={zoned ? `var(--z${s.zone})` : undefined}
               style="left:{s.x * 100}%; width:{s.width * 100}%; height:{Math.min(1, s.height / peak) * 100}%"></span>
       {/each}
     </div>
@@ -143,6 +150,10 @@
   .seg.first { border-top-left-radius: var(--r-bar); }
   .seg.last { border-top-right-radius: var(--r-bar); }
   .seg.main { background: var(--ink-2); }
+  /* A resolved step in its zone's planned tint (ZoneCompareBar's), its level a top edge in full. */
+  .seg.zoned { background: color-mix(in srgb, var(--zc) 30%, var(--surface));
+               box-shadow: inset 0 3px 0 var(--zc), inset -2px 0 0 var(--surface); }
+  .seg.zoned.last { box-shadow: inset 0 3px 0 var(--zc); }
   /* No target: a light hatch of hairlines under a solid chart-grey top edge, which keeps the shape at
      3:1, so a step with nothing to aim at reads as quiet ground, not as missing data. */
   .seg.no-target { background: repeating-linear-gradient(135deg, var(--border-2) 0 1px, transparent 1px 6px);

@@ -25,10 +25,12 @@ export function intensityWeeksOf(plot) {
   });
 }
 
-/** A day series of CTL, ATL and TSB as days. */
+/** A day series of CTL, ATL and TSB as days, each with its TSB band where the series carries one (the history). */
 export function loadDaysOf(series) {
   if (!series?.start) return [];
-  return series.ctl.map((ctl, i) => ({ date: addDays(series.start, i), ctl, atl: series.atl[i], tsb: series.tsb[i] }));
+  return series.ctl.map((ctl, i) => ({
+    date: addDays(series.start, i), ctl, atl: series.atl[i], tsb: series.tsb[i], band: series.band?.[i] ?? null,
+  }));
 }
 
 /** A trend's readings as points, and its average and baseline beside them. */

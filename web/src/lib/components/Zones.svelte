@@ -64,7 +64,7 @@
                 <div class="ztable">
                   {#each z.zones as zn (zn.name)}
                     <div class="zrow">
-                      <span class="zc"><span class="zchip t{zn.tone}">{zn.name}</span></span>
+                      <span class="zc"><span class="zsw t{zn.tone}"></span><span class="zcode">{zn.name}</span></span>
                       <span class="zname"><span class="ztxt">{zn.label}</span></span>
                       <span class="zpct tnum">{zn.pct_range}</span>
                       <span class="zabs tnum">{zn.abs_range ?? ""}</span>
@@ -133,20 +133,16 @@
   .zrow > *:last-child { padding-right: 0; }
   .zrow:last-child > * { border-bottom: none; }
 
-  /* Canonical Traen zone chip: a faint tint of the zone's colour and a hairline border of it,
-     the text in ink. The colour is the cue; as text on its own tint Z1's grey is 2.8:1 and Z2's
-     4.1:1, under the 4.5:1 floor (ui-ux.md, Accessibility 3). */
-  .zchip { display: inline-block; width: 100%; box-sizing: border-box;
-           font: 700 10px var(--font-ui); letter-spacing: 0.04em; text-align: center; color: var(--ink-0);
-           border: 1px solid color-mix(in srgb, var(--zc) 40%, transparent);
-           background: color-mix(in srgb, var(--zc) 12%, transparent);
-           border-radius: var(--r-chip); padding: 3px 7px; }
-  .zc { min-width: 40px; }
+  /* A zone's mark: a solid swatch in the zone's colour beside its name in ink, as the scale above
+     and every chart draw it; not a chip, which on these screens only chooses (DESIGN.md). */
+  .zc { gap: var(--space-2); }
+  .zsw { width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--zc); }
+  .zcode { font: 700 var(--fs-caption) var(--font-ui); letter-spacing: 0.02em; color: var(--ink-0); white-space: nowrap; }
   /* Intensity RANK, not row index — Z5a/Z5b share Z5's tone, and the swim's
      "Threshold" band takes Z4's, so one colour means one intensity across
      tables of five, six and seven bands. */
   .t1 { --zc: var(--z1); } .t2 { --zc: var(--z2); } .t3 { --zc: var(--z3); }
-  .t4 { --zc: var(--z4); } .t5 { --zc: var(--z5); } .t6 { --zc: var(--z5); }
+  .t4 { --zc: var(--z4); } .t5 { --zc: var(--z5); } .t6 { --zc: var(--z6); }
 
   .ztxt { font: 600 13px var(--font-ui); color: var(--ink-1);
           min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

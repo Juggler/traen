@@ -34,6 +34,7 @@ from traen.coach.commitments import put_commitment
 from traen.db.models import AnchorId, AnchorSport, PeakEffort, WellnessMetric
 from traen.db.session import open_session
 from traen.enums import SportType
+from traen.pages.dashboard.load import TRAJECTORY_NOTE
 from traen.plan.commitments import StandingCommitment
 from traen.schemas.dashboard import DashboardSnapshot
 
@@ -208,7 +209,8 @@ def test_only_ctl_carries_a_note_where_no_load_is_estimated(full):
     """CTL's label is the one card's note; a Years TSS option notes its estimated years itself, once a
     year's load is mostly estimated (``test_stats_years``)."""
     notes = {view_id: view.note for view_id, view in full.views.items() if view.note}
-    assert notes == {"load.trajectory": "CTL, ATL and TSB describe training, not fitness"}
+    assert notes == {"load.trajectory": TRAJECTORY_NOTE}
+    assert TRAJECTORY_NOTE.startswith("CTL, ATL and TSB describe training, not fitness. ")
     assert not [option.key for view in full.views.values() for option in view.options if option.note]
 
 

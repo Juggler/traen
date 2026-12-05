@@ -46,8 +46,10 @@ from traen.analytics.zones_view import (
 from traen.clock_text import clock_text, duration_text
 from traen.db.errors import log_swallowed
 from traen.enums import SportType
+from traen.intensity_domains import base_zone_name
 from traen.intensity_resolver import (
     IntensityTarget,
+    anchor_zone_key,
     canonical_of,
     intensity_fraction,
 )
@@ -100,6 +102,7 @@ from traen.schemas.execution import (
 from traen.schemas.plan_items import WeekFormat
 from traen.schemas.plan_vocabulary import is_key_session
 from traen.transformers.plan_flattener import flatten_plan, segment_orders, send_off_shares
+from traen.zone_defaults import ZONE_RANKS, get_defaults, zone_containing
 
 logger = structlog.get_logger(__name__)
 
@@ -431,6 +434,25 @@ def _intensity_target(
     return view, fraction
 
 
+def _zone_rank(intensity: dict | None, fraction: float | None, zone_sets: dict) -> int | None:
+    """The intensity rank of the zone a step's target sits in (``zone_defaults.ZONE_RANKS``), the
+    colour its profile segment is drawn in. A zone target is its own zone ("Z2-high" is Z2); a percent
+    or an offset is the zone of the athlete's table (else the sport's defaults) its fraction falls in.
+    None without a fraction, which is never guessed: no target, or an offset whose threshold is
+    missing."""
+    if fraction is None or not intensity or not intensity.get("of"):
+        return None
+    zone = intensity.get("zone")
+    if zone:
+        return ZONE_RANKS.get(base_zone_name(str(zone)))
+    try:
+        key = anchor_zone_key(intensity["of"])
+    except KeyError:
+        return None
+    name = zone_containing(fraction, zone_sets.get(key) or get_defaults(*key))
+    return ZONE_RANKS.get(name) if name else None
+
+
 def _profile_segment(
     step: dict, *, sport: str, intensity: float | None,
     thresholds: dict[str, float], zone_sets: dict, send_off_share: float | None = None,
@@ -447,18 +469,19 @@ def _profile_segment(
     (``session_duration_minutes``); its ``intensity`` stays None.
     """
     shown = round(intensity, 3) if intensity is not None else None
+    rank = _zone_rank((step.get("targets") or {}).get("intensity"), intensity, zone_sets)
     bouts = flatten_plan(SportType(sport), [step])
     if not bouts:  # not a timed segment at all
-        return ProfileSegmentView(intensity=shown, unresolved="open_step")
+        return ProfileSegmentView(intensity=shown, zone_rank=rank, unresolved="open_step")
     bout = bouts[0].model_copy(update={"send_off_share_seconds": send_off_share})
     pace_if = intensity if intensity is not None else bout_if(bout, thresholds, zone_sets, sport)[0]
     hours = bout_duration_hours(bout, pace_if, thresholds, sport)
     if hours is None:
         reason = "distance_without_speed_anchor" if bout.distance_meters is not None else "open_step"
-        return ProfileSegmentView(intensity=shown, unresolved=reason)
+        return ProfileSegmentView(intensity=shown, zone_rank=rank, unresolved=reason)
     # A send-off's wall rest is this step's too: no rest step stands for it in the profile.
     hours += send_off_rest_hours(bout, hours)
-    return ProfileSegmentView(duration_s=round(hours * 3600.0, 1), intensity=shown)
+    return ProfileSegmentView(duration_s=round(hours * 3600.0, 1), intensity=shown, zone_rank=rank)
 
 
 def _set_total_meters(step: dict) -> float:

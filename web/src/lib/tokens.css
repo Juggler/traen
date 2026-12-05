@@ -17,8 +17,26 @@
   --accent:#F24E0D; --accent-press:#C9420B; --on-accent:#FFFFFF;
   --accent-text:#AD390B; --accent-text-press:#8F2F09;
   --accent-area:#F24E0D12; --accent-chip-bg:#F24E0D1F;
-  /* training zones: one cool ramp, darker as the effort rises */
-  --z1:#8A919B; --z2:#6B7380; --z3:#4D5563; --z4:#343A46; --z5:#131518;
+  /* training zones, in the colours watches and training apps draw them in (grey, blue, green,
+     amber, red, as Garmin and Polar do), always beside the zone's name or figure. Z4 is a light
+     amber, so a red-green colour-blind reader tells it from the accent's red-orange (deutan ΔE 9.4,
+     where a darker ochre read the same); under 3:1 on the card, it relies on the name beside it.
+     Z3's green is deep, so it stays apart from Z4 in any vision. Validated as a set (dataviz
+     validator, 2026-12-05): every adjacent pair clears ΔE 12 under protan and deutan. The sixth rank
+     (Coggan's Z6, Friel's Z5c, the swim's Sprint, Garmin's Z7) is a deeper plum-red. */
+  --z1:#8A919B; --z2:#2E7CD3; --z3:#17763A; --z4:#D6A600; --z5:#C62F38; --z6:#7E1D3A;
+  /* the load chart: CTL, the longer average, a deep blue; ATL, the last days' load, a deep red; and
+     the TSB bars between them on one diverging scale (estimate_labels.TSB_BANDS, E-S195): blue where
+     the last days' load runs below the longer average, red above it, a pale grey near it, each arm
+     darker the further out, so the usual build sits in a light step and only the far ones are loud.
+     Never a traffic light: no green, and no zone, status or accent token. The three middle steps
+     sit under 3:1, so the band is also its height on the axis, the key's place and the tooltip's
+     words. Validated (dataviz validator, 2026-12-05): lightness falls from the grey middle out to
+     each end, and adjacent bands clear ΔE 11 under protan and deutan, 14 in normal vision. */
+  --load-ctl:#1F5FAE; --load-atl:#B8323A;
+  --tsb-far-below:#1F5FAE; --tsb-below:#7AA8E2; --tsb-near:#C3C7CC; --tsb-above:#E8877F; --tsb-far-above:#B8323A;
+  /* an activity's streams: heart rate red, power violet, pace or speed blue (the rest are ink) */
+  --stream-hr:#C62F38; --stream-power:#A1399E; --stream-speed:#2E7CD3;
   /* status: never colour alone, always with a word or an icon */
   --done:#2E7D5B; --done-soft:#2E7D5B26; --done-ink:#236047;
   /* a finished session's card on Today */

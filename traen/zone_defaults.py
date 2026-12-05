@@ -62,6 +62,26 @@ SWIM_PACE_DEFAULTS: list[ZoneBoundary] = [
 ]
 
 
+#: Each zone name's intensity RANK, not its row index: Z5a and Z5b are the domain Z5 is, Z5c and
+#: Coggan's Z6 the one above it, and the swim's Threshold sits where Z4 sits. Ranking rather than
+#: counting is what makes one colour mean one intensity on every screen, across tables of 5, 6 and
+#: 7 bands (the Profile's zone tables, a session's intensity profile; ``web/src/lib/zones.js`` reads
+#: the same ranks, and ``tests/traen/fixtures/zone_ranks.json`` holds both sides to them).
+ZONE_RANKS: dict[str, int] = {
+    "Z1": 1, "Z2": 2, "Z3": 3, "Z4": 4, "Z5": 5, "Z5a": 5, "Z5b": 5, "Z5c": 6, "Z6": 6,
+    "Recovery": 1, "Endurance": 2, "Threshold": 4, "VO2max": 5, "Sprint": 6,
+}
+
+
+def zone_containing(fraction: float, zones: list[ZoneBoundary]) -> str | None:
+    """The name of the zone a fraction of its threshold falls in: the highest zone whose lower bound
+    it reaches (a bound belongs to the zone above it, as time in zone counts it in
+    ``transformers/zones.py``: change the two together; E-S198), an open top holds everything over
+    it. None for no zones."""
+    reached = [z for z in zones if float(z["lower"]) <= fraction]
+    return str(max(reached, key=lambda z: float(z["lower"]))["name"]) if reached else None
+
+
 _DEFAULTS_MAP: dict[tuple[str, str], list[ZoneBoundary]] = {
     ("bike", "power"): BIKE_POWER_DEFAULTS,
     ("bike", "heart_rate"): BIKE_HR_DEFAULTS,

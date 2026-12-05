@@ -519,6 +519,36 @@ def test_a_note_and_a_legend_follow_what_the_chips_and_the_range_draw(page_facto
     assert not errors, f"Stats threw: {errors}"
 
 
+def test_each_past_tsb_bar_wears_its_band_and_the_drafted_days_are_a_dashed_line(
+        page_factory, dashboard_url, shared_seed):
+    """The load chart's TSB bars (2026-12-04, E-S195): a past day's bar in its band's colour, as the
+    server names the band; the drafted days have no bar and no band, only a dashed line, so no grey
+    reads as the near band; the key sets the bands on the number line with the server's edges, and
+    a screen reader hears each band's range and words."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
+    page, errors = _open(page_factory, dashboard_url, "#/stats/load.trajectory", PHONE)
+    card = page.locator('[data-view="load.trajectory"][data-focal]')
+    expect(card.locator("[data-plot] .frame svg rect.tsb").first).to_be_attached(timeout=TIMEOUT)
+    fills = card.evaluate("""(card) => {
+      const tone = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim().toLowerCase();
+      const hex = (rgb) => '#' + rgb.match(/\\d+/g).slice(0, 3).map((n) => (+n).toString(16).padStart(2, '0')).join('');
+      const bands = ['--tsb-far-below', '--tsb-below', '--tsb-near', '--tsb-above', '--tsb-far-above'].map(tone);
+      const past = [...card.querySelectorAll('rect.tsb')].map((r) => hex(getComputedStyle(r).fill));
+      const line = card.querySelector('path.tsb-planned');
+      return { bands, past: [...new Set(past)], dashed: getComputedStyle(line).strokeDasharray,
+               drawn: !!line.getAttribute('d') };
+    }""")
+    assert fills["past"] and set(fills["past"]) <= set(fills["bands"]), fills
+    assert len(fills["past"]) >= 2, fills  # the seed's history crosses a band edge
+    assert fills["drawn"] and fills["dashed"] not in ("", "none"), fills
+    expect(card.locator(".bandkey .ticks span")).to_have_text(["\u221230", "\u221210", "+5", "+25"])
+    expect(card.locator(".bandkey .ends span")).to_have_text(["Load above average", "Load below average"])
+    expect(card.locator(".bandkey ul.sr li")).to_have_text([
+        "Above +25: load far below average", "+5 to +25: load below average", "\u221210 to +5: load near average",
+        "\u221230 to \u221210: load above average", "Below \u221230: load far above average"])
+    assert not errors, f"Stats threw: {errors}"
+
+
 @pytest.mark.parametrize(("context", "focal"), [pytest.param(PHONE, True, id="phone"),
                                                 pytest.param(WIDE, False, id="wide")])
 def test_a_deep_link_lands_on_its_card(page_factory, dashboard_url, shared_seed, context, focal):

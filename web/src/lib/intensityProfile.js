@@ -74,6 +74,7 @@ export function segmentsOf(steps) {
         metres: metresOf(st.measure),
         seconds: st.profile.duration_s ?? null,
         intensity: st.profile.intensity ?? null,
+        zone: st.profile.zone_rank ?? null,
         unresolved: st.profile.unresolved ?? null,
         targeted: !!st.intensity_target,
         target: st.intensity_target ?? null,

@@ -509,6 +509,33 @@ Under the season's line the phases and the goals were two lists divided by a hai
 round 27 read them as one list out of date order (a December race under January's Build 1). The goals
 now sit under a quiet "Goals" heading, which also names their list for a screen reader.
 
+## Round 31 (12-04/05): colour where it carries meaning
+
+The owner asked for more colour where it helps reading, the zones in the colours other apps use and the
+TSB bars coloured by how loaded he is, the black-and-white look gone (D215). Colour now has five jobs,
+each with its own tokens, and everything else stays ink and grey (DESIGN.md, "Colour"): act here, state,
+intensity, load and streams.
+- Zones wear the watch colours by intensity rank, not row, so the swim's Threshold and the bike's Z4 are one
+  amber: on the Profile (a solid swatch and the name), a session's profile (each step in its zone's planned
+  tint under a top edge in full, the zone read from the athlete's tables), time in zone, laps, and Stats'
+  easy, moderate and hard weeks. Fixed on the way: "VO2max" drew in Z2's blue and Z6 in no zone colour.
+- The load chart: CTL blue, ATL red, and each past TSB bar on one diverging scale at Friel's coaching edges,
+  red where the last days' load is above the longer average, blue below, pale grey near it, darker the
+  further out. Not "below −25 is red" as asked: the edges are a coach's experience, not tested (E-S95,
+  E-S195), so the bands say where load stands, never risk or readiness, and there is no green to promise a
+  safe zone. A key on the number line says which end is which; drafted days are a dashed line, unbanded.
+- An activity's heart rate red, power violet, pace or speed blue. Photos stay black and white: pictures,
+  not data.
+
+The critic, first look (before → after): reading at a glance 3 → 8, restrained 9 → 6, one meaning per
+colour 5 → 7, legible 5 → 6, one calm instrument 8 → 7. Its five problems were taken: the drafted bars'
+grey read as the near band (now a dashed line); the key gave numbers, not meaning (now a strip with ends);
+the expected bulk was loudest (easy a light tint, the build step lighter, profile steps tinted); the ochre
+Z4 read as the accent under deuteranopia (ΔE 0.4; now a light amber, 9.4); zone pills looked like chips.
+Second look: 9, 7, 8, 7, 7. Kept as decided: the −10 to −30 step stays a clear salmon, since the owner
+asked to see a hard block; Z5a and Z5b share Z5's red, one rank (open below). The science review's
+point that the far-above red sits near Z5's (Stats' hard minutes) is kept too: each card has its own key.
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.
@@ -536,3 +563,5 @@ From the audit of 12-03, merged with what was open.
     post-session record are two).
 11. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin); a cited
     hypothesis reads as its whole claim in quotes inside Claude's reason.
+12. **Z5a and Z5b share one red** in the run's tables (one intensity rank); a step between Z5's red and
+    the plum would tell them apart. The session structure's rows carry no zone mark beside the profile's.

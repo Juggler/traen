@@ -1,0 +1,5 @@
+{
+  "about": "Every zone name the Profile's zone tables print (traen/pages/dashboard/profile.py, _BAND_SETS) and its intensity rank. tests/traen/pages/dashboard/test_zone_ranks.py holds the server to it and web/src/lib/zones.test.js holds the dashboard's zoneTone to it, so one colour means one intensity on every screen.",
+  "ranks": {"Z1": 1, "Z2": 2, "Z3": 3, "Z4": 4, "Z5": 5, "Z6": 6, "Z5a": 5, "Z5b": 5, "Z5c": 6,
+            "Recovery": 1, "Endurance": 2, "Threshold": 4, "VO2max": 5, "Sprint": 6}
+}

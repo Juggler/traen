@@ -1,10 +1,12 @@
 // The time-in-zone chart's rows (bug hunt BH-25): one zone of one zone system per row.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 import { render } from "svelte/server";
 
 import ZoneCompareBar from "./components/ZoneCompareBar.svelte";
-import { comparesZones, zoneRows } from "./zones.js";
+import { comparesZones, zoneRank, zoneRows, zoneTone } from "./zones.js";
 
 // A Z2-of-FTP ride recorded without a power meter: planned in power zones, done in HR zones.
 const UNPOWERED = [
@@ -62,4 +64,21 @@ describe("ZoneCompareBar", () => {
     expect(drawn).toEqual([[true, true], [false, true]]);
     expect(doc.querySelectorAll(".zrow")[1].querySelector(".nums").textContent).toBe("–→10");
   });
+});
+
+// The zone colours (2026-12-04): a zone is coloured by its intensity rank, as the Profile's zone
+// tables rank it; the fixture holds both sides to the same ranks (test_zone_ranks.py is the server's).
+// A swim's named bands read by name before digits: "VO2max" drew in Z2's tone, and Coggan's Z6 in none.
+const RANKS = JSON.parse(readFileSync(join(import.meta.dirname, "../../../tests/traen/fixtures/zone_ranks.json"), "utf8")).ranks;
+
+describe("zoneTone", () => {
+  it.each(Object.entries(RANKS))("draws %s at rank %i, as the Profile's zone tables do", (zone, rank) => {
+    expect(zoneRank(zone)).toBe(rank);
+    expect(zoneTone(zone)).toBe(`var(--z${rank})`);
+  });
+
+  it.each([["Z7", "var(--z6)"], ["z2", "var(--z2)"], ["", "var(--ink-3)"], [null, "var(--ink-3)"], ["Open", "var(--ink-3)"]])(
+    "draws %s in %s", (zone, tone) => {
+      expect(zoneTone(zone)).toBe(tone);
+    });
 });

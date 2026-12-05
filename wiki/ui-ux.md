@@ -51,7 +51,9 @@ The non-negotiables:
    controls stay orderly. Fine contour lines (`--contour`) play a supporting role and never run
    under text.
 5. **Status is never colour alone.** Done, partial, missed and "keep an eye on it" (`--warn`) each
-   come with a word or an icon. Training zones are one cool ramp, darker as the effort rises.
+   come with a word or an icon. Training zones wear the zone colours a watch uses (grey, blue,
+   green, amber, red, a plum sixth rank), by the zone's intensity rank, always beside the zone's
+   name or the step's figure (`DESIGN.md`, Colour).
 
 ## Design system
 
@@ -100,7 +102,9 @@ plot, each loaded when its card first mounts. Every chart follows these rules:
 4. **No verdicts the data cannot carry.** CTL/ATL/TSB keep their "description of training, not
    fitness" label; nothing reads "on track"; ACWR and ramp have no universal safe zones.
 5. **One highlight per chart**, in the orange accent: today's bar, the key session, the current
-   week, a record. Everything else is ink, grey or muted tints.
+   week, a record. Everything else is ink, grey or muted tints, except colour that carries a
+   meaning (`DESIGN.md`, Colour): zones, the load chart's lines and TSB bands, an activity's
+   heart rate, power and pace. A load figure never wears a traffic light.
 6. **Sports are told apart by glyph, label and position** (small multiples), never by a rainbow.
    Status is shape plus fill plus an icon or a word, never colour alone.
 7. **One y-axis per chart.** Different units get their own panels; mixed-scale series are never
@@ -150,8 +154,9 @@ The `ui-copy-plurals` check enforces the count rule; the rest is review.
 - **Voice.** Factual, concise and training-specific, in the second person ("you"); the system
   rarely speaks in the first person.
 - **Vocabulary.** Planned · Completed · Missed · Modified · Build · Recovery · Peak · Taper ·
-  Threshold · Endurance · Tempo · VO₂max · Strength · Load · Volume · Distribution · Fitness · Form
-  · Event · Block · Session. "Session", never "workout".
+  Threshold · Endurance · Tempo · VO₂max · Strength · Load · Volume · Distribution · Event · Block ·
+  Session. "Session", never "workout"; CTL, ATL and TSB are never "fitness", "fatigue" or "form"
+  (E-S95).
 - **Never**: "AI says", "Your coach thinks", "Smart recommendation", "Magic", slogans,
   exclamation marks, emoji, streaks or badges.
 - **Chart takeaways are factual statements, not advice**: "Best 20-min power in six weeks:

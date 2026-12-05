@@ -54,6 +54,7 @@ from traen.zone_defaults import (
     RUN_HR_DEFAULTS,
     RUN_PACE_DEFAULTS,
     SWIM_PACE_DEFAULTS,
+    ZONE_RANKS,
     ZoneBoundary,
 )
 
@@ -272,29 +273,26 @@ def _threshold_stats(anchors: dict[tuple[AnchorSport, AnchorId], _Anchor],
 # the exporter's resolver matches `{"zone": "Z5a"}` against `zone_defaults` by
 # name — so they render verbatim and the descriptive label rides alongside.
 #
-# `tone` is an intensity RANK, not a row index: Z5a and Z5b are the same domain
-# as Z5, and the swim's "Threshold" band sits where Z4 sits. Ranking rather than
-# counting is what makes one colour mean one intensity across tables of 5, 6 and
-# 7 bands.
+# `tone` is the zone's intensity rank (``zone_defaults.ZONE_RANKS``): one colour, one intensity.
 
-_COGGAN6: dict[str, tuple[str, int]] = {  # bike power, % of FTP
-    "Z1": ("Active recovery", 1), "Z2": ("Endurance", 2), "Z3": ("Tempo", 3),
-    "Z4": ("Threshold", 4), "Z5": ("VO₂max", 5), "Z6": ("Anaerobic", 6),
+_COGGAN6: dict[str, str] = {  # bike power, % of FTP
+    "Z1": "Active recovery", "Z2": "Endurance", "Z3": "Tempo",
+    "Z4": "Threshold", "Z5": "VO₂max", "Z6": "Anaerobic",
 }
-_FRIEL7: dict[str, tuple[str, int]] = {  # bike HR, run HR, run pace — Friel's names
-    "Z1": ("Recovery", 1), "Z2": ("Aerobic", 2), "Z3": ("Tempo", 3),
-    "Z4": ("Sub-threshold", 4), "Z5a": ("Super-threshold", 5),
-    "Z5b": ("Aerobic capacity", 5), "Z5c": ("Anaerobic capacity", 6),
+_FRIEL7: dict[str, str] = {  # bike HR, run HR, run pace — Friel's names
+    "Z1": "Recovery", "Z2": "Aerobic", "Z3": "Tempo",
+    "Z4": "Sub-threshold", "Z5a": "Super-threshold",
+    "Z5b": "Aerobic capacity", "Z5c": "Anaerobic capacity",
 }
-_CSS5: dict[str, tuple[str, int]] = {  # swim pace, % of CSS speed
-    "Recovery": ("Easy, technique", 1), "Endurance": ("Aerobic base", 2),
-    "Threshold": ("At CSS", 4), "VO2max": ("Fast aerobic", 5), "Sprint": ("Speed", 6),
+_CSS5: dict[str, str] = {  # swim pace, % of CSS speed
+    "Recovery": "Easy, technique", "Endurance": "Aerobic base",
+    "Threshold": "At CSS", "VO2max": "Fast aerobic", "Sprint": "Speed",
 }
 
 #: Boundaries stay out of the Pydantic surface model below — they are the shared
 #: `zone_defaults` rows, and a union-typed dict field would copy and re-validate
 #: them on every import for no gain.
-_BAND_SETS: dict[str, tuple[list[ZoneBoundary], dict[str, tuple[str, int]]]] = {
+_BAND_SETS: dict[str, tuple[list[ZoneBoundary], dict[str, str]]] = {
     "coggan6": (BIKE_POWER_DEFAULTS, _COGGAN6),
     "friel7_bike_hr": (BIKE_HR_DEFAULTS, _FRIEL7),
     "friel7_run_hr": (RUN_HR_DEFAULTS, _FRIEL7),
@@ -476,7 +474,7 @@ def _zone_scales(anchors: dict, *, unreadable: bool = False) -> list[ProfileZone
             name = str(band["name"])
             lo = float(band["lower"])
             hi = float(band["upper"]) if band["upper"] is not None else None
-            label, tone = meta.get(name, ("", 1))
+            label, tone = meta.get(name, ""), ZONE_RANKS.get(name, 1)
             zones.append(
                 ProfileZone(
                     name=name, label=label, tone=tone,

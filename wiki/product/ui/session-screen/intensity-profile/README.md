@@ -7,7 +7,7 @@ built: done
 # Intensity profile
 
 Each step of a planned session is a segment as wide as it lasts and as tall as its intensity, on the
-Session screen. The main effort is in ink, the rest in grey, the threshold a dashed line behind. A session of one step without a target has none: it would only repeat the step.
+Session screen. A step with a target wears its zone's colour, the rest grey, the threshold a dashed line behind. A session of one step without a target has none: it would only repeat the step.
 
 It never invents a shape. A step with no target is lightly hatched. A percent or zone target is drawn at
 its own height before the athlete has the threshold ("98% FTP" at 0.98). One with no height of its own (an
@@ -28,3 +28,6 @@ Lists: [FEAT-005](../../../../design-direction/evaluation/feature-inventory.md),
 - AC-3: WHEN a step has no duration THEN it takes a fixed share, outlined, labelled by its distance or as
   open.
 - AC-4: WHEN a session is one step without a target THEN the card draws no profile.
+- AC-5: WHEN a step has a target THEN it wears the colour of the zone that target falls in, from the
+  athlete's zone tables, else the defaults.
+  verified: tests/traen/pages/dashboard/test_step_targets.py::test_sweet_spot_profile_follows_the_block

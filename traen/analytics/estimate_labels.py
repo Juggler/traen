@@ -19,7 +19,7 @@ its label from HERE (`training_load`, `training_forecast`, `thresholds`, the
 dashboard), so the claim is made once and cannot drift between surfaces.
 ``tests/traen/test_honest_estimates.py`` holds each surface to it.
 
-Pure strings: no imports, so any layer may read it.
+Pure strings and one pure function: no imports, so any layer may read it.
 """
 
 from __future__ import annotations
@@ -46,6 +46,43 @@ CSS_LABEL = (
     "critical swim speed: a training anchor that sits at or slightly above lactate "
     "steady state, so CSS pace is threshold or just above, not a steady aerobic pace"
 )
+
+#: The Stats chart's TSB bars are coloured by band, at Joe Friel's coaching edges in TSB points
+#: (E-S195). The edges are a coach's experience, not validated thresholds (no study validates a TSB
+#: band; E-S95), so each band is named by where the last days' load sits against the longer average,
+#: never by risk, readiness or form, and only the history is banded: a drafted day carries no flag
+#: (``traen.analytics.forecast.models``). Absolute points, not a share of CTL: a percentage band is an
+#: acute:chronic ratio band (E-S196). The dashboard alone carries them; ``training_load`` and
+#: ``training_forecast`` print no band. Ordered as the chart stacks them, top down: key, range, words.
+TSB_BANDS: tuple[tuple[str, str, str], ...] = (
+    ("far_below", "Above +25", "load far below average"),
+    ("below", "+5 to +25", "load below average"),
+    ("near", "\u221210 to +5", "load near average"),
+    ("above", "\u221230 to \u221210", "load above average"),
+    ("far_above", "Below \u221230", "load far above average"),
+)
+#: The four edges between the bands, lowest first, in TSB points.
+TSB_EDGES: tuple[float, ...] = (-30.0, -10.0, 5.0, 25.0)
+TSB_BANDS_NOTE = "TSB's colour edges are Joe Friel's coaching ranges, not tested thresholds"
+
+
+def tsb_band(tsb: float | None) -> str | None:
+    """The band of one day's TSB, on the value the chart prints (one decimal), or None without one.
+    An edge belongs to the band nearer zero: -30.0 is above average, +25.0 below it."""
+    if tsb is None:
+        return None
+    value = round(tsb, 1)
+    far_above, above, below, far_below = TSB_EDGES
+    if value < far_above:
+        return "far_above"
+    if value < above:
+        return "above"
+    if value <= below:
+        return "near"
+    if value <= far_below:
+        return "below"
+    return "far_below"
+
 
 #: Keyed as the surfaces key them: the load model's lower-case metric names, and
 #: the threshold pipeline's anchor ids (``AnchorId.FTP.value``, ``AnchorId.CSS.value``).

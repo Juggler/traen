@@ -29,6 +29,7 @@ from tests.traen.pages.dashboard.stats_seed import (
     snapshot,
     week,
 )
+from traen.analytics.estimate_labels import tsb_band
 from traen.analytics.forecast.estimator import estimate_session_tss
 from traen.analytics.zones_view import build_threshold_dict, resolver_inputs
 from traen.coach.commitments import put_commitment
@@ -283,8 +284,20 @@ def test_the_trajectory_carries_no_blocks_target_or_races():
 
 def test_the_trajectory_keeps_what_the_figures_are(season):
     view = season.views["load.trajectory"]
-    assert view.note == "CTL, ATL and TSB describe training, not fitness"
+    assert view.note.startswith("CTL, ATL and TSB describe training, not fitness. ")
+    assert "not tested thresholds" in view.note
     assert "not a measure of fitness" in view.options[0].plot.labels["ctl"]
+
+
+def test_only_the_history_carries_a_tsb_band_and_the_plot_names_every_band(season):
+    """Each past day's TSB band rides beside its value; a drafted day carries none (E-S195: a band is
+    drawn on what was done, never as a flag on the plan)."""
+    plot = season.views["load.trajectory"].options[0].plot
+    assert plot.past.band == [tsb_band(v) for v in plot.past.tsb]
+    assert any(plot.past.band)
+    assert plot.ahead.band == []
+    assert [b.key for b in plot.bands] == ["far_below", "below", "near", "above", "far_above"]
+    assert set(plot.past.band) - {None} <= {b.key for b in plot.bands}
 
 
 def test_the_trajectory_card_reads_todays_ctl_and_says_where_the_drafted_weeks_end(season):

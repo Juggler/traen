@@ -25,7 +25,7 @@ Bump `schema_version` on any breaking change.
 from __future__ import annotations
 
 import datetime as _dt
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
@@ -111,20 +111,36 @@ class LoadDay(BaseModel):
 
 
 class LoadSeries(BaseModel):
-    """CTL, ATL and TSB by the day from ``start``; empty with no ``start``."""
+    """CTL, ATL and TSB by the day from ``start``; empty with no ``start``. ``band`` is each day's TSB
+    band (``estimate_labels.tsb_band``, which the page hands in: the schemas import no analytics), on
+    the history only: a drafted day's is never sent."""
 
     model_config = ConfigDict(extra="forbid")
     start: date | None = None
     ctl: list[float | None] = Field(default_factory=list)
     atl: list[float | None] = Field(default_factory=list)
     tsb: list[float | None] = Field(default_factory=list)
+    band: list[str | None] = Field(default_factory=list)
 
     @classmethod
-    def of(cls, days: Sequence[Any]) -> LoadSeries:
+    def of(cls, days: Sequence[Any], *, band_of: Callable[[float | None], str | None] | None = None) -> LoadSeries:
         """The columns of consecutive days, each with its ``date``, ``ctl``, ``atl`` and ``tsb``: a
-        :class:`LoadDay`, or a load curve's own point, read as it is."""
+        :class:`LoadDay`, or a load curve's own point, read as it is. ``band_of`` names each day's TSB
+        band, for the history."""
+        if not days:
+            return cls()
         return cls(start=days[0].date, ctl=[d.ctl for d in days], atl=[d.atl for d in days],
-                   tsb=[d.tsb for d in days]) if days else cls()
+                   tsb=[d.tsb for d in days], band=[band_of(d.tsb) for d in days] if band_of else [])
+
+
+class TsbBandView(BaseModel):
+    """One band of the load chart's TSB bars (``estimate_labels.TSB_BANDS``): its key, its range in
+    TSB points, and where the last days' load sits against the longer average."""
+
+    model_config = ConfigDict(extra="forbid")
+    key: str
+    range: str
+    words: str
 
 
 class LoadTrajectoryPlot(BaseModel):
@@ -144,6 +160,10 @@ class LoadTrajectoryPlot(BaseModel):
     ahead: LoadSeries = Field(default_factory=LoadSeries)
     #: What CTL/ATL/TSB ARE (``traen.analytics.estimate_labels``, G5 card 14).
     labels: dict[str, str] = Field(default_factory=dict)
+    #: The TSB bars' bands, top down, as ``past.band`` names them (E-S195).
+    bands: list[TsbBandView] = Field(default_factory=list)
+    #: The edges between those bands, lowest first, in TSB points: the key's ticks.
+    edges: list[float] = Field(default_factory=list)
 
 
 class IntensityWeeksPlot(BaseModel):
@@ -704,6 +724,9 @@ class ProfileSegmentView(BaseModel):
     model_config = ConfigDict(extra="forbid")
     duration_s: float | None = None
     intensity: float | None = None
+    #: The intensity rank of the zone ``intensity`` sits in (``zone_defaults.ZONE_RANKS``, 1 to 6), the
+    #: colour the segment is drawn in; None wherever ``intensity`` is.
+    zone_rank: int | None = None
     #: Why ``duration_s`` is None. Exactly one of the two is set.
     unresolved: StepProfileUnresolved | None = None
 
