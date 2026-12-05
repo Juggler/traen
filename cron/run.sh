@@ -7,9 +7,8 @@
 #   sync — the 8-hourly mirror pull, then `traen doctor`, whose CRITICAL findings
 #   (a dead feed, a stalled pull) make the slot exit non-zero: a red here always
 #   means something a human must fix.
-#   evening — one push to each athlete whose check-in on Today is still unanswered
-#   (traen/notifications/evening.py); red when push is not configured or an athlete's
-#   read raised, never for a device that refused a push.
+#   evening — the push for a check-in on Today still unanswered: `traen notify remind`,
+#   whose --help says when it exits non-zero (traen/notifications/evening.py).
 #
 # `timeout` stands in for step-level timeouts: SIGTERM at the cap, -k adds a
 # SIGKILL grace so a hung step cannot outlive its slot. The Job's own timeout

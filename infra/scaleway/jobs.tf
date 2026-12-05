@@ -1,8 +1,7 @@
 # traen's scheduled work: one Serverless Job per cron/run.sh slot (ARCH-003). Since the
 # routine Jobs went (2026-10-28) two slots: `sync`, the 8-hourly Garmin mirror pull, then
-# `traen doctor`; and `evening`, the 20:00 push when a check-in on Today is still unanswered
-# (WORKLOG D216), on Copenhagen's wall clock, which the platform's cron keeps across daylight
-# saving.
+# `traen doctor`; and `evening`, the 20:00 push for an unanswered check-in (WORKLOG D216), on
+# Copenhagen's wall clock, which the platform's cron keeps across daylight saving.
 #
 # THE SLOT TABLE — held by the `job-schedule-lockstep` harness check against
 # cron/run.sh's slots and the Cloudflare freshener's cron in

@@ -175,6 +175,14 @@ def last_log_at(s: Session, kind: NotificationKind, *, delivered: bool) -> dt.da
         NotificationLog.kind == kind.value, reached)).scalar()
 
 
+def delivered_for(s: Session, kind: NotificationKind, source_id: str) -> bool:
+    """Whether a ``kind`` push for ``source_id`` already reached one of this athlete's devices: the
+    evening reminder's once-a-day key, its ``source_id`` being the athlete's day."""
+    return s.execute(select(NotificationLog.id).where(
+        NotificationLog.kind == kind.value, NotificationLog.source_id == source_id, NotificationLog.delivered > 0,
+    ).limit(1)).first() is not None
+
+
 def recent_logs(s: Session, limit: int = 5) -> list[dict]:
     rows = s.execute(
         select(NotificationLog).order_by(NotificationLog.created_at.desc(), NotificationLog.id.desc()).limit(limit)

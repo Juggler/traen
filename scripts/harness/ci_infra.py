@@ -390,7 +390,7 @@ def check_job_schedule_lockstep(
 ) -> CheckResult:
     """Each Scaleway Job runs a real `cron/run.sh` slot, ends in time, and stays clear of the freshener.
 
-    `infra/scaleway/jobs.tf`'s `scheduled_jobs` table (today `mirror-sync` alone) copies facts that live in
+    `infra/scaleway/jobs.tf`'s `scheduled_jobs` table (`mirror-sync` and `evening-push`) copies facts that live in
     `cron/run.sh` and `infra/garmin-token-freshener/wrangler.jsonc`. Each Job must run a slot `run.sh` has a
     case for; have a timeout above that slot's worst case (every `timeout` cap plus its `-k` grace, summed)
     and at most `SCALEWAY_JOB_MAX_S`; fit that worst case inside its cron cadence; not retry

@@ -20,7 +20,6 @@ or, for the reminder, the evening's clock.
 
 ## Open questions
 
-- A real phone test at traen.org is still the owner's to do. When?
 - Boundary: the trigger is a plugin write or the evening reminder, and what the athlete gets is this page. Right?
 - Should Claude's reason for a plan change also show in the app, where the push points?
 

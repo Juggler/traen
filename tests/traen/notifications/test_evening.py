@@ -1,16 +1,18 @@
 """The evening reminder: one push when a check-in Today asks is still unanswered, never one per
-question, never a second the same evening, under the check-ins switch; and ``traen notify remind``,
-the command the evening Job runs.
+question, never a second the same day, only in the athlete's own evening, under the check-ins switch;
+and ``traen notify remind``, the command the evening Job runs.
 
-On the real clock, like the other push tests: the once-an-evening window compares the process clock
-with the log's. The transport is stubbed at the dispatcher's send seam; the check-ins, answers,
-switches, devices and log are the real RLS-scoped rows.
+On the real clock, like the other push tests, with the athlete's zone pinned to a fixed offset that
+makes now 20:xx on their clock (``evening``), or 04:xx where the test says so. The transport is
+stubbed at the dispatcher's send seam; the check-ins, answers, switches, devices and log are the real
+RLS-scoped rows.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 
+import pytest
 from sqlalchemy import select
 from typer.testing import CliRunner
 
@@ -23,12 +25,25 @@ from traen.db.tenancy import provision_user
 from traen.interactions.store import create_check_in, record_check_in_answer
 from traen.notifications import store
 from traen.notifications.evening import remind_open_check_ins
-from traen.timezone import athlete_today
+from traen.timezone import athlete_today, use_athlete_zone
 
 EMAIL = "evening@example.com"
 OTHER = "someone-else@example.com"
 PHONE = "https://web.push.apple.com/phone"
 OTHER_PHONE = "https://web.push.apple.com/other-phone"
+
+
+def _zone_at(hour: int) -> dt.timezone:
+    """A fixed-offset zone whose clock reads ``hour``:xx now."""
+    offset = hour - dt.datetime.now(dt.timezone.utc).hour
+    return dt.timezone(dt.timedelta(hours=(offset + 12) % 24 - 12))
+
+
+@pytest.fixture(autouse=True)
+def evening():
+    """Every athlete's clock reads 20:xx, over any scope inside the test."""
+    with use_athlete_zone(_zone_at(20)):
+        yield
 
 
 def _athlete(subject: str = EMAIL, *endpoints: str) -> object:
@@ -108,7 +123,7 @@ def test_nothing_is_pushed_when_every_check_in_is_answered_or_none_is_asked_toda
     assert cap.sent == [] and _logs(aid) == []
 
 
-def test_a_second_run_the_same_evening_is_not_a_second_buzz(monkeypatch):
+def test_a_second_run_the_same_day_is_not_a_second_buzz(monkeypatch):
     configure_push(monkeypatch)
     cap = capture_sends(monkeypatch)
     aid = _athlete()
@@ -116,8 +131,24 @@ def test_a_second_run_the_same_evening_is_not_a_second_buzz(monkeypatch):
     with use_athlete(aid):
         assert remind_open_check_ins().push.delivered == 1
         again = remind_open_check_ins()
-    assert again.open == 1 and again.push.skipped == "coalesced"
+    assert (again.open, again.skipped, again.push) == (1, "already reminded", None)
     assert len(cap.sent) == 1 and len(_logs(aid)) == 1
+
+
+def test_an_athlete_whose_clock_is_not_evening_is_not_woken(monkeypatch):
+    """The Job fires on Copenhagen's clock; an athlete far east would be pushed at night about a day
+    that has just begun (the review of D216)."""
+    configure_push(monkeypatch)
+    cap = capture_sends(monkeypatch)
+    aid = _athlete()
+    with use_athlete_zone(_zone_at(4)):
+        _check_in(aid, "Left knee pain 0-10?")
+        with use_athlete(aid):
+            out = remind_open_check_ins()
+        result = CliRunner().invoke(app, ["notify", "remind", "--all"])
+    assert (out.skipped, out.open, out.push) == ("not evening", 0, None) and out.local_time.startswith("04:")
+    assert result.exit_code == 0 and "not evening there: not reminded" in result.output
+    assert cap.sent == [] and _logs(aid) == []
 
 
 def test_the_check_ins_switch_silences_the_reminder_too(monkeypatch):
@@ -169,6 +200,24 @@ def test_the_command_fails_when_push_is_not_configured_and_a_dry_run_still_count
     assert dry.exit_code == 0, dry.output
     assert "1 of 1 check-in(s) unanswered · dry run: nothing sent" in dry.output
     assert cap.sent == []
+
+
+def test_a_push_that_raised_inside_fails_the_run(monkeypatch):
+    """``notify`` never raises: a crash in its read or record step comes back as a skip, which a green
+    run would hide from the failed-run alert (the review of D216)."""
+    configure_push(monkeypatch)
+    capture_sends(monkeypatch)
+    aid = _athlete()
+    _check_in(aid, "Left knee pain 0-10?")
+
+    def broken(*_a, **_k):
+        raise RuntimeError("log insert failed")
+
+    monkeypatch.setattr(store, "record_log", broken)
+    result = CliRunner().invoke(app, ["notify", "remind", "--all"])
+    assert result.exit_code == 2, result.output
+    assert "[FAILED] the push error: RuntimeError" in result.output
+    assert "1 failed" in result.output
 
 
 def test_one_athletes_failing_read_never_stops_the_others(monkeypatch):

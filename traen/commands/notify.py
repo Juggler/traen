@@ -79,8 +79,8 @@ def notify_remind(
     """Push once to each athlete whose check-in on Today is still unanswered (the evening reminder).
 
     One line per athlete, then a summary. Exits 1 when push is not configured (a run that could
-    send nothing), 2 when an athlete's read raised (the others still ran); a push a device refused
-    is the profile card's to show, not a failed run.
+    send nothing), 2 when an athlete's reminder raised, in the read or the push (the others still
+    ran); a device that refused a push is the profile card's to show, not a failed run.
     """
     from sqlalchemy import select
 
@@ -105,32 +105,42 @@ def notify_remind(
             targets = list(s.execute(select(User.subject).order_by(User.subject)).scalars())
     else:
         targets = [athlete]
-    failed = with_open = pushed = 0
+    failed = with_open = reminded = 0
     for subject in targets:
         try:
             with use_athlete(resolve_athlete_id(subject)):
                 outcome = remind_open_check_ins(dry_run=dry_run)
         except UnknownSubjectError:
             typer.echo(f"{subject}: not a provisioned user — skipping", err=True)
-            raise typer.Exit(2) from None
+            failed += 1
+            continue
         except Exception as exc:  # noqa: BLE001 - one athlete's failure, by its type only; the rest still run
             if not all_athletes:
                 raise
             failed += 1
             typer.echo(f"{subject}: [FAILED] the read raised {error_fields(exc)[0]} — not reminded")
             continue
-        line = f"{subject}: {outcome.day} · {outcome.open} of {outcome.asked} check-in(s) unanswered"
-        if outcome.open:
-            with_open += 1
-        if outcome.push is not None:
-            push = outcome.push
-            pushed += push.sent
-            line += (f" · nothing sent: {push.skipped}" if push.skipped else
-                     f" · delivered {push.delivered} of {push.devices} device(s)")
+        line = f"{subject}: {outcome.day} {outcome.local_time}"
+        if outcome.skipped == "not evening":
+            typer.echo(f"{line} · not evening there: not reminded")
+            continue
+        line += f" · {outcome.open} of {outcome.asked} check-in(s) unanswered"
+        with_open += bool(outcome.open)
+        push = outcome.push
+        if outcome.skipped:
+            line += f" · {outcome.skipped}"
+        elif push is not None and push.skipped and push.skipped.startswith("error"):
+            failed += 1  # notify never raises: a crash in its read or record step comes back as this
+            line = f"{subject}: [FAILED] the push {push.skipped} — whether it reached a device is unknown"
+        elif push is not None and push.skipped:
+            line += f" · nothing sent: {push.skipped}"
+        elif push is not None:
+            reminded += push.sent
+            line += f" · delivered {push.delivered} of {push.devices} device(s)"
         elif outcome.open and dry_run:
             line += " · dry run: nothing sent"
         typer.echo(line)
-    typer.echo(f"evening: {len(targets)} athlete(s), {with_open} with an unanswered check-in, {pushed} reminded"
+    typer.echo(f"evening: {len(targets)} athlete(s), {with_open} with an unanswered check-in, {reminded} reminded"
                + (f", {failed} failed" if failed else "") + (" (dry run)" if dry_run else ""))
     if failed:
         raise typer.Exit(2)

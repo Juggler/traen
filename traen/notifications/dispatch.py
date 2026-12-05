@@ -384,15 +384,10 @@ def notify_plan_items_change(write_id: str) -> NotifyOutcome:
     )
 
 
-#: The evening reminder goes at most once an evening: a second run of the evening Job (a manual run,
-#: a retry) inside this window is coalesced, and the next evening's, 24 h on, is not.
-REMINDER_ONCE_WINDOW = dt.timedelta(hours=12)
-
-
 def notify_check_in_reminder(prompts: list[str], day: dt.date) -> NotifyOutcome:
-    """Check-ins Today asks on ``day`` are still unanswered in the evening (``traen.notifications.evening``):
-    ONE push however many, titled by how many, its text their questions; a tap opens Today. Under
-    the check-ins switch, at most once an evening (:data:`REMINDER_ONCE_WINDOW`)."""
+    """Check-ins Today asks on ``day`` are still unanswered in the evening (``traen.notifications.evening``,
+    which sends it once a day): ONE push however many, titled by how many, its text their questions,
+    its ``source_id`` the day; a tap opens Today. Under the check-ins switch."""
     count = len(prompts)
     return notify(
         NotificationKind.CHECK_IN_REMINDER,
@@ -401,7 +396,6 @@ def notify_check_in_reminder(prompts: list[str], day: dt.date) -> NotifyOutcome:
         navigate=NAVIGATE_TODAY,
         tag="traen-check-in-reminder",
         source_id=day.isoformat(),
-        coalesce_within=REMINDER_ONCE_WINDOW,
     )
 
 

@@ -113,11 +113,9 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
   next fire, eight hours on, pulls whatever a failed one missed. A failed run raises the
   failed-run alert.
 - **The evening push** (WORKLOG D216) runs on Copenhagen's wall clock, which the platform's cron
-  keeps across daylight saving, so it fires at 20:00 there all year (19:00 UTC in winter, 18:00 in
-  summer). It pushes once to each athlete whose check-in on Today is still unanswered
-  (`traen/notifications/evening.py`), at most once an evening, and fails the slot only when push is
-  not configured or an athlete's read raised; a device that refused a push shows on the profile
-  card. `traen notify remind --athlete <subject> --dry-run` counts without sending.
+  keeps across daylight saving: 19:00 UTC in winter, 18:00 in summer. What it sends, and when the
+  slot fails: `traen/notifications/evening.py` and `traen notify remind --help`. A run by hand
+  counts with `--dry-run`; without it, it uses up that day's reminder.
 - **The doctor fails the slot on CRITICAL findings, and on a check it could not run.** An athlete
   whose check raises is named by the error's type ("the check raised …"), the others are still
   checked, and the slot fails (exit 2; `traen/commands/doctor.py`). An athlete whose feed is expected to
