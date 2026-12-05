@@ -202,9 +202,10 @@ def test_each_protocol_test_stream_is_read_once_per_request(seed_coach_db, page)
 #: since PR B of package 3: one EXISTS for the Plan tab's flag (has_plan). Stats 39 since plan-store
 #: package 5: the commitment filter reads the standing facts' windows on the page's own session (one
 #: statement, only when the athlete has a commitment, as this fixture's has), where the season row
-#: was read before on a connection of its own that this count never saw.
+#: was read before on a connection of its own that this count never saw. Stats 40 since D217: Long
+#: sessions reads the provider keys of the activities its bars open (one statement).
 CEILINGS = {"today": 26, "week": 28, "session_run_test": 24, "session_w26": 24,
-            "activity_run_test": 26, "activity_ftp": 26, "stats": 39}
+            "activity_run_test": 26, "activity_ftp": 26, "stats": 40}
 
 
 def test_pages_stay_under_their_statement_ceilings(seed_coach_db):

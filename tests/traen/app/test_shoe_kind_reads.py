@@ -33,7 +33,9 @@ from traen.db.tenancy import provision_user
 #: (D191): one read of the year's run and ride laps. The snapshot reads more since a session today is costed
 #: on today's own set (E-S185, ``zones_view.day_inputs``): one EXISTS for an activity started today (27 to 28
 #: with no run today), and where today's run is done, as with shoes, the second set's reads (39 to 42).
-WITH_SHOES = {"today": 25, "session": 21, "snapshot": 42, "shoes": 15}
+#: One more since Long sessions' bars open their activity (D217): the provider keys of the runs and rides
+#: the card draws (42 to 43; none with no run or ride, as with no shoes).
+WITH_SHOES = {"today": 25, "session": 21, "snapshot": 43, "shoes": 15}
 #: The same pages for an athlete with no shoes.
 NO_SHOES = {"today": 21, "session": 18, "snapshot": 28, "shoes": 5}
 
