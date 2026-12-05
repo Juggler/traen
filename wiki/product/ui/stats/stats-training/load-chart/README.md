@@ -18,7 +18,7 @@ describes training, not fitness or readiness (WORKLOG D215).
 ## Works when
 
 - AC-1: WHEN a day is past THEN its TSB bar wears its band's colour, and a drafted day's bar is grey.
-  verified: tests/traen/e2e/test_stats_cards.py::test_each_past_tsb_bar_wears_its_band_and_the_planned_ones_none
+  verified: tests/traen/e2e/test_stats_cards.py::test_each_past_tsb_bar_wears_its_band_and_the_drafted_days_are_a_dashed_line
 - AC-2: WHEN TSB sits on an edge THEN it falls in the band nearer zero.
   verified: tests/traen/test_honest_estimates.py::test_a_tsb_edge_belongs_to_the_band_nearer_zero_on_the_printed_value
 - AC-3: WHEN the chart is served THEN only the history carries a band, and every band is named.
