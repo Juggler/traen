@@ -45,7 +45,7 @@ def build_dashboard_snapshot(
     acts = load_activities(session, as_of)
     ctx = build_stats_context(session, acts, as_of=as_of, plan=build_stats_plan(session, as_of=as_of))
     load = build_load_views(ctx)
-    volume = build_volume_views(acts, ctx)
+    volume = build_volume_views(session, acts, ctx)
     progress = build_progress_views(session, ctx)
     performance = build_performance_views(session, acts, ctx)
     wellness = build_wellness_views(session, as_of=as_of)

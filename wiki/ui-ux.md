@@ -194,7 +194,9 @@ you bring up to it. The
    150 to 300 ms; `app.css` stops it all under `prefers-reduced-motion`.
 
 Primary actions, navigation items, row actions and the answers of a check-in are at least 44 × 44
-CSS px; a 0 to 10 scale takes two rows, 0 to 5 and 6 to 10 (owner, 2026-12-02). A new screen opens
+CSS px; a 0 to 10 scale takes two rows, 0 to 5 and 6 to 10 (owner, 2026-12-02). A chart's mark that
+opens a page (a week's bar, a best effort) is as wide as the chart draws it, since a finger's first tap
+only shows its readout and the second opens it (`web/src/lib/stats/pointer.js`). A new screen opens
 at its top, and Back or Forward returns to where a screen was left (`web/src/lib/scrollMemory.js`).
 
 ## Responsive behaviour

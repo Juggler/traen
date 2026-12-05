@@ -70,12 +70,30 @@ class WeekBar(BaseModel):
     planned: float | None = None
 
 
+class WeekSession(BaseModel):
+    """The one session a long-sessions bar stands for, which a tap on the bar opens: a planned
+    session by its id (the session page) or a done activity by its key (the activity page)."""
+
+    model_config = ConfigDict(extra="forbid")
+    session_id: str | None = None
+    activity_key: str | None = None
+
+    @model_validator(mode="after")
+    def _one(self) -> Self:
+        if (self.session_id is None) == (self.activity_key is None):
+            raise ValueError("a week's session is a planned session or a done activity, one of the two")
+        return self
+
+
 class WeekBarsPlot(BaseModel):
     """Weeks from ``start`` (a Monday), one value each in ``done`` and ``planned``: the week at
     ``current`` holds today, the ones before it are past and the ones after it drafted. The load,
     hours, distance and long-session cards leave ``planned`` None on a past week, so the past is
     solid only; ``done`` is None on a drafted week, which has not happened. A distance has no
-    planned value at all: a plan states one for only some sessions."""
+    planned value at all: a plan states one for only some sessions.
+
+    A tap on a bar opens what it stands for: the session in ``sessions`` where the plot has them
+    (Long sessions; None for a week with none), else its week on the Calendar."""
 
     model_config = ConfigDict(extra="forbid")
     kind: Literal[PlotKind.WEEK_BARS] = PlotKind.WEEK_BARS
@@ -85,6 +103,7 @@ class WeekBarsPlot(BaseModel):
     current: int
     done: list[float | None] = Field(default_factory=list)
     planned: list[float | None] = Field(default_factory=list)
+    sessions: list[WeekSession | None] | None = None
 
     def bars(self, since: int = 0) -> list[WeekBar]:
         """The weeks as rows from the ``since``-th on, for a builder's sentence: the plot's own

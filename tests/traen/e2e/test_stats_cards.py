@@ -19,6 +19,7 @@ schema, the index, a range the data does not reach, and a phone turned sideways 
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 
@@ -94,8 +95,10 @@ _AUDIT = """(card) => {
   const cut = [...card.querySelectorAll('h3, .metric')].filter((el) => el.scrollWidth > el.clientWidth + 1)
     .map((el) => el.textContent.trim());
   const plot = card.querySelector('[data-plot]');
+  // A chart's marks that open a page ([data-mark]) are as wide as the chart gives a week: a finger's first
+  // tap only pins the readout that names the mark, so a narrow bar is never opened by mistake.
   const small = [...document.querySelectorAll('button, a[href], [role="radio"], input, select, textarea')]
-    .filter((el) => visible(el) && !el.closest('[inert]') && !el.disabled)
+    .filter((el) => visible(el) && !el.closest('[inert]') && !el.disabled && !el.matches('[data-mark]'))
     .map((el) => ({ name: (el.getAttribute('aria-label') || el.textContent).trim().slice(0, 40),
                     r: el.getBoundingClientRect() }))
     .filter((c) => c.r.width < 44 - 0.5 || c.r.height < 44 - 0.5)
@@ -613,6 +616,106 @@ def test_a_chip_stays_chosen_after_opening_an_activity_and_coming_back(page_fact
     expect(card).to_have_count(0, timeout=TIMEOUT)  # Stats has gone, so what comes back is a new card
     page.go_back()
     expect(card.get_by_role("radio", name="Run", exact=True)).to_be_checked(timeout=TIMEOUT)
+    assert not errors, f"Stats threw: {errors}"
+
+
+def _marks(card):
+    """A chart's bars that open a page: links, one tab stop for the chart (stats/pointer.js)."""
+    return card.locator("[data-plot] a[data-mark]")
+
+
+def _week_back(card, weeks: int):
+    """The bar `weeks` before the chart's tab stop (this week, or the last week drawn), and its link."""
+    links = _marks(card)
+    stop = links.evaluate_all("(els) => els.findIndex((e) => e.getAttribute('tabindex') === '0')")
+    assert stop >= weeks, "the chart's tab stop has weeks before it"
+    bar = links.nth(stop - weeks)
+    return bar, bar.get_attribute("href")
+
+
+def _week_title(href: str) -> str:
+    """The Calendar's name for a week at least two weeks back: its ISO week number."""
+    return f"Week {dt.date.fromisoformat(href.rsplit('/', 1)[1]).isocalendar().week}"
+
+
+@pytest.mark.parametrize("view", ["load.weekly", "plan.completion", "int.weekly"])
+def test_a_click_on_a_week_opens_it_on_the_calendar_and_back_returns(page_factory, dashboard_url, shared_seed, view):
+    """On a wide screen a click on a week's bar opens that week on the Calendar at once, and Back is Stats
+    again on that card."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
+    page, errors = _open(page_factory, dashboard_url, f"#/stats/{view}", WIDE)
+    card = _card(page, view)
+    expect(_marks(card).first).to_be_attached(timeout=TIMEOUT)
+    bar, href = _week_back(card, 2)
+    assert re.fullmatch(r"#/calendar/\d{4}-\d{2}-\d{2}", href), href
+    bar.click()
+    expect(page).to_have_url(re.compile(re.escape(href) + "$"), timeout=TIMEOUT)
+    expect(page.locator("h2.wtitle")).to_have_text(_week_title(href), timeout=TIMEOUT)
+    page.go_back()
+    expect(page).to_have_url(re.compile(rf"#/stats/{re.escape(view)}$"), timeout=TIMEOUT)
+    expect(_card(page, view)).to_be_visible(timeout=TIMEOUT)
+    assert not errors, f"Stats threw: {errors}"
+
+
+def test_a_finger_opens_a_week_on_its_second_tap(page_factory, dashboard_url, shared_seed):
+    """On a phone the first tap on a bar only pins its readout, which says a second tap opens it; a tap on
+    another bar moves the readout there; the second tap on the same bar opens its week."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
+    page, errors = _open(page_factory, dashboard_url, "#/stats/load.weekly", PHONE)
+    card = page.locator('[data-view="load.weekly"][data-focal]')
+    expect(_marks(card).first).to_be_attached(timeout=TIMEOUT)
+
+    def tap(bar) -> None:
+        box = bar.bounding_box()
+        page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+
+    other, _ = _week_back(card, 3)
+    bar, href = _week_back(card, 2)
+    tap(other)
+    expect(card.locator(".tip")).to_contain_text("Tap again", timeout=TIMEOUT)
+    tap(bar)
+    expect(card.locator(".tip")).to_contain_text("Tap again", timeout=TIMEOUT)
+    expect(page).to_have_url(re.compile(r"#/stats/load\.weekly$"))
+    tap(bar)
+    expect(page).to_have_url(re.compile(re.escape(href) + "$"), timeout=TIMEOUT)
+    expect(page.locator("h2.wtitle")).to_have_text(_week_title(href), timeout=TIMEOUT)
+    assert not errors, f"Stats threw: {errors}"
+
+
+def test_the_keys_move_along_the_weeks_and_enter_opens_one(page_factory, dashboard_url, shared_seed):
+    """A chart's bars are one tab stop, this week's; the arrow keys move along the weeks, each showing its
+    readout, and Enter opens the week."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
+    page, errors = _open(page_factory, dashboard_url, "#/stats/load.weekly", WIDE)
+    card = _card(page, "load.weekly")
+    expect(_marks(card).first).to_be_attached(timeout=TIMEOUT)
+    expect(_marks(card).and_(card.locator('[tabindex="0"]'))).to_have_count(1)
+    bar, href = _week_back(card, 2)
+    _week_back(card, 0)[0].focus()
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("ArrowLeft")
+    expect(bar).to_be_focused()
+    monday = dt.date.fromisoformat(href.rsplit("/", 1)[1])
+    expect(card.locator(".tip")).to_contain_text(f"W{monday.isocalendar().week:02d}")
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(re.compile(re.escape(href) + "$"), timeout=TIMEOUT)
+    assert not errors, f"Stats threw: {errors}"
+
+
+def test_a_long_session_bar_opens_its_session(page_factory, dashboard_url, shared_seed):
+    """Long sessions' bars open the session each stands for: a past week's longest run as its activity, a
+    week ahead's as its planned session; a week with no run opens nothing."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
+    page, errors = _open(page_factory, dashboard_url, "#/stats/vol.longest", WIDE)
+    card = _card(page, "vol.longest")
+    expect(_marks(card).first).to_be_attached(timeout=TIMEOUT)
+    hrefs = _marks(card).evaluate_all("(els) => els.map((e) => e.getAttribute('href'))")
+    assert all(re.fullmatch(r"#/(activity|session)/[^/]+", h) for h in hrefs), hrefs
+    assert not any(h.startswith("#/calendar/") for h in hrefs)
+    bar, href = _week_back(card, 1)
+    assert href.startswith("#/activity/"), href
+    bar.click()
+    expect(page).to_have_url(re.compile(re.escape(href) + "$"), timeout=TIMEOUT)
     assert not errors, f"Stats threw: {errors}"
 
 

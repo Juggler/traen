@@ -20,7 +20,9 @@ Lists: [FEAT-002, FEAT-008](../../../design-direction/evaluation/feature-invento
 
 ## Open questions
 
-- A chart's readout of a point works by pointer only. Should it work by keyboard too?
+- A chart's readout of a point works by pointer only, except on the four charts whose bars open a page
+  ([Training](stats-training/README.md)), where the arrow keys move along the weeks. Should the others
+  read by keyboard too?
 - No real phone has seen the cards yet. Who checks them on one, and when?
 
 ## Works when

@@ -202,6 +202,38 @@ def test_a_drafted_long_session_with_no_history_shows_its_outline(seed_coach_db)
     assert run.takeaway == "Nothing done yet, the longest planned is 1:35 h."
 
 
+def _opens(card) -> dict[str, tuple[str, str] | None]:
+    """Each week's bar, by ISO week: what a tap on it opens (a session or an activity), or None."""
+    def what(o):
+        return None if o is None else ("session", o.session_id) if o.session_id else ("activity", o.activity_key)
+    return {iso_week_of(w.start): what(o) for w, o in zip(card.plot.bars(), card.plot.sessions, strict=True)}
+
+
+def test_a_long_session_bar_opens_the_session_it_stands_for(seed_coach_db):
+    seed_coach_db(weeks={
+        "2026-W40": week("2026-W40", run_session("s_lng0000006", "wed", "Run", 40.0),
+                         run_session("s_lng0000007", "sun", "Long run", 95.0, "long")),
+        "2026-W41": week("2026-W41", run_session("s_lng0000008", "sat", "Long run", 100.0, "long")),
+    })
+    with open_session() as s:
+        add_activity(s, dt.date(2026, 9, 22), minutes=70, km=12.0, key="k-long")
+        add_activity(s, dt.date(2026, 9, 24), minutes=45, km=14.0, key="k-far")
+        add_activity(s, MONDAY, sport=SportType.BIKE, minutes=60, key="k-ride")
+    snap = snapshot()
+    run = _opens(option(snap, "vol.longest", "time.run"))
+    assert run["2026-W39"] == ("activity", "k-long")  # a past week: its longest done
+    assert run["2026-W40"] == ("session", "s_lng0000007")  # this week: its longest planned, done or not
+    assert run["2026-W41"] == ("session", "s_lng0000008")  # a week ahead: its longest planned
+    assert run["2026-W38"] is None  # a week with no run opens nothing
+    # This week with no ride drafted: the ride done so far.
+    assert _opens(option(snap, "vol.longest", "time.bike"))["2026-W40"] == ("activity", "k-ride")
+    km = _opens(option(snap, "vol.longest", "km.run"))
+    assert km["2026-W39"] == ("activity", "k-far")  # the farthest, not the longest
+    assert km["2026-W41"] is None  # a distance has nothing planned
+    # Every other card's bars open their week: they name no session.
+    assert option(snap, "load.weekly", "tss.all").plot.sessions is None
+
+
 def test_long_sessions_with_nothing_yet_is_one_option_with_no_plot():
     card = option(snapshot(), "vol.longest")
     assert card.plot is None and card.takeaway == "No run or ride recorded in the last 26 weeks."

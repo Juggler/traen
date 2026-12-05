@@ -2,18 +2,23 @@
   // A week's done and planned on one axis, shared by weekly load, weekly hours, plan completion and
   // long sessions: done solid, the planned outline behind it, numbers only where they exist (the
   // payload's horizon rule). The current week is the chart's one highlight, and the dashed line marks
-  // today inside it.
+  // today inside it. A bar opens what it stands for (stats/window.js): its week on the Calendar, or on
+  // Long sessions the one session it is; a mouse at once, a finger on the second tap (stats/pointer.js).
   import Frame from "./Frame.svelte";
   import Tip from "./Tip.svelte";
   import { barPath, linear, slots } from "../../stats/scale.js";
   import { dayWithinWeek, thinLabels, weekAxis, weekMonthItems } from "../../stats/layout.js";
   import { shortDate, weekLabel } from "../../dates.js";
-  import { leave } from "../../stats/pointer.js";
+  import { leave, opener, rove } from "../../stats/pointer.js";
 
   let { data } = $props();
   let w = $state(0);
   let h = $state(0);
   let tip = $state(null);
+  const opens = opener();
+  $effect(() => { if (!tip) opens.disarm(); });
+  // What a second tap opens, as the pinned readout says it.
+  const what = $derived(data.sessions ? "opens the session" : "opens the week");
 
   const PAD = { l: 34, r: 2, t: 22, b: 20 };
   const weeks = $derived(data.weeks ?? []);
@@ -37,21 +42,35 @@
   ]);
 
   const SUFFIX = { current: " · so far", drafted: " · drafted" };
-  function show(event, wk) {
+  const title = (wk) => `${weekLabel(wk.iso_week)} · ${shortDate(wk.start)}${SUFFIX[wk.state] ?? ""}`;
+  const rows = (wk) => [
+    ...(wk.done != null ? [["Done", axis.value(wk.done)]] : []),
+    ...(wk.planned != null ? [["Planned", axis.value(wk.planned)]] : []),
+  ];
+  // The readout by the pointer, or (`at`, a week's index) over its bar for a key.
+  function show(event, wk, { tapped = false, at = null } = {}) {
     const box = event.currentTarget.ownerSVGElement.getBoundingClientRect();
+    const top = Math.min(yBase, ...[wk.done, wk.planned].filter((v) => v > 0).map(y));
     tip = {
-      x: event.clientX - box.left, y: event.clientY - box.top,
-      title: `${weekLabel(wk.iso_week)} · ${shortDate(wk.start)}${SUFFIX[wk.state] ?? ""}`,
-      rows: [
-        ...(wk.done != null ? [["Done", axis.value(wk.done)]] : []),
-        ...(wk.planned != null ? [["Planned", axis.value(wk.planned)]] : []),
-      ],
+      x: at == null ? event.clientX - box.left : s.center(at), y: at == null ? event.clientY - box.top : top,
+      title: title(wk), rows: [...rows(wk), ...(tapped ? [["Tap again", what]] : [])],
     };
   }
+
+  // One tab stop for the chart: this week's bar until a key moves on (stats/pointer.js, `rove`).
+  let stop = $state(null);
+  const tabStop = $derived(stop ?? (weeks[nowIndex]?.href ? nowIndex : weeks.findLastIndex((wk) => wk.href)));
 </script>
 
+{#snippet hit(wk, i)}
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <rect x={PAD.l + i * s.step} y={PAD.t} width={s.step} height={Math.max(0, yBase - PAD.t)} class="hit"
+        onpointerenter={(e) => show(e, wk)} onpointerdown={(e) => show(e, wk)}
+        onpointerleave={leave(() => (tip = null))} onpointercancel={() => (tip = null)} />
+{/snippet}
+
 <Frame bind:w bind:h {legend}>
-  <svg width={w} height={h} role="img" aria-label="Done and planned by week, in {data.unit}">
+  <svg width={w} height={h} role="group" aria-label="Done and planned by week, in {data.unit}">
     <text x="0" y="11" class="unit">{axis.name}</text>
     {#each axis.ticks as t}
       {#if t > 0}<line x1={PAD.l} x2={w - PAD.r} y1={y(t)} y2={y(t)} class="grid" />{/if}
@@ -69,10 +88,17 @@
         <path d={barPath(x0 + (planned ? inset : 0), Math.max(1, s.width - (planned ? 2 * inset : 0)), yBase, y(wk.done), 2)}
               class="done" class:now={wk.state === "current"} />
       {/if}
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <rect x={PAD.l + i * s.step} y={PAD.t} width={s.step} height={Math.max(0, yBase - PAD.t)} class="hit"
-            onpointerenter={(e) => show(e, wk)} onpointerdown={(e) => show(e, wk)}
-            onpointerleave={leave(() => (tip = null))} onpointercancel={() => (tip = null)} />
+      {#if wk.href}
+        <a href={wk.href} data-mark tabindex={i === tabStop ? 0 : -1}
+           aria-label="{title(wk)}: {rows(wk).map(([label, value]) => `${label} ${value}`).join(', ') || 'nothing'}"
+           onpointerdown={(e) => opens.down(e)} onclick={(e) => { if (opens.arm(e, i)) show(e, wk, { tapped: true }); }}
+           onkeydown={rove} onfocus={(e) => { stop = i; opens.focus(e, () => show(e, wk, { at: i })); }}
+           onblur={() => opens.blur(() => (tip = null))}>
+          {@render hit(wk, i)}
+        </a>
+      {:else}
+        {@render hit(wk, i)}
+      {/if}
     {/each}
     <line x1={PAD.l} x2={w - PAD.r} y1={yBase} y2={yBase} class="base" />
     {#each labels as label}
@@ -89,4 +115,7 @@
   .planned { fill: none; stroke: var(--ink-1); stroke-width: 1.2; }
   .planned.now { stroke: var(--accent); stroke-width: 1.5; }
   .today { stroke: var(--ink-1); stroke-width: 1.2; stroke-dasharray: 3 3; }
+  a .hit { cursor: pointer; }
+  a:focus-visible { outline: none; }
+  a:focus-visible .hit { stroke: var(--accent); stroke-width: 2; }
 </style>

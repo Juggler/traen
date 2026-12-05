@@ -4,7 +4,7 @@
   // distance (run, read as a pace, faster up) on a log axis, the axis labelled from the anchors. The
   // one highlight is the recent effort at the anchor the card's number speaks for: 20 min on the bike,
   // 5 km on foot. Each point opens its activity: a mouse or a key at once, a finger on the second tap,
-  // after the first has pinned its readout.
+  // after the first has pinned its readout (stats/pointer.js, as every chart's marks that open a page).
   import { MediaQuery } from "svelte/reactivity";
   import Frame from "./Frame.svelte";
   import Tip from "./Tip.svelte";
@@ -12,7 +12,7 @@
   import { paceTicks, thinLabels } from "../../stats/layout.js";
   import { fullDate, shortDate } from "../../dates.js";
   import { anchorWords, bare, measure } from "../../units.js";
-  import { isTap, leave } from "../../stats/pointer.js";
+  import { leave, opener } from "../../stats/pointer.js";
   import { routeHash } from "../../routes.js";
 
   let { data } = $props();
@@ -56,16 +56,8 @@
 
   // On a touch screen the first tap on a point pins its readout and the second opens the activity;
   // a mouse click or a key opens it at once.
-  let pointer = "mouse";
-  let armed = $state(null);
-  $effect(() => { if (!tip) armed = null; });
-  function open(event, p, c) {
-    const key = `${c.period}:${p.anchor}`;
-    if (event.detail === 0 || !isTap({ pointerType: pointer }) || armed === key) return;
-    event.preventDefault();
-    armed = key;
-    show(event, p, c, true);
-  }
+  const opens = opener();
+  $effect(() => { if (!tip) opens.disarm(); });
   function show(event, p, c, tapped = false) {
     const box = event.currentTarget.ownerSVGElement.getBoundingClientRect();
     const same = curves.map((curve) => {
@@ -101,7 +93,8 @@
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <a href={p.activity_key ? routeHash({ kind: "activity", key: p.activity_key }) : undefined}
            aria-label="{c.label}, {anchorWords(p.anchor)}: {measure(p.value, data.unit, data.sport)}"
-           onpointerdown={(e) => (pointer = e.pointerType)} onclick={(e) => open(e, p, c)}
+           onpointerdown={(e) => opens.down(e)}
+           onclick={(e) => { if (opens.arm(e, `${c.period}:${p.anchor}`)) show(e, p, c, true); }}
            onpointerenter={(e) => show(e, p, c)} onpointerleave={leave(() => (tip = null))}
            onpointercancel={() => (tip = null)}>
           <circle cx={x(p.x)} cy={y(p.value)} r={hitR} class="pt-hit" />

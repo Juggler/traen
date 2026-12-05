@@ -10,6 +10,10 @@ week's longest run or ride, as a time or a distance.
 A session's week is that of its day on the ATHLETE'S calendar: the UTC date put a session after
 local midnight in the week before (BH-61). Both cards have the range row (``_range``), opening on
 their 26 weeks. One pass over the activities serves both (``build_volume_views``).
+
+A Weekly volume bar opens its week on the Calendar. A Long sessions bar opens the session it stands
+for (``_long_session``): a past week's longest done, a drafted week's longest planned, and this
+week's longest planned while it has one, whose page shows the result once it is done.
 """
 from __future__ import annotations
 
@@ -17,6 +21,9 @@ import datetime as dt
 from collections import defaultdict
 from collections.abc import Callable
 
+from sqlalchemy.orm import Session
+
+from traen.analytics.week import activity_keys
 from traen.db.models import ActivityResult
 from traen.pages.dashboard._card import (
     chip_view,
@@ -35,9 +42,9 @@ from traen.pages.dashboard._range import (
     with_ranges,
 )
 from traen.pages.dashboard._text import duration_parts, duration_text, km_text
-from traen.pages.dashboard.stats_context import WEEKS_BACK, StatsContext
+from traen.pages.dashboard.stats_context import WEEKS_BACK, StatsContext, WeekSlot
 from traen.plan.dates import monday_of
-from traen.schemas.dashboard import CardOption, OptionText, ViewPayload, WeekBar
+from traen.schemas.dashboard import CardOption, OptionText, ViewPayload, WeekBar, WeekSession
 
 _SPORTS = (("all", "All"), ("run", "Run"), ("bike", "Bike"), ("swim", "Swim"), ("strength", "Strength"))
 _VOLUME_MEASURES = (("tss", "TSS"), ("hours", "Hours"), ("km", "Km"))
@@ -48,6 +55,7 @@ _LONG_MEASURES = (("time", "Time"), ("km", "Km"))
 _DEFAULT_RANGE = "6m"
 
 _Weekly = dict[str, dict[dt.date, float]]
+_WeeklyActivity = dict[str, dict[dt.date, ActivityResult]]
 
 
 def _sunday(day: dt.date) -> dt.date:
@@ -56,13 +64,14 @@ def _sunday(day: dt.date) -> dt.date:
 
 class _Weeks:
     """One pass over the activities: each sport's minutes, distance, longest session and longest
-    distance per week, and All's, on the athlete's calendar."""
+    distance per week, and All's, on the athlete's calendar. ``longest`` and ``farthest`` keep the
+    activity itself (the first of equals), so a Long sessions bar can open it."""
 
     def __init__(self, acts: list[ActivityResult], ctx: StatsContext) -> None:
         self.minutes: _Weekly = defaultdict(lambda: defaultdict(float))
         self.km: _Weekly = defaultdict(lambda: defaultdict(float))
-        self.longest: _Weekly = defaultdict(lambda: defaultdict(float))
-        self.farthest: _Weekly = defaultdict(lambda: defaultdict(float))
+        self.longest: _WeeklyActivity = defaultdict(dict)
+        self.farthest: _WeeklyActivity = defaultdict(dict)
         self.first: dict[str, dt.date] = {}
         for a in acts:
             sport = a.sport_type.value
@@ -72,10 +81,14 @@ class _Weeks:
             for key in ("all", sport):
                 self.minutes[key][week] += mins
                 self.first.setdefault(key, day)
-            self.longest[sport][week] = max(self.longest[sport][week], mins)
+            held = self.longest[sport].get(week)
+            if held is None or mins > float(held.duration_minutes or 0):
+                self.longest[sport][week] = a
             if a.distance_km:
                 self.km[sport][week] += a.distance_km
-                self.farthest[sport][week] = max(self.farthest[sport][week], a.distance_km)
+                held = self.farthest[sport].get(week)
+                if held is None or a.distance_km > (held.distance_km or 0.0):
+                    self.farthest[sport][week] = a
 
 
 # ─── weekly volume ────────────────────────────────────────────────────────────
@@ -124,10 +137,10 @@ def _measure_option(
     )
 
 
-def build_volume_views(acts: list[ActivityResult], ctx: StatsContext) -> dict[str, ViewPayload]:
+def build_volume_views(session: Session, acts: list[ActivityResult], ctx: StatsContext) -> dict[str, ViewPayload]:
     """Weekly volume and Long sessions, over one pass of the activities."""
     weeks = _Weeks(acts, ctx)
-    return {"load.weekly": _weekly_volume(weeks, ctx), "vol.longest": _long_sessions(weeks, ctx)}
+    return {"load.weekly": _weekly_volume(weeks, ctx), "vol.longest": _long_sessions(session, weeks, ctx)}
 
 
 def _weekly_volume(weeks: _Weeks, ctx: StatsContext) -> ViewPayload:
@@ -172,20 +185,52 @@ def _long_text(
     )
 
 
+def _longest_planned(ctx: StatsContext, sport: str) -> Callable[[dt.date], float | None]:
+    """A week's longest drafted session of a sport, in minutes, by its Monday; None with none drafted."""
+    def minutes(day: dt.date) -> float | None:
+        drafted = ctx.longest_drafted(day, _sunday(day), sport)
+        return None if drafted is None else drafted.minutes or 0.0
+    return minutes
+
+
+def _long_session(
+    ctx: StatsContext, slot: WeekSlot, sport: str, done: dict[dt.date, ActivityResult], keys: dict[str, str], *,
+    planned: bool,
+) -> WeekSession | None:
+    """The session a week's bar stands for: the longest drafted one where the bar draws a planned
+    outline (a week ahead, and this week while it has one: its page shows the result once it is
+    done), else the week's longest done activity; None for a week with neither."""
+    if planned and slot.state != "past" and ctx.drafted(slot.iso_week):
+        drafted = ctx.longest_drafted(slot.monday, _sunday(slot.monday), sport)
+        if drafted is not None and drafted.id:
+            return WeekSession(session_id=drafted.id)
+    act = done.get(slot.monday) if slot.state != "drafted" else None
+    key = keys.get(str(act.id)) if act is not None else None
+    return WeekSession(activity_key=key) if key else None
+
+
 def _long_option(
     ctx: StatsContext, weeks: _Weeks, sport: str, measure: str, starts: dict[str, dt.date], keys: list[str],
+    activity_keys_of: dict[str, str],
 ) -> CardOption | None:
     span = WEEKS[longest(keys, _DEFAULT_RANGE)]
     if measure == "time":
+        longest_of = weeks.longest[sport]
         plot = week_bars(
             ctx, unit="min", weeks_back=span,
-            done=lambda day: float(round(weeks.longest[sport].get(day, 0.0))),
-            planned=lambda day: ctx.longest_drafted(day, _sunday(day), sport),
+            done=lambda day: float(round(longest_of[day].duration_minutes or 0)) if day in longest_of else 0.0,
+            planned=_longest_planned(ctx, sport),
+            sessions=lambda slot: _long_session(ctx, slot, sport, longest_of, activity_keys_of, planned=True),
         )
         said = duration_text
     else:
-        plot = week_bars(ctx, unit="km", weeks_back=span,
-                         done=lambda day: round(weeks.farthest[sport].get(day, 0.0), 2), planned=None)
+        farthest_of = weeks.farthest[sport]
+        plot = week_bars(
+            ctx, unit="km", weeks_back=span,
+            done=lambda day: round(farthest_of[day].distance_km or 0.0, 2) if day in farthest_of else 0.0,
+            planned=None,
+            sessions=lambda slot: _long_session(ctx, slot, sport, farthest_of, activity_keys_of, planned=False),
+        )
 
         def said(km: float) -> str:
             return f"{km_text(km)} km"
@@ -202,14 +247,22 @@ def _long_option(
         measure, bars, said, starts[r], RANGE_WORDS[r], two_years=r == "2y"))
 
 
-def _long_sessions(weeks: _Weeks, ctx: StatsContext) -> ViewPayload:
+def _long_sessions(session: Session, weeks: _Weeks, ctx: StatsContext) -> ViewPayload:
     starts = week_starts(monday_of(ctx.today))
     earliest = min((weeks.first[s] for s, _l in _LONG_SPORTS if s in weeks.first), default=None)
     keys = offered(starts, _DEFAULT_RANGE, earliest)
+    # The activity pages open by the provider key: read for the bars the card draws only, in one query.
+    first = ctx.week_frame(WEEKS[longest(keys, _DEFAULT_RANGE)])[0].monday
+    shown = {
+        str(a.id)
+        for by_sport in (weeks.longest, weeks.farthest) for sport, _l in _LONG_SPORTS
+        for week, a in by_sport[sport].items() if week >= first
+    }
+    keys_of = activity_keys(session, shown)
     options = [
         option
         for measure, _m in _LONG_MEASURES for sport, _s in _LONG_SPORTS
-        if (option := _long_option(ctx, weeks, sport, measure, starts, keys)) is not None
+        if (option := _long_option(ctx, weeks, sport, measure, starts, keys, keys_of)) is not None
     ]
     return chip_view(
         options, [("sport", "Sport", list(_LONG_SPORTS)), ("measure", "Measure", list(_LONG_MEASURES))],

@@ -11,12 +11,18 @@ describe("week bars", () => {
 
   it("read back as weeks: past, current and drafted, each named by its Monday", () => {
     expect(weeksOf(plot)).toEqual([
-      { iso_week: "2026-W51", start: "2026-12-14", state: "past", done: 300, planned: 320 },
-      { iso_week: "2026-W52", start: "2026-12-21", state: "past", done: 0, planned: 280 },
-      { iso_week: "2026-W53", start: "2026-12-28", state: "past", done: 410, planned: 400 },
-      { iso_week: "2027-W01", start: "2027-01-04", state: "current", done: 120, planned: 450 },
-      { iso_week: "2027-W02", start: "2027-01-11", state: "drafted", done: null, planned: 380 },
+      { iso_week: "2026-W51", start: "2026-12-14", state: "past", done: 300, planned: 320, href: "#/calendar/2026-12-14" },
+      { iso_week: "2026-W52", start: "2026-12-21", state: "past", done: 0, planned: 280, href: "#/calendar/2026-12-21" },
+      { iso_week: "2026-W53", start: "2026-12-28", state: "past", done: 410, planned: 400, href: "#/calendar/2026-12-28" },
+      { iso_week: "2027-W01", start: "2027-01-04", state: "current", done: 120, planned: 450, href: "#/calendar/2027-01-04" },
+      { iso_week: "2027-W02", start: "2027-01-11", state: "drafted", done: null, planned: 380, href: "#/calendar/2027-01-11" },
     ]);
+  });
+
+  it("open the session each bar stands for where the plot names them, and nothing for a week with none", () => {
+    const sessions = [{ activity_key: "123" }, null, { activity_key: "456" }, { session_id: "s_abc" }, { session_id: "s_def" }];
+    expect(weeksOf({ ...plot, sessions }).map((w) => w.href))
+      .toEqual(["#/activity/123", null, "#/activity/456", "#/session/s_abc", "#/session/s_def"]);
   });
 
   it("are cut to the range's first Monday, the plot whole with no range", () => {
@@ -39,6 +45,7 @@ describe("intensity weeks", () => {
     expect(intensityWeeksOf(plot).map((w) => [w.start, w.state, w.low, w.unread]))
       .toEqual([["2026-09-14", "past", 100, 0], ["2026-09-21", "past", 120, 30], ["2026-09-28", "current", 30, 0]]);
     expect(plotAt(plot, { key: "3m", start: "2026-09-21" }).weeks.map((w) => w.iso_week)).toEqual(["2026-W39", "2026-W40"]);
+    expect(intensityWeeksOf(plot).map((w) => w.href)).toEqual(["#/calendar/2026-09-14", "#/calendar/2026-09-21", "#/calendar/2026-09-28"]);
   });
 });
 

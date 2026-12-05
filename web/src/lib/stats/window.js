@@ -1,15 +1,25 @@
 // What a chart draws of a plot at a range (traen/schemas/dashboard.py). The wire carries long series
 // as columns from a start, built once at the card's longest range; this reads them back into the
 // points, weeks and days the chart kit draws, and keeps the part from where the chosen range starts.
-// Nothing here computes a number or a sentence: those are the server's, per range (D27).
+// Nothing here computes a number or a sentence: those are the server's, per range (D27). Each week
+// also carries the page a tap on its bar opens (`href`): its week on the Calendar, or the one session
+// the bar stands for where the plot names one (Long sessions), and none for a week with none.
 import { addDays, isoWeekLabel, mondayOf } from "../dates.js";
+import { routeHash } from "../routes.js";
+
+const weekHref = (start) => routeHash({ kind: "calendar", week: start });
+const sessionHref = (s) => (!s ? null
+  : s.session_id ? routeHash({ kind: "session", id: s.session_id }) : routeHash({ kind: "activity", key: s.activity_key }));
 
 /** A week-bars plot's weeks: past before `current`, the current one, drafted after it. */
 export function weeksOf(plot) {
   const state = (i) => (i < plot.current ? "past" : i === plot.current ? "current" : "drafted");
   return (plot.done ?? []).map((done, i) => {
     const start = addDays(plot.start, 7 * i);
-    return { iso_week: isoWeekLabel(mondayOf(start)), start, state: state(i), done, planned: plot.planned?.[i] ?? null };
+    return {
+      iso_week: isoWeekLabel(mondayOf(start)), start, state: state(i), done, planned: plot.planned?.[i] ?? null,
+      href: plot.sessions ? sessionHref(plot.sessions[i]) : weekHref(start),
+    };
   });
 }
 
@@ -20,7 +30,7 @@ export function intensityWeeksOf(plot) {
     const start = addDays(plot.start, 7 * i);
     return {
       iso_week: isoWeekLabel(mondayOf(start)), start, state: i === last ? "current" : "past",
-      low, moderate: plot.moderate[i], high: plot.high[i], unread: plot.unread[i],
+      low, moderate: plot.moderate[i], high: plot.high[i], unread: plot.unread[i], href: weekHref(start),
     };
   });
 }
