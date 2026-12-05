@@ -392,7 +392,8 @@ def test_no_thresholds_at_all_leaves_every_target_relative():
     assert rep.intensity_target == IntensityTargetView(of="ftp", relative="98% FTP", is_relative=True)
     # Time still counts, and "98% FTP" is drawn at 0.98 with no FTP: the share is the
     # prescription's own, not an estimate (the owner, 2026-10-05).
-    assert rep.profile == ProfileSegmentView(duration_s=600.0, intensity=0.98)
+    # Its zone too is the prescription's own: 98 % of FTP is Coggan's Z4, with or without an FTP.
+    assert rep.profile == ProfileSegmentView(duration_s=600.0, intensity=0.98, zone_rank=4)
 
 
 def test_a_zone_label_is_written_once():
@@ -525,9 +526,9 @@ def test_easy_run_profile_is_8_32_and_5_minutes():
     run = _sessions(_seed("easy@example.invalid"))["s_easyrun001"]
     # Z2 of threshold speed is 78–88 %: its midpoint, as the forecast estimator reads it.
     assert _profile(run.structure.steps) == [
-        ProfileSegmentView(duration_s=480.0, intensity=0.83),
-        ProfileSegmentView(duration_s=1920.0, intensity=0.83),
-        ProfileSegmentView(duration_s=300.0, intensity=0.83),
+        ProfileSegmentView(duration_s=480.0, intensity=0.83, zone_rank=2),
+        ProfileSegmentView(duration_s=1920.0, intensity=0.83, zone_rank=2),
+        ProfileSegmentView(duration_s=300.0, intensity=0.83, zone_rank=2),
     ]
     assert run.structure.profile_unresolved is None
 
@@ -539,6 +540,8 @@ def test_sweet_spot_profile_follows_the_block():
     # Z2's midpoint, then the block at its own percentages, then an RPE-only cool-down
     # whose intensity is not guessed.
     assert [s.intensity for s in segments] == [0.65, 0.98, 0.52, 0.98, 0.52, 0.98, None]
+    # Each in the colour of its zone: Z2, the block's Z4 and its Z1 recoveries; none guessed for the RPE.
+    assert [s.zone_rank for s in segments] == [2, 4, 1, 4, 1, 4, None]
 
 
 def test_swim_distance_steps_resolve_with_a_css_anchor():
@@ -547,9 +550,9 @@ def test_swim_distance_steps_resolve_with_a_css_anchor():
     assert len(segments) == 1 + 6 + 2 * 8 + 1
     assert all(s.unresolved is None for s in segments)
     warm_up, drill, rep, rest, cool_down = segments[0], segments[1], segments[7], segments[8], segments[-1]
-    assert warm_up == ProfileSegmentView(duration_s=266.7, intensity=0.9)    # 300 m at Endurance's 90 %
+    assert warm_up == ProfileSegmentView(duration_s=266.7, intensity=0.9, zone_rank=2)  # 300 m at Endurance's 90 %
     assert drill == ProfileSegmentView(duration_s=61.5)                      # untargeted: the estimator's default
-    assert rep == ProfileSegmentView(duration_s=85.0, intensity=0.941)       # 100 m at 1:25 /100 m, exactly
+    assert rep == ProfileSegmentView(duration_s=85.0, intensity=0.941, zone_rank=2)  # 1:25 /100 m: Endurance
     assert rest == ProfileSegmentView(duration_s=20.0)
     # RPE 1–2: the estimator's RPE pace in the swim's own zone system (session stimulus
     # W2a), as the derived duration times it. The range reads its midpoint, 1.5, Coggan's L1
@@ -570,7 +573,7 @@ def test_open_step_and_strength_session_are_unresolved():
     sessions = _sessions(_seed("open@example.invalid"))
     climb = _steps(sessions["s_hrrun00001"])["Climb"]
     # No duration to draw, but the intensity it can resolve is kept (Z3: 88–94 %).
-    assert climb.profile == ProfileSegmentView(intensity=0.91, unresolved="open_step")
+    assert climb.profile == ProfileSegmentView(intensity=0.91, zone_rank=3, unresolved="open_step")
     strength = sessions["s_strength01"].structure
     assert strength.kind == "strength" and strength.profile_unresolved == "strength"
     assert strength.steps == []

@@ -7,6 +7,7 @@ TSB and FTP carry their labels. One section per clause.
 from __future__ import annotations
 
 import datetime as dt
+from itertools import pairwise
 from pathlib import Path
 from typing import get_args
 
@@ -20,10 +21,17 @@ from tests.traen.plan_rows import parse_week_text
 from traen.analytics.audit.baselines import SportBaselines
 from traen.analytics.audit.models import FlagCode, SportRamp
 from traen.analytics.audit.ramp import build_ramp_section
-from traen.analytics.estimate_labels import ESTIMATE_LABELS, FTP_LABEL
+from traen.analytics.estimate_labels import (
+    ESTIMATE_LABELS,
+    FTP_LABEL,
+    TSB_BANDS,
+    TSB_BANDS_NOTE,
+    TSB_EDGES,
+    tsb_band,
+)
 from traen.analytics.forecast.models import ForecastResult, SeedState
 from traen.analytics.forecast.projection import assemble_forecast
-from traen.analytics.load import get_load_history
+from traen.analytics.load import LoadHistoryResult, get_load_history
 from traen.analytics.threshold_state.view import agent_view
 from traen.db.session import open_session
 from traen.enums import LoadBasis, SportType
@@ -257,6 +265,47 @@ def test_the_labels_say_description_and_anchor_not_measure_or_prediction():
     assert "not a prediction" in ESTIMATE_LABELS["ctl"]
     assert "training anchor" in FTP_LABEL and "not a measured threshold" in FTP_LABEL
     assert "lactate steady state" in ESTIMATE_LABELS["css"]
+
+
+# ── The TSB bands on the Stats chart (E-S195) ────────────────────────────────
+
+
+@pytest.mark.parametrize(("tsb", "band"), [
+    (-30.1, "far_above"), (-30.0, "above"), (-30.04, "above"), (-10.1, "above"), (-10.0, "near"),
+    (5.0, "near"), (5.1, "below"), (25.0, "below"), (25.1, "far_below"), (None, None),
+])
+def test_a_tsb_edge_belongs_to_the_band_nearer_zero_on_the_printed_value(tsb, band):
+    assert tsb_band(tsb) == band
+
+
+def test_the_key_names_the_edges_the_bands_are_cut_at():
+    """The key's ranges are text and its ticks the edges: each edge splits two bands, and each range
+    names the edges it sits between, as the chart prints them."""
+    ranges = " ".join(span for _, span, _ in TSB_BANDS)
+    for edge in TSB_EDGES:
+        assert tsb_band(edge - 0.1) != tsb_band(edge + 0.1), edge
+        assert f"{'+' if edge > 0 else '\u2212'}{abs(edge):.0f}" in ranges, edge
+    inside = [TSB_EDGES[-1] + 1, *((hi + lo) / 2 for lo, hi in pairwise(reversed(TSB_EDGES))), TSB_EDGES[0] - 1]
+    assert [key for key, _, _ in TSB_BANDS] == [tsb_band(point) for point in inside]  # top down
+
+
+def test_a_tsb_band_is_absolute_points_never_a_share_of_ctl():
+    """-20 is the same band at any CTL: a band on TSB over CTL is an acute:chronic ratio (E-S196)."""
+    assert tsb_band(40.0 - 60.0) == tsb_band(120.0 - 140.0) == "above"
+
+
+def test_the_tsb_bands_words_claim_nothing_the_load_model_cannot_carry():
+    words = " ".join([TSB_BANDS_NOTE, *(f"{span} {said}" for _, span, said in TSB_BANDS)]).lower()
+    for claim in ("fresh", "fatigue", "form", "risk", "optimal", "transition", "readiness", "detrain"):
+        assert claim not in words, claim
+    assert "not tested thresholds" in words
+
+
+def test_the_agent_load_tools_print_no_tsb_band():
+    """The bands are the dashboard's: a band beside the numbers would prime the athlete's Claude toward a
+    verdict (E-A44), and the forecast carries numbers and no flags."""
+    assert "band" not in ForecastResult.model_fields
+    assert not [name for name in LoadHistoryResult.model_fields if "band" in name]
 
 
 def _seed_bike(session, day: dt.date) -> None:

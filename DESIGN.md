@@ -13,15 +13,17 @@ round, and what is still open: the [design log](wiki/design-log.md).
 traen is read on a phone, before and after training, often tired. Each screen answers one question
 at a glance (what is today, what is this session, how did it go, where is the week) and holds the
 detail one tap below. It should feel like a well-made instrument: exact figures in a strong
-condensed face, quiet structure, one colour that means "act here", and photographs that remind the
-athlete of the road and the pool. Calm, dense where density helps, never decorated.
+condensed face, quiet structure, one colour that means "act here", the colours a watch gives
+intensity wherever intensity is drawn, and photographs that remind the athlete of the road and the
+pool. Calm, dense where density helps, never decorated.
 
 ## What already works, and stays
 
 - **Archivo at two widths.** The 62 % display width for screen titles, session titles and key
   figures; full width for text. The figures are the loudest thing on a screen.
 - **Cool white and silver, deep ink, one orange.** The accent marks the one action, a selection and
-  one chart mark. Green is the done state, nothing else.
+  one chart mark. Among the states, green is done. Colour beyond that carries a meaning the athlete
+  already reads on a watch (zones, load), never decoration: see Colour below.
 - **Black-and-white photos with one orange item**, cut by a curve, on the session card and Today's
   cards only.
 - **The intensity profile**, the week's bars and the 0 to 10 check-in in two rows of 44 px buttons
@@ -90,6 +92,33 @@ athlete of the road and the pool. Calm, dense where density helps, never decorat
   view of the same figures (a range, a sport, an axis) is the segmented control, a white pill on a
   grey track; a part of a screen is a tab, in ink over an underline as wide as its word; the screen
   you are on is the navigation's orange mark. Never a chip filled in ink.
+- **Colour** (the owner, 12-04: "a few more colours... where it makes sense"). Five jobs, each with
+  its own tokens, and everything else ink and grey:
+  - *Act here*: the orange accent, as above.
+  - *State*: done green, partial amber, missed red, "keep an eye on it" brown; always with a word or
+    a mark.
+  - *Intensity*: the zone colours watches and training apps use, grey, blue, green, amber, red, and a
+    plum for the sixth rank (Coggan's Z6, Friel's Z5c, the swim's Sprint), by the zone's intensity
+    rank so one colour means one intensity on every table. Wherever a zone is drawn: the Profile's
+    zone tables, a session's intensity profile, time in zone planned against done, an activity's
+    zones and laps, and Stats' easy, moderate and hard weeks (blue, amber, red: the zones each
+    folds; easy, the bulk of a usual week, a light tint, so the hard minutes are the loudest). Always
+    beside the zone's name or the step's figure: a zone row is a solid swatch and its name, not a
+    chip. The amber is light, so a red-green colour-blind reader tells it from the accent.
+  - *Load*: CTL, the longer average, blue; ATL, the last days' load, red; each past day's TSB bar on
+    one diverging scale between them, blue where the last days' load runs below the longer
+    average, red above it, pale grey near it, each side darker the further out, so the usual build
+    sits in a light step and only the far ones are loud; at Joe Friel's coaching edges (−30, −10,
+    +5, +25; E-S195), set out in a key on the number line whose ends say which colour is which.
+    Named by load against average, never by risk, readiness or form, and never a traffic light (no
+    green); a drafted day has no band, its TSB a dashed line like the CTL and ATL above it.
+  - *Streams*: an activity's heart rate red, power violet, pace or speed blue; cadence, elevation
+    and the running dynamics ink.
+  Volumes, counts, the plan and every single-series chart stay ink and grey. The photographs stay
+  black and white with their one orange item: they are pictures, not data. Every set is checked
+  with the dataviz validator (adjacent colours apart under red-green colour blindness) and every
+  mark a reader needs clears 3:1, or carries its words beside it. The strongest colour goes to what
+  needs attention, never to the expected bulk.
 - **Charts and state.** The plan is drawn under what was done, in the quiet grey, with the minutes
   or the figures beside the marks; a state is a word or a shape as well as a colour; a week's
   count runs only to today; a body figure (HRV, resting HR, sleep) is read against the athlete's
@@ -108,7 +137,8 @@ Emil Kowalski and Apple's HIG for short, interruptible motion. We take patterns,
 ## Never
 
 Neon, glass, gradients or glows; badges, streaks or slogans; emoji; a second accent colour; orange
-to make something pop or to alarm; colour as the only carrier of a state; a grey tile behind every
+to make something pop or to alarm; colour as the only carrier of a state; colour on a figure with
+no zone, band or state to show; a traffic light on a load figure; a grey tile behind every
 number; a card inside a card; a select where a few buttons fit; rings, dials or a composite score
 whose inputs are hidden; a chart that scrolls sideways on a phone; motion on load or on every tap;
 a chat persona.

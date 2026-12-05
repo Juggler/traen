@@ -10,15 +10,18 @@
 
   let { channels, stepS = 5, sport = "run", mode = "time" } = $props();
 
+  // Heart rate, power and pace or speed take the colours training apps draw them in (red, violet,
+  // blue: tokens.css); cadence, elevation and the running dynamics stay in ink. The value beside each
+  // caption is text, so it stays in ink too: the line beside it carries the colour.
   const PANELS = $derived([
-    { id: "hr", label: "Heart rate", unit: "bpm", color: "var(--accent)", dp: 0 },
-    { id: "power", label: "Power", unit: "W", color: "var(--z4)", dp: 0 },
-    { id: "speed", label: sport === "bike" ? "Speed" : "Pace", color: "var(--z2)", speed: true },
-    { id: "cadence", label: "Cadence", unit: sport === "bike" ? "rpm" : "spm", color: "var(--z3)", dp: 0 },
+    { id: "hr", label: "Heart rate", unit: "bpm", color: "var(--stream-hr)", dp: 0 },
+    { id: "power", label: "Power", unit: "W", color: "var(--stream-power)", dp: 0 },
+    { id: "speed", label: sport === "bike" ? "Speed" : "Pace", color: "var(--stream-speed)", speed: true },
+    { id: "cadence", label: "Cadence", unit: sport === "bike" ? "rpm" : "spm", color: "var(--ink-2)", dp: 0 },
     { id: "altitude", label: "Elevation", unit: "m", color: "var(--ink-2)", dp: 0, area: true },
-    { id: "gct", label: "Ground contact", unit: "ms", color: "var(--z1)", dp: 0 },
-    { id: "vertical_oscillation", label: "Vertical osc", unit: "cm", color: "var(--z1)", dp: 1 },
-    { id: "stride_length", label: "Stride", unit: "cm", color: "var(--z1)", dp: 0 },
+    { id: "gct", label: "Ground contact", unit: "ms", color: "var(--ink-3)", dp: 0 },
+    { id: "vertical_oscillation", label: "Vertical osc", unit: "cm", color: "var(--ink-3)", dp: 1 },
+    { id: "stride_length", label: "Stride", unit: "cm", color: "var(--ink-3)", dp: 0 },
   ]);
 
   const active = $derived(
@@ -122,7 +125,7 @@
         {/each}
         <!-- header: channel + hovered/summary value -->
         <text x={PAD_L} y={k * rowH + 14} class="cap plabel">{p.label}</text>
-        <text x={W - PAD_R} y={k * rowH + 14} class="pval" text-anchor="end" style="fill:{p.color}">
+        <text x={W - PAD_R} y={k * rowH + 14} class="pval" text-anchor="end">
           {readout ? fmtVal(p, readout[p.id]) : `${fmtVal(p, p.ext[1])} peak`}
         </text>
         {#if p.area}<path d={areaFor(channels[p.id], top, p.ext)} class="area" style="fill:{p.color}" />{/if}
@@ -157,6 +160,6 @@
   .xhover { fill: var(--ink-1); }
   /* The panel's caption is the shared one (app.css .cap); SVG text paints its colour as its fill. */
   .plabel { fill: currentColor; }
-  .pval { font: 700 11px var(--font-ui); }
+  .pval { font: 700 11px var(--font-ui); fill: var(--ink-0); }
   .cross { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 3; }
 </style>

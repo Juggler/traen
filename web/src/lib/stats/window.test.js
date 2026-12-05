@@ -45,12 +45,14 @@ describe("intensity weeks", () => {
 describe("the load trajectory", () => {
   const plot = {
     kind: "load_trajectory", start: "2026-09-01", end: "2026-10-10", today: "2026-09-04",
-    past: { start: "2026-09-01", ctl: [50, 51, 52, 53], atl: [60, 62, 61, 59], tsb: [-10, -11, -9, -6] },
+    past: { start: "2026-09-01", ctl: [50, 51, 52, 53], atl: [60, 62, 61, 59], tsb: [-10, -11, -9, -6],
+            band: ["near", "above", "near", "near"] },
     ahead: { start: "2026-09-05", ctl: [53.5], atl: [57], tsb: [-3.5] }, labels: {},
   };
 
   it("reads its columns back as days", () => {
-    expect(loadDaysOf(plot.past)[3]).toEqual({ date: "2026-09-04", ctl: 53, atl: 59, tsb: -6 });
+    expect(loadDaysOf(plot.past)[3]).toEqual({ date: "2026-09-04", ctl: 53, atl: 59, tsb: -6, band: "near" });
+    expect(loadDaysOf(plot.past)[1].band).toBe("above");
     expect(loadDaysOf(null)).toEqual([]);
   });
 
@@ -58,7 +60,8 @@ describe("the load trajectory", () => {
     const drawn = plotAt(plot, { key: "3m", start: "2026-09-03" });
     expect(drawn.start).toBe("2026-09-03");
     expect(drawn.history.map((d) => d.date)).toEqual(["2026-09-03", "2026-09-04"]);
-    expect(drawn.projection).toEqual([{ date: "2026-09-05", ctl: 53.5, atl: 57, tsb: -3.5 }]);
+    // A drafted day carries no band (E-S195): the server sends none, and none is made up here.
+    expect(drawn.projection).toEqual([{ date: "2026-09-05", ctl: 53.5, atl: 57, tsb: -3.5, band: null }]);
     expect(plotAt(plot, { key: "6m", start: "2026-06-01" }).start).toBe("2026-09-01");
   });
 });

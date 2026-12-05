@@ -81,7 +81,8 @@
   .set { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
   .shead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .sname { font: 700 var(--fs-meta) var(--font-ui); color: var(--ink-0); }
-  .badge { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--z4); border: 1px solid var(--z4);
+  /* The set's dominant band is a word, not a zone mark: ink on a control's edge. */
+  .badge { font: 600 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-1); border: 1px solid var(--border-control);
            border-radius: var(--r-chip); padding: 1px var(--space-2); }
   .agg { font: 500 11px var(--font-ui); color: var(--ink-2); }
   .scroll { overflow-x: auto; border: 1px solid var(--border-1); border-radius: var(--r-card); background: var(--surface); }

@@ -10,7 +10,8 @@ depends_on: [thresholds, threshold-estimation, zones]
 Zones shows a table for each sport in the metric it is prescribed in and in heart rate: swim pace, bike
 power, run pace, and heart rate for the bike and the run. Each names the threshold it rests on and lists
 every zone with its name, what it is for, and its bounds in the athlete's own units, from the thresholds
-the estimate selects. One intensity keeps one shade across all tables, darker as effort rises.
+the estimate selects. Each zone wears the colour watches give its rank (grey, blue, green, amber, red, plum), the same
+in every table and beside its name.
 
 A table whose threshold is missing still shows, saying what would set it (the test, or that heart rate
 needs its own test), so a missing table never looks like no table. Swim heart rate says swimming is not prescribed by heart rate. The zone model is

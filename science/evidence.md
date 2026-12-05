@@ -882,12 +882,15 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** in a Bayesian test of Banister's fitness-fatigue model on two independent data sets, the model was
   ill-conditioned, its fitness and fatigue parameters poorly identifiable, and adding the fatigue parameters did not
   meaningfully improve cross-validated prediction. CTL, ATL and TSB are therefore printed as descriptions of recent
-  load under `estimate_labels`' wording, never named "fitness", "fatigue" or "form".
+  load under `estimate_labels`' wording, never named "fitness", "fatigue" or "form". The data sets are national elite
+  short-track speed skaters (n = 7 over 10 weeks and n = 14 over 13 weeks). Adding the fatigue term did not improve
+  cross-validated RMSE (2019: +0.001, p = 0.57; 2016: −8.8 × 10⁻⁵, p = 0.41). The paper does not evaluate CTL, ATL or
+  TSB, and its athletes are sprinters, not endurance athletes.
 - **Source:** [Marchal et al. 2025](sources/marchal-2025-fitness-fatigue-statistical-flaws.md)
-- **Strength:** study (modelling, two data sets; abstract via a Europe PMC summary)
-- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 measure printers (load_model)
-- **Used in:** `traen/analytics/estimate_labels.py` (its module docstring, which already cites it); the load-model printer; **Status:** current,
-  full text unread
+- **Strength:** study (Bayesian modelling, two data sets; full text)
+- **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 measure printers (load_model);
+  2026-12-05, full text (PMC11779798) through an automated reader
+- **Used in:** `traen/analytics/estimate_labels.py` (its module docstring, which already cites it); the load-model printer; **Status:** current
 
 ### E-S96: traen's TSB is the same day's CTL − ATL; TrainingPeaks' Form is the previous day's
 - **Claim:** traen computes TSB as the day's rounded CTL minus ATL, that day's load included (`load_point`).
@@ -1913,3 +1916,51 @@ The checked claims traen's rules rest on. The rules for this file and the source
   vbn.aau.dk record, through an automated reader)
 - **Used in:** none (corroborates E-S20's position that the dose prints no progression threshold); **Status:** current,
   full text unread
+
+### E-S195: Friel's TSB ranges are a coach's experience; no study validates a TSB band
+- **Claim:** Friel gives Form (TSB) ranges from coaching experience and cites no study: below −30 "high risk" (red;
+  "greatly increases your risk of injury or illness"); −10 to −30 "optimal training" (green; "a very productive and
+  healthy range"); −10 to +5 grey (the TrainingPeaks article calls −10 to +10 "transitional", "stagnant" if long);
+  +5 to +25 "freshness" (blue); transition above +25 (orange; "training is much too easy"); +15 to +25 on race day for
+  an A race. He adds that the ranges "will work for most athletes, but there are many outliers for whom the zones are
+  either too high or too low". intervals.icu took the zones from Friel "for absolute TSB" and calls them "more of a
+  'rule of thumb' than science" (2021). No peer-reviewed study validating a TSB band for injury, illness, readiness or
+  performance was found. Acute-minus-chronic differences predicted injury no better than an intercept-only model
+  (E-S193), and the fatigue term added no cross-validated prediction (E-S95). traen's daily load mixes heuristic rates
+  (E-S94, E-S107), so its points match Friel's only roughly. traen uses the edges only as display bands: absolute
+  points, history only, descriptive words (load against the longer average), never a flag or a verdict, and on a
+  diverging blue-to-red scale with no green, so no colour states Friel's "optimal" or "risk".
+- **Source:** [Friel 2015a](sources/friel-2015-applying-numbers-tsb.md),
+  [Friel 2015b](sources/friel-2015-managing-training-tsb.md),
+  [intervals.icu 2021](sources/intervals-icu-2021-form-zones-origin.md); E-S95, E-S193
+- **Strength:** practitioner (coach's experience; vendor forum)
+- **Checked:** 2026-12-05, by sport-science-reviewer, for the TSB bar bands (pre review; both Friel pages and the
+  forum thread through an automated reader)
+- **Used in:** `traen/analytics/estimate_labels.py` (`TSB_BANDS`, `tsb_band`, `TSB_BANDS_NOTE`), the Stats CTL, ATL
+  and TSB chart; **Status:** current
+
+### E-S196: Form as a percentage of CTL is an acute:chronic ratio band
+- **Claim:** intervals.icu added form as a percentage of fitness on 2020-05-08, as the default for new athletes. The
+  developer "used the absolute numbers e.g. -30 as a percentage (so scaled to 100 CTL/day)". The formula,
+  (CTL − ATL) × 100 / CTL, is from a 2022 user guide. Because % form = 100 × (1 − ATL/CTL), the edges −30 / −10 / +5 /
+  +25 % are ATL/CTL 1.30 / 1.10 / 0.95 / 0.75: an EWMA ACWR band (E-S35, E-S193). The developer's reason ("more
+  applicable to athletes with less than 100 fitness") and the 2022 guide (absolute below about 100, percent above)
+  disagree, so neither form has a principled basis. traen keeps absolute points, and the band is a function of the
+  plotted value. The current default could not be checked (the app needs a login).
+- **Source:** [intervals.icu 2020](sources/intervals-icu-2020-form-percentage.md); E-S35, E-S193; arithmetic
+- **Strength:** practitioner (vendor forum), method arithmetic
+- **Checked:** 2026-12-05, by sport-science-reviewer, for the TSB bar bands (pre review)
+- **Used in:** `traen/analytics/estimate_labels.py` (`tsb_band`: absolute points); **Status:** current
+
+### E-S197: intervals.icu computes form on the same day, as traen does; Friel calls today's CTL − ATL tomorrow's form
+- **Claim:** intervals.icu's developer says form uses the same day's CTL and ATL ("it just seemed to be the right way
+  to do it", 2022-05-19), and the thread added no previous-day option. Friel's TrainingPeaks article computes form as
+  today's CTL minus today's ATL, and "the resulting Form value is for tomorrow—not for today". So traen's TSB on day d
+  is TrainingPeaks' Form on day d+1 and intervals.icu's absolute form on day d (intervals.icu's EWMA constants are
+  assumed, not checked), and Friel's edges apply to the same series shifted by one day. TrainingPeaks' help page
+  returned 403 again on 2026-12-05. This narrows E-S96, now read at source through Friel's article.
+- **Source:** [intervals.icu 2022](sources/intervals-icu-2022-form-same-day.md),
+  [Friel 2015a](sources/friel-2015-applying-numbers-tsb.md), [TrainingPeaks, Form (TSB)](sources/trainingpeaks-nd-form-tsb.md)
+- **Strength:** practitioner
+- **Checked:** 2026-12-05, by sport-science-reviewer, for the TSB bar bands (pre review)
+- **Used in:** `traen/analytics/load.py` (`load_point`), as context; **Status:** current

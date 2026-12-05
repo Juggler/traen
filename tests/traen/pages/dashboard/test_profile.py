@@ -12,6 +12,7 @@ from tests.traen.plan_items.measure_rows import seed_weights
 from tests.traen.plan_items.seed import seed_item
 from traen.db.session import get_engine, open_session, session_scope
 from traen.pages.dashboard import profile as pf
+from traen.zone_defaults import ZONE_RANKS
 
 
 def _fact(said_on: str, name: str | None = None, value=None, **extra) -> dict:
@@ -518,11 +519,11 @@ def test_threshold_rows_separate_age_from_trust():
 
 
 def test_every_band_has_a_label_and_a_tone():
-    # zone_defaults owns the boundaries, this module owns the copy: a band added
+    # zone_defaults owns the boundaries and the ranks, this module owns the copy: a band added
     # or renamed there would otherwise render blank with a silently wrong colour.
     for key, (bands, meta) in pf._BAND_SETS.items():
         assert {str(b["name"]) for b in bands} == set(meta), key
-        assert all(1 <= tone <= 6 and label for label, tone in meta.values()), key
+        assert all(label and 1 <= ZONE_RANKS[name] <= 6 for name, label in meta.items()), key
     # Every surface names a band set that exists, or names no anchor at all.
     for surface in pf._ZONE_SURFACES:
         assert (surface.band_set in pf._BAND_SETS) is (surface.anchor_id is not None)

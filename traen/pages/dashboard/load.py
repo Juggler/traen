@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from traen.analytics.estimate_labels import LOAD_MODEL_KEYS, labels_for
+from traen.analytics.estimate_labels import LOAD_MODEL_KEYS, TSB_BANDS, TSB_BANDS_NOTE, TSB_EDGES, labels_for, tsb_band
 from traen.pages.dashboard._card import RECENT_WEEKS, nothing_yet
 from traen.pages.dashboard._range import longest, offered, range_row
 from traen.pages.dashboard._text import day_label, no_plan, signed
@@ -22,13 +22,14 @@ from traen.schemas.dashboard import (
     LoadDay,
     LoadSeries,
     LoadTrajectoryPlot,
+    TsbBandView,
     ViewPayload,
     WeekBarsPlot,
 )
 from traen.schemas.execution import EXECUTED_STATUSES
 
 #: Sticks to CTL wherever it is printed (``ui-ux.md``'s chart rule 4).
-TRAJECTORY_NOTE = "CTL, ATL and TSB describe training, not fitness"
+TRAJECTORY_NOTE = f"CTL, ATL and TSB describe training, not fitness. {TSB_BANDS_NOTE}"
 #: How far back the trajectory's sentence compares CTL.
 _LOOK_BACK_DAYS = 28
 #: The trajectory's history at each range, in weeks through today; it opens on its twelve.
@@ -90,9 +91,11 @@ def _trajectory(ctx: StatsContext) -> ViewPayload:
                 start=start,
                 end=projection[-1].date if projection else today,
                 today=today,
-                past=LoadSeries.of([p for p in ctx.curve if start <= p.date <= today]),
+                past=LoadSeries.of([p for p in ctx.curve if start <= p.date <= today], band_of=tsb_band),
                 ahead=LoadSeries.of(projection),
                 labels=ctx.forecast.labels if ctx.forecast is not None else labels_for(LOAD_MODEL_KEYS),
+                bands=[TsbBandView(key=key, range=span, words=words) for key, span, words in TSB_BANDS],
+                edges=list(TSB_EDGES),
             ),
         )],
         note=TRAJECTORY_NOTE,

@@ -5,10 +5,12 @@
   // once it has a size. It fills the card's plot area, whose height the screen sets: a phone's card
   // (Stats.svelte), or the wide grid's size (Reel.svelte). Its stylesheet holds the marks and the type
   // every chart in it shares (a grid line, a tick, the unit, the base line, the hit area, today's
-  // end dot), so a change to one is made once; a chart's own style holds only its own marks.
+  // end dot), so a change to one is made once; a chart's own style holds only its own marks. `key`,
+  // when a chart gives one, sits under the drawing: a key longer than the legend's three entries
+  // (the load chart's TSB bands).
   import Legend from "./Legend.svelte";
 
-  let { children, w = $bindable(0), h = $bindable(0), legend = [] } = $props();
+  let { children, key = null, w = $bindable(0), h = $bindable(0), legend = [] } = $props();
 </script>
 
 <div class="wrap">
@@ -16,6 +18,7 @@
   <div class="frame" bind:clientWidth={w} bind:clientHeight={h}>
     {#if w > 0 && h > 0}{@render children()}{/if}
   </div>
+  {#if key}{@render key()}{/if}
 </div>
 
 <style>

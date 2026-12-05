@@ -1,6 +1,9 @@
 <script>
   // Time in three ordered bands, week by week: easy, moderate and hard minutes stacked on one axis, in
-  // the cool ramp darker as the effort rises. The week still running is drawn and marked as partial
+  // the zone colours of the zones each band folds (zone_minutes.py: easy is Z1-Z2, blue; moderate
+  // Z3-Z4, amber; hard Z5 and up, red), so a week's hard time reads as the red it is on a watch. Easy,
+  // the bulk of a usual week, is a light tint of its blue, so the rarer hard minutes are the loudest
+  // mark and the three still darken as effort rises. The week still running is drawn and marked as partial
   // (chart rule 8): hatched over its stack and named "So far", once it has any. Unread minutes are never
   // stacked and never dropped: the tooltip names them, and the sentence the time left out.
   import Frame from "./Frame.svelte";
@@ -17,6 +20,8 @@
   let h = $state(0);
   let tip = $state(null);
   const uid = $props.id();
+  /** Easy's tint of Z2, as the bars wear it. */
+  const EASY = "color-mix(in srgb, var(--z2) 45%, var(--surface))";
 
   const PAD = { l: 34, r: 2, t: 22, b: 20 };
   // The payload's fields, as the screen names them: low, moderate and high read easy, moderate and hard.
@@ -62,9 +67,9 @@
 </script>
 
 <Frame bind:w bind:h legend={[
-  { label: "Easy", swatch: "box", tone: "var(--pending-bar)" },
-  { label: "Moderate", swatch: "box", tone: "var(--ink-3)" },
-  { label: "Hard", swatch: "box", tone: "var(--ink-1)" },
+  { label: "Easy", swatch: "box", tone: EASY },
+  { label: "Moderate", swatch: "box", tone: "var(--z4)" },
+  { label: "Hard", swatch: "box", tone: "var(--z5)" },
 ]}>
   <svg width={w} height={h} role="img" aria-label="Easy, moderate and hard minutes by week">
     <defs>
@@ -99,9 +104,9 @@
 </Frame>
 
 <style>
-  /* The cool ramp, darker as the effort rises; the 1px gap between segments is the card's own white. */
-  .seg.low { fill: var(--pending-bar); }
-  .seg.moderate { fill: var(--ink-3); }
-  .seg.high { fill: var(--ink-1); }
+  /* The zone colours of each band's zones; the 1px gap between segments is the card's own white. */
+  .seg.low { fill: color-mix(in srgb, var(--z2) 45%, var(--surface)); }  /* EASY, above */
+  .seg.moderate { fill: var(--z4); }
+  .seg.high { fill: var(--z5); }
   .now { fill: var(--accent); }
 </style>

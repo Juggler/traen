@@ -1,5 +1,5 @@
-// Training zones on the screens: a zone's tone (one cool ramp, darker as the effort rises:
-// wiki/ui-ux.md, non-negotiable 5) and the time-in-zone rows a planned-against-done chart draws
+// Training zones on the screens: a zone's colour (the zone colours watches use: wiki/ui-ux.md,
+// non-negotiable 5) and the time-in-zone rows a planned-against-done chart draws
 // (ZoneCompareBar).
 //
 // A row is one zone OF ONE ZONE SYSTEM (`metric`: power, heart_rate or pace): a session the
@@ -33,9 +33,20 @@ export function comparesZones(zones = []) {
   return rows.some((z) => minute(z.planned_min)) && rows.some((z) => minute(z.actual_min));
 }
 
-// Zone label -> its palette token ("Z2" -> var(--z2), "Z5a" -> var(--z5));
-// anything unzoned falls back to the muted ink token.
+// Zone label -> its palette token, by intensity rank as the Profile's zone tables rank them
+// (traen/pages/dashboard/profile.py; tests/traen/fixtures/zone_ranks.json holds both sides to the
+// same ranks): Z5a and Z5b are Z5's red, and Friel's Z5c, Coggan's Z6 and Garmin's Z7 the sixth rank's
+// plum. A swim's named bands take the rank of the band they sit at, read by name before digits:
+// "VO2max" drew in Z2's tone until 2026-12-04. Anything unzoned is the muted ink.
+const NAMED = { recovery: 1, endurance: 2, threshold: 4, vo2max: 5, sprint: 6, z5c: 6 };
+
+/** A zone's intensity rank, 1 to 6, or 0 for no zone. */
+export function zoneRank(zone) {
+  const text = String(zone ?? "").trim().toLowerCase();
+  return Math.min(6, NAMED[text] ?? Number(text.match(/^z(\d)/)?.[1] ?? 0));
+}
+
 export function zoneTone(zone) {
-  const n = String(zone ?? "").match(/\d/)?.[0];
-  return n && n >= 1 && n <= 5 ? `var(--z${n})` : "var(--ink-3)";
+  const rank = zoneRank(zone);
+  return rank >= 1 ? `var(--z${rank})` : "var(--ink-3)";
 }
