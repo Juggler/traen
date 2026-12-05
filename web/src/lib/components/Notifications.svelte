@@ -184,8 +184,9 @@
           <Fold open={aboutOpen} controls="{uid}-about" ontoggle={() => (aboutOpen = !aboutOpen)}>What a notification shows</Fold>
           <p class="about" id="{uid}-about" hidden={!aboutOpen}>
             Your phone can be told when a check-in is added or your training plan changes — with the
-            app closed. A check-in’s notification shows its question; a session change’s shows the reason
-            Claude gave for it, or what changed; a change to the plan itself says only “Plan updated”.
+            app closed — and at 8 pm when one of today’s check-ins is still unanswered. A check-in’s
+            notification shows its question; a session change’s shows the reason Claude gave for it, or
+            what changed; a change to the plan itself says only “Plan updated”.
           </p>
         </div>
 

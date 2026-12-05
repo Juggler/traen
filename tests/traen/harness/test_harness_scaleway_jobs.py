@@ -23,7 +23,7 @@ JOBS_TF = ROOT / "infra" / "scaleway" / "jobs.tf"
 RUN_SH = ROOT / "cron" / "run.sh"
 
 SYNC_ROW = (
-    '"mirror-sync" = { slot = "sync", schedule = "20 */8 * * *", timezone = "UTC", timeout = "7h30m", retries = 0 }'
+    '"mirror-sync"  = { slot = "sync", schedule = "20 */8 * * *", timezone = "UTC", timeout = "7h30m", retries = 0 }'
 )
 DOCTOR = "timeout -k 30 300 traen doctor --all"
 
@@ -47,15 +47,18 @@ def _code(run_sh: Path) -> str:
 def test_the_shipped_slot_table_holds():
     result = ci_infra.check_job_schedule_lockstep()
     assert result.ok, result.detail
-    assert "1 Scaleway Job(s)" in result.detail
+    assert "2 Scaleway Job(s)" in result.detail
 
 
 def test_the_slot_table_reads_every_row():
-    """Since 2026-10-28 the table holds the mirror sync alone: the routine Jobs are gone."""
+    """Since 2026-10-28 the routine Jobs are gone: the mirror sync, and since 12-05 the evening push (D216)."""
     rows, problems = ci_infra._scaleway_jobs(JOBS_TF)
     assert rows == [{
         "name": "mirror-sync", "slot": "sync", "schedule": "20 */8 * * *", "timezone": "UTC",
         "timeout": "7h30m", "retries": "0",
+    }, {
+        "name": "evening-push", "slot": "evening", "schedule": "0 20 * * *", "timezone": "Europe/Copenhagen",
+        "timeout": "10m", "retries": "0",
     }]
     assert problems == []
 
@@ -69,7 +72,7 @@ def test_a_row_in_another_key_order_or_layout_is_read_and_held(tmp_path):
     )
     planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW + second)
     rows, problems = ci_infra._scaleway_jobs(planted)
-    assert [row["name"] for row in rows] == ["mirror-sync", "mirror-sync-2"] and problems == []
+    assert [row["name"] for row in rows] == ["mirror-sync", "mirror-sync-2", "evening-push"] and problems == []
     result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
     assert not result.ok
     assert "mirror-sync-2 retries 3 time(s)" in result.detail
@@ -198,3 +201,13 @@ def test_terraform_output_the_codec_cannot_read_is_reported_not_raised(tmp_path,
     result = ci_infra.check_terraform_valid()
     assert not result.ok
     assert "`terraform fmt -check -recursive -no-color` failed" in result.detail and "bad \ufffd byte" in result.detail
+
+
+def test_the_evening_push_fires_at_8_pm_in_copenhagen_in_winter_and_summer():
+    """D216: the row is on Copenhagen's wall clock, so the fire moves in UTC with daylight saving."""
+    import datetime as dt
+
+    [row] = [row for row in ci_infra._scaleway_jobs(JOBS_TF)[0] if row["name"] == "evening-push"]
+    winter = ci_infra._cron_utc_minutes(row["schedule"], row["timezone"], dt.date(2027, 1, 15))
+    summer = ci_infra._cron_utc_minutes(row["schedule"], row["timezone"], dt.date(2027, 7, 15))
+    assert (winter, summer) == ({19 * 60}, {18 * 60})

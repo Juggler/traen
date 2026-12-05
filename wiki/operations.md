@@ -75,7 +75,7 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
 | Container `traen-app` (`traen serve`) | 1000 mvCPU, 1024 MB, **one instance** (`min_scale = max_scale = 1`), timeout 3600 s, port 8080, HTTPS only; startup and liveness probes on `GET /me` (DB-free); joins the `traen-app` Private Network, its path to the database's private endpoint (internet traffic keeps its public path); plain environment `AUTH_MODE=oauth`, `TZ=Europe/Copenhagen`, `APP_BASE_URL`, `META_BASE_URL` (the meta-relay Worker); secrets from Secret Manager |
 | Address | `https://traen.org`: at Cloudflare a DNS-only CNAME at the apex to the container's hostname, a Let's Encrypt certificate on the binding. `app.traen.org`, the old address, is gone: the owner deleted its DNS record at Cloudflare (WORKLOG D106; read on 2026-11-16: no such domain) |
 | Database | Scaleway Managed PostgreSQL 17 (below) |
-| Jobs | `mirror-sync` and `migrate` (below) |
+| Jobs | `mirror-sync`, `evening-push` and `migrate` (below) |
 | Secrets | Scaleway Secret Manager, path `/traen` (below) |
 | Logs, metrics, alerts | Scaleway Cockpit: stdout lands in Loki. Preconfigured alerts to the owner's email for PostgreSQL (high CPU, high storage, too many connections) and the Serverless Jobs (a failed run, high CPU, high memory). Scaleway offers no container alert: a check from outside asks whether the app answers ("The uptime alert"), and container errors are read from the logs (a read-only Loki sweep; a custom log alert rule is a possible follow-up) |
 
@@ -98,12 +98,13 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
 
 ## Scheduled work
 
-| Job | Cron (UTC) | Runs | Timeout | Retries |
+| Job | Cron | Runs | Timeout | Retries |
 |---|---|---|---|---|
-| `mirror-sync` | `20 */8 * * *` | `sh /app/cron/run.sh sync`: `traen sync --all`, then `traen doctor --all` | 7 h 30 min | 0 |
+| `mirror-sync` | `20 */8 * * *` UTC | `sh /app/cron/run.sh sync`: `traen sync --all`, then `traen doctor --all` | 7 h 30 min | 0 |
+| `evening-push` | `0 20 * * *` Europe/Copenhagen | `sh /app/cron/run.sh evening`: `traen notify remind --all` | 10 min | 0 |
 | `migrate` | none (CI starts it) | `traen db wait-idle --max-minutes 50 && traen coach upgrade` | 1 h | 0 |
 
-- Both Jobs use the app's image, 1000 mvCPU, 1024 MB and 2000 MiB local storage, and take their
+- The Jobs use the app's image, 1000 mvCPU, 1024 MB and 2000 MiB local storage, and take their
   own secrets as Secret Manager references ("Secrets and keys"). Each Job's timeout sits above
   its slot's worst case in `cron/run.sh` (every `timeout` and its kill grace summed), so
   `run.sh`'s own kill lands first; `job-schedule-lockstep` recomputes that and keeps each sync
@@ -111,6 +112,12 @@ and Neon are closed (2026-11-01) and their code is gone from the repository.
 - **Retries are 0**: a retry repeats a deterministic failure (a doctor CRITICAL) in full, and the
   next fire, eight hours on, pulls whatever a failed one missed. A failed run raises the
   failed-run alert.
+- **The evening push** (WORKLOG D216) runs on Copenhagen's wall clock, which the platform's cron
+  keeps across daylight saving, so it fires at 20:00 there all year (19:00 UTC in winter, 18:00 in
+  summer). It pushes once to each athlete whose check-in on Today is still unanswered
+  (`traen/notifications/evening.py`), at most once an evening, and fails the slot only when push is
+  not configured or an athlete's read raised; a device that refused a push shows on the profile
+  card. `traen notify remind --athlete <subject> --dry-run` counts without sending.
 - **The doctor fails the slot on CRITICAL findings, and on a check it could not run.** An athlete
   whose check raises is named by the error's type ("the check raised …"), the others are still
   checked, and the slot fails (exit 2; `traen/commands/doctor.py`). An athlete whose feed is expected to

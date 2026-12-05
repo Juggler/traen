@@ -25,6 +25,7 @@ What traen is, its three parts and its one database: `AGENTS.md`, "What traen is
                          Scaleway Managed PostgreSQL 17 (RLS, Alembic)
                                                ▲
    Scaleway Job `mirror-sync`, every 8 h: `traen sync --all`, then `traen doctor --all`
+   (and Job `evening-push`, 20:00 Copenhagen: the push for an unanswered check-in)
                                                ▲
                                         Garmin Connect
 ```

@@ -12,12 +12,9 @@ Claude schedules it with its wording, the kind of answer, the days it is asked a
 asked, which shows under the question. The athlete answers on Today or tells their Claude, and both answers
 meet the same rules. The answers are kept for the conversation that reads them; nothing else acts on them.
 Two conversations do not share memory, so the same question and kind already scheduled is returned as it
-stands rather than scheduled twice; case, spacing and closing marks aside, the wording is the same. An ended
-check-in does not count. A new check-in asked today sends a push to the athlete's phone (WORKLOG D5).
-
-## Open questions
-
-- A check-in that starts on a later day sends no push, and nothing pushes when its window opens. Should it?
+stands rather than scheduled twice (case, spacing and closing marks aside). An ended
+check-in does not count. A new check-in asked today is pushed to the phone (WORKLOG D5), and one still
+unanswered at 8 pm [too](../../../ui/push-notifications/check-in-reminder/README.md).
 
 ## Works when
 

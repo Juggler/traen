@@ -3,11 +3,13 @@ import { mount, unmount } from "svelte";
 import Notifications from "./Notifications.svelte";
 import { json } from "../testing.js";
 
-// What GET /api/notifications serves (traen/app/notifications_api.py): the two kinds something
-// live sends — a check-in the athlete's Claude scheduled, a plan change it wrote — in the card's
-// order, each with the server's own copy (the card carries none of its own for a kind).
+// What GET /api/notifications serves (traen/app/notifications_api.py): the two switches — check-ins
+// (one the athlete's Claude scheduled, and the 8 pm reminder of one still unanswered) and a plan
+// change it wrote — in the card's order, each with the server's own copy (the card carries none of
+// its own for a kind).
 const KINDS = [
-  { id: "question", label: "Check-ins", description: "A new check-in question is on your dashboard.", enabled: true },
+  { id: "question", label: "Check-ins", description: "A new check-in is on your dashboard, or today's is still unanswered at 8 pm.",
+    enabled: true },
   { id: "plan_change", label: "Plan changes", description: "A planned session was added, changed, moved or removed, or your plan was updated.",
     enabled: false },
 ];
@@ -37,7 +39,7 @@ describe("the notifications card", () => {
     await vi.waitFor(() => expect(switches(target)).toHaveLength(2));
     expect(switches(target).map(labelOf)).toEqual(["Check-ins", "Plan changes"]);
     expect(switches(target).map((el) => el.getAttribute("aria-checked"))).toEqual(["true", "false"]);
-    expect(target.textContent).toContain("A new check-in question is on your dashboard.");
+    expect(target.textContent).toContain("A new check-in is on your dashboard, or today's is still unanswered at 8 pm.");
   });
 
   it("says what the phone will hear about, with no coach, decision or message in it", async () => {
@@ -46,6 +48,7 @@ describe("the notifications card", () => {
     await vi.waitFor(() => expect(switches(target)).toHaveLength(2));
     const intro = target.querySelector(".about").textContent.replace(/\s+/g, " ");
     expect(intro).toContain("a check-in is added or your training plan changes");
+    expect(intro).toContain("at 8 pm when one of today’s check-ins is still unanswered");
     expect(intro).not.toMatch(/coach|decision|message/i);
   });
 

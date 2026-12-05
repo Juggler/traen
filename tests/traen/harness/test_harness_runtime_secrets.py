@@ -25,7 +25,7 @@ SECRETS_TF = SCALEWAY / "secrets.tf"
 JOBS_TF = SCALEWAY / "jobs.tf"
 RUN_SH = ROOT / "cron" / "run.sh"
 
-MIRROR_SYNC_ROW = '"mirror-sync" = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"]'
+MIRROR_SYNC_ROW = '"mirror-sync"  = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"]'
 MIGRATE_START = 'startup_command        = ["sh", "-c", "traen db wait-idle --max-minutes 50 && traen coach upgrade"]'
 APP_ROW_END = '"VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY",\n    ]'
 
@@ -55,7 +55,7 @@ def test_the_shipped_table_holds():
 
 
 def test_the_table_reads_every_row():
-    """The app, the mirror sync and the migration Job; DATABASE_URL in migrate's row alone."""
+    """The app, the mirror sync, the evening push and the migration Job; DATABASE_URL in migrate's row alone."""
     rows, problems = ci_infra._runtime_secrets(SECRETS_TF)
     assert problems == []
     assert rows == {
@@ -65,13 +65,15 @@ def test_the_table_reads_every_row():
             "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY",
         ],
         "mirror-sync": ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"],
+        "evening-push": ["APP_DATABASE_URL", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"],
         "migrate": ["DATABASE_URL", "APP_DATABASE_URL", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"],
     }
 
 
 def test_each_row_is_all_its_code_reads():
     """The rows are tight: what each runtime's code reaches is its row (the owner URL aside)."""
-    commands = {"app": ["serve"], "mirror-sync": ["sync", "doctor"], "migrate": ["db", "coach", "notify", "users"]}
+    commands = {"app": ["serve"], "mirror-sync": ["sync", "doctor"], "evening-push": ["notify"],
+                "migrate": ["db", "coach", "notify", "users"]}
     problems: list[str] = []
     scaleway = ci_infra._Scaleway({path.name: path for path in sorted(SCALEWAY.glob("*.tf"))})
     model_keys = {key: tuple(found) for key, found in ci_infra._model_keys(scaleway, problems)[0].items()}
@@ -87,8 +89,8 @@ def test_each_row_is_all_its_code_reads():
 
 
 def test_the_vault_key_back_on_migrate_fails(tmp_path):
-    planted = _planted(tmp_path, SECRETS_TF, 'migrate       = ["DATABASE_URL",',
-                       'migrate       = ["GARMIN_VAULT_KEY", "DATABASE_URL",')
+    planted = _planted(tmp_path, SECRETS_TF, 'migrate        = ["DATABASE_URL",',
+                       'migrate        = ["GARMIN_VAULT_KEY", "DATABASE_URL",')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
     assert "migrate receives GARMIN_VAULT_KEY, which its code (traen db, traen coach, traen notify, traen users) " \
@@ -97,7 +99,7 @@ def test_the_vault_key_back_on_migrate_fails(tmp_path):
 
 def test_app_secrets_on_the_mirror_sync_fail(tmp_path):
     planted = _planted(tmp_path, SECRETS_TF, MIRROR_SYNC_ROW,
-                       '"mirror-sync" = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY", "SESSION_SECRET", "OPENAI_API_KEY"]')
+                       '"mirror-sync"  = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY", "SESSION_SECRET", "OPENAI_API_KEY"]')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
     assert "mirror-sync receives SESSION_SECRET, which its code (traen sync, traen doctor) never reads" in result.detail
@@ -117,7 +119,7 @@ def test_a_key_no_configured_model_needs_fails_on_the_app(tmp_path):
 def test_a_name_no_code_reads_fails(tmp_path):
     """GITHUB_TOKEN reached every runtime long after its last reader went (WP30)."""
     planted = _planted(tmp_path, SECRETS_TF, MIRROR_SYNC_ROW,
-                       '"mirror-sync" = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY", "GITHUB_TOKEN"]')
+                       '"mirror-sync"  = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY", "GITHUB_TOKEN"]')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
     assert "mirror-sync receives GITHUB_TOKEN, which no code reads" in result.detail
@@ -142,8 +144,8 @@ def test_reach_follows_a_relative_import(scratch_tree):
 
 
 def test_the_probe_url_on_migrate_fails(tmp_path):
-    planted = _planted(tmp_path, SECRETS_TF, '"VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]',
-                       '"VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "DB_PROBE_URL"]')
+    migrate_row = 'migrate        = ["DATABASE_URL", "APP_DATABASE_URL", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]'
+    planted = _planted(tmp_path, SECRETS_TF, migrate_row, migrate_row[:-1] + ', "DB_PROBE_URL"]')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
     assert "migrate receives DB_PROBE_URL, which its code" in result.detail
@@ -384,8 +386,8 @@ def test_a_model_ref_in_the_plain_env_fails(tmp_path):
 
 def test_a_setting_that_is_no_terraform_secret_fails(tmp_path):
     """DEV_SUBJECT is a setting, but no secret: the apply would fail on main, after the merge."""
-    planted = _planted(tmp_path, SECRETS_TF, '"mirror-sync" = ["APP_DATABASE_URL",',
-                       '"mirror-sync" = ["APP_DATABASE_URL", "DEV_SUBJECT",')
+    planted = _planted(tmp_path, SECRETS_TF, '"mirror-sync"  = ["APP_DATABASE_URL",',
+                       '"mirror-sync"  = ["APP_DATABASE_URL", "DEV_SUBJECT",')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
     assert "mirror-sync receives ['DEV_SUBJECT'], which Terraform defines no secret for" in result.detail
@@ -409,8 +411,8 @@ def test_the_owner_url_in_the_app_fails(tmp_path):
 
 
 def test_migrate_without_the_owner_url_fails(tmp_path):
-    planted = _planted(tmp_path, SECRETS_TF, 'migrate       = ["DATABASE_URL", "APP_DATABASE_URL",',
-                       'migrate       = ["APP_DATABASE_URL",')
+    planted = _planted(tmp_path, SECRETS_TF, 'migrate        = ["DATABASE_URL", "APP_DATABASE_URL",',
+                       'migrate        = ["APP_DATABASE_URL",')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
     assert "migrate's row lacks DATABASE_URL" in result.detail
@@ -418,7 +420,7 @@ def test_migrate_without_the_owner_url_fails(tmp_path):
 
 def test_the_owner_url_in_a_scheduled_job_fails(tmp_path):
     planted = _planted(tmp_path, SECRETS_TF, MIRROR_SYNC_ROW,
-                       '"mirror-sync" = ["DATABASE_URL", "APP_DATABASE_URL", "GARMIN_VAULT_KEY"]')
+                       '"mirror-sync"  = ["DATABASE_URL", "APP_DATABASE_URL", "GARMIN_VAULT_KEY"]')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
     assert "mirror-sync receives DATABASE_URL" in result.detail
@@ -450,7 +452,7 @@ def test_a_runtime_without_a_row_fails(tmp_path):
 def test_a_job_row_in_another_key_order_needs_its_secrets_row_too(tmp_path):
     """A scheduled Job written in another key order was not read at all, so it needed no row
     (round 2's survey, K-4)."""
-    row = '"mirror-sync" = { slot = "sync", schedule = "20 */8 * * *", timezone = "UTC", timeout = "7h30m", ' \
+    row = '"mirror-sync"  = { slot = "sync", schedule = "20 */8 * * *", timezone = "UTC", timeout = "7h30m", ' \
           'retries = 0 }'
     second = ('\n    "mirror-sync-2" = '
               '{ slot = "sync", timezone = "UTC", schedule = "20 */8 * * *", retries = 0, timeout = "7h30m" }')
@@ -486,7 +488,7 @@ def test_a_row_that_is_a_variable_fails(tmp_path):
 
 def test_a_name_that_is_no_literal_fails(tmp_path):
     planted = _planted(tmp_path, SECRETS_TF, MIRROR_SYNC_ROW,
-                       '"mirror-sync" = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY", local.extra_secret]')
+                       '"mirror-sync"  = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY", local.extra_secret]')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
     assert "the row mirror-sync is `[" in result.detail

@@ -11,9 +11,9 @@ A check-in (``traen.db.interactions_models.Question``) is asked:
 - anything else (``once``, written by the retired in-app agents): on no day. Today does not show
   it and the read says so, rather than reading as answered.
 
-Its readers: Today's card (``store.get_state``), the missing days in ``list_interactions``
-(``traen.interactions.athlete_input``), the push when a check-in is created or moved
-(``traen.app.tools.interactions``) and the plan measure of a check-in's answers
+Its readers: Today's card and the evening reminder (``store.due_check_ins``), the missing days
+in ``list_interactions`` (``traen.interactions.athlete_input``), the push when a check-in is
+created or moved (``traen.app.tools.interactions``) and the plan measure of a check-in's answers
 (``traen.analytics.plan_measures.print_checkin_answers``). Before this module each kept its own
 copy of the rule, and each fix of one copy left the others wrong (the window moved forward, the
 UTC "yesterday", the one-offs hidden only in the browser): the harness check ``checkin-schedule``

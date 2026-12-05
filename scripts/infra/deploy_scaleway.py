@@ -11,7 +11,7 @@ the job installs nothing to run it. The steps, in order:
    - Any outcome but `succeeded` stops the deploy there, with nothing rolled.
    - A run that never started (`interrupted` or `internal_error` with no start time, as
      seen in the 2026-10-02 trial) is started once more: the migration is idempotent.
-2. **Scheduled Jobs.** Point the scheduled Job definitions (`mirror-sync`) at the image.
+2. **Scheduled Jobs.** Point the scheduled Job definitions (`mirror-sync`, `evening-push`) at the image.
    A run already under way keeps its own image.
 3. **Container.** Roll the container to the image, then wait until it is `ready` on that
    image.
@@ -52,7 +52,7 @@ NAMESPACE = "traen"
 CONTAINER = "traen-app"
 MIGRATE = "migrate"
 #: The scheduled Jobs the deploy re-images: infra/scaleway/jobs.tf's slot table.
-SCHEDULED_JOBS = ("mirror-sync",)
+SCHEDULED_JOBS = ("mirror-sync", "evening-push")
 FORCED_FAILURE = ("sh", "-c", "echo 'forced migration failure (m002 TEST-006)'; exit 1")
 TERMINAL = frozenset({"succeeded", "failed", "canceled", "internal_error", "interrupted"})
 NEVER_STARTED = frozenset({"interrupted", "internal_error"})

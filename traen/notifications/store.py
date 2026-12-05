@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from traen.db.notification_models import NotificationLog, NotificationPreference, PushSubscription
-from traen.notifications.kinds import SWITCHABLE_KINDS, NotificationKind
+from traen.notifications.kinds import SWITCHABLE_KINDS, NotificationKind, switch_for
 
 
 def _now() -> dt.datetime:
@@ -129,13 +129,12 @@ def set_preferences(s: Session, changes: dict[str, bool]) -> NotificationPrefere
 
 
 def enabled(row: NotificationPreference | None, kind: NotificationKind) -> bool:
-    """Whether ``kind`` may be sent. No row yet = the defaults = every kind on;
-    a kind with no switch (``TEST``) is always on."""
-    if kind not in SWITCHABLE_KINDS:
+    """Whether ``kind`` may be sent, by the switch that governs it (``kinds.switch_for``). No row
+    yet = the defaults = every kind on; a kind no switch governs (``TEST``) is always on."""
+    switch = switch_for(kind)
+    if switch is None or row is None:
         return True
-    if row is None:
-        return True
-    return bool(getattr(row, kind.value))
+    return bool(getattr(row, switch.value))
 
 
 # ── the log ──────────────────────────────────────────────────────────────────
