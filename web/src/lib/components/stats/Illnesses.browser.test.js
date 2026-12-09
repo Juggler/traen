@@ -73,6 +73,14 @@ it("draws an illness as a band behind the readings, named Ill in the key with it
   expect(target.querySelector(".illkey").textContent).toBe("Ill: 8–11 Sep");
 });
 
+it("names the year of a band from another year than the axis end's, today's", () => {
+  const long = { ...trend, start: "2025-09-01", values: Array.from({ length: 394 }, (_, i) => 50 + (i % 4)),
+                 illnesses: [{ first: "2025-12-08", last: "2025-12-11" }, { first: "2026-09-08", last: "2026-09-11" }] };
+  app = mount(Trend, { target, props: { data: plotAt(long) } });
+  flushSync();
+  expect(target.querySelector(".illkey").textContent).toBe("Ill: 8–11 Dec 2025, 8–11 Sep");
+});
+
 it("names the illness in the readout of a night inside it", () => {
   app = mount(Trend, { target, props: { data: plotAt(trend) } });
   flushSync();

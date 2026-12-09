@@ -1,12 +1,12 @@
 <script>
   // Stats' Illness card (traen/pages/dashboard/illness.py, D220): how often and when the athlete was ill,
   // as recorded. One list, newest first: each year the server counts heads its illnesses, its count and
-  // its days ill named once on its line (an illness counts in its first day's year, its days where they
-  // fall), and each illness is a row: its days (the last one, or "ongoing"), what it was, and its days
-  // ill. A row opens its first day's week on the Calendar (stats/window.js, D217), a link like every
-  // row that goes somewhere, with its chevron. An illness whose date was not stated closes the list in
-  // a group of its own and opens nothing. The words are "days ill", never time lost (E-S199). No
-  // highlight and no colour: nothing here asks for attention. A long list scrolls inside the card.
+  // its days ill named once on its line (the server's counting), and each illness is a row: its days
+  // (the last one, or "ongoing"), what it was, and its days ill. A row opens its first day's week on the
+  // Calendar (stats/window.js, D217), a link like every row that goes somewhere, with its chevron. An
+  // illness whose date was not stated closes the list in a group of its own and opens nothing. The words
+  // are "days ill", never time lost (E-S199). No highlight and no colour: nothing here asks for
+  // attention. A long list scrolls inside the card.
   import { capitalised, count } from "../../words.js";
   import { shortDate, spanLabel } from "../../dates.js";
 

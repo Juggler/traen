@@ -53,7 +53,8 @@
     }
     return { ...b, x: x0, width: x1 - x0 };
   }));
-  // The band a night falls in; a week's mean, the band any of its seven days falls in.
+  // The band a night falls in; a week's mean, the band any of its seven days falls in. A band's words
+  // name its year where it is not the axis end's, today's (`spanLabel`): a year or two back reads so.
   const illOn = (date) => (data.illnesses ?? []).find((b) => b.first <= addDays(date, data.weekly ? 6 : 0) && b.last >= date);
 
   // A body card at a year or two draws each week's mean alone (stats/window.js): named, since at its
@@ -88,7 +89,7 @@
           ? [["Night", shown(best.value)], ["7-day", shown(at(average, best.date))],
              ...(baseline ? [["Baseline", shown(at(baseline, best.date))]] : [])]
           : [[data.weekly ? "Mean" : "Reading", shown(best.value)]]),
-        ...(ill ? [["Ill", spanLabel(ill.first, ill.last)]] : []),
+        ...(ill ? [["Ill", spanLabel(ill.first, ill.last, data.end)]] : []),
       ],
     };
   }
@@ -129,7 +130,7 @@
   <Tip bind:tip width={w} height={h} />
   {#snippet key()}
     {#if bands.length}
-      <p class="illkey"><span class="sw" aria-hidden="true"></span>Ill<span class="sr">{`: ${bands.map((b) => spanLabel(b.first, b.last)).join(", ")}`}</span></p>
+      <p class="illkey"><span class="sw" aria-hidden="true"></span>Ill<span class="sr">{`: ${bands.map((b) => spanLabel(b.first, b.last, data.end)).join(", ")}`}</span></p>
     {/if}
   {/snippet}
 </Frame>
