@@ -27,6 +27,7 @@ from traen.clock_text import clock_text
 from traen.enums import SportType
 from traen.intensity_domains import band_at, base_zone_name, domain_bands
 from traen.intensity_resolver import anchor_zone_key
+from traen.plan.dates import session_date
 from traen.plan.schema import PlannedSession, WeekFile
 from traen.schemas.interval_adherence import PlannedBout
 from traen.schemas.plan_vocabulary import key_session_reasons
@@ -312,8 +313,9 @@ def build_prescription_section(
             continue
         analysed.add(id(derived_session))
         rows.append(row_for(session, analysis, derived_session))
+        dated = {"dates": [session_date(week.iso_week, session.day)]}
         if analysis.check == "mismatch":
-            flags.append(mismatch_flag(session, analysis))
+            flags.append(mismatch_flag(session, analysis).model_copy(update=dated))
         if (hr_flag := hr_target_flag(session, *on(session))) is not None:
-            flags.append(hr_flag)
+            flags.append(hr_flag.model_copy(update=dated))
     return PrescriptionSection(sessions=rows, other_key_sessions=other_key_sessions(derived, analysed)), flags

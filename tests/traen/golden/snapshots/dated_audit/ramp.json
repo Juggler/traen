@@ -165,8 +165,10 @@
     {
      "code": "LONG_RUN_SPIKE",
      "severity": "warning",
-     "message": "longest planned run 160 min (AUTHORED sessions only — a standing commitment is never the week's long run) is 2.00x the longest run in the last 30 days (80 min), by minutes. Frandsen 2025 measured distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the injury rate of runs within 10 % (observational, recreational runners). Minutes are traen's proxy.",
-     "session_ids": []
+     "message": "longest planned run 160 min (AUTHORED sessions only — a standing commitment is never the week's long run) is 2.00x the longest run in the last 30 days (80 min), by minutes. Frandsen 2025 measured recorded distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the injury rate of runs within 10 % (observational, recreational runners). Minutes are traen's proxy for it.",
+     "session_ids": [
+      "s_chrrw00002"
+     ]
     }
    ],
    "notes": [

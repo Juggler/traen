@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from traen.analytics.audit.baselines import PreviousWeekBasis
+from traen.analytics.audit.baselines import DistanceReference, PreviousWeekBasis
 from traen.analytics.threshold_state.models import AnchorUse
 from traen.plan.validation import SubmissionBlocker
 
@@ -81,6 +81,36 @@ class AuditFlag(BaseModel):
     severity: Literal["info", "warning"]
     message: str
     session_ids: list[str] = Field(default_factory=list)
+    #: The dates of the sessions the flag names, a drafted one without an id too. Read by the session
+    #: write's answer (``traen.coach.dose``'s ``audit_flags``); left out of plan_audit's dump.
+    dates: list[dt.date] = Field(default_factory=list, exclude=True)
+
+
+class PlannedRunDistance(BaseModel):
+    """The planned run of a week with the longest estimated distance (``forecast.distance.estimate_distance``):
+    its date and id (None for a drafted one), its km unrounded, the rungs that read it and the speed book's
+    window when they read laps."""
+
+    model_config = _CFG
+    date: dt.date
+    session_id: str | None = None
+    km: float
+    method: str
+    window_days: int | None = None
+    #: Whether it is also the week's longest run by minutes, the run the spike by minutes is about.
+    longest_by_minutes: bool = True
+
+
+class SpikeDistance(BaseModel):
+    """The running spike's distance basis (E-S07's construct, E-S210): the week's farthest planned run by
+    its estimate against the 30-day longest by distance. ``planned`` is None when the week's longest run
+    by minutes has no estimate: ``missing`` says which run and why (``no estimate for the 2026-12-13 run (an
+    open step)``)."""
+
+    model_config = _CFG
+    planned: PlannedRunDistance | None = None
+    missing: str | None = None
+    reference: DistanceReference = Field(default_factory=DistanceReference)
 
 
 class SportRamp(BaseModel):
@@ -150,6 +180,9 @@ class SportRamp(BaseModel):
     #: (a bout with no target, read at the open default), ``flat`` (a swim's or strength
     #: session's flat rate) and ``commitment`` (a commitment's declared load); E-S100.
     planned_load_by_basis: dict[str, float] = Field(default_factory=dict, exclude=True)
+    #: The run's spike by distance beside the minutes (:class:`SpikeDistance`); None for another sport, or
+    #: when the audit was handed no planned distances.
+    spike_distance: SpikeDistance | None = Field(default=None, exclude=True)
 
 
 class RampSection(BaseModel):

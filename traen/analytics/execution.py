@@ -29,7 +29,7 @@ for, in a measure the plan and the record share (:func:`_classify_completed`):
    would say; one of the two is enough. A swim that skipped one set and swam the distance
    elsewhere reads done. Load is compared only where the plan's load is the prediction in force
    (run, ride, swim), never an untimed partial sum, and only a measured or stated recorded load
-   (:data:`_COMPARABLE_LOAD_BASES`, E-S182). Strength is judged by its set log alone.
+   (:data:`COMPARABLE_LOAD_BASES`, E-S182). Strength is judged by its set log alone.
 1. **Strength** is judged by its set log: ``partial`` when the sets done (performed, or done as
    prescribed) are under 85 % of the sets planned; a skipped set is not done (WORKLOG D40).
    Minutes never judge it, and with no set log it stays completed.
@@ -591,7 +591,7 @@ def _reps_done_as_one_effort(
     return all(any(bout.intent == "recovery" for bout in reps[a + 1:b]) for a, b in zip(work, work[1:]))
 
 
-def _in_done_band(actual: float | None, planned: float | None) -> bool:
+def in_done_band(actual: float | None, planned: float | None) -> bool:
     """Rule 0: whether ``actual`` is within :data:`_DONE_BAND` of a positive ``planned``."""
     if not planned or planned <= 0 or actual is None:
         return False
@@ -602,14 +602,14 @@ def _in_done_band(actual: float | None, planned: float | None) -> bool:
 #: estimate, a run's or ride's flat per-hour ``duration`` fallback measures nothing, and a NULL or
 #: retired ``css`` basis is of unknown scale; a swim's ``duration`` load is its rule on both sides
 #: (``traen/swim_load.py``, E-S182).
-_COMPARABLE_LOAD_BASES = frozenset({LoadBasis.POWER, LoadBasis.HR, LoadBasis.PACE, LoadBasis.RPE, LoadBasis.EXPLICIT})
+COMPARABLE_LOAD_BASES = frozenset({LoadBasis.POWER, LoadBasis.HR, LoadBasis.PACE, LoadBasis.RPE, LoadBasis.EXPLICIT})
 
 
 def _comparable_load(sport: str, activity: ActivityResult) -> float | None:
     """The recording's load for rule 0, or None when it cannot judge against the plan's
-    (:data:`_COMPARABLE_LOAD_BASES`)."""
+    (:data:`COMPARABLE_LOAD_BASES`)."""
     basis = activity.load_basis
-    if basis in _COMPARABLE_LOAD_BASES or (basis is LoadBasis.DURATION and sport == SportType.SWIM.value):
+    if basis in COMPARABLE_LOAD_BASES or (basis is LoadBasis.DURATION and sport == SportType.SWIM.value):
         return activity.load_score
     return None
 
@@ -619,7 +619,7 @@ def _load_may_decide(entry: PlannedSessionEntry, activity: ActivityResult | None
     minutes fall outside the band and whose recording carries a comparable load."""
     return (
         activity is not None and entry.sport in PREDICTED_SPORTS
-        and not _in_done_band(float(activity.duration_minutes) if activity.duration_minutes is not None else None,
+        and not in_done_band(float(activity.duration_minutes) if activity.duration_minutes is not None else None,
                               entry.duration_minutes)
         and _comparable_load(entry.sport, activity) is not None
     )
@@ -656,7 +656,7 @@ def _classify_completed(
         if strength.logged_set_count / strength.planned_set_count < _STRENGTH_DONE_SHARE:
             return ExecutionStatus.PARTIAL
         return ExecutionStatus.COMPLETED
-    if _in_done_band(actual_min, planned_min) or _in_done_band(actual_load, planned_load):
+    if in_done_band(actual_min, planned_min) or in_done_band(actual_load, planned_load):
         return ExecutionStatus.COMPLETED
 
     typed = data_tier in _TYPED_TIERS

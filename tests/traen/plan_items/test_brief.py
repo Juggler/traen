@@ -341,14 +341,20 @@ def _plan_at_its_largest(engine) -> None:
     cap; and the four weeks before done, each activity zoned on its one basis: a run on heart rate (one on
     a summary's average alone), a ride on power and another on heart rate, a swim unzoned, a commute ride
     and a strength session beside them, on two FTPs (one changed inside the 28 days) and two LTHRs (the
-    run's aging)."""
+    run's aging), with a threshold pace and a CSS on record, so every anchor prints a value. Each run done
+    records a lap, so each planned run's distance is estimated from them (the run spike by distance, D229),
+    and the runs of the two weeks before last are planned and matched, so the run calibration prints (D230)."""
     from tests.traen.candidate_fixtures import add_candidate
     from traen.coach.commitments import put_commitment
-    from traen.db.models import AnchorId, AnchorSport
+    from traen.db.models import ActivitySplit, AnchorId, AnchorSport
     from traen.enums import LoadBasis
     from traen.plan.commitments import StandingCommitment
     from traen.plan.dates import iso_week_of
 
+    for iso in ("2026-W46", "2026-W47"):
+        seed_week(week_yaml(iso, [
+            endurance_session(sport=sport, day=day, minutes=minutes, workout_type=kind, sid=f"s_mrun{iso[-2:]}{day}0")
+            for day, sport, minutes, kind in _BUSY_WEEK if sport == "run"]))
     for iso in ("2026-W48", "2026-W49"):
         seed_week(week_yaml(iso, [
             *(endurance_session(sport=sport, day=day, minutes=minutes, workout_type=kind,
@@ -369,6 +375,8 @@ def _plan_at_its_largest(engine) -> None:
         add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 251.0, "W", dt.date(2026, 11, 10))
         add_candidate(s, AnchorSport.RUNNING, AnchorId.LTHR_RUNNING, 171.0, "bpm", dt.date(2026, 5, 1))
         add_candidate(s, AnchorSport.CYCLING, AnchorId.LTHR_CYCLING, 158.0, "bpm", dt.date(2026, 10, 1))
+        add_candidate(s, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 3.9, "m/s", dt.date(2026, 4, 15))
+        add_candidate(s, AnchorSport.SWIMMING, AnchorId.CSS, 1.2, "m/s", dt.date(2026, 10, 1))
         s.flush()
         for back in range(1, 29):
             day = PEAK - dt.timedelta(days=back + 6)
@@ -384,8 +392,13 @@ def _plan_at_its_largest(engine) -> None:
             elif sport == "bike":
                 zoned = {"load_basis": LoadBasis.POWER, "zone_distribution": _zones(minutes, hr, (.2, .5, .2, .1, 0)),
                          "power_zone_distribution": _zones(minutes, power, (.1, .5, .25, .1, .05))}
-            add_activity(s, at, sport=SportType(sport), minutes=minutes, key=f"max-{back}", load_score=minutes * 0.9,
-                         distance_km=minutes / 5.5 if sport == "run" else None, **zoned)
+            if sport == "run" and iso_week_of(day) in ("2026-W46", "2026-W47"):
+                zoned["planned_session_id"] = f"s_mrun{iso_week_of(day)[-2:]}{_BUSY_WEEK[day.weekday()][0]}0"
+            row = add_activity(s, at, sport=SportType(sport), minutes=minutes, key=f"max-{back}",
+                               load_score=minutes * 0.9, distance_km=minutes / 5.5 if sport == "run" else None, **zoned)
+            if sport == "run":
+                s.add(ActivitySplit(activity_result_id=row.id, split_order=0, duration_seconds=minutes * 60,
+                                    distance_meters=minutes / 5.5 * 1000))
             if day.weekday() in (0, 2):
                 add_activity(s, at + dt.timedelta(hours=10), sport=SportType.BIKE, minutes=32, key=f"maxcom-{back}",
                              load_score=20.0)
@@ -403,7 +416,11 @@ def _plan_at_its_largest(engine) -> None:
 # brief; the weeks 1,408 at 5,002, 6.0 %) and 5,909 on the label-heavy day (2026-12-09). On the peak day the
 # never-cut part is then 21,634 of 24,000 and every cut is made; the fallback keeps the goals one line each
 # and the phase without its method (23,576 characters), where it used to leave them out (21,568): the
-# owner's 24,000 is there so the dose does not push goals and phase out (D200).
+# owner's 24,000 is there so the dose does not push goals and phase out (D200). Then every anchor went on
+# record, each run done records a lap and the runs of two weeks are planned and matched, so the run spike
+# by distance, the anchors line and the run calibration print (D229, D230): 6,425 on the peak day (dose
+# 5,017 at character 347, 20.9 %; the weeks 1,408, 5.9 %), 6,293 on the label-heavy day; the peak day's
+# brief 23,960, its goals and phase kept (2026-12-09).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -422,9 +439,16 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     print(intensity, _section(peak.text, WEEKS_HEADING), sep="\n", file=sys.stderr)
     rows = _section(peak.text, WEEKS_HEADING).splitlines()[2:]
     assert len(rows) == 4 + 1 + 8 and all("\t10.5-12.5\t" in row for row in rows)
-    for anchor in ("ftp 251 W 2026-11-10", "ftp 240 W 2026-10-01", "lthr_run 171 bpm 2026-05-01 aging",
-                   "lthr_bike 158 bpm 2026-10-01", "by average HR only"):
-        assert anchor in intensity, anchor
+    # The anchors that zoned the minutes by name, their values said once on the anchors line (D230); the FTP
+    # that zoned rides before it changed keeps its value and date.
+    assert "(zoned on lthr_run)" in intensity and "(zoned on ftp, lthr_bike, ftp 240 W 2026-10-01 fresh)" in intensity
+    assert "by average HR only" in intensity
+    anchors = next(line for line in _section(peak.text, "training dose").splitlines() if line.startswith("anchors: "))
+    for anchor in ("run threshold_pace 4:16 min/km 2026-04-15 stale, lthr_run 171 bpm 2026-05-01 current",
+                   "bike ftp 251 W 2026-11-10 current, lthr_bike 158 bpm 2026-10-01 current",
+                   "swim css 1:23 min/100m 2026-10-01 current", "recorded run load median 1.10 of planned"):
+        assert anchor in anchors, anchor
+    assert "by distance: est. 17.3 km (all laps, 90 days)" in _section(peak.text, "training dose")
     assert dose + weeks <= DOSE_MARK_CHARS
     assert peak.fixed_chars - dose - weeks <= FIXED_MARK_CHARS
     assert peak.fixed_chars <= DEFAULT_CHARS and not peak.over_budget

@@ -16,11 +16,14 @@ import pytest
 
 from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
 from tests.traen.plan_rows import parse_week_text
+from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
 from traen.analytics.audit.dated import assemble_dated_audit
 from traen.analytics.audit.models import DatedAudit, WeekAudit
 from traen.analytics.audit.ramp import spike_percent
+from traen.analytics.forecast.distance import MIN_RUNG_SECONDS, LapSample, SpeedBook
 from traen.coach import dose
 from traen.enums import SportType
+from traen.intensity_domains import band_at, domain_bands
 from traen.plan.dates import session_date, week_monday
 from traen.plan.overlay import OverlaidSession, PlanOverlay
 from traen.plan.schema import WeekFile
@@ -47,7 +50,8 @@ def _week(iso: str, sessions: dict[str, tuple[str, float, str]], *, percent: flo
 
 
 def _audit(weeks: Sequence[str], plan: Sequence[WeekFile], *, activities: Sequence = (),
-           today: dt.date = TODAY) -> DatedAudit:
+           today: dt.date = TODAY, speed_book: SpeedBook | None = None,
+           anchor_staleness: dict[str, str] | None = None) -> DatedAudit:
     overlaid = [
         OverlaidSession(session=s, iso_week=w.iso_week, date=session_date(w.iso_week, s.day), ordinal=i)
         for w in plan for i, s in enumerate(w.sessions)
@@ -59,6 +63,7 @@ def _audit(weeks: Sequence[str], plan: Sequence[WeekFile], *, activities: Sequen
     )
     return assemble_dated_audit(
         plan=overlay, weeks=list(weeks), evidence_date=today, activities=list(activities), profile={}, zone_sets={},
+        speed_book=speed_book, anchor_staleness=anchor_staleness,
     )
 
 
@@ -92,8 +97,8 @@ def test_a_week_after_today_labels_its_longest_projected_and_dates_the_executed_
     assert " · baseline projected, 11 of 28 days planned · " in shown.week
     # The projected reference holds a run still only planned, so the longest done stands beside it.
     assert shown.run_spike == (
-        "10 % over the 30-day longest (100 projected (planned 2026-07-11); 80 done 2026-06-21); 38 % over the "
-        "longest done, by minutes")
+        "by minutes: 10 % over the 30-day longest (100 projected (planned 2026-07-11); 80 done 2026-06-21); 38 % "
+        "over the longest done")
     # Only an executed value is called done; the previous week, wholly after today, is planned.
     assert run["prev_week_min"] == "100 planned"
     assert run["vs_prev_week_min"] == "+10 planned"
@@ -134,7 +139,7 @@ def test_a_week_holding_today_reads_an_executed_baseline():
 def test_the_run_spike_is_the_percent_the_audits_warning_rounds_up(planned, shown, warning):
     plan = [_week("2026-W27", {"sat": ("run", planned, "long")})]
     week, out = _rendered("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)])
-    assert out.run_spike == f"{shown} over the 30-day longest (80 done 2026-06-20), by minutes"
+    assert out.run_spike == f"by minutes: {shown} over the 30-day longest (80 done 2026-06-20)"
     assert spike_percent(planned, 80) - 100 == int(shown.split()[0])
     spikes = [f.message for f in week.flags if f.code == "LONG_RUN_SPIKE"]
     if warning is None:
@@ -153,7 +158,92 @@ def test_the_run_spike_is_the_percent_the_audits_warning_rounds_up(planned, show
 def test_the_word_comes_from_the_comparison_and_the_number_has_no_sign(planned, shown):
     plan = [_week("2026-W27", {"sat": ("run", planned, "long")})]
     _, out = _rendered("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)])
-    assert out.run_spike == f"{shown} the 30-day longest (80 done 2026-06-20), by minutes"
+    assert out.run_spike == f"by minutes: {shown} the 30-day longest (80 done 2026-06-20)"
+
+
+# ── the run spike by distance beside the minutes (E-S210, WORKLOG D229) ──────
+
+
+def _book(seconds: float = 3000) -> SpeedBook:
+    """Easy laps at 3.0 m/s (0.75 of threshold, endurance on the default zones) over 90 days."""
+    label = band_at(domain_bands(DEFAULT_REFERENCE_FOR_SPORT["run"], {}), 0.75).label
+    return SpeedBook(laps={"run": [LapSample(seconds=seconds, speed=3.0, fraction=0.75, label=label)]},
+                     window_days={"run": 90})
+
+
+def _ran(day: dt.date, minutes: float, km: float | None):
+    run = _activity("run", day, minutes)
+    run.distance_km = km
+    return run
+
+
+def _spike_with_book(book: SpeedBook, activities: Sequence) -> str | None:
+    plan = [_week("2026-W27", {"sat": ("run", 95, "long")})]
+    (week,) = _audit(["2026-W27"], plan, activities=activities, speed_book=book).weeks
+    return dose.render_week(week, item=None, today=TODAY).run_spike
+
+
+@pytest.mark.parametrize("basis", ["minutes", "distance"])
+def test_the_run_spike_prints_the_distance_basis_beside_the_minutes(monkeypatch, basis):
+    """95 min at the easy laps' 3.0 m/s is 17.1 km against the 14.0 km run on 2026-06-20; the recording
+    with no distance is counted. The flag's basis (``constants.LONG_RUN_SPIKE_BASIS``) comes first, so the
+    switch flips the line with the flag."""
+    monkeypatch.setattr(dose, "LONG_RUN_SPIKE_BASIS", basis)
+    minutes = "by minutes: 19 % over the 30-day longest (80 done 2026-06-20)"
+    distance = ("by distance: est. 17.1 km (laps of its label, 90 days), 23 % over 14.0 km done 2026-06-20; 1 run "
+                "in the 30 days with no distance")
+    shown = _spike_with_book(_book(), [_ran(dt.date(2026, 6, 20), 80, 14.0), _ran(dt.date(2026, 6, 25), 40, None)])
+    assert shown == "; ".join([minutes, distance] if basis == "minutes" else [distance, minutes])
+
+
+def test_a_run_with_no_estimate_says_which_and_why():
+    shown = _spike_with_book(_book(MIN_RUNG_SECONDS - 1), [_ran(dt.date(2026, 6, 20), 80, 14.0)])
+    assert shown == ("by minutes: 19 % over the 30-day longest (80 done 2026-06-20); by distance: no estimate for "
+                     "the 2026-07-04 run (too few laps)")
+
+
+def test_no_recorded_distance_in_the_30_days_is_said():
+    shown = _spike_with_book(_book(), [_ran(dt.date(2026, 6, 20), 80, None)])
+    assert shown.endswith("by distance: est. 17.1 km (laps of its label, 90 days); no run in the 30 days before "
+                          "the week recorded a distance")
+
+
+def test_no_run_in_the_30_days_prints_the_planned_run_and_its_estimate():
+    assert _spike_with_book(_book(), []) == (
+        "longest planned run 95 min, est. 17.1 km (laps of its label, 90 days); no run in the 30 days before the week")
+
+
+# ── the audit's flags on each week (WORKLOG D231) ────────────────────────────
+
+
+def _flagged_week(*, activities: Sequence = (), anchor_staleness: dict[str, str] | None = None) -> WeekAudit:
+    """Two easy runs at 105 % of threshold pace (mismatched) and a 95-minute long run."""
+    plan = [parse_week_text(week_yaml("2026-W27", [
+        endurance_session(sport="run", day="tue", minutes=50, workout_type="easy", percent=105, sid="s_drflag0001"),
+        endurance_session(sport="run", day="thu", minutes=50, workout_type="easy", percent=105, sid="s_drflag0002"),
+        endurance_session(sport="run", day="sat", minutes=95, workout_type="long", sid="s_drflag0003"),
+    ]))]
+    (week,) = _audit(["2026-W27"], plan, activities=activities, anchor_staleness=anchor_staleness).weeks
+    return week
+
+
+def test_audit_flags_name_each_warning_code_once_with_its_sessions_dates():
+    week = _flagged_week(activities=[_activity("run", dt.date(2026, 6, 20), 80)],
+                         anchor_staleness={"threshold_pace": "stale"})
+    assert dose.render_week(week, item=None, today=TODAY).audit_flags == (
+        "LONG_RUN_SPIKE 2026-07-04 · WORKOUT_TYPE_MISMATCH 2026-06-30, 2026-07-02 · STALE_ANCHOR_TARGETS "
+        "2026-06-30, 2026-07-02, 2026-07-04")
+
+
+def test_audit_flags_leave_an_info_out_and_say_none_when_nothing_warns():
+    """No run in the 30 days: the spike is an info (no reference), not in the line."""
+    week = _flagged_week()
+    assert [(f.code, f.severity) for f in week.flags if f.code == "LONG_RUN_SPIKE"] == [("LONG_RUN_SPIKE", "info")]
+    assert dose.render_week(week, item=None, today=TODAY).audit_flags == (
+        "WORKOUT_TYPE_MISMATCH 2026-06-30, 2026-07-02")
+    plan = [_week("2026-W27", {"sat": ("run", 60, "long")})]
+    (quiet,) = _audit(["2026-W27"], plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)]).weeks
+    assert dose.render_week(quiet, item=None, today=TODAY).audit_flags == "none"
 
 
 def test_bike_and_swim_show_the_longest_pair_and_no_percentage():
@@ -251,7 +341,7 @@ def test_the_run_spike_before_and_after_is_in_the_spikes_own_words(planned, show
     sport, spike, later = _changed(["2026-W27"], before, after, {("2026-W27", "run")},
                                    activities=[_activity("run", dt.date(2026, 6, 20), 80)])
     assert sport.startswith("2026-W27 run: planned 70 → 88 min (+18) · sessions 1 → 1 · longest 70 → 88 min")
-    assert spike == f"2026-W27 run spike: {shown} the 30-day longest"
+    assert spike == f"2026-W27 run spike: {shown} the 30-day longest, by minutes"
     assert later == dose.LATER_WEEKS
 
 
@@ -265,7 +355,7 @@ def test_a_projected_reference_is_labelled_projected_on_each_side():
     lines = _changed(["2026-W29"], before, after, {("2026-W29", "run")},
                      activities=[_activity("run", TODAY - dt.timedelta(days=10), 80)])
     assert lines[1] == ("2026-W29 run spike: 10 % under the 30-day longest, projected → 10 % over the 30-day "
-                        "longest, projected")
+                        "longest, projected, by minutes")
 
 
 def test_an_easy_run_turned_into_threshold_work_shows_though_the_minutes_do_not_move():
@@ -433,7 +523,7 @@ def test_the_fields_the_dose_reads_stay_out_of_plan_audits_answer():
     text = repr(dumped)
     for field in ("longest_executed_day_30d", "prev_week_done_minutes", "planned_load_by_basis", "prev_week_basis",
                   "low_confidence_sessions", "fallback_minutes", "quality_sessions", "'longest_minutes_30d'",
-                  "min_hard_gap_days"):
+                  "min_hard_gap_days", "spike_distance", "'dates'"):
         assert field not in text, field
 
 

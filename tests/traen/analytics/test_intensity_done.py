@@ -9,6 +9,7 @@ import datetime as dt
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.candidate_fixtures import add_candidate
+from traen.analytics.audit.anchors import target_anchor_statuses
 from traen.analytics.intensity_done import (
     SportIntensity,
     ZoningAnchor,
@@ -17,6 +18,7 @@ from traen.analytics.intensity_done import (
     primary_basis,
     tally,
 )
+from traen.analytics.threshold_state.vocabulary import anchor_name
 from traen.coach.dose import INTENSITY_DONE_HEAD, intensity_done_line
 from traen.db.models import ActivityResult, AnchorId, AnchorSport
 from traen.enums import LoadBasis, SportType
@@ -125,6 +127,13 @@ def test_an_ftp_change_inside_the_window_names_both_anchors(db_session):
         "(zoned on lthr_run 175 bpm "
         "2026-04-15 aging); bike power low 60 · high 5 min, 0 min unzoned (zoned on ftp 246 W 2026-11-25 "
         "fresh, ftp 240 W 2026-10-20 fresh)")
+    # Beside the anchors line (WORKLOG D230): the anchor it names today by name alone, its value, date and
+    # status said there once; the FTP that zoned the earlier ride as the transform held it.
+    statuses = target_anchor_statuses(db_session, evidence_date=dt.date(2026, 12, 9))
+    today = {anchor_name(anchor_id): standing for anchor_id, standing in statuses.items()}
+    assert intensity_done_line(list(rows.values()), today=dt.date(2026, 12, 9), anchors=today) == (
+        f"{INTENSITY_DONE_HEAD}run hr low 38 · mid 2 min, 0 min unzoned (zoned on lthr_run); bike power low 60 · "
+        "high 5 min, 0 min unzoned (zoned on ftp, ftp 240 W 2026-10-20 fresh)")
 
 
 def test_no_run_ride_or_swim_says_so():

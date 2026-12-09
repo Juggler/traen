@@ -241,6 +241,48 @@ def db_load_census(
         sys.stdout.flush()
 
 
+@db_app.command("spike-agreement")
+def db_spike_agreement(
+    athlete: Annotated[str, typer.Option("--athlete", help="The provisioned subject to read.")],
+    year: Annotated[int, typer.Option("--year", help="The year of the runs read.")] = 2026,
+) -> None:
+    """Print which basis of the running spike agrees with the source's, on a read-only connection; write nothing.
+
+    For every run of the year planned and done, the spike by its planned minutes (a), by its estimated
+    distance on what was known on its day (b) and by its recorded distance (c, Frandsen's), each at 1.10
+    against the 30 days before it; (a) and (b) each set against (c): agreement and the four cells, and
+    the runs skipped, the estimates' methods and the runs with no estimate counted
+    (`traen.analytics.spike_agreement` names each). It sets the audit's flag basis (WORKLOG D229). One
+    compact JSON line per section, `{"athlete", "section", "data"}`, keyed by the athlete id (never the
+    login, an email): counts only. Against production, with a DSN that forces read-only, as
+    `load-census`."""
+    import json
+    import sys
+
+    from traen.analytics.spike_agreement import spike_agreement
+    from traen.db.context import require_explicit_athlete, use_athlete
+    from traen.db.session import create_read_only_engine, session_scope
+    from traen.db.tenancy import UnknownSubjectError, resolve_athlete_id
+
+    require_explicit_athlete()
+    try:
+        athlete_id = resolve_athlete_id(athlete)
+    except UnknownSubjectError:
+        typer.echo("not a provisioned user", err=True)
+        raise typer.Exit(3) from None
+
+    engine = create_read_only_engine()
+    try:
+        with use_athlete(athlete_id), session_scope(engine) as session:
+            measured = spike_agreement(session, year=year)
+    finally:
+        engine.dispose()
+    for section, data in measured.model_dump(mode="json").items():
+        typer.echo(json.dumps({"athlete": str(athlete_id), "section": section, "data": data},
+                              separators=(",", ":"), sort_keys=True))
+        sys.stdout.flush()
+
+
 @db_app.command("export-snapshot")
 def db_export_snapshot(
     athlete: Annotated[str, typer.Option("--athlete", help="The provisioned subject to read.")],

@@ -13,6 +13,7 @@ from traen.analytics.forecast.distance import (
     WALK_SPEED_MPS,
     LapSample,
     SpeedBook,
+    estimate_distance,
     estimate_distance_km,
     load_speed_book,
     weighted_median,
@@ -161,6 +162,39 @@ def test_a_swim_has_no_estimate():
                          "workout_type": "aerobic_endurance", "difficulty": 3}, "session_structure": []},
     })
     assert estimate_distance_km(swim, book, RUN_PROFILE, {}) is None
+
+
+def test_the_spike_reads_the_metres_unrounded_with_its_method_and_window():
+    """The run spike compares unrounded metres (WORKLOG D229, E-S210): 30 min at 3.1 m/s is 5,580 m, which
+    the screens label 5.6 km. The method names each rung that read it, in ladder order, and the book's
+    window when a rung read laps."""
+    book = _book("run", [(1200, 3.1, 0.775), (1200, 3.1, 0.775), (600, 4.0, 1.0)])
+    session = _session("run", [_seg(30, rpe=(2, 3)), _seg(metres=1000, percent=100, of="threshold_pace")])
+    estimate = estimate_distance(session, book, RUN_PROFILE, {})
+    assert estimate.metres == pytest.approx(30 * 60 * 3.1 + 1000)
+    assert (estimate.method, estimate.window_days, estimate.missing) == ("its metres + laps of its label", 90, None)
+    assert estimate_distance_km(session, book, RUN_PROFILE, {}) == 6.6
+    paced = estimate_distance(_session("run", [_seg(10, percent=90, of="threshold_pace")]), book, RUN_PROFILE, {})
+    assert (paced.method, paced.window_days) == ("pace target", None)
+
+
+@pytest.mark.parametrize(("structure", "laps", "why"), [
+    ([], [(3000, 3.0, 0.75)], "no structure"),
+    ([_seg(30, rpe=(2, 3))], [(MIN_RUNG_SECONDS - 1, 3.0, 0.75)], "too few laps"),
+    ([_seg(2, intent="recovery", activity="rest", recovery="standing")], [(3000, 3.0, 0.75)], "no moving step"),
+])
+def test_a_run_with_no_estimate_says_why(structure, laps, why):
+    estimate = estimate_distance(_session("run", structure), _book("run", laps), RUN_PROFILE, {})
+    assert (estimate.metres, estimate.rungs, estimate.missing) == (None, (), why)
+
+
+def test_a_session_written_in_metres_is_its_own_distance_to_the_spike():
+    """The screens leave it unlabelled (the plan's own distance); the spike reads it as written."""
+    structure = [_seg(metres=3000, percent=100, of="threshold_pace"),
+                 _seg(2, intent="recovery", activity="rest", recovery="standing"),
+                 _seg(metres=3000, percent=100, of="threshold_pace")]
+    estimate = estimate_distance(_session("run", structure), _book("run", [(3000, 3.0, 0.75)]), RUN_PROFILE, {})
+    assert (estimate.metres, estimate.method, estimate.window_days) == (6000.0, "its metres", None)
 
 
 def _add(s, day: dt.date, sport: SportType, laps: list[tuple[int, float, int | None]], **fields):

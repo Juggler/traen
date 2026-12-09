@@ -2,8 +2,9 @@
 
 The plan is written in minutes; nothing asks the planner for kilometres (the owner,
 2026-11-28). The app reads the distance off the athlete's history instead, per planned
-bout, and the screens show it as an estimate beside the planned time. Nothing here is
-written to the plan, read by a tool, or enters load, duration or adherence.
+bout: the screens show it as an estimate beside the planned time, and the plan audit's running
+spike and the session write's dose print it beside the minutes (WORKLOG D229). Nothing here is
+written to the plan or enters load, duration or adherence.
 
 **The speed book** (:func:`load_speed_book`) is the athlete's recorded laps of the sport
 over the last ``WINDOW_DAYS`` (``FALLBACK_WINDOW_DAYS`` when the short window holds less
@@ -34,17 +35,23 @@ target matched to them reads somewhat long; no field says which rides were indoo
 5. else the median speed of all the sport's laps.
 
 A rung needs ``MIN_RUNG_SECONDS`` of laps; the windows and floors are heuristics (E-S179).
-A ride's estimate is rounded to the kilometre, since equal power on other routes spreads
-about 12 % in distance; a run's to the tenth. A standing or stopped rest covers no distance
-and a walk covers ``WALK_SPEED_MPS``. A bout with no time (an open step) leaves the
-session without an estimate rather than a partial sum, and a session whose every moving bout
-is written in metres has none either: that distance is the plan's own, which the screens sum.
+A standing or stopped rest covers no distance and a walk covers ``WALK_SPEED_MPS``. A bout
+with no time (an open step) leaves the session without an estimate rather than a partial sum.
+
+**Two readers.** :func:`estimate_distance` is the estimate itself: unrounded metres, the rungs
+that read it (:data:`Rung`) and the book's window, or why there is none (:data:`Missing`); a
+session whose every moving bout is written in metres reads its own metres. The plan audit's
+running spike compares it, unrounded, with the 30-day longest recorded distance (E-S07, E-S210).
+:func:`estimate_distance_km` is the screens' label: a ride's estimate rounded to the kilometre,
+since equal power on other routes spreads about 12 % in distance, a run's to the tenth, and none
+for a session all in metres, whose distance is the plan's own, which the screens sum.
 """
 
 from __future__ import annotations
 
 import datetime as dt
 from collections.abc import Iterable
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
@@ -96,6 +103,39 @@ class LapSample(BaseModel):
     speed: float
     fraction: float | None = None
     label: IntensityLabel | None = None
+
+
+#: How a bout's distance was read, by the module docstring's ladder: its own metres (1), its pace
+#: target (2), the laps near its power or scaled to it (3), the laps of its intensity label (4), all
+#: the sport's laps (5), and a walk at ``WALK_SPEED_MPS``. A rest in place covers nothing and is no rung.
+Rung = Literal["its metres", "pace target", "laps near its power", "laps scaled to its power", "laps of its label",
+               "all laps", "walking speed"]
+_RUNG_ORDER: tuple[Rung, ...] = (
+    "its metres", "pace target", "laps near its power", "laps scaled to its power", "laps of its label", "all laps",
+    "walking speed",
+)
+#: The rungs that read laps, and so the book's window.
+_LAP_RUNGS = frozenset(_RUNG_ORDER[2:6])
+#: Why a run or ride has no estimate: no structure to read, a bout with no time, too few laps for a
+#: moving bout's rung (under ``MIN_RUNG_SECONDS`` of them), or no step that covers ground.
+Missing = Literal["no structure", "an open step", "too few laps", "no moving step"]
+
+
+class DistanceEstimate(BaseModel):
+    """A planned run's or ride's distance (:func:`estimate_distance`): unrounded ``metres``, the
+    rungs that read it in ladder order, and the book's window when a rung read laps; or, with no
+    metres, why (``missing``)."""
+
+    model_config = _CFG
+    metres: float | None = None
+    rungs: tuple[Rung, ...] = ()
+    window_days: int | None = None
+    missing: Missing | None = None
+
+    @property
+    def method(self) -> str:
+        """``pace target``, ``laps of its label + all laps``: the rungs, joined."""
+        return " + ".join(self.rungs)
 
 
 class SpeedBook(BaseModel):
@@ -195,57 +235,77 @@ def _bout_key(sport: str, bout: PlannedBout) -> tuple[str, str]:
 def bout_speed(
     sport: str, bout: PlannedBout, fraction: float, reason: str | None, book: SpeedBook,
     profile: dict, zone_sets: dict,
-) -> float | None:
-    """The speed (m/s) a timed ``bout`` is expected at, by the module docstring's ladder;
-    ``fraction`` and ``reason`` are the estimator's (:func:`estimator.bout_if`)."""
+) -> tuple[float, Rung | None] | None:
+    """The speed (m/s) a timed ``bout`` is expected at, by the module docstring's ladder, with the rung
+    that read it (None for a rest in place); ``fraction`` and ``reason`` are the estimator's
+    (:func:`estimator.bout_if`). None when no rung holds enough laps."""
     if bout.activity in _STILL or bout.own_recovery_style in _STILL_RECOVERY:
-        return 0.0
+        return 0.0, None
     if bout.activity == "walk" or bout.own_recovery_style == "walk":
-        return WALK_SPEED_MPS
+        return WALK_SPEED_MPS, "walking speed"
     laps = book.laps.get(sport) or []
     on_anchor = reason is None and bout.intensity_of is not None
     if sport == "run" and on_anchor and bout.intensity_of in _PACE_ANCHORS and profile.get("threshold_speed"):
-        return fraction * profile["threshold_speed"]
+        return fraction * profile["threshold_speed"], "pace target"
     placed = [s for s in laps if s.fraction]
     if sport == "bike" and on_anchor and bout.intensity_of == "ftp" and fraction > 0:
         for near in (_NEAR, 2 * _NEAR):
             speed = _enough([s for s in placed if abs(s.fraction - fraction) <= near])
             if speed is not None:
-                return speed
+                return speed, "laps near its power"
         scaled = [s.model_copy(update={"speed": s.speed * (fraction / s.fraction) ** (1 / 3)}) for s in placed]
         speed = _enough(scaled)
         if speed is not None:
-            return speed
+            return speed, "laps scaled to its power"
     label = band_at(domain_bands(_bout_key(sport, bout), zone_sets), fraction).label
     speed = _enough([s for s in placed if s.label == label])
-    return speed if speed is not None else _enough(laps)
+    if speed is not None:
+        return speed, "laps of its label"
+    speed = _enough(laps)
+    return None if speed is None else (speed, "all laps")
+
+
+def estimate_distance(
+    planned: PlannedSession, book: SpeedBook, profile: dict, zone_sets: dict
+) -> DistanceEstimate | None:
+    """The planned run's or ride's distance, unrounded, with the rungs that read it and the book's
+    window (:class:`DistanceEstimate`), or why there is none; None for any other sport."""
+    if planned.sport not in ESTIMATED_SPORTS:
+        return None
+    structure = planned.prescription.model_dump().get("session_structure")
+    if not structure:
+        return DistanceEstimate(missing="no structure")
+    metres, rungs = 0.0, set()
+    for bout in flatten_plan(SportType(planned.sport), structure):
+        if bout.distance_meters is not None:
+            metres += float(bout.distance_meters)
+            rungs.add("its metres")
+            continue
+        fraction, reason = bout_if(bout, profile, zone_sets, planned.sport)
+        hours = bout_duration_hours(bout, fraction, profile, planned.sport)
+        if hours is None:
+            return DistanceEstimate(missing="an open step")
+        read = bout_speed(planned.sport, bout, fraction, reason, book, profile, zone_sets)
+        if read is None:
+            return DistanceEstimate(missing="too few laps")
+        speed, rung = read
+        if rung is not None:
+            rungs.add(rung)
+        metres += speed * hours * 3600.0
+    if metres <= 0:
+        return DistanceEstimate(missing="no moving step")
+    ordered = tuple(r for r in _RUNG_ORDER if r in rungs)
+    window = book.window_days.get(planned.sport) if rungs & _LAP_RUNGS else None
+    return DistanceEstimate(metres=metres, rungs=ordered, window_days=window)
 
 
 def estimate_distance_km(
     planned: PlannedSession, book: SpeedBook, profile: dict, zone_sets: dict
 ) -> float | None:
-    """The planned session's distance in km (a run's to the tenth, a ride's to the kilometre),
-    or None: not a run or a ride, no structure, a bout with no time, every moving bout in
-    metres already, or too few laps to read a speed from."""
-    if planned.sport not in ESTIMATED_SPORTS:
+    """The screens' label (the module docstring): the planned session's estimated distance in km, a
+    run's to the tenth, a ride's to the kilometre, or None: not a run or a ride, no estimate, or a
+    session whose every moving bout is in metres already."""
+    estimate = estimate_distance(planned, book, profile, zone_sets)
+    if estimate is None or estimate.metres is None or estimate.rungs == ("its metres",):
         return None
-    structure = planned.prescription.model_dump().get("session_structure")
-    if not structure:
-        return None
-    metres, read = 0.0, False
-    for bout in flatten_plan(SportType(planned.sport), structure):
-        if bout.distance_meters is not None:
-            metres += float(bout.distance_meters)
-            continue
-        fraction, reason = bout_if(bout, profile, zone_sets, planned.sport)
-        hours = bout_duration_hours(bout, fraction, profile, planned.sport)
-        if hours is None:
-            return None
-        speed = bout_speed(planned.sport, bout, fraction, reason, book, profile, zone_sets)
-        if speed is None:
-            return None
-        read = read or speed > 0
-        metres += speed * hours * 3600.0
-    if not read or metres <= 0:
-        return None
-    return round(metres / 1000.0, 1 if planned.sport == "run" else 0)
+    return round(estimate.metres / 1000.0, 1 if planned.sport == "run" else 0)

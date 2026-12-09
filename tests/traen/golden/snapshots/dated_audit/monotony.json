@@ -154,7 +154,9 @@
      "code": "LONG_RUN_SPIKE",
      "severity": "info",
      "message": "longest planned run 45 min (AUTHORED sessions only — a standing commitment is never the week's long run): no run on record in the last 30 days, so the single-session spike check has no reference.",
-     "session_ids": []
+     "session_ids": [
+      "s_chrmo00000"
+     ]
     }
    ],
    "notes": []
