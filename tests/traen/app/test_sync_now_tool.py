@@ -80,7 +80,9 @@ def _pull(monkeypatch, effect, *, stats=None) -> list:
             effect(s)
         return stats or _stats()
 
-    monkeypatch.setattr(garmin_service.store, "get_credentials", lambda s: {"token_version": 1})
+    monkeypatch.setattr(garmin_service.store, "get_credentials", lambda s: {
+        "token_version": 1, "token": "t", "password": None, "api_key": None,
+    })
     monkeypatch.setattr(garmin_service, "_pull", fake)
     return calls
 
