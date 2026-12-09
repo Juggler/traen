@@ -23,6 +23,7 @@ from typing import NamedTuple
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from traen.analytics.activity_columns import defer_heavy_activity_columns
 from traen.analytics.audit.anchors import stale_bands, target_anchor_statuses
 from traen.analytics.audit.common import row_sport
 from traen.analytics.audit.dated import (
@@ -179,8 +180,10 @@ def _assembled(
         min(first_monday, week_monday(iso_week_of(evidence_date))) - dt.timedelta(weeks=HISTORY_WEEKS),
         max(week_monday(weeks[-1]) - dt.timedelta(days=1), min(last_sunday, evidence_date - dt.timedelta(days=1))),
     )
+    # The scalar columns alone: the audit reads none of the per-activity blobs (``activity_columns``).
     activities = list(session.execute(
         select(ActivityResult).where(ActivityResult.started_at >= history_from, ActivityResult.started_at <= history_to)
+        .options(*defer_heavy_activity_columns())
     ).scalars())
     occurrences = occurrences_for(session, start=span_start, end=last_sunday)
     # One status read on the evidence date: the stale-target flag and the anchors' statements
