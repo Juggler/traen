@@ -212,7 +212,7 @@ def daily(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewS
         if flagged:
             sessions = f"{sessions} {FLAGGED_MARK}"
             flagged_keys += flagged
-        point, fixed = prep.curve.get(day), prep.fixed.curve.get(day)
+        point = prep.curve.get(day)
         rows.append([
             day.isoformat(), day.strftime("%a"), sessions,
             sum(a.duration_minutes or 0 for a in acts) or None,
@@ -220,15 +220,12 @@ def daily(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewS
             r0(point.ctl) if point and point.ctl is not None else None,
             r0(point.atl) if point and point.atl is not None else None,
             r0(point.tsb) if point and point.tsb is not None else None,
-            r0(sum(prep.fixed.load_of.get(a.id, 0.0) for a in acts)) or None,
-            r0(fixed.ctl) if fixed and fixed.ctl is not None else None,
             *_wellness_cells(prep, day, _DAILY_WELLNESS),
         ])
     legend = (
         "one row per day: sessions as sport codes with counts (R run, B bike, S swim, St strength, O other), min "
-        "and load summed; load/ctl/atl/tsb as stored, at day end, fx_load/fx_ctl the same on the fixed yardstick "
-        "(section 4); hrv = overnight HRV ms, hrv7 = Garmin's 7-day HRV average, rhr, sleep_h, sleep_sc, stress, "
-        "bb_hi/bb_lo = body battery, kg"
+        "and load summed; load/ctl/atl/tsb as stored, at day end; hrv = overnight HRV ms, hrv7 = Garmin's 7-day "
+        "HRV average, rhr, sleep_h, sleep_sc, stress, bb_hi/bb_lo = body battery, kg"
     )
     if any(m in prep.wellness_so_far.get(data.today, {}) for m in _DAILY_WELLNESS):  # the day so far is today's
         legend += (
@@ -238,8 +235,8 @@ def daily(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewS
     if flagged_keys:
         legend += "; " + flagged_day_legend(flagged_keys)
     body = legend + "\n" + tsv(
-        ("date", "dow", "sessions", "min", "load", "ctl", "atl", "tsb", "fx_load", "fx_ctl", "hrv", "hrv7", "rhr",
-         "sleep_h", "sleep_sc", "stress", "bb_hi", "bb_lo", "kg"),
+        ("date", "dow", "sessions", "min", "load", "ctl", "atl", "tsb", "hrv", "hrv7", "rhr", "sleep_h",
+         "sleep_sc", "stress", "bb_hi", "bb_lo", "kg"),
         rows,
     )
     return OverviewSection(key="daily", title=f"11. Last {depth.recent_days} days, day by day", body=body)

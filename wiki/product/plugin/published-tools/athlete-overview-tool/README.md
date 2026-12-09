@@ -11,8 +11,8 @@ to today, in thirteen sections from coverage and thresholds to single activities
 or asks for all; otherwise a default set comes, which leaves the threshold evidence and tests one call
 away (WORKLOG D203).
 
-Its load, CTL, ATL and TSB are training_load's (WORKLOG D228); `fx_` columns re-score power rides and
-runs on today's anchors for the brief alone, so years compare on output. The brief holds measured data only: nothing planned, and none
+Its load, CTL, ATL and TSB are training_load's (WORKLOG D228); `fx_` columns, where years are compared,
+re-score power rides and runs on today's anchors, so years compare on output. The brief holds measured data only: nothing planned, and none
 of the athlete's words, answers or profile. Over its character budget, windows shrink first and the
 brief says it was cut. Sessions imported from the pre-device log are named as such.
 
@@ -32,5 +32,8 @@ brief says it was cut. Sessions imported from the pre-device log are named as su
 - AC-4: WHEN no section is named THEN the default set holds no threshold evidence table, and `tests` holds it.
   verified: tests/traen/app/test_tool_athlete_overview.py::test_the_threshold_history_is_one_call_from_the_default_set
 - AC-5: WHEN the weekly or daily table is read THEN its load, CTL, ATL and TSB are training_load's and
-  the `fitness` table's, and the fixed yardstick is in its own `fx_` columns.
-  verified: tests/traen/analytics/overview/test_one_fitness_number.py::test_the_weekly_table_prints_what_training_load_gives_and_the_yardstick_apart, tests/traen/analytics/overview/test_one_fitness_number.py::test_the_daily_table_prints_the_fitness_tables_numbers_and_the_yardstick_apart
+  the `fitness` table's, with no yardstick beside them; the monthly table has it in its own `fx_` columns.
+  verified: tests/traen/analytics/overview/test_one_fitness_number.py::test_the_weekly_table_prints_what_training_load_gives_and_no_yardstick, tests/traen/analytics/overview/test_one_fitness_number.py::test_the_daily_table_prints_the_fitness_tables_numbers_and_no_yardstick, tests/traen/analytics/overview/test_one_fitness_number.py::test_the_monthly_table_keeps_the_yardstick_apart
+- AC-6: WHEN the weekly table is read on a Sunday THEN the week holding today has no monotony or strain, as in
+  training_load.
+  verified: tests/traen/analytics/overview/test_one_fitness_number.py::test_on_a_sunday_neither_prints_monotony_for_the_week_holding_today

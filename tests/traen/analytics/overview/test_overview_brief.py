@@ -232,7 +232,8 @@ def test_the_fixed_yardstick_legend_names_every_section_with_an_fx_column(athlet
                                for cell in line.split("\t"))
     }
     (named,) = re.findall(r"every fx_ column \(sections ([\d, and]+)\) re-scores", bodies[4])
-    assert {int(n) for n in re.findall(r"\d+", named)} == with_fx == {3, 5, 6, 10, 11}
+    # the weekly and daily tables (6, 11) print the stored load alone (WORKLOG D228)
+    assert {int(n) for n in re.findall(r"\d+", named)} == with_fx == {3, 5, 10}
 
 
 def test_nothing_declared_planned_or_said_reaches_the_brief(athlete):

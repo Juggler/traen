@@ -3,10 +3,10 @@ intensity distribution over the whole history, performance markers, and wellness
 
 ``load``, ``ctl``, ``atl`` and ``tsb`` are the stored load and its curve, the numbers
 ``training_load`` and the ``fitness`` table give, so the overview has one fitness number
-(WORKLOG D228). The stored load put years on different scales, so each table that compares
-periods also gives the FIXED yardstick (``fixed_load``: each run and ride re-scored from its
-measurements against today's anchors) in its own ``fx_`` columns, and its legend says which is
-which.
+(WORKLOG D228). The stored load put years on different scales, so the yearly and monthly tables,
+which compare years, also give the FIXED yardstick (``fixed_load``: each run and ride re-scored
+from its measurements against today's anchors) in their own ``fx_`` columns, and their legends say
+which is which; the weekly table, the recent weeks, gives the stored load alone.
 """
 
 from __future__ import annotations
@@ -180,24 +180,22 @@ def weekly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overview
             previous_ctl = ctl
             continue
         iso = start.isocalendar()
-        fixed = p.fixed_end
         rows.append([
             f"{iso.year}-W{iso.week:02d}", *_volume_cells(p), p.active_days,
             r0(p.load), *_split(p.sport_load), r0(ctl), r0(point.atl) if point else None,
             r0(point.tsb) if point else None,
             r1(ctl - previous_ctl) if ctl is not None and previous_ctl is not None else None,
-            r1(p.monotony), r0(p.strain), r0(p.fixed_load), r0(fixed.ctl) if fixed else None,
+            r1(p.monotony), r0(p.strain),
         ])
         previous_ctl = ctl
     legend = (
         "ISO weeks (Mon-Sun), the last one still running; active_d = days with any activity; ctl/atl/tsb at week "
         "end (today for the running week); d_ctl = CTL change over the week; mono = mean/SD of an ended week's 7 "
-        "daily loads (none for the running week), strain = load x the unrounded mono; fx_load/fx_ctl = the week's "
-        "load and its closing CTL on the fixed yardstick; other columns as in section 3"
+        "daily loads (none for the running week), strain = load x the unrounded mono; other columns as in section 3"
     )
     body = legend + "\n" + tsv(
         ("week", *_VOLUME_COLS, "active_d", "load", "load_run", "load_bike", "load_swim", "load_oth",
-         "ctl", "atl", "tsb", "d_ctl", "mono", "strain", "fx_load", "fx_ctl"),
+         "ctl", "atl", "tsb", "d_ctl", "mono", "strain"),
         rows,
     )
     return OverviewSection(key="weekly", title=f"6. Weekly volume and load (last {depth.weeks} weeks)", body=body)
