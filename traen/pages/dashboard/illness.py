@@ -7,10 +7,11 @@ The card answers how often and when the athlete is ill. Its number is the illnes
 falls this year, its caption the days ill this year. Its list holds each year with an illness or a day
 ill, newest first, then every illness, newest first, each year counted by that rule, so an illness over
 the turn of a year adds days to both. The words are "days ill": no time lost (it needs availability,
-which activities cannot show) and no burden (E-S199). A month strip was left out: at a few illnesses a year it is mostly empty bars,
-and a month has no page to open (D217); a row opens its first day's Calendar week instead (the
-client's ``weekHref``). With no illness recorded the card says so, as every card with nothing yet does
-(``_card.nothing_yet``); a role that cannot read the plan store gets no card at all (``wellness``).
+which activities cannot show) and no burden (E-S199). A month strip was left out: at a few illnesses a
+year it is mostly empty bars, and a month has no page to open (D217); a row opens its first day's
+Calendar week instead (the client's ``weekHref``). With no illness recorded the card says so, as every
+card with nothing yet does (``_card.nothing_yet``); a role that cannot read the plan store gets no card
+at all (``wellness``).
 
 A band is a span of days, not of steps, so it holds where a range draws each week's mean; bands that
 touch or overlap are one, since each day is ill once.
