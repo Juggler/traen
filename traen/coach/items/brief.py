@@ -97,10 +97,10 @@ FIXED_MARK_CHARS = 18_000
 #: and no zoned activity, so the mark is set at the parts' largest (``test_brief``, 2026-12-09): the phase
 #: eight weeks ahead (thirteen rows, a week item on each), three goals and the phase with titles at the
 #: cap, 28 days zoned on heart rate and power on two FTPs and two LTHRs, strength, rehab and a weekday
-#: commute in both weeks: 5,893 (dose 4,485, weeks 1,408) on the peak day, 5,761 on the label-heavy day.
-#: About 150 above it is room for the dose's days dated in full (about 70). On D200's plan they measure
-#: 3,955 (dose 2,987, weeks 968; the rest 15,351, the brief 22,553 of 24,000, no cut).
-DOSE_MARK_CHARS = 6_050
+#: commute in both weeks: 6,041 (dose 4,633 with its days dated in full, weeks 1,408) on the peak day,
+#: 5,909 on the label-heavy day. On D200's plan they measure 4,103 (dose 3,135, weeks 968; the brief
+#: 22,701 of 24,000, no cut).
+DOSE_MARK_CHARS = 6_200
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.

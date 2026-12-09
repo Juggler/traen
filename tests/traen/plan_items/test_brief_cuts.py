@@ -133,11 +133,12 @@ def test_the_fallback_says_in_part_1_what_it_left_out(engine, monkeypatch):
 
 def test_at_the_default_budget_a_fallback_is_not_an_empty_plan(engine):
     """Code 2: ten long rules, six goals and a current phase printed 17,922 characters and no word at the
-    default of 20,000; twelve at today's default."""
+    default of 20,000; twelve at the default of 24,000, eleven once the weeks back and ahead joined the
+    never-cut part (D225), since twelve now take that part alone past the default."""
     with session_scope(engine) as s:
         seed_item(s, NOW, {**MINIMAL["phase"], "purpose": _words(590, "purpose"), "rhythm": _words(590, "rhythm"),
                            "fuelling": _words(590, "fuelling"), "planned_tests": _words(590, "tests")})
-        for n, item_id in enumerate(_ids("rule", 12)):
+        for n, item_id in enumerate(_ids("rule", 11)):
             seed_item(s, item_id, {**MINIMAL["rule"], "title": f"Rule {n}", "review_on": "standing",
                                    "limit": _words(555, f"limit {n}"), "reason": _words(555, f"why {n}"),
                                    "lifts_when": _words(555, f"lifts {n}")})

@@ -34,6 +34,7 @@ from traen.coach.items.brief import (
     DEFAULT_CHARS,
     DOSE_MARK_CHARS,
     FIXED_MARK_CHARS,
+    LEFT_OUT_KEPT_AIMS,
     WEEKS_HEADING,
     build_brief,
 )
@@ -398,11 +399,11 @@ def _plan_at_its_largest(engine) -> None:
 # runs eight weeks ahead (thirteen rows), a week item sits on each, three goals with titles at the cap fall
 # in three weeks, the 28 days are zoned on heart rate and power on two FTPs and two LTHRs, and each dose
 # week holds strength, rehab and a weekday commute. ``DOSE_MARK_CHARS`` is set from this measurement:
-# 5,893 on the peak day (dose 4,485 at character 295, 20.8 % of the brief; the weeks 1,408 at 4,802, 6.5 %)
-# and 5,761 on the label-heavy day, plus room for the dose's days dated in full (2026-12-09). On the peak
-# day the never-cut part is then 21,434 of 24,000 and the brief falls back to the index counts, goals and
-# phase left out (21,568 characters); with the goals' and phase's titles short it is 5,557 and the brief
-# keeps every part, the index and changes cut (23,932). Neither is asserted: the orchestrator's question.
+# 6,041 on the peak day once joined with the days dated in full (dose 4,633 at character 347, 19.7 % of the
+# brief; the weeks 1,408 at 5,002, 6.0 %) and 5,909 on the label-heavy day (2026-12-09). On the peak day the
+# never-cut part is then 21,634 of 24,000 and every cut is made; the fallback keeps the goals one line each
+# and the phase without its method (23,576 characters), where it used to leave them out (21,568): the
+# owner's 24,000 is there so the dose does not push goals and phase out (D200).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -427,6 +428,9 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     assert dose + weeks <= DOSE_MARK_CHARS
     assert peak.fixed_chars - dose - weeks <= FIXED_MARK_CHARS
     assert peak.fixed_chars <= DEFAULT_CHARS and not peak.over_budget
+    if not labelled:
+        assert LEFT_OUT_KEPT_AIMS in peak.text.split("\n\n")[0]
+        assert "\n== goals ==\n" in peak.text and "\n== current phase ==\n" in peak.text
 
 
 # ── the order and what each part holds ───────────────────────────────────────
