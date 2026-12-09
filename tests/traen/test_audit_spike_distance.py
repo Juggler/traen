@@ -133,17 +133,15 @@ def test_no_recorded_distance_in_the_30_days_compares_minutes(basis):
 
 
 @pytest.mark.parametrize("basis", BASES)
-def test_with_no_planned_distance_read_the_minutes_say_so_on_distance(basis):
-    """An audit handed no speed book reads no planned distance: by minutes alone, and on the distance basis
-    it says why it could not compare by distance."""
+def test_an_audit_handed_no_distances_compares_minutes_alone(basis):
+    """A caller with no speed book reads no planned distance: the flag is by minutes on either basis, the
+    same message, so the switch moves no message of such an audit."""
     week = _week(("sat", 150.0, "s_dist000001"))
     estimates = [(s, SessionEstimate(sport=s.sport, title=s.title, tss=50.0)) for s in week.sessions]
     _, flags = build_ramp_section(week=week, prev_week=week_before(week), baselines=_base(), estimates=estimates,
                                   spike_basis=basis)
     (flag,) = [f for f in flags if f.code == "LONG_RUN_SPIKE"]
-    said = "(100 min), by minutes; no distance: no planned distance read. Frandsen" in flag.message
-    assert said is (basis == "distance") and "(100 min), by minutes. Frandsen" in flag.message.replace(
-        "; no distance: no planned distance read", "")
+    assert "is 1.50x the longest run in the last 30 days (100 min), by minutes. Frandsen" in flag.message
 
 
 @pytest.mark.parametrize("basis", BASES)

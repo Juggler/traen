@@ -411,15 +411,10 @@ def distance_words(distance: SpikeDistance | None) -> str | None:
             f"{reference.day.isoformat()}")
 
 
-def _distance_ready(distance: SpikeDistance | None) -> str | None:
-    """Why the flag cannot compare by distance, or None when it can."""
-    if distance is None:
-        return "no planned distance read"
-    if distance.planned is None:
-        return distance.missing or "no run planned"
-    if distance.reference.km is None:
-        return "no run in the last 30 days recorded a distance"
-    return None
+def _distance_ready(distance: SpikeDistance | None) -> bool:
+    """Whether the flag can compare by distance: a planned estimate and a recorded reference. When it
+    cannot, the distance words beside the minutes say which side is missing (:func:`distance_words`)."""
+    return distance is not None and distance.planned is not None and distance.reference.km is not None
 
 
 def _long_run_spike(
@@ -429,8 +424,9 @@ def _long_run_spike(
     """The running spike check: longest planned run vs the longest run of the last 30 days (E-S07),
     compared on ``basis`` (:data:`constants.LONG_RUN_SPIKE_BASIS`): minutes, the repo's proxy, or the
     farthest planned run's estimated distance against the recorded distance (E-S210), unrounded. On
-    ``distance`` with no distance on a side it compares minutes and says why. The message names its
-    basis and prints the other beside it. Each flag names its run by id and date (``longest_run`` for
+    ``distance`` with no distance on a side it compares minutes, the distance words beside them saying
+    why; an audit handed no distances (``distance`` None) compares minutes alone. The message names
+    its basis and prints the other beside it. Each flag names its run by id and date (``longest_run`` for
     minutes, ``distance.planned`` for distance), which the session write's answer prints.
 
     More than 10 % and up to 100 % above it is one warning; over 100 % is the very large one.
@@ -440,10 +436,9 @@ def _long_run_spike(
     today; none is no reference) would flag and the projected reference does not, an info names
     the planned run the check depends on.
     """
-    why = _distance_ready(distance) if basis == "distance" else None
-    by_distance = basis == "distance" and why is None
+    by_distance = basis == "distance" and _distance_ready(distance)
     flags = (_distance_flags(longest_planned, base, distance) if by_distance
-             else _spike_flags(longest_planned, base, distance, why=why))
+             else _spike_flags(longest_planned, base, distance))
     if not flags:
         flags = _depends_on_planned(longest_planned, base, distance, by_distance=by_distance)
     run = (_Run(distance.planned.session_id, distance.planned.date) if by_distance and distance and distance.planned
@@ -507,12 +502,9 @@ def _warning(ratio: float, head: str, beside: str | None, basis: str) -> list[Au
 
 
 def _spike_flags(
-    longest_planned: float | None, base: SportBaselines | None, distance: SpikeDistance | None, *,
-    why: str | None = None,
+    longest_planned: float | None, base: SportBaselines | None, distance: SpikeDistance | None,
 ) -> list[AuditFlag]:
-    """The spike by minutes, the distance beside it (:func:`distance_words`, which says what is missing);
-    ``why``: why the flag did not compare by distance when it was asked to, said when no distance words
-    say it already."""
+    """The spike by minutes, the distance beside it (:func:`distance_words`, which says what is missing)."""
     if not longest_planned:
         return []
     reference = _spike_reference(base)
@@ -525,8 +517,7 @@ def _spike_flags(
         f"the last 30 days ({reference:.0f} min{projected}), by minutes"
     )
     words = distance_words(distance)
-    beside = f"by distance, {words}" if words else f"no distance: {why}" if why else None
-    return _warning(longest_planned / reference, head, beside, "minutes")
+    return _warning(longest_planned / reference, head, f"by distance, {words}" if words else None, "minutes")
 
 
 def _distance_flags(

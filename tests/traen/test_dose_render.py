@@ -177,6 +177,11 @@ def _ran(day: dt.date, minutes: float, km: float | None):
     return run
 
 
+def _in_basis_order(minutes: str, distance: str) -> str:
+    """The run spike's two parts, the flag's basis first (``constants.LONG_RUN_SPIKE_BASIS``)."""
+    return "; ".join([minutes, distance] if dose.LONG_RUN_SPIKE_BASIS == "minutes" else [distance, minutes])
+
+
 def _spike_with_book(book: SpeedBook, activities: Sequence) -> str | None:
     plan = [_week("2026-W27", {"sat": ("run", 95, "long")})]
     (week,) = _audit(["2026-W27"], plan, activities=activities, speed_book=book).weeks
@@ -193,19 +198,21 @@ def test_the_run_spike_prints_the_distance_basis_beside_the_minutes(monkeypatch,
     distance = ("by distance: est. 17.1 km (laps of its label, 90 days), 23 % over 14.0 km done 2026-06-20; 1 run "
                 "in the 30 days with no distance")
     shown = _spike_with_book(_book(), [_ran(dt.date(2026, 6, 20), 80, 14.0), _ran(dt.date(2026, 6, 25), 40, None)])
-    assert shown == "; ".join([minutes, distance] if basis == "minutes" else [distance, minutes])
+    assert shown == _in_basis_order(minutes, distance)
+    assert shown.startswith(f"by {basis}: ")
 
 
 def test_a_run_with_no_estimate_says_which_and_why():
     shown = _spike_with_book(_book(MIN_RUNG_SECONDS - 1), [_ran(dt.date(2026, 6, 20), 80, 14.0)])
-    assert shown == ("by minutes: 19 % over the 30-day longest (80 done 2026-06-20); by distance: no estimate for "
-                     "the 2026-07-04 run (too few laps)")
+    assert shown == _in_basis_order("by minutes: 19 % over the 30-day longest (80 done 2026-06-20)",
+                                    "by distance: no estimate for the 2026-07-04 run (too few laps)")
 
 
 def test_no_recorded_distance_in_the_30_days_is_said():
     shown = _spike_with_book(_book(), [_ran(dt.date(2026, 6, 20), 80, None)])
-    assert shown.endswith("by distance: est. 17.1 km (laps of its label, 90 days); no run in the 30 days before "
-                          "the week recorded a distance")
+    assert shown == _in_basis_order("by minutes: 19 % over the 30-day longest (80 done 2026-06-20)",
+                                    "by distance: est. 17.1 km (laps of its label, 90 days); no run in the 30 days "
+                                    "before the week recorded a distance")
 
 
 def test_no_run_in_the_30_days_prints_the_planned_run_and_its_estimate():
