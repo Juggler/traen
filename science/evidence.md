@@ -96,7 +96,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (cohort, 5,205 Garmin runners, 588,071 sessions)
 - **Checked:** 2026-11-10, by sport-science-reviewer, for Cleanup 2 decision 6 (abstract and secondary summaries);
   2026-11-13, for WP29 step 6 (full text via PMC, automated extraction: the 1.1 / 1.3 / 2.0 edges are the source's);
-  2026-11-16, finish-list R1 (abstract via Europe PMC).
+  2026-11-16, finish-list R1 (abstract via Europe PMC); 2026-12-09, coaching precision C1 (post): the exposure
+  re-read at PMC (distance; the 30 days preceding the current running day; sessions under 15 min apart merged; HRRs
+  as above).
 - **Used in:** `traen/analytics/audit/constants.py` (`LONG_RUN_SPIKE_SMALL`, `LONG_RUN_SPIKE_SEVERE`,
   `LONG_RUN_SPIKE_BASIS`), `ramp.py` (`_long_run_spike`: one warning tier from >10 to ≤100 %, the message naming the
   basis it compared on, `by minutes` (the repo's proxy, not supported by the source) or `by distance`, and the other
@@ -1702,7 +1704,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/forecast/distance.py` (`WALK_SPEED_MPS`, `_PLAUSIBLE_SPEED`); **Status:** current
 
 ### E-S179: A planned run's or ride's distance is its bouts' time at the athlete's own lap speeds; the windows are heuristics
-- **Claim:** shown on the screens, and read by the run spike's distance basis, unrounded (E-S210). A pace-targeted run bout runs at its fraction of threshold speed (E-S167). An
+- **Claim:** shown on the screens, and read by the run spike's distance basis, unrounded (E-S210). A run that states
+  its distance (`estimated_distance_km`) reads it, as a bout in metres keeps its own. A pace-targeted run bout runs at its fraction of threshold speed (E-S167). An
   FTP-targeted ride bout reads the duration-weighted median speed of laps within ±0.05 (then ±0.10) of its fraction
   of today's FTP, the same absolute watts; ride speed depends on watts, gradient, drag and rolling resistance
   (Martin 1998), on the flat about as P^(1/3), so ±5 % power is about ±1.7 % speed, and with no lap that near each
@@ -1710,7 +1713,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   so a ride's estimate is shown to the kilometre. An RPE, HR or untargeted bout compares only its intensity label
   with the laps' labels, since no sourced mapping turns a run RPE into a speed (E-S168); an HR bout's label assumes
   the HR and pace zone systems coincide. Average power counts coasting at 0 W, so outdoor laps read long. The
-  windows (90 days, 365 under 30 min), the 10-min rung and the 15 s lap floor are product heuristics with no source.
+  windows (90 days, 365 under 30 min, of the athlete's own days), the 10-min rung and the 15 s lap floor are product
+  heuristics with no source.
 - **Source:** [Martin 1998](sources/martin-1998-road-cycling-power-model.md), E-S167, E-S168
 - **Strength:** lab study (power model, abstract only); none for the constants
 - **Checked:** 2026-11-28, by sport-science-reviewer, planned-distance estimate (post)
@@ -1750,8 +1754,10 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none (WORKLOG D192; E-S91)
 - **Strength:** none (owner's convention)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for D192 (post)
-- **Used in:** `traen/analytics/execution.py` (`_DONE_BAND`, `_in_done_band`, `_COMPARABLE_LOAD_BASES`,
-  `_comparable_load`, `_load_may_decide`, `_classify_completed` rule 0, `_session_report`); **Status:** current
+- **Used in:** `traen/analytics/execution.py` (`_DONE_BAND`, `in_done_band`, `COMPARABLE_LOAD_BASES`, `_comparable_load`,
+  `_load_may_decide`, `_classify_completed` rule 0, `_session_report`); `traen/analytics/load_calibration.py` (the run
+  calibration's pairs: within the band in minutes, on a comparable recorded basis, power, HR or pace alone, E-S211,
+  WORKLOG D230); **Status:** current
 
 ### E-S183: Today marks a channel Off range only on an adverse day; one persistent channel or one night is a factual line
 - **Claim:** Today reads the week review's rule (`adverse_wellness_days`): a chip only when 2 or more channels (HRV
@@ -1817,7 +1823,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   (`resolve_css_seconds_per_100m`); `traen/analytics/execution.py` (`own_day_horizons`,
   `_session_execution_reports`); `traen/analytics/session_analysis/subject.py`; `traen/sync/activity_flags.py`;
   `traen/analytics/intensity_done.py` (`intensity_done`, `name_anchors`: each day's zoning anchors read at
-  `scoring_horizon(day)` and named with their value, date and band); **Status:** current
+  `scoring_horizon(day)` and named with their value, date and band); `traen/analytics/load_calibration.py` and
+  `traen/analytics/spike_agreement.py` (each read `scoring_horizon` per run day); **Status:** current
 
 ### E-S186: Stored decoupling needs at least 20 min of valid 1 Hz pairs per half
 - **Claim:** at least 1,200 valid pairs per half (at least 40 min of paired work). Cardiovascular drift starts after
@@ -2130,20 +2137,24 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S210: Frandsen's spike is recorded distance over the 30 days before each running day; a planned distance is an estimate whose agreement is measured
 - **Claim:** Frandsen 2025 defines the spike by distance only (GPS and/or accelerometry), against the longest session
-  of the 30 days preceding the current running day; sessions under 15 min apart merged; no duration sensitivity
-  analysis in the main text (supplements S4-S8 not read). traen's planned side is `forecast/distance.py`'s estimate
-  (E-S179) of the week's farthest planned run, compared unrounded with the longest recorded distance (as stored) and
-  shown to the tenth; its method is printed: a pace target's speed, the laps of its intensity label, or with no
-  threshold speed the median of all laps, over the speed book's 90 days (365 when they hold under 30 min). With no
-  estimate for the week's longest run by minutes, or no recorded distance in the window, the flag compares minutes
-  and says why. The flag stays on minutes until `traen db spike-agreement` shows, on the athlete's runs planned and
-  done in a year, the estimated-distance spike agreeing with the recorded-distance spike at least as often as the
-  minutes spike does on the same runs (each at 1.10 against the 30 days before the run's day); the production count
-  is the orchestrator's to record here. The audit's reference window ends the day before the week's Monday, not each
-  run's day (it reads more spikes; the pre-review's should 8, not built). Narrows E-S07.
+  of the 30 days preceding the current running day; sessions under 15 min apart merged (traen merges none); no
+  duration sensitivity analysis in the main text (supplements S4-S8 not read). traen's planned side is
+  `forecast/distance.py`'s estimate (E-S179) of the week's farthest planned run, compared unrounded with the longest
+  recorded distance (as stored) and shown to the tenth; its method is printed (its stated distance or its own
+  metres, a pace target's speed, the laps of its intensity label, or with no threshold speed the median of all
+  laps) over the speed book's 90 days (365 when they hold under 30 min). With no estimate for the week's longest
+  run by minutes, or no distance on the reference side, the flag compares minutes and says why. The flag stays on
+  minutes until `traen db spike-agreement` shows, on the athlete's runs planned and done in a year and on the same
+  runs, the estimated-distance spike (b) agreeing with the recorded-distance spike (c) at least as often as the
+  minutes spike (a) and missing no more of (c)'s spikes (`quiet_fire`), each at 1.10 against the 30 days before the
+  run's day. The measurement runs on production once this ships; its counts and the basis decision are recorded
+  here and in D229 with the switch's own change. The audit's reference window ends the day before the week's
+  Monday, not each run's day: it leaves out the run's own week and holds up to six older days, so it can read more
+  or fewer spikes (not built). Narrows E-S07.
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md); E-S07, E-S137, E-S179
 - **Strength:** study (cohort) for the construct; none (repo measurement) for the estimate
-- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision C1 (pre; PMC full text via a fetch summary)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision C1 (pre; PMC full text via a fetch
+  summary); post 2026-12-09 (exposure, merge rule and exclusion criterion re-read at PMC)
 - **Used in:** `traen/analytics/audit/ramp.py` (`_long_run_spike`, `_spike_distance`), `traen/analytics/audit/baselines.py`
   (`DistanceReference`), `traen/coach/dose.py` (`_run_spike`), `traen/analytics/spike_agreement.py`
   (`traen db spike-agreement`), WORKLOG D229; **Status:** current
@@ -2152,17 +2163,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** the 11-30 census: on matched runs a planned run's forecast on its day and its recorded load, median
   recorded ÷ planned 0.87 (planned about 15 % over recorded, not 13 %), the forecast mostly on the RPE floor (69/h
   for long RPE 2-3 runs, E-S130) against measured runs at 55/h (HR) and 62/h (pace). It compares two estimates of the
-  same sessions, so E-S35's and E-S20's progression ratios do not apply. As printed: over the 60 days to today, the
-  runs an activity matched, done within rule 0's minutes band (80-120 %, E-S182) and recorded on power, HR, pace,
-  RPE or a stated load (never the duration fallback or the frozen plan estimate), the forecast on the thresholds of
-  the run's day; the median of recorded ÷ planned with its inclusive quartiles and n, and each side's bases counted
-  (the recording's basis, the forecast's largest part), from 5 pairs. The 60-day window and the 5-pair minimum are
-  heuristics; a median of 5 has a ~94 % CI equal to the range.
+  same sessions, so E-S35's and E-S20's progression ratios do not apply. As printed: over the 60 days to today, the runs an activity matched, done within rule 0's minutes band
+  (80-120 %, E-S182) and recorded on power, HR or pace (never the duration fallback, the frozen plan estimate, a
+  self-reported RPE or a stated load, which measure nothing the forecast does not assume), the forecast on the
+  thresholds of the run's day; the median of recorded ÷ planned with its inclusive quartiles and n, and each side's
+  bases counted (the recording's basis, the forecast's largest part), from 5 pairs. The 60-day window and the
+  5-pair minimum are heuristics; a median of 5 has a ~94 % CI equal to the range.
 - **Source:** none (repo measurement, `traen db load-census`); E-S130, E-S182, E-S193
 - **Strength:** none (measurement)
-- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision C2 (pre)
-- **Used in:** the dose's `anchors` line (`traen/analytics/load_calibration.py`, `traen/coach/dose.py`'s
-  `calibration_text`), WORKLOG D230; **Status:** current
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision C2 (pre); post 2026-12-09
+- **Used in:** the brief's dose `calibration` (`traen/analytics/load_calibration.py`, `MEASURED_BASES`;
+  `traen/coach/dose.py`'s `calibration_text`), WORKLOG D230; **Status:** current
 
 ### E-S212: A Garmin wrist tracker overestimates total sleep time by about 28 min and scores stages poorly; trends are the defensible read
 - **Claim:** 18 adults without sleep disorders (mean 56 y), one night of home PSG: Garmin Vivosmart 4 overestimated
