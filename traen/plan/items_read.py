@@ -511,7 +511,7 @@ class IllnessSpan:
         if self.first_day is None:
             return None
         if self.last_day is not None:
-            last = self.last_day
+            last = max(self.last_day, self.first_day)  # a closing before the onset: the onset day alone
         elif self.is_open:
             last = today
         else:  # resolved, its last day not stated: the onset day alone
@@ -551,9 +551,10 @@ def illness_spans(
     through a dated ``closed_on``, the last day with symptoms, both included; with no dated
     ``closed_on`` and the illness active or monitoring, through ``today``. An onset in words counts no
     day. A resolved illness whose ``closed_on`` says "not stated" counts its onset day alone: the
-    athlete was ill that day, so its onset counts it in incidence and its day in days ill. Incidence
-    counts an illness once, by its onset; its days count where they fall (Bahr 2020, E-S199). A row
-    whose content no longer parses is passed over."""
+    athlete was ill that day, so its onset counts it in incidence and its day in days ill; so does a
+    dated ``closed_on`` before the onset, which the write refuses (``checks.closing_order``) and a row
+    stored before that check may hold. Incidence counts an illness once, by its onset; its days count
+    where they fall (Bahr 2020, E-S199). A row whose content no longer parses is passed over."""
     rows = session.execute(
         select(PlanItem).where(PlanItem.kind == "episode", PlanItem.status != "withdrawn").order_by(PlanItem.id)
     ).scalars()

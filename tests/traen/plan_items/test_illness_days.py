@@ -1,12 +1,8 @@
 """Which days a recorded illness covers: the one rule (``traen.plan.items_read.illness_spans``,
-``ill_days``, ``illness_window``; WORKLOG D220), the format's date order, the read-only role's
+``ill_days``, ``illness_window``; WORKLOG D220), the write's date order, the read-only role's
 branch. The tools held to the rule are ``tests/traen/app/test_illness_tool_reads.py``.
 
-The rule: each day from a dated ``onset`` through a dated ``closed_on`` (the last day with
-symptoms), both included; with no dated ``closed_on`` and the illness active or monitoring, through
-today; never past today. Withdrawn: not an illness. An onset in words: listed, no day. Resolved with
-``closed_on`` "not stated": its onset day alone. Two overlapping illnesses: each day once, the newest
-onset's.
+The rule is ``illness_spans``' docstring; each case of it is a test below.
 Made-up content only; the clock is pinned.
 """
 
@@ -18,7 +14,6 @@ import uuid
 import pytest
 import time_machine
 import yaml
-from pydantic import ValidationError
 from sqlalchemy import func, select, text
 
 from tests.traen.plan_items.examples import MINIMAL
@@ -26,6 +21,7 @@ from tests.traen.plan_items.seed import digest, seed_item
 from tests.traen.wellness_fixtures import add_garmin_day
 from traen.analytics import plan_measures as pm
 from traen.analytics.wellness_view import get_wellness_view
+from traen.coach.items.checks import closing_order
 from traen.coach.items.write import PlanItemsRefused, put_items
 from traen.db.plan_item_models import PlanItem
 from traen.db.session import get_engine, open_session, session_scope
@@ -36,6 +32,7 @@ from traen.plan.items_read import (
     illness_spans,
     illness_window,
     items_readable,
+    profile_episodes,
 )
 from traen.schemas.plan_items import ItemPut, parse_item
 
@@ -154,14 +151,15 @@ def test_a_range_lists_the_illnesses_falling_in_it_by_first_day():
     assert _days(_day(14), TODAY) == {_day(n): "i_illlater0001" for n in (9, 8, 7)}
 
 
-# ── the format: a dated closed_on never before a dated onset ─────────────────
+# ── a dated closed_on never before a dated onset: the write's check ─────────
 
 
-def test_a_closed_on_before_the_onset_is_a_format_error():
-    with pytest.raises(ValidationError, match="never before onset"):
-        parse_item(_illness("resolved", _day(3), _day(4)))
-    assert parse_item(_illness("resolved", _day(3), _day(3))).closed_on == _day(3)
-    assert parse_item(_illness("resolved", "last week", _day(3))).closed_on == _day(3)  # words: no order
+def test_the_closing_order_check_refuses_a_closed_on_before_the_onset_only():
+    fault = closing_order(parse_item(_illness("resolved", _day(3), _day(4))))
+    assert fault is not None and fault.code == "FORMAT" and "never before onset" in fault.message
+    assert closing_order(parse_item(_illness("resolved", _day(3), _day(3)))) is None
+    assert closing_order(parse_item(_illness("resolved", "last week", _day(3)))) is None  # words: no order
+    assert closing_order(parse_item({**MINIMAL["episode"], "rests_on": FACT})) is None
 
 
 def test_the_write_refuses_a_closed_on_before_the_onset(engine):
@@ -177,6 +175,22 @@ def test_the_write_refuses_a_closed_on_before_the_onset(engine):
     assert "never before onset" in caught.value.message
     with session_scope(engine) as s:
         assert digest(s) == before
+
+
+def test_a_stored_episode_closed_before_its_onset_still_parses_and_is_read():
+    """Stored before the check, an illness and an injury closed the day before their onset: both
+    parse, the Profile lists both, and the illness counts its onset day alone."""
+    _seed(
+        i_illbackw0001=_illness("resolved", _day(3), _day(4)),
+        i_injbackw0001={**MINIMAL["episode"], "status": "resolved", "onset": _day(9).isoformat(),
+                        "closed_on": _day(10).isoformat(), "rests_on": FACT},
+    )
+    with open_session() as s:
+        assert {e.id for e in profile_episodes(s)} == {"i_illbackw0001", "i_injbackw0001"}
+    (span,) = _spans()
+    assert span.counted(TODAY) == (_day(3), _day(3))
+    assert _days(_day(10), TODAY) == {_day(3): "i_illbackw0001"}
+    assert [s.id for s in _spans(start=_day(3), end=_day(3))] == ["i_illbackw0001"]
 
 
 # ── the read-only role: left out, said, never failing ────────────────────────

@@ -9,9 +9,9 @@ depends_on: [declared-facts, wellness-baselines, execution-flags]
 
 An illness is recorded as the athlete reports it, on the report's fact, never from data alone. It covers each
 day from its onset through its last day with symptoms, both included: an open one counts through today, a
-monitored one stops at its dated last day, a resolved one with no last day stated has its onset day, a
-withdrawn one or an onset in words none; overlapping ones hold each day once, under the newest onset. A last
-day before the onset is refused.
+resolved one with no last day stated, or a stored last day before the onset, its onset day, a withdrawn one or
+an onset in words none; overlapping ones hold each day once, under the newest onset. A last day before the onset
+is refused.
 
 Every reader takes these days from one rule (WORKLOG D220): the wellness baselines, the week's overreach
 reading, and what Claude sees by id and days, never words, in wellness, week_review and query data. A read
@@ -28,8 +28,9 @@ and Profile show it.
   verified: tests/traen/plan_items/test_illness_days.py::test_an_open_illness_counts_through_today_and_no_further, tests/traen/plan_items/test_illness_days.py::test_a_monitored_illness_with_no_dated_closing_counts_through_today, tests/traen/plan_items/test_illness_days.py::test_a_monitored_illness_with_a_dated_closing_stops_there
 - AC-3: WHEN two illnesses overlap THEN each day counts once, under the newest onset.
   verified: tests/traen/plan_items/test_illness_days.py::test_overlapping_illnesses_hold_each_day_once_the_newest_onsets
-- AC-4: WHEN a last day before the onset is written THEN the write is refused and the store is unchanged.
-  verified: tests/traen/plan_items/test_illness_days.py::test_a_closed_on_before_the_onset_is_a_format_error, tests/traen/plan_items/test_illness_days.py::test_the_write_refuses_a_closed_on_before_the_onset
+- AC-4: WHEN a last day before the onset is written THEN the write is refused and the store is unchanged; an
+  episode stored so still reads, the illness counting its onset day.
+  verified: tests/traen/plan_items/test_illness_days.py::test_the_closing_order_check_refuses_a_closed_on_before_the_onset_only, tests/traen/plan_items/test_illness_days.py::test_the_write_refuses_a_closed_on_before_the_onset, tests/traen/plan_items/test_illness_days.py::test_a_stored_episode_closed_before_its_onset_still_parses_and_is_read
 - AC-5: WHEN the wellness, week and query reads name ill days THEN they name the rule's days, and nothing else
   reads an illness's dates.
   verified: tests/traen/app/test_illness_tool_reads.py::test_the_wellness_week_and_query_readers_agree_on_the_ill_days, illness-days

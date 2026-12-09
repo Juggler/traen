@@ -299,7 +299,7 @@ def revert_item(
         if before == after:
             return ItemRevertResult(id=item_id, to_revision=revision, changed=False,
                                     base_revision=item_token(item_id, row.revision), stamp=revision_count(s))
-        fault = checks.required_texts(item) or checks.phase_bounds(item)
+        fault = checks.required_texts(item) or checks.phase_bounds(item) or checks.closing_order(item)
         if fault is None:
             unknown = checks.refs_exist(s, item)
             if unknown:
