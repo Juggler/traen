@@ -1,4 +1,4 @@
-"""A recorded illness in the execution flags (WORKLOG D220; the sport-science pre-review's "must
+"""A recorded illness in the execution flags (WORKLOG D221; the sport-science pre-review's "must
 change" 1, E-S201).
 
 Illness confounds overreaching, and diagnosing the overtraining syndrome requires excluding infection

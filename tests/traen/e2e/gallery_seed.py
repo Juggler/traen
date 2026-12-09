@@ -853,7 +853,7 @@ def _stats_body(s, today: dt.date) -> None:
 
 
 def _stats_illnesses(s, today: dt.date) -> None:
-    """Three recorded illnesses (WORKLOG D220), so the Illness card has a list and the body charts their
+    """Three recorded illnesses (WORKLOG D221), so the Illness card has a list and the body charts their
     bands: one this year, closed weeks ago (so Today's Overnight panel says nothing of it), one last
     winter and one the year before. Made-up words only."""
     from tests.traen.plan_items.seed import seed_item

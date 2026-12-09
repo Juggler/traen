@@ -7,7 +7,8 @@ depends_on: [planned-sessions, training-weeks]
 
 # Calendar
 
-The Calendar shows one week at a time, so that all seven days fit a phone's screen. It leads with the
+The Calendar shows one week at a time, so that all seven days fit a phone's screen; a wide screen shows
+[four weeks as a grid](wide-grid/README.md). The phone's week leads with the
 week itself, its dates and the way to the weeks around it, then the week in figures, then its days, and
 a row opens its session. It counts a week exactly as Today does, from the same planned and done minutes.
 

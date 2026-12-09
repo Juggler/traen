@@ -13,7 +13,7 @@ resolved one with no last day stated, or a stored last day before the onset, its
 an onset in words none; overlapping ones hold each day once, under the newest onset. A last day before the onset
 is refused.
 
-Every reader takes these days from one rule (WORKLOG D220): the wellness baselines, the week's overreach
+Every reader takes these days from one rule (WORKLOG D221): the wellness baselines, the week's overreach
 reading, and what Claude sees by id and days, never words, in wellness, week_review and query data. A read
 that cannot see the plan store says it left illness out; the advisors' export never holds it. Today, Stats
 and Profile show it.

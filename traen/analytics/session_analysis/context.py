@@ -310,7 +310,7 @@ def _wellness_section(session: Session, subject: SessionSubject, as_of: dt.date)
     after = day + dt.timedelta(days=1)
     metrics = [m.value for m in (*NIGHT_AND_MORNING_METRICS, *DAY_AGGREGATE_METRICS)]
     # The recorded illnesses over the mornings and the reach their references read, handed in
-    # (D220): the 28-day references leave their days out, as every baseline read does. None on
+    # (D221): the 28-day references leave their days out, as every baseline read does. None on
     # the read-only role, which cannot read the plan store.
     illness = illness_window(session, day - dt.timedelta(days=context_days(metrics, ill=True)), after, today=as_of)
     # `today=as_of`: the day still running is the one the read is pinned to, never the clock's.

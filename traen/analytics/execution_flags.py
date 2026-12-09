@@ -16,7 +16,7 @@ and read standalone by the threshold pipeline for the
 Thresholds here are product heuristics, not validated physiology — tune
 against real athlete data before trusting them hard.
 
-**A recorded illness** (WORKLOG D220) reaches the flags only as an input: ``week_review`` hands
+**A recorded illness** (WORKLOG D221) reaches the flags only as an input: ``week_review`` hands
 in its days (``ill_days``, each with the illness's id, ``traen.plan.items_read``), and nothing here
 reads the plan store, so the threshold pipeline's read (``chronic_overshoot_sports``, run on the
 read-only role too) is the same without it. With them, every evidence row inside an illness carries
@@ -599,7 +599,7 @@ def flags_from_rows(
     are every HRV-trend concern/alarm in the window, adverse day or not: one of them
     within :data:`_PROXIMITY_DAYS` of a sport's adverse sessions confirms its overreach.
 
-    ``ill_days`` maps each day inside a recorded illness to its id (WORKLOG D220). A session's
+    ``ill_days`` maps each day inside a recorded illness to its id (WORKLOG D221). A session's
     evidence row dated inside one carries that ``illness_id``. An HRV-trend concern is inside an
     illness when any night of its trend is ill, any day from its date less ``HRV_TREND_DAYS - 1``
     through its date (:func:`window_illness`): the trend keeps ill nights, so a concern can

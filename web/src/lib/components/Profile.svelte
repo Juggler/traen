@@ -53,7 +53,7 @@
   </div>
 {/snippet}
 
-<!-- An injury or illness: its site, its onset and its end (the last day with symptoms, D220) in the two
+<!-- An injury or illness: its site, its onset and its end (the last day with symptoms, D221) in the two
      columns named once at the section's head (D214), its type and state in words under the site, and
      what Claude last wrote of it. -->
 {#snippet episode(inj)}

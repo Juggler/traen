@@ -1,4 +1,4 @@
-"""The tools that name a recorded illness, held to the one rule (WORKLOG D220): ``wellness`` and
+"""The tools that name a recorded illness, held to the one rule (WORKLOG D221): ``wellness`` and
 ``week_review`` list it (also with no reading in the window, and when only their references read its
 days) or list none and say it was not read, and the wellness tool's day rows, the week's list and the
 query snapshot's ``days.illness_id`` name the rule's days (the ``illness-days`` harness check's

@@ -32,7 +32,7 @@ The rules every table of it keeps (``dictionary`` says what each column means):
 - **No athlete words.** The only free text is ``activities.title`` and ``planned_sessions.title``,
   cut to ``TITLE_CHARS``; notes are a ``has_notes`` flag. The one field no other read serves is
   Garmin's ``deviceId`` (``activities.device``).
-- **Illness by its id alone** (WORKLOG D220). ``days.illness_id`` is the recorded illness whose days
+- **Illness by its id alone** (WORKLOG D221). ``days.illness_id`` is the recorded illness whose days
   hold the day, by the one rule (``traen.plan.items_read.illness_spans`` and ``ill_days``), never its
   text. The plan store is fenced from the read-only role, so a snapshot is built three ways, each its
   own cache entry: ``read``; ``not_read`` where the role cannot read the store (the column is

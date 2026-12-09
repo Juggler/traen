@@ -48,7 +48,7 @@ describe("ribbonChapters", () => {
 });
 
 describe("the registry", () => {
-  it("is the 19 approved cards, each in a known chapter, once (Illness joined Body, D220)", () => {
+  it("is the 19 approved cards, each in a known chapter, once (Illness joined Body, D221)", () => {
     const ids = VIEWS.map((v) => v.id);
     expect(ids).toEqual([
       "load.weekly", "load.trajectory", "plan.completion", "int.weekly", "vol.longest", "cons.heatmap",

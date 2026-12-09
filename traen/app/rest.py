@@ -1,8 +1,8 @@
 """The dashboard REST layer (step 4a): the pages, served through the page cache.
 
-Same app, same core, same Google identity as the Google login. Today, Week, Session, Activity,
-Plan and Stats/Profile are built by ``traen.pages`` and kept there until a write makes them stale
-(``traen.pages.cache``); this layer validates the request, adds what belongs to the requester
+Same app, same core, same Google identity as the Google login. Today, Week, Grid, Session,
+Activity, Plan and Stats/Profile are built by ``traen.pages`` and kept there until a write makes
+them stale (``traen.pages.cache``); this layer validates the request, adds what belongs to the requester
 (the identity on Today) and records ``cache=hit|miss|wait`` on the request's log line. Returns the
 exact ``dashboard.json`` / activity shapes the Svelte app consumes. Each route is scoped to the
 caller's athlete via ``require_athlete`` + ``use_athlete`` (RLS enforced).
@@ -90,6 +90,14 @@ def plan(athlete_id: uuid.UUID = Depends(require_athlete)):
     return JSONResponse(served.document)
 
 
+def _iso_week(week: str) -> dt.date:
+    """The Monday of a ``YYYY-Www`` label; a ``ValueError`` for another shape or a week that does not
+    exist (``2026-W54``)."""
+    if not re.fullmatch(r"\d{4}-W\d{2}", week):
+        raise ValueError(week)
+    return week_monday(week)
+
+
 @router.get("/plan/weeks")
 def plan_weeks(
     weeks: list[str] | None = Query(default=None, max_length=8),
@@ -98,13 +106,27 @@ def plan_weeks(
     """Full Calendar weeks on demand; omitted weeks select the athlete's current week."""
     for week in weeks or []:
         try:
-            if not re.fullmatch(r"\d{4}-W\d{2}", week):
-                raise ValueError
-            week_monday(week)
+            _iso_week(week)
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="weeks must contain valid YYYY-Www ISO weeks") from exc
     request = PageRequest(page=PageName.WEEK, weeks=None if weeks is None else tuple(weeks))
     return JSONResponse(_serve(athlete_id, request, "calendar_build").document)
+
+
+@router.get("/plan/grid")
+def plan_grid(week: str | None = None, athlete_id: uuid.UUID = Depends(require_athlete)):
+    """The Calendar's wide-screen grid: four weeks, the one before ``week`` first (omitted: the
+    athlete's current week), each with its tiles and Stats' figures (``traen.pages.dashboard.grid``)."""
+    from traen.pages.dashboard.grid import grid_weeks
+
+    if week is not None:
+        try:
+            _iso_week(week)
+            grid_weeks(week)
+        except (ValueError, OverflowError) as exc:
+            raise HTTPException(status_code=422, detail="week must be a valid YYYY-Www ISO week") from exc
+    request = PageRequest(page=PageName.GRID, weeks=None if week is None else (week,))
+    return JSONResponse(_serve(athlete_id, request, "grid_build").document)
 
 
 @router.get("/plan/sessions/{session_id}")

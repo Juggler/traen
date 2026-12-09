@@ -4,7 +4,7 @@
   // whole axis, and a None breaks the line. With an `average`, the points run thin and faint under it,
   // and the `baseline` is dashed; alone, they are the chart's bold line. True: `points` are the readings
   // alone, dots with no line between them. The newest reading is the chart's one highlight. A body card
-  // carries the recorded illnesses (`illnesses`, D220): each a quiet band behind the readings, named
+  // carries the recorded illnesses (`illnesses`, D221): each a quiet band behind the readings, named
   // "Ill" in the key under the plot and in the readout of a night or week inside it, so the band is
   // never colour alone; a screen reader hears the spans in the key.
   import Frame from "./Frame.svelte";

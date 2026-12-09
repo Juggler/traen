@@ -50,7 +50,7 @@
   // alone and never a chip (m003 TASK-010, UX-014). A figure whose night is not the day the panel reads
   // is dated under its label, and greyed when stale; the day read, when it is not today, is dated beside
   // the heading. A recorded illness the 7-day readings hold leads the lines under the figures, dated, as
-  // the server words it (D220): a fact beside the readings, never a mark, a chip or advice.
+  // the server words it (D221): a fact beside the readings, never a mark, a chip or advice.
   import FigureBlock from "./FigureBlock.svelte";
 
   let { readiness } = $props();

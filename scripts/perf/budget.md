@@ -12,5 +12,6 @@ included, and how to capture and check a window: [operations](../../wiki/operati
 | `POST /api/seen` | 300 | 500 |
 | `GET /api/plan/sessions/{session_id}` | 1500 | 3000 |
 | `GET /api/plan/weeks` | 10000 | 12000 |
+| `GET /api/plan/grid` | 10000 | 12000 |
 | `GET /api/activity/{key}` | 1500 | 3000 |
 | `GET /api/plan` | 1500 | 3000 |

@@ -394,7 +394,7 @@ class TrendPlot(BaseModel):
     newest_whole_week: date | None = None
     weeks: WeekSeries | None = None
     #: The recorded illnesses that fall on the plot's axis, its weekly means' included, oldest first:
-    #: HRV, resting heart rate and sleep draw each as a band behind the readings (WORKLOG D220). Spans
+    #: HRV, resting heart rate and sleep draw each as a band behind the readings (WORKLOG D221). Spans
     #: of days, not steps, so a band holds at a range that draws each week's mean.
     illnesses: list[IllnessBand] = Field(default_factory=list)
 
@@ -450,7 +450,7 @@ class IllnessRow(BaseModel):
 
 
 class IllnessesPlot(BaseModel):
-    """The Illness card's list (WORKLOG D220): each year with an illness or a day ill, newest first,
+    """The Illness card's list (WORKLOG D221): each year with an illness or a day ill, newest first,
     and every recorded illness, newest first, an onset in words last. The client groups the rows
     under their first day's year and opens a row's Calendar week."""
 
@@ -1001,6 +1001,10 @@ class WeekView(BaseModel):
     # deliberately OUTSIDE `rollup` — its counts are the plan-adherence signal,
     # and neither a commute nor an unplanned ride is a verdict on the plan.
     commitments: list[CommitmentDayView] = Field(default_factory=list)
+    #: Monday to Sunday, the minutes the week's standing commitments are expected to take, by sport:
+    #: the occurrences Stats counts in a week's planned time (``StatsContext.expected_minutes``).
+    #: ``commitments`` holds today's and later days' alone, so a week's planned time reads this.
+    commitment_minutes: dict[SportName, float] = Field(default_factory=dict)
     unplanned: list[UnplannedActivityView] = Field(default_factory=list)
 
 
@@ -1122,6 +1126,7 @@ class WeekSummaryView(BaseModel):
     rollup: WeekRollup = Field(default_factory=WeekRollup)
     sessions: list[SessionSummary] = Field(default_factory=list)
     commitments: list[CommitmentDayView] = Field(default_factory=list)
+    commitment_minutes: dict[SportName, float] = Field(default_factory=dict)  # as WeekView's
     unplanned: list[UnplannedActivityView] = Field(default_factory=list)
 
 
@@ -1147,6 +1152,77 @@ class CalendarPayload(BaseModel):
     #: Calendar steps through, so a week that holds only an item is reachable.
     role_weeks: list[str] = Field(default_factory=list)
     weeks: list[WeekView] = Field(default_factory=list)
+
+
+# ─── The Calendar's wide-screen grid (``traen.pages.dashboard.grid``) ────────
+
+
+class GridLoad(BaseModel):
+    """CTL, ATL and TSB at a week's end, as the Stats load chart prints them (one decimal). The
+    rule for which day and which source is the grid module's; here only what each field holds."""
+
+    model_config = ConfigDict(extra="forbid")
+    #: The day the values are of.
+    on: date
+    #: None in the first days of a history, as on the chart; a load with all three None is not sent.
+    ctl: float | None = None
+    atl: float | None = None
+    tsb: float | None = None
+    #: The TSB band's key (``TsbBandView.key``), on the history only; None on a projected day.
+    band: str | None = None
+    #: The forecast's day (a drafted week), not the history.
+    projected: bool = False
+
+
+#: Where a grid week stands: ended before today, holding today, ahead with a stored week, ahead without.
+GridWeekState = Literal["past", "current", "drafted", "undrafted"]
+
+
+class GridWeekFigures(BaseModel):
+    """A grid week's figures, read from the context Stats' cards read (the grid module says which
+    week reads which): minutes and TSS done, minutes and TSS planned, and the load at its end."""
+
+    model_config = ConfigDict(extra="forbid")
+    state: GridWeekState
+    trained_minutes: float | None = None
+    trained_tss: float | None = None
+    planned_minutes: float | None = None
+    planned_tss: float | None = None
+    load: GridLoad | None = None
+
+
+class GridSessionLoad(BaseModel):
+    """One session's TSS: ``done`` the load of the activity matched to it, ``planned`` the forecast
+    estimator's (Stats' planned load); None where there is none."""
+
+    model_config = ConfigDict(extra="forbid")
+    done: float | None = None
+    planned: float | None = None
+
+
+class CalendarGridWeek(WeekSummaryView):
+    """One row of the grid: Today's summary of the week, its ``figures``, and each session's TSS by
+    its id (every session of the week has an entry)."""
+
+    figures: GridWeekFigures
+    session_loads: dict[str, GridSessionLoad] = Field(default_factory=dict)
+
+
+class CalendarGridPayload(BaseModel):
+    """The Calendar's wide-screen grid: four consecutive weeks, the one before ``focus_week`` first.
+    ``available_weeks`` and ``role_weeks`` are ``CalendarPayload``'s, the index the grid's steps go
+    by. ``note`` and ``bands`` are the load chart's (``LoadTrajectoryPlot.bands``), said once under
+    the grid."""
+
+    model_config = ConfigDict(extra="forbid")
+    today: date
+    current_week: str
+    focus_week: str
+    available_weeks: list[str] = Field(default_factory=list)
+    role_weeks: list[str] = Field(default_factory=list)
+    note: str
+    bands: list[TsbBandView] = Field(default_factory=list)
+    weeks: list[CalendarGridWeek] = Field(default_factory=list)
 
 
 # ─── Profile view (Maintain / Profile screen) ────────────────────────────────

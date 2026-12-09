@@ -463,7 +463,7 @@ def profile_episodes(session: Session) -> list[EpisodeView]:
     ]
 
 
-# ── illness: the one reader of which days an illness covers (WORKLOG D220) ──
+# ── illness: the one reader of which days an illness covers (WORKLOG D221) ──
 
 
 def items_readable(session: Session) -> bool:

@@ -1,4 +1,4 @@
-"""What the screens show of a recorded illness (WORKLOG D220, design D2): the Overnight panel's one
+"""What the screens show of a recorded illness (WORKLOG D221, design D2): the Overnight panel's one
 dated line, the bands behind the body charts, Stats' Illness card and the Profile's end day. The
 screens only read: every illness here is seeded as the athlete's Claude would store it (an episode of
 type illness), and the counting is ``traen.plan.items_read``'s rule

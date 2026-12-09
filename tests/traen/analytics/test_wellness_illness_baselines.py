@@ -1,4 +1,4 @@
-"""A recorded illness leaves the 28-day references (WORKLOG D220; the sport-science pre-review's
+"""A recorded illness leaves the 28-day references (WORKLOG D221; the sport-science pre-review's
 "must change" 2, E-S200).
 
 The days inside a recorded illness leave each metric's chronic band and the HRV trend's reference,

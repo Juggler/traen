@@ -18,7 +18,7 @@ means instead. A 7-day line breaks where too few nights stand behind it.
 
 Each recorded illness is a light band behind the HRV, resting heart rate and sleep charts, over its days at
 every range, named Ill in a key under the plot and in the readout (WORKLOG
-D220). The Illness card closes the chapter.
+D221). The Illness card closes the chapter.
 
 ## Works when
 

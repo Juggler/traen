@@ -1,5 +1,5 @@
 """Which days a recorded illness covers: the one rule (``traen.plan.items_read.illness_spans``,
-``ill_days``, ``illness_window``; WORKLOG D220), the write's date order, the read-only role's
+``ill_days``, ``illness_window``; WORKLOG D221), the write's date order, the read-only role's
 branch. The tools held to the rule are ``tests/traen/app/test_illness_tool_reads.py``.
 
 The rule is ``illness_spans``' docstring; each case of it is a test below.

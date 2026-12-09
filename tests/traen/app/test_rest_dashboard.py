@@ -276,3 +276,44 @@ def test_calendar_accepts_real_iso_week_53(client, monkeypatch):
     provision_user("dev@example.com")
     monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
     assert client.get("/api/plan/weeks", params={"weeks": "2026-W53"}).status_code == 200
+
+
+@pytest.mark.parametrize("week", [
+    "2025-W53", "2026-W00", "2026-W54", "2026-W1", "not-a-week", "0000-W01",
+    "0001-W01", "9999-W52",  # real weeks whose rows would run off the calendar: a 422, never a 500
+])
+def test_the_grid_rejects_a_week_that_is_not_one_or_whose_rows_leave_the_calendar(client, monkeypatch, week):
+    provision_user("dev@example.com")
+    monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
+    assert client.get("/api/plan/grid", params={"week": week}).status_code == 422
+
+
+def test_the_grid_serves_four_weeks_from_the_one_before_the_focus_and_is_athlete_scoped(client, monkeypatch):
+    import datetime as dt
+
+    from traen.timezone import athlete_today
+
+    monkeypatch.delenv("DEV_SUBJECT", raising=False)
+    assert client.get("/api/plan/grid").status_code == 401
+    alice = provision_user("alice@example.com")
+    provision_user("bob@example.com")
+    current = _iso(athlete_today())
+    with use_athlete(alice):
+        seed_week(_week_yaml(current, "s_gggggggggg"), author="test", reason="seed")
+    monkeypatch.setenv("DEV_SUBJECT", "alice@example.com")
+    response = client.get("/api/plan/grid")
+    assert response.status_code == 200, response.text
+    assert "grid_build;dur=" in response.headers["server-timing"]
+    grid = response.json()
+    assert grid["focus_week"] == grid["current_week"] == current
+    assert [w["iso_week"] for w in grid["weeks"]] == [
+        _iso(athlete_today() + dt.timedelta(weeks=offset)) for offset in (-1, 0, 1, 2)]
+    assert [s["id"] for s in grid["weeks"][1]["sessions"]] == ["s_gggggggggg"]
+    assert set(grid["weeks"][1]["figures"]) == {
+        "state", "trained_minutes", "trained_tss", "planned_minutes", "planned_tss", "load"}
+    assert grid["weeks"][1]["figures"]["state"] == "current"
+    assert set(grid["weeks"][1]["session_loads"]) == {"s_gggggggggg"}
+    focused = client.get("/api/plan/grid", params={"week": "2026-W53"}).json()
+    assert [w["iso_week"] for w in focused["weeks"]] == ["2026-W52", "2026-W53", "2027-W01", "2027-W02"]
+    monkeypatch.setenv("DEV_SUBJECT", "bob@example.com")
+    assert all(w["sessions"] == [] for w in client.get("/api/plan/grid").json()["weeks"])

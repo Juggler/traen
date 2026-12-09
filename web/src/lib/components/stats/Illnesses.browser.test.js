@@ -4,7 +4,7 @@ import Illnesses from "./Illnesses.svelte";
 import Trend from "./Trend.svelte";
 import { plotAt } from "../../stats/window.js";
 
-// Stats' Illness card and the bands behind a body chart (traen/pages/dashboard/illness.py, D220), on
+// Stats' Illness card and the bands behind a body chart (traen/pages/dashboard/illness.py, D221), on
 // made-up illnesses: the list's years, rows and links, and a band named in words, never by its tint alone.
 const illnesses = {
   kind: "illnesses",

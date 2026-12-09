@@ -1,5 +1,5 @@
 <script>
-  // Stats' Illness card (traen/pages/dashboard/illness.py, D220): how often and when the athlete was ill,
+  // Stats' Illness card (traen/pages/dashboard/illness.py, D221): how often and when the athlete was ill,
   // as recorded. One list, newest first: each year the server counts heads its illnesses, its count and
   // its days ill named once on its line (the server's counting), and each illness is a row: its days
   // (the last one, or "ongoing"), what it was, and its days ill. A row opens its first day's week on the

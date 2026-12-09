@@ -109,7 +109,7 @@ EMAIL = "dev@example.com"
 # stands for, so the card reads the provider keys of the weeks' longest and farthest runs and rides it
 # draws, one SELECT of two light columns (none with no run or ride in its range).
 #
-# Snapshot re-measured 2026-12-09 at 25, two ABOVE (D220): the body cards leave a recorded illness's
+# Snapshot re-measured 2026-12-09 at 25, two ABOVE (D221): the body cards leave a recorded illness's
 # days out of their 28-day references, so they read the role's grant on the plan store (a fenced role
 # leaves illness out rather than abort the transaction) and then the illness episodes.
 SNAPSHOT_CEILING = 25

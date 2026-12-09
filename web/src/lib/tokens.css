@@ -49,7 +49,7 @@
   --sport-strength:#6A619A;
   /* charts and the intensity profile: secondary marks, and the faint contour lines */
   --chart-2:#848B95; --contour:#1315180E;
-  /* a recorded illness's days behind a body chart (D220): a quiet ink tint, light enough that a night's
+  /* a recorded illness's days behind a body chart (D221): a quiet ink tint, light enough that a night's
      faint line keeps 3:1 over it; the band is named by its key and its readout, never by colour alone */
   --ill-band:#13151810;
   /* elevation */
@@ -79,4 +79,7 @@
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px;
   /* motion: only to orient, 150 to 300 ms (UX-015); none under prefers-reduced-motion */
   --dur-1:150ms; --dur-2:220ms; --ease:cubic-bezier(0.2,0,0,1);
+  /* a sheet sliding in over the screen, the one longer move (DESIGN.md, principle 8: 300 to 400 ms on
+     the sheet's curve, which slows into its place); the Calendar's side sheet */
+  --dur-sheet:340ms; --ease-sheet:cubic-bezier(0.32,0.72,0,1);
 }

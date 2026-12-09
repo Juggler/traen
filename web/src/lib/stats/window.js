@@ -4,7 +4,7 @@
 // Nothing here computes a number or a sentence: those are the server's, per range (D27). Each week
 // also carries the page a tap on its bar opens (`href`): its week on the Calendar, or the one session
 // the bar stands for where the plot names one (Long sessions), and none for a week with none. A body
-// trend keeps the recorded illnesses that reach into the range drawn, as bands (D220); the Illness
+// trend keeps the recorded illnesses that reach into the range drawn, as bands (D221); the Illness
 // card's rows open their first day's week the same way.
 import { addDays, isoWeekLabel, mondayOf } from "../dates.js";
 import { routeHash } from "../routes.js";

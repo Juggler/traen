@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { loadCalendarWeek, loadInOrder, loadSession } from "./pages.js";
+import { loadCalendarGrid, loadCalendarWeek, loadInOrder, loadSession } from "./pages.js";
 
 function readers() {
   const calls = [];
@@ -55,6 +55,16 @@ describe("independent plan reads", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response('{"weeks":[]}')));
     await loadCalendarWeek("2027-01-01");
     expect(fetch.mock.calls[0][0]).toBe("/api/plan/weeks?weeks=2026-W53");
+  });
+
+  it("asks the grid for its focus week by ISO week, and for this week with none", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => new Response('{"weeks":[]}')));
+    await loadCalendarGrid("2027-01-01");
+    await loadCalendarGrid("2026-12-07");
+    await loadCalendarGrid(null);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      "/api/plan/grid?week=2026-W53", "/api/plan/grid?week=2026-W50", "/api/plan/grid",
+    ]);
   });
 
   it("fetches the full session directly, without requiring Today or all history", async () => {

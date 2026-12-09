@@ -1,4 +1,4 @@
-"""A recorded illness in the query snapshot: ``days.illness_id`` (WORKLOG D220).
+"""A recorded illness in the query snapshot: ``days.illness_id`` (WORKLOG D221).
 
 The athlete's query reads it with its data-dictionary row; the advisors' export
 (``traen db export-snapshot``) never reads the plan store and holds neither, under a cache key of its

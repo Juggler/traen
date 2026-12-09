@@ -35,7 +35,7 @@ channel is off, and for HRV how many days its 7-day average has been out; the ma
 channels the week review counts.
 
 Every band and the HRV trend's reference leave a recorded illness's days out, as every read of
-the baselines does (``wellness_view``'s module docstring, WORKLOG D220): the panel reads the
+the baselines does (``wellness_view``'s module docstring, WORKLOG D221): the panel reads the
 illness days (``traen.plan.items_read.illness_window``) and hands them in. From the same read it
 dates one illness beside the readings (:func:`_illness_line`): an open one ("Ill since Tue 8 Dec"),
 or one closed whose nights the 7-day readings still hold ("Ill 8–11 Dec"), also when no night could
