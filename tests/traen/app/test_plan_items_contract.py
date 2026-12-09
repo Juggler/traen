@@ -181,7 +181,8 @@ def test_the_examples_check_passes_the_served_contract():
 @pytest.mark.parametrize("sentence", [
     "it is neither recent nor lapsed, and supersedes nothing by date",
     "A `restriction` holds training back; a `plan` rule says how training is planned.",
-    'closed_on (a date; "not stated" only when resolved; then a recurrence is a new episode)',
+    'closed_on (last day with symptoms, included; "not stated" only when # resolved, then a recurrence is a new'
+    " episode)",
     "a withdrawn past week recorded after the fact is corrected by an update of that item",
     "an anchor, alias or merge key",
     "`after` set to it",

@@ -369,4 +369,4 @@ def test_a_window_whose_rows_observed_nothing_still_reports_why(athlete):
 def test_a_window_with_no_row_at_all_still_says_so(athlete):
     """The other side of BH-91's line: a window the sync never wrote has no recorded
     reason to report, and keeps its note."""
-    assert _mcp("wellness", CLOCK) == {"days": 28, "note": "no wellness observations in the window"}
+    assert _mcp("wellness", CLOCK) == {"days": 28, "note": "no wellness observations in the window", "illnesses": []}

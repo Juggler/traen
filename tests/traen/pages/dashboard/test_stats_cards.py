@@ -1,4 +1,4 @@
-"""The 18 cards as a set: one shape, one question each, few words.
+"""The 19 cards as a set: one shape, one question each, few words.
 
 The titles live in the client's registry (``web/src/lib/views.js``), so they are restated here:
 a takeaway never repeats its card's title (``ui-ux.md``'s chart rule 1). Every option's words are
@@ -55,6 +55,7 @@ CARDS = {
     "well.rhr": ("trend", "Resting heart rate"),
     "well.sleep": ("trend", "Sleep"),
     "well.weight": ("trend", "Weight"),
+    "well.illness": ("illnesses", "Illness"),
     "vol.year_over_year": ("year_over_year", "Year over year"),
     "vol.year_by_year": ("year_bars", "Year by year"),
     "vol.months_by_year": ("month_grid", "Months by year"),
@@ -123,6 +124,14 @@ def _seed_full(seed_coach_db) -> DashboardSnapshot:
             add_wellness(s, day, WellnessMetric.ENDURANCE_SCORE, 6000.0 + back)
             if back % 10 == 0:
                 add_wellness(s, day, WellnessMetric.WEIGHT, 74.0 + back / 100)
+        # Two recorded illnesses, this year and last (made-up): the Illness card's list and its comparison.
+        for item_id, onset, closed_on in (("i_illfull00001", "2026-03-02", "2026-03-06"),
+                                          ("i_illfull00002", "2025-02-10", "2025-02-13")):
+            seed_item(s, item_id, {
+                "kind": "episode", "status": "resolved", "episode_type": "illness", "site": "nose and throat",
+                "onset": onset, "closed_on": closed_on, "next_check_on": "not stated", "rests_on": "i_illfact00001",
+                "current_state": "not stated",
+            })
         add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 300.0, "W", dt.date(2026, 9, 10))
         add_candidate(s, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 4.0, "m/s", dt.date(2026, 9, 1))
         add_candidate(s, AnchorSport.SWIMMING, AnchorId.CSS, 1.25, "m/s", dt.date(2026, 8, 1))
@@ -138,7 +147,7 @@ def _texts(snap: DashboardSnapshot):
                 yield view_id, option, key, words
 
 
-def test_stats_has_exactly_the_18_cards_each_of_its_kind(full):
+def test_stats_has_exactly_the_19_cards_each_of_its_kind(full):
     assert list(full.views) == list(CARDS)
     for view_id, (kind, _title) in CARDS.items():
         for option in full.views[view_id].options:
@@ -214,7 +223,7 @@ def test_only_ctl_carries_a_note_where_no_load_is_estimated(full):
     assert not [option.key for view in full.views.values() for option in view.options if option.note]
 
 
-def test_an_empty_athlete_has_the_18_cards_each_one_option_saying_why(request):
+def test_an_empty_athlete_has_the_19_cards_each_one_option_saying_why(request):
     snap = snapshot()
     assert list(snap.views) == list(CARDS)
     for view_id, view in snap.views.items():

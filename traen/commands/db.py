@@ -253,8 +253,10 @@ def db_export_snapshot(
     `training.sqlite` and one CSV per table, `data_dictionary.csv` saying what each column means.
     OUT must not exist and must lie outside every git work tree: athlete data never enters git. It
     is how the owner's outside advisors read his data, on his word (D208; `wiki/workflow.md`,
-    "Consulting the advisors"). Prints one JSON line keyed by the athlete id (never the login, an email): the
-    athlete's today and each table's rows. Against production, run it on the read-only role."""
+    "Consulting the advisors"): training numbers only, so it never reads the plan store and leaves
+    `days.illness_id` out (D221), on any role. Prints one JSON line keyed by the athlete id (never the
+    login, an email): the athlete's today and each table's rows. Against production, run it on the
+    read-only role."""
     import csv
     import json
     import sqlite3
@@ -283,7 +285,7 @@ def db_export_snapshot(
     engine = create_read_only_engine()
     try:
         with use_athlete(athlete_id), session_scope(engine) as session:
-            snap = current_snapshot(session)
+            snap = current_snapshot(session, illness=False)
     finally:
         engine.dispose()
 

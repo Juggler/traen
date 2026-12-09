@@ -670,7 +670,7 @@ def _plan_item_example_problems(text: str, fences: list[tuple[str, int, str]]) -
             except ValidationError as exc:
                 problems.append(f"{where}: FORMAT: {_exception_text(exc)}")
                 continue
-            fault = checks.required_texts(item) or checks.phase_bounds(item)
+            fault = checks.required_texts(item) or checks.phase_bounds(item) or checks.closing_order(item)
         if fault is None:
             content = canonical(item)
             refs, _sessions = checks.ref_ids(item, checks.REF_FIELDS)

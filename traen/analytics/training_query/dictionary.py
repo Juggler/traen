@@ -83,6 +83,9 @@ TABLES: tuple[Table, ...] = (
             *_calendar("date"),
             _c("is_today", "INTEGER", None, "1 on the athlete's today.", TRAEN, _BINARY),
             _c("is_future", "INTEGER", None, "1 after today.", TRAEN, _BINARY),
+            _c("illness_id", "TEXT", None, "The recorded illness (its plan item id) covering this day; NULL "
+               "outside one. One id a day: a day two illnesses share holds the newer one's. Its onset, and "
+               "which days it counts, are its episode's (plan_items).", ATHLETE),
         ),
     ),
     Table(

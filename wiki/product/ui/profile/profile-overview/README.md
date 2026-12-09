@@ -1,5 +1,5 @@
 ---
-summary: "Physiology and injuries: the athlete's own records, what they declared, their episodes and the thresholds."
+summary: "Physiology, injuries and illnesses: the athlete's own records, what they declared, their episodes and the thresholds."
 intent: active
 built: partial
 ---
@@ -8,8 +8,9 @@ built: partial
 
 The overview is one sheet: the athlete's name, then Physiology (their sex, what they declared: age,
 height, weight, resting heart rate; their maximum heart rate and overnight HRV), their thresholds and
-their injuries, active and monitored first, then resolved. Each figure's day stands in a column named
-once, "Declared" or "Since", in the screens' date form (D214).
+their injuries and illnesses, active and monitored first, then resolved. Each figure's day stands in a
+column named once, "Declared" or "Since", in the screens' date form (D214); an episode's onset and end in
+"Onset" and "Ended" (D221).
 
 The name and sex are the athlete's own records. A declared value is the latest standing fact declaring it
 (D167). Maximum heart rates and thresholds come from [Data](../../../data/README.md); injuries are the
@@ -35,3 +36,5 @@ over the declared weight, said so (E-S89, E-S126).
 - AC-4: WHEN a section's rows carry days THEN each day stands in one column named once, and no day repeats
   on a row.
   verified: web-tests
+- AC-5: WHEN an episode has closed THEN its end stands in the Ended column (a day, or the words given), and an open one's is empty.
+  verified: tests/traen/pages/dashboard/test_illness_screens.py::test_the_profile_lists_injuries_and_illnesses_each_with_its_end_day, web-tests

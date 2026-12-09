@@ -11,7 +11,7 @@ schema, so an agent discovers valid values without failing first.
 from __future__ import annotations
 
 import datetime as dt
-from typing import Annotated, Literal, get_args
+from typing import TYPE_CHECKING, Annotated, Literal, get_args
 
 from pydantic import Field, WithJsonSchema
 
@@ -21,6 +21,9 @@ from traen.output import tsv_table
 from traen.plan.dates import monday_of
 from traen.refusal import Refused
 from traen.schemas.plan_sessions import PlanDraft
+
+if TYPE_CHECKING:
+    from traen.plan.items_read import IllnessWindow
 
 _GRANULARITIES = ("day", "week", "month")
 
@@ -176,12 +179,15 @@ def week_review(
     zones, sets, prediction, hr_vs_expected and the athlete's report, plus the week
     roll-up. Start here for a week; activity_detail for one session."""
     from traen.analytics.execution import athlete_words, with_execution_detail
-    from traen.analytics.execution_flags import build_execution_flags
+    from traen.analytics.execution_flags import build_execution_flags, flags_first_day, illness_reach_start
     from traen.analytics.load_basis import anchorless_note, load_notes_paragraph, provisional_anchor_note
     from traen.analytics.week import activity_keys, current_iso_week, get_week_summary, last_complete_iso_week
+    from traen.analytics.wellness_view import METRIC_CFG
     from traen.analytics.zones_view import load_anchor_state, scoring_horizon
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads
+    from traen.plan.dates import week_span
+    from traen.plan.items_read import illness_window
     from traen.timezone import athlete_today
 
     with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
@@ -193,19 +199,35 @@ def week_review(
             iso_week = current_iso_week()
         elif iso_week == "last":
             iso_week = last_complete_iso_week()
-        summary = get_week_summary(session, iso_week)
         today = athlete_today()
+        # The recorded illnesses, read here and handed in (D221): the week's and the 28-day
+        # window's wellness references leave their days out, and every evidence row inside one
+        # is marked. None on the read-only role, which cannot read the plan store: the review
+        # is then the one it always was, and says so. A label that names no week is the
+        # summary's own error, raised below.
+        try:
+            monday, sunday = week_span(iso_week.strip())
+        except ValueError:
+            illness = None
+        else:
+            illness = illness_window(session, illness_reach_start(min(sunday, today)), sunday, today=today)
+        ill = dict(illness.days) if illness is not None else None
+        summary = get_week_summary(session, iso_week, ill_days=ill)
         keys = activity_keys(session, [a.activity_id for day in summary.days for a in day.activities])
         report = _execution_report(session, summary.week, today=today, detail=detail)
-        payload = summary.review_view(keys=keys, today=today, report=report)
+        payload = summary.review_view(keys=keys, today=today, report=report, ill_days=ill)
         if detail:
             payload = with_execution_detail(payload, report, keys, words=athlete_words(session, report))
         # Chronic roll-up over the trailing window ending with this week, or today while
         # the week is still running: the builder reads a later day as the athlete's today
         # (BH-22). Tool-layer assembly: the builder reads memoized week summaries.
         payload["execution_flags"] = build_execution_flags(
-            session, as_of=summary.end_date
+            session, as_of=summary.end_date, ill_days=ill
         ).agent_view()
+        # The illnesses of the week and of the reach the 28-day window's references read, each once.
+        payload |= _illnesses(
+            illness, flags_first_day(min(summary.end_date, today)), list(METRIC_CFG), summary.end_date, today
+        )
         # The anchor state the week's load was costed under (audit §2.5) —
         # tool-layer like the flags above, and as of the same week end, so the
         # dashboard's per-week summaries never pay a pipeline pass each. The
@@ -386,6 +408,12 @@ def zone_distribution(
 # the athlete's watch), context for what they saw and never a second HRV signal.
 # `unobserved` is each hole's RECORDED sync reason (not worn / worn, no signal / not
 # available in source / unknown): what the sync wrote, never a fact about the athlete.
+# `illnesses` (after the readings, also when the window has none) lists each recorded
+# illness falling in the window or in the reach its 28-day references read, which leave its
+# days out (`wellness_view.reference_reach`), by id, first and last day, no text: what keeps
+# a recently closed illness visible after the brief drops it (D221). Each detail day inside
+# one carries its `illness_id`. On a role that cannot read the plan store it is empty and
+# `illnesses_note` says so (`_illnesses`).
 def wellness(
     days: Annotated[int, Field(ge=1, le=365, description="Lookback in days.")] = 28,
     metrics: Annotated[
@@ -400,14 +428,43 @@ def wellness(
     athlete's own baselines: the 7-day HRV trend against the prior 28 days, and one row
     per metric. A concern or alarm candidate needs an independent second signal before it
     means anything. `unobserved` says why each gap has no data."""
-    from traen.analytics.wellness_view import get_wellness_view
+    from traen.analytics.wellness_view import context_days, get_wellness_view
+    from traen.db.models import WellnessMetric
     from traen.db.session import open_session
+    from traen.plan.items_read import illness_window
+    from traen.timezone import athlete_today
 
     with athlete_context(), open_session() as session:
-        result = get_wellness_view(session, days=days, metrics=metrics)
+        today = athlete_today()
+        first = today - dt.timedelta(days=days - 1)
+        names = list(metrics) if metrics else [m.value for m in WellnessMetric]
+        # The recorded illnesses over the window and the reach its references read (D221), handed
+        # in: None on the read-only role, which cannot read the plan store.
+        illness = illness_window(session, first - dt.timedelta(days=context_days(names, ill=True)), today, today=today)
+        result = get_wellness_view(
+            session, days=days, metrics=metrics, today=today, ill_days=dict(illness.days) if illness else None,
+        )
     if not result:
-        return {"days": days, "note": "no wellness observations in the window"}
-    return result.agent_view() if detail else result.summary_view()
+        payload: dict = {"days": days, "note": "no wellness observations in the window"}
+    else:
+        payload = result.agent_view() if detail else result.summary_view()
+    return payload | _illnesses(illness, first, names, today, today)
+
+
+def _illnesses(
+    illness: IllnessWindow | None, first: dt.date, metrics: list[str], end: dt.date, today: dt.date,
+) -> dict:
+    """The ``illnesses`` a wellness read answers with (``wellness``, ``week_review``): each recorded
+    illness, once, from the oldest day the 28-day references of ``metrics`` over a window from
+    ``first`` may read (``wellness_view.reference_reach``) through ``end``. A list always: on a role
+    that cannot read the plan store it is empty and ``illnesses_note`` says illness was not read,
+    never that there was none."""
+    from traen.analytics.wellness_view import reference_reach
+    from traen.plan.items_read import ILLNESS_NOT_READ
+
+    if illness is None:
+        return {"illnesses": [], "illnesses_note": ILLNESS_NOT_READ}
+    return {"illnesses": illness.listed(reference_reach(first, metrics, illness.days.keys()), end, today)}
 
 
 # Needs intent-classified sessions (the sync transform classifies them against the

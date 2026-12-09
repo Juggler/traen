@@ -33,7 +33,7 @@ import structlog
 from sqlalchemy.orm import Session
 
 from traen.analytics.training_query.dictionary import TABLES, column_names
-from traen.analytics.training_query.snapshot import Snapshot, current_snapshot
+from traen.analytics.training_query.snapshot import ILLNESS_NOT_READ_NOTE, Snapshot, current_snapshot
 from traen.analytics.training_query.sqlite_run import QueryFailure, run_isolated
 from traen.refusal import CodedRefused
 
@@ -99,6 +99,7 @@ def _answer(snapshot: Snapshot, read: frozenset[str], columns: list[str], rows: 
     head = (
         f"today {snapshot.today.isoformat()} ({snapshot.zone}); data read {snapshot.read_at:%Y-%m-%d %H:%M}, "
         + (f"last sync {snapshot.last_sync:%Y-%m-%d %H:%M}" if snapshot.last_sync else "no sync on record")
+        + (f"; {ILLNESS_NOT_READ_NOTE}" if snapshot.illness == "not_read" else "")
     )
     answer: dict = {"note": "", "columns": columns, "rows": rows}
     if not rows:

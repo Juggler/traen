@@ -48,9 +48,11 @@ from traen.analytics.session_analysis.history import CONTEXT_COMPARABLES, HISTOR
 from traen.analytics.session_analysis.subject import SessionSubject
 from traen.analytics.wellness_view import (
     DAY_AGGREGATE_METRICS,
+    ILL_NOTE,
     NIGHT_AND_MORNING_METRICS,
     BaselineStatus,
     WellnessResult,
+    context_days,
     get_wellness_view,
 )
 from traen.db.interactions_models import SessionComment
@@ -302,22 +304,33 @@ def _wellness_day(view: WellnessResult | None, day: dt.date, metrics: Iterable[W
 
 
 def _wellness_section(session: Session, subject: SessionSubject, as_of: dt.date) -> ContextWellness:
+    from traen.plan.items_read import ILLNESS_NOT_READ, illness_window
+
     day = subject.day
     after = day + dt.timedelta(days=1)
+    metrics = [m.value for m in (*NIGHT_AND_MORNING_METRICS, *DAY_AGGREGATE_METRICS)]
+    # The recorded illnesses over the mornings and the reach their references read, handed in
+    # (D221): the 28-day references leave their days out, as every baseline read does. None on
+    # the read-only role, which cannot read the plan store.
+    illness = illness_window(session, day - dt.timedelta(days=context_days(metrics, ill=True)), after, today=as_of)
     # `today=as_of`: the day still running is the one the read is pinned to, never the clock's.
     view = get_wellness_view(
-        session, days=2, end_date=after, today=as_of,
-        metrics=[m.value for m in (*NIGHT_AND_MORNING_METRICS, *DAY_AGGREGATE_METRICS)],
+        session, days=2, end_date=after, today=as_of, metrics=metrics,
+        ill_days=dict(illness.days) if illness is not None else None,
     )
+    note = (
+        "the mornings are the night and morning metrics; the day's aggregates are its whole calendar day, "
+        "the session included; the morning after is present only when that day's observation exists"
+    )
+    if illness is None:
+        note += f"; illnesses {ILLNESS_NOT_READ}"
+    elif view is not None and ILL_NOTE in view.notes:
+        note += f"; {ILL_NOTE}"
     return ContextWellness(
         morning_of=_wellness_day(view, day, NIGHT_AND_MORNING_METRICS),
         morning_after=_wellness_day(view, after, NIGHT_AND_MORNING_METRICS),
         day_aggregates=_wellness_day(view, day, DAY_AGGREGATE_METRICS),
-        provenance=[_prov(
-            "wellness", f"wellness_observations {day.isoformat()}..{after.isoformat()}", as_of,
-            "the mornings are the night and morning metrics; the day's aggregates are its whole calendar day, "
-            "the session included; the morning after is present only when that day's observation exists",
-        )],
+        provenance=[_prov("wellness", f"wellness_observations {day.isoformat()}..{after.isoformat()}", as_of, note)],
     )
 
 

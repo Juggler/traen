@@ -19,6 +19,7 @@
     best_curve: () => import("./stats/BestEfforts.svelte"),
     trend: () => import("./stats/Trend.svelte"),
     bests: () => import("./stats/Bests.svelte"),
+    illnesses: () => import("./stats/Illnesses.svelte"),
   };
   const moduleCache = new Map();
 

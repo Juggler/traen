@@ -12,7 +12,8 @@ run in this order:
    anchor, alias or merge key and a string that cannot be stored are ``FORMAT``), the measures off
    the list and an episode with no fact on the RAW content
    (``checks.raw_faults``), the format (``parse_item``: ``FORMAT``), its texts
-   (``checks.required_texts``) and a phase's weeks (``checks.phase_bounds``).
+   (``checks.required_texts``), a phase's weeks (``checks.phase_bounds``) and an episode's closing
+   day against its onset (``checks.closing_order``).
 2. Inside one transaction, under a per-athlete advisory lock taken as its first statement, so two
    writes of one athlete never interleave (phase overlap and a week's uniqueness read the state the
    write lands on): the brief's marks when the caller hands them (``STALE_BRIEF``: the athlete's item
@@ -526,7 +527,7 @@ def _prepare(index: int, put: ItemPut) -> _Prepared:
                      item_id=item_id) from None
     except ValidationError as exc:
         raise refuse(Fault(code="FORMAT", message=_format_error(exc)), index=index, item_id=item_id) from None
-    for check in (checks.required_texts, checks.phase_bounds):
+    for check in (checks.required_texts, checks.phase_bounds, checks.closing_order):
         fault = check(item)
         if fault is not None:
             raise refuse(fault, index=index, item_id=item.id)

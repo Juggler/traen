@@ -1,15 +1,22 @@
 """The item store's reads: counts by status, the items the measure printers need, the weeks and phases
 Today and the Calendar show, what the Plan page shows (its items, their stamps and recent revisions, and
-the Plan tab's flag), each item's token and the athlete's revision count.
+the Plan tab's flag), each item's token and the athlete's revision count, and the days a recorded
+illness covers (:func:`illness_spans`, :func:`ill_days`, :func:`illness_window`).
 
 Every read runs as the athlete the session is scoped to (row-level security); nothing here filters
 by athlete. The tool that issues item tokens is ``plan_items`` (``traen/app/tools/plan_store.py``);
 its token is :func:`item_token_for`'s.
+
+The store is fenced from the read-only role (``traen.db.readonly_grants.FENCED_TABLES``): a reader
+that also runs there (an operator's ``traen tool`` read, ``db export-snapshot``) asks
+:func:`items_readable` first, since a refused query aborts the whole Postgres transaction.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Mapping
+from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 from sqlalchemy import and_, exists, func, or_, select, tuple_
@@ -420,13 +427,15 @@ def closed_sports(session: Session, start: dt.date, end: dt.date) -> dict[dt.dat
 
 class EpisodeView(BaseModel):
     """One episode as the Profile shows it: its site, onset (a day as ISO text, or the text as
-    stored), type, status and current state."""
+    stored), its end (``closed_on``, the last day with symptoms: a day as ISO text, or "not stated";
+    None while open), type, status and current state."""
 
     model_config = ConfigDict(frozen=True)
 
     id: str
     site: str
     onset: str
+    closed_on: str | None = None
     episode_type: str
     status: str
     current_state: str
@@ -438,8 +447,8 @@ _EPISODE_ORDER = {"active": 0, "monitoring": 1, "resolved": 2}
 
 def profile_episodes(session: Session) -> list[EpisodeView]:
     """The athlete's episodes but the withdrawn, active first, then monitoring, then resolved, each
-    by id: the Profile's injuries. An onset given as text stays that text; none is widened to a
-    day (science pre-review of package 5, Must 4)."""
+    by id: the Profile's injuries and illnesses. An onset given as text stays that text; none is
+    widened to a day (science pre-review of package 5, Must 4)."""
     rows = session.execute(
         select(PlanItem).where(PlanItem.kind == "episode", PlanItem.status != "withdrawn").order_by(PlanItem.id)
     ).scalars()
@@ -448,6 +457,160 @@ def profile_episodes(session: Session) -> list[EpisodeView]:
     return [
         EpisodeView(id=e.id or "", site=e.site,
                     onset=e.onset.isoformat() if isinstance(e.onset, dt.date) else (e.onset or NOT_STATED),
+                    closed_on=e.closed_on.isoformat() if isinstance(e.closed_on, dt.date) else e.closed_on,
                     episode_type=e.episode_type, status=e.status, current_state=e.current_state)
         for e in episodes
     ]
+
+
+# ── illness: the one reader of which days an illness covers (WORKLOG D221) ──
+
+
+def items_readable(session: Session) -> bool:
+    """Whether this connection's role may read the item store: False on the read-only role, whose
+    fence (``readonly_grants.FENCED_TABLES``) refuses ``plan_items``. Asked before a read that also
+    runs on that role, so the read leaves the store out instead of failing: a refused query (42501)
+    aborts the whole transaction, every read after it included. One catalogue call, no row read."""
+    return bool(session.execute(select(func.has_table_privilege(PlanItem.__tablename__, "SELECT"))).scalar())
+
+
+#: What a read returns in place of the illnesses when this connection's role cannot read the item
+#: store (:func:`items_readable`): it says illness was left out, never that there was none.
+ILLNESS_NOT_READ = "not read: this connection's role cannot read the plan store"
+
+#: The statuses of an illness that is still open: with no dated ``closed_on``, it runs through today.
+_OPEN_ILLNESS = frozenset({"active", "monitoring"})
+
+
+@dataclass(frozen=True, slots=True)
+class IllnessSpan:
+    """One recorded illness (an ``episode`` of ``episode_type`` illness, never a withdrawn one) as
+    every reader of its days takes it (:func:`illness_spans`). No text but ``site``, which only a
+    screen's list shows."""
+
+    id: str
+    #: The dated onset: the first day counted. None when the onset is in words ("date not stated").
+    first_day: dt.date | None
+    #: The dated ``closed_on``: the last day with symptoms, counted. None while the illness is open,
+    #: and on a resolved one whose ``closed_on`` says "not stated".
+    last_day: dt.date | None
+    #: active, monitoring or resolved.
+    status: str
+    site: str
+    #: True when the onset is the words used, not a day.
+    onset_in_words: bool
+
+    @property
+    def is_open(self) -> bool:
+        """Active or monitoring with no dated ``closed_on``: it counts through the athlete's today."""
+        return self.last_day is None and self.status in _OPEN_ILLNESS
+
+    def counted(self, today: dt.date) -> tuple[dt.date, dt.date] | None:
+        """The days it counts by the rule (:func:`illness_spans`), first and last both included,
+        never past ``today``; None when it counts none: an onset in words, or an onset after today."""
+        if self.first_day is None:
+            return None
+        if self.last_day is not None:
+            last = max(self.last_day, self.first_day)  # a closing before the onset: the onset day alone
+        elif self.is_open:
+            last = today
+        else:  # resolved, its last day not stated: the onset day alone
+            last = self.first_day
+        last = min(last, today)
+        return (self.first_day, last) if last >= self.first_day else None
+
+    def overlaps(self, start: dt.date, end: dt.date, today: dt.date) -> bool:
+        """Whether it falls in ``start`` … ``end``: a counted day there, or, when it counts none,
+        its dated onset there. An onset in words falls in no range."""
+        if self.first_day is None:
+            return False
+        first, last = self.counted(today) or (self.first_day, self.first_day)
+        return first <= end and last >= start
+
+    def agent_view(self) -> dict:
+        """The illness as a tool returns it: its id, first day and last day, no text. The last day
+        is ``open`` while it runs through today, "not stated" when the closing has no day; an onset
+        in words is "not stated" too."""
+        if self.last_day is not None:
+            last = self.last_day.isoformat()
+        else:
+            last = "open" if self.is_open else NOT_STATED
+        first = self.first_day.isoformat() if self.first_day is not None else NOT_STATED
+        return {"id": self.id, "first_day": first, "last_day": last}
+
+
+def illness_spans(
+    session: Session, *, today: dt.date, start: dt.date | None = None, end: dt.date | None = None,
+) -> list[IllnessSpan]:
+    """The athlete's recorded illnesses, the withdrawn left out, by first day (an onset in words
+    last) then id: every one, or with ``start`` and ``end`` those that fall in that range
+    (:meth:`IllnessSpan.overlaps`). The one reader of an illness episode's dates
+    (``illness-days``): its ``episode_type``, ``status``, ``onset`` and ``closed_on``.
+
+    The counting rule (applied by :meth:`IllnessSpan.counted`): each day from a dated ``onset``
+    through a dated ``closed_on``, the last day with symptoms, both included; with no dated
+    ``closed_on`` and the illness active or monitoring, through ``today``. An onset in words counts no
+    day. A resolved illness whose ``closed_on`` says "not stated" counts its onset day alone: the
+    athlete was ill that day, so its onset counts it in incidence and its day in days ill; so does a
+    dated ``closed_on`` before the onset, which the write refuses (``checks.closing_order``) and a row
+    stored before that check may hold. Incidence counts an illness once, by its onset; its days count
+    where they fall (Bahr 2020, E-S199). A row whose content no longer parses is passed over."""
+    rows = session.execute(
+        select(PlanItem).where(PlanItem.kind == "episode", PlanItem.status != "withdrawn").order_by(PlanItem.id)
+    ).scalars()
+    spans: list[IllnessSpan] = []
+    for episode in _parsed(rows):
+        if not isinstance(episode, EpisodeFormat) or episode.episode_type != "illness":
+            continue
+        if episode.status == "withdrawn":
+            continue
+        dated = isinstance(episode.onset, dt.date)
+        closed = episode.closed_on if isinstance(episode.closed_on, dt.date) else None
+        spans.append(IllnessSpan(
+            id=episode.id or "", first_day=episode.onset if dated else None, last_day=closed,
+            status=episode.status, site=episode.site, onset_in_words=not dated,
+        ))
+    if start is not None and end is not None:
+        spans = [span for span in spans if span.overlaps(start, end, today)]
+    return sorted(spans, key=lambda span: (span.first_day is None, span.first_day or dt.date.max, span.id))
+
+
+def ill_days(spans: list[IllnessSpan], start: dt.date, end: dt.date, *, today: dt.date) -> dict[dt.date, str]:
+    """Each day of ``start`` … ``end`` that a recorded illness covers, with that illness's id, each
+    day once: where two illnesses overlap, the day holds the newest onset's (then the greater id).
+    A day no illness covers is absent. Pure: the spans are :func:`illness_spans`'."""
+    out: dict[dt.date, str] = {}
+    for span in sorted(spans, key=lambda s: (s.first_day or dt.date.min, s.id)):
+        counted = span.counted(today)
+        if counted is None:
+            continue
+        day, last = max(counted[0], start), min(counted[1], end)
+        while day <= last:
+            out[day] = span.id
+            day += dt.timedelta(days=1)
+    return dict(sorted(out.items()))
+
+
+@dataclass(frozen=True, slots=True)
+class IllnessWindow:
+    """The recorded illnesses of one range, as a reader of the wellness or the week takes them."""
+
+    #: The illnesses that fall in the range (:meth:`IllnessSpan.overlaps`).
+    spans: tuple[IllnessSpan, ...]
+    #: Each day of the range a recorded illness covers, with its id (:func:`ill_days`).
+    days: Mapping[dt.date, str]
+
+    def listed(self, start: dt.date, end: dt.date, today: dt.date) -> list[dict]:
+        """The illnesses that fall in ``start`` … ``end`` (inside the window's range), as a tool
+        returns them (:meth:`IllnessSpan.agent_view`)."""
+        return [span.agent_view() for span in self.spans if span.overlaps(start, end, today)]
+
+
+def illness_window(session: Session, start: dt.date, end: dt.date, *, today: dt.date) -> IllnessWindow | None:
+    """The illnesses that fall in ``start`` … ``end`` and the ill days of that range, or None when
+    this connection's role cannot read the item store (:func:`items_readable`): the caller then
+    leaves illness out and says so, never fails."""
+    if not items_readable(session):
+        return None
+    spans = illness_spans(session, today=today, start=start, end=end)
+    return IllnessWindow(spans=tuple(spans), days=ill_days(spans, start, end, today=today))

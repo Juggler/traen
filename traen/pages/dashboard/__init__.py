@@ -71,6 +71,7 @@ def build_dashboard_snapshot(
             "well.rhr": wellness["well.rhr"],
             "well.sleep": wellness["well.sleep"],
             "well.weight": wellness["well.weight"],
+            **({"well.illness": wellness["well.illness"]} if "well.illness" in wellness else {}),
             # Years
             "vol.year_over_year": build_year_over_year(acts, ctx),
             "vol.year_by_year": years["vol.year_by_year"],

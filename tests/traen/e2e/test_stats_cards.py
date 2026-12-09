@@ -4,7 +4,7 @@ The owner reads Stats on a phone, one card at a time: every card, every chip and
 390 x 844 with the page not scrolling, nothing cut off and no label on another, and the card takes the
 screen down to the bottom navigation, with no tiles above it. A card has at most two rows of chips (a
 sport, a measure) and a row of ranges; a chip the others rule out is drawn disabled where it always is,
-so no row moves. A wide screen has the same 18 cards in a grid of two or more columns under four
+so no row moves. A wide screen has the same 19 cards in a grid of two or more columns under four
 chapters, and a size control (Small, Medium, Large) that sets the columns and the plots' height, kept
 by the browser. Each measure is taken on the gallery's synthetic athlete with `stats=True` (ten years,
 two of them week by week), so every card, chip and range draws a plot: an empty card proves nothing, and
@@ -204,6 +204,10 @@ _READOUT = """(card) => {
 }"""
 
 
+#: The cards whose plot is a list of links: a finger on it opens a page, and there is no readout to tap.
+LISTS = ("tbl.bests", "well.illness")
+
+
 def _sweep(page, view: str, measure, *, tap: bool = False) -> None:
     """A card's rows and ranges as the gallery athlete has them, then each chip of each row pressed with
     the other rows on their first chip, each range with the chips on theirs, and each choice that rules
@@ -230,7 +234,7 @@ def _sweep(page, view: str, measure, *, tap: bool = False) -> None:
             state="visible", timeout=TIMEOUT)
         audit = card.evaluate(_AUDIT)
         measure(audit, where)
-        if tap and view != "tbl.bests":
+        if tap and view not in LISTS:
             box = card.locator("[data-plot]").bounding_box()
             page.touchscreen.tap(box["x"] + box["width"] * 0.9, box["y"] + box["height"] * 0.7)
             # The readout measures itself and settles just after the tap.
@@ -271,7 +275,7 @@ def _sweep(page, view: str, measure, *, tap: bool = False) -> None:
 
 
 def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, shared_seed):
-    """390 x 844, on a touch phone: all 18 cards in the registry's order, one at a time, stepped through
+    """390 x 844, on a touch phone: all 19 cards in the registry's order, one at a time, stepped through
     with the next button. No card, chip or range scrolls the page or the card, or draws a label on another,
     and every control the phone can reach, a disabled chip included, is a 44 px target. Each card reaches
     down to the bottom navigation, and the grid's size control is not on the phone."""
@@ -289,7 +293,7 @@ def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, sha
     expect(page.locator('[data-view="load.weekly"][data-focal]')).to_be_visible(timeout=TIMEOUT)
     expect(page.get_by_role("radiogroup", name="Chart size")).to_have_count(0)
 
-    assert len(CARDS) == 18
+    assert len(CARDS) == 19
     for i, (view, title) in enumerate(CARDS):
         card = page.locator(f'[data-view="{view}"][data-focal]')
         expect(card, f"card {i + 1} is {view}").to_be_visible(timeout=TIMEOUT)
@@ -302,7 +306,7 @@ def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, sha
 
 
 def test_every_card_chip_and_range_holds_in_a_wide_grid(page_factory, dashboard_url, shared_seed):
-    """1280 x 800: the same 18 cards in a grid of at least two columns, under their four chapters, no page
+    """1280 x 800: the same 19 cards in a grid of at least two columns, under their four chapters, no page
     scrolling sideways, and no label on another on any chip or range."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
     page, errors = _open(page_factory, dashboard_url, "#/stats", WIDE)

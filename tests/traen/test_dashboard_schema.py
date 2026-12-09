@@ -22,6 +22,10 @@ from traen.schemas.dashboard import (
     EffortPoint,
     HeatmapCell,
     HeatmapPlot,
+    IllnessBand,
+    IllnessesPlot,
+    IllnessRow,
+    IllnessYear,
     IntensityWeeksPlot,
     LoadDay,
     LoadSeries,
@@ -70,13 +74,18 @@ def _every_plot() -> list:
             EffortCurve(period="3m", label="Last 12 weeks", start=TODAY, end=TODAY,
                         points=[EffortPoint(anchor="5km", x=5000.0, value=4.1, date=TODAY)]),
         ]),
-        TrendPlot(unit="ms", start=TODAY, end=TODAY, values=[50.0], averages=[None], baselines=None),
+        TrendPlot(unit="ms", start=TODAY, end=TODAY, values=[50.0], averages=[None], baselines=None,
+                  illnesses=[IllnessBand(first=TODAY, last=TODAY)]),
         BestsPlot(rows=[BestRow(metric="5 km", value="20:00 · 4:00 /km", date=TODAY, activity_key="a1")]),
         YearBarsPlot(unit="TSS", today=TODAY, years=[
             YearBar(year=2025, done=4100.0, estimated=900.0), YearBar(year=2026, done=3000.0, partial=True,
                                                                      planned=400.0),
         ]),
         MonthGridPlot(unit="h", today=TODAY, rows=[MonthRow(year=2026, months=[30.0] * 9 + [None] * 3)]),
+        IllnessesPlot(years=[IllnessYear(year=2026, illnesses=1, days=4)], rows=[
+            IllnessRow(id="i_illness00001", first_day=TODAY, last_day=TODAY + timedelta(days=3), days=4, site="chest"),
+            IllnessRow(id="i_illness00002", site="flu"),
+        ]),
     ]
 
 

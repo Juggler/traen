@@ -40,6 +40,43 @@ describe("Profile's injuries", () => {
   });
 });
 
+// Each episode's onset and its end, the last day with symptoms (D221), stand in two columns named once at
+// the section's head (D214): a day in the screens' form, words as the athlete gave them, an open one's end
+// empty.
+describe("Profile's injuries and illnesses", () => {
+  it("name their two day columns once and set each row's onset and end in them", () => {
+    const year = new Date().getFullYear();
+    app = mount(Profile, {
+      target: document.querySelector("#page"),
+      props: { profile: profile([
+        injury({ id: "i_cold00000001", location: "Nose and throat", kind: "illness", status: "active",
+                 onset: `${year}-03-02`, ended: null, note: null }),
+        injury({ id: "i_cold00000002", location: "Chest", kind: "illness", onset: "2025-02-10", ended: "2025-02-13",
+                 note: null }),
+        injury({ ended: "not stated" }),
+      ]) },
+    });
+    flushSync();
+    const section = document.querySelector(".part.inj");
+    expect(section.querySelector("h2").textContent).toBe("Injuries and illnesses");
+    expect([...section.querySelectorAll(".colhead")].map((c) => c.textContent)).toEqual(["Onset", "Ended"]);
+    const rows = [...section.querySelectorAll(".injury")];
+    expect(rows.map((r) => [...r.querySelectorAll(".on")].map((c) => c.textContent))).toEqual([
+      ["2 Mar", ""], ["10 Feb 2025", "13 Feb 2025"], ["2024-03", "Not stated"],
+    ]);
+    expect(rows.map((r) => r.querySelector(".injmeta").textContent)).toEqual([
+      "Illness · Active", "Illness · Resolved", "Injury · Resolved",
+    ]);
+  });
+
+  it("say none is on record with no column heads", () => {
+    app = mount(Profile, { target: document.querySelector("#page"), props: { profile: profile([]) } });
+    flushSync();
+    expect(document.querySelector(".part.inj .hint").textContent).toBe("No injuries or illnesses on record.");
+    expect(document.querySelectorAll(".part.inj .colhead")).toHaveLength(0);
+  });
+});
+
 // Svelte drops the space at the start of an element's text when it mounts: the capture of
 // 2026-12-03 read "Training zones→".
 describe("Profile's figures and links", () => {
@@ -81,7 +118,7 @@ describe("Profile's sheet", () => {
     flushSync();
     const sheet = document.querySelector("article.sheet.athlete");
     expect([...sheet.querySelectorAll(".part h2")].map((h) => h.textContent))
-      .toEqual(["Physiology", "Thresholds", "Injuries"]);
+      .toEqual(["Physiology", "Thresholds", "Injuries and illnesses"]);
     expect(sheet.querySelector(".card")).toBeNull();
     expect(sheet.getAttribute("aria-labelledby")).toBe(sheet.querySelector(".name").id);
   });

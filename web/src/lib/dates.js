@@ -62,6 +62,22 @@ export function dayRange(startIso, endIso) {
   return sm === em ? `${sd}–${ed} ${MON[sm - 1]}` : `${sd} ${MON[sm - 1]} – ${ed} ${MON[em - 1]}`;
 }
 
+/**
+ * A span of days, both included: "8–11 Dec", "28 Nov – 2 Dec", one day "8 Dec". Given `todayIso`, the
+ * year rule of the server's `day_span` (traen/pages/dashboard/_text.py): the year is named where it is
+ * not today's, "8–11 Mar 2025", and a span over the turn of a year names its first year,
+ * "30 Dec 2025 – 2 Jan". Without it no year, for a list that names the year itself.
+ */
+export function spanLabel(firstIso, lastIso, todayIso = null) {
+  const [fy, fm, fd] = parts(firstIso);
+  const [ly, lm, ld] = parts(lastIso);
+  const year = todayIso && ly !== parts(todayIso)[0] ? ` ${ly}` : "";
+  if (firstIso === lastIso) return `${shortDate(firstIso)}${year}`;
+  if (fy === ly && fm === lm) return `${fd}–${ld} ${MON[lm - 1]}${year}`;
+  const lead = `${shortDate(firstIso)}${todayIso && fy !== ly ? ` ${fy}` : ""}`;
+  return `${lead} – ${ld} ${MON[lm - 1]}${year}`;
+}
+
 /** A week's days: "28 Sep – 4 Oct", "5–11 Oct". */
 export const weekDates = (week) => dayRange(week.start_date, week.end_date);
 

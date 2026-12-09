@@ -238,11 +238,11 @@ def test_a_write_during_a_build_reaches_the_next_snapshot_not_this_one(monkeypat
     alice = _seed_alice()
     real = snapshot._collect
 
-    def write_then_collect(session, *args):
+    def write_then_collect(session, *args, **kwargs):
         with use_athlete(alice), open_session() as other:  # a sync committing mid-build
             add_activity(other, _noon(0), sport=SportType.RUN, minutes=25, key="a-mid-build", distance_km=5.0)
         monkeypatch.setattr(snapshot, "_collect", real)
-        return real(session, *args)
+        return real(session, *args, **kwargs)
 
     monkeypatch.setattr(snapshot, "_collect", write_then_collect)
     keys = {r[0] for r in _rows(ALICE, "SELECT activity_key FROM activities")}
