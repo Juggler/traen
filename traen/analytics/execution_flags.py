@@ -289,9 +289,8 @@ class ExecutionFlagsResult(BaseModel):
         }
         if any(e.illness_id is not None for f in self.flags for e in f.evidence):
             view["definitions"]["illness_id"] = (
-                "the recorded illness the row lies inside (an HRV trend or 7-day mean row: any of its 7 nights "
-                "ill); "
-                "an HRV concern inside one does not count toward confirming an overreach"
+                "the recorded illness the row lies inside (an HRV trend or 7-day mean row: any of its 7 "
+                "nights ill); an HRV concern inside one does not count toward confirming an overreach"
             )
         if self.flagged_left_out:
             from traen.analytics.flagged_recording import flagged_count_sentence
