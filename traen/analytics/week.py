@@ -234,8 +234,9 @@ class WeekSummary(BaseModel):
         """The ``week_review`` tool's envelope: every handle durable, every planned
         session once.
 
-        A wellness flag dated inside a recorded illness carries that illness's ``illness_id``
-        (``ill_days``: each ill day with its id; None leaves every flag unmarked).
+        A wellness flag inside a recorded illness carries that illness's ``illness_id``
+        (``ill_days``: each ill day with its id, read by ``execution_flags.flag_illness``; None
+        leaves every flag unmarked).
 
         - An activity is named by its ``activity_key`` (``keys``, from
           :func:`activity_keys`), never by the analytics id every transform re-mints,
@@ -300,7 +301,7 @@ class WeekSummary(BaseModel):
 
     def _wellness_flags_view(self, ill_days: Mapping[datetime.date, str]) -> list[dict]:
         # A flag inside a recorded illness carries its id, by the rule the overreach evidence uses
-        # (an HRV-trend flag by any of its 7 nights: ``execution_flags.flag_illness``).
+        # (``execution_flags.flag_illness``).
         return [
             {
                 "date": str(f.date),

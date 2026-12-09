@@ -6,8 +6,8 @@ Illness confounds overreaching, and diagnosing the overtraining syndrome require
 ``overreach_candidate``: the flag stays a candidate, the concern shown beside it with its
 ``illness_id``. A concern is inside an illness when any night of its 7-night trend is ill, so the
 week after the last ill day is inside it too (the post-review's "must change" 1). Every evidence row
-inside an illness carries the mark. An adverse wellness day inside an illness still withholds
-``headroom_candidate``.
+inside an illness carries the mark, a 7-day mean's by its seven nights as well. An adverse wellness
+day inside an illness still withholds ``headroom_candidate``.
 The illness days are an input (``week_review`` reads and hands them in); the threshold pipeline's
 read, which never passes them, reads no plan store at all.
 
@@ -23,7 +23,13 @@ import pytest
 
 from tests.traen.analytics.test_execution_flags import _act, _adherence, _compared
 from tests.traen.plan_items.seed import seed_item
-from traen.analytics.execution_flags import EvidenceRow, ExecutionFlagsResult, flags_from_rows, wellness_evidence
+from traen.analytics.execution_flags import (
+    EvidenceRow,
+    ExecutionFlagsResult,
+    flag_illness,
+    flags_from_rows,
+    wellness_evidence,
+)
 from traen.analytics.week import WellnessFlag
 from traen.db.session import open_session
 from traen.plan import items_read
@@ -143,19 +149,29 @@ def test_the_wellness_evidence_rows_carry_the_illness():
     assert all(r.illness_id is None for r in wellness_evidence(flags)[0])
 
 
-@pytest.mark.parametrize(("days_after", "marked"), [(1, ILL), (6, ILL), (7, None)])
-def test_an_hrv_trend_row_is_inside_the_illness_while_its_nights_hold_an_ill_one(days_after, marked):
-    """An HRV-trend row reads its trend's seven nights; another wellness row reads its own day."""
+def _flags_after(days_after: int) -> list[WellnessFlag]:
+    """An HRV-trend flag, a resting-HR 7-day mean flag and a resting-HR night flag, all dated
+    ``days_after`` the last ill day."""
     day = LAST_ILL + datetime.timedelta(days=days_after)
-    flags = [
+    return [
         WellnessFlag(date=day, metric="overnight_hrv", observed=48.0, z=-1.2, level="concern_candidate",
                      basis="hrv_7d_trend"),
         WellnessFlag(date=day, metric="resting_hr", observed=52.0, z=1.6, level="high_strong", basis="7d_mean"),
+        WellnessFlag(date=day, metric="resting_hr", observed=55.0, z=2.6, level="high_strong", basis="daily_point"),
     ]
+
+
+@pytest.mark.parametrize(("days_after", "marked"), [(1, ILL), (6, ILL), (7, None)])
+def test_a_windowed_row_is_inside_the_illness_while_its_nights_hold_an_ill_one(days_after, marked):
+    """An HRV-trend row and a 7-day mean row read their seven nights; a night's row reads its own."""
+    flags = _flags_after(days_after)
     adverse, hrv = wellness_evidence(flags, AFTER_ILLNESS)
     assert [r.illness_id for r in hrv] == [marked]
     assert {r.metric: r.illness_id for r in adverse} == {"hrv_trend:concern_candidate": marked,
-                                                         "resting_hr_7d:high_strong": None}
+                                                         "resting_hr_7d:high_strong": marked}
+    night = flags[2]
+    assert flag_illness(night, AFTER_ILLNESS) is None
+    assert flag_illness(night.model_copy(update={"date": LAST_ILL}), AFTER_ILLNESS) == ILL
 
 
 def test_the_definition_of_the_mark_shows_only_with_a_marked_row():
@@ -184,20 +200,15 @@ def test_the_threshold_pipelines_read_never_touches_the_plan_store(monkeypatch):
 
 
 @pytest.mark.parametrize(("days_after", "marked"), [(1, ILL), (6, ILL), (7, None)])
-def test_week_reviews_wellness_flags_mark_an_hrv_trend_flag_by_its_nights(days_after, marked):
-    """``week_review``'s own wellness flags read the illness by the evidence's rule: an HRV-trend flag
-    by any of its 7 nights, another flag by its own day (``execution_flags.flag_illness``)."""
+def test_week_reviews_wellness_flags_mark_a_windowed_flag_by_its_nights(days_after, marked):
+    """``week_review``'s own wellness flags read the illness by the evidence's rule: an HRV-trend or
+    7-day mean flag by any of its 7 nights, a night's flag by its own day (``execution_flags.flag_illness``)."""
     from traen.analytics.week import WeekSummary, WeekTotals
 
-    day = LAST_ILL + datetime.timedelta(days=days_after)
+    flags = _flags_after(days_after)
     summary = WeekSummary.model_construct(
-        week="2026-W28", start_date=day, end_date=day, days=[], totals=WeekTotals.model_construct(),
-        wellness_flags=[
-            WellnessFlag(date=day, metric="overnight_hrv", observed=48.0, z=-1.2, level="concern_candidate",
-                         basis="hrv_7d_trend"),
-            WellnessFlag(date=day, metric="resting_hr", observed=52.0, z=1.6, level="high_strong",
-                         basis="7d_mean"),
-        ],
+        week="2026-W28", start_date=flags[0].date, end_date=flags[0].date, days=[],
+        totals=WeekTotals.model_construct(), wellness_flags=flags,
     )
     rows = summary._wellness_flags_view(AFTER_ILLNESS)
-    assert [r.get("illness_id") for r in rows] == [marked, None]
+    assert [r.get("illness_id") for r in rows] == [marked, marked, None]
