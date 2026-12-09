@@ -9,7 +9,7 @@ and the accepted risks. The product's boundaries are in [purpose](purpose.md).
 | Asset | Where | Protection |
 |---|---|---|
 | Athlete training data, the plan, the athlete's reports, check-ins and comments | Postgres, athlete-scoped | Row-level security keyed on a per-transaction `app.athlete_id` |
-| Garmin credentials and tokens | Postgres (`garmin_credentials`) | Fernet-encrypted with `GARMIN_VAULT_KEY`; RLS-scoped |
+| Garmin credentials, tokens and Personal API keys | Postgres (`garmin_credentials`) | Fernet-encrypted with `GARMIN_VAULT_KEY`; RLS-scoped; a key is never returned (D219) |
 | Push subscriptions (each device's endpoint and keys) | Postgres (`push_subscriptions`) | RLS-scoped; revoked from the read-only role |
 | The athlete's recorded sex (`athletes.sex`, the HR load's weighting) | Postgres `athletes`, beside `name` and `timezone` | **No RLS.** The app reads only the athlete's own row, but any session of the runtime role or of `claude_readonly` can read every athlete's value without a scope. The owner's placement (MCP pivot D2). |
 | Session and OAuth secrets, provider keys, database URLs | Scaleway Secret Manager (`/traen`), never committed | An absent key is a boot failure, not a fallback |
@@ -50,7 +50,9 @@ Athlete data is **never** committed to git; git holds code only.
   Jobs have no fixed egress IP (accepted). The app container can also reach a private endpoint,
   inside the project's own VPC only (operations.md, "Data").
 - **App → Garmin.** Operator-mediated credential sharing (an accepted non-goal). Token refresh
-  runs through the Cloudflare freshener Worker, authenticated with `FRESHENER_KEY`.
+  runs through the Cloudflare freshener Worker, authenticated with `FRESHENER_KEY`. The official
+  route (D219): the athlete's own Personal API key, pasted on Profile, exchanged at Garmin for a
+  24-hour token on each pull; Garmin's terms keep a key to its owner's own use.
 - **App → model provider.** Only through `traen/llm/drivers/*`; Responses calls pin `store=False`.
   Both model calls go to Anthropic. The swim parse sends the athlete's typed text and their CSS
   there (D199); until 2026-11-29 it went to Meta under the contributor tier, whose terms let Meta

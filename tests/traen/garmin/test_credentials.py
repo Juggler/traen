@@ -158,3 +158,42 @@ def test_update_token_if_current_writes_first_token_from_zero_baseline():
         assert store.get_credentials(s)["token_version"] == 0  # no mint yet
         assert store.update_token_if_current(s, "first-mint", expected_version=0) is not None
         assert store.get_credentials(s)["token"] == "first-mint"
+
+
+# ── the Personal API key (WORKLOG D219) ─────────────────────────────────────
+
+
+def test_a_key_alone_makes_a_row_with_no_password():
+    aid = provision_user("luka@example.com")
+    with use_athlete(aid), open_session() as s:
+        store.put_api_key(s, key="  pk-secret-123  ", expires_on=dt.date(2027, 12, 9))
+    with use_athlete(aid), open_session() as s:
+        creds = store.get_credentials(s)
+        row = s.execute(select(GarminCredential)).scalar_one()
+        status = store.key_status(s)
+    assert creds["api_key"] == "pk-secret-123"  # stripped
+    assert creds["email"] is None and creds["password"] is None and creds["token"] is None
+    assert "pk-secret-123" not in row.api_key_enc  # ciphertext at rest
+    assert status == {
+        "has_sign_in": False,
+        "api_key": {"saved_at": row.api_key_saved_at, "expires_on": dt.date(2027, 12, 9)},
+    }
+
+
+def test_a_key_beside_the_sign_in_leaves_the_sign_in_as_it_was():
+    aid = provision_user("luka@example.com")
+    with use_athlete(aid), open_session() as s:
+        store.put_credentials(s, email="luka@garmin.test", password="s3cret-pw")
+        store.update_token(s, "token-blob")
+        store.put_api_key(s, key="pk-1", expires_on=None)
+        store.put_api_key(s, key="pk-2", expires_on=None)  # a replacement
+        creds = store.get_credentials(s)
+        assert store.key_status(s)["has_sign_in"] is True
+    assert creds["password"] == "s3cret-pw" and creds["token"] == "token-blob"
+    assert creds["api_key"] == "pk-2" and creds["api_key_expires_on"] is None
+
+
+def test_an_empty_key_is_refused():
+    aid = provision_user("luka@example.com")
+    with use_athlete(aid), open_session() as s, pytest.raises(ValueError):
+        store.put_api_key(s, key="   ", expires_on=None)

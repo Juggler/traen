@@ -41,7 +41,9 @@ def test_sync_skips_an_athlete_whose_pull_is_already_running(monkeypatch):
 
     busy = provision_user("busy@example.com")
     provision_user("free@example.com")
-    monkeypatch.setattr(service.store, "get_credentials", lambda s: {"token_version": 1})
+    monkeypatch.setattr(service.store, "get_credentials", lambda s: {
+        "token_version": 1, "token": "t", "password": None, "api_key": None,
+    })
     fake = {"new_activities": 1, "transformed": 1, "transform_failed": 0, "wellness_days": 2}
     monkeypatch.setattr(service, "_pull", lambda creds, days: dict(fake))
 
