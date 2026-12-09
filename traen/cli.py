@@ -226,7 +226,9 @@ app.add_typer(
     name="athlete",
     help="The athlete's own settings: `athlete timezone` / `athlete set-timezone <IANA>` (the calendar zone).",
 )
-app.add_typer(garmin_app, name="garmin", help="Per-user Garmin onboarding (`garmin onboard`) and the Personal API check (`garmin compare`).")
+app.add_typer(
+    garmin_app, name="garmin", help="Per-user Garmin onboarding (`garmin onboard`), key check (`garmin compare`)."
+)
 app.add_typer(notify_app, name="notify", help="Mobile push notifications (`notify keygen`, `notify test`).")
 app.add_typer(
     db_app,

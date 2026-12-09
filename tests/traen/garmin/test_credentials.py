@@ -174,7 +174,10 @@ def test_a_key_alone_makes_a_row_with_no_password():
     assert creds["api_key"] == "pk-secret-123"  # stripped
     assert creds["email"] is None and creds["password"] is None and creds["token"] is None
     assert "pk-secret-123" not in row.api_key_enc  # ciphertext at rest
-    assert status == {"has_sign_in": False, "api_key": {"saved_at": row.api_key_saved_at, "expires_on": dt.date(2027, 12, 9)}}
+    assert status == {
+        "has_sign_in": False,
+        "api_key": {"saved_at": row.api_key_saved_at, "expires_on": dt.date(2027, 12, 9)},
+    }
 
 
 def test_a_key_beside_the_sign_in_leaves_the_sign_in_as_it_was():
