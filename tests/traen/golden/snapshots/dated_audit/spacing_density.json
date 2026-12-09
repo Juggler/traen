@@ -26,7 +26,6 @@
       "prev_week_minutes": 45.0,
       "prev_week_authored_minutes": 45.0,
       "prev_week_commitment_minutes": 0.0,
-      "wow_ratio": 5.22,
       "baseline_weekly_minutes_28d": 0.0,
       "longest_planned_minutes": 100.0
      },
@@ -223,6 +222,7 @@
     "easy_days": 2,
     "rest_days_with_commitments": 0,
     "max_consecutive_training_days": 5,
+    "max_consecutive_training_days_scope": "recorded_then_authored",
     "hard_count_total": 4,
     "hard_count_by_sport": {
      "bike": 1,

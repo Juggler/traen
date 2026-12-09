@@ -51,7 +51,7 @@ from scripts.perf.bench_athlete import EMAIL, ZONE, require_local_bench_database
 DEFAULT_TOOLS = (
     "plan_brief", "athlete_overview", "list_interactions",
     "training_forecast", "thresholds", "session_context", "session_structure", "training_load", "week_review",
-    "session_stats", "zone_distribution", "plan_audit",
+    "session_stats", "plan_audit",
     "plan_items", "plan_session", "plan_history", "recent_activities", "activity_detail", "plan_week", "wellness",
 )
 
@@ -89,7 +89,7 @@ def calls(ctx: Context) -> dict[str, dict]:
 
     return {
         "plan_brief": {}, "athlete_overview": {}, "list_interactions": {}, "training_forecast": {},
-        "thresholds": {}, "training_load": {}, "week_review": {}, "zone_distribution": {}, "plan_audit": {},
+        "thresholds": {}, "training_load": {}, "week_review": {}, "plan_audit": {},
         "session_context": {"activity_key": ctx.ride_key},
         "session_structure": {"activity_key": ctx.ride_key},
         "session_stats": {"activity_key": ctx.ride_key, "segments": ["rep:1", "rep:2", "rep:3"],

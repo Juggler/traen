@@ -2132,12 +2132,18 @@ def _summary_zone_distribution(
     return None
 
 
+#: The data tier of an activity read from Garmin's summary alone with heart rate: its zone minutes are
+#: its whole duration in its average's zone (:func:`_summary_zone_distribution`), which the dose's
+#: intensity done counts apart (``traen.analytics.intensity_done``).
+SUMMARY_HR_TIER = "partial"
+
+
 def _summary_data_tier(normalized: dict, zone_distribution: dict | None) -> str:
-    """``partial`` for a summary that carries heart rate, else ``volume_only``."""
+    """:data:`SUMMARY_HR_TIER` for a summary that carries heart rate, else ``volume_only``."""
     # Determine tier early so we can skip classification for volume_only. Garmin's
     # zone table alone is HR data too, so it keeps the row `partial`.
     if normalized.get("avg_hr") or zone_distribution or normalized.get("garmin_hr_zones"):
-        return "partial"
+        return SUMMARY_HR_TIER
     return "volume_only"
 
 

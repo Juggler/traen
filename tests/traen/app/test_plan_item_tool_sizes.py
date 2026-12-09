@@ -2,13 +2,14 @@
 
 Each definition of ``plan_brief``, ``plan_items`` and ``put_plan_items`` (its description and schema,
 measured as ``/mcp`` publishes it) fits its cap in ``traen/app/mcp/budget.py``, each description and
-parameter description its own cap, and the published 33 stay under the hard cap.
+parameter description its own cap, and the published set stays under the hard cap.
 """
 
 from __future__ import annotations
 
 import sys
 
+from tests.traen.app.tool_sets import CORE_TOOLS
 from traen.app import tools
 from traen.app.mcp import budget
 
@@ -18,7 +19,7 @@ THREE = [(name, fn) for name, fn in tools.iter_tools() if name in ("plan_brief",
 def test_the_three_are_published_under_their_own_names():
     assert [name for name, _ in THREE] == ["plan_brief", "plan_items", "put_plan_items"]
     assert all(getattr(tools, name) is fn for name, fn in THREE)
-    assert len(budget.definition_sizes()) == 33
+    assert len(budget.definition_sizes()) == len(CORE_TOOLS)
 
 
 def test_each_definition_fits_its_caps_and_the_set_stays_under_the_hard_cap():

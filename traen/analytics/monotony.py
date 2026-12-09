@@ -1,11 +1,13 @@
 """Foster's monotony and strain: the one rule every weekly read applies (E-S136).
 
 Its own module, apart from the load model (``traen.analytics.load``), so the plan audit reads
-it without importing a model that computes an acute:chronic ratio (``audit-no-acwr``).
+it without importing the CTL and ATL curves, whose quotient is an acute:chronic ratio
+(``audit-no-acwr``).
 """
 
 from __future__ import annotations
 
+import datetime as dt
 from collections.abc import Sequence
 from statistics import mean, pstdev
 
@@ -29,3 +31,12 @@ def monotony_strain(daily_loads: Sequence[float]) -> tuple[float | None, float |
         return None, None
     monotony = mean(daily_loads) / sd
     return monotony, sum(daily_loads) * monotony
+
+
+def week_ended(week_end: dt.date, today: dt.date) -> bool:
+    """Whether a week has monotony and strain: it ended before ``today``, the athlete's. The week
+    holding today is still running, on its Sunday too, since the day is not over, and its days to
+    come are neither rest nor training: none for it (WORKLOG D176). THE one rule:
+    ``training_load``'s week rows (``load._week_day_loads``) and ``athlete_overview``'s weekly
+    table (``overview.sections_training.weekly``) read it."""
+    return week_end < today

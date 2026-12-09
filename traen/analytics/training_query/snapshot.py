@@ -65,6 +65,7 @@ from traen.analytics.activity_history import all_activities
 from traen.analytics.duration_curve import RUN_MAX_CREDIBLE_SPEED_MS
 from traen.analytics.efficiency import decoupling_basis, decoupling_pct, resolve_effort, session_efficiency
 from traen.analytics.environment import resolve_activity_conditions
+from traen.analytics.intensity_done import primary_basis, zone_minutes
 from traen.analytics.load import compute_load_curve
 from traen.analytics.overview.fixed_load import moving_seconds
 from traen.analytics.sanity import SanityVerdict, check_pace
@@ -90,7 +91,7 @@ from traen.db.models import (
     WellnessStatus,
 )
 from traen.db.page_cache_models import AthleteDataVersion
-from traen.enums import LoadBasis, SportType
+from traen.enums import SportType
 from traen.interactions.session_report import reports_by_raw_id
 from traen.memo import analytics_memo
 from traen.plan.dates import iso_week_of, monday_of, weekday_abbr
@@ -449,30 +450,15 @@ def _split_rows(session: Session, activities: list, raws: dict) -> dict[str, lis
     return {"laps": laps, "swim_lengths": lengths}
 
 
-def _primary_basis(a: ActivityResult, has_hr: bool, has_power: bool) -> str:
-    """The one zone basis that counts for an activity: its load's where it has those zones, else
-    power on a ride that has power zones, else hr."""
-    if a.load_basis is LoadBasis.POWER and has_power:
-        return "power"
-    if a.load_basis is LoadBasis.HR and has_hr:
-        return "hr"
-    if a.sport_type is SportType.BIKE and has_power:
-        return "power"
-    return "hr" if has_hr else "power"
-
-
 def _zone_rows(activities: list, raws: dict, day_of: dict) -> list[dict]:
+    """Each activity's stored zone minutes on both bases, its one basis marked (``intensity_done.primary_basis``,
+    the rule the dose's intensity done counts on)."""
     rows = []
     for a in activities:
-        bases = {
-            basis: {zone: time for zone, time in stored.items() if isinstance(time, (int, float)) and time > 0}
-            for basis, stored in (("hr", a.zone_distribution), ("power", a.power_zone_distribution))
-            if isinstance(stored, dict)
-        }
-        bases = {basis: zones for basis, zones in bases.items() if zones}
+        bases = zone_minutes(a)
         if not bases:
             continue
-        primary = _primary_basis(a, "hr" in bases, "power" in bases)
+        primary = primary_basis(a, has_hr="hr" in bases, has_power="power" in bases)
         for basis, zones in bases.items():
             for zone, minutes in zones.items():
                 rows.append({

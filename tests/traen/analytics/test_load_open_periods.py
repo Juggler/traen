@@ -26,7 +26,7 @@ import time_machine
 
 import traen.timezone as tzmod
 from tests.traen.activity_fixtures import add_activity
-from traen.analytics.load import LoadPeriod, compute_load_curve, get_load_history
+from traen.analytics.load import LOAD_COLUMNS, LoadPeriod, compute_load_curve, get_load_history
 from traen.db.models import ActivityResult
 from traen.db.session import get_engine, session_scope
 from traen.enums import LoadBasis, SportType
@@ -58,7 +58,7 @@ def sixty_days():
 
 def _state(result) -> tuple:
     row = result.rows[0]
-    return row["ctl"], row["atl"], row["tsb"], row["acwr"]
+    return row["ctl"], row["atl"], row["tsb"]
 
 
 # ── the issue's table ────────────────────────────────────────────────────────
@@ -85,9 +85,9 @@ def test_day_week_and_month_agree_on_the_state_at_one_evidence_date(sixty_days):
     ]
     # The modelled state is one answer, because there is one evidence date.
     assert {gran: _state(r) for gran, r in by_gran.items()} == {
-        "day": (45.9, 60.0, -14.1, 1.31),
-        "week": (45.9, 60.0, -14.1, 1.31),
-        "month": (45.9, 60.0, -14.1, 1.31),
+        "day": (45.9, 60.0, -14.1),
+        "week": (45.9, 60.0, -14.1),
+        "month": (45.9, 60.0, -14.1),
     }
     # Aggregation is the ONLY thing granularity is allowed to change.
     assert [r.rows[0]["load"] for r in by_gran.values()] == [60.0, 360.0, 300.0]
@@ -129,11 +129,12 @@ def test_the_open_period_reports_its_own_horizon(sixty_days):
 
 
 @pytest.mark.parametrize(("granularity", "periods"), [("week", 3), ("month", 3)])
-def test_the_open_period_has_no_ramp_against_a_whole_one(granularity, periods):
+def test_the_open_period_says_what_it_covers(granularity, periods):
     """BH-26: the newest row's load runs to `observed_through` and the row before it is
-    whole, so its ramp compared part of a period with all of one: read on a Wednesday, a
-    perfectly flat 50 a day read -57.1 % (and about -86 % on a Monday). The open row has
-    no ramp, and the note that scopes its numbers says so; whole rows keep theirs."""
+    whole, so a change against it compared part of a period with all of one: read on a
+    Wednesday, a perfectly flat 50 a day read -57.1 % (and about -86 % on a Monday). No row
+    prints a change any more (WORKLOG D227); the note that scopes the open row's numbers
+    says what it covers and that it has no monotony or strain."""
     wednesday = dt.date(2026, 10, 14)
     engine = get_engine()
     with session_scope(engine) as s:
@@ -143,33 +144,26 @@ def test_the_open_period_has_no_ramp_against_a_whole_one(granularity, periods):
         result = get_load_history(s, granularity=granularity, periods=periods, end_date=wednesday)
     open_row, *whole = result.rows
     assert result.partial_period is not None and result.partial_period.period == open_row["period"]
-    assert open_row["load_change_pct"] is None
-    if granularity == "week":  # the oldest row has no period before it in the window
-        assert [row["load_change_pct"] for row in whole] == [0.0, None]
+    assert open_row["load"] < whole[0]["load"]  # part of a period, beside a whole one
     (note,) = [n for n in result.notes if "has not elapsed" in n]
-    assert "load_change_pct" in note
-    assert "load_change_pct" in result.definitions["partial_period"]
+    assert "monotony or strain" in note
+    assert "monotony or strain" in result.definitions["partial_period"]
 
 
-def test_a_day_row_has_no_load_change_and_an_empty_week_before_gives_none():
-    """M6: one day against the day before read -100 % on every rest day and a few hundred
-    the next, so a day row has no ``load_change_pct`` column and no definition of one. A
-    week after an empty week has none either (no percentage of zero)."""
+@pytest.mark.parametrize("granularity", ["day", "week", "month"])
+def test_no_row_prints_a_change_or_a_ratio_against_a_baseline(granularity):
+    """WORKLOG D227: the change against the period before (``load_change_pct``) and the
+    acute:chronic ratio (``acwr``) left every row and the definitions; a percentage depends on
+    its direction and divisor (E-S193) and neither predicts injury (E-S20, E-S35)."""
     wednesday = dt.date(2026, 10, 14)
     engine = get_engine()
     with session_scope(engine) as s:
-        for i in range(0, 30, 2):
+        for i in range(0, 60, 2):
             _seed(s, wednesday - dt.timedelta(days=i), 50.0)
-        _seed(s, dt.date(2026, 9, 1), 50.0)  # a lone session; the week of 09-07 is empty
     with use_athlete_zone(UTC), session_scope(engine) as s:
-        day = get_load_history(s, granularity="day", periods=7, end_date=wednesday)
-        week = get_load_history(s, granularity="week", periods=7, end_date=wednesday)
-    assert all("load_change_pct" not in row for row in day.rows)
-    assert "load_change_pct" not in day.definitions
-    assert "load_change_pct" in week.definitions
-    by_period = {row["period"]: row["load_change_pct"] for row in week.rows}
-    assert by_period["2026-09-07/2026-09-13"] == -100.0  # a whole week against a whole one
-    assert by_period["2026-09-14/2026-09-20"] is None  # after the empty week: no % of zero
+        result = get_load_history(s, granularity=granularity, periods=3, end_date=wednesday)
+    assert all(list(row) == LOAD_COLUMNS for row in result.rows)
+    assert not {key for key in result.definitions if "acwr" in key or "change" in key}
 
 
 def test_still_running_and_has_gaps_are_separate_claims():
@@ -308,13 +302,13 @@ def test_completed_weekly_rows_hold_their_published_values(sixty_days):
         )
     assert weeks.partial_period is None
     assert [
-        (r["period"], r["load"], r["ctl"], r["atl"], r["tsb"], r["acwr"], r["monotony"], r["strain"])
+        (r["period"], r["load"], r["ctl"], r["atl"], r["tsb"], r["monotony"], r["strain"])
         for r in weeks.rows
     ] == [
-        ("2026-08-31/2026-09-06", 360.0, 44.8, 51.4, -6.6, 1.15, 2.4, 881.8),
-        ("2026-08-24/2026-08-30", 420.0, 43.7, 60.0, -16.3, 1.37, None, None),
-        ("2026-08-17/2026-08-23", 420.0, 40.7, 60.0, -19.3, 1.47, None, None),
-        ("2026-08-10/2026-08-16", 420.0, 37.1, 59.9, -22.8, 1.61, None, None),
+        ("2026-08-31/2026-09-06", 360.0, 44.8, 51.4, -6.6, 2.4, 881.8),
+        ("2026-08-24/2026-08-30", 420.0, 43.7, 60.0, -16.3, None, None),
+        ("2026-08-17/2026-08-23", 420.0, 40.7, 60.0, -19.3, None, None),
+        ("2026-08-10/2026-08-16", 420.0, 37.1, 59.9, -22.8, None, None),
     ]
     # The Sunday row keeps monotony 2.4: its zero day is a REST day that happened,
     # not a day the read invented. Its strain is 360 x 2.449 = 881.8, the one
@@ -339,7 +333,7 @@ def test_a_future_dated_activity_is_not_read_as_completed_evidence(sixty_days):
     assert month.rows[0]["load"] == 300.0  # the five observed days, not 800.0
     assert month.rows[0]["hours"] == 5.0
     assert month.rows[0]["session_count_per_sport"] == {"bike": 5}
-    assert _state(month) == _state(day) == (45.9, 60.0, -14.1, 1.31)
+    assert _state(month) == _state(day) == (45.9, 60.0, -14.1)
     # …and the basis mix describes the load the rows actually sum.
     assert [(s.basis, s.load_score) for s in month.load_basis_mix] == [("explicit", 300.0)]
 
@@ -439,6 +433,27 @@ def test_an_elapsed_week_still_divides_by_its_real_rest_days(uneven_week):
         )
     assert result.partial_period is None
     assert (result.rows[0]["monotony"], result.rows[0]["strain"]) == (0.7, 126.5)
+
+
+@pytest.mark.parametrize("end_date", [None, dt.date(2026, 9, 6)], ids=["today", "named"])
+def test_read_on_its_sunday_the_week_is_still_running(uneven_week, end_date):
+    """The week holding today is still running on its Sunday too, by the overview's rule
+    (``monotony.week_ended``, D176): no monotony or strain, though the evidence reaches the week's
+    last day, whether the read defaults to today or names it. A Sunday read printed 0.7 / 126.5,
+    a number the overview's weekly table did not print. Read back on the Monday, the week has both."""
+    sunday_evening = dt.datetime(2026, 9, 6, 20, 0, tzinfo=UTC)
+    with (use_athlete_zone(UTC), time_machine.travel(sunday_evening, tick=False),
+          session_scope(uneven_week) as s):
+        sunday = get_load_history(s, granularity="week", periods=1, end_date=end_date)
+    with (use_athlete_zone(UTC), time_machine.travel(sunday_evening + dt.timedelta(hours=12), tick=False),
+          session_scope(uneven_week) as s):
+        monday = get_load_history(s, granularity="week", periods=2)
+    assert sunday.partial_period is None  # the evidence reaches its Sunday
+    assert (sunday.rows[0]["monotony"], sunday.rows[0]["strain"]) == (None, None)
+    assert "none for the week holding today" in sunday.definitions["monotony"]
+    ended = monday.rows[1]
+    assert ended["period"] == "2026-08-31/2026-09-06"
+    assert (ended["monotony"], ended["strain"]) == (0.7, 126.5)
 
 
 # ── the default horizon is the ATHLETE'S today ───────────────────────────────

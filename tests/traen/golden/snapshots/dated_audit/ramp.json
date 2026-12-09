@@ -26,7 +26,6 @@
       "prev_week_minutes": 200.0,
       "prev_week_authored_minutes": 200.0,
       "prev_week_commitment_minutes": 0.0,
-      "wow_ratio": 1.3,
       "baseline_weekly_minutes_28d": 80.0,
       "longest_planned_minutes": 160.0,
       "longest_executed_minutes_30d": 80.0,
@@ -45,7 +44,6 @@
       "prev_week_minutes": 100.0,
       "prev_week_authored_minutes": 100.0,
       "prev_week_commitment_minutes": 0.0,
-      "wow_ratio": 1.3,
       "baseline_weekly_minutes_28d": 0.0,
       "longest_planned_minutes": 130.0
      },
@@ -153,6 +151,7 @@
     "easy_days": 4,
     "rest_days_with_commitments": 0,
     "max_consecutive_training_days": 2,
+    "max_consecutive_training_days_scope": "recorded_then_authored",
     "hard_count_total": 0,
     "hard_count_by_sport": {},
     "quality_count_total": 0,

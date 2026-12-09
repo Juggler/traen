@@ -3,11 +3,11 @@
 **The size test** (P2-FORMATS-SPEC §6.3, D130; the owner's mark of 2026-11-21) renders a made-up
 fixture shaped like paper test 1's second pass, by its counts and lengths only: 38 rules in force
 holding 7,646 characters of text, 2 episodes holding 1,049, 9 asks holding 1,243, and 20 items due
-on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 4) for the peak day and for a
-day with nothing due, and asserts the mark of 18,000 on two peak days (the day with nothing
+on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 4 and 7) for the peak day and
+for a day with nothing due, and asserts the mark of 18,000 on two peak days (the day with nothing
 due is the peak day less its due lines). With seven sessions planned in each of the two weeks, the
-dose part holds its own mark (``DOSE_MARK_CHARS``), the rest still fits 18,000, and the default
-budget keeps every cuttable part out of the fallback (D200). Made-up text only.
+dose and block parts hold their own mark (``DOSE_MARK_CHARS``), the rest still fits 18,000, and the
+default budget keeps every cuttable part out of the fallback (D200, D225). Made-up text only.
 """
 
 from __future__ import annotations
@@ -22,17 +22,20 @@ import yaml
 from sqlalchemy import func, select
 
 from tests.traen.activity_fixtures import add_activity
-from tests.traen.audit_yaml import endurance_session, week_yaml
+from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
 from tests.traen.plan_items.examples import MINIMAL
 from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_seed import seed_week
 from traen.analytics import plan_measures as pm
+from traen.coach.block import brief_block, unread_line
 from traen.coach.dose import brief_dose
 from traen.coach.items.brief import (
     CUT_ORDER,
     DEFAULT_CHARS,
     DOSE_MARK_CHARS,
     FIXED_MARK_CHARS,
+    LEFT_OUT_KEPT_AIMS,
+    WEEKS_HEADING,
     build_brief,
 )
 from traen.coach.items.write import put_items
@@ -84,14 +87,16 @@ def _rule_lengths() -> list[dict[str, int]]:
     return out
 
 
-def seed_peak_fixture(session, *, labelled: bool = False) -> dict[str, list[str]]:
+def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "2026-12-27",
+                      phase_title: str | None = None) -> dict[str, list[str]]:
     """The second pass's shape: 38 rules, 2 episodes on their facts, 9 asks, a phase with 3 gates, 2
     hypotheses; 13 rule reviews, 3 gates, 2 hypothesis checks and 2 episode checks fall due on
     ``PEAK``. The other rules are standing or reviewed later.
 
     ``labelled``: the same rules, episodes and asks, none of them due; the 20 items due on ``PEAK`` are
     kinds whose due line carries a label, each near the line's cap: 7 gates and 6 goals with titles
-    of 120 characters, 7 hypotheses with claims of 400."""
+    of 120 characters, 7 hypotheses with claims of 400. ``phase_ends`` and ``phase_title``: the phase's
+    last day and title (the size at its largest)."""
     ids: dict[str, list[str]] = {"rule": [], "episode": [], "ask": [], "due": []}
     n = 0
 
@@ -101,7 +106,8 @@ def seed_peak_fixture(session, *, labelled: bool = False) -> dict[str, list[str]
         return _id(n)
 
     phase = nxt()
-    seed_item(session, phase, {**MINIMAL["phase"], "starts_on": "2026-11-02", "ends_on": "2026-12-27"})
+    seed_item(session, phase, {**MINIMAL["phase"], "starts_on": "2026-11-02", "ends_on": phase_ends,
+                               "title": phase_title or MINIMAL["phase"]["title"]})
     for index, lengths in enumerate(_rule_lengths()):
         rule_id = nxt()
         due = index < 13 and not labelled
@@ -167,11 +173,31 @@ def seed_peak_fixture(session, *, labelled: bool = False) -> dict[str, list[str]
 def _brief(engine, today: dt.date, max_chars: int = DEFAULT_CHARS):
     with session_scope(engine) as s:
         return build_brief(s, max_chars=max_chars, today=today, measure_reader=pm.print_measure,
-                           dose_reader=brief_dose)
+                           dose_reader=brief_dose, block_reader=brief_block)
+
+
+#: A section's start: a blank line, then its heading.
+_HEADING = re.compile(r"\n\n(?=== [^\n]+ ==\n)")
+#: The never-cut sections after part 1, in the order printed (parts 2 to 4, then part 7).
+NEVER_CUT = ("training dose", WEEKS_HEADING, "due and waiting", "rules in force and open episodes")
+
+
+def _sections(text: str) -> tuple[str, dict[str, str]]:
+    """Part 1, and each section by its title (heading and body)."""
+    about, *sections = _HEADING.split(text)
+    return about, {section.split(" ==\n", 1)[0][3:]: section for section in sections}
+
+
+def _section(text: str, title: str) -> str:
+    return _sections(text)[1][title].split(" ==\n", 1)[1]
 
 
 def _fixed(brief) -> str:
-    return brief.text[: brief.fixed_chars]
+    """The never-cut part as printed: part 1, then parts 2 to 4 and 7 whole; ``fixed_chars`` long."""
+    about, sections = _sections(brief.text)
+    text = "\n\n".join([about, *(sections[title] for title in NEVER_CUT)])
+    assert len(text) == brief.fixed_chars
+    return text
 
 
 # ── the size ─────────────────────────────────────────────────────────────────
@@ -248,7 +274,13 @@ def _plan_both_weeks(engine) -> None:
 
 
 def _dose_chars(brief) -> int:
-    return len(_fixed(brief).split("== training dose ==\n")[1].split("\n\n== ")[0])
+    """The dose part and the weeks back and ahead together, which ``DOSE_MARK_CHARS`` bounds."""
+    return len(_section(brief.text, "training dose")) + len(_section(brief.text, WEEKS_HEADING))
+
+
+def _part(text: str, title: str) -> tuple[int, int]:
+    """A section's size (its body) and where its heading starts in the text."""
+    return len(_section(text, title)), text.index(f"== {title} ==")
 
 
 # Measured 17,229 on 2026-11-21, each of the 20 due lines near its 160-character cap (the label-heavy
@@ -258,7 +290,11 @@ def _dose_chars(brief) -> int:
 # default rose to 24,000 (D200), where the peak day keeps every part. The label-heavy day fell back
 # at 20,000 before the dose part too (its gates, goals and hypotheses print again below the due
 # lines: about 6,000 characters with every cut made), and still does at 24,000; it holds the marks
-# and the budget, and its fallback is the orchestrator's open question (D200).
+# and the budget, and its fallback is the orchestrator's open question (D200). The weeks back and ahead
+# joined the never-cut part under the dose part's mark (D225), measured with it at 3,118 and 3,363; joined
+# with each week day by day (D223) and the weeks' rehab column, 3,795 and 4,040; with the weeks' legend
+# naming how each load is had and ``-`` where nothing is stored, 3,955 and 4,131 (2026-12-09). The mark
+# itself is set at the parts' largest, below.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     with session_scope(engine) as s:
@@ -266,8 +302,10 @@ def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     _plan_both_weeks(engine)
     peak = _brief(engine, PEAK)
     dose = _dose_chars(peak)
+    (alone, at), (weeks, weeks_at) = _part(peak.text, "training dose"), _part(peak.text, WEEKS_HEADING)
     print(f"{'label-heavy' if labelled else 'peak'} day, both weeks planned: fixed_chars {peak.fixed_chars:,}, "
-          f"the dose part {dose:,} of it (marks {FIXED_MARK_CHARS:,} and {DOSE_MARK_CHARS:,}); "
+          f"the dose and the weeks back and ahead {dose:,} of it (the dose {alone:,} at character {at:,}, the "
+          f"weeks {weeks:,} at {weeks_at:,}; marks {FIXED_MARK_CHARS:,} and {DOSE_MARK_CHARS:,}); "
           f"the brief {peak.chars:,} of {DEFAULT_CHARS:,}, cut {peak.cut}", file=sys.stderr)
     due_section = _fixed(peak).split("== rules in force")[0]
     assert sum(item_id in due_section for item_id in ids["due"]) == 20
@@ -278,6 +316,121 @@ def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     if not labelled:
         assert "the rest to the index counts" not in peak.cut
         assert "== goals ==" in peak.text and "== current phase ==" in peak.text
+
+
+#: The phase's last day at the size's largest: nine weeks after ``PEAK``'s, so the weeks back and ahead
+#: run to their most, eight ahead, thirteen rows.
+MAX_PHASE_ENDS = "2027-01-31"
+#: The weekday commute of the size at its largest.
+_COMMUTE = {
+    "label": "Made-up commute", "sport": "bike", "active_from": dt.date(2026, 10, 1),
+    "recurrence": {"days": ["mon", "tue", "wed", "thu", "fri"], "times_per_day": 1},
+    "expected": {"duration_minutes": 30.0, "estimated_load": 20.0}, "load_basis": "device",
+    "consumes_availability": False, "match_rule": {"duration_minutes_min": 20, "duration_minutes_max": 40},
+}
+
+
+def _zones(minutes: float, names: tuple[str, ...], shares: tuple[float, ...]) -> dict[str, float]:
+    return {name: round(minutes * share, 1) for name, share in zip(names, shares, strict=True)}
+
+
+def _plan_at_its_largest(engine) -> None:
+    """The dose and the weeks back and ahead at their largest, beside D200's busy weeks: each of the two
+    weeks adds a strength session with its difficulty and a rehab one, and a weekday commute recurs; a
+    week item on each of the thirteen weeks; three goals ahead, each in its own week, their titles at the
+    cap; and the four weeks before done, each activity zoned on its one basis: a run on heart rate (one on
+    a summary's average alone), a ride on power and another on heart rate, a swim unzoned, a commute ride
+    and a strength session beside them, on two FTPs (one changed inside the 28 days) and two LTHRs (the
+    run's aging)."""
+    from tests.traen.candidate_fixtures import add_candidate
+    from traen.coach.commitments import put_commitment
+    from traen.db.models import AnchorId, AnchorSport
+    from traen.enums import LoadBasis
+    from traen.plan.commitments import StandingCommitment
+    from traen.plan.dates import iso_week_of
+
+    for iso in ("2026-W48", "2026-W49"):
+        seed_week(week_yaml(iso, [
+            *(endurance_session(sport=sport, day=day, minutes=minutes, workout_type=kind,
+                                sid=f"s_busy{iso[-2:]}{day}0") for day, sport, minutes, kind in _BUSY_WEEK),
+            strength_session(day="tue", minutes=45, workout_type="lower", difficulty=7, sid=f"s_bstr{iso[-2:]}tue0"),
+            strength_session(day="thu", minutes=20, workout_type="rehab", sid=f"s_breh{iso[-2:]}thu0"),
+        ]))
+    hr, power = ("Z1", "Z2", "Z3", "Z4", "Z5a"), ("Z1", "Z2", "Z3", "Z4", "Z5")
+    with session_scope(engine) as s:
+        put_commitment(s, StandingCommitment.model_validate(_COMMUTE))
+        for n in range(13):
+            iso = iso_week_of(PEAK + dt.timedelta(weeks=n - 4))
+            seed_item(s, _id(9_100 + n), {**MINIMAL["week"], "week": iso, "role": ("step", "unload", "taper")[n % 3],
+                                          "hours": {"min": 10.5, "max": 12.5}})
+        for n, (on, priority) in enumerate((("2026-12-20", "C"), ("2027-01-10", "B"), ("2027-01-24", "A"))):
+            seed_item(s, _id(9_200 + n), {**MINIMAL["goal"], "title": _text(120), "on": on, "priority": priority})
+        add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 240.0, "W", dt.date(2026, 10, 1))
+        add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 251.0, "W", dt.date(2026, 11, 10))
+        add_candidate(s, AnchorSport.RUNNING, AnchorId.LTHR_RUNNING, 171.0, "bpm", dt.date(2026, 5, 1))
+        add_candidate(s, AnchorSport.CYCLING, AnchorId.LTHR_CYCLING, 158.0, "bpm", dt.date(2026, 10, 1))
+        s.flush()
+        for back in range(1, 29):
+            day = PEAK - dt.timedelta(days=back + 6)
+            at = dt.datetime.combine(day, dt.time(7), tzinfo=dt.UTC)
+            _, sport, minutes, _ = _BUSY_WEEK[day.weekday()]
+            zoned: dict = {}
+            if sport == "run":
+                zoned = {"load_basis": LoadBasis.HR, "zone_distribution": _zones(minutes, hr, (.2, .6, .1, .07, .03))}
+                if back == 7:  # a summary alone: the whole duration in its average's zone
+                    zoned = {"load_basis": LoadBasis.HR, "zone_distribution": {"Z2": minutes}, "data_tier": "partial"}
+            elif sport == "bike" and day.weekday() == 4:
+                zoned = {"load_basis": LoadBasis.HR, "zone_distribution": _zones(minutes, hr, (.3, .6, .1, 0, 0))}
+            elif sport == "bike":
+                zoned = {"load_basis": LoadBasis.POWER, "zone_distribution": _zones(minutes, hr, (.2, .5, .2, .1, 0)),
+                         "power_zone_distribution": _zones(minutes, power, (.1, .5, .25, .1, .05))}
+            add_activity(s, at, sport=SportType(sport), minutes=minutes, key=f"max-{back}", load_score=minutes * 0.9,
+                         distance_km=minutes / 5.5 if sport == "run" else None, **zoned)
+            if day.weekday() in (0, 2):
+                add_activity(s, at + dt.timedelta(hours=10), sport=SportType.BIKE, minutes=32, key=f"maxcom-{back}",
+                             load_score=20.0)
+            if day.weekday() == 1:
+                add_activity(s, at + dt.timedelta(hours=10), sport=SportType.STRENGTH, minutes=40,
+                             key=f"maxstr-{back}", load_score=20.0)
+
+
+# The dose and the weeks back and ahead at their largest (the science post-review's size finding, 2026-12-09):
+# the mark above was measured on D200's peak plan, nine rows of weeks and no zoned activity. Here the phase
+# runs eight weeks ahead (thirteen rows), a week item sits on each, three goals with titles at the cap fall
+# in three weeks, the 28 days are zoned on heart rate and power on two FTPs and two LTHRs, and each dose
+# week holds strength, rehab and a weekday commute. ``DOSE_MARK_CHARS`` is set from this measurement:
+# 6,041 on the peak day once joined with the days dated in full (dose 4,633 at character 347, 19.7 % of the
+# brief; the weeks 1,408 at 5,002, 6.0 %) and 5,909 on the label-heavy day (2026-12-09). On the peak day the
+# never-cut part is then 21,634 of 24,000 and every cut is made; the fallback keeps the goals one line each
+# and the phase without its method (23,576 characters), where it used to leave them out (21,568): the
+# owner's 24,000 is there so the dose does not push goals and phase out (D200).
+@pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
+def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
+    with session_scope(engine) as s:
+        seed_peak_fixture(s, labelled=labelled, phase_ends=MAX_PHASE_ENDS, phase_title=_text(120))
+    _plan_at_its_largest(engine)
+    peak = _brief(engine, PEAK)
+    (dose, dose_at), (weeks, weeks_at) = _part(peak.text, "training dose"), _part(peak.text, WEEKS_HEADING)
+    intensity = next(line for line in _section(peak.text, "training dose").splitlines()
+                     if line.startswith("intensity_28d: "))
+    print(f"{'label-heavy' if labelled else 'peak'} day at its largest: the brief {peak.chars:,} of "
+          f"{DEFAULT_CHARS:,}, cut {peak.cut}; fixed_chars {peak.fixed_chars:,}, the rest of it "
+          f"{peak.fixed_chars - dose - weeks:,} (mark {FIXED_MARK_CHARS:,}); the dose {dose:,} at character "
+          f"{dose_at:,} ({dose / peak.chars:.1%}), the weeks back and ahead {weeks:,} at {weeks_at:,} "
+          f"({weeks / peak.chars:.1%}), together {dose + weeks:,} (mark {DOSE_MARK_CHARS:,}); "
+          f"intensity_28d {len(intensity)}", file=sys.stderr)
+    print(intensity, _section(peak.text, WEEKS_HEADING), sep="\n", file=sys.stderr)
+    rows = _section(peak.text, WEEKS_HEADING).splitlines()[2:]
+    assert len(rows) == 4 + 1 + 8 and all("\t10.5-12.5\t" in row for row in rows)
+    for anchor in ("ftp 251 W 2026-11-10", "ftp 240 W 2026-10-01", "lthr_run 171 bpm 2026-05-01 aging",
+                   "lthr_bike 158 bpm 2026-10-01", "by average HR only"):
+        assert anchor in intensity, anchor
+    assert dose + weeks <= DOSE_MARK_CHARS
+    assert peak.fixed_chars - dose - weeks <= FIXED_MARK_CHARS
+    assert peak.fixed_chars <= DEFAULT_CHARS and not peak.over_budget
+    if not labelled:
+        assert LEFT_OUT_KEPT_AIMS in peak.text.split("\n\n")[0]
+        assert "\n== goals ==\n" in peak.text and "\n== current phase ==\n" in peak.text
 
 
 # ── the order and what each part holds ───────────────────────────────────────
@@ -310,11 +463,11 @@ def test_the_parts_come_in_order_and_a_rule_of_a_phase_not_current_goes_to_the_i
         MINIMAL["week"], clock=CLOCK)
     text = _brief(engine, TODAY).text
     headings = [line for line in text.splitlines() if line.startswith("== ")]
+    # What the plan is for (the dose, the weeks around, the goals, the phase) before what limits it (D225).
     assert headings == [
-        "== training dose ==", "== due and waiting ==", "== rules in force and open episodes ==", "== goals ==",
-        "== current phase ==",
-        "== this week and next ==", "== open hypotheses ==", "== due in the next 14 days ==", "== drift ==",
-        "== last changes ==", "== index ==",
+        "== training dose ==", "== weeks back and ahead ==", "== due and waiting ==", "== goals ==",
+        "== current phase ==", "== rules in force and open episodes ==", "== this week and next ==",
+        "== open hypotheses ==", "== due in the next 14 days ==", "== drift ==", "== last changes ==", "== index ==",
     ]
     sections = dict(zip(headings, text.split("\n== ")[1:], strict=True))
     assert ask in sections["== due and waiting =="]
@@ -322,7 +475,9 @@ def test_the_parts_come_in_order_and_a_rule_of_a_phase_not_current_goes_to_the_i
     assert tied not in sections["== rules in force and open episodes =="] and tied in sections["== index =="]
     assert "later limit" not in text  # the index line holds the title, not the rule
     assert goal in sections["== goals =="] and phase in sections["== current phase =="]
-    assert f"{week} hold" in sections["== this week and next =="]
+    assert f"2026-W48 this week: {week}\n" in sections["== this week and next =="]
+    assert "\n2026-W48\thold\t" in sections["== weeks back and ahead =="]
+    assert "hold" not in sections["== this week and next =="]
     assert later in sections["== index =="]
 
 
@@ -335,7 +490,7 @@ def test_due_lines_run_oldest_first_and_an_unanswered_check_in_is_listed(engine)
         seed_item(s, "i_dddddddddd03", {**MINIMAL["gate"], "about": "i_aaaaaaaaaaa1", "due_on": "2026-11-26"})
         question, _ = create_check_in(s, prompt="made-up check-in?", kind="bool", active_from="2026-11-20",
                                       active_to="2026-11-30", why=None, source="mcp", today=TODAY)
-    due = _brief(engine, TODAY).text.split("== rules in force")[0]
+    due = _section(_brief(engine, TODAY).text, "due and waiting")
     assert due.index(gate_early) < due.index(gate_late)
     assert "i_dddddddddd03" not in due  # due tomorrow: in the next 14 days, not due
     assert f"{question.id} check-in · no answer today" in due
@@ -471,9 +626,18 @@ def test_a_stored_session_whose_day_reads_as_no_date_leaves_the_drift_read_stand
         put_items(engine, [ItemPut(item_yaml=_yaml({**MINIMAL["phase"], "id": phase, "ends_on": "2026-12-27"}),
                                    base_revision=token)], reason="longer base", author="mcp",
                   stamp_measures=pm.stamp, print_measure=pm.print_measure)
-    drift = _brief(engine, TODAY).text.split("== drift ==")[1].split("== last changes")[0]
+    text = _brief(engine, TODAY).text
+    drift = text.split("== drift ==")[1].split("== last changes")[0]
     assert f"s_briefdrift session on 2026-12-02 was last written before {phase}'s dates changed" in drift
     assert "s_briefbadd1" not in drift
+    # That week no longer loads as a plan week: the weeks back and ahead stand, its planned cells read -
+    # and the line under the table counts the session (D225); the other weeks keep their figures.
+    weeks = _section(text, WEEKS_HEADING).splitlines()
+    assert weeks[-1] == unread_line("2026-W51", 1)
+    assert weeks[-1] == "2026-W51: 1 stored session could not be read, so its planned cells read -"
+    rows = {line.split("\t")[0]: line.split("\t") for line in weeks[2:-1]}
+    assert rows["2026-W51"][3:7:2] == ["-", "-"]  # planned_h, load_planned
+    assert rows["2026-W49"][3] == "0.7" and rows["2026-W49"][7] == "40"  # the easy run, planned
 
 
 def test_an_item_that_no_longer_parses_is_named_in_the_never_cut_part(engine):
@@ -511,8 +675,10 @@ def test_the_drift_list_cut_down_keeps_its_first_findings_in_words_and_counts_th
     assert whole[0] == DRIFT_POINTER and len(whole) == DRIFT_SHOWN + 2
     assert "gap: i_goalnophas00 goal on 2027-03-01 lies in no phase" in whole
     assert whole[-1] == f"+{16 - DRIFT_SHOWN} more: gap {16 - DRIFT_SHOWN}"
-    cut = _brief(engine, TODAY, max_chars=4_000)
-    assert "drift list to its first findings" in cut.cut
+    # A budget the brief fits with its cuts made, short of the fallback: 4,140 on 2026-12-09, with room for
+    # the dose and the weeks back and ahead to grow (the phase's method, 3,900, is cut after the drift list).
+    cut = _brief(engine, TODAY, max_chars=4_500)
+    assert "drift list to its first findings" in cut.cut and "the rest to the index counts" not in cut.cut
     pointer, *lines = _drift(cut)
     assert pointer == DRIFT_POINTER and lines[0] == whole[1]
     assert sum(len(line) + 1 for line in lines[:-1]) <= DRIFT_CUT_CHARS

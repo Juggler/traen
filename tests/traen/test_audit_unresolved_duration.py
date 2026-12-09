@@ -65,7 +65,7 @@ def test_every_section_that_calls_session_minutes_survives():
     build_ramp_section(
         week=week, prev_week=week_before(week), baselines={}, estimates=[],
     )
-    build_recovery_section(week=week, prev_week=week_before(week), daily_tss={})
+    build_recovery_section(week=week, daily_tss={}, training_days=())
     build_spacing_section(week=week, prev_week=week_before(week))
 
 
@@ -119,5 +119,5 @@ def test_the_other_sport_carries_its_flat_duration_and_every_section_survives_it
     build_ramp_section(
         week=week, prev_week=week_before(week), baselines={}, estimates=[],
     )
-    build_recovery_section(week=week, prev_week=week_before(week), daily_tss={})
+    build_recovery_section(week=week, daily_tss={}, training_days=())
     build_spacing_section(week=week, prev_week=week_before(week))

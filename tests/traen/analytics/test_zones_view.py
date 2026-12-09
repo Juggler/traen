@@ -441,3 +441,14 @@ def test_transform_anchors_name_the_provisional_lthr(db_session):
     anchors = transform_anchors(db_session, as_of=LTHR_AS_OF)
     assert anchors["lthr_run"].status == "provisional_estimate"
     assert anchors["lthr_run"].value == pytest.approx(168.0, abs=0.5)
+
+
+def test_transform_anchors_carry_the_selected_candidate_s_staleness_band(db_session):
+    """An LTHR past its 182 fresh days is admitted fresh (the targeting pass stands behind it) and reads aging; a
+    pace past its band is admitted as the stale fallback and reads its band."""
+    _seed(db_session, AnchorSport.RUNNING, AnchorId.LTHR_RUNNING, 175.0, "bpm", date(2026, 4, 15))
+    _seed(db_session, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 4.2, "m/s", date(2026, 1, 15))
+    anchors = transform_anchors(db_session, as_of=datetime(2026, 12, 1))
+    assert (anchors["lthr_run"].status, anchors["lthr_run"].staleness_band) == ("fresh", "aging")
+    assert anchors["threshold_speed"].status == "stale_admitted"
+    assert anchors["threshold_speed"].staleness_band in ("stale", "very_stale")

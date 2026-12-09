@@ -148,6 +148,11 @@ def _d(function: str) -> Reader:
     return Reader(f"traen.coach.dose:{function}")
 
 
+def _k(function: str) -> Reader:
+    """A reader in the brief's training block (``traen.coach.block``)."""
+    return Reader(f"traen.coach.block:{function}")
+
+
 def _r(function: str) -> Reader:
     """A reader in the item store's reads (``traen.plan.items_read``)."""
     return Reader(f"{_READS}:{function}")
@@ -404,8 +409,8 @@ Measures = Annotated[list[MeasureRef], Field(max_length=8)]
 
 
 class HoursRange(_Model):
-    min: Annotated[float, Field(ge=0, allow_inf_nan=False), _b("weeks_now_and_next"), _d("week_line")]
-    max: Annotated[float, Field(le=WEEK_HOURS_MAX, allow_inf_nan=False), _b("weeks_now_and_next"), _d("week_line")]
+    min: Annotated[float, Field(ge=0, allow_inf_nan=False), _k("block_rows"), _d("week_line")]
+    max: Annotated[float, Field(le=WEEK_HOURS_MAX, allow_inf_nan=False), _k("block_rows"), _d("week_line")]
 
     @model_validator(mode="after")
     def _ordered(self) -> HoursRange:
@@ -530,8 +535,8 @@ class WeekFormat(ItemFormat):
     kind: Annotated[Literal["week"], _w("envelope_for")]
     status: Annotated[Literal["set", "withdrawn"], _w("envelope_for")]
     week: Annotated[IsoWeek, _w("envelope_for"), _b("weeks_now_and_next"), _b("drift_gaps")]
-    role: Annotated[WeekRole, _b("weeks_now_and_next"), Reader("view:plan_week_roles"), _d("week_line")]
-    hours: Annotated[HoursRange | None, _b("weeks_now_and_next"), _d("week_line")] = None
+    role: Annotated[WeekRole, _k("block_rows"), Reader("view:plan_week_roles"), _d("week_line")]
+    hours: Annotated[HoursRange | None, _k("block_rows"), _d("week_line")] = None
     intent: Text600
 
 
@@ -543,8 +548,8 @@ class GoalFormat(ItemFormat):
         Literal["planned", "done", "did_not_finish", "did_not_start", "dropped", "withdrawn"], _w("envelope_for")
     ]
     title: Title
-    on: Annotated[Day, _w("envelope_for"), _b("goals"), _b("drift_gaps"), _d("goal_line")]
-    priority: Annotated[Literal["A", "B", "C"], _b("goals"), _d("goal_line")]
+    on: Annotated[Day, _w("envelope_for"), _b("goals"), _b("drift_gaps"), _d("goal_line"), _k("block_rows")]
+    priority: Annotated[Literal["A", "B", "C"], _b("goals"), _d("goal_line"), _k("_goal_cell")]
     #: The race's ``RawActivity.provider_activity_id``.
     activity_key: Annotated[Key | None, _m("print_race_time")] = None
     official_time_s: Annotated[
@@ -570,8 +575,10 @@ class PhaseFormat(ItemFormat):
     kind: Annotated[Literal["phase"], _w("envelope_for")]
     status: Annotated[Literal["set", "withdrawn"], _w("envelope_for")]
     title: Title
-    starts_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"), _d("phase_line")]
-    ends_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"), _d("phase_line")]
+    starts_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"),
+                         _r("phase_holding")]
+    ends_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"), _d("phase_line"),
+                       _k("block_weeks"), _r("phase_holding")]
     purpose: Text600
     rhythm: Text600
     fuelling: OptionalText600 = None

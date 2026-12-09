@@ -134,7 +134,7 @@ def test_both_sides_of_the_week_over_week_band_keep_their_commitments():
     )
     bike = next(s for s in section.sports if s.sport == "bike")
 
-    assert bike.wow_ratio == pytest.approx(1.0)
+    assert bike.planned_minutes == pytest.approx(bike.prev_week_minutes)
     assert bike.prev_week_authored_minutes == pytest.approx(65.0)
     assert bike.prev_week_commitment_minutes == pytest.approx(310.0)
 
@@ -149,14 +149,14 @@ def test_a_previous_week_with_no_stored_session_has_no_per_sport_figures_either(
 
     assert section.prev_week_total_minutes is None
     assert any(n.startswith(f"{PREV_ISO} has no stored session") for n in section.notes)
-    assert (bike.prev_week_minutes, bike.wow_ratio) == (None, None)
+    assert bike.prev_week_minutes is None
     assert (bike.prev_week_authored_minutes, bike.prev_week_commitment_minutes) == (None, None)
 
 
 def test_a_previous_week_planned_without_the_sport_still_counts_its_commitments():
     """The boundary of the rule above (E-S147): a previous week that holds a stored session, a
     swim only, is a planned week. A week planned without a bike is known, not unknown, so the bike
-    keeps its commutes as last week's minutes and its ratio is computed on them."""
+    keeps its commutes as last week's minutes, beside this week's."""
     previous_commutes = [occ.model_copy(update={"day": occ.day - dt.timedelta(days=7)}) for occ in _ten_occurrences()]
     swim_only = parse_week_text(week_yaml(PREV_ISO, [
         endurance_session(sport="swim", day="tue", minutes=45, workout_type="aerobic_endurance", sid="s_exp0000009"),
@@ -167,12 +167,12 @@ def test_a_previous_week_planned_without_the_sport_still_counts_its_commitments(
     assert section.prev_week_total_minutes == pytest.approx(45.0 + 310.0)
     assert bike.prev_week_minutes == pytest.approx(310.0)
     assert (bike.prev_week_authored_minutes, bike.prev_week_commitment_minutes) == (0.0, pytest.approx(310.0))
-    assert bike.wow_ratio == pytest.approx(375.0 / 310.0, abs=0.01)
+    assert bike.planned_minutes == pytest.approx(375.0)
 
 
-def test_the_ramp_states_its_scope_and_its_ratio_counts_the_commitments():
-    """The ratio is total exposure over total exposure: the 375 minutes this week
-    (65 authored + 310 commitment) over a previous week holding one 30-minute ride."""
+def test_the_ramp_states_its_scope_and_its_week_before_counts_the_commitments():
+    """Total exposure beside total exposure: the 375 minutes this week (65 authored + 310
+    commitment) beside a previous week holding one 30-minute ride."""
     section, flags = build_ramp_section(
         week=ONE_RIDE, prev_week=parse_week_text(week_yaml(PREV_ISO, [])),
         baselines={}, estimates=[],
@@ -185,7 +185,8 @@ def test_the_ramp_states_its_scope_and_its_ratio_counts_the_commitments():
         prev=parse_week_text(week_yaml(PREV_ISO, [_bike("wed", "s_exp0000003", minutes=30)])),
         occurrences=_ten_occurrences(),
     )
-    assert next(s for s in banded.sports if s.sport == "bike").wow_ratio == 12.5
+    bike = next(s for s in banded.sports if s.sport == "bike")
+    assert (bike.planned_minutes, bike.prev_week_minutes) == (pytest.approx(375.0), pytest.approx(30.0))
     assert flags == []
 
 
@@ -215,8 +216,7 @@ def test_a_commitment_is_never_a_hard_session_and_never_enters_the_timeline():
 
 def test_recovery_counts_authored_rest_days_and_says_how_many_carry_a_commitment():
     section = build_recovery_section(
-        week=ONE_RIDE, prev_week=week_before(ONE_RIDE), daily_tss={},
-        occurrences=_ten_occurrences(),
+        week=ONE_RIDE, daily_tss={}, training_days=(), occurrences=_ten_occurrences(),
     )
 
     assert section.exposure_scope == "authored_only"
@@ -235,20 +235,21 @@ def test_every_section_declares_a_scope_from_the_one_vocabulary():
     scopes = set(get_args(ExposureScope))
     ramp, _ = _ramp(occurrences=_ten_occurrences())
     spacing = build_spacing_section(week=ONE_RIDE, prev_week=week_before(ONE_RIDE))
-    recovery = build_recovery_section(
-        week=ONE_RIDE, prev_week=week_before(ONE_RIDE), daily_tss={},
-    )
+    recovery = build_recovery_section(week=ONE_RIDE, daily_tss={}, training_days=())
 
     declared = {
         "ramp": ramp.exposure_scope,
         "spacing": spacing.exposure_scope,
         "recovery": recovery.exposure_scope,
+        # The training days in a row reach back past the plan, into what was recorded (D223).
+        "recovery's training days in a row": recovery.max_consecutive_training_days_scope,
     }
-    assert set(declared.values()) <= scopes
+    assert set(declared.values()) == scopes
     assert declared == {
         "ramp": "authored_and_commitments",
         "spacing": "authored_only",
         "recovery": "authored_only",
+        "recovery's training days in a row": "recorded_then_authored",
     }
 
 

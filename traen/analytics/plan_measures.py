@@ -676,11 +676,14 @@ def print_week_volume(session: Session, ref: WeekVolumeMeasure, *, on: dt.date) 
 
 
 def done_of_planned_between(
-    session: Session, start: dt.date, end: dt.date, *, as_of: dt.date, light: bool = False
+    session: Session, start: dt.date, end: dt.date, *, as_of: dt.date, light: bool = False,
+    rehab_apart: bool = False,
 ) -> tuple[dict[str, DoneOfPlannedSport], float | None]:
     """Planned and done minutes per sport over the days ``start`` … ``end``, from each ISO week's
     execution report (``as_of`` decides missed); and the planned load, labelled forecast, when the
-    span is one whole week (the report has none per sport or per day).
+    span is one whole week (the report has none per sport or per day). ``rehab_apart`` counts each
+    rehab session on its own row (``audit.common.row_sport``, the session write's dose); an unplanned
+    activity stays on its sport's.
 
     ``light`` builds each week's report as its summary only and on today's anchors
     (``summary_only``, ``own_day_anchors=False``): the same status ladder and duration deltas,
@@ -704,10 +707,11 @@ def done_of_planned_between(
         )
         if not light and (start, end) == (report.start_date, report.end_date):
             planned_load = report.load.planned
+        rows = _row_sports(iso_week) if rehab_apart and report.sessions else {}
         for entry in report.sessions:
             if not start <= entry.date <= end:
                 continue
-            row = _row(entry.sport)
+            row = _row(rows.get(entry.session_id, entry.sport))
             row["planned_sessions"] += 1
             duration = next((d for d in entry.deltas if d.metric == "duration_min"), None)
             if duration is not None and duration.planned is not None:
@@ -737,6 +741,20 @@ def done_of_planned_between(
         for sport, v in sorted(sports.items())
     }
     return out, planned_load
+
+
+def _row_sports(iso_week: str) -> dict[str, str]:
+    """``{session id: its row}`` for the stored sessions of ``iso_week`` (``audit.common.row_sport``);
+    none for a week that fails to load, whose sessions then stay on their sports' rows, as the
+    execution report turns the failure into a note."""
+    from traen.analytics.audit.common import row_sport
+    from traen.plan.loader import PlanLoadError, load_week_file
+
+    try:
+        week = load_week_file(iso_week)
+    except PlanLoadError:
+        return {}
+    return {s.id: row_sport(s) for s in (week.sessions if week is not None else ()) if s.id}
 
 
 def print_done_of_planned(session: Session, ref: DoneOfPlannedMeasure, *, on: dt.date) -> DoneOfPlannedValue:

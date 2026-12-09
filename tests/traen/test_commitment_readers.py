@@ -167,7 +167,7 @@ def test_the_previous_week_gets_the_same_treatment(monkeypatch):
         occurrences=_occurrences(), prev_occurrences=_occurrences(),
     )
     bike = next(s for s in both.sports if s.sport == "bike")
-    assert bike.wow_ratio == pytest.approx(1.0)
+    assert bike.planned_minutes == pytest.approx(bike.prev_week_minutes)
 
 
 # ── a swim commitment is on the flat rate (WORKLOG D146) ─────────────────────

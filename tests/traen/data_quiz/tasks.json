@@ -13,7 +13,7 @@
    {"tool": "week_review", "arguments": {"iso_week": "last", "detail": true}}
   ],
   "alternatives": [],
-  "relevant": ["athlete_overview", "zone_distribution", "plan_week", "plan_session", "recent_activities", "activity_detail", "thresholds"],
+  "relevant": ["athlete_overview", "plan_week", "plan_session", "recent_activities", "activity_detail", "thresholds"],
   "checks": [
    {"id": "week", "text": "The week named is last week ({last_week})."},
    {"id": "every_sport_present", "text": "Every sport with stored zone time last week has a row."},
@@ -43,7 +43,7 @@
     {"tool": "recent_activities", "arguments": {"since": "{last_week_monday}", "until": "{last_week_sunday}"}}
    ]
   ],
-  "relevant": ["plan_session", "activity_detail", "session_context", "session_structure", "athlete_overview", "zone_distribution"],
+  "relevant": ["plan_session", "activity_detail", "session_context", "session_structure", "athlete_overview"],
   "checks": [
    {"id": "missed_named", "text": "Every planned session of last week with no activity is named, as missed."},
    {"id": "changed_named", "text": "Every session done more than 20 % off its planned minutes, or as another sport, is named, as changed."},
@@ -70,7 +70,7 @@
     {"tool": "recent_activities", "arguments": {"since": "{previous_month_first}", "until": "{month_last}", "limit": 200}}
    ]
   ],
-  "relevant": ["training_load", "zone_distribution", "week_review"],
+  "relevant": ["training_load", "week_review"],
   "checks": [
    {"id": "months_present", "text": "Both months ({month} and {previous_month}) are answered."},
    {"id": "hours_match", "text": "Each sport's hours in each month are within 0.3 h or 3 %, whichever is larger, of the stored minutes summed; no sport is invented."}
@@ -111,14 +111,12 @@
     {"tool": "athlete_overview", "arguments": {"sections": ["weekly"]}}
    ]
   ],
-  "relevant": ["week_review", "recent_activities", "zone_distribution"],
+  "relevant": ["week_review", "recent_activities"],
   "checks": [
    {"id": "week", "text": "The week named holds the highest stored load of the eight weeks {eight_weeks_since} to {eight_weeks_until}."},
    {"id": "load", "text": "Its load is within 3 % of the stored load scores summed."},
    {"id": "average_load", "text": "The average is within 3 % of the eight weeks' stored loads averaged (a week with none counts as 0)."}
   ],
-  "unchecked": [
-   "athlete_overview's weekly `load` column is the load on today's anchors (`st_load` is the stored one), so an answer read from it can differ from the stored load and be scored wrong."
-  ]
+  "unchecked": []
  }
 ]

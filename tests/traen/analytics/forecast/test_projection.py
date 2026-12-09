@@ -86,21 +86,19 @@ def test_assemble_unanchored_when_no_seed():
     assert any("unanchored" in n.lower() for n in result.notes)
 
 
-def test_a_steep_ramp_is_a_number_and_never_a_flag():
-    """D4's principle, applied to the forecast by the owner (the MCP pivot, WP3b review):
-    the week-over-week ramp stays, and the 10 % threshold that turned it into
-    `LOAD_RAMP_STEEP` is gone — as are ACWR and TSB bands, which were never flags."""
-    # The anchor is a Monday: W25 is part-lived, so W26 ramps against the whole of it — its
-    # executed Monday (nothing) and its planned rest (BH-26).
+def test_a_steep_rise_in_planned_load_is_numbers_and_never_a_flag():
+    """D4's principle, applied to the forecast by the owner (the MCP pivot, WP3b review): the
+    10 % threshold that turned the week-over-week ramp into `LOAD_RAMP_STEEP` is gone, and so
+    are the ramp and the ACWR themselves (WORKLOG D227); TSB bands were never flags."""
     result = _forecast([_run(date(2026, 6, 16), 30, 70.0), _run(date(2026, 6, 23), 90, 100.0)],
                        executed_this_week=0.0)
     first, second = result.weeks
-    assert first.ramp_pct is None  # no week before it in the projection
-    assert second.ramp_pct is not None and second.ramp_pct > 100.0
-    assert second.acwr is not None and second.end_tsb is not None
+    assert second.planned_tss > 2 * first.planned_tss
+    assert second.end_tsb is not None
     payload = result.model_dump(mode="json")
     assert "flags" not in payload
     assert all("flag_codes" not in week for week in payload["weeks"])
+    assert not {key for week in payload["weeks"] for key in week if "ramp" in key or "acwr" in key}
 
 
 def test_a_projected_week_carries_no_block_decoration():
@@ -155,16 +153,16 @@ def test_a_session_due_on_a_sunday_anchor_projects_the_anchors_own_week():
     assert result.coverage == "projected 2026-W25 - 2026-W25, to 2026-06-21"
 
 
-# ── BH-26: a part-lived week is not a week to ramp against ───────────────────
+# ── BH-26: a part-lived week names what it holds ─────────────────────────────
 # The anchor's own week is projected only from the day after the anchor (or from the anchor
-# day, for a session still due), so its planned load is a remainder. The week after it
-# compared a whole week with that remainder: a spurious jump on every read after Monday.
+# day, for a session still due), so its planned load is a remainder. A reader comparing the
+# week after it with that remainder read a spurious jump on every read after Monday.
 
 
-def test_the_week_after_ramps_against_the_whole_of_the_part_lived_week():
+def test_the_part_lived_week_names_its_executed_load_beside_what_is_to_come():
     """Read on a Wednesday for an athlete who trains the same hour every day: done Monday
-    to Wednesday, planned from Thursday. Next week is the same load, so a ramp of 0; against
-    the remainder alone it read +75 %."""
+    to Wednesday, planned from Thursday. The week's executed and planned load together are
+    next week's; the remainder alone read +75 % against it."""
     wednesday = date(2026, 6, 17)
     sessions = [_run(wednesday + timedelta(days=i), 60, 75.0) for i in range(1, 12)]  # Thu W25 .. Sun W26
     daily = _tss(sessions[0])
@@ -174,17 +172,17 @@ def test_the_week_after_ramps_against_the_whole_of_the_part_lived_week():
     assert part.executed_through == wednesday
     assert part.executed_tss == pytest.approx(3 * daily, abs=0.1)
     assert part.planned_tss == pytest.approx(4 * daily, abs=0.1)
-    assert whole.ramp_pct == pytest.approx(0.0, abs=0.1)
+    assert whole.planned_tss == pytest.approx(part.executed_tss + part.planned_tss, abs=0.2)
     assert whole.executed_through is None and whole.executed_tss is None
     assert any("2026-W25" in note and "executed" in note for note in result.notes)
 
 
-def test_without_the_executed_load_the_week_after_a_part_lived_week_has_no_ramp():
+def test_without_the_executed_load_the_part_lived_week_says_it_was_not_read():
     result = _forecast([_run(date(2026, 6, 16), 30, 70.0), _run(date(2026, 6, 23), 90, 100.0)])
     part, after = result.weeks
     assert part.executed_through == ANCHOR and part.executed_tss is None
-    assert after.ramp_pct is None
-    assert any("2026-W26" in note and "ramp_pct" in note for note in result.notes)
+    assert after.executed_through is None
+    assert any("2026-W25" in note and "not read" in note for note in result.notes)
 
 
 def test_a_sunday_anchor_projects_whole_weeks_and_marks_none_part_lived():
@@ -193,7 +191,7 @@ def test_a_sunday_anchor_projects_whole_weeks_and_marks_none_part_lived():
                                zone_sets=ZONE_SETS, sessions=[_run(SUNDAY + timedelta(days=1), 60, 75.0)],
                                executed_this_week=300.0)
     assert [w.iso_week for w in result.weeks] == ["2026-W26"]
-    assert result.weeks[0].executed_through is None and result.weeks[0].ramp_pct is None
+    assert result.weeks[0].executed_through is None
 
 
 # ── ``days``: every projected day, for the dashboard, and in no published output ────────
@@ -248,3 +246,92 @@ def test_days_is_in_no_published_output():
     assert result.model_dump(mode="json", exclude_none=True) == without.model_dump(mode="json", exclude_none=True)
     assert result.model_dump_json(indent=2) == without.model_dump_json(indent=2)
     assert "days" not in result.model_dump() and '"days"' not in result.model_dump_json()
+
+
+# ── per sport (WORKLOG D227, E-S213) ─────────────────────────────────────────
+# Each sport is projected from its own seed over its own sessions and commitments, by the
+# total's arithmetic, so the sports' rows sum to the week's: the recurrence is linear.
+
+#: Unrounded (ctl, atl) per sport on the anchor date, summing to the total's seed (50, 50).
+SPORT_SEEDS = {"run": (22.0, 30.0), "bike": (20.0, 12.0), "swim": (0.0, 0.0), "strength": (5.0, 6.5),
+               "other": (3.0, 1.5)}
+
+
+def _mixed_week() -> list[tuple[date, PlannedSession]]:
+    from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
+    from tests.traen.plan_rows import parse_week_text
+    from traen.plan.dates import session_date
+
+    week = parse_week_text(week_yaml("2026-W25", [
+        endurance_session(sport="run", day="tue", minutes=60, workout_type="easy", sid="s_sport00001"),
+        endurance_session(sport="bike", day="wed", minutes=90, workout_type="endurance", sid="s_sport00002"),
+        strength_session(day="thu", minutes=20, workout_type="rehab", sid="s_sport00003"),
+        endurance_session(sport="run", day="sat", minutes=45, workout_type="easy", sid="s_sport00004"),
+    ]))
+    return [(session_date(week.iso_week, s.day), s) for s in week.sessions]
+
+
+def _commute(day: date, load: float):
+    from traen.plan.commitments import CommitmentOccurrence
+
+    return CommitmentOccurrence(label="commute", sport="bike", day=day, ordinal=1, duration_minutes=30.0,
+                                estimated_load=load, load_basis="device", consumes_availability=False)
+
+
+def _sum(rows, field):
+    return sum(getattr(row, field) for row in rows)
+
+
+def test_each_sports_rows_sum_to_the_weeks_other_included():
+    occurrences = [_commute(date(2026, 6, 22), 17.0)]
+    result = _forecast([*_mixed_week(), _run(date(2026, 6, 23), 40, 70.0)], occurrences=occurrences,
+                       sport_seeds=SPORT_SEEDS)
+    assert {row.sport for row in result.sports} == {"run", "bike", "strength", "other"}  # swim: no seed, no plan
+    for week in result.weeks:
+        rows = [row for row in result.sports if row.iso_week == week.iso_week]
+        assert [row.sport for row in rows] == ["run", "bike", "strength", "other"]  # SportType's order
+        assert _sum(rows, "planned_tss") == pytest.approx(week.planned_tss, abs=0.1 * len(rows))
+        for field in ("end_ctl", "end_atl", "end_tsb"):
+            assert _sum(rows, field) == pytest.approx(getattr(week, field), abs=0.1 * len(rows)), field
+    w26 = {row.sport: row for row in result.sports if row.iso_week == "2026-W26"}
+    assert w26["bike"].planned_by_basis == {"commitment": 17.0}  # the commute, by what it stands on
+    assert w26["strength"].planned_tss == 0.0 and w26["strength"].end_ctl < SPORT_SEEDS["strength"][0]
+
+
+def test_a_sports_curve_is_the_totals_arithmetic_on_its_own_load():
+    """The other sports' load moves nothing in a sport's row: the run's is what the run alone gives."""
+    week = _mixed_week()
+    both = _forecast(week, sport_seeds=SPORT_SEEDS)
+    runs_only = _forecast([(day, s) for day, s in week if s.sport == "run"], seed_ctl=22.0, seed_atl=30.0,
+                          horizon=date(2026, 6, 20))
+    run = next(row for row in both.sports if row.sport == "run")
+    assert (run.end_ctl, run.end_atl, run.end_tsb) == (
+        runs_only.weeks[0].end_ctl, runs_only.weeks[0].end_atl, runs_only.weeks[0].end_tsb)
+    assert run.planned_tss == runs_only.weeks[0].planned_tss
+
+
+def test_the_strength_row_holds_rehab_and_says_so():
+    result = _forecast(_mixed_week(), sport_seeds=SPORT_SEEDS)
+    strength = next(row for row in result.sports if row.sport == "strength")
+    assert strength.planned_tss > 0 and strength.planned_by_basis  # the rehab routine's load, by its basis
+    assert "strength includes rehab" in result.labels["sports"]
+
+
+def test_the_rows_carry_the_load_models_names_and_no_band():
+    """E-S95, E-S195: per sport, CTL, ATL and TSB under their labels, never fitness, fatigue or form,
+    and no TSB band word (the bands were set for the total)."""
+    from traen.analytics.estimate_labels import TSB_BANDS, labels_for
+    from traen.analytics.forecast.models import SPORT_COLUMNS
+
+    result = _forecast(_mixed_week(), sport_seeds=SPORT_SEEDS)
+    assert SPORT_COLUMNS == ["iso_week", "sport", "planned_tss", "planned_by_basis", "end_ctl", "end_atl", "end_tsb"]
+    assert result.labels | labels_for(["ctl", "atl", "tsb"]) == result.labels
+    text = " ".join([*SPORT_COLUMNS, result.labels["sports"]]).lower()
+    assert not {"fitness", "fatigue", "form"} & set(text.replace(",", " ").replace(";", " ").split())
+    assert not any(words in text for _, _, words in TSB_BANDS)
+
+
+def test_without_sport_seeds_there_are_no_sport_rows():
+    """The dashboard's season view projects the total alone."""
+    result = _forecast(_mixed_week())
+    assert result.sports == [] and "sports" not in result.labels

@@ -92,7 +92,6 @@ READS = [
     # A past week by its label: the seed's fixed progressed week, since "last" is planned only on the
     # weekdays the board's first days reach back into it (Monday to Friday).
     ("week_review", lambda: {"iso_week": _progressed_week()}, lambda a: a["planned"]["sessions"]),
-    ("zone_distribution", {}, lambda a: a["sports"]),
     ("plan_audit", {}, lambda a: a["weeks"]),
     ("thresholds", {}, lambda a: a["anchors"]),
     ("training_forecast", {}, lambda a: a["anchors"]),

@@ -257,8 +257,7 @@ def build_stats_context(
             dated = [(session_date(w.iso_week, s.day), s) for w in week_files.values() for s in w.sessions]
             # Today's sessions with no activity yet, and the week's load so far, read as the
             # training_forecast tool reads them: a session due today is projected, a done one
-            # counted once (BH-27), and the week after this one ramps against the whole of it
-            # (BH-26).
+            # counted once (BH-27), and this week's row names the load done so far (BH-26).
             due_today, executed_this_week = anchor_day_inputs(
                 session, as_of, [s for day, s in dated if day == as_of], acts,
             )

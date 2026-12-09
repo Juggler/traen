@@ -105,7 +105,7 @@ session_compare = session_analysis.session_compare
 session_history = session_analysis.session_history
 
 # Registration order = display order. (name, callable) — name is the tool id.
-# The published surface: the core 33, grouped by area, the opening reads first. Every definition
+# The published surface: the core 32, grouped by area, the opening reads first. Every definition
 # costs its description and schema in each conversation the athlete's Claude holds, so
 # the set is held to a character budget (``traen.app.mcp.budget``, the harness's
 # ``mcp-tool-budget``); a tool joins it from ``OPTIONAL_TOOLS`` when a real conversation
@@ -123,7 +123,6 @@ ALL_TOOLS: list = [
     # load and wellness
     training_load,
     wellness,
-    zone_distribution,
     training_forecast,
     # thresholds
     thresholds_state,
@@ -157,6 +156,9 @@ ALL_TOOLS: list = [
 # Implemented, tested and schema-valid, but unpublished: ``iter_tools`` never yields
 # them, so /mcp never publishes one. Enabling one means moving it into ``ALL_TOOLS``.
 OPTIONAL_TOOLS: list = [
+    # Retired from the published set (WORKLOG D226): the time in zone done reaches every brief and
+    # session write (the dose's ``intensity_28d``), and its history query_training_data's ``zones``.
+    zone_distribution,
     session_series,
     session_kinetics,
     session_compare,

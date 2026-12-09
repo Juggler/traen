@@ -87,6 +87,7 @@ def _z(domain: IntensityDomain, label: IntensityLabel) -> ZoneClass:
 # zone: Z5a (1.01-1.03 of threshold speed, 1.00-1.03 of LTHR) is threshold work by
 # convention (97-103 % of threshold is threshold; the doc's V-C6) but sits above LT2,
 # so its domain is high; Z5c is vo2max by label and a sprint only by the structural rule.
+# On heart rate the low/mid edge (0.90 of LTHR) sits near VT1 at group level (E-S205).
 _FRIEL_SEVEN: Mapping[str, ZoneClass] = {
     "Z1": _z("low", "endurance"),
     "Z2": _z("low", "endurance"),

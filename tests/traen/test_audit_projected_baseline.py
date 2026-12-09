@@ -48,9 +48,10 @@ def _audit(
     activities: Sequence = (),
     occurrences: Sequence[CommitmentOccurrence] = (),
     today: dt.date = TODAY,
-    done: frozenset[str] = frozenset(),
+    done: dict[str, dt.date] | None = None,
 ) -> DatedAudit:
-    """The audit of ``weeks``, with ``plan``'s weeks on record (the overlay's span)."""
+    """The audit of ``weeks``, with ``plan``'s weeks on record (the overlay's span); ``done`` maps a
+    done session's id to its activity's day."""
     overlaid = [
         OverlaidSession(session=s, iso_week=w.iso_week, date=session_date(w.iso_week, s.day), ordinal=i)
         for w in plan for i, s in enumerate(w.sessions)
@@ -120,7 +121,7 @@ def test_todays_session_counts_until_an_activity_has_matched_it():
     assert (open_today.longest_planned_minutes_30d, open_today.baseline_weekly_minutes_28d) == (90.0, 22.5)
     assert open_today.baseline_planned_days == 5  # today, and 07-02 … 07-05
     done = _run_row(_week_of(
-        _audit(["2026-W28"], plan, activities=[_run(TODAY, 85)], done=frozenset({sid})), "2026-W28"
+        _audit(["2026-W28"], plan, activities=[_run(TODAY, 85)], done={sid: TODAY}), "2026-W28"
     ))
     assert (done.longest_planned_minutes_30d, done.longest_executed_minutes_30d) == (None, 85.0)
     assert (done.baseline_weekly_minutes_28d, done.baseline_planned_days) == (21.2, 4)
@@ -190,7 +191,7 @@ def test_a_session_done_ahead_of_its_day_counts_once_as_executed():
     plan = [_week("2026-W27", {"fri": 70}), _week("2026-W28", {"sat": 60})]
     sid = plan[0].sessions[0].id
     row = _run_row(_week_of(
-        _audit(["2026-W28"], plan, activities=[_run(TODAY, 70)], done=frozenset({sid})), "2026-W28"
+        _audit(["2026-W28"], plan, activities=[_run(TODAY, 70)], done={sid: TODAY}), "2026-W28"
     ))
     assert (row.baseline_weekly_minutes_28d, row.longest_planned_minutes_30d) == (17.5, None)
 

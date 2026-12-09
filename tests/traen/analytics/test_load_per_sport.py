@@ -1,7 +1,6 @@
-"""`get_load_history(sports=...)` (the ``training_load`` tool) — per-sport CTL/ATL/TSB/ACWR state.
+"""`get_load_history(sports=...)` (the ``training_load`` tool) — per-sport CTL/ATL/TSB state.
 
-The strategic doctrine reads per-sport ACWR as a descriptive load trajectory. With a
-filter the table's rows are those sports' throughout: load and CTL/ATL/TSB/ACWR (M6),
+With a filter the table's rows are those sports' throughout: load and CTL/ATL/TSB (M6),
 so a run-only load never sits beside an all-sport CTL.
 """
 
@@ -44,13 +43,12 @@ def test_per_sport_state_with_sports_filter(tmp_path, monkeypatch):
     assert run["ctl"] is not None and bike["ctl"] is not None
     assert run["ctl"] != bike["ctl"]  # different histories, different curves
     assert run["weekly_avg_minutes_28d"] > 0
-    if run["ctl"]:
-        assert abs(run["acwr"] - round(run["atl"] / run["ctl"], 2)) <= 0.011
+    assert set(run) == {"ctl", "atl", "tsb", "weekly_avg_minutes_28d"}  # no acute:chronic ratio (WORKLOG D227)
     assert any("run, bike load only" in n for n in payload.get("notes", []))
 
 
 def test_a_filtered_table_carries_that_sports_own_curve(tmp_path, monkeypatch):
-    """M6: with one sport, the newest row's CTL/ATL/TSB/ACWR are that sport's state on the
+    """M6: with one sport, the newest row's CTL/ATL/TSB are that sport's state on the
     evidence date (its ``per_sport_state``), not the all-sport curve's."""
     monkeypatch.chdir(tmp_path)
     _seed()
@@ -59,9 +57,7 @@ def test_a_filtered_table_carries_that_sports_own_curve(tmp_path, monkeypatch):
     everything = _load(None)
     newest_run, newest_all = run_only["rows"][0], everything["rows"][0]
     state = run_only["per_sport_state"]["run"]
-    assert {k: newest_run[k] for k in ("ctl", "atl", "tsb", "acwr")} == {
-        k: state[k] for k in ("ctl", "atl", "tsb", "acwr")
-    }
+    assert {k: newest_run[k] for k in ("ctl", "atl", "tsb")} == {k: state[k] for k in ("ctl", "atl", "tsb")}
     assert newest_run["ctl"] < newest_all["ctl"]  # the bike's load is out of it
 
 

@@ -116,14 +116,20 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
     assert out["dose"]["changed"] == [
         "2026-W43 run: planned 45 → 140 min (+95) · sessions 1 → 2 · longest 45 → 95 min · low 45 → 140 min",
         "2026-W43 run spike: 44 % under the 30-day longest, projected → 19 % over the 30-day longest, projected",
-        "2026-W43: rest days 5 → 4",
+        "2026-W43: planned rest days 5 → 4",
         dose.LATER_WEEKS,
     ]
     state, (week,) = out["dose"]["state"], out["dose"]["weeks"]
     assert "more" not in out["dose"]
     assert week["iso_week"] == NEXT
-    assert week["week"] == "i_doseweek0001 step · 2-3 h · planned 3.6 h"
-    assert week["baseline"] == "projected, 4 of 28 days planned"
+    assert week["week"] == ("i_doseweek0001 step · 2-3 h · planned 3.6 h · baseline projected, 4 of 28 days planned · "
+                            "load at low confidence: 3 of 3 sessions (anchor_unusable 3)")
+    # Each day as planned; nothing is planned this week, so the run of training days starts on Tuesday (D223).
+    assert week["days"] == [
+        "planned rest days 4 · training days in a row (recorded to yesterday, then planned): 1",
+        "Mon 2026-10-19 rest", "Tue 2026-10-20 run 45 easy = 45 min · load 37", "Wed 2026-10-21 rest",
+        "Thu 2026-10-22 bike 75 quality = 75 min · load 101", "Fri 2026-10-23 rest", "Sat 2026-10-24 rest",
+        "Sun 2026-10-25 run 95 easy = 95 min · load 78"]
     run, bike = _rows(week["sports"])["run"], _rows(week["sports"])["bike"]
     assert (run["sessions"], run["planned_min"], run["longest_planned_min"]) == ("2", "140", "95")
     assert run["longest_30d_min"] == "80 projected; 80 done 2026-10-04"
@@ -134,6 +140,11 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
     assert state["latest"] == "session RPE 2026-10-13 · check-in answer 2026-10-12"
     assert state["goal"] == "i_dosegoal0001 A 2026-12-06 Autumn 10k (7 weeks 4 days)"
     assert state["phase"] == "i_dosephase001 Base, to 2026-11-22"
+    # The time in zone done sits after the 28 days done against planned (WORKLOG D224): the run and the ride
+    # carry no zone minutes.
+    assert list(state) == ["goal", "phase", "absorbed_28d", "intensity_28d", "deviations_28d", "latest"]
+    assert state["intensity_28d"] == (
+        "time in zone (HR lags short reps), one basis per activity: run 80 min unzoned; bike 60 min unzoned")
     absorbed = _rows(state["absorbed_28d"])
     assert (absorbed["run"]["unplanned_min"], absorbed["bike"]["unplanned_min"]) == ("80", "60")
     assert len(pushes) == 1
@@ -170,8 +181,8 @@ def test_a_move_answers_the_week_it_left_and_the_week_it_reached(pushes):
     assert [w["iso_week"] for w in removed["dose"]["weeks"]] == [NEXT]
     assert removed["dose"]["changed"][:2] == [
         "2026-W43 bike: planned 75 → 0 min (-75) · sessions 1 → 0 · longest 75 min → none · mid 75 → 0 min",
-        "2026-W43: quality (not hard) removed bike 2026-10-22 sweet_spot · rest days 6 → 7 · training days in a row "
-        "into the week, at most 1 → 0",
+        "2026-W43: quality (not hard) removed bike 2026-10-22 sweet_spot · planned rest days 6 → 7 · training days "
+        "in a row 1 → 0",
     ]
 
 

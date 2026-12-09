@@ -85,3 +85,22 @@ def workout_type(session: PlannedSession) -> str | None:
     as "not one of these", which is the truthful answer for yoga."""
     info = getattr(session.prescription, "general_info", None)
     return getattr(info, "workout_type", None)
+
+
+#: The strength workout types that make a session rehab (WORKLOG D223, E-S207); what rehab is to a
+#: training day and a rest day: ``recovery``'s module docstring. Its load stays the strength rate
+#: (E-S94); the ramp's rows, the dose's tables and the 28-day state print it as the row :data:`REHAB`,
+#: beside ``strength``, the totals over all rows unchanged.
+REHAB_TYPES = frozenset({"rehab", "mobility"})
+#: The row a rehab session is counted on.
+REHAB = "rehab"
+
+
+def is_rehab(session: PlannedSession) -> bool:
+    """Whether ``session`` is a strength session of a :data:`REHAB_TYPES` workout type."""
+    return session.sport == "strength" and workout_type(session) in REHAB_TYPES
+
+
+def row_sport(session: PlannedSession) -> str:
+    """The row ``session`` is counted on: its sport, or :data:`REHAB` for a rehab session."""
+    return REHAB if is_rehab(session) else session.sport

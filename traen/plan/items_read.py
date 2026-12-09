@@ -15,7 +15,7 @@ that also runs there (an operator's ``traen tool`` read, ``db export-snapshot``)
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -149,6 +149,14 @@ def set_phases(session: Session) -> list[PhaseFormat]:
     """The ``set`` phases, earliest start first: the span a week's role sits in."""
     rows = session.execute(select(PlanItem).where(PlanItem.kind == "phase", PlanItem.status == "set")).scalars()
     return sorted((p for p in _parsed(rows) if isinstance(p, PhaseFormat)), key=lambda p: (p.starts_on, p.id or ""))
+
+
+def phase_holding(phases: Iterable[PhaseFormat], day: dt.date) -> PhaseFormat | None:
+    """The phase of ``phases`` whose ``starts_on`` … ``ends_on`` holds ``day``: the current phase the brief
+    prints, the dose names and the brief's weeks run to. Of two that overlap, the earlier start, then the id,
+    in whatever order they are given."""
+    holding = [p for p in phases if p.starts_on <= day <= p.ends_on]
+    return min(holding, key=lambda p: (p.starts_on, p.id or ""), default=None)
 
 
 def open_goals(session: Session) -> list[GoalFormat]:

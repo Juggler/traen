@@ -20,8 +20,10 @@ from traen.analytics.load import (
     DailyLoadPoint,
     compute_load_curve,
     ema_alpha,
+    of_sport,
     project_load_curve,
     seed_state,
+    sport_seed_states,
 )
 from traen.enums import SportType
 
@@ -49,7 +51,7 @@ def test_empty_input_returns_zero_curve_with_none_emas():
     assert [p.date for p in curve] == [date(2026, 4, 11 + i) for i in range(7)]
     assert all(p.load == 0.0 for p in curve)
     assert all(p.ctl is None and p.atl is None for p in curve)
-    assert all(p.tsb is None and p.acwr is None for p in curve)
+    assert all(p.tsb is None for p in curve)
 
 
 def test_ema_converges_on_constant_load():
@@ -66,7 +68,6 @@ def test_ema_converges_on_constant_load():
     assert last.ctl == pytest.approx(50.0, abs=0.1)
     assert last.atl == pytest.approx(50.0, abs=0.1)
     assert last.tsb == pytest.approx(last.ctl - last.atl, abs=0.01)
-    assert last.acwr == pytest.approx(last.atl / last.ctl, abs=0.01)
 
 
 def test_warmup_masks_early_points_as_none():
@@ -80,17 +81,12 @@ def test_warmup_masks_early_points_as_none():
     assert non_none, "at least the as_of point should have populated EMAs"
     for p in curve:
         if p.date < earliest + timedelta(days=WARMUP_DAYS_DEFAULT):
-            assert p.ctl is None and p.atl is None and p.acwr is None
+            assert p.ctl is None and p.atl is None and p.tsb is None
 
 
-def test_acwr_is_none_when_ctl_nonpositive():
-    # Single-day zero-load activity — CTL stays near zero; ACWR must not raise.
-    as_of = date(2026, 4, 17)
-    acts = [_activity(date(2026, 4, 10), 0.0)]
-    curve = compute_load_curve(acts, as_of, lookback_days=3)
-    for p in curve:
-        if p.ctl is not None and p.ctl <= 0:
-            assert p.acwr is None
+def test_a_curve_point_carries_no_acute_chronic_ratio():
+    """The ratio left the load model (WORKLOG D227; E-S35): a point is load, CTL, ATL and TSB."""
+    assert set(DailyLoadPoint.model_fields) == {"date", "load", "ctl", "atl", "tsb"}
 
 
 def test_per_sport_filter_drops_other_sports_before_ema():
@@ -168,6 +164,31 @@ def test_seed_state_empty_history_is_zero():
     assert seed_state([], date(2026, 4, 1)) == (0.0, 0.0)
 
 
+def test_every_sports_seed_from_one_pass_is_its_own_curve():
+    """``sport_seed_states`` builds the daily loads once, by sport and day: each sport's state is
+    exactly the seed of its activities alone, its curve (``compute_load_curve(sport=...)``, the
+    ``fitness`` table's per-sport columns) once rounded, zero for a sport with none, and the sports
+    sum to the all-sport seed (the recurrence is linear). A load after the anchor is in none."""
+    start, anchor = date(2026, 2, 1), date(2026, 4, 1)
+    acts = [_activity(start + timedelta(days=i), 50.0 + i % 3) for i in range(60)]
+    acts += [_activity(start + timedelta(days=i), 80.0, SportType.BIKE) for i in range(20, 60, 2)]
+    acts += [_activity(start + timedelta(days=i), 20.0, SportType.STRENGTH) for i in range(3, 60, 7)]
+    acts += [_activity(start + timedelta(days=i), 15.0 + i, SportType.BIKE) for i in range(20, 60, 5)]  # two a day
+    acts.append(_activity(anchor + timedelta(days=1), 500.0))
+    seeds = sport_seed_states(acts, anchor)
+    assert list(seeds) == list(SportType)
+    for sport, state in seeds.items():
+        assert state == seed_state(of_sport(acts, sport), anchor), sport
+        point = compute_load_curve(acts, anchor, lookback_days=1, sport=sport)[-1]
+        if sport in (SportType.RUN, SportType.BIKE, SportType.STRENGTH):
+            assert (round(state[0], 1), round(state[1], 1)) == (point.ctl, point.atl), sport
+        else:
+            assert state == (0.0, 0.0) and point.ctl is None, sport
+    total = seed_state(acts, anchor)
+    assert sum(ctl for ctl, _ in seeds.values()) == pytest.approx(total[0], abs=1e-9)
+    assert sum(atl for _, atl in seeds.values()) == pytest.approx(total[1], abs=1e-9)
+
+
 def test_projection_equals_execution():
     # The core invariant: projecting load X equals having executed X.
     earliest = date(2026, 2, 1)
@@ -187,7 +208,6 @@ def test_projection_equals_execution():
         assert p.ctl == r.ctl
         assert p.atl == r.atl
         assert p.tsb == r.tsb
-        assert p.acwr == r.acwr
 
 
 def test_projection_empty_future_decays_ctl_lifts_tsb():

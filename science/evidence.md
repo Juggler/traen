@@ -222,8 +222,11 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md), [Buist et al. 2008](sources/buist-2008-graded-training-novice-runners.md)
 - **Strength:** study (cohort, 5,205 runners); RCT (novice runners)
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (Frandsen full text via PMC, automated extraction;
-  Buist from search snippets, sample size 532 or 352 unresolved); 2026-11-29, for item 1b ("Used in" only)
-- **Used in:** `training_forecast`'s `ramp_pct` is a number, never a flag (D4); the whole-plan `VOLUME_RAMP_TOO_STEEP`
+  Buist from search snippets, sample size 532 or 352 unresolved); 2026-11-29, for item 1b ("Used in" only); 2026-12-09,
+  for coaching precision L2 (pre and post; "Used in" only)
+- **Used in:** no tool prints a week-over-week ratio: `training_forecast`'s `ramp_pct`, `training_load`'s
+  `load_change_pct` and the plan audit's `wow_ratio` were removed on 2026-12-09 (WORKLOG D227), and `audit-no-acwr`
+  fails one coming back (`RATIO_FIELD`); the whole-plan `VOLUME_RAMP_TOO_STEEP`
   advisory, read by no one after WP29 step 6, left in plan-store package 5 (D168); the session write's dose, which shows
   the previous week beside the planned one and planned minus it in whole minutes (`vs_prev_week_min`), never a ratio or
   a threshold (`traen/coach/dose.py`, WORKLOG D198, D201); **Status:** current
@@ -254,7 +257,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   (calendar days, so Tuesday to Wednesday is 1), one definition in the spacing section
   (`traen/analytics/audit/spacing.py`, `SpacingSection.min_hard_gap_days`), printed before and after in `changed`'s
   week line (`dose._week_change`). The
-  training days in a row printed beside them are a count this entry does not support; **Status:** current
+  training days in a row printed beside them are a count this entry does not support (E-S208); **Status:** current
 
 ### E-S23: The pain-monitoring model allows continued loading when symptoms stay within limits and settle
 - **Claim:** in 38 patients with Achilles tendinopathy, continued tendon-loading activity (running, jumping) under a
@@ -276,7 +279,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   [Kalkhoven et al. 2021](sources/kalkhoven-2021-training-load-injury-pathways.md)
 - **Strength:** practitioner (narrative commentary; the review read as abstract and secondary summary)
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review
-- **Used in:** none since plugin 3.0.0 (the floor and the rule left, WORKLOG D120); **Status:** current
+- **Used in:** none as a rule since plugin 3.0.0 (the floor and the rule left, WORKLOG D120); the reason rehab keeps its
+  own row though its day counts as rest (E-S207); **Status:** current
 
 ### E-S25: Return to running after a tibial bone stress injury is criteria-based, graduated and shared, with no timelines
 - **Claim:** 50 sources (39 reviews or commentaries), level IV evidence. Before running: bony tenderness resolved,
@@ -405,7 +409,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
   ("statistically flawed" at source, E-S193)
 - **Used in:** `traen/analytics/audit/constants.py` (the comment under "Ramp": no planned-week : 28-day ratio), the
   `audit-no-acwr` guard, which reads the session write's dose renderer too and fails a division by or of a 28-day or
-  previous-week figure there (`traen/coach/dose.py`, WORKLOG D198, D201); **Status:** current
+  previous-week figure there (`traen/coach/dose.py`, WORKLOG D198, D201), and fails the ratio under any of its names
+  (`RATIO_NAMES`), or a CTL or an ATL divided, in the code behind `training_load` and `training_forecast`, which printed
+  an `acwr` until 2026-12-09 (WORKLOG D227); **Status:** current
 
 ### E-S36: Efficiency factor is compared only across similar submaximal aerobic sessions
 - **Claim:** EF (normalised power or normalised graded speed ÷ average heart rate) tracks aerobic fitness only
@@ -1391,11 +1397,11 @@ The checked claims traen's rules rest on. The rules for this file and the source
   `_rests_in_place`, `_classify_completed`);
   **Status:** current; narrowed by E-S182 (rule 0 precedes it: only a session outside 80-120 % of the estimate's minutes and of its load reaches this rule)
 
-### E-S147: An unplanned previous week has no planned figures; the week-over-week ratio is withheld, not computed on its commitments
-- **Claim:** when the week before the audited one holds no stored session, the ramp's total and every sport's prev_week_minutes, authored/commitment splits and wow_ratio are None (BH-87, per sport). The ratio is descriptive context only: the week-to-week ratio showed no association with injury (E-S20), and the single-session spike (E-S07) reads executed history and is unaffected. An empty stored week cannot be told from a planned rest week; the 28-day executed baseline carries what was done. The construct is the repo's.
+### E-S147: An unplanned previous week has no planned figures; its commitments alone are not read as last week
+- **Claim:** when the week before the audited one holds no stored session, the ramp's total and every sport's prev_week_minutes and authored/commitment splits are None (BH-87, per sport). The previous week is descriptive context only, a number beside the planned week: the week-to-week ratio showed no association with injury (E-S20), so the audit's `wow_ratio` was removed on 2026-12-09 (WORKLOG D227), and the single-session spike (E-S07) reads executed history and is unaffected. An empty stored week cannot be told from a planned rest week; the 28-day executed baseline carries what was done. The construct is the repo's.
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md) (via E-S20)
 - **Strength:** none (construct), resting on E-S20
-- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (B-1)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (B-1); 2026-12-09, for coaching precision L2 (pre and post; "Used in" only)
 - **Used in:** `traen/analytics/audit/ramp.py` (`build_ramp_section`, `prev_planned`), `traen/analytics/audit/spacing.py` (`seam_considered`); **Status:** current
 
 ### E-S148: The open-bottom zone rule and its two edges are heuristics
@@ -1454,7 +1460,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** method definition (zones); none (averaging, gate)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
 - **Used in:** `traen/transformers/domain_classifier.py::classify_summary_average`,
-  `traen/transformers/garmin.py::_summary_label`; **Status:** current
+  `traen/transformers/garmin.py::_summary_label`, `traen/analytics/intensity_done.py::tally` (a `partial`-tier
+  activity's HR minutes, its whole duration in its average's zone, counted apart as `by average HR only`, never in
+  low, mid or high); **Status:** current
 
 ### E-S154: A k-NN vote is counted over the labels it stores
 - **Claim:** a stored label's confidence is its folded vote share (long_endurance into endurance before the vote);
@@ -1792,7 +1800,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   `traen/sync/plan_match.py`; `traen/sync/manual.py` (`_planned_estimate`); `traen/analytics/swim_css.py`
   (`resolve_css_seconds_per_100m`); `traen/analytics/execution.py` (`own_day_horizons`,
   `_session_execution_reports`); `traen/analytics/session_analysis/subject.py`; `traen/sync/activity_flags.py`;
-  **Status:** current
+  `traen/analytics/intensity_done.py` (`intensity_done`, `name_anchors`: each day's zoning anchors read at
+  `scoring_horizon(day)` and named with their value, date and band); **Status:** current
 
 ### E-S186: Stored decoupling needs at least 20 min of valid 1 Hz pairs per half
 - **Claim:** at least 1,200 valid pairs per half (at least 40 min of paired work). Cardiovascular drift starts after
@@ -1830,8 +1839,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/coach/dose.py` (`_intensity_text`: minutes per sport by domain; `_hard_text`: the hard and
   quality sessions, dated, each with its workout type; both shown, WORKLOG D198; in `changed`, the domain minutes
   that moved and the hard and quality sessions added, removed, moved or retyped, `_sport_change` and
-  `_class_changes`, D201). The sessions are traen's spacing classes, not the source's session goal;
-  **Status:** current
+  `_class_changes`, D201). The sessions are traen's spacing classes, not the source's session goal. The executed side,
+  time in zone, stands beside them in the dose's state (`intensity_28d`, E-S206, D224); **Status:** current
 
 ### E-S189: Triathlon monitoring combines internal and external load; no single response marker predicts maladaptation
 - **Claim:** a combination of external and internal markers is best practice. "No single marker … consistently
@@ -2022,3 +2031,94 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-09, by sport-science-reviewer, for illness registration (post review)
 - **Used in:** `traen/analytics/execution_flags.py` (`flags_from_rows`, `adverse_wellness_days`,
   `wellness_evidence`); **Status:** current
+
+### E-S205: HR at VT1 sits at about 91 % of HR at VT2; Friel's 0.90 × LTHR bound approximates LT1 at group level
+- **Claim:** 1,411 endurance-trained runners (treadmill, gas exchange): HR at VT1 85.1 ± 4.6 % and at VT2 93.5 ± 2.5 %
+  of HR peak; HR at VT1 90.9 ± 3.7 % of HR at VT2 (about 88.6-92.2 % by sex and level). 21 ultra-endurance
+  triathletes: VT1 146 ± 12 and VT2 160 ± 13 bpm cycling, 148 ± 15 and 165 ± 14 running (ratios 0.91 and 0.90, the
+  reviewer's arithmetic). A maximal 5-km HR is about HR at OBLA, about 93 % HRmax (E-S12), so LTHR is read as the
+  VT2-family bound. Friel's run and bike Z2 end at 0.90 of LTHR and Z5a starts at 1.00, so Z1-Z2 low, Z3-Z4 mid, Z5a
+  and up high fits the three-zone model at group level; an individual's VT1 can sit about ±7 points (2 SD) of VT2 HR
+  away, so the domains are a population mapping, not the athlete's measured LT1.
+- **Source:** [Esteve-Lanao 2026](sources/esteve-lanao-2026-hr-speed-zones-runners.md),
+  [Laursen 2005](sources/laursen-2005-ultra-triathlon-hr-thresholds.md); E-S12, E-S119
+- **Strength:** study (cross-sectional, 1,411 runners); study (21 triathletes, abstract)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre; post 2026-12-09)
+- **Used in:** `traen/intensity_domains.py` (`_FRIEL_SEVEN`), so the dose's `intensity_28d`
+  (`traen/analytics/intensity_done.py`); **Status:** current
+
+### E-S206: Executed intensity is time in zone on one basis per activity; it is not the planned domain minutes' method
+- **Claim:** `intensity_28d` sums each activity's stored minutes per zone on its one basis (its load's, else power on a
+  ride with power zones, else heart rate) through the one domain table, never across bases. HR lags (time constant
+  about 58 s, E-S63), so short work reads low; drift raises HR after 10-20 min (E-S65); power is 1-s samples, coasting
+  in Z1; time in zone and session goal differ about ×3 in zones 2 and 3 together (E-S188), so the executed minutes stand
+  beside the planned domain minutes, never added to them. A summary-only activity's HR minutes (its whole duration in
+  its average's zone, E-S153) are counted apart. Each anchor that zoned minutes in the 28 days is named with its value,
+  date, staleness band and, when not fresh, its admission (each activity is zoned on its own day's anchor, E-S185,
+  E-S192). The construct is the repo's.
+- **Source:** none; E-S63, E-S65, E-S153, E-S185, E-S188, E-S192
+- **Strength:** none (construct)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre; post 2026-12-09)
+- **Used in:** `traen/analytics/intensity_done.py` (the rules), `traen/coach/dose.py` (`intensity_28d`, WORKLOG D224);
+  **Status:** current
+
+### E-S207: A day holding only rehab or mobility counts as a rest day; a convention, counted apart
+- **Claim:** a day whose only authored sessions are strength typed `rehab` or `mobility` counts as a rest day and does
+  not extend training days in a row; the rest-day count says how many were rehab only and the day line prints the
+  minutes. By type, not duration: a long rehab session counts too. Load unchanged (30/h, E-S94). No source defines a
+  rest day by type or duration; low-intensity aerobic work recovers within about 24 h (E-S22, little strength data);
+  rehab loads its target tissue and injury risk is tissue-specific (E-S24), so it stays visible: its own `rehab` row
+  in the ramp, the dose's sports table and its 28-day table, totals over all rows unchanged.
+- **Source:** none; E-S22, E-S24, E-S94, E-S208
+- **Strength:** none (convention)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A2 (pre; post 2026-12-09)
+- **Used in:** `traen/analytics/audit/common.py` (`is_rehab`, `row_sport`), `traen/analytics/audit/recovery.py` (rest
+  days), `traen/analytics/audit/ramp.py` and `baselines.py` (the rehab row),
+  `traen/analytics/plan_measures.py::done_of_planned_between` (`rehab_apart`), the dose's `days`; **Status:** current
+
+### E-S208: Fewer than 2 rest days a week went with about 5× overuse-injury odds in one retrospective survey; no source counts consecutive training days
+- **Claim:** 446 top-level Finnish endurance athletes (cross-country skiing, swimming, distance running; 15-35 y),
+  12-month retrospective postal questionnaire: < 2 rest days a week in season, OR 5.2 (95 % CI 1.89-14.06) for an
+  overuse injury; > 700 h a year, OR 2.1 (1.21-3.61). A rest day is not defined in the abstract. No study with
+  consecutive training days as its exposure was found. traen's training days in a row (walk back over recorded days,
+  forward over authored sessions, cap 90 shown `90+`, one definition of a training day both sides) is a description
+  with no threshold. A training day holds a run, ride, swim or strength session that is not rehab (E-S207) and not a
+  standing commitment's. No `other` activity makes one, on either side, unless it completed an authored training
+  session, which it then counts as (the repo's convention, no source): walks, hikes and yoga, and also rowing,
+  elliptical, stair climbing, gym equipment, resort skiing, bouldering, e-bike and hand-cycle rides and a multisport
+  file (`garmin.GARMIN_OTHER_TYPE_KEYS`). So a cross-training day, or a race or brick recorded as one multisport file
+  and linked to no session, reads as no training day and the count reads low; an authored `other` day is counted on
+  the rest-day line (`with an other session`).
+- **Source:** [Ristolainen 2014](sources/ristolainen-2014-endurance-overuse-risk-factors.md)
+- **Strength:** study (retrospective self-report; abstract only)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A2/A3 (pre; post 2026-12-09, the journal
+  confirmed on Europe PMC)
+- **Used in:** `traen/analytics/audit/recovery.py` (`is_training_session`, `is_training_activity`,
+  `recorded_training`, `training_days_in_a_row`, `build_recovery_section`'s rest days),
+  `traen/analytics/executed_sessions.py::activity_kinds`, `RecoverySection.max_consecutive_training_days`
+  (`traen/analytics/audit/models.py`), `traen/coach/dose.py` (`day_lines`, `_week_change`); **Status:** current
+
+### E-S209: Fatigue from one resistance session can impair the next endurance session for hours to days; no session cut-off defines "heavy"
+- **Claim:** a narrative review of runners and cyclists: carry-over fatigue from a resistance session (neural
+  recruitment, movement efficiency, soreness, glycogen) can lower the quality of a following endurance session for
+  several hours to days, depending on the session; the authors adjust order, recovery and intensity rather than drop
+  concurrent training. No published session-level threshold for "heavy" or "leg" strength was found, so traen prints
+  the athlete's own strength type and minutes (and the authored difficulty), not a class.
+- **Source:** [Doma 2017](sources/doma-2017-resistance-impairs-endurance.md)
+- **Strength:** review (abstract and press summary only)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A1 (pre; post 2026-12-09)
+- **Used in:** the dose's `days` (`traen/coach/dose.py::_session_words`: strength by workout type, minutes and
+  difficulty); **Status:** current, full text unread
+
+### E-S213: Per-sport CTL, ATL and TSB are the same EWMA on each sport's load and sum to the total; descriptive only
+- **Claim:** with one set of time constants and each curve seeded from its sport's stored history, per-sport CTL and
+  ATL sum to the all-sport values on every day (the EWMA is linear), `other` included. Swim transfers no fitness to
+  or from bike and run and bike-to-run transfer is partial (Millet 2002, n = 4, E-S111), which is why the curves are
+  shown apart; no source shows a sport's ATL or TSB measures fatigue in that sport, Friel's TSB bands were set for the
+  total (E-S195), and the fatigue term adds little prediction (E-S95). Printed under `estimate_labels`' wording, no
+  band words; strength includes rehab at 30/h (E-S94), swim is the flat rate (E-S107).
+- **Source:** [Millet 2002](sources/millet-2002-transfer-triathletes.md); E-S95, E-S97, E-S111, E-S195; arithmetic
+- **Strength:** method definition (arithmetic); study (n = 4, abstract)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision L1 (pre; post 2026-12-09)
+- **Used in:** `training_forecast`'s per-sport rows (`traen/analytics/forecast/projection.py`, `SportWeekProjection`
+  in `forecast/models.py`, seeded by `load.sport_seed_states`); **Status:** current

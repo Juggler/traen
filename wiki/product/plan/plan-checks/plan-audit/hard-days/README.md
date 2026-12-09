@@ -7,12 +7,13 @@ built: done
 # Hard days and recovery
 
 The audit lists the week's hard sessions beside the week before's, so two hard days across Sunday and Monday
-show. It counts rest days (no authored session), the rest days that carry a standing commitment, easy days
-(no quality session), and the longest run of consecutive training days reaching into the week. It counts
+show. It counts rest days (no training session: rehab, other sports and commitments make none), those
+holding only rehab or an other session or a commitment, easy days (no quality session), and the longest
+run of training days into the week, recorded before today, on its own scope (WORKLOG D223). It counts
 hard, quality and VO2max sessions by sport, and gives planned monotony and strain from the week's estimated
 daily load. A hard session is at or above threshold, by its type or its structure, and a test is hard in every
 sport. Quality is hard plus the ride's sweet spot. The counts read the effective intensity. Only authored
-sessions count. This section raises no flag.
+sessions count otherwise. This section raises no flag.
 
 ## Open questions
 

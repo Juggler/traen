@@ -1,7 +1,7 @@
 """``/mcp`` — the traen plugin's MCP server: every published tool for the athlete's own
 Claude, and nothing else.
 
-The surface is the registry (``traen.app.tools.iter_tools``: ``ALL_TOOLS``, the core 33;
+The surface is the registry (``traen.app.tools.iter_tools``: ``ALL_TOOLS``, the core 32;
 the optional tools are never served) and only the registry: no prompts, no resources, no
 instructions. Each tool is published with its name, its whole-docstring description and
 the JSON Schema its signature renders (``traen.app.mcp.toolspec``), plus a title and the

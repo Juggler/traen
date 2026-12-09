@@ -1,13 +1,15 @@
 """Ramp section — per-sport planned load vs the athlete's own history.
 
-This is the check `training_forecast` cannot do: it projects total TSS, so a
-run spike hidden inside a flat total is invisible. Each sport's planned minutes
-are shown beside the previous stored week (week-over-week change, descriptive
-context) and the sport's 28-day executed weekly average (a number, never a
-ratio), and running gets the single-session spike rule: the longest planned run
+This is the check `training_forecast` cannot do: it projects load, so a
+run spike hidden inside a flat load is invisible. Each sport's planned minutes
+are shown beside the previous stored week's and the sport's 28-day executed
+weekly average, each a number and never a ratio against the planned week (E-S20,
+E-S35; WORKLOG D227), and running gets the single-session spike rule: the longest planned run
 against the longest run of the last 30 days (Frandsen et al. 2025), the one
 load-change check the evidence supports (the agent design's card 14, G5).
-Constants and rationale: constants.py.
+Constants and rationale: constants.py. A rehab session is counted on its own row, ``rehab``, beside
+``strength`` (``common.row_sport``), as the previous week's rehab-linked recordings are
+(``baselines.previous_week``); the totals over all rows are unchanged.
 
 For a week after today the baselines are projected (``baselines.py``, E-S137): the section
 says how many of the 28 days are planned, adds an info when the spike check holds only
@@ -23,7 +25,7 @@ from dataclasses import dataclass, replace
 from typing import Iterable, Sequence
 
 from traen.analytics.audit.baselines import PreviousWeek, SportBaselines
-from traen.analytics.audit.common import session_minutes
+from traen.analytics.audit.common import REHAB, row_sport, session_minutes
 from traen.analytics.audit.constants import (
     LONG_RUN_SPIKE_SEVERE,
     LONG_RUN_SPIKE_SMALL,
@@ -34,15 +36,16 @@ from traen.analytics.forecast.models import SWIM_FLAT_RATE, SessionEstimate
 from traen.plan.commitments import CommitmentOccurrence
 from traen.plan.schema import PlannedSession, WeekFile
 
-_SPORT_ORDER = ("run", "bike", "swim", "strength", "other")
+#: The rows, in order: rehab apart from strength (``common.REHAB_TYPES``, WORKLOG D223).
+_SPORT_ORDER = ("run", "bike", "swim", "strength", REHAB, "other")
 
 
 @dataclass(frozen=True)
 class _Split:
     """One sport's minutes, kept as the two halves that make them up.
 
-    The TOTAL is what the week-over-week change in this section is computed from —
-    that has not changed and must not (gap 22). The halves exist because the total alone
+    The TOTAL is what this section compares with the previous week and the 28-day
+    average — that has not changed and must not (gap 22). The halves exist because the total alone
     cannot explain itself: one authored ride plus ten commute occurrences is
     eleven exposures and several hundred minutes, and a reader with only the
     total has no way to see which (issue #268).
@@ -75,8 +78,8 @@ def _minutes_by_sport(week: WeekFile, occurrences: Sequence[CommitmentOccurrence
     """
     out: dict[str, _Split] = {}
     for s in week.sessions:
-        cur = out.get(s.sport, _Split())
-        out[s.sport] = replace(cur, authored=cur.authored + session_minutes(s))
+        cur = out.get(row_sport(s), _Split())
+        out[row_sport(s)] = replace(cur, authored=cur.authored + session_minutes(s))
     for occ in occurrences:
         cur = out.get(occ.sport, _Split())
         out[occ.sport] = replace(
@@ -91,7 +94,7 @@ def _minutes_by_sport(week: WeekFile, occurrences: Sequence[CommitmentOccurrence
 def _longest_by_sport(week: WeekFile) -> dict[str, float]:
     out: dict[str, float] = {}
     for s in week.sessions:
-        out[s.sport] = max(out.get(s.sport, 0.0), session_minutes(s))
+        out[row_sport(s)] = max(out.get(row_sport(s), 0.0), session_minutes(s))
     return out
 
 
@@ -113,10 +116,10 @@ def build_ramp_section(
     write's answer reads beside the stored plan's ``prev_week_minutes``.
 
     A ``prev_week`` holding no stored session has no planned figures at all (BH-87): its
-    total and every sport's minutes, splits and week-over-week ratio are None, never the
+    total and every sport's minutes and splits are None, never the
     commitments that fall in it alone, which read as a ramp from a commute-only week."""
     minutes = _minutes_by_sport(week, occurrences)
-    # The previous week gets the same treatment, or the week-over-week ratio reads
+    # The previous week gets the same treatment, or the week-over-week comparison reads
     # a step change on whichever week the commitment was declared in.
     prev_planned = bool(prev_week.sessions)
     prev_minutes = _minutes_by_sport(prev_week, prev_occurrences) if prev_planned else {}
@@ -129,11 +132,11 @@ def build_ramp_section(
     # sessions the coach wrote is a fact about the week, and making it depend on
     # whether a load estimate came back conflates two different questions.
     for s in week.sessions:
-        authored_count[s.sport] = authored_count.get(s.sport, 0) + 1
+        authored_count[row_sport(s)] = authored_count.get(row_sport(s), 0) + 1
     for s, est in estimates:
-        tss_by_sport[s.sport] = tss_by_sport.get(s.sport, 0.0) + est.tss
+        tss_by_sport[row_sport(s)] = tss_by_sport.get(row_sport(s), 0.0) + est.tss
         for basis, load in est.load_by_basis.items():
-            mix = by_basis.setdefault(s.sport, {})
+            mix = by_basis.setdefault(row_sport(s), {})
             mix[basis] = mix.get(basis, 0.0) + load
     for occ in occurrences:
         if occ.estimated_load is not None:
@@ -158,7 +161,6 @@ def build_ramp_section(
 
         prev_split = prev_minutes.get(sport)
         prev = prev_split.total if prev_split is not None else None
-        wow = round(planned / prev, 2) if prev else None
 
         # The one note that explains a total nobody can reconstruct: one authored
         # ride reading as eleven exposures (issue #268). Emitted per sport that
@@ -208,7 +210,6 @@ def build_ramp_section(
                 prev_week_commitment_minutes=(
                     round(prev_split.commitment, 1) if prev_split is not None else None
                 ),
-                wow_ratio=wow,
                 baseline_weekly_minutes_28d=base.weekly_avg_minutes_28d if base else None,
                 longest_planned_minutes=longest.get(sport),
                 longest_executed_minutes_30d=(

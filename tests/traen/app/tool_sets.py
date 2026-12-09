@@ -5,17 +5,18 @@ them; a test that checks a name against the dropped ones imports them from here.
 from __future__ import annotations
 
 #: The MCP pivot's surface (``wiki/architecture.md``, "The traen plugin and /mcp").
-#: Published: the core 33; implemented, tested and unpublished: the optional 8.
+#: Published: the core 32; implemented, tested and unpublished: the optional 9 (``zone_distribution`` left
+#: the core for them, WORKLOG D226).
 CORE_TOOLS = frozenset({
     "plan_week", "plan_session", "put_sessions", "plan_revert", "plan_history", "plan_audit",
     "read_authoring_contract", "sync_status", "sync_now", "recent_activities", "activity_detail",
-    "week_review", "training_load", "wellness", "zone_distribution", "training_forecast", "thresholds",
+    "week_review", "training_load", "wellness", "training_forecast", "thresholds",
     "test_review", "declare_threshold", "log_activity", "record_session_report", "list_interactions",
     "create_check_in", "update_check_in", "answer_check_in", "athlete_overview", "session_context",
     "session_structure", "session_stats", "plan_brief", "plan_items", "put_plan_items", "query_training_data",
 })
 OPTIONAL_TOOLS = frozenset({
-    "session_series", "session_kinetics", "session_compare", "session_history", "benchmarks",
+    "zone_distribution", "session_series", "session_kinetics", "session_compare", "session_history", "benchmarks",
     "duration_curve", "delete_logged_activity",
     "set_athlete_timezone",
 })

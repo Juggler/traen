@@ -18,7 +18,7 @@ from traen.analytics.commitment_view import occurrences_for
 from traen.analytics.executed_sessions import executed_session_ids
 from traen.analytics.forecast.models import ForecastResult
 from traen.analytics.forecast.projection import anchor_day_inputs, assemble_forecast, forecast_anchor_uses
-from traen.analytics.load import seed_state
+from traen.analytics.load import seed_state, sport_seed_states
 from traen.analytics.zones_view import day_inputs
 from traen.coach.draft import overlay
 from traen.db.models import ActivityResult
@@ -31,10 +31,16 @@ def build_forecast(
     anchor_date: dt.date,
     draft: PlanDraft | None = None,
 ) -> ForecastResult:
-    """DB-backed entry: the seed state, the anchors, the planned sessions from
-    ``anchor_date`` with ``draft`` laid over them (writing nothing), the load executed so
-    far this week, and the standing commitments' occurrences up to the horizon; then
-    assemble.
+    """DB-backed entry: the seed state, all sports' and each sport's (the rule the ``fitness``
+    table's per-sport columns follow, ``sport_seed_states``), the anchors, the planned
+    sessions from ``anchor_date`` with ``draft`` laid over them (writing nothing), the load
+    executed so far this week, and the standing commitments' occurrences up to the horizon;
+    then assemble.
+
+    A seed has no warm-up: in the first 7 days of a sport's history, where the ``fitness``
+    table's columns for it are still NULL (``compute_load_curve``'s ``warmup_days``), its seed is
+    the state advanced from zero over those days, as the all-sport seed is in the athlete's first
+    7, and the forecast projects from it.
 
     Of today's sessions, those the week summary's matcher (``executed_session_ids``, the
     read ``week_review`` gives) finds no activity for are due: projected on today, on the
@@ -65,4 +71,5 @@ def build_forecast(
         profile=profile, zone_sets=zone_sets, sessions=sessions, occurrences=occurrences,
         due_today=due_today, executed_this_week=executed_this_week,
         anchors=forecast_anchor_uses(session, anchor_date), day_inputs=inputs,
+        sport_seeds={sport.value: seed for sport, seed in sport_seed_states(activities, anchor_date).items()},
     )
