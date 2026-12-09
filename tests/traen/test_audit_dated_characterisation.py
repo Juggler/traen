@@ -73,7 +73,7 @@ def _runs(minutes: float, weeks: int = 4) -> list:
         SimpleNamespace(
             sport_type=SportType("run"),
             started_at=dt.datetime.combine(MONDAY - dt.timedelta(days=5 + 7 * i), dt.time(8), tzinfo=dt.timezone.utc),
-            duration_minutes=minutes, load_score=50.0, distance_meters=None,
+            duration_minutes=minutes, load_score=50.0, distance_meters=None, distance_km=None,
         )
         for i in range(weeks)
     ]

@@ -19,7 +19,7 @@ import uuid
 
 import pytest
 import time_machine
-from sqlalchemy import select
+from sqlalchemy import event, select, text
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.plan_seed import seed_week
@@ -156,6 +156,83 @@ def test_activities_carry_the_activity_key_and_their_session_never_a_transient_i
     # What the default always carried stays.
     assert {"totals", "wellness_flags", "efficiency", "execution_flags"} <= set(view)
     assert view["totals"]["session_count"] == 2
+
+
+def test_each_sport_reads_planned_beside_done_in_one_row_with_its_legend(week):
+    """The per-sport row (``traen.coach.week_sports``, D232): the ride's planned minutes hold the commute's
+    ten legs, named; the leg done counts on the ride's row; the swim planned for today has nothing done."""
+    totals = _review()["totals"]
+    head, *lines = totals["by_sport"].splitlines()
+    assert head.split("\t")[:4] == ["sport", "planned_min", "planned_load", "done_min"]
+    rows = {cells[0]: cells[1:] for cells in (line.split("\t") for line in lines)}
+    assert list(rows) == ["run", "bike", "swim"]
+    assert rows["bike"][:4] == ["370 (310 commitment)", "232 (commitment 190, open 42)", "31", "40"]
+    assert rows["run"][2:6] == ["48", "40", "1", "8.5"] and rows["swim"][2:4] == ["0", "0"]
+    assert totals["by_sport_legend"].startswith("planned: stored sessions and commitments")
+    # First in the totals, the legend beside it; the done totals per sport it holds are not repeated.
+    assert list(totals)[:3] == ["by_sport", "by_sport_legend", "total_minutes"]
+
+
+@pytest.fixture
+def fenced_role(monkeypatch):
+    """A scratch role granted what the read-only role is granted (``readonly_grants.grant_block``: every table
+    but the secret and fenced ones, the plan store among them), set on every transaction of the shared engine
+    for the test: the tool runs as that role reads, row-level security included."""
+    from traen.db import readonly_grants
+    from traen.db.session import get_engine
+
+    name = f"wr_ro_{uuid.uuid4().hex[:10]}"
+    engine = get_engine()
+    monkeypatch.setattr(readonly_grants, "READONLY_ROLE", name)
+    with engine.begin() as conn:
+        conn.execute(text(f"CREATE ROLE {name} NOLOGIN"))
+        conn.execute(text(f"GRANT {name} TO current_user WITH SET TRUE, INHERIT FALSE"))
+        for statement in readonly_grants.grant_block():
+            conn.execute(text(statement))
+
+    def as_role(conn) -> None:
+        conn.exec_driver_sql(f"SET LOCAL ROLE {name}")
+
+    event.listen(engine, "begin", as_role)
+    try:
+        yield name
+    finally:
+        event.remove(engine, "begin", as_role)
+        with engine.begin() as conn:
+            conn.execute(text(f"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM {name}"))
+            conn.execute(text(f"REVOKE ALL ON SCHEMA public FROM {name}"))
+            conn.execute(text(f"DROP ROLE {name}"))
+
+
+def test_on_the_read_only_role_the_planned_cells_read_not_read_and_the_review_stands(week, fenced_role):
+    """The planned side reads the plan store (the commitments' closing facts), which the role is fenced from:
+    asked first, its cells read "not read", never a refused query that aborts the review."""
+    from traen.coach.week_sports import UNREAD
+
+    view = _review()
+    totals = view["totals"]
+    rows = {cells[0]: cells[1:] for cells in (line.split("\t") for line in totals["by_sport"].splitlines()[1:])}
+    assert list(rows) == ["run", "bike"]
+    assert rows["run"][:6] == [UNREAD, UNREAD, "48", "40", "1", "8.5"] and rows["bike"][2:4] == ["31", "40"]
+    assert UNREAD in totals["by_sport_legend"]
+    # The rest of the review, read on after it in the same transaction.
+    assert view["planned"]["counts"] == {"completed": 1, "missed": 1, "today": 1, "planned": 1}
+    assert {"wellness_flags", "efficiency", "execution_flags"} <= set(view)
+
+
+def test_a_planned_read_that_raises_in_the_database_leaves_the_review_standing(week, monkeypatch):
+    from traen.coach import audit_read
+    from traen.coach.week_sports import UNREAD
+
+    def raises(session, **kwargs):
+        session.execute(text("SELECT no_such_column FROM plan_sessions"))
+
+    whole = _review()
+    monkeypatch.setattr(audit_read, "build_dated_audit", raises)
+    view = _review()
+    run = next(line for line in view["totals"]["by_sport"].splitlines() if line.startswith("run\t"))
+    assert run.split("\t")[1:3] == [UNREAD, UNREAD]
+    assert view["execution_flags"] == whole["execution_flags"] and view["planned"] == whole["planned"]
 
 
 def test_detail_lays_the_execution_report_over_each_session_and_adds_the_rollup(week):

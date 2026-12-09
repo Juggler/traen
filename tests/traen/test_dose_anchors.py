@@ -1,0 +1,84 @@
+"""The dose state's ``anchors`` line (WORKLOG D230): each load anchor with value, own date, the pipeline's status
+and its staleness band where not fresh, read through ``get_threshold_state`` only
+(``audit.anchors.target_anchor_statuses``); the run calibration is the brief's own field. Each is contained: one
+that raises answers its own line and the dose stands. Made-up anchors."""
+
+from __future__ import annotations
+
+import datetime as dt
+from types import SimpleNamespace
+
+from structlog.testing import capture_logs
+
+from tests.traen.candidate_fixtures import add_candidate
+from traen.analytics import load_calibration
+from traen.analytics.audit import anchors as audit_anchors
+from traen.analytics.audit.anchors import target_anchor_statuses
+from traen.analytics.intensity_done import SportIntensity, ZoningAnchor
+from traen.coach import dose
+from traen.coach.dose import LOAD_ANCHORS, anchors_line, sport_intensity
+from traen.db.models import AnchorId, AnchorSport
+
+TODAY = dt.date(2026, 12, 9)
+
+
+def test_the_line_names_the_five_load_anchors_in_order():
+    assert [a.value for a in LOAD_ANCHORS] == ["threshold_pace", "lthr_running", "ftp", "lthr_cycling", "css"]
+
+
+def test_each_anchor_with_its_value_date_status_and_band_and_unsupported_when_nothing_is_selected(db_session):
+    """The band follows the status where the evidence is not fresh and it says more (the science post-review's
+    should 7): a 69-day CSS is current but aging, a 238-day threshold pace stale and past every band."""
+    add_candidate(db_session, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 3.9, "m/s", dt.date(2026, 4, 15))
+    add_candidate(db_session, AnchorSport.CYCLING, AnchorId.FTP, 251.0, "W", dt.date(2026, 11, 10))
+    add_candidate(db_session, AnchorSport.SWIMMING, AnchorId.CSS, 1.2, "m/s", dt.date(2026, 10, 1))
+    db_session.flush()
+    statuses = target_anchor_statuses(db_session, evidence_date=TODAY)
+    assert anchors_line(statuses) == (
+        "threshold_pace 4:16 min/km 2026-04-15 stale very_stale, lthr_run unsupported, ftp 251 W 2026-11-10 current, "
+        "lthr_bike unsupported, css 1:23 min/100m 2026-10-01 current aging")
+
+
+def test_an_anchors_read_that_raises_answers_its_own_line_and_the_state_stands(db_session, monkeypatch):
+    def broken(session, *, evidence_date):
+        raise ValueError("a stored title the log must not hold")
+
+    monkeypatch.setattr(audit_anchors, "target_anchor_statuses", broken)
+    with capture_logs() as logs:
+        state = dose.read_state(db_session, today=TODAY)
+    assert state.anchors == dose.ANCHORS_UNREADABLE == "the anchors could not be read"
+    assert state.latest and state.intensity_28d
+    (event,) = [e for e in logs if e["event"] == "dose anchors read failed"]
+    assert event["error_type"] == "ValueError" and "stored title" not in str(event)
+
+
+def test_a_calibration_read_that_raises_answers_its_own_line_and_the_state_stands(db_session, monkeypatch):
+    def broken(session, *, today):
+        raise ZeroDivisionError("float division by zero")
+
+    monkeypatch.setattr(load_calibration, "run_load_calibration", broken)
+    with capture_logs() as logs:
+        state = dose.read_state(db_session, today=TODAY, calibration=True)
+    assert state.calibration == dose.CALIBRATION_UNREADABLE == "the run calibration could not be read"
+    assert state.anchors.startswith("threshold_pace ")
+    assert [e["error_type"] for e in logs if e["event"] == "dose calibration read failed"] == ["ZeroDivisionError"]
+
+
+def test_the_calibration_is_the_brief_s_alone(db_session, monkeypatch):
+    """A write's answer leaves it out: it moves with runs done, not with a write, and reads each run day's
+    thresholds (the C2 code review's cost)."""
+    called = []
+    monkeypatch.setattr(load_calibration, "run_load_calibration", lambda session, *, today: called.append(today))
+    assert dose.read_state(db_session, today=TODAY).calibration is None and called == []
+    assert dose.read_state(db_session, today=TODAY, calibration=True).calibration is None and called == [TODAY]
+
+
+def test_week_review_names_a_zoning_anchor_in_full_and_the_dose_by_name_where_its_anchors_line_holds_it():
+    """``week_review`` prints no anchors line, so its time in zone names each anchor with value and date
+    (``sport_intensity`` with nothing held, WORKLOG D232); the dose names the one its ``anchors`` line holds
+    by name alone (D230)."""
+    ftp = ZoningAnchor(name="ftp", value=251.0, unit="W", source_date=dt.date(2026, 11, 10), band=None, status="fresh")
+    row = SportIntensity(sport="bike", domains={"power": {"low": 60.0}}, anchors=[ftp])
+    assert sport_intensity(row) == "bike power low 60 min, 0 min unzoned (zoned on ftp 251 W 2026-11-10)"
+    held = {"ftp": SimpleNamespace(anchor=SimpleNamespace(value=251.0, source_date=dt.date(2026, 11, 10)))}
+    assert sport_intensity(row, held) == "bike power low 60 min, 0 min unzoned (zoned on ftp)"

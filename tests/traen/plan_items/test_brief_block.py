@@ -98,12 +98,11 @@ def test_nothing_stored_or_a_week_unread_reads_dash_on_the_planned_side():
     assert unread_line("2026-W49", 2) == "2026-W49: 2 stored sessions could not be read, so its planned cells read -"
 
 
-def test_the_legend_names_this_week_today_and_how_each_load_is_had():
+def test_the_legend_names_this_week_and_how_each_load_is_had():
     assert legend(TODAY) == (
-        "sport and longest cells: done before 2026-W48, planned after it, done/planned in it (done through "
-        "2026-11-25); planned cells - where no session or commitment is stored; load_planned estimated on today's "
-        "thresholds, load_done as stored; rehab_min: strength typed rehab or mobility, not in strength_min; "
-        "longest_run_km: the farthest run recorded; no longest is a commitment")
+        "sport and longest cells: done before 2026-W48, planned after, done/planned in it; planned cells - where "
+        "nothing is stored; load_planned on today's thresholds, load_done as stored; rehab_min: strength typed rehab "
+        "or mobility, not in strength_min; longest_run_km recorded; no longest is a commitment")
 
 
 # ── from the store ───────────────────────────────────────────────────────────

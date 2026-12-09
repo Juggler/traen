@@ -7,14 +7,15 @@ depends_on: [plan-audit]
 
 # Write dose
 
-A session write answers first with [what it changed](write-changed/README.md), then, once, the last 28 days
-done against planned, [the time in zone done](intensity-done/README.md), the reviews' deviations, the latest effort rating and check-in answer, the next goal
-and the phase, then the dose of each week it named a session in, as stored after the write, also when
-nothing changed: per sport the planned minutes and load with what the load rests on, beside last week done
-and the 28-day average, each with planned minus it, and the longest of the last 30 days, dated;
-the intensity minutes; the hard and quality sessions; [each day](dose-days/README.md). A week after today
-says which figures are projected. No verdict or ratio; the run's longest reads as a percentage over or under the
-30-day longest. At most four weeks are shown. WORKLOG D198, D201, D223, D224.
+A session write answers first with [what it changed](write-changed/README.md), then, once, the 28 days done
+against planned, [the time in zone done](intensity-done/README.md), [the thresholds](dose-anchors/README.md),
+the reviews' deviations, [the latest readings](latest-readings/README.md), the next goal and the phase, then
+each week it named a session in, as stored after it, also when nothing changed: per sport the planned minutes
+and load with what it rests on, beside last week done and the 28-day average, each with planned minus it, and
+the 30-day longest, dated; the intensity minutes; the hard and quality sessions; [each day](dose-days/README.md);
+[the warnings](dose-warnings/README.md). Projected figures are labelled. No verdict or ratio; the run's longest
+reads as a percentage over or under the 30-day longest, by minutes and by distance. Four weeks at most.
+WORKLOG D198, D201, D223, D224, D229 to D232.
 
 ## Works when
 

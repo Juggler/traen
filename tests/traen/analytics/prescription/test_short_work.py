@@ -126,7 +126,9 @@ class TestTheClassIsTheBandReaders:
         # and recovery count, which is where an easy session read as hard would show.
         report = audited_week(dated_audit(week, evidence_date=dt.date(2026, 7, 1), profile=PROFILE))
         easy = {"s_sw00000001", "s_sw00000002"}
-        assert not [f.code for f in report.flags if easy & set(f.session_ids)]
+        # The long-run spike names the week's longest run whatever its intensity, so it is
+        # not a reading of these sessions as hard.
+        assert not [f.code for f in report.flags if easy & set(f.session_ids) and f.code != "LONG_RUN_SPIKE"]
         assert not [f for f in report.flags if f.code == "WORKOUT_TYPE_MISMATCH"]
         assert [h.session_id for h in report.spacing.hard_sessions] == ["s_sw00000003"]
         assert report.recovery.hard_count_by_sport == {"bike": 1}

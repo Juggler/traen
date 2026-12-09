@@ -29,15 +29,17 @@ from traen.analytics.threshold_state.models import AnchorId, AnchorSport
 from traen.analytics.threshold_state.status import AnchorStanding, AnchorStatus, anchor_statuses
 from traen.analytics.zones_view import normalise_as_of
 from traen.enums import SportType
+from traen.plan.dates import session_date
 from traen.plan.schema import PlannedSession, WeekFile
 from traen.transformers.plan_flattener import flatten_plan
 
-# The prescriptions' ``of:`` vocabulary -> the pipeline anchor behind it.
+# The prescriptions' ``of:`` vocabulary -> the pipeline anchor behind it, run, bike and swim in order: the
+# session write's dose names them in this order (``traen.coach.dose.LOAD_ANCHORS``).
 OF_TO_ANCHOR: dict[str, tuple[AnchorSport, AnchorId]] = {
-    "ftp": (AnchorSport.CYCLING, AnchorId.FTP),
-    "lthr_bike": (AnchorSport.CYCLING, AnchorId.LTHR_CYCLING),
     "threshold_pace": (AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE),
     "lthr_run": (AnchorSport.RUNNING, AnchorId.LTHR_RUNNING),
+    "ftp": (AnchorSport.CYCLING, AnchorId.FTP),
+    "lthr_bike": (AnchorSport.CYCLING, AnchorId.LTHR_CYCLING),
     "css": (AnchorSport.SWIMMING, AnchorId.CSS),
 }
 
@@ -102,5 +104,6 @@ def build_anchor_flags(*, week: WeekFile, anchor_staleness: dict[str, str]) -> l
                 "on it."
             ),
             session_ids=[s.id for s in sessions if s.id],
+            dates=sorted({session_date(week.iso_week, s.day) for s in sessions}),
         ))
     return flags

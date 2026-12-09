@@ -1,7 +1,7 @@
 """Per-sport executed-history baselines for the plan audit.
 
-Pure aggregation over ActivityResult-shaped rows (only sport_type, started_at
-and duration_minutes/load_score are touched, so tests can duck-type). The
+Pure aggregation over ActivityResult-shaped rows (only sport_type, started_at,
+duration_minutes/load_score and a run's distance_km are touched, so tests can duck-type). The
 caller passes end_date = the day before the audited week's Monday — history
 never includes the week being audited.
 
@@ -16,6 +16,14 @@ commitments' occurrences after it) counts as if done as written. A planned day b
 runs only, never a commitment's occurrence; ``planned_days`` says how many of the 28 days
 are planned. The 52-week series stays on completed executed ISO weeks before ``today``'s
 week.
+
+**The 30-day longest by distance** (:class:`DistanceReference`, E-S07's construct, E-S210), for a
+run alone (the construct is studied for running only, E-S92): the farthest recorded run of the
+window (:func:`recorded_km`: its distance as stored, a device's to 10 m, never rounded further before
+a comparison), dated; on a projected baseline an authored planned run's estimated distance
+(``forecast.distance.estimate_distance``, on :class:`PlannedExposure`) when farther, with the
+executed one beside it. The window's sessions it could not read are counted, each side apart: a
+recording with no distance (``without_distance``), a planned run with no estimate (``without_estimate``).
 
 **The previous week** (:func:`previous_week`) is the seven days ending ``end_date``, every sport,
 read by the same split: executed through ``today``, the plan after it, so a week before today is
@@ -47,6 +55,26 @@ _90D_DAYS = 90
 _SERIES_WEEKS = 52
 
 
+#: The sports whose 30-day longest is read by distance too.
+DISTANCE_SPORTS = ("run",)
+
+
+class DistanceReference(BaseModel):
+    """A run's 30-day longest by distance (the module docstring): its km and day, whether it is a
+    planned run's estimate (``planned``, on a projected baseline), the executed longest through today
+    beside it, and the window's sessions with no distance to read: recordings (``without_distance``) and
+    planned runs (``without_estimate``)."""
+
+    model_config = _CFG
+    km: float | None = None
+    day: dt.date | None = None
+    planned: bool = False
+    done_km: float | None = None
+    done_day: dt.date | None = None
+    without_distance: int = 0
+    without_estimate: int = 0
+
+
 class SportBaselines(BaseModel):
     """Executed-history comparators for one sport, as of an end date."""
 
@@ -69,11 +97,14 @@ class SportBaselines(BaseModel):
     longest_executed_minutes_30d: float | None = None
     longest_planned_minutes_30d: float | None = None
     longest_planned_day_30d: dt.date | None = None
+    #: The 30-day longest by distance (:class:`DistanceReference`).
+    distance_30d: DistanceReference = Field(default_factory=DistanceReference)
 
 
 class PlannedExposure(BaseModel):
     """One planned exposure a projected baseline counts: an authored session (``authored``)
-    or a standing commitment's occurrence, with its minutes and its estimated load."""
+    or a standing commitment's occurrence, with its minutes and its estimated load, and an authored
+    run's estimated distance in km, unrounded (None without one; ``forecast.distance.estimate_distance``)."""
 
     model_config = _CFG
     day: dt.date
@@ -81,6 +112,27 @@ class PlannedExposure(BaseModel):
     minutes: float
     load: float
     authored: bool
+    km: float | None = None
+
+
+def recorded_km(activity: ActivityResult) -> float | None:
+    """A recording's distance as stored, or None for none (a strength session, a treadmill with no
+    footpod, a self-report without one)."""
+    return float(activity.distance_km) if activity.distance_km else None
+
+
+def _farther(
+    reference: DistanceReference, km: float | None, on: dt.date, *, planned: bool = False
+) -> DistanceReference:
+    """``reference`` with one more session of the window: farther, it is the new longest (of equal ones
+    the oldest); with no distance it is counted on its side (a recording's, or a planned run's estimate)."""
+    if km is None:
+        side = "without_estimate" if planned else "without_distance"
+        return reference.model_copy(update={side: getattr(reference, side) + 1})
+    if reference.km is None or km > reference.km or (km == reference.km and reference.day is not None
+                                                     and on < reference.day):
+        return reference.model_copy(update={"km": km, "day": on, "planned": planned})
+    return reference
 
 
 def compute_baselines(
@@ -117,6 +169,7 @@ def compute_baselines(
         longest_30d: float | None = None
         longest_day: dt.date | None = None
         longest_90d: float | None = None
+        distance = DistanceReference()
         buckets = [0.0] * _SERIES_WEEKS
         any_activity = False
 
@@ -132,6 +185,8 @@ def compute_baselines(
                 load_28d += float(a.load_score or 0.0)
             if start_30d <= d:
                 longest_30d, longest_day = _longer(longest_30d, longest_day, minutes, d)
+                if sport in DISTANCE_SPORTS:
+                    distance = _farther(distance, recorded_km(a), d)
             if start_90d <= d:
                 longest_90d = max(longest_90d or 0.0, minutes)
             # Whole weeks only: an end_date mid-week (today's) leaves its week out.
@@ -153,6 +208,7 @@ def compute_baselines(
             longest_minutes_90d=longest_90d,
             longest_executed_day_30d=longest_day,
             weekly_minutes_52w=series,
+            distance_30d=distance.model_copy(update={"done_km": distance.km, "done_day": distance.day}),
         )
     return out
 
@@ -213,6 +269,7 @@ def _projected(
         longest_30d: float | None = None
         longest_day: dt.date | None = None
         longest_90d: float | None = None
+        distance = DistanceReference()
         for a in activities:
             if a.sport_type.value != sport:
                 continue
@@ -225,9 +282,12 @@ def _projected(
                 load_28d += float(a.load_score or 0.0)
             if start_30d <= d:
                 longest_30d, longest_day = _longer(longest_30d, longest_day, minutes, d)
+                if sport in DISTANCE_SPORTS:
+                    distance = _farther(distance, recorded_km(a), d)
             if start_90d_today <= d:
                 longest_90d = max(longest_90d or 0.0, minutes)
         longest_executed = longest_30d
+        distance = distance.model_copy(update={"done_km": distance.km, "done_day": distance.day})
         longest_planned: PlannedExposure | None = None
         for p in sorted(counted, key=lambda p: p.day):
             if p.sport != sport:
@@ -237,6 +297,8 @@ def _projected(
                 load_28d += p.load
             if p.authored and start_30d <= p.day and (longest_planned is None or p.minutes > longest_planned.minutes):
                 longest_planned = p
+            if sport in DISTANCE_SPORTS and p.authored and start_30d <= p.day and p.minutes > 0:
+                distance = _farther(distance, p.km, p.day, planned=True)
         if longest_planned is not None and longest_planned.minutes > 0:
             longest_30d = max(longest_30d or 0.0, longest_planned.minutes)
         else:
@@ -255,6 +317,7 @@ def _projected(
             longest_executed_minutes_30d=longest_executed,
             longest_planned_minutes_30d=longest_planned.minutes if longest_planned else None,
             longest_planned_day_30d=longest_planned.day if longest_planned else None,
+            distance_30d=distance,
         )
     return out
 

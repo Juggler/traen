@@ -185,10 +185,10 @@ def block_rows(
 
 def legend(today: dt.date) -> str:
     """The line above the table: which side each cell reads, and how each load is had."""
-    return (f"sport and longest cells: done before {iso_week_of(today)}, planned after it, done/planned in it (done "
-            f"through {today.isoformat()}); planned cells - where no session or commitment is stored; "
-            f"load_planned estimated on today's thresholds, load_done as stored; rehab_min: strength typed rehab or "
-            f"mobility, not in strength_min; longest_run_km: the farthest run recorded; no longest is a commitment")
+    return (f"sport and longest cells: done before {iso_week_of(today)}, planned after, done/planned in it; planned "
+            f"cells - where nothing is stored; load_planned on today's thresholds, load_done as stored; rehab_min: "
+            f"strength typed rehab or mobility, not in strength_min; longest_run_km recorded; no longest is a "
+            f"commitment")
 
 
 def unread_line(iso_week: str, count: int) -> str:

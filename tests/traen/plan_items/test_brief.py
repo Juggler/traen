@@ -88,7 +88,7 @@ def _rule_lengths() -> list[dict[str, int]]:
 
 
 def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "2026-12-27",
-                      phase_title: str | None = None) -> dict[str, list[str]]:
+                      phase_title: str | None = None, illness_onset: str | None = None) -> dict[str, list[str]]:
     """The second pass's shape: 38 rules, 2 episodes on their facts, 9 asks, a phase with 3 gates, 2
     hypotheses; 13 rule reviews, 3 gates, 2 hypothesis checks and 2 episode checks fall due on
     ``PEAK``. The other rules are standing or reviewed later.
@@ -96,7 +96,8 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
     ``labelled``: the same rules, episodes and asks, none of them due; the 20 items due on ``PEAK`` are
     kinds whose due line carries a label, each near the line's cap: 7 gates and 6 goals with titles
     of 120 characters, 7 hypotheses with claims of 400. ``phase_ends`` and ``phase_title``: the phase's
-    last day and title (the size at its largest)."""
+    last day and title (the size at its largest); ``illness_onset``: the second episode an open illness from
+    that day, its text the same length (the latest readings at their largest, D232)."""
     ids: dict[str, list[str]] = {"rule": [], "episode": [], "ask": [], "due": []}
     n = 0
 
@@ -127,8 +128,9 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
         fact_id, episode_id = nxt(), nxt()
         seed_item(session, fact_id, {**MINIMAL["fact"], "quote": _text(80)})
         state = states + (EPISODES_TEXT - 2 * (sites + states) if index == 1 else 0)
+        illness = {"episode_type": "illness", "onset": illness_onset} if illness_onset and index == 1 else {}
         seed_item(session, episode_id, {
-            **MINIMAL["episode"], "site": _text(sites), "rests_on": fact_id,
+            **MINIMAL["episode"], **illness, "site": _text(sites), "rests_on": fact_id,
             "next_check_on": "2027-01-15" if labelled else PEAK.isoformat(), "current_state": _text(state)})
         ids["episode"].append(episode_id)
         if not labelled:
@@ -293,8 +295,9 @@ def _part(text: str, title: str) -> tuple[int, int]:
 # and the budget, and its fallback is the orchestrator's open question (D200). The weeks back and ahead
 # joined the never-cut part under the dose part's mark (D225), measured with it at 3,118 and 3,363; joined
 # with each week day by day (D223) and the weeks' rehab column, 3,795 and 4,040; with the weeks' legend
-# naming how each load is had and ``-`` where nothing is stored, 3,955 and 4,131 (2026-12-09). The mark
-# itself is set at the parts' largest, below.
+# naming how each load is had and ``-`` where nothing is stored, 3,955 and 4,131; with coaching precision
+# step C and its trims (D229 to D232), 3,991 and 4,167; with an anchor nothing is selected for named
+# ``unsupported`` (D230), 4,012 and 4,188 (2026-12-09). The mark itself is set at the parts' largest, below.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     with session_scope(engine) as s:
@@ -341,14 +344,26 @@ def _plan_at_its_largest(engine) -> None:
     cap; and the four weeks before done, each activity zoned on its one basis: a run on heart rate (one on
     a summary's average alone), a ride on power and another on heart rate, a swim unzoned, a commute ride
     and a strength session beside them, on two FTPs (one changed inside the 28 days) and two LTHRs (the
-    run's aging)."""
+    run's aging), with a threshold pace and a CSS on record, so every anchor prints a value. Each run done
+    records a lap, so each planned run's distance is estimated from them (the run spike by distance, D229),
+    and the runs of the two weeks before last are planned and matched, so the run calibration prints (D230).
+    The latest readings at their largest (D232): beside the fixture's open illness (``illness_onset``), one
+    closed in the 28 days; HRV, resting HR and sleep on nights that differ; and the five newest sessions
+    rated (the three newest print), each linked to its session of 2026-W47 with its workout type."""
     from tests.traen.candidate_fixtures import add_candidate
+    from tests.traen.wellness_fixtures import add_garmin_day
     from traen.coach.commitments import put_commitment
-    from traen.db.models import AnchorId, AnchorSport
+    from traen.db.models import ActivitySplit, AnchorId, AnchorSport
     from traen.enums import LoadBasis
     from traen.plan.commitments import StandingCommitment
     from traen.plan.dates import iso_week_of
 
+    seed_week(week_yaml("2026-W46", [
+        endurance_session(sport=sport, day=day, minutes=minutes, workout_type=kind, sid=f"s_mrun46{day}0")
+        for day, sport, minutes, kind in _BUSY_WEEK if sport == "run"]))
+    seed_week(week_yaml("2026-W47", [
+        endurance_session(sport=sport, day=day, minutes=minutes, workout_type=kind, sid=f"s_busy47{day}0")
+        for day, sport, minutes, kind in _BUSY_WEEK]))
     for iso in ("2026-W48", "2026-W49"):
         seed_week(week_yaml(iso, [
             *(endurance_session(sport=sport, day=day, minutes=minutes, workout_type=kind,
@@ -365,10 +380,18 @@ def _plan_at_its_largest(engine) -> None:
                                           "hours": {"min": 10.5, "max": 12.5}})
         for n, (on, priority) in enumerate((("2026-12-20", "C"), ("2027-01-10", "B"), ("2027-01-24", "A"))):
             seed_item(s, _id(9_200 + n), {**MINIMAL["goal"], "title": _text(120), "on": on, "priority": priority})
+        seed_item(s, _id(9_301), {**MINIMAL["episode"], "episode_type": "illness", "site": "made up",
+                                  "status": "resolved", "onset": "2026-11-09", "closed_on": "2026-11-12",
+                                  "current_state": "made up"})
+        for back in range(60, -1, -1):  # the HRV night a day behind the others: each reading dated
+            add_garmin_day(s, PEAK - dt.timedelta(days=back), overnight_hrv=None if back == 0 else 55 + back % 9,
+                           resting_hr=44 + back % 5, sleep_min=420 + (back * 13) % 70)
         add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 240.0, "W", dt.date(2026, 10, 1))
         add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 251.0, "W", dt.date(2026, 11, 10))
         add_candidate(s, AnchorSport.RUNNING, AnchorId.LTHR_RUNNING, 171.0, "bpm", dt.date(2026, 5, 1))
         add_candidate(s, AnchorSport.CYCLING, AnchorId.LTHR_CYCLING, 158.0, "bpm", dt.date(2026, 10, 1))
+        add_candidate(s, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 3.9, "m/s", dt.date(2026, 4, 15))
+        add_candidate(s, AnchorSport.SWIMMING, AnchorId.CSS, 1.2, "m/s", dt.date(2026, 10, 1))
         s.flush()
         for back in range(1, 29):
             day = PEAK - dt.timedelta(days=back + 6)
@@ -384,8 +407,18 @@ def _plan_at_its_largest(engine) -> None:
             elif sport == "bike":
                 zoned = {"load_basis": LoadBasis.POWER, "zone_distribution": _zones(minutes, hr, (.2, .5, .2, .1, 0)),
                          "power_zone_distribution": _zones(minutes, power, (.1, .5, .25, .1, .05))}
-            add_activity(s, at, sport=SportType(sport), minutes=minutes, key=f"max-{back}", load_score=minutes * 0.9,
-                         distance_km=minutes / 5.5 if sport == "run" else None, **zoned)
+            week, day_code = iso_week_of(day), _BUSY_WEEK[day.weekday()][0]
+            if sport == "run" and week == "2026-W46":
+                zoned["planned_session_id"] = f"s_mrun46{day_code}0"
+            elif week == "2026-W47" and (sport == "run" or back <= 5):
+                zoned["planned_session_id"] = f"s_busy47{day_code}0"
+            if back <= 5:  # the five newest rated, each completing its session of 2026-W47
+                zoned["workout_rpe"] = 20 + 10 * back
+            row = add_activity(s, at, sport=SportType(sport), minutes=minutes, key=f"max-{back}",
+                               load_score=minutes * 0.9, distance_km=minutes / 5.5 if sport == "run" else None, **zoned)
+            if sport == "run":
+                s.add(ActivitySplit(activity_result_id=row.id, split_order=0, duration_seconds=minutes * 60,
+                                    distance_meters=minutes / 5.5 * 1000))
             if day.weekday() in (0, 2):
                 add_activity(s, at + dt.timedelta(hours=10), sport=SportType.BIKE, minutes=32, key=f"maxcom-{back}",
                              load_score=20.0)
@@ -403,28 +436,51 @@ def _plan_at_its_largest(engine) -> None:
 # brief; the weeks 1,408 at 5,002, 6.0 %) and 5,909 on the label-heavy day (2026-12-09). On the peak day the
 # never-cut part is then 21,634 of 24,000 and every cut is made; the fallback keeps the goals one line each
 # and the phase without its method (23,576 characters), where it used to leave them out (21,568): the
-# owner's 24,000 is there so the dose does not push goals and phase out (D200).
+# owner's 24,000 is there so the dose does not push goals and phase out (D200). Then every anchor went on
+# record, each run done records a lap and the runs of two weeks are planned and matched, so the run spike
+# by distance, the anchors line and the run calibration print (D229, D230): 6,425 on the peak day, the
+# brief 23,960 with goals and phase kept. With the latest readings at their largest too (D232: a closed and
+# an open illness, the HRV a night behind the others, five sessions rated), joined: 6,906 on the peak day
+# (dose 5,497, weeks 1,409), the brief leaving goals and phase out (22,582), and 6,774 on the label-heavy
+# day, its never-cut part 24,343, over the default. Trimmed so it fits again (D232): ``latest`` 545 to 463
+# characters, the weeks' legend 371 to 297, the brief saying the sports columns once, and the dose's
+# zero counts, the spike's minutes reference and the difference cells' basis word said where they first
+# stand: 6,378 on the peak day (dose 5,043 at character 347, 21.1 %; the weeks 1,335 at 5,412, 5.6 %), the
+# brief 23,914 with goals one line each and the phase without its method; 6,246 on the label-heavy day,
+# its never-cut part 23,717. Then each anchor's staleness band where not fresh and the run calibration on a
+# line of its own, the anchors' sports said by their names (D230's review): 6,389 on the peak day (dose 5,054
+# at character 347, 21.1 %), the brief 23,925; 6,257 on the label-heavy day (2026-12-09).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
-        seed_peak_fixture(s, labelled=labelled, phase_ends=MAX_PHASE_ENDS, phase_title=_text(120))
+        seed_peak_fixture(s, labelled=labelled, phase_ends=MAX_PHASE_ENDS, phase_title=_text(120),
+                          illness_onset="2026-11-26")
     _plan_at_its_largest(engine)
     peak = _brief(engine, PEAK)
     (dose, dose_at), (weeks, weeks_at) = _part(peak.text, "training dose"), _part(peak.text, WEEKS_HEADING)
     intensity = next(line for line in _section(peak.text, "training dose").splitlines()
                      if line.startswith("intensity_28d: "))
+    latest = next(line for line in _section(peak.text, "training dose").splitlines() if line.startswith("latest: "))
     print(f"{'label-heavy' if labelled else 'peak'} day at its largest: the brief {peak.chars:,} of "
           f"{DEFAULT_CHARS:,}, cut {peak.cut}; fixed_chars {peak.fixed_chars:,}, the rest of it "
           f"{peak.fixed_chars - dose - weeks:,} (mark {FIXED_MARK_CHARS:,}); the dose {dose:,} at character "
           f"{dose_at:,} ({dose / peak.chars:.1%}), the weeks back and ahead {weeks:,} at {weeks_at:,} "
           f"({weeks / peak.chars:.1%}), together {dose + weeks:,} (mark {DOSE_MARK_CHARS:,}); "
-          f"intensity_28d {len(intensity)}", file=sys.stderr)
-    print(intensity, _section(peak.text, WEEKS_HEADING), sep="\n", file=sys.stderr)
+          f"intensity_28d {len(intensity)}, latest {len(latest)}", file=sys.stderr)
+    print(intensity, latest, _section(peak.text, WEEKS_HEADING), sep="\n", file=sys.stderr)
     rows = _section(peak.text, WEEKS_HEADING).splitlines()[2:]
     assert len(rows) == 4 + 1 + 8 and all("\t10.5-12.5\t" in row for row in rows)
-    for anchor in ("ftp 251 W 2026-11-10", "ftp 240 W 2026-10-01", "lthr_run 171 bpm 2026-05-01 aging",
-                   "lthr_bike 158 bpm 2026-10-01", "by average HR only"):
-        assert anchor in intensity, anchor
+    # The anchors that zoned the minutes by name, their values said once on the anchors line (D230); the FTP
+    # that zoned rides before it changed keeps its value and date.
+    assert "(zoned on lthr_run)" in intensity and "(zoned on ftp, lthr_bike, ftp 240 W 2026-10-01 fresh)" in intensity
+    assert "by average HR only" in intensity
+    anchors = next(line for line in _section(peak.text, "training dose").splitlines() if line.startswith("anchors: "))
+    assert anchors == ("anchors: threshold_pace 4:16 min/km 2026-04-15 stale very_stale, lthr_run 171 bpm 2026-05-01 "
+                       "current aging, ftp 251 W 2026-11-10 current, lthr_bike 158 bpm 2026-10-01 current, css 1:23 "
+                       "min/100m 2026-10-01 current aging")
+    calibration = "\ncalibration: recorded run load median 1.10 of planned, 60 days (n 6,"
+    assert calibration in _section(peak.text, "training dose")
+    assert "by distance: est. 17.3 km (all laps, 90 days)" in _section(peak.text, "training dose")
     assert dose + weeks <= DOSE_MARK_CHARS
     assert peak.fixed_chars - dose - weeks <= FIXED_MARK_CHARS
     assert peak.fixed_chars <= DEFAULT_CHARS and not peak.over_budget

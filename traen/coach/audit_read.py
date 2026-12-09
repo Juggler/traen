@@ -23,6 +23,7 @@ from typing import NamedTuple
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from traen.analytics.activity_columns import defer_heavy_activity_columns
 from traen.analytics.audit.anchors import stale_bands, target_anchor_statuses
 from traen.analytics.audit.common import row_sport
 from traen.analytics.audit.dated import (
@@ -37,6 +38,7 @@ from traen.analytics.audit.models import DatedAudit
 from traen.analytics.audit.recovery import STREAK_CAP_DAYS
 from traen.analytics.commitment_view import occurrences_for
 from traen.analytics.executed_sessions import activity_kinds, executed_days, executed_session_ids
+from traen.analytics.forecast.distance import speed_book_reader
 from traen.analytics.prediction.snapshot import DayInputs
 from traen.analytics.threshold_state.status import AnchorStatus
 from traen.analytics.threshold_state.view import TARGET_ANCHORS
@@ -178,13 +180,19 @@ def _assembled(
         min(first_monday, week_monday(iso_week_of(evidence_date))) - dt.timedelta(weeks=HISTORY_WEEKS),
         max(week_monday(weeks[-1]) - dt.timedelta(days=1), min(last_sunday, evidence_date - dt.timedelta(days=1))),
     )
+    # The scalar columns alone: the audit reads none of the per-activity blobs (``activity_columns``).
     activities = list(session.execute(
         select(ActivityResult).where(ActivityResult.started_at >= history_from, ActivityResult.started_at <= history_to)
+        .options(*defer_heavy_activity_columns())
     ).scalars())
     occurrences = occurrences_for(session, start=span_start, end=last_sunday)
     # One status read on the evidence date: the stale-target flag and the anchors' statements
     # both come from it, so the audit says of each anchor what every other tool says.
     statuses = target_anchor_statuses(session, evidence_date=evidence_date)
+    # The athlete's laps through today, which a planned run's distance is estimated from: the running
+    # spike reads it beside the minutes (WORKLOG D229), as the screens' estimate does. Read at the first
+    # run estimated, once.
+    speed_book = speed_book_reader(session, as_of=evidence_date, profile=profile, zone_sets=zone_sets)
     # The sessions that already have their activity, each with its activity's day: those of the
     # audited weeks, which each day names done or missed, and those from today on, which a projected
     # baseline leaves to the executed side and the training days in a row count on that day.
@@ -211,7 +219,7 @@ def _assembled(
         assemble_dated_audit(
             plan=plan, weeks=list(weeks), evidence_date=evidence_date, activities=activities, profile=profile,
             zone_sets=zone_sets, day_inputs=anchors, anchor_staleness=stale_bands(statuses), occurrences=occurrences,
-            draft=draft, done=done, anchors=anchor_uses, activity_kinds=kinds_of,
+            draft=draft, done=done, anchors=anchor_uses, activity_kinds=kinds_of, speed_book=speed_book,
         )
         for plan in plans
     ]

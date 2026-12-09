@@ -98,10 +98,10 @@ def _spike_flags(planned: float, longest_30d: float | None, longest_90d: float |
     return [f for f in flags if f.code == "LONG_RUN_SPIKE"]
 
 
-_SOURCE = "(observational, recreational runners). Minutes are traen's proxy."
+_SOURCE = "(observational, recreational runners). Minutes are traen's proxy for it."
 _ONE_TIER = (
-    "Frandsen 2025 measured distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the injury rate "
-    f"of runs within 10 % {_SOURCE}"
+    "Frandsen 2025 measured recorded distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the "
+    f"injury rate of runs within 10 % {_SOURCE}"
 )
 
 
@@ -119,8 +119,8 @@ def test_exactly_1_10_is_no_flag_and_1_30_and_2_00_are_one_warning_tier():
         )
     (over_200,) = _spike_flags(201.0, 100.0)
     assert over_200.severity == "warning" and over_200.message.endswith(
-        "(100 min), by minutes: over 100 % above it; by distance, about 2.3x the injury rate of runs within 10 % "
-        f"in Frandsen 2025 {_SOURCE}"
+        "(100 min), by minutes: over 100 % above it. Frandsen 2025 measured recorded distance: runs over 100 % above "
+        f"the 30-day longest had about 2.3x the injury rate of runs within 10 % {_SOURCE}"
     )
 
 

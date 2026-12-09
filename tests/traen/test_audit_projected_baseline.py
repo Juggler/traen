@@ -155,7 +155,8 @@ def test_the_spike_names_the_planned_run_it_depends_on():
     none. The info says the check depends on that run being done."""
     plan = [_week("2026-W27", {}), _week("2026-W28", {"sat": 95}), _week("2026-W29", {"sat": 100})]
     week = _week_of(_audit(["2026-W29"], plan, activities=[_run(dt.date(2026, 6, 25), 60)]), "2026-W29")
-    assert _spikes(week) == [("info", "spike check depends on the planned 2026-07-11 run (95 min) being done.")]
+    assert _spikes(week) == [
+        ("info", "spike check depends on the planned 2026-07-11 run (95 min) being done, by minutes.")]
 
 
 def test_a_commitment_counts_in_the_minutes_never_in_the_spike_reference():
@@ -218,7 +219,8 @@ def test_the_dependency_reads_the_windows_executed_runs_not_todays_30_days():
         _dated_week("2026-W48", {}), _dated_week("2026-W49", {dt.date(2026, 12, 6): 90}),
         _dated_week("2026-W50", {}), _dated_week("2026-W51", {dt.date(2026, 12, 19): 95}),
     ], activities=activities, today=today), "2026-W51")
-    assert _spikes(week) == [("info", "spike check depends on the planned 2026-12-06 run (90 min) being done.")]
+    assert _spikes(week) == [
+        ("info", "spike check depends on the planned 2026-12-06 run (90 min) being done, by minutes.")]
 
 
 def test_the_dependency_holds_with_no_executed_run_in_the_window():
@@ -228,7 +230,8 @@ def test_the_dependency_holds_with_no_executed_run_in_the_window():
     plan = [_week("2026-W27", {}), _week("2026-W28", {}), _week("2026-W29", {}),
             _week("2026-W30", {"sat": 95}), _week("2026-W31", {"sat": 100})]
     week = _week_of(_audit(["2026-W31"], plan, activities=activities), "2026-W31")
-    assert _spikes(week) == [("info", "spike check depends on the planned 2026-07-25 run (95 min) being done.")]
+    assert _spikes(week) == [
+        ("info", "spike check depends on the planned 2026-07-25 run (95 min) being done, by minutes.")]
 
 
 def test_the_90_day_note_reads_executed_runs_only():

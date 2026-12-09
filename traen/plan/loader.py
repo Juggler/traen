@@ -22,6 +22,7 @@ field path — the agent's edit-fix feedback loop, same as the YAML era.
 from __future__ import annotations
 
 import datetime as dt
+from collections.abc import Iterable
 
 from pydantic import ValidationError
 from sqlalchemy import Engine, and_, func, or_, select
@@ -32,7 +33,7 @@ from traen.db.scoped import get_week
 from traen.db.session import get_engine, session_scope
 from traen.memo import bulk_memo_reads, memoized, tenant_key
 from traen.plan.file_io import PlanLoadError, pydantic_error_message
-from traen.plan.schema import WeekFile
+from traen.plan.schema import PlannedSession, WeekFile
 from traen.plan.session_row import session_of
 
 
@@ -137,6 +138,24 @@ def load_weeks(session: Session, iso_weeks: list[str]) -> list[WeekFile]:
                            .options(selectinload(PlanWeek.sessions)).order_by(PlanWeek.iso_week))
     return [memoized(("plan_week", tenant_key(), row.iso_week), lambda row=row: _week_from_rows(row))
             for row in rows]
+
+
+def weeks_holding(session: Session, ids: Iterable[str | None]) -> list[WeekFile]:
+    """The stored weeks that hold any of the sessions ``ids`` name (durable ``s_`` ids; a falsy one or one no
+    longer stored names none), whole: one index read, then :func:`load_weeks`."""
+    wanted = {sid for sid in ids if sid}
+    if not wanted:
+        return []
+    weeks = session.scalars(select(PlanSession.iso_week).where(PlanSession.id.in_(wanted)))
+    return load_weeks(session, sorted(set(weeks)))
+
+
+def sessions_by_id(session: Session, ids: Iterable[str | None]) -> dict[str, tuple[str, PlannedSession]]:
+    """The stored sessions ``ids`` name (a falsy one or one no longer stored is left out), each with its ISO
+    week (:func:`weeks_holding`)."""
+    wanted = {sid for sid in ids if sid}
+    return {s.id: (week.iso_week, s)
+            for week in weeks_holding(session, wanted) for s in week.sessions if s.id in wanted}
 
 
 def session_counts(session: Session, iso_weeks: list[str]) -> dict[str, int]:

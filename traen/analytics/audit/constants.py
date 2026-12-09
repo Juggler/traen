@@ -17,6 +17,8 @@ decision made on purpose: change its quoted reason with it.
 
 from __future__ import annotations
 
+from typing import Literal
+
 # ─── Ramp (planned week vs history) ──────────────────────────────────────────
 
 # There is deliberately NO planned-week : 28-day-average ratio here. That is the
@@ -26,9 +28,12 @@ from __future__ import annotations
 
 # LM running-specific single-session spike rule, vs longest run in the prior
 # 30 days: Frandsen's > 10 % and > 100 % edges (E-S07: the edges and their inclusivity are
-# the source's: > 10 to <= 30 %, > 30 to <= 100 %, > 100 %). Minutes stand in for the
-# source's distance: the repo's proxy, since a plan carries duration, not distance; it
-# under-reads a run faster than its reference. Contextual review, not diagnostic cutoffs.
+# the source's: > 10 to <= 30 %, > 30 to <= 100 %, > 100 %). The source measured recorded
+# distance; a plan carries duration, so the flag compares on the basis
+# ``LONG_RUN_SPIKE_BASIS`` names: minutes (the repo's proxy; it under-reads a run faster than
+# its reference), or the planned run's estimated distance (``forecast.distance``) against the
+# recorded distance (E-S210), compared unrounded. Every message names its basis and prints the
+# other beside it. Contextual review, not diagnostic cutoffs.
 # One warning tier from > 10 % to <= 100 % (science pre-review R1 item 9): the small spike's
 # injury-rate ratio is 1.64 (95 % CI 1.31-2.05) and the moderate's 1.52 (1.16-2.00), so the
 # source shows no gradient between them; LM's "> 30% High" split is gone. Over 100 % stays
@@ -43,6 +48,14 @@ from __future__ import annotations
 # spike low (R1 item 9; a heuristic).
 LONG_RUN_SPIKE_SMALL = 1.10
 LONG_RUN_SPIKE_SEVERE = 2.00
+
+#: The basis the running spike's flag compares on (WORKLOG D229): ``minutes`` until a measurement on
+#: the athlete's planned-and-done runs (``traen db spike-agreement``) shows the estimated-distance spike
+#: agrees with the recorded-distance spike (E-S07's construct) at least as often as the minutes spike
+#: does (E-S210); then ``distance``. With no distance on either side the flag compares minutes and says
+#: why. The session write's dose prints this basis first.
+SpikeBasis = Literal["minutes", "distance"]
+LONG_RUN_SPIKE_BASIS: SpikeBasis = "minutes"
 
 # Below this 28-day weekly-average minutes for a sport, the week is a return
 # from a break; the audit says so in a note. The spike rule still runs: a

@@ -47,13 +47,17 @@ def _ramp(week, *, prev=None, baselines=None):
     return spikes, [n for n in section.notes if "single-session spike" in n]
 
 
+#: The week's one run, which every spike flag names (its id, ``_week``'s first).
+_RUN = "s_spk2800000"
+
+
 def _spike(planned: float, ratio: str, window: str, reference: float, detail: str, severity: str):
     return [(
         "LONG_RUN_SPIKE", severity,
         f"longest planned run {planned:.0f} min (AUTHORED sessions only — a standing commitment is never the "
         f"week's long run) is {ratio}x the longest run in the last {window} days ({reference:.0f} min), "
         f"by minutes{detail}",
-        [],
+        [_RUN],
     )]
 
 
@@ -61,13 +65,14 @@ _NOTE = (
     "run: no run in the last 90 days, so the single-session spike check has no reference — "
     "treat every planned run as a return."
 )
-_SOURCE = "(observational, recreational runners). Minutes are traen's proxy."
+_SOURCE = "(observational, recreational runners). Minutes are traen's proxy for it."
 _SPIKE = (
-    ". Frandsen 2025 measured distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the injury "
-    f"rate of runs within 10 % {_SOURCE}"
+    ". Frandsen 2025 measured recorded distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the "
+    f"injury rate of runs within 10 % {_SOURCE}"
 )
 _SEVERE = (
-    f": over 100 % above it; by distance, about 2.3x the injury rate of runs within 10 % in Frandsen 2025 {_SOURCE}"
+    ": over 100 % above it. Frandsen 2025 measured recorded distance: runs over 100 % above the 30-day longest had "
+    f"about 2.3x the injury rate of runs within 10 % {_SOURCE}"
 )
 
 #: planned longest run against a 100-minute longest of the last 30 days.
@@ -128,7 +133,7 @@ def test_no_run_in_the_last_30_days_is_an_info_whatever_the_90_days_hold():
         "LONG_RUN_SPIKE", "info",
         "longest planned run 150 min (AUTHORED sessions only — a standing commitment is never the week's long "
         "run): no run on record in the last 30 days, so the single-session spike check has no reference.",
-        [],
+        [_RUN],
     )]
     assert _ramp(week, baselines=_base(d30=None, d90=100.0)) == (no_reference, [])
     assert _ramp(week, baselines=_base(d30=None, d90=None)) == (no_reference, [_NOTE])

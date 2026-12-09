@@ -7,21 +7,25 @@ write did to amount, intensity, specificity and recovery while it can still revi
 and the model reads (agent-patterns E-A61); the reasons behind each choice are the science entries
 named below.
 
-**Facts only.** No verdict, flag, advice or instruction text: the audit's flags and notes stay in
-``plan_audit``. Never a week-over-week ratio (E-S20) and never planned ÷ 28-day average, the
+**Facts only.** No verdict, advice or instruction text: the audit's flag messages and notes stay in
+``plan_audit``, and a week names only its warnings' codes and dates (``audit_flags``, WORKLOG D231,
+which amends D198's "no flag"). Never a week-over-week ratio (E-S20) and never planned ÷ 28-day average, the
 acute:chronic ratio the audit refuses by design (E-S35). The table's two difference columns,
 ``vs_prev_week_min`` and ``vs_avg_28d_min``, are subtraction only, signed whole minutes of the
-figures shown beside them, each with the basis word of the figure it is taken from: an additive
-difference avoids the ratio's artefacts (its dependence on direction and on the divisor's
-variance), and predicts injury no better (E-S193), so it is a fact printed for a turn that does no
-arithmetic across columns, and nothing more. ``audit-no-acwr`` reads this module with the audit's
+figures shown beside them, whose cells carry the basis word (``done``, ``projected``), said there
+once (WORKLOG D232): an additive difference avoids the ratio's artefacts (its dependence on direction
+and on the divisor's variance), and predicts injury no better (E-S193), so it is a fact printed for a
+turn that does no arithmetic across columns, and nothing more. ``audit-no-acwr`` reads this module with the audit's
 and fails a ``wow_ratio``, a division by or of a 28-day or previous-week figure, or any division in
 the functions that compute a difference (``_less``, ``_signed``, ``_sport_row``, ``_sport_change``),
-here. The one percentage is the run spike, the longest planned
-run against the 30-day longest by minutes, rounded up as the audit's warning is
-(``ramp.spike_percent``, E-S07), the word (over, under, equal to) from the comparison and no
-category word; on a week after today against the longest done too. Bike and swim show the pair
-alone (E-S92: the reference is studied for running only).
+here. The only percentages are the run spike's (:func:`_run_spike`), the longest planned run
+against the 30-day longest by minutes and by distance (the farthest planned run's estimate, its
+method, against the longest recorded distance, compared unrounded, shown to the tenth: WORKLOG
+D229, E-S210), the basis the flag compared on first (``ramp.compared_on``), each rounded up as the
+audit's warning is (``ramp.spike_percent``, E-S07), the word (over, under, equal to) from the
+comparison and no category word; on a week after today against the longest done too; with no
+estimate, which run has none and why. Bike and swim show the pair alone (E-S92: the reference is
+studied for running only).
 
 **What this write changed, first** (:func:`changed_lines`): an identical block on every write gets
 skimmed, so the answer opens with the differences, printed. Before is each session the write
@@ -59,8 +63,8 @@ this module reads it and renders it, nothing more:
   week after today the average and the longest are labelled projected, the planned days counted on
   the week line's ``baseline``, and the executed longest through today shown beside them, dated;
 - **intensity counted two ways** (E-S188, E-S149): minutes low/mid/high per sport with the
-  effort-fallback and unresolved minutes, and the sessions: hard ones and the quality that is not
-  hard, dated, and the seam, the previous week's last hard session;
+  effort-fallback and unresolved minutes where there are any, and the sessions: hard ones and the
+  quality that is not hard, dated, and the seam, the previous week's last hard session;
 - **specificity as facts side by side** (E-S190): the week item's role and hours, the goal and
   the phase in ``state``, each sport's minutes and longest; no score; rehab on its own row, beside
   strength (``audit.common.REHAB_TYPES``, WORKLOG D223), here and in ``absorbed_28d``;
@@ -75,64 +79,91 @@ this module reads it and renders it, nothing more:
   unresolved (``?`` for that session). About the plan, not the recording; no class is invented
   from minutes;
 - **the estimate**: how many sessions' load is estimated at low confidence, by reason, on the week
-  line.
+  line;
+- **the audit's warnings** (``audit_flags``, D231), last: each warning code on the week once, with
+  the dates of the sessions its flags name (``AuditFlag.dates``), ``none`` when there is none; the
+  info-level flags left out. The write's answer only: the brief leaves it out (:func:`dose_lines`),
+  and ``plan_audit`` holds the messages. It is there because the write already computed them and
+  ``plan_audit`` is read before few writes (E-A104: the check answers where the write is read).
 
 **State, once per answer** (E-S189), through the athlete's today: the 28 days to today done against
 planned per sport (``plan_measures.done_of_planned_between``, light), the time in zone done in them
 per sport by domain, with the anchors that zoned it (``traen.analytics.intensity_done``, E-S206: the
-executed side beside the planned ``intensity``, never added to it), the review items' deviations
-by cause, the latest session-RPE day and check-in answer day, the next open goal (and the next A
-goal when it differs) with the weeks to it, and the phase holding today.
+executed side beside the planned ``intensity``, never added to it), named alone where ``anchors``
+holds them; ``anchors`` (D230): each sport's load anchors with value, own date, the pipeline's
+status and its staleness band where not fresh (``audit.anchors.target_anchor_statuses``, never a
+candidate read); in the brief alone, ``calibration``: recorded ÷ planned load over the runs done as
+planned (``analytics.load_calibration``, E-S211), which moves with runs done and not with a write, and
+reads the thresholds of each run's day, so a write's answer leaves it out; the
+review items' deviations by cause, the latest readings as values (:func:`latest_line`: any recorded
+illness, the HRV, resting HR and sleep against the athlete's own band, the last session RPEs, read by
+``traen.analytics.latest_readings``, WORKLOG D232) and the check-in answer day, the next open goal
+(and the next A goal when it differs) with the weeks to it, and the phase holding today.
 
 **At most** ``MAX_AUDIT_WEEKS`` weeks, earliest first; more are named on one line that points to
 ``plan_audit``. :func:`read_dose` takes the caller's session: the tool (``traen.app.tools.plan``)
 reads it after the write's transaction committed, outside its lock, and a read that raises leaves
 the write standing and answers one line (:data:`DOSE_UNREADABLE`), its exception logged by type,
-never by text.
+never by text. Within the state, ``anchors`` and ``calibration`` are each contained
+(:func:`_contained`): one that raises answers its own line and the rest of the dose stands.
 
 **The brief opens with the same facts** (review item 2): :func:`brief_dose` reads this ISO week and
 the next with :func:`read_dose` and lays them out as plain lines (:func:`dose_lines`), each field
-under its name here, the TSV tables as rendered, so the brief and the write answer print each number
-once, from here. The brief takes it injected (``traen.coach.items.brief``: its package must not reach
-the commitments this module's reads do).
+under its name here, the TSV tables as rendered (the sports table's column names once, over the first
+week), so the brief and the write answer print each number once, from here. The brief takes it
+injected (``traen.coach.items.brief``: its package must not reach the commitments this module's reads
+do).
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import get_args
 
+import structlog
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from traen.analytics.audit.anchors import OF_TO_ANCHOR
+from traen.analytics.audit.baselines import DistanceReference
 from traen.analytics.audit.dated import MAX_AUDIT_WEEKS
 from traen.analytics.audit.models import (
     DaySession,
     HardSessionRef,
     PlannedDay,
+    PlannedRunDistance,
     RampSection,
     RecoverySection,
     SportRamp,
     WeekAudit,
 )
-from traen.analytics.audit.ramp import spike_percent
+from traen.analytics.audit.ramp import compared_on, km_text, spike_percent
 from traen.analytics.audit.recovery import STREAK_CAP_DAYS
 from traen.analytics.intensity_done import SportIntensity, ZoningAnchor
+from traen.analytics.latest_readings import LatestReadings, Rated, Reading
+from traen.analytics.load_calibration import CALIBRATION_DAYS, RunCalibration
 from traen.analytics.plan_measures import DoneOfPlannedSport
+from traen.analytics.threshold_state.models import AnchorId, StalenessBand
+from traen.analytics.threshold_state.status import AnchorStanding, AnchorStatus
 from traen.output import tsv_table
 from traen.plan.dates import iso_week_of, session_date, week_monday, weekday_abbr
-from traen.plan.items_read import phase_holding
+from traen.plan.items_read import IllnessSpan, phase_holding
 from traen.schemas.plan_items import DeviationCause, GoalFormat, PhaseFormat, ReviewFormat, WeekFormat
 
 _CFG = ConfigDict(extra="forbid")
+log = structlog.get_logger(__name__)
 
 #: The days ``state`` reads, today included.
 STATE_DAYS = 28
 
 #: What a write answers in place of ``dose`` when the dose read raised: the write stands.
 DOSE_UNREADABLE = "the dose could not be read; the write stands as answered"
+#: ``anchors`` and ``calibration`` when their read raised (:func:`_contained`): the rest of the dose stands.
+ANCHORS_UNREADABLE = "the anchors could not be read"
+CALIBRATION_UNREADABLE = "the run calibration could not be read"
 #: ``changed``'s one line for a write in which every session matched the store.
 CHANGED_NOTHING = "nothing: every session matched the store"
 #: ``changed``'s last line: what the write can move beyond the weeks it names.
@@ -163,7 +194,13 @@ class DoseState(BaseModel):
     #: The time in zone done in the 28 days to today (:func:`intensity_done_line`); its rules are
     #: ``traen.analytics.intensity_done``'s (WORKLOG D224, E-S206).
     intensity_28d: str
+    #: Each sport's load anchors today with value, date, status and band (:func:`anchors_line`; WORKLOG D230).
+    anchors: str
+    #: The run's recorded load against its planned load (:func:`calibration_text`; WORKLOG D230): the brief's
+    #: alone (the module docstring); None below its pairs.
+    calibration: str | None = None
     deviations_28d: str
+    #: The latest readings as values, each dated (:func:`latest_line`, WORKLOG D232).
     latest: str
 
 
@@ -181,6 +218,9 @@ class DoseWeek(BaseModel):
     hard: str
     #: The rest days and the training days in a row, then a line per day (:func:`day_lines`).
     days: list[str]
+    #: The dated audit's warnings on the week, each code with the dates it names (:func:`audit_flags_line`;
+    #: WORKLOG D231). Not in the brief, which reads no write.
+    audit_flags: str
 
 
 class Dose(BaseModel):
@@ -225,7 +265,13 @@ def _projected(row: SportRamp) -> bool:
     return bool(row.baseline_planned_days)
 
 
-def _load_text(row: SportRamp) -> str:
+def planned_min_text(row: SportRamp) -> str:
+    """The planned minutes, the commitments' share named: ``370 (310 commitment)``."""
+    commitment = f" ({_n(row.commitment_minutes)} commitment)" if row.commitment_minutes else ""
+    return _n(row.planned_minutes) + commitment
+
+
+def load_text(row: SportRamp) -> str:
     """The planned load with the bases it stands on, largest first (E-S100): ``190 (pace 150, rpe
     40)``, ``240 (power)``."""
     mix = sorted(((b, v) for b, v in row.planned_load_by_basis.items() if v >= 0.5), key=lambda bv: (-bv[1], bv[0]))
@@ -262,19 +308,16 @@ def _sport_row(row: SportRamp, *, prev_basis: str | None) -> dict:
     vs_average = "-" if not endurance else _less(row.planned_minutes, row.baseline_weekly_minutes_28d)
     if endurance and _projected(row):
         average += " projected"
-        vs_average += " projected"
     return {
         "sport": row.sport,
         "sessions": str(row.session_count) + (
             f" ({row.commitment_occurrence_count} commitment)" if row.commitment_occurrence_count else ""),
-        "planned_min": _n(row.planned_minutes) + (
-            f" ({_n(row.commitment_minutes)} commitment)" if row.commitment_minutes else ""),
-        "planned_load": _load_text(row),
+        "planned_min": planned_min_text(row),
+        "planned_load": load_text(row),
         "prev_week_min": (
             "-" if row.prev_week_done_minutes is None else f"{_n(row.prev_week_done_minutes)} {prev_basis}"),
         "vs_prev_week_min": (
-            "-" if row.prev_week_done_minutes is None
-            else f"{_less(row.planned_minutes, row.prev_week_done_minutes)} {prev_basis}"),
+            "-" if row.prev_week_done_minutes is None else _less(row.planned_minutes, row.prev_week_done_minutes)),
         "avg_week_min_28d": average,
         "vs_avg_28d_min": vs_average,
         "longest_planned_min": _n(row.longest_planned_minutes),
@@ -293,25 +336,84 @@ def _against(planned: float, reference: float) -> str:
     return "equal to"
 
 
-def _run_spike(rows: Sequence[SportRamp]) -> str | None:
-    """The longest planned run against the 30-day longest, in percent by minutes (E-S07); on a
-    week after today the longest done as well, since the projected reference can hold a run still
-    only planned (E-S137) and the source measured runs done. None with no planned run."""
-    run = next((r for r in rows if r.sport == "run"), None)
-    if run is None or not run.longest_planned_minutes:
-        return None
+def _minutes_spike(run: SportRamp) -> str:
+    """The spike by minutes against the 30-day longest, labelled projected where it is, and, on a week after
+    today, against the longest done as well, since the projected reference can hold a run still only planned
+    (E-S137) and the source measured runs done. The reference's minutes and day are the run row's
+    ``longest_30d_min`` (:func:`_longest_text`), said there once."""
     planned = run.longest_planned_minutes
-    if not run.longest_minutes_30d:
-        return f"longest planned run {_n(planned)} min; no run in the 30 days before the week"
-    line = f"{_against(planned, run.longest_minutes_30d)} the 30-day longest ({_longest_text(run)})"
+    line = f"by minutes: {_against(planned, run.longest_minutes_30d)} the 30-day longest" + (
+        ", projected" if _projected(run) else "")
     done = run.longest_executed_minutes_30d
     if _projected(run) and done != run.longest_minutes_30d:
         line += f"; {_against(planned, done)} the longest done" if done else "; no run done in the 30 days"
-    return line + ", by minutes"
+    return line
+
+
+def _distance_reference(ref: DistanceReference) -> str:
+    """The 30-day longest by distance, ``11.5 km done 2026-11-20`` or ``12.0 km projected (planned
+    2026-11-29)`` (E-S137)."""
+    if ref.planned:
+        return f"{km_text(ref.km)} projected (planned {ref.day.isoformat()})"
+    return f"{km_text(ref.km)} done {ref.day.isoformat()}"
+
+
+def _estimate(planned: PlannedRunDistance) -> str:
+    """``est. 14.2 km (pace target)``, ``est. 17.3 km (all laps, 90 days)``: the farthest planned run's
+    estimate and how it was made (``forecast.distance``'s rungs, the speed book's window where laps were
+    read), dated when it is not the week's longest run by minutes."""
+    day = "" if planned.longest_by_minutes else f" on {planned.date.isoformat()}"
+    window = f", {planned.window_days} days" if planned.window_days else ""
+    return f"est. {km_text(planned.km)}{day} ({planned.method}{window})"
+
+
+def _distance_spike(run: SportRamp) -> str | None:
+    """The spike by distance (E-S07's construct, E-S210): the week's farthest planned run by its estimate
+    (:func:`_estimate`) against the 30-day longest by distance, compared unrounded and shown to the tenth;
+    on a projected reference the longest done as well; the window's runs with no distance counted. Without
+    a planned distance, which run has none and why (enough to say why nothing is compared, so the reference
+    side is not said too, as ``plan_audit`` says it). None when the audit read no distances."""
+    d = run.spike_distance
+    if d is None:
+        return None
+    if d.planned is None:
+        return f"by distance: {d.missing}" if d.missing else None
+    ref, planned = d.reference, d.planned
+    if ref.km is None:
+        return f"by distance: {_estimate(planned)}; no run in the 30 days before the week recorded a distance"
+    line = f"by distance: {_estimate(planned)}, {_against(planned.km, ref.km)} {_distance_reference(ref)}"
+    if ref.planned and ref.done_km != ref.km:
+        line += (f"; {_against(planned.km, ref.done_km)} {km_text(ref.done_km)} done {ref.done_day.isoformat()}"
+                 if ref.done_km else "; no run done in the 30 days recorded a distance")
+    if ref.without_distance:
+        line += f"; {_plural(ref.without_distance, 'run')} in the 30 days with no distance"
+    if ref.without_estimate:
+        line += f"; {_plural(ref.without_estimate, 'planned run')} in them with no estimate"
+    return line
+
+
+def _run_spike(rows: Sequence[SportRamp]) -> str | None:
+    """The longest planned run against the 30-day longest, by minutes and by distance (E-S07, E-S210), first
+    the basis the audit's flag compared on (``ramp.compared_on``: ``constants.LONG_RUN_SPIKE_BASIS``, minutes
+    when a side has no distance); with no run in the 30 days before the week, the planned run alone, with its
+    estimate or why it has none. None with no planned run."""
+    run = next((r for r in rows if r.sport == "run"), None)
+    if run is None or not run.longest_planned_minutes:
+        return None
+    d = run.spike_distance
+    if not run.longest_minutes_30d:
+        alone = f"longest planned run {_n(run.longest_planned_minutes)} min"
+        if d is not None and (d.planned is not None or d.missing):
+            alone += f", {_estimate(d.planned)}" if d.planned is not None else f", {d.missing}"
+        return alone + "; no run in the 30 days before the week"
+    distance = _distance_spike(run)
+    parts = [_minutes_spike(run), *([distance] if distance else [])]
+    return "; ".join(reversed(parts) if compared_on(d) == "distance" else parts)
 
 
 def _intensity_text(week: WeekAudit) -> str:
-    """Planned minutes per sport by domain, then what fell back or did not resolve (E-S188, E-S149)."""
+    """Planned minutes per sport by domain, then what fell back or did not resolve (E-S188, E-S149), each left
+    out at 0, as the rest days' counts are (:func:`day_lines`)."""
     parts: list[str] = []
     for sport in week.distribution.sports:
         bands = [(name, minutes) for name, minutes in (
@@ -322,7 +424,9 @@ def _intensity_text(week: WeekAudit) -> str:
         return "no run, ride or swim planned"
     fallback = sum(s.fallback_minutes for s in week.distribution.sports)
     unresolved = sum(s.unresolved_minutes for s in week.distribution.sports)
-    return "; ".join(parts) + f"; {_n(fallback)} min by RPE or open default, {_n(unresolved)} unresolved"
+    rest = [f"{_n(minutes)} min {words}" for minutes, words in (
+        (fallback, "by RPE or open default"), (unresolved, "unresolved")) if minutes >= 0.5]
+    return "; ".join([*parts, *rest])
 
 
 def _dated(refs: Sequence[HardSessionRef]) -> str:
@@ -373,7 +477,23 @@ def render_week(week: WeekAudit, *, item: WeekFormat | None, today: dt.date) -> 
         intensity=_intensity_text(week),
         hard=_hard_text(week),
         days=day_lines(week.recovery),
+        audit_flags=audit_flags_line(week),
     )
+
+
+def audit_flags_line(week: WeekAudit) -> str:
+    """The dated audit's warnings on the week (``plan_audit``'s flags; WORKLOG D231): each code once, in the
+    audit's order, with the dates of the sessions its flags name (``AuditFlag.dates``), ``LONG_RUN_SPIKE
+    2026-12-13 · STALE_ANCHOR_TARGETS 2026-12-09, 2026-12-11``; ``none`` when there is none. Info-level
+    flags are left out: they compare nothing (no reference) or note what a session cannot measure."""
+    found: dict[str, set[dt.date]] = {}
+    for flag in week.flags:
+        if flag.severity == "warning":
+            found.setdefault(flag.code, set()).update(flag.dates)
+    if not found:
+        return "none"
+    return " · ".join(" ".join([code, ", ".join(d.isoformat() for d in sorted(days))]).rstrip()
+                      for code, days in found.items())
 
 
 def _estimates_text(ramp: RampSection) -> str:
@@ -504,8 +624,9 @@ def _spike_change(iso: str, before: WeekAudit, after: WeekAudit) -> str | None:
     moved = sides[0][1] != sides[1][1]
     executed = not any(r is not None and _projected(r) for r in (was, now))
     if all(planned and reference for planned, reference in sides) and not moved and executed:
-        return f"{iso} run spike: {_against(*sides[0])} → {_against(*sides[1])} the 30-day longest"
-    return f"{iso} run spike: {_spike_side(was, reference=moved)} → {_spike_side(now, reference=moved)}"
+        return f"{iso} run spike: {_against(*sides[0])} → {_against(*sides[1])} the 30-day longest, by minutes"
+    return (f"{iso} run spike: {_spike_side(was, reference=moved)} → {_spike_side(now, reference=moved)}"
+            ", by minutes")
 
 
 def _key(ref: HardSessionRef) -> object:
@@ -670,18 +791,27 @@ def deviations_line(reviews: Sequence[ReviewFormat]) -> str:
     return f"{_plural(len(reviews), 'review')}: " + " · ".join(f"{cause} {n}" for cause, n in counts.items())
 
 
-def _zoning_anchor(anchor: ZoningAnchor) -> str:
-    """``lthr_run 175 bpm 2026-04-15 aging``: an anchor as the transform's set held it on the last day it
-    zoned, its band, and its admission when not fresh (``stale_admitted``, ``provisional_estimate``)."""
+def _zoning_anchor(anchor: ZoningAnchor, today: Mapping[str, AnchorStanding]) -> str:
+    """An anchor that zoned the minutes, by name when it is the one ``anchors`` names today (its value, date and
+    status said there, once: WORKLOG D230); any other, such as one that zoned minutes before a change, as the
+    transform's set held it on the last day it zoned, with its band and its admission when not fresh
+    (``ftp 240 W 2026-10-20 fresh``, ``lthr_run 171 bpm 2025-09-01 stale stale_admitted``)."""
+    standing = today.get(anchor.name)
+    held = standing.anchor if standing is not None else None
+    if (held is not None and held.value is not None and held.source_date == anchor.source_date
+            and round(held.value) == round(anchor.value)):
+        return anchor.name
     day = anchor.source_date.isoformat() if anchor.source_date is not None else "undated"
     words = [w for w in (anchor.band, None if anchor.status == "fresh" else anchor.status) if w]
     return " ".join([anchor.name, f"{anchor.value:.0f}", anchor.unit, day, *words])
 
 
-def _sport_intensity(row: SportIntensity) -> str:
+def sport_intensity(row: SportIntensity, held: Mapping[str, AnchorStanding] | None = None) -> str:
     """One sport's time in zone: each basis's low, mid and high minutes (a domain under half a minute left
     out, as the planned line leaves it), the summary-only minutes apart, the unzoned minutes, then the
-    anchors that zoned them and the minutes zoned on an anchor the day's set no longer holds."""
+    anchors that zoned them (:func:`_zoning_anchor`; one ``held`` holds, as the dose's ``anchors`` line prints
+    it, named alone; ``week_review``, with no such line, passes none) and the minutes zoned on an anchor the
+    day's set no longer holds."""
     parts = []
     for basis, domains in row.domains.items():
         bands = [f"{name} {_n(minutes)}" for name, minutes in domains.items() if minutes >= 0.5]
@@ -692,31 +822,163 @@ def _sport_intensity(row: SportIntensity) -> str:
     text = f"{row.sport} " + ", ".join(parts)
     gone = [f"{_n(row.anchor_gone)} min on {ANCHOR_GONE}"] if row.anchor_gone >= 0.5 else []
     if row.anchors:
-        text += " (zoned on " + ", ".join([*(_zoning_anchor(a) for a in row.anchors), *gone]) + ")"
+        named = dict.fromkeys(_zoning_anchor(a, held or {}) for a in row.anchors)
+        text += " (zoned on " + ", ".join([*named, *gone]) + ")"
     elif gone:
         text += f" ({_n(row.anchor_gone)} min zoned on {ANCHOR_GONE})"
     return text
 
 
-#: What ``intensity_28d`` opens with: time in zone, and where its reader sees it, that heart rate lags short
-#: work (E-S63, E-S206).
-INTENSITY_DONE_HEAD = "time in zone (HR lags short reps), one basis per activity: "
+#: How the time in zone done is counted, and where its reader sees it, that heart rate lags short work (E-S63,
+#: E-S206): said in ``intensity_28d``'s head and in ``week_review``'s legend (``week_sports.LEGEND``).
+INTENSITY_DONE_RULE = "(HR lags short reps), one basis per activity"
+#: What ``intensity_28d`` opens with.
+INTENSITY_DONE_HEAD = f"time in zone {INTENSITY_DONE_RULE}: "
 #: The anchor that zoned minutes the day's set no longer holds (``intensity_done.name_anchors``).
 ANCHOR_GONE = "an anchor no longer selected"
 
 
-def intensity_done_line(rows: Sequence[SportIntensity], *, today: dt.date) -> str:
+def intensity_done_line(
+    rows: Sequence[SportIntensity], *, today: dt.date, anchors: Mapping[str, AnchorStanding] | None = None,
+) -> str:
     """``intensity_28d``: the time in zone of the 28 days to today per sport (``intensity_done``), or that no
-    run, ride or swim was done."""
+    run, ride or swim was done. ``anchors``: today's standings by published name, as :func:`anchors_line`
+    prints them; a zoning anchor one of them holds is named alone."""
     if not rows:
         return f"no run, ride or swim in the {STATE_DAYS} days to {today.isoformat()}"
-    return INTENSITY_DONE_HEAD + "; ".join(_sport_intensity(row) for row in rows)
+    return INTENSITY_DONE_HEAD + "; ".join(sport_intensity(row, anchors) for row in rows)
 
 
-def latest_line(rpe_day: dt.date | None, answer_day: dt.date | None) -> str:
-    none = f"none in {STATE_DAYS} days"
-    return (f"session RPE {rpe_day.isoformat() if rpe_day else none} · check-in answer "
-            f"{answer_day.isoformat() if answer_day else none}")
+#: The load anchors ``anchors`` names, in order: ``audit.anchors.OF_TO_ANCHOR``'s five, run, bike and swim.
+LOAD_ANCHORS: tuple[AnchorId, ...] = tuple(anchor for _, anchor in OF_TO_ANCHOR.values())
+#: The recorded and the planned bases :func:`calibration_text` names on each side, the rest counted together.
+SHOWN_BASES = 2
+
+
+def _standing(standing: AnchorStanding | None, name: str) -> str:
+    """``lthr_run 171 bpm 2026-05-01 current aging``: the value the status names, its own date, the pipeline's
+    status word (``threshold_state.status``) and the evidence's staleness band where it is not fresh and says
+    more than the status (``stale very_stale``); ``css unsupported`` when the pipeline selects nothing."""
+    if standing is None or standing.anchor is None or standing.display is None:
+        return f"{name} {AnchorStatus.UNSUPPORTED.value}"
+    anchor = standing.anchor
+    day = anchor.source_date.isoformat() if anchor.source_date is not None else "undated"
+    band = anchor.staleness_band
+    words = [standing.status.value, *([band.value] if band not in (None, StalenessBand.FRESH)
+                                       and band.value != standing.status.value else [])]
+    return " ".join([name, standing.display, day, *words])
+
+
+def _bases(counts: Mapping[str, int]) -> str:
+    """``pace 12, hr 6``, largest first; past :data:`SHOWN_BASES` the rest's pairs counted together, ``+3 other``."""
+    rest = sum(list(counts.values())[SHOWN_BASES:])
+    shown = [f"{basis} {n}" for basis, n in list(counts.items())[:SHOWN_BASES]]
+    return ", ".join([*shown, *([f"+{rest} other"] if rest else [])])
+
+
+def calibration_text(calibration: RunCalibration) -> str:
+    """``recorded run load median 0.87 of planned, 60 days (n 18, IQR 0.80-0.95; recorded pace 12, hr 6; planned
+    rpe 14, pace 4)``: recorded ÷ planned, its spread and each side's bases (:func:`_bases`;
+    ``analytics.load_calibration``, E-S211)."""
+    return (f"recorded run load median {calibration.median:.2f} of planned, {CALIBRATION_DAYS} days "
+            f"(n {calibration.n}, IQR {calibration.q1:.2f}-{calibration.q3:.2f}; "
+            f"recorded {_bases(calibration.recorded_bases)}; planned {_bases(calibration.planned_bases)})")
+
+
+def anchors_line(statuses: Mapping[AnchorId, AnchorStanding]) -> str:
+    """``anchors``: each sport's load anchors today (:data:`LOAD_ANCHORS`), read through the pipeline only
+    (``audit.anchors.target_anchor_statuses``, ``get_threshold_state``), each with value, date, status and band
+    (:func:`_standing`); the names say the sport."""
+    from traen.analytics.threshold_state.vocabulary import anchor_name
+
+    return ", ".join(_standing(statuses.get(a), anchor_name(a)) for a in LOAD_ANCHORS)
+
+
+def _contained[T](read: Callable[[], T], fallback: T, event: str) -> T:
+    """``read()``, or ``fallback`` when it raises: one line of the state, so the rest of the dose stands. Logged
+    by the exception's type alone (its text can quote stored content). A database error is not contained: it
+    leaves the session unusable, and the whole read answers :data:`DOSE_UNREADABLE`."""
+    try:
+        return read()
+    except SQLAlchemyError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - one line of the state never breaks the dose
+        log.warning(event, error_type=type(exc).__name__)
+        return fallback
+
+
+#: Each reading's name, unit and how its values print (``latest_readings.READ_METRICS``): sleep is named the
+#: device's estimate where it is read (E-S212).
+_READING_TEXT: dict[str, tuple[str, str, str]] = {
+    "overnight_hrv": ("HRV", "ms", ".0f"), "resting_hr": ("resting HR", "bpm", ".1f"),
+    "sleep_duration": ("sleep (device estimate)", "min", ".0f"),
+}
+#: What the readings' figures are, said once before them; the band's word follows the median, and the last
+#: figure is the dated night's own value, named one night (E-S183).
+READINGS_HEAD = "7-day mean (n) vs 28-day median (n), one night"
+
+
+def _value(value: float | None, spec: str) -> str:
+    """A reading's figure, ``-`` for none; a tenth only where it is not whole (``48.3``, ``47``)."""
+    return "-" if value is None else f"{value:{spec}}".removesuffix(".0")
+
+
+def _reading(reading: Reading | None, metric: str, newest: dt.date) -> str:
+    """``HRV 52 ms (6) vs 55 (27) low_outside, 49``: the 7-day mean and its nights against the 28-day median and
+    its nights, the view's word, then the night's own value; its night named only when it is not ``newest``,
+    the night the head names."""
+    name, unit, spec = _READING_TEXT[metric]
+    if reading is None:
+        return f"{name} none in {STATE_DAYS} days"
+    day = "" if reading.night == newest else f" {reading.night.isoformat()}"
+    return (f"{name}{day} {_value(reading.mean_7d, spec)} {unit} ({reading.nights_7d}) vs "
+            f"{_value(reading.median_28d, spec)} ({reading.nights_28d}) {reading.word}, "
+            f"{_value(reading.value, '.0f')}")
+
+
+def _readings_text(readings: dict[str, Reading | None]) -> str:
+    """The readings under :data:`READINGS_HEAD`, headed by the newest of their nights, each other night named on
+    its reading alone."""
+    nights = [r.night for r in readings.values() if r is not None]
+    if not nights:
+        return f"HRV, resting HR and sleep none in {STATE_DAYS} days"
+    newest = max(nights)
+    return (f"to {newest.isoformat()}, {READINGS_HEAD}: "
+            + "; ".join(_reading(r, metric, newest) for metric, r in readings.items()))
+
+
+def _illness_text(spans: Sequence[IllnessSpan] | None) -> str:
+    """The open illnesses by id and first day and the closed ones by id and days (``IllnessSpan.agent_view``),
+    or that illness was not read."""
+    from traen.plan.items_read import ILLNESS_NOT_READ
+
+    if spans is None:
+        return f"illness {ILLNESS_NOT_READ}"
+    if not spans:
+        return f"no illness open or in {STATE_DAYS} days"
+    listed = [span.agent_view() for span in spans]
+    return "illness " + ", ".join(
+        f"{v['id']} open since {v['first_day']}" if span.is_open else f"{v['id']} {v['first_day']} to {v['last_day']}"
+        for span, v in zip(spans, listed, strict=True))
+
+
+def _rated_text(rated: Sequence[Rated]) -> str:
+    """``session RPE 4 run long 95 min 2026-11-28, …``: each rating with its sport, the linked session's
+    workout type and the minutes, newest first."""
+    if not rated:
+        return f"session RPE none in {STATE_DAYS} days"
+    return "session RPE " + ", ".join(
+        " ".join(w for w in (_value(r.rpe, ".1f"), r.sport, r.workout_type, f"{r.minutes} min", r.day.isoformat()) if w)
+        for r in rated)
+
+
+def latest_line(latest: LatestReadings, answer_day: dt.date | None) -> str:
+    """``latest``: any recorded illness first, then the readings against the athlete's own band, the last
+    session RPEs and the check-in answer day, each dated (``traen.analytics.latest_readings``, WORKLOG D232).
+    Values and the view's own words, no verdict."""
+    answer = answer_day.isoformat() if answer_day else f"none in {STATE_DAYS} days"
+    return " · ".join([_illness_text(latest.illnesses), _readings_text(latest.readings), _rated_text(latest.rated),
+                       f"check-in answer {answer}"])
 
 
 def _weeks_to(day: dt.date, today: dt.date) -> str:
@@ -750,37 +1012,43 @@ def phase_line(phases: Sequence[PhaseFormat], today: dt.date) -> str:
     return f"{phase.id} {' '.join(phase.title.split())}, to {phase.ends_on.isoformat()}"
 
 
-def _latest_rpe_day(session: Session, start: dt.date, end: dt.date) -> dt.date | None:
-    """The latest athlete day in ``start`` … ``end`` with a session RPE, through the one resolution
-    (``efficiency.resolve_effort``, its reports loaded first)."""
-    from traen.analytics.activity_history import activities_on_days
-    from traen.analytics.efficiency import resolve_effort
-    from traen.interactions.session_report import reports_by_raw_id
-    from traen.timezone import athlete_day
-
-    activities = activities_on_days(session, start, end)
-    reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities])
-    rated = [athlete_day(a.started_at) for a in activities
-             if resolve_effort(a, reports.get(a.raw_activity_id)).rpe is not None]
-    return max(rated, default=None)
-
-
-def read_state(session: Session, *, today: dt.date) -> DoseState:
-    """The state block, read in the caller's athlete scope."""
+def read_state(session: Session, *, today: dt.date, calibration: bool = False) -> DoseState:
+    """The state block, read in the caller's athlete scope; ``calibration`` for the brief (the module
+    docstring)."""
+    from traen.analytics.audit.anchors import target_anchor_statuses
     from traen.analytics.intensity_done import intensity_done
+    from traen.analytics.latest_readings import read_latest
+    from traen.analytics.load_calibration import run_load_calibration
     from traen.analytics.plan_measures import done_of_planned_between
+    from traen.analytics.threshold_state.vocabulary import anchor_name
     from traen.interactions.store import latest_answer_day
     from traen.plan import items_read
 
     start = today - dt.timedelta(days=STATE_DAYS - 1)
     absorbed, _ = done_of_planned_between(session, start, today, as_of=today, light=True, rehab_apart=True)
+
+    def standings() -> tuple[dict[AnchorId, AnchorStanding], str]:
+        found = target_anchor_statuses(session, evidence_date=today)
+        return found, anchors_line(found)
+
+    statuses, anchors = _contained(standings, ({}, ANCHORS_UNREADABLE), "dose anchors read failed")
+    by_name = {anchor_name(anchor_id): standing for anchor_id, standing in statuses.items()}
+
+    def calibrated() -> str | None:
+        found = run_load_calibration(session, today=today)
+        return calibration_text(found) if found is not None else None
+
     return DoseState(
         goal=goal_line(items_read.open_goals(session), today),
         phase=phase_line(items_read.set_phases(session), today),
         absorbed_28d=absorbed_table(absorbed, today=today),
-        intensity_28d=intensity_done_line(intensity_done(session, start=start, end=today), today=today),
+        intensity_28d=intensity_done_line(intensity_done(session, start=start, end=today), today=today,
+                                          anchors=by_name),
+        anchors=anchors,
+        calibration=(_contained(calibrated, CALIBRATION_UNREADABLE, "dose calibration read failed")
+                     if calibration else None),
         deviations_28d=deviations_line(items_read.reviews_between(session, start, today)),
-        latest=latest_line(_latest_rpe_day(session, start, today), latest_answer_day(session, start, today)),
+        latest=latest_line(read_latest(session, first=start, today=today), latest_answer_day(session, start, today)),
     )
 
 
@@ -805,7 +1073,7 @@ def _place(content: dict | None) -> tuple[str, dt.date] | None:
 
 def read_dose(
     session: Session, iso_weeks: Sequence[str], *, today: dt.date, before: Mapping[str, dict | None] | None = None,
-    after: Mapping[str, dict | None] | None = None,
+    after: Mapping[str, dict | None] | None = None, calibration: bool = False,
 ) -> Dose:
     """The dose of ``iso_weeks`` (any order, repeats allowed) as stored now: the first
     ``MAX_AUDIT_WEEKS`` of them, earliest first, each from the dated audit, and the state.
@@ -813,7 +1081,8 @@ def read_dose(
     ``before`` and ``after`` are a committed write's ``SessionsResult.before`` and ``after``, given for
     that write's answer only: ``changed`` then opens the dose, :data:`CHANGED_NOTHING` alone when
     they are empty, else the weeks as the write found them against the weeks as it left them, read in
-    one pass with the weeks as stored (``audit_read.build_write_audits``)."""
+    one pass with the weeks as stored (``audit_read.build_write_audits``). ``calibration``: the brief's
+    (:func:`read_state`)."""
     from traen.coach.audit_read import build_dated_audit, build_write_audits
     from traen.plan import items_read
 
@@ -846,7 +1115,7 @@ def read_dose(
         changed = changed_lines(prior, written, touched, places=places) if before else [CHANGED_NOTHING]
     return Dose(
         changed=changed,
-        state=read_state(session, today=today),
+        state=read_state(session, today=today, calibration=calibration),
         weeks=[render_week(audited[iso], item=items.get(iso), today=today) for iso in shown],
         more=more,
     )
@@ -862,16 +1131,25 @@ def _labelled(label: str, value: str) -> list[str]:
 
 def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
     """A dose as plain lines, each field under the name ``put_sessions``' ``dose`` gives it: the
-    state, then each week headed by its ISO week (and its name in ``names``) and its ``week`` line.
-    No ``changed``: the brief reads no write."""
+    state, then each week headed by its ISO week (and its name in ``names``) and its ``week`` line. The
+    sports tables' column names are said once, over the first week's; a later week's rows name that week's
+    columns as theirs. No ``changed`` and no ``audit_flags``: the brief reads no write (WORKLOG D231)."""
     names = names or {}
     state = dose.state
     lines = [f"goal: {state.goal}", f"phase: {state.phase}", *_labelled("absorbed_28d", state.absorbed_28d),
-             f"intensity_28d: {state.intensity_28d}", f"deviations_28d: {state.deviations_28d}",
-             f"latest: {state.latest}"]
+             f"intensity_28d: {state.intensity_28d}", f"anchors: {state.anchors}",
+             *([f"calibration: {state.calibration}"] if state.calibration is not None else []),
+             f"deviations_28d: {state.deviations_28d}", f"latest: {state.latest}"]
+    headed: str | None = None
     for week in dose.weeks:
         name = f" {names[week.iso_week]}" if week.iso_week in names else ""
-        lines += [f"{week.iso_week}{name}: {week.week}", *_labelled("sports", week.sports)]
+        lines.append(f"{week.iso_week}{name}: {week.week}")
+        header, _, rows = week.sports.partition("\n")
+        if headed is not None and header == "\t".join(SPORT_COLUMNS) and rows:
+            lines += [f"sports ({headed}'s columns):", *rows.splitlines()]
+        else:
+            lines += _labelled("sports", week.sports)
+            headed = headed or week.iso_week
         if week.run_spike is not None:
             lines.append(f"run_spike: {week.run_spike}")
         lines += [f"intensity: {week.intensity}", f"hard: {week.hard}", f"days: {week.days[0]}", *week.days[1:]]
@@ -881,8 +1159,9 @@ def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
 
 
 def brief_dose(session: Session, *, today: dt.date) -> list[str]:
-    """The brief's training dose (``traen.coach.items.brief``, which takes it injected): the state and
-    this ISO week's and the next's dose, as :func:`read_dose` reads them, as :func:`dose_lines`."""
+    """The brief's training dose (``traen.coach.items.brief``, which takes it injected): the state with its
+    ``calibration`` and this ISO week's and the next's dose, as :func:`read_dose` reads them, as
+    :func:`dose_lines`."""
     this, following = iso_week_of(today), iso_week_of(today + dt.timedelta(days=7))
-    dose = read_dose(session, [this, following], today=today)
+    dose = read_dose(session, [this, following], today=today, calibration=True)
     return dose_lines(dose, names={this: "this week", following: "next week"})

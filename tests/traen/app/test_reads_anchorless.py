@@ -172,7 +172,7 @@ def test_an_anchored_sport_gets_no_line_and_the_anchorless_one_still_does():
     assert BIKE_LTHR_LINE in benchmarks_bike["notes"]
     # The run four days ago lands in this week only late in the week; either
     # way the bike says only its LTHR line and the run, when present, says its line.
-    if "run" not in totals["by_sport"]:
+    if "run" not in {line.split("\t")[0] for line in totals["by_sport"].splitlines()[1:]}:
         assert totals["load_basis_note"] == BIKE_LTHR_LINE
     else:
         assert totals["load_basis_note"].endswith(f"{RUN_LINE}; {BIKE_LTHR_LINE}")

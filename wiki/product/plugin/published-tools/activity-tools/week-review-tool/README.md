@@ -10,7 +10,8 @@ depends_on: [session-status, execution-flags]
 Claude starts here for a week: this week by default, any ISO week, or the last complete one. It returns
 each day's activities by key, each planned session once with its id, date, status and adherence, the
 week's totals with how the load was scored, wellness flags, efficiency, and the flags of the last 28
-days' execution.
+days' execution. [Each sport's row](week-sports/README.md) holds its planned minutes and load beside
+what was done.
 
 With detail, it lays what was done over each planned session: the status refined to partial or
 modified, the deltas, zones, sets, the prediction, heart rate against what was expected, and the

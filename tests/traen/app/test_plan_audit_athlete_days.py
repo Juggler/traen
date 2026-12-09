@@ -137,11 +137,11 @@ def test_the_baselines_count_a_late_evening_run_on_its_local_day(zone):
     sunday = dt.date(2026, 10, 11)
     late = SimpleNamespace(
         sport_type=SportType.RUN, started_at=dt.datetime(2026, 10, 11, 23, 30, tzinfo=zone).astimezone(dt.UTC),
-        duration_minutes=60, load_score=60.0,
+        duration_minutes=60, load_score=60.0, distance_km=None,
     )
     early = SimpleNamespace(
         sport_type=SportType.RUN, started_at=dt.datetime(2026, 10, 12, 0, 30, tzinfo=zone).astimezone(dt.UTC),
-        duration_minutes=90, load_score=90.0,
+        duration_minutes=90, load_score=90.0, distance_km=None,
     )
     run = compute_baselines([late, early], end_date=sunday, sports=["run"], zone=zone)["run"]
     assert run.weekly_avg_minutes_28d == 15.0  # the Sunday hour only

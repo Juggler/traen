@@ -1,0 +1,195 @@
+"""The latest readings of the days to today, as values: what the dose's ``latest`` prints (WORKLOG D232).
+
+The dose's state sets the internal response beside the external load it shows (E-S189): each reading a value
+against the athlete's own band, dated, with the band's own word; never a readiness verdict. Every number is the
+``wellness`` tool's, read by the wellness view's functions on the same rows and the same ill days, so the two
+never disagree; this module chooses what to read and restates no rule of the view's.
+
+- **HRV**: the overnight HRV's 7-day trend against its reference over the window
+  (``wellness_view.compute_hrv_trend_signal``, as the ``wellness`` tool's ``hrv_trend``): the back-transformed
+  mean of the ln values of the 7 nights to its newest night and how many nights it holds, against the median
+  and nights of the 28 nights before those seven, which share none with them; its word: the band's
+  (``typical``, ``low_outside``, ``high_outside``) or, while too few nights stand for one, the state's
+  (``insufficient_data``, ``provisional``), never the streak's candidate words (E-S84, E-S183). That newest
+  night's own value beside it, one night. Garmin's ``hrv_7day_avg`` is never read: its method is not disclosed
+  (E-S86).
+- **Resting HR and sleep**: each metric's band on its newest observed night in the window
+  (``wellness_view.daily_baselines`` on the metric's own ``METRIC_CFG``): the 7-day mean to that night and its
+  nights, against the chronic median and nights of the 28 nights before that night, which hold six of the
+  mean's seven, so the two overlap; the 7-day mean's level on that band (the word ``week_review``'s ``7d_mean``
+  flags read) or ``insufficient_data`` while the view scores none, followed by :data:`PROVISIONAL` while the
+  band is (the view's ladder: from ``LADDER_PROVISIONAL_MIN_N`` nights, below ``LADDER_ESTABLISHED_MIN_N``, the
+  HRV reference's own counts); then the night's own value (E-S98). Sleep is its duration, the device's estimate
+  of total sleep time, which a wrist tracker overestimates (E-S212); Garmin's sleep score is not read.
+- **Recorded illness** (``traen.plan.items_read``, the one reader of its days, WORKLOG D221): the ill days of
+  the reach the references read, handed to both as the ``wellness`` tool hands them, so the references leave
+  them out exactly as the tool's do (E-S200); then the illnesses listed: the open ones and those that fall in
+  the window, the 28 days to today (``IllnessSpan.overlaps``). One whose days lie only in the reach before the
+  window is not listed, though the references leave its nights out. A role that cannot read the plan store
+  (``items_readable``) reads none and is told so (``illnesses`` None), never that there was none.
+- **Session RPE**: the :data:`RATED_SHOWN` newest activities of the window with a rating, through the one
+  resolution (``efficiency.resolve_effort``, the reports loaded first), each with its day, sport and minutes and
+  the workout type of the session its stored link names (none for an activity with no link).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+
+from sqlalchemy.orm import Session
+
+from traen.analytics.wellness_view import (
+    METRIC_CFG,
+    BaselineStatus,
+    HrvTrendSignal,
+    baseline_day_value,
+    compute_hrv_trend_signal,
+    context_days,
+    daily_baselines,
+    fetch_wellness_observations,
+)
+from traen.db.models import WellnessMetric, WellnessStatus
+from traen.plan.items_read import IllnessSpan
+
+#: The metrics read, in the order printed: HRV, then resting HR and sleep duration (``BANDED``).
+READ_METRICS = (WellnessMetric.OVERNIGHT_HRV, WellnessMetric.RESTING_HR, WellnessMetric.SLEEP_DURATION)
+#: The metrics read on their band rather than as the HRV trend.
+BANDED = (WellnessMetric.RESTING_HR, WellnessMetric.SLEEP_DURATION)
+#: How many rated sessions are shown, newest first.
+RATED_SHOWN = 3
+#: The word for a 7-day mean the view does not score (fewer than its 5 nights, or no band yet): the HRV
+#: trend's own word for too few nights.
+INSUFFICIENT = "insufficient_data"
+#: Said after a band's word while its 28 days hold fewer nights than a full reference (the view's ladder,
+#: ``BaselineStatus.PROVISIONAL``): the HRV trend's own word for its reference at that count.
+PROVISIONAL = BaselineStatus.PROVISIONAL
+
+
+@dataclass(frozen=True, slots=True)
+class Reading:
+    """One metric's reading on its newest observed night of the window."""
+
+    metric: str
+    #: The newest night in the window with an observed value.
+    night: dt.date
+    #: That night's own value.
+    value: float
+    #: The 7-day mean to ``night`` (HRV: back-transformed from ln) and the nights it holds; None below the view's
+    #: floor for HRV.
+    mean_7d: float | None
+    nights_7d: int
+    #: The 28-day reference's median and its nights; None while too few nights stand.
+    median_28d: float | None
+    nights_28d: int
+    #: The view's word for the 7-day mean, on a band followed by :data:`PROVISIONAL` while it is one (the module
+    #: docstring).
+    word: str
+
+
+@dataclass(frozen=True, slots=True)
+class Rated:
+    """One session's rating (``resolve_effort``) with what it rated."""
+
+    day: dt.date
+    sport: str
+    workout_type: str | None
+    minutes: int
+    rpe: float
+
+
+@dataclass(frozen=True, slots=True)
+class LatestReadings:
+    """The readings of the window, each metric None when it holds no observed night."""
+
+    readings: dict[str, Reading | None]
+    #: Newest first, at most :data:`RATED_SHOWN`.
+    rated: list[Rated]
+    #: The open illnesses and the closed ones in the window, by first day; None when not read.
+    illnesses: tuple[IllnessSpan, ...] | None
+
+
+def _hrv(signal: HrvTrendSignal | None) -> Reading | None:
+    """The HRV trend as a reading: its band's word, or its state's while it has no band."""
+    if signal is None:
+        return None
+    return Reading(
+        metric=WellnessMetric.OVERNIGHT_HRV.value, night=signal.as_of, value=signal.latest_ms,
+        mean_7d=signal.trend_7d_geomean_ms, nights_7d=signal.trend_7d_n, median_28d=signal.reference_median_ms,
+        nights_28d=signal.reference_n, word=signal.band or signal.state,
+    )
+
+
+def _banded(readings: dict, metric: WellnessMetric, first: dt.date, today: dt.date, ill: frozenset[dt.date],
+            ) -> Reading | None:
+    """``metric`` on its band (``daily_baselines``) on its newest observed night from ``first`` to ``today``."""
+    days = (today - dt.timedelta(days=back) for back in range((today - first).days + 1))
+    night = next((day for day in days if baseline_day_value(readings, metric.value, day, today) is not None), None)
+    if night is None:
+        return None
+    (band,) = daily_baselines(readings, metric.value, [night], today=today, cfg=METRIC_CFG[metric.value], ill_days=ill)
+    return Reading(
+        metric=metric.value, night=night, value=band.observed_value, mean_7d=band.rolling_7d_mean,
+        nights_7d=band.rolling_7d_n, median_28d=band.chronic_median, nights_28d=band.chronic_n,
+        word=" ".join([band.deviation_rolling_7d or INSUFFICIENT,
+                       *([PROVISIONAL] if band.status == BaselineStatus.PROVISIONAL else [])]),
+    )
+
+
+def _illnesses(session: Session, first: dt.date, reach: dt.date, today: dt.date,
+               ) -> tuple[tuple[IllnessSpan, ...] | None, frozenset[dt.date]]:
+    """The illnesses shown (open, or with a day in ``first`` … ``today``) and the ill days from ``reach`` to
+    ``today``; (None, no days) on a role that cannot read the plan store."""
+    from traen.plan.items_read import ill_days, illness_spans, items_readable
+
+    if not items_readable(session):
+        return None, frozenset()
+    spans = illness_spans(session, today=today)
+    shown = tuple(span for span in spans if span.is_open or span.overlaps(first, today, today))
+    return shown, frozenset(ill_days(spans, reach, today, today=today))
+
+
+def _rated(session: Session, first: dt.date, today: dt.date) -> list[Rated]:
+    """The newest :data:`RATED_SHOWN` activities of ``first`` … ``today`` with a rating, newest first."""
+    from traen.analytics.activity_history import activities_on_days
+    from traen.analytics.efficiency import resolve_effort
+    from traen.interactions.session_report import reports_by_raw_id
+    from traen.plan.match_source import plan_sessions_for_links
+    from traen.timezone import athlete_day
+
+    activities = activities_on_days(session, first, today)
+    reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities])
+    rated = [(a, effort.rpe) for a in reversed(activities)
+             if (effort := resolve_effort(a, reports.get(a.raw_activity_id))).rpe is not None][:RATED_SHOWN]
+    linked = plan_sessions_for_links(session, [a.planned_session_id for a, _ in rated])
+
+    def workout_type(link: str | None) -> str | None:
+        """The stored prescription's ``general_info.workout_type``; none for an ``other`` session, which has no
+        vocabulary, and for a link that names no stored session."""
+        row = linked.get(link) if link else None
+        info = row.prescription.get("general_info") if row is not None and isinstance(row.prescription, dict) else None
+        named = info.get("workout_type") if isinstance(info, dict) else None
+        return named if isinstance(named, str) else None
+
+    return [Rated(day=athlete_day(a.started_at), sport=a.sport_type.value,
+                  workout_type=workout_type(a.planned_session_id), minutes=a.duration_minutes, rpe=rpe)
+            for a, rpe in rated]
+
+
+def read_latest(session: Session, *, first: dt.date, today: dt.date) -> LatestReadings:
+    """The readings of ``first`` … ``today`` (the module docstring), in the caller's athlete scope: the window's
+    and the reach's rows read once, as ``wellness_view.get_wellness_view`` reads them."""
+    names = [m.value for m in READ_METRICS]
+    illnesses, ill = _illnesses(session, first, first - dt.timedelta(days=context_days(names, ill=True)), today)
+    rows = fetch_wellness_observations(
+        session, first - dt.timedelta(days=context_days(names, ill=bool(ill))), today, metrics=list(READ_METRICS))
+    readings = {(row.date, row.metric.value): row for row in rows}
+    hrv = {row.date: row.value for row in rows if row.metric == WellnessMetric.OVERNIGHT_HRV
+           and row.status == WellnessStatus.OBSERVED and row.value is not None}
+    signal = compute_hrv_trend_signal(hrv, window_start=first, window_end=today, ill_days=ill)
+    return LatestReadings(
+        readings={WellnessMetric.OVERNIGHT_HRV.value: _hrv(signal),
+                  **{m.value: _banded(readings, m, first, today, ill) for m in BANDED}},
+        rated=_rated(session, first, today),
+        illnesses=illnesses,
+    )

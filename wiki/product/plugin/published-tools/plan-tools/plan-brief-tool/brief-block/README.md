@@ -33,6 +33,6 @@ A commitment, planned or recorded, is never a longest. Rehab is
 - AC-5: WHEN a week has nothing stored, or a stored session there no longer reads THEN its planned side
   reads `-`, the unreadable one is counted below the table, and the other weeks stand.
   verified: tests/traen/plan_items/test_brief_block.py::test_nothing_stored_or_a_week_unread_reads_dash_on_the_planned_side, tests/traen/plan_items/test_brief.py::test_a_stored_session_whose_day_reads_as_no_date_leaves_the_drift_read_standing
-- AC-6: WHEN the legend is printed THEN it names this week, today, and that a planned load is estimated
-  on today's thresholds while a done load is as stored.
-  verified: tests/traen/plan_items/test_brief_block.py::test_the_legend_names_this_week_today_and_how_each_load_is_had
+- AC-6: WHEN the legend is printed THEN it names this week and that a planned load is estimated on
+  today's thresholds while a done load is as stored.
+  verified: tests/traen/plan_items/test_brief_block.py::test_the_legend_names_this_week_and_how_each_load_is_had

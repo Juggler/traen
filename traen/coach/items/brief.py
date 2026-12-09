@@ -99,8 +99,14 @@ FIXED_MARK_CHARS = 18_000
 #: cap, 28 days zoned on heart rate and power on two FTPs and two LTHRs, strength, rehab and a weekday
 #: commute in both weeks: 6,041 (dose 4,633 with its days dated in full, weeks 1,408) on the peak day,
 #: 5,909 on the label-heavy day. On D200's plan they measure 4,103 (dose 3,135, weeks 968; the brief
-#: 22,701 of 24,000, no cut).
-DOSE_MARK_CHARS = 6_200
+#: 22,701 of 24,000, no cut). With the run spike by distance beside the minutes (D229), the anchors
+#: line and the run calibration (D230), the anchors' values moved out of ``intensity_28d``, every anchor
+#: on record, each run done with a lap and six runs matched: 6,425 (dose 5,017, weeks 1,408) on the peak
+#: day. With the latest readings as values at their largest too (D232), 6,906, the goals and phase pushed
+#: out, so the dose and weeks were trimmed (D232): joined, 6,378 (dose 5,043, weeks 1,335) on the peak day,
+#: its brief 23,914 of 24,000 with goals one line each and the phase without its method; 6,246 on the
+#: label-heavy day; on D200's plan 3,991 (dose 3,097, weeks 894; the brief 22,589, no cut) (2026-12-09).
+DOSE_MARK_CHARS = 6_400
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.
