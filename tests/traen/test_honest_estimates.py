@@ -228,16 +228,43 @@ def test_the_dose_renderer_may_say_why_the_ratio_is_absent_and_must_exist(scratc
     ("traen/analytics/audit/models.py", "\n\nclass _Ramp:\n    wow_ratio: float | None = None\n", "wow_ratio"),
     ("traen/analytics/audit/ramp.py", "\n\ndef _x(row):\n    return getattr(row, 'wow_ratio')\n", "wow_ratio"),
     ("traen/analytics/load.py", "\n\ndef _x(load_change_pct=None):\n    return load_change_pct\n", "load_change_pct"),
+    # the acute:chronic ratio's other names, the incident's own rename (#425) among them, in a load tool
+    ("traen/analytics/load.py", "\n_ROW = {'chronic_ratio': None}\n", "chronic_ratio"),
+    ("traen/app/tools/reads.py", '\n_ROW = {"acute_chronic": None, "chronic_ramp": None}\n', "acute_chronic"),
+    # the ratio under a name no list holds: a CTL or an ATL divided, or divided by
+    ("traen/analytics/forecast/projection.py", "\n\ndef _x(atl, ctl):\n    return atl / ctl\n",
+     "divides atl by ctl"),
+    ("traen/analytics/load.py", "\n\ndef _x(point):\n    return round(point.atl / point.ctl, 2)\n",
+     "divides point.atl by point.ctl"),
+    ("traen/coach/forecast_read.py", "\n\ndef _x(row, form):\n    form //= row['fx_ctl']\n    return form\n",
+     "divides form by row['fx_ctl']"),
+    # a subpackage a package grows is read with it
+    ("traen/analytics/forecast/per_sport/__init__.py", "\nacwr = None\n", "acwr"),
 ])
 def test_no_load_tool_or_audit_spells_a_ratio_field(scratch_tree, target, plant, finding):
     """WORKLOG D227: `training_forecast`'s `acwr` and `ramp_pct`, `training_load`'s `acwr` and
     `load_change_pct` and the audit's `wow_ratio` left the tools (E-S20, E-S35); the guard fails each
-    coming back, as a name or as a string a dump's key or a `getattr` would take."""
+    coming back, as a name or as a string a dump's key or a `getattr` would take, and the ratio itself
+    under a new name, a CTL or an ATL divided in a load tool."""
     assert domain_rules.check_audit_has_no_acwr().ok
     path = scratch_tree / target
-    path.write_text(path.read_text(encoding="utf-8") + plant, encoding="utf-8")
+    path.parent.mkdir(exist_ok=True)
+    path.write_text((path.read_text(encoding="utf-8") if path.exists() else "") + plant, encoding="utf-8")
     result = domain_rules.check_audit_has_no_acwr()
     assert not result.ok and f"{target}:" in result.detail and finding in result.detail, result.detail
+
+
+@pytest.mark.parametrize("plant", [
+    # a division beside a CTL, not of one: the 28-day minutes per week, as `per_sport_state` gives them
+    "\n\ndef _x(ctl, minutes_28d):\n    return ctl - minutes_28d / 4.0\n",
+    # a word that holds the letters, not the name
+    "\n\ndef _x(exactly, atlas):\n    return exactly / atlas\n",
+])
+def test_a_load_tool_may_divide_beside_a_ctl(scratch_tree, plant):
+    path = scratch_tree / "traen/analytics/load.py"
+    path.write_text(path.read_text(encoding="utf-8") + plant, encoding="utf-8")
+    result = domain_rules.check_audit_has_no_acwr()
+    assert result.ok, result.detail
 
 
 def test_a_load_tools_docstring_may_say_why_a_ratio_is_absent_and_its_module_must_exist(scratch_tree):

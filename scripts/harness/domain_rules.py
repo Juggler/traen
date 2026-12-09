@@ -1137,9 +1137,6 @@ def check_athlete_input_noted() -> CheckResult:
                                    "and nothing else names it.")
 
 
-#: Identifiers that carry an acute:chronic ratio. None may appear in the plan audit
-#: (``check_audit_has_no_acwr``).
-AUDIT_RATIO_IDENTIFIER = re.compile(r"acwr|chronic_ratio|acute_chronic|chronic_ramp", re.IGNORECASE)
 #: The audit's pure assembler. A module under ``traen/`` that names it is the audit's DB-backed
 #: entry (``traen/coach/audit_read.py``, above the analytics since code-quality piece 13), and
 #: ``check_audit_has_no_acwr`` reads it with the package.
@@ -1149,17 +1146,24 @@ AUDIT_LOAD_MODULE = "traen.analytics.load"
 #: The session write's answer, which renders the audit's figures as its dose (WORKLOG D198): read
 #: with the audit, and held to two rules more (``check_audit_has_no_acwr``).
 DOSE_RENDERER = "traen/coach/dose.py"
-#: A ratio against a baseline as an output field: the acute:chronic ratio (E-S35), the planned week over
-#: the one before (``wow_ratio``, ``ramp_pct``; E-S20) and a period's load over the one before
-#: (``load_change_pct``). None has support as more than a description, and a printed ratio invites a
-#: threshold, so no tool prints one (WORKLOG D227): no name and no string (a dump's key, a ``getattr``) in
-#: the audit's code, the dose or :data:`RATIO_FIELD_MODULES` may spell one.
-RATIO_FIELD = re.compile(r"acwr|wow_ratio|ramp_pct|load_change_pct", re.IGNORECASE)
-#: The code that builds ``training_load``'s and ``training_forecast``'s outputs, a file or a package: each
-#: must exist, so a move cannot take it out of the rule.
+#: The spellings of a ratio against a baseline, the one list: the acute:chronic ratio under each name it
+#: has had (``acwr``; ``chronic_ratio``, the name it came back under in #425; ``acute_chronic``,
+#: ``chronic_ramp``; E-S35), the planned week over the one before (``wow_ratio``, ``ramp_pct``; E-S20) and
+#: a period's load over the one before (``load_change_pct``). None has support as more than a description,
+#: and a printed ratio invites a threshold, so no tool prints one (WORKLOG D227).
+RATIO_NAMES = ("acwr", "chronic_ratio", "acute_chronic", "chronic_ramp", "wow_ratio", "ramp_pct", "load_change_pct")
+#: Any of :data:`RATIO_NAMES` inside a name or a string: no name and no string (a dump's key, a ``getattr``)
+#: in the audit's code, the dose or :data:`RATIO_FIELD_MODULES` may spell one.
+RATIO_FIELD = re.compile("|".join(RATIO_NAMES), re.IGNORECASE)
+#: The code that builds ``training_load``'s and ``training_forecast``'s outputs, a file or a package (read
+#: with its subpackages): each must exist, so a move cannot take it out of the rule.
 RATIO_FIELD_MODULES = (
     "traen/analytics/load.py", "traen/analytics/forecast", "traen/coach/forecast_read.py", "traen/app/tools/reads.py",
 )
+#: A name, attribute or string that names a CTL or an ATL as a word of its own (``ctl``, ``seed.atl``,
+#: ``fx_ctl``, ``row["ctl"]``; not ``exactly``): divided, or divided by, in :data:`RATIO_FIELD_MODULES` it
+#: is the acute:chronic ratio, or TSB as a share of CTL, under a name no list holds.
+CURVE_OPERAND = re.compile(r"(?:^|_)(?:ctl|atl)(?:_|$)", re.IGNORECASE)
 #: A 28-day or previous-week figure: a dose figure divided by one, or one divided by anything, is a
 #: ratio against a baseline (E-S35, E-S20). The second form catches the dose's two difference columns,
 #: ``vs_prev_week_min`` and ``vs_avg_28d_min`` (item 1b, WORKLOG D201), turned back into a percentage
@@ -1234,14 +1238,35 @@ def _ratio_field_offenders(path: Path, rel: str) -> list[str]:
     return offenders
 
 
+def _curve_division_offenders(path: Path, rel: str) -> list[str]:
+    """Every ``/`` or ``//`` in ``path``, augmented too, with an operand that names a CTL or an ATL
+    (:data:`CURVE_OPERAND`, in a name, an attribute or a string such as a row's key)."""
+    offenders: list[str] = []
+    for node in walked(parsed(path)):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv)):
+            operands = node.left, node.right
+        elif isinstance(node, ast.AugAssign) and isinstance(node.op, (ast.Div, ast.FloorDiv)):
+            operands = node.target, node.value
+        else:
+            continue
+        words = [n for o in operands for n in _named(o)] + [
+            c.value for o in operands for c in ast.walk(o) if isinstance(c, ast.Constant) and isinstance(c.value, str)
+        ]
+        if any(CURVE_OPERAND.search(word) for word in words):
+            offenders.append(f"{rel}:{node.lineno}: divides {ast.unparse(operands[0])} by "
+                             f"{ast.unparse(operands[1])}, a CTL or an ATL")
+    return offenders
+
+
 def _ratio_field_paths() -> tuple[list[Path], list[str]]:
-    """The files of :data:`RATIO_FIELD_MODULES`, and a finding for each one that is gone."""
+    """The files of :data:`RATIO_FIELD_MODULES`, a package's subpackages included, and a finding for
+    each one that is gone."""
     files: list[Path] = []
     missing: list[str] = []
     for rel in RATIO_FIELD_MODULES:
         path = _paths.ROOT / rel
         if path.is_dir():
-            files += sorted(path.glob("*.py"))
+            files += sorted(path.rglob("*.py"))
         elif path.is_file():
             files.append(path)
         else:
@@ -1274,11 +1299,10 @@ def check_audit_has_no_acwr(package: Path | None = None) -> CheckResult:
     5,200-runner cohort a single run more than 10 % longer than the longest of the last 30 days raised
     the injury rate while the week-to-week ratio did not (Frandsen et al. 2025). So the audit keeps the running spike
     check and shows the 28-day average and the week before only as numbers. This reads the audit's code,
-    `traen/analytics/audit/*.py` and every module under `traen/` that names its assembler
-    `AUDIT_ASSEMBLER` in code (its DB-backed entry, `traen/coach/audit_read.py`), and fails on an identifier
-    matching `AUDIT_RATIO_IDENTIFIER`, an import of `traen.analytics.load` (whose ATL over CTL is the ACWR)
-    in any form (`import`, `from traen.analytics import load`, a relative import; `import_targets`), or
-    a `FlagCode` value naming a ratio; comments and docstrings may say why it is absent. It fails too
+    `traen/analytics/audit/` and every module under `traen/` that names its assembler `AUDIT_ASSEMBLER` in
+    code (its DB-backed entry, `traen/coach/audit_read.py`), and fails on an import of
+    `traen.analytics.load` (whose ATL over CTL is the ACWR) in any form (`import`, `from traen.analytics
+    import load`, a relative import; `import_targets`), or a `FlagCode` value naming a ratio. It fails too
     when no module outside the package names the assembler: the entry was renamed or moved, and would
     have left the guard (code-quality piece 13). It reads the session write's dose renderer too
     (`DOSE_RENDERER`, which shows the audit's figures to the model after every write, WORKLOG D198)
@@ -1288,15 +1312,19 @@ def check_audit_has_no_acwr(package: Path | None = None) -> CheckResult:
     subtractions (E-S193): any division inside the functions that compute them
     (`DOSE_DIFFERENCE_FUNCTIONS`) fails, whatever its operands are named, and so does one of them gone
     missing; the run spike, over the 30-day longest, is the one percentage there. A missing renderer
-    fails too. Last, the ratio fields (`RATIO_FIELD`: `acwr`, `wow_ratio`, `ramp_pct`,
-    `load_change_pct`, which `plan_audit`, `training_forecast` and `training_load` printed until
-    2026-12-09) may not be spelled as a name or a string, a docstring excepted, in the audit's code,
-    the dose or the code that builds `training_load` and `training_forecast` (`RATIO_FIELD_MODULES`,
-    each of which must exist; `_ratio_field_offenders`). Fix: drop the ratio, or teach the check where
-    the entry, the renderer or the module went. `package` is for tests.
+    fails too. Then no ratio name (`RATIO_NAMES`: the acute:chronic ratio under each of its names, and
+    `wow_ratio`, `ramp_pct` and `load_change_pct`, which `plan_audit`, `training_forecast` and
+    `training_load` printed until 2026-12-09) may be spelled as a name or a string, a docstring
+    excepted, in the audit's code, the dose or the code that builds `training_load` and
+    `training_forecast` (`RATIO_FIELD_MODULES`, each of which must exist, a package read with its
+    subpackages; `_ratio_field_offenders`). Last, the load tools' code, which holds the CTL and ATL, may
+    divide neither by nor into one (`CURVE_OPERAND`, `_curve_division_offenders`): the ratio under a new
+    name. Comments and docstrings may say why a ratio is absent. Fix: drop the ratio, or teach the check
+    where the entry, the renderer or the module went. `package` is for tests.
     Incident: 2026-09-28, #425 — removed after it had come back as `chronic_ratio` under another name.
     """
     package = package or _paths.ROOT / "traen" / "analytics" / "audit"
+    audit = sorted(package.rglob("*.py"))
     offenders: list[str] = []
     entries = _audit_entries(package)
     if not entries:
@@ -1311,29 +1339,14 @@ def check_audit_has_no_acwr(package: Path | None = None) -> CheckResult:
     else:
         offenders.append(f"{DOSE_RENDERER} is missing: the dose renderer moved or was renamed; teach this check "
                          "where it went")
-    for path in [*sorted(package.glob("*.py")), *entries]:
-        tree = parsed(path)
+    for path in [*audit, *entries]:
         under_root = path.is_relative_to(_paths.ROOT)
         rel = path.relative_to(_paths.ROOT).as_posix() if under_root else path.name
         own_package = _package_of(path) if under_root else []
-        for node in walked(tree):
-            names: list[str] = []
-            if isinstance(node, ast.Name):
-                names.append(node.id)
-            elif isinstance(node, ast.Attribute):
-                names.append(node.attr)
-            elif isinstance(node, ast.arg):
-                names.append(node.arg)
-            elif isinstance(node, ast.keyword) and node.arg:
-                names.append(node.arg)
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                names.append(node.name)
-            elif isinstance(node, (ast.Import, ast.ImportFrom)) and any(
+        for node in walked(parsed(path)):
+            if isinstance(node, (ast.Import, ast.ImportFrom)) and any(
                     _matches(target, AUDIT_LOAD_MODULE) for target in import_targets(node, own_package)):
                 offenders.append(f"{rel}:{node.lineno}: imports {AUDIT_LOAD_MODULE}")
-            offenders += [
-                f"{rel}:{node.lineno}: {name}" for name in names if AUDIT_RATIO_IDENTIFIER.search(name)
-            ]
             if (
                 isinstance(node, ast.Assign)
                 and any(isinstance(t, ast.Name) and t.id == "FlagCode" for t in node.targets)
@@ -1342,13 +1355,15 @@ def check_audit_has_no_acwr(package: Path | None = None) -> CheckResult:
                     f"{rel}:{node.lineno}: flag code {c.value}"
                     for c in ast.walk(node.value)
                     if isinstance(c, ast.Constant) and isinstance(c.value, str)
-                    and (AUDIT_RATIO_IDENTIFIER.search(c.value) or "RATIO" in c.value)
+                    and (RATIO_FIELD.search(c.value) or "RATIO" in c.value)
                 ]
     load_tools, missing = _ratio_field_paths()
     offenders += missing
-    for path in [*sorted(package.glob("*.py")), *entries, *load_tools]:
+    for path in [*audit, *entries, *load_tools]:
         rel = path.relative_to(_paths.ROOT).as_posix() if path.is_relative_to(_paths.ROOT) else path.name
         offenders += _ratio_field_offenders(path, rel)
+    for path in load_tools:
+        offenders += _curve_division_offenders(path, path.relative_to(_paths.ROOT).as_posix())
     if offenders:
         return CheckResult(
             "audit-no-acwr", False,
@@ -1360,7 +1375,7 @@ def check_audit_has_no_acwr(package: Path | None = None) -> CheckResult:
         "audit-no-acwr", True,
         "the plan audit computes no acute:chronic ratio and imports no load model (traen/analytics/audit/, "
         + ", ".join(_rel(path) for path in entries) + "), and no ratio field is spelled there or in "
-        + ", ".join(RATIO_FIELD_MODULES) + ".",
+        + ", ".join(RATIO_FIELD_MODULES) + ", where no CTL or ATL is divided.",
     )
 
 
