@@ -257,7 +257,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   (calendar days, so Tuesday to Wednesday is 1), one definition in the spacing section
   (`traen/analytics/audit/spacing.py`, `SpacingSection.min_hard_gap_days`), printed before and after in `changed`'s
   week line (`dose._week_change`). The
-  training days in a row printed beside them are a count this entry does not support; **Status:** current
+  training days in a row printed beside them are a count this entry does not support (E-S208); **Status:** current
 
 ### E-S23: The pain-monitoring model allows continued loading when symptoms stay within limits and settle
 - **Claim:** in 38 patients with Achilles tendinopathy, continued tendon-loading activity (running, jumping) under a
@@ -279,7 +279,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   [Kalkhoven et al. 2021](sources/kalkhoven-2021-training-load-injury-pathways.md)
 - **Strength:** practitioner (narrative commentary; the review read as abstract and secondary summary)
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review
-- **Used in:** none since plugin 3.0.0 (the floor and the rule left, WORKLOG D120); **Status:** current
+- **Used in:** none as a rule since plugin 3.0.0 (the floor and the rule left, WORKLOG D120); the reason rehab keeps its
+  own row though its day counts as rest (E-S207); **Status:** current
 
 ### E-S25: Return to running after a tibial bone stress injury is criteria-based, graduated and shared, with no timelines
 - **Claim:** 50 sources (39 reviews or commentaries), level IV evidence. Before running: bony tenderness resolved,
@@ -1984,6 +1985,47 @@ The checked claims traen's rules rest on. The rules for this file and the source
   read through a fetch summary)
 - **Used in:** `traen/zone_defaults.py` (`zone_containing`), `traen/pages/dashboard/plan_view.py` (`_zone_rank`),
   `traen/transformers/zones.py`; **Status:** current
+
+### E-S207: A day holding only rehab or mobility counts as a rest day; a convention, counted apart
+- **Claim:** a day whose only authored sessions are strength typed `rehab` or `mobility` counts as a rest day and does
+  not extend training days in a row; the rest-day count says how many were rehab only and the day line prints the
+  minutes. By type, not duration: a long rehab session counts too. Load unchanged (30/h, E-S94). No source defines a
+  rest day by type or duration; low-intensity aerobic work recovers within about 24 h (E-S22, little strength data);
+  rehab loads its target tissue and injury risk is tissue-specific (E-S24), so it stays visible: its own `rehab` row
+  in the ramp, the dose's sports table and its 28-day table, totals over all rows unchanged.
+- **Source:** none; E-S22, E-S24, E-S94, E-S208
+- **Strength:** none (convention)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A2 (pre)
+- **Used in:** `traen/analytics/audit/common.py` (`is_rehab`, `row_sport`), `traen/analytics/audit/recovery.py` (rest
+  days), `traen/analytics/audit/ramp.py` and `baselines.py` (the rehab row),
+  `traen/analytics/plan_measures.py::done_of_planned_between` (`rehab_apart`), the dose's `days`; **Status:** current
+
+### E-S208: Fewer than 2 rest days a week went with about 5× overuse-injury odds in one retrospective survey; no source counts consecutive training days
+- **Claim:** 446 top-level Finnish endurance athletes (skiing, swimming, running; 15-35 y), 12-month retrospective
+  postal questionnaire: < 2 rest days a week in season, OR 5.2 (95 % CI 1.89-14.06); > 700 h a year, OR 2.1
+  (1.21-3.61). A rest day is not defined in the abstract. No study with consecutive training days as its exposure was
+  found. traen's training days in a row (walk back over recorded days, forward over authored sessions, cap 90 shown
+  `90+`, one definition of a training day both sides) is a description with no threshold. A training day holds a
+  run, ride, swim or strength session that is not rehab (E-S207) and not a standing commitment's; a walk, a hike or
+  any other `other` activity makes none, on either side (the repo's convention).
+- **Source:** [Ristolainen 2014](sources/ristolainen-2014-endurance-overuse-risk-factors.md)
+- **Strength:** study (retrospective self-report; abstract only)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A2/A3 (pre)
+- **Used in:** `traen/analytics/audit/recovery.py` (`is_training_session`, `is_training_activity`,
+  `recorded_training`, `training_days_in_a_row`, rest days, `max_consecutive_training_days`), the dose's `days` and
+  `changed`; **Status:** current
+
+### E-S209: Fatigue from one resistance session can impair the next endurance session for hours to days; no session cut-off defines "heavy"
+- **Claim:** a narrative review of runners and cyclists: carry-over fatigue from a resistance session (neural
+  recruitment, movement efficiency, soreness, glycogen) can lower the quality of a following endurance session for
+  several hours to days, depending on the session; the authors adjust order, recovery and intensity rather than drop
+  concurrent training. No published session-level threshold for "heavy" or "leg" strength was found, so traen prints
+  the athlete's own strength type and minutes (and the authored difficulty), not a class.
+- **Source:** [Doma 2017](sources/doma-2017-resistance-impairs-endurance.md)
+- **Strength:** review (abstract and press summary only)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A1 (pre)
+- **Used in:** the dose's `days` (`traen/coach/dose.py::_session_words`: strength by workout type, minutes and
+  difficulty); **Status:** current, full text unread
 
 ### E-S213: Per-sport CTL, ATL and TSB are the same EWMA on each sport's load and sum to the total; descriptive only
 - **Claim:** with one set of time constants and each curve seeded from its sport's stored history, per-sport CTL and

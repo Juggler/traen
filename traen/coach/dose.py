@@ -57,13 +57,23 @@ this module reads it and renders it, nothing more:
   longest, dated;
 - **executed and projected kept apart** (E-S137): only executed values are called ``done``; for a
   week after today the average and the longest are labelled projected, the planned days counted on
-  the ``baseline`` line, and the executed longest through today shown beside them, dated;
+  the week line's ``baseline``, and the executed longest through today shown beside them, dated;
 - **intensity counted two ways** (E-S188, E-S149): minutes low/mid/high per sport with the
   effort-fallback and unresolved minutes, and the sessions: hard ones and the quality that is not
   hard, dated, and the seam, the previous week's last hard session;
 - **specificity as facts side by side** (E-S190): the week item's role and hours, the goal and
-  the phase in ``state``, each sport's minutes and longest; no score;
-- **rest (planned)**: rest days and the longest run of training days, as the audit counts them.
+  the phase in ``state``, each sport's minutes and longest; no score; rehab on its own row, beside
+  strength (``audit.common.REHAB_TYPES``, WORKLOG D223), here and in ``absorbed_28d``;
+- **each day** (``days``, D223): first the rest days, how many held rehab only, an other session
+  or a commitment, and the training days in a row into the week, as the audit counts them
+  (``audit.recovery``: one definition of a training day both sides of today, ``90+`` at its cap);
+  then a line a day, Monday first, each session with its sport, planned minutes and effective class
+  (``long`` where its own workout type says so), a strength session by its own workout type and
+  authored difficulty (E-S209: no source sets a cut-off for "heavy"), rehab by its type alone, a
+  past one ``done`` or ``missed``, the commitments named apart, then the day's minutes and estimated
+  load. About the plan, not the recording; no class is invented from minutes;
+- **the estimate**: how many sessions' load is estimated at low confidence, by reason, on the week
+  line.
 
 **State, once per answer** (E-S189), through the athlete's today: the 28 days to today done against
 planned per sport (``plan_measures.done_of_planned_between``, light), the review items' deviations
@@ -94,11 +104,20 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from traen.analytics.audit.dated import MAX_AUDIT_WEEKS
-from traen.analytics.audit.models import HardSessionRef, RampSection, SportRamp, WeekAudit
+from traen.analytics.audit.models import (
+    DaySession,
+    HardSessionRef,
+    PlannedDay,
+    RampSection,
+    RecoverySection,
+    SportRamp,
+    WeekAudit,
+)
 from traen.analytics.audit.ramp import spike_percent
+from traen.analytics.audit.recovery import STREAK_CAP_DAYS
 from traen.analytics.plan_measures import DoneOfPlannedSport
 from traen.output import tsv_table
-from traen.plan.dates import iso_week_of, session_date, week_monday
+from traen.plan.dates import iso_week_of, session_date, week_monday, weekday_abbr
 from traen.schemas.plan_items import DeviationCause, GoalFormat, PhaseFormat, ReviewFormat, WeekFormat
 
 _CFG = ConfigDict(extra="forbid")
@@ -144,15 +163,15 @@ class DoseWeek(BaseModel):
 
     model_config = _CFG
     iso_week: str
+    #: The week item, the hours planned, the baseline and the load estimates (:func:`week_line`).
     week: str
-    baseline: str
     #: TSV, one row per sport (:data:`SPORT_COLUMNS`).
     sports: str
     run_spike: str | None = None
     intensity: str
     hard: str
-    rest_planned: str
-    estimates: str
+    #: The rest days and the training days in a row, then a line per day (:func:`day_lines`).
+    days: list[str]
 
 
 class Dose(BaseModel):
@@ -313,52 +332,89 @@ def _hard_text(week: WeekAudit) -> str:
     return f"{_dated(hard)} · quality, not hard: {_dated(week.spacing.quality_sessions)} · seam: {seam}"
 
 
-def week_line(item: WeekFormat | None, week: WeekAudit) -> str:
-    """The week item's id, role and hours (``min``-``max``), or "no week item", and the hours planned."""
+def _baseline(week: WeekAudit, today: dt.date) -> str:
+    """``executed``, or ``projected, N of 28 days planned`` for a week after today (E-S137)."""
+    if week_monday(week.iso_week) > today:
+        days = [r.baseline_planned_days for r in week.ramp.sports if r.baseline_planned_days]
+        return f"projected, {max(days)} of 28 days planned" if days else "executed"
+    return "executed"
+
+
+def week_line(item: WeekFormat | None, week: WeekAudit, *, today: dt.date) -> str:
+    """The week item's id, role and hours (``min``-``max``), or "no week item", the hours planned,
+    the baseline (:func:`_baseline`) and the load estimates (:func:`_estimates_text`)."""
     ramp = week.ramp
     planned = f"planned {ramp.total_planned_minutes / 60:.1f} h" + (
         f" ({ramp.total_commitment_minutes / 60:.1f} h commitments)" if ramp.total_commitment_minutes else "")
+    facts = f"{planned} · baseline {_baseline(week, today)} · {_estimates_text(ramp)}"
     if item is None:
-        return f"no week item · {planned}"
+        return f"no week item · {facts}"
     hours = f" · {item.hours.min:g}-{item.hours.max:g} h" if item.hours is not None else ""
-    return f"{item.id} {item.role}{hours} · {planned}"
+    return f"{item.id} {item.role}{hours} · {facts}"
 
 
 def render_week(week: WeekAudit, *, item: WeekFormat | None, today: dt.date) -> DoseWeek:
     """One audited week as the write's answer shows it."""
     ramp = week.ramp
-    if week_monday(week.iso_week) > today:
-        days = [r.baseline_planned_days for r in ramp.sports if r.baseline_planned_days]
-        baseline = f"projected, {max(days)} of 28 days planned" if days else "executed"
-    else:
-        baseline = "executed"
-    rec = week.recovery
     return DoseWeek(
         iso_week=week.iso_week,
-        week=week_line(item, week),
-        baseline=baseline,
+        week=week_line(item, week, today=today),
         sports=tsv_table([_sport_row(r, prev_basis=ramp.prev_week_basis) for r in ramp.sports], columns=SPORT_COLUMNS),
         run_spike=_run_spike(ramp.sports),
         intensity=_intensity_text(week),
         hard=_hard_text(week),
-        rest_planned=(
-            f"{_plural(rec.rest_days, 'rest day')} ({rec.rest_days_with_commitments} with a commitment) · at most "
-            f"{_plural(rec.max_consecutive_training_days, 'training day')} in a row"
-        ),
-        estimates=_estimates_text(ramp),
+        days=day_lines(week.recovery),
     )
 
 
 def _estimates_text(ramp: RampSection) -> str:
     """How many authored sessions' load is estimated at low confidence, by reason, and the swims
     whose only reason is the flat rate, counted apart (``SessionEstimate.doubtful``)."""
-    noun = "session's" if ramp.authored_sessions == 1 else "sessions'"
-    text = f"{ramp.low_confidence_sessions} of {ramp.authored_sessions} {noun} load at low confidence"
+    text = f"load at low confidence: {ramp.low_confidence_sessions} of {_plural(ramp.authored_sessions, 'session')}"
     if ramp.low_confidence_reasons:
         text += " (" + ", ".join(f"{r} {n}" for r, n in sorted(ramp.low_confidence_reasons.items())) + ")"
     if ramp.flat_rate_swims:
-        text += f"; {_plural(ramp.flat_rate_swims, 'swim')} on the flat rate alone, not counted"
+        text += f", {_plural(ramp.flat_rate_swims, 'swim')} on the flat rate alone not counted"
     return text
+
+
+def _streak(days: int) -> str:
+    """Training days in a row, ``90+`` at the count's cap (``recovery.STREAK_CAP_DAYS``)."""
+    return f"{STREAK_CAP_DAYS}+" if days >= STREAK_CAP_DAYS else str(days)
+
+
+def _session_words(session: DaySession) -> str:
+    """``run 60 easy long``, ``strength lower 22 d7``, ``rehab 20``, ``swim 45 hard missed``."""
+    minutes = "?" if session.minutes is None else _n(session.minutes)
+    if session.rehab:
+        words = [session.workout_type, minutes]
+    elif session.sport == "strength":
+        words = ["strength", session.workout_type, minutes,
+                 None if session.difficulty is None else f"d{session.difficulty}"]
+    else:
+        words = [session.sport, minutes, session.intensity, "long" if session.workout_type == "long" else None]
+    return " ".join(word for word in (*words, session.status) if word)
+
+
+def _day_line(day: PlannedDay) -> str:
+    """``Mon 12-07 swim 60 easy · rehab 20 = 80 min · load 52``; a rest day opens with ``rest``."""
+    held = [*(_session_words(s) for s in day.sessions),
+            *(f"{c.sport} {_n(c.minutes)} commitment" for c in day.commitments)]
+    total = f" = {_n(day.minutes)} min · load {_n(day.load)}" if held else ""
+    return f"{weekday_abbr(day.date)} {day.date:%m-%d} " + " · ".join(["rest"] * day.rest + held) + total
+
+
+def day_lines(recovery: RecoverySection) -> list[str]:
+    """The rest days, what the rest days held (each count left out at 0) and the training days in a
+    row into the week; then a line a day (:func:`_day_line`)."""
+    held = ", ".join(f"{n} {words}" for n, words in (
+        (recovery.rest_days_rehab_only, "with rehab only"), (recovery.rest_days_other, "with an other session"),
+        (recovery.rest_days_with_commitments, "with a commitment")) if n)
+    return [
+        f"rest days {recovery.rest_days}" + (f" ({held})" if held else "")
+        + f" · training days in a row into the week: {_streak(recovery.max_consecutive_training_days)}",
+        *(_day_line(day) for day in recovery.days),
+    ]
 
 
 # ── what the write changed ───────────────────────────────────────────────────
@@ -523,8 +579,8 @@ def _week_change(iso: str, before: WeekAudit, after: WeekAudit, hard: tuple[dict
     figures = (
         ("hard sessions, fewest days apart (seam included)", _gap(before), _gap(after)),
         ("rest days", was.rest_days, now.rest_days),
-        ("training days in a row into the week, at most", was.max_consecutive_training_days,
-         now.max_consecutive_training_days),
+        ("training days in a row into the week", _streak(was.max_consecutive_training_days),
+         _streak(now.max_consecutive_training_days)),
     )
     parts += [f"{label} {old} → {new}" for label, old, new in figures if old != new]
     return f"{iso}: " + " · ".join(parts) if parts else None
@@ -652,7 +708,7 @@ def read_state(session: Session, *, today: dt.date) -> DoseState:
     from traen.plan import items_read
 
     start = today - dt.timedelta(days=STATE_DAYS - 1)
-    absorbed, _ = done_of_planned_between(session, start, today, as_of=today, light=True)
+    absorbed, _ = done_of_planned_between(session, start, today, as_of=today, light=True, rehab_apart=True)
     return DoseState(
         goal=goal_line(items_read.open_goals(session), today),
         phase=phase_line(items_read.set_phases(session), today),
@@ -748,12 +804,10 @@ def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
              f"deviations_28d: {state.deviations_28d}", f"latest: {state.latest}"]
     for week in dose.weeks:
         name = f" {names[week.iso_week]}" if week.iso_week in names else ""
-        lines += [f"{week.iso_week}{name}: {week.week}", f"baseline: {week.baseline}",
-                  *_labelled("sports", week.sports)]
+        lines += [f"{week.iso_week}{name}: {week.week}", *_labelled("sports", week.sports)]
         if week.run_spike is not None:
             lines.append(f"run_spike: {week.run_spike}")
-        lines += [f"intensity: {week.intensity}", f"hard: {week.hard}", f"rest_planned: {week.rest_planned}",
-                  f"estimates: {week.estimates}"]
+        lines += [f"intensity: {week.intensity}", f"hard: {week.hard}", f"days: {week.days[0]}", *week.days[1:]]
     if dose.more is not None:
         lines.append(dose.more)
     return lines

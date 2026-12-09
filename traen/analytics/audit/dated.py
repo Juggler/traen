@@ -49,7 +49,7 @@ from collections.abc import Callable, Sequence
 
 from traen.analytics.audit.anchors import build_anchor_flags
 from traen.analytics.audit.baselines import PlannedExposure, compute_baselines, previous_week
-from traen.analytics.audit.common import SessionInputs, session_minutes, unresolved_duration
+from traen.analytics.audit.common import SessionInputs, row_sport, session_minutes, unresolved_duration
 from traen.analytics.audit.constants import ENDURANCE_SPORTS
 from traen.analytics.audit.distribution import build_distribution_section
 from traen.analytics.audit.models import (
@@ -60,7 +60,12 @@ from traen.analytics.audit.models import (
 )
 from traen.analytics.audit.prescription import analyses_for, build_prescription_section
 from traen.analytics.audit.ramp import build_ramp_section
-from traen.analytics.audit.recovery import build_recovery_section
+from traen.analytics.audit.recovery import (
+    ActivityKinds,
+    build_recovery_section,
+    is_training_session,
+    recorded_training,
+)
 from traen.analytics.audit.spacing import build_spacing_section
 from traen.analytics.forecast.estimator import estimate_session_tss
 from traen.analytics.prediction.snapshot import DayInputs, ResolverInputs
@@ -141,10 +146,14 @@ def _week_audit(
     today: dt.date,
     inputs_of: SessionInputs,
     planned: Sequence[PlannedExposure] = (),
+    training_days: frozenset[dt.date] = frozenset(),
+    rehab_ids: frozenset[str] = frozenset(),
+    done: frozenset[str] = frozenset(),
 ) -> WeekAudit:
     """One week's numbers and flags, from the week audit's own builders, each session read on
     ``inputs_of(session)``. ``planned`` is what a projected baseline counts after ``today``
-    (:func:`planned_exposures`)."""
+    (:func:`planned_exposures`); ``training_days``, ``rehab_ids`` and ``done`` are
+    :func:`assemble_dated_audit`'s."""
     monday = week_monday(week.iso_week)
     sunday = monday + dt.timedelta(days=6)
     in_week = [o for o in occurrences if monday <= o.day <= sunday]
@@ -164,7 +173,7 @@ def _week_audit(
     ramp, ramp_flags = build_ramp_section(
         week=week, prev_week=prev_week, baselines=baselines, estimates=estimates,
         occurrences=in_week, prev_occurrences=in_prev, executed_now=executed_now, today=today,
-        prev_done=previous_week(activities, end_date=end, today=today, planned=planned),
+        prev_done=previous_week(activities, end_date=end, today=today, planned=planned, rehab_ids=rehab_ids),
     )
     distribution = build_distribution_section(week=week, profile=profile, zone_sets=zone_sets, inputs_of=inputs_of)
     vo2_by_structure = frozenset(
@@ -179,7 +188,7 @@ def _week_audit(
     )
     recovery = build_recovery_section(
         week=derived, prev_week=derived_prev, vo2_by_structure=vo2_by_structure,
-        daily_tss=daily_tss, occurrences=in_week,
+        daily_tss=daily_tss, occurrences=in_week, training_days=training_days, today=today, done=done,
     )
     anchor_flags = build_anchor_flags(week=week, anchor_staleness=anchor_staleness)
 
@@ -267,7 +276,7 @@ def planned_exposures(
     on = _on_day(day_inputs, profile, zone_sets)
     out = [
         PlannedExposure(
-            day=o.date, sport=o.session.sport, minutes=session_minutes(o.session),
+            day=o.date, sport=row_sport(o.session), minutes=session_minutes(o.session),
             load=estimate_session_tss(o.session, *on(o.date)).tss, authored=True,
         )
         for o in sessions
@@ -310,16 +319,21 @@ def assemble_dated_audit(
     anchors: Sequence[AnchorUse] = (),
     done: frozenset[str] = frozenset(),
     day_inputs: DayInputs | None = None,
+    activity_kinds: ActivityKinds | None = None,
 ) -> DatedAudit:
     """Audit ``weeks`` (consecutive ISO weeks) of ``plan``, the overlaid sessions, which
     must span the week before the first one too: its sessions are each first week's
     neighbour. ``occurrences`` are the standing commitments' over the same span. For a week
     after ``evidence_date``, ``plan`` and ``occurrences`` must also cover each day from it
-    (or from 30 days before the first audited Monday, if later) to the last audited Monday:
-    the projected baseline reads them. ``done`` holds the ids of the sessions from today on
-    that already have their matched activity. ``day_inputs`` reads each session on the inputs of
-    its own date (``profile`` and ``zone_sets`` being its ``later``); without it every session
-    is read on ``profile`` and ``zone_sets``.
+    (or from :data:`recovery.STREAK_CAP_DAYS` days before the first audited Monday, if later) to the
+    last audited Monday: the projected baseline and the training days in a row read them.
+    ``activities`` must reach the day before ``evidence_date`` (or the last audited Sunday, if
+    earlier): the training days before today are recorded ones (``recovery.recorded_training``, each
+    activity's kind read through ``activity_kinds``; without it, by its sport alone). ``done``
+    holds the ids of the sessions an activity already matched, those of the audited weeks and those
+    from today on. ``day_inputs`` reads each session on the inputs of its own date (``profile`` and
+    ``zone_sets`` being its ``later``); without it every session is read on ``profile`` and
+    ``zone_sets``.
 
     ``evidence_date`` is required, as on the week audit: an anchor's staleness is judged on
     the athlete's today, never on the audited weeks (#226)."""
@@ -336,11 +350,19 @@ def assemble_dated_audit(
             files[prev_iso], profile, zone_sets, inputs_of=inputs_of(prev_iso))),
     }
 
-    # Only a week after today has a projected baseline; the others read no plan for it.
+    # Only a week after today has a projected baseline; the others read no plan for it. Its windows
+    # reach 30 days before the first audited Monday; the plan can reach further (the streak reads it).
+    window = first_monday - dt.timedelta(days=WINDOW_DAYS)
     planned = planned_exposures(
-        plan.sessions, occurrences, today=evidence_date, profile=profile, zone_sets=zone_sets, done=done,
-        day_inputs=day_inputs,
+        [o for o in plan.sessions if o.date >= window], [o for o in occurrences if o.day >= window],
+        today=evidence_date, profile=profile, zone_sets=zone_sets, done=done, day_inputs=day_inputs,
     ) if evidence_date < week_monday(weeks[-1]) else []
+    authored = {o.date for o in plan.sessions if o.date >= evidence_date and is_training_session(o.session)}
+    recorded = recorded_training(
+        activities, activity_kinds or (lambda _iso: {}), first_monday=first_monday,
+        last_day=week_monday(weeks[-1]) + dt.timedelta(days=6), today=evidence_date, authored=authored,
+    )
+    training_days = recorded.days | authored
     audits: list[WeekAudit] = []
     for index, iso in enumerate(weeks):
         week = files[iso]
@@ -353,7 +375,8 @@ def assemble_dated_audit(
             week=week, derived=derived[iso], prev_week=files[prev], derived_prev=derived[prev],
             activities=activities, profile=profile, zone_sets=zone_sets,
             anchor_staleness=anchor_staleness or {}, occurrences=occurrences, estimates=estimates,
-            analyses=analyses, today=evidence_date, inputs_of=of, planned=planned,
+            analyses=analyses, today=evidence_date, inputs_of=of, planned=planned, training_days=training_days,
+            rehab_ids=recorded.rehab_ids, done=done,
         ))
 
     audited = [o for o in plan.sessions if o.iso_week in set(weeks)]

@@ -30,10 +30,11 @@ before the week, and west of UTC a Sunday-evening run moved into the next week (
 from __future__ import annotations
 
 import datetime as dt
-from typing import Literal, Sequence
+from typing import Collection, Literal, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from traen.analytics.audit.common import REHAB
 from traen.db.models import ActivityResult
 from traen.plan.dates import monday_of
 from traen.timezone import athlete_day, athlete_zone
@@ -168,12 +169,12 @@ def _longer(
 
 def _counted(
     activities: Sequence[ActivityResult], planned: Sequence[PlannedExposure], *, today: dt.date,
-    end_date: dt.date, zone: dt.tzinfo,
+    end_date: dt.date, zone: dt.tzinfo, rehab_ids: Collection[str] = frozenset(),
 ) -> list[PlannedExposure]:
     """The planned exposures a projected window ending ``end_date`` counts: those from ``today`` to
-    ``end_date``, a session planned today only while no activity of its sport is on record today
+    ``end_date``, a session planned today only while no activity of its row is on record today
     (once one is, today is the executed side's, whatever the matcher made of it)."""
-    ran_today = {a.sport_type.value for a in activities if athlete_day(a.started_at, zone) == today}
+    ran_today = {_row(a, rehab_ids) for a in activities if athlete_day(a.started_at, zone) == today}
     return [
         p for p in planned
         if today <= p.day <= end_date and not (p.day == today and p.sport in ran_today)
@@ -273,6 +274,12 @@ class PreviousWeek(BaseModel):
     minutes: dict[str, float] = Field(default_factory=dict)
 
 
+def _row(activity: ActivityResult, rehab_ids: Collection[str]) -> str:
+    """The row a recorded activity counts on: its sport, or ``rehab`` when it completed a rehab session
+    (its id in ``rehab_ids``; ``common.REHAB_TYPES``)."""
+    return REHAB if rehab_ids and str(activity.id) in rehab_ids else activity.sport_type.value
+
+
 def previous_week(
     activities: Sequence[ActivityResult],
     *,
@@ -280,19 +287,22 @@ def previous_week(
     today: dt.date,
     planned: Sequence[PlannedExposure] = (),
     zone: dt.tzinfo | None = None,
+    rehab_ids: Collection[str] = frozenset(),
 ) -> PreviousWeek:
     """The week ending ``end_date`` (a Sunday), every sport, by the projected baseline's split (the
     module's docstring): its days through ``today`` executed, the rest the plan. ``planned`` is
-    :func:`compute_baselines`' (ignored when the week is before today)."""
+    :func:`compute_baselines`' (ignored when the week is before today). An activity whose id is in
+    ``rehab_ids`` counts on the ``rehab`` row, as a planned rehab session does (``common.row_sport``)."""
     zone = zone or athlete_zone()
     start = end_date - dt.timedelta(days=6)
     through = min(end_date, today)
     minutes: dict[str, float] = {}
     for a in activities:
         if start <= athlete_day(a.started_at, zone) <= through:
-            minutes[a.sport_type.value] = minutes.get(a.sport_type.value, 0.0) + float(a.duration_minutes or 0)
+            row = _row(a, rehab_ids)
+            minutes[row] = minutes.get(row, 0.0) + float(a.duration_minutes or 0)
     if today <= end_date:
-        for p in _counted(activities, planned, today=today, end_date=end_date, zone=zone):
+        for p in _counted(activities, planned, today=today, end_date=end_date, zone=zone, rehab_ids=rehab_ids):
             if start <= p.day:
                 minutes[p.sport] = minutes.get(p.sport, 0.0) + p.minutes
     basis: PreviousWeekBasis = "done" if end_date < today else "planned" if today < start else "done+planned"
