@@ -119,10 +119,13 @@ def _mount_spa(app) -> None:
         # guard covers unknown sub-paths under them).
         if full_path.startswith(_NOT_SPA):
             raise HTTPException(status_code=404)
+        shell = FileResponse(index, headers={"Cache-Control": SHELL_CACHE_CONTROL})
+        if full_path == "index.html":
+            return shell
         candidate = contained_path(dist, full_path) if full_path else None
-        if candidate is not None and candidate.is_file() and candidate != index:
+        if candidate is not None and candidate.is_file():
             return FileResponse(candidate)
-        return FileResponse(index, headers={"Cache-Control": SHELL_CACHE_CONTROL})  # SPA client-side routing
+        return shell  # SPA client-side routing
 
 
 def model_ref_fields() -> tuple[str, ...]:
