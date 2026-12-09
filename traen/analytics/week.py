@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import datetime
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -34,12 +34,12 @@ from traen.analytics.efficiency import (
 from traen.analytics.load_basis import LoadBasisShare, load_basis_mix, load_basis_note
 from traen.analytics.strength_execution import performed_set_count
 from traen.analytics.wellness_view import (
-    HRV_CONTEXT_DAYS,
     METRIC_CFG,
     PERSISTENT_CHANNELS,
     DeviationLevel,
     WellnessReading,
     compute_hrv_trend_signal,
+    context_days,
     daily_baselines,
     fetch_wellness_observations,
 )
@@ -227,10 +227,14 @@ class WeekSummary(BaseModel):
     efficiency: EfficiencySummary | None = None
 
     def review_view(
-        self, *, keys: dict[str, str], today: datetime.date, report: WeekExecutionReport | None
+        self, *, keys: dict[str, str], today: datetime.date, report: WeekExecutionReport | None,
+        ill_days: Mapping[datetime.date, str] | None = None,
     ) -> dict:
         """The ``week_review`` tool's envelope: every handle durable, every planned
         session once.
+
+        A wellness flag dated inside a recorded illness carries that illness's ``illness_id``
+        (``ill_days``: each ill day with its id; None leaves every flag unmarked).
 
         - An activity is named by its ``activity_key`` (``keys``, from
           :func:`activity_keys`), never by the analytics id every transform re-mints,
@@ -272,7 +276,7 @@ class WeekSummary(BaseModel):
                 None if self.planned is None else self.planned.review_view(keys=keys, today=today, report=report)
             ),
             "totals": self._totals_view(),
-            "wellness_flags": self._wellness_flags_view(),
+            "wellness_flags": self._wellness_flags_view(ill_days or {}),
             "efficiency": None if self.efficiency is None else self.efficiency.agent_view(),
         }
         if self.totals.session_count == 0:
@@ -293,7 +297,7 @@ class WeekSummary(BaseModel):
             ),
         }
 
-    def _wellness_flags_view(self) -> list[dict]:
+    def _wellness_flags_view(self, ill_days: Mapping[datetime.date, str]) -> list[dict]:
         return [
             {
                 "date": str(f.date),
@@ -302,6 +306,7 @@ class WeekSummary(BaseModel):
                 "z": f.z,
                 "level": f.level,
                 "basis": f.basis,
+                **({"illness_id": ill_days[f.date]} if f.date in ill_days else {}),
             }
             for f in self.wellness_flags
         ]
@@ -382,15 +387,19 @@ def wellness_flags_for_days(
     *,
     today: datetime.date | None = None,
     readings: list[WellnessReading] | None = None,
+    ill_days: Iterable[datetime.date] | None = None,
 ) -> list[WellnessFlag]:
     """Compute wellness flags for each day in [start, end]: the week summary's, and the
     one day Today's Overnight panel reads (``traen.pages.dashboard.readiness``).
 
     ``readings`` are the stored rows (``fetch_wellness_observations``) when the caller already
     holds them, as the panel does: every ``METRIC_CFG`` metric from ``start`` less the history it
-    needs (the longer of the chronic window and ``HRV_CONTEXT_DAYS``) through ``end``. A wider
-    window changes nothing, since each day reads only its own windows. Without them the rows are
-    fetched.
+    needs (``wellness_view.context_days``) through ``end``. A wider window changes nothing, since
+    each day reads only its own windows. Without them the rows are fetched.
+
+    ``ill_days`` are the days inside a recorded illness: every band and the HRV trend's reference
+    leave them out (``wellness_view``'s module docstring), the same exclusion every other read of
+    the baselines makes. None: no illness is read here.
 
     HRV flags use the explicit seven-day ln-HRV trend and only surface
     concern/alarm candidates. Other metrics retain pointwise robust deviations,
@@ -410,8 +419,8 @@ def wellness_flags_for_days(
     We need chronic history (28 days) before `start` for baseline computation.
     """
     today = today or athlete_today()
-    max_chronic = max(cfg.chronic_window_days for cfg in METRIC_CFG.values())
-    history_fetch_start = start - datetime.timedelta(days=max(max_chronic, HRV_CONTEXT_DAYS))
+    ill = frozenset(ill_days or ())
+    history_fetch_start = start - datetime.timedelta(days=context_days(list(METRIC_CFG), ill=bool(ill)))
 
     # Metrics with configs (same set as wellness_view.py EXPOSED_METRICS — use METRIC_CFG keys)
     requested_metrics = [WellnessMetric(m) for m in METRIC_CFG]
@@ -435,11 +444,7 @@ def wellness_flags_for_days(
     }
 
     for d in days:
-        hrv_signal = compute_hrv_trend_signal(
-            hrv_values,
-            window_start=d,
-            window_end=d,
-        )
+        hrv_signal = compute_hrv_trend_signal(hrv_values, window_start=d, window_end=d, ill_days=ill)
         if (
             hrv_signal is not None
             and hrv_signal.state in {"concern_candidate", "alarm_candidate"}
@@ -457,7 +462,8 @@ def wellness_flags_for_days(
 
     # Each channel's baseline per day, the wellness view's own (`wellness_view.daily_baselines`).
     baselines = {
-        metric_name: dict(zip(days, daily_baselines(obs_lookup, metric_name, days, today=today, cfg=cfg)))
+        metric_name: dict(zip(days, daily_baselines(obs_lookup, metric_name, days, today=today, cfg=cfg,
+                                                     ill_days=ill)))
         for metric_name, cfg in METRIC_CFG.items()
         if metric_name != WellnessMetric.OVERNIGHT_HRV.value
     }
@@ -893,14 +899,27 @@ def get_week_execution_summary(session: Session, iso_week: str) -> WeekSummary:
     return memoized(key, lambda: _get_week_summary(session, iso_week, include_signals=False))
 
 
+def illness_key(ill_days: Mapping[datetime.date, str] | None) -> tuple | None:
+    """A memo key's part for the illness days a read was handed: a read with them and one
+    without (the threshold pipeline's, on the read-only role) never share a result."""
+    return None if ill_days is None else tuple(sorted(ill_days.items()))
+
+
 def get_week_summary(
     session: Session,
     iso_week: str | None,
+    *,
+    ill_days: Mapping[datetime.date, str] | None = None,
 ) -> WeekSummary:
     """Compute the week summary, optionally with the planned-vs-executed view.
 
     Under an active ``traen.memo`` request memo the result is computed once per
     distinct argument set — three snapshot builders ask for overlapping weeks.
+
+    ``ill_days`` (each day inside a recorded illness with its id, over the week and the reach
+    before it) take those days out of the wellness flags' 28-day references
+    (:func:`wellness_flags_for_days`); ``week_review`` passes them, every other caller
+    reads the summary without (its wellness flags are read by ``week_review`` alone).
 
     Parameters
     ----------
@@ -920,8 +939,8 @@ def get_week_summary(
     """
     from traen.memo import tenant_key
 
-    key = ("week_summary", tenant_key(), iso_week)
-    return memoized(key, lambda: _get_week_summary(session, iso_week))
+    key = ("week_summary", tenant_key(), iso_week, illness_key(ill_days))
+    return memoized(key, lambda: _get_week_summary(session, iso_week, ill_days=ill_days))
 
 
 def _get_week_summary(
@@ -929,6 +948,7 @@ def _get_week_summary(
     iso_week: str | None,
     *,
     include_signals: bool = True,
+    ill_days: Mapping[datetime.date, str] | None = None,
 ) -> WeekSummary:
     week_label = _checked_iso_week(iso_week) if iso_week is not None else last_complete_iso_week()
     monday, sunday = week_span(week_label)
@@ -992,7 +1012,7 @@ def _get_week_summary(
         )
 
     # --- Wellness flags ---
-    wellness_flags = wellness_flags_for_days(session, monday, sunday)
+    wellness_flags = wellness_flags_for_days(session, monday, sunday, ill_days=ill_days)
 
     # --- Efficiency signals (EF vs trailing baseline + RPE-vs-output trend) ---
     baseline_start, baseline_end, rpe_start = efficiency_windows(monday, sunday)

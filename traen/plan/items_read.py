@@ -471,6 +471,10 @@ def items_readable(session: Session) -> bool:
     return bool(session.execute(select(func.has_table_privilege(PlanItem.__tablename__, "SELECT"))).scalar())
 
 
+#: What a read returns in place of the illnesses when this connection's role cannot read the item
+#: store (:func:`items_readable`): it says illness was left out, never that there was none.
+ILLNESS_NOT_READ = "not read: this connection's role cannot read the plan store"
+
 #: The statuses of an illness that is still open: with no dated ``closed_on``, it runs through today.
 _OPEN_ILLNESS = frozenset({"active", "monitoring"})
 
