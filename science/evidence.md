@@ -784,7 +784,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (trained triathletes); narrative review
 - **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2 measure printers (abstracts via Europe PMC)
 - **Used in:** `traen/analytics/wellness_view.py` (the `HRV_TREND_*` and `HRV_REFERENCE_*` constants, `_compute_hrv_endpoint`,
-  `HrvTrendSignal`); the HRV 7-day printer; **Status:** current
+  `HrvTrendSignal`); the HRV 7-day printer; the dose's `latest` HRV (`traen/analytics/latest_readings.py`, WORKLOG
+  D232); **Status:** current
 
 ### E-S85: First-morning body mass varies by about 0.5 kg (CV 0.66 %) day to day; 3 days estimate it
 - **Claim:** 65 active men, 4-15 consecutive days, sweat losses replaced: daily variation 0.51 ± 0.20 kg, CV
@@ -803,7 +804,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Garmin HRV status manual](sources/garmin-hrv-status-manual.md)
 - **Strength:** practitioner (vendor documentation)
 - **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
-- **Used in:** `HRV_7DAY_AVG` kept off the measure list; **Status:** current
+- **Used in:** `HRV_7DAY_AVG` kept off the measure list and off the dose's `latest`
+  (`traen/analytics/latest_readings.py`, `READ_METRICS`, WORKLOG D232); **Status:** current
 
 ### E-S87: Efficiency factor comparisons need the same course, terrain, weather and effort
 - **Claim:** EF (normalised graded speed ÷ average HR) gauges aerobic fitness on submaximal aerobic runs; "the
@@ -933,7 +935,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
   of 218,000 characters; Table 1 and the Schmitt passage re-read at source 2026-11-21 (PMC3936188, first 100,000 of
   ~201,600 characters): resting HR TE ~10 %, SNR 0.7, SWC ~−2 %; vagal HRV TE ~12 % (Ln rMSSD), SNR 0.8, SWC ~+3 %;
   Schmitt: 3 vs 1.3)
-- **Used in:** the resting-HR printer (7-day mean against an earlier 28-day reference, no z); **Status:** current
+- **Used in:** the resting-HR printer (7-day mean against an earlier 28-day reference, no z); the dose's `latest`
+  resting HR and sleep (the same pair on the wellness view's bands, `traen/analytics/latest_readings.py`, WORKLOG
+  D232); **Status:** current
 
 ### E-S99: Elite endurance race times vary within an athlete by about 0.6-1.4 %
 - **Claim:** within-athlete variability of competitive performance: sprint and endurance event times CV about
@@ -955,7 +959,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (week_volume)
 - **Used in:** the week-volume printer (`traen/analytics/plan_measures.py`: `print_week_volume`, with
   `week.commitment_shaped_activity_ids`); the session write's dose, planned load by basis and no cross-sport total
-  (`estimator.load_basis`, `SportRamp.planned_load_by_basis`, `traen/coach/dose.py`); **Status:** current
+  (`estimator.load_basis`, `SportRamp.planned_load_by_basis`, `traen/coach/dose.py`); `week_review`'s planned
+  load per sport (`traen/coach/week_sports.py`, WORKLOG D232); **Status:** current
 
 ### E-S101: A training best effort is not a maximal test; the 84-day window has no source
 - **Claim:** `get_duration_curve` returns the best value at fixed durations (bike 5 s to 60 min) and distances (run
@@ -1763,7 +1768,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   count
 - **Checked:** 2026-11-29, by sport-science-reviewer, for review follow-up item 11 (pre; post 2026-11-29); post 2026-12-02, Overnight redesign (lines moved to the summary)
 - **Used in:** `traen/pages/dashboard/readiness.py` (module docstring, `HRV_STATE_COPY`, `_summary`, `_unscored`);
-  **Status:** current
+  the dose's `latest`, each reading's own night named one night (`traen/coach/dose.py`, `READINGS_HEAD`, WORKLOG
+  D232); **Status:** current
 
 ### E-S184: Resting HRV is largely unaffected by overreaching, and no single marker detects it
 - **Claim:** Overreaching (performance decreased): resting RMSSD rose slightly (SMD 0.26, P = 0.01); HF power and SD1
@@ -1859,8 +1865,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** practitioner (narrative review)
 - **Checked:** 2026-11-29, by sport-science-reviewer, for review item 1 (first 100,000 of 123,886 characters)
 - **Used in:** `traen/coach/dose.py` (`read_state`: done against planned over 28 days, the reviews' deviations by
-  cause, the latest session-RPE and check-in answer days, WORKLOG D198). The internal markers are shown as dates
-  only, not as values; on a single marker see also E-S184; **Status:** current
+  cause, WORKLOG D198; `latest`: any illness, HRV, resting HR and sleep against the athlete's own band, the last
+  session RPEs and the check-in answer day, WORKLOG D232). The internal markers are shown as values, each dated,
+  beside the external load, with no verdict; on a single marker see also E-S184; **Status:** current
 
 ### E-S190: No validated measure of a triathlon week's specificity to its goal
 - **Claim:** Roete 2022 measures specificity for sprint speed skating as time in the race's most representative
@@ -2027,7 +2034,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-09, by sport-science-reviewer, for illness registration (pre review; Radin main text, Parpa
   abstract and part of the methods)
 - **Used in:** `traen/analytics/wellness_view.py` (`reference_days`, `_chronic_points`, `ILL_REACH_DAYS`,
-  `ILL_GAP`); **Status:** current
+  `ILL_GAP`); the dose's `latest`, its ill days handed to the view as the `wellness` tool hands them
+  (`traen/analytics/latest_readings.py`, `_illnesses`, WORKLOG D232); **Status:** current
 
 ### E-S201: Illness confounds overreaching; diagnosing OTS requires excluding infection
 - **Claim:** illness, most often an upper respiratory infection, is a confounding factor at the NFOR stage; "The
@@ -2068,8 +2076,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none; E-S63, E-S65, E-S153, E-S185, E-S188, E-S192
 - **Strength:** none (construct)
 - **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre; post 2026-12-09)
-- **Used in:** `traen/analytics/intensity_done.py` (the rules), `traen/coach/dose.py` (`intensity_28d`, WORKLOG D224);
-  **Status:** current
+- **Used in:** `traen/analytics/intensity_done.py` (the rules), `traen/coach/dose.py` (`intensity_28d`, WORKLOG D224),
+  `week_review`'s `time_in_zone` per sport (`traen/coach/week_sports.py`, WORKLOG D232); **Status:** current
 
 ### E-S207: A day holding only rehab or mobility counts as a rest day; a convention, counted apart
 - **Claim:** a day whose only authored sessions are strength typed `rehab` or `mobility` counts as a rest day and does
@@ -2154,6 +2162,19 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision C2 (pre)
 - **Used in:** the dose's `anchors` line (`traen/analytics/load_calibration.py`, `traen/coach/dose.py`'s
   `calibration_text`), WORKLOG D230; **Status:** current
+
+### E-S212: A Garmin wrist tracker overestimates total sleep time by about 28 min and scores stages poorly; trends are the defensible read
+- **Claim:** 18 adults without sleep disorders (mean 56 y), one night of home PSG: Garmin Vivosmart 4 overestimated
+  total sleep time by 27.8 min (95 % CI 14.2-41.5); sleep/wake κ 0.33 ± 0.18, sensitivity 0.98, specificity 0.30;
+  four-stage κ 0.20. The authors: changes in onset, end and total sleep time "may be reliably detected in group
+  settings over time". So traen reads the sleep duration only against the athlete's own band (its 7-day mean
+  against the 28-day median, E-S98's pair) and names it the device's estimate; no validation of Garmin's sleep
+  score was found, and the score is not read there.
+- **Source:** [Mouritzen 2020](sources/mouritzen-2020-garmin-sleep-tracker.md)
+- **Strength:** study (n = 18, one device generation; full text via summariser)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision C4 (pre)
+- **Used in:** the dose's `latest` (`traen/analytics/latest_readings.py`, `READ_METRICS`: sleep duration, not the
+  score; `traen/coach/dose.py`, `_READING_TEXT`: "sleep (device estimate)", WORKLOG D232); **Status:** current
 
 ### E-S213: Per-sport CTL, ATL and TSB are the same EWMA on each sport's load and sum to the total; descriptive only
 - **Claim:** with one set of time constants and each curve seeded from its sport's stored history, per-sport CTL and

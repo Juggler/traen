@@ -91,7 +91,7 @@ def test_the_readings_are_the_wellness_tools_numbers_on_the_same_ill_days(athlet
     assert [span.id for span in latest.illnesses] == ["i_illlatest001"]
 
 
-def test_four_of_seven_nights_read_insufficient_and_twenty_reference_nights_provisional(athlete):
+def test_four_of_seven_nights_read_insufficient(athlete):
     # Four nights in the last seven: no 7-day mean is scored, for HRV or on a band.
     _nights(athlete, [*range(40, 7, -1), 6, 4, 2, 0])
     latest = _read(athlete)

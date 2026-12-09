@@ -440,6 +440,12 @@ def _plan_at_its_largest(engine) -> None:
 # by distance, the anchors line and the run calibration print (D229, D230): 6,425 on the peak day (dose
 # 5,017 at character 347, 20.9 %; the weeks 1,408, 5.9 %), 6,293 on the label-heavy day; the peak day's
 # brief 23,960, its goals and phase kept (2026-12-09).
+# With the latest readings at
+# their largest (D232: a closed and an open illness, readings on two nights, five rated sessions) the
+# `latest` line is 545 characters where it was 64 on the same fixture, and the dose and the weeks 6,494 on
+# the peak day (6,013 before) and 6,362 on the label-heavy one (5,881): over the mark, which is not raised
+# here; the peak day's brief then leaves the goals and phase out (22,170), 30 characters over the 24,000
+# that kept them (23,549 before).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:

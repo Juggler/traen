@@ -869,8 +869,9 @@ _READING_TEXT: dict[str, tuple[str, str, str]] = {
     "overnight_hrv": ("HRV", "ms", ".0f"), "resting_hr": ("resting HR", "bpm", ".1f"),
     "sleep_duration": ("sleep (device estimate)", "min", ".0f"),
 }
-#: What the readings' figures are, said once before them; the band's word follows the median.
-READINGS_HEAD = "7-day mean (n) vs 28-day median (n), last night"
+#: What the readings' figures are, said once before them; the band's word follows the median, and the last
+#: figure is the dated night's own value, named one night (E-S183).
+READINGS_HEAD = "7-day mean (n) vs 28-day median (n), one night"
 
 
 def _value(value: float | None, spec: str) -> str:
