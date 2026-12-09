@@ -397,7 +397,9 @@ def test_every_pull_holds_the_athletes_batch(monkeypatch):
 
     athlete = provision_user("pull-batch@example.com")
     held = []
-    monkeypatch.setattr(service.store, "get_credentials", lambda s: {"token_version": 1})
+    monkeypatch.setattr(service.store, "get_credentials", lambda s: {
+        "token_version": 1, "token": "t", "password": None, "api_key": None,
+    })
     monkeypatch.setattr(service, "_pull", lambda creds, days: held.append(
         is_held(athlete_batch_lock_key(current_athlete_id()))) or {})
     with use_athlete(athlete):
