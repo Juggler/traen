@@ -2,8 +2,9 @@
 
 The Stats Years chapter shares the table's per-year helper (``traen.analytics.period_volume``), and the
 table's output must not change for it (WP24): this is its text as the overview printed it before the
-helper was shared, captured on the seed and held here. One intended change since (WORKLOG D146): ``resc``
-and its legend count a flat swim as on the yardstick, the imported years' 45-min swims.
+helper was shared, captured on the seed and held here. Two intended changes since: ``resc`` and its legend
+count a flat swim as on the yardstick, the imported years' 45-min swims (WORKLOG D146), and the columns are
+named as the overview names them now, ``fx_`` for the fixed yardstick and the stored load unprefixed (D228).
 """
 from __future__ import annotations
 
@@ -22,14 +23,15 @@ from traen.timezone import use_athlete_zone
 
 _LEGEND = (
     "h_per_wk = average weekly hours over the observed part of the year; active_d = days with any activity; "
-    "long_bike/long_run = longest single ride/run in minutes; load = fixed-yardstick load (resc = share of it "
+    "long_bike/long_run = longest single ride/run in minutes; fx_load = fixed-yardstick load (resc = share of it "
     "on that yardstick: re-scored from measured power/speed, or a swim's flat rate; the rest kept as stored); "
-    "ctl_peak/ctl_end = highest CTL and CTL on "
-    "31 Dec (today for this year) on the fixed yardstick; st_load/st_ctl_pk = the product's stored load and its "
+    "fx_ctl_peak/fx_ctl_end = highest CTL and CTL on "
+    "31 Dec (today for this year) on the fixed yardstick; load/ctl_peak = the stored load and its "
     "CTL peak, on shifting bases (section 4). bike_in_h = indoor riding (virtual km, included in bike_km); "
-    "oth_h = other activity types (section 1); load, ctl = the FIXED yardstick (section 4), st_load = as stored. "
-    "Sections 5-6 add tsb (and atl) on the same yardstick and its split: load_run, load_bike, load_swim, "
-    "load_oth = strength + other. 120 sessions from 2016-2018 are imported from the athlete's own pre-device "
+    "oth_h = other activity types (section 1); load, ctl, atl, tsb = as stored; fx_ = on the FIXED yardstick "
+    "(section 4), for comparing years; load_run, load_bike, load_swim, load_oth and fx_run, fx_bike, fx_swim, "
+    "fx_oth = the split by sport, oth = strength + other. 120 sessions from 2016-2018 are imported from the "
+    "athlete's own pre-device "
     # The seed's imported strength and other sessions carry no distance (WP42, F1): 72 of the 120 do.
     "log: a duration each, a distance for 72 of them, no HR, power or streams — their load, and the CTL built "
     "on it, is an estimate from what was typed."
@@ -40,7 +42,8 @@ _RECORDED = ("94", "22", "291.6", "38", "", "984", "20", "62.4", "14", "", "96",
              "0%", "18", "14", "5136", "18")
 _ROWS = (
     ("year", "h", "run_h", "run_km", "bike_h", "bike_in_h", "bike_km", "swim_h", "swim_km", "str_h", "oth_h", "n",
-     "h_per_wk", "active_d", "long_bike", "long_run", "load", "resc", "ctl_peak", "ctl_end", "st_load", "st_ctl_pk"),
+     "h_per_wk", "active_d", "long_bike", "long_run", "fx_load", "resc", "fx_ctl_peak", "fx_ctl_end", "load",
+     "ctl_peak"),
     ("2016", *_IMPORTED), ("2017", *_IMPORTED), ("2018", *_IMPORTED),
     # The far New Year's two runs: the one on the eve in 2019, the one after midnight in 2020.
     ("2019", "94.5", "22.5", "297.6", "38", "", "984", "20", "62.4", "14", "", "97", "1.8", "25", "95", "55", "5166",

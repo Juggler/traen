@@ -589,7 +589,9 @@ week), `audit/anchors.stale_bands` (staleness on the evidence date), `audit/spac
 - `activity_detail` publishes traen's load only, beside Garmin's training effect (toolkit TK-B).
   `recent_activities` filters by `since`, `until`, `sport` and `title`.
 - `athlete_overview` (also `traen tool athlete_overview`) is measured data only (`overview-measured-only`);
-  `overview/fixed_load.py` re-scores on today's anchors for the brief alone, never written back.
+  its `load`, `ctl`, `atl` and `tsb` are the stored ones `training_load` gives, and its `fx_` columns
+  are `overview/fixed_load.py`'s re-score on today's anchors, for the brief alone, never written back
+  (D228; the rule in `overview/sections_training.py`).
 - Screens and tools share one read memo per request (`traen/memo.py`, tenant-keyed). The six
   dashboard pages are also kept across requests, per athlete, until a write to what they read
   (`traen/pages/cache.py`, which states the rule; WP21), and the ones the athlete opens are

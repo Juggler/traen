@@ -217,21 +217,22 @@ def test_tied_sport_counts_print_in_name_order(bike_first):
     assert types.index("bike:") < types.index("run:")
 
 
-def test_the_fixed_yardstick_legend_names_every_section_with_a_load_column(athlete):
-    """Section 4 says which sections' loads are on the fixed yardstick. It named 3, 5, 6 and 11,
-    and left out key sessions (10) and every session (12), whose `load` columns are on it too, so
-    a reader could take those loads as stored ones (D-17)."""
+def test_the_fixed_yardstick_legend_names_every_section_with_an_fx_column(athlete):
+    """Section 4 says which sections carry the fixed yardstick. It once left out key sessions (10)
+    and every session (12), so a reader could take those loads as stored ones (D-17); now every
+    figure on the yardstick is an `fx_` column and a bare `load` is the stored one (WORKLOG D228)."""
     import re
 
     text = _run()
     sections = re.split(r"^## (\d+)\. ", text, flags=re.M)
     bodies = {int(number): body for number, body in zip(sections[1::2], sections[2::2])}
-    with_load = {
+    with_fx = {
         number for number, body in bodies.items()
-        if number != 4 and any("load" in line.split("\t") for line in body.splitlines() if "\t" in line)
+        if number != 4 and any(cell.startswith("fx_") for line in body.splitlines() if "\t" in line
+                               for cell in line.split("\t"))
     }
-    (named,) = re.findall(r"every load, CTL, ATL and TSB in sections ([\d, and]+) re-scores", bodies[4])
-    assert {int(n) for n in re.findall(r"\d+", named)} == with_load == {3, 5, 6, 10, 11, 12}
+    (named,) = re.findall(r"every fx_ column \(sections ([\d, and]+)\) re-scores", bodies[4])
+    assert {int(n) for n in re.findall(r"\d+", named)} == with_fx == {3, 5, 6, 10, 11}
 
 
 def test_nothing_declared_planned_or_said_reaches_the_brief(athlete):

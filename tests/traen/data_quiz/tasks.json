@@ -117,8 +117,6 @@
    {"id": "load", "text": "Its load is within 3 % of the stored load scores summed."},
    {"id": "average_load", "text": "The average is within 3 % of the eight weeks' stored loads averaged (a week with none counts as 0)."}
   ],
-  "unchecked": [
-   "athlete_overview's weekly `load` column is the load on today's anchors (`st_load` is the stored one), so an answer read from it can differ from the stored load and be scored wrong."
-  ]
+  "unchecked": []
  }
 ]
