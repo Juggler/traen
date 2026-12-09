@@ -2011,14 +2011,14 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/wellness_view.py` (`reference_days`, `_chronic_points`, `ILL_REACH_DAYS`,
   `ILL_GAP`); **Status:** current
 
-### E-S201: Overreaching is diagnosed by excluding infection
-- **Claim:** telling non-functional overreaching from the overtraining syndrome depends on "the clinical outcome and
-  exclusion diagnosis", including "the exclusion of organic diseases or infections". An illness also produces the
-  overreach flag's own evidence (a higher rating, heart-rate drift; the case report behind E-S41). So an HRV-trend concern dated inside a
-  recorded illness does not confirm overreach: the flag stays a candidate with the illness shown, and every evidence
-  row dated inside an illness carries its id. An adverse wellness day inside an illness still withholds headroom.
-- **Source:** [Meeusen 2013](sources/meeusen-2013-overtraining-consensus.md); E-S41
-- **Strength:** consensus (abstract)
-- **Checked:** 2026-12-09, by sport-science-reviewer, for illness registration (pre review)
+### E-S201: Illness confounds overreaching; diagnosing OTS requires excluding infection
+- **Claim:** illness, most often an upper respiratory infection, is a confounding factor at the NFOR stage; "The
+  definitive diagnosis of OTS always requires the exclusion of… infectious diseases", and Figure 2 lists "Other
+  infectious diseases" under its exclusion criteria. traen: an HRV concern whose 7-night trend holds a recorded ill
+  day does not confirm overreach; every evidence row inside an illness carries its id; an ill adverse day still
+  withholds headroom.
+- **Source:** [Meeusen 2013](sources/meeusen-2013-overtraining-consensus.md)
+- **Strength:** consensus (full text, postprint)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for illness registration (post review)
 - **Used in:** `traen/analytics/execution_flags.py` (`flags_from_rows`, `adverse_wellness_days`,
   `wellness_evidence`); **Status:** current

@@ -506,17 +506,16 @@ class IllnessSpan:
         return self.last_day is None and self.status in _OPEN_ILLNESS
 
     def counted(self, today: dt.date) -> tuple[dt.date, dt.date] | None:
-        """The days it counts, first and last both included, never past ``today``; None when it
-        counts none: an onset in words, a resolved illness whose ``closed_on`` says "not stated",
-        or an onset after today."""
+        """The days it counts by the rule (:func:`illness_spans`), first and last both included,
+        never past ``today``; None when it counts none: an onset in words, or an onset after today."""
         if self.first_day is None:
             return None
         if self.last_day is not None:
             last = self.last_day
         elif self.is_open:
             last = today
-        else:
-            return None
+        else:  # resolved, its last day not stated: the onset day alone
+            last = self.first_day
         last = min(last, today)
         return (self.first_day, last) if last >= self.first_day else None
 
@@ -548,12 +547,13 @@ def illness_spans(
     (:meth:`IllnessSpan.overlaps`). The one reader of an illness episode's dates
     (``illness-days``): its ``episode_type``, ``status``, ``onset`` and ``closed_on``.
 
-    The counting rule (:meth:`IllnessSpan.counted`): each day from a dated ``onset`` through a dated
-    ``closed_on``, the last day with symptoms, both included; with no dated ``closed_on`` and the
-    illness active or monitoring, through ``today``. An onset in words counts no day, and neither
-    does a resolved illness whose ``closed_on`` says "not stated". Incidence counts an illness once,
-    by its onset; its days count where they fall (Bahr 2020, E-S199). A row whose content no longer
-    parses is passed over."""
+    The counting rule (applied by :meth:`IllnessSpan.counted`): each day from a dated ``onset``
+    through a dated ``closed_on``, the last day with symptoms, both included; with no dated
+    ``closed_on`` and the illness active or monitoring, through ``today``. An onset in words counts no
+    day. A resolved illness whose ``closed_on`` says "not stated" counts its onset day alone: the
+    athlete was ill that day, so its onset counts it in incidence and its day in days ill. Incidence
+    counts an illness once, by its onset; its days count where they fall (Bahr 2020, E-S199). A row
+    whose content no longer parses is passed over."""
     rows = session.execute(
         select(PlanItem).where(PlanItem.kind == "episode", PlanItem.status != "withdrawn").order_by(PlanItem.id)
     ).scalars()

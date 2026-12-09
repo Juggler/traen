@@ -7,19 +7,22 @@ depends_on: [declared-facts, wellness-baselines, execution-flags]
 
 # Illness record
 
-An illness is recorded as the athlete reports it, on the fact holding the report, never from data alone. It covers each day from its onset through its last day with symptoms, both included: an open one counts
-through today, a monitored one stops at its dated last day, a withdrawn one or an onset in words none,
-and overlapping illnesses hold each day once, under the newest onset. A last day before the onset is refused.
+An illness is recorded as the athlete reports it, on the report's fact, never from data alone. It covers each
+day from its onset through its last day with symptoms, both included: an open one counts through today, a
+monitored one stops at its dated last day, a resolved one with no last day stated has its onset day, a
+withdrawn one or an onset in words none; overlapping ones hold each day once, under the newest onset. A last
+day before the onset is refused.
 
 Every reader takes these days from one rule (WORKLOG D220): the wellness baselines, the week's overreach
-reading, and the illnesses Claude sees by id and days, never their words, in wellness, week_review and its
-query data. A read that cannot see the plan store leaves illness out and says so; the advisors' export never
-holds it. Today, Stats and Profile show it.
+reading, and what Claude sees by id and days, never words, in wellness, week_review and query data. A read
+that cannot see the plan store says it left illness out; the advisors' export never holds it. Today, Stats
+and Profile show it.
 
 ## Works when
 
-- AC-1: WHEN an illness closes on its onset day THEN it counts one day, and a withdrawn one counts none.
-  verified: tests/traen/plan_items/test_illness_days.py::test_an_illness_closed_on_its_onset_day_counts_one_day, tests/traen/plan_items/test_illness_days.py::test_a_withdrawn_illness_counts_no_day_and_is_not_listed
+- AC-1: WHEN an illness closes on its onset day, or is resolved with no last day stated, THEN it counts one day,
+  and once by its onset; a withdrawn one counts none.
+  verified: tests/traen/plan_items/test_illness_days.py::test_an_illness_closed_on_its_onset_day_counts_one_day, tests/traen/plan_items/test_illness_days.py::test_a_resolved_illness_closed_not_stated_counts_its_onset_day_alone, tests/traen/analytics/test_query_snapshot_illness.py::test_a_resolved_illness_with_no_last_day_stated_counts_once_by_its_onset_with_one_day, tests/traen/plan_items/test_illness_days.py::test_a_withdrawn_illness_counts_no_day_and_is_not_listed
 - AC-2: WHEN an illness is open or monitored with no dated last day THEN it counts through today; a dated last
   day stops it there.
   verified: tests/traen/plan_items/test_illness_days.py::test_an_open_illness_counts_through_today_and_no_further, tests/traen/plan_items/test_illness_days.py::test_a_monitored_illness_with_no_dated_closing_counts_through_today, tests/traen/plan_items/test_illness_days.py::test_a_monitored_illness_with_a_dated_closing_stops_there

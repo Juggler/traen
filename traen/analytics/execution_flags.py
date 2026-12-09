@@ -19,9 +19,9 @@ against real athlete data before trusting them hard.
 **A recorded illness** (WORKLOG D220) reaches the flags only as an input: ``week_review`` hands
 in its days (``ill_days``, each with the illness's id, ``traen.plan.items_read``), and nothing here
 reads the plan store, so the threshold pipeline's read (``chronic_overshoot_sports``, run on the
-read-only role too) is the same without it. With them, every evidence row dated inside an illness
-carries its ``illness_id``, and an HRV concern dated inside one no longer confirms an overreach
-(:func:`flags_from_rows`).
+read-only role too) is the same without it. With them, every evidence row inside an illness carries
+its ``illness_id``, and an HRV concern inside one does not count toward confirming an overreach (the
+rule, and when a concern is inside one: :func:`flags_from_rows`).
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ from sqlalchemy.orm import Session
 from traen.analytics.efficiency import RPE_DELTA_BAND, decoupling_pct, session_efficiency
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.wellness_view import (
+    HRV_TREND_DAYS,
     HRV_TREND_MIN_SAMPLES,
     PERSISTENT_CHANNELS,
     ROLLING_7D_DAYS,
@@ -147,22 +148,42 @@ def wellness_flag_label(flag) -> str:
     return f"{flag.metric}:{flag.level}"
 
 
+def hrv_trend_illness(day: datetime.date, ill_days: Mapping[datetime.date, str]) -> str | None:
+    """The recorded illness an HRV-trend row dated ``day`` lies inside: the id of the latest ill day
+    among its trend's nights, ``day`` less ``HRV_TREND_DAYS - 1`` through ``day``, else None. The
+    trend keeps ill nights (``wellness_view``); why this decides confirmation: :func:`flags_from_rows`."""
+    for back in range(HRV_TREND_DAYS):
+        illness_id = ill_days.get(day - datetime.timedelta(days=back))
+        if illness_id is not None:
+            return illness_id
+    return None
+
+
+def _flag_illness(flag, ill_days: Mapping[datetime.date, str]) -> str | None:
+    """The recorded illness a wellness flag's evidence row lies inside: an HRV-trend flag's by its
+    trend's nights (:func:`hrv_trend_illness`), any other's by its day."""
+    if flag.basis == "hrv_7d_trend":
+        return hrv_trend_illness(flag.date, ill_days)
+    return ill_days.get(flag.date)
+
+
 def wellness_evidence(
     flags, ill_days: Mapping[datetime.date, str] | None = None
 ) -> tuple[list[EvidenceRow], list[EvidenceRow]]:
     """The two wellness inputs of :func:`flags_from_rows`, from one window's week-summary
     wellness flags: the adverse wellness days' rows, flag by flag, and every HRV-trend
-    concern/alarm row. A row dated inside a recorded illness carries its ``illness_id``
-    (``ill_days``)."""
+    concern/alarm row. A row inside a recorded illness carries its ``illness_id`` (``ill_days``;
+    an HRV-trend row is inside one when any of its trend's nights is, :func:`hrv_trend_illness`)."""
     ill = ill_days or {}
     adverse = [
-        EvidenceRow(date=day, metric=wellness_flag_label(flag), value=flag.observed, illness_id=ill.get(day))
+        EvidenceRow(date=day, metric=wellness_flag_label(flag), value=flag.observed,
+                    illness_id=_flag_illness(flag, ill))
         for day, day_flags in adverse_wellness_days(flags).items()
         for flag in day_flags
     ]
     hrv = [
         EvidenceRow(date=flag.date, metric=wellness_flag_label(flag), value=flag.observed,
-                    illness_id=ill.get(flag.date))
+                    illness_id=_flag_illness(flag, ill))
         for flag in flags
         if flag.basis == "hrv_7d_trend"
     ]
@@ -263,7 +284,8 @@ class ExecutionFlagsResult(BaseModel):
         }
         if any(e.illness_id is not None for f in self.flags for e in f.evidence):
             view["definitions"]["illness_id"] = (
-                "the recorded illness the row's day lies inside; an HRV concern inside one confirms no overreach"
+                "the recorded illness the row lies inside (an HRV trend row: any of its 7 nights ill); "
+                "an HRV concern inside one does not count toward confirming an overreach"
             )
         if self.flagged_left_out:
             from traen.analytics.flagged_recording import flagged_count_sentence
@@ -417,8 +439,8 @@ def build_execution_flags(
     ``ill_days`` (each day inside a recorded illness with its id, from
     :func:`illness_reach_start` through ``as_of``) are handed in by ``week_review``, never read
     here: the week summaries' baselines leave them out, the evidence rows carry their ids, and
-    an HRV concern inside one confirms nothing (:func:`flags_from_rows`). None, as the threshold
-    pipeline calls it: the flags as they were.
+    an HRV concern inside one does not count toward confirming an overreach (:func:`flags_from_rows`).
+    None, as the threshold pipeline calls it: the flags as they were.
 
     Memoized per request: the threshold pipeline consults this (via
     ``chronic_overshoot_sports``) once per distinct argument shape, and the
@@ -566,12 +588,16 @@ def flags_from_rows(
     are every HRV-trend concern/alarm in the window, adverse day or not: one of them
     within :data:`_PROXIMITY_DAYS` of a sport's adverse sessions confirms its overreach.
 
-    ``ill_days`` maps each day inside a recorded illness to its id (WORKLOG D220). Every
-    evidence row dated inside one carries that ``illness_id``. An HRV concern dated inside a
-    recorded illness confirms no overreach: overreaching is diagnosed by excluding infection
-    (Meeusen 2013, E-S201), and an illness moves the HRV and the sessions' own evidence alike,
-    so the flag stays a candidate, the concern shown beside it with its mark. An adverse wellness
-    day inside an illness still withholds headroom: an ill week is no week of clean wellness.
+    ``ill_days`` maps each day inside a recorded illness to its id (WORKLOG D220). A session's
+    evidence row dated inside one carries that ``illness_id``. An HRV-trend concern is inside an
+    illness when any night of its trend is ill, any day from its date less ``HRV_TREND_DAYS - 1``
+    through its date (:func:`hrv_trend_illness`): the trend keeps ill nights, so a concern can
+    last from the last ill day through six days after it. Such a concern carries that illness's
+    id and does not count toward confirming an overreach: illness confounds non-functional
+    overreaching, and diagnosing the overtraining syndrome requires excluding infection (Meeusen
+    2013, E-S201). The flag stays a candidate, the concern shown beside it with its mark. An
+    adverse wellness day inside an illness still withholds headroom: an ill week is no week of
+    clean wellness.
 
     ``reports`` maps ``raw_activity_id`` to a post-session record and is passed
     in rather than queried, so this stays session-free. It is what makes the
@@ -589,10 +615,12 @@ def flags_from_rows(
     reports = reports or {}
     comparisons = comparisons or {}
     ill = ill_days or {}
-    hrv_rows = [
-        r.model_copy(update={"illness_id": ill[r.date]}) if r.illness_id is None and r.date in ill else r
-        for r in hrv_concern_rows
-    ]
+
+    def marked(row: EvidenceRow) -> EvidenceRow:
+        illness_id = row.illness_id or hrv_trend_illness(row.date, ill)
+        return row if illness_id == row.illness_id else row.model_copy(update={"illness_id": illness_id})
+
+    hrv_rows = [marked(r) for r in hrv_concern_rows]
     # Only a concern outside every recorded illness can confirm an overreach (the docstring).
     hrv_concern_dates = {r.date for r in hrv_rows if r.illness_id is None}
     ill_hrv_dates = {r.date for r in hrv_rows if r.illness_id is not None}
@@ -694,7 +722,7 @@ def flags_from_rows(
                             f" — HRV trend corroborates within {_PROXIMITY_DAYS}d"
                             if corroborated
                             else f" — the HRV trend's concern within {_PROXIMITY_DAYS}d lies inside a recorded "
-                            "illness, which corroborates no overreach"
+                            "illness, so it does not count toward confirmation"
                             if set_aside
                             else ""
                         )

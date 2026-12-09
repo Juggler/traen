@@ -5,7 +5,8 @@ branch. The tools held to the rule are ``tests/traen/app/test_illness_tool_reads
 The rule: each day from a dated ``onset`` through a dated ``closed_on`` (the last day with
 symptoms), both included; with no dated ``closed_on`` and the illness active or monitoring, through
 today; never past today. Withdrawn: not an illness. An onset in words: listed, no day. Resolved with
-``closed_on`` "not stated": no day. Two overlapping illnesses: each day once, the newest onset's.
+``closed_on`` "not stated": its onset day alone. Two overlapping illnesses: each day once, the newest
+onset's.
 Made-up content only; the clock is pinned.
 """
 
@@ -117,11 +118,14 @@ def test_a_monitored_illness_with_a_dated_closing_stops_there():
     assert not span.is_open and span.agent_view()["last_day"] == _day(4).isoformat()
 
 
-def test_a_resolved_illness_closed_not_stated_is_listed_and_counts_no_day():
+def test_a_resolved_illness_closed_not_stated_counts_its_onset_day_alone():
+    """The athlete was ill on the onset day; the end is unknown, so that day alone counts, and the
+    illness falls in a range by it (the sport-science post-review's "should change" 4)."""
     _seed(i_illundated01=_illness("resolved", _day(20), "not stated"))
     (span,) = _spans(start=_day(25), end=TODAY)
-    assert span.counted(TODAY) is None and span.agent_view()["last_day"] == "not stated"
-    assert _days(_day(30), TODAY) == {}
+    assert span.counted(TODAY) == (_day(20), _day(20)) and span.agent_view()["last_day"] == "not stated"
+    assert _days(_day(30), TODAY) == {_day(20): "i_illundated01"}
+    assert _spans(start=_day(19), end=TODAY) == []
 
 
 def test_an_injury_is_no_illness():

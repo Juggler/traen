@@ -217,8 +217,8 @@ def _illness_line(spans: tuple[IllnessSpan, ...], *, as_of: dt.date, read_day: d
     the panel reads: the last day is one of the ROLLING_7D_DAYS days that end on the day read (on
     ``as_of`` when no night could be read), so the line goes the day the last ill night leaves the
     7-day means, the readings it could explain. With two, the newest by first day (then id) speaks:
-    one dated line, never a list. An onset in words, or a closing with no day, counts no day and has
-    no line (``IllnessSpan.counted``)."""
+    one dated line, never a list. An onset in words counts no day and has no line; a closing with no
+    day counts its onset day alone (``IllnessSpan.counted``)."""
     shown: list[tuple[dt.date, str, str]] = []
     window_start = (read_day or as_of) - dt.timedelta(days=ROLLING_7D_DAYS - 1)
     for span in spans:

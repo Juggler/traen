@@ -103,6 +103,13 @@ def test_a_one_day_illness_reads_its_day_and_the_newest_of_two_speaks():
     assert _read().illness == "Ill on Mon 15 Jun"
 
 
+def test_a_closing_with_no_day_stated_reads_its_onset_day_while_that_is_in_the_7_day_readings():
+    _seed_flat(nights=90)
+    _store(i_illnoend0001=_illness(_back(3), "not stated"))
+    assert _read().illness == "Ill on Mon 15 Jun"
+    assert _read(AS_OF + dt.timedelta(days=4)).illness is None
+
+
 def test_an_onset_in_words_or_no_illness_has_no_line():
     _seed_flat()
     assert _read().illness is None
@@ -224,6 +231,16 @@ def test_the_sentence_compares_with_last_year_else_names_the_newest(_clock):
     assert card.takeaway == "Last ill 2–6 Mar, 5 days."
     _store(i_illshut00031=_illness(dt.date(2025, 6, 1), dt.date(2025, 6, 1)))
     assert option(snapshot(), "well.illness").takeaway == "5 days ill this year, 1 in 2025."
+
+
+def test_a_resolved_illness_with_no_last_day_stated_counts_its_first_day(_clock):
+    _store(i_illnoend0030=_illness(dt.date(2026, 9, 8), "not stated"))
+    card = option(snapshot(), "well.illness")
+    assert (card.value, card.unit, card.caption) == ("1", "illness", "This year, 1 day ill")
+    assert [(y.year, y.illnesses, y.days) for y in card.plot.years] == [(2026, 1, 1)]
+    assert [(r.first_day, r.last_day, r.ongoing, r.days) for r in card.plot.rows] == [
+        (dt.date(2026, 9, 8), None, False, 1)]
+    assert card.takeaway == "Last ill Tue 8 Sep, 1 day."
 
 
 def test_an_illness_given_only_in_words_is_listed_with_no_day(_clock):

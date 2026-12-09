@@ -1,10 +1,13 @@
 """A recorded illness in the execution flags (WORKLOG D220; the sport-science pre-review's "must
 change" 1, E-S201).
 
-Overreaching is diagnosed by excluding infection (Meeusen 2013), so an HRV-trend concern dated
-inside a recorded illness no longer confirms ``overreach_candidate``: the flag stays a candidate,
-the concern shown beside it with its ``illness_id``. Every evidence row dated inside an illness
-carries the mark. An adverse wellness day inside an illness still withholds ``headroom_candidate``.
+Illness confounds overreaching, and diagnosing the overtraining syndrome requires excluding infection
+(Meeusen 2013), so an HRV-trend concern inside a recorded illness does not count toward confirming
+``overreach_candidate``: the flag stays a candidate, the concern shown beside it with its
+``illness_id``. A concern is inside an illness when any night of its 7-night trend is ill, so the
+week after the last ill day is inside it too (the post-review's "must change" 1). Every evidence row
+inside an illness carries the mark. An adverse wellness day inside an illness still withholds
+``headroom_candidate``.
 The illness days are an input (``week_review`` reads and hands them in); the threshold pipeline's
 read, which never passes them, reads no plan store at all.
 
@@ -34,13 +37,13 @@ def _rides():
     return [_act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=7.5) for d in (6, 9, 12)]
 
 
-def _concern() -> list[EvidenceRow]:
-    return [EvidenceRow(date=CONCERN_DAY, metric="hrv_trend:concern_candidate", value=48.0)]
+def _concern(*days: datetime.date) -> list[EvidenceRow]:
+    return [EvidenceRow(date=day, metric="hrv_trend:concern_candidate", value=48.0) for day in days or (CONCERN_DAY,)]
 
 
-def _overreach(ill_days: dict | None):
-    flags = flags_from_rows(_rides(), adverse_wellness_rows=[], hrv_concern_rows=_concern(), wellness_coverage=True,
-                            completion_rate=None, ill_days=ill_days)
+def _overreach(ill_days: dict | None, concerns: list[EvidenceRow] | None = None):
+    flags = flags_from_rows(_rides(), adverse_wellness_rows=[], hrv_concern_rows=concerns or _concern(),
+                            wellness_coverage=True, completion_rate=None, ill_days=ill_days)
     return next(f for f in flags if f.flag == "overreach_candidate")
 
 
@@ -60,6 +63,37 @@ def test_the_same_concern_outside_any_illness_confirms_it():
     assert _overreach(None).state == "confirmed"
     assert _overreach({}).state == "confirmed"
     assert _overreach({datetime.date(2026, 7, 1): ILL}).state == "confirmed"  # an illness elsewhere
+
+
+#: Ill 1-3 July; the rides fall on the 6th, 9th and 12th, each within 7 days of every concern below.
+LAST_ILL = datetime.date(2026, 7, 3)
+AFTER_ILLNESS = {LAST_ILL - datetime.timedelta(days=back): ILL for back in range(3)}
+
+
+def _after(*days_after: int) -> list[EvidenceRow]:
+    return _concern(*(LAST_ILL + datetime.timedelta(days=n) for n in days_after))
+
+
+@pytest.mark.parametrize("days_after", [tuple(range(1, 7)), (1,), (6,)])
+def test_a_concern_in_the_week_after_an_illness_holds_its_ill_nights_and_confirms_nothing(days_after):
+    """The trend's seven nights keep the ill ones, so a concern from the day after the last ill day
+    through six days after it is the illness's: marked with its id, and the flag stays a candidate."""
+    over = _overreach(AFTER_ILLNESS, _after(*days_after))
+    assert over.state == "candidate"
+    hrv = [e for e in over.evidence if e.metric.startswith("hrv_trend:")]
+    assert hrv and all(e.illness_id == ILL for e in hrv)
+    assert "inside a recorded illness, so it does not count toward confirmation" in over.summary
+    # The rides fall after the illness: their rows carry no mark.
+    assert all(e.illness_id is None for e in over.evidence if not e.metric.startswith("hrv_trend:"))
+
+
+def test_the_same_concern_seven_days_after_the_last_ill_day_confirms():
+    """On the seventh day the trend's nights hold no ill one: the concern counts, unmarked."""
+    for concerns in (_after(7), _after(*range(1, 8))):
+        over = _overreach(AFTER_ILLNESS, concerns)
+        assert over.state == "confirmed"
+        assert [e.illness_id for e in over.evidence if e.metric.startswith("hrv_trend:")] == [None]
+        assert "corroborates" in over.summary
 
 
 def _concern_and_ill_days(content_status: str) -> dict:
@@ -107,6 +141,21 @@ def test_the_wellness_evidence_rows_carry_the_illness():
     adverse, hrv = wellness_evidence(flags, {day: ILL})
     assert [r.illness_id for r in adverse] == [ILL, ILL] and [r.illness_id for r in hrv] == [ILL]
     assert all(r.illness_id is None for r in wellness_evidence(flags)[0])
+
+
+@pytest.mark.parametrize(("days_after", "marked"), [(1, ILL), (6, ILL), (7, None)])
+def test_an_hrv_trend_row_is_inside_the_illness_while_its_nights_hold_an_ill_one(days_after, marked):
+    """An HRV-trend row reads its trend's seven nights; another wellness row reads its own day."""
+    day = LAST_ILL + datetime.timedelta(days=days_after)
+    flags = [
+        WellnessFlag(date=day, metric="overnight_hrv", observed=48.0, z=-1.2, level="concern_candidate",
+                     basis="hrv_7d_trend"),
+        WellnessFlag(date=day, metric="resting_hr", observed=52.0, z=1.6, level="high_strong", basis="7d_mean"),
+    ]
+    adverse, hrv = wellness_evidence(flags, AFTER_ILLNESS)
+    assert [r.illness_id for r in hrv] == [marked]
+    assert {r.metric: r.illness_id for r in adverse} == {"hrv_trend:concern_candidate": marked,
+                                                         "resting_hr_7d:high_strong": None}
 
 
 def test_the_definition_of_the_mark_shows_only_with_a_marked_row():

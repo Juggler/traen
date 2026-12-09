@@ -12,7 +12,7 @@ a floor, so a flat metric turns no ordinary dip extreme. A reading is normal, or
 mildly, strongly or extremely high or low.
 
 A band's standing grows with days observed: unavailable below 14 of 28, then provisional, established from
-21, strong from 26. HRV also has a 7-day trend against its 28-day reference, (watch, concern,
+21, strong from 26. HRV also has a 7-day trend against its 28-day reference (watch, concern,
 alarm). A whole-day reading (stress, lowest Body Battery) waits for the day's end. A hole names its recorded
 reason: not worn, no signal, not at Garmin, a vendor failure. A recorded
 [illness](../../../plan/memory/illness-record/README.md)'s days leave the 28-day figures as an ill gap,

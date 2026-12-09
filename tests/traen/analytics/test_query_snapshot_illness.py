@@ -87,6 +87,22 @@ def test_the_query_reads_the_illness_by_id_and_describes_the_column():
     assert snapshot.ILLNESS_NOT_READ_NOTE not in _ask(ILL_ROWS)["note"]
 
 
+#: The ``days.illness_id`` recipes (the column's dictionary row): illnesses by their onset's year, then days ill.
+INCIDENCE = ("SELECT substr(first, 1, 4), count(*) FROM (SELECT illness_id, min(date) AS first FROM days "
+             "WHERE illness_id IS NOT NULL GROUP BY illness_id) GROUP BY 1")
+DAYS_ILL = "SELECT count(illness_id) FROM days"
+
+
+def test_a_resolved_illness_with_no_last_day_stated_counts_once_by_its_onset_with_one_day():
+    athlete = _athlete(ill=False)
+    onset = athlete_today() - dt.timedelta(days=7)
+    with use_athlete(athlete), open_session() as s:
+        seed_item(s, ILL, {**_illness(), "onset": onset.isoformat(), "closed_on": "not stated"})
+    assert _ask(INCIDENCE)["rows"] == [[str(onset.year), 1]]
+    assert _ask(DAYS_ILL)["rows"] == [[1]]
+    assert _ask(f"SELECT date FROM days WHERE illness_id = '{ILL}'")["rows"] == [[onset.isoformat()]]
+
+
 def test_the_export_never_reads_the_store_and_holds_no_illness(tmp_path, monkeypatch):
     _athlete()
 
