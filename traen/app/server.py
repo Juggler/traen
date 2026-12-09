@@ -32,6 +32,12 @@ EXTRA_MEDIA_TYPES = {".avif": "image/avif", ".webp": "image/webp", ".woff2": "fo
 #: ``no-cache``: nothing under ``/api`` answers a revalidation (no ETag, no 304), and the stored
 #: pages (``traen.pages.cache``) are the app's own, kept in Postgres, not in HTTP caches.
 API_CACHE_CONTROL = "private, no-store"
+#: The shell (``index.html``) names the build's entry script, so a stale copy keeps a browser on
+#: the last build after a deploy. Without a header a browser may keep it for hours on its own
+#: guess (a tenth of its age, from ``Last-Modified``); ``no-cache`` asks every load to check its
+#: ETag, a 304 when nothing changed. The app's own check on return (``web/src/lib/build.js``)
+#: covers a page left open across a deploy.
+SHELL_CACHE_CONTROL = "no-cache"
 
 
 class ApiNoStoreMiddleware:
@@ -73,8 +79,9 @@ def _mount_spa(app) -> None:
     dist, and a URL with a doubled slash, which arrives as an absolute path, still opens
     the app.
 
-    Files under ``/assets`` carry :data:`ASSET_CACHE_CONTROL`, and photos and fonts carry
-    their own media types (:data:`EXTRA_MEDIA_TYPES`). Neither adds a route that serves files.
+    Files under ``/assets`` carry :data:`ASSET_CACHE_CONTROL`, the shell
+    :data:`SHELL_CACHE_CONTROL`, and photos and fonts their own media types
+    (:data:`EXTRA_MEDIA_TYPES`). None of it adds a route that serves files.
 
     No-op when the SPA isn't built (dev): the API + login surface still work.
     """
@@ -112,10 +119,13 @@ def _mount_spa(app) -> None:
         # guard covers unknown sub-paths under them).
         if full_path.startswith(_NOT_SPA):
             raise HTTPException(status_code=404)
+        shell = FileResponse(index, headers={"Cache-Control": SHELL_CACHE_CONTROL})
+        if full_path == "index.html":
+            return shell
         candidate = contained_path(dist, full_path) if full_path else None
         if candidate is not None and candidate.is_file():
             return FileResponse(candidate)
-        return FileResponse(index)  # SPA client-side routing
+        return shell  # SPA client-side routing
 
 
 def model_ref_fields() -> tuple[str, ...]:
