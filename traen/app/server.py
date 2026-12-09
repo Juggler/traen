@@ -238,6 +238,7 @@ def build_app():
     from starlette.middleware.sessions import SessionMiddleware
 
     from traen.app.feedback_api import router as feedback_router
+    from traen.app.garmin_api import router as garmin_router
     from traen.app.garmin_internal import router as garmin_internal_router
     from traen.app.health import router as health_router
     from traen.app.interactions_api import router as interactions_router
@@ -342,6 +343,7 @@ def build_app():
     app.include_router(notifications_router)
     app.include_router(feedback_router)
     app.include_router(shoes_router)
+    app.include_router(garmin_router)
     app.include_router(login_router)
     app.include_router(garmin_internal_router)
     app.include_router(health_router)  # /health, for the uptime check and the deploy (traen.app.health)

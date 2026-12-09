@@ -121,3 +121,89 @@ def test_a_first_sync_whose_sign_in_fails_records_a_failed_run_and_the_feed_chec
     assert (run.status, run.window_start == run.window_end) == ("failed", True)
     assert run.error == "GarminAuthError: Garmin rejected the stored credentials"
     assert [(f.code, f.severity) for f in findings] == [("SYNC_FAILING", "critical")]
+
+
+# ── the Personal API route (WORKLOG D219) ───────────────────────────────────
+
+
+class _FakePersonalClient:
+    made: list = []
+
+    def __init__(self, key):
+        self.key = key
+        self.closed = False
+        _FakePersonalClient.made.append(self)
+
+    def close(self):
+        self.closed = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+
+def _with_key_and_sign_in(aid):
+    with use_athlete(aid):
+        service.onboard_current_athlete("g@garmin.test", "pw")
+        with open_session() as s:
+            store.put_api_key(s, key="pk-live", expires_on=None)
+
+
+def test_a_stored_key_is_not_used_until_the_route_is_live(monkeypatch):
+    _FakePersonalClient.made = []
+    monkeypatch.setattr(service.personal_api, "PersonalApiClient", _FakePersonalClient)
+    aid = provision_user("luka@example.com")
+    _with_key_and_sign_in(aid)
+    with use_athlete(aid):
+        service.sync_current_athlete()
+        with open_session() as s:
+            creds = store.get_credentials(s)
+    assert _FakePersonalClient.made == []  # the unofficial sign-in pulled
+    assert _token_nonce(creds["token"]) == 2
+
+
+def test_a_live_route_pulls_through_the_key_and_writes_no_token(monkeypatch):
+    _FakePersonalClient.made = []
+    monkeypatch.setattr(service.personal_api, "PersonalApiClient", _FakePersonalClient)
+    monkeypatch.setattr(service.personal_api, "PERSONAL_API_LIVE", True)
+    aid = provision_user("luka@example.com")
+    _with_key_and_sign_in(aid)
+    with use_athlete(aid):
+        result = service.sync_current_athlete()
+        with open_session() as s:
+            creds = store.get_credentials(s)
+    assert result["new_activities"] == 2
+    assert [c.key for c in _FakePersonalClient.made] == ["pk-live"] and _FakePersonalClient.made[0].closed
+    assert _token_nonce(creds["token"]) == 1  # the sign-in's token was neither used nor rotated
+
+
+def test_a_refused_key_on_the_live_route_is_a_failed_sign_in(monkeypatch):
+    from traen.garmin.personal_api import KeyRefused
+    from traen.sync.garmin_client import GarminAuthError
+
+    recorded = []
+
+    def _refuse(key):
+        raise KeyRefused("Garmin refused the key (401)")
+
+    monkeypatch.setattr(service.personal_api, "PersonalApiClient", _refuse)
+    monkeypatch.setattr(service.personal_api, "PERSONAL_API_LIVE", True)
+    monkeypatch.setattr(service, "_record_sign_in_failure", lambda exc, days: recorded.append(type(exc).__name__))
+    aid = provision_user("luka@example.com")
+    with use_athlete(aid):
+        with open_session() as s:
+            store.put_api_key(s, key="pk-dead", expires_on=None)
+        with pytest.raises(GarminAuthError, match="Profile screen"):
+            service.sync_current_athlete()
+    assert recorded == ["KeyRefused"]
+
+
+def test_a_key_alone_is_not_a_route_before_it_is_live():
+    aid = provision_user("luka@example.com")
+    with use_athlete(aid):
+        with open_session() as s:
+            store.put_api_key(s, key="pk-only", expires_on=None)
+        with pytest.raises(service.GarminNotOnboarded):
+            service.sync_current_athlete()
