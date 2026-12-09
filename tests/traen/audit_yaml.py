@@ -72,7 +72,9 @@ def endurance_session(
     )
 
 
-def strength_session(*, day: str, minutes: float, workout_type: str, sid: str, title: str | None = None) -> str:
+def strength_session(
+    *, day: str, minutes: float, workout_type: str, sid: str, title: str | None = None, difficulty: int = 5,
+) -> str:
     title = title or f"strength-{workout_type}"
     return (
         f"  - id: {sid}\n"
@@ -89,7 +91,7 @@ def strength_session(*, day: str, minutes: float, workout_type: str, sid: str, t
         f"        estimated_duration_minutes: {minutes}\n"
         "        purpose: test\n"
         "        equipment_needed: []\n"
-        "        difficulty: 5\n"
+        f"        difficulty: {difficulty}\n"
         "      blocks: []\n"
     )
 

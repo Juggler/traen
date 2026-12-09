@@ -108,14 +108,15 @@ class RecordedTraining(NamedTuple):
 
 def recorded_training(
     activities: Sequence[ActivityResult], kinds: ActivityKinds, *, first_monday: dt.date, last_day: dt.date,
-    today: dt.date, zone: dt.tzinfo | None = None,
+    today: dt.date, authored: Collection[dt.date], zone: dt.tzinfo | None = None,
 ) -> RecordedTraining:
     """The recorded training days (:func:`is_training_activity`, each activity on its athlete day):
     those from the week before ``first_monday`` to the day before ``today``, at most ``last_day``, and
     back from the earlier of ``first_monday`` and ``today``, day by day while each is one, at most
-    :data:`STREAK_CAP_DAYS` before ``first_monday``. ``kinds`` is read only for a week holding an
-    activity on a day asked about; its rehab activities are named for every week read, today's too
-    (the previous week's rehab row, ``baselines.previous_week``)."""
+    :data:`STREAK_CAP_DAYS` before ``first_monday``, when a run of training days can reach
+    ``first_monday`` from there (``authored``: the plan's training days from ``today`` on). ``kinds``
+    is read only for a week holding an activity on a day asked about; its rehab activities are named
+    for every week read, today's too (the previous week's rehab row, ``baselines.previous_week``)."""
     zone = zone or athlete_zone()
     by_day: dict[dt.date, list[ActivityResult]] = {}
     for a in activities:
@@ -143,10 +144,13 @@ def recorded_training(
             if training(d := week_before + dt.timedelta(days=i))}
     if week_before <= today <= last_day and today in by_day:
         kinds_on(today)
-    day = min(first_monday, today) - dt.timedelta(days=1)
-    while day >= first_monday - dt.timedelta(days=STREAK_CAP_DAYS) and training(day):
-        days.add(day)
-        day -= dt.timedelta(days=1)
+    start = min(first_monday, today)
+    if first_monday in days or all(start + dt.timedelta(days=i) in authored
+                                   for i in range((first_monday - start).days + 1)):
+        day = start - dt.timedelta(days=1)
+        while day >= first_monday - dt.timedelta(days=STREAK_CAP_DAYS) and training(day):
+            days.add(day)
+            day -= dt.timedelta(days=1)
     return RecordedTraining(days=frozenset(days), rehab_ids=frozenset(rehab))
 
 

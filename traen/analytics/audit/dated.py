@@ -357,13 +357,12 @@ def assemble_dated_audit(
         [o for o in plan.sessions if o.date >= window], [o for o in occurrences if o.day >= window],
         today=evidence_date, profile=profile, zone_sets=zone_sets, done=done, day_inputs=day_inputs,
     ) if evidence_date < week_monday(weeks[-1]) else []
+    authored = {o.date for o in plan.sessions if o.date >= evidence_date and is_training_session(o.session)}
     recorded = recorded_training(
         activities, activity_kinds or (lambda _iso: {}), first_monday=first_monday,
-        last_day=week_monday(weeks[-1]) + dt.timedelta(days=6), today=evidence_date,
+        last_day=week_monday(weeks[-1]) + dt.timedelta(days=6), today=evidence_date, authored=authored,
     )
-    training_days = recorded.days | {
-        o.date for o in plan.sessions if o.date >= evidence_date and is_training_session(o.session)
-    }
+    training_days = recorded.days | authored
     audits: list[WeekAudit] = []
     for index, iso in enumerate(weeks):
         week = files[iso]
