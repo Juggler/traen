@@ -13,7 +13,6 @@ from __future__ import annotations
 import datetime as dt
 import re
 import uuid
-from datetime import date
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -91,7 +90,7 @@ def plan(athlete_id: uuid.UUID = Depends(require_athlete)):
     return JSONResponse(served.document)
 
 
-def _iso_week(week: str) -> date:
+def _iso_week(week: str) -> dt.date:
     """The Monday of a ``YYYY-Www`` label; a ``ValueError`` for another shape or a week that does not
     exist (``2026-W54``)."""
     if not re.fullmatch(r"\d{4}-W\d{2}", week):

@@ -18,7 +18,8 @@ grid, Stats and the athlete's Claude give one answer for a week:
 - **Load** at the week's end: a past week's Sunday and this week's today from the history (this
   week never reads the forecast's first day, which adds what is still due today), banded
   (``tsb_band``); a drafted week's Sunday from the forecast's own day loop (``load.projected_days``),
-  never banded and never past the last drafted Sunday. None where the history holds none yet.
+  never banded and never past the last drafted Sunday. None where the history holds none yet, and
+  before the curve Stats reads begins (``stats_context.CURVE_DAYS``, its longest range).
 - **A session's TSS**: done, the load of the activity the week's matching gave it
   (``get_week_execution_summary``, which every tile's status reads); planned, the forecast
   estimator's (``StatsContext.planned``), which covers this week and the drafted weeks only, so a
@@ -51,6 +52,7 @@ from traen.schemas.dashboard import (
     GridLoad,
     GridSessionLoad,
     GridWeekFigures,
+    GridWeekState,
     TsbBandView,
     WeekSummaryView,
 )
@@ -146,7 +148,7 @@ class _Figures:
             )
         return loads
 
-    def _state(self, iso_week: str, monday: dt.date, sunday: dt.date) -> str:
+    def _state(self, iso_week: str, monday: dt.date, sunday: dt.date) -> GridWeekState:
         today = self.ctx.today
         if sunday < today:
             return "past"
@@ -154,13 +156,13 @@ class _Figures:
             return "current"
         return "drafted" if self.ctx.drafted(iso_week) else "undrafted"
 
-    def _in_stats(self, state: str, sunday: dt.date) -> bool:
+    def _in_stats(self, state: GridWeekState, sunday: dt.date) -> bool:
         """Whether Stats' context estimates the week: this week, or a drafted one up to the last
         drafted Sunday."""
         last = self.ctx.last_drafted_sunday()
         return state == "current" or (state == "drafted" and last is not None and sunday <= last)
 
-    def _planned(self, week: WeekSummaryView, state: str) -> tuple[float | None, float | None]:
+    def _planned(self, week: WeekSummaryView, state: GridWeekState) -> tuple[float | None, float | None]:
         ctx, monday, sunday = self.ctx, week.start_date, week.end_date
         if not ctx.drafted(week.iso_week):
             return None, None
@@ -182,7 +184,7 @@ class _Figures:
             self._occurrences = occurrences_for(self.session, start=self.first, end=self.last)
         return self._occurrences
 
-    def _load(self, state: str, sunday: dt.date) -> GridLoad | None:
+    def _load(self, state: GridWeekState, sunday: dt.date) -> GridLoad | None:
         ctx = self.ctx
         if state == "past":
             point, projected = ctx.curve_at(sunday), False

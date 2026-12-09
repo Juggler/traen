@@ -1115,14 +1115,16 @@ class GridLoad(BaseModel):
     projected: bool = False
 
 
+#: Where a grid week stands: ended before today, holding today, ahead with a stored week, ahead without.
+GridWeekState = Literal["past", "current", "drafted", "undrafted"]
+
+
 class GridWeekFigures(BaseModel):
     """A grid week's figures, read from the context Stats' cards read (the grid module says which
-    week reads which): minutes and TSS done, minutes and TSS planned, and the load at its end.
-    ``state``: ``past`` (ended before today), ``current`` (holds today), ``drafted`` (ahead, with a
-    stored week) or ``undrafted`` (ahead, none)."""
+    week reads which): minutes and TSS done, minutes and TSS planned, and the load at its end."""
 
     model_config = ConfigDict(extra="forbid")
-    state: Literal["past", "current", "drafted", "undrafted"]
+    state: GridWeekState
     trained_minutes: float | None = None
     trained_tss: float | None = None
     planned_minutes: float | None = None
