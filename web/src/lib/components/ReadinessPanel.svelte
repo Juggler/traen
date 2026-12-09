@@ -25,6 +25,15 @@
     return m ? { num: m[1], unit: m[2] || null } : { num: String(value ?? ""), unit: null };
   }
 
+  /** The server's illness line ("Ill since Tue 8 Dec", "Ill 8–11 Dec") as a line led by its first word,
+   *  set as a channel's name is, so it reads beside the channels' lines; null with none. */
+  export function illnessLine(readiness) {
+    const said = String(readiness?.illness ?? "").trim();
+    if (!said) return null;
+    const at = said.indexOf(" ");
+    return at > 0 ? { name: said.slice(0, at), text: said.slice(at + 1) } : { name: said, text: "" };
+  }
+
   /** The day the panel reads, for beside its heading, when it is not today: "Latest reading Tue 1 Dec". */
   export function readingDate(readiness) {
     const day = readiness?.read_day;
@@ -40,13 +49,15 @@
   // in words under a label marks a day the week review reads as adverse, so the flag is never colour
   // alone and never a chip (m003 TASK-010, UX-014). A figure whose night is not the day the panel reads
   // is dated under its label, and greyed when stale; the day read, when it is not today, is dated beside
-  // the heading.
+  // the heading. A recorded illness the 7-day readings hold leads the lines under the figures, dated, as
+  // the server words it (D219): a fact beside the readings, never a mark, a chip or advice.
   import FigureBlock from "./FigureBlock.svelte";
 
   let { readiness } = $props();
   const FLAG = { off_range: "Off range" };
   const dated = $derived(readingDate(readiness));
   const lines = $derived(summaryLines(readiness));
+  const ill = $derived(illnessLine(readiness));
 </script>
 
 <section class="panel card" aria-labelledby="overnight-h">
@@ -66,8 +77,9 @@
       </li>
     {/each}
   </ul>
-  {#if lines.length}
+  {#if lines.length || ill}
     <ul class="sum">
+      {#if ill}<li class="ill"><span class="who">{ill.name}</span>{" "}{ill.text}</li>{/if}
       {#each lines as line}<li>{#if line.name}<span class="who">{line.name}:</span>{" "}{/if}{line.text}</li>{/each}
     </ul>
   {/if}

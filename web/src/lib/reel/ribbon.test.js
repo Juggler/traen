@@ -48,12 +48,12 @@ describe("ribbonChapters", () => {
 });
 
 describe("the registry", () => {
-  it("is the 18 approved cards, each in a known chapter, once", () => {
+  it("is the 19 approved cards, each in a known chapter, once (Illness joined Body, D219)", () => {
     const ids = VIEWS.map((v) => v.id);
     expect(ids).toEqual([
       "load.weekly", "load.trajectory", "plan.completion", "int.weekly", "vol.longest", "cons.heatmap",
       "perf.threshold_history", "perf.best_efforts", "perf.efficiency", "perf.aerobic", "tbl.bests",
-      "well.hrv", "well.rhr", "well.sleep", "well.weight",
+      "well.hrv", "well.rhr", "well.sleep", "well.weight", "well.illness",
       "vol.year_over_year", "vol.year_by_year", "vol.months_by_year",
     ]);
     expect(new Set(ids).size).toBe(ids.length);

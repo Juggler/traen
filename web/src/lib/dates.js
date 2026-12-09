@@ -62,6 +62,11 @@ export function dayRange(startIso, endIso) {
   return sm === em ? `${sd}–${ed} ${MON[sm - 1]}` : `${sd} ${MON[sm - 1]} – ${ed} ${MON[em - 1]}`;
 }
 
+/** A span of days, both included: "8–11 Dec", "28 Nov – 2 Dec", one day "8 Dec". */
+export function spanLabel(firstIso, lastIso) {
+  return firstIso === lastIso ? shortDate(firstIso) : dayRange(firstIso, lastIso);
+}
+
 /** A week's days: "28 Sep – 4 Oct", "5–11 Oct". */
 export const weekDates = (week) => dayRange(week.start_date, week.end_date);
 

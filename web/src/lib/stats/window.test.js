@@ -1,7 +1,7 @@
 // A plot read back from its columns and cut to a range (window.js): the server builds each plot once
 // at the card's longest range, and the chart draws it from where the chosen range starts.
 import { describe, expect, it } from "vitest";
-import { intensityWeeksOf, loadDaysOf, plotAt, stepsFrom, trendPointsOf, weeksOf } from "./window.js";
+import { bandsIn, illnessGroupsOf, intensityWeeksOf, loadDaysOf, plotAt, stepsFrom, trendPointsOf, weeksOf } from "./window.js";
 
 describe("week bars", () => {
   const plot = {
@@ -191,5 +191,56 @@ describe("a plot of another kind", () => {
   it("is drawn as it comes", () => {
     const plot = { kind: "year_bars", unit: "h", today: "2026-09-29", years: [] };
     expect(plotAt(plot, { key: "1y", start: "2025-10-01" })).toBe(plot);
+  });
+});
+
+// A recorded illness on a body chart (D219): a span of days, so it holds at a range of weekly means.
+describe("a trend's illness bands", () => {
+  const plot = {
+    kind: "trend", unit: "ms", start: "2026-09-26", end: "2026-09-29", step: "day", sparse: false,
+    values: [60, null, 64, 66], averages: null, baselines: null, days: null,
+    weeks: { start: "2025-09-29", values: [55, null, 58, ...Array(49).fill(60), 62] },
+    illnesses: [{ first: "2025-10-08", last: "2025-10-10" }, { first: "2026-09-25", last: "2026-09-27" }],
+  };
+
+  it("keeps the bands that reach into the range, each cut to it and keeping its own days", () => {
+    expect(bandsIn(plot.illnesses, "2026-09-26", "2026-09-29")).toEqual([
+      { first: "2026-09-25", last: "2026-09-27", from: "2026-09-26", to: "2026-09-27" },
+    ]);
+    expect(bandsIn(null, "2026-09-26", "2026-09-29")).toEqual([]);
+  });
+
+  it("carries them at the nightly range and at a range of weekly means", () => {
+    expect(plotAt(plot, null).illnesses.map((b) => b.first)).toEqual(["2026-09-25"]);
+    const weekly = plotAt(plot, { key: "1y", start: "2025-10-08" });
+    expect(weekly.weekly).toBe(true);
+    expect(weekly.illnesses.map((b) => [b.first, b.from])).toEqual([["2025-10-08", "2025-10-08"], ["2026-09-25", "2026-09-25"]]);
+  });
+});
+
+describe("the Illness card", () => {
+  const plot = {
+    kind: "illnesses",
+    years: [{ year: 2026, illnesses: 1, days: 7 }, { year: 2025, illnesses: 1, days: 2 }],
+    rows: [
+      { id: "i_a", first_day: "2026-09-27", last_day: null, ongoing: true, days: 3, site: "chest" },
+      { id: "i_b", first_day: "2025-12-30", last_day: "2026-01-03", ongoing: false, days: 5, site: "nose" },
+      { id: "i_c", first_day: null, last_day: null, ongoing: false, days: null, site: "flu" },
+    ],
+  };
+
+  it("groups the rows under their first day's year, the undated last, each opening its first day's week", () => {
+    const groups = illnessGroupsOf(plot);
+    expect(groups.map((g) => [g.year, g.rows.map((r) => r.id)])).toEqual([[2026, ["i_a"]], [2025, ["i_b"]], [null, ["i_c"]]]);
+    expect(groups[0].rows[0].href).toBe("#/calendar/2026-09-21");
+    expect(groups[1].rows[0].href).toBe("#/calendar/2025-12-29");
+    expect(groups[2].rows[0].href).toBeNull();
+    expect(plotAt(plot, null).groups).toEqual(groups);
+  });
+
+  it("keeps a year that only an earlier illness reached, with no rows", () => {
+    const groups = illnessGroupsOf({ ...plot, years: [{ year: 2026, illnesses: 0, days: 3 }, ...plot.years.slice(1)],
+                                      rows: plot.rows.slice(1, 2) });
+    expect(groups.map((g) => [g.year, g.rows.length])).toEqual([[2026, 0], [2025, 1]]);
   });
 });

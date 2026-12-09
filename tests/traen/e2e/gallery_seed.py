@@ -852,6 +852,26 @@ def _stats_body(s, today: dt.date) -> None:
             add(day, WellnessMetric.WEIGHT, 74.0 + season + (back % 18) / 10)
 
 
+def _stats_illnesses(s, today: dt.date) -> None:
+    """Three recorded illnesses (WORKLOG D219), so the Illness card has a list and the body charts their
+    bands: one this year, closed weeks ago (so Today's Overnight panel says nothing of it), one last
+    winter and one the year before. Made-up words only."""
+    from tests.traen.plan_items.seed import seed_item
+
+    def day(back: int) -> str:
+        return (today - dt.timedelta(days=back)).isoformat()
+
+    fact = "i_galillfact01"
+    seed_item(s, fact, {"kind": "fact", "status": "standing", "said_by": "athlete", "quote": "made-up words",
+                        "said_on": day(40)})
+    for item_id, first, last, site in (("i_galillness01", 40, 36, "nose and throat"),
+                                       ("i_galillness02", 300, 296, "chest"),
+                                       ("i_galillness03", 560, 557, "stomach")):
+        seed_item(s, item_id, {"kind": "episode", "status": "resolved", "episode_type": "illness", "site": site,
+                               "onset": day(first), "closed_on": day(last), "next_check_on": "not stated",
+                               "rests_on": fact, "current_state": "made-up words"})
+
+
 def _seed_stats_evidence(aid, today: dt.date) -> None:
     """What the Stats cards read and the rest of the seed never writes (``stats=True``)."""
     with use_athlete(aid), open_session() as s:
@@ -859,6 +879,7 @@ def _seed_stats_evidence(aid, today: dt.date) -> None:
         _stats_earlier_years(s, today)
         _stats_peaks(s, today)
         _stats_body(s, today)
+        _stats_illnesses(s, today)
         # Thresholds that have moved, a year and more back and again three months back, so each chip's
         # step line has steps and every range of it has something to draw.
         for back, lower in ((400, 2.0), (90, 1.0)):

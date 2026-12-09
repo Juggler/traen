@@ -3,12 +3,15 @@
   // rate, sleep and weight. `sparse` says how to draw it (chart rule 8). False: `points` covers the
   // whole axis, and a None breaks the line. With an `average`, the points run thin and faint under it,
   // and the `baseline` is dashed; alone, they are the chart's bold line. True: `points` are the readings
-  // alone, dots with no line between them. The newest reading is the chart's one highlight.
+  // alone, dots with no line between them. The newest reading is the chart's one highlight. A body card
+  // carries the recorded illnesses (`illnesses`, D219): each a quiet band behind the readings, named
+  // "Ill" in the key under the plot and in the readout of a night or week inside it, so the band is
+  // never colour alone; a screen reader hears the spans in the key.
   import Frame from "./Frame.svelte";
   import Tip from "./Tip.svelte";
   import { linear, monthTicks, segments, time } from "../../stats/scale.js";
   import { monthItems, thinLabels, trendAxis } from "../../stats/layout.js";
-  import { dayNumber, fmtDate, shortDate } from "../../dates.js";
+  import { addDays, dayNumber, fmtDate, shortDate, spanLabel } from "../../dates.js";
   import { hm } from "../../durations.js";
   import { reading } from "../../units.js";
   import { leave } from "../../stats/pointer.js";
@@ -36,6 +39,23 @@
   const last = $derived(newest(average) ?? newest(points));
   const months = $derived(thinLabels(monthItems(monthTicks(data.start, data.end, x, 34), x), { left: PAD.l, right: w }));
 
+  // Each band from half a day before its first night to half a day after its last, at least 3 px wide, so
+  // a few days ill still show on a two-year axis (about half a pixel a day on a phone).
+  const MIN_BAND_PX = 3;
+  const bands = $derived((data.illnesses ?? []).map((b) => {
+    const half = x.days(0.5);
+    let x0 = Math.max(PAD.l, x(b.from) - half);
+    let x1 = Math.min(w - PAD.r, x(b.to) + half);
+    if (x1 - x0 < MIN_BAND_PX) {
+      const mid = (x0 + x1) / 2;
+      x0 = mid - MIN_BAND_PX / 2;
+      x1 = mid + MIN_BAND_PX / 2;
+    }
+    return { ...b, x: x0, width: x1 - x0 };
+  }));
+  // The band a night falls in; a week's mean, the band any of its seven days falls in.
+  const illOn = (date) => (data.illnesses ?? []).find((b) => b.first <= addDays(date, data.weekly ? 6 : 0) && b.last >= date);
+
   // A body card at a year or two draws each week's mean alone (stats/window.js): named, since at its
   // shorter ranges the same card draws each night under a 7-day line.
   const legend = $derived(average ? [
@@ -59,13 +79,17 @@
       if (p.value != null && (best == null || Math.abs(dayNumber(p.date) - day) < Math.abs(dayNumber(best.date) - day))) best = p;
     }
     if (!best) { tip = null; return; }
+    const ill = illOn(best.date);
     tip = {
       x: x(best.date), y: y(best.value),
       title: data.weekly ? `Week of ${shortDate(best.date)}` : fmtDate(best.date),
-      rows: average
-        ? [["Night", shown(best.value)], ["7-day", shown(at(average, best.date))],
-           ...(baseline ? [["Baseline", shown(at(baseline, best.date))]] : [])]
-        : [[data.weekly ? "Mean" : "Reading", shown(best.value)]],
+      rows: [
+        ...(average
+          ? [["Night", shown(best.value)], ["7-day", shown(at(average, best.date))],
+             ...(baseline ? [["Baseline", shown(at(baseline, best.date))]] : [])]
+          : [[data.weekly ? "Mean" : "Reading", shown(best.value)]]),
+        ...(ill ? [["Ill", spanLabel(ill.first, ill.last)]] : []),
+      ],
     };
   }
 </script>
@@ -73,6 +97,9 @@
 <Frame bind:w bind:h {legend}>
   <svg width={w} height={h} role="img" aria-label="Readings by date{data.unit ? `, in ${data.unit}` : ''}">
     {#if data.unit}<text x="0" y="11" class="unit">{data.unit}</text>{/if}
+    {#each bands as b (b.first)}
+      <rect x={b.x} y={PAD.t} width={b.width} height={Math.max(0, h - PAD.t - PAD.b)} class="ill" data-ill={b.first} />
+    {/each}
     {#each axis.ticks as t}
       <line x1={PAD.l} x2={w - PAD.r} y1={y(t)} y2={y(t)} class="grid" />
       <text x={PAD.l - 6} y={y(t) + 4} class="ytick">{axis.tick(t)}</text>
@@ -100,6 +127,11 @@
           onpointercancel={() => (tip = null)} />
   </svg>
   <Tip bind:tip width={w} height={h} />
+  {#snippet key()}
+    {#if bands.length}
+      <p class="illkey"><span class="sw" aria-hidden="true"></span>Ill<span class="sr">{`: ${bands.map((b) => spanLabel(b.first, b.last)).join(", ")}`}</span></p>
+    {/if}
+  {/snippet}
 </Frame>
 
 <style>
@@ -109,5 +141,11 @@
   .bold-dot { fill: var(--ink-0); }
   .baseline { fill: none; stroke: var(--ink-2); stroke-width: 1.4; stroke-dasharray: 5 4; }
   .reading { fill: var(--ink-1); }
+  /* Behind every mark, never over one: the band only shades the days, as quiet as a well. */
+  .ill { fill: var(--ill-band); }
+  .illkey { display: flex; align-items: center; gap: 6px; margin: 0; padding-left: var(--space-1);
+            font: 500 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-1); }
+  /* The key's swatch is the band's tint inside a line, since the tint alone is under 3:1 on the card. */
+  .sw { width: 12px; height: 10px; border-radius: 2px; background: var(--ill-band); box-shadow: inset 0 0 0 1px var(--border-2); }
   .hit { cursor: crosshair; }
 </style>

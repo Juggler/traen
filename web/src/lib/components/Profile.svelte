@@ -3,15 +3,16 @@
   import SectionHeader from "./SectionHeader.svelte";
   import ShoesCard from "./ShoesCard.svelte";
   import { fullDate, localToday, shortDate } from "../dates.js";
-  import { withoutIds } from "../words.js";
+  import { capitalised, withoutIds } from "../words.js";
   let { profile, shoes = null, onsuggest = null, onzones = null } = $props();
   const uid = $props.id();
 
-  // Injuries face the live record forward; the builder already ordered them.
-  const activeInjuries = $derived((profile?.injuries ?? []).filter((i) => i.status !== "resolved"));
-  const resolvedInjuries = $derived((profile?.injuries ?? []).filter((i) => i.status === "resolved"));
+  // Injuries and illnesses face the live record forward: the builder ordered them active, monitored, then
+  // resolved.
+  const episodes = $derived(profile?.injuries ?? []);
 
   const statusLabel = { monitoring: "Monitoring", active: "Active", resolved: "Resolved" };
+  const kindLabel = { injury: "Injury", illness: "Illness" };
 
   // A row's day in the athlete's own form, as every screen writes a date: "1 Jul" this year, "12 Mar 2025"
   // before it (it read "declared 2026-07-01" on each of five rows; the redesign's round 25).
@@ -24,6 +25,9 @@
   // builder prints are split off; any other value ("Male", "193 run · 187 bike") stays whole.
   const UNIT = /^([\d.:]+) (W|kg|cm|bpm|ms|\/km|\/100 m)$/;
   const figure = (value) => UNIT.exec(value)?.slice(1) ?? [value, null];
+  // An episode's onset or end as stored: a day in the screens' form, or the athlete's own words.
+  const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+  const episodeDay = (value) => (!value ? "" : ISO_DAY.test(value) ? day(value) : capitalised(value));
 </script>
 
 <!-- A section's figures as one table: the label, the value and, when any row has one, the day it holds
@@ -48,18 +52,16 @@
   </div>
 {/snippet}
 
-{#snippet injury(inj)}
-  <div class="injury" class:well={inj.status !== "resolved"} class:resolved={inj.status === "resolved"}>
-    <div class="injhead">
-      <span class="injloc">{inj.location}</span>
-      <span class="injstatus {inj.status}">{statusLabel[inj.status] ?? inj.status}</span>
-    </div>
-    {#if inj.onset || inj.kind}
-      <div class="injgrid">
-        {#if inj.onset}<div><span class="il">Onset</span><span class="iv">{inj.onset}</span></div>{/if}
-        {#if inj.kind}<div class="wide"><span class="il">Type</span><span class="iv">{inj.kind}</span></div>{/if}
-      </div>
-    {/if}
+<!-- An injury or illness: its site, its onset and its end (the last day with symptoms, D219) in the two
+     columns named once at the section's head (D214), its type and state in words under the site, and
+     what Claude last wrote of it. -->
+{#snippet episode(inj)}
+  <div class="injury {inj.status}">
+    <span class="injloc">{inj.location}</span>
+    <span class="on tnum">{episodeDay(inj.onset)}</span>
+    <span class="on tnum">{episodeDay(inj.ended)}</span>
+    <span class="injmeta">{#if inj.kind}{kindLabel[inj.kind] ?? capitalised(inj.kind)}{" · "}{/if}<span
+      class="injstatus {inj.status}">{statusLabel[inj.status] ?? inj.status}</span></span>
     {#if inj.note}<p class="injnote serif">{withoutIds(inj.note)}</p>{/if}
   </div>
 {/snippet}
@@ -69,7 +71,7 @@
     <p class="serif empty">Your athlete profile is not set up yet.</p>
   {:else}
     <!-- The athlete is one object, so one sheet (DESIGN.md, principle 1): who they are, then their body,
-         their thresholds and their injuries as its sections, divided by inset hairlines. Nothing on it is
+         their thresholds and their injuries and illnesses as its sections, divided by inset hairlines. Nothing on it is
          edited here, and no word says so: the absence of a control does. -->
     <article class="sheet athlete" aria-labelledby="{uid}-name">
       <header class="head">
@@ -97,12 +99,16 @@
       {/if}
 
       <section class="part inj" aria-labelledby="{uid}-inj">
-        <SectionHeader title="Injuries" id="{uid}-inj" />
-        {#if activeInjuries.length === 0 && resolvedInjuries.length === 0}
-          <p class="hint">No injuries on record.</p>
-        {/if}
-        {#each activeInjuries as inj (inj.id)}{@render injury(inj)}{/each}
-        {#each resolvedInjuries as inj (inj.id)}{@render injury(inj)}{/each}
+        <div class="episodes">
+          <div class="thead">
+            <SectionHeader title="Injuries and illnesses" id="{uid}-inj" />
+            {#if episodes.length}<span class="colhead">Onset</span><span class="colhead">Ended</span>{/if}
+          </div>
+          {#if episodes.length === 0}
+            <p class="hint">No injuries or illnesses on record.</p>
+          {/if}
+          {#each episodes as inj (inj.id)}{@render episode(inj)}{/each}
+        </div>
       </section>
     </article>
   {/if}
@@ -204,27 +210,30 @@
   .part > :global(.sh) { margin-bottom: var(--space-3); }
   .hint { margin: 0; font: 500 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
 
-  /* injuries */
-  .injury { border-radius: 10px; padding: 12px; }
-  .injury + .injury { margin-top: 10px; }
-  .injury.well { background: var(--surface-2); }
-  /* A resolved injury is quiet by its ink, never by fading (UX-014): its site, values and note in ink-2. */
-  .injury.resolved { border-top: 1px solid var(--divider); border-radius: 0; padding: 12px 0 2px; }
-  .injury.resolved:first-of-type { border-top: none; padding-top: 0; }
-  .injury.resolved .injloc, .injury.resolved .iv, .injury.resolved .injnote { color: var(--ink-2); }
-  .injhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .injloc { font: 700 var(--fs-small) var(--font-ui); color: var(--ink-0); }
-  /* An injury's state is a word at its row's end, never a chip nor an alarm (DESIGN.md): an active
-     one in ink, one watched in the second ink, a resolved one quiet. */
-  .injstatus { flex: 0 0 auto; font: 600 var(--fs-meta)/1.4 var(--font-ui); white-space: nowrap; }
+  /* Injuries and illnesses: one grid, each episode a row on it (subgrid), so the onsets and the ends stand
+     in two columns named once at the head (D214). A row's type and state, and its note, span the site's
+     column, so they never widen a day's. Ended is empty while an episode is open. */
+  .episodes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(3.5em, max-content) minmax(3.5em, max-content);
+              column-gap: var(--space-3); }
+  .episodes > .thead { grid-template-columns: subgrid; }
+  .episodes > .thead > :global(.sh) { grid-column: 1; }
+  .episodes > .thead > .colhead { grid-column: auto; }
+  .episodes > .hint { grid-column: 1 / -1; }
+  .injury { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; row-gap: 2px;
+            padding: 10px 0; }
+  .injury + .injury { border-top: 1px solid var(--divider); }
+  .injury:last-child { padding-bottom: 0; }
+  .injloc { font: 700 var(--fs-small)/1.35 var(--font-ui); color: var(--ink-0); min-width: 0; overflow-wrap: anywhere; }
+  .injury .on { max-width: 9em; white-space: normal; text-align: right; }
+  .injmeta { grid-column: 1; font: 500 var(--fs-meta)/1.4 var(--font-ui); color: var(--ink-2); }
+  /* An episode's state is a word, never a chip nor an alarm (DESIGN.md): an active one in ink, one watched in
+     the second ink, a resolved one quiet. A resolved episode is quiet by its ink, never by fading (UX-014). */
+  .injstatus { font-weight: 600; }
   .injstatus.active { color: var(--ink-0); }
   .injstatus.monitoring { color: var(--ink-1); }
   .injstatus.resolved { color: var(--ink-2); }
-  .injgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: 9px; }
-  .injgrid .wide { grid-column: 1 / -1; }
-  .il { display: block; font: 500 var(--fs-caption) var(--font-ui); color: var(--ink-2); margin-bottom: 2px; }
-  .iv { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-1); }
-  .injnote { margin: 10px 0 0; font-size: var(--fs-meta); color: var(--ink-2); }
+  .injury.resolved .injloc { color: var(--ink-1); }
+  .injnote { grid-column: 1 / -1; margin: 6px 0 0; font-size: var(--fs-meta); color: var(--ink-2); }
 
   /* Wide: the body and the thresholds on the left, the injuries beside them, under the athlete's name. */
   @media (min-width: 721px) {

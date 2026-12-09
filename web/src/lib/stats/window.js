@@ -3,7 +3,9 @@
 // points, weeks and days the chart kit draws, and keeps the part from where the chosen range starts.
 // Nothing here computes a number or a sentence: those are the server's, per range (D27). Each week
 // also carries the page a tap on its bar opens (`href`): its week on the Calendar, or the one session
-// the bar stands for where the plot names one (Long sessions), and none for a week with none.
+// the bar stands for where the plot names one (Long sessions), and none for a week with none. A body
+// trend keeps the recorded illnesses that reach into the range drawn, as bands (D219); the Illness
+// card's rows open their first day's week the same way.
 import { addDays, isoWeekLabel, mondayOf } from "../dates.js";
 import { routeHash } from "../routes.js";
 
@@ -53,6 +55,31 @@ export function trendPointsOf(plot) {
   return { points: along(plot.values) ?? [], average: along(plot.averages), baseline: along(plot.baselines) };
 }
 
+/**
+ * The illness bands (`{ first, last }`, days both included) that reach into `start` … `end`, each with
+ * the part the axis draws (`from`, `to`); a band keeps its own days for its words ("8–11 Dec").
+ */
+export function bandsIn(bands, start, end) {
+  return (bands ?? []).filter((b) => b.last >= start && b.first <= end)
+    .map((b) => ({ ...b, from: b.first < start ? start : b.first, to: b.last > end ? end : b.last }));
+}
+
+/**
+ * The Illness card's list (traen/pages/dashboard/illness.py): a group for each year the server counts,
+ * newest first, its illnesses under it by their first day's year, each opening its first day's week on
+ * the Calendar; then the illnesses whose date was not stated, in a group of their own (`year` null).
+ */
+export function illnessGroupsOf(plot) {
+  const rows = (plot.rows ?? []).map((row) => ({
+    ...row, href: row.first_day ? weekHref(mondayOf(row.first_day)) : null,
+  }));
+  const groups = (plot.years ?? []).map((y) => ({
+    ...y, rows: rows.filter((row) => row.first_day && Number(row.first_day.slice(0, 4)) === y.year),
+  }));
+  const undated = rows.filter((row) => !row.first_day);
+  return undated.length ? [...groups, { year: null, illnesses: undated.length, days: 0, rows: undated }] : groups;
+}
+
 /** The threshold steps a window from `start` draws: the one in effect at its start, from there. */
 export function stepsFrom(steps, start) {
   const before = (steps ?? []).filter((s) => s.date <= start);
@@ -84,9 +111,11 @@ export function plotAt(plot, range = null) {
         const points = plot.weeks.values
           .map((value, i) => ({ date: addDays(plot.weeks.start, 7 * i), value }))
           .filter((p) => addDays(p.date, 6) >= start); // from the week holding the range's start
+        const axisStart = points[0]?.date ?? start;
         return {
-          kind: "trend", unit: plot.unit, start: points[0]?.date ?? start, end: plot.end, sparse: false, weekly: true,
+          kind: "trend", unit: plot.unit, start: axisStart, end: plot.end, sparse: false, weekly: true,
           weeklyMeans: true, points, average: null, baseline: null,
+          illnesses: bandsIn(plot.illnesses, axisStart, plot.end),
         };
       }
       const { points, average, baseline } = trendPointsOf(plot);
@@ -97,12 +126,16 @@ export function plotAt(plot, range = null) {
       if (plot.newest_whole_week && (start ?? plot.start) <= plot.newest_whole_week && drawn.length) {
         drawn[drawn.length - 1] = { ...drawn[drawn.length - 1], value: null };
       }
+      const axisStart = start && start > plot.start ? start : plot.start;
       return {
-        kind: "trend", unit: plot.unit, start: start && start > plot.start ? start : plot.start, end: plot.end,
+        kind: "trend", unit: plot.unit, start: axisStart, end: plot.end,
         sparse: plot.sparse, weekly: plot.step === "week",
         points: drawn, average: keep(average), baseline: keep(baseline),
+        illnesses: bandsIn(plot.illnesses, axisStart, plot.end),
       };
     }
+    case "illnesses":
+      return { ...plot, groups: illnessGroupsOf(plot) };
     case "threshold_steps":
       return start && start > plot.start ? { ...plot, start, steps: stepsFrom(plot.steps, start) } : plot;
     case "best_curve": {
