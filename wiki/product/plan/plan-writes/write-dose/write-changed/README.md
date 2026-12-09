@@ -10,9 +10,9 @@ depends_on: [write-dose]
 A session write's dose opens with what it changed. For each week and sport a changed session was in,
 before or after, so a move counts in both weeks: the planned minutes with the difference, the sessions,
 the longest, and the low, mid, high and unresolved minutes that differ. Each week's hard and quality
-sessions added, removed, moved or retyped, dated, and its hard sessions' fewest days apart, rest days
+sessions added, removed, moved or retyped, dated, and its hard sessions' fewest days apart, planned rest days
 and most training days in a row, where they differ: unchanged figures are left out, so only what moved
-shows (an identical block gets skimmed). The run's longest against the 30-day longest.
+shows (an identical block is skimmed). The run's longest against the 30-day longest.
 A last line says what later weeks are measured against can move. Before and after are what the write
 read and stored, so a sync or another writer is not the write's change. No load. WORKLOG D201.
 
