@@ -254,6 +254,12 @@ def _projected(row: SportRamp) -> bool:
     return bool(row.baseline_planned_days)
 
 
+def planned_min_text(row: SportRamp) -> str:
+    """The planned minutes, the commitments' share named: ``370 (310 commitment)``."""
+    commitment = f" ({_n(row.commitment_minutes)} commitment)" if row.commitment_minutes else ""
+    return _n(row.planned_minutes) + commitment
+
+
 def load_text(row: SportRamp) -> str:
     """The planned load with the bases it stands on, largest first (E-S100): ``190 (pace 150, rpe
     40)``, ``240 (power)``."""
@@ -295,8 +301,7 @@ def _sport_row(row: SportRamp, *, prev_basis: str | None) -> dict:
         "sport": row.sport,
         "sessions": str(row.session_count) + (
             f" ({row.commitment_occurrence_count} commitment)" if row.commitment_occurrence_count else ""),
-        "planned_min": _n(row.planned_minutes) + (
-            f" ({_n(row.commitment_minutes)} commitment)" if row.commitment_minutes else ""),
+        "planned_min": planned_min_text(row),
         "planned_load": load_text(row),
         "prev_week_min": (
             "-" if row.prev_week_done_minutes is None else f"{_n(row.prev_week_done_minutes)} {prev_basis}"),
@@ -808,9 +813,11 @@ def sport_intensity(row: SportIntensity, held: Mapping[str, AnchorStanding] | No
     return text
 
 
-#: What ``intensity_28d`` opens with: time in zone, and where its reader sees it, that heart rate lags short
-#: work (E-S63, E-S206).
-INTENSITY_DONE_HEAD = "time in zone (HR lags short reps), one basis per activity: "
+#: How the time in zone done is counted, and where its reader sees it, that heart rate lags short work (E-S63,
+#: E-S206): said in ``intensity_28d``'s head and in ``week_review``'s legend (``week_sports.LEGEND``).
+INTENSITY_DONE_RULE = "(HR lags short reps), one basis per activity"
+#: What ``intensity_28d`` opens with.
+INTENSITY_DONE_HEAD = f"time in zone {INTENSITY_DONE_RULE}: "
 #: The anchor that zoned minutes the day's set no longer holds (``intensity_done.name_anchors``).
 ANCHOR_GONE = "an anchor no longer selected"
 

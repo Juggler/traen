@@ -286,8 +286,9 @@ class WeekSummary(BaseModel):
         return payload
 
     def _totals_view(self) -> dict:
+        # No per-sport totals: week_review prints its own row per sport, planned beside done
+        # (``traen.coach.week_sports``, WORKLOG D232).
         return {
-            "by_sport": {sport: t.model_dump() for sport, t in self.totals.by_sport.items()},
             "total_minutes": self.totals.total_minutes,
             "total_load": self.totals.total_load,
             "session_count": self.totals.session_count,
