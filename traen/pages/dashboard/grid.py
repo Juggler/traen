@@ -20,6 +20,9 @@ grid, Stats and the athlete's Claude give one answer for a week:
   (``tsb_band``); a drafted week's Sunday from the forecast's own day loop (``load.projected_days``),
   never banded and never past the last drafted Sunday. None where the history holds none yet, and
   before the curve Stats reads begins (``stats_context.CURVE_DAYS``, its longest range).
+- **Days ill**: each week's ill days as bands within it (``illness.illness_bands``, by the one rule
+  in ``items_read.illness_spans``), read once for the four weeks; none on a role that cannot read
+  the plan store (``items_read.illness_window`` returns None there).
 - **A session's TSS**: done, the load of the activity the week's matching gave it
   (``get_week_execution_summary``, which every tile's status reads); planned, the forecast
   estimator's (``StatsContext.planned``), which covers this week and the drafted weeks only, so a
@@ -37,12 +40,13 @@ from traen.analytics.week import get_week_execution_summary
 from traen.db.models import ActivityResult
 from traen.memo import bounded_reads
 from traen.pages.dashboard._data import load_activities
+from traen.pages.dashboard.illness import illness_bands
 from traen.pages.dashboard.load import TRAJECTORY_NOTE, projected_days
 from traen.pages.dashboard.plan_view import build_week_summaries
 from traen.pages.dashboard.stats_context import StatsContext, build_stats_context
 from traen.pages.dashboard.volume import WeekVolumes
 from traen.plan.dates import iso_week_of, week_monday
-from traen.plan.items_read import set_weeks
+from traen.plan.items_read import illness_window, set_weeks
 from traen.plan.loader import stored_week_labels
 from traen.schemas.dashboard import (
     CalendarGridPayload,
@@ -77,6 +81,8 @@ def build_calendar_grid(session: Session, *, as_of: dt.date, focus_week: str | N
         week_items = set_weeks(session)
         weeks = build_week_summaries(session, as_of=as_of, iso_weeks=isos, week_items=week_items)
         matched = {iso: _matched(session, iso) for iso in isos}
+        first, last = week_monday(isos[0]), week_monday(isos[-1]) + dt.timedelta(days=6)
+        window = illness_window(session, first, last, today=as_of)
     # The figures read the whole history, as Stats does: outside the bounded reads.
     acts = load_activities(session, as_of)
     figures = _Figures(acts, build_stats_context(session, acts, as_of=as_of, plan=None))
@@ -86,7 +92,9 @@ def build_calendar_grid(session: Session, *, as_of: dt.date, focus_week: str | N
         bands=[TsbBandView(key=key, range=span, words=words) for key, span, words in TSB_BANDS],
         weeks=[
             CalendarGridWeek(**dict(week), figures=figures.of(week),
-                             session_loads=figures.session_loads(week, matched[week.iso_week]))
+                             session_loads=figures.session_loads(week, matched[week.iso_week]),
+                             ill=illness_bands(list(window.spans), week.start_date, week.end_date, today=as_of)
+                             if window is not None else [])
             for week in weeks
         ],
     )

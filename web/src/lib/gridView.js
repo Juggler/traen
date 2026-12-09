@@ -74,14 +74,27 @@ export function gridRange(mondays) {
 /**
  * A row's seven days (weekView's `weekDays`, the phone's order: sessions, unplanned activities,
  * standing commitments), each with what its cell says: the day's number, or "1 Dec" on a month's
- * first, and, for a screen reader, the day in words.
+ * first, and, for a screen reader, the day in words, "ill" on a day ill. `ill`: a day in one of the
+ * week's bands of days ill (the server's `ill`, D221's rule); `illFirst`: the band's first day in the
+ * row, where the lane says "Ill" (the word the body charts' key uses).
  */
 export function gridDays(week, today) {
-  return weekDays(week, today).map((day) => ({
-    ...day,
-    date: day.num === 1 ? `${day.num} ${day.month}` : String(day.num),
-    words: `${day.isToday ? "Today, " : ""}${day.weekday} ${day.num} ${day.month}`,
-  }));
+  const bands = week.ill ?? [];
+  return weekDays(week, today).map((day) => {
+    const band = bands.find((b) => b.first <= day.iso && day.iso <= b.last);
+    return {
+      ...day,
+      date: day.num === 1 ? `${day.num} ${day.month}` : String(day.num),
+      words: `${day.isToday ? "Today, " : ""}${day.weekday} ${day.num} ${day.month}${band ? ", ill" : ""}`,
+      ill: !!band,
+      illFirst: band?.first === day.iso,
+    };
+  });
+}
+
+/** The days a week's bands of days ill hold, each band first to last, both included. */
+export function daysIll(bands = []) {
+  return bands.reduce((n, b) => n + Math.round((Date.parse(b.last) - Date.parse(b.first)) / 86_400_000) + 1, 0);
 }
 
 const tss = (value, approx = false) => (value == null ? null : `${approx ? "≈ " : ""}${Math.round(value)} TSS`);
@@ -187,7 +200,8 @@ const minutes = (value) => (value == null ? null : durationParts(value) ?? { val
  * 4. `count`: "3 of 7 done" on a week begun (the phone's count, `doneAsPlanned`), "8 sessions" ahead,
  *    and `standing`, the time the week's standing commitments are expected to take over all seven
  *    days ("2:30 h standing", `commitment_minutes`), which Planned counts though the row draws them
- *    from today on; with none expected, the items the row says Standing on ("1 standing");
+ *    from today on; with none expected, the items the row says Standing on ("1 standing"); and
+ *    `ill`, the week's days ill ("2 days ill", the Illness card's words), D221's count;
  * 5. `load` (`loadLine`);
  * 6. `intent`, the plan's line for the week, last.
  *
@@ -220,6 +234,7 @@ export function weekColumn(week, today, bands = []) {
   const sessions = week.sessions ?? [];
   const standingMinutes = Object.values(week.commitment_minutes ?? {}).reduce((t, m) => t + m, 0);
   const standingItems = (week.commitments ?? []).length + (week.unplanned ?? []).filter((u) => u.commitment_label).length;
+  const ill = daysIll(week.ill);
   return {
     title: weekTitle(week, today),
     role: role ? WEEK_ROLE[role.role] ?? role.role : null,
@@ -230,6 +245,7 @@ export function weekColumn(week, today, bands = []) {
       : count(sessions.length, "session"),
     standing: standingMinutes ? `${fmtDuration(standingMinutes)} standing`
       : standingItems ? `${standingItems} standing` : "",
+    ill: ill ? `${ill} ${ill === 1 ? "day" : "days"} ill` : "",
     load: loadLine(figures.load, figures.state, bands),
     intent: role?.intent ? asLine(role.intent) : "",
   };
