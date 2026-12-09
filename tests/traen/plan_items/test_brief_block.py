@@ -1,11 +1,13 @@
-"""The brief's block (WORKLOG D225): the weeks around this one, a TSV row each (``traen.coach.block``).
+"""The brief's weeks back and ahead (WORKLOG D225): the weeks around this one, a TSV row each
+(``traen.coach.block``).
 
 The weeks: four before this one, this week, and the weeks to the current phase's end, at most eight,
 four with no phase, the next one always. Each row: the week item's role and hours, planned and done
 hours and load, each sport's minutes (rehab apart from strength, by the dose's rule, D223) and the
 longest run and ride (done before this week, planned after it, done/planned in it), the farthest run
-recorded, the open goals dated in the week. Planned is what the dated audit counts for a week,
-commitments included. Invented data only.
+recorded, the open goals dated in the week (two named, A first, the rest counted). Planned is what
+the dated audit counts for a week, commitments included, and reads ``-`` where nothing is stored or a
+stored session no longer reads; a commitment-shaped recording is never a longest. Invented data only.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from tests.traen.plan_items.examples import MINIMAL
 from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_seed import seed_week
 from traen.coach.audit_read import build_dated_audit
-from traen.coach.block import COLUMNS, MAX_AHEAD, Tally, block_rows, block_weeks, brief_block, legend
+from traen.coach.block import COLUMNS, MAX_AHEAD, Tally, block_rows, block_weeks, brief_block, legend, unread_line
 from traen.db.session import session_scope
 from traen.enums import SportType
 from traen.plan.dates import week_monday
@@ -76,10 +78,32 @@ def test_a_row_reads_done_before_this_week_planned_after_it_and_both_in_it():
     ]
 
 
-def test_the_legend_names_this_week_and_today():
-    assert legend(TODAY) == ("sport and longest cells: done before 2026-W48, planned after it, done/planned in it "
-                             "(done through 2026-11-25); rehab_min: strength typed rehab or mobility, not in "
-                             "strength_min; longest_run_km: the farthest run recorded")
+def test_a_goal_cell_names_two_goals_a_first_and_counts_the_rest():
+    goals = [GoalFormat.model_validate({**MINIMAL["goal"], "id": f"i_blockgoal00{n}", "on": on, "priority": priority})
+             for n, on, priority in ((1, "2026-12-01", "C"), (2, "2026-12-05", "A"), (3, "2026-12-02", "B"),
+                                     (4, "2026-12-03", "C"))]
+    (row,) = block_rows(["2026-W49"], today=TODAY, items={}, goals=goals, planned={}, done={})
+    assert row["goal"] == "i_blockgoal002 A, i_blockgoal003 B +2"
+
+
+def test_nothing_stored_or_a_week_unread_reads_dash_on_the_planned_side():
+    """A week with no stored session and no commitment has no plan to set its done figures against, and a
+    week holding a session that no longer reads has none whole: both read ``-``, never ``0``."""
+    done = {"2026-W47": _tally(run=(55, 45)), "2026-W48": _tally(bike=(61, 55))}
+    planned = {"2026-W49": _tally(run=(60, 50))}
+    rows = block_rows(["2026-W47", "2026-W48", "2026-W49"], today=TODAY, items={}, goals=[], planned=planned,
+                      done=done, unread={"2026-W49"})
+    assert [(r["planned_h"], r["load_planned"], r["done_h"], r["run_min"], r["longest_run_min"]) for r in rows] == [
+        ("-", "-", "0.9", "55", "55"), ("-", "-", "1.0", "0/-", "-/-"), ("-", "-", "-", "-", "-")]
+    assert unread_line("2026-W49", 2) == "2026-W49: 2 stored sessions could not be read, so its planned cells read -"
+
+
+def test_the_legend_names_this_week_today_and_how_each_load_is_had():
+    assert legend(TODAY) == (
+        "sport and longest cells: done before 2026-W48, planned after it, done/planned in it (done through "
+        "2026-11-25); planned cells - where no session or commitment is stored; load_planned estimated on today's "
+        "thresholds, load_done as stored; rehab_min: strength typed rehab or mobility, not in strength_min; "
+        "longest_run_km: the farthest run recorded; no longest is a commitment")
 
 
 # ── from the store ───────────────────────────────────────────────────────────
@@ -133,7 +157,9 @@ def test_the_block_reads_the_store_and_the_activities(engine):
     rows = _table(lines)
     assert list(rows) == [f"2026-W{n}" for n in range(44, 52)]
     w44, w47, w48, w49, w50 = (rows[f"2026-W{n}"] for n in (44, 47, 48, 49, 50))
-    assert (w44["planned_h"], w44["done_h"], w44["swim_min"], w44["load_done"]) == ("0.0", "0.7", "40", "30")
+    # Nothing was stored for W44: its planned side reads -, its done side stands.
+    assert (w44["planned_h"], w44["load_planned"], w44["done_h"], w44["swim_min"], w44["load_done"]) == (
+        "-", "-", "0.7", "40", "30")
     assert (w47["role"], w47["hours"], w47["planned_h"], w47["done_h"], w47["load_done"]) == (
         "step", "8-10", "4.2", "4.3", "240")
     assert (w47["run_min"], w47["bike_min"], w47["longest_run_min"], w47["longest_run_km"],
@@ -147,17 +173,16 @@ def test_the_block_reads_the_store_and_the_activities(engine):
     assert (w49["planned_h"], w49["done_h"], w49["load_done"], w49["run_min"], w49["longest_ride_min"]) == (
         "3.3", "-", "-", "50", "150")
     assert w49["goal"] == "i_blockgoal001 A" and w48["goal"] == "-"
-    assert (w50["role"], w50["planned_h"], w50["run_min"], w50["longest_run_min"]) == ("-", "0.0", "0", "-")
-    for row in rows.values():
-        assert float(row["load_planned"]) >= 0
+    assert (w50["role"], w50["planned_h"], w50["run_min"], w50["longest_run_min"]) == ("-", "-", "-", "-")
+    for iso in ("2026-W47", "2026-W48", "2026-W49"):
+        assert float(rows[iso]["load_planned"]) >= 0
 
 
-def test_the_planned_side_is_the_dated_audits_commitments_included(engine, db_session):
-    """One definition: this week's and the next's planned minutes and load are the audit's ramp totals."""
+def _commute(db_session) -> None:
+    """A weekday bike commute of 30 minutes from 2026-11-01, matching recordings of 20 to 40."""
     from traen.coach.commitments import put_commitment
     from traen.plan.commitments import StandingCommitment
 
-    _seed(engine)
     put_commitment(db_session, StandingCommitment.model_validate({
         "label": "Made-up commute", "sport": "bike", "active_from": dt.date(2026, 11, 1),
         "recurrence": {"days": ["mon", "tue", "wed", "thu", "fri"], "times_per_day": 1},
@@ -165,6 +190,12 @@ def test_the_planned_side_is_the_dated_audits_commitments_included(engine, db_se
         "consumes_availability": False, "match_rule": {"duration_minutes_min": 20, "duration_minutes_max": 40},
     }))
     db_session.commit()
+
+
+def test_the_planned_side_is_the_dated_audits_commitments_included(engine, db_session):
+    """One definition: this week's and the next's planned minutes and load are the audit's ramp totals."""
+    _seed(engine)
+    _commute(db_session)
     with session_scope(engine) as s:
         rows = _table(brief_block(s, today=TODAY))
         for iso in ("2026-W48", "2026-W49"):
@@ -174,6 +205,22 @@ def test_the_planned_side_is_the_dated_audits_commitments_included(engine, db_se
             assert rows[iso]["load_planned"] == f"{ramp.total_planned_tss:.0f}", iso
     # The commute counts in the week's minutes, never as its longest ride.
     assert rows["2026-W49"]["bike_min"] == "300" and rows["2026-W49"]["longest_ride_min"] == "150"
+
+
+def test_a_commitment_shaped_recording_counts_its_minutes_but_is_never_a_longest(engine, db_session):
+    """As on the planned side: a ride the week reader attributes to the commute counts in the week's minutes
+    and load, never as its longest ride; this week a longer ride, unmatched, still is."""
+    _seed(engine)
+    _commute(db_session)
+    with session_scope(engine) as s:
+        for day, minutes, key in (("2026-11-10", 35, "commute-46"), ("2026-11-24", 34, "commute-48")):
+            add_activity(s, dt.datetime.combine(dt.date.fromisoformat(day), dt.time(7), tzinfo=dt.UTC),
+                         sport=SportType.BIKE, minutes=minutes, key=key, distance_km=12.0, load_score=20.0)
+    with session_scope(engine) as s:
+        rows = _table(brief_block(s, today=TODAY))
+    w46, w48 = rows["2026-W46"], rows["2026-W48"]
+    assert (w46["bike_min"], w46["done_h"], w46["load_done"], w46["longest_ride_min"]) == ("35", "0.6", "20", "-")
+    assert (w48["bike_min"].split("/")[0], w48["longest_ride_min"].split("/")[0]) == ("95", "61")
 
 
 def test_rehab_has_its_own_column_planned_by_type_and_done_when_its_recording_completed_one(engine):

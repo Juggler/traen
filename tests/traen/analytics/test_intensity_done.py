@@ -1,6 +1,7 @@
 """Intensity done (coaching precision B1, WORKLOG D224, E-S205, E-S206): the time in zone of the days past per
-sport, by domain through the one table, on each activity's one basis, a summary's heart rate apart, and every
-anchor that zoned it named. Made-up activities only."""
+sport, by domain through the one table, on each activity's one basis, a summary's heart rate apart, every
+anchor that zoned it named and the minutes zoned on one no longer selected counted. The line says where it is
+read that heart rate lags short reps. Made-up activities only."""
 
 from __future__ import annotations
 
@@ -8,8 +9,15 @@ import datetime as dt
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.candidate_fixtures import add_candidate
-from traen.analytics.intensity_done import SportIntensity, ZoningAnchor, intensity_done, primary_basis, tally
-from traen.coach.dose import intensity_done_line
+from traen.analytics.intensity_done import (
+    SportIntensity,
+    ZoningAnchor,
+    intensity_done,
+    name_anchors,
+    primary_basis,
+    tally,
+)
+from traen.coach.dose import INTENSITY_DONE_HEAD, intensity_done_line
 from traen.db.models import ActivityResult, AnchorId, AnchorSport
 from traen.enums import LoadBasis, SportType
 from traen.transformers.zones import compute_zone_distribution
@@ -113,7 +121,8 @@ def test_an_ftp_change_inside_the_window_names_both_anchors(db_session):
         ("lthr_run", 175.0, "aging", "fresh")]
     line = intensity_done_line(list(rows.values()), today=dt.date(2026, 12, 9))
     assert line == (
-        "time in zone, one basis per activity: run hr low 38 · mid 2 min, 0 min unzoned (zoned on lthr_run 175 bpm "
+        "time in zone (HR lags short reps), one basis per activity: run hr low 38 · mid 2 min, 0 min unzoned "
+        "(zoned on lthr_run 175 bpm "
         "2026-04-15 aging); bike power low 60 · high 5 min, 0 min unzoned (zoned on ftp 246 W 2026-11-25 "
         "fresh, ftp 240 W 2026-10-20 fresh)")
 
@@ -129,5 +138,43 @@ def test_the_line_prints_summary_minutes_apart_and_a_stale_anchor_s_admission():
                                                              status="stale_admitted")])
     swim = SportIntensity(sport="swim", unzoned=50)
     assert intensity_done_line([run, swim], today=DAY) == (
-        "time in zone, one basis per activity: run hr low 30 min, 45 min by average HR only, 13 min unzoned "
-        "(zoned on lthr_run 171 bpm 2025-09-01 stale stale_admitted); swim 50 min unzoned")
+        "time in zone (HR lags short reps), one basis per activity: run hr low 30 min, 45 min by average HR only, "
+        "13 min unzoned (zoned on lthr_run 171 bpm 2025-09-01 stale stale_admitted); swim 50 min unzoned")
+
+
+def test_the_line_says_where_it_is_read_that_hr_lags_short_reps():
+    """E-S206, the science post-review: HR lags short work (E-S63), so the line carries it, not a docstring."""
+    assert INTENSITY_DONE_HEAD == "time in zone (HR lags short reps), one basis per activity: "
+    assert intensity_done_line([SportIntensity(sport="swim", unzoned=5)], today=DAY).startswith(INTENSITY_DONE_HEAD)
+
+
+def test_minutes_whose_day_no_longer_holds_their_anchor_are_counted_and_said():
+    """Stored zones that predate a change of the selected anchor (or a declaration not yet retransformed): the
+    day's set no longer holds the field, so no anchor is named for them, and they are counted, never dropped."""
+    later = dt.date(2026, 11, 22)
+    days = {DAY: _a(SportType.BIKE, power={"Z2": 40, "Z4": 5}, basis=LoadBasis.POWER),
+            later: _a(SportType.BIKE, minutes=30, power={"Z2": 30}, basis=LoadBasis.POWER)}
+    rows = tally(days.values(), day_of=lambda a: next(day for day, act in days.items() if act is a))
+    anchor = type("Anchor", (), {"value": 250.0, "source_date": dt.date(2026, 11, 21), "staleness_band": "fresh",
+                                 "status": "fresh"})()
+    name_anchors(rows, {DAY: {}, later: {"ftp": anchor}})
+    (bike,) = rows
+    assert bike.anchor_gone == 45 and [a.value for a in bike.anchors] == [250.0]
+    assert intensity_done_line(rows, today=later) == (
+        f"{INTENSITY_DONE_HEAD}bike power low 70 · mid 5 min, 0 min unzoned (zoned on ftp 250 W 2026-11-21 fresh, "
+        "45 min on an anchor no longer selected)")
+    alone = SportIntensity(sport="run", domains={"hr": {"low": 20.0, "mid": 0.0, "high": 0.0}}, anchor_gone=20)
+    assert intensity_done_line([alone], today=DAY) == (
+        f"{INTENSITY_DONE_HEAD}run hr low 20 min, 0 min unzoned (20 min zoned on an anchor no longer selected)")
+
+
+def test_a_ride_before_its_ftp_was_dated_counts_on_an_anchor_no_longer_selected(db_session):
+    """From the store: the only FTP is dated after the ride, so the ride's day selects none."""
+    add_candidate(db_session, AnchorSport.CYCLING, AnchorId.FTP, 246.0, "W", dt.date(2026, 11, 25))
+    db_session.flush()
+    add_activity(db_session, dt.datetime(2026, 11, 18, 7, tzinfo=dt.UTC), sport=SportType.BIKE, minutes=65,
+                 key="early", load_basis=LoadBasis.POWER, power_zone_distribution={"Z2": 60, "Z3": 5})
+    add_activity(db_session, dt.datetime(2026, 11, 30, 7, tzinfo=dt.UTC), sport=SportType.BIKE, minutes=40,
+                 key="late", load_basis=LoadBasis.POWER, power_zone_distribution={"Z2": 40})
+    (bike,) = intensity_done(db_session, start=dt.date(2026, 11, 12), end=dt.date(2026, 12, 9))
+    assert bike.anchor_gone == 65 and [(a.name, a.value) for a in bike.anchors] == [("ftp", 246.0)]

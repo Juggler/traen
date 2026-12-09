@@ -139,6 +139,11 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
     assert state["latest"] == "session RPE 2026-10-13 · check-in answer 2026-10-12"
     assert state["goal"] == "i_dosegoal0001 A 2026-12-06 Autumn 10k (7 weeks 4 days)"
     assert state["phase"] == "i_dosephase001 Base, to 2026-11-22"
+    # The time in zone done sits after the 28 days done against planned (WORKLOG D224): the run and the ride
+    # carry no zone minutes.
+    assert list(state) == ["goal", "phase", "absorbed_28d", "intensity_28d", "deviations_28d", "latest"]
+    assert state["intensity_28d"] == (
+        "time in zone (HR lags short reps), one basis per activity: run 80 min unzoned; bike 60 min unzoned")
     absorbed = _rows(state["absorbed_28d"])
     assert (absorbed["run"]["unplanned_min"], absorbed["bike"]["unplanned_min"]) == ("80", "60")
     assert len(pushes) == 1

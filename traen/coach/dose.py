@@ -121,6 +121,7 @@ from traen.analytics.intensity_done import SportIntensity, ZoningAnchor
 from traen.analytics.plan_measures import DoneOfPlannedSport
 from traen.output import tsv_table
 from traen.plan.dates import iso_week_of, session_date, week_monday, weekday_abbr
+from traen.plan.items_read import phase_holding
 from traen.schemas.plan_items import DeviationCause, GoalFormat, PhaseFormat, ReviewFormat, WeekFormat
 
 _CFG = ConfigDict(extra="forbid")
@@ -157,10 +158,8 @@ class DoseState(BaseModel):
     phase: str
     #: TSV: the 28 days to today, done against planned per sport.
     absorbed_28d: str
-    #: The time in zone done in the 28 days to today, per sport, by domain, on each activity's one basis, and the
-    #: anchors that zoned it (:func:`intensity_done_line`): time in zone, not session goal (E-S188); heart rate
-    #: lags short work (E-S63) and power counts 1-s samples, coasting in Z1. Its rules:
-    #: ``traen.analytics.intensity_done`` (WORKLOG D224, E-S206).
+    #: The time in zone done in the 28 days to today (:func:`intensity_done_line`); its rules are
+    #: ``traen.analytics.intensity_done``'s (WORKLOG D224, E-S206).
     intensity_28d: str
     deviations_28d: str
     latest: str
@@ -668,7 +667,7 @@ def _zoning_anchor(anchor: ZoningAnchor) -> str:
 def _sport_intensity(row: SportIntensity) -> str:
     """One sport's time in zone: each basis's low, mid and high minutes (a domain under half a minute left
     out, as the planned line leaves it), the summary-only minutes apart, the unzoned minutes, then the
-    anchors that zoned them."""
+    anchors that zoned them and the minutes zoned on an anchor the day's set no longer holds."""
     parts = []
     for basis, domains in row.domains.items():
         bands = [f"{name} {_n(minutes)}" for name, minutes in domains.items() if minutes >= 0.5]
@@ -677,9 +676,19 @@ def _sport_intensity(row: SportIntensity) -> str:
         parts.append(f"{_n(row.average_hr_only)} min by average HR only")
     parts.append(f"{_n(row.unzoned)} min unzoned")
     text = f"{row.sport} " + ", ".join(parts)
+    gone = [f"{_n(row.anchor_gone)} min on {ANCHOR_GONE}"] if row.anchor_gone >= 0.5 else []
     if row.anchors:
-        text += " (zoned on " + ", ".join(_zoning_anchor(a) for a in row.anchors) + ")"
+        text += " (zoned on " + ", ".join([*(_zoning_anchor(a) for a in row.anchors), *gone]) + ")"
+    elif gone:
+        text += f" ({_n(row.anchor_gone)} min zoned on {ANCHOR_GONE})"
     return text
+
+
+#: What ``intensity_28d`` opens with: time in zone, and where its reader sees it, that heart rate lags short
+#: work (E-S63, E-S206).
+INTENSITY_DONE_HEAD = "time in zone (HR lags short reps), one basis per activity: "
+#: The anchor that zoned minutes the day's set no longer holds (``intensity_done.name_anchors``).
+ANCHOR_GONE = "an anchor no longer selected"
 
 
 def intensity_done_line(rows: Sequence[SportIntensity], *, today: dt.date) -> str:
@@ -687,7 +696,7 @@ def intensity_done_line(rows: Sequence[SportIntensity], *, today: dt.date) -> st
     run, ride or swim was done."""
     if not rows:
         return f"no run, ride or swim in the {STATE_DAYS} days to {today.isoformat()}"
-    return "time in zone, one basis per activity: " + "; ".join(_sport_intensity(row) for row in rows)
+    return INTENSITY_DONE_HEAD + "; ".join(_sport_intensity(row) for row in rows)
 
 
 def latest_line(rpe_day: dt.date | None, answer_day: dt.date | None) -> str:
@@ -720,8 +729,8 @@ def goal_line(goals: Sequence[GoalFormat], today: dt.date) -> str:
 
 
 def phase_line(phases: Sequence[PhaseFormat], today: dt.date) -> str:
-    """The set phase whose ``starts_on`` … ``ends_on`` holds today, its title and end."""
-    phase = next((p for p in phases if p.starts_on <= today <= p.ends_on), None)
+    """The set phase holding today (``items_read.phase_holding``), its title and end."""
+    phase = phase_holding(phases, today)
     if phase is None:
         return "no phase holds today"
     return f"{phase.id} {' '.join(phase.title.split())}, to {phase.ends_on.isoformat()}"
