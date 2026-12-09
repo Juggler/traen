@@ -86,6 +86,7 @@ def test_a_malformed_sample_for_a_budgeted_route_stops_the_retention():
     ("/api/plan/sessions/{session_id}", "/api/plan/sessions/s_PRIVATE", "session_build"),
     ("/api/activity/{key}", "/api/activity/a_PRIVATE", "activity_build"),
     ("/api/plan", "/api/plan", "plan_build"),
+    ("/api/plan/grid", "/api/plan/grid", "grid_build"),
 ])
 def test_detail_capture_retains_only_fixed_numeric_attribution_and_template(route, path, phase):
     line = (

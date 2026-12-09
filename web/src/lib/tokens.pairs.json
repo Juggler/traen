@@ -59,6 +59,8 @@
     {"fg": "--z6", "bg": "--surface", "role": "ui", "where": "the sixth zone rank: Coggan's Z6, Friel's Z5c, the swim's Sprint"},
     {"fg": "--load-ctl", "bg": "--surface", "role": "ui", "where": "the CTL line (LoadTrajectory)"},
     {"fg": "--load-atl", "bg": "--surface", "role": "ui", "where": "the ATL line (LoadTrajectory)"},
+    {"fg": "--load-ctl", "bg": "--surface", "role": "text", "where": "a week's CTL figure in the Calendar grid's week column (GridWeek .ctl)"},
+    {"fg": "--load-atl", "bg": "--surface", "role": "text", "where": "a week's ATL figure in the Calendar grid's week column (GridWeek .atl)"},
     {"fg": "--tsb-far-below", "bg": "--surface", "role": "ui", "where": "a TSB bar above +25 (LoadTrajectory); the three middle bands are under 3:1, read also by the bar's height, the key and the tooltip"},
     {"fg": "--tsb-far-above", "bg": "--surface", "role": "ui", "where": "a TSB bar below -30 (LoadTrajectory)"},
     {"fg": "--stream-hr", "bg": "--surface", "role": "ui", "where": "the heart-rate line (StreamChart)"},
@@ -70,12 +72,13 @@
     {"fg": "--pending-bar", "bg": "--surface", "role": "ui", "where": "a planned day's bar in the week strip (TrainingWeekStrip .bar)"},
     {"fg": "--sport-strength", "bg": "--surface", "role": "ui", "where": "the strength series, and the strength progression line (StrengthProgression)"},
     {"fg": "--chart-2", "bg": "--surface", "role": "ui", "where": "the intensity profile's other segments, and a chart's secondary marks"},
-    {"fg": "--done-ink", "bg": "--surface-2", "role": "text", "where": "a done session's word on today's band and on the selected row in the Week (SessionRow .st.done)"},
-    {"fg": "--missed", "bg": "--surface-2", "role": "text", "where": "a missed session's word on today's band and on the selected row in the Week (SessionRow .st.missed); a partial or modified word there is ink-1, because --partial on this panel is 4.46:1"},
-    {"fg": "--done", "bg": "--surface-2", "role": "ui", "where": "a done session's mark on today's band and the selected row in the Week (StateMark)"},
-    {"fg": "--partial", "bg": "--surface-2", "role": "ui", "where": "a partial or modified session's mark on today's band and the selected row in the Week (StateMark); never its word"},
-    {"fg": "--missed", "bg": "--surface-2", "role": "ui", "where": "a missed session's mark on today's band and the selected row in the Week (StateMark)"},
+    {"fg": "--chart-2", "bg": "--ill-band", "over": "--surface", "role": "ui", "where": "a body chart's nightly line over a recorded illness's band (stats/Trend.svelte)"},
+    {"fg": "--done-ink", "bg": "--surface-2", "role": "text", "where": "a done session's word on today's band and on the selected tile in the Calendar grid (SessionRow .st.done, GridTile .st.done)"},
+    {"fg": "--missed", "bg": "--surface-2", "role": "text", "where": "a missed session's word on today's band and on the selected tile in the Calendar grid (SessionRow .st.missed, GridTile .st.missed); a partial or modified word there is ink-1, because --partial on this panel is 4.46:1"},
+    {"fg": "--done", "bg": "--surface-2", "role": "ui", "where": "a done session's mark on today's band and the selected tile in the Calendar grid (StateMark)"},
+    {"fg": "--partial", "bg": "--surface-2", "role": "ui", "where": "a partial or modified session's mark on today's band and the selected tile in the Calendar grid (StateMark); never its word"},
+    {"fg": "--missed", "bg": "--surface-2", "role": "ui", "where": "a missed session's mark on today's band and the selected tile in the Calendar grid (StateMark)"},
     {"fg": "--ink-0", "bg": "--surface-2", "role": "ui", "where": "today's still-to-do mark on today's band in the Week (StateMark .todo)"},
-    {"fg": "--ink-1", "bg": "--surface-2", "role": "ui", "where": "the Key tag's word on today's band and the selected row in the Week (SessionRow .tag)"}
+    {"fg": "--ink-1", "bg": "--surface-2", "role": "ui", "where": "the Key tag's word on today's band in the Week (SessionRow .tag)"}
   ]
 }

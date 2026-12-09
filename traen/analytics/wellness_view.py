@@ -8,6 +8,19 @@ security (no `athlete_id` filter here: tenancy is implicit); the athlete's today
 Math: robust stats (median + 1.4826*MAD). HRV uses ln-space stats; median
 back-transformed to ms for display, MAD stays in ln-space. Every z divides by that
 spread or the metric's floor, whichever is larger (``SPREAD_FLOORS``).
+
+**A recorded illness leaves the 28-day references** (WORKLOG D221), when the caller hands its
+days in (``ill_days``: each ill day with its illness's id, ``traen.plan.items_read.ill_days``):
+the chronic band of every metric and the HRV trend's reference skip the days inside a recorded
+illness and reach back, at most :data:`ILL_REACH_DAYS`, for 28 days outside one; the days skipped
+are counted as an ``ill`` gap (``gap_counts``, ``reference_ill_nights``). Each night's own reading
+and z, the 7-day mean, the acute band and the HRV trend's 7 nights keep them. A heuristic, named as
+one: the wearable studies compare an illness against a pre-illness baseline, and the changes start
+before the reported onset and outlast the symptoms (E-S200), so leaving the reported days out keeps
+an ill week from shifting and widening the reference a lingering low is read against; it is not a
+validated rule. The illness days are an input, never read here: this module stays a reader of the
+measured rows (the overview package imports it), and a caller on the read-only role, which cannot
+read the plan store, leaves them out.
 """
 
 from __future__ import annotations
@@ -16,7 +29,7 @@ import math
 import statistics
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Literal, Mapping
+from typing import Collection, Literal, Mapping
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -302,6 +315,23 @@ HRV_ALARM_SIGMA = 2.0
 # Earliest data needed to prove the five-day persistence gate at the start of
 # a requested window: 28 reference + 7 trend + 4 prior endpoints - one shared day.
 HRV_CONTEXT_DAYS = HRV_REFERENCE_DAYS + HRV_TREND_DAYS + HRV_ALARM_STREAK_DAYS - 2
+#: How far back a 28-day reference (a metric's chronic band, the HRV trend's reference) reaches for
+#: 28 days outside a recorded illness: twice its window. A reference whose reach holds fewer keeps
+#: what it found, its status read off its observed days as always.
+ILL_REACH_DAYS = 56
+#: :data:`HRV_CONTEXT_DAYS` when the HRV reference may reach :data:`ILL_REACH_DAYS` back.
+HRV_ILL_CONTEXT_DAYS = ILL_REACH_DAYS + HRV_TREND_DAYS + HRV_ALARM_STREAK_DAYS - 2
+#: The gap a day inside a recorded illness is counted as in a reference it was left out of.
+ILL_GAP = "ill"
+
+
+def context_days(metrics: list[str], *, ill: bool) -> int:
+    """The days before a window's first day its baselines read: the chronic window (or, with a
+    recorded illness, its reach), and for the overnight HRV the trend's context."""
+    chronic = ILL_REACH_DAYS if ill else max(BAND_CFG[m].chronic_window_days for m in metrics)
+    if WellnessMetric.OVERNIGHT_HRV.value in metrics:
+        return max(chronic, HRV_ILL_CONTEXT_DAYS if ill else HRV_CONTEXT_DAYS)
+    return chronic
 
 HrvBand = Literal["low_outside", "typical", "high_outside"]
 HrvTrendState = Literal[
@@ -318,10 +348,14 @@ HrvAction = Literal["not_actionable", "none", "monitor_only", "corroboration_req
 
 @dataclass(frozen=True, slots=True)
 class HistoryPoint:
-    """One observation in a baseline window. Covers days D-chronic .. D-1."""
+    """One observation in a baseline window. Covers days D-chronic .. D-1 (with a recorded
+    illness, D-:data:`ILL_REACH_DAYS` .. D-1)."""
 
     status: str  # WellnessStatus value
     value: float | None
+    #: Inside a recorded illness: left out of the chronic band, kept in the acute band and the
+    #: rolling means.
+    ill: bool = False
 
 
 @dataclass(slots=True)
@@ -365,6 +399,7 @@ class _HrvEndpoint:
     delta_scale: float | None
     band: HrvBand | None
     state: HrvTrendState
+    reference_ill_nights: int = 0
 
 
 def _level(z: float, cfg: _MetricCfg) -> str:
@@ -401,8 +436,50 @@ def _spread(robust: float | None, floor: float) -> float | None:
     return None if robust is None else max(robust, floor)
 
 
-def _compute_hrv_endpoint(values_by_date: Mapping[date, float], endpoint: date) -> _HrvEndpoint:
-    """Compute one 7-day ln-HRV trend against its prior, non-overlapping reference."""
+def reference_days(end: date, window: int, ill_days: Collection[date]) -> tuple[list[date], int]:
+    """The ``window`` days a reference ending on ``end`` holds, oldest first, and how many days
+    inside a recorded illness it skipped to find them: without one, the ``window`` days to ``end``;
+    with one, the latest ``window`` days outside it within :data:`ILL_REACH_DAYS` (fewer when the
+    reach holds fewer). The HRV trend's reference and the resting-HR measure's
+    (``plan_measures.print_resting_hr``) are taken here."""
+    if not ill_days:
+        return [end - timedelta(days=offset) for offset in range(window - 1, -1, -1)], 0
+    picked: list[date] = []
+    skipped = 0
+    for offset in range(ILL_REACH_DAYS):
+        if len(picked) == window:
+            break
+        day = end - timedelta(days=offset)
+        if day in ill_days:
+            skipped += 1
+        else:
+            picked.append(day)
+    return picked[::-1], skipped
+
+
+def reference_reach(first: date, metrics: Collection[str], ill_days: Collection[date]) -> date:
+    """The oldest day a 28-day reference of a window from ``first`` may read: the oldest day the walk
+    (:func:`reference_days`) of its oldest references visits, the chronic band of ``first`` and, with
+    the overnight HRV, the trend reference of the oldest endpoint its persistence may read (``first``
+    less ``HRV_ALARM_STREAK_DAYS - 1``). A later reference reaches no further back, so an ill day
+    from here up to the window is one a reference may have left out: what a tool lists an illness
+    by beside those inside the window (``wellness``, ``week_review``)."""
+    walks = [(first - timedelta(days=1), max(BAND_CFG[m].chronic_window_days for m in metrics))]
+    if WellnessMetric.OVERNIGHT_HRV.value in metrics:
+        walks.append((first - timedelta(days=HRV_ALARM_STREAK_DAYS - 1 + HRV_TREND_DAYS), HRV_REFERENCE_DAYS))
+    oldest: list[date] = []
+    for end, window in walks:
+        picked, _ = reference_days(end, window, ill_days)
+        oldest.append(picked[0] if len(picked) == window else end - timedelta(days=ILL_REACH_DAYS - 1))
+    return min(oldest)
+
+
+def _compute_hrv_endpoint(
+    values_by_date: Mapping[date, float], endpoint: date, ill_days: Collection[date] = frozenset()
+) -> _HrvEndpoint:
+    """Compute one 7-day ln-HRV trend against its prior, non-overlapping reference. The trend's
+    seven nights keep a recorded illness's nights; the reference leaves them out and reaches back
+    for 28 days outside it (:func:`reference_days`, the module docstring)."""
     trend_values = [
         values_by_date[d]
         for offset in range(HRV_TREND_DAYS - 1, -1, -1)
@@ -410,11 +487,9 @@ def _compute_hrv_endpoint(values_by_date: Mapping[date, float], endpoint: date) 
         and values_by_date[d] > 0
     ]
     reference_end = endpoint - timedelta(days=HRV_TREND_DAYS)
+    reference_window, ill_nights = reference_days(reference_end, HRV_REFERENCE_DAYS, ill_days)
     reference_values = [
-        values_by_date[d]
-        for offset in range(HRV_REFERENCE_DAYS - 1, -1, -1)
-        if (d := reference_end - timedelta(days=offset)) in values_by_date
-        and values_by_date[d] > 0
+        values_by_date[d] for d in reference_window if d in values_by_date and values_by_date[d] > 0
     ]
     trend_ln_values = [math.log(value) for value in trend_values]
     reference_ln_values = [math.log(value) for value in reference_values]
@@ -461,6 +536,7 @@ def _compute_hrv_endpoint(values_by_date: Mapping[date, float], endpoint: date) 
         delta_scale=delta_scale,
         band=band,
         state=state,
+        reference_ill_nights=ill_nights,
     )
 
 
@@ -506,6 +582,24 @@ def _ladder_status(chronic_n: int) -> str:
     return BaselineStatus.UNAVAILABLE
 
 
+def _chronic_points(history: list[HistoryPoint], window: int) -> tuple[list[HistoryPoint], int]:
+    """The chronic band's points, oldest first, and how many points inside a recorded illness were
+    skipped to find them: the latest ``window`` points outside one, within the last
+    :data:`ILL_REACH_DAYS` (no illness: the last ``window`` points, as always)."""
+    if not any(p.ill for p in history):
+        return history[-window:], 0
+    picked: list[HistoryPoint] = []
+    skipped = 0
+    for p in reversed(history[-ILL_REACH_DAYS:]):
+        if len(picked) == window:
+            break
+        if p.ill:
+            skipped += 1
+        else:
+            picked.append(p)
+    return picked[::-1], skipped
+
+
 def compute_one_baseline(
     observed_value: float | None,
     history: list[HistoryPoint],
@@ -513,8 +607,11 @@ def compute_one_baseline(
 ) -> BaselineComputation:
     """Compute one baseline row (pure function, no DB access).
 
-    `history` covers days [D - chronic_window_days, D - 1] chronologically.
-    `observed_value` carries day D.
+    `history` covers days [D - chronic_window_days, D - 1] chronologically, or with a
+    recorded illness [D - ILL_REACH_DAYS, D - 1]: the chronic band is the latest
+    `chronic_window_days` points outside the illness (:func:`_chronic_points`), its skipped
+    points counted as the ``ill`` gap; the acute band and the rolling means read the last days
+    whatever they hold. `observed_value` carries day D.
 
     For metrics with cfg.transform == "ln", stats are computed in ln-space and
     the median is back-transformed via exp for display. MAD stays in ln-space.
@@ -524,15 +621,17 @@ def compute_one_baseline(
     never below ``cfg.min_spread`` (:func:`_spread`): a band with no spread is scored
     against the floor.
     """
-    chronic_slice = history[-cfg.chronic_window_days :]
+    chronic_slice, ill_skipped = _chronic_points(history, cfg.chronic_window_days)
     acute_slice = history[-cfg.acute_window_days :]
 
-    # Gap counts over the chronic window.
+    # Gap counts over the chronic window, and the days a recorded illness took out of it.
     gap_counts: dict[str, int] = {}
     for p in chronic_slice:
         if p.status == WellnessStatus.OBSERVED:
             continue
         gap_counts[p.status] = gap_counts.get(p.status, 0) + 1
+    if ill_skipped:
+        gap_counts[ILL_GAP] = ill_skipped
 
     # Raw observed values per window.
     chronic_raw = [p.value for p in chronic_slice if p.status == WellnessStatus.OBSERVED and p.value is not None]
@@ -638,6 +737,7 @@ def daily_baselines(
     *,
     today: date,
     cfg: _MetricCfg,
+    ill_days: Collection[date] | None = None,
 ) -> list[BaselineComputation]:
     """Each of ``days``' on-read baseline of ``metric`` (sorted days), from ``readings`` keyed
     ``(day, metric)``: the day's value (:func:`baseline_day_value`) against the
@@ -646,20 +746,27 @@ def daily_baselines(
     the wellness view, the week's flags (``week.wellness_flags_for_days``) and Today's
     Overnight panel (``traen.pages.dashboard.readiness``) read it.
 
+    ``ill_days`` are the days inside a recorded illness: the chronic band leaves them out and
+    reaches back for 28 days outside one (the module docstring); ``readings`` then reach
+    :data:`ILL_REACH_DAYS` before ``days[0]``. None or empty: every day counts, as always.
+
     Each historical day is one point, built once and shared by the overlapping windows."""
     if not days:
         return []
-    window = cfg.chronic_window_days
+    ill = frozenset(ill_days or ())
+    window = ILL_REACH_DAYS if ill else cfg.chronic_window_days
     first = days[0] - timedelta(days=window)
     points: list[HistoryPoint] = []
     for offset in range((days[-1] - first).days):
         day = first + timedelta(days=offset)
         reading = readings.get((day, metric))
         if reading is None:
-            points.append(HistoryPoint(status=WellnessStatus.UNKNOWN_MISSING_REASON.value, value=None))
+            points.append(HistoryPoint(status=WellnessStatus.UNKNOWN_MISSING_REASON.value, value=None, ill=day in ill))
         else:
             so_far = is_partial_day(metric, day, today)
-            points.append(HistoryPoint(status=reading.status.value, value=None if so_far else reading.value))
+            points.append(HistoryPoint(
+                status=reading.status.value, value=None if so_far else reading.value, ill=day in ill,
+            ))
     out: list[BaselineComputation] = []
     for day in days:
         stop = (day - first).days
@@ -881,6 +988,13 @@ class HrvTrendSignal(BaseModel):
         )
     )
     reference_n: int = Field(description="Valid nights in the prior 28-day reference.")
+    reference_ill_nights: int | None = Field(
+        default=None,
+        description=(
+            "Days inside a recorded illness the reference left out, reaching back for 28 days "
+            "outside it; absent when none."
+        ),
+    )
     delta_robust_sigma: float | None = Field(
         description="Trend minus reference center, divided by reference_robust_sigma_ln."
     )
@@ -915,6 +1029,7 @@ def compute_hrv_trend_signal(
     *,
     window_start: date,
     window_end: date,
+    ill_days: Collection[date] | None = None,
 ) -> HrvTrendSignal | None:
     """Return the newest trend endpoint and persistence state for overnight HRV.
 
@@ -922,11 +1037,17 @@ def compute_hrv_trend_signal(
     fabricate another persistence day. Missing/unscorable intermediate dates
     break the streak. Persistence counts are capped at the five-day alarm gate:
     beyond that point the policy decision no longer changes.
+
+    ``ill_days`` are the days inside a recorded illness: each endpoint's reference leaves them
+    out and reaches back for 28 days outside one (the module docstring), and
+    ``values_by_date`` then reach :data:`HRV_ILL_CONTEXT_DAYS` before ``window_start``.
     """
+    ill = frozenset(ill_days or ())
+    context = HRV_ILL_CONTEXT_DAYS if ill else HRV_CONTEXT_DAYS
     valid_values = {
         d: float(value)
         for d, value in values_by_date.items()
-        if window_start - timedelta(days=HRV_CONTEXT_DAYS) <= d <= window_end
+        if window_start - timedelta(days=context) <= d <= window_end
         and value > 0
         and math.isfinite(value)
     }
@@ -935,7 +1056,7 @@ def compute_hrv_trend_signal(
         return None
 
     as_of = max(endpoint_dates)
-    current = _compute_hrv_endpoint(valid_values, as_of)
+    current = _compute_hrv_endpoint(valid_values, as_of, ill)
 
     low_streak = 0
     severe_low_streak = 0
@@ -943,7 +1064,7 @@ def compute_hrv_trend_signal(
         endpoint_date = as_of - timedelta(days=offset)
         if endpoint_date not in valid_values:
             break
-        endpoint = _compute_hrv_endpoint(valid_values, endpoint_date)
+        endpoint = _compute_hrv_endpoint(valid_values, endpoint_date, ill)
         if endpoint.band != "low_outside":
             break
         low_streak += 1
@@ -952,7 +1073,7 @@ def compute_hrv_trend_signal(
         endpoint_date = as_of - timedelta(days=offset)
         if endpoint_date not in valid_values:
             break
-        endpoint = _compute_hrv_endpoint(valid_values, endpoint_date)
+        endpoint = _compute_hrv_endpoint(valid_values, endpoint_date, ill)
         if endpoint.delta_scale is None or endpoint.delta_scale > -HRV_ALARM_SIGMA:
             break
         # Provisional references and invalid bands never contribute to persistence.
@@ -1012,6 +1133,7 @@ def compute_hrv_trend_signal(
             else None
         ),
         reference_n=current.reference_n,
+        reference_ill_nights=current.reference_ill_nights or None,
         delta_robust_sigma=(
             round(current.delta_scale, 2) if current.delta_scale is not None else None
         ),
@@ -1040,6 +1162,9 @@ class DayWellness(BaseModel):
     # the sync never wrote, which `session_context` tells apart from a day whose rows
     # observed nothing (bug hunt BH-91).
     stored_metrics: list[str] = Field(default_factory=list)
+    #: The recorded illness the day lies inside (its episode id), when the caller handed the
+    #: illness days in; None otherwise.
+    illness_id: str | None = None
 
 
 class UnobservedSpan(BaseModel):
@@ -1171,6 +1296,7 @@ class WellnessResult(BaseModel):
             "days": [
                 {
                     "date": str(day.date),
+                    **({"illness_id": day.illness_id} if day.illness_id is not None else {}),
                     "observation_status": day.observation_status,
                     "baselines": {m: bl.model_dump() for m, bl in day.baselines.items()},
                 }
@@ -1282,6 +1408,14 @@ class WellnessResult(BaseModel):
         return payload
 
 
+#: What the view says when a recorded illness falls in its window or the reach before it.
+ILL_NOTE = (
+    "days inside a recorded illness are left out of the 28-day references (chronic band, HRV reference), "
+    f"which reach back up to {ILL_REACH_DAYS} days for 28 days outside it (gap: {ILL_GAP}); each day's own "
+    "reading keeps them"
+)
+
+
 # ---------------------------------------------------------------------------
 # Main entry point
 # ---------------------------------------------------------------------------
@@ -1294,6 +1428,7 @@ def get_wellness_view(
     metrics: list[str] | None = None,
     end_date: date | None = None,
     today: date | None = None,
+    ill_days: Mapping[date, str] | None = None,
 ) -> WellnessResult | None:
     """Compute wellness timeline with on-read baselines.
 
@@ -1308,6 +1443,11 @@ def get_wellness_view(
                the day still running, whose whole-day aggregates are only the day
                so far (:func:`is_partial_day`). A read pinned to a day passes it,
                as ``session_context`` passes its ``as_of``, and reads no clock.
+        ill_days: Each day inside a recorded illness with that illness's id
+               (``traen.plan.items_read.ill_days``), over the window and the reach
+               before it. The 28-day references leave those days out (the module
+               docstring), and each day row inside one carries its ``illness_id``.
+               None: no illness is read here (the read-only role cannot read it).
 
     Returns:
         WellnessResult, or None when the window holds no stored row at all: the
@@ -1337,12 +1477,11 @@ def get_wellness_view(
         requested_metrics = list(EXPOSED_METRICS)
     requested_names = [m.value for m in requested_metrics]
 
-    # Daily baselines need 28 prior days. HRV trend persistence additionally
-    # needs enough context to prove its five-day gate at the window boundary.
-    context_days = max(BAND_CFG[m].chronic_window_days for m in requested_names)
-    if WellnessMetric.OVERNIGHT_HRV.value in requested_names:
-        context_days = max(context_days, HRV_CONTEXT_DAYS)
-    history_start = start - timedelta(days=context_days)
+    # Daily baselines need 28 prior days (with a recorded illness, the reach). HRV trend
+    # persistence additionally needs enough context to prove its five-day gate at the window
+    # boundary.
+    ill = frozenset(ill_days or ())
+    history_start = start - timedelta(days=context_days(requested_names, ill=bool(ill)))
 
     # Fetch all observations (window + history for baselines).
     all_rows = fetch_wellness_observations(db, history_start, end, metrics=requested_metrics)
@@ -1363,7 +1502,10 @@ def get_wellness_view(
             if value is not None:
                 all_values[m].append(value)
 
-    computed = {m: daily_baselines(obs_lookup, m, all_dates, today=today, cfg=BAND_CFG[m]) for m in requested_names}
+    computed = {
+        m: daily_baselines(obs_lookup, m, all_dates, today=today, cfg=BAND_CFG[m], ill_days=ill)
+        for m in requested_names
+    }
 
     # Per-day result with on-read baselines.
     day_results: list[DayWellness] = []
@@ -1405,9 +1547,10 @@ def get_wellness_view(
                 gap_counts=comp.gap_counts,
             )
 
-        day_results.append(
-            DayWellness(date=d, observation_status=obs_status, baselines=baselines, stored_metrics=stored)
-        )
+        day_results.append(DayWellness(
+            date=d, observation_status=obs_status, baselines=baselines, stored_metrics=stored,
+            illness_id=(ill_days or {}).get(d),
+        ))
 
     hrv_trend: HrvTrendSignal | None = None
     if WellnessMetric.OVERNIGHT_HRV.value in requested_names:
@@ -1418,11 +1561,7 @@ def get_wellness_view(
             and row.status == WellnessStatus.OBSERVED
             and row.value is not None
         }
-        hrv_trend = compute_hrv_trend_signal(
-            hrv_values,
-            window_start=start,
-            window_end=end,
-        )
+        hrv_trend = compute_hrv_trend_signal(hrv_values, window_start=start, window_end=end, ill_days=ill)
 
     # Summary stats (per-metric, over requested window).
     summary: dict[str, dict] = {}
@@ -1467,6 +1606,8 @@ def get_wellness_view(
             f"sparse data: only {days_with_data}/{days} days observed — "
             "baselines may be provisional or unavailable"
         )
+    if any(history_start <= d <= end for d in ill):
+        notes.append(ILL_NOTE)
 
     return WellnessResult(
         days=day_results,

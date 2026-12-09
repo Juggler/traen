@@ -30,7 +30,7 @@ def test_the_dictionary_describes_the_snapshot_exactly():
 
 
 def test_a_column_built_but_not_described_fails():
-    ddl = schema.DDL.replace("is_future INTEGER\n", "is_future INTEGER, holiday TEXT\n", 1)
+    ddl = schema.DDL.replace("illness_id TEXT\n", "illness_id TEXT, holiday TEXT\n", 1)
     assert ddl != schema.DDL
     _fails(served_text.check_query_dictionary(ddl=ddl), "days's columns differ", "not described: ['holiday']")
 

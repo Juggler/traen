@@ -15,6 +15,13 @@ and read standalone by the threshold pipeline for the
 
 Thresholds here are product heuristics, not validated physiology — tune
 against real athlete data before trusting them hard.
+
+**A recorded illness** (WORKLOG D221) reaches the flags only as an input: ``week_review`` hands
+in its days (``ill_days``, each with the illness's id, ``traen.plan.items_read``), and nothing here
+reads the plan store, so the threshold pipeline's read (``chronic_overshoot_sports``, run on the
+read-only role too) is the same without it. With them, every evidence row inside an illness carries
+its ``illness_id``, and an HRV concern inside one does not count toward confirming an overreach (the
+rule, and when a concern is inside one: :func:`flags_from_rows`).
 """
 
 from __future__ import annotations
@@ -22,6 +29,7 @@ from __future__ import annotations
 import datetime
 import statistics
 from collections import defaultdict
+from collections.abc import Mapping
 from typing import Literal
 
 import structlog
@@ -32,6 +40,7 @@ from sqlalchemy.orm import Session
 from traen.analytics.efficiency import RPE_DELTA_BAND, decoupling_pct, session_efficiency
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.wellness_view import (
+    HRV_TREND_DAYS,
     HRV_TREND_MIN_SAMPLES,
     PERSISTENT_CHANNELS,
     ROLLING_7D_DAYS,
@@ -103,6 +112,10 @@ def adverse_wellness_days(flags) -> dict[datetime.date, list]:
     on it (``persistent_channel``). The one reading, shared by the headroom gate here and
     Today's Overnight panel (``traen.pages.dashboard.readiness``), which reads it on one day.
 
+    A day inside a recorded illness is adverse by the same rule: a recorded illness takes no
+    day out of this reading, so an ill adverse day still withholds headroom
+    (:func:`flags_from_rows`); its evidence rows carry the illness's id (:func:`wellness_evidence`).
+
     Why both persistence and a second channel (m007 finding F-1, 2026-10-15): when one night
     beyond the band on any of seven channels counted, ordinary day-to-day noise marked most
     days adverse (59 % of the athlete's own last 12 months, 59-74 % in simulation), so the
@@ -135,17 +148,47 @@ def wellness_flag_label(flag) -> str:
     return f"{flag.metric}:{flag.level}"
 
 
-def wellness_evidence(flags) -> tuple[list[EvidenceRow], list[EvidenceRow]]:
+#: The nights a wellness flag's figure holds, ending on its date, by its basis: the HRV trend's and a
+#: channel's 7-day mean, both of which keep ill nights (``wellness_view``). A ``daily_point`` flag
+#: holds its own night alone.
+FLAG_NIGHTS: Mapping[str, int] = {"hrv_7d_trend": HRV_TREND_DAYS, "7d_mean": ROLLING_7D_DAYS, "daily_point": 1}
+
+
+def window_illness(day: datetime.date, ill_days: Mapping[datetime.date, str], nights: int) -> str | None:
+    """The recorded illness a figure over the ``nights`` nights ending ``day`` lies inside: the id
+    of the latest ill night among them, ``day`` less ``nights - 1`` through ``day``, else None. Why
+    an HRV concern's mark decides confirmation: :func:`flags_from_rows`."""
+    for back in range(nights):
+        illness_id = ill_days.get(day - datetime.timedelta(days=back))
+        if illness_id is not None:
+            return illness_id
+    return None
+
+
+def flag_illness(flag, ill_days: Mapping[datetime.date, str]) -> str | None:
+    """The recorded illness a wellness flag lies inside: a windowed flag (an HRV trend, a 7-day
+    mean) by any of its nights, a ``daily_point`` flag by its own (:data:`FLAG_NIGHTS`,
+    :func:`window_illness`)."""
+    return window_illness(flag.date, ill_days, FLAG_NIGHTS[flag.basis])
+
+
+def wellness_evidence(
+    flags, ill_days: Mapping[datetime.date, str] | None = None
+) -> tuple[list[EvidenceRow], list[EvidenceRow]]:
     """The two wellness inputs of :func:`flags_from_rows`, from one window's week-summary
     wellness flags: the adverse wellness days' rows, flag by flag, and every HRV-trend
-    concern/alarm row."""
+    concern/alarm row. A row inside a recorded illness carries its ``illness_id`` (``ill_days``,
+    read by :func:`flag_illness`)."""
+    ill = ill_days or {}
     adverse = [
-        EvidenceRow(date=day, metric=wellness_flag_label(flag), value=flag.observed)
+        EvidenceRow(date=day, metric=wellness_flag_label(flag), value=flag.observed,
+                    illness_id=flag_illness(flag, ill))
         for day, day_flags in adverse_wellness_days(flags).items()
         for flag in day_flags
     ]
     hrv = [
-        EvidenceRow(date=flag.date, metric=wellness_flag_label(flag), value=flag.observed)
+        EvidenceRow(date=flag.date, metric=wellness_flag_label(flag), value=flag.observed,
+                    illness_id=flag_illness(flag, ill))
         for flag in flags
         if flag.basis == "hrv_7d_trend"
     ]
@@ -165,11 +208,15 @@ class EvidenceRow(BaseModel):
     metric: str
     value: float
     target: float | None = None
+    #: The recorded illness the row's day lies inside (its episode id), when one does.
+    illness_id: str | None = None
 
     def agent_view(self) -> dict:
         view: dict = {"date": str(self.date), "metric": self.metric, "value": self.value}
         if self.target is not None:
             view["target"] = self.target
+        if self.illness_id is not None:
+            view["illness_id"] = self.illness_id
         return view
 
 
@@ -240,6 +287,11 @@ class ExecutionFlagsResult(BaseModel):
                 "anchor_stale_low": "the overshoot concentrates on prescribed targets — zones are likely set low",
             },
         }
+        if any(e.illness_id is not None for f in self.flags for e in f.evidence):
+            view["definitions"]["illness_id"] = (
+                "the recorded illness the row lies inside (an HRV trend or 7-day mean row: any of its 7 "
+                "nights ill); an HRV concern inside one does not count toward confirming an overreach"
+            )
         if self.flagged_left_out:
             from traen.analytics.flagged_recording import flagged_count_sentence
 
@@ -367,8 +419,26 @@ def observed_channels(session: Session, start: datetime.date, end: datetime.date
     }
 
 
+def flags_first_day(as_of: datetime.date, window_days: int = WINDOW_DAYS) -> datetime.date:
+    """The first day whose wellness flags the window ending ``as_of`` reads: its first week's
+    Monday, since the window reads whole week summaries."""
+    from traen.plan.dates import monday_of
+
+    return monday_of(as_of - datetime.timedelta(days=window_days - 1))
+
+
+def illness_reach_start(as_of: datetime.date, window_days: int = WINDOW_DAYS) -> datetime.date:
+    """The first day whose illness the window ending ``as_of`` can read: :func:`flags_first_day`
+    less the history a week's wellness flags read with a recorded illness
+    (``wellness_view.HRV_ILL_CONTEXT_DAYS``). What ``week_review`` reads the illness days from."""
+    from traen.analytics.wellness_view import HRV_ILL_CONTEXT_DAYS
+
+    return flags_first_day(as_of, window_days) - datetime.timedelta(days=HRV_ILL_CONTEXT_DAYS)
+
+
 def build_execution_flags(
-    session: Session, *, as_of: datetime.date, window_days: int = WINDOW_DAYS
+    session: Session, *, as_of: datetime.date, window_days: int = WINDOW_DAYS,
+    ill_days: Mapping[datetime.date, str] | None = None,
 ) -> ExecutionFlagsResult:
     """Aggregate the trailing window into evidence-bearing execution flags.
 
@@ -377,22 +447,30 @@ def build_execution_flags(
     Sunday, up to six days ahead for the running week, which dated the flags next Sunday
     and slid the 28-day window off its first days (bug hunt BH-22).
 
+    ``ill_days`` (each day inside a recorded illness with its id, from
+    :func:`illness_reach_start` through ``as_of``) are handed in by ``week_review``, never read
+    here: the week summaries' baselines leave them out, the evidence rows carry their ids, and
+    an HRV concern inside one does not count toward confirming an overreach (:func:`flags_from_rows`).
+    None, as the threshold pipeline calls it: the flags as they were.
+
     Memoized per request: the threshold pipeline consults this (via
     ``chronic_overshoot_sports``) once per distinct argument shape, and the
     trailing-window walk repeats identically within one request.
     """
+    from traen.analytics.week import illness_key
     from traen.memo import memoized, tenant_key
     from traen.timezone import athlete_today
 
     as_of = min(as_of, athlete_today())
     return memoized(
-        ("execution_flags", tenant_key(), as_of, window_days),
-        lambda: _build_execution_flags_uncached(session, as_of=as_of, window_days=window_days),
+        ("execution_flags", tenant_key(), as_of, window_days, illness_key(ill_days)),
+        lambda: _build_execution_flags_uncached(session, as_of=as_of, window_days=window_days, ill_days=ill_days),
     )
 
 
 def _build_execution_flags_uncached(
-    session: Session, *, as_of: datetime.date, window_days: int = WINDOW_DAYS
+    session: Session, *, as_of: datetime.date, window_days: int = WINDOW_DAYS,
+    ill_days: Mapping[datetime.date, str] | None = None,
 ) -> ExecutionFlagsResult:
     from traen.analytics.activity_history import activities_on_days
     from traen.analytics.week import get_week_summary, status_on
@@ -432,7 +510,7 @@ def _build_execution_flags_uncached(
     left_out: set[str] = set()
     for label in iso_weeks_between(start, as_of):
         try:
-            summary = get_week_summary(session, label)
+            summary = get_week_summary(session, label, ill_days=ill_days)
         except ValueError:  # malformed label can't occur; defensive for week-53 edges
             continue
         try:
@@ -454,7 +532,7 @@ def _build_execution_flags_uncached(
     if left_out:
         zone = athlete_zone()
         activities = [a for a in activities if iso_week_of(athlete_day(a.started_at, zone)) not in left_out]
-    adverse_wellness_rows, hrv_concern_rows = wellness_evidence(window_flags)
+    adverse_wellness_rows, hrv_concern_rows = wellness_evidence(window_flags, ill_days)
     completion_rate = (
         round(completed_total / planned_total, 2) if planned_total > 0 else None
     )
@@ -474,6 +552,7 @@ def _build_execution_flags_uncached(
         window_days=window_days,
         reports=reports,
         comparisons=comparisons,
+        ill_days=ill_days,
     )
     return ExecutionFlagsResult(
         as_of=as_of,
@@ -507,6 +586,7 @@ def flags_from_rows(
     window_days: int = WINDOW_DAYS,
     reports: dict | None = None,
     comparisons: dict[str, dict | None] | None = None,
+    ill_days: Mapping[datetime.date, str] | None = None,
 ) -> list[ExecutionFlag]:
     """The pure flag rules over pre-fetched rows (session-free, unit-testable).
 
@@ -518,6 +598,17 @@ def flags_from_rows(
     (``adverse_wellness_days``): any of them withholds headroom. ``hrv_concern_rows``
     are every HRV-trend concern/alarm in the window, adverse day or not: one of them
     within :data:`_PROXIMITY_DAYS` of a sport's adverse sessions confirms its overreach.
+
+    ``ill_days`` maps each day inside a recorded illness to its id (WORKLOG D221). A session's
+    evidence row dated inside one carries that ``illness_id``. An HRV-trend concern is inside an
+    illness when any night of its trend is ill, any day from its date less ``HRV_TREND_DAYS - 1``
+    through its date (:func:`window_illness`): the trend keeps ill nights, so a concern can
+    last from the last ill day through six days after it. Such a concern carries that illness's
+    id and does not count toward confirming an overreach: illness confounds non-functional
+    overreaching, and diagnosing the overtraining syndrome requires excluding infection (Meeusen
+    2013, E-S201). The flag stays a candidate, the concern shown beside it with its mark. An
+    adverse wellness day inside an illness still withholds headroom: an ill week is no week of
+    clean wellness.
 
     ``reports`` maps ``raw_activity_id`` to a post-session record and is passed
     in rather than queried, so this stays session-free. It is what makes the
@@ -534,8 +625,16 @@ def flags_from_rows(
     """
     reports = reports or {}
     comparisons = comparisons or {}
-    hrv_rows = list(hrv_concern_rows)
-    hrv_concern_dates = {r.date for r in hrv_rows}
+    ill = ill_days or {}
+
+    def marked(row: EvidenceRow) -> EvidenceRow:
+        illness_id = row.illness_id or window_illness(row.date, ill, FLAG_NIGHTS["hrv_7d_trend"])
+        return row if illness_id == row.illness_id else row.model_copy(update={"illness_id": illness_id})
+
+    hrv_rows = [marked(r) for r in hrv_concern_rows]
+    # Only a concern outside every recorded illness can confirm an overreach (the docstring).
+    hrv_concern_dates = {r.date for r in hrv_rows if r.illness_id is None}
+    ill_hrv_dates = {r.date for r in hrv_rows if r.illness_id is not None}
     zone = athlete_zone()
     flags: list[ExecutionFlag] = []
     for sport in _EVIDENCE_SPORTS:
@@ -551,10 +650,12 @@ def flags_from_rows(
         undershoot_rows: list[EvidenceRow] = []
         for a in rows:
             date = athlete_day(a.started_at, zone)
+            illness_id = ill.get(date)
             eff = session_efficiency(a, reports.get(a.raw_activity_id))
             if eff.rpe_delta is not None:
                 rpe_rows.append(
-                    EvidenceRow(date=date, metric="rpe_delta", value=eff.rpe_delta, target=0.0)
+                    EvidenceRow(date=date, metric="rpe_delta", value=eff.rpe_delta, target=0.0,
+                                illness_id=illness_id)
                 )
             # One formula across the window: an older run's figure is converted (`decoupling_pct`).
             decoupling = decoupling_pct(a)
@@ -565,6 +666,7 @@ def flags_from_rows(
                         metric="hr_pace_decoupling_pct",
                         value=round(float(decoupling), 1),
                         target=_DECOUPLING_HIGH_PCT,
+                        illness_id=illness_id,
                     )
                 )
             mean_delta, _over, _under, target_metric = _adherence_aggregate(comparisons.get(str(a.id)))
@@ -579,6 +681,7 @@ def flags_from_rows(
                                 metric="target_delta_pct",
                                 value=round(mean_delta, 1),
                                 target=_TARGET_DELTA_OVERSHOOT_PCT,
+                                illness_id=illness_id,
                             )
                         )
                 elif mean_delta <= _TARGET_DELTA_UNDERSHOOT_PCT:
@@ -588,6 +691,7 @@ def flags_from_rows(
                             metric="target_delta_pct",
                             value=round(mean_delta, 1),
                             target=_TARGET_DELTA_UNDERSHOOT_PCT,
+                            illness_id=illness_id,
                         )
                     )
 
@@ -602,10 +706,16 @@ def flags_from_rows(
             # Confirmation needs the HRV concern to be contemporaneous with
             # THIS sport's adverse sessions, not merely inside the window.
             sport_dates = {r.date for r in rpe_rows + decoupling_rows + undershoot_rows}
-            corroborated = any(
-                abs((h - d).days) <= _PROXIMITY_DAYS
-                for h in hrv_concern_dates
-                for d in sport_dates
+
+            def near(dates: set[datetime.date]) -> bool:
+                return any(abs((h - d).days) <= _PROXIMITY_DAYS for h in dates for d in sport_dates)
+
+            corroborated = near(hrv_concern_dates)
+            # A concern inside a recorded illness is shown beside the candidate, never counted.
+            set_aside = not corroborated and near(ill_hrv_dates)
+            shown_hrv = (
+                [r for r in hrv_rows if r.illness_id is None] if corroborated
+                else [r for r in hrv_rows if r.illness_id is not None] if set_aside else []
             )
             state: FlagState = "confirmed" if corroborated else "candidate"
             flags.append(
@@ -614,9 +724,7 @@ def flags_from_rows(
                     state=state,
                     sport=sport,
                     window_days=window_days,
-                    evidence=_mix_evidence(
-                        [decoupling_rows, undershoot_rows, hrv_rows if corroborated else [], rpe_rows]
-                    ),
+                    evidence=_mix_evidence([decoupling_rows, undershoot_rows, shown_hrv, rpe_rows]),
                     summary=(
                         f"{sport}: median rpe_delta +{med_rpe:.1f} with "
                         f"{len(decoupling_rows)} high-decoupling (steady) and "
@@ -624,6 +732,9 @@ def flags_from_rows(
                         + (
                             f" — HRV trend corroborates within {_PROXIMITY_DAYS}d"
                             if corroborated
+                            else f" — the HRV trend's concern within {_PROXIMITY_DAYS}d lies inside a recorded "
+                            "illness, so it does not count toward confirmation"
+                            if set_aside
                             else ""
                         )
                     ),

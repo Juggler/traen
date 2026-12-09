@@ -63,6 +63,7 @@ def test_every_page_from_the_store_equals_a_fresh_build(gallery, monkeypatch, ev
     urls = [
         "/api/today", "/api/snapshot", "/api/plan", "/api/plan/weeks",
         f"/api/plan/weeks?weeks={weeks[0]}&weeks={weeks[-1]}",
+        "/api/plan/grid", f"/api/plan/grid?week={weeks[0]}",
         *[f"/api/plan/sessions/{sid}" for sid in sessions[:4]],
         # The board's device activities (streams, peaks, splits, a matched session) and a manual one.
         *[f"/api/activity/{key}" for key in activities[:4]],
@@ -165,6 +166,21 @@ def test_a_write_makes_the_stored_page_stale(cache_on):
     # The superseded row went when the new one was stored: one row per page and parameters.
     assert [(page, version) for page, _params, version, _build in stored_pages(athlete)] == [
         ("week", before + 1)]
+
+
+def test_the_grid_is_a_page_of_its_own_beside_the_week(cache_on):
+    """The grid is stored under its own name, one row per focus week: never served as the Week page
+    of the same parameters, nor one focus week's grid as another's."""
+    athlete = provision_user("grid-cache@example.com")
+    _seed_week(athlete, "Easy run")
+    focused, default = PageRequest(page=PageName.GRID, weeks=("2026-W28",)), PageRequest(page=PageName.GRID)
+    assert [_serve(athlete, request).cache for request in (WEEK, focused, focused, default)] == [
+        "miss", "miss", "hit", "miss"]
+    assert [(page, params) for page, params, _version, _build in stored_pages(athlete)] == [
+        ("grid", focused.params()), ("grid", default.params()), ("week", WEEK.params())]
+    grid = _serve(athlete, focused).document
+    assert [w["iso_week"] for w in grid["weeks"]] == ["2026-W27", "2026-W28", "2026-W29", "2026-W30"]
+    assert [s["title"] for s in grid["weeks"][1]["sessions"]] == ["Easy run"]
 
 
 def test_another_build_misses_and_the_old_builds_rows_go(cache_on, monkeypatch):

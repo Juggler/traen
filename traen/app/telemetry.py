@@ -68,6 +68,7 @@ register_request_scoped(_DB_STATS)
 # are included. The REST adapter measures the core without reversing its imports.
 REQUEST_PHASES = (
     "today_build", "session_build", "calendar_build", "snapshot_build", "activity_build", "plan_build",
+    "grid_build",
 )
 _PHASE_STATS: ContextVar[dict | None] = ContextVar("request_phase_stats", default=None)
 register_request_scoped(_PHASE_STATS)

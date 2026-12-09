@@ -203,9 +203,12 @@ def test_each_protocol_test_stream_is_read_once_per_request(seed_coach_db, page)
 #: package 5: the commitment filter reads the standing facts' windows on the page's own session (one
 #: statement, only when the athlete has a commitment, as this fixture's has), where the season row
 #: was read before on a connection of its own that this count never saw. Stats 40 since D217: Long
-#: sessions reads the provider keys of the activities its bars open (one statement).
-CEILINGS = {"today": 26, "week": 28, "session_run_test": 24, "session_w26": 24,
-            "activity_run_test": 26, "activity_ftp": 26, "stats": 40}
+#: sessions reads the provider keys of the activities its bars open (one statement). Today 28 and Stats
+#: 42 since D221: the Overnight panel and the body cards read the recorded illnesses, two statements
+#: (the role's grant on the plan store, so a role fenced from it leaves illness out rather than abort
+#: the transaction, then the illness episodes).
+CEILINGS = {"today": 28, "week": 28, "session_run_test": 24, "session_w26": 24,
+            "activity_run_test": 26, "activity_ftp": 26, "stats": 42}
 
 
 def test_pages_stay_under_their_statement_ceilings(seed_coach_db):

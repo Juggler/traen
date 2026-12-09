@@ -536,6 +536,32 @@ Second look: 9, 7, 8, 7, 7. Kept as decided: the −10 to −30 step stays a cle
 asked to see a hard block; Z5a and Z5b share Z5's red, one rank (open below). The science review's
 point that the far-above red sits near Z5's (Stats' hard minutes) is kept too: each card has its own key.
 
+## Round 32 (12-09): the Calendar on a wide screen
+
+The owner asked for a Calendar on his PC that reads like TrainingPeaks' (D220). His screen is 3440 px
+wide and showed one week at 360 px beside a session. From 1360 px the Calendar is now four weeks as
+rows of seven days and a column for each week; below it, the phone's week, unchanged.
+- A session is a tile: glyph, title, time and distance (what was done once done, the plan's time
+  beside it on a partial or modified one), TSS and Key, the state's mark and word, a thin left edge in
+  the state's colour, the done surface when done. Units on every duration; figures wrap whole.
+- The week's column scans down the rows: name and role, Trained, Planned, sessions done, CTL, ATL and
+  TSB with the band's words beside its swatch (never the swatch alone), the plan's intent last; the
+  load chart's note once under the grid.
+- Today is its date and word in the accent, no tinted column. The steps move four weeks.
+- A tile opens the session in a sheet from the right, over a scrim, its body on the page background so
+  the session card is not a card in a card. The split view retired.
+
+Draft 1 went to Neon (review mode, its own worktree); it found the week's "of planned" counting an
+unplanned ride (round 23's bug again), a TSB swatch with no words, today said three ways, bare
+durations, a glow on the selected tile, 1280 px too narrow, and the Calendar and Stats counting
+planned load differently. All taken; the figures are Stats' own. Neon drew the refined design itself
+(an HTML page, rendered unedited); the build kept traen's band words where its picture said "Below
+baseline". The code review found the week's standing commitments counted from today on the phone
+and from Monday in Stats and the grid: each week now carries their minutes over all seven days, so
+the three agree, and the column says the standing time Planned holds ("2:30 h standing"). Left: the
+illness lane, with illness registration; a done tile's distance covered (the week's sessions carry
+none).
+
 ## Open, ranked
 
 From the audit of 12-03, merged with what was open.

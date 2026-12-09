@@ -1,7 +1,7 @@
 import { describe, expect, it, test } from "vitest";
 import {
-  addDays, fmtDate, fullDate, isoWeekLabel, isoWeekNumber, localToday, mondayForWeek, mondayOf, shortDate, updatedStamp,
-  weekLabel,
+  addDays, fmtDate, fullDate, isoWeekLabel, isoWeekNumber, localToday, mondayForWeek, mondayOf, shortDate, spanLabel,
+  updatedStamp, weekLabel,
 } from "./dates.js";
 
 describe("updatedStamp", () => {
@@ -69,5 +69,29 @@ describe("days and ISO weeks", () => {
     expect(weekOf("2025-12-29")).toBe("2026-W01");
     expect(weekOf("2021-01-03")).toBe("2020-W53");
     expect(mondayForWeek("2026-W53")).toBe("2026-12-28");
+  });
+});
+
+describe("spanLabel", () => {
+  test("a span of this year names no year", () => {
+    expect(spanLabel("2026-12-08", "2026-12-11", "2026-12-20")).toBe("8–11 Dec");
+    expect(spanLabel("2026-11-28", "2026-12-02", "2026-12-20")).toBe("28 Nov – 2 Dec");
+    expect(spanLabel("2026-12-08", "2026-12-08", "2026-12-20")).toBe("8 Dec");
+  });
+
+  test("a span of another year names it, as the server's day_span does", () => {
+    expect(spanLabel("2025-03-08", "2025-03-11", "2026-12-20")).toBe("8–11 Mar 2025");
+    expect(spanLabel("2025-11-28", "2025-12-02", "2026-12-20")).toBe("28 Nov – 2 Dec 2025");
+    expect(spanLabel("2025-03-08", "2025-03-08", "2026-12-20")).toBe("8 Mar 2025");
+  });
+
+  test("a span over the turn of a year names its first year, and its last where it is not today's", () => {
+    expect(spanLabel("2025-12-30", "2026-01-02", "2026-12-20")).toBe("30 Dec 2025 – 2 Jan");
+    expect(spanLabel("2024-12-30", "2025-01-02", "2026-12-20")).toBe("30 Dec 2024 – 2 Jan 2025");
+  });
+
+  test("without today it names no year: the list names it", () => {
+    expect(spanLabel("2025-03-08", "2025-03-11")).toBe("8–11 Mar");
+    expect(spanLabel("2025-12-30", "2026-01-02")).toBe("30 Dec – 2 Jan");
   });
 });

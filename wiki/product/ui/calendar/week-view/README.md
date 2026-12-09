@@ -9,12 +9,12 @@ depends_on: [session-status, interval-adherence]
 
 Each day, Monday first, shows its date beside what it holds: its planned sessions, then
 [the activities no session claimed, then the standing commitments](../unplanned-rows/README.md). A day with none reads Rest, or "Not planned" in a week
-with nothing planned, since nobody decided it was rest. A session row is the sport's glyph, the title on the row's
-width and a chevron; under the title, its time, distance, Key and target, and at the end its state as a mark and a
-word (Done, Partial, Modified, Missed). Today has its band and name. Every row is two lines, so a week's height
+with nothing planned. A session row is the sport's glyph, the title and a chevron; under the title, its time,
+distance, Key and target, and at the end its state as a mark and a word (Done, Partial, Modified, Missed). Today has its band and name. Every row is two lines, so a week's height
 never depends on its titles or progress.
 
-Above the days, the week in figures: planned and trained time, sessions done of those planned with what
+Above the days, the week in figures: planned time (sessions and standing commitments due, as Stats
+counts it) and trained time, sessions done of those planned with what
 the count leaves out ("1 modified, 1 missed"), time by sport and each day's bar and time.
 
 ## Works when

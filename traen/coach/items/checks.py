@@ -14,6 +14,8 @@ read them. What each code means is the specification's table; here, which check 
   any other, so it passes every required text (science must 8).
 - ``PHASE_WEEKS``: :func:`phase_bounds`. ``PHASE_OVERLAP``: :func:`phase_overlap`, over the state
   after the whole call.
+- ``FORMAT`` beside the format's own: :func:`closing_order` and :func:`born_before_today`, rules a
+  stored item must keep parsing without.
 - ``UNKNOWN_ID``: :func:`refs_exist` (inside the athlete's scope: another athlete's id is unknown).
 - ``EPISODE_NO_FACT``: :func:`episode_fact`.
 - ``SEALED``: :func:`sealed` and :func:`closing_dated`. ``VERDICT_REWRITTEN``: :func:`verdict_rewritten`.
@@ -157,6 +159,20 @@ def phase_bounds(item: ItemFormat) -> Fault | None:
     elif (days := (ends_on - starts_on).days + 1) > PHASE_MAX_DAYS:
         problems.append(f"it spans {days} days, over the {PHASE_MAX_DAYS} a phase may")
     return Fault(code="PHASE_WEEKS", message="; ".join(problems)) if problems else None
+
+
+def closing_order(item: ItemFormat) -> Fault | None:
+    """An episode's dated ``closed_on``, the last day with symptoms, is never before its dated
+    ``onset`` (``FORMAT``). Here, not in the format, so an episode stored before this check still
+    parses and is read (how a reader counts its days: ``items_read.illness_spans``)."""
+    if item.kind != "episode":
+        return None
+    onset, closed_on = item.onset, item.closed_on
+    if isinstance(onset, date) and isinstance(closed_on, date) and closed_on < onset:
+        return Fault(code="FORMAT", message=(
+            f"closed_on {closed_on.isoformat()} is before onset {onset.isoformat()}: closed_on is the last day "
+            "with symptoms, never before onset"))
+    return None
 
 
 #: Every field of a format (or a model nested in one) that names another item or a session, or holds

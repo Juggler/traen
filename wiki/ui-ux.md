@@ -203,7 +203,9 @@ at its top, and Back or Forward returns to where a screen was left (`web/src/lib
 
 - **Designed at 390 px; verified at 375 and 430 px, at 768 px and at 1280 px.** Wider screens keep
   the mobile composition in a centred column, with the side navigation on desktop; they never get a
-  composition of their own. Stats is the one exception, by the owner's call: its cards in a grid.
+  composition of their own, with two exceptions by the owner's call: Stats lays its cards out in a
+  grid, and from 1360 px the Calendar shows four weeks as rows of days beside each week's figures
+  (WORKLOG D220, `wiki/product/ui/calendar/wide-grid/`), verified at 1360, 1440, 1920 and 3440 px.
 - Mobile chrome is `BottomNav.svelte` + `PullToRefresh.svelte` in `AppShell.svelte`; desktop is
   `SideNav.svelte`. Horizontal page scroll is a defect at every supported width; wide content
   scrolls inside its own container.

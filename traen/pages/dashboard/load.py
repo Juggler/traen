@@ -40,9 +40,10 @@ _TRAJECTORY_DEFAULT = "3m"
 # ─── CTL, ATL, TSB ────────────────────────────────────────────────────────────
 
 
-def _projection(ctx: StatsContext) -> list[LoadDay]:
+def projected_days(ctx: StatsContext) -> list[LoadDay]:
     """The forecast's own days, opening on today: the seed, where the history ends, unless a
-    session is still due today, when today's own state in the forecast carries its load too."""
+    session is still due today, when today's own state in the forecast carries its load too. The
+    trajectory's planned part, and the drafted weeks' load on the Calendar grid (``grid``)."""
     forecast = ctx.forecast
     if forecast is None or not forecast.seed.anchored or not forecast.days:
         return []
@@ -71,7 +72,7 @@ def _trajectory(ctx: StatsContext) -> ViewPayload:
     earliest = next((p.date for p in ctx.curve if p.ctl is not None), None)
     keys = offered(starts, _TRAJECTORY_DEFAULT, earliest)
     start = starts[longest(keys, _TRAJECTORY_DEFAULT)]
-    projection = _projection(ctx)
+    projection = projected_days(ctx)
 
     clauses: list[str] = []
     before = ctx.curve_at(today - dt.timedelta(days=_LOOK_BACK_DAYS))

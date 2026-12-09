@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { render } from "svelte/server";
-import ReadinessPanel, { figureParts, summaryLines } from "./ReadinessPanel.svelte";
+import ReadinessPanel, { figureParts, illnessLine, summaryLines } from "./ReadinessPanel.svelte";
 import { bare } from "../testing.js";
 
 // Today's Overnight panel lays out the server's words (traen/pages/dashboard/readiness.py): three
@@ -102,5 +102,29 @@ describe("the Overnight panel", () => {
     const body = html({ as_of: "2026-06-18", read_day: "2026-06-18", summary: "", metrics: [hrv] });
     expect(items(body)[0]).toMatch(/<span class="note flag[^"]*">Off range<\/span>\s*<span class="note[^"]*">Wed 17 Jun<\/span>/);
     expect(text(body)).not.toContain("·");
+  });
+
+  // A recorded illness (D221): one dated line, the server's words, leading the lines under the figures,
+  // its first word set as a channel's name is; never a mark on a figure.
+  it("leads its lines with a recorded illness, dated, and marks no figure for it", () => {
+    const body = html({ ...ADVERSE, metrics: [ADVERSE.metrics[2]], illness: "Ill since Tue 16 Jun" });
+    expect(said(body)[0]).toBe("Ill since Tue 16 Jun");
+    expect(body).toMatch(/<li class="ill[^"]*"><span class="who[^"]*">Ill<\/span>/);
+    expect(flags(body)).toEqual([]);
+    expect(illnessLine({ illness: "Ill 8–11 Jun" })).toEqual({ name: "Ill", text: "8–11 Jun" });
+    expect(illnessLine({ illness: null })).toBeNull();
+  });
+
+  it("says the illness also when no night could be read", () => {
+    const old = { ...ADVERSE.metrics[1], as_of: "2026-06-13", stale: true };
+    const body = html({ as_of: "2026-06-18", read_day: null, summary: "No reading since Sat 13 Jun.", metrics: [old],
+                        illness: "Ill since Sat 13 Jun" });
+    expect(said(body)).toEqual(["Ill since Sat 13 Jun", "No reading since Sat 13 Jun."]);
+  });
+
+  it("draws its lines under the figures for an illness alone", () => {
+    const body = html({ as_of: "2026-06-18", read_day: "2026-06-17", metrics: [ADVERSE.metrics[2]],
+                        summary: "Latest reading, Wed 17 Jun.", illness: "Ill on Mon 15 Jun" });
+    expect(said(body)).toEqual(["Ill on Mon 15 Jun"]);
   });
 });

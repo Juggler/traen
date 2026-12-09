@@ -342,6 +342,8 @@ class Hrv7dValue(MeasureValue):
     window_note: str | None = None
     reference_median_ms: float | None = None
     reference_n: int = 0
+    #: Days inside a recorded illness the reference left out (``wellness_view``); None when none.
+    reference_ill_nights: int | None = None
 
 
 RESTING_HR_SOURCE = "Garmin daily resting HR (the device's own method)"
@@ -358,8 +360,13 @@ class RestingHrValue(MeasureValue):
     n_7d: int = 0
     median_28d: float | None = None
     n_28d: int = 0
-    reference_from: dt.date
-    reference_to: dt.date
+    #: The reference's first and last day; None when every day of its reach lies inside a recorded
+    #: illness (the measure is then unavailable and ``missing`` says so).
+    reference_from: dt.date | None = None
+    reference_to: dt.date | None = None
+    #: Days inside a recorded illness the reference left out, reaching back for 28 outside it;
+    #: None when none.
+    ill_left_out: int | None = None
     source: str = RESTING_HR_SOURCE
 
 
@@ -842,10 +849,12 @@ def print_hrv_7d(session: Session, ref: Hrv7dMeasure, *, on: dt.date) -> Hrv7dVa
     last one (``HrvTrendSignal``), with n of 7, and the 28-day reference median before it with its
     n; nothing below 5 nights. Never Garmin's 7-day figure, a band, a state, an action, a streak or
     a z (E-S84, E-S86). The trend ends on the last night with a reading; when that is older than
-    the night before ``on``, the value says how old."""
-    from traen.analytics.wellness_view import get_wellness_view
+    the night before ``on``, the value says how old. The reference leaves a recorded illness's days
+    out, as every baseline does (``wellness_view``, :func:`_ill_days`)."""
+    from traen.analytics.wellness_view import HRV_ILL_CONTEXT_DAYS, get_wellness_view
 
-    view = get_wellness_view(session, days=35, metrics=["overnight_hrv"], end_date=on)
+    ill = _ill_days(session, on - dt.timedelta(days=34 + HRV_ILL_CONTEXT_DAYS), on)
+    view = get_wellness_view(session, days=35, metrics=["overnight_hrv"], end_date=on, ill_days=ill)
     trend = view.hrv_trend if view is not None else None
     if trend is None:
         return Hrv7dValue(available=False, missing="no overnight HRV in the 35 days")
@@ -857,12 +866,12 @@ def print_hrv_7d(session: Session, ref: Hrv7dMeasure, *, on: dt.date) -> Hrv7dVa
         return Hrv7dValue(
             available=False, missing=f"{trend.trend_7d_n} of 7 nights; 5 are needed", trend_7d_n=trend.trend_7d_n,
             as_of=trend.as_of, window_note=note, reference_median_ms=trend.reference_median_ms,
-            reference_n=trend.reference_n,
+            reference_n=trend.reference_n, reference_ill_nights=trend.reference_ill_nights,
         )
     return Hrv7dValue(
         available=True, trend_7d_geomean_ms=round(trend.trend_7d_geomean_ms, 1), trend_7d_n=trend.trend_7d_n,
         as_of=trend.as_of, window_note=note, reference_median_ms=trend.reference_median_ms,
-        reference_n=trend.reference_n,
+        reference_n=trend.reference_n, reference_ill_nights=trend.reference_ill_nights,
     )
 
 
@@ -871,25 +880,52 @@ def print_hrv_7d(session: Session, ref: Hrv7dMeasure, *, on: dt.date) -> Hrv7dVa
 RESTING_HR_REFERENCE_MIN = 14
 
 
+def _ill_days(session: Session, start: dt.date, end: dt.date) -> dict[dt.date, str] | None:
+    """Each day of ``start`` … ``end`` inside a recorded illness, with its id
+    (``traen.plan.items_read.illness_window``); None when this role cannot read the plan store."""
+    from traen.plan.items_read import illness_window
+
+    illness = illness_window(session, start, end, today=athlete_today())
+    return dict(illness.days) if illness is not None else None
+
+
 def print_resting_hr(session: Session, ref: RestingHrMeasure, *, on: dt.date) -> RestingHrValue:
     """The day's resting HR, or "no reading on <day>" with the latest reading; the 7-day mean over
     D−6..D with n of 7; the median of the 28 days D−34..D−7 before it, which never overlaps the
     mean, with its n, and none below 14 readings. The source is Garmin's own method. No z, no
-    deviation label, no band (E-S84, E-S98, E-S103)."""
-    readings = wellness_readings(session, "resting_hr", days=35, end=on)
+    deviation label, no band (E-S84, E-S98, E-S103). The 28 days leave a recorded illness's days
+    out and reach back for 28 outside it, as every baseline does (``wellness_view.reference_days``):
+    ``reference_from`` then lies further back and ``ill_left_out`` counts them. When every day of
+    that reach lies inside one, no reference remains: the measure is unavailable and says so, its
+    day and week still printed."""
+    from traen.analytics.wellness_view import ILL_REACH_DAYS, reference_days
+
+    reference_end = on - dt.timedelta(days=7)
+    ill = _ill_days(session, on - dt.timedelta(days=7 + ILL_REACH_DAYS), reference_end) or {}
+    reached = wellness_readings(session, "resting_hr", days=7 + (ILL_REACH_DAYS if ill else 28), end=on)
+    readings = {d: v for d, v in reached.items() if d >= on - dt.timedelta(days=34)}
     week = [v for d, v in readings.items() if on - dt.timedelta(days=6) <= d <= on]
-    ref_from, ref_to = on - dt.timedelta(days=34), on - dt.timedelta(days=7)
-    reference = [v for d, v in readings.items() if ref_from <= d <= ref_to]
+    days, skipped = reference_days(reference_end, 28, ill)
+    picked = set(days)
+    reference = [v for d, v in reached.items() if d in picked]
     latest_day = max(readings) if readings else None
     day_value = readings.get(on)
+    if not readings:
+        missing = "no resting HR in the 35 days"
+    elif not days:
+        missing = (f"no reference: each of the {ILL_REACH_DAYS} days to {reference_end.isoformat()} lies "
+                   "inside a recorded illness")
+    else:
+        missing = None
     return RestingHrValue(
-        available=bool(readings), missing=None if readings else "no resting HR in the 35 days",
+        available=missing is None, missing=missing,
         day=on, day_value=day_value,
         no_reading=None if day_value is not None else f"no reading on {on.isoformat()}",
         latest=DatedReading(value=readings[latest_day], day=latest_day) if latest_day is not None else None,
         mean_7d=round(statistics.fmean(week), 1) if week else None, n_7d=len(week),
         median_28d=statistics.median(reference) if len(reference) >= RESTING_HR_REFERENCE_MIN else None,
-        n_28d=len(reference), reference_from=ref_from, reference_to=ref_to,
+        n_28d=len(reference), reference_from=days[0] if days else None, reference_to=days[-1] if days else None,
+        ill_left_out=skipped or None,
     )
 
 

@@ -52,6 +52,19 @@ def day_label(d: dt.date) -> str:
     return f"{d:%a} {d.day} {d:%b}"
 
 
+def day_span(first: dt.date, last: dt.date, *, today: dt.date) -> str:
+    """Days ``first`` to ``last`` as the screens write a span (``ui-ux.md``'s ranges, ``dates.js``'
+    ``dayRange``): "8–11 Dec", "28 Nov – 2 Dec", one day as its label ("Tue 8 Dec"). A year is named
+    where it is not ``today``'s: "8–11 Mar 2025", "30 Dec 2025 – 2 Jan"."""
+    year = f" {last.year}" if last.year != today.year else ""
+    if first == last:
+        return f"{day_label(first)}{year}"
+    if (first.year, first.month) == (last.year, last.month):
+        return f"{first.day}–{last.day} {last:%b}{year}"
+    lead = f"{first.day} {first:%b}" + (f" {first.year}" if first.year != last.year else "")
+    return f"{lead} – {last.day} {last:%b}{year}"
+
+
 def latest_caption(day: dt.date, today: dt.date) -> str:
     """Under a number that is a sparse measure's newest reading."""
     return "Latest reading, today" if day == today else f"Latest reading, {day_label(day)}"

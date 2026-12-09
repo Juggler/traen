@@ -87,7 +87,10 @@ export function doneMinutes(session) {
  * same minutes for each session). Done time is what the done sessions actually took
  * (`doneMinutes`). Today's week card calls this function too, so a week reads the same on both.
  *
- * - `planned`: the planned time; `untimed`: the sessions with no minutes, said beside it;
+ * - `planned`: the planned time, the week's sessions and its standing commitments' expected minutes
+ *   over all seven days (`commitment_minutes`, by sport; the rows in `commitments` start today), the
+ *   commitments counted as Stats counts them (`StatsContext.expected_minutes`, WORKLOG D220);
+ *   `untimed`: the sessions with no minutes, said beside it;
  * - `done`: the training done, over the same days the week strip draws as done: the time the
  *   sessions done (completed, partial, modified) took, and every activity no session
  *   matched. The screens caption it "Trained", not "Done", so it never reads as the plan's share
@@ -95,20 +98,22 @@ export function doneMinutes(session) {
  * - `sessions`; `completed`: the sessions done as planned (status `completed`, "Done" on their
  *   rows); `partial`, `modified` and `missed` are said beside it;
  *   `key`;
- * - `bySport`: each sport's planned time, in the rollup's order, the sport named.
+ * - `bySport`: each sport's planned time, the commitments' included, in the rollup's order, the sport named.
  */
 export function weekFigures(week) {
   const sessions = week?.sessions ?? [];
   const minutes = (list) => list.reduce((t, s) => t + (s.duration_min ?? 0), 0);
   const done = sessions.filter((s) => isExecuted(s.status));
   const unplanned = week?.unplanned ?? [];
+  const commitments = Object.entries(week?.commitment_minutes ?? {})
+    .map(([sport, duration_min]) => ({ sport, duration_min }));
   const sports = new Map();
-  for (const s of sessions) {
+  for (const s of [...sessions, ...commitments]) {
     const sport = SPORT_ORDER.includes(s.sport) ? s.sport : "other";
     sports.set(sport, (sports.get(sport) ?? 0) + (s.duration_min ?? 0));
   }
   return {
-    planned: durationParts(minutes(sessions)),
+    planned: durationParts(minutes(sessions) + minutes(commitments)),
     done: durationParts(done.reduce((t, s) => t + (doneMinutes(s) ?? 0), 0) + minutes(unplanned)),
     untimed: sessions.filter((s) => !s.duration_min).length,
     sessions: sessions.length,
@@ -171,12 +176,6 @@ export function verdictWords(session) {
 /** What a row's right-hand figure says: the planned time, or the distance when it has no time. */
 export function rowAmount(item) {
   return fmtDuration(item?.duration_min) || planDistance(item) || "";
-}
-
-/** The session the desktop panel opens with: today's in this week, else the week's first. */
-export function defaultSession(week, today) {
-  const sessions = week?.sessions ?? [];
-  return sessions.find((s) => s.date === today) ?? sessions[0] ?? null;
 }
 
 /** The planned week after `week` that has sessions, for an empty week's way onward. */

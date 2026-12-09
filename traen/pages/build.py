@@ -1,4 +1,4 @@
-"""The six pages, built: what each dashboard read assembles from the athlete's data.
+"""The seven pages, built: what each dashboard read assembles from the athlete's data.
 
 The web routes (``traen/app/rest.py``) and any rebuild outside a request (WP22) call the same
 ``build_page``, so a stored page and a fresh one are one function's output. Each runs inside the
@@ -69,6 +69,13 @@ def build_page(
             from traen.pages.dashboard.plan_page import build_plan_page
 
             return build_plan_page(session, as_of=as_of, generated_at=generated_at)
+        case PageName.GRID:
+            # The Calendar's wide-screen grid: four weeks around the focus week, none asked the
+            # athlete's current week, with Stats' figures for each.
+            from traen.pages.dashboard.grid import build_calendar_grid
+
+            focus = request.weeks[0] if request.weeks else None
+            return build_calendar_grid(session, as_of=as_of, focus_week=focus)
     raise ValueError(f"unknown page {request.page!r}")  # pragma: no cover - PageName is closed
 
 

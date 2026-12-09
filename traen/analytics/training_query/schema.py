@@ -8,6 +8,9 @@ leaves one out, fails the build.
 
 ``weekly_by_sport`` is a view over ``days`` and ``activities``: its weeks come from ``days``, so a
 week with no session of a sport is a row of zeros rather than a missing row.
+
+``days.illness_id`` is dropped from a snapshot built without the plan store (``snapshot``'s
+``illness`` rule): no view or index names it, so the drop never touches another object.
 """
 
 from __future__ import annotations
@@ -20,7 +23,8 @@ _LOAD = ", ".join(
 
 DDL = f"""
 CREATE TABLE days (
-    date TEXT, weekday TEXT, iso_week TEXT, week_start TEXT, is_today INTEGER, is_future INTEGER
+    date TEXT, weekday TEXT, iso_week TEXT, week_start TEXT, is_today INTEGER, is_future INTEGER,
+    illness_id TEXT
 );
 CREATE TABLE activities (
     activity_key TEXT, date TEXT, start_local TEXT, weekday TEXT, iso_week TEXT, week_start TEXT,

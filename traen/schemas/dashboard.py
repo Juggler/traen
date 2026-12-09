@@ -51,6 +51,7 @@ class PlotKind(StrEnum):
     BESTS = "bests"
     YEAR_BARS = "year_bars"
     MONTH_GRID = "month_grid"
+    ILLNESSES = "illnesses"
 
 
 #: A card's ranges, shortest first: the range row's chips, labelled as their keys.
@@ -352,6 +353,16 @@ class WeekSeries(BaseModel):
     values: list[float | None] = Field(default_factory=list)
 
 
+class IllnessBand(BaseModel):
+    """A run of ill days, ``first`` to ``last``, both included (which days are ill:
+    ``traen.plan.items_read.illness_spans``): what a body chart draws as a band behind its readings.
+    Dates alone, never what the illness was."""
+
+    model_config = ConfigDict(extra="forbid")
+    first: date
+    last: date
+
+
 class TrendPlot(BaseModel):
     """One measure over time, on the axis ``start`` to ``end``.
 
@@ -382,6 +393,10 @@ class TrendPlot(BaseModel):
     #: drawn only at a range that starts after this day. None: drawn wherever it has a value.
     newest_whole_week: date | None = None
     weeks: WeekSeries | None = None
+    #: The recorded illnesses that fall on the plot's axis, its weekly means' included, oldest first:
+    #: HRV, resting heart rate and sleep draw each as a band behind the readings (WORKLOG D221). Spans
+    #: of days, not steps, so a band holds at a range that draws each week's mean.
+    illnesses: list[IllnessBand] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
@@ -409,9 +424,45 @@ class BestsPlot(BaseModel):
     rows: list[BestRow] = Field(default_factory=list)
 
 
+class IllnessYear(BaseModel):
+    """One year of the Illness card: the illnesses whose first day falls in it and the days ill that
+    fall in it (the counting rule: ``traen.plan.items_read.illness_spans``)."""
+
+    model_config = ConfigDict(extra="forbid")
+    year: int
+    illnesses: int
+    days: int
+
+
+class IllnessRow(BaseModel):
+    """One recorded illness on the Illness card. ``first_day`` is None for an onset given in words
+    ("date not stated"); ``last_day`` is None while it is open (``ongoing``) and on one closed with no
+    day. ``days`` is the days it counts (``traen.plan.items_read.illness_spans``), None where it counts
+    none. ``site`` is what it was, in the athlete's words as recorded."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    first_day: date | None = None
+    last_day: date | None = None
+    ongoing: bool = False
+    days: int | None = None
+    site: str
+
+
+class IllnessesPlot(BaseModel):
+    """The Illness card's list (WORKLOG D221): each year with an illness or a day ill, newest first,
+    and every recorded illness, newest first, an onset in words last. The client groups the rows
+    under their first day's year and opens a row's Calendar week."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal[PlotKind.ILLNESSES] = PlotKind.ILLNESSES
+    years: list[IllnessYear] = Field(default_factory=list)
+    rows: list[IllnessRow] = Field(default_factory=list)
+
+
 Plot = Annotated[
     WeekBarsPlot | LoadTrajectoryPlot | IntensityWeeksPlot | HeatmapPlot | YearOverYearPlot
-    | ThresholdStepsPlot | BestCurvePlot | TrendPlot | BestsPlot | YearBarsPlot | MonthGridPlot,
+    | ThresholdStepsPlot | BestCurvePlot | TrendPlot | BestsPlot | YearBarsPlot | MonthGridPlot | IllnessesPlot,
     Field(discriminator="kind"),
 ]
 
@@ -950,6 +1001,10 @@ class WeekView(BaseModel):
     # deliberately OUTSIDE `rollup` — its counts are the plan-adherence signal,
     # and neither a commute nor an unplanned ride is a verdict on the plan.
     commitments: list[CommitmentDayView] = Field(default_factory=list)
+    #: Monday to Sunday, the minutes the week's standing commitments are expected to take, by sport:
+    #: the occurrences Stats counts in a week's planned time (``StatsContext.expected_minutes``).
+    #: ``commitments`` holds today's and later days' alone, so a week's planned time reads this.
+    commitment_minutes: dict[SportName, float] = Field(default_factory=dict)
     unplanned: list[UnplannedActivityView] = Field(default_factory=list)
 
 
@@ -988,6 +1043,9 @@ class ReadinessView(BaseModel):
     #: The day the panel reads (``readiness`` module docstring); the screen dates a row whose
     #: night is another. None when no night is within two days of ``as_of``.
     read_day: date | None = None
+    #: One dated line on a recorded illness whose nights the panel's 7-day readings hold ("Ill since
+    #: Tue 8 Dec", "Ill 8–11 Dec"); None with none, or where the plan store could not be read.
+    illness: str | None = None
 
 
 class TodayPayload(BaseModel):
@@ -1068,6 +1126,7 @@ class WeekSummaryView(BaseModel):
     rollup: WeekRollup = Field(default_factory=WeekRollup)
     sessions: list[SessionSummary] = Field(default_factory=list)
     commitments: list[CommitmentDayView] = Field(default_factory=list)
+    commitment_minutes: dict[SportName, float] = Field(default_factory=dict)  # as WeekView's
     unplanned: list[UnplannedActivityView] = Field(default_factory=list)
 
 
@@ -1093,6 +1152,77 @@ class CalendarPayload(BaseModel):
     #: Calendar steps through, so a week that holds only an item is reachable.
     role_weeks: list[str] = Field(default_factory=list)
     weeks: list[WeekView] = Field(default_factory=list)
+
+
+# ─── The Calendar's wide-screen grid (``traen.pages.dashboard.grid``) ────────
+
+
+class GridLoad(BaseModel):
+    """CTL, ATL and TSB at a week's end, as the Stats load chart prints them (one decimal). The
+    rule for which day and which source is the grid module's; here only what each field holds."""
+
+    model_config = ConfigDict(extra="forbid")
+    #: The day the values are of.
+    on: date
+    #: None in the first days of a history, as on the chart; a load with all three None is not sent.
+    ctl: float | None = None
+    atl: float | None = None
+    tsb: float | None = None
+    #: The TSB band's key (``TsbBandView.key``), on the history only; None on a projected day.
+    band: str | None = None
+    #: The forecast's day (a drafted week), not the history.
+    projected: bool = False
+
+
+#: Where a grid week stands: ended before today, holding today, ahead with a stored week, ahead without.
+GridWeekState = Literal["past", "current", "drafted", "undrafted"]
+
+
+class GridWeekFigures(BaseModel):
+    """A grid week's figures, read from the context Stats' cards read (the grid module says which
+    week reads which): minutes and TSS done, minutes and TSS planned, and the load at its end."""
+
+    model_config = ConfigDict(extra="forbid")
+    state: GridWeekState
+    trained_minutes: float | None = None
+    trained_tss: float | None = None
+    planned_minutes: float | None = None
+    planned_tss: float | None = None
+    load: GridLoad | None = None
+
+
+class GridSessionLoad(BaseModel):
+    """One session's TSS: ``done`` the load of the activity matched to it, ``planned`` the forecast
+    estimator's (Stats' planned load); None where there is none."""
+
+    model_config = ConfigDict(extra="forbid")
+    done: float | None = None
+    planned: float | None = None
+
+
+class CalendarGridWeek(WeekSummaryView):
+    """One row of the grid: Today's summary of the week, its ``figures``, and each session's TSS by
+    its id (every session of the week has an entry)."""
+
+    figures: GridWeekFigures
+    session_loads: dict[str, GridSessionLoad] = Field(default_factory=dict)
+
+
+class CalendarGridPayload(BaseModel):
+    """The Calendar's wide-screen grid: four consecutive weeks, the one before ``focus_week`` first.
+    ``available_weeks`` and ``role_weeks`` are ``CalendarPayload``'s, the index the grid's steps go
+    by. ``note`` and ``bands`` are the load chart's (``LoadTrajectoryPlot.bands``), said once under
+    the grid."""
+
+    model_config = ConfigDict(extra="forbid")
+    today: date
+    current_week: str
+    focus_week: str
+    available_weeks: list[str] = Field(default_factory=list)
+    role_weeks: list[str] = Field(default_factory=list)
+    note: str
+    bands: list[TsbBandView] = Field(default_factory=list)
+    weeks: list[CalendarGridWeek] = Field(default_factory=list)
 
 
 # ─── Profile view (Maintain / Profile screen) ────────────────────────────────
@@ -1164,6 +1294,9 @@ class ProfileInjury(BaseModel):
     location: str
     status: Literal["active", "monitoring", "resolved"]
     onset: str | None = None
+    #: The episode's ``closed_on``, the last day with symptoms, as ISO text or "not stated"; None while
+    #: it is open.
+    ended: str | None = None
     kind: str | None = None
     note: str | None = None
 
