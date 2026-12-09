@@ -145,7 +145,9 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
     assert state["anchors"] == "run threshold_pace none, lthr_run none; bike ftp none, lthr_bike none; swim css none"
     assert week["hard"].startswith("none · quality, not hard: bike 2026-10-22")
     assert state["deviations_28d"] == "1 review: illness 0 · injury 0 · fatigue 1 · life 0 · choice 0 · plan_changed 0"
-    assert state["latest"] == "session RPE 2026-10-13 · check-in answer 2026-10-12"
+    # The latest readings as values (D232): no illness or wellness on record; the ride's watch rating, unlinked.
+    assert state["latest"] == ("no illness open or in 28 days · HRV, resting HR and sleep none in 28 days · "
+                               "session RPE 5 bike 60 min 2026-10-13 · check-in answer 2026-10-12")
     assert state["goal"] == "i_dosegoal0001 A 2026-12-06 Autumn 10k (7 weeks 4 days)"
     assert state["phase"] == "i_dosephase001 Base, to 2026-11-22"
     # The time in zone done sits after the 28 days done against planned (WORKLOG D224), the anchors after it

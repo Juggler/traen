@@ -21,10 +21,12 @@ from traen.analytics.audit.dated import assemble_dated_audit
 from traen.analytics.audit.models import DatedAudit, WeekAudit
 from traen.analytics.audit.ramp import spike_percent
 from traen.analytics.forecast.distance import MIN_RUNG_SECONDS, LapSample, SpeedBook
+from traen.analytics.latest_readings import LatestReadings, Rated, Reading
 from traen.coach import dose
 from traen.enums import SportType
 from traen.intensity_domains import band_at, domain_bands
 from traen.plan.dates import session_date, week_monday
+from traen.plan.items_read import IllnessSpan
 from traen.plan.overlay import OverlaidSession, PlanOverlay
 from traen.plan.schema import WeekFile
 from traen.schemas.plan_items import parse_item
@@ -591,7 +593,52 @@ def test_the_state_names_the_phase_holding_today():
                         "method": {"run": "made-up"}})
     assert dose.phase_line([phase], TODAY) == "i_dosephase001 Build, to 2026-07-26"
     assert dose.phase_line([phase], dt.date(2026, 8, 1)) == "no phase holds today"
-    assert dose.latest_line(dt.date(2026, 6, 30), None) == "session RPE 2026-06-30 · check-in answer none in 28 days"
+
+
+def _reading(metric: str, night: dt.date, value: float, mean: float | None, n7: int, median: float | None, n28: int,
+             word: str) -> Reading:
+    return Reading(metric=metric, night=night, value=value, mean_7d=mean, nights_7d=n7, median_28d=median,
+                   nights_28d=n28, word=word)
+
+
+def _ill(id_: str, first: dt.date, last: dt.date | None, status: str) -> IllnessSpan:
+    return IllnessSpan(id=id_, first_day=first, last_day=last, status=status, site="made-up", onset_in_words=False)
+
+
+def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then_the_ratings_each_dated():
+    night = dt.date(2026, 6, 30)
+    latest = LatestReadings(
+        readings={"overnight_hrv": _reading("overnight_hrv", night, 49.0, 52.3, 6, 55.4, 27, "low_outside"),
+                  "resting_hr": _reading("resting_hr", night, 50.0, 48.29, 7, 47.0, 26, "high_mild"),
+                  "sleep_duration": _reading("sleep_duration", night, 410.0, 432.4, 7, 450.0, 28, "normal")},
+        rated=[Rated(day=night, sport="run", workout_type="long", minutes=95, rpe=4.0),
+               Rated(day=dt.date(2026, 6, 29), sport="bike", workout_type=None, minutes=32, rpe=3.5)],
+        illnesses=(_ill("i_doseill0001", dt.date(2026, 6, 2), dt.date(2026, 6, 5), "resolved"),
+                   _ill("i_doseill0002", dt.date(2026, 6, 27), None, "active")),
+    )
+    assert dose.latest_line(latest, dt.date(2026, 6, 29)) == (
+        "illness i_doseill0001 2026-06-02 to 2026-06-05, i_doseill0002 open since 2026-06-27 · "
+        f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (6) vs 55 (27) low_outside, 49; "
+        "resting HR 48.3 bpm (7) vs 47 (26) high_mild, 50; "
+        "sleep (device estimate) 432 min (7) vs 450 (28) normal, 410 · "
+        "session RPE 4 run long 95 min 2026-06-30, 3.5 bike 32 min 2026-06-29 · check-in answer 2026-06-29")
+    # Nights that differ are each dated; a metric with none, and too few nights for a mean, say so.
+    latest = LatestReadings(
+        readings={"overnight_hrv": _reading("overnight_hrv", dt.date(2026, 6, 29), 49.0, None, 4, 55.0, 27,
+                                            "insufficient_data"),
+                  "resting_hr": None,
+                  "sleep_duration": _reading("sleep_duration", night, 410.0, 432.0, 7, 450.0, 28, "normal")},
+        rated=[], illnesses=None)
+    assert dose.latest_line(latest, None) == (
+        "illness not read: this connection's role cannot read the plan store · "
+        f"{dose.READINGS_HEAD}: HRV 2026-06-29 - ms (4) vs 55 (27) insufficient_data, 49; resting HR none in 28 days; "
+        "sleep (device estimate) 2026-06-30 432 min (7) vs 450 (28) normal, 410 · "
+        "session RPE none in 28 days · check-in answer none in 28 days")
+    empty = LatestReadings(readings=dict.fromkeys(("overnight_hrv", "resting_hr", "sleep_duration")), rated=[],
+                           illnesses=())
+    assert dose.latest_line(empty, None) == (
+        "no illness open or in 28 days · HRV, resting HR and sleep none in 28 days · session RPE none in 28 days · "
+        "check-in answer none in 28 days")
 
 
 def test_a_planned_load_is_split_by_what_each_bout_stands_on():

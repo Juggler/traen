@@ -93,9 +93,10 @@ executed side beside the planned ``intensity``, never added to it), named alone 
 holds them; ``anchors`` (D230): each sport's load anchors with value, own date and the pipeline's
 status (``audit.anchors.target_anchor_statuses``, never a candidate read), then the run calibration,
 recorded ÷ planned load over the runs done as planned (``analytics.load_calibration``, E-S211); the
-review items' deviations
-by cause, the latest session-RPE day and check-in answer day, the next open goal (and the next A
-goal when it differs) with the weeks to it, and the phase holding today.
+review items' deviations by cause, the latest readings as values (:func:`latest_line`: any recorded
+illness, the HRV, resting HR and sleep against the athlete's own band, the last session RPEs, read by
+``traen.analytics.latest_readings``, WORKLOG D232) and the check-in answer day, the next open goal
+(and the next A goal when it differs) with the weeks to it, and the phase holding today.
 
 **At most** ``MAX_AUDIT_WEEKS`` weeks, earliest first; more are named on one line that points to
 ``plan_audit``. :func:`read_dose` takes the caller's session: the tool (``traen.app.tools.plan``)
@@ -136,13 +137,14 @@ from traen.analytics.audit.models import (
 from traen.analytics.audit.ramp import km_text, spike_percent
 from traen.analytics.audit.recovery import STREAK_CAP_DAYS
 from traen.analytics.intensity_done import SportIntensity, ZoningAnchor
+from traen.analytics.latest_readings import LatestReadings, Rated, Reading
 from traen.analytics.load_calibration import CALIBRATION_DAYS, RunCalibration
 from traen.analytics.plan_measures import DoneOfPlannedSport
 from traen.analytics.threshold_state.models import AnchorId
 from traen.analytics.threshold_state.status import AnchorStanding, AnchorStatus
 from traen.output import tsv_table
 from traen.plan.dates import iso_week_of, session_date, week_monday, weekday_abbr
-from traen.plan.items_read import phase_holding
+from traen.plan.items_read import IllnessSpan, phase_holding
 from traen.schemas.plan_items import DeviationCause, GoalFormat, PhaseFormat, ReviewFormat, WeekFormat
 
 _CFG = ConfigDict(extra="forbid")
@@ -186,6 +188,7 @@ class DoseState(BaseModel):
     #: planned load (:func:`anchors_line`; WORKLOG D230).
     anchors: str
     deviations_28d: str
+    #: The latest readings as values, each dated (:func:`latest_line`, WORKLOG D232).
     latest: str
 
 
@@ -250,7 +253,7 @@ def _projected(row: SportRamp) -> bool:
     return bool(row.baseline_planned_days)
 
 
-def _load_text(row: SportRamp) -> str:
+def load_text(row: SportRamp) -> str:
     """The planned load with the bases it stands on, largest first (E-S100): ``190 (pace 150, rpe
     40)``, ``240 (power)``."""
     mix = sorted(((b, v) for b, v in row.planned_load_by_basis.items() if v >= 0.5), key=lambda bv: (-bv[1], bv[0]))
@@ -294,7 +297,7 @@ def _sport_row(row: SportRamp, *, prev_basis: str | None) -> dict:
             f" ({row.commitment_occurrence_count} commitment)" if row.commitment_occurrence_count else ""),
         "planned_min": _n(row.planned_minutes) + (
             f" ({_n(row.commitment_minutes)} commitment)" if row.commitment_minutes else ""),
-        "planned_load": _load_text(row),
+        "planned_load": load_text(row),
         "prev_week_min": (
             "-" if row.prev_week_done_minutes is None else f"{_n(row.prev_week_done_minutes)} {prev_basis}"),
         "vs_prev_week_min": (
@@ -778,11 +781,12 @@ def _zoning_anchor(anchor: ZoningAnchor, today: Mapping[str, AnchorStanding]) ->
     return " ".join([anchor.name, f"{anchor.value:.0f}", anchor.unit, day, *words])
 
 
-def _sport_intensity(row: SportIntensity, today: Mapping[str, AnchorStanding]) -> str:
+def sport_intensity(row: SportIntensity, held: Mapping[str, AnchorStanding] | None = None) -> str:
     """One sport's time in zone: each basis's low, mid and high minutes (a domain under half a minute left
     out, as the planned line leaves it), the summary-only minutes apart, the unzoned minutes, then the
-    anchors that zoned them (:func:`_zoning_anchor`) and the minutes zoned on an anchor the day's set no
-    longer holds."""
+    anchors that zoned them (:func:`_zoning_anchor`; one ``held`` holds, as the dose's ``anchors`` line prints
+    it, named alone; ``week_review``, with no such line, passes none) and the minutes zoned on an anchor the
+    day's set no longer holds."""
     parts = []
     for basis, domains in row.domains.items():
         bands = [f"{name} {_n(minutes)}" for name, minutes in domains.items() if minutes >= 0.5]
@@ -793,7 +797,7 @@ def _sport_intensity(row: SportIntensity, today: Mapping[str, AnchorStanding]) -
     text = f"{row.sport} " + ", ".join(parts)
     gone = [f"{_n(row.anchor_gone)} min on {ANCHOR_GONE}"] if row.anchor_gone >= 0.5 else []
     if row.anchors:
-        named = dict.fromkeys(_zoning_anchor(a, today) for a in row.anchors)
+        named = dict.fromkeys(_zoning_anchor(a, held or {}) for a in row.anchors)
         text += " (zoned on " + ", ".join([*named, *gone]) + ")"
     elif gone:
         text += f" ({_n(row.anchor_gone)} min zoned on {ANCHOR_GONE})"
@@ -815,7 +819,7 @@ def intensity_done_line(
     prints them; a zoning anchor one of them holds is named alone."""
     if not rows:
         return f"no run, ride or swim in the {STATE_DAYS} days to {today.isoformat()}"
-    return INTENSITY_DONE_HEAD + "; ".join(_sport_intensity(row, anchors or {}) for row in rows)
+    return INTENSITY_DONE_HEAD + "; ".join(sport_intensity(row, anchors) for row in rows)
 
 
 #: The load anchors ``anchors`` names, by sport, in order (``audit.anchors.OF_TO_ANCHOR``'s five).
@@ -859,10 +863,75 @@ def anchors_line(statuses: Mapping[AnchorId, AnchorStanding], calibration: RunCa
     return "; ".join(parts)
 
 
-def latest_line(rpe_day: dt.date | None, answer_day: dt.date | None) -> str:
-    none = f"none in {STATE_DAYS} days"
-    return (f"session RPE {rpe_day.isoformat() if rpe_day else none} · check-in answer "
-            f"{answer_day.isoformat() if answer_day else none}")
+#: Each reading's name, unit and how its values print (``latest_readings.READ_METRICS``): sleep is named the
+#: device's estimate where it is read (E-S212).
+_READING_TEXT: dict[str, tuple[str, str, str]] = {
+    "overnight_hrv": ("HRV", "ms", ".0f"), "resting_hr": ("resting HR", "bpm", ".1f"),
+    "sleep_duration": ("sleep (device estimate)", "min", ".0f"),
+}
+#: What the readings' figures are, said once before them; the band's word follows the median.
+READINGS_HEAD = "7-day mean (n) vs 28-day median (n), last night"
+
+
+def _value(value: float | None, spec: str) -> str:
+    """A reading's figure, ``-`` for none; a tenth only where it is not whole (``48.3``, ``47``)."""
+    return "-" if value is None else f"{value:{spec}}".removesuffix(".0")
+
+
+def _reading(reading: Reading | None, metric: str, *, dated: bool) -> str:
+    """``HRV 52 ms (6) vs 55 (27) low_outside, 49``: the 7-day mean and its nights against the 28-day median and
+    its nights, the view's word, then the night's own value; dated when the readings' nights differ."""
+    name, unit, spec = _READING_TEXT[metric]
+    if reading is None:
+        return f"{name} none in {STATE_DAYS} days"
+    day = f" {reading.night.isoformat()}" if dated else ""
+    return (f"{name}{day} {_value(reading.mean_7d, spec)} {unit} ({reading.nights_7d}) vs "
+            f"{_value(reading.median_28d, spec)} ({reading.nights_28d}) {reading.word}, "
+            f"{_value(reading.value, '.0f')}")
+
+
+def _readings_text(readings: dict[str, Reading | None]) -> str:
+    """The readings under :data:`READINGS_HEAD`, their night named once when they share it."""
+    nights = {r.night for r in readings.values() if r is not None}
+    if not nights:
+        return f"HRV, resting HR and sleep none in {STATE_DAYS} days"
+    shared = len(nights) == 1 and None not in readings.values()
+    head = f"to {next(iter(nights)).isoformat()}, {READINGS_HEAD}" if shared else READINGS_HEAD
+    return f"{head}: " + "; ".join(_reading(r, metric, dated=not shared) for metric, r in readings.items())
+
+
+def _illness_text(spans: Sequence[IllnessSpan] | None) -> str:
+    """The open illnesses by id and first day and the closed ones by id and days (``IllnessSpan.agent_view``),
+    or that illness was not read."""
+    from traen.plan.items_read import ILLNESS_NOT_READ
+
+    if spans is None:
+        return f"illness {ILLNESS_NOT_READ}"
+    if not spans:
+        return f"no illness open or in {STATE_DAYS} days"
+    listed = [span.agent_view() for span in spans]
+    return "illness " + ", ".join(
+        f"{v['id']} open since {v['first_day']}" if span.is_open else f"{v['id']} {v['first_day']} to {v['last_day']}"
+        for span, v in zip(spans, listed, strict=True))
+
+
+def _rated_text(rated: Sequence[Rated]) -> str:
+    """``session RPE 4 run long 95 min 2026-11-28, …``: each rating with its sport, the linked session's
+    workout type and the minutes, newest first."""
+    if not rated:
+        return f"session RPE none in {STATE_DAYS} days"
+    return "session RPE " + ", ".join(
+        " ".join(w for w in (_value(r.rpe, ".1f"), r.sport, r.workout_type, f"{r.minutes} min", r.day.isoformat()) if w)
+        for r in rated)
+
+
+def latest_line(latest: LatestReadings, answer_day: dt.date | None) -> str:
+    """``latest``: any recorded illness first, then the readings against the athlete's own band, the last
+    session RPEs and the check-in answer day, each dated (``traen.analytics.latest_readings``, WORKLOG D232).
+    Values and the view's own words, no verdict."""
+    answer = answer_day.isoformat() if answer_day else f"none in {STATE_DAYS} days"
+    return " · ".join([_illness_text(latest.illnesses), _readings_text(latest.readings), _rated_text(latest.rated),
+                       f"check-in answer {answer}"])
 
 
 def _weeks_to(day: dt.date, today: dt.date) -> str:
@@ -896,25 +965,11 @@ def phase_line(phases: Sequence[PhaseFormat], today: dt.date) -> str:
     return f"{phase.id} {' '.join(phase.title.split())}, to {phase.ends_on.isoformat()}"
 
 
-def _latest_rpe_day(session: Session, start: dt.date, end: dt.date) -> dt.date | None:
-    """The latest athlete day in ``start`` … ``end`` with a session RPE, through the one resolution
-    (``efficiency.resolve_effort``, its reports loaded first)."""
-    from traen.analytics.activity_history import activities_on_days
-    from traen.analytics.efficiency import resolve_effort
-    from traen.interactions.session_report import reports_by_raw_id
-    from traen.timezone import athlete_day
-
-    activities = activities_on_days(session, start, end)
-    reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities])
-    rated = [athlete_day(a.started_at) for a in activities
-             if resolve_effort(a, reports.get(a.raw_activity_id)).rpe is not None]
-    return max(rated, default=None)
-
-
 def read_state(session: Session, *, today: dt.date) -> DoseState:
     """The state block, read in the caller's athlete scope."""
     from traen.analytics.audit.anchors import target_anchor_statuses
     from traen.analytics.intensity_done import intensity_done
+    from traen.analytics.latest_readings import read_latest
     from traen.analytics.load_calibration import run_load_calibration
     from traen.analytics.plan_measures import done_of_planned_between
     from traen.analytics.threshold_state.vocabulary import anchor_name
@@ -933,7 +988,7 @@ def read_state(session: Session, *, today: dt.date) -> DoseState:
                                           anchors=by_name),
         anchors=anchors_line(statuses, run_load_calibration(session, today=today)),
         deviations_28d=deviations_line(items_read.reviews_between(session, start, today)),
-        latest=latest_line(_latest_rpe_day(session, start, today), latest_answer_day(session, start, today)),
+        latest=latest_line(read_latest(session, first=start, today=today), latest_answer_day(session, start, today)),
     )
 
 
