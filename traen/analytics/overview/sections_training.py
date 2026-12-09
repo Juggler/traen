@@ -1,10 +1,12 @@
 """The overview's long-view sections: volume and load by year, month and week, the
 intensity distribution over the whole history, performance markers, and wellness.
 
-Every load, CTL, ATL and TSB here is on the FIXED yardstick (``fixed_load``): the
-stored load put years on different scales, so the period tables re-score each
-run and ride from its measurements against today's anchors and say so in their legends;
-the stored load stays beside it as ``st_load``.
+``load``, ``ctl``, ``atl`` and ``tsb`` are the stored load and its curve, the numbers
+``training_load`` and the ``fitness`` table give, so the overview has one fitness number
+(WORKLOG D228). The stored load put years on different scales, so each table that compares
+periods also gives the FIXED yardstick (``fixed_load``: each run and ride re-scored from its
+measurements against today's anchors) in its own ``fx_`` columns, and its legend says which is
+which.
 """
 
 from __future__ import annotations
@@ -57,18 +59,18 @@ def _volume_cells(p: PeriodTotals) -> list[Any]:
     ]
 
 
-def _fixed_sport(p: PeriodTotals, sport: str) -> int | None:
-    return r0(p.fixed_sport_load.get(sport)) or None
-
-
-def _other_fixed(p: PeriodTotals) -> int | None:
-    return r0((p.fixed_sport_load.get("strength") or 0) + (p.fixed_sport_load.get("other") or 0)) or None
+def _split(loads: dict[str, float]) -> list[int | None]:
+    """A period's load by sport, as the tables print it: run, bike, swim, and strength + other."""
+    other = (loads.get("strength") or 0) + (loads.get("other") or 0)
+    return [r0(loads.get("run")) or None, r0(loads.get("bike")) or None, r0(loads.get("swim")) or None,
+            r0(other) or None]
 
 
 VOLUME_LEGEND = (
     "bike_in_h = indoor riding (virtual km, included in bike_km); oth_h = other activity types (section 1); "
-    "load, ctl = the FIXED yardstick (section 4), st_load = as stored. Sections 5-6 add tsb (and atl) on the "
-    "same yardstick and its split: load_run, load_bike, load_swim, load_oth = strength + other"
+    "load, ctl, atl, tsb = as stored; fx_ = on the FIXED yardstick (section 4), for comparing years; "
+    "load_run, load_bike, load_swim, load_oth and fx_run, fx_bike, fx_swim, fx_oth = the split by sport, "
+    "oth = strength + other"
 )
 
 
@@ -90,17 +92,17 @@ def yearly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overview
             ])
     legend = (
         "h_per_wk = average weekly hours over the observed part of the year; active_d = days with any activity; "
-        "long_bike/long_run = longest single ride/run in minutes; load = fixed-yardstick load (resc = share of it "
-        "on that yardstick: re-scored from measured power/speed, or a swim's flat rate; the rest kept as "
-        "stored); ctl_peak/ctl_end = highest CTL and CTL on "
-        "31 Dec (today for this year) on the fixed yardstick; st_load/st_ctl_pk = the product's stored load and "
+        "long_bike/long_run = longest single ride/run in minutes; fx_load = fixed-yardstick load (resc = share of "
+        "it on that yardstick: re-scored from measured power/speed, or a swim's flat rate; the rest kept as "
+        "stored); fx_ctl_peak/fx_ctl_end = highest CTL and CTL on "
+        "31 Dec (today for this year) on the fixed yardstick; load/ctl_peak = the stored load and "
         f"its CTL peak, on shifting bases (section 4). {VOLUME_LEGEND}."
     )
     if (imported := imported_note(data, prep)) is not None:
         legend += " " + imported
     body = legend + "\n" + tsv(
-        ("year", *_VOLUME_COLS, "h_per_wk", "active_d", "long_bike", "long_run", "load", "resc", "ctl_peak",
-         "ctl_end", "st_load", "st_ctl_pk"),
+        ("year", *_VOLUME_COLS, "h_per_wk", "active_d", "long_bike", "long_run", "fx_load", "resc", "fx_ctl_peak",
+         "fx_ctl_end", "load", "ctl_peak"),
         rows,
     ) if rows else "no activities"
     return OverviewSection(key="yearly", title="3. Training history by year (all activities)", body=body)
@@ -121,10 +123,10 @@ def monthly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overvie
         fixed_end = p.fixed_end
         rows.append([
             start.strftime("%Y-%m"), *_volume_cells(p),
-            r0(p.fixed_load), _fixed_sport(p, "run"), _fixed_sport(p, "bike"), _fixed_sport(p, "swim"),
-            _other_fixed(p), r0(fixed_end.ctl) if fixed_end else None, r0(fixed_end.tsb) if fixed_end else None,
-            r0(p.load), p.best_20min_w, p.best_5min_w, mmss(p.best_run_3k_s), p.vo2max.get("run"),
-            p.vo2max.get("bike"), _ef_cell(p, "bike_out"), _ef_cell(p, "bike_in"), _ef_cell(p, "run"),
+            r0(p.fixed_load), *_split(p.fixed_sport_load), r0(fixed_end.ctl) if fixed_end else None,
+            r0(fixed_end.tsb) if fixed_end else None, r0(p.load), p.best_20min_w, p.best_5min_w,
+            mmss(p.best_run_3k_s), p.vo2max.get("run"), p.vo2max.get("bike"), _ef_cell(p, "bike_out"),
+            _ef_cell(p, "bike_in"), _ef_cell(p, "run"),
         ])
     yard = prep.fixed.yardstick
     band = []
@@ -136,7 +138,7 @@ def monthly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overvie
             f"({mmss(1000 / (0.70 * yard.threshold_speed))}-{mmss(1000 / (0.88 * yard.threshold_speed))}/km)"
         )
     legend = (
-        "ctl/tsb at month end; bike20/bike5 = best 20-/5-min power in any ride that month (not spike-filtered); "
+        "fx_ctl/fx_tsb at month end; bike20/bike5 = best 20-/5-min power in any ride that month (not spike-filtered); "
         "run3k = fastest 3 km inside any outdoor run (treadmill and GPS-artefact runs left out); vo2_run/vo2_bike "
         "= Garmin's VO2max estimate (last of the month); ef_bo/ef_bi/ef_run = aerobic efficiency over every "
         f"session in one fixed aerobic band — {'; '.join(band)} — as median NP/avg HR (outdoor / indoor rides) "
@@ -154,8 +156,8 @@ def monthly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overvie
             + "; a later row may still carry the VO2max value the device moved after a flagged recording"
         )
     body = legend + "\n" + tsv(
-        ("month", *_VOLUME_COLS, "load", "load_run", "load_bike", "load_swim", "load_oth", "ctl", "tsb",
-         "st_load", "bike20", "bike5", "run3k", "vo2_run", "vo2_bike", "ef_bo", "ef_bi", "ef_run"),
+        ("month", *_VOLUME_COLS, "fx_load", "fx_run", "fx_bike", "fx_swim", "fx_oth", "fx_ctl", "fx_tsb",
+         "load", "bike20", "bike5", "run3k", "vo2_run", "vo2_bike", "ef_bo", "ef_bi", "ef_run"),
         rows,
     )
     return OverviewSection(
@@ -170,28 +172,30 @@ def weekly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overview
     for index, (start, end) in enumerate(weeks):
         # Foster's monotony and strain are a whole week's (E-S136, D176): none for the running one.
         p = period_totals(data, prep, label=start.isoformat(), start=start, end=end, with_monotony=end < data.today)
-        point = p.fixed_end
+        point = p.end_point
         ctl = point.ctl if point else None
         if index == 0:
             previous_ctl = ctl
             continue
         iso = start.isocalendar()
+        fixed = p.fixed_end
         rows.append([
             f"{iso.year}-W{iso.week:02d}", *_volume_cells(p), p.active_days,
-            r0(p.fixed_load), _fixed_sport(p, "run"), _fixed_sport(p, "bike"), _fixed_sport(p, "swim"),
-            _other_fixed(p), r0(ctl), r0(point.atl) if point else None, r0(point.tsb) if point else None,
+            r0(p.load), *_split(p.sport_load), r0(ctl), r0(point.atl) if point else None,
+            r0(point.tsb) if point else None,
             r1(ctl - previous_ctl) if ctl is not None and previous_ctl is not None else None,
-            r1(p.monotony), r0(p.strain), r0(p.load),
+            r1(p.monotony), r0(p.strain), r0(p.fixed_load), r0(fixed.ctl) if fixed else None,
         ])
         previous_ctl = ctl
     legend = (
         "ISO weeks (Mon-Sun), the last one still running; active_d = days with any activity; ctl/atl/tsb at week "
         "end (today for the running week); d_ctl = CTL change over the week; mono = mean/SD of an ended week's 7 "
-        "daily loads (none for the running week), strain = load x the unrounded mono; other columns as in section 3"
+        "daily loads (none for the running week), strain = load x the unrounded mono; fx_load/fx_ctl = the week's "
+        "load and its closing CTL on the fixed yardstick; other columns as in section 3"
     )
     body = legend + "\n" + tsv(
         ("week", *_VOLUME_COLS, "active_d", "load", "load_run", "load_bike", "load_swim", "load_oth",
-         "ctl", "atl", "tsb", "d_ctl", "mono", "strain", "st_load"),
+         "ctl", "atl", "tsb", "d_ctl", "mono", "strain", "fx_load", "fx_ctl"),
         rows,
     )
     return OverviewSection(key="weekly", title=f"6. Weekly volume and load (last {depth.weeks} weeks)", body=body)

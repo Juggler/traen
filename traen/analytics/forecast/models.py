@@ -1,14 +1,12 @@
 """Pydantic output models for the `training_forecast` tool.
 
-The projection carries numbers and no flags. ACWR and TSB are load-model descriptors: no
-universal ratio band or TSB floor is a validated injury or readiness threshold. The week's
-``ramp_pct`` is the change in planned load against the week before, and a threshold on it
-is the 10 % rule the MCP pivot's D4 took out of the audit and ``plan_validate`` (E-S20: no
-evidence it predicts injury, and no source studied a multi-sport planned-load ramp; the
-whole-plan check still exists and has no reader since WP29 step 6c); the owner applied
-the same principle here (keep the numbers, drop the doctrine's threshold flags; never a
-gate), so ``LOAD_RAMP_STEEP`` went with it. Whether a ramp is too steep
-is the reader's judgment against prior exposure and the athlete's response.
+The projection carries numbers and no flags. CTL, ATL and TSB are load-model descriptors: no
+TSB floor is a validated injury or readiness threshold (E-S95, E-S195), so none raises a flag.
+It carries no ratio against a baseline either: no acute:chronic ratio (E-S35) and no change in
+planned load against the week before (E-S20: the 10 % rule does not predict injury, and no
+source studied a multi-sport planned-load ramp), so neither is printed for a reader to put a
+threshold on (WORKLOG D227; ``audit-no-acwr`` holds this package to it). How a week's load
+compares with the ones around it is read off the weeks' own ``planned_tss``.
 """
 
 from __future__ import annotations
@@ -157,17 +155,46 @@ class WeekProjection(BaseModel):
     end_ctl: float | None = None
     end_atl: float | None = None
     end_tsb: float | None = None
-    acwr: float | None = None
-    #: Planned load against the week before, in percent: a number, never a flag (D4). The
-    #: week after a part-lived one compares against the whole of it, executed and planned,
-    #: and has none when its executed load was not read (BH-26).
-    ramp_pct: float | None = None
     #: Set on the anchor's own week only, which the projection enters part-way:
     #: ``executed_through`` is the anchor date, and ``executed_tss`` the load executed in the
     #: week through it (None when the caller did not read it). ``planned_tss`` is then what
     #: is still to come: today's sessions with no activity yet, and the days after.
     executed_through: dt.date | None = None
     executed_tss: float | None = None
+
+
+class SportWeekProjection(BaseModel):
+    """One sport's planned load and end-of-week state for one ISO week: the week's arithmetic over
+    that sport's load alone (WORKLOG D227, E-S213).
+
+    Each sport's curve starts from its own recorded history on the anchor date, by the rule the
+    ``fitness`` table's per-sport columns follow (``load.seed_state(sport=...)``), and takes that
+    sport's sessions and commitments; one set of time constants, so the sports' rows, ``other``
+    included, sum to the week's own (the recurrence is linear), within rounding. Named as the load
+    model names its figures (``estimate_labels``), never fitness, fatigue or form, and with no TSB
+    band: those bands were set for the total (E-S195)."""
+
+    model_config = _CFG
+    iso_week: str
+    sport: str
+    planned_tss: float
+    #: ``planned_tss`` by what it stands on: each session's ``load_by_basis``, and ``commitment``
+    #: for a commitment's declared load (E-S100).
+    planned_by_basis: dict[str, float] = Field(default_factory=dict)
+    end_ctl: float | None = None
+    end_atl: float | None = None
+    end_tsb: float | None = None
+
+
+#: The per-sport table's columns, as ``training_forecast`` prints it (one TSV row per week and sport).
+SPORT_COLUMNS = list(SportWeekProjection.model_fields)
+#: What the per-sport rows are, in ``ForecastResult.labels`` beside the CTL, ATL and TSB labels.
+SPORTS_LABEL = (
+    "each sport's planned load (planned_by_basis: what it stands on) and its CTL, ATL and TSB at the week's end: "
+    "the same averages over that sport's load alone, started from its own recorded history; the rows, other "
+    "included, sum to the week's. strength includes rehab and mobility routines; a swim's load is a flat rate on "
+    "its minutes"
+)
 
 
 class SeedState(BaseModel):
@@ -192,6 +219,9 @@ class ForecastResult(BaseModel):
     #: toolkit evaluation's item 9). Only a current anchor reaches the estimates.
     anchors: list[AnchorUse] = Field(default_factory=list)
     weeks: list[WeekProjection] = Field(default_factory=list)
+    #: Each week's rows per sport (:class:`SportWeekProjection`), when the caller seeded the sports;
+    #: weeks in order, sports in ``SportType`` order.
+    sports: list[SportWeekProjection] = Field(default_factory=list)
     coverage: str = ""
     notes: list[str] = Field(default_factory=list)
     #: What the projected CTL/ATL/TSB and each threshold the estimates used ARE, from

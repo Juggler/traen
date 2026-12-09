@@ -49,7 +49,7 @@ def test_empty_input_returns_zero_curve_with_none_emas():
     assert [p.date for p in curve] == [date(2026, 4, 11 + i) for i in range(7)]
     assert all(p.load == 0.0 for p in curve)
     assert all(p.ctl is None and p.atl is None for p in curve)
-    assert all(p.tsb is None and p.acwr is None for p in curve)
+    assert all(p.tsb is None for p in curve)
 
 
 def test_ema_converges_on_constant_load():
@@ -66,7 +66,6 @@ def test_ema_converges_on_constant_load():
     assert last.ctl == pytest.approx(50.0, abs=0.1)
     assert last.atl == pytest.approx(50.0, abs=0.1)
     assert last.tsb == pytest.approx(last.ctl - last.atl, abs=0.01)
-    assert last.acwr == pytest.approx(last.atl / last.ctl, abs=0.01)
 
 
 def test_warmup_masks_early_points_as_none():
@@ -80,17 +79,12 @@ def test_warmup_masks_early_points_as_none():
     assert non_none, "at least the as_of point should have populated EMAs"
     for p in curve:
         if p.date < earliest + timedelta(days=WARMUP_DAYS_DEFAULT):
-            assert p.ctl is None and p.atl is None and p.acwr is None
+            assert p.ctl is None and p.atl is None and p.tsb is None
 
 
-def test_acwr_is_none_when_ctl_nonpositive():
-    # Single-day zero-load activity — CTL stays near zero; ACWR must not raise.
-    as_of = date(2026, 4, 17)
-    acts = [_activity(date(2026, 4, 10), 0.0)]
-    curve = compute_load_curve(acts, as_of, lookback_days=3)
-    for p in curve:
-        if p.ctl is not None and p.ctl <= 0:
-            assert p.acwr is None
+def test_a_curve_point_carries_no_acute_chronic_ratio():
+    """The ratio left the load model (WORKLOG D227; E-S35): a point is load, CTL, ATL and TSB."""
+    assert set(DailyLoadPoint.model_fields) == {"date", "load", "ctl", "atl", "tsb"}
 
 
 def test_per_sport_filter_drops_other_sports_before_ema():
@@ -187,7 +181,6 @@ def test_projection_equals_execution():
         assert p.ctl == r.ctl
         assert p.atl == r.atl
         assert p.tsb == r.tsb
-        assert p.acwr == r.acwr
 
 
 def test_projection_empty_future_decays_ctl_lifts_tsb():

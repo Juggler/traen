@@ -22,6 +22,7 @@ from traen.analytics.load import seed_state
 from traen.analytics.zones_view import day_inputs
 from traen.coach.draft import overlay
 from traen.db.models import ActivityResult
+from traen.enums import SportType
 from traen.schemas.plan_sessions import PlanDraft
 
 
@@ -31,10 +32,11 @@ def build_forecast(
     anchor_date: dt.date,
     draft: PlanDraft | None = None,
 ) -> ForecastResult:
-    """DB-backed entry: the seed state, the anchors, the planned sessions from
-    ``anchor_date`` with ``draft`` laid over them (writing nothing), the load executed so
-    far this week, and the standing commitments' occurrences up to the horizon; then
-    assemble.
+    """DB-backed entry: the seed state, all sports' and each sport's (the rule the ``fitness``
+    table's per-sport columns follow, ``seed_state(sport=...)``), the anchors, the planned
+    sessions from ``anchor_date`` with ``draft`` laid over them (writing nothing), the load
+    executed so far this week, and the standing commitments' occurrences up to the horizon;
+    then assemble.
 
     Of today's sessions, those the week summary's matcher (``executed_session_ids``, the
     read ``week_review`` gives) finds no activity for are due: projected on today, on the
@@ -65,4 +67,5 @@ def build_forecast(
         profile=profile, zone_sets=zone_sets, sessions=sessions, occurrences=occurrences,
         due_today=due_today, executed_this_week=executed_this_week,
         anchors=forecast_anchor_uses(session, anchor_date), day_inputs=inputs,
+        sport_seeds={sport.value: seed_state(activities, anchor_date, sport=sport) for sport in SportType},
     )

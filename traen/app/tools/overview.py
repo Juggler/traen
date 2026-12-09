@@ -67,8 +67,8 @@ def athlete_overview(
         Field(ge=2_000, le=50_000, description="Character budget. Default 16,000 for the default set, else 50,000."),
     ] = None,
 ) -> dict:
-    """Everything measured about the athlete as one plain-text brief; power and pace load on
-    today's anchors. Read it before planning. Sections: coverage, thresholds
+    """Everything measured about the athlete as one plain-text brief; fx_ columns: power and pace
+    load on today's anchors. Read it before planning. Sections: coverage, thresholds
     (anchors, zone names), tests (threshold evidence, test sessions), yearly, scoring, monthly,
     weekly, intensity, performance (bests), wellness, key_sessions, daily, activities. Default:
     coverage, thresholds, yearly, weekly, daily."""

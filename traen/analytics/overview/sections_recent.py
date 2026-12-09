@@ -147,7 +147,7 @@ def key_sessions(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Ov
             r1(a.distance_km) if a.distance_km else None, a.avg_hr, a.max_hr,
             a.avg_power if sport_of(a) == "bike" else None, a.weighted_power if sport_of(a) == "bike" else None,
             a.peak_power_5min if bike else None, a.peak_power_20min if bike else None, mmss(one) if one else None,
-            _pace(a), r0(prep.fixed.load_of.get(a.id)), r0(a.load_score),
+            _pace(a), r0(a.load_score), r0(prep.fixed.load_of.get(a.id)),
             clip(summary(a.interval_summary), _KEY_DETAIL_CHARS),
         ])
     ftp = data.load_anchors.get("ftp")
@@ -164,13 +164,13 @@ def key_sessions(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Ov
         f"from {since} to the start of section 12: every session whose own measurements make it more than "
         f"routine — {'; '.join(rule)}. avg_w/np_w/p5/p20 = average, normalized, best 5- and 20-min power of a "
         "ride; best1k = fastest 1 km inside a run (from its speed stream); pace = whole-session average; load = "
-        "fixed yardstick, st_load = stored; other columns as in section 12."
+        "stored, fx_load = on the fixed yardstick (section 4); other columns as in section 12."
     )
     if marked:
         legend += " " + flagged_row_legend("key on its length or title only; its p5, p20 and best1k are blank")
     body = legend + "\n" + (
         tsv(("date", "sport", "kind", "title", "min", "km", "avg_hr", "max_hr", "avg_w", "np_w", "p5", "p20",
-             "best1k", "pace", "load", "st_load", "detail"), rows) if rows else "none"
+             "best1k", "pace", "load", "fx_load", "detail"), rows) if rows else "none"
     )
     return OverviewSection(
         key="key_sessions", title=f"10. Key sessions, the {depth.key_months} months before section 12",
@@ -212,20 +212,23 @@ def daily(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewS
         if flagged:
             sessions = f"{sessions} {FLAGGED_MARK}"
             flagged_keys += flagged
-        point = prep.fixed.curve.get(day)
+        point, fixed = prep.curve.get(day), prep.fixed.curve.get(day)
         rows.append([
             day.isoformat(), day.strftime("%a"), sessions,
             sum(a.duration_minutes or 0 for a in acts) or None,
-            r0(sum(prep.fixed.load_of.get(a.id, 0.0) for a in acts)) or None,
+            r0(sum(a.load_score or 0.0 for a in acts)) or None,
             r0(point.ctl) if point and point.ctl is not None else None,
             r0(point.atl) if point and point.atl is not None else None,
             r0(point.tsb) if point and point.tsb is not None else None,
+            r0(sum(prep.fixed.load_of.get(a.id, 0.0) for a in acts)) or None,
+            r0(fixed.ctl) if fixed and fixed.ctl is not None else None,
             *_wellness_cells(prep, day, _DAILY_WELLNESS),
         ])
     legend = (
         "one row per day: sessions as sport codes with counts (R run, B bike, S swim, St strength, O other), min "
-        "and load summed; load/ctl/atl/tsb on the fixed yardstick (section 4), at day end; hrv = overnight HRV "
-        "ms, hrv7 = Garmin's 7-day HRV average, rhr, sleep_h, sleep_sc, stress, bb_hi/bb_lo = body battery, kg"
+        "and load summed; load/ctl/atl/tsb as stored, at day end, fx_load/fx_ctl the same on the fixed yardstick "
+        "(section 4); hrv = overnight HRV ms, hrv7 = Garmin's 7-day HRV average, rhr, sleep_h, sleep_sc, stress, "
+        "bb_hi/bb_lo = body battery, kg"
     )
     if any(m in prep.wellness_so_far.get(data.today, {}) for m in _DAILY_WELLNESS):  # the day so far is today's
         legend += (
@@ -235,8 +238,8 @@ def daily(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewS
     if flagged_keys:
         legend += "; " + flagged_day_legend(flagged_keys)
     body = legend + "\n" + tsv(
-        ("date", "dow", "sessions", "min", "load", "ctl", "atl", "tsb", "hrv", "hrv7", "rhr", "sleep_h",
-         "sleep_sc", "stress", "bb_hi", "bb_lo", "kg"),
+        ("date", "dow", "sessions", "min", "load", "ctl", "atl", "tsb", "fx_load", "fx_ctl", "hrv", "hrv7", "rhr",
+         "sleep_h", "sleep_sc", "stress", "bb_hi", "bb_lo", "kg"),
         rows,
     )
     return OverviewSection(key="daily", title=f"11. Last {depth.recent_days} days, day by day", body=body)
@@ -322,7 +325,7 @@ def recent_activities(data: OverviewData, prep: Prepared, depth: OverviewDepth) 
             day.isoformat(), start, sport, kind, marked_title(a, 26), a.duration_minutes,
             r2(a.distance_km) if a.distance_km else None, a.avg_hr, a.max_hr, a.avg_power, a.weighted_power,
             _pace(a), r0(a.avg_cadence) if a.avg_cadence else None,
-            r0(a.elevation_gain_m) if a.elevation_gain_m else None, r0(prep.fixed.load_of.get(a.id)),
+            r0(a.elevation_gain_m) if a.elevation_gain_m else None, r0(a.load_score),
             a.load_basis.value if a.load_basis else None, te, detail,
             "summary" if a.data_tier == "volume_only" else None,
         ])
@@ -330,9 +333,8 @@ def recent_activities(data: OverviewData, prep: Prepared, depth: OverviewDepth) 
         "every recorded activity, oldest first. kind = the source's activity type (virtual = trainer ride, its "
         "km virtual; hand-logged = dashboard log with no clock time); pace: run min/km, swim min/100 m over the "
         "moving (else recorded) time; runs' avg_w/np_w = Garmin running power (wrist-based, not comparable "
-        "with bike power); cad = rpm (bike) or steps/min (run); elev = metres climbed; load = fixed yardstick "
-        "(section 4); basis = what scored the stored load (planned/rpe/duration = estimates, kept as the fixed "
-        "load for strength); "
+        "with bike power); cad = rpm (bike) or steps/min (run); elev = metres climbed; load = as stored; basis = "
+        "what scored it (planned/rpe/duration = estimates); "
         "te = Garmin aerobic/anaerobic training effect (0-5, needs HR; – = not reported); "
         "detail = detected work bouts as "
         "'N x length @ output' with 'P. m:ss' = the recovery between them (on easy runs these are often just "

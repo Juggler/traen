@@ -1,9 +1,11 @@
 """Derived series the overview's tables share, computed once from the collected rows.
 
 The load curve is the product's own (``compute_load_curve``: all sports, PMC
-42/7-day EMAs), run once over the athlete's whole history so every table reads
-CTL/ATL/TSB off the same curve. Period roll-ups (week, month, year) sum the
-same per-activity fields, so a week row and the month that contains it agree.
+42/7-day EMAs, the curve ``training_load`` and the ``fitness`` table draw), run once
+over the athlete's whole history: every ``load``, ``ctl``, ``atl`` and ``tsb`` column
+reads it, and every ``fx_`` column the fixed yardstick's (``fixed_load``; WORKLOG
+D228). Period roll-ups (week, month, year) sum the same per-activity fields, so a
+week row and the month that contains it agree.
 """
 
 from __future__ import annotations
@@ -52,7 +54,7 @@ class PeriodTotals(BaseModel):
     active_days: int
     end_point: DailyLoadPoint | None
     ctl_peak: float | None
-    #: Monotony and strain of the FIXED daily loads (one scale for every period).
+    #: Monotony and strain of the stored daily loads, the ones ``training_load`` gives (E-S136).
     monotony: float | None
     strain: float | None
     best_20min_w: int | None
@@ -276,9 +278,9 @@ def period_totals(
     best3k: float | None = None
     vo2: dict[str, tuple[dt.datetime, float]] = {}
     ef_values: dict[str, list[float]] = defaultdict(list)
-    daily_fixed: list[float] = []
+    daily_loads: list[float] = []
     for day in days_between(start, observed_end):
-        day_fixed = 0.0
+        day_load = 0.0
         acts = prep.by_day.get(day, [])
         if acts:
             active_days += 1
@@ -292,9 +294,9 @@ def period_totals(
             fixed_sport_load[sport] += fixed
             if a.id in prep.fixed.on_yardstick:
                 on_yardstick += fixed
-            day_fixed += fixed
             longest[sport] = max(longest[sport], float(a.duration_minutes or 0))
             load += a.load_score or 0.0
+            day_load += a.load_score or 0.0
             elevation += a.elevation_gain_m or 0.0
             # A recording flagged as a glitch sets no best and no VO2max reading (WP34); its volume and
             # load above still count.
@@ -315,14 +317,14 @@ def period_totals(
             if ef is not None:
                 key = ef[0] if ef[0] == "run" else ("bike_in" if indoor else "bike_out")
                 ef_values[key].append(ef[1])
-        daily_fixed.append(day_fixed)
+        daily_loads.append(day_load)
 
     days = list(days_between(start, observed_end))
     points = [prep.curve[d] for d in days if d in prep.curve]
     fixed_points = [prep.fixed.curve[d] for d in days if d in prep.fixed.curve]
     ctl_values = [p.ctl for p in points if p.ctl is not None]
     fixed_ctl = [p.ctl for p in fixed_points if p.ctl is not None]
-    monotony, strain = monotony_strain(daily_fixed) if with_monotony else (None, None)
+    monotony, strain = monotony_strain(daily_loads) if with_monotony else (None, None)
 
     return PeriodTotals(
         label=label,

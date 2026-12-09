@@ -222,8 +222,11 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md), [Buist et al. 2008](sources/buist-2008-graded-training-novice-runners.md)
 - **Strength:** study (cohort, 5,205 runners); RCT (novice runners)
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP29 step 6 (Frandsen full text via PMC, automated extraction;
-  Buist from search snippets, sample size 532 or 352 unresolved); 2026-11-29, for item 1b ("Used in" only)
-- **Used in:** `training_forecast`'s `ramp_pct` is a number, never a flag (D4); the whole-plan `VOLUME_RAMP_TOO_STEEP`
+  Buist from search snippets, sample size 532 or 352 unresolved); 2026-11-29, for item 1b ("Used in" only); 2026-12-09,
+  for coaching precision L2 (pre; "Used in" only)
+- **Used in:** no tool prints a week-over-week ratio: `training_forecast`'s `ramp_pct`, `training_load`'s
+  `load_change_pct` and the plan audit's `wow_ratio` were removed on 2026-12-09 (WORKLOG D227), and `audit-no-acwr`
+  fails one coming back (`RATIO_FIELD`); the whole-plan `VOLUME_RAMP_TOO_STEEP`
   advisory, read by no one after WP29 step 6, left in plan-store package 5 (D168); the session write's dose, which shows
   the previous week beside the planned one and planned minus it in whole minutes (`vs_prev_week_min`), never a ratio or
   a threshold (`traen/coach/dose.py`, WORKLOG D198, D201); **Status:** current
@@ -405,7 +408,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   ("statistically flawed" at source, E-S193)
 - **Used in:** `traen/analytics/audit/constants.py` (the comment under "Ramp": no planned-week : 28-day ratio), the
   `audit-no-acwr` guard, which reads the session write's dose renderer too and fails a division by or of a 28-day or
-  previous-week figure there (`traen/coach/dose.py`, WORKLOG D198, D201); **Status:** current
+  previous-week figure there (`traen/coach/dose.py`, WORKLOG D198, D201), and fails an `acwr` field in the code behind
+  `training_load` and `training_forecast`, which printed one until 2026-12-09 (WORKLOG D227); **Status:** current
 
 ### E-S36: Efficiency factor is compared only across similar submaximal aerobic sessions
 - **Claim:** EF (normalised power or normalised graded speed ÷ average heart rate) tracks aerobic fitness only
@@ -1391,11 +1395,11 @@ The checked claims traen's rules rest on. The rules for this file and the source
   `_rests_in_place`, `_classify_completed`);
   **Status:** current; narrowed by E-S182 (rule 0 precedes it: only a session outside 80-120 % of the estimate's minutes and of its load reaches this rule)
 
-### E-S147: An unplanned previous week has no planned figures; the week-over-week ratio is withheld, not computed on its commitments
-- **Claim:** when the week before the audited one holds no stored session, the ramp's total and every sport's prev_week_minutes, authored/commitment splits and wow_ratio are None (BH-87, per sport). The ratio is descriptive context only: the week-to-week ratio showed no association with injury (E-S20), and the single-session spike (E-S07) reads executed history and is unaffected. An empty stored week cannot be told from a planned rest week; the 28-day executed baseline carries what was done. The construct is the repo's.
+### E-S147: An unplanned previous week has no planned figures; its commitments alone are not read as last week
+- **Claim:** when the week before the audited one holds no stored session, the ramp's total and every sport's prev_week_minutes and authored/commitment splits are None (BH-87, per sport). The previous week is descriptive context only, a number beside the planned week: the week-to-week ratio showed no association with injury (E-S20), so the audit's `wow_ratio` was removed on 2026-12-09 (WORKLOG D227), and the single-session spike (E-S07) reads executed history and is unaffected. An empty stored week cannot be told from a planned rest week; the 28-day executed baseline carries what was done. The construct is the repo's.
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md) (via E-S20)
 - **Strength:** none (construct), resting on E-S20
-- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (B-1)
+- **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 21 (B-1); 2026-12-09, for coaching precision L2 (pre; `wow_ratio` gone)
 - **Used in:** `traen/analytics/audit/ramp.py` (`build_ramp_section`, `prev_planned`), `traen/analytics/audit/spacing.py` (`seam_considered`); **Status:** current
 
 ### E-S148: The open-bottom zone rule and its two edges are heuristics
@@ -1980,3 +1984,16 @@ The checked claims traen's rules rest on. The rules for this file and the source
   read through a fetch summary)
 - **Used in:** `traen/zone_defaults.py` (`zone_containing`), `traen/pages/dashboard/plan_view.py` (`_zone_rank`),
   `traen/transformers/zones.py`; **Status:** current
+
+### E-S213: Per-sport CTL, ATL and TSB are the same EWMA on each sport's load and sum to the total; descriptive only
+- **Claim:** with one set of time constants and each curve seeded from its sport's stored history, per-sport CTL and
+  ATL sum to the all-sport values on every day (the EWMA is linear), `other` included. Swim transfers no fitness to
+  or from bike and run and bike-to-run transfer is partial (Millet 2002, n = 4, E-S111), which is why the curves are
+  shown apart; no source shows a sport's ATL or TSB measures fatigue in that sport, Friel's TSB bands were set for the
+  total (E-S195), and the fatigue term adds little prediction (E-S95). Printed under `estimate_labels`' wording, no
+  band words; strength includes rehab at 30/h (E-S94), swim is the flat rate (E-S107).
+- **Source:** [Millet 2002](sources/millet-2002-transfer-triathletes.md); E-S95, E-S97, E-S111, E-S195; arithmetic
+- **Strength:** method definition (arithmetic); study (n = 4, abstract)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision L1 (pre)
+- **Used in:** `training_forecast`'s per-sport rows (`traen/analytics/forecast/projection.py`, `SportWeekProjection`
+  in `forecast/models.py`, seeded by `load.seed_state(sport=...)`); **Status:** current

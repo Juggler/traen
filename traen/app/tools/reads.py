@@ -80,8 +80,6 @@ _LOAD_TSV_COLUMNS = [
     ("ctl", "ctl"),
     ("atl", "atl"),
     ("tsb", "tsb"),
-    ("load_change_pct", "load_change_pct"),
-    ("acwr", "acwr"),
     ("monotony", "monotony"),
     ("strain", "strain"),
     ("session_intent_distribution", "session_count_by_intent"),
@@ -287,12 +285,12 @@ def training_load(
         Field(description="Only these sports, in every column. Omit for all."),
     ] = None,
 ) -> dict:
-    """CTL, ATL, TSB, load change, ACWR, monotony and strain per period, newest first, as a
-    table with a definitions block. The newest period is usually still running
+    """CTL, ATL, TSB, monotony and strain per period, newest first, as a table with a
+    definitions block. The newest period is usually still running
     (`partial_period`). `load_basis_mix`, `notes` and `anchors` (each load anchor's status
     and what the load does with it) say how much of the load is measured. Model outputs for
     context, never readiness thresholds on their own."""
-    from traen.analytics.load import get_load_history, load_columns
+    from traen.analytics.load import get_load_history
     from traen.analytics.threshold_state.status import anchor_statuses
     from traen.analytics.zones_view import transform_anchors
     from traen.db.session import open_session
@@ -314,16 +312,13 @@ def training_load(
             horizon = _anchor_horizon(athlete_today())
             statuses = anchor_statuses(session, as_of=horizon)
             scored_with = transform_anchors(session, as_of=horizon)
-    shown = [(source, output) for source, output in _LOAD_TSV_COLUMNS if source in load_columns(granularity)]
+    columns = [output for _, output in _LOAD_TSV_COLUMNS]
     if result is None:
-        return {
-            "rows": tsv_table([], columns=[output for _, output in shown]),
-            "note": "no activities in the requested window",
-        }
+        return {"rows": tsv_table([], columns=columns), "note": "no activities in the requested window"}
     payload = result.agent_view()
     payload["rows"] = tsv_table(
-        [{output: row.get(source) for source, output in shown} for row in payload["rows"]],
-        columns=[output for _, output in shown],
+        [{output: row.get(source) for source, output in _LOAD_TSV_COLUMNS} for row in payload["rows"]],
+        columns=columns,
     )
     # The window's sports, as the rows saw them (LOAD_COLUMNS' own key — the
     # TSV column is renamed on the way out).
@@ -776,18 +771,19 @@ def sync_status() -> dict:
 # The load projection (the MCP pivot, WP3b; ``traen.analytics.forecast.projection``): from
 # the athlete's today to the last planned session, stored or drafted, with the standing
 # commitments' expected load beside the sessions' (D1, option B). It needs no season plan,
-# and blocks and races decorate nothing. The week-over-week ramp, ACWR and TSB are numbers,
-# never flags: a threshold on the ramp is the 10 % rule D4 dropped (``forecast/models.py``).
+# and blocks and races decorate nothing. CTL, ATL and TSB are numbers, never flags, and no
+# ratio against a baseline is printed (``forecast/models.py``, WORKLOG D227).
 def training_forecast(
     draft: Annotated[
         PlanDraft | None,
         Field(description="Sessions to project as put_sessions would leave them; nothing is written."),
     ] = None,
 ) -> dict:
-    """Projects CTL, ATL and TSB week by week from today to the last planned session, from
-    each session's estimated load and the standing commitments' expected load, with
-    per-session estimate confidence. Pass draft to see a change before put_sessions writes
-    it. ACWR and TSB describe the load; they are not targets."""
+    """Projects CTL, ATL and TSB week by week from today to the last planned session, in
+    total and per sport, from each session's estimated load and the standing commitments'
+    expected load, with per-session estimate confidence. Pass draft to see a change before
+    put_sessions writes it. CTL, ATL and TSB describe the load; they are not targets."""
+    from traen.analytics.forecast.models import SPORT_COLUMNS
     from traen.coach.forecast_read import build_forecast
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads
@@ -800,4 +796,10 @@ def training_forecast(
         result = build_forecast(
             session, anchor_date=athlete_today(), draft=None if draft is None else PlanDraft.model_validate(draft),
         )
-    return result.model_dump(mode="json", exclude_none=True)
+    payload = result.model_dump(mode="json", exclude_none=True)
+    # One TSV row per week and sport (``SportWeekProjection``), after the weeks they split.
+    if payload["sports"]:
+        payload["sports"] = tsv_table(payload["sports"], columns=SPORT_COLUMNS)
+    else:
+        del payload["sports"]
+    return payload

@@ -48,8 +48,8 @@ def test_only_the_ended_week_has_monotony_and_strain(athlete):
             body = weekly(data, prep, OverviewDepth()).body
             ended = period_totals(data, prep, label="w47", start=LAST_MONDAY,
                                   end=LAST_MONDAY + dt.timedelta(days=6), with_monotony=True)
-    # Loads 100, 0, 50, 0, 100, 0, 50 (kept as stored): mean 42.86 / pstdev 41.65 = 1.029.
-    assert ended.fixed_load == 300.0
+    # Loads 100, 0, 50, 0, 100, 0, 50 as stored: mean 42.86 / pstdev 41.65 = 1.029.
+    assert ended.load == 300.0
     assert ended.monotony == pytest.approx(1.029, abs=1e-3)
     header, *rows = [line.split("\t") for line in body.split("\n")[1:]]
     by_week = {row[0]: dict(zip(header, row)) for row in rows}

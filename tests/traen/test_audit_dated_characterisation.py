@@ -232,7 +232,8 @@ def test_only_the_four_published_codes_are_served(name):
 
 def test_each_case_still_holds_the_number_behind_its_dropped_flag():
     ramp = audited_week(audit_of("ramp"))
-    assert {s.sport: s.wow_ratio for s in ramp.ramp.sports} == {"run": 1.3, "bike": 1.3, "strength": None}
+    assert {s.sport: (s.planned_minutes, s.prev_week_minutes) for s in ramp.ramp.sports} == {
+        "run": (260.0, 200.0), "bike": (130.0, 100.0), "strength": (40.0, None)}
 
     recovery = audited_week(audit_of("recovery")).recovery
     assert recovery.rest_days == 0

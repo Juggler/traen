@@ -111,13 +111,11 @@ class SportRamp(BaseModel):
     #: and it is what says an over-budget day is authored training.
     commitment_minutes_on_budget: float = 0.0
     prev_week_minutes: float | None = None
-    #: The same split on the OTHER side of the week-over-week ratio. Both sides
-    #: carry commitments or neither does — otherwise the ratio reports a step
-    #: change on whichever week the commitment happened to be declared in.
+    #: The same split for the previous week. Both weeks carry commitments or neither
+    #: does — otherwise the comparison reads a step change on whichever week the
+    #: commitment happened to be declared in. No ratio of the two (E-S20, WORKLOG D227).
     prev_week_authored_minutes: float | None = None
     prev_week_commitment_minutes: float | None = None
-    #: planned / previous stored week: descriptive context, not an injury predictor.
-    wow_ratio: float | None = None
     #: The sport's executed weekly average over 28 days, as context. Deliberately
     #: never divided into the planned week: that ratio is the ACWR (G5, card 14).
     baseline_weekly_minutes_28d: float | None = None

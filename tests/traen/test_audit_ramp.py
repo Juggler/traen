@@ -45,24 +45,26 @@ def _codes(flags):
     return [f.code for f in flags]
 
 
-def _wow(section, sport):
-    return next(s for s in section.sports if s.sport == sport).wow_ratio
+def _against_prev(section, sport):
+    row = next(s for s in section.sports if s.sport == sport)
+    return row.planned_minutes, row.prev_week_minutes
 
 
-def test_the_week_over_week_ratio_is_per_sport_context_and_raises_nothing():
+def test_the_week_before_is_per_sport_context_a_number_and_raises_nothing():
+    """The previous week's minutes stand beside the planned ones, and no ratio of the two is
+    computed (E-S20, WORKLOG D227)."""
     prev = _week("run", 300, iso="2026-W27")
     # A 30-day longest run past the planned one, so the spike check has nothing to say.
     history = _baseline("run", 300.0, longest_30d=400.0)
     section, flags = _build(_week("run", 360), prev_week=prev, baselines=history)
-    assert (_wow(section, "run"), flags) == (1.2, [])
-    section, _ = _build(_week("run", 324), prev_week=prev)
-    assert _wow(section, "run") == 1.08
+    assert (_against_prev(section, "run"), flags) == ((360.0, 300.0), [])
 
     bike_prev = _week("bike", 300, iso="2026-W27")
     section, flags = _build(_week("bike", 360), prev_week=bike_prev)
-    assert (_wow(section, "bike"), flags) == (1.2, [])
+    assert (_against_prev(section, "bike"), flags) == ((360.0, 300.0), [])
     section, _ = _build(_week("bike", 330))
-    assert _wow(section, "bike") is None  # no previous week
+    assert _against_prev(section, "bike") == (330.0, None)  # no previous week
+    assert not {f for f in type(section.sports[0]).model_fields if "ratio" in f or "pct" in f}
 
 
 def test_long_run_spike_rule():

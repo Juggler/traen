@@ -52,7 +52,7 @@ def ema_alpha(tau_days: float) -> float:
     as fast: under a sustained ramp TSB plateaued at about half the standard
     gap and ATL:CTL sat closer to 1, while week- and block-scale swings were
     wider — there is no fixed conversion between the two curves.
-    CTL/ATL/TSB/ACWR values recorded before 2026-09-02 are on the old curve
+    CTL/ATL/TSB values recorded before 2026-09-02 are on the old curve
     and are not comparable with later ones.
     """
     return 1.0 / tau_days
@@ -84,7 +84,6 @@ class DailyLoadPoint(BaseModel):
     ctl: float | None
     atl: float | None
     tsb: float | None
-    acwr: float | None
 
 
 def compute_load_curve(
@@ -102,15 +101,13 @@ def compute_load_curve(
 
     EMAs seed from zero at the earliest activity date and iterate through
     `as_of`. Points before `warmup_days` steps have elapsed produce
-    ctl=atl=tsb=acwr=None, and so does every point when no activity falls on or before
+    ctl=atl=tsb=None, and so does every point when no activity falls on or before
     `as_of`: no history is no history, never a CTL of 0.
 
     PMC convention: `alpha = 1 / tau` (`ema_alpha`), i.e. a 42-day CTL and a
     7-day ATL time constant, advanced one day at a time by `_advance_ema`.
     """
-    acts = list(activities)
-    if sport is not None:
-        acts = [a for a in acts if a.sport_type == sport]
+    acts = of_sport(activities, sport)
 
     window_start = as_of - dt.timedelta(days=lookback_days - 1)
     daily_load = _daily_load_map(acts, as_of, athlete_zone())
@@ -122,7 +119,6 @@ def compute_load_curve(
                 ctl=None,
                 atl=None,
                 tsb=None,
-                acwr=None,
             )
             for i in range(lookback_days)
         ]
@@ -154,7 +150,6 @@ def compute_load_curve(
                     ctl=None,
                     atl=None,
                     tsb=None,
-                    acwr=None,
                 )
             )
             continue
@@ -167,7 +162,6 @@ def compute_load_curve(
                     ctl=None,
                     atl=None,
                     tsb=None,
-                    acwr=None,
                 )
             )
             continue
@@ -179,6 +173,8 @@ def compute_load_curve(
 # Column spec
 # ---------------------------------------------------------------------------
 
+#: The row columns, in order. No ratio against a baseline (an acute:chronic ratio, a change
+#: against the period before): ``audit-no-acwr`` holds this module to it (WORKLOG D227).
 LOAD_COLUMNS = [
     "period",
     "load",
@@ -187,25 +183,12 @@ LOAD_COLUMNS = [
     "ctl",
     "atl",
     "tsb",
-    "load_change_pct",
-    "acwr",
     "monotony",
     "strain",
     "session_intent_distribution",
 ]
 
 _COL_SESSIONS = LOAD_COLUMNS.index("session_count_per_sport")
-
-
-def load_columns(granularity: str) -> list[str]:
-    """The row columns at ``granularity``: a day row has no ``load_change_pct``.
-
-    One day against the day before swings between -100 % on every rest day and a
-    few hundred the next, which is noise, not a description of the load (M6); the
-    column is left out there rather than printed empty."""
-    if granularity == "day":
-        return [c for c in LOAD_COLUMNS if c != "load_change_pct"]
-    return list(LOAD_COLUMNS)
 
 
 # ---------------------------------------------------------------------------
@@ -404,9 +387,8 @@ class LoadHistoryResult(BaseModel):
     # period — it does NOT mean every row has data; that is `coverage`.
     partial_period: PartialPeriod | None = None
     # Populated only when a sports filter is given: per requested sport, the
-    # CTL/ATL/TSB/ACWR state on the evidence date computed over THAT sport's load
-    # only (the table's curve stays all-sport). This is what makes the doctrine's
-    # per-sport ACWR readable.
+    # CTL/ATL/TSB state on the evidence date computed over THAT sport's load
+    # only (the table's curve is over the requested sports together).
     per_sport_state: dict[str, dict] | None = None
     # What produced the load the rows sum, over the whole window (sport-filtered
     # like the rows): TSS-weighted share and session count per basis. The share
@@ -458,7 +440,7 @@ def get_load_history(
         Number of periods to look back (1–52).
     sports:
         Optional filter list of sport strings ('run', 'bike', 'swim').
-        The rows' load AND their CTL/ATL/TSB/ACWR are over these sports only (one
+        The rows' load AND their CTL/ATL/TSB are over these sports only (one
         curve over their summed load, the model unchanged), so a filtered table is
         one coherent view; ``per_sport_state`` adds each sport's own state.
     end_date:
@@ -525,7 +507,6 @@ def get_load_history(
     _curve_by_date = {p.date: p for p in _load_curve}
 
     rows_data: list[list] = []
-    prev_load: float | None = None
 
     for period in reversed(period_list):
         start, end = period.start, period.observed_through
@@ -541,20 +522,9 @@ def get_load_history(
         # period that IS its calendar end, so completed rows are untouched.
         point = _curve_by_date.get(period.observed_through)
         if point is None:
-            ctl = atl = tsb = acwr = None
+            ctl = atl = tsb = None
         else:
-            ctl, atl, tsb, acwr = point.ctl, point.atl, point.tsb, point.acwr
-
-        # A period still running has no load change (BH-26): its load runs to observed_through
-        # and the period before it is whole, so the change read about -86 % on a Monday for a
-        # flat load. Against the same days of the period before it is no better, since today
-        # is part-lived: a Monday read before Monday's session still reads -100 %. An empty
-        # period before gives none either (no percentage of zero). It is the plain change in
-        # summed load, not the PMC "ramp rate" (CTL points per week), hence its name (M6).
-        if period.elapsed and prev_load is not None and prev_load > 0:
-            load_change = round((total_load - prev_load) / prev_load * 100, 1)
-        else:
-            load_change = None
+            ctl, atl, tsb = point.ctl, point.atl, point.tsb
 
         day_loads = _week_day_loads(period_activities, period, granularity, zone)
         monotony, strain = monotony_strain(day_loads) if day_loads else (None, None)
@@ -568,15 +538,11 @@ def get_load_history(
                 ctl,
                 atl,
                 tsb,
-                load_change,
-                acwr,
                 _round1(monotony),
                 _round1(strain),
                 intent_counts,
             ]
         )
-
-        prev_load = total_load
 
     # Reverse to most-recent-first
     rows_data.reverse()
@@ -600,16 +566,11 @@ def get_load_history(
     coverage = f"{periods_with_data}/{len(rows_data)} {gran_label} with data"
 
     # Convert list rows → dicts for the CLI render layer
-    columns = load_columns(granularity)
-    result_rows = [
-        {column: value for column, value in zip(LOAD_COLUMNS, r) if column in columns}
-        for r in rows_data
-    ]
+    result_rows = [dict(zip(LOAD_COLUMNS, r)) for r in rows_data]
 
     definitions = {
         # What CTL, ATL and TSB are, worded once for every surface (G5, card 14).
         **labels_for(LOAD_MODEL_KEYS),
-        "acwr": "acute:chronic load ratio (ATL/CTL); descriptive, with no universal safe band",
         "monotony": (
             "Foster's training monotony: a week's mean daily load ÷ its SD, rest days as 0, on load_score "
             "(Foster used session-RPE). Higher = more uniform days. Descriptive; no validated threshold."
@@ -621,13 +582,6 @@ def get_load_history(
         "coverage": "how many of these periods hold any activity; says nothing about a period having elapsed",
         "load_basis_mix": LOAD_BASIS_DEFINITION,
     }
-    if "load_change_pct" in columns:
-        definitions["load_change_pct"] = (
-            "% change in load from the period before; not a CTL ramp rate. None when that "
-            "period has no load or this one is still running. Interpret against individual "
-            "exposure and response"
-        )
-
     partial_period: PartialPeriod | None = None
     if not newest.elapsed:
         partial_period = PartialPeriod(
@@ -640,7 +594,7 @@ def get_load_history(
         definitions["partial_period"] = (
             "the newest period had not elapsed at the evidence date; its whole row — load, "
             "hours and CTL/ATL/TSB — covers observed_through and no further, and it has no "
-            "load_change_pct, monotony or strain"
+            "monotony or strain"
         )
 
     notes: list[str] = []
@@ -650,7 +604,7 @@ def get_load_history(
             f"{partial_period.observed_through.isoformat()} "
             f"({partial_period.observed_days} of {partial_period.period_days} days). Its load "
             "and CTL/ATL/TSB cover those days only — nothing is modelled past that date — and "
-            "it has no load_change_pct, monotony or strain: part of a period is no whole one"
+            "it has no monotony or strain: part of a period is no whole one"
         )
     if trimmed_count:
         notes.append(
@@ -665,7 +619,7 @@ def get_load_history(
     per_sport_state: dict[str, dict] | None = None
     if sports:
         notes.append(
-            f"every row column, CTL/ATL/TSB/ACWR included, is over {', '.join(sports)} load only"
+            f"every row column, CTL/ATL/TSB included, is over {', '.join(sports)} load only"
         )
         per_sport_state = {}
         # 28 days ENDING AT THE EVIDENCE DATE. Counted to a calendar period end
@@ -691,11 +645,10 @@ def get_load_history(
                 "ctl": point.ctl,
                 "atl": point.atl,
                 "tsb": point.tsb,
-                "acwr": point.acwr,
                 "weekly_avg_minutes_28d": round(minutes_28d / 4.0, 1),
             }
         definitions["per_sport_state"] = (
-            "CTL/ATL/TSB/ACWR on the evidence date over that sport's load only; descriptions of "
+            "CTL/ATL/TSB on the evidence date over that sport's load only; descriptions of "
             "that sport's recent training, never a universal band or a prediction"
         )
 
@@ -726,13 +679,23 @@ def _daily_load_map(
     return daily
 
 
-def seed_state(activities: Iterable[ActivityResult], as_of: dt.date) -> tuple[float, float]:
-    """Return the UNROUNDED (ctl, atl) EMA state at as_of over all-sport executed load.
+def of_sport(activities: Iterable[ActivityResult], sport: SportType | None) -> list[ActivityResult]:
+    """The activities of ``sport``, or all of them for None: the one filter a sport's curve
+    (:func:`compute_load_curve`, the ``fitness`` table's per-sport columns) and its seed take."""
+    acts = list(activities)
+    return acts if sport is None else [a for a in acts if a.sport_type == sport]
+
+
+def seed_state(
+    activities: Iterable[ActivityResult], as_of: dt.date, *, sport: SportType | None = None,
+) -> tuple[float, float]:
+    """Return the UNROUNDED (ctl, atl) EMA state at as_of over executed load: all sports, or
+    ``sport``'s alone, the curve :func:`compute_load_curve` draws for it, unrounded.
 
     This is the splice point for project_load_curve. Returns (0.0, 0.0) when there
     is no executed history (an unanchored projection — caller should warn).
     """
-    daily = _daily_load_map(activities, as_of, athlete_zone())
+    daily = _daily_load_map(of_sport(activities, sport), as_of, athlete_zone())
     if not daily:
         return (0.0, 0.0)
     earliest = min(daily)
@@ -767,8 +730,7 @@ def load_point(day: dt.date, load: float, ctl: float, atl: float) -> DailyLoadPo
     ctl_r = round(ctl, 1)
     atl_r = round(atl, 1)
     tsb_r = round(ctl_r - atl_r, 1)
-    acwr_r = round(atl_r / ctl_r, 2) if ctl_r > 0 else None
-    return DailyLoadPoint(date=day, load=load, ctl=ctl_r, atl=atl_r, tsb=tsb_r, acwr=acwr_r)
+    return DailyLoadPoint(date=day, load=load, ctl=ctl_r, atl=atl_r, tsb=tsb_r)
 
 
 def project_load_curve(
