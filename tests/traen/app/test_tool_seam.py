@@ -176,7 +176,7 @@ def test_put_sessions_write_through_tool():
 
 
 def test_the_published_and_optional_lists_are_exactly_the_pivots_surface():
-    """``ALL_TOOLS`` is the core 33 and ``OPTIONAL_TOOLS`` the optional 8, exactly, each
+    """``ALL_TOOLS`` is the core 32 and ``OPTIONAL_TOOLS`` the optional 9, exactly, each
     name once: enabling an optional tool is moving it from one list to the other, and
     this test is where that decision is made. No dropped or merged-away name is
     registered in either list."""

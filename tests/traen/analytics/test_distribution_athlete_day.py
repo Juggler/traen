@@ -13,20 +13,25 @@ destination). A UTC-aware destination sets ``TZ=UTC`` for the block and hides ev
 process-zone defect (fix-plan rule 3). The New York athlete keeps that process zone and
 stores their own: the production shape of an athlete west of the pinned deployment.
 
-Driven through the handler ``/mcp`` runs (``build_specs(subject, caller="mcp")``).
+Driven through the handler ``/mcp`` would run were the tool published (``spec_for(...,
+caller="mcp")``): it is an optional tool since D226, so ``build_specs`` no longer builds it.
 """
 
 from __future__ import annotations
 
 import datetime as dt
+import json
 import uuid
 from zoneinfo import ZoneInfo
 
+import anyio
 import pytest
+import time_machine
 
 from tests.traen.activity_fixtures import add_activity
-from tests.traen.mcp_calls import mcp_call
 from traen.analytics.distribution import _speed_to_pace, format_pace_label
+from traen.app.mcp.toolspec import spec_for
+from traen.app.tools import iter_optional_tools
 from traen.coach.athlete import set_athlete_timezone
 from traen.db.context import use_athlete
 from traen.db.session import open_session
@@ -57,7 +62,11 @@ def _run(athlete: uuid.UUID, local_start: dt.datetime, *, minutes: int) -> None:
 
 
 def _distribution(subject: str, args: dict) -> dict:
-    return mcp_call(subject, "zone_distribution", args, clock=CLOCK)
+    spec = spec_for("zone_distribution", dict(iter_optional_tools())["zone_distribution"], subject, caller="mcp")
+    with time_machine.travel(CLOCK, tick=False):
+        result = anyio.run(spec.handler, args)
+    assert not result.is_error, result.output
+    return json.loads(result.output)
 
 
 def _rows(view: dict, sport: str = "run") -> dict[str, dict[str, str]]:
