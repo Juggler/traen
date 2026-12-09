@@ -8,7 +8,7 @@
   "choices": {
    "A": "week_review() with no arguments",
    "B": "week_review(iso_week=\"last\", detail=true)",
-   "C": "zone_distribution(lookback=1)",
+   "C": "recent_activities(limit=7)",
    "D": "week_review(iso_week=\"last\")"
   },
   "accept": ["B"],
@@ -82,22 +82,6 @@
   "accept": ["C"],
   "evidence": "A bare number without a protocol never sets zones or load.",
   "why": "Claude declares an athlete's guess and believes zones and load now follow it."
- },
- {
-  "id": "q07",
-  "layer": "definitions",
-  "about": "zone_distribution",
-  "question": "The athlete asks how last week's time in each zone compared with what the plan prescribed. What does zone_distribution give toward that?",
-  "kind": "choice",
-  "choices": {
-   "A": "Executed and planned zone minutes side by side",
-   "B": "Executed zone minutes only; it reads no plan",
-   "C": "Planned zone minutes only",
-   "D": "Nothing: it covers months, not weeks"
-  },
-  "accept": ["B"],
-  "evidence": "it reads no plan",
-  "why": "Claude presents executed zone minutes as a comparison with the plan, or looks for planned zones that are not there."
  },
  {
   "id": "q08",

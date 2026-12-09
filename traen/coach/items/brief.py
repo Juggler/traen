@@ -7,40 +7,46 @@
    athlete's own input in the app since, counted by kind (``traen.interactions.input_log``: what
    the athlete made, never what their Claude recorded through a tool; counts only, never text).
    That window opens where the previous call began, not where it was recorded (:func:`_input_window`);
-2. **the training dose** (:func:`dose_part`): the state and this ISO week's and the next's dose,
-   as ``put_sessions`` answers them (review item 2, WORKLOG D200): what the plan is for and what
-   it does to the training comes before what is written about it (agent-patterns E-A44, E-A106);
-3. **due and waiting**, one line each, oldest first (:func:`due_lines`): every open item due on or
+2. **the training dose** (``dose_reader``): the state and this ISO week's and the next's dose, as
+   ``put_sessions`` answers them (review item 2, WORKLOG D200): what the plan is for and what it does
+   to the training comes before what is written about it (agent-patterns E-A44, E-A106);
+3. **the block** (``block_reader``): the weeks around this one, a row each, with the week items'
+   role and hours and the training planned and done (WORKLOG D225);
+4. **due and waiting**, one line each, oldest first (:func:`due_lines`): every open item due on or
    before today, every open ask, every active check-in with no answer for today;
-4. **every rule in force, in full**, but one tied to a phase that is not current, which the index
-   names by id (:func:`rules_in_force`), and **every open episode in full** (:func:`open_episodes`);
 5. **goals**, each with its measures then (its latest stamp) and now (:func:`goals`);
 6. **the current phase in full**, with its gates and their measures (:func:`current_phase`);
-7. **this ISO week and the next** (:func:`weeks_now_and_next`): each week item's role, hours and
-   intent, and the fact windows over them (:func:`facts_in_window`); the numbers are part 2's;
-8. **the rest**: open hypotheses (:func:`open_hypotheses`), what falls due in the next 14 days, the
+7. **every rule in force, in full**, but one tied to a phase that is not current, which the index
+   names by id (:func:`rules_in_force`), and **every open episode in full** (:func:`open_episodes`):
+   after the goals and the phase, so what the plan is for is read before what limits it (D225);
+8. **this ISO week and the next** (:func:`weeks_now_and_next`): each week item's intent and the fact
+   windows over them (:func:`facts_in_window`); their role, hours and numbers are parts 2's and 3's;
+9. **the rest**: open hypotheses (:func:`open_hypotheses`), what falls due in the next 14 days, the
    drift list (:func:`drift_list`: one finding a line, its kind first, at most ``DRIFT_SHOWN`` and
    the rest counted per kind; what each kind means and what resolves it is the contract's "Drift")
    and the last ten changes (:func:`last_changes`);
-9. **the index**: one line per open item not shown above, and the latest reviews (:func:`index`).
+10. **the index**: one line per open item not shown above, and the latest reviews (:func:`index`).
 
-**Parts 1 to 4 are never cut** (the marks on the peak day: at most 18,000 characters besides the
-dose part, WORKLOG D138, and 3,000 for the dose part, D200); ``fixed_chars`` is their size. When
-they alone pass ``max_chars`` they print whole, ``over_budget`` is true and part 1 says so. **Over
-the budget the rest is cut from the end inward** (:data:`CUT_ORDER`), each cut named in ``cut``. A
-goal, a phase or a hypothesis cut down keeps its id. **The index cut and the fallback keep one line,
-id and label, for every rule in force, every open gate and every standing fact whose window lies
-over this week or the next** (:func:`_always_listed`), and count the rest, the reviews included,
-naming ``plan_items``. Whenever the fallback runs, part 1 says what it left out (:data:`LEFT_OUT`,
-or :data:`LEFT_OUT_NO_DOSE` when the dose part was not read, since the week items' role and hours
-then went too), so a cut brief never reads as an empty plan.
+**Parts 1 to 4 and part 7 are never cut** (the marks on the peak day: at most 18,000 characters
+besides the dose and block parts, WORKLOG D138, and ``DOSE_MARK_CHARS`` for those two, D200, D225);
+``fixed_chars`` is their size. When they alone pass ``max_chars`` they print whole, ``over_budget``
+is true and part 1 says so. **Over the budget the rest is cut from the end inward**
+(:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase or a hypothesis cut down keeps its
+id. **The index cut and the fallback keep one line, id and label, for every rule in force, every
+open gate and every standing fact whose window lies over this week or the next**
+(:func:`_always_listed`), and count the rest, the reviews included, naming ``plan_items``. The
+fallback prints parts 1 to 4, part 7, what falls due in the next 14 days and the index counts; part 1
+then says what it left out (:data:`LEFT_OUT`, or :data:`LEFT_OUT_UNREAD` when neither the dose part
+nor the block was read, since the week items' role and hours then went too), so a cut brief never
+reads as an empty plan.
 
 It states facts and gives no instructions. **Injected, never imported:** ``measure_reader`` is
-``traen.analytics.plan_measures.print_measure`` and ``dose_reader`` is
-``traen.coach.dose.brief_dose`` (the module docstring of ``write.py`` says why: both reach the
-commitments). A dose read that raises leaves the brief standing with one line in its place
-(:data:`DOSE_UNREAD`), logged by the exception's type alone. The session is the caller's, scoped to
-the athlete (row-level security); ``today`` is the athlete's day, read by the caller.
+``traen.analytics.plan_measures.print_measure``, ``dose_reader`` is ``traen.coach.dose.brief_dose``
+and ``block_reader`` is ``traen.coach.block.brief_block`` (the module docstring of ``write.py`` says
+why: they reach the commitments). A dose or block read that raises leaves the brief standing with
+one line in its place (:data:`DOSE_UNREAD`, :data:`BLOCK_UNREAD`; :func:`read_part`), logged by the
+exception's type alone. The session is the caller's, scoped to the athlete (row-level security);
+``today`` is the athlete's day, read by the caller.
 """
 
 from __future__ import annotations
@@ -77,26 +83,27 @@ logger = structlog.get_logger(__name__)
 DEFAULT_CHARS = 24_000
 MIN_CHARS = 4_000
 MAX_CHARS = 24_000
-#: The mark for the never-cut part (parts 1 to 4) less the dose part, on the peak day: 18,000, set by
-#: the orchestrator on 2026-11-21 (the owner left the number to him; WORKLOG D138), kept when the dose
-#: part joined (D200), which has its own mark beside it.
+#: The mark for the never-cut part (parts 1 to 4 and 7) less the dose and block parts, on the peak day:
+#: 18,000, set by the orchestrator on 2026-11-21 (the owner left the number to him; WORKLOG D138), kept
+#: when the dose part joined (D200) and the block (D225), which have their own mark beside it.
 FIXED_MARK_CHARS = 18_000
-#: The mark for the dose part (part 2) on its own: measured at 2,213 characters on the peak test plan
-#: with seven sessions in each of its two weeks and a year of history (D200), 2,268 once the sports
-#: table gained its two difference columns (D201), 2,849 once each week printed day by day (D223;
-#: 2,989 on the label-heavy day, 11 under the mark).
-DOSE_MARK_CHARS = 3_000
+#: The mark for the dose and block parts (parts 2 and 3) together: the dose part measured at 2,213
+#: characters on the peak test plan with seven sessions in each of its two weeks and a year of history
+#: (D200), 2,268 once the sports table gained its two difference columns (D201), under a mark of 3,000;
+#: with ``intensity_28d`` (D224) and the block (D225), 3,118 on that plan and 3,363 on its label-heavy
+#: day, so the mark rose to 3,500.
+DOSE_MARK_CHARS = 3_500
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
-#: What falls due within these days after today is listed in part 8.
+#: What falls due within these days after today is listed in part 9.
 COMING_DAYS = 14
-#: How many changes part 8 lists, and how many reviews the index carries.
+#: How many changes part 9 lists, and how many reviews the index carries.
 CHANGES_SHOWN = 10
 REVIEWS_SHOWN = 5
 #: The coming ISO weeks (this one included) the drift list checks for a week item.
 WEEKS_AHEAD = 4
 
-#: The cuts, in the order they are made over the budget: from the end inward, the index (part 9) first,
+#: The cuts, in the order they are made over the budget: from the end inward, the index (part 10) first,
 #: since plan_items lists it again by kind, while the goals, the phase's method and the weeks are what
 #: a plan is written from. What holds now keeps its line through that cut (:func:`_always_listed`;
 #: WORKLOG D154; P2 §6.3 had the index last).
@@ -105,18 +112,22 @@ CUT_ORDER = (
     "changes to one line",
     "drift list to its first findings",
     "hypotheses to one line each",
-    "weeks to their role lines",
+    "weeks to their item ids",
     "phase method to the index",
     "goals to one line each",
 )
 _LEFT_OUT_REST = ("open hypotheses, drift and last changes; the index keeps rules in force, open gates and fact "
                   "windows by id and counts the rest")
-#: What part 1 says whenever the fallback ran. The week items' role and hours stay in the dose part.
+#: What part 1 says whenever the fallback ran. The week items' role and hours stay in the block and the
+#: dose part.
 LEFT_OUT = f"left out to fit: goals, current phase, the week items' intent, {_LEFT_OUT_REST}"
-#: The same when the dose part could not be read (:data:`DOSE_UNREAD`): the roles and hours went too.
-LEFT_OUT_NO_DOSE = f"left out to fit: goals, current phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"
+#: The same when neither the dose part nor the block could be read (:data:`DOSE_UNREAD`,
+#: :data:`BLOCK_UNREAD`): the roles and hours went too.
+LEFT_OUT_UNREAD = f"left out to fit: goals, current phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"
 #: The dose part's one line when its read raised: the rest of the brief stands.
 DOSE_UNREAD = "the training dose could not be read here; plan_audit reads these weeks"
+#: The block's one line when its read raised.
+BLOCK_UNREAD = "the block could not be read here; plan_week and query_training_data read these weeks"
 
 
 class MeasureReader(Protocol):
@@ -125,17 +136,19 @@ class MeasureReader(Protocol):
     def __call__(self, session: Session, ref, *, on: dt.date, items=None) -> BaseModel: ...
 
 
-class DoseReader(Protocol):
-    """``traen.coach.dose.brief_dose``: the dose part's lines for a day."""
+class PartReader(Protocol):
+    """An injected part's lines for a day: ``traen.coach.dose.brief_dose`` (the dose part) or
+    ``traen.coach.block.brief_block`` (the block)."""
 
     def __call__(self, session: Session, *, today: dt.date) -> list[str]: ...
 
 
 class Brief(BaseModel):
-    """The brief as plain text. ``fixed_chars`` is the never-cut part (parts 1 to 4); ``cut`` names
-    each cut made to fit ``max_chars``; ``stamp`` is the athlete's item revision count and
-    ``inputs`` their input mark (``traen.interactions.input_log.input_mark``), both read in the same
-    transaction before any part: what the brief token signs."""
+    """The brief as plain text. ``fixed_chars`` is the never-cut part's size (parts 1 to 4 and 7, with
+    the blank line between); ``cut`` names each cut made to fit ``max_chars``; ``stamp`` is the
+    athlete's item revision count and ``inputs`` their input mark
+    (``traen.interactions.input_log.input_mark``), both read in the same transaction before any part:
+    what the brief token signs."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -331,22 +344,22 @@ def _measure_lines(entry: _Item, ctx: _Context, measures: Iterable) -> list[str]
     return lines
 
 
-# ── part 2: the training dose ───────────────────────────────────────────────
+# ── parts 2 and 3: the training dose and the block ──────────────────────────
 
 
-def dose_part(session: Session, today: dt.date, dose_reader: DoseReader) -> list[str]:
-    """The dose part: what ``dose_reader`` prints for ``today``, in a savepoint, so a read that
-    raises (a database error too) leaves the brief's transaction usable and the part one line,
-    :data:`DOSE_UNREAD`. Logged by the exception's type alone: its text can quote a stored title."""
+def read_part(session: Session, today: dt.date, reader: PartReader, *, name: str, unread: str) -> list[str]:
+    """An injected part (``name``): what ``reader`` prints for ``today``, in a savepoint, so a read
+    that raises (a database error too) leaves the brief's transaction usable and the part one line,
+    ``unread``. Logged by the exception's type alone: its text can quote a stored title."""
     try:
         with session.begin_nested():
-            return dose_reader(session, today=today)
-    except Exception as exc:  # noqa: BLE001 — the brief stands without its dose part
-        logger.warning("plan_brief dose read failed", error_type=type(exc).__name__)
-        return [DOSE_UNREAD]
+            return reader(session, today=today)
+    except Exception as exc:  # noqa: BLE001 — the brief stands without the part
+        logger.warning("plan_brief part read failed", part=name, error_type=type(exc).__name__)
+        return [unread]
 
 
-# ── part 3: due and waiting ──────────────────────────────────────────────────
+# ── part 4: due and waiting ──────────────────────────────────────────────────
 
 
 def due_lines(ctx: _Context) -> list[str]:
@@ -380,7 +393,7 @@ def due_lines(ctx: _Context) -> list[str]:
             "episode": lambda i: (i.next_check_on, "episode next check"),
         }.get(entry.kind, lambda i: (entry.due_on, entry.kind))(item)
         line = f"{_day(day)} {entry.id} {what}"
-        # A rule or an episode part 4 prints whole is named by its id alone; any other by its title.
+        # A rule or an episode part 7 prints whole is named by its id alone; any other by its title.
         if not (entry.kind == "episode" or (entry.kind == "rule" and _rule_in_full(ctx, item))):
             line += f" · {_label(entry)}"
         dated.append((entry.due_on, entry.id, line))
@@ -402,55 +415,6 @@ def _check_ins_unanswered(ctx: _Context) -> list[str]:
         for c in sorted(view.check_ins, key=lambda c: c.id)
         if c.status == "active" and c.id not in answered
     ]
-
-
-# ── part 4: rules in force, open episodes ────────────────────────────────────
-
-
-def _rule_in_full(ctx: _Context, rule) -> bool:
-    """Whether part 4 prints this rule whole: unless it is tied to a phase that is not current."""
-    current = ctx.current_phase.id if ctx.current_phase is not None else None
-    return rule.phase is None or rule.phase == current
-
-
-def rules_in_force(ctx: _Context) -> list[str]:
-    """Every rule in force, whole: a header (id, ``rule_class``, ``set_by``, ``sports``, review day,
-    title, its ``episode`` and ``phase`` when set), then each text on its own line. A rule tied to a
-    ``phase`` that is not current is left to the index, never because of its class."""
-    lines: list[str] = []
-    for entry in sorted(ctx.of_kind("rule", open_only=True), key=lambda e: e.id):
-        rule = entry.item
-        if not _rule_in_full(ctx, rule):
-            continue
-        header = (f"{entry.id} {rule.rule_class} · {rule.set_by} · {_sports(rule.sports)} · "
-                  f"review {_day(rule.review_on)} · {_one_line(rule.title)}")
-        if rule.episode is not None:
-            header += f" · episode {rule.episode}"
-        if rule.phase is not None:
-            header += f" · phase {rule.phase}"
-        lines.append(header)
-        lines += [t for t in (
-            _text("limit", rule.limit), _text("why", rule.reason), _text("lifts", rule.lifts_when),
-            _text("protects", rule.protects), _text("if no report", rule.missing_report),
-        ) if t is not None]
-        ctx.shown.add(entry.id)
-    return lines
-
-
-def open_episodes(ctx: _Context) -> list[str]:
-    """Every open episode, whole: its ``episode_type``, site, ``onset``, next check, status and the
-    fact it rests on, its ``closed_on`` when stated, then its current state."""
-    lines: list[str] = []
-    for entry in sorted(ctx.of_kind("episode", open_only=True), key=lambda e: e.id):
-        episode = entry.item
-        onset = _one_line(_day(episode.onset))
-        header = (f"{entry.id} {episode.episode_type} · {_one_line(episode.site)} · onset {onset} · "
-                  f"next check {_day(episode.next_check_on)} · {entry.status} · fact {episode.rests_on}")
-        if episode.closed_on is not None:
-            header += f" · closed {_stated(episode.closed_on)}"
-        lines += [header, _text("state", episode.current_state)]
-        ctx.shown.add(entry.id)
-    return lines
 
 
 # ── part 5: goals ────────────────────────────────────────────────────────────
@@ -510,14 +474,63 @@ def current_phase(ctx: _Context, *, method: bool = True) -> list[str]:
     return lines
 
 
-# ── part 7: this week and the next ───────────────────────────────────────────
+# ── part 7: rules in force, open episodes ────────────────────────────────────
+
+
+def _rule_in_full(ctx: _Context, rule) -> bool:
+    """Whether part 7 prints this rule whole: unless it is tied to a phase that is not current."""
+    current = ctx.current_phase.id if ctx.current_phase is not None else None
+    return rule.phase is None or rule.phase == current
+
+
+def rules_in_force(ctx: _Context) -> list[str]:
+    """Every rule in force, whole: a header (id, ``rule_class``, ``set_by``, ``sports``, review day,
+    title, its ``episode`` and ``phase`` when set), then each text on its own line. A rule tied to a
+    ``phase`` that is not current is left to the index, never because of its class."""
+    lines: list[str] = []
+    for entry in sorted(ctx.of_kind("rule", open_only=True), key=lambda e: e.id):
+        rule = entry.item
+        if not _rule_in_full(ctx, rule):
+            continue
+        header = (f"{entry.id} {rule.rule_class} · {rule.set_by} · {_sports(rule.sports)} · "
+                  f"review {_day(rule.review_on)} · {_one_line(rule.title)}")
+        if rule.episode is not None:
+            header += f" · episode {rule.episode}"
+        if rule.phase is not None:
+            header += f" · phase {rule.phase}"
+        lines.append(header)
+        lines += [t for t in (
+            _text("limit", rule.limit), _text("why", rule.reason), _text("lifts", rule.lifts_when),
+            _text("protects", rule.protects), _text("if no report", rule.missing_report),
+        ) if t is not None]
+        ctx.shown.add(entry.id)
+    return lines
+
+
+def open_episodes(ctx: _Context) -> list[str]:
+    """Every open episode, whole: its ``episode_type``, site, ``onset``, next check, status and the
+    fact it rests on, its ``closed_on`` when stated, then its current state."""
+    lines: list[str] = []
+    for entry in sorted(ctx.of_kind("episode", open_only=True), key=lambda e: e.id):
+        episode = entry.item
+        onset = _one_line(_day(episode.onset))
+        header = (f"{entry.id} {episode.episode_type} · {_one_line(episode.site)} · onset {onset} · "
+                  f"next check {_day(episode.next_check_on)} · {entry.status} · fact {episode.rests_on}")
+        if episode.closed_on is not None:
+            header += f" · closed {_stated(episode.closed_on)}"
+        lines += [header, _text("state", episode.current_state)]
+        ctx.shown.add(entry.id)
+    return lines
+
+
+# ── part 8: this week and the next ───────────────────────────────────────────
 
 
 def weeks_now_and_next(ctx: _Context, *, whole: bool = True) -> list[str]:
-    """This ISO week and the next: each ``week`` item's ``role`` and ``hours`` (``min`` to ``max``),
-    or "no week item"; unless cut (``whole`` false), its intent and then every standing fact whose
-    ``window`` (``starts_on`` … ``ends_on``, its ``sports_closed``) overlaps either week. The weeks'
-    numbers are the dose part's alone (:func:`dose_part`), so none is printed here."""
+    """This ISO week and the next: each ``week`` item's id, or "no week item"; unless cut (``whole``
+    false), its intent and then every standing fact whose ``window`` (``starts_on`` … ``ends_on``, its
+    ``sports_closed``) overlaps either week. The week items' role and hours are the block's and the
+    dose part's, and the weeks' numbers theirs alone, so none is printed here (WORKLOG D225)."""
     this_week = iso_week_of(ctx.today)
     next_week = iso_week_of(ctx.today + dt.timedelta(days=7))
     week_items = {e.item.week: e for e in ctx.of_kind("week", open_only=True)}
@@ -527,11 +540,9 @@ def weeks_now_and_next(ctx: _Context, *, whole: bool = True) -> list[str]:
         if entry is None:
             lines.append(f"{iso_week} {name}: no week item")
             continue
-        week = entry.item
-        hours = f" · {week.hours.min:g}-{week.hours.max:g} h" if week.hours is not None else ""
-        lines.append(f"{iso_week} {name}: {entry.id} {week.role}{hours}")
+        lines.append(f"{iso_week} {name}: {entry.id}")
         if whole:
-            lines.append(_text("intent", week.intent))
+            lines.append(_text("intent", entry.item.intent))
         ctx.shown.add(entry.id)
     if whole:
         # An undated fact sorts last: it is neither the newest nor the oldest.
@@ -567,7 +578,7 @@ def facts_in_window(ctx: _Context, entries: Iterable[_Item]) -> list[str]:
     return out
 
 
-# ── part 8: hypotheses, coming due, drift, changes ───────────────────────────
+# ── part 9: hypotheses, coming due, drift, changes ───────────────────────────
 
 
 def open_hypotheses(ctx: _Context, *, short: bool = False) -> list[str]:
@@ -595,7 +606,7 @@ def open_hypotheses(ctx: _Context, *, short: bool = False) -> list[str]:
 
 
 def _coming_due(ctx: _Context) -> list[_Item]:
-    """Open items due after today and within ``COMING_DAYS``, soonest first; an ask is left out (part 3
+    """Open items due after today and within ``COMING_DAYS``, soonest first; an ask is left out (part 4
     lists every open ask, dated or not)."""
     end = ctx.today + dt.timedelta(days=COMING_DAYS)
     rows = sorted((e for e in ctx.items.values()
@@ -605,13 +616,13 @@ def _coming_due(ctx: _Context) -> list[_Item]:
     return rows
 
 
-#: What a coming-due line names for an item part 4 prints whole (by its id alone, as ``due_lines``).
+#: What a coming-due line names for an item part 7 prints whole (by its id alone, as ``due_lines``).
 _DUE_WHAT = {"rule": "rule review", "episode": "episode next check"}
 
 
 def _coming_lines(rows: list[_Item], *, whole: set[str], in_full: set[str]) -> list[str]:
     """The coming-due lines: an item another part prints in full (``in_full``: a goal, an open gate,
-    a hypothesis) is left out; a rule or an episode part 4 prints whole (``whole``) is named by its id
+    a hypothesis) is left out; a rule or an episode part 7 prints whole (``whole``) is named by its id
     alone; any other carries its label."""
     out: list[str] = []
     for e in rows:
@@ -811,7 +822,7 @@ def last_changes(ctx: _Context) -> list[str]:
     return out
 
 
-# ── part 9: the index ────────────────────────────────────────────────────────
+# ── part 10: the index ───────────────────────────────────────────────────────
 
 
 def _index_open(ctx: _Context) -> list[_Item]:
@@ -961,7 +972,7 @@ def drift_list(drift: list[tuple[str, str]], *, cut: bool = False) -> list[str]:
 
 def build_brief(
     session: Session, *, max_chars: int = DEFAULT_CHARS, today: dt.date, measure_reader: MeasureReader,
-    dose_reader: DoseReader,
+    dose_reader: PartReader, block_reader: PartReader,
 ) -> Brief:
     """The brief for the athlete the session is scoped to, on ``today``, cut to ``max_chars``
     (the module docstring). ``max_chars`` lies in ``MIN_CHARS`` … ``MAX_CHARS``."""
@@ -975,24 +986,29 @@ def build_brief(
     inputs = input_mark(session)
     ctx = _Context(session, today, measure_reader)
 
-    dose = dose_part(session, today, dose_reader)
-    left_out = LEFT_OUT_NO_DOSE if dose == [DOSE_UNREAD] else LEFT_OUT
+    dose = read_part(session, today, dose_reader, name="dose", unread=DOSE_UNREAD)
+    block = read_part(session, today, block_reader, name="block", unread=BLOCK_UNREAD)
+    left_out = LEFT_OUT_UNREAD if dose == [DOSE_UNREAD] and block == [BLOCK_UNREAD] else LEFT_OUT
     due = due_lines(ctx)
-    standing = rules_in_force(ctx) + open_episodes(ctx)
-    fixed_body = (_section("training dose", dose) + "\n\n" + _section("due and waiting", due) + "\n\n"
-                  + _section("rules in force and open episodes", standing))
+    standing = _section("rules in force and open episodes", rules_in_force(ctx) + open_episodes(ctx))
+    head_body = (_section("training dose", dose) + "\n\n" + _section("block", block) + "\n\n"
+                 + _section("due and waiting", due))
     about = _about(ctx, built)
     shown_never_cut = set(ctx.shown)
     coming_rows = _coming_due(ctx)
     shown_fixed = set(ctx.shown)
 
-    def fixed_part(note: str | None) -> str:
-        return "\n".join(about + ([note] if note else [])) + "\n\n" + fixed_body
+    def head(note: str | None) -> str:
+        """Parts 1 to 4: the never-cut part but the rules (part 7), which follow the goals and the phase."""
+        return "\n".join(about + ([note] if note else [])) + "\n\n" + head_body
+
+    def never_cut(note: str | None) -> int:
+        return len(head(note)) + 2 + len(standing)
 
     builders: dict[str, Callable[[set[str]], list[str]]] = {
         "goals": lambda cuts: goals(ctx, short="goals to one line each" in cuts),
         "phase": lambda cuts: current_phase(ctx, method="phase method to the index" not in cuts),
-        "weeks": lambda cuts: weeks_now_and_next(ctx, whole="weeks to their role lines" not in cuts),
+        "weeks": lambda cuts: weeks_now_and_next(ctx, whole="weeks to their item ids" not in cuts),
         "hypotheses": lambda cuts: open_hypotheses(ctx, short="hypotheses to one line each" in cuts),
     }
     # Each part is built once per form (whole or cut) and kept with the ids it showed; a render
@@ -1000,7 +1016,7 @@ def build_brief(
     # rest. The printers run once per measure (``_Context.now``).
     cache: dict[tuple[str, bool], tuple[list[str], set[str]]] = {}
     part_cut = {"goals": "goals to one line each", "phase": "phase method to the index",
-                "weeks": "weeks to their role lines", "hypotheses": "hypotheses to one line each"}
+                "weeks": "weeks to their item ids", "hypotheses": "hypotheses to one line each"}
 
     def part(name: str, cuts: set[str]) -> list[str]:
         key = (name, part_cut[name] in cuts)
@@ -1025,11 +1041,12 @@ def build_brief(
             out |= {e.id for e in ctx.of_kind("gate", open_only=True) if e.item.about == ctx.current_phase.id}
         return out
 
-    def render(fixed: str, cuts: set[str]) -> str:
+    def render(top: str, cuts: set[str]) -> str:
         ctx.shown = set(shown_fixed)
         parts = [
             _section("goals", part("goals", cuts)),
             _section("current phase", part("phase", cuts)),
+            standing,
             _section("this week and next", part("weeks", cuts)),
             _section("open hypotheses", part("hypotheses", cuts)),
             _section(f"due in the next {COMING_DAYS} days",
@@ -1040,44 +1057,43 @@ def build_brief(
         ]
         rest = _index_counts(ctx) if "index to its counts" in cuts else index(ctx)
         parts.append(_section("index", rest))
-        return fixed + "\n\n" + "\n\n".join(parts)
+        return top + "\n\n" + "\n\n".join(parts)
 
-    def fallback(fixed: str) -> str:
-        # Every cut made, or the never-cut part alone over the budget: what is due in the next days
-        # keeps its lines (each with its id), what holds now its index line, and the rest is counted.
+    def fallback(top: str) -> str:
+        # Every cut made, or the never-cut part alone over the budget: the never-cut parts, what is due
+        # in the next days with its lines (each with its id), what holds now its index line, and the
+        # rest counted.
         ctx.shown = set(shown_never_cut)
         ctx.shown |= {e.id for e in coming_rows}
         coming = _coming_lines(coming_rows, whole=shown_never_cut, in_full=set())
-        return (fixed + "\n\n" + _section(f"due in the next {COMING_DAYS} days", coming) + "\n\n"
-                + _section("index", _index_counts(ctx)))
+        return (top + "\n\n" + standing + "\n\n" + _section(f"due in the next {COMING_DAYS} days", coming)
+                + "\n\n" + _section("index", _index_counts(ctx)))
 
     cuts: list[str] = []
-    if len(fixed_part(None)) > max_chars:  # the never-cut part alone is over: straight to the fallback
+    note: str | None = None
+    if never_cut(None) > max_chars:  # the never-cut part alone is over: straight to the fallback
         cuts = ["the rest to the index counts"]
-        note = (f"over budget: the never-cut part alone is {len(fixed_part(None)):,} characters, above "
-                f"max_chars {max_chars:,}; printed whole")
-        fixed = fixed_part(f"{note}\n{left_out}")
-        text = fallback(fixed)
+        note = (f"over budget: the never-cut part alone is {never_cut(None):,} characters, above "
+                f"max_chars {max_chars:,}; printed whole\n{left_out}")
+        text = fallback(head(note))
     else:
         drift = ([("gap", line) for line in drift_gaps(ctx)]
                  + [("written before its parent changed", line) for line in _written_before_parent(ctx)]
                  + [("measure moved", line) for line in _moved_measures(ctx)]
                  + [("loose end", line) for line in drift_loose_ends(ctx)])
         changes = last_changes(ctx)
-        fixed = fixed_part(None)
-        text = render(fixed, set())
+        text = render(head(None), set())
         for step in CUT_ORDER:
             if len(text) <= max_chars:
                 break
             cuts.append(step)
-            text = render(fixed, set(cuts))
+            text = render(head(None), set(cuts))
         if len(text) > max_chars:
             cuts.append("the rest to the index counts")
-            fixed = fixed_part(left_out)
-            text = fallback(fixed)
+            note = left_out
+            text = fallback(head(note))
             if len(text) > max_chars:  # said from the length as rendered
-                fixed = fixed_part(
-                    f"over budget: with every cut made the brief is above max_chars {max_chars:,}\n{left_out}")
-                text = fallback(fixed)
-    return Brief(text=text, chars=len(text), fixed_chars=len(fixed), over_budget=len(text) > max_chars,
+                note = f"over budget: with every cut made the brief is above max_chars {max_chars:,}\n{left_out}"
+                text = fallback(head(note))
+    return Brief(text=text, chars=len(text), fixed_chars=never_cut(note), over_budget=len(text) > max_chars,
                  cut=cuts, stamp=stamp, inputs=inputs)

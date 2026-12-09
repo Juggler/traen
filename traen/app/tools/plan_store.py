@@ -115,23 +115,25 @@ def _item_yaml(item_id: str, kind: str, status: str, content: dict) -> str:
 
 # Rationale (unpublished): the brief is the opening read, built by code, first in tools/list; its
 # token gates the two plan writes, and a session write leaves it good. It opens with the training
-# dose, as put_sessions answers it (WORKLOG D200): what Claude reads first and most of draws its
-# attention (agent-patterns E-A44, E-A106). The token also signs the athlete's input mark, so a
-# write after the athlete answered, commented, reported or ticked is refused until a brief read it.
-# max_chars bounds the cuttable part only: the dose, rules in force (another phase's keeps an id
-# line, D154), open episodes and what is due print whole (WORKLOG D138); its default is the most a
-# caller may ask, since the never-cut dose part joined (D200). The bounds and the default are
-# traen.coach.items.brief's (test_plan_tool_gate holds them equal).
+# dose, as put_sessions answers it (WORKLOG D200), then the block, the weeks around this one, and the
+# goals and phase before the rules (D225): what Claude reads first and most of draws its attention
+# (agent-patterns E-A44, E-A106). The token also signs the athlete's input mark, so a write after the
+# athlete answered, commented, reported or ticked is refused until a brief read it. max_chars bounds
+# the cuttable part only: the dose, the block, rules in force (another phase's keeps an id line, D154),
+# open episodes and what is due print whole (WORKLOG D138); its default is the most a caller may ask,
+# since the never-cut dose part joined (D200). The bounds and the default are traen.coach.items.brief's
+# (test_plan_tool_gate holds them equal).
 def plan_brief(
     max_chars: Annotated[int, Field(ge=4_000, le=24_000, description="Default 24000.")] = 24_000,
 ) -> dict:
-    """The opening read as text: the training dose (this and next week, last 28 days), what's due,
-    rules in force (another phase's by id) and open episodes in full, goals and phase with measures
-    then and now, drift, index. Returns {brief, brief_token, chars, over_budget}.
+    """The opening read: training dose (this and next week, last 28 days), block by week, what's due,
+    goals and phase measured then and now, rules in force (another phase's by id) and open episodes in
+    full, drift, index. Returns {brief, brief_token, chars, over_budget}.
     put_sessions and put_plan_items need brief_token, good 24 h and until the next plan-item write or
     the athlete's next input in the app."""
     from traen.analytics.plan_measures import print_measure
     from traen.app.mcp.brief_token import sign
+    from traen.coach.block import brief_block
     from traen.coach.dose import brief_dose
     from traen.coach.items.brief import build_brief
     from traen.db.session import open_session
@@ -143,7 +145,7 @@ def plan_brief(
     # printed measure the threshold pipeline; under the memo each day's reads are made once.
     with athlete_context() as athlete_id, analytics_memo(), bounded_reads(), open_session() as session:
         brief = build_brief(session, max_chars=max_chars, today=athlete_today(), measure_reader=print_measure,
-                            dose_reader=brief_dose)
+                            dose_reader=brief_dose, block_reader=brief_block)
     return PlanBriefResult(brief=brief.text, brief_token=sign(athlete_id, brief.stamp, brief.inputs),
                            chars=brief.chars, over_budget=brief.over_budget).model_dump()
 

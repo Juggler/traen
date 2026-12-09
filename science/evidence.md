@@ -1835,8 +1835,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/coach/dose.py` (`_intensity_text`: minutes per sport by domain; `_hard_text`: the hard and
   quality sessions, dated, each with its workout type; both shown, WORKLOG D198; in `changed`, the domain minutes
   that moved and the hard and quality sessions added, removed, moved or retyped, `_sport_change` and
-  `_class_changes`, D201). The sessions are traen's spacing classes, not the source's session goal;
-  **Status:** current
+  `_class_changes`, D201). The sessions are traen's spacing classes, not the source's session goal. The executed side,
+  time in zone, stands beside them in the dose's state (`intensity_28d`, E-S206, D224); **Status:** current
 
 ### E-S189: Triathlon monitoring combines internal and external load; no single response marker predicts maladaptation
 - **Claim:** a combination of external and internal markers is best practice. "No single marker … consistently
@@ -1985,6 +1985,36 @@ The checked claims traen's rules rest on. The rules for this file and the source
   read through a fetch summary)
 - **Used in:** `traen/zone_defaults.py` (`zone_containing`), `traen/pages/dashboard/plan_view.py` (`_zone_rank`),
   `traen/transformers/zones.py`; **Status:** current
+
+### E-S205: HR at VT1 sits at about 91 % of HR at VT2; Friel's 0.90 × LTHR bound approximates LT1 at group level
+- **Claim:** 1,411 endurance-trained runners (treadmill, gas exchange): HR at VT1 85.1 ± 4.6 % and at VT2 93.5 ± 2.5 %
+  of HR peak; HR at VT1 90.9 ± 3.7 % of HR at VT2 (about 88.6-92.2 % by sex and level). 21 ultra-endurance
+  triathletes: VT1 146 ± 12 and VT2 160 ± 13 bpm cycling, 148 ± 15 and 165 ± 14 running (ratios 0.91 and 0.90, the
+  reviewer's arithmetic). A maximal 5-km HR is about HR at OBLA, about 93 % HRmax (E-S12), so LTHR is read as the
+  VT2-family bound. Friel's run and bike Z2 end at 0.90 of LTHR and Z5a starts at 1.00, so Z1-Z2 low, Z3-Z4 mid, Z5a
+  and up high fits the three-zone model at group level; an individual's VT1 can sit about ±7 points (2 SD) of VT2 HR
+  away, so the domains are a population mapping, not the athlete's measured LT1.
+- **Source:** [Esteve-Lanao 2026](sources/esteve-lanao-2026-hr-speed-zones-runners.md),
+  [Laursen 2005](sources/laursen-2005-ultra-triathlon-hr-thresholds.md); E-S12, E-S119
+- **Strength:** study (cross-sectional, 1,411 runners); study (21 triathletes, abstract)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre)
+- **Used in:** `traen/intensity_domains.py` (`_FRIEL_SEVEN`), so the dose's `intensity_28d`
+  (`traen/analytics/intensity_done.py`); **Status:** current
+
+### E-S206: Executed intensity is time in zone on one basis per activity; it is not the planned domain minutes' method
+- **Claim:** `intensity_28d` sums each activity's stored minutes per zone on its one basis (its load's, else power on a
+  ride with power zones, else heart rate) through the one domain table, never across bases. HR lags (time constant
+  about 58 s, E-S63), so short work reads low; drift raises HR after 10-20 min (E-S65); power is 1-s samples, coasting
+  in Z1; time in zone and session goal differ about ×3 in zones 2 and 3 together (E-S188), so the executed minutes stand
+  beside the planned domain minutes, never added to them. A summary-only activity's HR minutes (its whole duration in
+  its average's zone, E-S153) are counted apart. Each anchor that zoned minutes in the 28 days is named with its value,
+  date, staleness band and, when not fresh, its admission (each activity is zoned on its own day's anchor, E-S185,
+  E-S192). The construct is the repo's.
+- **Source:** none; E-S63, E-S65, E-S153, E-S185, E-S188, E-S192
+- **Strength:** none (construct)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre)
+- **Used in:** `traen/analytics/intensity_done.py` (the rules), `traen/coach/dose.py` (`intensity_28d`, WORKLOG D224);
+  **Status:** current
 
 ### E-S207: A day holding only rehab or mobility counts as a rest day; a convention, counted apart
 - **Claim:** a day whose only authored sessions are strength typed `rehab` or `mobility` counts as a rest day and does

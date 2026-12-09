@@ -573,6 +573,10 @@ class TransformAnchor(BaseModel):
     source: str | None = None
     #: The selected candidate's own date.
     source_date: date | None = None
+    #: The selected candidate's staleness band on the read day (``fresh``, ``aging``, ``stale``, ``very_stale``):
+    #: an aging LTHR is admitted ``fresh`` (the targeting pass stands behind it), so a reader that names the
+    #: anchor beside its age reads both (the dose's intensity done, ``traen.analytics.intensity_done``).
+    staleness_band: str | None = None
 
 
 def transform_anchors(db: Session, *, as_of: AsOf = None) -> dict[str, TransformAnchor]:
@@ -594,6 +598,7 @@ def transform_anchors(db: Session, *, as_of: AsOf = None) -> dict[str, Transform
             value=float(chosen.values[field]), status=status,
             source=provenance.source if provenance is not None else None,
             source_date=provenance.date if provenance is not None else None,
+            staleness_band=chosen.bands.get(field),
         )
     return out
 
@@ -609,6 +614,8 @@ class _AnchorPass(BaseModel):
     values: dict[str, float | None]
     provisional_fields: frozenset[str]
     provenance: dict[str, AnchorProvenance] = Field(default_factory=dict)
+    #: Per field it set, the selected candidate's staleness band (``StalenessBand``'s value).
+    bands: dict[str, str] = Field(default_factory=dict)
 
 
 def _usable_anchor_values(
@@ -646,6 +653,7 @@ def _anchor_pass(
     out: dict[str, float | None] = {f: None for f in RESOLVER_TO_ANCHOR}
     provisional_fields: set[str] = set()
     provenance: dict[str, AnchorProvenance] = {}
+    bands: dict[str, str] = {}
     for field, (anchor_sport, anchor_id, _) in RESOLVER_TO_ANCHOR.items():
         state = result.sport_states.get(anchor_sport)
         if state is None:
@@ -691,7 +699,10 @@ def _anchor_pass(
                 date=anchor.source_date,
                 confidence=confidence.confidence_level.value if confidence is not None else None,
             )
-    return _AnchorPass(values=out, provisional_fields=frozenset(provisional_fields), provenance=provenance)
+            if anchor.staleness_band is not None:
+                bands[field] = anchor.staleness_band.value
+    return _AnchorPass(values=out, provisional_fields=frozenset(provisional_fields), provenance=provenance,
+                       bands=bands)
 
 
 def to_resolver_dict(

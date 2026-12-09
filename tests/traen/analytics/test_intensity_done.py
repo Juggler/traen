@@ -1,0 +1,133 @@
+"""Intensity done (coaching precision B1, WORKLOG D224, E-S205, E-S206): the time in zone of the days past per
+sport, by domain through the one table, on each activity's one basis, a summary's heart rate apart, and every
+anchor that zoned it named. Made-up activities only."""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from tests.traen.activity_fixtures import add_activity
+from tests.traen.candidate_fixtures import add_candidate
+from traen.analytics.intensity_done import SportIntensity, ZoningAnchor, intensity_done, primary_basis, tally
+from traen.coach.dose import intensity_done_line
+from traen.db.models import ActivityResult, AnchorId, AnchorSport
+from traen.enums import LoadBasis, SportType
+from traen.transformers.zones import compute_zone_distribution
+from traen.zone_defaults import BIKE_HR_DEFAULTS, RUN_HR_DEFAULTS
+
+DAY = dt.date(2026, 11, 20)
+
+
+def _a(sport: SportType = SportType.RUN, *, minutes: int = 60, hr: dict | None = None, power: dict | None = None,
+       basis: LoadBasis | None = None, tier: str = "full") -> ActivityResult:
+    return ActivityResult(sport_type=sport, duration_minutes=minutes, zone_distribution=hr,
+                          power_zone_distribution=power, load_basis=basis, data_tier=tier,
+                          started_at=dt.datetime.combine(DAY, dt.time(7)))
+
+
+def _one(*activities: ActivityResult):
+    rows = tally(activities, day_of=lambda a: DAY)
+    return {row.sport: row for row in rows}
+
+
+def test_the_friel_hr_defaults_are_pinned():
+    """E-S119: the zones the domains are read on, as fractions of LTHR."""
+    assert [z["upper"] for z in RUN_HR_DEFAULTS] == [0.85, 0.90, 0.95, 1.00, 1.03, 1.06, None]
+    assert [z["upper"] for z in BIKE_HR_DEFAULTS] == [0.81, 0.90, 0.94, 1.00, 1.03, 1.06, None]
+
+
+def test_run_hr_zones_fold_into_their_domains_by_the_one_table():
+    run = _one(_a(hr={"Z1": 10, "Z2": 20, "Z3": 5, "Z4": 5, "Z5a": 2}, basis=LoadBasis.PACE))["run"]
+    assert run.domains == {"hr": {"low": 30, "mid": 10, "high": 2}}
+    assert run.unzoned == 0 and run.average_hr_only == 0
+
+
+def test_power_z4_is_mid_and_z5_is_high():
+    bike = _one(_a(SportType.BIKE, power={"Z2": 40, "Z4": 12, "Z5": 3, "Z6": 1}, basis=LoadBasis.POWER))["bike"]
+    assert bike.domains == {"power": {"low": 40, "mid": 12, "high": 4}}
+
+
+def test_a_declared_zone_set_with_moved_bounds_keeps_its_domains():
+    """The sync buckets on the athlete's own bounds; the domain is the zone's by name. 0.89 of LTHR is Z2 (low)
+    on the defaults and Z3 (mid) on a set whose Z3 starts at 0.88."""
+    moved = [dict(z) for z in RUN_HR_DEFAULTS]
+    moved[1]["upper"] = moved[2]["lower"] = 0.88
+    stream = [89] * 600  # ten minutes at 0.89 of an LTHR of 100
+    on_defaults = _one(_a(hr=compute_zone_distribution(stream, 100, RUN_HR_DEFAULTS)))["run"]
+    on_moved = _one(_a(hr=compute_zone_distribution(stream, 100, moved)))["run"]
+    assert on_defaults.domains == {"hr": {"low": 10, "mid": 0, "high": 0}}
+    assert on_moved.domains == {"hr": {"low": 0, "mid": 10, "high": 0}}
+
+
+def test_a_summary_s_average_hr_minutes_are_counted_apart():
+    run = _one(_a(hr={"Z1": 30}), _a(minutes=45, hr={"Z3": 45}, tier="partial"))["run"]
+    assert run.domains == {"hr": {"low": 30, "mid": 0, "high": 0}}
+    assert run.average_hr_only == 45
+
+
+def test_a_ride_s_hr_and_power_are_never_summed():
+    """One basis per activity: a ride with power counts its power minutes only; one without counts its HR."""
+    bike = _one(
+        _a(SportType.BIKE, hr={"Z1": 20, "Z2": 40}, power={"Z2": 50, "Z3": 10}, basis=LoadBasis.POWER),
+        _a(SportType.BIKE, minutes=50, hr={"Z1": 10, "Z2": 40}, basis=LoadBasis.HR),
+    )["bike"]
+    assert bike.domains == {"power": {"low": 50, "mid": 10, "high": 0}, "hr": {"low": 50, "mid": 0, "high": 0}}
+
+
+def test_the_primary_basis_is_the_query_tools_rule():
+    ride = _a(SportType.BIKE, basis=LoadBasis.HR)
+    assert primary_basis(ride, has_hr=True, has_power=True) == "hr"
+    assert primary_basis(ride, has_hr=False, has_power=True) == "power"
+    assert primary_basis(_a(SportType.BIKE, basis=LoadBasis.DURATION), has_hr=True, has_power=True) == "power"
+    assert primary_basis(_a(basis=LoadBasis.PACE), has_hr=True, has_power=False) == "hr"
+
+
+def test_unzoned_minutes_are_counted_and_strength_is_not_read():
+    rows = _one(
+        _a(minutes=40),                                       # a run with no strap
+        _a(minutes=20, hr={"Z9": 20}),                        # a zone the table does not hold
+        _a(SportType.SWIM, minutes=50),
+        _a(SportType.STRENGTH, minutes=30, hr={"Z2": 30}),
+    )
+    assert rows["run"].unzoned == 60 and rows["run"].domains == {"hr": {"low": 0, "mid": 0, "high": 0}}
+    assert rows["swim"].unzoned == 50 and rows["swim"].domains == {}
+    assert "strength" not in rows
+
+
+def test_an_ftp_change_inside_the_window_names_both_anchors(db_session):
+    """Each ride is zoned on its own day's FTP (E-S185): both are named, newest first, with value, date and band;
+    the run's April LTHR, past its 182 fresh days, reads aging (the transform admits it as fresh: not printed)."""
+    add_candidate(db_session, AnchorSport.CYCLING, AnchorId.FTP, 240.0, "W", dt.date(2026, 10, 20))
+    add_candidate(db_session, AnchorSport.CYCLING, AnchorId.FTP, 246.0, "W", dt.date(2026, 11, 25))
+    add_candidate(db_session, AnchorSport.RUNNING, AnchorId.LTHR_RUNNING, 175.0, "bpm", dt.date(2026, 4, 15))
+    db_session.flush()
+    for key, day, power in (("r1", dt.date(2026, 11, 18), {"Z2": 60}), ("r2", dt.date(2026, 11, 30), {"Z5": 5})):
+        add_activity(db_session, dt.datetime.combine(day, dt.time(7), tzinfo=dt.UTC), sport=SportType.BIKE,
+                     minutes=65, key=key, load_basis=LoadBasis.POWER, power_zone_distribution=power)
+    add_activity(db_session, dt.datetime(2026, 12, 1, 7, tzinfo=dt.UTC), minutes=40, key="run1",
+                 load_basis=LoadBasis.HR, zone_distribution={"Z2": 38, "Z3": 2})
+    rows = {r.sport: r for r in intensity_done(db_session, start=dt.date(2026, 11, 12), end=dt.date(2026, 12, 9))}
+    assert [(a.name, a.value, a.source_date, a.band) for a in rows["bike"].anchors] == [
+        ("ftp", 246.0, dt.date(2026, 11, 25), "fresh"), ("ftp", 240.0, dt.date(2026, 10, 20), "fresh")]
+    assert [(a.name, a.value, a.band, a.status) for a in rows["run"].anchors] == [
+        ("lthr_run", 175.0, "aging", "fresh")]
+    line = intensity_done_line(list(rows.values()), today=dt.date(2026, 12, 9))
+    assert line == (
+        "time in zone, one basis per activity: run hr low 38 · mid 2 min, 0 min unzoned (zoned on lthr_run 175 bpm "
+        "2026-04-15 aging); bike power low 60 · high 5 min, 0 min unzoned (zoned on ftp 246 W 2026-11-25 "
+        "fresh, ftp 240 W 2026-10-20 fresh)")
+
+
+def test_no_run_ride_or_swim_says_so():
+    assert intensity_done_line([], today=DAY) == "no run, ride or swim in the 28 days to 2026-11-20"
+
+
+def test_the_line_prints_summary_minutes_apart_and_a_stale_anchor_s_admission():
+    run = SportIntensity(sport="run", domains={"hr": {"low": 30.2, "mid": 0.0, "high": 0.4}}, average_hr_only=45,
+                         unzoned=12.6, anchors=[ZoningAnchor(name="lthr_run", value=171.0, unit="bpm",
+                                                             source_date=dt.date(2025, 9, 1), band="stale",
+                                                             status="stale_admitted")])
+    swim = SportIntensity(sport="swim", unzoned=50)
+    assert intensity_done_line([run, swim], today=DAY) == (
+        "time in zone, one basis per activity: run hr low 30 min, 45 min by average HR only, 13 min unzoned "
+        "(zoned on lthr_run 171 bpm 2025-09-01 stale stale_admitted); swim 50 min unzoned")

@@ -3,11 +3,11 @@
 **The size test** (P2-FORMATS-SPEC §6.3, D130; the owner's mark of 2026-11-21) renders a made-up
 fixture shaped like paper test 1's second pass, by its counts and lengths only: 38 rules in force
 holding 7,646 characters of text, 2 episodes holding 1,049, 9 asks holding 1,243, and 20 items due
-on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 4) for the peak day and for a
-day with nothing due, and asserts the mark of 18,000 on two peak days (the day with nothing
+on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 4 and 7) for the peak day and
+for a day with nothing due, and asserts the mark of 18,000 on two peak days (the day with nothing
 due is the peak day less its due lines). With seven sessions planned in each of the two weeks, the
-dose part holds its own mark (``DOSE_MARK_CHARS``), the rest still fits 18,000, and the default
-budget keeps every cuttable part out of the fallback (D200). Made-up text only.
+dose and block parts hold their own mark (``DOSE_MARK_CHARS``), the rest still fits 18,000, and the
+default budget keeps every cuttable part out of the fallback (D200, D225). Made-up text only.
 """
 
 from __future__ import annotations
@@ -27,8 +27,10 @@ from tests.traen.plan_items.examples import MINIMAL
 from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_seed import seed_week
 from traen.analytics import plan_measures as pm
+from traen.coach.block import brief_block
 from traen.coach.dose import brief_dose
 from traen.coach.items.brief import (
+    BLOCK_UNREAD,
     CUT_ORDER,
     DEFAULT_CHARS,
     DOSE_MARK_CHARS,
@@ -167,11 +169,31 @@ def seed_peak_fixture(session, *, labelled: bool = False) -> dict[str, list[str]
 def _brief(engine, today: dt.date, max_chars: int = DEFAULT_CHARS):
     with session_scope(engine) as s:
         return build_brief(s, max_chars=max_chars, today=today, measure_reader=pm.print_measure,
-                           dose_reader=brief_dose)
+                           dose_reader=brief_dose, block_reader=brief_block)
+
+
+#: A section's start: a blank line, then its heading.
+_HEADING = re.compile(r"\n\n(?=== [^\n]+ ==\n)")
+#: The never-cut sections after part 1, in the order printed (parts 2 to 4, then part 7).
+NEVER_CUT = ("training dose", "block", "due and waiting", "rules in force and open episodes")
+
+
+def _sections(text: str) -> tuple[str, dict[str, str]]:
+    """Part 1, and each section by its title (heading and body)."""
+    about, *sections = _HEADING.split(text)
+    return about, {section.split(" ==\n", 1)[0][3:]: section for section in sections}
+
+
+def _section(text: str, title: str) -> str:
+    return _sections(text)[1][title].split(" ==\n", 1)[1]
 
 
 def _fixed(brief) -> str:
-    return brief.text[: brief.fixed_chars]
+    """The never-cut part as printed: part 1, then parts 2 to 4 and 7 whole; ``fixed_chars`` long."""
+    about, sections = _sections(brief.text)
+    text = "\n\n".join([about, *(sections[title] for title in NEVER_CUT)])
+    assert len(text) == brief.fixed_chars
+    return text
 
 
 # ── the size ─────────────────────────────────────────────────────────────────
@@ -248,7 +270,8 @@ def _plan_both_weeks(engine) -> None:
 
 
 def _dose_chars(brief) -> int:
-    return len(_fixed(brief).split("== training dose ==\n")[1].split("\n\n== ")[0])
+    """The dose and block parts together, which ``DOSE_MARK_CHARS`` bounds."""
+    return len(_section(brief.text, "training dose")) + len(_section(brief.text, "block"))
 
 
 # Measured 17,229 on 2026-11-21, each of the 20 due lines near its 160-character cap (the label-heavy
@@ -258,7 +281,8 @@ def _dose_chars(brief) -> int:
 # default rose to 24,000 (D200), where the peak day keeps every part. The label-heavy day fell back
 # at 20,000 before the dose part too (its gates, goals and hypotheses print again below the due
 # lines: about 6,000 characters with every cut made), and still does at 24,000; it holds the marks
-# and the budget, and its fallback is the orchestrator's open question (D200).
+# and the budget, and its fallback is the orchestrator's open question (D200). The block joined the
+# never-cut part under the dose part's mark (D225), measured with it at 3,118 and 3,363.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     with session_scope(engine) as s:
@@ -267,7 +291,7 @@ def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     peak = _brief(engine, PEAK)
     dose = _dose_chars(peak)
     print(f"{'label-heavy' if labelled else 'peak'} day, both weeks planned: fixed_chars {peak.fixed_chars:,}, "
-          f"the dose part {dose:,} of it (marks {FIXED_MARK_CHARS:,} and {DOSE_MARK_CHARS:,}); "
+          f"the dose and block parts {dose:,} of it (marks {FIXED_MARK_CHARS:,} and {DOSE_MARK_CHARS:,}); "
           f"the brief {peak.chars:,} of {DEFAULT_CHARS:,}, cut {peak.cut}", file=sys.stderr)
     due_section = _fixed(peak).split("== rules in force")[0]
     assert sum(item_id in due_section for item_id in ids["due"]) == 20
@@ -310,11 +334,11 @@ def test_the_parts_come_in_order_and_a_rule_of_a_phase_not_current_goes_to_the_i
         MINIMAL["week"], clock=CLOCK)
     text = _brief(engine, TODAY).text
     headings = [line for line in text.splitlines() if line.startswith("== ")]
+    # What the plan is for (the dose, the block, the goals, the phase) before what limits it (D225).
     assert headings == [
-        "== training dose ==", "== due and waiting ==", "== rules in force and open episodes ==", "== goals ==",
-        "== current phase ==",
-        "== this week and next ==", "== open hypotheses ==", "== due in the next 14 days ==", "== drift ==",
-        "== last changes ==", "== index ==",
+        "== training dose ==", "== block ==", "== due and waiting ==", "== goals ==", "== current phase ==",
+        "== rules in force and open episodes ==", "== this week and next ==", "== open hypotheses ==",
+        "== due in the next 14 days ==", "== drift ==", "== last changes ==", "== index ==",
     ]
     sections = dict(zip(headings, text.split("\n== ")[1:], strict=True))
     assert ask in sections["== due and waiting =="]
@@ -322,7 +346,8 @@ def test_the_parts_come_in_order_and_a_rule_of_a_phase_not_current_goes_to_the_i
     assert tied not in sections["== rules in force and open episodes =="] and tied in sections["== index =="]
     assert "later limit" not in text  # the index line holds the title, not the rule
     assert goal in sections["== goals =="] and phase in sections["== current phase =="]
-    assert f"{week} hold" in sections["== this week and next =="]
+    assert f"2026-W48 this week: {week}\n" in sections["== this week and next =="]
+    assert "\n2026-W48\thold\t" in sections["== block =="] and "hold" not in sections["== this week and next =="]
     assert later in sections["== index =="]
 
 
@@ -335,7 +360,7 @@ def test_due_lines_run_oldest_first_and_an_unanswered_check_in_is_listed(engine)
         seed_item(s, "i_dddddddddd03", {**MINIMAL["gate"], "about": "i_aaaaaaaaaaa1", "due_on": "2026-11-26"})
         question, _ = create_check_in(s, prompt="made-up check-in?", kind="bool", active_from="2026-11-20",
                                       active_to="2026-11-30", why=None, source="mcp", today=TODAY)
-    due = _brief(engine, TODAY).text.split("== rules in force")[0]
+    due = _section(_brief(engine, TODAY).text, "due and waiting")
     assert due.index(gate_early) < due.index(gate_late)
     assert "i_dddddddddd03" not in due  # due tomorrow: in the next 14 days, not due
     assert f"{question.id} check-in · no answer today" in due
@@ -471,9 +496,12 @@ def test_a_stored_session_whose_day_reads_as_no_date_leaves_the_drift_read_stand
         put_items(engine, [ItemPut(item_yaml=_yaml({**MINIMAL["phase"], "id": phase, "ends_on": "2026-12-27"}),
                                    base_revision=token)], reason="longer base", author="mcp",
                   stamp_measures=pm.stamp, print_measure=pm.print_measure)
-    drift = _brief(engine, TODAY).text.split("== drift ==")[1].split("== last changes")[0]
+    text = _brief(engine, TODAY).text
+    drift = text.split("== drift ==")[1].split("== last changes")[0]
     assert f"s_briefdrift session on 2026-12-02 was last written before {phase}'s dates changed" in drift
     assert "s_briefbadd1" not in drift
+    # The block reads that week, which no longer loads as a plan week: one line in its place (D225).
+    assert _section(text, "block") == BLOCK_UNREAD
 
 
 def test_an_item_that_no_longer_parses_is_named_in_the_never_cut_part(engine):
