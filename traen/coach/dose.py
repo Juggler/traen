@@ -117,7 +117,7 @@ from traen.analytics.audit.ramp import spike_percent
 from traen.analytics.audit.recovery import STREAK_CAP_DAYS
 from traen.analytics.plan_measures import DoneOfPlannedSport
 from traen.output import tsv_table
-from traen.plan.dates import iso_week_of, session_date, week_monday
+from traen.plan.dates import iso_week_of, session_date, week_monday, weekday_abbr
 from traen.schemas.plan_items import DeviationCause, GoalFormat, PhaseFormat, ReviewFormat, WeekFormat
 
 _CFG = ConfigDict(extra="forbid")
@@ -378,9 +378,6 @@ def _estimates_text(ramp: RampSection) -> str:
     return text
 
 
-_WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-
-
 def _streak(days: int) -> str:
     """Training days in a row, ``90+`` at the count's cap (``recovery.STREAK_CAP_DAYS``)."""
     return f"{STREAK_CAP_DAYS}+" if days >= STREAK_CAP_DAYS else str(days)
@@ -404,7 +401,7 @@ def _day_line(day: PlannedDay) -> str:
     held = [*(_session_words(s) for s in day.sessions),
             *(f"{c.sport} {_n(c.minutes)} commitment" for c in day.commitments)]
     total = f" = {_n(day.minutes)} min · load {_n(day.load)}" if held else ""
-    return f"{_WEEKDAYS[day.date.weekday()]} {day.date:%m-%d} " + " · ".join(["rest"] * day.rest + held) + total
+    return f"{weekday_abbr(day.date)} {day.date:%m-%d} " + " · ".join(["rest"] * day.rest + held) + total
 
 
 def day_lines(recovery: RecoverySection) -> list[str]:
