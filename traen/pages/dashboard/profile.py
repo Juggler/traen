@@ -514,7 +514,7 @@ def _injuries(session: Session) -> list[ProfileInjury]:
     monitoring, then resolved (``profile_episodes``). The episode's id keys the row, since two
     episodes can share a site; the site is the location, the episode type the kind, the current state
     the note; an onset given as text stays that text, and ``ended`` is its last day with symptoms
-    as stored (WORKLOG D219), which the screen sets in a column of its own (D214)."""
+    as stored (WORKLOG D220), which the screen sets in a column of its own (D214)."""
     return [
         ProfileInjury(id=e.id, location=e.site, status=e.status, onset=e.onset, ended=e.closed_on,
                       kind=e.episode_type, note=e.current_state)

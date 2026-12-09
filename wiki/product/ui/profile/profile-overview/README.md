@@ -10,7 +10,7 @@ The overview is one sheet: the athlete's name, then Physiology (their sex, what 
 height, weight, resting heart rate; their maximum heart rate and overnight HRV), their thresholds and
 their injuries and illnesses, active and monitored first, then resolved. Each figure's day stands in a
 column named once, "Declared" or "Since", in the screens' date form (D214); an episode's onset and end in
-"Onset" and "Ended" (D219).
+"Onset" and "Ended" (D220).
 
 The name and sex are the athlete's own records. A declared value is the latest standing fact declaring it
 (D167). Maximum heart rates and thresholds come from [Data](../../../data/README.md); injuries are the

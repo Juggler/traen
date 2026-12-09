@@ -1,4 +1,5 @@
 <script>
+  import GarminCard from "./GarminCard.svelte";
   import Notifications from "./Notifications.svelte";
   import SectionHeader from "./SectionHeader.svelte";
   import ShoesCard from "./ShoesCard.svelte";
@@ -52,7 +53,7 @@
   </div>
 {/snippet}
 
-<!-- An injury or illness: its site, its onset and its end (the last day with symptoms, D219) in the two
+<!-- An injury or illness: its site, its onset and its end (the last day with symptoms, D220) in the two
      columns named once at the section's head (D214), its type and state in words under the site, and
      what Claude last wrote of it. -->
 {#snippet episode(inj)}
@@ -115,6 +116,10 @@
 
   <!-- Always reachable, profile or not: the athlete's running shoes and how far each has run (WP45). -->
   <ShoesCard card={shoes} />
+
+  <!-- Always reachable, profile or not: the route traen syncs Garmin through, and the athlete's Garmin key,
+       pasted here once a year. -->
+  <GarminCard />
 
   <!-- Always reachable, profile or not: this phone's push notifications, for a check-in Claude
        adds and a change to the training plan. -->

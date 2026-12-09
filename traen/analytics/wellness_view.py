@@ -9,7 +9,7 @@ Math: robust stats (median + 1.4826*MAD). HRV uses ln-space stats; median
 back-transformed to ms for display, MAD stays in ln-space. Every z divides by that
 spread or the metric's floor, whichever is larger (``SPREAD_FLOORS``).
 
-**A recorded illness leaves the 28-day references** (WORKLOG D219), when the caller hands its
+**A recorded illness leaves the 28-day references** (WORKLOG D220), when the caller hands its
 days in (``ill_days``: each ill day with its illness's id, ``traen.plan.items_read.ill_days``):
 the chronic band of every metric and the HRV trend's reference skip the days inside a recorded
 illness and reach back, at most :data:`ILL_REACH_DAYS`, for 28 days outside one; the days skipped

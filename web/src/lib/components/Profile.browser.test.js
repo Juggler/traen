@@ -40,7 +40,7 @@ describe("Profile's injuries", () => {
   });
 });
 
-// Each episode's onset and its end, the last day with symptoms (D219), stand in two columns named once at
+// Each episode's onset and its end, the last day with symptoms (D220), stand in two columns named once at
 // the section's head (D214): a day in the screens' form, words as the athlete gave them, an open one's end
 // empty.
 describe("Profile's injuries and illnesses", () => {

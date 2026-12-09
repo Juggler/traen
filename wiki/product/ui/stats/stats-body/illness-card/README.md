@@ -13,7 +13,7 @@ days count where they fall), then each illness, newest first: its days, or "ongo
 days ill, opening its first day's Calendar week. An onset given in words closes the list as "Date not
 stated", with no days. "Days ill", never time lost (E-S199); no month strip, since a month has no page
 (D217). With no illness, the card says none is recorded; where the plan store cannot be read, there is no
-card (WORKLOG D219).
+card (WORKLOG D220).
 
 ## Works when
 

@@ -2,7 +2,7 @@
 // else a card shows comes from its payload (traen/schemas/dashboard.py): its chip rows and ranges, and
 // an option per combination of chips, each with its number, its plot and its sentence. WORKLOG WP10 is
 // the approved list, and WP24 its change: Weekly volume took Weekly load's id and Weekly hours' chips,
-// and the Years chapter holds Year over year and two cards of its own. Illness closes Body (D219); a
+// and the Years chapter holds Year over year and two cards of its own. Illness closes Body (D220); a
 // server whose role cannot read the plan store sends no such card, and the screen shows none.
 export const CATEGORIES = ["Training", "Progress", "Body", "Years"];
 

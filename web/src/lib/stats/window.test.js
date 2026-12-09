@@ -194,7 +194,7 @@ describe("a plot of another kind", () => {
   });
 });
 
-// A recorded illness on a body chart (D219): a span of days, so it holds at a range of weekly means.
+// A recorded illness on a body chart (D220): a span of days, so it holds at a range of weekly means.
 describe("a trend's illness bands", () => {
   const plot = {
     kind: "trend", unit: "ms", start: "2026-09-26", end: "2026-09-29", step: "day", sparse: false,

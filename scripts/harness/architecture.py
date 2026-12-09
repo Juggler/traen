@@ -627,7 +627,7 @@ def _episode_date_reads(tree: ast.AST) -> list[str]:
 
 def check_illness_days(root: Path | None = None) -> CheckResult:
     """Which days a recorded illness covers is one rule, ``traen.plan.items_read.illness_spans``
-    (WORKLOG D219).
+    (WORKLOG D220).
 
     Scans ``traen/`` and fails any module outside ``ILLNESS_DAYS_ALLOWED`` that reads an episode's
     ``onset`` or ``closed_on``: as an attribute, a subscript key or a ``get`` key. Limit: a reader that

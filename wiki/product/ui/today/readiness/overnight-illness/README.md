@@ -10,7 +10,7 @@ depends_on: [illness-record]
 While a recorded illness is open, the Overnight panel's lines start with "Ill since" its first day. Once it
 has closed, the line gives its days ("Ill 8–11 Dec") until its last day leaves the 7-day readings of the day
 read, or of today when no night could be read. One line: the newest illness speaks. It shows also when no
-night could be read. No chip, mark or advice, and Off range keeps its own rule (WORKLOG D219).
+night could be read. No chip, mark or advice, and Off range keeps its own rule (WORKLOG D220).
 
 ## Works when
 

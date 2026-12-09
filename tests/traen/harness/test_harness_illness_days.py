@@ -1,4 +1,4 @@
-"""The ``illness-days`` guard must catch what it claims (WORKLOG D219).
+"""The ``illness-days`` guard must catch what it claims (WORKLOG D220).
 
 Green on the served tree and on a scratch ``traen/`` tree whose allowed modules read an episode's
 dates; red on a scratch module that reads ``onset`` or ``closed_on`` as an attribute, a subscript key

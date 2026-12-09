@@ -1,4 +1,4 @@
-"""A recorded illness in the execution flags (WORKLOG D219; the sport-science pre-review's "must
+"""A recorded illness in the execution flags (WORKLOG D220; the sport-science pre-review's "must
 change" 1, E-S201).
 
 Overreaching is diagnosed by excluding infection (Meeusen 2013), so an HRV-trend concern dated

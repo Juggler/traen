@@ -37,6 +37,9 @@ import-activities ──► RawActivity(provider="manual") ──► sync/manual
   Job skips that athlete without failing. Every pull also holds the athlete's batch key, which
   refuses nothing and only holds the app's page rebuilder off until the pull ends
   (`athlete_batch`). Both are try-locks, so no two holders wait on each other.
+- **Two routes to Garmin** (D219): the unofficial sign-in, and the athlete's own Personal API key
+  (`traen/garmin/personal_api.py`, whose docstring says what it lacks). A pull reads through the key
+  once `PERSONAL_API_LIVE` is on; until then `traen garmin compare`, run by the sync slot, checks it.
 - **The freshener.** A Cloudflare Worker (`infra/garmin-token-freshener/`) refreshes each
   athlete's Garmin token at `0 */8 * * *` UTC through `/internal/garmin/*`, because only that
   egress can. A sync stays 20 minutes clear of a grant (`job-schedule-lockstep`).
@@ -345,7 +348,7 @@ store), `interactions/session_report_write.py` (the one upsert) and `session_rep
 - A metric that can be negative (a skin-temperature deviation) must narrow the "≥ 0 is a reading"
   line in `wellness_view.wellness_reading`, `sync_health.watch_reading` and
   `sync/wellness._upsert_observation`, and join `NON_NEGATIVE_RANGES` in its test.
-- **A recorded illness's days leave the 28-day references** (WORKLOG D219): which days, is
+- **A recorded illness's days leave the 28-day references** (WORKLOG D220): which days, is
   `plan/items_read.py::illness_spans` alone (`illness-days`); what leaves and what stays, the
   `wellness_view.py` docstring. Each reader takes the days as an input.
 

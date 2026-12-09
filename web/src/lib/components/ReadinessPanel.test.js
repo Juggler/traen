@@ -104,7 +104,7 @@ describe("the Overnight panel", () => {
     expect(text(body)).not.toContain("·");
   });
 
-  // A recorded illness (D219): one dated line, the server's words, leading the lines under the figures,
+  // A recorded illness (D220): one dated line, the server's words, leading the lines under the figures,
   // its first word set as a channel's name is; never a mark on a figure.
   it("leads its lines with a recorded illness, dated, and marks no figure for it", () => {
     const body = html({ ...ADVERSE, metrics: [ADVERSE.metrics[2]], illness: "Ill since Tue 16 Jun" });

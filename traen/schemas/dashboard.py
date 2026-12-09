@@ -394,7 +394,7 @@ class TrendPlot(BaseModel):
     newest_whole_week: date | None = None
     weeks: WeekSeries | None = None
     #: The recorded illnesses that fall on the plot's axis, its weekly means' included, oldest first:
-    #: HRV, resting heart rate and sleep draw each as a band behind the readings (WORKLOG D219). Spans
+    #: HRV, resting heart rate and sleep draw each as a band behind the readings (WORKLOG D220). Spans
     #: of days, not steps, so a band holds at a range that draws each week's mean.
     illnesses: list[IllnessBand] = Field(default_factory=list)
 
@@ -450,7 +450,7 @@ class IllnessRow(BaseModel):
 
 
 class IllnessesPlot(BaseModel):
-    """The Illness card's list (WORKLOG D219): each year with an illness or a day ill, newest first,
+    """The Illness card's list (WORKLOG D220): each year with an illness or a day ill, newest first,
     and every recorded illness, newest first, an onset in words last. The client groups the rows
     under their first day's year and opens a row's Calendar week."""
 

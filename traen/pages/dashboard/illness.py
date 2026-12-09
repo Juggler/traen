@@ -1,4 +1,4 @@
-"""Stats' Illness card (``well.illness``) and the illness bands behind the night charts (WORKLOG D219).
+"""Stats' Illness card (``well.illness``) and the illness bands behind the night charts (WORKLOG D220).
 
 Both read the recorded illnesses the body cards already hold (``wellness.build_wellness_views`` reads
 them once, ``traen.plan.items_read.illness_spans``) and count by its rule alone: an illness's days run

@@ -196,7 +196,7 @@ def week_review(
         elif iso_week == "last":
             iso_week = last_complete_iso_week()
         today = athlete_today()
-        # The recorded illnesses, read here and handed in (D219): the week's and the 28-day
+        # The recorded illnesses, read here and handed in (D220): the week's and the 28-day
         # window's wellness references leave their days out, and every evidence row inside one
         # is marked. None on the read-only role, which cannot read the plan store: the review
         # is then the one it always was, and says so. A label that names no week is the
@@ -405,7 +405,7 @@ def zone_distribution(
 # available in source / unknown): what the sync wrote, never a fact about the athlete.
 # `illnesses` (after the readings, also when the window has none) lists each recorded
 # illness falling in the window by id, first and last day, no text: what keeps a recently
-# closed illness visible after the brief drops it (D219). Each detail day inside one carries
+# closed illness visible after the brief drops it (D220). Each detail day inside one carries
 # its `illness_id`, and the 28-day references leave its days out (`wellness_view`).
 def wellness(
     days: Annotated[int, Field(ge=1, le=365, description="Lookback in days.")] = 28,
@@ -430,7 +430,7 @@ def wellness(
     with athlete_context(), open_session() as session:
         today = athlete_today()
         first = today - dt.timedelta(days=days - 1)
-        # The recorded illnesses over the window and the reach its references read (D219), handed
+        # The recorded illnesses over the window and the reach its references read (D220), handed
         # in: None on the read-only role, which cannot read the plan store.
         reach = context_days(list(metrics) if metrics else [m.value for m in WellnessMetric], ill=True)
         illness = illness_window(session, first - dt.timedelta(days=reach), today, today=today)

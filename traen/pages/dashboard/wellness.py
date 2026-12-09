@@ -18,7 +18,7 @@ The number is the newest figure at every range; the sentences that count over a 
 the range.
 
 The recorded illnesses are read once here (the role's grant on the plan store, then the episodes,
-``traen.plan.items_read``): the baselines leave their days out (WORKLOG D219), HRV, resting heart
+``traen.plan.items_read``): the baselines leave their days out (WORKLOG D220), HRV, resting heart
 rate and sleep draw each as a band behind the readings, and the Illness card (``well.illness``,
 ``illness``) counts and lists them. A role that cannot read the store has no bands and no Illness
 card, and nothing fails.
@@ -209,7 +209,7 @@ def build_wellness_views(session: Session, *, as_of: dt.date) -> dict[str, ViewP
 
     # The one baseline read: only the charts' own three metrics, so no coaching baseline is
     # computed for nothing. Its references leave a recorded illness's days out, as every
-    # baseline read does (`wellness_view`, WORKLOG D219). The illnesses are read whole, once: the
+    # baseline read does (`wellness_view`, WORKLOG D220). The illnesses are read whole, once: the
     # bands and the Illness card take every one (the module docstring).
     names = [metric.value for metric in night_metrics]
     spans = illness_spans(session, today=as_of) if items_readable(session) else None

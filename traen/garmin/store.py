@@ -4,9 +4,14 @@ Pure functions over a scoped ``Session``: the row's secrets are Fernet-encrypted
 write and decrypted on read (via ``vault``), so callers deal in plaintext and the DB
 only ever holds ciphertext. RLS scopes every row to the athlete on the connection —
 nothing here names ``athlete_id``; the insert default fills it.
+
+The row holds either Garmin route or both: the unofficial sign-in (email, password, token)
+and the official Personal API key (``put_api_key``, WORKLOG D219).
 """
 
 from __future__ import annotations
+
+import datetime as dt
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -83,22 +88,66 @@ def update_token_if_current(s: Session, token_blob: str, *, expected_version: in
 
 
 def get_credentials(s: Session) -> dict | None:
-    """The athlete's decrypted credentials + token, or None if not onboarded.
+    """The athlete's decrypted credentials + token + Personal API key, or None if neither
+    route is on file.
 
-    Returns ``{email, password, token, token_updated_at, token_version}`` — ``token``
-    is None until a mint has run, and ``token_version`` is 0 until then. Pass the
-    ``token_version`` back to :func:`update_token_if_current` as the CAS baseline.
+    Returns ``{email, password, token, token_updated_at, token_version, api_key,
+    api_key_expires_on}``: ``email`` and ``password`` are None on a row that holds only a
+    key, ``token`` is None until a mint has run, ``token_version`` is 0 until then, and
+    ``api_key`` is None until the athlete stores one. Pass the ``token_version`` back to
+    :func:`update_token_if_current` as the CAS baseline.
     """
     row = s.execute(select(GarminCredential)).scalar_one_or_none()
     if row is None:
         return None
     return {
-        "email": vault.decrypt(row.email_enc),
-        "password": vault.decrypt(row.password_enc),
-        "token": vault.decrypt(row.token_enc) if row.token_enc is not None else None,
+        "email": _maybe_decrypt(row.email_enc),
+        "password": _maybe_decrypt(row.password_enc),
+        "token": _maybe_decrypt(row.token_enc),
         "token_updated_at": row.token_updated_at,
         "token_version": row.token_version or 0,
+        "api_key": _maybe_decrypt(row.api_key_enc),
+        "api_key_expires_on": row.api_key_expires_on,
     }
+
+
+def _maybe_decrypt(ciphertext: str | None) -> str | None:
+    return vault.decrypt(ciphertext) if ciphertext is not None else None
+
+
+def put_api_key(s: Session, *, key: str, expires_on: dt.date | None) -> None:
+    """Store (or replace) the athlete's Personal API key, encrypted, with the expiry they chose.
+
+    Creates the row when the athlete has no Garmin route yet: a key needs no email or password.
+    Leaves the unofficial sign-in's columns as they are, so the old route keeps working until the
+    sync reads through the key (``traen.garmin.personal_api.PERSONAL_API_LIVE``).
+    """
+    key = key.strip()
+    if not key:
+        raise ValueError("an API key is required")
+    row = s.execute(select(GarminCredential)).scalar_one_or_none()
+    now = utc_stamp()
+    if row is None:
+        row = GarminCredential(updated_at=now)
+        s.add(row)
+    row.api_key_enc = vault.encrypt(key)
+    row.api_key_expires_on = expires_on
+    row.api_key_saved_at = now
+    row.updated_at = now
+
+
+def key_status(s: Session) -> dict:
+    """What the athlete may see of their Garmin routes, nothing decrypted:
+    ``{has_sign_in, api_key: None | {saved_at, expires_on}}``."""
+    row = s.execute(select(GarminCredential)).scalar_one_or_none()
+    if row is None:
+        return {"has_sign_in": False, "api_key": None}
+    api_key = (
+        {"saved_at": row.api_key_saved_at, "expires_on": row.api_key_expires_on}
+        if row.api_key_enc is not None
+        else None
+    )
+    return {"has_sign_in": row.token_enc is not None or row.password_enc is not None, "api_key": api_key}
 
 
 def has_credentials(s: Session) -> bool:

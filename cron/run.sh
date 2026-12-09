@@ -37,6 +37,10 @@ case "$slot" in
     # (an athlete merely skipping a planned session is a warn, and does not).
     timeout -k 30 300 traen doctor --all
     doctor_rc=$?
+    # The side-by-side check of Garmin's Personal API against what the sync stored, for each
+    # athlete who saved a key (WORKLOG D219): a JSON report per athlete in this run's log. It
+    # writes nothing and its exit code is left out of the slot's, so it never reddens the slot.
+    timeout -k 30 600 traen garmin compare --all
     [ "$sync_rc" -eq 0 ] && [ "$doctor_rc" -eq 0 ]
     exit $?
     ;;

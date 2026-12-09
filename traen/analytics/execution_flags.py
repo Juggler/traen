@@ -16,7 +16,7 @@ and read standalone by the threshold pipeline for the
 Thresholds here are product heuristics, not validated physiology — tune
 against real athlete data before trusting them hard.
 
-**A recorded illness** (WORKLOG D219) reaches the flags only as an input: ``week_review`` hands
+**A recorded illness** (WORKLOG D220) reaches the flags only as an input: ``week_review`` hands
 in its days (``ill_days``, each with the illness's id, ``traen.plan.items_read``), and nothing here
 reads the plan store, so the threshold pipeline's read (``chronic_overshoot_sports``, run on the
 read-only role too) is the same without it. With them, every evidence row dated inside an illness
@@ -566,7 +566,7 @@ def flags_from_rows(
     are every HRV-trend concern/alarm in the window, adverse day or not: one of them
     within :data:`_PROXIMITY_DAYS` of a sport's adverse sessions confirms its overreach.
 
-    ``ill_days`` maps each day inside a recorded illness to its id (WORKLOG D219). Every
+    ``ill_days`` maps each day inside a recorded illness to its id (WORKLOG D220). Every
     evidence row dated inside one carries that ``illness_id``. An HRV concern dated inside a
     recorded illness confirms no overreach: overreaching is diagnosed by excluding infection
     (Meeusen 2013, E-S201), and an illness moves the HRV and the sessions' own evidence alike,
