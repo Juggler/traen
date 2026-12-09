@@ -282,7 +282,8 @@ def _dose_chars(brief) -> int:
 # at 20,000 before the dose part too (its gates, goals and hypotheses print again below the due
 # lines: about 6,000 characters with every cut made), and still does at 24,000; it holds the marks
 # and the budget, and its fallback is the orchestrator's open question (D200). The block joined the
-# never-cut part under the dose part's mark (D225), measured with it at 3,118 and 3,363.
+# never-cut part under the dose part's mark (D225), measured with it at 3,118 and 3,363; joined with
+# each week day by day (D223) and the block's rehab column, 3,795 and 4,040 under a mark of 4,200.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     with session_scope(engine) as s:

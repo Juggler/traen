@@ -78,8 +78,8 @@ def test_a_row_reads_done_before_this_week_planned_after_it_and_both_in_it():
 
 def test_the_legend_names_this_week_and_today():
     assert legend(TODAY) == ("sport and longest cells: done before 2026-W48, planned after it, done/planned in it "
-                             "(done through 2026-11-25); rehab_min: strength typed rehab or mobility, done when it "
-                             "completed one, not in strength_min; longest_run_km: the farthest run recorded")
+                             "(done through 2026-11-25); rehab_min: strength typed rehab or mobility, not in "
+                             "strength_min; longest_run_km: the farthest run recorded")
 
 
 # ── from the store ───────────────────────────────────────────────────────────

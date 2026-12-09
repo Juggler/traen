@@ -89,10 +89,12 @@ MAX_CHARS = 24_000
 FIXED_MARK_CHARS = 18_000
 #: The mark for the dose and block parts (parts 2 and 3) together: the dose part measured at 2,213
 #: characters on the peak test plan with seven sessions in each of its two weeks and a year of history
-#: (D200), 2,268 once the sports table gained its two difference columns (D201), under a mark of 3,000;
-#: with ``intensity_28d`` (D224) and the block (D225), 3,118 on that plan and 3,363 on its label-heavy
-#: day, so the mark rose to 3,500.
-DOSE_MARK_CHARS = 3_500
+#: (D200), 2,268 once the sports table gained its two difference columns (D201), under a mark of 3,000.
+#: With each week day by day (D223), ``intensity_28d`` (D224) and the block with its rehab column
+#: (D225), measured together on 2026-12-09: 3,795 on that plan (dose 2,966, block 829; the never-cut
+#: rest 15,336, the brief 22,378 of 24,000, no cut) and 4,040 on its label-heavy day (dose 3,106, block
+#: 934; the rest 17,455), so the mark is 4,200.
+DOSE_MARK_CHARS = 4_200
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.

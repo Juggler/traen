@@ -156,8 +156,8 @@ def block_rows(
 def legend(today: dt.date) -> str:
     """The line above the table: which side each cell reads."""
     return (f"sport and longest cells: done before {iso_week_of(today)}, planned after it, done/planned in it (done "
-            f"through {today.isoformat()}); rehab_min: strength typed rehab or mobility, done when it completed one, "
-            f"not in strength_min; longest_run_km: the farthest run recorded")
+            f"through {today.isoformat()}); rehab_min: strength typed rehab or mobility, not in strength_min; "
+            f"longest_run_km: the farthest run recorded")
 
 
 def _planned(session: Session, weeks: Sequence[str], stored: Sequence[WeekFile], *, today: dt.date) -> dict[str, Tally]:
