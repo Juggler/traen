@@ -144,11 +144,18 @@ code, commit or touch production, and no other model stands in for one that cann
   the same request, the worktree's path and "consult no advisor tool" (one backed by another model
   would mix a second voice into Fable's). Review mode is Codex's read-only sandbox and Antigravity
   with file writes and every state-changing git command denied; the run fails with exit 3 if a
-  file in the worktree changed. After Fable, `git -C <worktree> status --porcelain` is empty.
+  file in the worktree changed (the check reads only that worktree's HEAD, branch and status, so
+  another consult's fetch or worktree does not trip it). Review mode stops a run after 15 minutes
+  unless `--timeout <minutes>` says more: a broad question took Neon 10 to 11 minutes on 12-09.
+  After Fable, `git -C <worktree> status --porcelain` is empty.
 - **What they can do there.** Open, search and read every file and the whole git history (grep,
-  log, blame, show), and run commands that read: Astra inside Codex's read-only sandbox; Neon too,
-  since `agy` 1.5.21 ran its PowerShell although the plugin allows only git's read commands (its
-  file writes stay denied; a write by command would fail the run only inside the worktree), so
+  log, blame, show), but Neon reads no history in a worktree: its `.git` file points into the
+  clone's `.git\worktrees\`, outside Antigravity's sandbox, so `log`, `show` and `blame` fail
+  there and it reads `WORKLOG.md` and `wiki/decisions.md` instead (12-09); a question that needs
+  history names those, or runs Neon from a clone of its own. They run commands that read: Astra
+  inside Codex's read-only sandbox; Neon too, since `agy` 1.5.21 ran its PowerShell although the
+  plugin allows only git's read commands (its file writes stay denied; a write by command would
+  fail the run only inside the worktree), so
   the request's "read only" and the disabled push URL are what hold it outside. None runs the
   tests or the CLI: no `.venv`, no test database, and on 12-02 no Python or `sqlite3` they could
   run, so they read the data's CSVs (PowerShell's `Import-Csv` sums and filters them).
