@@ -16,13 +16,15 @@
   const immersive = $derived(active === "stats" && landscape.current);
   // The width of the screen's column on a wide screen, which the top bar takes too, so Back, the title and
   // Sync line up with the content's edges (desktop review 2026-12-02): Profile's pages are 1040 px, Stats
-  // uses the whole width, and so does the Calendar where it is the grid of four weeks (from 1360 px, the
-  // desktop calendar's D1); every other screen (and a session or activity opened from one) reads at 640.
+  // uses the whole width, and the Calendar where it is the grid of four weeks (from 1360 px, the desktop
+  // calendar's D1) the grid's own 1840 px; every other screen (and a session or activity opened from one)
+  // reads at 640. The grid is not `columned` (no scrollbar gutter on both edges): at 1360 px it fills the
+  // width, and every pixel goes to its days.
   const wideGrid = new MediaQuery(GRID_QUERY);
-  const column = $derived(active === "stats" || (calendar && wideGrid.current) ? null
-    : active === "profile" ? "1040px" : "640px");
+  const grid = $derived(calendar && wideGrid.current);
+  const column = $derived(active === "stats" ? null : grid ? "1840px" : active === "profile" ? "1040px" : "640px");
 </script>
-<div class="shell" class:immersive class:columned={!!column} style={column ? `--column: ${column}` : undefined}>
+<div class="shell" class:immersive class:columned={!!column && !grid} style={column ? `--column: ${column}` : undefined}>
   {#if !immersive}<SideNav {active} {onselect} {withPlan} />{/if}
   <div class="main">
     <!-- Immersive stats owns its gestures (the reel), so the pull-to-refresh layer mounts only on

@@ -184,7 +184,7 @@ def _without_photos(page, edits: list[int]) -> None:
 
 #: Each screen owns its read. Loading and error captures include independent Calendar
 #: and session details as well as Today and Stats; otherwise those screens still draw.
-_READS = re.compile(r"/api/(today|snapshot|plan|plan/weeks|plan/sessions/[^/?]+)(\?|$)")
+_READS = re.compile(r"/api/(today|snapshot|plan|plan/weeks|plan/grid|plan/sessions/[^/?]+)(\?|$)")
 
 
 def _shoot(page, base: str, route: str, stem: Path, *, fail_snapshot: bool = False,
@@ -398,27 +398,44 @@ def test_gallery_empty_week(chromium, dashboard_url):
 def test_gallery_week_states(chromium, dashboard_url):
     """Week's row states the board week never shows (m003 TASK-012, UX-017): two weeks back a missed,
     a done, a modified, a key partly done and an unplanned row; in the commitment week two sessions
-    and a standing commitment. Then the wide split view with the modified session open beside its week."""
+    and a standing commitment."""
     seed.seed_gallery_athlete(SMOKE_EMAIL, week_states=True)
     past = seed.week_monday(SMOKE_EMAIL, -2)
     _capture(chromium, dashboard_url, "week-states", [
         ("week-past", f"#/calendar/{past}"),
         ("week-commitment", f"#/calendar/{seed.week_monday(SMOKE_EMAIL, seed.COMMITMENT_WEEKS)}"),
     ])
-    width, height = VIEWPORTS[-1]
-    context = chromium.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce",
-                                   service_workers="block")
-    try:
-        page = context.new_page()
-        _sign_in(page, dashboard_url)
-        page.goto(f"{dashboard_url}/#/calendar/{past}")
-        page.locator(f'[data-session="{seed.STATES_MODIFIED}"]').click()
-        expect(page.locator(f'[data-session="{seed.STATES_MODIFIED}"]')).to_have_attribute("aria-current", "true",
-                                                                                          timeout=TIMEOUT)
-        _settle(page)
-        page.screenshot(path=str(OUT / "week-states" / f"week-past-modified-selected__{width}x{height}.png"))
-    finally:
-        context.close()
+
+
+#: The widths the Calendar's grid is drawn at (from 1360 px; the owner's screen is 3440 x 1440).
+GRID_VIEWPORTS: tuple[tuple[int, int], ...] = ((1360, 900), (1440, 900), (1920, 1080), (3440, 1440))
+
+
+def test_gallery_calendar_grid(chromium, dashboard_url):
+    """The Calendar from 1360 px, the grid of four weeks (the desktop calendar's design, draft 2): around
+    this week, and around the week before last, whose rows hold every state a tile takes (missed, done,
+    modified, partly done, unplanned); then, at 1440 px, the modified session open in the side sheet."""
+    seed.seed_gallery_athlete(SMOKE_EMAIL, week_states=True)
+    states = seed.week_monday(SMOKE_EMAIL, -1)  # its rows: two weeks back to next week
+    for width, height in GRID_VIEWPORTS:
+        context = chromium.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce",
+                                       service_workers="block")
+        try:
+            page = context.new_page()
+            _sign_in(page, dashboard_url)
+            for name, route in (("grid", "#/calendar"), ("grid-states", f"#/calendar/{states}")):
+                _shoot(page, dashboard_url, route, OUT / "calendar-grid" / f"{name}__{width}x{height}")
+            if width == 1440:
+                page.goto("about:blank")
+                page.goto(f"{dashboard_url}/#/calendar/{states}")
+                tile = page.locator(f'section.wrow [data-session="{seed.STATES_MODIFIED}"]')
+                tile.click()
+                expect(tile).to_have_attribute("aria-current", "true", timeout=TIMEOUT)
+                expect(page.get_by_role("dialog").locator("div.detail")).to_be_visible(timeout=TIMEOUT)
+                _settle(page)
+                page.screenshot(path=str(OUT / "calendar-grid" / f"grid-sheet__{width}x{height}.png"))
+        finally:
+            context.close()
     _write_contact_sheet()
 
 

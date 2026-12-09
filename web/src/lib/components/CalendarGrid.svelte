@@ -224,7 +224,7 @@
   .days { list-style: none; margin: 0; padding: 0; flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
           min-width: 0; }
   .day { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 132px;
-         padding: var(--space-2) var(--space-2) var(--space-3); }
+         padding: var(--space-2) calc(var(--space-2) - 2px) var(--space-3); }
   .day + .day { border-left: 1px solid var(--divider); }
   /* A week with nothing planned says so once, across the foot of its days. */
   .withquiet .day { padding-bottom: calc(var(--space-6) + var(--space-2)); }

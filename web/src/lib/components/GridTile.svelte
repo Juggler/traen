@@ -25,7 +25,7 @@
 
 {#snippet inner()}
   <span class="head">
-    <span class="glyph"><SportGlyph sport={glyph} size={18} bare muted={quiet} /></span>
+    <span class="glyph"><SportGlyph sport={glyph} size={16} bare muted={quiet} /></span>
     <span class="title">{title}</span><span class="sr">{`, ${SPORT_LABEL[sport] ?? SPORT_LABEL.other}`}</span>
   </span>
   {#each lines as line, i (i)}
@@ -44,7 +44,7 @@
 
 <style>
   .tile { position: relative; display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 0;
-          padding: var(--space-2) var(--space-2) var(--space-2) calc(var(--space-2) + 2px);
+          padding: var(--space-2) calc(var(--space-2) - 2px) var(--space-2) calc(var(--space-2) + 2px);
           border: 1px solid var(--border-control); border-radius: var(--r-input); background: var(--surface);
           text-align: left; color: var(--ink-1); font: 500 var(--fs-meta)/1.3 var(--font-ui); }
   button.tile { cursor: pointer; }
@@ -66,8 +66,12 @@
   /* The glyph in its own column, the title beside it on up to three lines. */
   .head { display: flex; align-items: flex-start; gap: var(--space-1); min-width: 0; margin-bottom: 2px; }
   .glyph { flex: 0 0 auto; display: inline-flex; padding-top: 1px; }
+  /* A word breaks only where it cannot fit a line of its own. */
   .title { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
-           font: 600 var(--fs-small)/1.25 var(--font-ui); color: var(--ink-0); overflow-wrap: anywhere; text-wrap: pretty; }
+           font: 600 var(--fs-small)/1.25 var(--font-ui); color: var(--ink-0); overflow-wrap: break-word;
+           text-wrap: pretty; }
+  /* Under 1500 px a day is about 110 px: the title a size down, so a word such as "Endurance" keeps its line. */
+  @media (max-width: 1499px) { .title { font-size: var(--fs-meta); } }
   .quiet .title { font-weight: 500; color: var(--ink-1); }
   .missed .title { color: var(--ink-2); }
 
