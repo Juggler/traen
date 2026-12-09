@@ -189,6 +189,20 @@ def test_the_answer_has_a_sports_table_whose_rows_sum_to_each_week():
     assert float(w44_run["planned_tss"]) > 0 and sum(by_basis.values()) == pytest.approx(float(w44_run["planned_tss"]))
 
 
+def test_in_the_week_under_way_each_sports_planned_load_is_what_is_still_to_come():
+    """The anchor's week is part-lived: its row and each sport's hold only what is still to come
+    (BH-26), the week's executed load beside its own row, and the sports label says so."""
+    from traen.analytics.forecast.models import SPORT_COLUMNS
+
+    _history()
+    payload = _forecast()
+    week = _week(payload, "2026-W42")
+    assert week["executed_tss"] > 0 and week["planned_tss"] == 0.0
+    rows = [dict(zip(SPORT_COLUMNS, line.split("\t"), strict=True)) for line in payload["sports"].splitlines()[1:]]
+    assert {float(row["planned_tss"]) for row in rows if row["iso_week"] == "2026-W42"} == {0.0}
+    assert "in the week under way, only what is still to come" in payload["labels"]["sports"]
+
+
 def test_without_history_or_plan_a_sport_has_no_row():
     payload = _forecast()
     sports = {line.split("\t")[1] for line in payload["sports"].splitlines()[1:]}

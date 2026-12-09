@@ -190,7 +190,8 @@ class SportWeekProjection(BaseModel):
 SPORT_COLUMNS = list(SportWeekProjection.model_fields)
 #: What the per-sport rows are, in ``ForecastResult.labels`` beside the CTL, ATL and TSB labels.
 SPORTS_LABEL = (
-    "each sport's planned load (planned_by_basis: what it stands on) and its CTL, ATL and TSB at the week's end: "
+    "each sport's planned load (planned_by_basis: what it stands on; in the week under way, only what is still to "
+    "come) and its CTL, ATL and TSB at the week's end: "
     "the same averages over that sport's load alone, started from its own recorded history; the rows, other "
     "included, sum to the week's. strength includes rehab and mobility routines; a swim's load is a flat rate on "
     "its minutes"

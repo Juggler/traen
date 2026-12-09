@@ -11,7 +11,7 @@ Beside the total, the forecast gives each sport's rows, `other` included: the we
 sport, with what it stands on, and its closing CTL, ATL and TSB. Each sport starts from its own recorded
 history as the `fitness` table counts it and takes only its own sessions and commitments, by the total's
 arithmetic, so the sports' rows sum to the week's within rounding (E-S213). A sport is shown when its history
-or its plan holds load. Strength holds the rehab and mobility sessions planned as strength; a swim's load is
+or its plan holds load. In the week under way, a sport's planned load is what is still to come. Strength holds the rehab and mobility sessions planned as strength; a swim's load is
 its flat rate. No TSB band is named per sport: the bands were set for the total (WORKLOG D227).
 
 ## Works when
