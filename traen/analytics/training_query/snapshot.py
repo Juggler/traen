@@ -12,8 +12,9 @@ The rules every table of it keeps (``dictionary`` says what each column means):
 - **Cached by version.** Kept in process memory as ``Connection.serialize()`` bytes, one entry per
   athlete (at most ``CACHED_ATHLETES``, and at most ``CACHE_BYTES`` in all, the least recently
   used leaving first), keyed by the athlete, the data version, ``SNAPSHOT_BUILD``,
-  the athlete's today and zone. Every committed write to the athlete's data moves the version
-  (the ``bump_athlete_data_version`` trigger, ``traen.pages.cache``), so the next query rebuilds;
+  the athlete's today and zone, and how it holds illness. Every committed write to the athlete's
+  data moves the version (the ``bump_athlete_data_version`` trigger, ``traen.pages.cache``; a plan
+  item write included), so the next query rebuilds;
   a write during a build lands in a later version, never in this one. Raise ``SNAPSHOT_BUILD``
   when a table or a rule here changes. Each query deserializes a fresh connection
   (``sqlite_run``); nothing touches disk.
@@ -31,6 +32,13 @@ The rules every table of it keeps (``dictionary`` says what each column means):
 - **No athlete words.** The only free text is ``activities.title`` and ``planned_sessions.title``,
   cut to ``TITLE_CHARS``; notes are a ``has_notes`` flag. The one field no other read serves is
   Garmin's ``deviceId`` (``activities.device``).
+- **Illness by its id alone** (WORKLOG D219). ``days.illness_id`` is the recorded illness whose days
+  hold the day, by the one rule (``traen.plan.items_read.illness_spans`` and ``ill_days``), never its
+  text. The plan store is fenced from the read-only role, so a snapshot is built three ways, each its
+  own cache entry: ``read``; ``not_read`` where the role cannot read the store (the column is
+  dropped and the answer's note says so); ``left_out`` for the advisors' export
+  (``traen db export-snapshot``, D208: training numbers only), which never reads the store and drops
+  the column and its dictionary row.
 - **NULL is unmeasured**, never 0, and a unit ends a column's name.
 
 Cost: a handful of bulk reads (the activity history, the raw rows' type and device, the reports,
@@ -47,7 +55,7 @@ import sqlite3
 import time
 import uuid
 from collections import OrderedDict
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import structlog
 from sqlalchemy import func, select
@@ -86,6 +94,7 @@ from traen.enums import LoadBasis, SportType
 from traen.interactions.session_report import reports_by_raw_id
 from traen.memo import analytics_memo
 from traen.plan.dates import iso_week_of, monday_of, weekday_abbr
+from traen.plan.items_read import ill_days, illness_spans, items_readable
 from traen.plan.loader import load_all_weeks_into_memo
 from traen.plan.match_source import planned_session_to_dict
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS, ConditionsState
@@ -97,7 +106,7 @@ logger = structlog.get_logger(__name__)
 
 #: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
 #: build is never served.
-SNAPSHOT_BUILD = 2
+SNAPSHOT_BUILD = 3
 TITLE_CHARS = 60
 FUTURE_DAYS = 28
 THRESHOLD_MONTHS = 24
@@ -115,6 +124,10 @@ _SPAN_COLUMNS: dict[str, str | None] = {
 }
 
 
+#: How a snapshot holds the recorded illnesses (the module docstring).
+IllnessMode = Literal["read", "not_read", "left_out"]
+
+
 class Snapshot(NamedTuple):
     athlete_id: uuid.UUID
     key: tuple
@@ -128,9 +141,16 @@ class Snapshot(NamedTuple):
     #: Each table's date span and row count, as the 0-row answer prints it.
     spans: dict[str, str]
     build_ms: int
+    #: How it holds illness (the module docstring): read, not_read or left_out.
+    illness: IllnessMode = "read"
 
 
 _CACHE: OrderedDict[uuid.UUID, Snapshot] = OrderedDict()
+
+#: What the answer's note says of a snapshot built where the role cannot read the plan store.
+ILLNESS_NOT_READ_NOTE = "days.illness_id left out: this connection's role cannot read the plan store"
+#: The column a snapshot without the plan store drops, with its dictionary row.
+_ILLNESS_COLUMN = ("days", "illness_id")
 
 
 def clear_cache() -> None:
@@ -138,10 +158,12 @@ def clear_cache() -> None:
     _CACHE.clear()
 
 
-def current_snapshot(session: Session) -> Snapshot:
+def current_snapshot(session: Session, *, illness: bool = True) -> Snapshot:
     """The athlete in scope's snapshot at its current data version: the cached one when the
-    version, build, day and zone still match, else a new build. ``session`` must not have begun
-    its transaction: this opens it read-only and REPEATABLE READ."""
+    version, build, day, zone and illness mode still match, else a new build. ``session`` must not
+    have begun its transaction: this opens it read-only and REPEATABLE READ. ``illness`` False is
+    the export's: the plan store is never read and ``days.illness_id`` is left out; True reads it
+    where the role can (``items_readable``), else leaves it out as ``not_read``."""
     athlete_id = current_athlete_id()
     # The scope's zone first: its read of the athlete row runs on a connection of its own, before
     # this transaction takes one.
@@ -156,12 +178,13 @@ def current_snapshot(session: Session) -> Snapshot:
     if stamped != str(athlete_id):
         raise RuntimeError("the transaction's athlete is not the scope's: the scope was entered too late")
     today = athlete_today(zone)
-    key = (int(version), SNAPSHOT_BUILD, today, zone_label(zone))
+    mode: IllnessMode = ("read" if items_readable(session) else "not_read") if illness else "left_out"
+    key = (int(version), SNAPSHOT_BUILD, today, zone_label(zone), mode)
     cached = _CACHE.get(athlete_id)
     if cached is not None and cached.key == key:
         _CACHE.move_to_end(athlete_id)
         return cached
-    snapshot = _build(session, athlete_id, key, today, zone)
+    snapshot = _build(session, athlete_id, key, today, zone, mode)
     _CACHE[athlete_id] = snapshot
     _CACHE.move_to_end(athlete_id)
     while len(_CACHE) > CACHED_ATHLETES or (
@@ -171,22 +194,27 @@ def current_snapshot(session: Session) -> Snapshot:
     return snapshot
 
 
-def _build(session: Session, athlete_id: uuid.UUID, key: tuple, today: dt.date, zone: dt.tzinfo) -> Snapshot:
+def _build(
+    session: Session, athlete_id: uuid.UUID, key: tuple, today: dt.date, zone: dt.tzinfo, mode: IllnessMode,
+) -> Snapshot:
     started = time.perf_counter()
     read_at = dt.datetime.now(dt.timezone.utc).astimezone(zone)
     # A fresh request memo in bulk mode: every windowed read below is a slice of one load, and the
     # plan's weeks are read in this session (not one of their own), inside this transaction.
     with analytics_memo():
         load_all_weeks_into_memo(session)
-        tables, last_sync = _collect(session, today, zone)
+        tables, last_sync = _collect(session, today, zone, illness=mode == "read")
+    dropped = frozenset() if mode == "read" else frozenset({_ILLNESS_COLUMN})
     conn = sqlite3.connect(":memory:")
     try:
         conn.executescript(DDL)
+        for table, column in sorted(dropped):
+            conn.execute(f"ALTER TABLE {table} DROP COLUMN {column}")  # the names are this module's
         for name, rows in tables.items():
-            _insert(conn, name, rows)
+            _insert(conn, name, rows, dropped)
         conn.executemany(
             f"INSERT INTO data_dictionary VALUES ({', '.join('?' * len(column_names('data_dictionary')))})",
-            dictionary_rows(),
+            [row for row in dictionary_rows() if (row[0], row[1]) not in dropped],
         )
         conn.commit()
         spans = _spans(conn)
@@ -201,14 +229,17 @@ def _build(session: Session, athlete_id: uuid.UUID, key: tuple, today: dt.date, 
     return Snapshot(
         athlete_id=athlete_id, key=key, data=data, today=today, zone=key[3], read_at=read_at,
         last_sync=athlete_local(last_sync, zone) if last_sync is not None else None, spans=spans,
-        build_ms=build_ms,
+        build_ms=build_ms, illness=mode,
     )
 
 
-def _insert(conn: sqlite3.Connection, table: str, rows: list[dict[str, Any]]) -> None:
-    """Insert ``rows`` by the table's dictionary columns. A row with a column more or less than
-    the table has fails the build: the dictionary and the builder never drift apart silently."""
-    columns = column_names(table)
+def _insert(
+    conn: sqlite3.Connection, table: str, rows: list[dict[str, Any]], dropped: frozenset[tuple[str, str]],
+) -> None:
+    """Insert ``rows`` by the table's dictionary columns, less those ``dropped``. A row with a column
+    more or less than the table has fails the build: the dictionary and the builder never drift
+    apart silently."""
+    columns = [c for c in column_names(table) if (table, c) not in dropped]
     values = []
     for row in rows:
         if len(row) != len(columns):
@@ -240,14 +271,18 @@ class _Raw(NamedTuple):
     device: str | None
 
 
-def _collect(session: Session, today: dt.date, zone: dt.tzinfo) -> tuple[dict[str, list[dict]], dt.datetime | None]:
+def _collect(
+    session: Session, today: dt.date, zone: dt.tzinfo, *, illness: bool,
+) -> tuple[dict[str, list[dict]], dt.datetime | None]:
     activities = all_activities(session)
     raws = _raw_facts(session)
     day_of = {a.id: athlete_day(a.started_at, zone) for a in activities}
     planned, links, last_planned = _planned_rows(session, today)
     first = min(day_of.values(), default=today)
+    start, end = min(first, today), max(today + dt.timedelta(days=FUTURE_DAYS), last_planned)
+    ill = ill_days(illness_spans(session, today=today), start, end, today=today) if illness else None
     tables = {
-        "days": _day_rows(min(first, today), max(today + dt.timedelta(days=FUTURE_DAYS), last_planned), today),
+        "days": _day_rows(start, end, today, ill),
         "activities": _activity_rows(session, activities, raws, links, zone),
         **_split_rows(session, activities, raws),
         "zones": _zone_rows(activities, raws, day_of),
@@ -277,11 +312,15 @@ def _r(value: float | None, digits: int = 1) -> float | None:
     return None if value is None else round(float(value), digits)
 
 
-def _day_rows(start: dt.date, end: dt.date, today: dt.date) -> list[dict]:
-    return [
-        {"date": day.isoformat(), **_calendar(day), "is_today": int(day == today), "is_future": int(day > today)}
-        for day in (start + dt.timedelta(days=i) for i in range((end - start).days + 1))
-    ]
+def _day_rows(start: dt.date, end: dt.date, today: dt.date, ill: dict[dt.date, str] | None) -> list[dict]:
+    """One row per day; with ``ill`` (each ill day's illness id), its ``illness_id``, else none."""
+    rows = []
+    for day in (start + dt.timedelta(days=i) for i in range((end - start).days + 1)):
+        row = {"date": day.isoformat(), **_calendar(day), "is_today": int(day == today), "is_future": int(day > today)}
+        if ill is not None:
+            row["illness_id"] = ill.get(day)
+        rows.append(row)
+    return rows
 
 
 def _raw_facts(session: Session) -> dict[uuid.UUID, _Raw]:
