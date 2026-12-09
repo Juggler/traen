@@ -216,8 +216,7 @@ def test_a_commitment_is_never_a_hard_session_and_never_enters_the_timeline():
 
 def test_recovery_counts_authored_rest_days_and_says_how_many_carry_a_commitment():
     section = build_recovery_section(
-        week=ONE_RIDE, prev_week=week_before(ONE_RIDE), daily_tss={},
-        occurrences=_ten_occurrences(),
+        week=ONE_RIDE, daily_tss={}, training_days=(), occurrences=_ten_occurrences(),
     )
 
     assert section.exposure_scope == "authored_only"
@@ -236,20 +235,21 @@ def test_every_section_declares_a_scope_from_the_one_vocabulary():
     scopes = set(get_args(ExposureScope))
     ramp, _ = _ramp(occurrences=_ten_occurrences())
     spacing = build_spacing_section(week=ONE_RIDE, prev_week=week_before(ONE_RIDE))
-    recovery = build_recovery_section(
-        week=ONE_RIDE, prev_week=week_before(ONE_RIDE), daily_tss={},
-    )
+    recovery = build_recovery_section(week=ONE_RIDE, daily_tss={}, training_days=())
 
     declared = {
         "ramp": ramp.exposure_scope,
         "spacing": spacing.exposure_scope,
         "recovery": recovery.exposure_scope,
+        # The training days in a row reach back past the plan, into what was recorded (D223).
+        "recovery's training days in a row": recovery.max_consecutive_training_days_scope,
     }
-    assert set(declared.values()) <= scopes
+    assert set(declared.values()) == scopes
     assert declared == {
         "ramp": "authored_and_commitments",
         "spacing": "authored_only",
         "recovery": "authored_only",
+        "recovery's training days in a row": "recorded_then_authored",
     }
 
 

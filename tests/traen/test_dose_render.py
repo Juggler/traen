@@ -308,7 +308,7 @@ def test_a_longest_run_with_nothing_to_measure_it_against_says_so():
     sport, spike, week, _later = _changed(["2026-W27"], before, after, {("2026-W27", "run")})
     assert "longest none → 75 min" in sport
     assert spike == "2026-W27 run spike: no run in the 30 days before the week"
-    assert week == "2026-W27: rest days 6 → 5"
+    assert week == "2026-W27: planned rest days 6 → 5"
 
 
 def test_a_move_that_puts_two_hard_days_side_by_side_shows_in_hard_and_rest_not_in_minutes():
@@ -322,7 +322,7 @@ def test_a_move_that_puts_two_hard_days_side_by_side_shows_in_hard_and_rest_not_
     assert sport == "2026-W27 run: planned 90 → 90 min (0) · sessions 2 → 2 · longest 50 → 50 min"
     # Tue → Thu is 2 days apart, Tue → Wed 1.
     assert week == ("2026-W27: hard moved run 2026-07-02 → 2026-07-01 threshold · hard sessions, fewest days apart "
-                    "(seam included) 2 → 1 · training days in a row into the week 1 → 2")
+                    "(seam included) 2 → 1 · training days in a row 1 → 2")
 
 
 def test_a_hard_day_moved_next_to_another_shows_in_the_days_apart_though_the_streak_does_not_move():
@@ -357,8 +357,8 @@ def test_a_move_across_weeks_counts_in_both_weeks():
     assert next_bike.startswith("2026-W28 bike: planned 0 → 75 min (+75) · sessions 0 → 1 · longest none → 75 min")
     moved = "quality (not hard) moved bike 2026-07-02 → 2026-07-07 sweet_spot"
     # Tuesday's run, before today, was not recorded: the ride was the week's one training day.
-    assert this_week == f"2026-W27: {moved} · rest days 5 → 6 · training days in a row into the week 1 → 0"
-    assert next_week == f"2026-W28: {moved} · rest days 6 → 5"
+    assert this_week == f"2026-W27: {moved} · planned rest days 5 → 6 · training days in a row 1 → 0"
+    assert next_week == f"2026-W28: {moved} · planned rest days 6 → 5"
     assert later == dose.LATER_WEEKS
 
 
@@ -401,7 +401,8 @@ def test_the_estimates_count_strength_by_reason_and_name_the_flat_rate_swims_apa
     ]))
     _, shown = _rendered("2026-W27", [week_file])
     assert shown.week.endswith(
-        " · load at low confidence: 1 of 2 sessions (coarse_strength 1), 1 swim on the flat rate alone not counted")
+        " · load at low confidence: 1 of 2 sessions (coarse_strength 1), 1 swim on the flat rate alone, not in that "
+        "count")
 
 
 def test_one_session_reads_in_the_singular_with_its_reason():
@@ -448,9 +449,10 @@ def test_the_week_is_numbers_and_names_never_a_verdict():
                           "confidence: 2 of 2 sessions (anchor_unusable 2)")
     # Tuesday's run was not recorded: missed, and no training day (D223).
     assert shown.days == [
-        "rest days 5 · training days in a row into the week: 1", "Mon 06-29 rest",
-        "Tue 06-30 run 50 easy missed = 50 min · load 41", "Wed 07-01 rest", "Thu 07-02 rest", "Fri 07-03 rest",
-        "Sat 07-04 run 95 easy long = 95 min · load 78", "Sun 07-05 rest"]
+        "planned rest days 5 · training days in a row (recorded to yesterday, then planned): 1",
+        "Mon 2026-06-29 rest", "Tue 2026-06-30 run 50 easy missed = 50 min · load 41", "Wed 2026-07-01 rest",
+        "Thu 2026-07-02 rest", "Fri 2026-07-03 rest", "Sat 2026-07-04 run 95 easy long = 95 min · load 78",
+        "Sun 2026-07-05 rest"]
     text = " ".join(str(v) for v in shown.model_dump().values()).lower()
     for word in ("warning", "too ", "should", "risk", "ratio", "consider", "safe", "spike check", "x the"):
         assert word not in text, word

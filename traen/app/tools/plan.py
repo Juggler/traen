@@ -186,7 +186,8 @@ def plan_session(session_id: Annotated[str, Field(description=_SESSION_ID_DESC)]
 # season plan carried (phases, availability, races, key-session links, acceptances) left
 # with it. The sections count different exposures and each says which in
 # `exposure_scope`: the ramp is authored_and_commitments (its 28-day executed baseline
-# already holds every commute), the other sections authored_only.
+# already holds every commute), the other sections authored_only, but recovery's training
+# days in a row, recorded_then_authored (`max_consecutive_training_days_scope`, D223).
 def plan_audit(
     start: Annotated[
         dt.date | None, Field(description="First date (YYYY-MM-DD). Default: this week, or the draft's weeks.")

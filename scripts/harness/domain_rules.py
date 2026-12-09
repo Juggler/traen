@@ -778,11 +778,13 @@ AUDIT_SECTION_MODELS = (
     "SpacingSection",
     "RecoverySection",
 )
-#: The closed vocabulary. Adding a third kind of exposure means teaching this
-#: check and the published `plan_audit` contract, in that order.
+#: The closed vocabulary. Adding a kind of exposure means teaching this
+#: check and the published `plan_audit` contract, in that order. The third,
+#: `recorded_then_authored`, is the training days in a row's alone (WORKLOG D223).
 AUDIT_EXPOSURE_SCOPES = (
     "authored_only",
     "authored_and_commitments",
+    "recorded_then_authored",
 )
 
 

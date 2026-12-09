@@ -75,8 +75,9 @@ def _activity(sport: str, day: dt.date, minutes: float = 40, *, activity_id: str
 
 def _audit(weeks: Sequence[str], plan: Sequence[WeekFile], *, activities: Sequence = (),
            kinds: Mapping[str, str] | None = None, occurrences: Sequence[CommitmentOccurrence] = (),
-           done: frozenset[str] = frozenset(), today: dt.date = TODAY) -> DatedAudit:
-    """The audit of ``weeks``; ``kinds`` maps an activity id to its kind, for every week alike."""
+           done: Mapping[str, dt.date] | None = None, today: dt.date = TODAY) -> DatedAudit:
+    """The audit of ``weeks``; ``kinds`` maps an activity id to its kind, for every week alike, and
+    ``done`` a done session's id to its activity's day."""
     overlaid = [
         OverlaidSession(session=s, iso_week=w.iso_week, date=session_date(w.iso_week, s.day), ordinal=i)
         for w in plan for i, s in enumerate(w.sessions)
@@ -97,6 +98,12 @@ def _days(iso: str, plan: Sequence[WeekFile], **kwargs) -> list[str]:
     return dose.render_week(week, item=None, today=kwargs.get("today", TODAY)).days
 
 
+def _first(rest: str, in_a_row: str) -> str:
+    """The days' first line: ``rest`` the planned rest days and what they held."""
+    return (f"planned rest days {rest} · training days in a row (recorded to yesterday, then "
+            f"planned): {in_a_row}")
+
+
 # ── one definition, both sides of today (E-S208) ─────────────────────────────
 
 
@@ -107,7 +114,7 @@ def _days(iso: str, plan: Sequence[WeekFile], **kwargs) -> list[str]:
 def test_an_authored_session_and_a_recorded_activity_make_a_training_day_by_one_rule(sport, kind, expected):
     """The same kind of session counts the same planned and recorded: a run, ride, swim or strength
     session does; rehab, the other sport (walks, hikes, yoga) and a commitment do not."""
-    recorded = is_training_activity(sport, rehab=kind == "rehab", commitment=kind == "commitment")
+    recorded = is_training_activity(sport, kind)
     assert recorded is expected
     if kind == "commitment":  # a commitment is never an authored session: it is an occurrence
         return
@@ -119,6 +126,15 @@ def test_an_authored_session_and_a_recorded_activity_make_a_training_day_by_one_
     (session,) = _week("2026-W28", text).sessions
     assert is_training_session(session) is expected
     assert TRAINING_SPORTS == {"run", "bike", "swim", "strength"}
+
+
+@pytest.mark.parametrize("sport, kind, expected", [
+    ("other", "run", True), ("other", "bike", True), ("strength", "rehab", False), ("strength", "other", False),
+])
+def test_a_recording_linked_to_a_session_counts_as_that_session_whatever_its_own_sport(sport, kind, expected):
+    """A race recorded as one multisport file, or a ride as an e-bike ride, that completed a planned run or
+    ride makes a training day; one that completed rehab, or an ``other`` session, makes none (E-S208)."""
+    assert is_training_activity(sport, kind) is expected
 
 
 @pytest.mark.parametrize("kind", sorted(REHAB_TYPES))
@@ -134,8 +150,8 @@ def test_monday_rehab_alone_is_a_rest_day_and_breaks_the_run_of_training_days():
     this = _week("2026-W27", *(_run(d, f"s_tdmon27{d}") for d in ("wed", "thu", "fri", "sat", "sun")))
     following = _week("2026-W28", _rehab("mon", "s_tdmon28mon"), *(_run(d, f"s_tdmon28{d}") for d in _DAYS[1:]))
     days = _days("2026-W28", [this, following])
-    assert days[0] == "rest days 1 (1 with rehab only) · training days in a row into the week: 6"
-    assert days[1] == "Mon 07-06 rest · rehab 20 = 20 min · load 10"
+    assert days[0] == _first("1 (1 with rehab only)", "6")
+    assert days[1] == "Mon 2026-07-06 rest · rehab 20 = 20 min · load 10"
 
 
 def test_rehab_beside_a_run_is_a_training_day_and_the_run_reaches_back_through_it():
@@ -143,8 +159,8 @@ def test_rehab_beside_a_run_is_a_training_day_and_the_run_reaches_back_through_i
     following = _week("2026-W28", _rehab("mon", "s_tdbes28reh"), *(_run(d, f"s_tdbes28{d}") for d in _DAYS))
     days = _days("2026-W28", [this, following])
     # Wednesday (today) to next Sunday: 12 days.
-    assert days[0] == "rest days 0 · training days in a row into the week: 12"
-    assert days[1] == "Mon 07-06 rehab 20 · run 40 easy = 60 min · load 43"
+    assert days[0] == _first("0", "12")
+    assert days[1] == "Mon 2026-07-06 rehab 20 · run 40 easy = 60 min · load 43"
 
 
 def test_the_days_before_today_read_as_recorded_by_the_same_rule():
@@ -155,15 +171,29 @@ def test_the_days_before_today_read_as_recorded_by_the_same_rule():
     monday, tuesday = dt.date(2026, 6, 29), dt.date(2026, 6, 30)
     # Tuesday: strength, recorded and linked to nothing; Monday: the planned run was not recorded.
     unlinked = [_activity("strength", tuesday)]
-    assert _days("2026-W27", plan, activities=unlinked)[0].endswith("in a row into the week: 6")
+    assert _days("2026-W27", plan, activities=unlinked)[0].endswith("then planned): 6")
     for sport, kind in (("strength", "rehab"), ("bike", "commitment"), ("other", None)):
         one = _activity(sport, tuesday, activity_id=f"a_td_{sport}")
         kinds = {one.id: kind} if kind else {}
         # Tuesday is no training day, so the run starts today.
-        assert _days("2026-W27", plan, activities=[one], kinds=kinds)[0].endswith("in a row into the week: 5"), sport
+        assert _days("2026-W27", plan, activities=[one], kinds=kinds)[0].endswith("then planned): 5"), sport
     # Monday recorded too: Monday to Sunday.
     both = [_activity("run", monday), _activity("strength", tuesday)]
-    assert _days("2026-W27", plan, activities=both)[0].endswith("in a row into the week: 7")
+    assert _days("2026-W27", plan, activities=both)[0].endswith("then planned): 7")
+
+
+def test_a_recording_before_today_counts_as_the_session_it_completed_and_an_unlinked_other_one_breaks_the_run():
+    """Runs planned every day of the week. Tuesday was recorded as one multisport file the matcher linked to
+    Tuesday's run: it counts, so the run reaches Monday. Recorded as rowing or on an elliptical (``other``) and
+    linked to nothing, it does not: the run starts today, and Monday's run, recorded too, stands alone."""
+    plan = [_week("2026-W27", *(_run(d, f"s_tdlnk27{d}") for d in _DAYS))]
+    monday, tuesday = dt.date(2026, 6, 29), dt.date(2026, 6, 30)
+    race = _activity("other", tuesday, activity_id="a_td_multisport")
+    days = _days("2026-W27", plan, activities=[_activity("run", monday), race], kinds={race.id: "run"})
+    assert days[0] == _first("0", "7")
+    for name in ("rowing", "elliptical"):
+        unlinked = _activity("other", tuesday, activity_id=f"a_td_{name}")
+        assert _days("2026-W27", plan, activities=[_activity("run", monday), unlinked])[0] == _first("0", "5"), name
 
 
 @pytest.mark.parametrize("recorded, shown", [(40, "40"), (95, f"{STREAK_CAP_DAYS}+")])
@@ -173,7 +203,7 @@ def test_recorded_days_run_into_the_week_past_two_weeks_and_stop_at_the_cap(reco
     plan = [_week("2026-W27", _run("wed", "s_tdcap27wed"))]
     activities = [_activity("run", TODAY - dt.timedelta(days=n)) for n in range(1, recorded)]
     days = _days("2026-W27", plan, activities=activities)
-    assert days[0] == f"rest days 6 · training days in a row into the week: {shown}"
+    assert days[0] == _first("6", shown)
 
 
 def test_the_seam_at_today_is_counted_once():
@@ -181,11 +211,25 @@ def test_the_seam_at_today_is_counted_once():
     unplanned recording today with no session planned makes no training day (today reads the plan)."""
     plan = [_week("2026-W27", _run("wed", "s_tdseam0001"))]
     yesterday = _activity("run", TODAY - dt.timedelta(days=1))
-    done = _days("2026-W27", plan, activities=[yesterday, _activity("run", TODAY)], done=frozenset({"s_tdseam0001"}))
-    assert done[0] == "rest days 6 · training days in a row into the week: 2"
-    assert done[3] == "Wed 07-01 run 40 easy done = 40 min · load 33"
+    done = _days("2026-W27", plan, activities=[yesterday, _activity("run", TODAY)], done={"s_tdseam0001": TODAY})
+    assert done[0] == _first("6", "2")
+    assert done[3] == "Wed 2026-07-01 run 40 easy done = 40 min · load 33"
     unplanned = _days("2026-W27", [_week("2026-W27")], activities=[yesterday, _activity("run", TODAY)])
-    assert unplanned[0] == "rest days 7 · training days in a row into the week: 1"
+    assert unplanned[0] == _first("7", "1")
+
+
+def test_a_session_done_on_another_day_counts_on_its_activitys_day_alone():
+    """Today's run, done yesterday (the sync's day-shifted link): yesterday is the recording's, and today
+    is no training day too, so one day, not two. Tomorrow's run done today counts today, not tomorrow."""
+    plan = [_week("2026-W27", _run("wed", "s_tdshift001"))]
+    yesterday = _activity("run", TODAY - dt.timedelta(days=1))
+    days = _days("2026-W27", plan, activities=[yesterday], done={"s_tdshift001": TODAY - dt.timedelta(days=1)})
+    assert days[0] == _first("6", "1")
+    assert days[3] == "Wed 2026-07-01 run 40 easy done = 40 min · load 33"
+    ahead = [_week("2026-W27", _run("thu", "s_tdshift002"), _run("sat", "s_tdshift003"))]
+    days = _days("2026-W27", ahead, activities=[yesterday], done={"s_tdshift002": TODAY})
+    # Yesterday and today in a row; Thursday, its session done, and Friday are none, Saturday is one.
+    assert days[0] == _first("5", "2")
 
 
 # ── each day as planned (A1, E-S209) ─────────────────────────────────────────
@@ -209,14 +253,14 @@ def test_each_day_prints_its_sessions_by_their_own_types_and_the_commitments_apa
     )]
     days = _days("2026-W28", plan, occurrences=[commute])
     assert days == [
-        "rest days 4 (1 with an other session, 1 with a commitment) · training days in a row into the week: 1",
-        "Mon 07-06 rehab 20 · swim 60 easy = 80 min · load 60",
-        "Tue 07-07 rest · bike 25 commitment = 25 min · load 10",
-        "Wed 07-08 mobility 15 · strength full_body 28 d6 · swim 90 hard = 133 min · load 96",
-        "Thu 07-09 rest · other 30 = 30 min · load 8",
-        "Fri 07-10 rest",
-        "Sat 07-11 rest",
-        "Sun 07-12 run 60 easy long · strength lower 22 d7 = 82 min · load 60",
+        _first("4 (1 with an other session, 1 with a commitment)", "1"),
+        "Mon 2026-07-06 rehab 20 · swim 60 easy = 80 min · load 60",
+        "Tue 2026-07-07 rest · bike 25 commitment = 25 min · load 10",
+        "Wed 2026-07-08 mobility 15 · strength full_body 28 d6 · swim 90 hard = 133 min · load 96",
+        "Thu 2026-07-09 rest · other 30 = 30 min · load 8",
+        "Fri 2026-07-10 rest",
+        "Sat 2026-07-11 rest",
+        "Sun 2026-07-12 run 60 easy long · strength lower 22 d7 = 82 min · load 60",
     ]
     text = " ".join(days).lower()
     for word in ("heavy", "warning", "too ", "should", "risk", "ratio", "consider"):
@@ -227,10 +271,27 @@ def test_a_past_day_names_each_session_done_or_missed_and_a_planned_one_nothing(
     plan = [_week("2026-W27", _run("mon", "s_tdpast0001"), _run("tue", "s_tdpast0002"),
                   _run("thu", "s_tdpast0003"))]
     days = _days("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 29))],
-                 done=frozenset({"s_tdpast0001"}))
-    assert days[1:5] == ["Mon 06-29 run 40 easy done = 40 min · load 33",
-                         "Tue 06-30 run 40 easy missed = 40 min · load 33", "Wed 07-01 rest",
-                         "Thu 07-02 run 40 easy = 40 min · load 33"]
+                 done={"s_tdpast0001": dt.date(2026, 6, 29)})
+    assert days[1:5] == ["Mon 2026-06-29 run 40 easy done = 40 min · load 33",
+                         "Tue 2026-06-30 run 40 easy missed = 40 min · load 33", "Wed 2026-07-01 rest",
+                         "Thu 2026-07-02 run 40 easy = 40 min · load 33"]
+
+
+def test_a_day_with_a_session_of_unresolved_duration_prints_its_figures_as_lower_bounds():
+    """A swim of 1,500 m with no CSS to time it: its duration and its load do not resolve, so it adds no
+    minutes and its day reads ``≥`` beside rehab, and ``?`` alone: never ``0 min`` for a day that holds a
+    session."""
+    def unresolved(day: str, sid: str) -> str:
+        return endurance_session(sport="swim", day=day, minutes=None, workout_type="aerobic_endurance", sid=sid,
+                                 structure_yaml=(
+                                     "        - type: segment\n          intent: work\n          name: main\n"
+                                     "          prescription: {mode: distance, distance_meters: 1500}\n"))
+
+    plan = [_week("2026-W28", unresolved("mon", "s_tdunres001"), _rehab("mon", "s_tdunres002"),
+                  unresolved("tue", "s_tdunres003"))]
+    days = _days("2026-W28", plan)
+    assert days[1] == "Mon 2026-07-06 swim ? easy · rehab 20 = ≥20 min · load ≥10"
+    assert days[2] == "Tue 2026-07-07 swim ? easy = ? min · load ?"
 
 
 # ── rehab on its own row, the totals unchanged (A2) ──────────────────────────
@@ -282,11 +343,19 @@ def test_the_changed_line_prints_the_cap_as_the_days_line_does():
     was = {w.iso_week: w for w in _audit(["2026-W28"], before, activities=activities).weeks}
     now = {w.iso_week: w for w in _audit(["2026-W28"], after, activities=activities).weeks}
     (line,) = [line for line in dose.changed_lines(was, now, {("2026-W28", "run")}) if line.startswith("2026-W28: ")]
-    assert line == f"2026-W28: rest days 1 → 0 · training days in a row into the week 6 → {STREAK_CAP_DAYS}+"
+    assert line == f"2026-W28: planned rest days 1 → 0 · training days in a row 6 → {STREAK_CAP_DAYS}+"
 
 
-def test_the_days_stay_out_of_plan_audits_answer():
-    plan = [_week("2026-W28", _rehab("mon", "s_tdout00001"), _YOGA.format(day="tue", sid="s_tdout00002"))]
-    dumped = repr(_audit(["2026-W28"], plan).model_dump(mode="json", exclude_none=True))
-    for field in ("'days'", "rest_days_rehab_only", "rest_days_other"):
-        assert field not in dumped, field
+def test_plan_audit_splits_the_rest_days_and_leaves_the_days_out():
+    """``rest_days`` counts a rehab-only day and an ``other``-only day as rest, so ``plan_audit`` says how many
+    of each (D223); a split at 0 is left out, and the day lines are the dose's alone."""
+    plan = [_week("2026-W28", _rehab("mon", "s_tdout00001"), _YOGA.format(day="thu", sid="s_tdout00002"),
+                  _run("sat", "s_tdout00003"))]
+    (week,) = _audit(["2026-W28"], plan).model_dump(mode="json", exclude_none=True)["weeks"]
+    recovery = week["recovery"]
+    assert (recovery["rest_days"], recovery["rest_days_rehab_only"], recovery["rest_days_other"]) == (6, 1, 1)
+    assert recovery["max_consecutive_training_days_scope"] == "recorded_then_authored"
+    assert "days" not in recovery
+    (alone,) = _audit(["2026-W28"], [_week("2026-W28", _run("sat", "s_tdout00004"))]).model_dump(
+        mode="json", exclude_none=True)["weeks"]
+    assert "rest_days_rehab_only" not in alone["recovery"] and "rest_days_other" not in alone["recovery"]

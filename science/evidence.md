@@ -2026,25 +2026,32 @@ The checked claims traen's rules rest on. The rules for this file and the source
   in the ramp, the dose's sports table and its 28-day table, totals over all rows unchanged.
 - **Source:** none; E-S22, E-S24, E-S94, E-S208
 - **Strength:** none (convention)
-- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A2 (pre)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A2 (pre; post 2026-12-09)
 - **Used in:** `traen/analytics/audit/common.py` (`is_rehab`, `row_sport`), `traen/analytics/audit/recovery.py` (rest
   days), `traen/analytics/audit/ramp.py` and `baselines.py` (the rehab row),
   `traen/analytics/plan_measures.py::done_of_planned_between` (`rehab_apart`), the dose's `days`; **Status:** current
 
 ### E-S208: Fewer than 2 rest days a week went with about 5× overuse-injury odds in one retrospective survey; no source counts consecutive training days
-- **Claim:** 446 top-level Finnish endurance athletes (skiing, swimming, running; 15-35 y), 12-month retrospective
-  postal questionnaire: < 2 rest days a week in season, OR 5.2 (95 % CI 1.89-14.06); > 700 h a year, OR 2.1
-  (1.21-3.61). A rest day is not defined in the abstract. No study with consecutive training days as its exposure was
-  found. traen's training days in a row (walk back over recorded days, forward over authored sessions, cap 90 shown
-  `90+`, one definition of a training day both sides) is a description with no threshold. A training day holds a
-  run, ride, swim or strength session that is not rehab (E-S207) and not a standing commitment's; a walk, a hike or
-  any other `other` activity makes none, on either side (the repo's convention).
+- **Claim:** 446 top-level Finnish endurance athletes (cross-country skiing, swimming, distance running; 15-35 y),
+  12-month retrospective postal questionnaire: < 2 rest days a week in season, OR 5.2 (95 % CI 1.89-14.06) for an
+  overuse injury; > 700 h a year, OR 2.1 (1.21-3.61). A rest day is not defined in the abstract. No study with
+  consecutive training days as its exposure was found. traen's training days in a row (walk back over recorded days,
+  forward over authored sessions, cap 90 shown `90+`, one definition of a training day both sides) is a description
+  with no threshold. A training day holds a run, ride, swim or strength session that is not rehab (E-S207) and not a
+  standing commitment's. No `other` activity makes one, on either side, unless it completed an authored training
+  session, which it then counts as (the repo's convention, no source): walks, hikes and yoga, and also rowing,
+  elliptical, stair climbing, gym equipment, resort skiing, bouldering, e-bike and hand-cycle rides and a multisport
+  file (`garmin.GARMIN_OTHER_TYPE_KEYS`). So a cross-training day, or a race or brick recorded as one multisport file
+  and linked to no session, reads as no training day and the count reads low; an authored `other` day is counted on
+  the rest-day line (`with an other session`).
 - **Source:** [Ristolainen 2014](sources/ristolainen-2014-endurance-overuse-risk-factors.md)
 - **Strength:** study (retrospective self-report; abstract only)
-- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A2/A3 (pre)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A2/A3 (pre; post 2026-12-09, the journal
+  confirmed on Europe PMC)
 - **Used in:** `traen/analytics/audit/recovery.py` (`is_training_session`, `is_training_activity`,
-  `recorded_training`, `training_days_in_a_row`, rest days, `max_consecutive_training_days`), the dose's `days` and
-  `changed`; **Status:** current
+  `recorded_training`, `training_days_in_a_row`, `build_recovery_section`'s rest days),
+  `traen/analytics/executed_sessions.py::activity_kinds`, `RecoverySection.max_consecutive_training_days`
+  (`traen/analytics/audit/models.py`), `traen/coach/dose.py` (`day_lines`, `_week_change`); **Status:** current
 
 ### E-S209: Fatigue from one resistance session can impair the next endurance session for hours to days; no session cut-off defines "heavy"
 - **Claim:** a narrative review of runners and cyclists: carry-over fatigue from a resistance session (neural
@@ -2054,7 +2061,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   the athlete's own strength type and minutes (and the authored difficulty), not a class.
 - **Source:** [Doma 2017](sources/doma-2017-resistance-impairs-endurance.md)
 - **Strength:** review (abstract and press summary only)
-- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A1 (pre)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision A1 (pre; post 2026-12-09)
 - **Used in:** the dose's `days` (`traen/coach/dose.py::_session_words`: strength by workout type, minutes and
   difficulty); **Status:** current, full text unread
 

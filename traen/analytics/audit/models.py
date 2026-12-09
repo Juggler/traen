@@ -46,11 +46,15 @@ FlagCode = Literal[
 #: * ``authored_and_commitments`` — authored sessions PLUS every declared
 #:   commitment occurrence. The ramp, because it compares planned volume against
 #:   a 28-day EXECUTED baseline that already contains every commute ride.
+#: * ``recorded_then_authored`` — the recorded activities before the athlete's
+#:   today, then the authored sessions from today on. The training days in a row
+#:   alone (``RecoverySection.max_consecutive_training_days_scope``): a run of
+#:   days reaches back past the plan, into what was done.
 #:
 #: None of these is a coaching rule and none of them changed with this label —
 #: the arithmetic is gap 22's and #259's. What changed is that each section now
 #: states which one it is on.
-ExposureScope = Literal["authored_only", "authored_and_commitments"]
+ExposureScope = Literal["authored_only", "authored_and_commitments", "recorded_then_authored"]
 
 
 class AuditFlag(BaseModel):
@@ -347,6 +351,12 @@ class PlannedDay(BaseModel):
     minutes: float = 0.0
     load: float = 0.0
 
+    @property
+    def lower_bound(self) -> bool:
+        """Whether ``minutes`` and ``load`` are lower bounds: a session's duration is unresolved, so it
+        adds no minutes and its load only what resolved (``common.session_minutes``)."""
+        return any(s.minutes is None for s in self.sessions)
+
 
 class RecoverySection(BaseModel):
     """Recovery shape, with the two intensity counts kept apart (issue #227).
@@ -361,23 +371,28 @@ class RecoverySection(BaseModel):
     """
 
     model_config = _CFG
-    #: Authored sessions only. Every count below answers "what did the coach
-    #: plan", never "what will the athlete do" — the ramp answers that, on a
-    #: different scope, and the two were being read as one (issue #268).
+    #: Authored sessions only. Every count below but `max_consecutive_training_days`
+    #: answers "what did the coach plan", never "what will the athlete do" — the ramp
+    #: answers that, on a different scope, and the two were being read as one (issue #268).
     exposure_scope: ExposureScope = "authored_only"
-    #: Days with no authored session that makes a training day (``recovery.is_training_session``):
-    #: a day holding only rehab, or only another sport, is one (WORKLOG D223). A day here may still
-    #: carry a standing commitment; `rest_days_with_commitments` counts how many do.
+    #: Days with no authored session that makes a training day (the rule: ``recovery``'s module
+    #: docstring, WORKLOG D223). A day here may still carry a standing commitment;
+    #: `rest_days_with_commitments` counts how many do.
     rest_days: int
     #: Days carrying training sessions but no QUALITY session (not merely no hard one).
     easy_days: int
     #: Of `rest_days`, how many carry at least one commitment occurrence. A
     #: rest day from AUTHORED training is not necessarily a day off the bike.
     rest_days_with_commitments: int = 0
-    #: The most training days in a row that hold a day of this week, the days before today read as
-    #: recorded and the rest as planned (``recovery.training_days_in_a_row``), at most
-    #: ``recovery.STREAK_CAP_DAYS``.
+    #: Of `rest_days`, those whose authored sessions are all rehab (``common.is_rehab``), and those
+    #: holding an ``other`` session (rehab beside it or not); None at 0.
+    rest_days_rehab_only: int | None = None
+    rest_days_other: int | None = None
+    #: The most training days in a row that hold a day of this week (``recovery.training_days_in_a_row``),
+    #: at most ``recovery.STREAK_CAP_DAYS``, on the scope the next field names.
     max_consecutive_training_days: int
+    #: The days before today as recorded, today and after as authored: the one count here on another scope.
+    max_consecutive_training_days_scope: ExposureScope = "recorded_then_authored"
     hard_count_total: int
     hard_count_by_sport: dict[str, int] = Field(default_factory=dict)
     quality_count_total: int = 0
@@ -389,10 +404,6 @@ class RecoverySection(BaseModel):
     planned_strain: float | None = None
     notes: list[str] = Field(default_factory=list)
     # ── read by the session write's answer (``traen.coach.dose``), left out of plan_audit's dump ──
-    #: Of `rest_days`, those whose authored sessions are all rehab (``common.is_rehab``), and those
-    #: holding a session of another sport (rehab beside it or not).
-    rest_days_rehab_only: int = Field(default=0, exclude=True)
-    rest_days_other: int = Field(default=0, exclude=True)
     #: The week's seven days as planned, Monday first.
     days: list[PlannedDay] = Field(default_factory=list, exclude=True)
 

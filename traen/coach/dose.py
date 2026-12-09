@@ -35,8 +35,8 @@ the planned minutes (the table's ``planned_min``, one definition) before → aft
 difference, the sessions, the longest, and each of the low, mid, high and unresolved minutes that
 differs. Per week, the hard and quality sessions added, removed, moved or retyped, dated (one moved
 to or from a week not shown says so, never added or removed), then the hard sessions' fewest days
-apart, the seam included (Tuesday to Wednesday is 1, E-S22), the rest days and the training days
-in a row into the week, each only where it reads differently and no week line where none does, so
+apart, the seam included (Tuesday to Wednesday is 1, E-S22), the planned rest days and the training
+days in a row into the week, each only where it reads differently and no week line where none does, so
 an easy hour turned into threshold work, or a move that puts two hard days side by side, shows even
 when the minutes do not (E-S188), and ``changed`` shows only what moved. The run spike before →
 after, in :func:`_against`'s words, the reference labelled projected where it is (E-S137), whenever
@@ -64,14 +64,16 @@ this module reads it and renders it, nothing more:
 - **specificity as facts side by side** (E-S190): the week item's role and hours, the goal and
   the phase in ``state``, each sport's minutes and longest; no score; rehab on its own row, beside
   strength (``audit.common.REHAB_TYPES``, WORKLOG D223), here and in ``absorbed_28d``;
-- **each day** (``days``, D223): first the rest days, how many held rehab only, an other session
-  or a commitment, and the training days in a row into the week, as the audit counts them
-  (``audit.recovery``: one definition of a training day both sides of today, ``90+`` at its cap);
-  then a line a day, Monday first, each session with its sport, planned minutes and effective class
-  (``long`` where its own workout type says so), a strength session by its own workout type and
-  authored difficulty (E-S209: no source sets a cut-off for "heavy"), rehab by its type alone, a
-  past one ``done`` or ``missed``, the commitments named apart, then the day's minutes and estimated
-  load. About the plan, not the recording; no class is invented from minutes;
+- **each day** (``days``, D223): first the planned rest days, how many held rehab only, an other
+  session or a commitment, and the training days in a row into the week, recorded to yesterday,
+  then planned, as the audit counts them (``audit.recovery``: one definition of a training day both
+  sides of today, ``90+`` at its cap); then a line a day, Monday first, dated ISO, each session with
+  its sport, planned minutes and effective class (``long`` where its own workout type says so), a
+  strength session by its own workout type and authored difficulty (E-S209: no source sets a
+  cut-off for "heavy"), rehab by its type alone, a past one ``done`` or ``missed``, the commitments
+  named apart, then the day's minutes and estimated load, ``≥`` where a session's duration is
+  unresolved (``?`` for that session). About the plan, not the recording; no class is invented
+  from minutes;
 - **the estimate**: how many sessions' load is estimated at low confidence, by reason, on the week
   line.
 
@@ -382,7 +384,7 @@ def _estimates_text(ramp: RampSection) -> str:
     if ramp.low_confidence_reasons:
         text += " (" + ", ".join(f"{r} {n}" for r, n in sorted(ramp.low_confidence_reasons.items())) + ")"
     if ramp.flat_rate_swims:
-        text += f", {_plural(ramp.flat_rate_swims, 'swim')} on the flat rate alone not counted"
+        text += f", {_plural(ramp.flat_rate_swims, 'swim')} on the flat rate alone, not in that count"
     return text
 
 
@@ -404,23 +406,35 @@ def _session_words(session: DaySession) -> str:
     return " ".join(word for word in (*words, session.status) if word)
 
 
+def _at_least(value: float, lower_bound: bool) -> str:
+    """A day's minutes or load: ``≥N`` when it is a lower bound (``PlannedDay.lower_bound``), ``?`` when
+    nothing of it resolved."""
+    if not lower_bound:
+        return _n(value)
+    return f"≥{_n(value)}" if round(value) else "?"
+
+
 def _day_line(day: PlannedDay) -> str:
-    """``Mon 12-07 swim 60 easy · rehab 20 = 80 min · load 52``; a rest day opens with ``rest``."""
+    """``Mon 2026-12-07 swim 60 easy · rehab 20 = 80 min · load 52``; a rest day opens with ``rest``; a
+    session whose duration is unresolved prints ``?`` and the day's figures ``≥`` (:func:`_at_least`)."""
     held = [*(_session_words(s) for s in day.sessions),
             *(f"{c.sport} {_n(c.minutes)} commitment" for c in day.commitments)]
-    total = f" = {_n(day.minutes)} min · load {_n(day.load)}" if held else ""
-    return f"{weekday_abbr(day.date)} {day.date:%m-%d} " + " · ".join(["rest"] * day.rest + held) + total
+    total = (f" = {_at_least(day.minutes, day.lower_bound)} min · load {_at_least(day.load, day.lower_bound)}"
+             if held else "")
+    return f"{weekday_abbr(day.date)} {day.date.isoformat()} " + " · ".join(["rest"] * day.rest + held) + total
 
 
 def day_lines(recovery: RecoverySection) -> list[str]:
-    """The rest days, what the rest days held (each count left out at 0) and the training days in a
-    row into the week; then a line a day (:func:`_day_line`)."""
+    """The planned rest days, what they held (each count left out at 0) and the training days in a row
+    into the week, by its scope (``RecoverySection.max_consecutive_training_days_scope``); then a line a
+    day (:func:`_day_line`)."""
     held = ", ".join(f"{n} {words}" for n, words in (
         (recovery.rest_days_rehab_only, "with rehab only"), (recovery.rest_days_other, "with an other session"),
         (recovery.rest_days_with_commitments, "with a commitment")) if n)
     return [
-        f"rest days {recovery.rest_days}" + (f" ({held})" if held else "")
-        + f" · training days in a row into the week: {_streak(recovery.max_consecutive_training_days)}",
+        f"planned rest days {recovery.rest_days}" + (f" ({held})" if held else "")
+        + " · training days in a row (recorded to yesterday, then planned): "
+        + _streak(recovery.max_consecutive_training_days),
         *(_day_line(day) for day in recovery.days),
     ]
 
@@ -573,7 +587,7 @@ def _week_change(iso: str, before: WeekAudit, after: WeekAudit, hard: tuple[dict
                  quality: tuple[dict, dict], places: Places, shown: Iterable[str]) -> str | None:
     """One week's line: its hard and quality sessions that changed, then each figure that reads
     differently before → after: hard sessions, fewest days apart (seam included)
-    (``SpacingSection.min_hard_gap_days``, E-S22), the rest days and the training days in a row into
+    (``SpacingSection.min_hard_gap_days``, E-S22), the planned rest days and the training days in a row into
     the week (the audit's count, run on from the week before) (E-S188). A figure that reads the same
     is left out, as the intensity minutes are, and a week where nothing on the line differs has no
     line: an identical block gets skimmed."""
@@ -586,8 +600,8 @@ def _week_change(iso: str, before: WeekAudit, after: WeekAudit, hard: tuple[dict
     was, now = before.recovery, after.recovery
     figures = (
         ("hard sessions, fewest days apart (seam included)", _gap(before), _gap(after)),
-        ("rest days", was.rest_days, now.rest_days),
-        ("training days in a row into the week", _streak(was.max_consecutive_training_days),
+        ("planned rest days", was.rest_days, now.rest_days),
+        ("training days in a row", _streak(was.max_consecutive_training_days),
          _streak(now.max_consecutive_training_days)),
     )
     parts += [f"{label} {old} → {new}" for label, old, new in figures if old != new]

@@ -540,7 +540,9 @@ def test_the_drift_list_cut_down_keeps_its_first_findings_in_words_and_counts_th
     assert whole[0] == DRIFT_POINTER and len(whole) == DRIFT_SHOWN + 2
     assert "gap: i_goalnophas00 goal on 2027-03-01 lies in no phase" in whole
     assert whole[-1] == f"+{16 - DRIFT_SHOWN} more: gap {16 - DRIFT_SHOWN}"
-    cut = _brief(engine, TODAY, max_chars=4_000)
+    # Tight enough to cut the drift list, roomy enough to keep it: the never-cut part holds the dose's two
+    # weeks, day by day, dated ISO (D223), so the floor of 4,000 now falls back to the index counts.
+    cut = _brief(engine, TODAY, max_chars=4_200)
     assert "drift list to its first findings" in cut.cut
     pointer, *lines = _drift(cut)
     assert pointer == DRIFT_POINTER and lines[0] == whole[1]
