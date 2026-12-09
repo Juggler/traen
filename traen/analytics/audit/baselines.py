@@ -1,7 +1,7 @@
 """Per-sport executed-history baselines for the plan audit.
 
-Pure aggregation over ActivityResult-shaped rows (only sport_type, started_at
-and duration_minutes/load_score are touched, so tests can duck-type). The
+Pure aggregation over ActivityResult-shaped rows (only sport_type, started_at,
+duration_minutes/load_score and a run's distance_km are touched, so tests can duck-type). The
 caller passes end_date = the day before the audited week's Monday — history
 never includes the week being audited.
 
@@ -22,8 +22,8 @@ run alone (the construct is studied for running only, E-S92): the farthest recor
 window (:func:`recorded_km`: its distance as stored, a device's to 10 m, never rounded further before
 a comparison), dated; on a projected baseline an authored planned run's estimated distance
 (``forecast.distance.estimate_distance``, on :class:`PlannedExposure`) when farther, with the
-executed one beside it. The window's sessions it could not read are counted: a recording with no
-distance, a planned run with no estimate.
+executed one beside it. The window's sessions it could not read are counted, each side apart: a
+recording with no distance (``without_distance``), a planned run with no estimate (``without_estimate``).
 
 **The previous week** (:func:`previous_week`) is the seven days ending ``end_date``, every sport,
 read by the same split: executed through ``today``, the plan after it, so a week before today is
@@ -62,7 +62,8 @@ DISTANCE_SPORTS = ("run",)
 class DistanceReference(BaseModel):
     """A run's 30-day longest by distance (the module docstring): its km and day, whether it is a
     planned run's estimate (``planned``, on a projected baseline), the executed longest through today
-    beside it, and how many of the window's sessions had no distance to read."""
+    beside it, and the window's sessions with no distance to read: recordings (``without_distance``) and
+    planned runs (``without_estimate``)."""
 
     model_config = _CFG
     km: float | None = None
@@ -71,6 +72,7 @@ class DistanceReference(BaseModel):
     done_km: float | None = None
     done_day: dt.date | None = None
     without_distance: int = 0
+    without_estimate: int = 0
 
 
 class SportBaselines(BaseModel):
@@ -116,17 +118,17 @@ class PlannedExposure(BaseModel):
 def recorded_km(activity: ActivityResult) -> float | None:
     """A recording's distance as stored, or None for none (a strength session, a treadmill with no
     footpod, a self-report without one)."""
-    km = getattr(activity, "distance_km", None)
-    return float(km) if km else None
+    return float(activity.distance_km) if activity.distance_km else None
 
 
 def _farther(
     reference: DistanceReference, km: float | None, on: dt.date, *, planned: bool = False
 ) -> DistanceReference:
     """``reference`` with one more session of the window: farther, it is the new longest (of equal ones
-    the oldest); with no distance it is counted."""
+    the oldest); with no distance it is counted on its side (a recording's, or a planned run's estimate)."""
     if km is None:
-        return reference.model_copy(update={"without_distance": reference.without_distance + 1})
+        side = "without_estimate" if planned else "without_distance"
+        return reference.model_copy(update={side: getattr(reference, side) + 1})
     if reference.km is None or km > reference.km or (km == reference.km and reference.day is not None
                                                      and on < reference.day):
         return reference.model_copy(update={"km": km, "day": on, "planned": planned})

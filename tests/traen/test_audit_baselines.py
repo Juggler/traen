@@ -18,6 +18,7 @@ def _act(sport: str, day: dt.date, minutes: int, load: float = 50.0):
         started_at=dt.datetime.combine(day, dt.time(8), tzinfo=dt.timezone.utc),
         duration_minutes=minutes,
         load_score=load,
+        distance_km=None,
         distance_meters=None,
     )
 

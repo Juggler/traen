@@ -27,6 +27,7 @@ def _act(day: dt.date, minutes: int):
         duration_minutes=minutes,
         load_score=50.0,
         distance_meters=None,
+        distance_km=None,
     )
 
 

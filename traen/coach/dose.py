@@ -21,7 +21,7 @@ the functions that compute a difference (``_less``, ``_signed``, ``_sport_row``,
 here. The only percentages are the run spike's (:func:`_run_spike`), the longest planned run
 against the 30-day longest by minutes and by distance (the farthest planned run's estimate, its
 method, against the longest recorded distance, compared unrounded, shown to the tenth: WORKLOG
-D229, E-S210), the flag's basis first (``constants.LONG_RUN_SPIKE_BASIS``), each rounded up as the
+D229, E-S210), the basis the flag compared on first (``ramp.compared_on``), each rounded up as the
 audit's warning is (``ramp.spike_percent``, E-S07), the word (over, under, equal to) from the
 comparison and no category word; on a week after today against the longest done too; with no
 estimate, which run has none and why. Bike and swim show the pair alone (E-S92: the reference is
@@ -123,7 +123,6 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
 from traen.analytics.audit.baselines import DistanceReference
-from traen.analytics.audit.constants import LONG_RUN_SPIKE_BASIS
 from traen.analytics.audit.dated import MAX_AUDIT_WEEKS
 from traen.analytics.audit.models import (
     DaySession,
@@ -135,7 +134,7 @@ from traen.analytics.audit.models import (
     SportRamp,
     WeekAudit,
 )
-from traen.analytics.audit.ramp import km_text, spike_percent
+from traen.analytics.audit.ramp import compared_on, km_text, spike_percent
 from traen.analytics.audit.recovery import STREAK_CAP_DAYS
 from traen.analytics.intensity_done import SportIntensity, ZoningAnchor
 from traen.analytics.latest_readings import LatestReadings, Rated, Reading
@@ -355,39 +354,45 @@ def _distance_spike(run: SportRamp) -> str | None:
     """The spike by distance (E-S07's construct, E-S210): the week's farthest planned run by its estimate
     (:func:`_estimate`) against the 30-day longest by distance, compared unrounded and shown to the tenth;
     on a projected reference the longest done as well; the window's runs with no distance counted. Without
-    a planned distance, which run has none and why. None when the audit read no distances."""
+    a planned distance, which run has none and why, and with no distance on either side, both. None when the
+    audit read no distances."""
     d = run.spike_distance
-    if d is None:
+    if d is None or (d.planned is None and not d.missing):
         return None
-    if d.planned is None:
-        return f"by distance: {d.missing}" if d.missing else None
     ref, planned = d.reference, d.planned
+    head = f"by distance: {_estimate(planned) if planned is not None else d.missing}"
     if ref.km is None:
-        return f"by distance: {_estimate(planned)}; no run in the 30 days before the week recorded a distance"
-    line = f"by distance: {_estimate(planned)}, {_against(planned.km, ref.km)} {_distance_reference(ref)}"
+        return f"{head}; no run in the 30 days before the week recorded a distance"
+    if planned is None:
+        return head
+    line = f"{head}, {_against(planned.km, ref.km)} {_distance_reference(ref)}"
     if ref.planned and ref.done_km != ref.km:
         line += (f"; {_against(planned.km, ref.done_km)} {km_text(ref.done_km)} done {ref.done_day.isoformat()}"
                  if ref.done_km else "; no run done in the 30 days recorded a distance")
     if ref.without_distance:
         line += f"; {_plural(ref.without_distance, 'run')} in the 30 days with no distance"
+    if ref.without_estimate:
+        line += f"; {_plural(ref.without_estimate, 'planned run')} in them with no estimate"
     return line
 
 
 def _run_spike(rows: Sequence[SportRamp]) -> str | None:
-    """The longest planned run against the 30-day longest, by minutes and by distance (E-S07, E-S210), the
-    basis the audit's flag compares on first (``constants.LONG_RUN_SPIKE_BASIS``); with no run in the 30 days
-    before the week, the planned run alone. None with no planned run."""
+    """The longest planned run against the 30-day longest, by minutes and by distance (E-S07, E-S210), first
+    the basis the audit's flag compared on (``ramp.compared_on``: ``constants.LONG_RUN_SPIKE_BASIS``, minutes
+    when a side has no distance); with no run in the 30 days before the week, the planned run alone, with its
+    estimate or why it has none. None with no planned run."""
     run = next((r for r in rows if r.sport == "run"), None)
     if run is None or not run.longest_planned_minutes:
         return None
+    d = run.spike_distance
     if not run.longest_minutes_30d:
         alone = f"longest planned run {_n(run.longest_planned_minutes)} min"
-        if run.spike_distance is not None and run.spike_distance.planned is not None:
-            alone += f", {_estimate(run.spike_distance.planned)}"
+        if d is not None and (d.planned is not None or d.missing):
+            alone += f", {_estimate(d.planned)}" if d.planned is not None else f", {d.missing}"
         return alone + "; no run in the 30 days before the week"
     distance = _distance_spike(run)
     parts = [_minutes_spike(run), *([distance] if distance else [])]
-    return "; ".join(reversed(parts) if LONG_RUN_SPIKE_BASIS == "distance" else parts)
+    return "; ".join(reversed(parts) if compared_on(d) == "distance" else parts)
 
 
 def _intensity_text(week: WeekAudit) -> str:

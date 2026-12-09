@@ -16,6 +16,7 @@ import pytest
 
 from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
 from tests.traen.plan_rows import parse_week_text
+from traen.analytics.audit import ramp
 from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
 from traen.analytics.audit.dated import assemble_dated_audit
 from traen.analytics.audit.models import DatedAudit, WeekAudit
@@ -180,8 +181,9 @@ def _ran(day: dt.date, minutes: float, km: float | None):
 
 
 def _in_basis_order(minutes: str, distance: str) -> str:
-    """The run spike's two parts, the flag's basis first (``constants.LONG_RUN_SPIKE_BASIS``)."""
-    return "; ".join([minutes, distance] if dose.LONG_RUN_SPIKE_BASIS == "minutes" else [distance, minutes])
+    """The run spike's two parts, the flag's basis first (``constants.LONG_RUN_SPIKE_BASIS``, read where the flag
+    reads it)."""
+    return "; ".join([minutes, distance] if ramp.LONG_RUN_SPIKE_BASIS == "minutes" else [distance, minutes])
 
 
 def _spike_with_book(book: SpeedBook, activities: Sequence) -> str | None:
@@ -195,7 +197,7 @@ def test_the_run_spike_prints_the_distance_basis_beside_the_minutes(monkeypatch,
     """95 min at the easy laps' 3.0 m/s is 17.1 km against the 14.0 km run on 2026-06-20; the recording
     with no distance is counted. The flag's basis (``constants.LONG_RUN_SPIKE_BASIS``) comes first, so the
     switch flips the line with the flag."""
-    monkeypatch.setattr(dose, "LONG_RUN_SPIKE_BASIS", basis)
+    monkeypatch.setattr(ramp, "LONG_RUN_SPIKE_BASIS", basis)
     minutes = "by minutes: 19 % over the 30-day longest"
     distance = ("by distance: est. 17.1 km (laps of its label, 90 days), 23 % over 14.0 km done 2026-06-20; 1 run "
                 "in the 30 days with no distance")
@@ -204,22 +206,32 @@ def test_the_run_spike_prints_the_distance_basis_beside_the_minutes(monkeypatch,
     assert shown.startswith(f"by {basis}: ")
 
 
-def test_a_run_with_no_estimate_says_which_and_why():
+@pytest.mark.parametrize("basis", ["minutes", "distance"])
+def test_a_run_with_no_estimate_says_which_and_why(monkeypatch, basis):
+    """With a side unread the flag compares minutes on either basis, so the minutes come first."""
+    monkeypatch.setattr(ramp, "LONG_RUN_SPIKE_BASIS", basis)
     shown = _spike_with_book(_book(MIN_RUNG_SECONDS - 1), [_ran(dt.date(2026, 6, 20), 80, 14.0)])
-    assert shown == _in_basis_order("by minutes: 19 % over the 30-day longest",
-                                    "by distance: no estimate for the 2026-07-04 run (too few laps)")
+    assert shown == ("by minutes: 19 % over the 30-day longest; "
+                     "by distance: no estimate for the 2026-07-04 run (too few laps)")
+    shown = _spike_with_book(_book(MIN_RUNG_SECONDS - 1), [_ran(dt.date(2026, 6, 20), 80, None)])
+    assert shown == ("by minutes: 19 % over the 30-day longest; by distance: no estimate for the 2026-07-04 run "
+                     "(too few laps); no run in the 30 days before the week recorded a distance")
 
 
-def test_no_recorded_distance_in_the_30_days_is_said():
+@pytest.mark.parametrize("basis", ["minutes", "distance"])
+def test_no_recorded_distance_in_the_30_days_is_said(monkeypatch, basis):
+    monkeypatch.setattr(ramp, "LONG_RUN_SPIKE_BASIS", basis)
     shown = _spike_with_book(_book(), [_ran(dt.date(2026, 6, 20), 80, None)])
-    assert shown == _in_basis_order("by minutes: 19 % over the 30-day longest",
-                                    "by distance: est. 17.1 km (laps of its label, 90 days); no run in the 30 days "
-                                    "before the week recorded a distance")
+    assert shown == ("by minutes: 19 % over the 30-day longest; by distance: est. 17.1 km (laps of its label, "
+                     "90 days); no run in the 30 days before the week recorded a distance")
 
 
-def test_no_run_in_the_30_days_prints_the_planned_run_and_its_estimate():
+def test_no_run_in_the_30_days_prints_the_planned_run_and_its_estimate_or_why_it_has_none():
     assert _spike_with_book(_book(), []) == (
         "longest planned run 95 min, est. 17.1 km (laps of its label, 90 days); no run in the 30 days before the week")
+    assert _spike_with_book(_book(MIN_RUNG_SECONDS - 1), []) == (
+        "longest planned run 95 min, no estimate for the 2026-07-04 run (too few laps); no run in the 30 days before "
+        "the week")
 
 
 # ── the audit's flags on each week (WORKLOG D231) ────────────────────────────

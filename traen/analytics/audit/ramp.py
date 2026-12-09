@@ -42,7 +42,7 @@ from traen.analytics.audit.models import AuditFlag, PlannedRunDistance, RampSect
 from traen.analytics.forecast.distance import DistanceEstimate
 from traen.analytics.forecast.models import SWIM_FLAT_RATE, SessionEstimate
 from traen.plan.commitments import CommitmentOccurrence
-from traen.plan.dates import session_date
+from traen.plan.dates import session_date, week_monday
 from traen.plan.schema import PlannedSession, WeekFile
 
 #: The rows, in order: rehab apart from strength (``common.REHAB_TYPES``, WORKLOG D223).
@@ -251,8 +251,11 @@ def build_ramp_section(
         )
 
         if sport == "run":
+            run = _longest_run(week)
             flags.extend(_long_run_spike(
-                longest.get("run"), base, sports[-1].spike_distance, longest_run=_longest_run(week), basis=spike_basis,
+                longest.get("run"), base, sports[-1].spike_distance,
+                longest_run=_Run(run[0].id or None, run[1]) if run is not None else None, basis=spike_basis,
+                window_end=week_monday(week.iso_week) - dt.timedelta(days=1),
             ))
             if longest.get("run") and not (base and base.longest_minutes_90d):
                 notes.append(
@@ -350,15 +353,16 @@ class _Run:
     date: dt.date
 
 
-def _longest_run(week: WeekFile) -> _Run | None:
-    """The week's authored run with the most minutes, of equal ones the earliest: the run the spike by
-    minutes is about."""
-    runs = [(session_minutes(s), session_date(week.iso_week, s.day), s.id) for s in week.sessions
+def _longest_run(week: WeekFile) -> tuple[PlannedSession, dt.date] | None:
+    """The week's authored run with the most minutes, of equal ones the earliest (then the first written),
+    with its date: the run the spike by minutes is about. The session itself, so a reader matches it by
+    identity: two drafted runs on one date have no id to tell them apart."""
+    runs = [(session_minutes(s), session_date(week.iso_week, s.day), s) for s in week.sessions
             if row_sport(s) == "run" and session_minutes(s) > 0]
     if not runs:
         return None
-    _, day, sid = max(runs, key=lambda r: (r[0], -r[1].toordinal()))
-    return _Run(sid or None, day)
+    _, day, session = max(runs, key=lambda r: (r[0], -r[1].toordinal()))
+    return session, day
 
 
 def _spike_distance(
@@ -367,24 +371,23 @@ def _spike_distance(
 ) -> SpikeDistance:
     """The spike's distance basis (:class:`SpikeDistance`): the farthest estimate among the week's runs,
     of equal ones the earliest, when the run with the most minutes has one (a farther run than it is
-    then read); else which run has none and why (E-S210, the pre-review's must 6)."""
+    then read); else which run has none and why (E-S210, the pre-review's must 6). Each estimate is the
+    run's own, matched by the session itself (``run_distances`` holds ``week.sessions``' objects)."""
     reference = base.distance_30d if base is not None else DistanceReference()
     longest = _longest_run(week)
     if longest is None:
         return SpikeDistance(reference=reference)
-    read = {(s.id or None, session_date(week.iso_week, s.day)): e for s, e in run_distances}
-    estimate = read.get((longest.session_id, longest.date))
+    session, day = longest
+    estimate = next((e for s, e in run_distances if s is session), None)
     if estimate is None or estimate.metres is None:
-        why = f" ({estimate.missing})" if estimate is not None and estimate.missing else ""
-        return SpikeDistance(missing=f"no estimate for the {longest.date.isoformat()} run{why}", reference=reference)
-    farthest = max(
-        ((day, sid, e) for (sid, day), e in read.items() if e is not None and e.metres is not None),
-        key=lambda r: (r[2].metres, -r[0].toordinal()),
-    )
-    day, sid, e = farthest
+        why = estimate.missing if estimate is not None and estimate.missing else "not estimated"
+        return SpikeDistance(missing=f"no estimate for the {day.isoformat()} run ({why})", reference=reference)
+    read = [(session_date(week.iso_week, s.day), s, e) for s, e in run_distances
+            if e is not None and e.metres is not None]
+    far_day, farthest, e = max(read, key=lambda r: (r[2].metres, -r[0].toordinal()))
     return SpikeDistance(
-        planned=PlannedRunDistance(date=day, km=e.metres / 1000.0, method=e.method, window_days=e.window_days,
-                                   session_id=sid, longest_by_minutes=(sid, day) == (longest.session_id, longest.date)),
+        planned=PlannedRunDistance(date=far_day, km=e.metres / 1000.0, method=e.method, window_days=e.window_days,
+                                   session_id=farthest.id or None, longest_by_minutes=farthest is session),
         reference=reference,
     )
 
@@ -394,21 +397,41 @@ def km_text(km: float) -> str:
     return f"{km:.1f} km"
 
 
-def distance_words(distance: SpikeDistance | None) -> str | None:
+def _window(window_end: dt.date | None) -> str:
+    """The reference window in words: ``the 30 days to 2026-07-05`` (the day before the audited week's Monday),
+    ``the last 30 days`` with no end handed in."""
+    return f"the 30 days to {window_end.isoformat()}" if window_end is not None else "the last 30 days"
+
+
+def _unread(reference: DistanceReference) -> list[str]:
+    """The window's sessions the reference could not read, each side counted apart: recordings with no
+    distance (the reference may read short) and, on a projected baseline, planned runs with no estimate."""
+    counts = [(reference.without_distance, "recording", "no distance"),
+              (reference.without_estimate, "planned run", "no estimate")]
+    return [f"{n} {word if n == 1 else word + 's'} with {what}" for n, word, what in counts if n]
+
+
+def distance_words(distance: SpikeDistance | None, window_end: dt.date | None = None) -> str | None:
     """The spike by distance in words, beside a message by minutes: ``est. 14.2 km (2026-12-13, pace
-    target) is 1.24x the 11.5 km recorded 2026-11-20``; what is missing when a side is; None when the
-    audit read no planned distance."""
+    target) is 1.24x the 11.5 km recorded 2026-11-20, the longest of the 30 days to 2026-12-06``, the
+    window's unread sessions counted (:func:`_unread`); what is missing when a side is, both sides when
+    both are; None when the audit read no planned distance or the week plans no run."""
     if distance is None:
         return None
     planned, reference = distance.planned, distance.reference
-    if planned is None:
-        return distance.missing
-    head = f"est. {km_text(planned.km)} ({planned.date.isoformat()}, {planned.method})"
+    head = (distance.missing if planned is None
+            else f"est. {km_text(planned.km)} ({planned.date.isoformat()}, {planned.method})")
+    if head is None:
+        return None
+    unread = _unread(reference)
+    counted = f" ({', '.join(unread)})" if unread else ""
     if reference.km is None or reference.day is None:
-        return f"{head}; no run in the last 30 days recorded a distance"
+        return f"{head}; no run in {_window(window_end)} recorded a distance{counted}"
+    if planned is None:
+        return head
     side = "planned" if reference.planned else "recorded"
     return (f"{head} is {spike_percent(planned.km, reference.km) / 100:.2f}x the {km_text(reference.km)} {side} "
-            f"{reference.day.isoformat()}")
+            f"{reference.day.isoformat()}, the longest of {_window(window_end)}{counted}")
 
 
 def _distance_ready(distance: SpikeDistance | None) -> bool:
@@ -417,9 +440,16 @@ def _distance_ready(distance: SpikeDistance | None) -> bool:
     return distance is not None and distance.planned is not None and distance.reference.km is not None
 
 
+def compared_on(distance: SpikeDistance | None, basis: SpikeBasis | None = None) -> SpikeBasis:
+    """The basis the flag compares on: ``basis`` (default :data:`constants.LONG_RUN_SPIKE_BASIS`), but minutes
+    on ``distance`` when a side has no distance (:func:`_distance_ready`). The session write's ``run_spike``
+    prints it first."""
+    return "distance" if (basis or LONG_RUN_SPIKE_BASIS) == "distance" and _distance_ready(distance) else "minutes"
+
+
 def _long_run_spike(
     longest_planned: float | None, base: SportBaselines | None, distance: SpikeDistance | None = None, *,
-    longest_run: _Run | None = None, basis: SpikeBasis = LONG_RUN_SPIKE_BASIS,
+    longest_run: _Run | None = None, basis: SpikeBasis = LONG_RUN_SPIKE_BASIS, window_end: dt.date | None = None,
 ) -> list[AuditFlag]:
     """The running spike check: longest planned run vs the longest run of the last 30 days (E-S07),
     compared on ``basis`` (:data:`constants.LONG_RUN_SPIKE_BASIS`): minutes, the repo's proxy, or the
@@ -434,13 +464,14 @@ def _long_run_spike(
     history included, since a return from a break is exactly when one long run is most likely to
     be a spike. On a projected baseline, when the window's executed runs alone (those through
     today; none is no reference) would flag and the projected reference does not, an info names
-    the planned run the check depends on.
+    the planned run the check depends on. The distance's words name the reference window, which ends
+    ``window_end``, the day before the audited week's Monday (:func:`_window`).
     """
-    by_distance = basis == "distance" and _distance_ready(distance)
-    flags = (_distance_flags(longest_planned, base, distance) if by_distance
-             else _spike_flags(longest_planned, base, distance))
+    by_distance = compared_on(distance, basis) == "distance"
+    flags = (_distance_flags(longest_planned, base, distance, window_end) if by_distance
+             else _spike_flags(longest_planned, base, distance, window_end))
     if not flags:
-        flags = _depends_on_planned(longest_planned, base, distance, by_distance=by_distance)
+        flags = _depends_on_planned(longest_planned, base, distance, by_distance=by_distance, window_end=window_end)
     run = (_Run(distance.planned.session_id, distance.planned.date) if by_distance and distance and distance.planned
            else longest_run)
     if run is None:
@@ -451,6 +482,7 @@ def _long_run_spike(
 
 def _depends_on_planned(
     longest_planned: float | None, base: SportBaselines | None, distance: SpikeDistance | None, *, by_distance: bool,
+    window_end: dt.date | None = None,
 ) -> list[AuditFlag]:
     """The info for a projected reference that a planned run raises: the window's executed runs alone
     would flag on the flag's basis, the projected reference does not."""
@@ -462,7 +494,7 @@ def _depends_on_planned(
             return []
         executed = distance.model_copy(update={"reference": ref.model_copy(
             update={"km": ref.done_km, "day": ref.done_day, "planned": False})})
-        if executed.reference.km is None or not _distance_flags(longest_planned, base, executed):
+        if executed.reference.km is None or not _distance_flags(longest_planned, base, executed, window_end):
             return []
         return [AuditFlag(code="LONG_RUN_SPIKE", severity="info", message=(
             f"spike check depends on the planned {ref.day.isoformat()} run (est. {km_text(ref.km)}) being done, "
@@ -471,7 +503,7 @@ def _depends_on_planned(
         return []
     executed_base = base.model_copy(update={"longest_minutes_30d": base.longest_executed_minutes_30d,
                                             "planned_days": None})
-    if not _spike_flags(longest_planned, executed_base, None):
+    if not _spike_flags(longest_planned, executed_base, None, window_end):
         return []
     return [AuditFlag(code="LONG_RUN_SPIKE", severity="info", message=(
         f"spike check depends on the planned {base.longest_planned_day_30d.isoformat()} run "
@@ -503,6 +535,7 @@ def _warning(ratio: float, head: str, beside: str | None, basis: str) -> list[Au
 
 def _spike_flags(
     longest_planned: float | None, base: SportBaselines | None, distance: SpikeDistance | None,
+    window_end: dt.date | None = None,
 ) -> list[AuditFlag]:
     """The spike by minutes, the distance beside it (:func:`distance_words`, which says what is missing)."""
     if not longest_planned:
@@ -516,22 +549,26 @@ def _spike_flags(
         f"longest planned run {longest_planned:.0f} min ({_PLANNED_RUN}) is {shown:.2f}x the longest run in "
         f"the last 30 days ({reference:.0f} min{projected}), by minutes"
     )
-    words = distance_words(distance)
+    words = distance_words(distance, window_end)
     return _warning(longest_planned / reference, head, f"by distance, {words}" if words else None, "minutes")
 
 
 def _distance_flags(
     longest_planned: float | None, base: SportBaselines | None, distance: SpikeDistance,
+    window_end: dt.date | None = None,
 ) -> list[AuditFlag]:
-    """The spike by distance (both sides read: :func:`_distance_ready`), the minutes beside it."""
+    """The spike by distance (both sides read: :func:`_distance_ready`), the window and its unread sessions
+    named (:func:`_window`, :func:`_unread`), the minutes beside it."""
     planned, reference = distance.planned, distance.reference
     if planned is None or reference.km is None or reference.day is None:
         return []
     side = "projected, planned" if reference.planned else "recorded"
+    unread = "".join(f"; {words}" for words in _unread(reference))
     head = (
         f"longest planned run by distance, est. {km_text(planned.km)} on {planned.date.isoformat()} "
         f"({planned.method}; {_PLANNED_RUN}), is {spike_percent(planned.km, reference.km) / 100:.2f}x the longest "
-        f"run in the last 30 days ({km_text(reference.km)}, {side} {reference.day.isoformat()}), by distance"
+        f"run in {_window(window_end)} ({km_text(reference.km)}, {side} {reference.day.isoformat()}{unread}), "
+        "by distance"
     )
     minutes = _spike_reference(base)
     beside = (f"by minutes, {longest_planned:.0f} against {minutes:.0f} min, "
