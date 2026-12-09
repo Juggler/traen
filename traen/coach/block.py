@@ -98,13 +98,13 @@ def _hours(minutes: float | None) -> str:
     return "-" if minutes is None else f"{minutes / 60:.1f}"
 
 
-def _side(when: When, done: float | None, planned: float | None, text=_whole) -> str:
+def _side(when: When, done: float | None, planned: float | None) -> str:
     """A sport or longest cell: done for a past week, planned for a week ahead, ``done/planned`` this week."""
     if when == "past":
-        return text(done)
+        return _whole(done)
     if when == "ahead":
-        return text(planned)
-    return f"{text(done)}/{text(planned)}"
+        return _whole(planned)
+    return f"{_whole(done)}/{_whole(planned)}"
 
 
 def block_rows(

@@ -30,6 +30,7 @@ from traen.analytics import plan_measures as pm
 from traen.coach.block import brief_block
 from traen.coach.dose import brief_dose
 from traen.coach.items.brief import (
+    BLOCK_UNREAD,
     CUT_ORDER,
     DEFAULT_CHARS,
     DOSE_MARK_CHARS,
@@ -495,9 +496,12 @@ def test_a_stored_session_whose_day_reads_as_no_date_leaves_the_drift_read_stand
         put_items(engine, [ItemPut(item_yaml=_yaml({**MINIMAL["phase"], "id": phase, "ends_on": "2026-12-27"}),
                                    base_revision=token)], reason="longer base", author="mcp",
                   stamp_measures=pm.stamp, print_measure=pm.print_measure)
-    drift = _brief(engine, TODAY).text.split("== drift ==")[1].split("== last changes")[0]
+    text = _brief(engine, TODAY).text
+    drift = text.split("== drift ==")[1].split("== last changes")[0]
     assert f"s_briefdrift session on 2026-12-02 was last written before {phase}'s dates changed" in drift
     assert "s_briefbadd1" not in drift
+    # The block reads that week, which no longer loads as a plan week: one line in its place (D225).
+    assert _section(text, "block") == BLOCK_UNREAD
 
 
 def test_an_item_that_no_longer_parses_is_named_in_the_never_cut_part(engine):
