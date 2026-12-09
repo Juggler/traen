@@ -354,9 +354,9 @@ class WeekSeries(BaseModel):
 
 
 class IllnessBand(BaseModel):
-    """The days one recorded illness covers, ``first`` to ``last``, both included, by the one rule
-    (``traen.plan.items_read.illness_spans``; an open one through today): what a body chart draws as
-    a band behind its readings. Dates alone, never what the illness was."""
+    """A run of ill days, ``first`` to ``last``, both included (which days are ill:
+    ``traen.plan.items_read.illness_spans``): what a body chart draws as a band behind its readings.
+    Dates alone, never what the illness was."""
 
     model_config = ConfigDict(extra="forbid")
     first: date
@@ -425,8 +425,8 @@ class BestsPlot(BaseModel):
 
 
 class IllnessYear(BaseModel):
-    """One year of the Illness card: the illnesses whose first day falls in it (an illness counts
-    once, by its onset) and the days ill that fall in it, each day once (Bahr 2020, E-S199)."""
+    """One year of the Illness card: the illnesses whose first day falls in it and the days ill that
+    fall in it (the counting rule: ``traen.plan.items_read.illness_spans``)."""
 
     model_config = ConfigDict(extra="forbid")
     year: int
@@ -436,9 +436,9 @@ class IllnessYear(BaseModel):
 
 class IllnessRow(BaseModel):
     """One recorded illness on the Illness card. ``first_day`` is None for an onset given in words
-    ("date not stated"), which counts no day; ``last_day`` is None while it is open (``ongoing``) and
-    on one closed with no day. ``days`` is the days it counts, None where it counts none. ``site`` is
-    what it was, in the athlete's words as recorded."""
+    ("date not stated"); ``last_day`` is None while it is open (``ongoing``) and on one closed with no
+    day. ``days`` is the days it counts (``traen.plan.items_read.illness_spans``), None where it counts
+    none. ``site`` is what it was, in the athlete's words as recorded."""
 
     model_config = ConfigDict(extra="forbid")
     id: str

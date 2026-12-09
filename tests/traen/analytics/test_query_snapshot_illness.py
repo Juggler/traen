@@ -87,7 +87,7 @@ def test_the_query_reads_the_illness_by_id_and_describes_the_column():
     assert snapshot.ILLNESS_NOT_READ_NOTE not in _ask(ILL_ROWS)["note"]
 
 
-#: The ``days.illness_id`` recipes (the column's dictionary row): illnesses by their onset's year, then days ill.
+#: Two counts over ``days.illness_id``, one illness here: illnesses by their first day's year, then days ill.
 INCIDENCE = ("SELECT substr(first, 1, 4), count(*) FROM (SELECT illness_id, min(date) AS first FROM days "
              "WHERE illness_id IS NOT NULL GROUP BY illness_id) GROUP BY 1")
 DAYS_ILL = "SELECT count(illness_id) FROM days"

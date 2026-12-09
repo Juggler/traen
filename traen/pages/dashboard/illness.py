@@ -1,16 +1,13 @@
 """Stats' Illness card (``well.illness``) and the illness bands behind the night charts (WORKLOG D220).
 
 Both read the recorded illnesses the body cards already hold (``wellness.build_wellness_views`` reads
-them once, ``traen.plan.items_read.illness_spans``) and count by its rule alone: an illness's days run
-from its first day through its last day with symptoms, an open one through today, each day once where
-two overlap; an onset in words counts none.
+them once) and count by the one rule, ``traen.plan.items_read.illness_spans``' docstring.
 
 The card answers how often and when the athlete is ill. Its number is the illnesses whose first day
 falls this year, its caption the days ill this year. Its list holds each year with an illness or a day
-ill, newest first, then every illness, newest first: an illness counts once, in its first day's year,
-and its days count where they fall (Bahr 2020, E-S199), so an illness over the turn of a year adds days
-to both. The words are "days ill": no time lost (it needs availability, which activities cannot show)
-and no burden (E-S199). A month strip was left out: at a few illnesses a year it is mostly empty bars,
+ill, newest first, then every illness, newest first, each year counted by that rule, so an illness over
+the turn of a year adds days to both. The words are "days ill": no time lost (it needs availability,
+which activities cannot show) and no burden (E-S199). A month strip was left out: at a few illnesses a year it is mostly empty bars,
 and a month has no page to open (D217); a row opens its first day's Calendar week instead (the
 client's ``weekHref``). With no illness recorded the card says so, as every card with nothing yet does
 (``_card.nothing_yet``); a role that cannot read the plan store gets no card at all (``wellness``).
