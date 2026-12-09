@@ -12,9 +12,9 @@ done against planned, the reviews' deviations, the latest effort rating and chec
 and the phase, then the dose of each week it named a session in, as stored after the write, also when
 nothing changed: per sport the planned minutes and load with what the load rests on, beside last week done
 and the 28-day average, each with planned minus it in minutes, and the longest of the last 30 days, dated;
-the intensity minutes; the hard and quality sessions; the planned rest days. A week after today says which
-figures are projected. No verdict or ratio; the run's longest reads as a percentage over or under the
-30-day longest. At most four weeks are shown. WORKLOG D198, D201.
+the intensity minutes; the hard and quality sessions; [each day](dose-days/README.md). A week after today
+says which figures are projected. No verdict or ratio; the run's longest reads as a percentage over or under the
+30-day longest. At most four weeks are shown. WORKLOG D198, D201, D223.
 
 ## Works when
 
