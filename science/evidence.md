@@ -1460,7 +1460,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** method definition (zones); none (averaging, gate)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
 - **Used in:** `traen/transformers/domain_classifier.py::classify_summary_average`,
-  `traen/transformers/garmin.py::_summary_label`; **Status:** current
+  `traen/transformers/garmin.py::_summary_label`, `traen/analytics/intensity_done.py::tally` (a `partial`-tier
+  activity's HR minutes, its whole duration in its average's zone, counted apart as `by average HR only`, never in
+  low, mid or high); **Status:** current
 
 ### E-S154: A k-NN vote is counted over the labels it stores
 - **Claim:** a stored label's confidence is its folded vote share (long_endurance into endurance before the vote);
@@ -1798,7 +1800,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   `traen/sync/plan_match.py`; `traen/sync/manual.py` (`_planned_estimate`); `traen/analytics/swim_css.py`
   (`resolve_css_seconds_per_100m`); `traen/analytics/execution.py` (`own_day_horizons`,
   `_session_execution_reports`); `traen/analytics/session_analysis/subject.py`; `traen/sync/activity_flags.py`;
-  **Status:** current
+  `traen/analytics/intensity_done.py` (`intensity_done`, `name_anchors`: each day's zoning anchors read at
+  `scoring_horizon(day)` and named with their value, date and band); **Status:** current
 
 ### E-S186: Stored decoupling needs at least 20 min of valid 1 Hz pairs per half
 - **Claim:** at least 1,200 valid pairs per half (at least 40 min of paired work). Cardiovascular drift starts after
@@ -1998,7 +2001,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Esteve-Lanao 2026](sources/esteve-lanao-2026-hr-speed-zones-runners.md),
   [Laursen 2005](sources/laursen-2005-ultra-triathlon-hr-thresholds.md); E-S12, E-S119
 - **Strength:** study (cross-sectional, 1,411 runners); study (21 triathletes, abstract)
-- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre; post 2026-12-09)
 - **Used in:** `traen/intensity_domains.py` (`_FRIEL_SEVEN`), so the dose's `intensity_28d`
   (`traen/analytics/intensity_done.py`); **Status:** current
 
@@ -2013,7 +2016,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   E-S192). The construct is the repo's.
 - **Source:** none; E-S63, E-S65, E-S153, E-S185, E-S188, E-S192
 - **Strength:** none (construct)
-- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre; post 2026-12-09)
 - **Used in:** `traen/analytics/intensity_done.py` (the rules), `traen/coach/dose.py` (`intensity_28d`, WORKLOG D224);
   **Status:** current
 

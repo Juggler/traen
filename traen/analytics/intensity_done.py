@@ -13,7 +13,7 @@ are said:
 - **Domains from the one table** (``traen.intensity_domains.zone_class``), on the served zone system of the
   activity's own sport and metric, by zone name, so a declared zone set with moved bounds keeps its domains.
   Nothing here lists a zone. A zone name the table does not hold is counted unzoned, never as a domain.
-- **A summary's heart rate apart.** An activity with only Garmin's summary (``data_tier`` ``partial``) holds its
+- **A summary's heart rate apart.** An activity with only Garmin's summary (``garmin.SUMMARY_HR_TIER``) holds its
   whole duration in the zone of its average heart rate (``garmin._summary_zone_distribution``, E-S153): those
   minutes are counted apart, never in low, mid or high.
 - **Unzoned**: the duration of an activity with no zone minutes on any basis (a swim, a strap left at home, a
@@ -24,7 +24,9 @@ are said:
   ``stale``, ``very_stale``: an LTHR past its 182 fresh days still zones as the targeting pass's own) and, when the
   set did not admit it as fresh, how it did (``stale_admitted``, ``provisional_estimate``:
   ``zones_view.TransformStatus``, as the session toolkit publishes it beside an anchor, E-S192), both on the last
-  day it zoned. An anchor whose value changed inside the window is named twice.
+  day it zoned. An anchor whose value changed inside the window is named twice. Minutes whose day's set no longer
+  holds their anchor (zones stored before the selected anchor changed, or before the next retransform after a
+  declaration) are counted and said, never named on another anchor.
 
 Only run, ride and swim are read (``ENDURANCE_SPORTS``): a strength session has no zone surface.
 """
@@ -47,13 +49,12 @@ from traen.db.models import ActivityResult
 from traen.enums import LoadBasis, SportType
 from traen.intensity_domains import IntensityDomain, zone_class
 from traen.timezone import athlete_day, athlete_zone
+from traen.transformers.garmin import SUMMARY_HR_TIER
 
 _CFG = ConfigDict(extra="forbid")
 
 #: The bases an activity stores zone minutes on, and the served zone system's metric each reads.
 BASIS_METRIC: dict[str, str] = {"hr": "heart_rate", "power": "power"}
-#: The data tier of an activity read from Garmin's summary alone (``garmin._summary_data_tier``).
-SUMMARY_TIER = "partial"
 
 
 def zone_minutes(a: ActivityResult) -> dict[str, dict[str, float]]:
@@ -103,9 +104,11 @@ class SportIntensity(BaseModel):
     #: Minutes of summary-only activities, the whole duration in the zone of the average heart rate.
     average_hr_only: float = 0.0
     unzoned: float = 0.0
-    #: The anchor fields (``ftp``, ``lthr_run`` …) that zoned counted minutes, with the days they did.
-    zoned_on: dict[str, set[dt.date]] = Field(default_factory=dict)
+    #: The anchor fields (``ftp``, ``lthr_run`` …) that zoned counted minutes, with each day's minutes.
+    zoned_on: dict[str, dict[dt.date, float]] = Field(default_factory=dict)
     anchors: list[ZoningAnchor] = Field(default_factory=list)
+    #: Counted minutes whose day's anchor set no longer holds the field that zoned them (:func:`name_anchors`).
+    anchor_gone: float = 0.0
 
 
 def _anchor_field(sport: str, basis: str) -> str | None:
@@ -132,8 +135,10 @@ def tally(activities: Iterable[ActivityResult], *, day_of: Callable[[ActivityRes
         basis = primary_basis(a, has_hr="hr" in bases, has_power="power" in bases)
         zones = bases[basis]
         field = _anchor_field(sport, basis)
-        if a.data_tier == SUMMARY_TIER:
-            row.average_hr_only += sum(zones.values())
+        counted = 0.0
+        if a.data_tier == SUMMARY_HR_TIER:
+            counted = sum(zones.values())
+            row.average_hr_only += counted
         else:
             domains = row.domains.setdefault(basis, {"low": 0.0, "mid": 0.0, "high": 0.0})
             for zone, minutes in zones.items():
@@ -143,8 +148,11 @@ def tally(activities: Iterable[ActivityResult], *, day_of: Callable[[ActivityRes
                     row.unzoned += minutes
                     continue
                 domains[domain] += minutes
-        if field is not None:
-            row.zoned_on.setdefault(field, set()).add(day_of(a))
+                counted += minutes
+        if field is not None and counted:
+            days = row.zoned_on.setdefault(field, {})
+            day = day_of(a)
+            days[day] = days.get(day, 0.0) + counted
     for row in by_sport.values():
         row.domains = {basis: row.domains[basis] for basis in ("power", "hr") if basis in row.domains}
     return [by_sport[sport] for sport in ENDURANCE_SPORTS if sport in by_sport]
@@ -153,14 +161,15 @@ def tally(activities: Iterable[ActivityResult], *, day_of: Callable[[ActivityRes
 def name_anchors(rows: list[SportIntensity], sets: Mapping[dt.date, Mapping[str, object]]) -> None:
     """Name on each row every anchor that zoned its counted minutes, from ``sets``: the transform's anchor set
     at each day's scoring horizon (``zones_view.transform_anchors``), by day. Each distinct anchor once, newest
-    first, with its band and admission on the last day it zoned; a day whose set holds no such field names
-    nothing (its minutes were zoned on none it can name)."""
+    first, with its band and admission on the last day it zoned. A day whose set no longer holds the field
+    names nothing: its minutes go to ``anchor_gone``, since the anchor that zoned them is not one it can name."""
     for row in rows:
         found: dict[tuple, ZoningAnchor] = {}
         for field, days in row.zoned_on.items():
             for day in sorted(days):
                 anchor = sets.get(day, {}).get(field)
                 if anchor is None:
+                    row.anchor_gone += days[day]
                     continue
                 named = ZoningAnchor(name=field_name(field), value=anchor.value, unit=RESOLVER_TO_ANCHOR[field][2],
                                      source_date=anchor.source_date, band=anchor.staleness_band, status=anchor.status)

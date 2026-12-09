@@ -10,8 +10,8 @@
 2. **the training dose** (``dose_reader``): the state and this ISO week's and the next's dose, as
    ``put_sessions`` answers them (review item 2, WORKLOG D200): what the plan is for and what it does
    to the training comes before what is written about it (agent-patterns E-A44, E-A106);
-3. **the block** (``block_reader``): the weeks around this one, a row each, with the week items'
-   role and hours and the training planned and done (WORKLOG D225);
+3. **the weeks back and ahead** (``block_reader``, :data:`WEEKS_HEADING`): the weeks around this one, a
+   row each, with the week items' role and hours and the training planned and done (WORKLOG D225);
 4. **due and waiting**, one line each, oldest first (:func:`due_lines`): every open item due on or
    before today, every open ask, every active check-in with no answer for today;
 5. **goals**, each with its measures then (its latest stamp) and now (:func:`goals`);
@@ -28,7 +28,7 @@
 10. **the index**: one line per open item not shown above, and the latest reviews (:func:`index`).
 
 **Parts 1 to 4 and part 7 are never cut** (the marks on the peak day: at most 18,000 characters
-besides the dose and block parts, WORKLOG D138, and ``DOSE_MARK_CHARS`` for those two, D200, D225);
+besides parts 2 and 3, WORKLOG D138, and ``DOSE_MARK_CHARS`` for those two, D200, D225);
 ``fixed_chars`` is their size. When they alone pass ``max_chars`` they print whole, ``over_budget``
 is true and part 1 says so. **Over the budget the rest is cut from the end inward**
 (:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase or a hypothesis cut down keeps its
@@ -67,7 +67,7 @@ from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.tool_call_models import ToolCall
 from traen.interactions.input_log import INPUT_SLACK, input_mark, inputs_since
 from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday
-from traen.plan.items_read import StoredItems, revision_count
+from traen.plan.items_read import StoredItems, phase_holding, revision_count
 from traen.schemas.plan_items import (
     NOT_STATED,
     ItemFormat,
@@ -87,14 +87,18 @@ MAX_CHARS = 24_000
 #: 18,000, set by the orchestrator on 2026-11-21 (the owner left the number to him; WORKLOG D138), kept
 #: when the dose part joined (D200) and the block (D225), which have their own mark beside it.
 FIXED_MARK_CHARS = 18_000
-#: The mark for the dose and block parts (parts 2 and 3) together: the dose part measured at 2,213
-#: characters on the peak test plan with seven sessions in each of its two weeks and a year of history
-#: (D200), 2,268 once the sports table gained its two difference columns (D201), under a mark of 3,000.
-#: With each week day by day (D223), ``intensity_28d`` (D224) and the block with its rehab column
-#: (D225), measured together on 2026-12-09: 3,795 on that plan (dose 2,966, block 829; the never-cut
-#: rest 15,336, the brief 22,378 of 24,000, no cut) and 4,040 on its label-heavy day (dose 3,106, block
-#: 934; the rest 17,455), so the mark is 4,200.
-DOSE_MARK_CHARS = 4_200
+#: The mark for the dose part and the weeks back and ahead (parts 2 and 3) together: the dose part
+#: measured at 2,213 characters on the peak test plan with seven sessions in each of its two weeks and a
+#: year of history (D200), 2,268 once the sports table gained its two difference columns (D201), under a
+#: mark of 3,000; with each week day by day (D223), ``intensity_28d`` (D224) and the weeks with their
+#: rehab column (D225), 3,795 on that plan and 4,040 on its label-heavy day. That plan holds nine weeks
+#: and no zoned activity, so the mark is set at the parts' largest (``test_brief``, 2026-12-09): the phase
+#: eight weeks ahead (thirteen rows, a week item on each), three goals and the phase with titles at the
+#: cap, 28 days zoned on heart rate and power on two FTPs and two LTHRs, strength, rehab and a weekday
+#: commute in both weeks: 5,893 (dose 4,485, weeks 1,408) on the peak day, 5,761 on the label-heavy day.
+#: About 150 above it is room for the dose's days dated in full (about 70). On D200's plan they measure
+#: 3,955 (dose 2,987, weeks 968; the rest 15,351, the brief 22,553 of 24,000, no cut).
+DOSE_MARK_CHARS = 6_050
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.
@@ -128,8 +132,10 @@ LEFT_OUT = f"left out to fit: goals, current phase, the week items' intent, {_LE
 LEFT_OUT_UNREAD = f"left out to fit: goals, current phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"
 #: The dose part's one line when its read raised: the rest of the brief stands.
 DOSE_UNREAD = "the training dose could not be read here; plan_audit reads these weeks"
-#: The block's one line when its read raised.
-BLOCK_UNREAD = "the block could not be read here; plan_week and query_training_data read these weeks"
+#: Part 3's heading. Not "block", the authoring contract's word for a set of a session's structure.
+WEEKS_HEADING = "weeks back and ahead"
+#: Part 3's one line when its read raised.
+BLOCK_UNREAD = "the weeks back and ahead could not be read here; plan_week and query_training_data read them"
 
 
 class MeasureReader(Protocol):
@@ -208,9 +214,8 @@ class _Context:
         self.stamps: dict[str, dict] = {item_id: measures for item_id, measures in stamped}
         self.shown: set[str] = set()
         self._printed: dict[str, dict] = {}
-        self.current_phase: _Item | None = next(
-            (i for i in self.of_kind("phase", open_only=True)
-             if i.item.starts_on <= today <= i.item.ends_on), None)
+        phase = phase_holding((i.item for i in self.of_kind("phase", open_only=True)), today)
+        self.current_phase: _Item | None = None if phase is None else self.items[phase.id]
 
     def of_kind(self, kind: str, *, open_only: bool = False) -> list[_Item]:
         return [i for i in self.items.values() if i.kind == kind and (i.is_open or not open_only)]
@@ -993,7 +998,7 @@ def build_brief(
     left_out = LEFT_OUT_UNREAD if dose == [DOSE_UNREAD] and block == [BLOCK_UNREAD] else LEFT_OUT
     due = due_lines(ctx)
     standing = _section("rules in force and open episodes", rules_in_force(ctx) + open_episodes(ctx))
-    head_body = (_section("training dose", dose) + "\n\n" + _section("block", block) + "\n\n"
+    head_body = (_section("training dose", dose) + "\n\n" + _section(WEEKS_HEADING, block) + "\n\n"
                  + _section("due and waiting", due))
     about = _about(ctx, built)
     shown_never_cut = set(ctx.shown)

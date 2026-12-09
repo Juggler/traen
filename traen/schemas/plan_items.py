@@ -544,7 +544,7 @@ class GoalFormat(ItemFormat):
     ]
     title: Title
     on: Annotated[Day, _w("envelope_for"), _b("goals"), _b("drift_gaps"), _d("goal_line"), _k("block_rows")]
-    priority: Annotated[Literal["A", "B", "C"], _b("goals"), _d("goal_line"), _k("block_rows")]
+    priority: Annotated[Literal["A", "B", "C"], _b("goals"), _d("goal_line"), _k("_goal_cell")]
     #: The race's ``RawActivity.provider_activity_id``.
     activity_key: Annotated[Key | None, _m("print_race_time")] = None
     official_time_s: Annotated[
@@ -570,9 +570,10 @@ class PhaseFormat(ItemFormat):
     kind: Annotated[Literal["phase"], _w("envelope_for")]
     status: Annotated[Literal["set", "withdrawn"], _w("envelope_for")]
     title: Title
-    starts_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"), _d("phase_line")]
+    starts_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"),
+                         Reader(f"{_READS}:phase_holding")]
     ends_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"), _d("phase_line"),
-                       _k("block_weeks")]
+                       _k("block_weeks"), Reader(f"{_READS}:phase_holding")]
     purpose: Text600
     rhythm: Text600
     fuelling: OptionalText600 = None

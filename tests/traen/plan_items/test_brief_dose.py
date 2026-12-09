@@ -30,6 +30,7 @@ from traen.coach.items.brief import (
     LEFT_OUT,
     LEFT_OUT_UNREAD,
     MIN_CHARS,
+    WEEKS_HEADING,
     build_brief,
 )
 from traen.db.session import session_scope
@@ -75,17 +76,27 @@ def test_the_dose_and_block_parts_come_second_and_third_and_are_never_cut(engine
     _big_plan(engine)
     brief = _brief(engine, max_chars=max_chars)
     headings = [line for line in brief.text.splitlines() if line.startswith("== ")]
-    assert headings[:3] == ["== training dose ==", "== block ==", "== due and waiting =="]
+    assert headings[:3] == ["== training dose ==", "== weeks back and ahead ==", "== due and waiting =="]
     with session_scope(engine) as s:
         expected = "\n".join(brief_dose(s, today=TODAY))
         block = "\n".join(brief_block(s, today=TODAY))
     # Whole, as the write answer's renderer prints it, inside the never-cut part.
     assert _section(brief, "training dose") == expected
-    assert _section(brief, "block") == block
-    assert brief.text.index("== block ==") + len(block) < brief.fixed_chars
+    assert _section(brief, WEEKS_HEADING) == block
+    assert brief.text.index(f"== {WEEKS_HEADING} ==") + len(block) < brief.fixed_chars
     assert "2026-W48 this week: " in expected and "2026-W49 next week: " in expected
     assert "\nsports:\nsport\tsessions\tplanned_min\tplanned_load" in expected
     assert expected.startswith("goal: ") and "\nabsorbed_28d:" in expected
+    # The time in zone done follows the 28 days done against planned and comes before the deviations
+    # (WORKLOG D224), as in a session write's answer.
+    lines = expected.splitlines()
+
+    def first(prefix: str) -> int:
+        return next(n for n, line in enumerate(lines) if line.startswith(prefix))
+
+    at = first("intensity_28d: ")
+    assert first("absorbed_28d:") < at < first("2026-W48 this week: ")
+    assert lines[at + 1].startswith("deviations_28d: ")
     if max_chars == MIN_CHARS:
         assert brief.cut, "the budget made cuts, and none reached the dose part"
 
@@ -106,7 +117,7 @@ def test_this_week_and_next_keeps_intent_and_windows_and_prints_no_role_hours_or
         assert number_word not in weeks, number_word
     # The role and the numbers are the dose part's and the block's.
     assert "\nrun\t2\t130\t" in _section(brief, "training dose")
-    assert "\n2026-W48\thold\t-\t2.2\t" in _section(brief, "block")
+    assert "\n2026-W48\thold\t-\t2.2\t" in _section(brief, WEEKS_HEADING)
 
 
 def _raises_a_value_error(session, *, today):
@@ -126,8 +137,8 @@ def test_a_part_read_that_raises_leaves_the_brief_with_one_line_logged_by_type(e
     whole = _brief(engine)
     with capture_logs() as logs:
         brief = _brief(engine, **{f"{part}_reader": reader})
-    title, unread, other = (("training dose", DOSE_UNREAD, "block") if part == "dose"
-                            else ("block", BLOCK_UNREAD, "training dose"))
+    title, unread, other = (("training dose", DOSE_UNREAD, WEEKS_HEADING) if part == "dose"
+                            else (WEEKS_HEADING, BLOCK_UNREAD, "training dose"))
     assert _section(brief, title) == unread
     assert _section(brief, other) == _section(whole, other)
     # The rest of the brief stands: the same parts, read on after the failure.
