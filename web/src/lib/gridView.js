@@ -53,7 +53,7 @@ export function gridSteps(focus, { available_weeks = [], role_weeks = [], today 
 }
 
 /** Whether this week is one of the rows: "This week" shows only when it is not. */
-export const showsThisWeek = (focus, today) => gridMondays(focus).includes(mondayOf(today));
+export const holdsThisWeek = (focus, today) => gridMondays(focus).includes(mondayOf(today));
 
 /**
  * The grid's heading: the month and year of the top row, read as a calendar reads a week, by its

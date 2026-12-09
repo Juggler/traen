@@ -76,4 +76,7 @@
   --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:24px; --space-6:32px; --space-7:48px;
   /* motion: only to orient, 150 to 300 ms (UX-015); none under prefers-reduced-motion */
   --dur-1:150ms; --dur-2:220ms; --ease:cubic-bezier(0.2,0,0,1);
+  /* a sheet sliding in over the screen, the one longer move (DESIGN.md, principle 8: 300 to 400 ms on
+     the sheet's curve, which slows into its place); the Calendar's side sheet */
+  --dur-sheet:340ms; --ease-sheet:cubic-bezier(0.32,0.72,0,1);
 }

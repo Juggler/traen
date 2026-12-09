@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import {
   activityFigures, commitmentLine, gridDays, gridFocus, gridMondays, gridMonth, gridRange, gridSteps, loadLine,
-  phaseShort, showsThisWeek, tileFigures, weekColumn,
+  phaseShort, holdsThisWeek, tileFigures, weekColumn,
 } from "./gridView.js";
 import { GRID_TODAY, TILE, gridPayload } from "./fixtures/grid.js";
 
@@ -43,12 +43,12 @@ describe("the window", () => {
     expect(gridSteps("2026-12-07", { today: GRID_TODAY })).toEqual({ earlier: null, later: null });
   });
 
-  test("This week shows only when this week is not a row", () => {
-    expect(showsThisWeek("2026-12-07", GRID_TODAY)).toBe(true);
-    expect(showsThisWeek("2026-12-14", GRID_TODAY)).toBe(true);  // this week is the row before the focus
-    expect(showsThisWeek("2027-01-04", GRID_TODAY)).toBe(false);
-    expect(showsThisWeek("2026-11-23", GRID_TODAY)).toBe(true);  // the last row
-    expect(showsThisWeek("2026-11-16", GRID_TODAY)).toBe(false);
+  test("whether this week is a row: This week shows only when it is not", () => {
+    expect(holdsThisWeek("2026-12-07", GRID_TODAY)).toBe(true);
+    expect(holdsThisWeek("2026-12-14", GRID_TODAY)).toBe(true);  // this week is the row before the focus
+    expect(holdsThisWeek("2027-01-04", GRID_TODAY)).toBe(false);
+    expect(holdsThisWeek("2026-11-23", GRID_TODAY)).toBe(true);  // the last row
+    expect(holdsThisWeek("2026-11-16", GRID_TODAY)).toBe(false);
   });
 });
 

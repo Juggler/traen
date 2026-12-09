@@ -427,7 +427,7 @@
   <Login forbidden={auth.forbidden} />
 {:else}
 <AppShell active={mode} onselect={(m) => { mode = m; closeSession(); closeActivity(); activityMode = null; profileSub = "overview"; showWeek(null); }}
-          {title} {meta} {back} withPlan={planTab.shown || mode === "plan"}>
+          {title} {meta} {back} withPlan={planTab.shown || mode === "plan"} calendar={screen === "calendar"}>
   {#snippet body()}
     {#if activityNav.openKey}
       {#snippet activity(m)}
