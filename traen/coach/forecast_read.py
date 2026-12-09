@@ -37,6 +37,11 @@ def build_forecast(
     executed so far this week, and the standing commitments' occurrences up to the horizon;
     then assemble.
 
+    A seed has no warm-up: in the first 7 days of a sport's history, where the ``fitness``
+    table's columns for it are still NULL (``compute_load_curve``'s ``warmup_days``), its seed is
+    the state advanced from zero over those days, as the all-sport seed is in the athlete's first
+    7, and the forecast projects from it.
+
     Of today's sessions, those the week summary's matcher (``executed_session_ids``, the
     read ``week_review`` gives) finds no activity for are due: projected on today, on the
     anchor day's own set (``zones_view.day_inputs``), as a write stores them. A done one is
