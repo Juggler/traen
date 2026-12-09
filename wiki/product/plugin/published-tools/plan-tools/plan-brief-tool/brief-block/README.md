@@ -10,9 +10,12 @@ depends_on: [plan-audit]
 After the dose, the brief prints one row per week: the four before this one, this week, and the weeks to
 the end of the current phase, at most eight ahead, four with no phase, the next week always. Each row
 holds the week item's role and hours, the hours and load planned and done, the run, bike, swim and
-strength minutes, the longest run and ride, the farthest run recorded, and the goals dated that week. A
-week before this one reads done, a week after it planned, and this week done beside planned. Planned
-counts the stored sessions and the commitments as the plan check counts a week. WORKLOG D225.
+strength minutes, rehab apart from strength in its own column, the longest run and ride, the farthest
+run recorded, and the goals dated that week. A week before this one reads done, a week after it
+planned, and this week done beside planned. Planned counts the stored sessions and the commitments as
+the plan check counts a week. Rehab is [the dose's rule](../../../../../plan/plan-writes/write-dose/dose-days/README.md):
+a strength session typed rehab or mobility, and a recording that completed one; the week's hours and
+load keep it. WORKLOG D223, D225.
 
 ## Works when
 
@@ -25,3 +28,6 @@ counts the stored sessions and the commitments as the plan check counts a week. 
 - AC-3: WHEN a week holds commitments THEN its planned hours and load are the plan check's, and a
   commitment is never the longest ride.
   verified: tests/traen/plan_items/test_brief_block.py::test_the_planned_side_is_the_dated_audits_commitments_included
+- AC-4: WHEN a week holds rehab THEN it counts in the rehab column, not strength, planned by its type
+  and done when its recording completed it, and the week's hours keep it.
+  verified: tests/traen/plan_items/test_brief_block.py::test_rehab_has_its_own_column_planned_by_type_and_done_when_its_recording_completed_one

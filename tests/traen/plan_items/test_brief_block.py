@@ -2,9 +2,10 @@
 
 The weeks: four before this one, this week, and the weeks to the current phase's end, at most eight,
 four with no phase, the next one always. Each row: the week item's role and hours, planned and done
-hours and load, each sport's minutes and the longest run and ride (done before this week, planned
-after it, done/planned in it), the farthest run recorded, the open goals dated in the week. Planned
-is what the dated audit counts for a week, commitments included. Invented data only.
+hours and load, each sport's minutes (rehab apart from strength, by the dose's rule, D223) and the
+longest run and ride (done before this week, planned after it, done/planned in it), the farthest run
+recorded, the open goals dated in the week. Planned is what the dated audit counts for a week,
+commitments included. Invented data only.
 """
 
 from __future__ import annotations
@@ -67,16 +68,18 @@ def test_a_row_reads_done_before_this_week_planned_after_it_and_both_in_it():
                       done=done)
     assert list(rows[0]) == COLUMNS
     assert [list(row.values()) for row in rows] == [
-        ["2026-W47", "step", "8-10", "3.0", "1.6", "140", "75", "55", "0", "40", "0", "55", "10.0", "-", "-"],
-        ["2026-W48", "-", "-", "3.0", "1.0", "140", "55", "0/60", "61/120", "0/0", "0/0", "-/60", "-", "61/120", "-"],
-        ["2026-W49", "-", "-", "3.0", "-", "140", "-", "60", "120", "0", "0", "60", "-", "120",
+        ["2026-W47", "step", "8-10", "3.0", "1.6", "140", "75", "55", "0", "40", "0", "0", "55", "10.0", "-", "-"],
+        ["2026-W48", "-", "-", "3.0", "1.0", "140", "55", "0/60", "61/120", "0/0", "0/0", "0/0", "-/60", "-", "61/120",
+         "-"],
+        ["2026-W49", "-", "-", "3.0", "-", "140", "-", "60", "120", "0", "0", "0", "60", "-", "120",
          "i_blockgoal001 A, i_blockgoal002 C"],
     ]
 
 
 def test_the_legend_names_this_week_and_today():
     assert legend(TODAY) == ("sport and longest cells: done before 2026-W48, planned after it, done/planned in it "
-                             "(done through 2026-11-25); longest_run_km: the farthest run recorded")
+                             "(done through 2026-11-25); rehab_min: strength typed rehab or mobility, done when it "
+                             "completed one, not in strength_min; longest_run_km: the farthest run recorded")
 
 
 # ── from the store ───────────────────────────────────────────────────────────
@@ -137,8 +140,9 @@ def test_the_block_reads_the_store_and_the_activities(engine):
             w47["longest_ride_min"]) == ("139", "118", "95", "18.4", "118")
     # This week: done through today against the week planned; the strength session counts its minutes.
     assert (w48["role"], w48["planned_h"], w48["done_h"], w48["load_done"]) == ("hold", "3.8", "1.7", "93")
-    assert (w48["run_min"], w48["bike_min"], w48["strength_min"], w48["longest_run_min"], w48["longest_run_km"],
-            w48["longest_ride_min"]) == ("41/140", "61/60", "0/30", "41/100", "8.1", "61/60")
+    assert (w48["run_min"], w48["bike_min"], w48["strength_min"], w48["rehab_min"], w48["longest_run_min"],
+            w48["longest_run_km"], w48["longest_ride_min"]) == ("41/140", "61/60", "0/30", "0/0", "41/100", "8.1",
+                                                                "61/60")
     # Ahead: planned only; the goal's week names it.
     assert (w49["planned_h"], w49["done_h"], w49["load_done"], w49["run_min"], w49["longest_ride_min"]) == (
         "3.3", "-", "-", "50", "150")
@@ -170,3 +174,37 @@ def test_the_planned_side_is_the_dated_audits_commitments_included(engine, db_se
             assert rows[iso]["load_planned"] == f"{ramp.total_planned_tss:.0f}", iso
     # The commute counts in the week's minutes, never as its longest ride.
     assert rows["2026-W49"]["bike_min"] == "300" and rows["2026-W49"]["longest_ride_min"] == "150"
+
+
+def test_rehab_has_its_own_column_planned_by_type_and_done_when_its_recording_completed_one(engine):
+    """The dose's one rule (WORKLOG D223, E-S207): a strength session typed rehab or mobility counts on
+    ``rehab_min``, not ``strength_min``; a recording counts there when it completed one (the week's
+    matcher, ``executed_sessions.activity_kinds``), an unplanned strength recording on ``strength_min``.
+    The week's hours and load keep both."""
+    seed_week(week_yaml("2026-W47", [
+        strength_session(day="tue", minutes=20, workout_type="rehab", sid="s_bkreh47tue"),
+        strength_session(day="thu", minutes=40, workout_type="lower", sid="s_bkreh47thu"),
+    ]))
+    seed_week(week_yaml("2026-W48", [
+        strength_session(day="mon", minutes=15, workout_type="mobility", sid="s_bkreh48mon"),
+        strength_session(day="thu", minutes=30, workout_type="full_body", sid="s_bkreh48thu"),
+        strength_session(day="fri", minutes=25, workout_type="rehab", sid="s_bkreh48fri"),
+    ]))
+    seed_week(week_yaml("2026-W49", [strength_session(day="wed", minutes=20, workout_type="rehab",
+                                                      sid="s_bkreh49wed")]))
+    with session_scope(engine) as s:
+        for day, minutes, key, link in (
+            ("2026-11-17", 21, "blkreh-47tue", "s_bkreh47tue"),  # completed W47's rehab
+            ("2026-11-19", 38, "blkreh-47thu", "s_bkreh47thu"),  # completed W47's lower
+            ("2026-11-21", 30, "blkreh-47sat", None),  # unplanned strength
+            ("2026-11-23", 16, "blkreh-48mon", "s_bkreh48mon"),  # completed this week's mobility
+        ):
+            add_activity(s, dt.datetime.combine(dt.date.fromisoformat(day), dt.time(7), tzinfo=dt.UTC),
+                         sport=SportType.STRENGTH, minutes=minutes, key=key, load_score=minutes / 2,
+                         planned_session_id=link)
+    with session_scope(engine) as s:
+        rows = _table(brief_block(s, today=TODAY))
+    w47, w48, w49 = (rows[f"2026-W{n}"] for n in (47, 48, 49))
+    assert (w47["strength_min"], w47["rehab_min"], w47["planned_h"], w47["done_h"]) == ("68", "21", "1.0", "1.5")
+    assert (w48["strength_min"], w48["rehab_min"], w48["planned_h"], w48["done_h"]) == ("0/30", "16/40", "1.2", "0.3")
+    assert (w49["strength_min"], w49["rehab_min"]) == ("0", "20")

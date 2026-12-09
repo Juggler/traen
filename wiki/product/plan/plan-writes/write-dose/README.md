@@ -11,7 +11,7 @@ A session write answers first with [what it changed](write-changed/README.md), t
 done against planned, [the time in zone done](intensity-done/README.md), the reviews' deviations, the latest effort rating and check-in answer, the next goal
 and the phase, then the dose of each week it named a session in, as stored after the write, also when
 nothing changed: per sport the planned minutes and load with what the load rests on, beside last week done
-and the 28-day average, each with planned minus it in minutes, and the longest of the last 30 days, dated;
+and the 28-day average, each with planned minus it, and the longest of the last 30 days, dated;
 the intensity minutes; the hard and quality sessions; [each day](dose-days/README.md). A week after today
 says which figures are projected. No verdict or ratio; the run's longest reads as a percentage over or under the
 30-day longest. At most four weeks are shown. WORKLOG D198, D201, D223, D224.

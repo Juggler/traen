@@ -9,8 +9,9 @@ and the weeks after it to the one holding the current phase's last day (the set 
 phase holds today; the next week always, since the dose part shows it beside this one.
 
 **Each row** (:data:`COLUMNS`): the week item's ``role`` and ``hours`` (``min``-``max``), or ``-``;
-the hours and load planned and done; each sport's minutes; the longest run and ride by minutes; the
-farthest run recorded; and every open goal dated in the week, by id and priority.
+the hours and load planned and done; each sport's minutes, rehab on its own column beside strength;
+the longest run and ride by minutes; the farthest run recorded; and every open goal dated in the
+week, by id and priority.
 
 - **Planned** is what the dated audit counts for a week (``traen.analytics.audit.ramp``): each stored
   session's minutes (``session_minutes``: an unresolved duration counts 0) and its load estimated on
@@ -20,6 +21,11 @@ farthest run recorded; and every open goal dated in the week, by id and priority
 - **Done** is the activities on the athlete's days through today, each sport's minutes and stored
   load summed as the audit's baselines sum them (``traen.analytics.audit.baselines``); the longest
   by its minutes, the farthest run by its recorded distance.
+- **Rehab** is counted by the dose's one rule (WORKLOG D223, E-S207): a planned strength session
+  typed ``rehab`` or ``mobility`` on ``rehab_min`` (``audit.common.row_sport``), and on the done side
+  a recording that completed one (``executed_sessions.activity_kinds``, read only for a week that
+  holds a rehab session, the one week it can name one in); ``strength_min`` is the rest of
+  strength. Its hours and load stay in the week's totals.
 - A week before this one prints its sport and longest cells done, a week after it planned, and this
   week ``done/planned``; ``planned_h`` and ``load_planned`` are planned in every row, ``done_h`` and
   ``load_done`` done where a day of the week has passed. The legend line above the table says so.
@@ -36,8 +42,10 @@ from typing import Literal
 
 from sqlalchemy.orm import Session
 
+from traen.analytics.audit.common import REHAB
 from traen.output import tsv_table
 from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday
+from traen.plan.schema import WeekFile
 from traen.schemas.plan_items import GoalFormat, PhaseFormat, WeekFormat
 
 #: The ISO weeks before this one the block shows.
@@ -46,12 +54,13 @@ WEEKS_BEFORE = 4
 MAX_AHEAD = 8
 #: The weeks after this one when no phase holds today.
 AHEAD_NO_PHASE = 4
-#: The sports with a minutes column, in order; another sport's minutes count in the hours alone.
-SPORTS = ("run", "bike", "swim", "strength")
+#: The rows with a minutes column, in order, rehab apart from strength (``audit.common.REHAB``); another
+#: sport's minutes count in the hours alone.
+SPORTS = ("run", "bike", "swim", "strength", REHAB)
 #: The table's columns, in order.
 COLUMNS = [
     "week", "role", "hours", "planned_h", "done_h", "load_planned", "load_done", "run_min", "bike_min", "swim_min",
-    "strength_min", "longest_run_min", "longest_run_km", "longest_ride_min", "goal",
+    "strength_min", "rehab_min", "longest_run_min", "longest_run_km", "longest_ride_min", "goal",
 ]
 
 When = Literal["past", "this", "ahead"]
@@ -147,24 +156,25 @@ def block_rows(
 def legend(today: dt.date) -> str:
     """The line above the table: which side each cell reads."""
     return (f"sport and longest cells: done before {iso_week_of(today)}, planned after it, done/planned in it (done "
-            f"through {today.isoformat()}); longest_run_km: the farthest run recorded")
+            f"through {today.isoformat()}); rehab_min: strength typed rehab or mobility, done when it completed one, "
+            f"not in strength_min; longest_run_km: the farthest run recorded")
 
 
-def _planned(session: Session, weeks: Sequence[str], *, today: dt.date) -> dict[str, Tally]:
-    """Each week's planned side: its stored sessions and its commitment occurrences."""
-    from traen.analytics.audit.common import session_minutes
+def _planned(session: Session, weeks: Sequence[str], stored: Sequence[WeekFile], *, today: dt.date) -> dict[str, Tally]:
+    """Each week's planned side: its stored sessions (``stored``, a rehab one on its own row,
+    ``row_sport``) and its commitment occurrences."""
+    from traen.analytics.audit.common import row_sport, session_minutes
     from traen.analytics.commitment_view import occurrences_for
     from traen.analytics.forecast.estimator import estimate_session_tss
     from traen.analytics.zones_view import day_inputs
-    from traen.plan.loader import load_weeks
 
     inputs = day_inputs(session, as_of=today)
     out: dict[str, Tally] = {}
-    for week in load_weeks(session, list(weeks)):
+    for week in stored:
         tally = out.setdefault(week.iso_week, Tally())
         for planned in week.sessions:
             load = estimate_session_tss(planned, *inputs.on(session_date(week.iso_week, planned.day))).tss
-            tally.add(planned.sport, session_minutes(planned), load)
+            tally.add(row_sport(planned), session_minutes(planned), load)
     first, last = week_monday(weeks[0]), week_monday(weeks[-1]) + dt.timedelta(days=6)
     for occurrence in occurrences_for(session, start=first, end=last):
         out.setdefault(iso_week_of(occurrence.day), Tally()).add(
@@ -172,29 +182,39 @@ def _planned(session: Session, weeks: Sequence[str], *, today: dt.date) -> dict[
     return out
 
 
-def _done(session: Session, weeks: Sequence[str], *, today: dt.date) -> dict[str, Tally]:
-    """Each week's done side, through today."""
+def _done(session: Session, weeks: Sequence[str], stored: Sequence[WeekFile], *, today: dt.date) -> dict[str, Tally]:
+    """Each week's done side, through today: a recording that completed a rehab session on the rehab row
+    (``executed_sessions.activity_kinds``, read for the weeks of ``stored`` through today holding one)."""
     from traen.analytics.activity_history import activities_on_days
+    from traen.analytics.audit.common import is_rehab
+    from traen.analytics.executed_sessions import activity_kinds
     from traen.timezone import athlete_day, athlete_zone
 
+    this = iso_week_of(today)
+    rehab: set[str] = set()
+    for week in stored:
+        if week.iso_week <= this and any(is_rehab(s) for s in week.sessions):
+            rehab |= {key for key, kind in activity_kinds(session, week.iso_week).items() if kind == REHAB}
     zone = athlete_zone()
     out: dict[str, Tally] = {}
     for activity in activities_on_days(session, week_monday(weeks[0]), today):
         out.setdefault(iso_week_of(athlete_day(activity.started_at, zone)), Tally()).add(
-            activity.sport_type.value, float(activity.duration_minutes or 0), float(activity.load_score or 0.0),
-            km=activity.distance_km)
+            REHAB if str(activity.id) in rehab else activity.sport_type.value, float(activity.duration_minutes or 0),
+            float(activity.load_score or 0.0), km=activity.distance_km)
     return out
 
 
 def read_block(session: Session, *, today: dt.date) -> list[dict[str, str]]:
     """The block's rows for the athlete the session is scoped to, on their ``today``."""
     from traen.plan import items_read
+    from traen.plan.loader import load_weeks
 
     phase = next((p for p in items_read.set_phases(session) if p.starts_on <= today <= p.ends_on), None)
     weeks = block_weeks(today, phase)
+    stored = load_weeks(session, list(weeks))
     return block_rows(
         weeks, today=today, items=items_read.set_weeks(session, weeks), goals=items_read.open_goals(session),
-        planned=_planned(session, weeks, today=today), done=_done(session, weeks, today=today),
+        planned=_planned(session, weeks, stored, today=today), done=_done(session, weeks, stored, today=today),
     )
 
 
