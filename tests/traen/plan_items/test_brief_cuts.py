@@ -16,9 +16,10 @@ from tests.traen.plan_items.seed import seed_item
 from traen.analytics import plan_measures as pm
 from traen.app.mcp.toolspec import description_for
 from traen.app.tools import plan_brief
+from traen.coach.block import brief_block
 from traen.coach.dose import brief_dose
 from traen.coach.items import brief as brief_module
-from traen.coach.items.brief import CUT_ORDER, build_brief
+from traen.coach.items.brief import CUT_ORDER, DEFAULT_CHARS, build_brief
 from traen.db.session import session_scope
 
 #: Wednesday 2026-11-25 (2026-W48).
@@ -77,7 +78,7 @@ def _seed(engine) -> None:
 def _brief(engine, max_chars: int):
     with time_machine.travel(CLOCK, tick=False), session_scope(engine) as s:
         return build_brief(s, max_chars=max_chars, today=TODAY, measure_reader=pm.print_measure,
-                           dose_reader=brief_dose)
+                           dose_reader=brief_dose, block_reader=brief_block)
 
 
 def _tighter(size: int, brief) -> int:
@@ -131,17 +132,18 @@ def test_the_fallback_says_in_part_1_what_it_left_out(engine, monkeypatch):
 
 
 def test_at_the_default_budget_a_fallback_is_not_an_empty_plan(engine):
-    """Code 2: ten long rules, six goals and a current phase printed 17,922 characters and no word."""
+    """Code 2: ten long rules, six goals and a current phase printed 17,922 characters and no word at the
+    default of 20,000; twelve at today's default."""
     with session_scope(engine) as s:
         seed_item(s, NOW, {**MINIMAL["phase"], "purpose": _words(590, "purpose"), "rhythm": _words(590, "rhythm"),
                            "fuelling": _words(590, "fuelling"), "planned_tests": _words(590, "tests")})
-        for n, item_id in enumerate(_ids("rule", 10)):
+        for n, item_id in enumerate(_ids("rule", 12)):
             seed_item(s, item_id, {**MINIMAL["rule"], "title": f"Rule {n}", "review_on": "standing",
                                    "limit": _words(555, f"limit {n}"), "reason": _words(555, f"why {n}"),
                                    "lifts_when": _words(555, f"lifts {n}")})
         for n, item_id in enumerate(_ids("goal", 6)):
             seed_item(s, item_id, {**MINIMAL["goal"], "on": "2027-03-07", "title": _words(118, f"goal {n}")})
-    brief = _brief(engine, 20_000)
+    brief = _brief(engine, DEFAULT_CHARS)
     assert "the rest to the index counts" in brief.cut and not brief.over_budget
     assert LEFT_OUT in brief.text.split("\n\n")[0]
     assert "goal 6" in brief.text.split("== index ==")[1]
