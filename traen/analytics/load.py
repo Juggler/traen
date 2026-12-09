@@ -683,30 +683,52 @@ def _daily_load_map(
 
 def of_sport(activities: Iterable[ActivityResult], sport: SportType | None) -> list[ActivityResult]:
     """The activities of ``sport``, or all of them for None: the one filter a sport's curve
-    (:func:`compute_load_curve`, the ``fitness`` table's per-sport columns) and its seed take."""
+    (:func:`compute_load_curve`, the ``fitness`` table's per-sport columns) takes."""
     acts = list(activities)
     return acts if sport is None else [a for a in acts if a.sport_type == sport]
 
 
-def seed_state(
-    activities: Iterable[ActivityResult], as_of: dt.date, *, sport: SportType | None = None,
-) -> tuple[float, float]:
-    """Return the UNROUNDED (ctl, atl) EMA state at as_of over executed load: all sports, or
-    ``sport``'s alone, the curve :func:`compute_load_curve` draws for it, unrounded.
-
-    This is the splice point for project_load_curve. Returns (0.0, 0.0) when there
-    is no executed history (an unanchored projection — caller should warn).
-    """
-    daily = _daily_load_map(of_sport(activities, sport), as_of, athlete_zone())
+def _state_through(daily: dict[dt.date, float], as_of: dt.date) -> tuple[float, float]:
+    """The unrounded (ctl, atl) on ``as_of``, advanced from zero at the first day of ``daily``;
+    (0.0, 0.0) for none."""
     if not daily:
         return (0.0, 0.0)
-    earliest = min(daily)
     ctl = atl = 0.0
-    d = earliest
+    d = min(daily)
     while d <= as_of:
         ctl, atl = _advance_ema(ctl, atl, daily.get(d, 0.0))
         d += dt.timedelta(days=1)
     return (ctl, atl)
+
+
+def seed_state(activities: Iterable[ActivityResult], as_of: dt.date) -> tuple[float, float]:
+    """Return the UNROUNDED (ctl, atl) EMA state at as_of over all sports' executed load, the
+    curve :func:`compute_load_curve` draws, unrounded.
+
+    This is the splice point for project_load_curve. Returns (0.0, 0.0) when there
+    is no executed history (an unanchored projection — caller should warn).
+    """
+    return _state_through(_daily_load_map(activities, as_of, athlete_zone()), as_of)
+
+
+def sport_seed_states(activities: Iterable[ActivityResult], as_of: dt.date) -> dict[SportType, tuple[float, float]]:
+    """Every sport's UNROUNDED (ctl, atl) at as_of over its own executed load: the curve
+    :func:`compute_load_curve` draws with ``sport=`` (the ``fitness`` table's per-sport columns),
+    unrounded, and (0.0, 0.0) for a sport with none.
+
+    One pass over the activities builds the daily loads keyed by sport and day, in the order
+    :func:`of_sport` keeps, so each sport's sums are the ones its own curve takes; a map per sport
+    over the whole history would read it once for each.
+    """
+    zone = athlete_zone()
+    daily: dict[SportType, dict[dt.date, float]] = {sport: {} for sport in SportType}
+    for a in activities:
+        d = athlete_day(a.started_at, zone)
+        if d > as_of:
+            continue
+        loads = daily[a.sport_type]
+        loads[d] = loads.get(d, 0.0) + (a.load_score or 0.0)
+    return {sport: _state_through(loads, as_of) for sport, loads in daily.items()}
 
 
 def add_to_seed_day(seed_ctl: float, seed_atl: float, load: float) -> tuple[float, float]:

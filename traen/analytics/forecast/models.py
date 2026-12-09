@@ -168,7 +168,7 @@ class SportWeekProjection(BaseModel):
     that sport's load alone (WORKLOG D227, E-S213).
 
     Each sport's curve starts from its own recorded history on the anchor date, by the rule the
-    ``fitness`` table's per-sport columns follow (``load.seed_state(sport=...)``), and takes that
+    ``fitness`` table's per-sport columns follow (``load.sport_seed_states``), and takes that
     sport's sessions and commitments; one set of time constants, so the sports' rows, ``other``
     included, sum to the week's own (the recurrence is linear), within rounding. Named as the load
     model names its figures (``estimate_labels``), never fitness, fatigue or form, and with no TSB

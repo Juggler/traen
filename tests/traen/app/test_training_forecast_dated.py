@@ -147,7 +147,7 @@ def _history() -> None:
 
 def test_each_sport_starts_from_its_row_of_the_fitness_table_on_the_anchor_date(monkeypatch):
     """The seeds ``build_forecast`` hands the projection are the ``fitness`` table's per-sport
-    columns on today, unrounded: one rule (``seed_state(sport=...)``), read where
+    columns on today, unrounded: one rule (``sport_seed_states``), read where
     ``query_training_data`` reads it."""
     from traen.coach import forecast_read
 

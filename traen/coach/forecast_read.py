@@ -18,11 +18,10 @@ from traen.analytics.commitment_view import occurrences_for
 from traen.analytics.executed_sessions import executed_session_ids
 from traen.analytics.forecast.models import ForecastResult
 from traen.analytics.forecast.projection import anchor_day_inputs, assemble_forecast, forecast_anchor_uses
-from traen.analytics.load import seed_state
+from traen.analytics.load import seed_state, sport_seed_states
 from traen.analytics.zones_view import day_inputs
 from traen.coach.draft import overlay
 from traen.db.models import ActivityResult
-from traen.enums import SportType
 from traen.schemas.plan_sessions import PlanDraft
 
 
@@ -33,7 +32,7 @@ def build_forecast(
     draft: PlanDraft | None = None,
 ) -> ForecastResult:
     """DB-backed entry: the seed state, all sports' and each sport's (the rule the ``fitness``
-    table's per-sport columns follow, ``seed_state(sport=...)``), the anchors, the planned
+    table's per-sport columns follow, ``sport_seed_states``), the anchors, the planned
     sessions from ``anchor_date`` with ``draft`` laid over them (writing nothing), the load
     executed so far this week, and the standing commitments' occurrences up to the horizon;
     then assemble.
@@ -67,5 +66,5 @@ def build_forecast(
         profile=profile, zone_sets=zone_sets, sessions=sessions, occurrences=occurrences,
         due_today=due_today, executed_this_week=executed_this_week,
         anchors=forecast_anchor_uses(session, anchor_date), day_inputs=inputs,
-        sport_seeds={sport.value: seed_state(activities, anchor_date, sport=sport) for sport in SportType},
+        sport_seeds={sport.value: seed for sport, seed in sport_seed_states(activities, anchor_date).items()},
     )

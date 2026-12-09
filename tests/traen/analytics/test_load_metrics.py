@@ -20,8 +20,10 @@ from traen.analytics.load import (
     DailyLoadPoint,
     compute_load_curve,
     ema_alpha,
+    of_sport,
     project_load_curve,
     seed_state,
+    sport_seed_states,
 )
 from traen.enums import SportType
 
@@ -160,6 +162,31 @@ def test_seed_state_matches_curve_internal_state():
 
 def test_seed_state_empty_history_is_zero():
     assert seed_state([], date(2026, 4, 1)) == (0.0, 0.0)
+
+
+def test_every_sports_seed_from_one_pass_is_its_own_curve():
+    """``sport_seed_states`` builds the daily loads once, by sport and day: each sport's state is
+    exactly the seed of its activities alone, its curve (``compute_load_curve(sport=...)``, the
+    ``fitness`` table's per-sport columns) once rounded, zero for a sport with none, and the sports
+    sum to the all-sport seed (the recurrence is linear). A load after the anchor is in none."""
+    start, anchor = date(2026, 2, 1), date(2026, 4, 1)
+    acts = [_activity(start + timedelta(days=i), 50.0 + i % 3) for i in range(60)]
+    acts += [_activity(start + timedelta(days=i), 80.0, SportType.BIKE) for i in range(20, 60, 2)]
+    acts += [_activity(start + timedelta(days=i), 20.0, SportType.STRENGTH) for i in range(3, 60, 7)]
+    acts += [_activity(start + timedelta(days=i), 15.0 + i, SportType.BIKE) for i in range(20, 60, 5)]  # two a day
+    acts.append(_activity(anchor + timedelta(days=1), 500.0))
+    seeds = sport_seed_states(acts, anchor)
+    assert list(seeds) == list(SportType)
+    for sport, state in seeds.items():
+        assert state == seed_state(of_sport(acts, sport), anchor), sport
+        point = compute_load_curve(acts, anchor, lookback_days=1, sport=sport)[-1]
+        if sport in (SportType.RUN, SportType.BIKE, SportType.STRENGTH):
+            assert (round(state[0], 1), round(state[1], 1)) == (point.ctl, point.atl), sport
+        else:
+            assert state == (0.0, 0.0) and point.ctl is None, sport
+    total = seed_state(acts, anchor)
+    assert sum(ctl for ctl, _ in seeds.values()) == pytest.approx(total[0], abs=1e-9)
+    assert sum(atl for _, atl in seeds.values()) == pytest.approx(total[1], abs=1e-9)
 
 
 def test_projection_equals_execution():

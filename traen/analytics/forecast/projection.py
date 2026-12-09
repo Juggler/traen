@@ -99,7 +99,7 @@ def assemble_forecast(
     on the anchor day on that day's own set (E-S185). Without it every session reads ``profile``.
 
     ``sport_seeds`` maps each sport to its unrounded ``(ctl, atl)`` on the anchor date
-    (``load.seed_state(sport=...)``): with it, ``sports`` gives each week's rows per sport, each
+    (``load.sport_seed_states``): with it, ``sports`` gives each week's rows per sport, each
     sport projected over its own sessions and commitments from its own seed
     (:class:`SportWeekProjection`). A sport is shown when its seed or its planned load in the
     window is not nil, so the rows shown sum to the week's within rounding."""

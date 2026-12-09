@@ -2068,4 +2068,4 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** method definition (arithmetic); study (n = 4, abstract)
 - **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision L1 (pre)
 - **Used in:** `training_forecast`'s per-sport rows (`traen/analytics/forecast/projection.py`, `SportWeekProjection`
-  in `forecast/models.py`, seeded by `load.seed_state(sport=...)`); **Status:** current
+  in `forecast/models.py`, seeded by `load.sport_seed_states`); **Status:** current
