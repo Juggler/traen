@@ -10,7 +10,9 @@ traen derives from it (value and status per metric, through the same extractors)
 
 The report is counts and the NAMES of fields that differ, never a value, so it can go to the Job's
 log. Two differences are expected and listed apart, since the Personal API lacks them: the
-activity weather and the Endurance Score (``personal_api``'s docstring).
+activity weather and the Endurance Score (``personal_api``'s docstring). Which activities each side
+holds is judged only on the window's inner days (``EDGE_DAYS``), and a call that fails is counted
+under ``errors`` rather than as a difference, so a throttled run reads apart from a mapping bug.
 """
 
 from __future__ import annotations
@@ -21,8 +23,9 @@ import math
 from collections import Counter
 from typing import Any
 
+import httpx
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from traen.db.models import RawActivity, WellnessMetric, WellnessObservation
 from traen.db.session import open_session
@@ -44,6 +47,13 @@ SETTLED_AFTER_DAYS = 2
 EXPECTED_MISSING_METRICS = frozenset({WellnessMetric.ENDURANCE_SCORE.value})
 #: How deep :func:`differing_paths` names a nested field ("summaryDTO.directWorkoutRpe").
 PATH_DEPTH = 2
+#: Garmin lists by the device's local start date, traen dates an activity on the athlete's calendar,
+#: and an activity can reach Garmin after the slot's sync: so which activities each side holds is
+#: judged only on the days strictly inside the window, never its first day or today.
+EDGE_DAYS = 1
+#: The wellness calls the check counts as failed when they raise; the Endurance Score's is not one
+#: (the Personal API answers it empty by design).
+_WELLNESS_CALLS = ("user_summary", "sleep_data", "hrv_data", "body_composition")
 
 
 def differing_paths(a: Any, b: Any, prefix: str = "", depth: int = PATH_DEPTH) -> set[str]:
@@ -104,15 +114,27 @@ def _compare_activities(client, start: dt.date, end: dt.date, zone) -> dict:
         for row in client.get_activities_by_date(start.isoformat(), end.isoformat())
         if row.get("activityId") is not None
     }
+    # An activity is ingested on or after its day; two days' margin covers any zone. Only the hash
+    # of each FIT is read, in SQL, not the file.
+    since = dt.datetime.combine(start - dt.timedelta(days=2), dt.time(), tzinfo=dt.UTC)
+    fit_hash = func.encode(func.sha256(RawActivity.fit_data), "hex")
     with open_session() as s:
-        stored = {
-            raw.provider_activity_id: raw
-            for raw in s.execute(select(RawActivity).where(RawActivity.provider == "garmin")).scalars()
-            if (day := activity_date(raw.raw_data, zone)) is not None and start <= day <= end
-        }
-        fits = {key: hashlib.sha256(raw.fit_data).hexdigest() for key, raw in stored.items() if raw.fit_data}
-        listing_rows = {key: raw.raw_data for key, raw in stored.items()}
-        details = {key: raw.detail_data for key, raw in stored.items() if raw.detail_data}
+        rows = s.execute(
+            select(RawActivity.provider_activity_id, RawActivity.raw_data, RawActivity.detail_data, fit_hash).where(
+                RawActivity.provider == "garmin", RawActivity.ingested_at >= since
+            )
+        ).all()
+    stored = {
+        key: (raw, detail, digest)
+        for key, raw, detail, digest in rows
+        if (day := activity_date(raw, zone)) is not None and start <= day <= end
+    }
+
+    inner_from, inner_to = start + dt.timedelta(days=EDGE_DAYS), end - dt.timedelta(days=EDGE_DAYS)
+
+    def inner(raw: dict) -> bool:
+        day = activity_date(raw, zone)
+        return day is not None and inner_from <= day <= inner_to
 
     common = sorted(set(official) & set(stored))
     listing = Counter()
@@ -120,38 +142,54 @@ def _compare_activities(client, start: dt.date, end: dt.date, zone) -> dict:
     detail = Counter()
     detail_equal = detail_compared = 0
     fit_equal = fit_compared = 0
+    errors = Counter()
     for key in common:
-        diff = differing_paths(_transform_relevant(official[key]), _transform_relevant(listing_rows[key]))
+        raw, details, digest = stored[key]
+        diff = differing_paths(_transform_relevant(official[key]), _transform_relevant(raw))
         listing.update(diff)
         listing_equal += not diff
-        if key in details:
-            ours = client.get_activity(key) or {}
-            diff = differing_paths(ours, details[key])
-            detail.update(diff)
-            detail_compared += 1
-            detail_equal += not diff
-        if key in fits:
-            data = download_fit(client, key)
-            fit_compared += 1
-            fit_equal += data is not None and hashlib.sha256(data).hexdigest() == fits[key]
+        if details:
+            try:
+                ours = client.get_activity(key) or {}
+            except (httpx.HTTPError, personal_api.PersonalApiError):
+                errors["summary"] += 1
+            else:
+                diff = differing_paths(ours, details)
+                detail.update(diff)
+                detail_compared += 1
+                detail_equal += not diff
+        if digest:
+            try:
+                data = download_fit(client, key)
+            except (httpx.HTTPError, personal_api.PersonalApiError):
+                errors["fit"] += 1
+            else:
+                fit_compared += 1
+                fit_equal += data is not None and hashlib.sha256(data).hexdigest() == digest
     return {
         "official": len(official),
         "stored": len(stored),
-        "only_official": len(set(official) - set(stored)),
-        "only_stored": len(set(stored) - set(official)),
+        "only_official": sum(1 for key, row in official.items() if key not in stored and inner(row)),
+        "only_stored": sum(1 for key, (raw, _, _) in stored.items() if key not in official and inner(raw)),
         "listing": {"compared": len(common), "equal": listing_equal, "fields": dict(listing.most_common(30))},
         "summary": {"compared": detail_compared, "equal": detail_equal, "fields": dict(detail.most_common(30))},
         "fit": {"compared": fit_compared, "equal": fit_equal},
+        "errors": dict(errors),
     }
 
 
 def _compare_wellness(client, start: dt.date, last: dt.date) -> dict:
     fetcher = GarminWellnessFetcher(client)
     metrics = Counter()
-    days = rows = equal = 0
+    days = rows = equal = failed_days = 0
     current = start
     while current <= last:
         bundle = fetcher.fetch_bundle(current.isoformat())
+        days += 1
+        if any(getattr(bundle, call).outcome == "exception" for call in _WELLNESS_CALLS):
+            failed_days += 1  # a throttled or failed call is not a difference: the day is skipped
+            current += dt.timedelta(days=1)
+            continue
         observations = extract_observations(current, bundle)
         with open_session() as s:  # reads only: the relabel and the stored rows
             _relabel_hrv_absence(s, current, observations)
@@ -163,7 +201,6 @@ def _compare_wellness(client, start: dt.date, last: dt.date) -> dict:
                     )
                 )
             }
-        days += 1
         for obs in observations:
             ref = stored.get(obs.metric)
             if ref is None:
@@ -177,6 +214,7 @@ def _compare_wellness(client, start: dt.date, last: dt.date) -> dict:
     expected = {m: n for m, n in metrics.items() if m in EXPECTED_MISSING_METRICS}
     return {
         "days": days,
+        "failed_days": failed_days,
         "rows": rows,
         "equal": equal,
         "metrics": {m: n for m, n in metrics.items() if m not in EXPECTED_MISSING_METRICS},
@@ -192,10 +230,16 @@ def _same_value(a: float | None, b: float | None) -> bool:
 
 def _clean(report: dict) -> bool:
     """Whether the two routes agreed on everything but what the Personal API lacks: the same
-    activities, every listing row, summary and FIT equal, every settled wellness row equal."""
+    activities, every listing row, summary and FIT equal, every settled wellness row equal, with
+    something compared on both sides and no call failed (a run that compared nothing proves
+    nothing)."""
     acts, well = report["activities"], report["wellness"]
     return (
-        acts["only_official"] == 0
+        acts["listing"]["compared"] > 0
+        and well["rows"] > 0
+        and not acts["errors"]
+        and well["failed_days"] == 0
+        and acts["only_official"] == 0
         and acts["only_stored"] == 0
         and acts["listing"]["equal"] == acts["listing"]["compared"]
         and acts["summary"]["equal"] == acts["summary"]["compared"]

@@ -22,5 +22,6 @@ still being checked against the old sign-in.
   verified: tests/traen/garmin/test_garmin_api.py::test_a_refused_key_is_not_stored
 - AC-3: WHEN Garmin cannot be asked THEN the key is stored and the card says it is checked at the next sync.
   verified: tests/traen/garmin/test_garmin_api.py::test_a_key_garmin_could_not_be_asked_about_is_stored_unchecked
-- AC-4: WHEN the expiry has passed or the key is malformed THEN it is refused before Garmin is asked.
+- AC-4: WHEN the expiry has passed or the key is malformed (too short, or a character outside printable
+  ASCII) THEN it is refused before Garmin is asked, and the card reads it as a paste slip.
   verified: tests/traen/garmin/test_garmin_api.py::test_a_past_expiry_and_a_short_key_are_refused_before_garmin_is_asked

@@ -96,16 +96,19 @@ class PersonalApiClient:
     client's login; close it (or use it as a context manager) when the pull ends."""
 
     def __init__(self, key: str, *, http: httpx.Client | None = None) -> None:
+        self._own_http = http is None
         self._http = http or _http_client()
         try:
             token = exchange_token(key, http=self._http)
         except Exception:
-            self._http.close()
+            self.close()
             raise
         self._headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
 
     def close(self) -> None:
-        self._http.close()
+        """Close the HTTP client this instance made; one passed in stays its caller's."""
+        if self._own_http:
+            self._http.close()
 
     def __enter__(self) -> PersonalApiClient:
         return self
@@ -115,9 +118,11 @@ class PersonalApiClient:
 
     # ── transport ────────────────────────────────────────────────────────────
 
-    def _response(self, path: str, params: dict | None = None, *, accept: str | None = None) -> httpx.Response:
+    def _response(
+        self, path: str, params: dict | None = None, *, accept: str | None = None, follow: bool = False
+    ) -> httpx.Response:
         headers = self._headers if accept is None else {**self._headers, "Accept": accept}
-        response = self._http.get(path, params=params, headers=headers)
+        response = self._http.get(path, params=params, headers=headers, follow_redirects=follow)
         # An HTTPStatusError carries ``.response.status_code``, which the fetch reads for a 404
         # (``traen.sync.fetch._answered_not_found``); its text names the URL and status only.
         response.raise_for_status()
@@ -159,10 +164,13 @@ class PersonalApiClient:
 
     def download_activity(self, activity_id: str | int, dl_fmt: object = None) -> bytes:
         """The activity's original file as Garmin stores it, a zip (``download_fit`` extracts the
-        FIT). ``dl_fmt`` is the unofficial client's; the Personal API serves the original only."""
+        FIT). ``dl_fmt`` is the unofficial client's; the Personal API serves the original only. The
+        one call that follows a redirect, in case Garmin hands the file over from storage: httpx
+        drops the ``Authorization`` header when a redirect leaves Garmin's host."""
         return self._response(
             f"/download-service/files/activity/{int(activity_id)}",
             accept="application/zip, application/x-zip-compressed, application/octet-stream",
+            follow=True,
         ).content
 
     # ── wellness ─────────────────────────────────────────────────────────────

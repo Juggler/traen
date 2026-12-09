@@ -96,3 +96,7 @@ def test_a_past_expiry_and_a_short_key_are_refused_before_garmin_is_asked(client
     r = client.put("/api/garmin/key", json={"key": "pk-Xq7", "expires_on": None})
     assert r.status_code == 422 and "pk-Xq7" not in r.text
     assert client.put("/api/garmin/key", json={"key": _SECRET, "extra": 1}).status_code == 422
+    # A key travels in a header: a paste slip outside printable ASCII is a 422, not a 500.
+    for slip in ("pk-abcdef\u00e9gh", "pk-abc def-gh", "pk-abcdef\x00gh"):
+        r = client.put("/api/garmin/key", json={"key": slip, "expires_on": None})
+        assert r.status_code == 422 and "abcdef" not in r.text

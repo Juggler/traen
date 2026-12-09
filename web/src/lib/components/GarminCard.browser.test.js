@@ -179,7 +179,7 @@ describe("Profile's Garmin card", () => {
     expectNoKey();
   });
 
-  it("never shows a refusal that repeats the key, nor a malformed body's list: it says who refused", async () => {
+  it("never shows a refusal that repeats the key; a key the body check refuses reads as a paste slip", async () => {
     await open(() => status("sign_in"), () => json({ detail: `Garmin refused ${KEY}.` }, 422));
     type(keyField(), KEY);
     target.querySelector("form button[type=submit]").click();
@@ -193,7 +193,7 @@ describe("Profile's Garmin card", () => {
     type(keyField(), KEY);
     target.querySelector("form button[type=submit]").click();
     await vi.waitFor(() => expect(target.querySelector(".err")).not.toBeNull());
-    expect(text(target.querySelector(".err"))).toBe("The server refused this request.");
+    expect(text(target.querySelector(".err"))).toBe("That isn’t a whole Garmin key. Copy it again from Garmin Connect and paste it here.");
     expectNoKey();
   });
 

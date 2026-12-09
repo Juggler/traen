@@ -10,6 +10,7 @@ import io
 import json
 import zipfile
 
+import httpx
 import pytest
 from cryptography.fernet import Fernet
 
@@ -44,27 +45,37 @@ def _day(day: str) -> dict:
 class _Garmin:
     """Either route, answering the client methods the sync calls."""
 
-    def __init__(self, *, official: bool, listing=LISTING, detail=DETAIL, fit=FIT, days=None):
+    def __init__(self, *, official: bool, listing=LISTING, detail=DETAIL, fit=FIT, days=None, extra=(), fail=()):
         self.official = official
         self.listing, self.detail, self.fit = listing, detail, fit
         self.days = days or {}
+        self.extra = list(extra)  # more listing rows
+        self.fail = set(fail)  # the calls that raise as a throttled Garmin would
 
     def _of(self, day):
         return self.days.get(day) or _day(day)
 
+    def _raise_if(self, call):
+        if call in self.fail:
+            request = httpx.Request("GET", "https://personal.connectapi.garmin.com/x")
+            raise httpx.HTTPStatusError("429", request=request, response=httpx.Response(429, request=request))
+
     def get_activities_by_date(self, start, end=None):
-        return [copy.deepcopy(self.listing)]
+        return [copy.deepcopy(self.listing), *copy.deepcopy(self.extra)]
 
     def get_activity(self, activity_id):
+        self._raise_if("summary")
         return copy.deepcopy(self.detail)
 
     def download_activity(self, activity_id, dl_fmt=None):
+        self._raise_if("fit")
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as zf:
             zf.writestr(f"{activity_id}_ACTIVITY.fit", self.fit)
         return buf.getvalue()
 
     def get_user_summary(self, d):
+        self._raise_if("user_summary")
         return self._of(d)["summary"]
 
     def get_sleep_data(self, d):
@@ -107,8 +118,9 @@ def test_agreeing_routes_are_clean_but_for_what_the_personal_api_lacks(athlete):
     assert acts["official"] == acts["stored"] == 1 and acts["only_official"] == acts["only_stored"] == 0
     assert acts["listing"] == {"compared": 1, "equal": 1, "fields": {}}
     assert acts["summary"] == {"compared": 1, "equal": 1, "fields": {}}
-    assert acts["fit"] == {"compared": 1, "equal": 1}
-    assert well["days"] == 2 and well["metrics"] == {} and well["expected_missing"] == {"endurance_score": 2}
+    assert acts["fit"] == {"compared": 1, "equal": 1} and acts["errors"] == {}
+    assert well["days"] == 2 and well["failed_days"] == 0 and well["rows"] > 0
+    assert well["metrics"] == {} and well["expected_missing"] == {"endurance_score": 2}
 
 
 def test_a_difference_is_named_by_field_never_by_value(athlete):
@@ -132,6 +144,35 @@ def test_an_activity_on_one_side_only_is_counted(athlete):
     with use_athlete(athlete):
         report = _report(listing={**LISTING, "activityId": 202})
     assert report["activities"]["only_official"] == 1 and report["activities"]["only_stored"] == 1
+    assert report["clean"] is False
+
+
+def test_an_activity_on_the_windows_edge_days_is_not_held_against_either_side(athlete):
+    # Listed by the device's local date on the window's first day, or reaching Garmin after the
+    # slot's sync today: only the inner days judge which activities each side holds.
+    first_day = {**LISTING, "activityId": 303, "startTimeGMT": "2026-12-06 08:00:00"}
+    today = {**LISTING, "activityId": 404, "startTimeGMT": "2026-12-09 06:00:00"}
+    with use_athlete(athlete):
+        report = _report(extra=[first_day, today])
+    assert report["activities"]["official"] == 3
+    assert report["activities"]["only_official"] == 0 and report["clean"] is True
+
+
+def test_a_failed_call_is_counted_apart_and_the_check_goes_on(athlete):
+    with use_athlete(athlete):
+        report = _report(fail={"summary", "fit", "user_summary"})
+    acts, well = report["activities"], report["wellness"]
+    assert acts["errors"] == {"summary": 1, "fit": 1}
+    assert acts["summary"]["compared"] == 0 and acts["fit"]["compared"] == 0
+    assert acts["listing"] == {"compared": 1, "equal": 1, "fields": {}}  # the rest still ran
+    assert well["failed_days"] == 2 and well["metrics"] == {}  # a throttle is no difference
+    assert report["clean"] is False
+
+
+def test_a_run_that_compared_nothing_is_not_clean(athlete):
+    with use_athlete(athlete):
+        report = compare.compare_recent(days=3, client=_Garmin(official=True), today=TODAY + dt.timedelta(days=30))
+    assert report["activities"]["listing"]["compared"] == 0
     assert report["clean"] is False
 
 

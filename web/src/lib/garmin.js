@@ -58,6 +58,11 @@ export function expiryWarning(key) {
  *  who is to blame (failureLine). A sentence that holds the key it refused is never shown. */
 export function refusalLine(error, sent) {
   const detail = error?.data?.detail;
-  const said = Number(error?.status) === 422 && typeof detail === "string" && detail.trim() && !(sent && detail.includes(sent));
-  return said ? detail : failureLine(error);
+  const refused = Number(error?.status) === 422;
+  const said = refused && typeof detail === "string" && detail.trim() && !(sent && detail.includes(sent));
+  // The body's own check (too short, a space or a character a header can't carry): a paste slip.
+  const malformed = refused && Array.isArray(detail) && detail.some((d) => Array.isArray(d?.loc) && d.loc.includes("key"));
+  return said ? detail : malformed ? KEY_MALFORMED : failureLine(error);
 }
+
+export const KEY_MALFORMED = "That isn’t a whole Garmin key. Copy it again from Garmin Connect and paste it here.";

@@ -72,6 +72,25 @@ def test_a_refused_key_is_not_a_generic_failure():
     assert issubclass(KeyRefused, PersonalApiError)
 
 
+def test_a_failed_exchange_leaves_a_callers_http_client_open():
+    http = httpx.Client(base_url=personal_api.BASE_URL, transport=httpx.MockTransport(lambda r: httpx.Response(401)))
+    with pytest.raises(KeyRefused):
+        PersonalApiClient("the-key", http=http)
+    assert not http.is_closed
+
+
+def test_the_file_download_follows_a_redirect_without_the_token():
+    seen: list = []
+    store = "https://files.example.net/123.zip"
+    routes = {
+        "/download-service/files/activity/123": httpx.Response(302, headers={"Location": store}),
+        "/123.zip": httpx.Response(200, content=b"ZIP"),
+    }
+    with _client(routes, seen) as c:
+        assert c.download_activity(123) == b"ZIP"
+    assert str(seen[-1].url) == store and "Authorization" not in seen[-1].headers
+
+
 def test_the_listing_reads_every_page_with_the_date_window():
     rows = [{"activityId": n} for n in range(personal_api.LIST_PAGE + 3)]
 

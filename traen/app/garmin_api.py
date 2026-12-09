@@ -43,7 +43,9 @@ class GarminKeyIn(StorableBody):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    key: str = Field(min_length=8, max_length=4096)
+    # Printable ASCII only: a key travels in an HTTP header, so anything else is a paste slip
+    # (a 422 here, rather than a 500 from the header encoder).
+    key: str = Field(min_length=8, max_length=4096, pattern=r"^[!-~]+$")
     expires_on: dt.date | None = None
 
 
