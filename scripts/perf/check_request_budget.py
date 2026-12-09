@@ -27,7 +27,7 @@ BUDGET_TABLE = Path(__file__).resolve().with_name("budget.md")
 ROUTES = {
     ("GET", "/api/today"), ("GET", "/api/snapshot"),
     ("GET", "/api/state"), ("POST", "/api/seen"),
-    ("GET", "/api/plan/sessions/{session_id}"), ("GET", "/api/plan/weeks"),
+    ("GET", "/api/plan/sessions/{session_id}"), ("GET", "/api/plan/weeks"), ("GET", "/api/plan/grid"),
     ("GET", "/api/activity/{key}"), ("GET", "/api/plan"),
 }
 # The deferred cells, each with the ruling that deferred it. Recorded here as
@@ -40,7 +40,7 @@ DEFERRALS = {
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 FIELDS = re.compile(
     r'''(?:^|\s)(method|route|status|duration_ms|db_queries|db_ms|response_bytes|'''
-    r'''(?:today|session|calendar|snapshot|activity|plan)_build_(?:ms|count))=('.*?'|".*?"|\S+)'''
+    r'''(?:today|session|calendar|grid|snapshot|activity|plan)_build_(?:ms|count))=('.*?'|".*?"|\S+)'''
 )
 
 
@@ -75,6 +75,8 @@ class RequestSample(BaseModel):
     session_build_count: int | None = Field(default=None, ge=0)
     calendar_build_ms: float | None = Field(default=None, ge=0)
     calendar_build_count: int | None = Field(default=None, ge=0)
+    grid_build_ms: float | None = Field(default=None, ge=0)
+    grid_build_count: int | None = Field(default=None, ge=0)
     snapshot_build_ms: float | None = Field(default=None, ge=0)
     snapshot_build_count: int | None = Field(default=None, ge=0)
     activity_build_ms: float | None = Field(default=None, ge=0)

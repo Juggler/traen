@@ -342,9 +342,10 @@ python scripts/perf/check_request_budget.py --cold cold.jsonl --warm warm.jsonl
   deployment identity are the operator's to verify: a duration cannot establish them, and a pass
   covers only the captured samples.
 - Responses expose `Server-Timing` for `app`, `db` and the measured build phases (`today_build`,
-  `session_build`, `calendar_build`, `snapshot_build`, `activity_build`, `plan_build`) beside `x-request-id`.
+  `session_build`, `calendar_build`, `grid_build`, `snapshot_build`, `activity_build`, `plan_build`) beside
+  `x-request-id`.
   Build durations are inclusive wall time, not CPU time. Request logs keep fixed `<phase>_ms` /
-  `<phase>_count` fields and `response_bytes` (after compression). The six pages' lines carry
+  `<phase>_count` fields and `response_bytes` (after compression). The seven pages' lines carry
   `cache=hit|miss|wait` (`wait`: the request waited for another thread's build of the same page,
   usually the rebuild its own write set off); each rebuild outside a request, in the app or the
   `mirror-sync` Job, logs `page_rebuild` with `page`, `trigger`, `outcome` and `duration_ms`

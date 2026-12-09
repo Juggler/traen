@@ -7,20 +7,16 @@ depends_on: [session-screen]
 
 # Wide grid
 
-From 1360 px wide the Calendar shows four weeks at once, the week before the shown one first, as rows of
-seven days beside a column for each week, the way a training calendar on a desktop reads (WORKLOG
-D220). Narrower screens, a tablet's and a small laptop's included, keep the one-week column, and a row
-opens [its session](../../session-screen/README.md) on its own page.
+From 1360 px wide the Calendar shows four weeks as rows of seven days, the week before the shown one
+first, each beside its week's figures (WORKLOG D220). Narrower screens keep the
+[one-week column](../week-view/README.md).
 
-Each day holds its sessions as tiles (time, distance, load in TSS and Key; once done, what was done;
-a partial or modified one also the plan's time), then the activities no session claimed and the
-standing commitments, each saying its state in a word and a mark as the phone's rows do. The week's
-column gives its trained and planned time and load, its sessions done, and CTL, ATL and TSB at its end
-with the band's words beside its colour; a week ahead shows the forecast's values, unbanded. Every
-figure there is the one Stats shows for the same week. Two steps move four weeks at a time, and the
-address keeps the shown week.
-
-A tile opens its session in a sheet from the right, over the grid; closing it returns to the tile.
+Each day holds its sessions as tiles (time, distance, TSS and Key; once done, what was done), then the
+unclaimed activities and standing commitments, each with its state in a word and a mark. The week's
+column gives trained and planned time and load, sessions done, and CTL, ATL and TSB at its end with the
+band's words; a week ahead shows the forecast, unbanded. Every figure is the one Stats shows for that
+week. Steps move four weeks; the address keeps the shown week. A tile opens
+[its session](../../session-screen/README.md) in a sheet from the right; closing it returns to the tile.
 
 ## Works when
 
