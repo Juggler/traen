@@ -35,10 +35,12 @@ is true and part 1 says so. **Over the budget the rest is cut from the end inwar
 id. **The index cut and the fallback keep one line, id and label, for every rule in force, every
 open gate and every standing fact whose window lies over this week or the next**
 (:func:`_always_listed`), and count the rest, the reviews included, naming ``plan_items``. The
-fallback prints parts 1 to 4, part 7, what falls due in the next 14 days and the index counts; part 1
-then says what it left out (:data:`LEFT_OUT`, or :data:`LEFT_OUT_UNREAD` when neither the dose part
-nor the block was read, since the week items' role and hours then went too), so a cut brief never
-reads as an empty plan.
+fallback prints parts 1 to 4, the goals one line each and the current phase without its method where
+they fit (the owner's 24,000 is there so the dose does not push goals and phase out, D200), part 7, what
+falls due in the next 14 days and the index counts; part 1 then says what it left out
+(:data:`LEFT_OUT_KEPT_AIMS`, else :data:`LEFT_OUT`; the ``_UNREAD`` forms when neither the dose part nor
+the block was read, since the week items' role
+and hours then went too), so a cut brief never reads as an empty plan.
 
 It states facts and gives no instructions. **Injected, never imported:** ``measure_reader`` is
 ``traen.analytics.plan_measures.print_measure``, ``dose_reader`` is ``traen.coach.dose.brief_dose``
@@ -122,6 +124,8 @@ CUT_ORDER = (
     "phase method to the index",
     "goals to one line each",
 )
+#: The cuts the fallback keeps the goals and the current phase in.
+FALLBACK_CUTS = frozenset({"goals to one line each", "phase method to the index"})
 _LEFT_OUT_REST = ("open hypotheses, drift and last changes; the index keeps rules in force, open gates and fact "
                   "windows by id and counts the rest")
 #: What part 1 says whenever the fallback ran. The week items' role and hours stay in the block and the
@@ -130,6 +134,10 @@ LEFT_OUT = f"left out to fit: goals, current phase, the week items' intent, {_LE
 #: The same when neither the dose part nor the block could be read (:data:`DOSE_UNREAD`,
 #: :data:`BLOCK_UNREAD`): the roles and hours went too.
 LEFT_OUT_UNREAD = f"left out to fit: goals, current phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"
+#: The same when the fallback kept the goals one line each and the current phase without its method.
+_KEPT_AIMS = "the goals' detail (each kept on one line) and the current phase's method"
+LEFT_OUT_KEPT_AIMS = LEFT_OUT.replace("goals, current phase", _KEPT_AIMS)
+LEFT_OUT_KEPT_AIMS_UNREAD = LEFT_OUT_UNREAD.replace("goals, current phase", _KEPT_AIMS)
 #: The dose part's one line when its read raised: the rest of the brief stands.
 DOSE_UNREAD = "the training dose could not be read here; plan_audit reads these weeks"
 #: Part 3's heading. Not "block", the authoring contract's word for a set of a session's structure.
@@ -995,7 +1003,9 @@ def build_brief(
 
     dose = read_part(session, today, dose_reader, name="dose", unread=DOSE_UNREAD)
     block = read_part(session, today, block_reader, name="block", unread=BLOCK_UNREAD)
-    left_out = LEFT_OUT_UNREAD if dose == [DOSE_UNREAD] and block == [BLOCK_UNREAD] else LEFT_OUT
+    unread = dose == [DOSE_UNREAD] and block == [BLOCK_UNREAD]
+    left_out = LEFT_OUT_UNREAD if unread else LEFT_OUT
+    left_out_kept = LEFT_OUT_KEPT_AIMS_UNREAD if unread else LEFT_OUT_KEPT_AIMS
     due = due_lines(ctx)
     standing = _section("rules in force and open episodes", rules_in_force(ctx) + open_episodes(ctx))
     head_body = (_section("training dose", dose) + "\n\n" + _section(WEEKS_HEADING, block) + "\n\n"
@@ -1066,14 +1076,18 @@ def build_brief(
         parts.append(_section("index", rest))
         return top + "\n\n" + "\n\n".join(parts)
 
-    def fallback(top: str) -> str:
-        # Every cut made, or the never-cut part alone over the budget: the never-cut parts, what is due
+    def fallback(top: str, *, aims: bool) -> str:
+        # Every cut made, or the never-cut part alone over the budget: the never-cut parts, the goals and
+        # the phase in their cut forms (what the plan is for stays in view, D200, D225), what is due
         # in the next days with its lines (each with its id), what holds now its index line, and the
         # rest counted.
         ctx.shown = set(shown_never_cut)
+        kept = (_section("goals", part("goals", FALLBACK_CUTS)) + "\n\n"
+                + _section("current phase", part("phase", FALLBACK_CUTS)) + "\n\n") if aims else ""
         ctx.shown |= {e.id for e in coming_rows}
         coming = _coming_lines(coming_rows, whole=shown_never_cut, in_full=set())
-        return (top + "\n\n" + standing + "\n\n" + _section(f"due in the next {COMING_DAYS} days", coming)
+        return (top + "\n\n" + kept + standing + "\n\n"
+                + _section(f"due in the next {COMING_DAYS} days", coming)
                 + "\n\n" + _section("index", _index_counts(ctx)))
 
     cuts: list[str] = []
@@ -1082,7 +1096,7 @@ def build_brief(
         cuts = ["the rest to the index counts"]
         note = (f"over budget: the never-cut part alone is {never_cut(None):,} characters, above "
                 f"max_chars {max_chars:,}; printed whole\n{left_out}")
-        text = fallback(head(note))
+        text = fallback(head(note), aims=False)
     else:
         drift = ([("gap", line) for line in drift_gaps(ctx)]
                  + [("written before its parent changed", line) for line in _written_before_parent(ctx)]
@@ -1096,11 +1110,15 @@ def build_brief(
             cuts.append(step)
             text = render(head(None), set(cuts))
         if len(text) > max_chars:
+            # The goals one line each and the phase without its method stay where they fit (D200, D225).
             cuts.append("the rest to the index counts")
-            note = left_out
-            text = fallback(head(note))
+            note = left_out_kept
+            text = fallback(head(note), aims=True)
+            if len(text) > max_chars:
+                note = left_out
+                text = fallback(head(note), aims=False)
             if len(text) > max_chars:  # said from the length as rendered
                 note = f"over budget: with every cut made the brief is above max_chars {max_chars:,}\n{left_out}"
-                text = fallback(head(note))
+                text = fallback(head(note), aims=False)
     return Brief(text=text, chars=len(text), fixed_chars=never_cut(note), over_budget=len(text) > max_chars,
                  cut=cuts, stamp=stamp, inputs=inputs)
