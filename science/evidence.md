@@ -938,8 +938,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
   ~201,600 characters): resting HR TE ~10 %, SNR 0.7, SWC ~−2 %; vagal HRV TE ~12 % (Ln rMSSD), SNR 0.8, SWC ~+3 %;
   Schmitt: 3 vs 1.3)
 - **Used in:** the resting-HR printer (7-day mean against an earlier 28-day reference, no z); the dose's `latest`
-  resting HR and sleep (the same pair on the wellness view's bands, `traen/analytics/latest_readings.py`, WORKLOG
-  D232); **Status:** current
+  resting HR (a 7-day mean of at least 5 nights scored on the wellness view's 28-day chronic band, which overlaps
+  the mean's nights, with the view's level word: `traen/analytics/latest_readings.py`, WORKLOG D232);
+  **Status:** current
 
 ### E-S99: Elite endurance race times vary within an athlete by about 0.6-1.4 %
 - **Claim:** within-athlete variability of competitive performance: sprint and endurance event times CV about
@@ -2175,16 +2176,23 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** the brief's dose `calibration` (`traen/analytics/load_calibration.py`, `MEASURED_BASES`;
   `traen/coach/dose.py`'s `calibration_text`), WORKLOG D230; **Status:** current
 
-### E-S212: A Garmin wrist tracker overestimates total sleep time by about 28 min and scores stages poorly; trends are the defensible read
+### E-S212: Garmin wrist trackers overestimate total sleep time and score stages poorly; change in duration is supported for groups over time, not for one person's week
 - **Claim:** 18 adults without sleep disorders (mean 56 y), one night of home PSG: Garmin Vivosmart 4 overestimated
-  total sleep time by 27.8 min (95 % CI 14.2-41.5); sleep/wake κ 0.33 ± 0.18, sensitivity 0.98, specificity 0.30;
-  four-stage κ 0.20. The authors: changes in onset, end and total sleep time "may be reliably detected in group
-  settings over time". So traen reads the sleep duration only against the athlete's own band (its 7-day mean
-  against the 28-day median, E-S98's pair) and names it the device's estimate; no validation of Garmin's sleep
-  score was found, and the score is not read there.
-- **Source:** [Mouritzen 2020](sources/mouritzen-2020-garmin-sleep-tracker.md)
-- **Strength:** study (n = 18, one device generation; full text via summariser)
-- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision C4 (pre)
+  total sleep time by 27.8 min (95 % CI 14.2-41.5); sleep/wake κ 0.33 ± 0.18, sensitivity 0.98, specificity 0.30
+  (0.28 in the abstract); four-stage κ 0.20. The authors: changes in onset, end and total sleep time "may be
+  reliably detected in group settings over time", acceptable "in groups over longer periods, rather than in
+  individuals over shorter periods". 49 sleep-lab patients (mean 55 y), one night of lab PSG: a Garmin Forerunner
+  945 overestimated total sleep time by 83 min (95 % CI 53.5-112.7; MAE 84.6 min). With specificity about 0.3, the
+  overestimate grows with time awake (reviewer's inference). So traen names sleep duration the device's estimate
+  and prints it beside the athlete's own band (7-day mean against the 28-day median, the wellness view's rule) as
+  values and the view's word, with no verdict; no study here validates an individual's 7-day change. No
+  validation of Garmin's sleep score was found, and the score is not read there.
+- **Source:** [Mouritzen 2020](sources/mouritzen-2020-garmin-sleep-tracker.md),
+  [Budig 2022](sources/budig-2022-garmin-forerunner-sleep-lab.md)
+- **Strength:** study (n = 18, one device generation, full text via summariser); study (n = 49 sleep patients, lab,
+  first 100,000 of 144,355 characters via summariser)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision C4 (pre; post 2026-12-09: Mouritzen's
+  conclusion and §4.6 re-read at PMC7732119, Budig 2022 added)
 - **Used in:** the dose's `latest` (`traen/analytics/latest_readings.py`, `READ_METRICS`: sleep duration, not the
   score; `traen/coach/dose.py`, `_READING_TEXT`: "sleep (device estimate)", WORKLOG D232); **Status:** current
 

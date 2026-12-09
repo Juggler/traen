@@ -2,8 +2,9 @@
 
 Planned from the dated audit's ramp, the dose's own figures (sessions and commitments, the load with its
 bases); done from every activity of the week; rehab on its own row on both sides; the time in zone through
-today by ``intensity_done``'s one rule. A sport the ramp lists for its history alone has no row, and a week
-a stored session of which no longer loads reads its planned cells as not readable, the rest standing.
+today by ``intensity_done``'s one rule. A sport the ramp lists for its history alone has no row. A read that
+does not answer (a stored session that no longer loads, a role fenced from the plan store, a read that
+raises, in Python or in the database) reads its cells "not read", logged by type alone, and the rest stands.
 Invented data.
 """
 
@@ -11,15 +12,21 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
+from sqlalchemy import text
+from structlog.testing import capture_logs
+
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
 from tests.traen.plan_seed import seed_week
 from traen.analytics.week import get_week_summary
 from traen.coach.commitments import put_commitment
-from traen.coach.week_sports import COLUMNS, UNREADABLE, week_sports
+from traen.coach.dose import INTENSITY_DONE_RULE
+from traen.coach.week_sports import COLUMNS, LEGEND, UNREAD, week_sports
 from traen.db.scoped import get_plan_session
 from traen.enums import SportType
 from traen.memo import analytics_memo, bounded_reads
+from traen.plan import items_read
 from traen.plan.commitments import StandingCommitment
 
 #: Wednesday of 2026-W48 (Monday 11-23).
@@ -106,5 +113,64 @@ def test_a_stored_session_that_no_longer_loads_leaves_the_done_side_standing(db_
     db_session.commit()
     rows = _rows(db_session)
     assert list(rows) == ["run", "strength"]
-    assert rows["run"][:2] == [UNREADABLE, UNREADABLE]
-    assert rows["strength"][:5] == [UNREADABLE, UNREADABLE, "50", "15", "2"]
+    assert rows["run"][:2] == [UNREAD, UNREAD]
+    assert rows["strength"][:5] == [UNREAD, UNREAD, "50", "15", "2"]
+
+
+SECRET = "made-up stored title"
+
+
+def _raises_in_python(*args, **kwargs):
+    raise ValueError(f"a stored title {SECRET}")
+
+
+def _raises_in_the_database(session, **kwargs):
+    session.execute(text("SELECT no_such_column FROM plan_sessions"))
+
+
+@pytest.mark.parametrize("reader", [_raises_in_python, _raises_in_the_database], ids=["python", "database"])
+def test_a_planned_read_that_raises_reads_not_read_logged_by_type_and_the_rest_stands(db_session, monkeypatch,
+                                                                                        reader):
+    """The database error is contained in a savepoint: the time in zone, read after it in the same
+    transaction, still answers."""
+    from traen.coach import audit_read
+
+    _seed(db_session)
+    whole = _rows(db_session)
+    monkeypatch.setattr(audit_read, "build_dated_audit", reader)
+    with capture_logs() as logs:
+        rows = _rows(db_session)
+    assert list(rows) == ["run", "rehab", "strength"]  # the commitment's ride is planned only
+    assert all(cells[:2] == [UNREAD, UNREAD] for cells in rows.values())
+    assert rows["run"][2:] == whole["run"][2:] and rows["strength"][2:] == whole["strength"][2:]
+    (logged,) = [entry for entry in logs if entry["event"] == "week_review per-sport read failed"]
+    assert logged["part"] == "planned" and logged["error_type"] in ("ValueError", "ProgrammingError")
+    assert set(logged) == {"event", "log_level", "part", "error_type"} and SECRET not in repr(logs)
+
+
+def test_a_time_in_zone_read_that_raises_reads_not_read_and_the_planned_side_stands(db_session, monkeypatch):
+    from traen.analytics import intensity_done
+
+    _seed(db_session)
+    whole = _rows(db_session)
+    monkeypatch.setattr(intensity_done, "intensity_done", _raises_in_python)
+    rows = _rows(db_session)
+    assert {sport: cells[6] for sport, cells in rows.items()} == dict.fromkeys(rows, UNREAD)
+    assert {sport: cells[:6] for sport, cells in rows.items()} == {sport: cells[:6] for sport, cells in whole.items()}
+
+
+def test_a_role_that_cannot_read_the_plan_store_reads_no_planned_side_and_logs_nothing(db_session, monkeypatch):
+    """The audit's commitments read the plan store's standing facts: asked first, not refused (the read-only
+    role's own run: ``test_week_review_tool``)."""
+    _seed(db_session)
+    monkeypatch.setattr(items_read, "items_readable", lambda session: False)
+    with capture_logs() as logs:
+        rows = _rows(db_session)
+    assert rows["run"][:6] == [UNREAD, UNREAD, "42", "38", "1", "8.0"]
+    assert rows["run"][6] == "42 min unzoned"
+    assert not [entry for entry in logs if entry["log_level"] == "warning"]
+
+
+def test_the_legend_says_the_marker_and_the_thresholds_once_and_reuses_the_doses_zone_rule():
+    assert LEGEND.count(UNREAD) == 1 and LEGEND.count("today's thresholds") == 1
+    assert f"time_in_zone through today {INTENSITY_DONE_RULE}" in LEGEND

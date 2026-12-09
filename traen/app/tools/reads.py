@@ -151,8 +151,9 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 #   anchor_stale_low / neutral) with the evidence rows behind each flag.
 # - totals.by_sport: one TSV row per sport, planned (the dose's audit: sessions and commitments, load
 #   with its bases) beside done (every activity: minutes, load, sessions, distance) and the time in
-#   zone through today (`intensity_done`'s one rule), rehab on its own row; `by_sport_legend` says
-#   so once (`traen.coach.week_sports`, D232). It replaced the done totals per sport, which it holds.
+#   zone through today (`intensity_done`'s one rule), rehab on its own row, a part whose read did not
+#   answer (the read-only role's planned side among them) "not read"; `by_sport_legend` says so once
+#   (`traen.coach.week_sports`, D232). It replaced the done totals per sport, which it holds.
 #   detail's roll-up keeps the recorded forecasts' planned load, the comparison's own.
 # - totals.load_basis_mix: the share of load and the session count per basis.
 #   totals.load_basis_note appears when part of the load is on the duration basis (every
@@ -221,9 +222,9 @@ def week_review(
         keys = activity_keys(session, [a.activity_id for day in summary.days for a in day.activities])
         report = _execution_report(session, summary.week, today=today, detail=detail)
         payload = summary.review_view(keys=keys, today=today, report=report, ill_days=ill)
-        # Per sport, planned beside done and the time in zone, in place of the done totals alone (D232).
-        payload["totals"]["by_sport"] = week_sports(session, summary, today=today)
-        payload["totals"]["by_sport_legend"] = WEEK_SPORTS_LEGEND
+        # Per sport, planned beside done and the time in zone, first in the totals (D232).
+        payload["totals"] = {"by_sport": week_sports(session, summary, today=today),
+                             "by_sport_legend": WEEK_SPORTS_LEGEND, **payload["totals"]}
         if detail:
             payload = with_execution_detail(payload, report, keys, words=athlete_words(session, report))
         # Chronic roll-up over the trailing window ending with this week, or today while

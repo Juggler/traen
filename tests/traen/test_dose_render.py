@@ -685,6 +685,20 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
         "check-in answer none in 28 days")
 
 
+def test_a_provisional_band_prints_its_word_beside_the_bands_and_the_hrvs_alone():
+    """The reader's word as it reads (``latest_readings.PROVISIONAL``): after a band's word, in place of the
+    HRV's band word."""
+    night = dt.date(2026, 6, 30)
+    latest = LatestReadings(
+        readings={"overnight_hrv": _reading("overnight_hrv", night, 49.0, 52.3, 7, 55.4, 20, "provisional"),
+                  "resting_hr": _reading("resting_hr", night, 50.0, 48.29, 7, 47.0, 16, "high_mild provisional"),
+                  "sleep_duration": None},
+        rated=[], illnesses=())
+    assert dose.latest_line(latest, None).split(" · ")[1] == (
+        f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (7) vs 55 (20) provisional, 49; "
+        "resting HR 48.3 bpm (7) vs 47 (16) high_mild provisional, 50; sleep (device estimate) none in 28 days")
+
+
 def test_a_planned_load_is_split_by_what_each_bout_stands_on():
     """A warm-up with no target reads at the open default, a main set on threshold pace on pace, a
     rated set on its RPE: the parts sum to the session's load (E-S100)."""
