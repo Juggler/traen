@@ -149,6 +149,11 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 #   above_expected, headroom below_expected; both need corroboration.
 # - execution_flags: the 28-day roll-up (overreach_candidate / headroom_candidate /
 #   anchor_stale_low / neutral) with the evidence rows behind each flag.
+# - totals.by_sport: one TSV row per sport, planned (the dose's audit: sessions and commitments, load
+#   with its bases) beside done (every activity: minutes, load, sessions, distance) and the time in
+#   zone through today (`intensity_done`'s one rule), rehab on its own row; `by_sport_legend` says
+#   so once (`traen.coach.week_sports`, D232). It replaced the done totals per sport, which it holds.
+#   detail's roll-up keeps the recorded forecasts' planned load, the comparison's own.
 # - totals.load_basis_mix: the share of load and the session count per basis.
 #   totals.load_basis_note appears when part of the load is on the duration basis (every
 #   swim is), a plan's estimate or not derived yet, and says in the same sentence when a
@@ -171,17 +176,19 @@ def week_review(
         Field(description="true adds each session's planned-vs-done match and the week's roll-up."),
     ] = False,
 ) -> dict:
-    """A week planned against done: each day's activities by activity_key, each planned
-    session once (session_id, date, status, adherence), totals with load basis, wellness
-    flags, efficiency and 28-day execution_flags. detail=true adds per-session deltas,
-    zones, sets, prediction, hr_vs_expected and the athlete's report, plus the week
-    roll-up. Start here for a week; activity_detail for one session."""
+    """A week planned against done: activities by day and activity_key, each planned
+    session once (session_id, date, status, adherence), per sport planned and done minutes,
+    load and time in zone, wellness flags, efficiency, 28-day execution_flags. detail=true
+    adds per-session deltas, zones, sets, prediction, hr_vs_expected, the athlete's report.
+    Start here for a week; activity_detail for one session."""
     from traen.analytics.execution import athlete_words, with_execution_detail
     from traen.analytics.execution_flags import build_execution_flags, flags_first_day, illness_reach_start
     from traen.analytics.load_basis import anchorless_note, load_notes_paragraph, provisional_anchor_note
     from traen.analytics.week import activity_keys, current_iso_week, get_week_summary, last_complete_iso_week
     from traen.analytics.wellness_view import METRIC_CFG
     from traen.analytics.zones_view import load_anchor_state, scoring_horizon
+    from traen.coach.week_sports import LEGEND as WEEK_SPORTS_LEGEND
+    from traen.coach.week_sports import week_sports
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads
     from traen.plan.dates import week_span
@@ -214,6 +221,9 @@ def week_review(
         keys = activity_keys(session, [a.activity_id for day in summary.days for a in day.activities])
         report = _execution_report(session, summary.week, today=today, detail=detail)
         payload = summary.review_view(keys=keys, today=today, report=report, ill_days=ill)
+        # Per sport, planned beside done and the time in zone, in place of the done totals alone (D232).
+        payload["totals"]["by_sport"] = week_sports(session, summary, today=today)
+        payload["totals"]["by_sport_legend"] = WEEK_SPORTS_LEGEND
         if detail:
             payload = with_execution_detail(payload, report, keys, words=athlete_words(session, report))
         # Chronic roll-up over the trailing window ending with this week, or today while

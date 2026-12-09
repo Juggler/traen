@@ -158,6 +158,19 @@ def test_activities_carry_the_activity_key_and_their_session_never_a_transient_i
     assert view["totals"]["session_count"] == 2
 
 
+def test_each_sport_reads_planned_beside_done_in_one_row_with_its_legend(week):
+    """The per-sport row (``traen.coach.week_sports``, D232): the ride's planned minutes hold the commute's
+    ten legs, named; the leg done counts on the ride's row; the swim planned for today has nothing done."""
+    totals = _review()["totals"]
+    head, *lines = totals["by_sport"].splitlines()
+    assert head.split("\t")[:4] == ["sport", "planned_min", "planned_load", "done_min"]
+    rows = {cells[0]: cells[1:] for cells in (line.split("\t") for line in lines)}
+    assert list(rows) == ["run", "bike", "swim"]
+    assert rows["bike"][:4] == ["370 (310 commitment)", "232 (commitment 190, open 42)", "31", "40"]
+    assert rows["run"][2:6] == ["48", "40", "1", "8.5"] and rows["swim"][2:4] == ["0", "0"]
+    assert totals["by_sport_legend"].startswith("planned: stored sessions and commitments")
+
+
 def test_detail_lays_the_execution_report_over_each_session_and_adds_the_rollup(week):
     from traen.interactions.session_report_write import put_session_report
     from traen.schemas.session_report import SessionReportPatch
