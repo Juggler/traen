@@ -9,9 +9,10 @@ What this module owns, and what it leaves to the write checks:
 
 - **The format.** Every model is ``extra="forbid"`` and frozen. A field or value outside it, a status
   not in the kind's list, an unreal ISO week, and a cross-field rule no named write check owns (a
-  goal's ``official_time_s`` only when done, an episode's ``closed_on`` when resolved, an ask's
-  ``answer`` when answered, a fact's ``superseded_by`` when superseded, a gate's ``evidence`` absent
-  while open) is a Pydantic ``ValidationError``: the write's ``FORMAT`` refusal.
+  goal's ``official_time_s`` only when done, an episode's ``closed_on`` when resolved and never before
+  a dated ``onset``, an ask's ``answer`` when answered, a fact's ``superseded_by`` when superseded, a
+  gate's ``evidence`` absent while open) is a Pydantic ``ValidationError``: the write's ``FORMAT``
+  refusal.
   A plan rule that states a restriction's own texts is ``FORMAT`` too.
 - **What a named refusal owns stays out of the model**, so the refusal carries its own code, and a
   pure helper here finds it for the write: a text over its cap or a present text left blank
@@ -146,6 +147,11 @@ def _m(function: str) -> Reader:
 def _d(function: str) -> Reader:
     """A reader in the session write's answer, its dose (``traen.coach.dose``)."""
     return Reader(f"traen.coach.dose:{function}")
+
+
+def _r(function: str) -> Reader:
+    """A reader in the item store's reads (``traen.plan.items_read``)."""
+    return Reader(f"{_READS}:{function}")
 
 
 # ── shared vocabulary ────────────────────────────────────────────────────────
@@ -684,21 +690,28 @@ class HypothesisFormat(ItemFormat):
 class EpisodeFormat(ItemFormat):
     """An injury or illness, resting on a fact (``rests_on``). Resolved, it states ``closed_on``, which
     may then say "not stated"; an undated closing is dated later only as a new fact, so an open
-    episode takes none (it could never be resolved with a day)."""
+    episode takes none (it could never be resolved with a day). ``closed_on`` is the last day with
+    symptoms, included, like every span in traen; a dated one is never before a dated ``onset``.
+    Which days an illness covers is :func:`traen.plan.items_read.illness_spans`' rule alone."""
 
     kind: Annotated[Literal["episode"], _w("envelope_for")]
-    status: Annotated[Literal["active", "monitoring", "resolved", "withdrawn"], _w("envelope_for")]
-    episode_type: Annotated[Literal["injury", "illness"], _b("open_episodes")]
+    status: Annotated[
+        Literal["active", "monitoring", "resolved", "withdrawn"], _w("envelope_for"), _r("illness_spans")
+    ]
+    episode_type: Annotated[Literal["injury", "illness"], _b("open_episodes"), _r("illness_spans")]
     site: Title
     onset: Annotated[
         Day | Annotated[str, StringConstraints(min_length=1, max_length=120)],
         Field(union_mode="left_to_right"),
         _b("open_episodes"),
+        _r("illness_spans"),
     ]
     next_check_on: Annotated[
         Day | Literal[NOT_STATED], _w("envelope_for"), _b("due_lines"), _b("drift_loose_ends")
     ]
-    closed_on: Annotated[Day | Literal[NOT_STATED] | None, _b("open_episodes"), _c("closing_dated")] = None
+    closed_on: Annotated[
+        Day | Literal[NOT_STATED] | None, _b("open_episodes"), _c("closing_dated"), _r("illness_spans")
+    ] = None
     rests_on: Annotated[ItemRef, _c("episode_fact"), _c("refs_exist")]
     current_state: Text600
 
@@ -708,6 +721,8 @@ class EpisodeFormat(ItemFormat):
             raise ValueError("a resolved episode states closed_on")
         if self.closed_on == NOT_STATED and self.status not in ("resolved", "withdrawn"):
             raise ValueError("closed_on says not stated only on an episode that is resolved or withdrawn")
+        if isinstance(self.onset, date) and isinstance(self.closed_on, date) and self.closed_on < self.onset:
+            raise ValueError("closed_on is the last day with symptoms: never before onset")
         return self
 
 

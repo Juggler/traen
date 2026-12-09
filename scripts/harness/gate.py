@@ -401,6 +401,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("typed-field-readers", domain_rules.check_typed_field_readers),
     _check("subject-scope-callers", architecture.check_subject_scope_callers),
     _check("checkin-schedule", architecture.check_checkin_schedule),
+    _check("illness-days", architecture.check_illness_days),
     _check("no-db-exception-text", architecture.check_no_db_exception_text),
     _check("fenced-tables", architecture.check_fenced_tables),
     _check("refusal-codes", architecture.check_refusal_codes),

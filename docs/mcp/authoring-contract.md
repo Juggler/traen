@@ -556,20 +556,21 @@ would_change: done_of_planned going up with mornings only; the noise is unknown.
 
 ### episode
 
-An injury or illness as it was reported, resting on the fact that holds the
-report; never from data alone. `status`: active | monitoring | resolved |
-withdrawn. Resolved, it states `closed_on`.
+An injury or illness as reported, resting on the fact holding the report; never
+from data alone. `status`: active | monitoring | resolved | withdrawn. Resolved,
+it states `closed_on`.
 
 ```yaml
 kind: episode
 status: active
-episode_type: illness   # injury | illness
+episode_type: illness # injury | illness
 site: not stated
-onset: not stated       # a date | the words used, at most 120
+onset: not stated # a date | the words used, at most 120
 next_check_on: not stated # a date | not stated
 rests_on: i_examplefact2
 current_state: not stated
-# optional: closed_on (a date; "not stated" only when resolved; then a recurrence is a new episode)
+# optional: closed_on (last day with symptoms, included; resolved as "not stated",
+# a recurrence is a new episode)
 ```
 
 ### review

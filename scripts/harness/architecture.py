@@ -596,6 +596,70 @@ def check_checkin_schedule(root: Path | None = None) -> CheckResult:
     return CheckResult(name, True, f"A check-in's schedule is read only in {sorted(CHECKIN_SCHEDULE_ALLOWED)}.")
 
 
+#: The modules that may read an episode's dates (``onset``, ``closed_on``), each with its reason: the
+#: format and its validator; the one reader of which days an illness covers (``illness_spans``), which
+#: also lists the Profile's episodes; the write check that seals an undated closing
+#: (``checks.closing_dated``); the brief, which prints an open episode as written; the Profile, which
+#: shows an episode's onset as written. None of the last three counts a day.
+ILLNESS_DAYS_ALLOWED = frozenset({
+    "traen/schemas/plan_items.py", "traen/plan/items_read.py", "traen/coach/items/checks.py",
+    "traen/coach/items/brief.py", "traen/pages/dashboard/profile.py",
+})
+#: An episode's two dates.
+EPISODE_DATE_FIELDS = frozenset({"onset", "closed_on"})
+
+
+def _episode_date_reads(tree: ast.AST) -> list[str]:
+    """Each episode date a module reads: as an attribute (``e.onset``), a subscript key
+    (``content["closed_on"]``) or a ``get`` key (``after.get("closed_on")``)."""
+    read: set[str] = set()
+    for node in walked(tree):
+        if isinstance(node, ast.Attribute) and node.attr in EPISODE_DATE_FIELDS:
+            read.add(node.attr)
+        elif (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
+              and node.slice.value in EPISODE_DATE_FIELDS):
+            read.add(node.slice.value)
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get"
+              and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value in EPISODE_DATE_FIELDS):
+            read.add(node.args[0].value)
+    return sorted(read)
+
+
+def check_illness_days(root: Path | None = None) -> CheckResult:
+    """Which days a recorded illness covers is one rule, ``traen.plan.items_read.illness_spans``
+    (WORKLOG D219).
+
+    Scans ``traen/`` and fails any module outside ``ILLNESS_DAYS_ALLOWED`` that reads an episode's
+    ``onset`` or ``closed_on``: as an attribute, a subscript key or a ``get`` key. Limit: a reader that
+    takes the dates under another name (a ``getattr`` with a variable, the whole content handed on)
+    passes; ``tests/traen/plan_items/test_illness_days.py`` holds the readers (the wellness and the
+    week reads, the query snapshot) to the rule's days.
+    Why: the counting rule has edges each copy would settle its own way (an open illness through
+    today, a monitored one stopping at its dated last day, an onset in words counting no day, two
+    overlapping illnesses holding each day once), and the wellness baselines, the week's overreach
+    reading and the statistics must agree on which days were ill.
+    Fix: call ``illness_spans``, ``ill_days`` or ``illness_window`` (``traen.plan.items_read``).
+    ``root`` points the check at a scratch tree for its test.
+    """
+    name = "illness-days"
+    base = root if root is not None else _paths.TRAEN
+    offenders: list[str] = []
+    for path in _iter_py(base):
+        key = f"traen/{path.relative_to(base).as_posix()}"
+        if key in ILLNESS_DAYS_ALLOWED:
+            continue
+        read = _episode_date_reads(parsed(path))
+        if read:
+            offenders.append(f"{key} reads an episode's {', '.join(read)}")
+    if offenders:
+        return CheckResult(
+            name, False,
+            "Which days an illness covers is traen.plan.items_read's rule alone (call illness_spans, ill_days "
+            "or illness_window):\n" + "\n".join(f"  - {o}" for o in offenders),
+        )
+    return CheckResult(name, True, f"An episode's dates are read only in {sorted(ILLNESS_DAYS_ALLOWED)}.")
+
+
 #: The packages whose reads publish the athlete's effort rating: the analytics, the dashboard's
 #: pages, the tool layer and the CLI (``traen activity`` printed the watch's raw ``feel/rpe`` until
 #: the WP3 review), and the plan's domain layer. The pages joined when the dashboard builders left
