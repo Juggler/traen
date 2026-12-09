@@ -234,16 +234,6 @@ def test_a_weeks_days_ill_are_bands_within_it_never_past_today(season):
     }
 
 
-def test_a_role_that_cannot_read_the_plan_store_gets_the_grid_with_no_days_ill(season, monkeypatch):
-    from traen.plan import items_read
-
-    _ill("i_illgrid00003", MONDAY)
-    monkeypatch.setattr(items_read, "items_readable", lambda session: False)
-    grid = _grid()
-    assert all(w.ill == [] for w in grid.weeks)
-    assert [w.iso_week for w in grid.weeks] == ["2026-W39", "2026-W40", "2026-W41", "2026-W42"]
-
-
 def test_a_past_week_and_this_week_end_on_the_banded_history(season):
     plot = option(snapshot(), "load.trajectory").plot
     history = {p.date: p for p in load_days(plot.past)}

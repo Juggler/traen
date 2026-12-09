@@ -21,8 +21,8 @@ grid, Stats and the athlete's Claude give one answer for a week:
   never banded and never past the last drafted Sunday. None where the history holds none yet, and
   before the curve Stats reads begins (``stats_context.CURVE_DAYS``, its longest range).
 - **Days ill**: each week's ill days as bands within it (``illness.illness_bands``, by the one rule
-  in ``items_read.illness_spans``), read once for the four weeks; none on a role that cannot read
-  the plan store (``items_read.illness_window`` returns None there).
+  in ``items_read.illness_spans``), read once for the four weeks. The page reads the plan store
+  (its weeks' roles too), so it is built on a role that may: the app's, never the read-only one.
 - **A session's TSS**: done, the load of the activity the week's matching gave it
   (``get_week_execution_summary``, which every tile's status reads); planned, the forecast
   estimator's (``StatsContext.planned``), which covers this week and the drafted weeks only, so a
@@ -46,7 +46,7 @@ from traen.pages.dashboard.plan_view import build_week_summaries
 from traen.pages.dashboard.stats_context import StatsContext, build_stats_context
 from traen.pages.dashboard.volume import WeekVolumes
 from traen.plan.dates import iso_week_of, week_monday
-from traen.plan.items_read import illness_window, set_weeks
+from traen.plan.items_read import illness_spans, set_weeks
 from traen.plan.loader import stored_week_labels
 from traen.schemas.dashboard import (
     CalendarGridPayload,
@@ -82,7 +82,7 @@ def build_calendar_grid(session: Session, *, as_of: dt.date, focus_week: str | N
         weeks = build_week_summaries(session, as_of=as_of, iso_weeks=isos, week_items=week_items)
         matched = {iso: _matched(session, iso) for iso in isos}
         first, last = week_monday(isos[0]), week_monday(isos[-1]) + dt.timedelta(days=6)
-        window = illness_window(session, first, last, today=as_of)
+        ill = illness_spans(session, today=as_of, start=first, end=last)
     # The figures read the whole history, as Stats does: outside the bounded reads.
     acts = load_activities(session, as_of)
     figures = _Figures(acts, build_stats_context(session, acts, as_of=as_of, plan=None))
@@ -93,8 +93,7 @@ def build_calendar_grid(session: Session, *, as_of: dt.date, focus_week: str | N
         weeks=[
             CalendarGridWeek(**dict(week), figures=figures.of(week),
                              session_loads=figures.session_loads(week, matched[week.iso_week]),
-                             ill=illness_bands(list(window.spans), week.start_date, week.end_date, today=as_of)
-                             if window is not None else [])
+                             ill=illness_bands(ill, week.start_date, week.end_date, today=as_of))
             for week in weeks
         ],
     )

@@ -145,7 +145,7 @@
                 <!-- A week with days ill has a lane under its dates (the design's D8): a quiet band across
                      each run of days ill, "Ill" on its first; the day's words say it to a screen reader. -->
                 {#if row.ill}
-                  <span class="lane" class:on={day.ill} class:first={day.illFirst} aria-hidden="true">{#if day.illFirst}Ill{/if}</span>
+                  <span class="lane" class:on={day.ill} aria-hidden="true">{#if day.illFirst}Ill{/if}</span>
                 {/if}
                 {#if day.sessions.length || day.unplanned.length || day.commitments.length}
                   <div class="items">

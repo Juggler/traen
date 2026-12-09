@@ -1203,7 +1203,7 @@ class GridSessionLoad(BaseModel):
 class CalendarGridWeek(WeekSummaryView):
     """One row of the grid: Today's summary of the week, its ``figures``, each session's TSS by its
     id (every session of the week has an entry), and its days ill as bands within the week (``ill``,
-    dates alone: ``illness.illness_bands``; none where the role cannot read the plan store)."""
+    dates alone: ``illness.illness_bands``)."""
 
     figures: GridWeekFigures
     session_loads: dict[str, GridSessionLoad] = Field(default_factory=dict)
