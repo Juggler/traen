@@ -2148,8 +2148,13 @@ The checked claims traen's rules rest on. The rules for this file and the source
   minutes until `traen db spike-agreement` shows, on the athlete's runs planned and done in a year and on the same
   runs, the estimated-distance spike (b) agreeing with the recorded-distance spike (c) at least as often as the
   minutes spike (a) and missing no more of (c)'s spikes (`quiet_fire`), each at 1.10 against the 30 days before the
-  run's day. The measurement runs on production once this ships; its counts and the basis decision are recorded
-  here and in D229 with the switch's own change. The audit's reference window ends the day before the week's
+  run's day. Measured 2026-12-09 on production (read-only role), 2026: 70 runs planned and done, 4 first written
+  after the run started, none split, 66 measured, every one estimated (47 on all laps, 19 on a stated distance);
+  (c) fired on 4; (a) agreed on 58 (caught 1, missed 3, fired 5 times with (c) quiet); (b) agreed on 62 (caught
+  none, missed 4, never fired); each week's longest run alone (21): (a) 15, (b) 17, the same 4 spikes. Basis kept on
+  minutes. The 4 were easy runs done at their planned minutes (recorded ÷ planned 1.00 to 1.05; planned ÷ the
+  window's longest minutes 1.00 to 1.14) and farther than the window's longest (1.10 to 1.19): the runs went faster
+  than the window's, and the estimate stayed below each recorded distance. The audit's reference window ends the day before the week's
   Monday, not each run's day: it leaves out the run's own week and holds up to six older days, so it can read more
   or fewer spikes (not built). Narrows E-S07.
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md); E-S07, E-S137, E-S179

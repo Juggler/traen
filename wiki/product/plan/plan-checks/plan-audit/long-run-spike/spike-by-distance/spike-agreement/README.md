@@ -12,7 +12,7 @@ recorded distance, the source's. It counts the recorded spikes and how often eac
 them, on the same runs too, with the four cells, on every run and on each week's longest planned run; the runs
 not measured by why (a session done as two recordings, one first written after its run started), and how each
 estimate was made: counts only, never a name, a date or a note. It prints the basis the switch rule picks,
-which decides the flag's; it never sets it. WORKLOG D229.
+which decides the flag's; it never sets it. On the owner's 2026 runs it kept minutes. WORKLOG D229.
 
 ## Works when
 
