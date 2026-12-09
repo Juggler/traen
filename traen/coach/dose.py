@@ -66,7 +66,9 @@ this module reads it and renders it, nothing more:
 - **rest (planned)**: rest days and the longest run of training days, as the audit counts them.
 
 **State, once per answer** (E-S189), through the athlete's today: the 28 days to today done against
-planned per sport (``plan_measures.done_of_planned_between``, light), the review items' deviations
+planned per sport (``plan_measures.done_of_planned_between``, light), the time in zone done in them
+per sport by domain, with the anchors that zoned it (``traen.analytics.intensity_done``, E-S206: the
+executed side beside the planned ``intensity``, never added to it), the review items' deviations
 by cause, the latest session-RPE day and check-in answer day, the next open goal (and the next A
 goal when it differs) with the weeks to it, and the phase holding today.
 
@@ -96,6 +98,7 @@ from sqlalchemy.orm import Session
 from traen.analytics.audit.dated import MAX_AUDIT_WEEKS
 from traen.analytics.audit.models import HardSessionRef, RampSection, SportRamp, WeekAudit
 from traen.analytics.audit.ramp import spike_percent
+from traen.analytics.intensity_done import SportIntensity, ZoningAnchor
 from traen.analytics.plan_measures import DoneOfPlannedSport
 from traen.output import tsv_table
 from traen.plan.dates import iso_week_of, session_date, week_monday
@@ -135,6 +138,11 @@ class DoseState(BaseModel):
     phase: str
     #: TSV: the 28 days to today, done against planned per sport.
     absorbed_28d: str
+    #: The time in zone done in the 28 days to today, per sport, by domain, on each activity's one basis, and the
+    #: anchors that zoned it (:func:`intensity_done_line`): time in zone, not session goal (E-S188); heart rate
+    #: lags short work (E-S63) and power counts 1-s samples, coasting in Z1. Its rules:
+    #: ``traen.analytics.intensity_done`` (WORKLOG D224, E-S206).
+    intensity_28d: str
     deviations_28d: str
     latest: str
 
@@ -593,6 +601,39 @@ def deviations_line(reviews: Sequence[ReviewFormat]) -> str:
     return f"{_plural(len(reviews), 'review')}: " + " · ".join(f"{cause} {n}" for cause, n in counts.items())
 
 
+def _zoning_anchor(anchor: ZoningAnchor) -> str:
+    """``lthr_run 175 bpm 2026-04-15 aging``: an anchor as the transform's set held it on the last day it
+    zoned, its band, and its admission when not fresh (``stale_admitted``, ``provisional_estimate``)."""
+    day = anchor.source_date.isoformat() if anchor.source_date is not None else "undated"
+    words = [w for w in (anchor.band, None if anchor.status == "fresh" else anchor.status) if w]
+    return " ".join([anchor.name, f"{anchor.value:.0f}", anchor.unit, day, *words])
+
+
+def _sport_intensity(row: SportIntensity) -> str:
+    """One sport's time in zone: each basis's low, mid and high minutes (a domain under half a minute left
+    out, as the planned line leaves it), the summary-only minutes apart, the unzoned minutes, then the
+    anchors that zoned them."""
+    parts = []
+    for basis, domains in row.domains.items():
+        bands = [f"{name} {_n(minutes)}" for name, minutes in domains.items() if minutes >= 0.5]
+        parts.append(f"{basis} " + (" · ".join(bands) if bands else "0") + " min")
+    if row.average_hr_only >= 0.5:
+        parts.append(f"{_n(row.average_hr_only)} min by average HR only")
+    parts.append(f"{_n(row.unzoned)} min unzoned")
+    text = f"{row.sport} " + ", ".join(parts)
+    if row.anchors:
+        text += " (zoned on " + ", ".join(_zoning_anchor(a) for a in row.anchors) + ")"
+    return text
+
+
+def intensity_done_line(rows: Sequence[SportIntensity], *, today: dt.date) -> str:
+    """``intensity_28d``: the time in zone of the 28 days to today per sport (``intensity_done``), or that no
+    run, ride or swim was done."""
+    if not rows:
+        return f"no run, ride or swim in the {STATE_DAYS} days to {today.isoformat()}"
+    return "time in zone, one basis per activity: " + "; ".join(_sport_intensity(row) for row in rows)
+
+
 def latest_line(rpe_day: dt.date | None, answer_day: dt.date | None) -> str:
     none = f"none in {STATE_DAYS} days"
     return (f"session RPE {rpe_day.isoformat() if rpe_day else none} · check-in answer "
@@ -647,6 +688,7 @@ def _latest_rpe_day(session: Session, start: dt.date, end: dt.date) -> dt.date |
 
 def read_state(session: Session, *, today: dt.date) -> DoseState:
     """The state block, read in the caller's athlete scope."""
+    from traen.analytics.intensity_done import intensity_done
     from traen.analytics.plan_measures import done_of_planned_between
     from traen.interactions.store import latest_answer_day
     from traen.plan import items_read
@@ -657,6 +699,7 @@ def read_state(session: Session, *, today: dt.date) -> DoseState:
         goal=goal_line(items_read.open_goals(session), today),
         phase=phase_line(items_read.set_phases(session), today),
         absorbed_28d=absorbed_table(absorbed, today=today),
+        intensity_28d=intensity_done_line(intensity_done(session, start=start, end=today), today=today),
         deviations_28d=deviations_line(items_read.reviews_between(session, start, today)),
         latest=latest_line(_latest_rpe_day(session, start, today), latest_answer_day(session, start, today)),
     )
@@ -745,7 +788,8 @@ def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
     names = names or {}
     state = dose.state
     lines = [f"goal: {state.goal}", f"phase: {state.phase}", *_labelled("absorbed_28d", state.absorbed_28d),
-             f"deviations_28d: {state.deviations_28d}", f"latest: {state.latest}"]
+             f"intensity_28d: {state.intensity_28d}", f"deviations_28d: {state.deviations_28d}",
+             f"latest: {state.latest}"]
     for week in dose.weeks:
         name = f" {names[week.iso_week]}" if week.iso_week in names else ""
         lines += [f"{week.iso_week}{name}: {week.week}", f"baseline: {week.baseline}",
