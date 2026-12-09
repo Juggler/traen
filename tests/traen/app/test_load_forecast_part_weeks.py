@@ -6,8 +6,9 @@ sets the process zone to UTC and hides every process-zone defect).
 - **BH-26.** Both tools compared part of a week with all of one: ``training_load``'s newest
   row runs to today while the row before it is whole (a flat load read -57 % on a
   Wednesday), and ``training_forecast``'s second week ramped against the remainder of this
-  one (+75 % for the same flat load). The open load row has no ramp, and the forecast's next
-  week compares against the whole of this one: its executed days plus its planned rest.
+  one (+75 % for the same flat load). Neither prints a ratio against the week before any more
+  (WORKLOG D227); the open load row says how much of it is in, and the forecast's own week
+  names its executed load beside what is still to come.
 - **BH-27.** ``training_forecast`` projected from tomorrow and took today as already in the
   seed, so a session planned today and not yet done was in neither. It is projected on
   today; once done, it is counted once, as executed.
@@ -82,30 +83,28 @@ def _every_day(iso_week: str, prefix: str) -> str:
 # ── BH-26: training_load's open week ─────────────────────────────────────────
 
 
-def test_training_loads_open_week_has_no_ramp_and_says_why(athlete):
+def test_training_loads_open_week_says_how_much_of_it_is_in_and_prints_no_change(athlete):
     """Fifty a day, every day: on Wednesday the open week holds three days of it."""
     for i in range(40):
         _ran(athlete, WEDNESDAY.date() - dt.timedelta(days=i), load=50.0)
     payload = _tool("training_load", {"days": 21, "granularity": "week"}, WEDNESDAY)
-    open_week, *whole, oldest = _rows(payload["rows"])
+    open_week, *whole = _rows(payload["rows"])
     assert open_week["period"] == "2026-10-12/2026-10-18"
     assert open_week["load_score"] == "150.0"
-    assert open_week["load_change_pct"] == ""  # was -57.1: three days against seven
-    # However many whole weeks the window holds (BH-76 widens it): each ramps 0, and the
-    # oldest has no week before it.
-    assert whole and {row["load_change_pct"] for row in whole} == {"0.0"}
-    assert oldest["load_change_pct"] == ""
+    assert whole and {row["load_score"] for row in whole} == {"350.0"}
+    # No change against the week before, in any row (it read -57.1 here: three days against seven).
+    assert not {column for column in open_week if "pct" in column or "acwr" in column}
     assert payload["partial_period"]["observed_days"] == 3
     (note,) = [n for n in payload["notes"] if "has not elapsed" in n]
-    assert "load_change_pct" in note
+    assert "monotony or strain" in note
 
 
 # ── BH-26: training_forecast's next week ─────────────────────────────────────
 
 
-def test_next_weeks_ramp_compares_against_the_whole_of_this_week(athlete):
+def test_this_weeks_row_names_its_executed_load_beside_what_is_to_come(athlete):
     """The same easy hour planned every day of this week and next, and run Monday to
-    Wednesday: next week is this week's load again."""
+    Wednesday: this week's executed and planned load together are next week's."""
     with time_machine.travel(WEDNESDAY, tick=False), use_subject(SUBJECT):
         seed_week(_every_day("2026-W42", "s_partw4200"))
         seed_week(_every_day("2026-W43", "s_partw4300"))
@@ -116,8 +115,8 @@ def test_next_weeks_ramp_compares_against_the_whole_of_this_week(athlete):
     assert this["executed_through"] == "2026-10-14"
     assert this["executed_tss"] == pytest.approx(3 * HOUR_TSS, abs=0.1)
     assert this["session_tss"] == pytest.approx(4 * HOUR_TSS, abs=0.25)  # Thursday to Sunday
-    assert after["ramp_pct"] == pytest.approx(0.0, abs=0.1)  # was +75.0, a week against four days
-    assert "executed_through" not in after
+    assert after["session_tss"] == pytest.approx(this["executed_tss"] + this["session_tss"], abs=0.5)
+    assert "ramp_pct" not in after and "executed_through" not in after
     assert any("2026-W42" in n and "executed" in n for n in payload["notes"])
 
 
@@ -210,3 +209,39 @@ def test_todays_session_is_the_athletes_and_done_is_what_week_review_reads(zone,
         assert week["session_tss"] == pytest.approx(2.5 * HOUR_TSS + recovery_tss, abs=0.1)
         assert week["executed_tss"] == pytest.approx(5 * HOUR_TSS, abs=0.1)  # Monday to Friday
         assert due_note
+
+
+# ── WORKLOG D227: no ratio against a baseline in any load tool's answer ───────
+
+
+def _keys_and_headers(value) -> set[str]:
+    """Every key of ``value``, and every column of a TSV string in it."""
+    if isinstance(value, dict):
+        return set(value) | {k for v in value.values() for k in _keys_and_headers(v)}
+    if isinstance(value, list):
+        return {k for v in value for k in _keys_and_headers(v)}
+    if isinstance(value, str) and "\t" in value:
+        return set(value.splitlines()[0].split("\t"))
+    return set()
+
+
+def test_no_load_tool_answers_with_a_ratio_field(athlete):
+    """`training_load` (every granularity, narrowed or not), `training_forecast` and `plan_audit`
+    on two planned weeks and forty days of history: no key and no column is a ratio field
+    (`audit-no-acwr`'s `RATIO_FIELD`), the guard's static rule seen from the answers."""
+    from scripts.harness.domain_rules import RATIO_FIELD
+
+    with time_machine.travel(WEDNESDAY, tick=False), use_subject(SUBJECT):
+        seed_week(_every_day("2026-W42", "s_ratio4200"))
+        seed_week(_every_day("2026-W43", "s_ratio4300"))
+    for i in range(40):
+        _ran(athlete, WEDNESDAY.date() - dt.timedelta(days=i), load=50.0)
+    answers = [
+        *(_tool("training_load", {"days": 60, "granularity": g}, WEDNESDAY) for g in ("day", "week", "month")),
+        _tool("training_load", {"days": 60, "sports": ["run"]}, WEDNESDAY),
+        _tool("training_forecast", {}, WEDNESDAY),
+        _tool("plan_audit", {"start": "2026-10-12", "end": "2026-10-25"}, WEDNESDAY),
+    ]
+    found = {key for answer in answers for key in _keys_and_headers(answer)}
+    assert {"ctl", "planned_tss", "planned_minutes"} <= found  # the answers were read
+    assert not {key for key in found if RATIO_FIELD.search(key)}

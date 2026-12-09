@@ -76,10 +76,10 @@ def test_it_needs_no_season_plan_and_runs_from_today_to_the_last_planned_session
     assert payload["coverage"] == "projected 2026-W42 - 2026-W44, to 2026-10-31"
     for week in payload["weeks"]:
         assert "block" not in week and "block_focus" not in week
-        assert "flag_codes" not in week  # the ramp is a number, never a flag (D4's principle)
+        assert "flag_codes" not in week  # numbers, never a flag (D4's principle)
+        assert not {key for key in week if "ramp" in key or "acwr" in key}  # no ratio (WORKLOG D227)
     assert "flags" not in payload
     assert "days" not in payload  # the dashboard's daily points are in no published output
-    assert _week(payload, "2026-W44")["ramp_pct"] is not None
     assert _week(payload, "2026-W42")["planned_tss"] == 0.0
     assert _week(payload, "2026-W43")["session_tss"] > 0 and _week(payload, "2026-W44")["session_tss"] > 0
 

@@ -80,7 +80,8 @@ def test_week_to_week_change_is_descriptive_context_never_an_injury_predictor():
     prev = _run_week(300, iso="2026-W27", workout_type="easy")
     section, flags = _ramp(_run_week(360, workout_type="easy"), _base(300.0, longest_30d=400.0), prev_week=prev)
     assert flags == []
-    assert next(s for s in section.sports if s.sport == "run").wow_ratio == 1.2
+    run = next(s for s in section.sports if s.sport == "run")
+    assert (run.planned_minutes, run.prev_week_minutes) == (360.0, 300.0)
 
 
 def test_the_harness_check_passes_on_the_audit_and_fails_on_a_planted_ratio(tmp_path):
@@ -216,6 +217,38 @@ def test_the_dose_renderer_may_say_why_the_ratio_is_absent_and_must_exist(scratc
     path.unlink()
     result = domain_rules.check_audit_has_no_acwr()
     assert not result.ok and "teach this check" in result.detail, result.detail
+
+
+@pytest.mark.parametrize("target, plant, finding", [
+    ("traen/analytics/forecast/models.py", "\n\nclass _Week:\n    acwr: float | None = None\n", "acwr"),
+    ("traen/analytics/forecast/projection.py", "\n_KEY = 'ramp_pct'\n", "ramp_pct"),
+    ("traen/analytics/load.py", '\n_COLUMNS = ["load_change_pct"]\n', "load_change_pct"),
+    ("traen/app/tools/reads.py", '\n_SHOWN = [("acwr", "acwr")]\n', "acwr"),
+    ("traen/coach/forecast_read.py", "\n\ndef _x(week):\n    return week.ramp_pct\n", "ramp_pct"),
+    ("traen/analytics/audit/models.py", "\n\nclass _Ramp:\n    wow_ratio: float | None = None\n", "wow_ratio"),
+    ("traen/analytics/audit/ramp.py", "\n\ndef _x(row):\n    return getattr(row, 'wow_ratio')\n", "wow_ratio"),
+    ("traen/analytics/load.py", "\n\ndef _x(load_change_pct=None):\n    return load_change_pct\n", "load_change_pct"),
+])
+def test_no_load_tool_or_audit_spells_a_ratio_field(scratch_tree, target, plant, finding):
+    """WORKLOG D227: `training_forecast`'s `acwr` and `ramp_pct`, `training_load`'s `acwr` and
+    `load_change_pct` and the audit's `wow_ratio` left the tools (E-S20, E-S35); the guard fails each
+    coming back, as a name or as a string a dump's key or a `getattr` would take."""
+    assert domain_rules.check_audit_has_no_acwr().ok
+    path = scratch_tree / target
+    path.write_text(path.read_text(encoding="utf-8") + plant, encoding="utf-8")
+    result = domain_rules.check_audit_has_no_acwr()
+    assert not result.ok and f"{target}:" in result.detail and finding in result.detail, result.detail
+
+
+def test_a_load_tools_docstring_may_say_why_a_ratio_is_absent_and_its_module_must_exist(scratch_tree):
+    path = scratch_tree / "traen/coach/forecast_read.py"
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith('"""')
+    path.write_text('"""No acwr and no ramp_pct here (E-S20). ' + text[3:], encoding="utf-8")
+    assert domain_rules.check_audit_has_no_acwr().ok
+    path.unlink()
+    result = domain_rules.check_audit_has_no_acwr()
+    assert not result.ok and "traen/coach/forecast_read.py is missing" in result.detail, result.detail
 
 
 def test_an_audit_entry_the_check_cannot_find_fails(scratch_tree):

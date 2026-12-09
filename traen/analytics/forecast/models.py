@@ -1,14 +1,12 @@
 """Pydantic output models for the `training_forecast` tool.
 
-The projection carries numbers and no flags. ACWR and TSB are load-model descriptors: no
-universal ratio band or TSB floor is a validated injury or readiness threshold. The week's
-``ramp_pct`` is the change in planned load against the week before, and a threshold on it
-is the 10 % rule the MCP pivot's D4 took out of the audit and ``plan_validate`` (E-S20: no
-evidence it predicts injury, and no source studied a multi-sport planned-load ramp; the
-whole-plan check still exists and has no reader since WP29 step 6c); the owner applied
-the same principle here (keep the numbers, drop the doctrine's threshold flags; never a
-gate), so ``LOAD_RAMP_STEEP`` went with it. Whether a ramp is too steep
-is the reader's judgment against prior exposure and the athlete's response.
+The projection carries numbers and no flags. CTL, ATL and TSB are load-model descriptors: no
+TSB floor is a validated injury or readiness threshold (E-S95, E-S195), so none raises a flag.
+It carries no ratio against a baseline either: no acute:chronic ratio (E-S35) and no change in
+planned load against the week before (E-S20: the 10 % rule does not predict injury, and no
+source studied a multi-sport planned-load ramp), so neither is printed for a reader to put a
+threshold on (WORKLOG D227; ``audit-no-acwr`` holds this package to it). How a week's load
+compares with the ones around it is read off the weeks' own ``planned_tss``.
 """
 
 from __future__ import annotations
@@ -157,11 +155,6 @@ class WeekProjection(BaseModel):
     end_ctl: float | None = None
     end_atl: float | None = None
     end_tsb: float | None = None
-    acwr: float | None = None
-    #: Planned load against the week before, in percent: a number, never a flag (D4). The
-    #: week after a part-lived one compares against the whole of it, executed and planned,
-    #: and has none when its executed load was not read (BH-26).
-    ramp_pct: float | None = None
     #: Set on the anchor's own week only, which the projection enters part-way:
     #: ``executed_through`` is the anchor date, and ``executed_tss`` the load executed in the
     #: week through it (None when the caller did not read it). ``planned_tss`` is then what

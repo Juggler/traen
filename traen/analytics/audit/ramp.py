@@ -1,10 +1,10 @@
 """Ramp section — per-sport planned load vs the athlete's own history.
 
-This is the check `training_forecast` cannot do: it projects total TSS, so a
-run spike hidden inside a flat total is invisible. Each sport's planned minutes
-are shown beside the previous stored week (week-over-week change, descriptive
-context) and the sport's 28-day executed weekly average (a number, never a
-ratio), and running gets the single-session spike rule: the longest planned run
+This is the check `training_forecast` cannot do: it projects load, so a
+run spike hidden inside a flat load is invisible. Each sport's planned minutes
+are shown beside the previous stored week's and the sport's 28-day executed
+weekly average, each a number and never a ratio against the planned week (E-S20,
+E-S35; WORKLOG D227), and running gets the single-session spike rule: the longest planned run
 against the longest run of the last 30 days (Frandsen et al. 2025), the one
 load-change check the evidence supports (the agent design's card 14, G5).
 Constants and rationale: constants.py.
@@ -41,8 +41,8 @@ _SPORT_ORDER = ("run", "bike", "swim", "strength", "other")
 class _Split:
     """One sport's minutes, kept as the two halves that make them up.
 
-    The TOTAL is what the week-over-week change in this section is computed from —
-    that has not changed and must not (gap 22). The halves exist because the total alone
+    The TOTAL is what this section compares with the previous week and the 28-day
+    average — that has not changed and must not (gap 22). The halves exist because the total alone
     cannot explain itself: one authored ride plus ten commute occurrences is
     eleven exposures and several hundred minutes, and a reader with only the
     total has no way to see which (issue #268).
@@ -113,10 +113,10 @@ def build_ramp_section(
     write's answer reads beside the stored plan's ``prev_week_minutes``.
 
     A ``prev_week`` holding no stored session has no planned figures at all (BH-87): its
-    total and every sport's minutes, splits and week-over-week ratio are None, never the
+    total and every sport's minutes and splits are None, never the
     commitments that fall in it alone, which read as a ramp from a commute-only week."""
     minutes = _minutes_by_sport(week, occurrences)
-    # The previous week gets the same treatment, or the week-over-week ratio reads
+    # The previous week gets the same treatment, or the week-over-week comparison reads
     # a step change on whichever week the commitment was declared in.
     prev_planned = bool(prev_week.sessions)
     prev_minutes = _minutes_by_sport(prev_week, prev_occurrences) if prev_planned else {}
@@ -158,7 +158,6 @@ def build_ramp_section(
 
         prev_split = prev_minutes.get(sport)
         prev = prev_split.total if prev_split is not None else None
-        wow = round(planned / prev, 2) if prev else None
 
         # The one note that explains a total nobody can reconstruct: one authored
         # ride reading as eleven exposures (issue #268). Emitted per sport that
@@ -208,7 +207,6 @@ def build_ramp_section(
                 prev_week_commitment_minutes=(
                     round(prev_split.commitment, 1) if prev_split is not None else None
                 ),
-                wow_ratio=wow,
                 baseline_weekly_minutes_28d=base.weekly_avg_minutes_28d if base else None,
                 longest_planned_minutes=longest.get(sport),
                 longest_executed_minutes_30d=(

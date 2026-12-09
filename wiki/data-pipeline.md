@@ -194,11 +194,12 @@ removed on the owner's word (D197): every figure is the device's reading as tran
 - **One intensity-domain table per sport** (`traen/intensity_domains.py::DOMAIN_TABLE`) and
   **one RPE module** (`traen/rpe.py`); every band reader goes through `intensity_bands.band_for`
   (session-stimulus D4).
-- **ACWR** is dropped only by the audit (`audit-no-acwr`); `training_load`, `training_forecast`
-  and the dashboard publish it as a labelled descriptor, never a verdict.
+- **No ratio against a baseline** is printed anywhere: no acute:chronic ratio and no change
+  against the week or period before (WORKLOG D227; `audit-no-acwr`, which reads the audit, the dose
+  and the code behind `training_load` and `training_forecast`).
 
 Stated in code: `analytics/load.py` (`ema_alpha` = 1/τ; a period's end is a label, the maths runs
-on `observed_through`; no ramp off a part-lived period), `transformers/garmin.py::_apply_run_load`,
+on `observed_through`), `transformers/garmin.py::_apply_run_load`,
 `estimate_labels.py` (one wording for estimates), `audit/ramp.py::_spike_reference`,
 `domain_classifier.py`.
 

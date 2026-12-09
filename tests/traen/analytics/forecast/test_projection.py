@@ -86,21 +86,19 @@ def test_assemble_unanchored_when_no_seed():
     assert any("unanchored" in n.lower() for n in result.notes)
 
 
-def test_a_steep_ramp_is_a_number_and_never_a_flag():
-    """D4's principle, applied to the forecast by the owner (the MCP pivot, WP3b review):
-    the week-over-week ramp stays, and the 10 % threshold that turned it into
-    `LOAD_RAMP_STEEP` is gone — as are ACWR and TSB bands, which were never flags."""
-    # The anchor is a Monday: W25 is part-lived, so W26 ramps against the whole of it — its
-    # executed Monday (nothing) and its planned rest (BH-26).
+def test_a_steep_rise_in_planned_load_is_numbers_and_never_a_flag():
+    """D4's principle, applied to the forecast by the owner (the MCP pivot, WP3b review): the
+    10 % threshold that turned the week-over-week ramp into `LOAD_RAMP_STEEP` is gone, and so
+    are the ramp and the ACWR themselves (WORKLOG D227); TSB bands were never flags."""
     result = _forecast([_run(date(2026, 6, 16), 30, 70.0), _run(date(2026, 6, 23), 90, 100.0)],
                        executed_this_week=0.0)
     first, second = result.weeks
-    assert first.ramp_pct is None  # no week before it in the projection
-    assert second.ramp_pct is not None and second.ramp_pct > 100.0
-    assert second.acwr is not None and second.end_tsb is not None
+    assert second.planned_tss > 2 * first.planned_tss
+    assert second.end_tsb is not None
     payload = result.model_dump(mode="json")
     assert "flags" not in payload
     assert all("flag_codes" not in week for week in payload["weeks"])
+    assert not {key for week in payload["weeks"] for key in week if "ramp" in key or "acwr" in key}
 
 
 def test_a_projected_week_carries_no_block_decoration():
@@ -155,16 +153,16 @@ def test_a_session_due_on_a_sunday_anchor_projects_the_anchors_own_week():
     assert result.coverage == "projected 2026-W25 - 2026-W25, to 2026-06-21"
 
 
-# ── BH-26: a part-lived week is not a week to ramp against ───────────────────
+# ── BH-26: a part-lived week names what it holds ─────────────────────────────
 # The anchor's own week is projected only from the day after the anchor (or from the anchor
-# day, for a session still due), so its planned load is a remainder. The week after it
-# compared a whole week with that remainder: a spurious jump on every read after Monday.
+# day, for a session still due), so its planned load is a remainder. A reader comparing the
+# week after it with that remainder read a spurious jump on every read after Monday.
 
 
-def test_the_week_after_ramps_against_the_whole_of_the_part_lived_week():
+def test_the_part_lived_week_names_its_executed_load_beside_what_is_to_come():
     """Read on a Wednesday for an athlete who trains the same hour every day: done Monday
-    to Wednesday, planned from Thursday. Next week is the same load, so a ramp of 0; against
-    the remainder alone it read +75 %."""
+    to Wednesday, planned from Thursday. The week's executed and planned load together are
+    next week's; the remainder alone read +75 % against it."""
     wednesday = date(2026, 6, 17)
     sessions = [_run(wednesday + timedelta(days=i), 60, 75.0) for i in range(1, 12)]  # Thu W25 .. Sun W26
     daily = _tss(sessions[0])
@@ -174,17 +172,17 @@ def test_the_week_after_ramps_against_the_whole_of_the_part_lived_week():
     assert part.executed_through == wednesday
     assert part.executed_tss == pytest.approx(3 * daily, abs=0.1)
     assert part.planned_tss == pytest.approx(4 * daily, abs=0.1)
-    assert whole.ramp_pct == pytest.approx(0.0, abs=0.1)
+    assert whole.planned_tss == pytest.approx(part.executed_tss + part.planned_tss, abs=0.2)
     assert whole.executed_through is None and whole.executed_tss is None
     assert any("2026-W25" in note and "executed" in note for note in result.notes)
 
 
-def test_without_the_executed_load_the_week_after_a_part_lived_week_has_no_ramp():
+def test_without_the_executed_load_the_part_lived_week_says_it_was_not_read():
     result = _forecast([_run(date(2026, 6, 16), 30, 70.0), _run(date(2026, 6, 23), 90, 100.0)])
     part, after = result.weeks
     assert part.executed_through == ANCHOR and part.executed_tss is None
-    assert after.ramp_pct is None
-    assert any("2026-W26" in note and "ramp_pct" in note for note in result.notes)
+    assert after.executed_through is None
+    assert any("2026-W25" in note and "not read" in note for note in result.notes)
 
 
 def test_a_sunday_anchor_projects_whole_weeks_and_marks_none_part_lived():
@@ -193,7 +191,7 @@ def test_a_sunday_anchor_projects_whole_weeks_and_marks_none_part_lived():
                                zone_sets=ZONE_SETS, sessions=[_run(SUNDAY + timedelta(days=1), 60, 75.0)],
                                executed_this_week=300.0)
     assert [w.iso_week for w in result.weeks] == ["2026-W26"]
-    assert result.weeks[0].executed_through is None and result.weeks[0].ramp_pct is None
+    assert result.weeks[0].executed_through is None
 
 
 # ── ``days``: every projected day, for the dashboard, and in no published output ────────

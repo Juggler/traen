@@ -11,9 +11,8 @@ planned session after the anchor, stored or drafted (the MCP pivot, WP3b). A dra
 sessions as that write would leave them (``traen.coach.draft``), writing nothing.
 There is one row per ISO week from the first projected day's to the horizon's. The season
 plan is not needed and its blocks and races decorate nothing; the standing
-commitments' expected load stays (the owner's D1, option B). Every row is numbers only:
-the week-over-week ramp, ACWR and TSB are descriptors, and no threshold on them raises a
-flag (D4's principle, applied to the forecast; ``forecast.models``).
+commitments' expected load stays (the owner's D1, option B). Every row is numbers only, with
+no ratio against a baseline, and no threshold on them raises a flag (``forecast.models``).
 
 Two edges of "today" (the bug hunt's BH-27 and BH-26):
 
@@ -22,11 +21,9 @@ Two edges of "today" (the bug hunt's BH-27 and BH-26):
   was in neither and every projected CTL, ATL and TSB was low by its load. The caller's
   matcher (the week summary's, ``executed_sessions``) says which of today's sessions have no
   activity yet; a done one stays in the seed, counted once.
-- **The anchor's own week is part-lived.** Its row holds only what is still to come, so the
-  week after it compared a whole week with a remainder: a spurious jump on every read after
-  Monday. That row says so (``executed_through``, ``executed_tss``), and the week after it
-  ramps against the whole of it, executed and planned, or has no ramp when the executed load
-  was not read.
+- **The anchor's own week is part-lived.** Its row holds only what is still to come, so a
+  reader comparing it with the next week compared a remainder with a whole week. That row says
+  so (``executed_through``, ``executed_tss``).
 """
 
 from __future__ import annotations
@@ -86,8 +83,8 @@ def assemble_forecast(
     projected only when dated after the anchor.
 
     ``executed_this_week`` is the load executed in the anchor's ISO week through the anchor
-    day, when the caller read it: the week after that part-lived week ramps against the
-    whole of it, and without it has no ramp (BH-26).
+    day, when the caller read it: the part-lived week's row reports it beside what is still to
+    come (BH-26).
 
     ``anchors`` are the target anchors' statuses as the caller stated them (``AnchorUse``,
     :func:`forecast_anchor_uses`); they are reported, never read by the arithmetic, which
@@ -175,9 +172,6 @@ def assemble_forecast(
 
     anchor_week = iso_week_of(anchor_date)
     week_rows: list[WeekProjection] = []
-    # The previous row's WHOLE-week load: a part-lived week's executed days count too, and
-    # without them it is unknown, so the week after it has no ramp.
-    prev_whole: float | None = None
     for iso in weeks:
         monday = week_monday(iso)
         eow = min(monday + dt.timedelta(days=6), end_proj)
@@ -185,7 +179,6 @@ def assemble_forecast(
         stss = round(sum(e.tss for e in est_by_week.get(iso, [])), 1)
         ctss = round(sum(v for d, v in commitment_daily.items() if monday <= d <= eow), 1)
         wtss = round(stss + ctss, 1)
-        ramp = round((wtss - prev_whole) / prev_whole * 100, 1) if (prev_whole is not None and prev_whole > 0) else None
         part_lived = iso == anchor_week
         week_rows.append(WeekProjection(
             iso_week=iso,
@@ -195,15 +188,9 @@ def assemble_forecast(
             end_ctl=p.ctl if p else None,
             end_atl=p.atl if p else None,
             end_tsb=p.tsb if p else None,
-            acwr=p.acwr if p else None,
-            ramp_pct=ramp,
             executed_through=anchor_date if part_lived else None,
             executed_tss=round(executed_this_week, 1) if part_lived and executed_this_week is not None else None,
         ))
-        if not part_lived:
-            prev_whole = wtss
-        else:
-            prev_whole = wtss + executed_this_week if executed_this_week is not None else None
     notes += _part_lived_notes(week_rows, anchor_date)
 
     if not anchored:
@@ -257,20 +244,17 @@ def forecast_anchor_uses(session: Session, anchor_date: dt.date) -> list[AnchorU
 
 
 def _part_lived_notes(rows: list[WeekProjection], anchor_date: dt.date) -> list[str]:
-    """What the anchor's part-lived week holds, and what the week after it compares against."""
-    index = next((i for i, row in enumerate(rows) if row.executed_through is not None), None)
-    if index is None:
+    """What the anchor's part-lived week holds."""
+    week = next((row for row in rows if row.executed_through is not None), None)
+    if week is None:
         return []
-    week = rows[index]
-    after = rows[index + 1].iso_week if index + 1 < len(rows) else None
     if week.executed_tss is not None:
-        tail = f", and {after}'s ramp_pct compares against the two together" if after else ""
         return [
             f"{week.iso_week} is under way: executed_tss ({week.executed_tss:g}) is its load done through "
-            f"{anchor_date.isoformat()}, and planned_tss what is still to come{tail}."
+            f"{anchor_date.isoformat()}, and planned_tss what is still to come."
         ]
-    tail = f", so {after} has no ramp_pct: a whole week against part of one is no ramp" if after else ""
-    return [f"{week.iso_week} is under way through {anchor_date.isoformat()} and its executed load was not read{tail}."]
+    return [f"{week.iso_week} is under way through {anchor_date.isoformat()} and its executed load was not read: "
+            "planned_tss is what is still to come."]
 
 
 def anchor_day_inputs(
