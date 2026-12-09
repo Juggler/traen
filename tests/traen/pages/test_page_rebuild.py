@@ -36,13 +36,14 @@ from traen.db.tenancy import provision_user
 from traen.pages import views
 from traen.pages.cache import PageName, PageRequest, rebuild_page, serve_page
 from traen.pages.flight import FLIGHTS
-from traen.pages.rebuild import pages_to_rebuild, rebuild_pages
+from traen.pages.rebuild import REBUILT, pages_to_rebuild, rebuild_pages
 
 pytestmark = pytest.mark.fail_closed  # tests the server (tests/traen/conftest.py, runs_fail_closed)
 
 TODAY = PageRequest(page=PageName.TODAY)
 THIS_WEEK = PageRequest(page=PageName.WEEK)
 STATS = PageRequest(page=PageName.STATS)
+GRID = PageRequest(page=PageName.GRID)
 WEEK_28 = PageRequest(page=PageName.WEEK, weeks=("2026-W28",))
 CPH, NEW_YORK = ZoneInfo("Europe/Copenhagen"), ZoneInfo("America/New_York")
 runner = CliRunner()
@@ -342,6 +343,21 @@ def test_only_pages_opened_in_the_last_14_days_are_rebuilt(cache_on, monkeypatch
         assert pages_to_rebuild() == [TODAY, THIS_WEEK, STATS]
     # Another athlete's views are not this one's.
     assert rebuild_pages(provision_user("unopened-rebuild@example.com"), "write") == {}
+
+
+def test_an_opened_grid_is_rebuilt_ahead_after_the_week_it_widens(cache_on):
+    """The default grid (the Calendar's landing on a wide screen) is rebuilt ahead like the Week,
+    after it and before Stats, once the athlete has opened it."""
+    assert REBUILT == (TODAY, THIS_WEEK, GRID, STATS)
+    athlete = provision_user("grid-rebuild@example.com")
+    _seed_week(athlete, "Easy run")
+    for request in (GRID, THIS_WEEK):
+        _serve(athlete, request)
+    with use_athlete(athlete):
+        assert pages_to_rebuild() == [THIS_WEEK, GRID]
+    _seed_week(athlete, "Tempo run")
+    assert rebuild_pages(athlete, "write") == {"week": "built", "grid": "built"}
+    assert _serve(athlete, GRID).cache == "hit"
 
 
 def test_nothing_is_rebuilt_while_the_cache_is_off(monkeypatch):
