@@ -251,7 +251,7 @@ def build_ramp_section(
         )
 
         if sport == "run":
-            run = _longest_run(week)
+            run = longest_run(week)
             flags.extend(_long_run_spike(
                 longest.get("run"), base, sports[-1].spike_distance,
                 longest_run=_Run(run[0].id or None, run[1]) if run is not None else None, basis=spike_basis,
@@ -353,7 +353,7 @@ class _Run:
     date: dt.date
 
 
-def _longest_run(week: WeekFile) -> tuple[PlannedSession, dt.date] | None:
+def longest_run(week: WeekFile) -> tuple[PlannedSession, dt.date] | None:
     """The week's authored run with the most minutes, of equal ones the earliest (then the first written),
     with its date: the run the spike by minutes is about. The session itself, so a reader matches it by
     identity: two drafted runs on one date have no id to tell them apart."""
@@ -374,7 +374,7 @@ def _spike_distance(
     then read); else which run has none and why (E-S210, the pre-review's must 6). Each estimate is the
     run's own, matched by the session itself (``run_distances`` holds ``week.sessions``' objects)."""
     reference = base.distance_30d if base is not None else DistanceReference()
-    longest = _longest_run(week)
+    longest = longest_run(week)
     if longest is None:
         return SpikeDistance(reference=reference)
     session, day = longest

@@ -140,14 +140,22 @@ def load_weeks(session: Session, iso_weeks: list[str]) -> list[WeekFile]:
             for row in rows]
 
 
-def sessions_by_id(session: Session, ids: Iterable[str | None]) -> dict[str, tuple[str, PlannedSession]]:
-    """The stored sessions ``ids`` name (durable ``s_`` ids; a falsy one or one no longer stored is left
-    out), each with its ISO week: one index read, then the weeks they sit in (:func:`load_weeks`)."""
+def weeks_holding(session: Session, ids: Iterable[str | None]) -> list[WeekFile]:
+    """The stored weeks that hold any of the sessions ``ids`` name (durable ``s_`` ids; a falsy one or one no
+    longer stored names none), whole: one index read, then :func:`load_weeks`."""
     wanted = {sid for sid in ids if sid}
     if not wanted:
-        return {}
-    weeks = sorted(set(session.scalars(select(PlanSession.iso_week).where(PlanSession.id.in_(wanted)))))
-    return {s.id: (week.iso_week, s) for week in load_weeks(session, weeks) for s in week.sessions if s.id in wanted}
+        return []
+    weeks = session.scalars(select(PlanSession.iso_week).where(PlanSession.id.in_(wanted)))
+    return load_weeks(session, sorted(set(weeks)))
+
+
+def sessions_by_id(session: Session, ids: Iterable[str | None]) -> dict[str, tuple[str, PlannedSession]]:
+    """The stored sessions ``ids`` name (a falsy one or one no longer stored is left out), each with its ISO
+    week (:func:`weeks_holding`)."""
+    wanted = {sid for sid in ids if sid}
+    return {s.id: (week.iso_week, s)
+            for week in weeks_holding(session, wanted) for s in week.sessions if s.id in wanted}
 
 
 def session_counts(session: Session, iso_weeks: list[str]) -> dict[str, int]:
