@@ -26,6 +26,7 @@
   } from "./lib/interactions.svelte.js";
   import { invalidateActivityIndex } from "./lib/activity.svelte.js";
   import { setRefreshHandler, refreshNow, wireAutoRefresh } from "./lib/refresh.svelte.js";
+  import { wireBuildCheck } from "./lib/build.js";
   import { postSeen, wireSeenBeacon } from "./lib/seen.js";
   import { syncPushSubscription } from "./lib/notifications.js";
   import { sync } from "./lib/sync.svelte.js";
@@ -343,6 +344,8 @@
     if (!(await readVisible())) throw new Error("Refresh did not finish");
   });
   $effect(() => wireAutoRefresh());
+  // A page left open across a deploy reloads into the new build when the athlete comes back (build.js).
+  $effect(() => wireBuildCheck());
   // Both refetch effects call refreshNow inside untrack: an async action invoked
   // from an effect runs its synchronous prefix under that effect's tracking, so
   // every signal it touches on the way to its first await would silently become
