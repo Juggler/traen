@@ -7,12 +7,21 @@
   // figures and profile, then its structure; "chart" is the Stats screen: its bar and its cards, one
   // on a phone and side by side on a wide screen. The wide shape is the grid's Small size whichever
   // size the athlete keeps: the kept size is read by Stats' own code, never in the first load (ARCH-017).
+  // "grid" is the Calendar from 1360 px: its heading and steps, then one sheet of four weeks, each
+  // seven days and the week's column.
   let { kind = "cards" } = $props();
 </script>
 
-<div class="skel" class:today={kind === "today" || kind === "week" || kind === "session"} class:wk={kind === "week"}
-     class:cards={kind === "chart"} aria-hidden="true">
-  {#if kind === "chart"}
+<div class="skel" class:today={kind === "today" || kind === "week" || kind === "session"}
+     class:cards={kind === "chart"} class:grid={kind === "grid"} aria-hidden="true">
+  {#if kind === "grid"}
+    <div class="row gbar"><span class="bar title w30"></span><span class="ctl step2"></span><span class="ctl step2"></span></div>
+    <div class="gsheet">
+      {#each [0, 1, 2, 3] as row (row)}
+        <div class="grow">{#each Array(7) as _, day (day)}<span class="gday"><span class="bar gtile"></span></span>{/each}<span class="gweek"><span class="bar w55"></span><span class="bar fig w45"></span></span></div>
+      {/each}
+    </div>
+  {:else if kind === "chart"}
     <!-- Stats: the bar with the steps and the index (and, on a wide screen, the size), then a card: its
          title, its number, the plot and the sentence. -->
     <div class="row sbar"><span class="bar w30"></span><span class="ctl step"></span><span class="ctl step"></span><span class="ctl seg"></span><span class="ctl wide"></span></div>
@@ -37,8 +46,6 @@
       {#each Array(7) as _, i (i)}<div class="wday"><span class="wdd"></span><span class="bar wline"></span></div>{/each}
     </div>
     </div>
-    <!-- From 1100 px a session opens beside the week: its panel's place. -->
-    <span class="block wpanel"></span>
   {:else if kind === "session"}
     <span class="bar back"></span>
     <div class="hero">
@@ -117,13 +124,18 @@
   .wbar { flex: 1; background: var(--surface-2); border-radius: var(--r-bar) var(--r-bar) 0 0; }
   .wday { display: flex; align-items: center; gap: var(--space-4); height: 46px; }
   .wcol { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-  .wpanel { display: none; }
-  /* Week from 1100 px: the 360 px week beside the session panel, as Calendar lays it out. */
-  @media (min-width: 1100px) {
-    .skel.wk { max-width: 1340px; display: grid; grid-template-columns: 360px minmax(390px, 1fr); gap: var(--space-5);
-               align-items: start; }
-    .wpanel { display: block; height: 560px; border-radius: var(--r-hero); }
-  }
+  /* The Calendar's grid, as CalendarGrid lays it out: the sheet's four rows of seven days and a column. */
+  .skel.grid { max-width: 1840px; gap: var(--space-3); }
+  .gbar { align-items: center; }
+  .gbar .bar { margin-right: auto; }
+  .ctl.step2 { width: 112px; }
+  .gsheet { display: flex; flex-direction: column; border-radius: var(--r-card); background: var(--surface);
+            box-shadow: var(--shadow-card); overflow: hidden; }
+  .grow { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 236px; min-height: 160px; }
+  .grow + .grow { border-top: 1px solid var(--divider); }
+  .gday, .gweek { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); }
+  .gday + .gday, .gweek { border-left: 1px solid var(--divider); }
+  .gtile { height: 64px; width: auto; border-radius: var(--r-input); }
   .wday + .wday { border-top: 1px solid var(--divider); }
   .wdd { width: 24px; height: 24px; border-radius: var(--r-input); background: var(--surface-2); flex: 0 0 auto; }
   .wline { width: 60%; }

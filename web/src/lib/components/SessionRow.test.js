@@ -78,9 +78,9 @@ describe("SessionRow state", () => {
       .matchAll(/<span class="(?:fact|dist)[^"]*">([^<]*)<\/span>/g)].map((m) => m[1])).toEqual(["≈ 30 km", "245 W"]);
   });
 
-  // The round-1 hard fail (UX-014): on the selected row's panel colour, the partial word (--partial)
-  // falls just under 4.5:1. Wherever a row sits on the panel (the selected row, today's band), that
-  // word takes ink and only the mark keeps the colour.
+  // The round-1 hard fail (UX-014): on the panel colour, the partial word (--partial) falls just under
+  // 4.5:1. Wherever a row sits on the panel (today's band), that word takes ink and only the mark keeps
+  // the colour (the grid's selected tile does the same: CalendarGrid.browser.test.js).
   test("on the panel colour, the words that miss 4.5:1 there take ink", () => {
     const tokens = readFileSync(join(import.meta.dirname, "..", "tokens.css"), "utf8");
     const hex = (name) => tokens.match(new RegExp(`${name}:#([0-9A-Fa-f]{6})`))[1];
@@ -91,9 +91,7 @@ describe("SessionRow state", () => {
     };
     const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
     expect(ratio(hex("--partial"), hex("--surface-2"))).toBeLessThan(4.5);
-    const row = readFileSync(join(import.meta.dirname, "SessionRow.svelte"), "utf8");
     const agenda = readFileSync(join(import.meta.dirname, "WeekAgenda.svelte"), "utf8");
-    expect(row).toMatch(/\.row\.selected \.st\.partial, \.row\.selected \.st\.modified \{ color: var\(--ink-1\); \}/);
     expect(agenda).toMatch(/\.day\.today :global\(\.st\.partial\), \.day\.today :global\(\.st\.modified\) \{ color: var\(--ink-1\); \}/);
   });
 
@@ -115,10 +113,5 @@ describe("SessionRow state", () => {
     expect(body).toContain(", Run, key session<");
     expect(body.match(/aria-describedby="([^"]+)"/)[1]).toBe("d-mon");
     expect(render(SessionRow, { props: { session: base } }).body).not.toContain("aria-describedby");
-  });
-
-  test("the session open beside the week is marked current", () => {
-    expect(render(SessionRow, { props: { session: base, selected: true } }).body).toContain('aria-current="true"');
-    expect(render(SessionRow, { props: { session: base } }).body).not.toContain("aria-current");
   });
 });

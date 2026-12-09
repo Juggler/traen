@@ -1,29 +1,18 @@
 <script>
-  import { completionsFor } from "../interactions.svelte.js";
-  import { mergePlanCompletions } from "../status.js";
-  import { loadCalendarWeek } from "../pages.js";
-  import { calendarPlan } from "../weekView.js";
-  import { contentRendered } from "../navigationTiming.js";
-  import { pagePayload } from "../pageRead.svelte.js";
-  import { weekNav } from "../weekNav.svelte.js";
-  import Calendar from "./Calendar.svelte";
-  import LoadError from "./LoadError.svelte";
-  import Skeleton from "./Skeleton.svelte";
+  // The Calendar's route. From 1360 px it is the grid of four weeks (CalendarGridPage, the desktop
+  // calendar's D1); below, the phone's one week at a time (CalendarWeekPage), whatever the device. Each
+  // makes its own read, so only the one on show reads, and both keep one address (`weekNav.start`).
+  import { MediaQuery } from "svelte/reactivity";
+  import CalendarGridPage from "./CalendarGridPage.svelte";
+  import CalendarWeekPage from "./CalendarWeekPage.svelte";
+  import { GRID_QUERY } from "../gridView.js";
 
   let { refreshVersion = 0, onread = () => {} } = $props();
-  const page = pagePayload({
-    key: () => weekNav.start, load: loadCalendarWeek, refresh: () => refreshVersion, onread: (p) => onread(p),
-  });
-  const shown = $derived(!!page.data && page.key === weekNav.start);
-  const plan = $derived(page.data ? mergePlanCompletions(calendarPlan(page.data, page.key), completionsFor(page.stamp)) : null);
-  $effect(() => { if (shown) contentRendered("calendar", !page.loading && !page.error); });
+  const wide = new MediaQuery(GRID_QUERY);
 </script>
 
-{#if page.error}
-  <LoadError what="this week" error={page.error} onretry={page.retry} retrying={page.loading} />
-{/if}
-{#if shown}
-  <Calendar {plan} {refreshVersion} />
-{:else if !page.error}
-  <Skeleton kind="week" />
+{#if wide.current}
+  <CalendarGridPage {refreshVersion} {onread} />
+{:else}
+  <CalendarWeekPage {refreshVersion} {onread} />
 {/if}

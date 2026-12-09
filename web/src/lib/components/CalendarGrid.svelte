@@ -1,0 +1,247 @@
+<script>
+  // The Calendar on a wide screen (the desktop calendar's design, draft 2, D1 to D6): four weeks as rows,
+  // Monday to Sunday as columns and each week's figures in a column at the right, on one sheet under the
+  // screen's title. Above it the month and year of the top row, its days and week numbers, and the steps
+  // that move the four weeks by four, each disabled with its reason at the plan's ends as the phone's
+  // steps are, with "This week" once this week is not a row. The rows are the focus week, the week before
+  // it and the two after it: the focus is the address's week (`weekNav.start`), the one the phone's
+  // Calendar shows, so the two keep one place.
+  //
+  // A day: its date ("1 Dec" on a month's first; today's, and the word Today, in the accent's text
+  // colour, its cell on the panel colour: nothing else orange), then its items in the phone's order:
+  // sessions, activities no session claimed, standing commitments (GridTile, and a quiet two-line row
+  // for a commitment still expected). An empty day draws nothing; a week with nothing planned says the
+  // phone's line once across its days. A session's tile opens it in the side sheet (SideSheet, the
+  // session page itself, `embedded`), which marks it selected and gives focus back to it when it closes;
+  // an activity's opens the activity, as the phone's row does. Under the grid, once, the load chart's
+  // note on CTL, ATL and TSB.
+  //
+  // `grid` is the `/api/plan/grid` payload with the live completions folded into its statuses
+  // (CalendarGridPage); `loading` while the next window's read is on its way, the shown one kept.
+  import { tick } from "svelte";
+  import Button from "./Button.svelte";
+  import GridTile from "./GridTile.svelte";
+  import GridWeek from "./GridWeek.svelte";
+  import SessionPage from "./SessionPage.svelte";
+  import SideSheet from "./SideSheet.svelte";
+  import SportGlyph from "./SportGlyph.svelte";
+  import { openActivity } from "../activityNav.svelte.js";
+  import { showWeek } from "../weekNav.svelte.js";
+  import { mondayForWeek, mondayOf } from "../dates.js";
+  import {
+    activityFigures, commitmentLine, gridDays, gridMondays, gridMonth, gridRange, gridSteps, holdsThisWeek,
+    tileFigures, weekColumn,
+  } from "../gridView.js";
+  import { quietLine } from "../weekView.js";
+  import { displayTitle } from "../words.js";
+
+  let { grid, refreshVersion = 0, loading = false } = $props();
+  const uid = $props.id();
+
+  const today = $derived(grid.today);
+  const thisMonday = $derived(mondayOf(today));
+  // The window as shown: the steps move from what the athlete sees, never from a read still on its way.
+  const focus = $derived(mondayForWeek(grid.focus_week));
+  const mondays = $derived(gridMondays(focus));
+  const steps = $derived(gridSteps(focus, { available_weeks: grid.available_weeks, role_weeks: grid.role_weeks, today }));
+  const rows = $derived((grid.weeks ?? []).map((week) => ({
+    week, days: gridDays(week, today), column: weekColumn(week, today, grid.bands ?? []),
+    quiet: !(week.sessions ?? []).length ? quietLine(week, today) : "",
+  })));
+
+  // A step that has nowhere to go stays focusable and says why (UX-017's disabled state), as the phone's.
+  const earlierReason = "Your plan has no earlier weeks";
+  const laterReason = "Your plan has no later weeks yet";
+  let reason = $state(null);
+  let heading = $state(null);
+  function go(monday) {
+    showWeek(monday === thisMonday ? null : monday);
+  }
+  function step(target, why) {
+    if (target) {
+      reason = null;
+      go(target);
+    } else {
+      reason = why;
+    }
+  }
+  async function backToThisWeek() {
+    reason = null;
+    showWeek(null);
+    await tick();
+    heading?.focus();
+  }
+
+  // The session open in the side sheet, and the tile that opened it, which takes the focus back.
+  let open = $state(false);
+  let openId = $state(null);
+  let openTitle = $state("");
+  let sheetRoot = $state(null);
+  function openSessionSheet(session) {
+    openId = session.id;
+    openTitle = displayTitle(session.title);
+    open = true;
+  }
+  async function closed() {
+    const id = openId;
+    openId = null;
+    await tick();
+    [...(sheetRoot?.querySelectorAll("[data-session]") ?? [])].find((el) => el.dataset.session === id)
+      ?.focus({ preventScroll: true });
+  }
+</script>
+
+{#snippet chevron(direction)}
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={direction === "earlier" ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} /></svg>
+{/snippet}
+
+<div class="cgrid" bind:this={sheetRoot} aria-busy={loading ? "true" : undefined}>
+  <header class="ghead">
+    <div class="gtext" aria-live="polite">
+      <h2 class="gmonth" tabindex="-1" bind:this={heading}>{gridMonth(mondays[0])}</h2>
+      <p class="grange tnum">{gridRange(mondays)}</p>
+    </div>
+    <div class="gsteps">
+      {#if !holdsThisWeek(focus, today)}
+        <Button variant="quiet" onclick={backToThisWeek}>This week</Button>
+      {/if}
+      <button type="button" class="gstep" aria-label="Earlier 4 weeks" aria-disabled={steps.earlier ? undefined : "true"}
+              aria-describedby={steps.earlier ? undefined : `${uid}-earlier`} data-step="earlier"
+              onclick={() => step(steps.earlier, earlierReason)}
+              onfocus={() => (reason = steps.earlier ? null : earlierReason)} onblur={() => (reason = null)}>
+        {@render chevron("earlier")}<span>4 weeks</span>
+      </button>
+      <button type="button" class="gstep" aria-label="Later 4 weeks" aria-disabled={steps.later ? undefined : "true"}
+              aria-describedby={steps.later ? undefined : `${uid}-later`} data-step="later"
+              onclick={() => step(steps.later, laterReason)}
+              onfocus={() => (reason = steps.later ? null : laterReason)} onblur={() => (reason = null)}>
+        <span>4 weeks</span>{@render chevron("later")}
+      </button>
+    </div>
+  </header>
+  <!-- Each step that cannot go has its own reason, shown once it is focused or pressed. -->
+  <p class="why" id="{uid}-earlier" hidden={reason !== earlierReason}>{earlierReason}</p>
+  <p class="why" id="{uid}-later" hidden={reason !== laterReason}>{laterReason}</p>
+
+  <section class="card gsheet" aria-label="Four weeks, {gridRange(mondays)}">
+    <!-- The columns' names, held at the top while the weeks scroll under them; each day says its own
+         name to a screen reader, so the row of names is drawn only. -->
+    <div class="colhead" aria-hidden="true">
+      <div class="dnames">{#each ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as name (name)}<span>{name}</span>{" "}{/each}</div>
+      <span class="wname">Week</span>
+    </div>
+    {#each rows as row (row.week.iso_week)}
+      {@const week = row.week}
+      <section class="wrow" aria-labelledby="{uid}-{week.iso_week}" data-week={week.iso_week}>
+        <!-- First for a screen reader, which hears the week's name and figures before its days; drawn at the right. -->
+        <div class="wside"><GridWeek column={row.column} headingId="{uid}-{week.iso_week}" /></div>
+        <div class="dayswrap" class:withquiet={!!row.quiet}>
+          <ol class="days" aria-label="Days of {row.column.title}">
+            {#each row.days as day (day.iso)}
+              <li class="day" class:today={day.isToday} data-day={day.iso}>
+                <span class="sr" id="{uid}-{day.iso}">{day.words}</span>
+                <span class="dnum tnum" aria-hidden="true">{day.date}{#if day.isToday}<span class="tword">Today</span>{/if}</span>
+                <!-- A week's illness lane, under the dates, waits on the illness reader (the design's D8). -->
+                {#if day.sessions.length || day.unplanned.length || day.commitments.length}
+                  <div class="items">
+                    {#each day.sessions as s (s.id)}
+                      {@const fig = tileFigures(s, week.session_loads?.[s.id])}
+                      <GridTile sport={s.sport} title={displayTitle(s.title)} lines={fig.lines} mark={fig.state?.mark ?? null}
+                                word={fig.state?.label ?? ""} done={fig.done} missed={fig.missed}
+                                selected={open && openId === s.id} describedby="{uid}-{day.iso}" data-session={s.id}
+                                onopen={() => openSessionSheet(s)} />
+                    {/each}
+                    {#each day.unplanned as u (u.activity_key ?? `${u.date}:${u.sport}:${u.duration_min}`)}
+                      {@const fig = activityFigures(u)}
+                      <GridTile sport={u.sport} title={fig.title} lines={fig.lines} mark="done" word={fig.word} quiet
+                                describedby="{uid}-{day.iso}" data-activity={u.activity_key ?? undefined}
+                                onopen={u.activity_key ? () => openActivity(u.activity_key) : null} />
+                    {/each}
+                    {#each day.commitments as c (`${c.date}:${c.commitment_id ?? c.label}`)}
+                      <div class="commit">
+                        <span class="cglyph" aria-hidden="true"><SportGlyph sport={c.sport} size={16} bare muted /></span>
+                        <span class="ctext"><span class="ctitle">{c.label}</span><span class="sr">{", "}</span><span class="cline tnum">{commitmentLine(c)}</span></span>
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
+              </li>
+            {/each}
+          </ol>
+          {#if row.quiet}<p class="quietline">{row.quiet}</p>{/if}
+        </div>
+      </section>
+    {/each}
+  </section>
+  {#if grid.note}<p class="note">{grid.note}</p>{/if}
+</div>
+
+<!-- Keyed by session: nothing of the last one (its scroll, an open section, a draft) carries over. -->
+<SideSheet bind:open label={openTitle} onclose={closed}>
+  {#if openId}{#key openId}<SessionPage id={openId} {refreshVersion} embedded />{/key}{/if}
+</SideSheet>
+
+<style>
+  /* The grid stops at 1840 px, centred, so an ultrawide window keeps readable cells (D1). The week's
+     column is 236 px, 208 under 1500 px, where the days need the room. */
+  .cgrid { --week-col: 236px; width: 100%; max-width: 1840px; margin: 0 auto; min-width: 0; display: flex;
+           flex-direction: column; gap: var(--space-3); }
+  @media (max-width: 1499px) { .cgrid { --week-col: 208px; } }
+
+  .ghead { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-4); min-width: 0; }
+  .gtext { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .gmonth { margin: 0; font: 700 var(--fs-title)/1.05 var(--font-display); font-stretch: var(--display-stretch);
+            word-spacing: var(--display-word-space); color: var(--ink-0); }
+  .gmonth:focus { outline: none; }
+  .grange { margin: 0; font: 500 var(--fs-small)/1.3 var(--font-ui); color: var(--ink-1); white-space: nowrap; }
+  .gsteps { flex: 0 0 auto; display: flex; align-items: center; gap: var(--space-2); }
+  .gstep { height: 44px; display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-4);
+           border: 1.5px solid var(--border-control); border-radius: var(--r-control); background: var(--surface);
+           color: var(--ink-0); cursor: pointer; font: 600 var(--fs-small) var(--font-ui); white-space: nowrap; }
+  .gstep:hover:not([aria-disabled="true"]) { background: var(--surface-2); }
+  .gstep:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .gstep[aria-disabled="true"] { cursor: default; background: var(--surface-2); color: var(--ink-3); border-color: transparent; }
+  .gstep svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round;
+               stroke-linejoin: round; }
+  .why { margin: calc(-1 * var(--space-2)) 0 0; text-align: right; font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
+  .why[hidden] { display: none; }
+
+  /* One sheet. Its rows: the seven days, then the week's column, one template for the names above them. */
+  /* Clipped to its corners (today's panel colour in a corner cell), without becoming a scroller, so the
+     names above the days still hold at the top of the page's scroll. */
+  .gsheet { padding: 0; overflow: clip; }
+  .colhead, .wrow { display: grid; grid-template-columns: minmax(0, 1fr) var(--week-col); }
+  .colhead { position: sticky; top: 0; z-index: 2; background: var(--surface);
+             border-radius: var(--r-card) var(--r-card) 0 0; border-bottom: 1px solid var(--divider);
+             font: 500 var(--fs-meta)/1 var(--font-ui); color: var(--ink-2); }
+  .dnames { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .dnames > span, .colhead .wname { padding: var(--space-3) var(--space-3); }
+  .colhead .wname { border-left: 1px solid var(--border-1); }
+  .wrow + .wrow { border-top: 1px solid var(--divider); }
+  .wside { grid-column: 2; grid-row: 1; display: flex; border-left: 1px solid var(--border-1); min-width: 0; }
+  .wside > :global(*) { flex: 1; }
+  .dayswrap { grid-column: 1; grid-row: 1; position: relative; min-width: 0; display: flex; }
+  .days { list-style: none; margin: 0; padding: 0; flex: 1; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr));
+          min-width: 0; }
+  .day { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 132px;
+         padding: var(--space-2) calc(var(--space-2) - 2px) var(--space-3); }
+  .day + .day { border-left: 1px solid var(--divider); }
+  /* A week with nothing planned says so once, across the foot of its days. */
+  .withquiet .day { padding-bottom: calc(var(--space-6) + var(--space-2)); }
+  .quietline { position: absolute; left: 0; right: 0; bottom: var(--space-3); margin: 0; text-align: center;
+           font: 400 var(--fs-small)/1.4 var(--font-ui); color: var(--ink-2); pointer-events: none; }
+  /* Today: its cell on the panel colour, its date and word in the accent's text colour; nothing else orange. */
+  .day.today { background: var(--surface-2); }
+  .dnum { display: flex; align-items: baseline; gap: var(--space-1); padding: 0 2px; font: 600 var(--fs-meta)/1.3 var(--font-ui);
+          color: var(--ink-1); }
+  .today .dnum { color: var(--accent-text); font-weight: 700; }
+  .tword { font-weight: 700; }
+  .items { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+  /* An expected commitment: a quiet two-line row, not a control. */
+  .commit { display: flex; align-items: flex-start; gap: var(--space-1); min-width: 0; padding: 2px 2px 0; }
+  .cglyph { flex: 0 0 auto; display: inline-flex; padding-top: 1px; }
+  .ctext { display: flex; flex-direction: column; min-width: 0; }
+  .ctitle { font: 500 var(--fs-meta)/1.3 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
+  .cline { font: 500 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2); }
+  .note { margin: 0; font: 500 var(--fs-caption)/1.4 var(--font-ui); color: var(--ink-2); }
+</style>

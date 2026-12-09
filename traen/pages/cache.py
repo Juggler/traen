@@ -124,7 +124,7 @@ def page_tables() -> frozenset[str]:
 
 
 class PageName(StrEnum):
-    """The pages the store holds: the six dashboard reads that are a build."""
+    """The pages the store holds: the seven dashboard reads that are a build."""
 
     TODAY = "today"
     STATS = "stats"  # Stats and Profile: /api/snapshot
@@ -132,6 +132,7 @@ class PageName(StrEnum):
     SESSION = "session"
     ACTIVITY = "activity"
     PLAN = "plan"  # the Plan screen: /api/plan
+    GRID = "grid"  # the Calendar's wide-screen grid: /api/plan/grid
 
 
 class PageRequest(BaseModel):
@@ -140,7 +141,8 @@ class PageRequest(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     page: PageName
-    #: WEEK: the ISO weeks asked for, in the order asked; None = the athlete's current week.
+    #: WEEK: the ISO weeks asked for, in the order asked; GRID: its focus week alone. None = the
+    #: athlete's current week.
     weeks: tuple[str, ...] | None = None
     #: SESSION: the plan session's id.
     session_id: str | None = None

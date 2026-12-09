@@ -11,7 +11,7 @@
   // design critic of 2026-12-03); a planned session's says nothing (the date does, DESIGN.md principle
   // 3), nor does today's (its band does). The week's shape is drawn once, above the days, so a row
   // carries no bar. The whole row opens the session; its description is its day (`dayId`, the agenda's
-  // words for it). `selected` marks the session open beside the week on a wide screen. The row is two
+  // words for it). The row is two
   // lines whatever it holds, so a week's height never depends on its titles or its progress (UX-009): a
   // long title ends in an ellipsis; the figures keep whole items and drop the last that do not fit,
   // never cutting one; a screen reader hears both in full.
@@ -22,7 +22,7 @@
   import { doneMinutes, rowAmount, rowDistance, rowTarget, verdictWords } from "../weekView.js";
   import { sessionState } from "../status.js";
 
-  let { session, selected = false, onopen, dayId = null } = $props();
+  let { session, onopen, dayId = null } = $props();
   const status = $derived(sessionState(session));
   const verdict = $derived(verdictWords(session));
   // The time it took, when that is not what was planned (a minute either way is the plan's).
@@ -41,9 +41,8 @@
   const sport = $derived(SPORT_LABEL[session.sport] ?? SPORT_LABEL.other);
 </script>
 
-<!-- The selected band covers the whole item. -->
-<div class="item" class:selected>
-<button class="row" class:selected class:missed={session.status === "missed"} aria-current={selected ? "true" : undefined}
+<div class="item">
+<button class="row" class:missed={session.status === "missed"}
         aria-describedby={dayId ?? undefined} data-session={session.id}
         onclick={() => onopen?.(session.id)}>
   <SportGlyph sport={session.sport} size={24} bare />
@@ -72,11 +71,6 @@
   .row:hover .tt { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   .row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .row > :global(svg) { flex: 0 0 auto; }
-  /* The session open beside the week: the selected state, the one place the accent marks a row.
-     On its panel colour the two words whose colour misses 4.5:1 there take ink; the mark keeps
-     the colour (as on today's band). */
-  .item.selected { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); border-radius: var(--r-input); }
-  .row.selected .st.partial, .row.selected .st.modified { color: var(--ink-1); }
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .ttl { display: flex; align-items: baseline; min-width: 0; font: 600 var(--fs-ui)/1.3 var(--font-ui);
          color: var(--ink-0); }

@@ -1,7 +1,7 @@
 // The dashboard's page reads, one per stored page. `/api/today` is the opening summary and
 // identity; `/api/snapshot` is the Stats and Profile read: every view, rebuilt when its stored
-// page is stale, several times slower. The Calendar's week, a session and the Plan screen each
-// have their own read, stored by the server until the athlete's data changes.
+// page is stale, several times slower. The Calendar's week (or, on a wide screen, its grid of four
+// weeks), a session and the Plan screen each have their own read, stored by the server until the athlete's data changes.
 import { fetchJson } from "./api.js";
 import { isoWeekLabel, mondayOf } from "./dates.js";
 import { todayRequested, todayReceived } from "./todayTiming.js";
@@ -21,6 +21,15 @@ export async function loadSnapshot() {
 export function loadCalendarWeek(monday, signal) {
   const query = monday ? `?weeks=${encodeURIComponent(isoWeekLabel(mondayOf(monday)))}` : "";
   return fetchJson(`/api/plan/weeks${query}`, { cache: "no-store", timeout: 60000, signal });
+}
+
+/**
+ * The Calendar's wide-screen grid (`/api/plan/grid`): four weeks, the one before the focus week first,
+ * by the focus week's Monday (any day in it); none is this week, which the server knows.
+ */
+export function loadCalendarGrid(focusMonday, signal) {
+  const query = focusMonday ? `?week=${encodeURIComponent(isoWeekLabel(mondayOf(focusMonday)))}` : "";
+  return fetchJson(`/api/plan/grid${query}`, { cache: "no-store", timeout: 60000, signal });
 }
 
 export function loadSession(id, signal) {

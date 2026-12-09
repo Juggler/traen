@@ -10,7 +10,7 @@
   import UnplannedRow from "./UnplannedRow.svelte";
   import { weekDays } from "../weekView.js";
 
-  let { week, today, selectedId = null, onopen, unplanned = false } = $props();
+  let { week, today, onopen, unplanned = false } = $props();
   const uid = $props.id();
   const days = $derived(weekDays(week, today));
   const restWord = $derived(unplanned ? "Not planned" : "Rest");
@@ -26,7 +26,7 @@
         <span class="dn tnum">{day.num}</span>
       </span>
       <div class="items">
-        {#each day.sessions as s (s.id)}<SessionRow session={s} selected={s.id === selectedId} {onopen} dayId="{uid}-{day.iso}" />{/each}
+        {#each day.sessions as s (s.id)}<SessionRow session={s} {onopen} dayId="{uid}-{day.iso}" />{/each}
         {#each day.unplanned as u (u.activity_key ?? `${u.date}:${u.sport}:${u.duration_min}`)}<UnplannedRow activity={u} dayId="{uid}-{day.iso}" />{/each}
         {#each day.commitments as c (`${c.date}:${c.commitment_id ?? c.label}`)}<CommitmentRow commitment={c} />{/each}
         {#if day.rest}<span class="restm" aria-hidden="true">{restWord}</span>{/if}
