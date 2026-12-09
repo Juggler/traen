@@ -1,6 +1,7 @@
 """``athlete_overview``'s weekly and daily tables print the stored load and its curve, the numbers
-``training_load`` and the ``fitness`` table give, and the fixed yardstick in its own ``fx_`` columns
-(WORKLOG D228): one fitness number across the tools, and the yardstick for comparing years.
+``training_load`` and the ``fitness`` table give, and no other; the fixed yardstick is in its own
+``fx_`` columns in the tables that compare years (WORKLOG D228): one fitness number across the
+tools, and the yardstick for comparing years.
 
 Driven through the handler ``/mcp`` runs. The seed's rides were scored on an older FTP (90 an hour
 stored) and today's anchor puts them at 64 (200 W against 250 W, squared), so the two scales differ
@@ -63,15 +64,15 @@ def _number(cell: str) -> float | None:
     return float(cell) if cell else None
 
 
-def test_the_weekly_table_prints_what_training_load_gives_and_the_yardstick_apart():
+def test_the_weekly_table_prints_what_training_load_gives_and_no_yardstick():
     text = mcp_call(SUBJECT, "athlete_overview", {"sections": ["weekly"]}, clock=CLOCK)["text"]
     weekly = _table(text, "6. Weekly")
     tool = mcp_call(SUBJECT, "training_load", {"days": 70, "granularity": "week"}, clock=CLOCK)
     header, *lines = tool["rows"].splitlines()
     rows = [dict(zip(header.split("\t"), line.split("\t"), strict=True)) for line in lines]
     by_week = {_iso_week(row["period"].split("/")[0]): row for row in rows}
-    assert list(weekly["2026-W47"])[-13:] == ["load", "load_run", "load_bike", "load_swim", "load_oth", "ctl", "atl",
-                                              "tsb", "d_ctl", "mono", "strain", "fx_load", "fx_ctl"]
+    assert list(weekly["2026-W47"])[-11:] == ["load", "load_run", "load_bike", "load_swim", "load_oth", "ctl", "atl",
+                                              "tsb", "d_ctl", "mono", "strain"]
     compared = 0
     for week, row in weekly.items():
         theirs = by_week.get(week)
@@ -87,11 +88,40 @@ def test_the_weekly_table_prints_what_training_load_gives_and_the_yardstick_apar
     ended = weekly["2026-W47"]
     rides = int(ended["n"]) - 2  # two runs a week
     assert float(ended["load_bike"]) == rides * STORED_RIDE
-    assert float(ended["fx_load"]) == pytest.approx(rides * FIXED_RIDE + float(ended["load_run"]), abs=1)
-    assert float(ended["fx_ctl"]) < float(ended["ctl"])  # the yardstick puts these rides lower
 
 
-def test_the_daily_table_prints_the_fitness_tables_numbers_and_the_yardstick_apart():
+def test_the_monthly_table_keeps_the_yardstick_apart():
+    """The yardstick's job is comparing years: the monthly table prints it beside the stored load."""
+    text = mcp_call(SUBJECT, "athlete_overview", {"sections": ["monthly"]}, clock=CLOCK)["text"]
+    october = _table(text, "5. Monthly")["2026-10"]
+    rides = sum(1 for i in range(1, 71)
+                if (TODAY - dt.timedelta(days=i)).month == 10 and i % 7 != 3)
+    assert float(october["fx_bike"]) == pytest.approx(rides * FIXED_RIDE, abs=1)
+    # the runs keep their stored load on the yardstick (no threshold pace), so the rides are the difference
+    assert float(october["load"]) - float(october["fx_load"]) == pytest.approx(rides * (STORED_RIDE - FIXED_RIDE),
+                                                                               abs=1)
+
+
+def test_on_a_sunday_neither_prints_monotony_for_the_week_holding_today():
+    """The week holding today is still running on its Sunday (``monotony.week_ended``, WORKLOG D176),
+    in both tools: ``training_load`` printed that week's monotony and strain on a Sunday, where the
+    overview printed none. The week before has both, the same in each."""
+    sunday = dt.datetime(2026, 11, 29, 18, 0, tzinfo=dt.timezone.utc)
+    text = mcp_call(SUBJECT, "athlete_overview", {"sections": ["weekly"]}, clock=sunday)["text"]
+    weekly = _table(text, "6. Weekly")
+    tool = mcp_call(SUBJECT, "training_load", {"days": 14, "granularity": "week"}, clock=sunday)
+    header, *lines = tool["rows"].splitlines()
+    rows = [dict(zip(header.split("\t"), line.split("\t"), strict=True)) for line in lines]
+    by_week = {_iso_week(row["period"].split("/")[0]): row for row in rows}
+    assert "partial_period" not in tool  # the evidence reaches the week's last day
+    assert float(by_week["2026-W48"]["load_score"]) > 0
+    assert (weekly["2026-W48"]["mono"], weekly["2026-W48"]["strain"]) == ("", "")
+    assert (by_week["2026-W48"]["monotony"], by_week["2026-W48"]["strain"]) == ("", "")
+    assert by_week["2026-W47"]["monotony"]
+    assert _number(weekly["2026-W47"]["mono"]) == pytest.approx(float(by_week["2026-W47"]["monotony"]), abs=0.05)
+
+
+def test_the_daily_table_prints_the_fitness_tables_numbers_and_no_yardstick():
     text = mcp_call(SUBJECT, "athlete_overview", {"sections": ["daily"]}, clock=CLOCK)["text"]
     daily = _table(text, "11. Last")
     with time_machine.travel(CLOCK, tick=False), use_subject(SUBJECT):
@@ -105,7 +135,8 @@ def test_the_daily_table_prints_the_fitness_tables_numbers_and_the_yardstick_apa
         for column, theirs in (("ctl", ctl), ("atl", atl), ("tsb", tsb)):
             assert _number(row[column]) == pytest.approx(theirs, abs=0.5), (day, column)
     ride_only = daily[(TODAY - dt.timedelta(days=2)).isoformat()]
-    assert (float(ride_only["load"]), float(ride_only["fx_load"])) == (STORED_RIDE, FIXED_RIDE)
+    assert float(ride_only["load"]) == STORED_RIDE
+    assert not [column for column in ride_only if column.startswith("fx_")]
 
 
 def test_every_legend_says_which_load_is_which():
@@ -115,8 +146,11 @@ def test_every_legend_says_which_load_is_which():
     assert "\tst_load" not in text and "st_ctl_pk" not in text
     for title, columns in (("3. Training history", ("fx_load", "fx_ctl_peak", "fx_ctl_end", "load", "ctl_peak")),
                            ("5. Monthly", ("fx_load", "fx_run", "fx_ctl", "fx_tsb", "load")),
-                           ("6. Weekly", ("load", "ctl", "fx_load", "fx_ctl")),
-                           ("11. Last", ("load", "ctl", "fx_load", "fx_ctl")),
+                           ("6. Weekly", ("load", "ctl")),
+                           ("11. Last", ("load", "ctl")),
                            ("12. Every session", ("load", "basis"))):
         rows = _table(text, title)
-        assert set(columns) <= set(next(iter(rows.values()))), title
+        header = set(next(iter(rows.values())))
+        assert set(columns) <= header, title
+        if "fx_load" not in columns:  # the recent tables print the stored load alone (D228)
+            assert not [column for column in header if column.startswith("fx_")], title

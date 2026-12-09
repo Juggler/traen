@@ -435,6 +435,27 @@ def test_an_elapsed_week_still_divides_by_its_real_rest_days(uneven_week):
     assert (result.rows[0]["monotony"], result.rows[0]["strain"]) == (0.7, 126.5)
 
 
+@pytest.mark.parametrize("end_date", [None, dt.date(2026, 9, 6)], ids=["today", "named"])
+def test_read_on_its_sunday_the_week_is_still_running(uneven_week, end_date):
+    """The week holding today is still running on its Sunday too, by the overview's rule
+    (``monotony.week_ended``, D176): no monotony or strain, though the evidence reaches the week's
+    last day, whether the read defaults to today or names it. A Sunday read printed 0.7 / 126.5,
+    a number the overview's weekly table did not print. Read back on the Monday, the week has both."""
+    sunday_evening = dt.datetime(2026, 9, 6, 20, 0, tzinfo=UTC)
+    with (use_athlete_zone(UTC), time_machine.travel(sunday_evening, tick=False),
+          session_scope(uneven_week) as s):
+        sunday = get_load_history(s, granularity="week", periods=1, end_date=end_date)
+    with (use_athlete_zone(UTC), time_machine.travel(sunday_evening + dt.timedelta(hours=12), tick=False),
+          session_scope(uneven_week) as s):
+        monday = get_load_history(s, granularity="week", periods=2)
+    assert sunday.partial_period is None  # the evidence reaches its Sunday
+    assert (sunday.rows[0]["monotony"], sunday.rows[0]["strain"]) == (None, None)
+    assert "none for the week holding today" in sunday.definitions["monotony"]
+    ended = monday.rows[1]
+    assert ended["period"] == "2026-08-31/2026-09-06"
+    assert (ended["monotony"], ended["strain"]) == (0.7, 126.5)
+
+
 # ── the default horizon is the ATHLETE'S today ───────────────────────────────
 
 

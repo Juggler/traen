@@ -23,3 +23,6 @@ comes from duration. The outputs are context, never readiness thresholds on thei
 - AC-2: WHEN part of the load comes from duration alone THEN the read says so in words.
 - AC-3: WHEN the read is narrowed to sports THEN the rows' CTL, ATL and TSB are over those sports' load.
   verified: tests/traen/analytics/test_load_per_sport.py::test_a_filtered_table_carries_that_sports_own_curve
+- AC-4: WHEN the week holding today is read, on its Sunday too, THEN it has no monotony or strain, as in
+  athlete_overview's weekly table.
+  verified: tests/traen/analytics/test_load_open_periods.py::test_read_on_its_sunday_the_week_is_still_running, tests/traen/analytics/overview/test_one_fitness_number.py::test_on_a_sunday_neither_prints_monotony_for_the_week_holding_today

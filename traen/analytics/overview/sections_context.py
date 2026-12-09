@@ -67,8 +67,8 @@ CONVENTIONS = (
     "Conventions: dates are athlete-local; h = hours, min = minutes (the recorded timer duration); "
     "distance km; run pace min:ss per km, swim pace min:ss per 100 m; power W; HR bpm. load = TSS-scale "
     "session load (1 h at threshold = 100; a swim's is a flat rate on its full time) as stored, on the basis "
-    "of its day, the load training_load reads; an fx_ column is the same on ONE fixed yardstick for the whole "
-    "history (section 4). CTL/ATL = 42-/7-day exponentially weighted "
+    "of its day, the load training_load reads; an fx_ column is the same on ONE fixed yardstick, for comparing "
+    "years (section 4). CTL/ATL = 42-/7-day exponentially weighted "
     "daily load over all sports; TSB = CTL - ATL. Tables are tab-separated; an empty cell means no data."
 )
 
@@ -629,7 +629,7 @@ def scoring_history(data: OverviewData, prep: Prepared, depth: OverviewDepth) ->
         "match, which they mostly do not."
     )
     fixed_legend = (
-        "FIXED yardstick — every fx_ column (sections 3, 5, 6, 10 and 11) re-scores each run and ride from its "
+        "FIXED yardstick — every fx_ column (sections 3, 5 and 10) re-scores each run and ride from its "
         f"measurements against the anchors the load model uses today — {yard_text} — with TSS's own convention "
         "(1 h at threshold = 100): a ride with power hours x (NP/FTP)^2 x 100; a run the sum of seconds x "
         "(speed/threshold speed)^2 over its per-second speed histogram (else its average speed); a swim keeps "

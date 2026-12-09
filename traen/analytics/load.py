@@ -23,7 +23,7 @@ from traen.analytics.load_basis import (
     load_basis_mix,
     load_basis_note,
 )
-from traen.analytics.monotony import monotony_strain
+from traen.analytics.monotony import monotony_strain, week_ended
 from traen.db.models import ActivityResult
 from traen.enums import SportType
 from traen.plan.dates import monday_of
@@ -317,17 +317,17 @@ def _aggregate_activities(
 
 
 def _week_day_loads(
-    activities: list[ActivityResult], period: LoadPeriod, granularity: str, zone: dt.tzinfo
+    activities: list[ActivityResult], period: LoadPeriod, granularity: str, zone: dt.tzinfo, today: dt.date,
 ) -> list[float] | None:
-    """An elapsed week row's seven daily loads on ``load_score``, rest days as 0, for
+    """An ended week row's seven daily loads on ``load_score``, rest days as 0, for
     :func:`monotony_strain`.
 
-    Only an ELAPSED week row has monotony and strain: None for a day or a month row, and for a
-    week still running at the evidence date, whose days to come are neither rest nor training.
-    Foster defined both over a week of seven days; a month row's thirty is no week, and a
-    part-week's mean and SD say nothing about the week (D176).
+    Only a week row that has ended has monotony and strain: elapsed at the evidence date, and over
+    before ``today`` by the overview's rule (:func:`week_ended`; read on its Sunday, the week is still
+    running). None for a day or a month row too. Foster defined both over a week of seven days; a
+    month row's thirty is no week, and a part-week's mean and SD say nothing about the week (D176).
     """
-    if granularity != "week" or not period.elapsed:
+    if granularity != "week" or not period.elapsed or not week_ended(period.end, today):
         return None
     day_loads: dict[dt.date, float] = {}
     for a in activities:
@@ -454,7 +454,8 @@ def get_load_history(
     # Every day key here is the athlete's calendar day (audit §2.14): the
     # window, the period membership, monotony's day loads and the 28-day minutes.
     zone = athlete_zone()
-    evidence_date = end_date if end_date is not None else athlete_today(zone)
+    today = athlete_today(zone)
+    evidence_date = end_date if end_date is not None else today
     period_list = _compute_periods(granularity, periods, evidence_date)
 
     window_start = period_list[-1].start
@@ -526,7 +527,7 @@ def get_load_history(
         else:
             ctl, atl, tsb = point.ctl, point.atl, point.tsb
 
-        day_loads = _week_day_loads(period_activities, period, granularity, zone)
+        day_loads = _week_day_loads(period_activities, period, granularity, zone, today)
         monotony, strain = monotony_strain(day_loads) if day_loads else (None, None)
 
         rows_data.append(
@@ -572,8 +573,9 @@ def get_load_history(
         # What CTL, ATL and TSB are, worded once for every surface (G5, card 14).
         **labels_for(LOAD_MODEL_KEYS),
         "monotony": (
-            "Foster's training monotony: a week's mean daily load ÷ its SD, rest days as 0, on load_score "
-            "(Foster used session-RPE). Higher = more uniform days. Descriptive; no validated threshold."
+            "Foster's training monotony: an ended week's mean daily load ÷ its SD, rest days as 0, on load_score "
+            "(Foster used session-RPE); none for the week holding today. Higher = more uniform days. Descriptive; "
+            "no validated threshold."
         ),
         "strain": (
             "Foster's training strain: weekly load × the unrounded monotony (the monotony column is rounded to "
@@ -681,30 +683,52 @@ def _daily_load_map(
 
 def of_sport(activities: Iterable[ActivityResult], sport: SportType | None) -> list[ActivityResult]:
     """The activities of ``sport``, or all of them for None: the one filter a sport's curve
-    (:func:`compute_load_curve`, the ``fitness`` table's per-sport columns) and its seed take."""
+    (:func:`compute_load_curve`, the ``fitness`` table's per-sport columns) takes."""
     acts = list(activities)
     return acts if sport is None else [a for a in acts if a.sport_type == sport]
 
 
-def seed_state(
-    activities: Iterable[ActivityResult], as_of: dt.date, *, sport: SportType | None = None,
-) -> tuple[float, float]:
-    """Return the UNROUNDED (ctl, atl) EMA state at as_of over executed load: all sports, or
-    ``sport``'s alone, the curve :func:`compute_load_curve` draws for it, unrounded.
-
-    This is the splice point for project_load_curve. Returns (0.0, 0.0) when there
-    is no executed history (an unanchored projection — caller should warn).
-    """
-    daily = _daily_load_map(of_sport(activities, sport), as_of, athlete_zone())
+def _state_through(daily: dict[dt.date, float], as_of: dt.date) -> tuple[float, float]:
+    """The unrounded (ctl, atl) on ``as_of``, advanced from zero at the first day of ``daily``;
+    (0.0, 0.0) for none."""
     if not daily:
         return (0.0, 0.0)
-    earliest = min(daily)
     ctl = atl = 0.0
-    d = earliest
+    d = min(daily)
     while d <= as_of:
         ctl, atl = _advance_ema(ctl, atl, daily.get(d, 0.0))
         d += dt.timedelta(days=1)
     return (ctl, atl)
+
+
+def seed_state(activities: Iterable[ActivityResult], as_of: dt.date) -> tuple[float, float]:
+    """Return the UNROUNDED (ctl, atl) EMA state at as_of over all sports' executed load, the
+    curve :func:`compute_load_curve` draws, unrounded.
+
+    This is the splice point for project_load_curve. Returns (0.0, 0.0) when there
+    is no executed history (an unanchored projection — caller should warn).
+    """
+    return _state_through(_daily_load_map(activities, as_of, athlete_zone()), as_of)
+
+
+def sport_seed_states(activities: Iterable[ActivityResult], as_of: dt.date) -> dict[SportType, tuple[float, float]]:
+    """Every sport's UNROUNDED (ctl, atl) at as_of over its own executed load: the curve
+    :func:`compute_load_curve` draws with ``sport=`` (the ``fitness`` table's per-sport columns),
+    unrounded, and (0.0, 0.0) for a sport with none.
+
+    One pass over the activities builds the daily loads keyed by sport and day, in the order
+    :func:`of_sport` keeps, so each sport's sums are the ones its own curve takes; a map per sport
+    over the whole history would read it once for each.
+    """
+    zone = athlete_zone()
+    daily: dict[SportType, dict[dt.date, float]] = {sport: {} for sport in SportType}
+    for a in activities:
+        d = athlete_day(a.started_at, zone)
+        if d > as_of:
+            continue
+        loads = daily[a.sport_type]
+        loads[d] = loads.get(d, 0.0) + (a.load_score or 0.0)
+    return {sport: _state_through(loads, as_of) for sport, loads in daily.items()}
 
 
 def add_to_seed_day(seed_ctl: float, seed_atl: float, load: float) -> tuple[float, float]:
