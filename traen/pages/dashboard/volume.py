@@ -62,10 +62,11 @@ def _sunday(day: dt.date) -> dt.date:
     return day + dt.timedelta(days=6)
 
 
-class _Weeks:
+class WeekVolumes:
     """One pass over the activities: each sport's minutes, distance, longest session and longest
     distance per week, and All's, on the athlete's calendar. ``longest`` and ``farthest`` keep the
-    activity itself (the first of equals), so a Long sessions bar can open it."""
+    activity itself (the first of equals), so a Long sessions bar can open it. The Calendar grid
+    reads a week's done minutes from it (``grid``)."""
 
     def __init__(self, acts: list[ActivityResult], ctx: StatsContext) -> None:
         self.minutes: _Weekly = defaultdict(lambda: defaultdict(float))
@@ -95,7 +96,7 @@ class _Weeks:
 
 
 def _measure_option(
-    ctx: StatsContext, weeks: _Weeks, sport: str, measure: str, weeks_back: int,
+    ctx: StatsContext, weeks: WeekVolumes, sport: str, measure: str, weeks_back: int,
 ) -> CardOption | None:
     one = None if sport == "all" else sport
     chips = {"sport": sport, "measure": measure}
@@ -139,11 +140,11 @@ def _measure_option(
 
 def build_volume_views(session: Session, acts: list[ActivityResult], ctx: StatsContext) -> dict[str, ViewPayload]:
     """Weekly volume and Long sessions, over one pass of the activities."""
-    weeks = _Weeks(acts, ctx)
+    weeks = WeekVolumes(acts, ctx)
     return {"load.weekly": _weekly_volume(weeks, ctx), "vol.longest": _long_sessions(session, weeks, ctx)}
 
 
-def _weekly_volume(weeks: _Weeks, ctx: StatsContext) -> ViewPayload:
+def _weekly_volume(weeks: WeekVolumes, ctx: StatsContext) -> ViewPayload:
     starts = week_starts(monday_of(ctx.today))
     keys = offered(starts, _DEFAULT_RANGE, weeks.first.get("all"))
     span = WEEKS[longest(keys, _DEFAULT_RANGE)]
@@ -212,7 +213,7 @@ def _long_session(
 
 
 def _long_option(
-    ctx: StatsContext, weeks: _Weeks, sport: str, measure: str, starts: dict[str, dt.date], keys: list[str],
+    ctx: StatsContext, weeks: WeekVolumes, sport: str, measure: str, starts: dict[str, dt.date], keys: list[str],
     activity_keys_of: dict[str, str],
 ) -> CardOption | None:
     span = WEEKS[longest(keys, _DEFAULT_RANGE)]
@@ -249,7 +250,7 @@ def _long_option(
         measure, bars, said, starts[r], RANGE_WORDS[r], two_years=r == "2y"))
 
 
-def _long_sessions(session: Session, weeks: _Weeks, ctx: StatsContext) -> ViewPayload:
+def _long_sessions(session: Session, weeks: WeekVolumes, ctx: StatsContext) -> ViewPayload:
     starts = week_starts(monday_of(ctx.today))
     earliest = min((weeks.first[s] for s, _l in _LONG_SPORTS if s in weeks.first), default=None)
     keys = offered(starts, _DEFAULT_RANGE, earliest)

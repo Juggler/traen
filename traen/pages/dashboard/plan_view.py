@@ -88,6 +88,7 @@ from traen.schemas.dashboard import (
     StructureView,
     TodayPlan,
     UnplannedActivityView,
+    WeekRoleView,
     WeekRollup,
     WeekSummaryView,
     WeekView,
@@ -1211,17 +1212,53 @@ def build_plan_payload(
     # shown week is Today's own rule, the present ISO week; it never moves an anchor.
     anchor_week = pick_current_week(labels, as_of)
     current_week = iso_week_of(as_of) if summary_only else anchor_week
+    # Today shows its present week only.
+    shown = [current_week] if summary_only else sorted(set(requested_weeks))
+    weeks_out = _week_views(session, as_of=as_of, stored=stored, shown=shown, roles=roles,
+                            anchor_week=anchor_week, summary_only=summary_only)
+    if not weeks_out:
+        return PlanPayload(today=as_of, current_week=current_week)
+    if summary_only:
+        future = sorted((s for w in weeks_out for s in w.sessions if s.date > as_of), key=lambda s: s.date)
+        return TodayPlan(
+            today=as_of, current_week=current_week, available_weeks=labels or [],
+            weeks=[w for w in weeks_out if w.iso_week == current_week],
+            next_session=future[0] if future else None,
+        )
+    return PlanPayload(today=as_of, current_week=current_week, weeks=weeks_out)
+
+
+def build_week_summaries(
+    session: Session, *, as_of: dt.date, iso_weeks: list[str], week_items: dict[str, WeekFormat] | None = None,
+) -> list[WeekSummaryView]:
+    """Every week of ``iso_weeks`` as Today's summary of it, in week order, whether the plan stored it
+    or not (the Calendar grid's weeks): a week with no stored row is built as ``build_plan_payload``
+    builds one, with its role, its commitments and what was recorded in it, and an athlete with no
+    plan at all still gets each week. ``week_items`` as ``build_plan_payload`` takes them."""
+    anchor_week = pick_current_week(stored_week_labels(session), as_of)
+    return _week_views(
+        session, as_of=as_of, stored=load_weeks(session, iso_weeks), shown=sorted(set(iso_weeks)),
+        roles=week_roles(session, iso_weeks, week_items=week_items), anchor_week=anchor_week, summary_only=True,
+    )
+
+
+def _week_views(
+    session: Session, *, as_of: dt.date, stored: list[WeekFile], shown: list[str],
+    roles: dict[str, WeekRoleView], anchor_week: str | None, summary_only: bool,
+) -> list[WeekView | WeekSummaryView]:
+    """The views of the ``stored`` weeks and of every ``shown`` week, in week order: the loop
+    ``build_plan_payload`` and ``build_week_summaries`` share. ``anchor_week`` is the rows' current
+    week (``pick_current_week``), which decides the weeks judged on their own-day anchors."""
 
     def in_window(week) -> bool:
         return in_plan_window(week_monday(week.iso_week), week.iso_week, today=as_of, current_week=anchor_week)
 
     # A shown week with no stored row: an empty plan week, so the loop below still reads what was
-    # recorded in it and the commitments due in it. Today shows its present week only.
+    # recorded in it and the commitments due in it.
     have = {w.iso_week for w in stored}
-    shown = [current_week] if summary_only else sorted(set(requested_weeks))
     weeks = [*stored, *(WeekFile(iso_week=iso) for iso in shown if iso not in have)]
     if not weeks:
-        return PlanPayload(today=as_of, current_week=current_week)
+        return []
     # Matched-activity deep-link keys: ActivityResult UUID → stable Garmin id.
     # matched_activity_id on the execution report is the UUID; the activity
     # detail endpoint is keyed by the provider id, so map it through here once.
@@ -1302,7 +1339,7 @@ def build_plan_payload(
     revisions = {} if summary_only else session_revisions(
         session, (ps.id for w in weeks_sorted for ps in w.sessions if ps.id)
     )
-    weeks_out: list[WeekView] = []
+    weeks_out: list[WeekView | WeekSummaryView] = []
     for week_file in weeks_sorted:
         iso = week_file.iso_week
         monday = week_monday(iso)
@@ -1359,14 +1396,7 @@ def build_plan_payload(
                 title_by_uuid=title_by_uuid,
             ),
         ))
-    if summary_only:
-        future = sorted((s for w in weeks_out for s in w.sessions if s.date > as_of), key=lambda s: s.date)
-        return TodayPlan(
-            today=as_of, current_week=current_week, available_weeks=labels or [],
-            weeks=[w for w in weeks_out if w.iso_week == current_week],
-            next_session=future[0] if future else None,
-        )
-    return PlanPayload(today=as_of, current_week=current_week, weeks=weeks_out)
+    return weeks_out
 
 
 def build_session_summary(

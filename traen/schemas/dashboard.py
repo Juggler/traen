@@ -1095,6 +1095,75 @@ class CalendarPayload(BaseModel):
     weeks: list[WeekView] = Field(default_factory=list)
 
 
+# ─── The Calendar's wide-screen grid (``traen.pages.dashboard.grid``) ────────
+
+
+class GridLoad(BaseModel):
+    """CTL, ATL and TSB at a week's end, as the Stats load chart prints them (one decimal). The
+    rule for which day and which source is the grid module's; here only what each field holds."""
+
+    model_config = ConfigDict(extra="forbid")
+    #: The day the values are of.
+    on: date
+    #: None in the first days of a history, as on the chart; a load with all three None is not sent.
+    ctl: float | None = None
+    atl: float | None = None
+    tsb: float | None = None
+    #: The TSB band's key (``TsbBandView.key``), on the history only; None on a projected day.
+    band: str | None = None
+    #: The forecast's day (a drafted week), not the history.
+    projected: bool = False
+
+
+class GridWeekFigures(BaseModel):
+    """A grid week's figures, read from the context Stats' cards read (the grid module says which
+    week reads which): minutes and TSS done, minutes and TSS planned, and the load at its end.
+    ``state``: ``past`` (ended before today), ``current`` (holds today), ``drafted`` (ahead, with a
+    stored week) or ``undrafted`` (ahead, none)."""
+
+    model_config = ConfigDict(extra="forbid")
+    state: Literal["past", "current", "drafted", "undrafted"]
+    trained_minutes: float | None = None
+    trained_tss: float | None = None
+    planned_minutes: float | None = None
+    planned_tss: float | None = None
+    load: GridLoad | None = None
+
+
+class GridSessionLoad(BaseModel):
+    """One session's TSS: ``done`` the load of the activity matched to it, ``planned`` the forecast
+    estimator's (Stats' planned load); None where there is none."""
+
+    model_config = ConfigDict(extra="forbid")
+    done: float | None = None
+    planned: float | None = None
+
+
+class CalendarGridWeek(WeekSummaryView):
+    """One row of the grid: Today's summary of the week, its ``figures``, and each session's TSS by
+    its id (every session of the week has an entry)."""
+
+    figures: GridWeekFigures
+    session_loads: dict[str, GridSessionLoad] = Field(default_factory=dict)
+
+
+class CalendarGridPayload(BaseModel):
+    """The Calendar's wide-screen grid: four consecutive weeks, the one before ``focus_week`` first.
+    ``available_weeks`` and ``role_weeks`` are ``CalendarPayload``'s, the index the grid's steps go
+    by. ``note`` and ``bands`` are the load chart's (``LoadTrajectoryPlot.bands``), said once under
+    the grid."""
+
+    model_config = ConfigDict(extra="forbid")
+    today: date
+    current_week: str
+    focus_week: str
+    available_weeks: list[str] = Field(default_factory=list)
+    role_weeks: list[str] = Field(default_factory=list)
+    note: str
+    bands: list[TsbBandView] = Field(default_factory=list)
+    weeks: list[CalendarGridWeek] = Field(default_factory=list)
+
+
 # ─── Profile view (Maintain / Profile screen) ────────────────────────────────
 
 class ProfileStat(BaseModel):
