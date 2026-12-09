@@ -91,6 +91,25 @@ def test_the_weekly_table_prints_what_training_load_gives_and_the_yardstick_apar
     assert float(ended["fx_ctl"]) < float(ended["ctl"])  # the yardstick puts these rides lower
 
 
+def test_on_a_sunday_neither_prints_monotony_for_the_week_holding_today():
+    """The week holding today is still running on its Sunday (``monotony.week_ended``, WORKLOG D176),
+    in both tools: ``training_load`` printed that week's monotony and strain on a Sunday, where the
+    overview printed none. The week before has both, the same in each."""
+    sunday = dt.datetime(2026, 11, 29, 18, 0, tzinfo=dt.timezone.utc)
+    text = mcp_call(SUBJECT, "athlete_overview", {"sections": ["weekly"]}, clock=sunday)["text"]
+    weekly = _table(text, "6. Weekly")
+    tool = mcp_call(SUBJECT, "training_load", {"days": 14, "granularity": "week"}, clock=sunday)
+    header, *lines = tool["rows"].splitlines()
+    rows = [dict(zip(header.split("\t"), line.split("\t"), strict=True)) for line in lines]
+    by_week = {_iso_week(row["period"].split("/")[0]): row for row in rows}
+    assert "partial_period" not in tool  # the evidence reaches the week's last day
+    assert float(by_week["2026-W48"]["load_score"]) > 0
+    assert (weekly["2026-W48"]["mono"], weekly["2026-W48"]["strain"]) == ("", "")
+    assert (by_week["2026-W48"]["monotony"], by_week["2026-W48"]["strain"]) == ("", "")
+    assert by_week["2026-W47"]["monotony"]
+    assert _number(weekly["2026-W47"]["mono"]) == pytest.approx(float(by_week["2026-W47"]["monotony"]), abs=0.05)
+
+
 def test_the_daily_table_prints_the_fitness_tables_numbers_and_the_yardstick_apart():
     text = mcp_call(SUBJECT, "athlete_overview", {"sections": ["daily"]}, clock=CLOCK)["text"]
     daily = _table(text, "11. Last")

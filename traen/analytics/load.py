@@ -23,7 +23,7 @@ from traen.analytics.load_basis import (
     load_basis_mix,
     load_basis_note,
 )
-from traen.analytics.monotony import monotony_strain
+from traen.analytics.monotony import monotony_strain, week_ended
 from traen.db.models import ActivityResult
 from traen.enums import SportType
 from traen.plan.dates import monday_of
@@ -317,17 +317,17 @@ def _aggregate_activities(
 
 
 def _week_day_loads(
-    activities: list[ActivityResult], period: LoadPeriod, granularity: str, zone: dt.tzinfo
+    activities: list[ActivityResult], period: LoadPeriod, granularity: str, zone: dt.tzinfo, today: dt.date,
 ) -> list[float] | None:
-    """An elapsed week row's seven daily loads on ``load_score``, rest days as 0, for
+    """An ended week row's seven daily loads on ``load_score``, rest days as 0, for
     :func:`monotony_strain`.
 
-    Only an ELAPSED week row has monotony and strain: None for a day or a month row, and for a
-    week still running at the evidence date, whose days to come are neither rest nor training.
-    Foster defined both over a week of seven days; a month row's thirty is no week, and a
-    part-week's mean and SD say nothing about the week (D176).
+    Only a week row that has ended has monotony and strain: elapsed at the evidence date, and over
+    before ``today`` by the overview's rule (:func:`week_ended`; read on its Sunday, the week is still
+    running). None for a day or a month row too. Foster defined both over a week of seven days; a
+    month row's thirty is no week, and a part-week's mean and SD say nothing about the week (D176).
     """
-    if granularity != "week" or not period.elapsed:
+    if granularity != "week" or not period.elapsed or not week_ended(period.end, today):
         return None
     day_loads: dict[dt.date, float] = {}
     for a in activities:
@@ -454,7 +454,8 @@ def get_load_history(
     # Every day key here is the athlete's calendar day (audit §2.14): the
     # window, the period membership, monotony's day loads and the 28-day minutes.
     zone = athlete_zone()
-    evidence_date = end_date if end_date is not None else athlete_today(zone)
+    today = athlete_today(zone)
+    evidence_date = end_date if end_date is not None else today
     period_list = _compute_periods(granularity, periods, evidence_date)
 
     window_start = period_list[-1].start
@@ -526,7 +527,7 @@ def get_load_history(
         else:
             ctl, atl, tsb = point.ctl, point.atl, point.tsb
 
-        day_loads = _week_day_loads(period_activities, period, granularity, zone)
+        day_loads = _week_day_loads(period_activities, period, granularity, zone, today)
         monotony, strain = monotony_strain(day_loads) if day_loads else (None, None)
 
         rows_data.append(
@@ -572,8 +573,9 @@ def get_load_history(
         # What CTL, ATL and TSB are, worded once for every surface (G5, card 14).
         **labels_for(LOAD_MODEL_KEYS),
         "monotony": (
-            "Foster's training monotony: a week's mean daily load ÷ its SD, rest days as 0, on load_score "
-            "(Foster used session-RPE). Higher = more uniform days. Descriptive; no validated threshold."
+            "Foster's training monotony: an ended week's mean daily load ÷ its SD, rest days as 0, on load_score "
+            "(Foster used session-RPE); none for the week holding today. Higher = more uniform days. Descriptive; "
+            "no validated threshold."
         ),
         "strain": (
             "Foster's training strain: weekly load × the unrounded monotony (the monotony column is rounded to "

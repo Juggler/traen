@@ -15,6 +15,7 @@ from collections import defaultdict
 from typing import Any
 
 from traen.analytics.flagged_recording import flagged_count_sentence
+from traen.analytics.monotony import week_ended
 from traen.analytics.overview.collect import OverviewData
 from traen.analytics.overview.fmt import hours, mean, mmss, r0, r1, tsv
 from traen.analytics.overview.models import OverviewDepth, OverviewSection
@@ -171,7 +172,8 @@ def weekly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overview
     weeks = recent_weeks(data.today, depth.weeks + 1)
     for index, (start, end) in enumerate(weeks):
         # Foster's monotony and strain are a whole week's (E-S136, D176): none for the running one.
-        p = period_totals(data, prep, label=start.isoformat(), start=start, end=end, with_monotony=end < data.today)
+        p = period_totals(data, prep, label=start.isoformat(), start=start, end=end,
+                          with_monotony=week_ended(end, data.today))
         point = p.end_point
         ctl = point.ctl if point else None
         if index == 0:
