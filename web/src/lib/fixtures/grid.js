@@ -98,6 +98,7 @@ export function gridPayload() {
       week("2026-W49", "2026-11-30", "2026-12-06", {
         role: role("hold", "keep the volume; two quality days", 2),
         sessions: LAST,
+        ill: [{ first: "2026-12-03", last: "2026-12-04" }],
         unplanned: [{ activity_key: "g_bike0002", date: "2026-12-06", sport: "bike", title: "Recovery spin",
                       duration_min: 30, distance_label: "12 km", load_label: "18", commitment_id: null,
                       commitment_label: null }],

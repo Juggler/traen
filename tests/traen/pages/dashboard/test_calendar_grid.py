@@ -204,6 +204,36 @@ def test_a_weeks_commitment_minutes_count_every_day_while_its_rows_start_today(s
     assert figures.planned_minutes == sum(s.duration_min for s in weeks["2026-W40"].sessions) + COMMUTE_WEEK_MINUTES
 
 
+def _ill(item_id: str, onset: dt.date, closed_on: dt.date | None = None) -> None:
+    """An illness as the athlete's Claude stores it (an episode of type illness): open without
+    ``closed_on``, else resolved. Made-up content."""
+    from tests.traen.plan_items.seed import seed_item
+
+    content = {"kind": "episode", "episode_type": "illness", "site": "throat",
+               "status": "active" if closed_on is None else "resolved", "onset": onset.isoformat(),
+               "next_check_on": "not stated", "rests_on": "i_illfact00001", "current_state": "not stated"}
+    if closed_on is not None:
+        content["closed_on"] = closed_on.isoformat()
+    with open_session() as s:
+        seed_item(s, item_id, content)
+
+
+def test_a_weeks_days_ill_are_bands_within_it_never_past_today(season):
+    """An illness open since last Saturday is a band over last week's weekend and one over this week
+    through today, none ahead; a closed one in the same week is its own band (the counting rule is
+    ``items_read.illness_spans``': onset through ``closed_on``, both included)."""
+    _ill("i_illgrid00001", LAST_WEEK + dt.timedelta(days=5))
+    _ill("i_illgrid00002", LAST_WEEK + dt.timedelta(days=1), LAST_WEEK + dt.timedelta(days=2))
+    weeks = _weeks(_grid())
+    bands = {iso: [(b.first, b.last) for b in w.ill] for iso, w in weeks.items()}
+    assert bands == {
+        "2026-W39": [(LAST_WEEK + dt.timedelta(days=1), LAST_WEEK + dt.timedelta(days=2)),
+                     (LAST_WEEK + dt.timedelta(days=5), LAST_WEEK + dt.timedelta(days=6))],
+        "2026-W40": [(MONDAY, TODAY)],
+        "2026-W41": [], "2026-W42": [],
+    }
+
+
 def test_a_past_week_and_this_week_end_on_the_banded_history(season):
     plot = option(snapshot(), "load.trajectory").plot
     history = {p.date: p for p in load_days(plot.past)}

@@ -46,6 +46,7 @@
   const steps = $derived(gridSteps(focus, { available_weeks: grid.available_weeks, role_weeks: grid.role_weeks, today }));
   const rows = $derived((grid.weeks ?? []).map((week) => ({
     week, days: gridDays(week, today), column: weekColumn(week, today, grid.bands ?? []),
+    ill: (week.ill ?? []).length > 0,
     quiet: !(week.sessions ?? []).length ? quietLine(week, today) : "",
   })));
 
@@ -141,7 +142,11 @@
               <li class="day" class:today={day.isToday} data-day={day.iso}>
                 <span class="sr" id="{uid}-{day.iso}">{day.words}</span>
                 <span class="dnum tnum" aria-hidden="true">{day.date}{#if day.isToday}<span class="tword">Today</span>{/if}</span>
-                <!-- A week's illness lane, under the dates, waits on the illness reader (the design's D8). -->
+                <!-- A week with days ill has a lane under its dates (the design's D8): a quiet band across
+                     each run of days ill, "Ill" on its first; the day's words say it to a screen reader. -->
+                {#if row.ill}
+                  <span class="lane" class:on={day.ill} aria-hidden="true">{#if day.illFirst}Ill{/if}</span>
+                {/if}
                 {#if day.sessions.length || day.unplanned.length || day.commitments.length}
                   <div class="items">
                     {#each day.sessions as s (s.id)}
@@ -236,6 +241,11 @@
           color: var(--ink-1); }
   .today .dnum { color: var(--accent-text); font-weight: 700; }
   .tword { font-weight: 700; }
+  /* The illness lane: one line high in every day of the week, so the tiles stay level; a day ill is
+     tinted to its cell's edges, so a run of days reads as one band, the day lines through it. */
+  .lane { height: 20px; margin: 0 calc(-1 * (var(--space-2) - 2px)); padding: 0 calc(var(--space-2) - 2px);
+          font: 600 var(--fs-caption)/20px var(--font-ui); color: var(--ink-1); white-space: nowrap; }
+  .lane.on { background: var(--ill-band); }
   .items { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   /* An expected commitment: a quiet two-line row, not a control. */
   .commit { display: flex; align-items: flex-start; gap: var(--space-1); min-width: 0; padding: 2px 2px 0; }
