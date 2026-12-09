@@ -34,6 +34,10 @@ the three 7-day averages are within the range. On an adverse day its lines say w
 channel is off, and for HRV how many days its 7-day average has been out; the marks say which
 channels the week review counts.
 
+Every band and the HRV trend's reference leave a recorded illness's days out, as every read of
+the baselines does (``wellness_view``'s module docstring, WORKLOG D219): the panel reads the
+illness days (``traen.plan.items_read.illness_window``) and hands them in.
+
 The two-channel count is a heuristic, not a validated threshold (E-S183): no single marker
 detects overreaching (E-S184), and the count's 1-3 % of days is a noise-only simulated rate
 (E-S180). How often one persistent channel alone shows on a real athlete's days is unmeasured.
@@ -59,6 +63,7 @@ from traen.analytics.wellness_view import (
     HRV_ALARM_STREAK_DAYS,
     HRV_CONCERN_STREAK_DAYS,
     HRV_CONTEXT_DAYS,
+    HRV_ILL_CONTEXT_DAYS,
     HRV_REFERENCE_COACHING_MIN_SAMPLES,
     METRIC_CFG,
     PERSISTENT_CHANNELS,
@@ -73,6 +78,7 @@ from traen.analytics.wellness_view import (
 )
 from traen.db.models import WellnessMetric, WellnessStatus
 from traen.pages.dashboard._text import day_label, latest_caption
+from traen.plan.items_read import illness_window
 from traen.schemas.dashboard import ReadinessMetric, ReadinessView
 
 #: A night more than this many days before ``as_of`` is greyed and dated, and is never the day read.
@@ -204,9 +210,12 @@ def build_readiness(session: Session, *, as_of: dt.date) -> ReadinessView | None
     """The Overnight panel on ``as_of``, or None when no channel was observed in
     :data:`SHOWN_DAYS`."""
     first_shown = as_of - dt.timedelta(days=SHOWN_DAYS - 1)
+    # The recorded illnesses' days, which every reference leaves out (the module docstring).
+    illness = illness_window(session, first_shown - dt.timedelta(days=HRV_ILL_CONTEXT_DAYS), as_of, today=as_of)
+    ill = frozenset(illness.days) if illness is not None else frozenset()
     # One fetch: the week summary's flags take these rows rather than reading them again.
     rows = fetch_wellness_observations(
-        session, first_shown - dt.timedelta(days=HRV_CONTEXT_DAYS), as_of,
+        session, first_shown - dt.timedelta(days=HRV_ILL_CONTEXT_DAYS if ill else HRV_CONTEXT_DAYS), as_of,
         metrics=[WellnessMetric(metric) for metric in METRIC_CFG],
     )
     readings = {(row.date, row.metric.value): row for row in rows}
@@ -219,7 +228,7 @@ def build_readiness(session: Session, *, as_of: dt.date) -> ReadinessView | None
 
     def hrv_on(day: dt.date) -> HrvTrendSignal | None:
         """The HRV trend on ``day``; None when that night has no HRV."""
-        return compute_hrv_trend_signal(hrv_values, window_start=day, window_end=day)
+        return compute_hrv_trend_signal(hrv_values, window_start=day, window_end=day, ill_days=ill)
 
     def seen(metric: WellnessMetric, day: dt.date) -> bool:
         if metric == WellnessMetric.OVERNIGHT_HRV:
@@ -231,7 +240,7 @@ def build_readiness(session: Session, *, as_of: dt.date) -> ReadinessView | None
     def band(metric: WellnessMetric, day: dt.date) -> BaselineComputation:
         if (metric, day) not in bands:
             (bands[metric, day],) = daily_baselines(
-                readings, metric.value, [day], today=as_of, cfg=METRIC_CFG[metric.value],
+                readings, metric.value, [day], today=as_of, cfg=METRIC_CFG[metric.value], ill_days=ill,
             )
         return bands[metric, day]
 
@@ -250,7 +259,7 @@ def build_readiness(session: Session, *, as_of: dt.date) -> ReadinessView | None
         if read_day is not None and any(seen(m, read_day) for m in metrics):
             return read_day
         if metrics == (WellnessMetric.OVERNIGHT_HRV,):
-            latest = compute_hrv_trend_signal(hrv_values, window_start=first_shown, window_end=as_of)
+            latest = compute_hrv_trend_signal(hrv_values, window_start=first_shown, window_end=as_of, ill_days=ill)
             return latest.as_of if latest is not None else None
         for back in range(SHOWN_DAYS):
             day = as_of - dt.timedelta(days=back)
@@ -261,7 +270,7 @@ def build_readiness(session: Session, *, as_of: dt.date) -> ReadinessView | None
     adverse: set[str] = set()
     seven_day: dict[str, list[WellnessFlag]] = {}
     if read_day is not None:
-        flags = wellness_flags_for_days(session, read_day, read_day, today=as_of, readings=rows)
+        flags = wellness_flags_for_days(session, read_day, read_day, today=as_of, readings=rows, ill_days=ill)
         adverse = {persistent_channel(flag) for flag in adverse_wellness_days(flags).get(read_day, [])}
         for flag in flags:
             if flag.basis == "7d_mean":

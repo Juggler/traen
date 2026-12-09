@@ -436,11 +436,12 @@ def _spread(robust: float | None, floor: float) -> float | None:
     return None if robust is None else max(robust, floor)
 
 
-def _reference_days(end: date, window: int, ill_days: Collection[date]) -> tuple[list[date], int]:
+def reference_days(end: date, window: int, ill_days: Collection[date]) -> tuple[list[date], int]:
     """The ``window`` days a reference ending on ``end`` holds, oldest first, and how many days
     inside a recorded illness it skipped to find them: without one, the ``window`` days to ``end``;
     with one, the latest ``window`` days outside it within :data:`ILL_REACH_DAYS` (fewer when the
-    reach holds fewer)."""
+    reach holds fewer). The HRV trend's reference and the resting-HR measure's
+    (``plan_measures.print_resting_hr``) are taken here."""
     if not ill_days:
         return [end - timedelta(days=offset) for offset in range(window - 1, -1, -1)], 0
     picked: list[date] = []
@@ -461,7 +462,7 @@ def _compute_hrv_endpoint(
 ) -> _HrvEndpoint:
     """Compute one 7-day ln-HRV trend against its prior, non-overlapping reference. The trend's
     seven nights keep a recorded illness's nights; the reference leaves them out and reaches back
-    for 28 days outside it (:func:`_reference_days`, the module docstring)."""
+    for 28 days outside it (:func:`reference_days`, the module docstring)."""
     trend_values = [
         values_by_date[d]
         for offset in range(HRV_TREND_DAYS - 1, -1, -1)
@@ -469,9 +470,9 @@ def _compute_hrv_endpoint(
         and values_by_date[d] > 0
     ]
     reference_end = endpoint - timedelta(days=HRV_TREND_DAYS)
-    reference_days, ill_nights = _reference_days(reference_end, HRV_REFERENCE_DAYS, ill_days)
+    reference_window, ill_nights = reference_days(reference_end, HRV_REFERENCE_DAYS, ill_days)
     reference_values = [
-        values_by_date[d] for d in reference_days if d in values_by_date and values_by_date[d] > 0
+        values_by_date[d] for d in reference_window if d in values_by_date and values_by_date[d] > 0
     ]
     trend_ln_values = [math.log(value) for value in trend_values]
     reference_ln_values = [math.log(value) for value in reference_values]

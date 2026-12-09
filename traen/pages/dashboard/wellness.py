@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.wellness_view import (
     ROLLING_7D_MIN_SAMPLES,
+    context_days,
     fetch_wellness_observations,
     get_wellness_view,
 )
@@ -39,6 +40,7 @@ from traen.pages.dashboard._range import RANGE_KEYS, RANGE_WORDS, day_starts, lo
 from traen.pages.dashboard._text import day_label, duration_parts, duration_text, latest_caption, no_data, signed
 from traen.pages.dashboard.plan_view import fmt_count
 from traen.plan.dates import monday_of
+from traen.plan.items_read import illness_window
 from traen.schemas.dashboard import CardOption, OptionText, TrendPlot, ViewPayload, WeekSeries
 
 _NIGHT_DEFAULT = "3m"
@@ -195,10 +197,15 @@ def build_wellness_views(session: Session, *, as_of: dt.date) -> dict[str, ViewP
         return {day: value for day, value in by_day.items() if day >= since}
 
     # The one baseline read: only the charts' own three metrics, so no coaching baseline is
-    # computed for nothing.
+    # computed for nothing. Its references leave a recorded illness's days out, as every
+    # baseline read does (`wellness_view`, WORKLOG D219).
+    names = [metric.value for metric in night_metrics]
+    illness = illness_window(
+        session, since - dt.timedelta(days=context_days(names, ill=True)), as_of, today=as_of,
+    )
     result = get_wellness_view(
-        session, days=(as_of - since).days + 1, end_date=as_of,
-        metrics=[metric.value for metric in night_metrics],
+        session, days=(as_of - since).days + 1, end_date=as_of, metrics=names,
+        ill_days=dict(illness.days) if illness is not None else None,
     )
 
     def medians(metric: WellnessMetric) -> _ByDay:
