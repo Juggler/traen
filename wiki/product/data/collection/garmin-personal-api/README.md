@@ -16,6 +16,11 @@ Until the switch (WORKLOG D219), a stored key only feeds a check each scheduled 
 weeks read through the key against what the old sign-in stored, reported as counts and field names. Once
 it is clean the pull reads through the key.
 
+## Open questions
+
+- The official listing has no device id (first check, 2026-12-09); is the recording file's serial
+  number that id, so it can fill it?
+
 ## Works when
 
 - AC-1: WHEN a wellness day is read through the key THEN the same extractors give the same rows.

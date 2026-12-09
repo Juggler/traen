@@ -14,6 +14,7 @@ import httpx
 import pytest
 from cryptography.fernet import Fernet
 
+from tests.traen.transformers import fit_encoder as sim_fit
 from traen.db.context import use_athlete
 from traen.db.models import RawActivity
 from traen.db.session import open_session
@@ -25,9 +26,12 @@ from traen.sync.wellness import GarminWellnessFetcher, ingest_wellness_range
 _KEY = Fernet.generate_key().decode()
 TODAY = dt.date(2026, 12, 9)
 
-LISTING = {"activityId": 101, "startTimeGMT": "2026-12-08 07:00:00", "activityName": "Run", "isFavorite": False}
+SERIAL = 3456789012
+LISTING = {"activityId": 101, "startTimeGMT": "2026-12-08 07:00:00", "activityName": "Run", "isFavorite": False,
+           "deviceId": SERIAL}
 DETAIL = {"activityId": 101, "summaryDTO": {"directWorkoutRpe": 30, "directWorkoutFeel": 75}}
-FIT = b"FIT-BYTES"
+FIT = sim_fit.encode_fit([("file_id", {"type": 4, "manufacturer": 1, "product": 3113, "serial_number": SERIAL,
+                                       "time_created": dt.datetime(2026, 12, 8, 7, tzinfo=dt.UTC)})])
 
 
 def _day(day: str) -> dict:
@@ -119,6 +123,7 @@ def test_agreeing_routes_are_clean_but_for_what_the_personal_api_lacks(athlete):
     assert acts["listing"] == {"compared": 1, "equal": 1, "fields": {}}
     assert acts["summary"] == {"compared": 1, "equal": 1, "fields": {}}
     assert acts["fit"] == {"compared": 1, "equal": 1} and acts["errors"] == {}
+    assert acts["device_from_fit"] == {"compared": 1, "equal": 1}  # the FIT's serial is the deviceId
     assert well["days"] == 2 and well["failed_days"] == 0 and well["rows"] > 0
     assert well["metrics"] == {} and well["expected_missing"] == {"endurance_score": 2}
 
@@ -185,10 +190,23 @@ def test_no_key_or_a_live_route_skips_the_check(athlete, monkeypatch):
         assert "skipped" in compare.compare_recent(client=_Garmin(official=True), today=TODAY)
 
 
-def test_differing_paths_compares_numbers_as_numbers():
+def test_differing_paths_compares_numbers_as_numbers_and_names_the_side_that_lacks_a_field():
     assert differing_paths({"a": 1, "b": {"c": 2.0}}, {"a": 1.0, "b": {"c": 2}}) == set()
-    assert differing_paths({"a": 1, "b": {"c": [1]}}, {"b": {"c": [2]}, "d": None}) == {"a", "b.c", "d"}
+    assert differing_paths({"a": 1, "b": {"c": [1]}}, {"b": {"c": [2]}, "d": None}) == {
+        "a (not stored)", "b.c", "d (not in official)"}
     assert differing_paths({"a": True}, {"a": 1}) == {"a"}
+
+
+def test_a_device_the_fit_does_not_name_is_counted(athlete):
+    # The Personal API's listing has no deviceId (production, 2026-12-09): the check counts whether
+    # the FIT's own serial number is the one the old listing stored, the device's other source.
+    with use_athlete(athlete):
+        with open_session() as s:
+            s.query(RawActivity).update({RawActivity.raw_data: {**LISTING, "deviceId": 42}})
+        report = _report(listing={k: v for k, v in LISTING.items() if k != "deviceId"})
+    acts = report["activities"]
+    assert acts["device_from_fit"] == {"compared": 1, "equal": 0}
+    assert acts["listing"]["fields"] == {"deviceId (not in official)": 1}
 
 
 def test_the_command_prints_one_line_per_athlete_by_position(athlete, monkeypatch):

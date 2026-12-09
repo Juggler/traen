@@ -12,17 +12,22 @@ The report is counts and the NAMES of fields that differ, never a value, so it c
 log. Two differences are expected and listed apart, since the Personal API lacks them: the
 activity weather and the Endurance Score (``personal_api``'s docstring). Which activities each side
 holds is judged only on the window's inner days (``EDGE_DAYS``), and a call that fails is counted
-under ``errors`` rather than as a difference, so a throttled run reads apart from a mapping bug.
+under ``errors`` rather than as a difference, so a throttled run reads apart from a mapping bug. A
+field on one side only is named with the side that lacks it. ``device_from_fit`` counts the
+activities whose FIT serial number is the listing's ``deviceId``, which the Personal API's listing
+lacks (the first run on production, 2026-12-09).
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
+import io
 import math
 from collections import Counter
 from typing import Any
 
+import fitparse
 import httpx
 import structlog
 from sqlalchemy import func, select
@@ -56,16 +61,23 @@ EDGE_DAYS = 1
 _WELLNESS_CALLS = ("user_summary", "sleep_data", "hrv_data", "body_composition")
 
 
+#: How a field on one side only is named: the official answer (``a``) lacks it, or the stored one does.
+NOT_IN_OFFICIAL, NOT_STORED = " (not in official)", " (not stored)"
+
+
 def differing_paths(a: Any, b: Any, prefix: str = "", depth: int = PATH_DEPTH) -> set[str]:
-    """The dotted names of the fields where two JSON values differ: a key on one side only, or a
-    value unequal. Dicts are walked ``depth`` levels; below that, and for lists, the whole value
-    is compared. Numbers compare as numbers (``1`` equals ``1.0``)."""
+    """The dotted names of the fields where the official answer ``a`` and the stored ``b`` differ:
+    a key on one side only, named with :data:`NOT_IN_OFFICIAL` or :data:`NOT_STORED`, or a value
+    unequal, named bare. Dicts are walked ``depth`` levels; below that, and for lists, the whole
+    value is compared. Numbers compare as numbers (``1`` equals ``1.0``)."""
     if isinstance(a, dict) and isinstance(b, dict) and depth > 0:
         out: set[str] = set()
         for key in set(a) | set(b):
             name = f"{prefix}{key}"
-            if key not in a or key not in b:
-                out.add(name)
+            if key not in a:
+                out.add(name + NOT_IN_OFFICIAL)
+            elif key not in b:
+                out.add(name + NOT_STORED)
             else:
                 out |= differing_paths(a[key], b[key], f"{name}.", depth - 1)
         return out
@@ -142,6 +154,7 @@ def _compare_activities(client, start: dt.date, end: dt.date, zone) -> dict:
     detail = Counter()
     detail_equal = detail_compared = 0
     fit_equal = fit_compared = 0
+    device_equal = device_compared = 0
     errors = Counter()
     for key in common:
         raw, details, digest = stored[key]
@@ -166,6 +179,9 @@ def _compare_activities(client, start: dt.date, end: dt.date, zone) -> dict:
             else:
                 fit_compared += 1
                 fit_equal += data is not None and hashlib.sha256(data).hexdigest() == digest
+                if data is not None and raw.get("deviceId") is not None:
+                    device_compared += 1
+                    device_equal += _fit_serial(data) == str(raw["deviceId"])
     return {
         "official": len(official),
         "stored": len(stored),
@@ -174,8 +190,22 @@ def _compare_activities(client, start: dt.date, end: dt.date, zone) -> dict:
         "listing": {"compared": len(common), "equal": listing_equal, "fields": dict(listing.most_common(30))},
         "summary": {"compared": detail_compared, "equal": detail_equal, "fields": dict(detail.most_common(30))},
         "fit": {"compared": fit_compared, "equal": fit_equal},
+        "device_from_fit": {"compared": device_compared, "equal": device_equal},
         "errors": dict(errors),
     }
+
+
+def _fit_serial(data: bytes) -> str | None:
+    """The recording device's serial number (``file_id.serial_number``) as text, or None. Garmin's
+    listing names the device as ``deviceId``; the Personal API's does not, so whether the FIT's
+    serial is that same number decides whether the device can come from the file."""
+    try:
+        for message in fitparse.FitFile(io.BytesIO(data)).get_messages("file_id"):
+            serial = message.get_value("serial_number")
+            return None if serial is None else str(serial)
+    except Exception:  # an unreadable file names no device
+        return None
+    return None
 
 
 def _compare_wellness(client, start: dt.date, last: dt.date) -> dict:
