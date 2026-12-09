@@ -115,7 +115,7 @@ def test_the_statuses_are_the_full_plan_builders_and_no_detail_is_built(seed_coa
     with session_scope(engine) as db, analytics_memo():
         snapshot = dashboard.build_dashboard_snapshot(db, as_of=TODAY, generated_at=NOW)
         plan = sp.build_stats_plan(db, as_of=TODAY)
-    assert len(snapshot.views) == 18
+    assert len(snapshot.views) == 19
     assert details == []  # Stats never hydrates a session-detail presentation
     actual = _statuses(plan)
     assert actual and all(expected[sid] == status for sid, status in actual.items())

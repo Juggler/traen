@@ -600,7 +600,7 @@ def check_checkin_schedule(root: Path | None = None) -> CheckResult:
 #: format and its validator; the one reader of which days an illness covers (``illness_spans``), which
 #: also lists the Profile's episodes; the write check that seals an undated closing
 #: (``checks.closing_dated``); the brief, which prints an open episode as written; the Profile, which
-#: shows an episode's onset as written. None of the last three counts a day.
+#: shows an episode's onset and end as written. None of the last three counts a day.
 ILLNESS_DAYS_ALLOWED = frozenset({
     "traen/schemas/plan_items.py", "traen/plan/items_read.py", "traen/coach/items/checks.py",
     "traen/coach/items/brief.py", "traen/pages/dashboard/profile.py",

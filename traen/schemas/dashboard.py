@@ -51,6 +51,7 @@ class PlotKind(StrEnum):
     BESTS = "bests"
     YEAR_BARS = "year_bars"
     MONTH_GRID = "month_grid"
+    ILLNESSES = "illnesses"
 
 
 #: A card's ranges, shortest first: the range row's chips, labelled as their keys.
@@ -352,6 +353,16 @@ class WeekSeries(BaseModel):
     values: list[float | None] = Field(default_factory=list)
 
 
+class IllnessBand(BaseModel):
+    """The days one recorded illness covers, ``first`` to ``last``, both included, by the one rule
+    (``traen.plan.items_read.illness_spans``; an open one through today): what a body chart draws as
+    a band behind its readings. Dates alone, never what the illness was."""
+
+    model_config = ConfigDict(extra="forbid")
+    first: date
+    last: date
+
+
 class TrendPlot(BaseModel):
     """One measure over time, on the axis ``start`` to ``end``.
 
@@ -382,6 +393,10 @@ class TrendPlot(BaseModel):
     #: drawn only at a range that starts after this day. None: drawn wherever it has a value.
     newest_whole_week: date | None = None
     weeks: WeekSeries | None = None
+    #: The recorded illnesses that fall on the plot's axis, its weekly means' included, oldest first:
+    #: HRV, resting heart rate and sleep draw each as a band behind the readings (WORKLOG D219). Spans
+    #: of days, not steps, so a band holds at a range that draws each week's mean.
+    illnesses: list[IllnessBand] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _shape(self) -> Self:
@@ -409,9 +424,45 @@ class BestsPlot(BaseModel):
     rows: list[BestRow] = Field(default_factory=list)
 
 
+class IllnessYear(BaseModel):
+    """One year of the Illness card: the illnesses whose first day falls in it (an illness counts
+    once, by its onset) and the days ill that fall in it, each day once (Bahr 2020, E-S199)."""
+
+    model_config = ConfigDict(extra="forbid")
+    year: int
+    illnesses: int
+    days: int
+
+
+class IllnessRow(BaseModel):
+    """One recorded illness on the Illness card. ``first_day`` is None for an onset given in words
+    ("date not stated"), which counts no day; ``last_day`` is None while it is open (``ongoing``) and
+    on one closed with no day. ``days`` is the days it counts, None where it counts none. ``site`` is
+    what it was, in the athlete's words as recorded."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str
+    first_day: date | None = None
+    last_day: date | None = None
+    ongoing: bool = False
+    days: int | None = None
+    site: str
+
+
+class IllnessesPlot(BaseModel):
+    """The Illness card's list (WORKLOG D219): each year with an illness or a day ill, newest first,
+    and every recorded illness, newest first, an onset in words last. The client groups the rows
+    under their first day's year and opens a row's Calendar week."""
+
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal[PlotKind.ILLNESSES] = PlotKind.ILLNESSES
+    years: list[IllnessYear] = Field(default_factory=list)
+    rows: list[IllnessRow] = Field(default_factory=list)
+
+
 Plot = Annotated[
     WeekBarsPlot | LoadTrajectoryPlot | IntensityWeeksPlot | HeatmapPlot | YearOverYearPlot
-    | ThresholdStepsPlot | BestCurvePlot | TrendPlot | BestsPlot | YearBarsPlot | MonthGridPlot,
+    | ThresholdStepsPlot | BestCurvePlot | TrendPlot | BestsPlot | YearBarsPlot | MonthGridPlot | IllnessesPlot,
     Field(discriminator="kind"),
 ]
 
@@ -988,6 +1039,9 @@ class ReadinessView(BaseModel):
     #: The day the panel reads (``readiness`` module docstring); the screen dates a row whose
     #: night is another. None when no night is within two days of ``as_of``.
     read_day: date | None = None
+    #: One dated line on a recorded illness whose nights the panel's 7-day readings hold ("Ill since
+    #: Tue 8 Dec", "Ill 8–11 Dec"); None with none, or where the plan store could not be read.
+    illness: str | None = None
 
 
 class TodayPayload(BaseModel):
@@ -1164,6 +1218,9 @@ class ProfileInjury(BaseModel):
     location: str
     status: Literal["active", "monitoring", "resolved"]
     onset: str | None = None
+    #: The episode's ``closed_on``, the last day with symptoms, as ISO text or "not stated"; None while
+    #: it is open.
+    ended: str | None = None
     kind: str | None = None
     note: str | None = None
 

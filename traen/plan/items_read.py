@@ -427,13 +427,15 @@ def closed_sports(session: Session, start: dt.date, end: dt.date) -> dict[dt.dat
 
 class EpisodeView(BaseModel):
     """One episode as the Profile shows it: its site, onset (a day as ISO text, or the text as
-    stored), type, status and current state."""
+    stored), its end (``closed_on``, the last day with symptoms: a day as ISO text, or "not stated";
+    None while open), type, status and current state."""
 
     model_config = ConfigDict(frozen=True)
 
     id: str
     site: str
     onset: str
+    closed_on: str | None = None
     episode_type: str
     status: str
     current_state: str
@@ -445,8 +447,8 @@ _EPISODE_ORDER = {"active": 0, "monitoring": 1, "resolved": 2}
 
 def profile_episodes(session: Session) -> list[EpisodeView]:
     """The athlete's episodes but the withdrawn, active first, then monitoring, then resolved, each
-    by id: the Profile's injuries. An onset given as text stays that text; none is widened to a
-    day (science pre-review of package 5, Must 4)."""
+    by id: the Profile's injuries and illnesses. An onset given as text stays that text; none is
+    widened to a day (science pre-review of package 5, Must 4)."""
     rows = session.execute(
         select(PlanItem).where(PlanItem.kind == "episode", PlanItem.status != "withdrawn").order_by(PlanItem.id)
     ).scalars()
@@ -455,6 +457,7 @@ def profile_episodes(session: Session) -> list[EpisodeView]:
     return [
         EpisodeView(id=e.id or "", site=e.site,
                     onset=e.onset.isoformat() if isinstance(e.onset, dt.date) else (e.onset or NOT_STATED),
+                    closed_on=e.closed_on.isoformat() if isinstance(e.closed_on, dt.date) else e.closed_on,
                     episode_type=e.episode_type, status=e.status, current_state=e.current_state)
         for e in episodes
     ]

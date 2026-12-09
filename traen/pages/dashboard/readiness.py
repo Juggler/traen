@@ -36,7 +36,11 @@ channels the week review counts.
 
 Every band and the HRV trend's reference leave a recorded illness's days out, as every read of
 the baselines does (``wellness_view``'s module docstring, WORKLOG D219): the panel reads the
-illness days (``traen.plan.items_read.illness_window``) and hands them in.
+illness days (``traen.plan.items_read.illness_window``) and hands them in. From the same read it
+dates one illness beside the readings (:func:`_illness_line`): an open one ("Ill since Tue 8 Dec"),
+or one closed whose nights the 7-day readings still hold ("Ill 8–11 Dec"), also when no night could
+be read. A line of what was recorded, never a chip, a mark or advice; the "Off range" rule is
+untouched. A role that cannot read the plan store has no line, and nothing fails.
 
 The two-channel count is a heuristic, not a validated threshold (E-S183): no single marker
 detects overreaching (E-S184), and the count's 1-3 % of days is a noise-only simulated rate
@@ -67,6 +71,7 @@ from traen.analytics.wellness_view import (
     HRV_REFERENCE_COACHING_MIN_SAMPLES,
     METRIC_CFG,
     PERSISTENT_CHANNELS,
+    ROLLING_7D_DAYS,
     BaselineComputation,
     DeviationLevel,
     HrvTrendSignal,
@@ -77,8 +82,8 @@ from traen.analytics.wellness_view import (
     fetch_wellness_observations,
 )
 from traen.db.models import WellnessMetric, WellnessStatus
-from traen.pages.dashboard._text import day_label, latest_caption
-from traen.plan.items_read import illness_window
+from traen.pages.dashboard._text import day_label, day_span, latest_caption
+from traen.plan.items_read import IllnessSpan, illness_window
 from traen.schemas.dashboard import ReadinessMetric, ReadinessView
 
 #: A night more than this many days before ``as_of`` is greyed and dated, and is never the day read.
@@ -206,6 +211,29 @@ def _summary(*, as_of: dt.date, read_day: dt.date, facts: dict[str, list[str]], 
     return " ".join(said)
 
 
+def _illness_line(spans: tuple[IllnessSpan, ...], *, as_of: dt.date, read_day: dt.date | None) -> str | None:
+    """The panel's one line on a recorded illness, or None. An open illness is "Ill since <its first
+    day>". A closed one is "Ill <first>–<last>" while its last day still sits in the 7-day readings
+    the panel reads: the last day is one of the ROLLING_7D_DAYS days that end on the day read (on
+    ``as_of`` when no night could be read), so the line goes the day the last ill night leaves the
+    7-day means, the readings it could explain. With two, the newest by first day (then id) speaks:
+    one dated line, never a list. An onset in words, or a closing with no day, counts no day and has
+    no line (``IllnessSpan.counted``)."""
+    shown: list[tuple[dt.date, str, str]] = []
+    window_start = (read_day or as_of) - dt.timedelta(days=ROLLING_7D_DAYS - 1)
+    for span in spans:
+        counted = span.counted(as_of)
+        if counted is None:
+            continue
+        first, last = counted
+        if span.is_open:
+            shown.append((first, span.id, f"Ill since {day_label(first)}"))
+        elif last >= window_start:
+            said = day_span(first, last, today=as_of)
+            shown.append((first, span.id, f"Ill on {said}" if first == last else f"Ill {said}"))
+    return max(shown)[2] if shown else None
+
+
 def build_readiness(session: Session, *, as_of: dt.date) -> ReadinessView | None:
     """The Overnight panel on ``as_of``, or None when no channel was observed in
     :data:`SHOWN_DAYS`."""
@@ -308,9 +336,11 @@ def build_readiness(session: Session, *, as_of: dt.date) -> ReadinessView | None
         ))
     if not metrics:
         return None
+    ill_line = _illness_line(illness.spans, as_of=as_of, read_day=read_day) if illness is not None else None
     if read_day is None:
         newest = max(m.as_of for m in metrics)
-        return ReadinessView(metrics=metrics, summary=f"No reading since {day_label(newest)}.", as_of=as_of)
+        return ReadinessView(metrics=metrics, summary=f"No reading since {day_label(newest)}.", as_of=as_of,
+                             illness=ill_line)
 
     read_bands = {
         m: band(m, read_day) for m in CHANNEL_OF_METRIC if m != WellnessMetric.OVERNIGHT_HRV and seen(m, read_day)
@@ -322,6 +352,6 @@ def build_readiness(session: Session, *, as_of: dt.date) -> ReadinessView | None
             facts[channel].append(reason)
             unscored = True
     return ReadinessView(
-        metrics=metrics, read_day=read_day, as_of=as_of,
+        metrics=metrics, read_day=read_day, as_of=as_of, illness=ill_line,
         summary=_summary(as_of=as_of, read_day=read_day, facts=facts, all_clear=not unscored and not off_range),
     )

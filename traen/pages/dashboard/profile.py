@@ -5,7 +5,7 @@ Assembles a read-only ProfilePayload from four sources:
   2. the plan store (plan-store package 5, read through `traen.plan.items_read`): each
      profile value a standing fact declares (`declares`: the descriptor, the day of birth,
      height, weight, resting HR, HRV), the latest said per name and shown "declared <day>",
-     and the athlete's episodes as the injuries;
+     and the athlete's episodes as the injuries and illnesses;
   3. live threshold anchors from the threshold pipeline (FTP, run threshold pace,
      swim CSS, the HR maxima) — never hand-computed, per the AGENTS.md rule; the FTP's
      W/kg is the measure printer's (`weight_measures.print_w_per_kg`), each weight dated;
@@ -510,13 +510,14 @@ def _w_per_kg(session: Session, as_of: dt.date) -> str | None:
 
 
 def _injuries(session: Session) -> list[ProfileInjury]:
-    """The athlete's episodes, the withdrawn left out: active, then monitoring, then resolved
-    (``profile_episodes``). The episode's id keys the row, since two episodes can share a site; the
-    site is the location, the episode type the kind, the current state the note; an onset given as
-    text stays that text."""
+    """The athlete's episodes, injuries and illnesses, the withdrawn left out: active, then
+    monitoring, then resolved (``profile_episodes``). The episode's id keys the row, since two
+    episodes can share a site; the site is the location, the episode type the kind, the current state
+    the note; an onset given as text stays that text, and ``ended`` is its last day with symptoms
+    as stored (WORKLOG D219), which the screen sets in a column of its own (D214)."""
     return [
-        ProfileInjury(id=e.id, location=e.site, status=e.status, onset=e.onset, kind=e.episode_type,
-                      note=e.current_state)
+        ProfileInjury(id=e.id, location=e.site, status=e.status, onset=e.onset, ended=e.closed_on,
+                      kind=e.episode_type, note=e.current_state)
         for e in profile_episodes(session)
     ]
 

@@ -51,7 +51,7 @@ def test_snapshot_shape_compute_on_read(client, monkeypatch):
     body = r.json()
     # No headline tiles (WP24); Profile's Shoes card beside the profile (WP45).
     assert set(body) == {"schema_version", "generated_at", "views", "profile", "shoes"}
-    assert isinstance(body["views"], dict) and len(body["views"]) == 18  # every computed view
+    assert isinstance(body["views"], dict) and len(body["views"]) == 19  # every computed view
     (card,) = body["views"]["load.weekly"]["options"]  # nothing yet: one option, and it says why
     assert card["plot"] is None and card["takeaway"]
 
