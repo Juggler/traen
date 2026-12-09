@@ -457,6 +457,23 @@ def reference_days(end: date, window: int, ill_days: Collection[date]) -> tuple[
     return picked[::-1], skipped
 
 
+def reference_reach(first: date, metrics: Collection[str], ill_days: Collection[date]) -> date:
+    """The oldest day a 28-day reference of a window from ``first`` may read: the oldest day the walk
+    (:func:`reference_days`) of its oldest references visits, the chronic band of ``first`` and, with
+    the overnight HRV, the trend reference of the oldest endpoint its persistence may read (``first``
+    less ``HRV_ALARM_STREAK_DAYS - 1``). A later reference reaches no further back, so an ill day
+    from here up to the window is one a reference may have left out: what a tool lists an illness
+    by beside those inside the window (``wellness``, ``week_review``)."""
+    walks = [(first - timedelta(days=1), max(BAND_CFG[m].chronic_window_days for m in metrics))]
+    if WellnessMetric.OVERNIGHT_HRV.value in metrics:
+        walks.append((first - timedelta(days=HRV_ALARM_STREAK_DAYS - 1 + HRV_TREND_DAYS), HRV_REFERENCE_DAYS))
+    oldest: list[date] = []
+    for end, window in walks:
+        picked, _ = reference_days(end, window, ill_days)
+        oldest.append(picked[0] if len(picked) == window else end - timedelta(days=ILL_REACH_DAYS - 1))
+    return min(oldest)
+
+
 def _compute_hrv_endpoint(
     values_by_date: Mapping[date, float], endpoint: date, ill_days: Collection[date] = frozenset()
 ) -> _HrvEndpoint:

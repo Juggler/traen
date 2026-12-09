@@ -28,6 +28,7 @@ from traen.analytics import plan_measures as pm
 from traen.analytics.week import wellness_flags_for_days
 from traen.analytics.wellness_view import (
     BAND_CFG,
+    HRV_CONTEXT_DAYS,
     HRV_ILL_CONTEXT_DAYS,
     ILL_GAP,
     ILL_REACH_DAYS,
@@ -40,6 +41,7 @@ from traen.analytics.wellness_view import (
     daily_baselines,
     get_wellness_view,
     reference_days,
+    reference_reach,
 )
 from traen.db.models import WellnessMetric, WellnessStatus
 from traen.db.session import open_session
@@ -204,3 +206,14 @@ def test_the_wellness_view_and_the_week_flags_with_every_reference_day_ill_read_
     assert resting.status == BaselineStatus.UNAVAILABLE and resting.gap_counts == {ILL_GAP: ILL_REACH_DAYS}
     assert view.hrv_trend.state == "insufficient_data" and view.hrv_trend.reference_n == 0
     assert flags == []  # no band, so no flag
+
+
+def test_the_reach_is_the_oldest_reference_walk_of_the_window():
+    """Without illness: the chronic band of the first day reads the 28 days before it, and the HRV
+    reference of the oldest endpoint its persistence may read, four days earlier, the 28 days ending
+    7 before that: the trend's whole context. Three ill days inside the walk push it back by three."""
+    first = date(2026, 12, 3)
+    assert reference_reach(first, ["resting_hr"], set()) == first - timedelta(days=28)
+    assert reference_reach(first, ["resting_hr", "overnight_hrv"], set()) == first - timedelta(days=HRV_CONTEXT_DAYS)
+    ill = {first - timedelta(days=n) for n in (20, 21, 22)}
+    assert reference_reach(first, ["resting_hr"], ill) == first - timedelta(days=31)

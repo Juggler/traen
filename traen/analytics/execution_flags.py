@@ -420,15 +420,21 @@ def observed_channels(session: Session, start: datetime.date, end: datetime.date
     }
 
 
+def flags_first_day(as_of: datetime.date, window_days: int = WINDOW_DAYS) -> datetime.date:
+    """The first day whose wellness flags the window ending ``as_of`` reads: its first week's
+    Monday, since the window reads whole week summaries."""
+    from traen.plan.dates import monday_of
+
+    return monday_of(as_of - datetime.timedelta(days=window_days - 1))
+
+
 def illness_reach_start(as_of: datetime.date, window_days: int = WINDOW_DAYS) -> datetime.date:
-    """The first day whose illness the window ending ``as_of`` can read: its first week's Monday
+    """The first day whose illness the window ending ``as_of`` can read: :func:`flags_first_day`
     less the history a week's wellness flags read with a recorded illness
     (``wellness_view.HRV_ILL_CONTEXT_DAYS``). What ``week_review`` reads the illness days from."""
     from traen.analytics.wellness_view import HRV_ILL_CONTEXT_DAYS
-    from traen.plan.dates import monday_of
 
-    start = as_of - datetime.timedelta(days=window_days - 1)
-    return monday_of(start) - datetime.timedelta(days=HRV_ILL_CONTEXT_DAYS)
+    return flags_first_day(as_of, window_days) - datetime.timedelta(days=HRV_ILL_CONTEXT_DAYS)
 
 
 def build_execution_flags(
