@@ -14,7 +14,7 @@ and overlapping illnesses hold each day once, under the newest onset. A last day
 Every reader takes these days from one rule (WORKLOG D219): the wellness baselines, the week's overreach
 reading, and the illnesses Claude sees by id and days, never their words, in wellness, week_review and its
 query data. A read that cannot see the plan store leaves illness out and says so; the advisors' export never
-holds it. Today, Stats and Profile show none yet.
+holds it. Today, Stats and Profile show it.
 
 ## Works when
 
