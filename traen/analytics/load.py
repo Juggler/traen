@@ -107,9 +107,7 @@ def compute_load_curve(
     PMC convention: `alpha = 1 / tau` (`ema_alpha`), i.e. a 42-day CTL and a
     7-day ATL time constant, advanced one day at a time by `_advance_ema`.
     """
-    acts = list(activities)
-    if sport is not None:
-        acts = [a for a in acts if a.sport_type == sport]
+    acts = of_sport(activities, sport)
 
     window_start = as_of - dt.timedelta(days=lookback_days - 1)
     daily_load = _daily_load_map(acts, as_of, athlete_zone())
@@ -681,13 +679,23 @@ def _daily_load_map(
     return daily
 
 
-def seed_state(activities: Iterable[ActivityResult], as_of: dt.date) -> tuple[float, float]:
-    """Return the UNROUNDED (ctl, atl) EMA state at as_of over all-sport executed load.
+def of_sport(activities: Iterable[ActivityResult], sport: SportType | None) -> list[ActivityResult]:
+    """The activities of ``sport``, or all of them for None: the one filter a sport's curve
+    (:func:`compute_load_curve`, the ``fitness`` table's per-sport columns) and its seed take."""
+    acts = list(activities)
+    return acts if sport is None else [a for a in acts if a.sport_type == sport]
+
+
+def seed_state(
+    activities: Iterable[ActivityResult], as_of: dt.date, *, sport: SportType | None = None,
+) -> tuple[float, float]:
+    """Return the UNROUNDED (ctl, atl) EMA state at as_of over executed load: all sports, or
+    ``sport``'s alone, the curve :func:`compute_load_curve` draws for it, unrounded.
 
     This is the splice point for project_load_curve. Returns (0.0, 0.0) when there
     is no executed history (an unanchored projection — caller should warn).
     """
-    daily = _daily_load_map(activities, as_of, athlete_zone())
+    daily = _daily_load_map(of_sport(activities, sport), as_of, athlete_zone())
     if not daily:
         return (0.0, 0.0)
     earliest = min(daily)

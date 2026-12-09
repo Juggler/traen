@@ -1984,3 +1984,16 @@ The checked claims traen's rules rest on. The rules for this file and the source
   read through a fetch summary)
 - **Used in:** `traen/zone_defaults.py` (`zone_containing`), `traen/pages/dashboard/plan_view.py` (`_zone_rank`),
   `traen/transformers/zones.py`; **Status:** current
+
+### E-S213: Per-sport CTL, ATL and TSB are the same EWMA on each sport's load and sum to the total; descriptive only
+- **Claim:** with one set of time constants and each curve seeded from its sport's stored history, per-sport CTL and
+  ATL sum to the all-sport values on every day (the EWMA is linear), `other` included. Swim transfers no fitness to
+  or from bike and run and bike-to-run transfer is partial (Millet 2002, n = 4, E-S111), which is why the curves are
+  shown apart; no source shows a sport's ATL or TSB measures fatigue in that sport, Friel's TSB bands were set for the
+  total (E-S195), and the fatigue term adds little prediction (E-S95). Printed under `estimate_labels`' wording, no
+  band words; strength includes rehab at 30/h (E-S94), swim is the flat rate (E-S107).
+- **Source:** [Millet 2002](sources/millet-2002-transfer-triathletes.md); E-S95, E-S97, E-S111, E-S195; arithmetic
+- **Strength:** method definition (arithmetic); study (n = 4, abstract)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision L1 (pre)
+- **Used in:** `training_forecast`'s per-sport rows (`traen/analytics/forecast/projection.py`, `SportWeekProjection`
+  in `forecast/models.py`, seeded by `load.seed_state(sport=...)`); **Status:** current

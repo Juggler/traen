@@ -163,6 +163,40 @@ class WeekProjection(BaseModel):
     executed_tss: float | None = None
 
 
+class SportWeekProjection(BaseModel):
+    """One sport's planned load and end-of-week state for one ISO week: the week's arithmetic over
+    that sport's load alone (WORKLOG D227, E-S213).
+
+    Each sport's curve starts from its own recorded history on the anchor date, by the rule the
+    ``fitness`` table's per-sport columns follow (``load.seed_state(sport=...)``), and takes that
+    sport's sessions and commitments; one set of time constants, so the sports' rows, ``other``
+    included, sum to the week's own (the recurrence is linear), within rounding. Named as the load
+    model names its figures (``estimate_labels``), never fitness, fatigue or form, and with no TSB
+    band: those bands were set for the total (E-S195)."""
+
+    model_config = _CFG
+    iso_week: str
+    sport: str
+    planned_tss: float
+    #: ``planned_tss`` by what it stands on: each session's ``load_by_basis``, and ``commitment``
+    #: for a commitment's declared load (E-S100).
+    planned_by_basis: dict[str, float] = Field(default_factory=dict)
+    end_ctl: float | None = None
+    end_atl: float | None = None
+    end_tsb: float | None = None
+
+
+#: The per-sport table's columns, as ``training_forecast`` prints it (one TSV row per week and sport).
+SPORT_COLUMNS = list(SportWeekProjection.model_fields)
+#: What the per-sport rows are, in ``ForecastResult.labels`` beside the CTL, ATL and TSB labels.
+SPORTS_LABEL = (
+    "each sport's planned load (planned_by_basis: what it stands on) and its CTL, ATL and TSB at the week's end: "
+    "the same averages over that sport's load alone, started from its own recorded history; the rows, other "
+    "included, sum to the week's. strength includes rehab and mobility routines; a swim's load is a flat rate on "
+    "its minutes"
+)
+
+
 class SeedState(BaseModel):
     """The real CTL/ATL/TSB at the anchor date — the projection's splice point."""
 
@@ -185,6 +219,9 @@ class ForecastResult(BaseModel):
     #: toolkit evaluation's item 9). Only a current anchor reaches the estimates.
     anchors: list[AnchorUse] = Field(default_factory=list)
     weeks: list[WeekProjection] = Field(default_factory=list)
+    #: Each week's rows per sport (:class:`SportWeekProjection`), when the caller seeded the sports;
+    #: weeks in order, sports in ``SportType`` order.
+    sports: list[SportWeekProjection] = Field(default_factory=list)
     coverage: str = ""
     notes: list[str] = Field(default_factory=list)
     #: What the projected CTL/ATL/TSB and each threshold the estimates used ARE, from

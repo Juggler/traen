@@ -779,10 +779,11 @@ def training_forecast(
         Field(description="Sessions to project as put_sessions would leave them; nothing is written."),
     ] = None,
 ) -> dict:
-    """Projects CTL, ATL and TSB week by week from today to the last planned session, from
-    each session's estimated load and the standing commitments' expected load, with
-    per-session estimate confidence. Pass draft to see a change before put_sessions writes
-    it. CTL, ATL and TSB describe the load; they are not targets."""
+    """Projects CTL, ATL and TSB week by week from today to the last planned session, in
+    total and per sport, from each session's estimated load and the standing commitments'
+    expected load, with per-session estimate confidence. Pass draft to see a change before
+    put_sessions writes it. CTL, ATL and TSB describe the load; they are not targets."""
+    from traen.analytics.forecast.models import SPORT_COLUMNS
     from traen.coach.forecast_read import build_forecast
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads
@@ -795,4 +796,10 @@ def training_forecast(
         result = build_forecast(
             session, anchor_date=athlete_today(), draft=None if draft is None else PlanDraft.model_validate(draft),
         )
-    return result.model_dump(mode="json", exclude_none=True)
+    payload = result.model_dump(mode="json", exclude_none=True)
+    # One TSV row per week and sport (``SportWeekProjection``), after the weeks they split.
+    if payload["sports"]:
+        payload["sports"] = tsv_table(payload["sports"], columns=SPORT_COLUMNS)
+    else:
+        del payload["sports"]
+    return payload
