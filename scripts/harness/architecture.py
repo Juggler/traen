@@ -632,7 +632,7 @@ def check_illness_days(root: Path | None = None) -> CheckResult:
     Scans ``traen/`` and fails any module outside ``ILLNESS_DAYS_ALLOWED`` that reads an episode's
     ``onset`` or ``closed_on``: as an attribute, a subscript key or a ``get`` key. Limit: a reader that
     takes the dates under another name (a ``getattr`` with a variable, the whole content handed on)
-    passes; ``tests/traen/plan_items/test_illness_days.py`` holds the readers (the wellness and the
+    passes; ``tests/traen/app/test_illness_tool_reads.py`` holds the readers (the wellness and the
     week reads, the query snapshot) to the rule's days.
     Why: the counting rule has edges each copy would settle its own way (an open illness through
     today, a monitored one stopping at its dated last day, an onset in words counting no day, two

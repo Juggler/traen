@@ -1,6 +1,6 @@
 """Which days a recorded illness covers: the one rule (``traen.plan.items_read.illness_spans``,
 ``ill_days``, ``illness_window``; WORKLOG D219), the format's date order, the read-only role's
-branch, and the readers held to the rule (the ``illness-days`` harness check's cross-reader test).
+branch. The tools held to the rule are ``tests/traen/app/test_illness_tool_reads.py``.
 
 The rule: each day from a dated ``onset`` through a dated ``closed_on`` (the last day with
 symptoms), both included; with no dated ``closed_on`` and the illness active or monitoring, through
@@ -20,23 +20,16 @@ import yaml
 from pydantic import ValidationError
 from sqlalchemy import func, select, text
 
-from tests.traen.activity_fixtures import add_activity
-from tests.traen.mcp_calls import mcp_call
 from tests.traen.plan_items.examples import MINIMAL
 from tests.traen.plan_items.seed import digest, seed_item
 from tests.traen.wellness_fixtures import add_garmin_day
 from traen.analytics import plan_measures as pm
-from traen.analytics.training_query import snapshot
 from traen.analytics.wellness_view import get_wellness_view
 from traen.coach.items.write import PlanItemsRefused, put_items
-from traen.db.context import use_athlete
 from traen.db.plan_item_models import PlanItem
 from traen.db.session import get_engine, open_session, session_scope
-from traen.db.tenancy import provision_user
-from traen.enums import SportType
 from traen.plan import items_read
 from traen.plan.items_read import (
-    ILLNESS_NOT_READ,
     IllnessSpan,
     ill_days,
     illness_spans,
@@ -225,74 +218,3 @@ def test_on_a_real_role_fenced_from_the_store_the_wellness_read_runs_without_ill
             conn.execute(text(f"REVOKE ALL ON wellness_observations FROM {name}"))
             conn.execute(text(f"REVOKE USAGE ON SCHEMA public FROM {name}"))
             conn.execute(text(f"DROP ROLE {name}"))
-
-
-SUBJECT = "illness-days@example.invalid"
-
-
-@pytest.fixture
-def athlete():
-    return provision_user(SUBJECT)
-
-
-def _wellness_days(athlete, first: dt.date, last: dt.date) -> None:
-    with use_athlete(athlete), open_session() as s:
-        day = first
-        while day <= last:
-            add_garmin_day(s, day)
-            day += dt.timedelta(days=1)
-
-
-@pytest.mark.parametrize("tool", ["wellness", "week_review"])
-def test_the_tools_on_a_role_that_cannot_read_the_store_leave_illness_out_and_say_so(athlete, monkeypatch, tool):
-    _wellness_days(athlete, _day(3), TODAY)
-    with use_athlete(athlete), open_session() as s:
-        seed_item(s, "i_illopen00003", _illness("active", _day(1)))
-    monkeypatch.setattr(items_read, "items_readable", lambda session: False)
-    out = mcp_call(SUBJECT, tool, {}, clock=CLOCK)
-    assert out["illnesses"] == ILLNESS_NOT_READ
-
-
-def test_the_wellness_tool_lists_illnesses_also_with_no_reading_in_the_window(athlete):
-    with use_athlete(athlete), open_session() as s:
-        seed_item(s, "i_illopen00004", _illness("active", _day(1)))
-    out = mcp_call(SUBJECT, "wellness", {"days": 7}, clock=CLOCK)
-    assert out["note"] == "no wellness observations in the window"
-    assert out["illnesses"] == [{"id": "i_illopen00004", "first_day": _day(1).isoformat(), "last_day": "open"}]
-    assert list(out)[-1] == "illnesses"
-
-
-# ── the readers held to the rule ─────────────────────────────────────────────
-
-
-def test_the_wellness_week_and_query_readers_agree_on_the_ill_days(athlete):
-    """One monitored illness, dated closing: the wellness tool's day rows, the week review's list
-    and the query snapshot's ``days.illness_id`` name the same days, the rule's."""
-    _wellness_days(athlete, _day(40), TODAY)
-    with use_athlete(athlete), open_session() as s:
-        seed_item(s, "i_illweekly001", _illness("monitoring", _day(5), _day(3)))
-        # The snapshot's days start at the first activity.
-        add_activity(s, dt.datetime.combine(_day(30), dt.time(7), tzinfo=dt.UTC), sport=SportType.RUN, minutes=40,
-                     key="ill-run-1")
-    rule = {_day(5), _day(4), _day(3)}
-
-    detail = mcp_call(SUBJECT, "wellness", {"days": 14, "detail": True}, clock=CLOCK)
-    assert {dt.date.fromisoformat(d["date"]) for d in detail["days"] if d.get("illness_id")} == rule
-    assert detail["illnesses"] == [
-        {"id": "i_illweekly001", "first_day": _day(5).isoformat(), "last_day": _day(3).isoformat()},
-    ]
-    summary = mcp_call(SUBJECT, "wellness", {"days": 14}, clock=CLOCK)
-    assert summary["illnesses"] == detail["illnesses"] and list(summary)[-1] == "illnesses"
-
-    week = mcp_call(SUBJECT, "week_review", {"iso_week": "2026-W49"}, clock=CLOCK)  # 30 November - 6 December
-    assert week["illnesses"] == detail["illnesses"]
-    assert mcp_call(SUBJECT, "week_review", {}, clock=CLOCK)["illnesses"] == []  # this week: none falls in it
-
-    snapshot.clear_cache()
-    rows = mcp_call(SUBJECT, "query_training_data",
-                    {"sql": "SELECT date, illness_id FROM days WHERE illness_id IS NOT NULL ORDER BY date"},
-                    clock=CLOCK)["rows"]
-    assert rows == [[d.isoformat(), "i_illweekly001"] for d in sorted(rule)]
-    counted = mcp_call(SUBJECT, "query_training_data", {
-        "sql": "SELECT count(DISTINCT illness_id), count(illness_id) FROM days"}, clock=CLOCK)["rows"]
-    assert counted == [[1, 3]]

@@ -29,7 +29,7 @@ holds it. Today, Stats and Profile show none yet.
   verified: tests/traen/plan_items/test_illness_days.py::test_a_closed_on_before_the_onset_is_a_format_error, tests/traen/plan_items/test_illness_days.py::test_the_write_refuses_a_closed_on_before_the_onset
 - AC-5: WHEN the wellness, week and query reads name ill days THEN they name the rule's days, and nothing else
   reads an illness's dates.
-  verified: tests/traen/plan_items/test_illness_days.py::test_the_wellness_week_and_query_readers_agree_on_the_ill_days, illness-days
+  verified: tests/traen/app/test_illness_tool_reads.py::test_the_wellness_week_and_query_readers_agree_on_the_ill_days, illness-days
 - AC-6: WHEN the plan store cannot be read, or the advisors' export runs THEN illness is left out, and a read
   says so.
   verified: tests/traen/plan_items/test_illness_days.py::test_on_a_real_role_fenced_from_the_store_the_wellness_read_runs_without_illness, tests/traen/analytics/test_query_snapshot_illness.py::test_a_role_that_cannot_read_the_store_leaves_the_column_out_and_says_so, tests/traen/analytics/test_query_snapshot_illness.py::test_the_export_never_reads_the_store_and_holds_no_illness
