@@ -14,8 +14,7 @@ Verity Sense). HR at VT1 85.1 ± 4.6 % and at VT2 93.5 ± 2.5 % of HR peak; HR a
 88.6-92.2 % by sex and level, Table 2). Speed at VT1 84.4 ± 4.7 % of speed at VT2.
 
 ## Limits
-Optical armband HR; a ramp test, not steady state; the summariser's per-sex VT1/VT2 HR figure for men (86.9 %) looks
-mis-extracted, so Table 2 is re-read before per-sex values are relied on.
+Optical armband HR; a ramp test, not steady state. Table 2's male global HR at VT1 as % of HR at VT2 (86.9 ± 3.9 %) cannot be right beside its own level columns (88.6-90.8 %), since a mean cannot sit below every group's, nor beside 84.2 / 93.0 = 90.5 %. A second read on 2026-12-09 (fetch summary, https://pmc.ncbi.nlm.nih.gov/articles/PMC12845794/) returned the same value, so the error is likely the table's, not the summariser's. E-S205 rests on the whole-sample 90.9 ± 3.7 % and the level columns (88.6-92.2 %), not on the per-sex global figure.
 
 ## Used by
 E-S205
