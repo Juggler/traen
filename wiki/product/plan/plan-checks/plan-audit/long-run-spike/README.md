@@ -6,8 +6,9 @@ built: done
 
 # Long-run spike
 
-The audit compares the week's longest planned run with the longest run of the 30 days before the week, in
-minutes standing in for the source's distance. Only authored runs count, and only running, as its evidence
+The audit compares the week's longest planned run with the longest run of the 30 days before the week, on one
+basis both sides, named in each message: minutes standing in for the source's distance, the
+[planned distance](spike-by-distance/README.md) printed beside them. Only authored runs count, and only running, as its evidence
 does. Above 10 % and up to 100 % is one warning (E-S07 shows no rise between its bands); each warning says
 what the source measured. It runs on thin history too. With no run in the 30 days it says it has no
 reference; with none in 90, to treat every run as a return. For a week after today the 30 days include the

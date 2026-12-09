@@ -10,7 +10,8 @@ depends_on: [intensity-domains]
 Once per answer, the dose's state gives each sport's minutes in the low, mid and high domains over the
 last 28 days, each activity on one basis: its load's, else power on a ride with power, else heart rate,
 never the two summed. Minutes known only from an average heart rate are counted apart, and minutes with
-no zone as unzoned. Each threshold that zoned minutes is named with its value, date and age; minutes
+no zone as unzoned. Each threshold that zoned minutes is named: by name alone when it is the one
+[the thresholds line](../dose-anchors/README.md) gives today, else with its value, date and age; minutes
 zoned on a threshold no longer selected for their day are counted and said so. It is time in zone, not
 the sessions' goal, so it stands beside the planned intensity and is never added to it, and it opens by
 saying heart rate lags short reps. The brief prints it too. WORKLOG D224.
