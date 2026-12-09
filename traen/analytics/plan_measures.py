@@ -360,8 +360,10 @@ class RestingHrValue(MeasureValue):
     n_7d: int = 0
     median_28d: float | None = None
     n_28d: int = 0
-    reference_from: dt.date
-    reference_to: dt.date
+    #: The reference's first and last day; None when every day of its reach lies inside a recorded
+    #: illness (the measure is then unavailable and ``missing`` says so).
+    reference_from: dt.date | None = None
+    reference_to: dt.date | None = None
     #: Days inside a recorded illness the reference left out, reaching back for 28 outside it;
     #: None when none.
     ill_left_out: int | None = None
@@ -875,27 +877,37 @@ def print_resting_hr(session: Session, ref: RestingHrMeasure, *, on: dt.date) ->
     mean, with its n, and none below 14 readings. The source is Garmin's own method. No z, no
     deviation label, no band (E-S84, E-S98, E-S103). The 28 days leave a recorded illness's days
     out and reach back for 28 outside it, as every baseline does (``wellness_view.reference_days``):
-    ``reference_from`` then lies further back and ``ill_left_out`` counts them."""
+    ``reference_from`` then lies further back and ``ill_left_out`` counts them. When every day of
+    that reach lies inside one, no reference remains: the measure is unavailable and says so, its
+    day and week still printed."""
     from traen.analytics.wellness_view import ILL_REACH_DAYS, reference_days
 
-    ill = _ill_days(session, on - dt.timedelta(days=7 + ILL_REACH_DAYS), on - dt.timedelta(days=7)) or {}
+    reference_end = on - dt.timedelta(days=7)
+    ill = _ill_days(session, on - dt.timedelta(days=7 + ILL_REACH_DAYS), reference_end) or {}
     reached = wellness_readings(session, "resting_hr", days=7 + (ILL_REACH_DAYS if ill else 28), end=on)
     readings = {d: v for d, v in reached.items() if d >= on - dt.timedelta(days=34)}
     week = [v for d, v in readings.items() if on - dt.timedelta(days=6) <= d <= on]
-    days, skipped = reference_days(on - dt.timedelta(days=7), 28, ill)
-    ref_from, ref_to = days[0], days[-1]
+    days, skipped = reference_days(reference_end, 28, ill)
     picked = set(days)
     reference = [v for d, v in reached.items() if d in picked]
     latest_day = max(readings) if readings else None
     day_value = readings.get(on)
+    if not readings:
+        missing = "no resting HR in the 35 days"
+    elif not days:
+        missing = (f"no reference: each of the {ILL_REACH_DAYS} days to {reference_end.isoformat()} lies "
+                   "inside a recorded illness")
+    else:
+        missing = None
     return RestingHrValue(
-        available=bool(readings), missing=None if readings else "no resting HR in the 35 days",
+        available=missing is None, missing=missing,
         day=on, day_value=day_value,
         no_reading=None if day_value is not None else f"no reading on {on.isoformat()}",
         latest=DatedReading(value=readings[latest_day], day=latest_day) if latest_day is not None else None,
         mean_7d=round(statistics.fmean(week), 1) if week else None, n_7d=len(week),
         median_28d=statistics.median(reference) if len(reference) >= RESTING_HR_REFERENCE_MIN else None,
-        n_28d=len(reference), reference_from=ref_from, reference_to=ref_to, ill_left_out=skipped or None,
+        n_28d=len(reference), reference_from=days[0] if days else None, reference_to=days[-1] if days else None,
+        ill_left_out=skipped or None,
     )
 
 
