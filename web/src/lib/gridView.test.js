@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
-  activityFigures, commitmentLine, gridDays, gridFocus, gridMondays, gridMonth, gridRange, gridSteps, loadLine,
+  activityFigures, commitmentLine, daysIll, gridDays, gridFocus, gridMondays, gridMonth, gridRange, gridSteps, loadLine,
   phaseShort, holdsThisWeek, tileFigures, weekColumn,
 } from "./gridView.js";
 import { GRID_TODAY, TILE, gridPayload } from "./fixtures/grid.js";
@@ -116,6 +116,28 @@ describe("a tile's figures", () => {
   });
 });
 
+describe("days ill", () => {
+  test("a day in a band is ill, said in its words, and the band's first day in the row carries the lane's word", () => {
+    const days = gridDays(byIso["2026-W49"], GRID_TODAY);
+    expect(days.map((d) => [d.iso, d.ill, d.illFirst])).toEqual([
+      ["2026-11-30", false, false], ["2026-12-01", false, false], ["2026-12-02", false, false],
+      ["2026-12-03", true, true], ["2026-12-04", true, false], ["2026-12-05", false, false],
+      ["2026-12-06", false, false],
+    ]);
+    expect(days[3].words).toBe("Thursday 3 Dec, ill");
+    expect(gridDays(byIso["2026-W50"], GRID_TODAY).some((d) => d.ill)).toBe(false);
+  });
+
+  test("the count is each band first to last, both included, and one day is singular", () => {
+    expect(daysIll([{ first: "2026-12-03", last: "2026-12-04" }, { first: "2026-12-06", last: "2026-12-06" }])).toBe(3);
+    expect(daysIll([])).toBe(0);
+    // A band over the change to summer time still counts its days whole.
+    expect(daysIll([{ first: "2027-03-27", last: "2027-03-29" }])).toBe(3);
+    expect(weekColumn({ ...byIso["2026-W50"], ill: [{ first: "2026-12-08", last: "2026-12-08" }] }, GRID_TODAY,
+                      grid.bands).ill).toBe("1 day ill");
+  });
+});
+
 describe("the week's column", () => {
   test("last week: its name, role and phase, Trained leading, Planned under it, the count, the load at Sunday", () => {
     expect(weekColumn(byIso["2026-W49"], GRID_TODAY, grid.bands)).toEqual({
@@ -124,6 +146,7 @@ describe("the week's column", () => {
       aside: { label: "Planned", parts: ["8:15 h"] },
       count: "3 of 6 done",
       standing: "",
+      ill: "2 days ill",
       load: { ctl: "61", atl: "47", tsb: "+14", words: "Load below average", swatch: "var(--tsb-below)",
               when: "Sunday", projected: false },
       intent: "Keep the volume; two quality days.",
@@ -158,7 +181,7 @@ describe("the week's column", () => {
     expect(weekColumn(byIso["2026-W52"], GRID_TODAY, grid.bands)).toEqual({
       title: "Week 52", role: "Unload", phase: "Base 2, 5 of 5",
       lead: { label: "Aimed for", time: { value: "5–6", unit: "h" }, tss: null, approx: false },
-      aside: null, count: "", standing: "", load: null, intent: "Absorb the block before Build 1.",
+      aside: null, count: "", standing: "", ill: "", load: null, intent: "Absorb the block before Build 1.",
     });
   });
 

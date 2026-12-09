@@ -27,8 +27,9 @@
   {#if column.aside}
     <p class="line"><span class="lab">{column.aside.label}</span> <span class="tnum">{column.aside.parts.join(" · ")}</span></p>
   {/if}
-  {#if column.count || column.standing}
-    <p class="line count">{[column.count, column.standing].filter(Boolean).join(" · ")}</p>
+  {#if column.count || column.standing || column.ill}
+    <!-- Each part whole: a line wraps between them, never inside one. -->
+    <p class="line count">{#each [column.count, column.standing, column.ill].filter(Boolean) as part, i (part)}{#if i}{" · "}{/if}<span class="part">{part}</span>{/each}</p>
   {/if}
   {#if column.load}
     <div class="load" class:projected={column.load.projected}>
@@ -63,6 +64,7 @@
   .line { font: 500 var(--fs-meta)/1.35 var(--font-ui); color: var(--ink-1); }
   .line .lab { margin-right: 2px; }
   .count { color: var(--ink-1); }
+  .part { white-space: nowrap; }
   /* CTL, ATL and TSB: the load chart's own colours on the two averages; TSB in ink, its band in words. */
   .load { display: flex; flex-direction: column; gap: 2px; padding-top: var(--space-2); border-top: 1px solid var(--divider); }
   .lv { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-1); font: 700 var(--fs-ui)/1.3 var(--font-ui);

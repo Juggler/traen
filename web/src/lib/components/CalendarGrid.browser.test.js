@@ -136,7 +136,7 @@ describe("the grid", () => {
     const column = (iso) => row(iso).querySelector(".wcol");
     const lines = (iso) => [...column(iso).children].map(seen);
     expect(lines("2026-W49")).toEqual([
-      "Last week · Hold Base 2, 2 of 5", "Trained 5:28h 301TSS", "Planned 8:15 h", "3 of 6 done",
+      "Last week · Hold Base 2, 2 of 5", "Trained 5:28h 301TSS", "Planned 8:15 h", "3 of 6 done · 2 days ill",
       "CTL 61 ATL 47 TSB +14 Load below average · Sunday", "Keep the volume; two quality days.",
     ]);
     expect(lines("2026-W50")).toEqual([
@@ -152,6 +152,21 @@ describe("the grid", () => {
     const named = row("2026-W49");
     expect(document.getElementById(named.getAttribute("aria-labelledby")).textContent.trim()).toBe("Last week · , Hold");
     expect(named.firstElementChild.classList.contains("wside")).toBe(true);
+  });
+
+  it("a week with days ill has a lane under its dates: a band over those days, Ill on its first", async () => {
+    await show();
+    const lanes = [...row("2026-W49").querySelectorAll(".lane")];
+    expect(lanes).toHaveLength(7);
+    expect(lanes.map((l) => [l.classList.contains("on"), l.textContent])).toEqual([
+      [false, ""], [false, ""], [false, ""], [true, "Ill"], [true, ""], [false, ""], [false, ""],
+    ]);
+    expect(lanes.every((l) => l.getAttribute("aria-hidden") === "true")).toBe(true);
+    const thursday = row("2026-W49").querySelector('[data-day="2026-12-03"] .sr');
+    expect(thursday.textContent).toBe("Thursday 3 Dec, ill");
+    // The lane is one line in every day of that week, so the tiles stay level; a week with none has no lane.
+    expect(new Set(lanes.map((l) => l.getBoundingClientRect().height)).size).toBe(1);
+    expect(row("2026-W50").querySelector(".lane")).toBeNull();
   });
 
   it("TSB's swatch never stands without its band's words, and a projected week has neither", async () => {

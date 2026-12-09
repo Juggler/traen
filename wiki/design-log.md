@@ -558,9 +558,14 @@ planned load differently. All taken; the figures are Stats' own. Neon drew the r
 (an HTML page, rendered unedited); the build kept traen's band words where its picture said "Below
 baseline". The code review found the week's standing commitments counted from today on the phone
 and from Monday in Stats and the grid: each week now carries their minutes over all seven days, so
-the three agree, and the column says the standing time Planned holds ("2:30 h standing"). Left: the
-illness lane, with illness registration; a done tile's distance covered (the week's sessions carry
-none).
+the three agree, and the column says the standing time Planned holds ("2:30 h standing"). Once
+illness registration was live (D221), a week with days ill got its lane under the dates, a quiet band
+in the body charts' tint with "Ill" on its first day, and "2 days ill" in the column, by D221's one
+counting rule. Read back on production on 12-09 (PR 120, structure and numbers only): the grid at
+1360, 1720 and 3440 px with no sideways scroll and no figure cut, capped at 1840 px and centred; one
+column at 1359; this week's trained and planned time and TSS equal to Stats'; the side sheet open
+and closed with Escape, the focus back on its tile; the first build after the deploy 4.3 s, a stored
+page under 0.1 s. Left: a done tile's distance covered (the week's sessions carry none).
 
 ## Open, ranked
 

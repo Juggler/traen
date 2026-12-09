@@ -41,6 +41,8 @@
     {"fg": "--warn", "bg": "--warn-soft", "over": "--surface", "role": "text", "where": "an overnight reading on an adverse day, tagged Off range (ReadinessPanel .flag.off)"},
     {"fg": "--done-ink", "bg": "--done-soft", "over": "--surface", "role": "text", "where": "a done status tag and a confirmation (StatusBadge .done, Suggest .msg.ok)"},
     {"fg": "--missed", "bg": "--missed-soft", "over": "--surface", "role": "text", "where": "a missed session's status tag (StatusBadge .missed)"},
+    {"fg": "--ink-1", "bg": "--ill-band", "over": "--surface", "role": "text", "where": "the word Ill on a week's illness lane in the Calendar's grid (CalendarGrid .lane)"},
+    {"fg": "--ink-1", "bg": "--ill-band", "over": "--surface-2", "role": "text", "where": "the word Ill on the illness lane in today's cell of the Calendar's grid"},
     {"fg": "--surface", "bg": "--ink-0", "role": "text", "where": "the main step's number in the session structure (SessionStructure .main .no)"},
     {"fg": "--ink-0", "bg": "--accent-chip-bg", "over": "--surface", "role": "text", "where": "a chosen answer on a check-in (Inbox .opt.selected, .sbtn.selected)"},
     {"fg": "--surface", "bg": "--done", "role": "text", "where": "an on-target set (StrengthSetTable .check), and the Done badge on a finished session's card (Today .donebadge)"},
