@@ -139,6 +139,7 @@
     "easy_days": 6,
     "rest_days_with_commitments": 0,
     "max_consecutive_training_days": 6,
+    "max_consecutive_training_days_scope": "recorded_then_authored",
     "hard_count_total": 0,
     "hard_count_by_sport": {},
     "quality_count_total": 0,

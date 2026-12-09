@@ -4,13 +4,12 @@ from __future__ import annotations
 
 import datetime as dt
 
-from tests.traen.audit_yaml import endurance_session, week_before, week_yaml
+from tests.traen.audit_yaml import endurance_session, week_yaml
 from tests.traen.plan_rows import parse_week_text
 from traen.analytics.audit.recovery import build_recovery_section
 
 _ISO = "2026-W28"  # Monday 2026-07-06
 _MONDAY = dt.date(2026, 7, 6)
-_PREV_ISO = "2026-W27"
 
 
 def _easy(sport, day, sid, minutes=60):
@@ -18,12 +17,11 @@ def _easy(sport, day, sid, minutes=60):
     return endurance_session(sport=sport, day=day, minutes=minutes, workout_type=wt, sid=sid)
 
 
-def _build(sessions, *, prev_sessions=None, daily_tss=None):
+def _build(sessions, *, daily_tss=None):
+    """The section over the sessions alone; the training days in a row are the dated audit's
+    (``tests/traen/test_audit_training_days.py``)."""
     week = parse_week_text(week_yaml(_ISO, sessions))
-    prev = parse_week_text(week_yaml(_PREV_ISO, prev_sessions)) if prev_sessions is not None else week_before(week)
-    return build_recovery_section(
-        week=week, prev_week=prev, daily_tss=daily_tss or {},
-    )
+    return build_recovery_section(week=week, daily_tss=daily_tss or {}, training_days=())
 
 
 def test_rest_and_easy_day_counts():
@@ -71,10 +69,3 @@ def test_monotony_and_strain():
     section = _build(sessions, daily_tss=near_uniform)
     assert section.planned_monotony is not None and section.planned_monotony > 2.0
     assert section.planned_strain is not None
-
-
-def test_max_consecutive_days_spans_seam():
-    prev = [_easy("run", d, f"s_seamc000{i:02d}") for i, d in enumerate(["fri", "sat", "sun"])]
-    cur = [_easy("run", d, f"s_curc0000{i:02d}") for i, d in enumerate(["mon", "tue"])]
-    section = _build(cur, prev_sessions=prev)
-    assert section.max_consecutive_training_days == 5

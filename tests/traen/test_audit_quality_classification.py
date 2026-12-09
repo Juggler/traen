@@ -53,7 +53,7 @@ def _endurance(day, sid, *, minutes=90):
 
 def _recovery(sessions):
     week = parse_week_text(week_yaml(_ISO, sessions))
-    return build_recovery_section(week=week, prev_week=week_before(week), daily_tss={})
+    return build_recovery_section(week=week, daily_tss={}, training_days=())
 
 
 def _distribution(sessions):

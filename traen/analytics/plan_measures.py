@@ -700,7 +700,7 @@ def done_of_planned_between(
         )
         if not light and (start, end) == (report.start_date, report.end_date):
             planned_load = report.load.planned
-        rows = _row_sports(iso_week) if rehab_apart else {}
+        rows = _row_sports(iso_week) if rehab_apart and report.sessions else {}
         for entry in report.sessions:
             if not start <= entry.date <= end:
                 continue
@@ -737,11 +737,16 @@ def done_of_planned_between(
 
 
 def _row_sports(iso_week: str) -> dict[str, str]:
-    """``{session id: its row}`` for the stored sessions of ``iso_week`` (``audit.common.row_sport``)."""
+    """``{session id: its row}`` for the stored sessions of ``iso_week`` (``audit.common.row_sport``);
+    none for a week that fails to load, whose sessions then stay on their sports' rows, as the
+    execution report turns the failure into a note."""
     from traen.analytics.audit.common import row_sport
-    from traen.plan.loader import load_week_file
+    from traen.plan.loader import PlanLoadError, load_week_file
 
-    week = load_week_file(iso_week)
+    try:
+        week = load_week_file(iso_week)
+    except PlanLoadError:
+        return {}
     return {s.id: row_sport(s) for s in (week.sessions if week is not None else ()) if s.id}
 
 

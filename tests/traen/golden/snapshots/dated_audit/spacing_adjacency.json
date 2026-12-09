@@ -246,6 +246,7 @@
     "easy_days": 1,
     "rest_days_with_commitments": 0,
     "max_consecutive_training_days": 4,
+    "max_consecutive_training_days_scope": "recorded_then_authored",
     "hard_count_total": 4,
     "hard_count_by_sport": {
      "bike": 2,

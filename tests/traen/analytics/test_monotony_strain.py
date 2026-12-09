@@ -17,7 +17,7 @@ import pytest
 import time_machine
 
 from tests.traen.activity_fixtures import add_activity
-from tests.traen.audit_yaml import week_before, week_yaml
+from tests.traen.audit_yaml import week_yaml
 from tests.traen.plan_rows import parse_week_text
 from traen.analytics.audit.recovery import build_recovery_section
 from traen.analytics.load import get_load_history
@@ -57,7 +57,7 @@ def test_the_rule_is_unrounded():
 def test_the_planned_week_reads_the_rule(loads, shown, unrounded, cells):
     week = parse_week_text(week_yaml("2026-W47", []))
     daily = {MONDAY + dt.timedelta(days=i): load for i, load in enumerate(loads)}
-    section = build_recovery_section(week=week, prev_week=week_before(week), daily_tss=daily)
+    section = build_recovery_section(week=week, daily_tss=daily, training_days=())
     assert (section.planned_monotony, section.planned_strain) == shown
 
 

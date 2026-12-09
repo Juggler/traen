@@ -36,7 +36,7 @@ from traen.analytics.audit.dated import (
 from traen.analytics.audit.models import DatedAudit
 from traen.analytics.audit.recovery import STREAK_CAP_DAYS
 from traen.analytics.commitment_view import occurrences_for
-from traen.analytics.executed_sessions import activity_kinds, executed_session_ids
+from traen.analytics.executed_sessions import activity_kinds, executed_days, executed_session_ids
 from traen.analytics.prediction.snapshot import DayInputs
 from traen.analytics.threshold_state.status import AnchorStatus
 from traen.analytics.threshold_state.view import TARGET_ANCHORS
@@ -185,19 +185,19 @@ def _assembled(
     # One status read on the evidence date: the stale-target flag and the anchors' statements
     # both come from it, so the audit says of each anchor what every other tool says.
     statuses = target_anchor_statuses(session, evidence_date=evidence_date)
-    # The sessions that already have their activity: those of the audited weeks, which each day
-    # names done or missed, and those from today on, which a projected baseline leaves to the
-    # executed side.
+    # The sessions that already have their activity, each with its activity's day: those of the
+    # audited weeks, which each day names done or missed, and those from today on, which a projected
+    # baseline leaves to the executed side and the training days in a row count on that day.
     projected = evidence_date < week_monday(weeks[-1])
     audited = set(weeks)
     candidates = {
         o.session.id: o.date for plan in reversed(plans) for o in plan.sessions
         if o.session.id and (o.iso_week in audited or (projected and o.date >= evidence_date))
     }
-    done = frozenset(executed_session_ids(session, candidates)) if candidates else frozenset()
-    kinds: dict[str, dict] = {}
+    done = executed_days(session, candidates)
+    kinds: dict[str, dict[str, str]] = {}
 
-    def kinds_of(iso_week: str) -> dict:
+    def kinds_of(iso_week: str) -> dict[str, str]:
         if iso_week not in kinds:
             kinds[iso_week] = activity_kinds(session, iso_week)
         return kinds[iso_week]

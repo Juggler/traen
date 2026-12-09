@@ -45,7 +45,7 @@ sessions with the write's own parse, sits above the analytics
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 from traen.analytics.audit.anchors import build_anchor_flags
 from traen.analytics.audit.baselines import PlannedExposure, compute_baselines, previous_week
@@ -145,10 +145,10 @@ def _week_audit(
     analyses: dict,
     today: dt.date,
     inputs_of: SessionInputs,
+    training_days: frozenset[dt.date],
+    rehab_ids: frozenset[str],
+    done: Mapping[str, dt.date],
     planned: Sequence[PlannedExposure] = (),
-    training_days: frozenset[dt.date] = frozenset(),
-    rehab_ids: frozenset[str] = frozenset(),
-    done: frozenset[str] = frozenset(),
 ) -> WeekAudit:
     """One week's numbers and flags, from the week audit's own builders, each session read on
     ``inputs_of(session)``. ``planned`` is what a projected baseline counts after ``today``
@@ -187,7 +187,7 @@ def _week_audit(
         week=derived, prev_week=derived_prev, occurrences=[*in_prev, *in_week],
     )
     recovery = build_recovery_section(
-        week=derived, prev_week=derived_prev, vo2_by_structure=vo2_by_structure,
+        week=derived, vo2_by_structure=vo2_by_structure,
         daily_tss=daily_tss, occurrences=in_week, training_days=training_days, today=today, done=done,
     )
     anchor_flags = build_anchor_flags(week=week, anchor_staleness=anchor_staleness)
@@ -264,7 +264,7 @@ def planned_exposures(
     today: dt.date,
     profile: dict,
     zone_sets: dict,
-    done: frozenset[str] = frozenset(),
+    done: Mapping[str, dt.date] | None = None,
     day_inputs: DayInputs | None = None,
 ) -> list[PlannedExposure]:
     """What a projected baseline counts (E-S137): every overlaid session from ``today`` on
@@ -273,7 +273,7 @@ def planned_exposures(
     occurrence after today. A commitment occurrence today is not counted: its ride is the
     executed history's once it syncs. Before today nothing is. Each session's load is
     estimated on ``day_inputs.on(its date)`` when given."""
-    on = _on_day(day_inputs, profile, zone_sets)
+    on, done = _on_day(day_inputs, profile, zone_sets), done or {}
     out = [
         PlannedExposure(
             day=o.date, sport=row_sport(o.session), minutes=session_minutes(o.session),
@@ -317,7 +317,7 @@ def assemble_dated_audit(
     occurrences: Sequence[CommitmentOccurrence] = (),
     draft: PlanDraft | None = None,
     anchors: Sequence[AnchorUse] = (),
-    done: frozenset[str] = frozenset(),
+    done: Mapping[str, dt.date] | None = None,
     day_inputs: DayInputs | None = None,
     activity_kinds: ActivityKinds | None = None,
 ) -> DatedAudit:
@@ -331,13 +331,14 @@ def assemble_dated_audit(
     earlier): the training days before today are recorded ones (``recovery.recorded_training``, each
     activity's kind read through ``activity_kinds``; without it, by its sport alone). ``done``
     holds the ids of the sessions an activity already matched, those of the audited weeks and those
-    from today on. ``day_inputs`` reads each session on the inputs of its own date (``profile`` and
+    from today on, each with its activity's athlete day: the day a done session counts as a training
+    day on (``recovery``). ``day_inputs`` reads each session on the inputs of its own date (``profile`` and
     ``zone_sets`` being its ``later``); without it every session is read on ``profile`` and
     ``zone_sets``.
 
     ``evidence_date`` is required, as on the week audit: an anchor's staleness is judged on
     the athlete's today, never on the audited weeks (#226)."""
-    first_monday = week_monday(weeks[0])
+    first_monday, done = week_monday(weeks[0]), done or {}
     prev_iso = iso_week_of(first_monday - dt.timedelta(days=7))
     files = {iso: plan.week(iso) for iso in (prev_iso, *weeks)}
     on = _on_day(day_inputs, profile, zone_sets)
@@ -357,7 +358,13 @@ def assemble_dated_audit(
         [o for o in plan.sessions if o.date >= window], [o for o in occurrences if o.day >= window],
         today=evidence_date, profile=profile, zone_sets=zone_sets, done=done, day_inputs=day_inputs,
     ) if evidence_date < week_monday(weeks[-1]) else []
-    authored = {o.date for o in plan.sessions if o.date >= evidence_date and is_training_session(o.session)}
+    # From today the plan's training days, a done session on its activity's day: today's, or before
+    # today and so the recorded side's (``recovery``), never its own date as well.
+    authored = {
+        evidence_date if o.session.id in done else o.date for o in plan.sessions
+        if o.date >= evidence_date and is_training_session(o.session)
+        and done.get(o.session.id, evidence_date) == evidence_date
+    }
     recorded = recorded_training(
         activities, activity_kinds or (lambda _iso: {}), first_monday=first_monday,
         last_day=week_monday(weeks[-1]) + dt.timedelta(days=6), today=evidence_date, authored=authored,
