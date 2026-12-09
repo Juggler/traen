@@ -981,6 +981,14 @@ def _week_rollup(sessions: list[SessionView], report: WeekExecutionReport | None
     )
 
 
+def _commitment_minutes(occurrences: list) -> dict[str, float]:
+    """A week's expected occurrences as minutes by sport, in the order the sports first occur."""
+    minutes: dict[str, float] = {}
+    for occ in sorted(occurrences, key=lambda o: o.day):
+        minutes[occ.sport] = minutes.get(occ.sport, 0.0) + occ.duration_minutes
+    return {sport: round(total, 1) for sport, total in minutes.items()}
+
+
 def _commitment_day_views(occurrences: list) -> list[CommitmentDayView]:
     """Collapse expected occurrences into one calendar line per (date, commitment).
 
@@ -1312,27 +1320,23 @@ def _week_views(
         for w in weeks for ps in w.sessions
     )
     speed_book = load_speed_book(session, as_of=as_of, profile=metrics, zone_sets=zone_sets) if to_come else None
-    # Standing commitments (gap 22): expected occurrences for today and future
-    # days only. Past days are the activity mirror's business — an executed leg
-    # arrives below as a commitment-attributed unplanned row, and a leg that
-    # never happened renders as nothing, because an occurrence has no
-    # completion status and a work-from-home day is not non-compliance.
+    # Standing commitments (gap 22): a day row for each expected occurrence today and after.
+    # Past days are the activity mirror's business: an executed leg arrives below as a
+    # commitment-attributed unplanned row, and a leg that never happened renders as nothing,
+    # because an occurrence has no completion status and a work-from-home day is not
+    # non-compliance. The week's planned time counts every day's (`commitment_minutes`), as
+    # Stats does, so one week reads one planned time on every screen (D220).
     weeks_sorted = sorted(weeks, key=lambda w: w.iso_week)
     occurrences_by_iso: dict[str, list] = {}
     commitment_rows = list_commitments(session)
-    if commitment_rows:
-        spans = [(week_monday(w.iso_week), week_monday(w.iso_week) + dt.timedelta(days=6)) for w in weeks_sorted]
-        for start, expansion_end in spans:
-            expansion_start = max(start, as_of)
-            if expansion_start > expansion_end:
-                continue
-            for occ in occurrences_for(
-                session,
-                start=expansion_start,
-                end=expansion_end,
-                commitments=commitment_rows,
-            ):
-                occurrences_by_iso.setdefault(iso_week_of(occ.day), []).append(occ)
+    if commitment_rows and weeks_sorted:
+        for occ in occurrences_for(
+            session,
+            start=week_monday(weeks_sorted[0].iso_week),
+            end=week_monday(weeks_sorted[-1].iso_week) + dt.timedelta(days=6),
+            commitments=commitment_rows,
+        ):
+            occurrences_by_iso.setdefault(iso_week_of(occ.day), []).append(occ)
     # The expected line reads the prediction on each session's latest revision (W2c): one
     # query for every session shown, handed to every week's execution report too (it read
     # its own week's revisions — one round trip per stored week).
@@ -1389,7 +1393,8 @@ def _week_views(
             iso_week=iso, start_date=monday, end_date=monday + dt.timedelta(days=6),
             notes=week_file.notes, role=roles.get(iso), sessions=sessions_out,
             rollup=_week_rollup(sessions_out, report),
-            commitments=_commitment_day_views(occurrences_by_iso.get(iso, [])),
+            commitments=_commitment_day_views([o for o in occurrences_by_iso.get(iso, []) if o.day >= as_of]),
+            commitment_minutes=_commitment_minutes(occurrences_by_iso.get(iso, [])),
             unplanned=_unplanned_views(
                 report,
                 activity_key_by_uuid=activity_key_by_uuid,

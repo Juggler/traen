@@ -132,20 +132,23 @@ describe("weekFigures", () => {
     expect(rowAmount(swim)).toBe("1:00 h");
   });
 
-  test("the planned time and the split by sport count the standing commitments, as Stats does (D7)", () => {
-    // A run of 45 min, a bike commute expected twice on a day (50 min) and once on another (25 min).
+  test("the planned time and the split by sport count the week's standing commitments, as Stats does (D220)", () => {
+    // A run of 45 min; a bike commute expected for 1:15 h over the week, of which only Thursday's
+    // 25 min is still a row (the rows start today; the minutes count from Monday).
     const run = { date: "2026-10-06", sport: "run", duration_min: 45, status: "planned" };
-    const commutes = [
-      { date: "2026-10-07", label: "Bike commute", sport: "bike", count: 2, duration_min: 50, load_basis: "device" },
+    const rows = [
       { date: "2026-10-08", label: "Bike commute", sport: "bike", count: 1, duration_min: 25, load_basis: "device" },
     ];
-    const figures = weekFigures({ ...week("2026-10-05", [run]), commitments: commutes });
+    const commuting = { commitments: rows, commitment_minutes: { bike: 75 } };
+    const figures = weekFigures({ ...week("2026-10-05", [run]), ...commuting });
     expect(figures.planned).toEqual({ value: "2:00", unit: "h" });
     expect(figures.bySport.map((s) => [s.label, s.time])).toEqual([["Bike", "1:15 h"], ["Run", "45 min"]]);
     // A commitment is not a session: the count and the untimed sessions are the plan's alone.
     expect(figures).toMatchObject({ sessions: 1, completed: 0, untimed: 0 });
-    // A week of commitments alone has a planned time too.
-    expect(weekFigures({ ...week("2026-10-05"), commitments: commutes }).planned).toEqual({ value: "1:15", unit: "h" });
+    // A week of commitments alone has a planned time too, and a past week's rows are none.
+    expect(weekFigures({ ...week("2026-10-05"), ...commuting }).planned).toEqual({ value: "1:15", unit: "h" });
+    expect(weekFigures({ ...week("2026-09-28"), commitment_minutes: { bike: 75 } }).planned)
+      .toEqual({ value: "1:15", unit: "h" });
   });
 
   test("an empty week, and a week with only untimed sessions", () => {

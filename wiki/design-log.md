@@ -556,9 +556,11 @@ unplanned ride (round 23's bug again), a TSB swatch with no words, today said th
 durations, a glow on the selected tile, 1280 px too narrow, and the Calendar and Stats counting
 planned load differently. All taken; the figures are Stats' own. Neon drew the refined design itself
 (an HTML page, rendered unedited); the build kept traen's band words where its picture said "Below
-baseline". Left: the illness lane, with illness registration; a done tile's distance covered (the
-week's sessions carry none); the phone's Planned counts the commitments its week sends, which start
-today, so this week's can read below Stats' while the grid's equals it.
+baseline". The code review found the week's standing commitments counted from today on the phone
+and from Monday in Stats and the grid: each week now carries their minutes over all seven days, so
+the three agree, and the column says the standing time Planned holds ("2:30 h standing"). Left: the
+illness lane, with illness registration; a done tile's distance covered (the week's sessions carry
+none).
 
 ## Open, ranked
 

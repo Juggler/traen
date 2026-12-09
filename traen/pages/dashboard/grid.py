@@ -14,7 +14,7 @@ grid, Stats and the athlete's Claude give one answer for a week:
   the last drafted Sunday, read Stats' expected minutes and load (``expected_minutes``,
   ``expected_load``: the sessions and the standing commitments). Stats estimates nothing else, so a
   past week, and a drafted week past an undrafted hole, take the same sum over their own plan, the
-  sessions' minutes and the commitments' expected minutes, and no TSS.
+  sessions' minutes and the commitments' (``WeekSummaryView.commitment_minutes``), and no TSS.
 - **Load** at the week's end: a past week's Sunday and this week's today from the history (this
   week never reads the forecast's first day, which adds what is still due today), banded
   (``tsb_band``); a drafted week's Sunday from the forecast's own day loop (``load.projected_days``),
@@ -32,7 +32,6 @@ import datetime as dt
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from traen.analytics.commitment_view import occurrences_for
 from traen.analytics.estimate_labels import TSB_BANDS, tsb_band
 from traen.analytics.week import get_week_execution_summary
 from traen.db.models import ActivityResult
@@ -42,7 +41,6 @@ from traen.pages.dashboard.load import TRAJECTORY_NOTE, projected_days
 from traen.pages.dashboard.plan_view import build_week_summaries
 from traen.pages.dashboard.stats_context import StatsContext, build_stats_context
 from traen.pages.dashboard.volume import WeekVolumes
-from traen.plan.commitments import CommitmentOccurrence
 from traen.plan.dates import iso_week_of, week_monday
 from traen.plan.items_read import set_weeks
 from traen.plan.loader import stored_week_labels
@@ -81,7 +79,7 @@ def build_calendar_grid(session: Session, *, as_of: dt.date, focus_week: str | N
         matched = {iso: _matched(session, iso) for iso in isos}
     # The figures read the whole history, as Stats does: outside the bounded reads.
     acts = load_activities(session, as_of)
-    figures = _Figures(session, acts, build_stats_context(session, acts, as_of=as_of, plan=None), isos)
+    figures = _Figures(acts, build_stats_context(session, acts, as_of=as_of, plan=None))
     return CalendarGridPayload(
         today=as_of, current_week=current, focus_week=focus, available_weeks=labels,
         role_weeks=sorted(week_items), note=TRAJECTORY_NOTE,
@@ -116,14 +114,12 @@ def _one(value: float | None) -> float | None:
 class _Figures:
     """The grid weeks' figures, from one Stats context (the module docstring's rules)."""
 
-    def __init__(self, session: Session, acts: list[ActivityResult], ctx: StatsContext, isos: list[str]) -> None:
-        self.session, self.ctx = session, ctx
-        self.first, self.last = week_monday(isos[0]), week_monday(isos[-1]) + dt.timedelta(days=6)
+    def __init__(self, acts: list[ActivityResult], ctx: StatsContext) -> None:
+        self.ctx = ctx
         self.minutes = WeekVolumes(acts, ctx).minutes["all"]
         self.activities = {str(a.id): a for a in acts}
         self.planned_tss = {p.id: p.tss for p in ctx.planned if p.id}
         self.projected = {day.date: day for day in projected_days(ctx)}
-        self._occurrences: list[CommitmentOccurrence] | None = None
 
     def of(self, week: WeekSummaryView) -> GridWeekFigures:
         monday, sunday = week.start_date, week.end_date
@@ -172,17 +168,9 @@ class _Figures:
             if not held:
                 return None, None
             return _one(ctx.expected_minutes(monday, sunday)), _one(ctx.expected_load(monday, sunday))
-        due = [o for o in self._span_occurrences() if monday <= o.day <= sunday]
-        if not week.sessions and not due:
+        if not week.sessions and not week.commitment_minutes:
             return None, None
-        return _one(sum(s.duration_min or 0.0 for s in week.sessions) + sum(o.duration_minutes for o in due)), None
-
-    def _span_occurrences(self) -> list[CommitmentOccurrence]:
-        """The commitments' occurrences over the grid's four weeks, read once, when a week outside
-        Stats' context needs them."""
-        if self._occurrences is None:
-            self._occurrences = occurrences_for(self.session, start=self.first, end=self.last)
-        return self._occurrences
+        return _one(sum(s.duration_min or 0.0 for s in week.sessions) + sum(week.commitment_minutes.values())), None
 
     def _load(self, state: GridWeekState, sunday: dt.date) -> GridLoad | None:
         ctx = self.ctx

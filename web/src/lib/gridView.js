@@ -185,7 +185,9 @@ const minutes = (value) => (value == null ? null : durationParts(value) ?? { val
  *    (unplanned and commutes included); else Planned (a week ahead); else the hours a role aims for;
  * 3. `aside`, under it on a week begun: Planned (`8:15 h`, `≈ 460 TSS`), or the hours aimed for;
  * 4. `count`: "3 of 7 done" on a week begun (the phone's count, `doneAsPlanned`), "8 sessions" ahead,
- *    and `standing`, the items the row says Standing on ("1 standing");
+ *    and `standing`, the time the week's standing commitments are expected to take over all seven
+ *    days ("2:30 h standing", `commitment_minutes`), which Planned counts though the row draws them
+ *    from today on; with none expected, the items the row says Standing on ("1 standing");
  * 5. `load` (`loadLine`);
  * 6. `intent`, the plan's line for the week, last.
  *
@@ -216,7 +218,8 @@ export function weekColumn(week, today, bands = []) {
     aside = { label: "Aimed for", parts: [`${aimed.value} ${aimed.unit}`] };
   }
   const sessions = week.sessions ?? [];
-  const standing = (week.commitments ?? []).length + (week.unplanned ?? []).filter((u) => u.commitment_label).length;
+  const standingMinutes = Object.values(week.commitment_minutes ?? {}).reduce((t, m) => t + m, 0);
+  const standingItems = (week.commitments ?? []).length + (week.unplanned ?? []).filter((u) => u.commitment_label).length;
   return {
     title: weekTitle(week, today),
     role: role ? WEEK_ROLE[role.role] ?? role.role : null,
@@ -225,7 +228,8 @@ export function weekColumn(week, today, bands = []) {
     aside,
     count: !sessions.length ? "" : begun ? `${sessions.filter(doneAsPlanned).length} of ${sessions.length} done`
       : count(sessions.length, "session"),
-    standing: standing ? `${standing} standing` : "",
+    standing: standingMinutes ? `${fmtDuration(standingMinutes)} standing`
+      : standingItems ? `${standingItems} standing` : "",
     load: loadLine(figures.load, figures.state, bands),
     intent: role?.intent ? asLine(role.intent) : "",
   };

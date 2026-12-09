@@ -950,6 +950,10 @@ class WeekView(BaseModel):
     # deliberately OUTSIDE `rollup` — its counts are the plan-adherence signal,
     # and neither a commute nor an unplanned ride is a verdict on the plan.
     commitments: list[CommitmentDayView] = Field(default_factory=list)
+    #: Monday to Sunday, the minutes the week's standing commitments are expected to take, by sport:
+    #: the occurrences Stats counts in a week's planned time (``StatsContext.expected_minutes``).
+    #: ``commitments`` holds today's and later days' alone, so a week's planned time reads this.
+    commitment_minutes: dict[SportName, float] = Field(default_factory=dict)
     unplanned: list[UnplannedActivityView] = Field(default_factory=list)
 
 
@@ -1068,6 +1072,7 @@ class WeekSummaryView(BaseModel):
     rollup: WeekRollup = Field(default_factory=WeekRollup)
     sessions: list[SessionSummary] = Field(default_factory=list)
     commitments: list[CommitmentDayView] = Field(default_factory=list)
+    commitment_minutes: dict[SportName, float] = Field(default_factory=dict)  # as WeekView's
     unplanned: list[UnplannedActivityView] = Field(default_factory=list)
 
 

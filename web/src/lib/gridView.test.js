@@ -130,13 +130,13 @@ describe("the week's column", () => {
     });
   });
 
-  test("this week: Trained so far, Planned with its estimated TSS, the standing items, the load today", () => {
+  test("this week: Trained so far, Planned with its estimated TSS, the standing time, the load today", () => {
     const column = weekColumn(byIso["2026-W50"], GRID_TODAY, grid.bands);
     expect(column).toMatchObject({
       title: "This week", role: "Step", phase: "Base 2, 3 of 5",
       lead: { label: "Trained", time: { value: "1:41", unit: "h" }, tss: 72 },
       aside: { label: "Planned", parts: ["11:20 h", "≈ 531 TSS"] },
-      count: "1 of 7 done", standing: "2 standing",
+      count: "1 of 7 done", standing: "2:30 h standing",
     });
     expect(column.load).toMatchObject({ tsb: "+8", words: "Load below average", when: "today" });
   });
@@ -145,8 +145,11 @@ describe("the week's column", () => {
     const column = weekColumn(byIso["2026-W51"], GRID_TODAY, grid.bands);
     expect(column).toMatchObject({
       title: "Next week", lead: { label: "Planned", time: { value: "11:30", unit: "h" }, tss: 623, approx: true },
-      aside: null, count: "4 sessions", standing: "2 standing",
+      aside: null, count: "4 sessions", standing: "1:15 h standing",
     });
+    // With no standing time expected, the items the row says Standing on are counted instead.
+    expect(weekColumn({ ...byIso["2026-W51"], commitment_minutes: {} }, GRID_TODAY, grid.bands).standing)
+      .toBe("2 standing");
     expect(column.load).toEqual({ ctl: "64", atl: "75", tsb: "−11", words: null, swatch: null,
                                   when: "projected, as planned", projected: true });
   });

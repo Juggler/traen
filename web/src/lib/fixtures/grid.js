@@ -22,7 +22,7 @@ const rollup = (sessions) => ({
 });
 const week = (iso_week, start_date, end_date, { sessions = [], ...rest }) => ({
   iso_week, start_date, end_date, notes: null, role: null, rollup: rollup(sessions), sessions, commitments: [],
-  unplanned: [], session_loads: {}, ...rest,
+  commitment_minutes: {}, unplanned: [], session_loads: {}, ...rest,
 });
 const commute = (date, count = 2) => ({
   commitment_id: "c_commute001", date, label: "Bike commute", sport: "bike", count, duration_min: 25 * count,
@@ -116,6 +116,7 @@ export function gridPayload() {
                       duration_min: 50, distance_label: "22 km", load_label: "24", commitment_id: "c_commute001",
                       commitment_label: "Bike commute" }],
         commitments: [commute("2026-12-10")],
+        commitment_minutes: { bike: 150 },
         figures: { state: "current", trained_minutes: 101, trained_tss: 72.4, planned_minutes: 680, planned_tss: 531.2,
                    load: { on: "2026-12-09", ctl: 60.4, atl: 52.1, tsb: 8.3, band: "below", projected: false } },
         session_loads: {
@@ -129,6 +130,7 @@ export function gridPayload() {
         role: role("step", "most volume of the block", 4),
         sessions: NEXT,
         commitments: [commute("2026-12-14", 1), commute("2026-12-16")],
+        commitment_minutes: { bike: 75 },
         figures: { state: "drafted", trained_minutes: null, trained_tss: null, planned_minutes: 690, planned_tss: 623.4,
                    load: { on: "2026-12-20", ctl: 64.3, atl: 75.1, tsb: -10.8, band: null, projected: true } },
         session_loads: {

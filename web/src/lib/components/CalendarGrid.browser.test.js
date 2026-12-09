@@ -140,11 +140,11 @@ describe("the grid", () => {
       "CTL 61 ATL 47 TSB +14 Load below average · Sunday", "Keep the volume; two quality days.",
     ]);
     expect(lines("2026-W50")).toEqual([
-      "This week · Step Base 2, 3 of 5", "Trained 1:41h 72TSS", "Planned 11:20 h · ≈ 531 TSS", "1 of 7 done · 2 standing",
+      "This week · Step Base 2, 3 of 5", "Trained 1:41h 72TSS", "Planned 11:20 h · ≈ 531 TSS", "1 of 7 done · 2:30 h standing",
       "CTL 60 ATL 52 TSB +8 Load below average · today", "Longer long ride; sweet spot holds.",
     ]);
     expect(lines("2026-W51")).toEqual([
-      "Next week · Step Base 2, 4 of 5", "Planned 11:30h ≈623TSS", "4 sessions · 2 standing",
+      "Next week · Step Base 2, 4 of 5", "Planned 11:30h ≈623TSS", "4 sessions · 1:15 h standing",
       "CTL 64 ATL 75 TSB −11 projected, as planned", "Most volume of the block.",
     ]);
     expect(lines("2026-W52")).toEqual(["Week 52 · Unload Base 2, 5 of 5", "Aimed for 5–6h", "Absorb the block before Build 1."]);

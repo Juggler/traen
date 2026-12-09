@@ -191,6 +191,19 @@ def test_a_past_week_has_planned_minutes_from_its_plan_and_no_planned_tss(season
     assert _weeks(season)["2026-W41"].figures.trained_minutes is None
 
 
+def test_a_weeks_commitment_minutes_count_every_day_while_its_rows_start_today(season):
+    """A week's planned time counts its standing commitments from Monday, as Stats does, so the phone's
+    week figures (``weekFigures``, which read ``commitment_minutes``) and the grid's column agree;
+    the expected rows are drawn from today on (past days are the activity mirror's)."""
+    weeks = _weeks(season)
+    for iso in ("2026-W39", "2026-W40", "2026-W41", "2026-W42"):
+        assert weeks[iso].commitment_minutes == {"bike": COMMUTE_WEEK_MINUTES}, iso
+    assert weeks["2026-W39"].commitments == []
+    assert min(c.date for c in weeks["2026-W40"].commitments) == TODAY
+    figures = weeks["2026-W40"].figures
+    assert figures.planned_minutes == sum(s.duration_min for s in weeks["2026-W40"].sessions) + COMMUTE_WEEK_MINUTES
+
+
 def test_a_past_week_and_this_week_end_on_the_banded_history(season):
     plot = option(snapshot(), "load.trajectory").plot
     history = {p.date: p for p in load_days(plot.past)}

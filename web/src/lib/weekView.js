@@ -88,9 +88,9 @@ export function doneMinutes(session) {
  * (`doneMinutes`). Today's week card calls this function too, so a week reads the same on both.
  *
  * - `planned`: the planned time, the week's sessions and its standing commitments' expected minutes
- *   (`commitments`, the days the server still expects them: today and after), as Stats counts a week's
- *   planned time (`stats_context.expected_minutes`; the desktop calendar's D7); `untimed`: the sessions
- *   with no minutes, said beside it;
+ *   over all seven days (`commitment_minutes`, by sport; the rows in `commitments` start today), the
+ *   commitments counted as Stats counts them (`StatsContext.expected_minutes`, WORKLOG D220);
+ *   `untimed`: the sessions with no minutes, said beside it;
  * - `done`: the training done, over the same days the week strip draws as done: the time the
  *   sessions done (completed, partial, modified) took, and every activity no session
  *   matched. The screens caption it "Trained", not "Done", so it never reads as the plan's share
@@ -105,7 +105,8 @@ export function weekFigures(week) {
   const minutes = (list) => list.reduce((t, s) => t + (s.duration_min ?? 0), 0);
   const done = sessions.filter((s) => isExecuted(s.status));
   const unplanned = week?.unplanned ?? [];
-  const commitments = week?.commitments ?? [];
+  const commitments = Object.entries(week?.commitment_minutes ?? {})
+    .map(([sport, duration_min]) => ({ sport, duration_min }));
   const sports = new Map();
   for (const s of [...sessions, ...commitments]) {
     const sport = SPORT_ORDER.includes(s.sport) ? s.sport : "other";
