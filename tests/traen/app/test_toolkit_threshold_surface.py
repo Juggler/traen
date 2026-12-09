@@ -204,7 +204,6 @@ def test_no_published_output_speaks_the_pipelines_vocabulary(athlete):
         "activity_detail": fx.mcp_raw(SUBJECT, "activity_detail", activity_key=fx.RUN_TEST_KEY),
         "week_review": fx.mcp_raw(SUBJECT, "week_review", iso_week="last", detail=True),
         "wellness": fx.mcp_raw(SUBJECT, "wellness"),
-        "zone_distribution": fx.mcp_raw(SUBJECT, "zone_distribution"),
         "session_context": fx.mcp_raw(SUBJECT, "session_context", activity_key=fx.RUN_TEST_KEY),
         "session_context_late": fx.mcp_raw(SUBJECT, "session_context", activity_key=LATE_RUN_KEY),
         "session_structure": fx.mcp_raw(SUBJECT, "session_structure", activity_key=fx.RUN_TEST_KEY),

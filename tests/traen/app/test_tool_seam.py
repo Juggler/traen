@@ -180,7 +180,7 @@ def test_the_published_and_optional_lists_are_exactly_the_pivots_surface():
     name once: enabling an optional tool is moving it from one list to the other, and
     this test is where that decision is made. No dropped or merged-away name is
     registered in either list."""
-    assert len(DROPPED_TOOLS) == 72 and len(CORE_TOOLS) == 33 and len(OPTIONAL_TOOLS) == 8
+    assert len(DROPPED_TOOLS) == 72 and len(CORE_TOOLS) == 32 and len(OPTIONAL_TOOLS) == 9
     published = [name for name, _ in tools.iter_tools()]
     optional = [name for name, _ in tools.iter_optional_tools()]
     assert len(published) == len(set(published)) and len(optional) == len(set(optional))

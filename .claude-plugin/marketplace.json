@@ -9,7 +9,7 @@
       "name": "traen",
       "source": "./plugins/traen",
       "description": "traen's coaching tools in Claude: your training data, plan, thresholds, check-ins and session reports, behind your traen sign-in.",
-      "version": "3.3.0"
+      "version": "3.4.0"
     }
   ]
 }

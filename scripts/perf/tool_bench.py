@@ -51,7 +51,7 @@ from scripts.perf.bench_athlete import EMAIL, ZONE, require_local_bench_database
 DEFAULT_TOOLS = (
     "plan_brief", "athlete_overview", "list_interactions",
     "training_forecast", "thresholds", "session_context", "session_structure", "training_load", "week_review",
-    "session_stats", "zone_distribution", "plan_audit",
+    "session_stats", "plan_audit",
     "plan_items", "plan_session", "plan_history", "recent_activities", "activity_detail", "plan_week", "wellness",
 )
 
