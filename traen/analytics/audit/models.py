@@ -309,6 +309,47 @@ class SpacingSection(BaseModel):
     min_hard_gap_days: int | None = Field(default=None, exclude=True)
 
 
+class DaySession(BaseModel):
+    """One authored session on a planned day, as the session write's answer prints it."""
+
+    model_config = _CFG
+    sport: str
+    #: Planned minutes; None where the duration could not be derived (``unresolved_duration``).
+    minutes: float | None = None
+    #: The effective intensity class (``validation.effective_intensity``) of a run, ride or swim;
+    #: None for strength and other, which no workout type classes.
+    intensity: Literal["hard", "quality", "easy"] | None = None
+    workout_type: str | None = None
+    #: A strength session's authored difficulty (1 to 10).
+    difficulty: int | None = None
+    rehab: bool = False
+    #: ``done`` when an activity matched it (``executed_sessions``), ``missed`` on a day before
+    #: today with none; None for one still planned.
+    status: Literal["done", "missed"] | None = None
+
+
+class DayCommitment(BaseModel):
+    """One standing commitment's occurrence on a planned day: never a session, named apart."""
+
+    model_config = _CFG
+    sport: str
+    minutes: float
+
+
+class PlannedDay(BaseModel):
+    """One day of an audited week as planned: its authored sessions and commitment occurrences, in
+    order, the minutes and the estimated load of both, and whether it is a rest day (no session that
+    makes a training day, ``recovery.is_training_session``)."""
+
+    model_config = _CFG
+    date: dt.date
+    rest: bool
+    sessions: list[DaySession] = Field(default_factory=list)
+    commitments: list[DayCommitment] = Field(default_factory=list)
+    minutes: float = 0.0
+    load: float = 0.0
+
+
 class RecoverySection(BaseModel):
     """Recovery shape, with the two intensity counts kept apart (issue #227).
 
@@ -326,14 +367,18 @@ class RecoverySection(BaseModel):
     #: plan", never "what will the athlete do" — the ramp answers that, on a
     #: different scope, and the two were being read as one (issue #268).
     exposure_scope: ExposureScope = "authored_only"
-    #: Days with no authored session. A day here may still carry a standing
-    #: commitment; `rest_days_with_commitments` counts how many do.
+    #: Days with no authored session that makes a training day (``recovery.is_training_session``):
+    #: a day holding only rehab, or only another sport, is one (WORKLOG D223). A day here may still
+    #: carry a standing commitment; `rest_days_with_commitments` counts how many do.
     rest_days: int
-    #: Days carrying sessions but no QUALITY session (not merely no hard one).
+    #: Days carrying training sessions but no QUALITY session (not merely no hard one).
     easy_days: int
     #: Of `rest_days`, how many carry at least one commitment occurrence. A
     #: rest day from AUTHORED training is not necessarily a day off the bike.
     rest_days_with_commitments: int = 0
+    #: The most training days in a row that hold a day of this week, the days before today read as
+    #: recorded and the rest as planned (``recovery.training_days_in_a_row``), at most
+    #: ``recovery.STREAK_CAP_DAYS``.
     max_consecutive_training_days: int
     hard_count_total: int
     hard_count_by_sport: dict[str, int] = Field(default_factory=dict)
@@ -345,6 +390,13 @@ class RecoverySection(BaseModel):
     planned_monotony: float | None = None
     planned_strain: float | None = None
     notes: list[str] = Field(default_factory=list)
+    # ── read by the session write's answer (``traen.coach.dose``), left out of plan_audit's dump ──
+    #: Of `rest_days`, those whose authored sessions are all rehab (``common.is_rehab``), and those
+    #: holding a session of another sport (rehab beside it or not).
+    rest_days_rehab_only: int = Field(default=0, exclude=True)
+    rest_days_other: int = Field(default=0, exclude=True)
+    #: The week's seven days as planned, Monday first.
+    days: list[PlannedDay] = Field(default_factory=list, exclude=True)
 
 
 # ── the dated audit: what ``plan_audit`` publishes (the MCP pivot, WP3b) ──────────────
