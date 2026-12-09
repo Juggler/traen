@@ -169,9 +169,11 @@ def test_an_unknown_subject_is_refused_without_echoing_it():
 
 def test_the_year_defaults_to_the_athlete_s_current_year():
     from traen.db.tenancy import provision_user
+    from traen.timezone import athlete_today
 
-    provision_user("spike-agreement-year@example.com")
+    athlete = provision_user("spike-agreement-year@example.com")
     result = CliRunner().invoke(app, ["db", "spike-agreement", "--athlete", "spike-agreement-year@example.com"])
     assert result.exit_code == 0, result.output
     (year,) = [json.loads(line)["data"] for line in result.stdout.splitlines() if '"section":"year"' in line]
-    assert year == dt.date.today().year
+    with use_athlete(athlete):
+        assert year == athlete_today().year
