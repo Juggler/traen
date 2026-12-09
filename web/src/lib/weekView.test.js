@@ -1,6 +1,6 @@
 import { describe, expect, it, test } from "vitest";
 import {
-  countAside, defaultSession, doneMinutes, emptyWeek, hoursAimed, nextPlannedWeek, phasePlace, quietDay, quietLine,
+  countAside, doneMinutes, emptyWeek, hoursAimed, nextPlannedWeek, phasePlace, quietDay, quietLine,
   calendarPlan, roleLine, rowAmount, rowDistance, rowTarget, verdictWords, weekDays, weekFigures, weekList, weekTitle,
 } from "./weekView.js";
 
@@ -132,6 +132,22 @@ describe("weekFigures", () => {
     expect(rowAmount(swim)).toBe("1:00 h");
   });
 
+  test("the planned time and the split by sport count the standing commitments, as Stats does (D7)", () => {
+    // A run of 45 min, a bike commute expected twice on a day (50 min) and once on another (25 min).
+    const run = { date: "2026-10-06", sport: "run", duration_min: 45, status: "planned" };
+    const commutes = [
+      { date: "2026-10-07", label: "Bike commute", sport: "bike", count: 2, duration_min: 50, load_basis: "device" },
+      { date: "2026-10-08", label: "Bike commute", sport: "bike", count: 1, duration_min: 25, load_basis: "device" },
+    ];
+    const figures = weekFigures({ ...week("2026-10-05", [run]), commitments: commutes });
+    expect(figures.planned).toEqual({ value: "2:00", unit: "h" });
+    expect(figures.bySport.map((s) => [s.label, s.time])).toEqual([["Bike", "1:15 h"], ["Run", "45 min"]]);
+    // A commitment is not a session: the count and the untimed sessions are the plan's alone.
+    expect(figures).toMatchObject({ sessions: 1, completed: 0, untimed: 0 });
+    // A week of commitments alone has a planned time too.
+    expect(weekFigures({ ...week("2026-10-05"), commitments: commutes }).planned).toEqual({ value: "1:15", unit: "h" });
+  });
+
   test("an empty week, and a week with only untimed sessions", () => {
     const empty = { ...week("2026-10-05"), end_date: "2026-10-11" };
     expect(weekFigures(empty)).toMatchObject({ planned: null, sessions: 0, completed: 0 });
@@ -154,14 +170,7 @@ describe("a row's words", () => {
   });
 });
 
-describe("defaultSession and nextPlannedWeek", () => {
-  test("today's session first, else the week's first", () => {
-    const w = week("2026-09-28", [{ id: "a", date: "2026-09-29" }, { id: "b", date: "2026-10-01" }]);
-    expect(defaultSession(w, "2026-10-01").id).toBe("b");
-    expect(defaultSession(w, "2026-10-03").id).toBe("a");
-    expect(defaultSession(week("2026-09-28"), "2026-10-01")).toBeNull();
-  });
-
+describe("nextPlannedWeek", () => {
   test("the next week with sessions in it", () => {
     const list = [week("2026-09-28"), week("2026-10-05"), week("2026-10-12", [{ id: "a" }])];
     expect(nextPlannedWeek(list, list[0]).start_date).toBe("2026-10-12");

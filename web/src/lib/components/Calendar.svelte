@@ -6,10 +6,11 @@
   // from the same minutes), with no photo (DESIGN.md: photos on the session card and Today's cards
   // only; the design audit of 2026-12-03); then the
   // days, then the week's role from the plan (its intent, the hours aimed for, its phase), or, on a
-  // week, the note its row stores. A row opens its session: beside the week where
-  // there is room for both, on its own otherwise. Everything the old agenda showed is
-  // here: every week of the plan (a step at a time, with "This week" back), the rows' links,
-  // unplanned activities, standing commitments, the done and missed states, and the split view.
+  // week, the note its row stores. A row opens its session on its own page. Everything the old agenda
+  // showed is here: every week of the plan (a step at a time, with "This week" back), the rows' links,
+  // unplanned activities, standing commitments and the done and missed states. This is the Calendar
+  // below 1360 px; from there the grid of four weeks takes the route (CalendarGrid, the desktop
+  // calendar's D1), and its side sheet took the split view's job of opening a session beside the weeks.
   //
   // UX-009's fit (seven days of a nine-session week on a 375 x 812 phone, with room to spare) holds
   // on any weekday because nothing above the days grows with the week's progress or its words: the
@@ -17,25 +18,18 @@
   // card is narrow), the strip's legend stays on one line, and every row is two lines. Only "Not in
   // the count" comes and goes, one line, and the budget keeps room for it.
   import { tick } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
   import Button from "./Button.svelte";
   import FigureBlock from "./FigureBlock.svelte";
   import SportGlyph from "./SportGlyph.svelte";
-  import SessionPage from "./SessionPage.svelte";
   import TrainingWeekStrip from "./TrainingWeekStrip.svelte";
   import WeekAgenda from "./WeekAgenda.svelte";
   import { openSession } from "../sessionNav.svelte.js";
   import { showWeek, weekNav } from "../weekNav.svelte.js";
   import { localToday, mondayOf, weekDates } from "../dates.js";
-  import { countAside, defaultSession, nextPlannedWeek, quietLine, roleLine, weekFigures, weekList, weekTitle } from "../weekView.js";
+  import { countAside, nextPlannedWeek, quietLine, roleLine, weekFigures, weekList, weekTitle } from "../weekView.js";
   import { WEEK_ROLE } from "../words.js";
 
-  let { plan, refreshVersion = 0 } = $props();
-
-  // A session opens beside the week only where both have room: the side navigation (232 px), the
-  // page's padding, the week's 360 px and a session panel of at least 390 px. Below that (a tablet
-  // at 768 px included) the week is one centred column and a row opens its session on its own.
-  const split = new MediaQuery("(min-width: 1100px)");
+  let { plan } = $props();
 
   const today = $derived(plan?.today ?? localToday());
   const thisMonday = $derived(mondayOf(today));
@@ -92,40 +86,6 @@
       reason = why;
     }
   }
-
-  // The desktop panel: the athlete's pick when it is in the shown week, else today's session or the
-  // week's first.
-  let selectedId = $state(null);
-  const selected = $derived(
-    (selectedId ? week?.sessions?.find((s) => s.id === selectedId) : null) ?? defaultSession(week, today),
-  );
-  const besideWeek = $derived(split.current && !!selected);
-
-  let panel = $state();
-  // The panel scrolls inside the page's scroll area, which is shorter than the window by the top bar
-  // and its own padding: measured, so the panel's end is never out of reach.
-  let panelMax = $state(null);
-  $effect(() => {
-    if (!panel) return;
-    const area = panel.closest("main.content");
-    if (!area) return;
-    const fit = () => {
-      const pad = parseFloat(getComputedStyle(area).paddingTop) + parseFloat(getComputedStyle(area).paddingBottom);
-      panelMax = `${area.clientHeight - pad}px`;
-    };
-    fit();
-    window.addEventListener("resize", fit);
-    return () => window.removeEventListener("resize", fit);
-  });
-  $effect(() => {
-    void selected?.id;
-    panel?.scrollTo?.(0, 0);
-  });
-
-  function open(id) {
-    if (split.current) selectedId = id;
-    else openSession(id);
-  }
 </script>
 
 {#snippet arrow(direction)}
@@ -138,7 +98,7 @@
     <p class="empty">No training weeks are planned yet.</p>
   </section>
 {:else}
-  <div class="cal" class:split={besideWeek}>
+  <div class="cal">
     <div class="week">
       <header class="head">
         <div class="htext" aria-live="polite">
@@ -191,7 +151,7 @@
       {/if}
 
       <section class="card days" aria-label="{title}, day by day">
-        <WeekAgenda {week} {today} unplanned={!hasRows} selectedId={besideWeek ? selected?.id : null} onopen={open} />
+        <WeekAgenda {week} {today} unplanned={!hasRows} onopen={openSession} />
       </section>
       {#if !hasRows}
         <section class="card quiet-card">
@@ -222,26 +182,16 @@
         </section>
       {/if}
     </div>
-
-    {#if besideWeek}
-      <!-- Keyed by session, and scrolled to its top on each pick: nothing of the last session
-           (its scroll, its open "Why this session?", a draft) carries over to the next. -->
-      <aside class="panel" bind:this={panel} style:--panel-max={panelMax}>{#key selected.id}<SessionPage id={selected.id} {refreshVersion} embedded />{/key}</aside>
-    {/if}
   </div>
 {/if}
 
 <style>
-  /* One column at every width (UX-016), the phone's layout centred; where a session opens beside it,
-     the week keeps a phone's width on the left. */
+  /* One column at every width it shows at (UX-016), the phone's layout centred. */
   .cal { width: 100%; max-width: 640px; margin: 0 auto; min-width: 0; }
-  .cal.split { max-width: 1340px; display: grid; grid-template-columns: 360px minmax(390px, 1fr); gap: var(--space-5);
-               align-items: start; }
   .week { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
   /* On the narrowest phones the cards sit closer, so a nine-session week keeps its seven days
      above the navigation (UX-009). */
   @media (max-width: 400px) { .week { gap: var(--space-1); } }
-  .panel { min-width: 0; position: sticky; top: 0; max-height: var(--panel-max, 100vh); overflow: auto; }
 
   /* The thing at hand: the week, its dates and the steps to the weeks around it. */
   .head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2); min-width: 0; }
