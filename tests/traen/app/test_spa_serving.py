@@ -206,3 +206,13 @@ def test_photos_and_fonts_are_served_as_what_they_are(spa_client, name, media_ty
     response = spa_client.get(f"/{name}")
     assert response.status_code == 200
     assert response.headers["content-type"] == media_type
+
+
+@pytest.mark.parametrize("path", ["/", "/index.html", "/profile"])
+def test_the_shell_is_checked_on_every_load(spa_client, path):
+    """The shell names the build's entry script: with no header a browser kept it for hours
+    after a deploy on its own guess, so a new screen did not show until a reload (D219's card,
+    2026-12-09). The hashed assets stay cached for good."""
+    response = spa_client.get(path)
+    assert response.headers["cache-control"] == "no-cache"
+    assert response.headers.get("etag")
