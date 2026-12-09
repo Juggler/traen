@@ -345,6 +345,9 @@ store), `interactions/session_report_write.py` (the one upsert) and `session_rep
 - A metric that can be negative (a skin-temperature deviation) must narrow the "≥ 0 is a reading"
   line in `wellness_view.wellness_reading`, `sync_health.watch_reading` and
   `sync/wellness._upsert_observation`, and join `NON_NEGATIVE_RANGES` in its test.
+- **A recorded illness's days leave the 28-day references** (WORKLOG D219): which days, is
+  `plan/items_read.py::illness_spans` alone (`illness-days`); what leaves and what stays, the
+  `wellness_view.py` docstring. Each reader takes the days as an input.
 
 Stated in code: `analytics/sync_health.py::WATCH_METRICS`, `wellness_view.py`
 (`is_partial_day`, `PERSISTENT_CHANNELS`, `UnobservedReport`), `wellness_view.observed_resting_hr`

@@ -1980,3 +1980,45 @@ The checked claims traen's rules rest on. The rules for this file and the source
   read through a fetch summary)
 - **Used in:** `traen/zone_defaults.py` (`zone_containing`), `traen/pages/dashboard/plan_view.py` (`_zone_rank`),
   `traen/transformers/zones.py`; **Status:** current
+
+### E-S199: An illness is counted by its onset; its severity is time lost to full training, not days with symptoms
+- **Claim:** incidence counts new illnesses per period, each by its onset. Severity is time loss: the days from the
+  day after onset through the day before the athlete is fully available (Table 10: Monday to the next Monday = 6;
+  stopping for mild diarrhoea and training the next day = 0). Burden is days lost per 365 athlete-days. A
+  self-reporting athlete records symptoms, mapped to a body system (Table 9). No symptom duration is defined, and an
+  athlete may train before an illness has fully resolved, so time loss cannot be read from activities. traen's
+  `closed_on`, the last day with symptoms (included), gives days ill, not severity.
+- **Source:** [Bahr 2020](sources/bahr-2020-ioc-injury-illness-reporting.md)
+- **Strength:** consensus
+- **Checked:** 2026-12-09, by sport-science-reviewer, for illness registration (pre review; full text by section)
+- **Used in:** `traen/plan/items_read.py` (`illness_spans`, `IllnessSpan.counted`: days from onset through
+  `closed_on`); `docs/mcp/authoring-contract.md` (the episode's `closed_on`); **Status:** current
+
+### E-S200: Wellness changes start before the reported onset and outlast the symptoms
+- **Claim:** wearable studies compare an illness against a pre-illness baseline. LnRMSSD was lower on days -2 and -1
+  before a positive test (n = 7, baseline the 30 days before); COVID-positive resting HR returned to baseline after
+  79 days on average, sleep after about 24. A repository simulation (Gaussian): 7 ill nights at +2.5 SD in a
+  28-night reference move its median +0.41 SD and widen its spread 1.39 times, so a lingering night at +1 SD reads z
+  0.45 (normal) instead of 1.08 (mild), and the bias lasts 28 days. traen leaves the days of a recorded illness out
+  of the 28-day references (chronic band, HRV reference), reaching back up to 56 days for 28 days outside it, and
+  keeps them in each night's own reading, the 7-day mean, the acute band and the HRV trend. No source tests that
+  rule: it is a heuristic.
+- **Source:** [Radin 2021](sources/radin-2021-covid-wearable-recovery.md),
+  [Parpa 2025](sources/parpa-2025-hrv-covid-soccer.md); arithmetic
+- **Strength:** study (cohort, COVID-19); none for the rule
+- **Checked:** 2026-12-09, by sport-science-reviewer, for illness registration (pre review; Radin main text, Parpa
+  abstract and part of the methods)
+- **Used in:** `traen/analytics/wellness_view.py` (`reference_days`, `_chronic_points`, `ILL_REACH_DAYS`,
+  `ILL_GAP`); **Status:** current
+
+### E-S201: Overreaching is diagnosed by excluding infection
+- **Claim:** telling non-functional overreaching from the overtraining syndrome depends on "the clinical outcome and
+  exclusion diagnosis", including "the exclusion of organic diseases or infections". An illness also produces the
+  overreach flag's own evidence (a higher rating, heart-rate drift; the case report behind E-S41). So an HRV-trend concern dated inside a
+  recorded illness does not confirm overreach: the flag stays a candidate with the illness shown, and every evidence
+  row dated inside an illness carries its id. An adverse wellness day inside an illness still withholds headroom.
+- **Source:** [Meeusen 2013](sources/meeusen-2013-overtraining-consensus.md); E-S41
+- **Strength:** consensus (abstract)
+- **Checked:** 2026-12-09, by sport-science-reviewer, for illness registration (pre review)
+- **Used in:** `traen/analytics/execution_flags.py` (`flags_from_rows`, `adverse_wellness_days`,
+  `wellness_evidence`); **Status:** current
