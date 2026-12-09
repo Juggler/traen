@@ -52,7 +52,7 @@ READ_METRICS = (WellnessMetric.OVERNIGHT_HRV, WellnessMetric.RESTING_HR, Wellnes
 #: The metrics read on their band rather than as the HRV trend.
 BANDED = (WellnessMetric.RESTING_HR, WellnessMetric.SLEEP_DURATION)
 #: How many rated sessions are shown, newest first.
-RATED_SHOWN = 5
+RATED_SHOWN = 3
 #: The word for a 7-day mean the view does not score (fewer than its 5 nights, or no band yet): the HRV
 #: trend's own word for too few nights.
 INSUFFICIENT = "insufficient_data"

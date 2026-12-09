@@ -1277,8 +1277,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/analytics/audit/baselines.py` (`_projected`, `previous_week`), `traen/analytics/audit/ramp.py`
   (`_long_run_spike`, `_depends_on_planned`: `by minutes` or `by distance`), `traen/analytics/audit/dated.py`
   (`planned_exposures`, a run's estimated km), `traen/coach/dose.py` (projected and done labelled apart: the table's
-  `vs_avg_28d_min`, `run_spike` by minutes and by distance (`_distance_spike`, WORKLOG D229), and `changed`'s run spike
-  on each side whose reference is projected, `_spike_change`, WORKLOG D201); **Status:** current
+  `avg_week_min_28d`, its difference beside it, WORKLOG D232, `run_spike` by minutes and by distance
+  (`_distance_spike`, WORKLOG D229), and `changed`'s run spike on each side whose reference is projected,
+  `_spike_change`, WORKLOG D201); **Status:** current
 
 ### E-S138: A swim send-off is the start-to-start clock of one repetition (definition)
 - **Claim:** "N × D on T" means each repetition starts T after the previous one, so one round's clock is

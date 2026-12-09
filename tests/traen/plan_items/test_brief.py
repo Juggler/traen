@@ -295,8 +295,9 @@ def _part(text: str, title: str) -> tuple[int, int]:
 # and the budget, and its fallback is the orchestrator's open question (D200). The weeks back and ahead
 # joined the never-cut part under the dose part's mark (D225), measured with it at 3,118 and 3,363; joined
 # with each week day by day (D223) and the weeks' rehab column, 3,795 and 4,040; with the weeks' legend
-# naming how each load is had and ``-`` where nothing is stored, 3,955 and 4,131 (2026-12-09). The mark
-# itself is set at the parts' largest, below.
+# naming how each load is had and ``-`` where nothing is stored, 3,955 and 4,131; with coaching precision
+# step C and its trims (D229 to D232), 3,991 and 4,167 (2026-12-09). The mark itself is set at the parts'
+# largest, below.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     with session_scope(engine) as s:
@@ -348,7 +349,7 @@ def _plan_at_its_largest(engine) -> None:
     and the runs of the two weeks before last are planned and matched, so the run calibration prints (D230).
     The latest readings at their largest (D232): beside the fixture's open illness (``illness_onset``), one
     closed in the 28 days; HRV, resting HR and sleep on nights that differ; and the five newest sessions
-    rated, each linked to its session of 2026-W47 with its workout type."""
+    rated (the three newest print), each linked to its session of 2026-W47 with its workout type."""
     from tests.traen.candidate_fixtures import add_candidate
     from tests.traen.wellness_fixtures import add_garmin_day
     from traen.coach.commitments import put_commitment
@@ -437,15 +438,16 @@ def _plan_at_its_largest(engine) -> None:
 # and the phase without its method (23,576 characters), where it used to leave them out (21,568): the
 # owner's 24,000 is there so the dose does not push goals and phase out (D200). Then every anchor went on
 # record, each run done records a lap and the runs of two weeks are planned and matched, so the run spike
-# by distance, the anchors line and the run calibration print (D229, D230): 6,425 on the peak day (dose
-# 5,017 at character 347, 20.9 %; the weeks 1,408, 5.9 %), 6,293 on the label-heavy day; the peak day's
-# brief 23,960, its goals and phase kept (2026-12-09).
-# With the latest readings at
-# their largest (D232: a closed and an open illness, readings on two nights, five rated sessions) the
-# `latest` line is 545 characters where it was 64 on the same fixture, and the dose and the weeks 6,494 on
-# the peak day (6,013 before) and 6,362 on the label-heavy one (5,881): over the mark, which is not raised
-# here; the peak day's brief then leaves the goals and phase out (22,170), 30 characters over the 24,000
-# that kept them (23,549 before).
+# by distance, the anchors line and the run calibration print (D229, D230): 6,425 on the peak day, the
+# brief 23,960 with goals and phase kept. With the latest readings at their largest too (D232: a closed and
+# an open illness, the HRV a night behind the others, five sessions rated), joined: 6,906 on the peak day
+# (dose 5,497, weeks 1,409), the brief leaving goals and phase out (22,582), and 6,774 on the label-heavy
+# day, its never-cut part 24,343, over the default. Trimmed so it fits again (D232): ``latest`` 545 to 463
+# characters, the weeks' legend 371 to 297, the brief saying the sports columns once, and the dose's
+# zero counts, the spike's minutes reference and the difference cells' basis word said where they first
+# stand: 6,378 on the peak day (dose 5,043 at character 347, 21.1 %; the weeks 1,335 at 5,412, 5.6 %), the
+# brief 23,914 with goals one line each and the phase without its method; 6,246 on the label-heavy day,
+# its never-cut part 23,717 (2026-12-09).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:

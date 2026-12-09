@@ -12,10 +12,10 @@ named below.
 which amends D198's "no flag"). Never a week-over-week ratio (E-S20) and never planned ÷ 28-day average, the
 acute:chronic ratio the audit refuses by design (E-S35). The table's two difference columns,
 ``vs_prev_week_min`` and ``vs_avg_28d_min``, are subtraction only, signed whole minutes of the
-figures shown beside them, each with the basis word of the figure it is taken from: an additive
-difference avoids the ratio's artefacts (its dependence on direction and on the divisor's
-variance), and predicts injury no better (E-S193), so it is a fact printed for a turn that does no
-arithmetic across columns, and nothing more. ``audit-no-acwr`` reads this module with the audit's
+figures shown beside them, whose cells carry the basis word (``done``, ``projected``), said there
+once (WORKLOG D232): an additive difference avoids the ratio's artefacts (its dependence on direction
+and on the divisor's variance), and predicts injury no better (E-S193), so it is a fact printed for a
+turn that does no arithmetic across columns, and nothing more. ``audit-no-acwr`` reads this module with the audit's
 and fails a ``wow_ratio``, a division by or of a 28-day or previous-week figure, or any division in
 the functions that compute a difference (``_less``, ``_signed``, ``_sport_row``, ``_sport_change``),
 here. The only percentages are the run spike's (:func:`_run_spike`), the longest planned run
@@ -63,8 +63,8 @@ this module reads it and renders it, nothing more:
   week after today the average and the longest are labelled projected, the planned days counted on
   the week line's ``baseline``, and the executed longest through today shown beside them, dated;
 - **intensity counted two ways** (E-S188, E-S149): minutes low/mid/high per sport with the
-  effort-fallback and unresolved minutes, and the sessions: hard ones and the quality that is not
-  hard, dated, and the seam, the previous week's last hard session;
+  effort-fallback and unresolved minutes where there are any, and the sessions: hard ones and the
+  quality that is not hard, dated, and the seam, the previous week's last hard session;
 - **specificity as facts side by side** (E-S190): the week item's role and hours, the goal and
   the phase in ``state``, each sport's minutes and longest; no score; rehab on its own row, beside
   strength (``audit.common.REHAB_TYPES``, WORKLOG D223), here and in ``absorbed_28d``;
@@ -106,9 +106,10 @@ never by text.
 
 **The brief opens with the same facts** (review item 2): :func:`brief_dose` reads this ISO week and
 the next with :func:`read_dose` and lays them out as plain lines (:func:`dose_lines`), each field
-under its name here, the TSV tables as rendered, so the brief and the write answer print each number
-once, from here. The brief takes it injected (``traen.coach.items.brief``: its package must not reach
-the commitments this module's reads do).
+under its name here, the TSV tables as rendered (the sports table's column names once, over the first
+week), so the brief and the write answer print each number once, from here. The brief takes it
+injected (``traen.coach.items.brief``: its package must not reach the commitments this module's reads
+do).
 """
 
 from __future__ import annotations
@@ -290,7 +291,6 @@ def _sport_row(row: SportRamp, *, prev_basis: str | None) -> dict:
     vs_average = "-" if not endurance else _less(row.planned_minutes, row.baseline_weekly_minutes_28d)
     if endurance and _projected(row):
         average += " projected"
-        vs_average += " projected"
     return {
         "sport": row.sport,
         "sessions": str(row.session_count) + (
@@ -301,8 +301,7 @@ def _sport_row(row: SportRamp, *, prev_basis: str | None) -> dict:
         "prev_week_min": (
             "-" if row.prev_week_done_minutes is None else f"{_n(row.prev_week_done_minutes)} {prev_basis}"),
         "vs_prev_week_min": (
-            "-" if row.prev_week_done_minutes is None
-            else f"{_less(row.planned_minutes, row.prev_week_done_minutes)} {prev_basis}"),
+            "-" if row.prev_week_done_minutes is None else _less(row.planned_minutes, row.prev_week_done_minutes)),
         "avg_week_min_28d": average,
         "vs_avg_28d_min": vs_average,
         "longest_planned_min": _n(row.longest_planned_minutes),
@@ -322,11 +321,13 @@ def _against(planned: float, reference: float) -> str:
 
 
 def _minutes_spike(run: SportRamp) -> str:
-    """The spike by minutes: the 30-day longest (:func:`_longest_text`) and, on a week after today, the
-    longest done as well, since the projected reference can hold a run still only planned (E-S137) and the
-    source measured runs done."""
+    """The spike by minutes against the 30-day longest, labelled projected where it is, and, on a week after
+    today, against the longest done as well, since the projected reference can hold a run still only planned
+    (E-S137) and the source measured runs done. The reference's minutes and day are the run row's
+    ``longest_30d_min`` (:func:`_longest_text`), said there once."""
     planned = run.longest_planned_minutes
-    line = f"by minutes: {_against(planned, run.longest_minutes_30d)} the 30-day longest ({_longest_text(run)})"
+    line = f"by minutes: {_against(planned, run.longest_minutes_30d)} the 30-day longest" + (
+        ", projected" if _projected(run) else "")
     done = run.longest_executed_minutes_30d
     if _projected(run) and done != run.longest_minutes_30d:
         line += f"; {_against(planned, done)} the longest done" if done else "; no run done in the 30 days"
@@ -390,7 +391,8 @@ def _run_spike(rows: Sequence[SportRamp]) -> str | None:
 
 
 def _intensity_text(week: WeekAudit) -> str:
-    """Planned minutes per sport by domain, then what fell back or did not resolve (E-S188, E-S149)."""
+    """Planned minutes per sport by domain, then what fell back or did not resolve (E-S188, E-S149), each left
+    out at 0, as the rest days' counts are (:func:`day_lines`)."""
     parts: list[str] = []
     for sport in week.distribution.sports:
         bands = [(name, minutes) for name, minutes in (
@@ -401,7 +403,9 @@ def _intensity_text(week: WeekAudit) -> str:
         return "no run, ride or swim planned"
     fallback = sum(s.fallback_minutes for s in week.distribution.sports)
     unresolved = sum(s.unresolved_minutes for s in week.distribution.sports)
-    return "; ".join(parts) + f"; {_n(fallback)} min by RPE or open default, {_n(unresolved)} unresolved"
+    rest = [f"{_n(minutes)} min {words}" for minutes, words in (
+        (fallback, "by RPE or open default"), (unresolved, "unresolved")) if minutes >= 0.5]
+    return "; ".join([*parts, *rest])
 
 
 def _dated(refs: Sequence[HardSessionRef]) -> str:
@@ -879,26 +883,28 @@ def _value(value: float | None, spec: str) -> str:
     return "-" if value is None else f"{value:{spec}}".removesuffix(".0")
 
 
-def _reading(reading: Reading | None, metric: str, *, dated: bool) -> str:
+def _reading(reading: Reading | None, metric: str, newest: dt.date) -> str:
     """``HRV 52 ms (6) vs 55 (27) low_outside, 49``: the 7-day mean and its nights against the 28-day median and
-    its nights, the view's word, then the night's own value; dated when the readings' nights differ."""
+    its nights, the view's word, then the night's own value; its night named only when it is not ``newest``,
+    the night the head names."""
     name, unit, spec = _READING_TEXT[metric]
     if reading is None:
         return f"{name} none in {STATE_DAYS} days"
-    day = f" {reading.night.isoformat()}" if dated else ""
+    day = "" if reading.night == newest else f" {reading.night.isoformat()}"
     return (f"{name}{day} {_value(reading.mean_7d, spec)} {unit} ({reading.nights_7d}) vs "
             f"{_value(reading.median_28d, spec)} ({reading.nights_28d}) {reading.word}, "
             f"{_value(reading.value, '.0f')}")
 
 
 def _readings_text(readings: dict[str, Reading | None]) -> str:
-    """The readings under :data:`READINGS_HEAD`, their night named once when they share it."""
-    nights = {r.night for r in readings.values() if r is not None}
+    """The readings under :data:`READINGS_HEAD`, headed by the newest of their nights, each other night named on
+    its reading alone."""
+    nights = [r.night for r in readings.values() if r is not None]
     if not nights:
         return f"HRV, resting HR and sleep none in {STATE_DAYS} days"
-    shared = len(nights) == 1 and None not in readings.values()
-    head = f"to {next(iter(nights)).isoformat()}, {READINGS_HEAD}" if shared else READINGS_HEAD
-    return f"{head}: " + "; ".join(_reading(r, metric, dated=not shared) for metric, r in readings.items())
+    newest = max(nights)
+    return (f"to {newest.isoformat()}, {READINGS_HEAD}: "
+            + "; ".join(_reading(r, metric, newest) for metric, r in readings.items()))
 
 
 def _illness_text(spans: Sequence[IllnessSpan] | None) -> str:
@@ -1071,16 +1077,24 @@ def _labelled(label: str, value: str) -> list[str]:
 
 def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
     """A dose as plain lines, each field under the name ``put_sessions``' ``dose`` gives it: the
-    state, then each week headed by its ISO week (and its name in ``names``) and its ``week`` line.
-    No ``changed`` and no ``audit_flags``: the brief reads no write (WORKLOG D231)."""
+    state, then each week headed by its ISO week (and its name in ``names``) and its ``week`` line. The
+    sports tables' column names are said once, over the first week's; a later week's rows name that week's
+    columns as theirs. No ``changed`` and no ``audit_flags``: the brief reads no write (WORKLOG D231)."""
     names = names or {}
     state = dose.state
     lines = [f"goal: {state.goal}", f"phase: {state.phase}", *_labelled("absorbed_28d", state.absorbed_28d),
              f"intensity_28d: {state.intensity_28d}", f"anchors: {state.anchors}",
              f"deviations_28d: {state.deviations_28d}", f"latest: {state.latest}"]
+    headed: str | None = None
     for week in dose.weeks:
         name = f" {names[week.iso_week]}" if week.iso_week in names else ""
-        lines += [f"{week.iso_week}{name}: {week.week}", *_labelled("sports", week.sports)]
+        lines.append(f"{week.iso_week}{name}: {week.week}")
+        header, _, rows = week.sports.partition("\n")
+        if headed is not None and header == "\t".join(SPORT_COLUMNS) and rows:
+            lines += [f"sports ({headed}'s columns):", *rows.splitlines()]
+        else:
+            lines += _labelled("sports", week.sports)
+            headed = headed or week.iso_week
         if week.run_spike is not None:
             lines.append(f"run_spike: {week.run_spike}")
         lines += [f"intensity: {week.intensity}", f"hard: {week.hard}", f"days: {week.days[0]}", *week.days[1:]]

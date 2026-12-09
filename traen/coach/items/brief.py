@@ -102,9 +102,11 @@ FIXED_MARK_CHARS = 18_000
 #: 22,701 of 24,000, no cut). With the run spike by distance beside the minutes (D229), the anchors
 #: line and the run calibration (D230), the anchors' values moved out of ``intensity_28d``, every anchor
 #: on record, each run done with a lap and six runs matched: 6,425 (dose 5,017, weeks 1,408) on the peak
-#: day, 6,293 on the label-heavy day; the peak day's brief 23,960 of 24,000, goals and phase kept in their
-#: cut forms; on D200's plan 4,325 (dose 3,357, weeks 968; the brief 22,923, no cut) (2026-12-09).
-DOSE_MARK_CHARS = 6_450
+#: day. With the latest readings as values at their largest too (D232), 6,906, the goals and phase pushed
+#: out, so the dose and weeks were trimmed (D232): joined, 6,378 (dose 5,043, weeks 1,335) on the peak day,
+#: its brief 23,914 of 24,000 with goals one line each and the phase without its method; 6,246 on the
+#: label-heavy day; on D200's plan 3,991 (dose 3,097, weeks 894; the brief 22,589, no cut) (2026-12-09).
+DOSE_MARK_CHARS = 6_400
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.

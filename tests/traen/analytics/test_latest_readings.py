@@ -1,6 +1,6 @@
 """The dose's latest readings as values (WORKLOG D232): the ``wellness`` tool's own numbers, read on the same ill
 days; the view's words where too few nights stand (the science pre-review's tests for C4); Garmin's 7-day HRV
-average never read; the five newest ratings with what they rated; the illnesses open or in the 28 days, or none
+average never read; the three newest ratings with what they rated; the illnesses open or in the 28 days, or none
 read on a role that cannot read the plan store. Made-up data only; the clock is pinned.
 """
 
@@ -117,7 +117,7 @@ def test_garmins_seven_day_hrv_average_is_never_read(athlete):
     assert _read(athlete).readings == {"overnight_hrv": None, "resting_hr": None, "sleep_duration": None}
 
 
-def test_the_newest_five_ratings_name_their_sport_the_linked_sessions_type_and_minutes(athlete):
+def test_the_newest_three_ratings_name_their_sport_the_linked_sessions_type_and_minutes(athlete):
     with use_athlete(athlete), open_session() as s:
         seed_week(week_yaml("2026-W50", [
             endurance_session(sport="run", day="mon", minutes=50, workout_type="tempo", sid="s_latestrun1"),
@@ -130,10 +130,9 @@ def test_the_newest_five_ratings_name_their_sport_the_linked_sessions_type_and_m
                          key=f"rated-{n}", workout_rpe=30 + n * 5, planned_session_id=link)
         add_activity(s, dt.datetime.combine(_day(0), dt.time(7), tzinfo=dt.UTC), minutes=20, key="unrated")
     rated = _read(athlete).rated
-    assert len(rated) == RATED_SHOWN
+    assert len(rated) == RATED_SHOWN == 3
     assert [(r.day, r.sport, r.workout_type, r.minutes, r.rpe) for r in rated] == [
-        (_day(1), "strength", "rehab", 22, 3.5), (_day(2), "run", "tempo", 52, 4.0), (_day(4), "run", None, 30, 5.0),
-        (_day(5), "bike", None, 90, 5.5), (_day(6), "swim", None, 45, 6.0)]
+        (_day(1), "strength", "rehab", 22, 3.5), (_day(2), "run", "tempo", 52, 4.0), (_day(4), "run", None, 30, 5.0)]
 
 
 def test_the_illnesses_open_or_in_the_28_days_and_none_before(athlete):

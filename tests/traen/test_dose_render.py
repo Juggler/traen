@@ -93,17 +93,16 @@ def test_a_week_after_today_labels_its_longest_projected_and_dates_the_executed_
     run = _rows(shown.sports)["run"]
     assert run["longest_30d_min"] == "100 projected (planned 2026-07-11); 80 done 2026-06-21"
     assert run["avg_week_min_28d"].endswith(" projected")
-    # Planned minus the average shown, labelled projected exactly where the average is (D201).
+    # Planned minus the average shown beside it, whose cell says projected; the difference says it no more.
     average = int(run["avg_week_min_28d"].split()[0])
-    assert run["vs_avg_28d_min"] == f"{110 - average:+d} projected"
+    assert run["vs_avg_28d_min"] == f"{110 - average:+d}"
     assert " · baseline projected, 11 of 28 days planned · " in shown.week
-    # The projected reference holds a run still only planned, so the longest done stands beside it.
-    assert shown.run_spike == (
-        "by minutes: 10 % over the 30-day longest (100 projected (planned 2026-07-11); 80 done 2026-06-21); 38 % "
-        "over the longest done")
+    # The projected reference holds a run still only planned, so the longest done stands beside it; the
+    # reference's minutes and days are the run row's, said there once.
+    assert shown.run_spike == "by minutes: 10 % over the 30-day longest, projected; 38 % over the longest done"
     # Only an executed value is called done; the previous week, wholly after today, is planned.
     assert run["prev_week_min"] == "100 planned"
-    assert run["vs_prev_week_min"] == "+10 planned"
+    assert run["vs_prev_week_min"] == "+10"
 
 
 def test_next_week_read_on_a_sunday_reads_executed():
@@ -141,7 +140,8 @@ def test_a_week_holding_today_reads_an_executed_baseline():
 def test_the_run_spike_is_the_percent_the_audits_warning_rounds_up(planned, shown, warning):
     plan = [_week("2026-W27", {"sat": ("run", planned, "long")})]
     week, out = _rendered("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)])
-    assert out.run_spike == f"by minutes: {shown} over the 30-day longest (80 done 2026-06-20)"
+    assert out.run_spike == f"by minutes: {shown} over the 30-day longest"
+    assert _rows(out.sports)["run"]["longest_30d_min"] == "80 done 2026-06-20"
     assert spike_percent(planned, 80) - 100 == int(shown.split()[0])
     spikes = [f.message for f in week.flags if f.code == "LONG_RUN_SPIKE"]
     if warning is None:
@@ -160,7 +160,7 @@ def test_the_run_spike_is_the_percent_the_audits_warning_rounds_up(planned, show
 def test_the_word_comes_from_the_comparison_and_the_number_has_no_sign(planned, shown):
     plan = [_week("2026-W27", {"sat": ("run", planned, "long")})]
     _, out = _rendered("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)])
-    assert out.run_spike == f"by minutes: {shown} the 30-day longest (80 done 2026-06-20)"
+    assert out.run_spike == f"by minutes: {shown} the 30-day longest"
 
 
 # ── the run spike by distance beside the minutes (E-S210, WORKLOG D229) ──────
@@ -196,7 +196,7 @@ def test_the_run_spike_prints_the_distance_basis_beside_the_minutes(monkeypatch,
     with no distance is counted. The flag's basis (``constants.LONG_RUN_SPIKE_BASIS``) comes first, so the
     switch flips the line with the flag."""
     monkeypatch.setattr(dose, "LONG_RUN_SPIKE_BASIS", basis)
-    minutes = "by minutes: 19 % over the 30-day longest (80 done 2026-06-20)"
+    minutes = "by minutes: 19 % over the 30-day longest"
     distance = ("by distance: est. 17.1 km (laps of its label, 90 days), 23 % over 14.0 km done 2026-06-20; 1 run "
                 "in the 30 days with no distance")
     shown = _spike_with_book(_book(), [_ran(dt.date(2026, 6, 20), 80, 14.0), _ran(dt.date(2026, 6, 25), 40, None)])
@@ -206,13 +206,13 @@ def test_the_run_spike_prints_the_distance_basis_beside_the_minutes(monkeypatch,
 
 def test_a_run_with_no_estimate_says_which_and_why():
     shown = _spike_with_book(_book(MIN_RUNG_SECONDS - 1), [_ran(dt.date(2026, 6, 20), 80, 14.0)])
-    assert shown == _in_basis_order("by minutes: 19 % over the 30-day longest (80 done 2026-06-20)",
+    assert shown == _in_basis_order("by minutes: 19 % over the 30-day longest",
                                     "by distance: no estimate for the 2026-07-04 run (too few laps)")
 
 
 def test_no_recorded_distance_in_the_30_days_is_said():
     shown = _spike_with_book(_book(), [_ran(dt.date(2026, 6, 20), 80, None)])
-    assert shown == _in_basis_order("by minutes: 19 % over the 30-day longest (80 done 2026-06-20)",
+    assert shown == _in_basis_order("by minutes: 19 % over the 30-day longest",
                                     "by distance: est. 17.1 km (laps of its label, 90 days); no run in the 30 days "
                                     "before the week recorded a distance")
 
@@ -282,6 +282,34 @@ def test_three_sweet_spot_rides_list_no_hard_session_and_three_quality_ones():
     assert shown.intensity.startswith("bike mid 225 min")
 
 
+def test_the_minutes_by_rpe_or_open_default_and_unresolved_are_left_out_at_zero():
+    """Said where they hold minutes, as the rest days' counts are; a zero is not printed twice a week."""
+    def week(fallback: float, unresolved: float) -> SimpleNamespace:
+        bike = SimpleNamespace(sport="bike", low_minutes=60.0, mid_minutes=0.0, high_minutes=0.0,
+                               fallback_minutes=fallback, unresolved_minutes=unresolved)
+        return SimpleNamespace(distribution=SimpleNamespace(sports=[bike]))
+
+    assert dose._intensity_text(week(0.0, 0.4)) == "bike low 60 min"
+    assert dose._intensity_text(week(30.0, 0.0)) == "bike low 60 min; 30 min by RPE or open default"
+    assert dose._intensity_text(week(30.0, 15.0)) == "bike low 60 min; 30 min by RPE or open default; 15 min unresolved"
+
+
+def test_the_brief_says_the_sports_columns_once_and_the_write_answer_in_each_week():
+    """The brief's later week prints its rows under the first week's column names (``dose_lines``); a session
+    write's answer keeps each week's table whole."""
+    plan = [_week("2026-W27", {"tue": ("run", 50, "easy")}), _week("2026-W28", {"sat": ("run", 70, "long")})]
+    audit = _audit(["2026-W27", "2026-W28"], plan)
+    weeks = [dose.render_week(w, item=None, today=TODAY) for w in audit.weeks]
+    state = dose.DoseState(goal="no open goal", phase="no phase holds today", absorbed_28d="none",
+                           intensity_28d="none", anchors="none", deviations_28d="none", latest="none")
+    lines = dose.dose_lines(dose.Dose(state=state, weeks=weeks), names={"2026-W27": "this week"})
+    header = "\t".join(dose.SPORT_COLUMNS)
+    assert all(w.sports.startswith(header + "\n") for w in weeks)
+    assert lines.count(header) == 1 and lines[lines.index(header) - 1] == "sports:"
+    at = lines.index("sports (2026-W27's columns):")
+    assert lines[at - 1].startswith("2026-W28: ") and lines[at + 1:at + 2] == weeks[1].sports.split("\n")[1:]
+
+
 def test_the_seam_is_the_previous_weeks_last_hard_session():
     prev = _week("2026-W26", {"tue": ("run", 50, "vo2max"), "sat": ("run", 45, "threshold")}, percent=105.0)
     plan = [prev, _week("2026-W27", {"tue": ("run", 50, "threshold")}, percent=105.0)]
@@ -302,7 +330,8 @@ def test_a_difference_is_the_whole_figures_shown_beside_it_subtracted(planned, p
                           longest_planned_minutes=planned, longest_minutes_30d=None,
                           longest_executed_minutes_30d=None, longest_executed_day_30d=None, sport="run")
     out = dose._sport_row(row, prev_basis="done")
-    assert (out["vs_prev_week_min"], out["vs_avg_28d_min"]) == (f"{shown} done", shown)
+    assert (out["vs_prev_week_min"], out["vs_avg_28d_min"]) == (shown, shown)
+    assert out["prev_week_min"].endswith(" done")
     assert int(out["planned_min"]) - int(out["prev_week_min"].split()[0]) == int(shown)
 
 
@@ -315,7 +344,8 @@ def test_the_tables_differences_carry_no_percentage_and_sit_beside_their_figures
     assert head.index("vs_avg_28d_min") == head.index("avg_week_min_28d") + 1
     assert "%" not in shown.sports
     rows = _rows(shown.sports)
-    assert rows["run"]["vs_prev_week_min"] == "+10 done"
+    # The figure says its basis; the difference beside it does not repeat it.
+    assert (rows["run"]["prev_week_min"], rows["run"]["vs_prev_week_min"]) == ("40 done", "+10")
 
 
 # ── what the write changed (item 1b, D201) ───────────────────────────────────
@@ -522,7 +552,7 @@ def test_an_unplanned_previous_week_the_athlete_ran_in_shows_its_done_minutes_no
     run = next(r for r in week.ramp.sports if r.sport == "run")
     assert run.prev_week_minutes is None and week.ramp.prev_week_total_minutes is None
     assert _rows(shown.sports)["run"]["prev_week_min"] == "90 done"
-    assert _rows(shown.sports)["run"]["vs_prev_week_min"] == "-30 done"
+    assert _rows(shown.sports)["run"]["vs_prev_week_min"] == "-30"
 
 
 def test_the_fields_the_dose_reads_stay_out_of_plan_audits_answer():
@@ -622,7 +652,8 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
         "resting HR 48.3 bpm (7) vs 47 (26) high_mild, 50; "
         "sleep (device estimate) 432 min (7) vs 450 (28) normal, 410 · "
         "session RPE 4 run long 95 min 2026-06-30, 3.5 bike 32 min 2026-06-29 · check-in answer 2026-06-29")
-    # Nights that differ are each dated; a metric with none, and too few nights for a mean, say so.
+    # The newest night heads the readings once; a reading on an older night alone names its own; a metric with
+    # none, and too few nights for a mean, say so.
     latest = LatestReadings(
         readings={"overnight_hrv": _reading("overnight_hrv", dt.date(2026, 6, 29), 49.0, None, 4, 55.0, 27,
                                             "insufficient_data"),
@@ -631,8 +662,8 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
         rated=[], illnesses=None)
     assert dose.latest_line(latest, None) == (
         "illness not read: this connection's role cannot read the plan store · "
-        f"{dose.READINGS_HEAD}: HRV 2026-06-29 - ms (4) vs 55 (27) insufficient_data, 49; resting HR none in 28 days; "
-        "sleep (device estimate) 2026-06-30 432 min (7) vs 450 (28) normal, 410 · "
+        f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 2026-06-29 - ms (4) vs 55 (27) insufficient_data, 49; "
+        "resting HR none in 28 days; sleep (device estimate) 432 min (7) vs 450 (28) normal, 410 · "
         "session RPE none in 28 days · check-in answer none in 28 days")
     empty = LatestReadings(readings=dict.fromkeys(("overnight_hrv", "resting_hr", "sleep_duration")), rated=[],
                            illnesses=())

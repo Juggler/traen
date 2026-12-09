@@ -136,7 +136,7 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
     assert run["longest_30d_min"] == "80 projected; 80 done 2026-10-04"
     assert bike["prev_week_min"] == "60 done+planned"
     # By minutes and by distance (WORKLOG D229): no lap is on record, so the long run has no estimate, and why.
-    spike = ["by minutes: 19 % over the 30-day longest (80 projected; 80 done 2026-10-04)",
+    spike = ["by minutes: 19 % over the 30-day longest, projected",
              "by distance: no estimate for the 2026-10-25 run (too few laps)"]
     assert week["run_spike"] == "; ".join(spike if dose.LONG_RUN_SPIKE_BASIS == "minutes" else spike[::-1])
     # The plan check's warning on the week, dated, last in the week (WORKLOG D231).
