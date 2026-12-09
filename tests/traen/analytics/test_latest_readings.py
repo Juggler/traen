@@ -17,7 +17,7 @@ from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_items.test_illness_days import _illness
 from tests.traen.plan_seed import seed_week
 from tests.traen.wellness_fixtures import add_garmin_day
-from traen.analytics.latest_readings import INSUFFICIENT, RATED_SHOWN, read_latest
+from traen.analytics.latest_readings import INSUFFICIENT, PROVISIONAL, RATED_SHOWN, _illnesses, read_latest
 from traen.analytics.wellness_view import get_wellness_view
 from traen.db.context import use_athlete
 from traen.db.models import (
@@ -106,6 +106,18 @@ def test_twenty_reference_nights_read_provisional(athlete):
     assert (hrv.nights_7d, hrv.nights_28d, hrv.word) == (7, 20, "provisional")
 
 
+@pytest.mark.parametrize(("nights", "word"), [(13, INSUFFICIENT), (14, f"normal {PROVISIONAL}"),
+                                              (20, f"normal {PROVISIONAL}"), (21, "normal")])
+def test_a_band_of_fewer_nights_than_a_full_reference_says_provisional_after_its_word(athlete, nights, word):
+    """Resting HR and sleep on the view's ladder: a band from 14 nights, provisional to 20, as the HRV's
+    reference reads; at 13 the view scores no word. The nights before tonight are the band's."""
+    _nights(athlete, range(nights, -1, -1))
+    latest = _read(athlete)
+    for metric in ("resting_hr", "sleep_duration"):
+        reading = latest.readings[metric]
+        assert (reading.nights_7d, reading.nights_28d, reading.word) == (7, nights, word)
+
+
 def test_garmins_seven_day_hrv_average_is_never_read(athlete):
     """Only Garmin's weekly average on file, no night: HRV reads none."""
     with use_athlete(athlete), open_session() as s:
@@ -143,6 +155,20 @@ def test_the_illnesses_open_or_in_the_28_days_and_none_before(athlete):
     latest = _read(athlete)
     assert [(span.id, span.is_open) for span in latest.illnesses] == [
         ("i_illclosed001", False), ("i_illopen00001", True)]
+
+
+def test_the_listing_is_the_28_days_to_today_while_the_references_leave_out_the_nights_of_the_reach(athlete):
+    """The window's first day is in, the day before it out; an illness there lies only in the references'
+    reach, so its nights are left out of them, but it is not listed."""
+    with use_athlete(athlete), open_session() as s:
+        seed_item(s, "i_illedge00001", _illness("resolved", _day(30), FIRST))
+        seed_item(s, "i_illreach0001", _illness("resolved", _day(34), FIRST - dt.timedelta(days=1)))
+        seed_item(s, "i_illwords0001", _illness("resolved", "about a month ago", "not stated"))
+        reach = FIRST - dt.timedelta(days=60)
+        listed, ill = _illnesses(s, FIRST, reach, TODAY)
+    assert [span.id for span in listed] == ["i_illedge00001"]
+    assert sorted(ill) == [_day(n) for n in range(34, 26, -1)]
+    assert _read(athlete).illnesses == listed
 
 
 def test_a_role_that_cannot_read_the_plan_store_reads_no_illness_and_the_bands_count_every_night(athlete, monkeypatch):

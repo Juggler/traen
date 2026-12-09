@@ -5,24 +5,28 @@ against the athlete's own band, dated, with the band's own word; never a readine
 ``wellness`` tool's, read by the wellness view's functions on the same rows and the same ill days, so the two
 never disagree; this module chooses what to read and restates no rule of the view's.
 
-- **HRV**: the overnight HRV's 7-day trend against its 28-night reference over the window
+- **HRV**: the overnight HRV's 7-day trend against its reference over the window
   (``wellness_view.compute_hrv_trend_signal``, as the ``wellness`` tool's ``hrv_trend``): the back-transformed
-  mean of the ln values of the 7 nights to its newest night and how many nights it holds, the reference's
-  median and nights, and its word: the band's (``typical``, ``low_outside``, ``high_outside``) or, while too few
-  nights stand for one, the state's (``insufficient_data``, ``provisional``), never the streak's candidate
-  words (E-S84, E-S183). That newest night's own value beside it, one night. Garmin's ``hrv_7day_avg`` is never
-  read: its method is not disclosed (E-S86).
+  mean of the ln values of the 7 nights to its newest night and how many nights it holds, against the median
+  and nights of the 28 nights before those seven, which share none with them; its word: the band's
+  (``typical``, ``low_outside``, ``high_outside``) or, while too few nights stand for one, the state's
+  (``insufficient_data``, ``provisional``), never the streak's candidate words (E-S84, E-S183). That newest
+  night's own value beside it, one night. Garmin's ``hrv_7day_avg`` is never read: its method is not disclosed
+  (E-S86).
 - **Resting HR and sleep**: each metric's band on its newest observed night in the window
-  (``wellness_view.daily_baselines`` on the metric's own ``METRIC_CFG``): the 7-day mean and its nights, the
-  28-day chronic median and its nights, the 7-day mean's level on that band (the word ``week_review``'s
-  ``7d_mean`` flags read) or ``insufficient_data`` while the view scores none, and the night's own value (E-S98).
-  Sleep is its duration, the device's estimate of total sleep time, which a wrist tracker overestimates
-  (E-S212); Garmin's sleep score is not read.
+  (``wellness_view.daily_baselines`` on the metric's own ``METRIC_CFG``): the 7-day mean to that night and its
+  nights, against the chronic median and nights of the 28 nights before that night, which hold six of the
+  mean's seven, so the two overlap; the 7-day mean's level on that band (the word ``week_review``'s ``7d_mean``
+  flags read) or ``insufficient_data`` while the view scores none, followed by :data:`PROVISIONAL` while the
+  band is (the view's ladder: from ``LADDER_PROVISIONAL_MIN_N`` nights, below ``LADDER_ESTABLISHED_MIN_N``, the
+  HRV reference's own counts); then the night's own value (E-S98). Sleep is its duration, the device's estimate
+  of total sleep time, which a wrist tracker overestimates (E-S212); Garmin's sleep score is not read.
 - **Recorded illness** (``traen.plan.items_read``, the one reader of its days, WORKLOG D221): the ill days of
   the reach the references read, handed to both as the ``wellness`` tool hands them, so the references leave
-  them out exactly as the tool's do (E-S200); then the open illnesses and the closed ones whose days fall in
-  the window. A role that cannot read the plan store (``items_readable``) reads none and is told so
-  (``illnesses`` None), never that there was none.
+  them out exactly as the tool's do (E-S200); then the illnesses listed: the open ones and those that fall in
+  the window, the 28 days to today (``IllnessSpan.overlaps``). One whose days lie only in the reach before the
+  window is not listed, though the references leave its nights out. A role that cannot read the plan store
+  (``items_readable``) reads none and is told so (``illnesses`` None), never that there was none.
 - **Session RPE**: the :data:`RATED_SHOWN` newest activities of the window with a rating, through the one
   resolution (``efficiency.resolve_effort``, the reports loaded first), each with its day, sport and minutes and
   the workout type of the session its stored link names (none for an activity with no link).
@@ -37,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.wellness_view import (
     METRIC_CFG,
+    BaselineStatus,
     HrvTrendSignal,
     baseline_day_value,
     compute_hrv_trend_signal,
@@ -56,6 +61,9 @@ RATED_SHOWN = 3
 #: The word for a 7-day mean the view does not score (fewer than its 5 nights, or no band yet): the HRV
 #: trend's own word for too few nights.
 INSUFFICIENT = "insufficient_data"
+#: Said after a band's word while its 28 days hold fewer nights than a full reference (the view's ladder,
+#: ``BaselineStatus.PROVISIONAL``): the HRV trend's own word for its reference at that count.
+PROVISIONAL = BaselineStatus.PROVISIONAL
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +82,8 @@ class Reading:
     #: The 28-day reference's median and its nights; None while too few nights stand.
     median_28d: float | None
     nights_28d: int
-    #: The view's word for the 7-day mean (the module docstring).
+    #: The view's word for the 7-day mean, on a band followed by :data:`PROVISIONAL` while it is one (the module
+    #: docstring).
     word: str
 
 
@@ -122,7 +131,8 @@ def _banded(readings: dict, metric: WellnessMetric, first: dt.date, today: dt.da
     return Reading(
         metric=metric.value, night=night, value=band.observed_value, mean_7d=band.rolling_7d_mean,
         nights_7d=band.rolling_7d_n, median_28d=band.chronic_median, nights_28d=band.chronic_n,
-        word=band.deviation_rolling_7d or INSUFFICIENT,
+        word=" ".join([band.deviation_rolling_7d or INSUFFICIENT,
+                       *([PROVISIONAL] if band.status == BaselineStatus.PROVISIONAL else [])]),
     )
 
 
@@ -153,16 +163,17 @@ def _rated(session: Session, first: dt.date, today: dt.date) -> list[Rated]:
              if (effort := resolve_effort(a, reports.get(a.raw_activity_id))).rpe is not None][:RATED_SHOWN]
     linked = plan_sessions_for_links(session, [a.planned_session_id for a, _ in rated])
 
-    def kind(link: str | None) -> str | None:
+    def workout_type(link: str | None) -> str | None:
         """The stored prescription's ``general_info.workout_type``; none for an ``other`` session, which has no
         vocabulary, and for a link that names no stored session."""
         row = linked.get(link) if link else None
         info = row.prescription.get("general_info") if row is not None and isinstance(row.prescription, dict) else None
-        kind = info.get("workout_type") if isinstance(info, dict) else None
-        return kind if isinstance(kind, str) else None
+        named = info.get("workout_type") if isinstance(info, dict) else None
+        return named if isinstance(named, str) else None
 
-    return [Rated(day=athlete_day(a.started_at), sport=a.sport_type.value, workout_type=kind(a.planned_session_id),
-                  minutes=a.duration_minutes, rpe=rpe) for a, rpe in rated]
+    return [Rated(day=athlete_day(a.started_at), sport=a.sport_type.value,
+                  workout_type=workout_type(a.planned_session_id), minutes=a.duration_minutes, rpe=rpe)
+            for a, rpe in rated]
 
 
 def read_latest(session: Session, *, first: dt.date, today: dt.date) -> LatestReadings:
