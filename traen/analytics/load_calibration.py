@@ -1,19 +1,22 @@
 """The run's planned load against its recorded load: a calibration of the load estimator (WORKLOG D230, E-S211).
 
-What the dose's ``anchors`` line closes with (``traen.coach.dose``): over the ``CALIBRATION_DAYS`` to today, each run
-an activity matched (``ActivityResult.planned_session_id``) is a pair of two estimates of one session's load, the
+The brief's dose ``calibration`` (``traen.coach.dose``): over the ``CALIBRATION_DAYS`` to today, each run session an
+activity matched (``ActivityResult.planned_session_id``) is a pair of two estimates of one session's load, the
 plan's forecast on the run's own day (``estimate_session_tss`` on ``resolver_inputs`` at ``scoring_horizon(day)``,
 the thresholds that day held: the load census's ``planned_vs_actual``, ``traen db load-census``) and the load the
 recording stored. The median of recorded ÷ planned, with its interquartile range and n, is printed once at least
 ``MIN_PAIRS`` pairs exist: the 11-30 census read 0.87, the forecast about 15 % above the recording, mostly on the
 RPE fallback.
 
-Which runs pair (the sport-science pre-review's must 9):
+Which runs pair (the sport-science pre-review's must 9, its post-review's should 5):
 
+- **one recording per session**: of a session's matched recordings the longest by minutes, so a session recorded
+  twice pairs once;
 - **done as planned in minutes**: the recording's minutes within rule 0's band of the plan's
   (``execution.in_done_band``, E-S182), so a run cut short or run long is not read as an estimator error;
-- **a measured or stated recorded load**: rule 0's bases (``execution.COMPARABLE_LOAD_BASES``: power, HR, pace,
-  RPE, a stated load), never the duration fallback, the frozen plan estimate a tick stores, or a load not derived;
+- **a load measured on the run** (:data:`MEASURED_BASES`: power, HR, pace), never a self-reported RPE or a stated
+  load, which measure nothing the forecast does not assume, the duration fallback, the frozen plan estimate a tick
+  stores, or a load not derived;
 - **a positive forecast**.
 
 Both sides' bases are counted: each recording's ``load_basis`` and each forecast's largest part
@@ -31,10 +34,14 @@ from collections import Counter
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
+from traen.enums import LoadBasis
+
 #: The days read, today included.
 CALIBRATION_DAYS = 60
 #: The fewest pairs a median is printed on.
 MIN_PAIRS = 5
+#: The recorded loads a pair takes: measured on the run (E-S211).
+MEASURED_BASES = frozenset({LoadBasis.POWER, LoadBasis.HR, LoadBasis.PACE})
 
 
 class RunCalibration(BaseModel):
@@ -69,21 +76,24 @@ def run_load_calibration(session: Session, *, today: dt.date) -> RunCalibration 
     their sources primed in one batch."""
     from traen.analytics.activity_history import activities_on_days
     from traen.analytics.audit.common import session_minutes
-    from traen.analytics.execution import COMPARABLE_LOAD_BASES, in_done_band
+    from traen.analytics.execution import in_done_band
     from traen.analytics.forecast.estimator import estimate_session_tss
     from traen.analytics.threshold_state.candidates import prime_threshold_reads
     from traen.analytics.zones_view import resolver_inputs, scoring_horizon
+    from traen.db.models import ActivityResult
     from traen.enums import SportType
     from traen.plan.loader import sessions_by_id
     from traen.timezone import athlete_day, athlete_zone
 
     zone = athlete_zone()
-    runs = [
-        a for a in activities_on_days(session, today - dt.timedelta(days=CALIBRATION_DAYS - 1), today)
-        if a.sport_type is SportType.RUN and a.planned_session_id and a.load_basis in COMPARABLE_LOAD_BASES
-        and a.load_score and a.load_score > 0
-    ]
-    planned = sessions_by_id(session, (a.planned_session_id for a in runs))
+    one: dict[str, ActivityResult] = {}
+    for a in activities_on_days(session, today - dt.timedelta(days=CALIBRATION_DAYS - 1), today):
+        held = one.get(a.planned_session_id)
+        if a.sport_type is SportType.RUN and a.planned_session_id and (
+                held is None or float(a.duration_minutes or 0) > float(held.duration_minutes or 0)):
+            one[a.planned_session_id] = a
+    runs = [a for a in one.values() if a.load_basis in MEASURED_BASES and a.load_score and a.load_score > 0]
+    planned = sessions_by_id(session, one)
     done = [(a, planned[a.planned_session_id][1]) for a in runs if a.planned_session_id in planned
             and in_done_band(float(a.duration_minutes or 0), session_minutes(planned[a.planned_session_id][1]))]
     if len(done) < MIN_PAIRS:

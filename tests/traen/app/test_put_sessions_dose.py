@@ -141,8 +141,10 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
                                  "by distance: no estimate for the 2026-10-25 run (too few laps)")
     # The plan check's warning on the week, dated, last in the week (WORKLOG D231).
     assert list(week)[-1] == "audit_flags" and week["audit_flags"] == "LONG_RUN_SPIKE 2026-10-25"
-    # No anchor is on record: each is named, none (WORKLOG D230).
-    assert state["anchors"] == "run threshold_pace none, lthr_run none; bike ftp none, lthr_bike none; swim css none"
+    # No anchor is on record: each is named, unsupported (WORKLOG D230); the run calibration is the brief's alone.
+    assert state["anchors"] == ("threshold_pace unsupported, lthr_run unsupported, ftp unsupported, lthr_bike "
+                                "unsupported, css unsupported")
+    assert "calibration" not in state
     assert week["hard"].startswith("none · quality, not hard: bike 2026-10-22")
     assert state["deviations_28d"] == "1 review: illness 0 · injury 0 · fatigue 1 · life 0 · choice 0 · plan_changed 0"
     # The latest readings as values (D232): no illness or wellness on record; the ride's watch rating, unlinked.

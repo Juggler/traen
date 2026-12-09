@@ -296,8 +296,8 @@ def _part(text: str, title: str) -> tuple[int, int]:
 # joined the never-cut part under the dose part's mark (D225), measured with it at 3,118 and 3,363; joined
 # with each week day by day (D223) and the weeks' rehab column, 3,795 and 4,040; with the weeks' legend
 # naming how each load is had and ``-`` where nothing is stored, 3,955 and 4,131; with coaching precision
-# step C and its trims (D229 to D232), 3,991 and 4,167 (2026-12-09). The mark itself is set at the parts'
-# largest, below.
+# step C and its trims (D229 to D232), 3,991 and 4,167; with an anchor nothing is selected for named
+# ``unsupported`` (D230), 4,012 and 4,188 (2026-12-09). The mark itself is set at the parts' largest, below.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     with session_scope(engine) as s:
@@ -447,7 +447,9 @@ def _plan_at_its_largest(engine) -> None:
 # zero counts, the spike's minutes reference and the difference cells' basis word said where they first
 # stand: 6,378 on the peak day (dose 5,043 at character 347, 21.1 %; the weeks 1,335 at 5,412, 5.6 %), the
 # brief 23,914 with goals one line each and the phase without its method; 6,246 on the label-heavy day,
-# its never-cut part 23,717 (2026-12-09).
+# its never-cut part 23,717. Then each anchor's staleness band where not fresh and the run calibration on a
+# line of its own, the anchors' sports said by their names (D230's review): 6,389 on the peak day (dose 5,054
+# at character 347, 21.1 %), the brief 23,925; 6,257 on the label-heavy day (2026-12-09).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -473,10 +475,11 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     assert "(zoned on lthr_run)" in intensity and "(zoned on ftp, lthr_bike, ftp 240 W 2026-10-01 fresh)" in intensity
     assert "by average HR only" in intensity
     anchors = next(line for line in _section(peak.text, "training dose").splitlines() if line.startswith("anchors: "))
-    for anchor in ("run threshold_pace 4:16 min/km 2026-04-15 stale, lthr_run 171 bpm 2026-05-01 current",
-                   "bike ftp 251 W 2026-11-10 current, lthr_bike 158 bpm 2026-10-01 current",
-                   "swim css 1:23 min/100m 2026-10-01 current", "recorded run load median 1.10 of planned"):
-        assert anchor in anchors, anchor
+    assert anchors == ("anchors: threshold_pace 4:16 min/km 2026-04-15 stale very_stale, lthr_run 171 bpm 2026-05-01 "
+                       "current aging, ftp 251 W 2026-11-10 current, lthr_bike 158 bpm 2026-10-01 current, css 1:23 "
+                       "min/100m 2026-10-01 current aging")
+    calibration = "\ncalibration: recorded run load median 1.10 of planned, 60 days (n 6,"
+    assert calibration in _section(peak.text, "training dose")
     assert "by distance: est. 17.3 km (all laps, 90 days)" in _section(peak.text, "training dose")
     assert dose + weeks <= DOSE_MARK_CHARS
     assert peak.fixed_chars - dose - weeks <= FIXED_MARK_CHARS

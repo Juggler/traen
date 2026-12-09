@@ -88,7 +88,8 @@ def test_the_dose_and_block_parts_come_second_and_third_and_are_never_cut(engine
     assert "\nsports:\nsport\tsessions\tplanned_min\tplanned_load" in expected
     assert expected.startswith("goal: ") and "\nabsorbed_28d:" in expected
     # The time in zone done follows the 28 days done against planned, the anchors it was zoned on follow it,
-    # and the deviations follow them (WORKLOG D224, D230), as in a session write's answer.
+    # and the deviations follow them (WORKLOG D224, D230), as in a session write's answer; the run calibration,
+    # the brief's alone, sits between when its pairs exist (none here).
     lines = expected.splitlines()
 
     def first(prefix: str) -> int:
@@ -96,7 +97,7 @@ def test_the_dose_and_block_parts_come_second_and_third_and_are_never_cut(engine
 
     at = first("intensity_28d: ")
     assert first("absorbed_28d:") < at < first("2026-W48 this week: ")
-    assert lines[at + 1].startswith("anchors: run threshold_pace ")
+    assert lines[at + 1].startswith("anchors: threshold_pace ")
     assert lines[at + 2].startswith("deviations_28d: ")
     # The plan check's warnings are the write's, never the brief's (WORKLOG D231).
     assert "audit_flags" not in expected

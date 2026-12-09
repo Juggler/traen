@@ -213,9 +213,10 @@ def test_a_run_with_no_estimate_says_which_and_why(monkeypatch, basis):
     shown = _spike_with_book(_book(MIN_RUNG_SECONDS - 1), [_ran(dt.date(2026, 6, 20), 80, 14.0)])
     assert shown == ("by minutes: 19 % over the 30-day longest; "
                      "by distance: no estimate for the 2026-07-04 run (too few laps)")
+    # With no recorded distance either, the missing estimate alone says why nothing is compared.
     shown = _spike_with_book(_book(MIN_RUNG_SECONDS - 1), [_ran(dt.date(2026, 6, 20), 80, None)])
     assert shown == ("by minutes: 19 % over the 30-day longest; by distance: no estimate for the 2026-07-04 run "
-                     "(too few laps); no run in the 30 days before the week recorded a distance")
+                     "(too few laps)")
 
 
 @pytest.mark.parametrize("basis", ["minutes", "distance"])

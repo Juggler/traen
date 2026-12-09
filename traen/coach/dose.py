@@ -90,9 +90,11 @@ this module reads it and renders it, nothing more:
 planned per sport (``plan_measures.done_of_planned_between``, light), the time in zone done in them
 per sport by domain, with the anchors that zoned it (``traen.analytics.intensity_done``, E-S206: the
 executed side beside the planned ``intensity``, never added to it), named alone where ``anchors``
-holds them; ``anchors`` (D230): each sport's load anchors with value, own date and the pipeline's
-status (``audit.anchors.target_anchor_statuses``, never a candidate read), then the run calibration,
-recorded ÷ planned load over the runs done as planned (``analytics.load_calibration``, E-S211); the
+holds them; ``anchors`` (D230): each sport's load anchors with value, own date, the pipeline's
+status and its staleness band where not fresh (``audit.anchors.target_anchor_statuses``, never a
+candidate read); in the brief alone, ``calibration``: recorded ÷ planned load over the runs done as
+planned (``analytics.load_calibration``, E-S211), which moves with runs done and not with a write, and
+reads the thresholds of each run's day, so a write's answer leaves it out; the
 review items' deviations by cause, the latest readings as values (:func:`latest_line`: any recorded
 illness, the HRV, resting HR and sleep against the athlete's own band, the last session RPEs, read by
 ``traen.analytics.latest_readings``, WORKLOG D232) and the check-in answer day, the next open goal
@@ -102,7 +104,8 @@ illness, the HRV, resting HR and sleep against the athlete's own band, the last 
 ``plan_audit``. :func:`read_dose` takes the caller's session: the tool (``traen.app.tools.plan``)
 reads it after the write's transaction committed, outside its lock, and a read that raises leaves
 the write standing and answers one line (:data:`DOSE_UNREADABLE`), its exception logged by type,
-never by text.
+never by text. Within the state, ``anchors`` and ``calibration`` are each contained
+(:func:`_contained`): one that raises answers its own line and the rest of the dose stands.
 
 **The brief opens with the same facts** (review item 2): :func:`brief_dose` reads this ISO week and
 the next with :func:`read_dose` and lays them out as plain lines (:func:`dose_lines`), each field
@@ -116,12 +119,15 @@ from __future__ import annotations
 
 import datetime as dt
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import get_args
 
+import structlog
 from pydantic import BaseModel, ConfigDict
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from traen.analytics.audit.anchors import OF_TO_ANCHOR
 from traen.analytics.audit.baselines import DistanceReference
 from traen.analytics.audit.dated import MAX_AUDIT_WEEKS
 from traen.analytics.audit.models import (
@@ -140,7 +146,7 @@ from traen.analytics.intensity_done import SportIntensity, ZoningAnchor
 from traen.analytics.latest_readings import LatestReadings, Rated, Reading
 from traen.analytics.load_calibration import CALIBRATION_DAYS, RunCalibration
 from traen.analytics.plan_measures import DoneOfPlannedSport
-from traen.analytics.threshold_state.models import AnchorId
+from traen.analytics.threshold_state.models import AnchorId, StalenessBand
 from traen.analytics.threshold_state.status import AnchorStanding, AnchorStatus
 from traen.output import tsv_table
 from traen.plan.dates import iso_week_of, session_date, week_monday, weekday_abbr
@@ -148,12 +154,16 @@ from traen.plan.items_read import IllnessSpan, phase_holding
 from traen.schemas.plan_items import DeviationCause, GoalFormat, PhaseFormat, ReviewFormat, WeekFormat
 
 _CFG = ConfigDict(extra="forbid")
+log = structlog.get_logger(__name__)
 
 #: The days ``state`` reads, today included.
 STATE_DAYS = 28
 
 #: What a write answers in place of ``dose`` when the dose read raised: the write stands.
 DOSE_UNREADABLE = "the dose could not be read; the write stands as answered"
+#: ``anchors`` and ``calibration`` when their read raised (:func:`_contained`): the rest of the dose stands.
+ANCHORS_UNREADABLE = "the anchors could not be read"
+CALIBRATION_UNREADABLE = "the run calibration could not be read"
 #: ``changed``'s one line for a write in which every session matched the store.
 CHANGED_NOTHING = "nothing: every session matched the store"
 #: ``changed``'s last line: what the write can move beyond the weeks it names.
@@ -184,9 +194,11 @@ class DoseState(BaseModel):
     #: The time in zone done in the 28 days to today (:func:`intensity_done_line`); its rules are
     #: ``traen.analytics.intensity_done``'s (WORKLOG D224, E-S206).
     intensity_28d: str
-    #: Each sport's load anchors today with value, date and status, then the run's recorded load against its
-    #: planned load (:func:`anchors_line`; WORKLOG D230).
+    #: Each sport's load anchors today with value, date, status and band (:func:`anchors_line`; WORKLOG D230).
     anchors: str
+    #: The run's recorded load against its planned load (:func:`calibration_text`; WORKLOG D230): the brief's
+    #: alone (the module docstring); None below its pairs.
+    calibration: str | None = None
     deviations_28d: str
     #: The latest readings as values, each dated (:func:`latest_line`, WORKLOG D232).
     latest: str
@@ -354,18 +366,17 @@ def _distance_spike(run: SportRamp) -> str | None:
     """The spike by distance (E-S07's construct, E-S210): the week's farthest planned run by its estimate
     (:func:`_estimate`) against the 30-day longest by distance, compared unrounded and shown to the tenth;
     on a projected reference the longest done as well; the window's runs with no distance counted. Without
-    a planned distance, which run has none and why, and with no distance on either side, both. None when the
-    audit read no distances."""
+    a planned distance, which run has none and why (enough to say why nothing is compared, so the reference
+    side is not said too, as ``plan_audit`` says it). None when the audit read no distances."""
     d = run.spike_distance
-    if d is None or (d.planned is None and not d.missing):
+    if d is None:
         return None
+    if d.planned is None:
+        return f"by distance: {d.missing}" if d.missing else None
     ref, planned = d.reference, d.planned
-    head = f"by distance: {_estimate(planned) if planned is not None else d.missing}"
     if ref.km is None:
-        return f"{head}; no run in the 30 days before the week recorded a distance"
-    if planned is None:
-        return head
-    line = f"{head}, {_against(planned.km, ref.km)} {_distance_reference(ref)}"
+        return f"by distance: {_estimate(planned)}; no run in the 30 days before the week recorded a distance"
+    line = f"by distance: {_estimate(planned)}, {_against(planned.km, ref.km)} {_distance_reference(ref)}"
     if ref.planned and ref.done_km != ref.km:
         line += (f"; {_against(planned.km, ref.done_km)} {km_text(ref.done_km)} done {ref.done_day.isoformat()}"
                  if ref.done_km else "; no run done in the 30 days recorded a distance")
@@ -831,45 +842,62 @@ def intensity_done_line(
     return INTENSITY_DONE_HEAD + "; ".join(sport_intensity(row, anchors) for row in rows)
 
 
-#: The load anchors ``anchors`` names, by sport, in order (``audit.anchors.OF_TO_ANCHOR``'s five).
-LOAD_ANCHORS: tuple[tuple[str, tuple[AnchorId, ...]], ...] = (
-    ("run", (AnchorId.THRESHOLD_PACE, AnchorId.LTHR_RUNNING)),
-    ("bike", (AnchorId.FTP, AnchorId.LTHR_CYCLING)),
-    ("swim", (AnchorId.CSS,)),
-)
+#: The load anchors ``anchors`` names, in order: ``audit.anchors.OF_TO_ANCHOR``'s five, run, bike and swim.
+LOAD_ANCHORS: tuple[AnchorId, ...] = tuple(anchor for _, anchor in OF_TO_ANCHOR.values())
+#: The recorded and the planned bases :func:`calibration_text` names on each side, the rest counted together.
+SHOWN_BASES = 2
 
 
 def _standing(standing: AnchorStanding | None, name: str) -> str:
-    """``lthr_run 171 bpm 2026-05-01 current``: the value the status names, its own date and the pipeline's
-    status word (``threshold_state.status``); ``css none`` when nothing is on record."""
-    if standing is None or standing.status is AnchorStatus.UNSUPPORTED or standing.display is None:
-        return f"{name} none"
-    day = standing.anchor.source_date.isoformat() if standing.anchor.source_date is not None else "undated"
-    return f"{name} {standing.display} {day} {standing.status.value}"
+    """``lthr_run 171 bpm 2026-05-01 current aging``: the value the status names, its own date, the pipeline's
+    status word (``threshold_state.status``) and the evidence's staleness band where it is not fresh and says
+    more than the status (``stale very_stale``); ``css unsupported`` when the pipeline selects nothing."""
+    if standing is None or standing.anchor is None or standing.display is None:
+        return f"{name} {AnchorStatus.UNSUPPORTED.value}"
+    anchor = standing.anchor
+    day = anchor.source_date.isoformat() if anchor.source_date is not None else "undated"
+    band = anchor.staleness_band
+    words = [standing.status.value, *([band.value] if band not in (None, StalenessBand.FRESH)
+                                       and band.value != standing.status.value else [])]
+    return " ".join([name, standing.display, day, *words])
+
+
+def _bases(counts: Mapping[str, int]) -> str:
+    """``pace 12, hr 6``, largest first; past :data:`SHOWN_BASES` the rest's pairs counted together, ``+3 other``."""
+    rest = sum(list(counts.values())[SHOWN_BASES:])
+    shown = [f"{basis} {n}" for basis, n in list(counts.items())[:SHOWN_BASES]]
+    return ", ".join([*shown, *([f"+{rest} other"] if rest else [])])
 
 
 def calibration_text(calibration: RunCalibration) -> str:
-    """``recorded run load median 0.87 of planned over 60 days (n 18, IQR 0.80-0.95; recorded on pace 12, hr 6;
-    planned on rpe 14, pace 4)``: recorded ÷ planned, its spread and both sides' bases
-    (``analytics.load_calibration``, E-S211)."""
-    bases = "; ".join(f"{side} on " + ", ".join(f"{basis} {n}" for basis, n in counts.items())
-                      for side, counts in (("recorded", calibration.recorded_bases),
-                                           ("planned", calibration.planned_bases)))
-    return (f"recorded run load median {calibration.median:.2f} of planned over {CALIBRATION_DAYS} days "
-            f"(n {calibration.n}, IQR {calibration.q1:.2f}-{calibration.q3:.2f}; {bases})")
+    """``recorded run load median 0.87 of planned, 60 days (n 18, IQR 0.80-0.95; recorded pace 12, hr 6; planned
+    rpe 14, pace 4)``: recorded ÷ planned, its spread and each side's bases (:func:`_bases`;
+    ``analytics.load_calibration``, E-S211)."""
+    return (f"recorded run load median {calibration.median:.2f} of planned, {CALIBRATION_DAYS} days "
+            f"(n {calibration.n}, IQR {calibration.q1:.2f}-{calibration.q3:.2f}; "
+            f"recorded {_bases(calibration.recorded_bases)}; planned {_bases(calibration.planned_bases)})")
 
 
-def anchors_line(statuses: Mapping[AnchorId, AnchorStanding], calibration: RunCalibration | None) -> str:
+def anchors_line(statuses: Mapping[AnchorId, AnchorStanding]) -> str:
     """``anchors``: each sport's load anchors today (:data:`LOAD_ANCHORS`), read through the pipeline only
-    (``audit.anchors.target_anchor_statuses``, ``get_threshold_state``), each with value, date and status
-    (:func:`_standing`), then the run calibration when it has its pairs (:func:`calibration_text`)."""
+    (``audit.anchors.target_anchor_statuses``, ``get_threshold_state``), each with value, date, status and band
+    (:func:`_standing`); the names say the sport."""
     from traen.analytics.threshold_state.vocabulary import anchor_name
 
-    parts = [f"{sport} " + ", ".join(_standing(statuses.get(a), anchor_name(a)) for a in ids)
-             for sport, ids in LOAD_ANCHORS]
-    if calibration is not None:
-        parts.append(calibration_text(calibration))
-    return "; ".join(parts)
+    return ", ".join(_standing(statuses.get(a), anchor_name(a)) for a in LOAD_ANCHORS)
+
+
+def _contained[T](read: Callable[[], T], fallback: T, event: str) -> T:
+    """``read()``, or ``fallback`` when it raises: one line of the state, so the rest of the dose stands. Logged
+    by the exception's type alone (its text can quote stored content). A database error is not contained: it
+    leaves the session unusable, and the whole read answers :data:`DOSE_UNREADABLE`."""
+    try:
+        return read()
+    except SQLAlchemyError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - one line of the state never breaks the dose
+        log.warning(event, error_type=type(exc).__name__)
+        return fallback
 
 
 #: Each reading's name, unit and how its values print (``latest_readings.READ_METRICS``): sleep is named the
@@ -977,8 +1005,9 @@ def phase_line(phases: Sequence[PhaseFormat], today: dt.date) -> str:
     return f"{phase.id} {' '.join(phase.title.split())}, to {phase.ends_on.isoformat()}"
 
 
-def read_state(session: Session, *, today: dt.date) -> DoseState:
-    """The state block, read in the caller's athlete scope."""
+def read_state(session: Session, *, today: dt.date, calibration: bool = False) -> DoseState:
+    """The state block, read in the caller's athlete scope; ``calibration`` for the brief (the module
+    docstring)."""
     from traen.analytics.audit.anchors import target_anchor_statuses
     from traen.analytics.intensity_done import intensity_done
     from traen.analytics.latest_readings import read_latest
@@ -990,15 +1019,27 @@ def read_state(session: Session, *, today: dt.date) -> DoseState:
 
     start = today - dt.timedelta(days=STATE_DAYS - 1)
     absorbed, _ = done_of_planned_between(session, start, today, as_of=today, light=True, rehab_apart=True)
-    statuses = target_anchor_statuses(session, evidence_date=today)
+
+    def standings() -> tuple[dict[AnchorId, AnchorStanding], str]:
+        found = target_anchor_statuses(session, evidence_date=today)
+        return found, anchors_line(found)
+
+    statuses, anchors = _contained(standings, ({}, ANCHORS_UNREADABLE), "dose anchors read failed")
     by_name = {anchor_name(anchor_id): standing for anchor_id, standing in statuses.items()}
+
+    def calibrated() -> str | None:
+        found = run_load_calibration(session, today=today)
+        return calibration_text(found) if found is not None else None
+
     return DoseState(
         goal=goal_line(items_read.open_goals(session), today),
         phase=phase_line(items_read.set_phases(session), today),
         absorbed_28d=absorbed_table(absorbed, today=today),
         intensity_28d=intensity_done_line(intensity_done(session, start=start, end=today), today=today,
                                           anchors=by_name),
-        anchors=anchors_line(statuses, run_load_calibration(session, today=today)),
+        anchors=anchors,
+        calibration=(_contained(calibrated, CALIBRATION_UNREADABLE, "dose calibration read failed")
+                     if calibration else None),
         deviations_28d=deviations_line(items_read.reviews_between(session, start, today)),
         latest=latest_line(read_latest(session, first=start, today=today), latest_answer_day(session, start, today)),
     )
@@ -1025,7 +1066,7 @@ def _place(content: dict | None) -> tuple[str, dt.date] | None:
 
 def read_dose(
     session: Session, iso_weeks: Sequence[str], *, today: dt.date, before: Mapping[str, dict | None] | None = None,
-    after: Mapping[str, dict | None] | None = None,
+    after: Mapping[str, dict | None] | None = None, calibration: bool = False,
 ) -> Dose:
     """The dose of ``iso_weeks`` (any order, repeats allowed) as stored now: the first
     ``MAX_AUDIT_WEEKS`` of them, earliest first, each from the dated audit, and the state.
@@ -1033,7 +1074,8 @@ def read_dose(
     ``before`` and ``after`` are a committed write's ``SessionsResult.before`` and ``after``, given for
     that write's answer only: ``changed`` then opens the dose, :data:`CHANGED_NOTHING` alone when
     they are empty, else the weeks as the write found them against the weeks as it left them, read in
-    one pass with the weeks as stored (``audit_read.build_write_audits``)."""
+    one pass with the weeks as stored (``audit_read.build_write_audits``). ``calibration``: the brief's
+    (:func:`read_state`)."""
     from traen.coach.audit_read import build_dated_audit, build_write_audits
     from traen.plan import items_read
 
@@ -1066,7 +1108,7 @@ def read_dose(
         changed = changed_lines(prior, written, touched, places=places) if before else [CHANGED_NOTHING]
     return Dose(
         changed=changed,
-        state=read_state(session, today=today),
+        state=read_state(session, today=today, calibration=calibration),
         weeks=[render_week(audited[iso], item=items.get(iso), today=today) for iso in shown],
         more=more,
     )
@@ -1089,6 +1131,7 @@ def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
     state = dose.state
     lines = [f"goal: {state.goal}", f"phase: {state.phase}", *_labelled("absorbed_28d", state.absorbed_28d),
              f"intensity_28d: {state.intensity_28d}", f"anchors: {state.anchors}",
+             *([f"calibration: {state.calibration}"] if state.calibration is not None else []),
              f"deviations_28d: {state.deviations_28d}", f"latest: {state.latest}"]
     headed: str | None = None
     for week in dose.weeks:
@@ -1109,8 +1152,9 @@ def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
 
 
 def brief_dose(session: Session, *, today: dt.date) -> list[str]:
-    """The brief's training dose (``traen.coach.items.brief``, which takes it injected): the state and
-    this ISO week's and the next's dose, as :func:`read_dose` reads them, as :func:`dose_lines`."""
+    """The brief's training dose (``traen.coach.items.brief``, which takes it injected): the state with its
+    ``calibration`` and this ISO week's and the next's dose, as :func:`read_dose` reads them, as
+    :func:`dose_lines`."""
     this, following = iso_week_of(today), iso_week_of(today + dt.timedelta(days=7))
-    dose = read_dose(session, [this, following], today=today)
+    dose = read_dose(session, [this, following], today=today, calibration=True)
     return dose_lines(dose, names={this: "this week", following: "next week"})
