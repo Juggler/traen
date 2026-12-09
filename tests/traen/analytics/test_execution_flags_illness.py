@@ -181,3 +181,23 @@ def test_the_threshold_pipelines_read_never_touches_the_plan_store(monkeypatch):
         assert chronic_overshoot_sports(s, as_of=as_of) == set()
         result = build_execution_flags(s, as_of=as_of)
     assert all(e.illness_id is None for f in result.flags for e in f.evidence)
+
+
+@pytest.mark.parametrize(("days_after", "marked"), [(1, ILL), (6, ILL), (7, None)])
+def test_week_reviews_wellness_flags_mark_an_hrv_trend_flag_by_its_nights(days_after, marked):
+    """``week_review``'s own wellness flags read the illness by the evidence's rule: an HRV-trend flag
+    by any of its 7 nights, another flag by its own day (``execution_flags.flag_illness``)."""
+    from traen.analytics.week import WeekSummary, WeekTotals
+
+    day = LAST_ILL + datetime.timedelta(days=days_after)
+    summary = WeekSummary.model_construct(
+        week="2026-W28", start_date=day, end_date=day, days=[], totals=WeekTotals.model_construct(),
+        wellness_flags=[
+            WellnessFlag(date=day, metric="overnight_hrv", observed=48.0, z=-1.2, level="concern_candidate",
+                         basis="hrv_7d_trend"),
+            WellnessFlag(date=day, metric="resting_hr", observed=52.0, z=1.6, level="high_strong",
+                         basis="7d_mean"),
+        ],
+    )
+    rows = summary._wellness_flags_view(AFTER_ILLNESS)
+    assert [r.get("illness_id") for r in rows] == [marked, None]

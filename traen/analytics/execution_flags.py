@@ -159,7 +159,7 @@ def hrv_trend_illness(day: datetime.date, ill_days: Mapping[datetime.date, str])
     return None
 
 
-def _flag_illness(flag, ill_days: Mapping[datetime.date, str]) -> str | None:
+def flag_illness(flag, ill_days: Mapping[datetime.date, str]) -> str | None:
     """The recorded illness a wellness flag's evidence row lies inside: an HRV-trend flag's by its
     trend's nights (:func:`hrv_trend_illness`), any other's by its day."""
     if flag.basis == "hrv_7d_trend":
@@ -177,13 +177,13 @@ def wellness_evidence(
     ill = ill_days or {}
     adverse = [
         EvidenceRow(date=day, metric=wellness_flag_label(flag), value=flag.observed,
-                    illness_id=_flag_illness(flag, ill))
+                    illness_id=flag_illness(flag, ill))
         for day, day_flags in adverse_wellness_days(flags).items()
         for flag in day_flags
     ]
     hrv = [
         EvidenceRow(date=flag.date, metric=wellness_flag_label(flag), value=flag.observed,
-                    illness_id=_flag_illness(flag, ill))
+                    illness_id=flag_illness(flag, ill))
         for flag in flags
         if flag.basis == "hrv_7d_trend"
     ]

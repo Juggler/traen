@@ -31,6 +31,7 @@ from traen.analytics.efficiency import (
     efficiency_windows,
     weekly_efficiency_from_rows,
 )
+from traen.analytics.execution_flags import flag_illness
 from traen.analytics.load_basis import LoadBasisShare, load_basis_mix, load_basis_note
 from traen.analytics.strength_execution import performed_set_count
 from traen.analytics.wellness_view import (
@@ -298,6 +299,8 @@ class WeekSummary(BaseModel):
         }
 
     def _wellness_flags_view(self, ill_days: Mapping[datetime.date, str]) -> list[dict]:
+        # A flag inside a recorded illness carries its id, by the rule the overreach evidence uses
+        # (an HRV-trend flag by any of its 7 nights: ``execution_flags.flag_illness``).
         return [
             {
                 "date": str(f.date),
@@ -306,7 +309,7 @@ class WeekSummary(BaseModel):
                 "z": f.z,
                 "level": f.level,
                 "basis": f.basis,
-                **({"illness_id": ill_days[f.date]} if f.date in ill_days else {}),
+                **({"illness_id": illness_id} if (illness_id := flag_illness(f, ill_days)) else {}),
             }
             for f in self.wellness_flags
         ]
