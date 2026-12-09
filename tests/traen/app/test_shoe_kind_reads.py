@@ -34,10 +34,12 @@ from traen.db.tenancy import provision_user
 #: on today's own set (E-S185, ``zones_view.day_inputs``): one EXISTS for an activity started today (27 to 28
 #: with no run today), and where today's run is done, as with shoes, the second set's reads (39 to 42).
 #: One more since Long sessions' bars open their activity (D217): the provider keys of the runs and rides
-#: the card draws (42 to 43; none with no run or ride, as with no shoes).
-WITH_SHOES = {"today": 25, "session": 21, "snapshot": 43, "shoes": 15}
+#: the card draws (42 to 43; none with no run or ride, as with no shoes). Two more on Today and the
+#: snapshot since D219: the Overnight panel and the body cards read the role's grant on the plan store,
+#: then the recorded illnesses (today 25 to 27, snapshot 43 to 45; with no shoes 21 to 23, 28 to 30).
+WITH_SHOES = {"today": 27, "session": 21, "snapshot": 45, "shoes": 15}
 #: The same pages for an athlete with no shoes.
-NO_SHOES = {"today": 21, "session": 18, "snapshot": 28, "shoes": 5}
+NO_SHOES = {"today": 23, "session": 18, "snapshot": 30, "shoes": 5}
 
 PAGES = {"today": "/api/today", "session": "/api/plan/sessions/s_fri0000042", "snapshot": "/api/snapshot",
          "shoes": "/api/shoes"}
