@@ -57,7 +57,7 @@
      what Claude last wrote of it. -->
 {#snippet episode(inj)}
   <div class="injury {inj.status}">
-    <span class="injloc">{inj.location}</span>
+    <span class="injloc">{capitalised(inj.location)}</span>
     <span class="on tnum">{episodeDay(inj.onset)}</span>
     <span class="on tnum">{episodeDay(inj.ended)}</span>
     <span class="injmeta">{#if inj.kind}{kindLabel[inj.kind] ?? capitalised(inj.kind)}{" · "}{/if}<span
@@ -102,7 +102,7 @@
         <div class="episodes">
           <div class="thead">
             <SectionHeader title="Injuries and illnesses" id="{uid}-inj" />
-            {#if episodes.length}<span class="colhead">Onset</span><span class="colhead">Ended</span>{/if}
+            {#if episodes.length}<span class="colhead onset">Onset</span><span class="colhead ended">Ended</span>{/if}
           </div>
           {#if episodes.length === 0}
             <p class="hint">No injuries or illnesses on record.</p>
@@ -217,7 +217,8 @@
               column-gap: var(--space-3); }
   .episodes > .thead { grid-template-columns: subgrid; }
   .episodes > .thead > :global(.sh) { grid-column: 1; }
-  .episodes > .thead > .colhead { grid-column: auto; }
+  .episodes > .thead > .colhead.onset { grid-column: 2; }
+  .episodes > .thead > .colhead.ended { grid-column: 3; }
   .episodes > .hint { grid-column: 1 / -1; }
   .injury { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: baseline; row-gap: 2px;
             padding: 10px 0; }
@@ -235,7 +236,14 @@
   .injury.resolved .injloc { color: var(--ink-1); }
   .injnote { grid-column: 1 / -1; margin: 6px 0 0; font-size: var(--fs-meta); color: var(--ink-2); }
 
-  /* Wide: the body and the thresholds on the left, the injuries beside them, under the athlete's name. */
+  /* A phone: the section's title takes its own line and the two days' names stand under it, over their
+     columns, so the title never wraps between them (the capture of 12-09 read "Injuries and / illnesses"). */
+  @media (max-width: 720px) {
+    .episodes > .thead > :global(.sh) { grid-column: 1 / -1; }
+    .episodes > .thead > .colhead { grid-row: 2; margin-top: var(--space-2); }
+  }
+
+  /* Wide: the body and the thresholds on the left, the injuries and illnesses beside them, under the athlete's name. */
   @media (min-width: 721px) {
     .athlete { display: grid; grid-template-columns: 1.15fr 1fr; grid-template-areas: "head head" "bio inj" "thr inj";
                grid-template-rows: auto auto 1fr; align-items: start; }
