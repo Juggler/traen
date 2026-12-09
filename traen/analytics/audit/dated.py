@@ -36,8 +36,9 @@ audited Monday if later), and the days up to it the executed history.
 before that day's activities when the caller hands one (``day_inputs``, ``zones_view.day_inputs``),
 every other on the threshold now, as the write stores each (``AnchorSnapshot.for_day``): its load,
 its analysis and derived intensity, its zone minutes, its heart-rate flag and, with a ``speed_book``
-(``forecast.distance.load_speed_book``), a run's estimated distance, which the running spike reads
-beside its minutes (``ramp``, WORKLOG D229) and a projected baseline counts after today.
+(``forecast.distance.speed_book_reader``, which reads the laps at the first run estimated), a run's
+estimated distance, which the running spike reads beside its minutes (``ramp``, WORKLOG D229) and a
+projected baseline counts after today.
 
 ``assemble_dated_audit`` is pure. Its DB-backed entry, which lays the draft over the stored
 sessions with the write's own parse, sits above the analytics
@@ -69,7 +70,7 @@ from traen.analytics.audit.recovery import (
     recorded_training,
 )
 from traen.analytics.audit.spacing import build_spacing_section
-from traen.analytics.forecast.distance import DistanceEstimate, SpeedBook, estimate_distance
+from traen.analytics.forecast.distance import DistanceEstimate, SpeedBookReader, estimate_distance
 from traen.analytics.forecast.estimator import estimate_session_tss
 from traen.analytics.prediction.snapshot import DayInputs, ResolverInputs
 from traen.analytics.prescription.derive import derive_week
@@ -152,7 +153,7 @@ def _week_audit(
     rehab_ids: frozenset[str],
     done: Mapping[str, dt.date],
     planned: Sequence[PlannedExposure] = (),
-    speed_book: SpeedBook | None = None,
+    speed_book: SpeedBookReader | None = None,
 ) -> WeekAudit:
     """One week's numbers and flags, from the week audit's own builders, each session read on
     ``inputs_of(session)``. ``planned`` is what a projected baseline counts after ``today``
@@ -222,9 +223,11 @@ def _week_audit(
     )
 
 
-def _run_distance(session: PlannedSession, book: SpeedBook, inputs_of: SessionInputs) -> DistanceEstimate | None:
+def _run_distance(
+    session: PlannedSession, book: SpeedBookReader, inputs_of: SessionInputs
+) -> DistanceEstimate | None:
     """A planned run's estimated distance (``forecast.distance.estimate_distance``) on its own inputs."""
-    return estimate_distance(session, book, *inputs_of(session))
+    return estimate_distance(session, book(), *inputs_of(session))
 
 
 #: The blocker an id-less drafted session earns when a live session already holds its date,
@@ -279,7 +282,7 @@ def planned_exposures(
     zone_sets: dict,
     done: Mapping[str, dt.date] | None = None,
     day_inputs: DayInputs | None = None,
-    speed_book: SpeedBook | None = None,
+    speed_book: SpeedBookReader | None = None,
 ) -> list[PlannedExposure]:
     """What a projected baseline counts (E-S137): every overlaid session from ``today`` on
     that no activity has matched yet (``done`` holds the ids that have one: their activity
@@ -292,7 +295,7 @@ def planned_exposures(
     def km(o: OverlaidSession) -> float | None:
         if speed_book is None or row_sport(o.session) != "run":
             return None
-        estimate = estimate_distance(o.session, speed_book, *on(o.date))
+        estimate = estimate_distance(o.session, speed_book(), *on(o.date))
         return None if estimate is None or estimate.metres is None else estimate.metres / 1000.0
 
     out = [
@@ -341,7 +344,7 @@ def assemble_dated_audit(
     done: Mapping[str, dt.date] | None = None,
     day_inputs: DayInputs | None = None,
     activity_kinds: ActivityKinds | None = None,
-    speed_book: SpeedBook | None = None,
+    speed_book: SpeedBookReader | None = None,
 ) -> DatedAudit:
     """Audit ``weeks`` (consecutive ISO weeks) of ``plan``, the overlaid sessions, which
     must span the week before the first one too: its sessions are each first week's
@@ -356,9 +359,9 @@ def assemble_dated_audit(
     from today on, each with its activity's athlete day: the day a done session counts as a training
     day on (``recovery``). ``day_inputs`` reads each session on the inputs of its own date (``profile`` and
     ``zone_sets`` being its ``later``); without it every session is read on ``profile`` and
-    ``zone_sets``. ``speed_book`` (the athlete's laps, ``forecast.distance.load_speed_book``) lets
-    the running spike read each planned run's estimated distance; without it the spike reads minutes
-    alone.
+    ``zone_sets``. ``speed_book`` (the athlete's laps, read when first called:
+    ``forecast.distance.speed_book_reader``) lets the running spike read each planned run's estimated
+    distance; without it the spike reads minutes alone.
 
     ``evidence_date`` is required, as on the week audit: an anchor's staleness is judged on
     the athlete's today, never on the audited weeks (#226)."""

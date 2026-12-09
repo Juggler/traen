@@ -37,7 +37,7 @@ from traen.analytics.audit.models import DatedAudit
 from traen.analytics.audit.recovery import STREAK_CAP_DAYS
 from traen.analytics.commitment_view import occurrences_for
 from traen.analytics.executed_sessions import activity_kinds, executed_days, executed_session_ids
-from traen.analytics.forecast.distance import load_speed_book
+from traen.analytics.forecast.distance import speed_book_reader
 from traen.analytics.prediction.snapshot import DayInputs
 from traen.analytics.threshold_state.status import AnchorStatus
 from traen.analytics.threshold_state.view import TARGET_ANCHORS
@@ -187,8 +187,9 @@ def _assembled(
     # both come from it, so the audit says of each anchor what every other tool says.
     statuses = target_anchor_statuses(session, evidence_date=evidence_date)
     # The athlete's laps through today, which a planned run's distance is estimated from: the running
-    # spike reads it beside the minutes (WORKLOG D229), as the screens' estimate does.
-    speed_book = load_speed_book(session, as_of=evidence_date, profile=profile, zone_sets=zone_sets)
+    # spike reads it beside the minutes (WORKLOG D229), as the screens' estimate does. Read at the first
+    # run estimated, once.
+    speed_book = speed_book_reader(session, as_of=evidence_date, profile=profile, zone_sets=zone_sets)
     # The sessions that already have their activity, each with its activity's day: those of the
     # audited weeks, which each day names done or missed, and those from today on, which a projected
     # baseline leaves to the executed side and the training days in a row count on that day.

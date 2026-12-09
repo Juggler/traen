@@ -7,8 +7,9 @@ spike and the session write's dose print it beside the minutes (WORKLOG D229). N
 written to the plan or enters load, duration or adherence.
 
 **The speed book** (:func:`load_speed_book`) is the athlete's recorded laps of the sport
-over the last ``WINDOW_DAYS`` (``FALLBACK_WINDOW_DAYS`` when the short window holds less
-than ``MIN_BOOK_SECONDS`` of that sport): each lap's timer seconds, its speed (distance
+over the last ``WINDOW_DAYS`` of the athlete's days, the day read included
+(``FALLBACK_WINDOW_DAYS`` when the short window holds less than ``MIN_BOOK_SECONDS`` of that
+sport), each day bounded at the athlete's own midnights: each lap's timer seconds, its speed (distance
 over those seconds) and its fraction of the sport's anchor on today's anchors (a run's
 speed over threshold speed, a ride's average power over FTP; None without the anchor or
 without power) and the intensity label that fraction falls in. Manual rows (no laps),
@@ -17,6 +18,9 @@ recordings with a blocking anomaly (an athlete-flagged glitch among them) and sp
 a planned walk step covers at its own speed (E-S178). A lap's average power counts its
 coasting at 0 W, so an outdoor ride's laps read below the power held while pedalling and a
 target matched to them reads somewhat long; no field says which rides were indoors.
+
+**A session that states its distance** (a run's ``general_info.estimated_distance_km``, authored)
+reads it, before any bout: it is the plan's own distance, as a bout in metres is.
 
 **A bout's speed** (:func:`bout_speed`), first rung that holds:
 
@@ -34,26 +38,29 @@ target matched to them reads somewhat long; no field says which rides were indoo
    is a population reading, so only its label is compared with the laps;
 5. else the median speed of all the sport's laps.
 
-A rung needs ``MIN_RUNG_SECONDS`` of laps; the windows and floors are heuristics (E-S179).
+A rung needs ``MIN_RUNG_SECONDS`` of laps; the windows and floors are heuristics (E-S179). The
+book's medians of rungs 4 and 5 are read once per book (:meth:`SpeedBook.median`).
 A standing or stopped rest covers no distance and a walk covers ``WALK_SPEED_MPS``. A bout
 with no time (an open step) leaves the session without an estimate rather than a partial sum.
 
 **Two readers.** :func:`estimate_distance` is the estimate itself: unrounded metres, the rungs
 that read it (:data:`Rung`) and the book's window, or why there is none (:data:`Missing`); a
-session whose every moving bout is written in metres reads its own metres. The plan audit's
-running spike compares it, unrounded, with the 30-day longest recorded distance (E-S07, E-S210).
+session that states its distance, or whose every moving bout is written in metres, reads its own.
+The plan audit's running spike compares it, unrounded, with the 30-day longest recorded distance
+(E-S07, E-S210), its book read only once a run is to be estimated (:func:`speed_book_reader`).
 :func:`estimate_distance_km` is the screens' label: a ride's estimate rounded to the kilometre,
 since equal power on other routes spreads about 12 % in distance, a run's to the tenth, and none
-for a session all in metres, whose distance is the plan's own, which the screens sum.
+for a session whose distance is the plan's own (stated, or all in metres), which the screens show.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-from collections.abc import Iterable
+import functools
+from collections.abc import Callable, Iterable
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, PrivateAttr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -65,7 +72,7 @@ from traen.enums import SportType
 from traen.intensity_domains import IntensityLabel, band_at, domain_bands
 from traen.plan.schema import PlannedSession
 from traen.schemas.interval_adherence import PlannedBout
-from traen.timezone import naive_utc
+from traen.timezone import naive_utc, utc_bounds_for_local_days
 from traen.transformers.plan_flattener import flatten_plan
 
 _CFG = ConfigDict(extra="forbid", frozen=True)
@@ -105,17 +112,20 @@ class LapSample(BaseModel):
     label: IntensityLabel | None = None
 
 
-#: How a bout's distance was read, by the module docstring's ladder: its own metres (1), its pace
-#: target (2), the laps near its power or scaled to it (3), the laps of its intensity label (4), all
-#: the sport's laps (5), and a walk at ``WALK_SPEED_MPS``. A rest in place covers nothing and is no rung.
-Rung = Literal["its metres", "pace target", "laps near its power", "laps scaled to its power", "laps of its label",
-               "all laps", "walking speed"]
+#: How a distance was read, by the module docstring's ladder: the session's stated distance, a bout's own
+#: metres (1), its pace target (2), the laps near its power or scaled to it (3), the laps of its intensity
+#: label (4), all the sport's laps (5), and a walk at ``WALK_SPEED_MPS``. A rest in place covers nothing and
+#: is no rung.
+Rung = Literal["its stated distance", "its metres", "pace target", "laps near its power", "laps scaled to its power",
+               "laps of its label", "all laps", "walking speed"]
 _RUNG_ORDER: tuple[Rung, ...] = (
-    "its metres", "pace target", "laps near its power", "laps scaled to its power", "laps of its label", "all laps",
-    "walking speed",
+    "its stated distance", "its metres", "pace target", "laps near its power", "laps scaled to its power",
+    "laps of its label", "all laps", "walking speed",
 )
 #: The rungs that read laps, and so the book's window.
-_LAP_RUNGS = frozenset(_RUNG_ORDER[2:6])
+_LAP_RUNGS = frozenset(_RUNG_ORDER[3:7])
+#: The rungs that read the plan's own distance, which the screens show without an estimate.
+_OWN_RUNGS = frozenset(_RUNG_ORDER[:2])
 #: Why a run or ride has no estimate: no structure to read, a bout with no time, too few laps for a
 #: moving bout's rung (under ``MIN_RUNG_SECONDS`` of them), or no step that covers ground.
 Missing = Literal["no structure", "an open step", "too few laps", "no moving step"]
@@ -144,15 +154,37 @@ class SpeedBook(BaseModel):
     model_config = _CFG
     laps: dict[str, list[LapSample]]
     window_days: dict[str, int]
+    _medians: dict[tuple[str, IntensityLabel | None], float | None] = PrivateAttr(default_factory=dict)
+
+    def median(self, sport: str, label: IntensityLabel | None = None) -> float | None:
+        """The duration-weighted median speed of the sport's laps, or of those placed in ``label`` alone, once
+        they hold ``MIN_RUNG_SECONDS`` (else None): rungs 4 and 5, read once per book and label."""
+        key = (sport, label)
+        if key not in self._medians:
+            laps = self.laps.get(sport) or []
+            if label is not None:
+                laps = [s for s in laps if s.fraction and s.label == label]
+            self._medians[key] = _enough(laps)
+        return self._medians[key]
+
+
+#: A speed book read on its first call (:func:`speed_book_reader`).
+SpeedBookReader = Callable[[], SpeedBook]
+
+
+def speed_book_reader(session: Session, *, as_of: dt.date, profile: dict, zone_sets: dict) -> SpeedBookReader:
+    """:func:`load_speed_book`, read on the first call and kept: the dated audit takes one, so an audit with no
+    run to estimate reads no laps."""
+    return functools.cache(lambda: load_speed_book(session, as_of=as_of, profile=profile, zone_sets=zone_sets))
 
 
 def load_speed_book(session: Session, *, as_of: dt.date, profile: dict, zone_sets: dict) -> SpeedBook:
     """The athlete's laps of each estimated sport (module docstring). ``profile`` and
     ``zone_sets`` are the page's anchors and zones (``plan_view.target_context``)."""
-    end = naive_utc(dt.datetime.combine(as_of + dt.timedelta(days=1), dt.time(), tzinfo=dt.timezone.utc))
-    # One statement for the year; the short window is a slice of it.
-    year = _lap_rows(session, end - dt.timedelta(days=FALLBACK_WINDOW_DAYS), end)
-    cut = end - dt.timedelta(days=WINDOW_DAYS)
+    # One statement for the year of the athlete's days; the short window is a slice of it.
+    start, end = utc_bounds_for_local_days(as_of - dt.timedelta(days=FALLBACK_WINDOW_DAYS - 1), as_of)
+    year = _lap_rows(session, naive_utc(start), naive_utc(end))
+    cut = naive_utc(utc_bounds_for_local_days(as_of - dt.timedelta(days=WINDOW_DAYS - 1), as_of)[0])
     short = [r for r in year if r[4] >= cut]
     laps: dict[str, list[LapSample]] = {}
     window: dict[str, int] = {}
@@ -178,7 +210,7 @@ def _lap_rows(session: Session, start: dt.datetime, end: dt.datetime) -> list[tu
         .where(
             ActivityResult.sport_type.in_([SportType.RUN, SportType.BIKE]),
             ActivityResult.started_at >= start,
-            ActivityResult.started_at < end,
+            ActivityResult.started_at <= end,
             ActivitySplit.duration_seconds >= MIN_LAP_SECONDS,
             ActivitySplit.distance_meters > 0,
         )
@@ -243,12 +275,11 @@ def bout_speed(
         return 0.0, None
     if bout.activity == "walk" or bout.own_recovery_style == "walk":
         return WALK_SPEED_MPS, "walking speed"
-    laps = book.laps.get(sport) or []
     on_anchor = reason is None and bout.intensity_of is not None
     if sport == "run" and on_anchor and bout.intensity_of in _PACE_ANCHORS and profile.get("threshold_speed"):
         return fraction * profile["threshold_speed"], "pace target"
-    placed = [s for s in laps if s.fraction]
     if sport == "bike" and on_anchor and bout.intensity_of == "ftp" and fraction > 0:
+        placed = [s for s in book.laps.get(sport) or [] if s.fraction]
         for near in (_NEAR, 2 * _NEAR):
             speed = _enough([s for s in placed if abs(s.fraction - fraction) <= near])
             if speed is not None:
@@ -258,10 +289,10 @@ def bout_speed(
         if speed is not None:
             return speed, "laps scaled to its power"
     label = band_at(domain_bands(_bout_key(sport, bout), zone_sets), fraction).label
-    speed = _enough([s for s in placed if s.label == label])
+    speed = book.median(sport, label)
     if speed is not None:
         return speed, "laps of its label"
-    speed = _enough(laps)
+    speed = book.median(sport)
     return None if speed is None else (speed, "all laps")
 
 
@@ -269,9 +300,13 @@ def estimate_distance(
     planned: PlannedSession, book: SpeedBook, profile: dict, zone_sets: dict
 ) -> DistanceEstimate | None:
     """The planned run's or ride's distance, unrounded, with the rungs that read it and the book's
-    window (:class:`DistanceEstimate`), or why there is none; None for any other sport."""
+    window (:class:`DistanceEstimate`), or why there is none; None for any other sport. A distance the
+    session states is its own and is read first (the module docstring)."""
     if planned.sport not in ESTIMATED_SPORTS:
         return None
+    stated = getattr(planned.prescription.general_info, "estimated_distance_km", None)
+    if stated:
+        return DistanceEstimate(metres=float(stated) * 1000.0, rungs=("its stated distance",))
     structure = planned.prescription.model_dump().get("session_structure")
     if not structure:
         return DistanceEstimate(missing="no structure")
@@ -304,8 +339,8 @@ def estimate_distance_km(
 ) -> float | None:
     """The screens' label (the module docstring): the planned session's estimated distance in km, a
     run's to the tenth, a ride's to the kilometre, or None: not a run or a ride, no estimate, or a
-    session whose every moving bout is in metres already."""
+    session whose distance is its own (stated, or every moving bout in metres)."""
     estimate = estimate_distance(planned, book, profile, zone_sets)
-    if estimate is None or estimate.metres is None or estimate.rungs == ("its metres",):
+    if estimate is None or estimate.metres is None or set(estimate.rungs) <= _OWN_RUNGS:
         return None
     return round(estimate.metres / 1000.0, 1 if planned.sport == "run" else 0)

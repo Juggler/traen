@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -29,9 +30,9 @@ RUN_PROFILE = {"threshold_speed": 4.0}  # 4:10 /km
 BIKE_PROFILE = {"ftp": 250.0}
 
 
-def _session(sport: str, structure: list[dict]) -> PlannedSession:
+def _session(sport: str, structure: list[dict], **general_info) -> PlannedSession:
     general = {"title": "T", "purpose": "p", "workout_type": "easy" if sport == "run" else "endurance",
-               "difficulty": 3}
+               "difficulty": 3, **general_info}
     return PlannedSession.model_validate({
         "day": "2026-12-01", "sport": sport, "title": "T", "purpose": "p",
         "prescription": {"description": "d", "general_info": general, "session_structure": structure},
@@ -197,6 +198,38 @@ def test_a_session_written_in_metres_is_its_own_distance_to_the_spike():
     assert (estimate.metres, estimate.method, estimate.window_days) == (6000.0, "its metres", None)
 
 
+def test_a_run_that_states_its_distance_reads_it_first():
+    """An authored ``estimated_distance_km`` is the session's own distance (the C1 code review): the spike reads
+    it before any bout, and the screens, which show the plan's own distance, label no estimate."""
+    book = _book("run", [(3000, 3.0, 0.75)])
+    session = _session("run", [_seg(60, rpe=(2, 3))], estimated_distance_km=12.5)
+    estimate = estimate_distance(session, book, RUN_PROFILE, {})
+    assert (estimate.metres, estimate.method, estimate.window_days) == (12500.0, "its stated distance", None)
+    assert estimate_distance_km(session, book, RUN_PROFILE, {}) is None
+    # With no structure to read and no laps, it still has its own.
+    assert estimate_distance(_session("run", [], estimated_distance_km=8.0), _book("run", []), RUN_PROFILE,
+                             {}).metres == 8000.0
+
+
+def test_the_book_reads_each_label_s_median_once():
+    book = _book("run", [(1200, 3.1, 0.775), (1200, 3.1, 0.775), (600, 4.0, 1.0)])
+    first = estimate_distance(_session("run", [_seg(30, rpe=(2, 3))]), book, RUN_PROFILE, {})
+    book.laps["run"].clear()  # a second read would find no laps: the median is the book's, kept
+    again = estimate_distance(_session("run", [_seg(45, rpe=(2, 3))]), book, RUN_PROFILE, {})
+    assert (first.method, again.method) == ("laps of its label", "laps of its label")
+    assert again.metres == pytest.approx(45 * 60 * 3.1)
+
+
+def test_the_reader_reads_the_book_at_its_first_call_and_once(monkeypatch):
+    from traen.analytics.forecast import distance
+
+    calls = []
+    monkeypatch.setattr(distance, "load_speed_book", lambda session, **kw: calls.append(kw) or _book("run", []))
+    reader = distance.speed_book_reader(None, as_of=dt.date(2026, 11, 28), profile={}, zone_sets={})
+    assert calls == []
+    assert reader() is reader() and len(calls) == 1
+
+
 def _add(s, day: dt.date, sport: SportType, laps: list[tuple[int, float, int | None]], **fields):
     row = add_activity(s, dt.datetime.combine(day, dt.time(7)), sport=sport, minutes=30, **fields)
     for order, (seconds, metres, power) in enumerate(laps):
@@ -230,3 +263,22 @@ def test_walk_laps_stay_out_of_an_easy_run(db_session):
     book = load_speed_book(db_session, as_of=today, profile=RUN_PROFILE, zone_sets={})
     km = estimate_distance_km(_session("run", [_seg(30, rpe=(2, 3))]), book, RUN_PROFILE, {})
     assert km == pytest.approx(30 * 60 * 3.1 / 1000, abs=0.05)
+
+
+def test_the_book_s_days_are_the_athlete_s(db_session):
+    """The science post-review's should 9: the window is the athlete's local days. West of UTC, a run at 21:00 on
+    the day read starts on the next UTC date and is in the book; one at 21:00 the evening before the 365th day
+    back starts inside the UTC year and is not."""
+    from traen.timezone import use_athlete_zone
+
+    today = dt.date(2026, 11, 28)
+    zone = ZoneInfo("America/New_York")
+    with use_athlete_zone(zone):
+        for day, metres in ((today, 1860.0), (today - dt.timedelta(days=365), 1500.0)):
+            at = dt.datetime.combine(day, dt.time(21), tzinfo=zone).astimezone(dt.UTC)
+            row = add_activity(db_session, at, sport=SportType.RUN, minutes=10)
+            db_session.add(ActivitySplit(activity_result_id=row.id, split_order=0, duration_seconds=600,
+                                         distance_meters=metres))
+        db_session.flush()
+        book = load_speed_book(db_session, as_of=today, profile=RUN_PROFILE, zone_sets={})
+    assert [s.speed for s in book.laps["run"]] == [3.1]

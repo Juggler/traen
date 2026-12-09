@@ -66,7 +66,7 @@ def _audit(weeks: Sequence[str], plan: Sequence[WeekFile], *, activities: Sequen
     )
     return assemble_dated_audit(
         plan=overlay, weeks=list(weeks), evidence_date=today, activities=list(activities), profile={}, zone_sets={},
-        speed_book=speed_book, anchor_staleness=anchor_staleness,
+        speed_book=(lambda: speed_book) if speed_book is not None else None, anchor_staleness=anchor_staleness,
     )
 
 
