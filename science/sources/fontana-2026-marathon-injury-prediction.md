@@ -15,7 +15,8 @@ The weekly survey asked for "pain related to running in the past 7 days" (0 none
 7 days (1-5). 307 runners (48 %) had at least one injury that changed their training. Over all 9,002 runner-weeks the
 model reached AUROC 87 % (AUPRC 52 %); over the weeks of runners not already injured, AUROC 67 % and AUPRC 8 %.
 Prior-week pain was the top feature of both models (no pain to moderate pain: OR 2.3 and 2.5); fatigue was a feature
-but in neither top six. Runners whose pain did not change their training at once often developed an injury later.
+but in neither top six. Runners whose pain did not change their training at once often developed an injury later (the
+authors' Discussion, from the models' associations; no figure given).
 Surveys answered more than 6 days late counted as missing (1.6 % of those completed).
 
 ## Limits

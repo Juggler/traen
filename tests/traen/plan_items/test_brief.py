@@ -493,7 +493,9 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # and phase kept; 6,290 on the label-heavy day (2026-12-10). Then each session's feel beside its RPE and the easy
 # runs' HR at pace, the runs seeded so it prints at the snapshot's longest line (D235): 6,571, goals and phase out;
 # trimmed (``DOSE_MARK_CHARS`` says how): 6,473 on the peak day (dose 5,138 at character 328, 21.4 %; the weeks 1,335
-# at 5,488, 5.6 %), the brief 23,990 with goals and phase kept; 6,341 on the label-heavy day (2026-12-10).
+# at 5,488, 5.6 %), the brief 23,990 with goals and phase kept; 6,341 on the label-heavy day (2026-12-10). On k from
+# the anchors (the science post-review's must 1) the line reads the fixture's +3 where the fitted line read +2, at
+# the same length: no size moved (2026-12-10).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -522,7 +524,7 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     assert anchors == ("anchors: threshold_pace 4:16 min/km 2026-04-15 stale very_stale, lthr_run 171 bpm 2026-05-01 "
                        "current aging, ftp 251 W 2026-11-10 current, lthr_bike 158 bpm 2026-10-01 current, css 1:23 "
                        "min/100m 2026-10-01 current aging")
-    assert "· easy runs HR at pace +2 bpm, 21d (6) vs 56d before (6); RPE/feel 3.5/4 vs 3.5/3.5; pace 0.79" in latest
+    assert "· easy runs HR at pace +3 bpm, 21d (6) vs 56d before (6); RPE/feel 3.5/4 vs 3.5/3.5; pace 0.79" in latest
     calibration = "\ncalibration: recorded run load median 1.10 of planned, 60 days (n 6,"
     assert calibration in _section(peak.text, "training dose")
     assert "by distance: est. 17.3 km (all laps, 90 days)" in _section(peak.text, "training dose")

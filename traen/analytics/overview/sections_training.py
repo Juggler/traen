@@ -15,12 +15,12 @@ from collections import defaultdict
 from typing import Any
 
 from traen.analytics.flagged_recording import flagged_count_sentence
-from traen.analytics.hr_at_pace import SPEED_BAND
 from traen.analytics.monotony import week_ended
 from traen.analytics.overview.collect import OverviewData
 from traen.analytics.overview.fmt import hours, mean, mmss, r0, r1, tsv
 from traen.analytics.overview.models import OverviewDepth, OverviewSection
 from traen.analytics.overview.prepare import (
+    _EF_RUN_BAND,
     PeriodTotals,
     Prepared,
     days_between,
@@ -135,7 +135,7 @@ def monthly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overvie
     if yard.ftp_w:
         band.append(f"rides >= 30 min at 55-75 % of today's FTP ({0.55 * yard.ftp_w:.0f}-{0.75 * yard.ftp_w:.0f} W)")
     if yard.threshold_speed:
-        low, high = SPEED_BAND
+        low, high = _EF_RUN_BAND
         band.append(
             f"outdoor runs >= 20 min at {low * 100:.0f}-{high * 100:.0f} % of today's threshold speed "
             f"({mmss(1000 / (low * yard.threshold_speed))}-{mmss(1000 / (high * yard.threshold_speed))}/km)"

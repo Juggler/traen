@@ -682,7 +682,7 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
         illnesses=(_ill("i_doseill0001", dt.date(2026, 6, 2), dt.date(2026, 6, 5), "resolved"),
                    _ill("i_doseill0002", dt.date(2026, 6, 27), None, "active")),
         hr_at_pace=HrAtPace(as_of=night, current=EasyRunSide(5, 2.0, 3.0, 0.791, 36.0),
-                            reference=EasyRunSide(14, 2.0, 3.0, 0.804, 41.0), slope=21.0, bpm=2.4),
+                            reference=EasyRunSide(14, 2.0, 3.0, 0.804, 41.0), k=25.3, missing=None, bpm=2.4),
     )
     # The head names the median each word is scored against, the 28 nights before the seven, and the last figure.
     assert dose.READINGS_HEAD == "7d mean (n) vs 28d before (n), 3d mean"
@@ -712,7 +712,7 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
         "resting HR none in 28 days; sleep (watch estimate) 432 min (7) vs 450 (28) normal, 410 (1) · "
         "RPE none in 28 days · easy runs HR at pace none: no threshold pace · check-in answer none in 28 days")
     two_runs = HrAtPace(as_of=night, current=EasyRunSide(0, None, None, None, None),
-                        reference=EasyRunSide(2, 3.0, 3.0, 0.8, 40.0), slope=None, bpm=None)
+                        reference=EasyRunSide(2, 3.0, 3.0, 0.8, 40.0), k=25.3, missing=None, bpm=None)
     empty = LatestReadings(readings=dict.fromkeys(("overnight_hrv", "resting_hr", "sleep_duration")), rated=[],
                            illnesses=(), hr_at_pace=two_runs)
     assert dose.latest_line(empty, None) == (

@@ -48,10 +48,11 @@ that basis (BH-75): the two used to differ, unstated, on every run with a
 grade-adjusted speed. Its agent view also says whether the session enters the
 trend. Fewer than ``_MIN_TREND_SESSIONS`` qualifying sessions on a side reads
 ``insufficient_steady_sessions``, never a trend. The trend's words are ``higher``, ``lower`` and
-``stable`` (:data:`EfTrend`), and each side carries the medians of what else moves EF: its sessions'
-RPE and feel (:func:`resolve_effort`), their speed or power ratio (the intensity ratio on the sport's
-output basis, ``_OUTPUT_BASIS``) and their minutes (WORKLOG D235, E-S219). The easy runs' HR at pace
-(``traen.analytics.hr_at_pace``) is the run reading that takes the pace mix out.
+``stable`` (:data:`EfTrend`; the stable band per sport, ``_EF_STABLE_BAND``, E-S88), and each side
+carries the medians of what else moves EF: its sessions' RPE and feel (:func:`resolve_effort`), their
+speed or power ratio (the intensity ratio on the sport's output basis, ``_OUTPUT_BASIS``) and their
+minutes (WORKLOG D235, E-S219). The easy runs' HR at pace (``traen.analytics.hr_at_pace``) is the run
+reading that takes the pace mix out.
 
 **Decoupling has a per-sport basis (audit 2.10).** The stored column keeps its
 name, ``hr_pace_decoupling``, but holds Friel's (EF1 − EF2) / EF1 drift of speed per
@@ -92,23 +93,30 @@ from traen.zone_defaults import BIKE_POWER_DEFAULTS, RUN_HR_DEFAULTS, RUN_PACE_D
 # Product heuristic with no source (E-S08): a |median rpe_delta| ≥ 0.75 over the window reads as
 # directional; inside it, reporting noise. Untuned.
 RPE_DELTA_BAND = 0.75
-# Week-vs-baseline EF changes inside ±2% read as stable (day-to-day EF noise
-# from route/heat/drift easily spans that).
+# The week's EF median against its baseline's reads as stable inside a band per sport, set from the run-to-run
+# noise measured on one athlete (E-S88): the 95th percentile of |ratio - 1| between the medians of 3 and of 10
+# steady aerobic sessions drawn at random from the same pool, 4.9 % for runs and 8.3 % for rides on the 12-10
+# snapshot. So a 3-session week reads higher or lower when its median lies beyond what drawing alone moves a
+# median of so few that far in 95 of 100 draws: a heuristic on one athlete's sessions, not a sourced value. The
+# ±2 % it replaces was passed on noise alone in 48 % of such draws for runs and 65 % for rides (E-S88).
 #
-# Gap 13 looked at the "heat" clause of that sentence and concluded it cannot be
-# checked here. Comparing uncontrolled sessions across years — different fitness,
-# season, phase, route, and filtering only on `intensity_ratio` — does not
-# estimate a temperature effect, so the archive can neither size one nor rule one
-# out. (The descriptive spread it does produce, +1.7 % from the coldest band to
-# the hottest, is a summary of confounded sessions and is NOT an effect estimate;
-# an earlier version of this comment used it as one.)
+# Gap 13 looked at the "heat" clause of the earlier band's comment (day-to-day EF noise from route, heat and drift)
+# and concluded it cannot be checked here. Comparing uncontrolled sessions across years — different fitness,
+# season, phase, route, and filtering only on `intensity_ratio` — does not estimate a temperature effect, so the
+# archive can neither size one nor rule one out. (The descriptive spread it does produce, +1.7 % from the coldest
+# band to the hottest, is a summary of confounded sessions and is NOT an effect estimate; an earlier version of
+# this comment used it as one.)
 #
-# The retired heat-conditioned doctrine stated the effect itself is well
-# supported: internal load rises for the same external pace and self-paced output
-# drops. So the band is left exactly as it was and the conditions are REPORTED
-# beside the comparison — not because the effect is small, but because nothing
-# here can identify it, and a correction fitted to noise is worse than none.
-_EF_STABLE_BAND = 0.02
+# The retired heat-conditioned doctrine stated the effect itself is well supported: internal load rises for the
+# same external pace and self-paced output drops. So nothing is adjusted for it and the conditions are REPORTED
+# beside the comparison — not because the effect is small, but because nothing here can identify it, and a
+# correction fitted to noise is worse than none.
+#: A run's week-vs-baseline EF band: ±5 %, the measured 4.9 % rounded (E-S88; the comment above).
+_EF_STABLE_BAND_RUN = 0.05
+#: A ride's week-vs-baseline EF band: ±8 %, the measured 8.3 % rounded (E-S88; the comment above).
+_EF_STABLE_BAND_BIKE = 0.08
+#: Each sport's band, by the sport's value.
+_EF_STABLE_BAND = {"run": _EF_STABLE_BAND_RUN, "bike": _EF_STABLE_BAND_BIKE}
 
 _MIN_TREND_SESSIONS = 3
 _EF_BASELINE_WEEKS = 8
@@ -263,8 +271,9 @@ def served_session_intent(a: ActivityResult) -> dict | None:
 def _run_seconds(a: ActivityResult) -> float | None:
     """The clock a run's raw speed is taken over: Garmin's moving time when stored, else
     the timer. The timer is stored in WHOLE minutes (``duration_minutes``), which on a
-    30:29 run is 1.6 % of the speed, against the EF trend's ±2 % stable band (BH-75);
-    the moving time is unrounded seconds, the clock the overview's EF reads too."""
+    30:29 run is 1.6 % of the speed, against the EF trend's stable band (±2 % when BH-75
+    found it, ±5 % since, ``_EF_STABLE_BAND_RUN``); the moving time is unrounded seconds,
+    the clock the overview's EF reads too."""
     if a.moving_duration_s and a.moving_duration_s > 0:
         return float(a.moving_duration_s)
     if a.duration_minutes and a.duration_minutes > 0:
@@ -542,7 +551,8 @@ class SessionEfficiency(BaseModel):
     #: The conditions this session was performed in (gap 13), or the named reason
     #: there are none. Reported BESIDE the decoupling and the RPE delta, never
     #: folded into either: nothing here adjusts a number for the weather, and the
-    #: effect measured over this archive is smaller than `_EF_STABLE_BAND`.
+    #: spread measured over this archive (+1.7 %, confounded) is no effect estimate
+    #: (the comment above `_EF_STABLE_BAND_RUN`).
     #:
     #: `None` only when the caller did not supply the activity's provenance —
     #: distinct from `ConditionsState.NOT_OUTDOOR`, which is an answer.
@@ -661,12 +671,12 @@ class SportEfficiencyWeek(BaseModel):
     a different season from the week being judged: measured against production,
     **74 of 243** of these comparisons for one athlete's running put a week
     against a baseline averaging more than 5 °C away, 20 of them more than 8 °C,
-    and the widest is 13.6 °C. Nothing said so, and `_EF_STABLE_BAND`'s own
-    comment named heat as one of the things it absorbs.
+    and the widest is 13.6 °C. Nothing said so, and the stable band's own
+    comment then named heat as one of the things it absorbs.
 
     Nothing is adjusted and no verdict changes. There is deliberately **no
     threshold and no note**: this archive cannot identify a temperature effect
-    at all (see `_EF_STABLE_BAND`), so a cutoff saying "these conditions were
+    at all (see `_EF_STABLE_BAND_RUN`), so a cutoff saying "these conditions were
     too different" would be a constant with nothing behind it. The medians and
     their coverage are reported; the reader judges.
 
@@ -794,7 +804,8 @@ class EfficiencySummary(BaseModel):
                     "n_week/n_baseline count those; *_not_steady_n are EF-derivable sessions the "
                     f"rule excluded; fewer than {_MIN_TREND_SESSIONS} on a side reads "
                     "insufficient_steady_sessions, never a trend. trend: higher, lower or stable "
-                    f"(within {_EF_STABLE_BAND:.0%} of the baseline median). Higher can be fitness, or "
+                    f"(within {_EF_STABLE_BAND_RUN:.0%} of the baseline median for a run, "
+                    f"{_EF_STABLE_BAND_BIKE:.0%} for a ride). Higher can be fitness, or "
                     "overload in trained athletes; lower can be heat, illness, a break, or a block not "
                     "absorbed. *_rpe_median, *_feel_median (1 very weak to 5 very strong), "
                     "*_ratio_median (run speed/threshold, ride NP/FTP) and *_minutes_median are each "
@@ -976,9 +987,9 @@ def weekly_efficiency_from_rows(
             and base_med > 0
         ):
             ratio = week_med / base_med
-            if ratio >= 1 + _EF_STABLE_BAND:
+            if ratio >= 1 + _EF_STABLE_BAND[sport]:
                 trend = "higher"
-            elif ratio <= 1 - _EF_STABLE_BAND:
+            elif ratio <= 1 - _EF_STABLE_BAND[sport]:
                 trend = "lower"
             else:
                 trend = "stable"

@@ -9,6 +9,9 @@ from pydantic import ValidationError
 from traen.analytics.efficiency import (
     _AEROBIC_IR_WINDOW,
     _EF_MIN_STEADY_MINUTES,
+    _EF_STABLE_BAND,
+    _EF_STABLE_BAND_BIKE,
+    _EF_STABLE_BAND_RUN,
     ResolvedEffort,
     decoupling_basis,
     decoupling_pct,
@@ -283,7 +286,7 @@ def test_the_weeks_rpe_vs_output_reads_no_run():
 
 def test_a_runs_ef_reads_the_moving_seconds_not_the_whole_minute_timer():
     """A 30:29 run is stored as 30 timer minutes (``round(1829 / 60)``): 1.6 % of the
-    speed, against the EF trend's ±2 % stable band. Garmin's moving time is seconds."""
+    speed, against the EF trend's stable band (±2 % when this was found). Garmin's moving time is seconds."""
     run = _act(SportType.RUN, duration_minutes=30, moving_duration_s=1829.0, distance_km=6.0, avg_hr=150)
     assert efficiency_factor(run) == pytest.approx(6000.0 / 1829.0 / 150)
     block = session_efficiency(run)
@@ -479,17 +482,36 @@ def test_the_definitions_state_the_steady_only_rule():
 
 def test_the_trend_reads_higher_lower_or_stable_and_says_both_ways_what_each_can_be():
     """The trend names a direction and not its meaning (D235, E-S219): a higher EF can be fitness or overload, a
-    lower one heat, illness, a break or a block not absorbed, both said in the definition."""
+    lower one heat, illness, a break or a block not absorbed, both said in the definition, with each sport's band."""
     baseline = [_steady_bike(weighted_power=200) for _ in range(4)]
     words = {power: weekly_efficiency_from_rows([_steady_bike(weighted_power=power) for _ in range(3)], baseline,
                                                 []).by_sport["bike"].trend
-             for power in (205, 200, 195, 203, 197)}
-    assert words == {205: "higher", 200: "stable", 195: "lower", 203: "stable", 197: "stable"}
+             for power in (217, 200, 183, 215, 185)}
+    assert words == {217: "higher", 200: "stable", 183: "lower", 215: "stable", 185: "stable"}
     definition = weekly_efficiency_from_rows(baseline, baseline, []).agent_view()["definitions"]["efficiency_factor"]
-    assert "trend: higher, lower or stable (within 2% of the baseline median)" in definition
+    assert ("trend: higher, lower or stable (within 5% of the baseline median for a run, 8% for a ride)"
+            in definition)
     assert ("Higher can be fitness, or overload in trained athletes; lower can be heat, illness, a break, or a "
             "block not absorbed") in definition
     assert "improving" not in definition and "declining" not in definition
+
+
+def test_the_stable_band_is_each_sports_measured_noise():
+    """A heuristic on one athlete's sessions (E-S88): the 95th percentile of |ratio - 1| between medians of 3 and of
+    10 steady sessions drawn from the same pool, 4.9 % for runs and 8.3 % for rides, rounded. A 3-run week 4.6 %
+    faster reads stable, 5.4 % faster higher; a ride 7.5 % up stable, 8.5 % up higher; each the same way down."""
+    assert (_EF_STABLE_BAND_RUN, _EF_STABLE_BAND_BIKE) == (0.05, 0.08)
+    assert _EF_STABLE_BAND == {"run": 0.05, "bike": 0.08}
+    runs = [_steady_run() for _ in range(4)]
+    run_words = {km: weekly_efficiency_from_rows([_steady_run(distance_km=km) for _ in range(3)], runs,
+                                                 []).by_sport["run"].trend
+                 for km in (12.65, 12.55, 11.35, 11.45)}
+    assert run_words == {12.65: "higher", 12.55: "stable", 11.35: "lower", 11.45: "stable"}
+    rides = [_steady_bike(weighted_power=200) for _ in range(4)]
+    ride_words = {power: weekly_efficiency_from_rows([_steady_bike(weighted_power=power) for _ in range(3)], rides,
+                                                     []).by_sport["bike"].trend
+                  for power in (217, 215, 183, 185)}
+    assert ride_words == {217: "higher", 215: "stable", 183: "lower", 185: "stable"}
 
 
 def test_each_side_carries_the_medians_of_what_else_moves_ef():
