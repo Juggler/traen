@@ -19,11 +19,11 @@ from traen.transformers.garmin import (
     DECOUPLING_TAIL_WINDOW_S,
     GarminTransformer,
     _aerobic_decoupling,
-    _decoupling_tail,
-    _record_power,
     _build_splits_from_laps,
     _compute_hr_load_score,
     _compute_weighted_power,
+    _decoupling_tail,
+    _record_power,
 )
 
 
