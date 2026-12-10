@@ -15,8 +15,9 @@ Contract, and again after each rewrite of a passage it flagged.
 
 **The text, in three layers** (:func:`build_layers`), each what Claude holds at that moment, rendered as one
 system prompt: a two-line framing (answer from this text alone, "not stated" when it does not say), then each
-part under a plain heading. ``definitions`` is what every conversation carries from its start: the skill's
-listing (``name: description`` from ``SKILL.md``'s frontmatter) and every published tool as one JSON object
+part under a plain heading. ``definitions`` is what every conversation carries from its start: every plugin
+skill's listing (``name: description`` from each ``SKILL.md``'s frontmatter, :func:`skill_listings`; the
+``training-evidence`` skill's theme files are not quizzed) and every published tool as one JSON object
 (``name``, ``description``, ``input_schema``: ``toolspec.description_for`` and ``schema_for``, the text the
 budget in ``traen/app/mcp/budget.py`` measures). ``skill`` adds the skill's body and the Project instructions it
 hands the athlete (``assets/project-instructions.md``). ``contract`` adds the Structured Authoring Contract as
@@ -94,7 +95,8 @@ from traen.llm.pricing import price_request  # noqa: E402
 
 _REPO = Path(__file__).resolve().parents[2]
 QUESTIONS = _REPO / "tests" / "traen" / "tool_text_quiz" / "questions.json"
-SKILL_DIR = _REPO / "plugins" / "traen" / "skills" / "athlete-notes"
+SKILLS_DIR = _REPO / "plugins" / "traen" / "skills"
+SKILL_DIR = SKILLS_DIR / "athlete-notes"
 PROJECT_INSTRUCTIONS = SKILL_DIR / "assets" / "project-instructions.md"
 
 LAYERS = ("definitions", "skill", "contract")
@@ -225,6 +227,12 @@ def read_skill(folder: Path = SKILL_DIR, project: Path = PROJECT_INSTRUCTIONS) -
                      project=project.read_text(encoding="utf-8").strip())
 
 
+def skill_listings(skills: Path = SKILLS_DIR) -> list[str]:
+    """Each plugin skill's listing, ``name: description``, by folder name: all of them sit in every conversation."""
+    return [read_skill(folder, PROJECT_INSTRUCTIONS).listing
+            for folder in sorted(skills.iterdir()) if (folder / "SKILL.md").is_file()]
+
+
 def published_tool_names() -> list[str]:
     return [name for name, _ in app_tools.iter_tools()]
 
@@ -249,8 +257,8 @@ def render_layers(*, listing: str, tools: list[str], skill_body: str, project: s
 def build_layers() -> dict[str, str]:
     """The three layers from the text as it stands in this checkout."""
     skill = read_skill()
-    return render_layers(listing=skill.listing, tools=tool_lines(), skill_body=skill.body, project=skill.project,
-                         contract=_contract_text())
+    return render_layers(listing="\n".join(skill_listings()), tools=tool_lines(), skill_body=skill.body,
+                         project=skill.project, contract=_contract_text())
 
 
 # ── matching and scoring ─────────────────────────────────────────────────────

@@ -538,10 +538,12 @@ _SURFACE_FILES = (
 )
 
 
-def test_the_plugin_holds_its_manifest_its_server_and_the_one_skill():
+def test_the_plugin_holds_its_manifest_its_server_and_its_two_skills():
     assert served_text.PLUGIN_FILES == (
         ".claude-plugin/plugin.json", ".mcp.json",
         "skills/athlete-notes/SKILL.md", "skills/athlete-notes/assets/project-instructions.md",
+        "skills/training-evidence/SKILL.md", "skills/training-evidence/references/illness.md",
+        "skills/training-evidence/references/recovery-readiness.md",
     )
 
 
@@ -639,7 +641,7 @@ def test_the_plugin_holds_exactly_its_four_files(tmp_path, change):
 
     result = served_text.check_mcp_surface(tmp_path)
     assert not result.ok
-    assert "the plugin is its manifest, its one server and the athlete-notes skill" in result.detail
+    assert "the plugin is its manifest, its one server and its skills' files" in result.detail
 
 
 @pytest.mark.parametrize("missing", ["TOOLSPEC_MODULE", "AUTHOR_MODULE"])
