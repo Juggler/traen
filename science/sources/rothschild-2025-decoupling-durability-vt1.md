@@ -7,7 +7,7 @@
 - **Population:** 51 trained cyclists
 - **Access:** open (PMC12479576); **File:** none
 - **Read:** 2026-12-10, sport-science-reviewer, through a summarising fetch of the full text (PMC12479576); the
-  citation and the abstract checked against PubMed (PMID 40402269) the same day while D238 was built
+  citation and the abstract checked against PubMed (PMID 40402269) the same day while D239 was built
 
 ## Key findings
 - Decoupling here is HR at a fixed power step before and after the prolonged ride (about 2.5 h), not half-to-half:
@@ -19,4 +19,4 @@
 Controlled feeding in the lab; free-paced field decoupling (the half-to-half figure traen stores) was not tested.
 
 ## Used by
-E-S223
+E-S224

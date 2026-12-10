@@ -62,9 +62,9 @@ _MIN_RPE_SESSIONS = 3
 _MIN_OVERSHOOT_SESSIONS = 3
 #: The adverse-execution leg of an overreach needs this many sessions under their targets, and
 #: corroboration to confirm. It once counted sessions whose HR drift reached 5 % too, a leg that left
-#: in WORKLOG D238: no source ties rising drift to overreaching, free-paced drift did not track a loss
-#: of threshold (E-S223), one session's figure is noisy (E-S187) and drift grows with duration
-#: (E-S224), so long steady sessions read as adverse evidence.
+#: in WORKLOG D239: no source ties rising drift to overreaching, free-paced drift did not track a loss
+#: of threshold (E-S224), one session's figure is noisy (E-S187) and drift grows with duration
+#: (E-S225), so long steady sessions read as adverse evidence.
 _MIN_ADVERSE_SESSIONS = 2
 _HEADROOM_COMPLETION = 0.90
 _MAX_EVIDENCE_ROWS = 6
@@ -586,7 +586,7 @@ def flags_from_rows(
         med_rpe = statistics.median(rpe_deltas) if len(rpe_deltas) >= _MIN_RPE_SESSIONS else None
 
         # Overreach: costlier than output justifies + adverse execution (sessions under their
-        # targets; no drift leg since D238, `_MIN_ADVERSE_SESSIONS`).
+        # targets; no drift leg since D239, `_MIN_ADVERSE_SESSIONS`).
         if med_rpe is not None and med_rpe >= RPE_DELTA_BAND and len(undershoot_rows) >= _MIN_ADVERSE_SESSIONS:
             # Confirmation needs the HRV concern to be contemporaneous with
             # THIS sport's adverse sessions, not merely inside the window.

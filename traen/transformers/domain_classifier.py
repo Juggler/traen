@@ -107,8 +107,8 @@ DECOUPLING_BASIS_POWER_HR = "power_hr"
 #: half) stored a figure on a 10-min jog.
 #:
 #: No reader decides on the stored figure: the drift strain label and the overreach leg left in
-#: D238, since free-paced drift did not track a loss of threshold (E-S223), one session's figure is
-#: noisy (E-S187) and drift grows with duration (E-S224). It is served (the activity detail, the
+#: D239, since free-paced drift did not track a loss of threshold (E-S224), one session's figure is
+#: noisy (E-S187) and drift grows with duration (E-S225). It is served (the activity detail, the
 #: data query, the dashboard), and ``analytics.validity.grade._MIN_SAMPLES`` derives its own floor
 #: from it. The Activity screen shows none below it: absent means not observed.
 DECOUPLING_MIN_PAIRS_PER_HALF = 1200  # 20 min of valid 1 Hz pairs per half (E-S186)
@@ -407,10 +407,10 @@ def _compute_strain(intensity_ratio: float | None) -> str | None:
     """The strain flag: ``above_threshold_avg`` when the whole-session ``intensity_ratio`` is above
     :data:`_ABOVE_THRESHOLD_IR`, else None.
 
-    No flag reads the decoupling (WORKLOG D238): one session's drift is no verdict. Free-paced HR
-    drift did not track the loss of LT1 speed (E-S223), its typical error is 1.7-2.4 points against a
-    5-point line (E-S187), and drift grows with duration, about 5 % half to half at 2 h (E-S224), so a
-    label above 5 % (``high_hr_drift`` until D238) marked normal long sessions. The figure is served
+    No flag reads the decoupling (WORKLOG D239): one session's drift is no verdict. Free-paced HR
+    drift did not track the loss of LT1 speed (E-S224), its typical error is 1.7-2.4 points against a
+    5-point line (E-S187), and drift grows with duration, about 5 % half to half at 2 h (E-S225), so a
+    label above 5 % (``high_hr_drift`` until D239) marked normal long sessions. The figure is served
     beside the label, never read by it."""
     if intensity_ratio is not None and intensity_ratio > _ABOVE_THRESHOLD_IR:
         return "above_threshold_avg"

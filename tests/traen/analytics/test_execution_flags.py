@@ -2,7 +2,7 @@
 
 The DB assembly path (fetch + week summaries + wellness coverage) is a thin
 wrapper; these cover the pure rules over pre-built rows, the adherence
-aggregate, evidence mixing, and the week iterator. No session's HR drift is evidence (WORKLOG D238).
+aggregate, evidence mixing, and the week iterator. No session's HR drift is evidence (WORKLOG D239).
 
 The comparison every rule reads (a session report's, passed in by activity id: ``comparisons``)
 is built by the real comparator (``tests.traen.adherence_fixtures``), which states its deltas as
@@ -253,7 +253,7 @@ _LONG_STEADY_RIDE = {"primary": "endurance", "structure": "continuous", "work_in
 
 @pytest.mark.parametrize("intent", [_LONG_STEADY_RIDE, _INTERVALS | {"work_intensity_basis": "avg_power/ftp"}])
 def test_long_rides_drifting_8_pct_beside_a_hard_rated_block_raise_no_overreach(intent):
-    """WORKLOG D238 (E-S223, E-S224): no session's HR drift is overreach evidence. Two 3 h rides
+    """WORKLOG D239 (E-S224, E-S225): no session's HR drift is overreach evidence. Two 3 h rides
     drifting 8 %, steady or not, beside a block rated harder than its output (a median rpe_delta at
     or above the band) and with no under-target session, raise no flag and leave no drift row;
     two under-target rides in their place still raise a candidate."""
@@ -272,7 +272,7 @@ def test_long_rides_drifting_8_pct_beside_a_hard_rated_block_raise_no_overreach(
                                                  (8.0, {"decoupling_basis": "hr_speed"})])
 def test_a_rated_run_block_raises_no_overreach_whatever_its_drift(stored, intent):
     """Runs drifting past 5 % on either stored formula (item 29b, E-S160) raise nothing: a run has
-    no rpe_delta (E-S168), and no drift is evidence (D238)."""
+    no rpe_delta (E-S168), and no drift is evidence (D239)."""
     rows = [
         _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=stored, sport_type=SportType.RUN,
              session_intent={"primary": "endurance", "structure": "continuous",

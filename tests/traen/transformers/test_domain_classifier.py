@@ -182,7 +182,7 @@ class TestConfidence:
 
 class TestStrainFlag:
     def test_the_label_reads_no_drift(self):
-        """WORKLOG D238 (E-S223, E-S224): one session's HR drift is no verdict, so the classifier
+        """WORKLOG D239 (E-S224, E-S225): one session's HR drift is no verdict, so the classifier
         takes no decoupling and the strain flag never reads one (``high_hr_drift`` is retired)."""
         assert "hr_pace_decoupling" not in inspect.signature(classify_session).parameters
         result = _make_result([_make_bout(600, "near_threshold")])
@@ -201,7 +201,7 @@ class TestStrainFlag:
         assert classify_session(result, intensity_ratio=1.051).strain == "above_threshold_avg"
 
     def test_a_3_h_ride_drifting_8_pct_stores_no_strain_label(self):
-        """The science pre-review's test (D238): a 3 h steady ride at 140 bpm whose power fades
+        """The science pre-review's test (D239): a 3 h steady ride at 140 bpm whose power fades
         200 -> 184 W stores its 8.00 % decoupling (its first 10 min left out, 85 min a half) and no
         strain label. Under the retired rule it read ``high_hr_drift``."""
         transformer = GarminTransformer()
@@ -285,7 +285,7 @@ class TestVolumeGate:
 
     def test_a_short_easy_session_is_recovery_and_no_drift_reaches_the_label(self):
         """Recovery is decided by intensity, duration and load; HR drift is no condition
-        (session stimulus W4a, decision D4), and since D238 the classifier takes no drift at all
+        (session stimulus W4a, decision D4), and since D239 the classifier takes no drift at all
         (:class:`TestStrainFlag`): a 40-min easy run is recovery, with no strain."""
         result = _make_result([_make_bout(2400, "easy")])
         intent = classify_session(result, total_duration_s=2400, intensity_ratio=0.60, load_score=25.0)

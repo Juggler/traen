@@ -778,7 +778,7 @@ class TestTwoReps:
 
 class TestAerobicMerge:
     """Three or more bouts on a power or speed stream, none of them at tempo or above, are one
-    continuous effort (WORKLOG D238, ``bout_detector._one_aerobic_effort``): the seconds at tempo or
+    continuous effort (WORKLOG D239, ``bout_detector._one_aerobic_effort``): the seconds at tempo or
     above stay under 10 % of the work window's readings, and a run needs its grade channel to show
     no hill reps (at most 10 % of its graded moving seconds at +3 % or steeper, E-S163). Heart rate
     keeps today's structure. The science pre-review's tests, on synthetic streams: a run at a

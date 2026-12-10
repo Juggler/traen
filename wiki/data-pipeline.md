@@ -95,8 +95,8 @@ failed fetch holds the window), `sync/fetch.py::_VOLATILE_LISTING_KEYS` (a denyl
   reads one formula (29b, E-S160; `garmin.py::_aerobic_decoupling`, `efficiency.py::decoupling_pct`).
   It is stored only above a floor of paired work per half (E-S186;
   `domain_classifier.py::DECOUPLING_MIN_PAIRS_PER_HALF`), over the detector's work window less a
-  trailing cool-down the detector left in, when HR falls with the output (D238, a heuristic, E-S226;
-  `garmin.py::_decoupling_tail`). No label or flag decides on it since D238 (E-S223, E-S224): it is
+  trailing cool-down the detector left in, when HR falls with the output (D239, a heuristic, E-S227;
+  `garmin.py::_decoupling_tail`). No label or flag decides on it since D239 (E-S224, E-S225): it is
   served beside the session.
 - **The whole-session ratio stores its basis** (`session_intent.intensity_ratio_basis`, both paths). An
   expected RPE reads only an NP ratio (a run has none, E-S168), and the EF trend's aerobic window is the ratio's own basis;
@@ -562,7 +562,7 @@ suite, the hard/quality/easy classes, the asymmetric strength band, the four tar
   above with a recovery of at least 10 % of the work (`bout_detector._two_bouts_are_reps`, which
   states the rule and its gaps). Otherwise it is one effort, `continuous`, as every two-bout
   session was before.
-- **Three or more bouts below tempo are one effort** (D238). On a ride's power or a run's speed, a
+- **Three or more bouts below tempo are one effort** (D239). On a ride's power or a run's speed, a
   session whose bouts all sit below tempo, with few seconds at tempo or above and, on a run, a grade
   channel that shows no hill reps, is one bout, `continuous`, so it gets a decoupling figure and a
   place in the EF trend (`bout_detector._one_aerobic_effort`, which states the bars, heuristics

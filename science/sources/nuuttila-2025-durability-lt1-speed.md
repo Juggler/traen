@@ -7,13 +7,13 @@
 - **Population:** 31 recreational runners (15 women)
 - **Access:** open (CC BY; PMC11889008); **File:** none
 - **Read:** 2026-12-10, sport-science-reviewer, through a summarising fetch of the full text (PMC11889008); the
-  citation and the abstract checked against PubMed (PMID 39384626) the same day while D238 was built
+  citation and the abstract checked against PubMed (PMID 39384626) the same day while D239 was built
 
 ## Key findings
 - After 90 min at 90 % of LT1 speed, LT1 speed fell 5.3-5.8 % (men −5.3 ± 6.4 %, women −5.8 ± 4.4 %). The change in HR did not correlate with that loss
   (r = −0.316, p = 0.083); DFA-a1 did (r = 0.463). No cut-off was proposed.
 - HR rose 5.5-5.9 % from minute 15 to 90 at the fixed speed; on a linear rise that is about 2.8 % as half-to-half
-  Pa:HR (the reviewer's arithmetic, E-S224).
+  Pa:HR (the reviewer's arithmetic, E-S225).
 - Treadmill at 1 % incline, water ad libitum; body mass fell 1.6-2.2 %.
 
 ## Limits
@@ -21,4 +21,4 @@ Lab, fixed speed, so free-paced field decoupling is not what was measured; heat 
 only.
 
 ## Used by
-E-S223, E-S224
+E-S224, E-S225

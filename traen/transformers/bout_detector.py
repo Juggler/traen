@@ -3,7 +3,7 @@
 Isolates key work periods from per-second streams, strips warmup/cooldown/
 recovery valleys, and classifies session structure. On a power or speed stream, two bouts are two
 reps only by :func:`_two_bouts_are_reps` (D163), and three or more that never reach tempo are one
-continuous aerobic effort (:func:`_one_aerobic_effort`, D238); a heart-rate stream keeps the
+continuous aerobic effort (:func:`_one_aerobic_effort`, D239); a heart-rate stream keeps the
 structure its bouts give.
 
 The watch's own steps (WP15, :func:`bouts_from_watch_steps`) are the other source of bouts:
@@ -514,7 +514,7 @@ def _detect_from_stream(
         if bout.duration_seconds >= _MIN_BOUT_DURATION:
             bouts.append(bout)
 
-    # Three or more bouts that never reach tempo are one aerobic effort (WORKLOG D238).
+    # Three or more bouts that never reach tempo are one aerobic effort (WORKLOG D239).
     if (
         output
         and len(bouts) >= AEROBIC_MERGE_MIN_BOUTS
@@ -796,8 +796,8 @@ AEROBIC_MERGE_MIN_BOUTS = 3
 #: The aerobic merge's tempo bar: the seconds at tempo or above (:data:`_REP_BOUT_BANDS`) must be
 #: under this share of the work window's readings. A bout's dominant band is decided by its seconds,
 #: so a progression or a tempo finish run on from a long endurance bout leaves that bout endurance;
-#: this bar keeps such a session out (the science pre-review of D238, claim 1). A product heuristic:
-#: no source sets it, and the read-back of D238's retransform measures what it lets through (the
+#: this bar keeps such a session out (the science pre-review of D239, claim 1). A product heuristic:
+#: no source sets it, and the read-back of D239's retransform measures what it lets through (the
 #: minutes at tempo or above in each newly continuous session).
 AEROBIC_MERGE_MAX_TEMPO_SHARE = 0.10
 
@@ -805,7 +805,7 @@ AEROBIC_MERGE_MAX_TEMPO_SHARE = 0.10
 #: seconds at :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or steeper. Raw speed cannot see hill reps: at
 #: +5 % and +10 % a rep at the same metabolic power runs at about 0.77 and 0.60 of level speed
 #: (E-S163), below tempo, so a hill-rep run reads all endurance on speed. A product heuristic, as is
-#: the grade line: neither has a source, and the read-back of D238's retransform measures them.
+#: the grade line: neither has a source, and the read-back of D239's retransform measures them.
 AEROBIC_MERGE_MAX_CLIMB_SHARE = 0.10
 
 #: The grade, in percent, from which a run's second counts as climbing for
@@ -827,7 +827,7 @@ def _one_aerobic_effort(
     bouts, stream, start: int, end: int, cuts: BandCuts, masks: _Masks, terrain: _Terrain
 ) -> bool:
     """Three or more stream bouts on an output stream are one continuous aerobic effort (WORKLOG
-    D238), merged by the caller into one bout over the work window's readings, when:
+    D239), merged by the caller into one bout over the work window's readings, when:
 
     1. no bout's dominant band is tempo or above (:data:`_REP_BOUT_BANDS`);
     2. the seconds at tempo or above are under :data:`AEROBIC_MERGE_MAX_TEMPO_SHARE` of the
@@ -844,13 +844,13 @@ def _one_aerobic_effort(
     figure and EF-trend eligibility (by its intensity window), loses the stochastic cap on its
     label's confidence, and reads ``continuous`` in adherence (a planned rep session run wholly
     below tempo then reads as modified). The three bars are product heuristics, unsourced, measured
-    in D238's read-back.
+    in D239's read-back.
 
     Recorded gaps: a session on heart rate keeps today's structure (the caller reads output streams
     only: the HR band lags the work, tau about 58 s, E-S63, and holds the drift, E-S65, so "all below
     tempo" would miss short reps and keep only the low-drift sessions; a run before its first
     threshold pace is on heart rate). A swim keeps its structure (:data:`_AEROBIC_MERGE_SPORTS`). A
-    merged session's figure can read across a stop (a cafe stop, run/walk), which reads low (E-S225),
+    merged session's figure can read across a stop (a cafe stop, run/walk), which reads low (E-S226),
     as D163 accepted for two bouts. A stride run straight out of endurance pace, with no 30 s easy
     either side, stays inside its endurance bout and counts only toward bar 2; strides with their
     easy jog-back are bouts of their own at the top band and refuse the merge."""

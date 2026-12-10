@@ -543,7 +543,7 @@ class TestAerobicDecoupling:
     def test_a_ride_with_8_pct_drift_stores_its_figure_over_40_paired_minutes_and_no_strain(self, transformer):
         """A 30 min ride at 150 bpm whose power falls 230 -> 211.6 W (8 % Pw:Hr drift) is under 40 min
         of paired work: no figure is stored. The same drift over 70 min (its first 10 min left out)
-        stores 8.00. Neither carries a strain label: the drift label is retired (D238)."""
+        stores 8.00. Neither carries a strain label: the drift label is retired (D239)."""
         short = _fit("cycling", [(900, 150, 8.3, 230), (900, 150, 8.3, 211.6)])
         computed = self._compute(transformer, "cycling", short, self._BIKE, 150)
         assert computed["session_intent"]["structure"] == "continuous"
@@ -590,7 +590,7 @@ def _figure(records: list[FitRecord], sport: SportType = SportType.BIKE) -> floa
 
 
 class TestDecouplingTail:
-    """A cool-down the detector did not strip leaves the decoupling (WORKLOG D238, E-S226): the
+    """A cool-down the detector did not strip leaves the decoupling (WORKLOG D239, E-S227): the
     trailing moving seconds whose trailing 60 s mean output is under 0.85 of the work's median, at
     most 20 min, when HR falls with the output. Synthetic rides (the detector's work window is the
     whole ride, as on one held wholly below the lower anchor)."""
@@ -670,7 +670,7 @@ def _figure_without_the_tail_rule(records: list[FitRecord]) -> float | None:
 
 
 class TestAerobicMergeEndToEnd:
-    """D238 through the transformer: a run's grade channel comes from its stream payload (the
+    """D239 through the transformer: a run's grade channel comes from its stream payload (the
     stored ``grade``, derived from altitude over distance), and a merged session carries a figure.
     Threshold speed 4.0 m/s (lower boundary 3.12), LTHR 172."""
 

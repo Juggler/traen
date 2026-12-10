@@ -726,7 +726,7 @@ def _whole_session_intensity_ratio(
 # of the workout, not of drift; two reps count since D163, E-S117; a 2 x 20 at tempo
 # with a recovery under 10 % of the work still reads `continuous` and its figure
 # crosses that recovery, a biased one: `bout_detector._two_bouts_are_reps`; three or
-# more bouts below tempo on power or speed are one effort since D238, and so carry a
+# more bouts below tempo on power or speed are one effort since D239, and so carry a
 # figure, `bout_detector._one_aerobic_effort`, which names its gaps), when
 # either half holds fewer valid pairs than `DECOUPLING_MIN_PAIRS_PER_HALF` (`domain_classifier`,
 # where the floor is argued), and — because the detector supplies both the steadiness verdict and
@@ -747,18 +747,18 @@ def _whole_session_intensity_ratio(
 # warm-up does not shorten it.
 DECOUPLING_MIN_WARMUP_S = 600
 
-# A cool-down the detector did not strip leaves the figure (WORKLOG D238): a ride held wholly below
+# A cool-down the detector did not strip leaves the figure (WORKLOG D239): a ride held wholly below
 # the lower anchor has no work crossing, so the detector strips no cool-down, and its easy last
 # minutes (lower output, falling HR) sat in the second half. After the work window and the warm-up,
 # `_decoupling_tail` drops the trailing moving seconds whose trailing 60 s mean output is below
 # `DECOUPLING_TAIL_FRACTION` of the work's median output, at most `DECOUPLING_MAX_TAIL_S`, and only
 # when the tail's mean HR is below that of the `DECOUPLING_TAIL_HR_LOOKBACK_S` before it: output
 # falling while HR holds is the decoupling itself (E-S160), so such a tail stays. A no-op where the
-# detector stripped the cool-down. Every number is a product heuristic, unsourced (E-S226: no source
+# detector stripped the cool-down. Every number is a product heuristic, unsourced (E-S227: no source
 # sets an automatic cool-down rule; Friel and House exclude it by hand, E-S186; Coggan's L1, under
 # 55 % of FTP, would strip the last 20 min of a recovery ride held wholly in L1, so the line is
 # relative to the session's own median). Module constants, so a measurement can vary them; the
-# dry run's sensitivity at 0.80, 0.85 and 0.90 is recorded in E-S226.
+# dry run's sensitivity at 0.80, 0.85 and 0.90 is recorded in E-S227.
 #: The share of the work's median output under which a trailing 60 s mean is cool-down.
 DECOUPLING_TAIL_FRACTION = 0.85
 #: The trailing window, in moving seconds, each tail second's mean output is read over.
@@ -808,7 +808,7 @@ def _aerobic_decoupling(
     (pause-fill included), so the slice is taken before the pause samples are
     dropped. The warm-up left out is the detected one's timer seconds or
     :data:`DECOUPLING_MIN_WARMUP_S`, whichever is longer; a trailing cool-down the
-    detector left in goes too (:func:`_decoupling_tail`, a heuristic, E-S226). The
+    detector left in goes too (:func:`_decoupling_tail`, a heuristic, E-S227). The
     halves are temporal halves of what remains.
     """
     if bout_result.structure != "continuous":
@@ -1342,7 +1342,7 @@ class _IntentStream(BaseModel):
     paused: SkipValidation[list[bool]]
     is_hr_fallback: SkipValidation[bool]
     #: A run's grade in percent per record (:func:`_grade_per_record`), None without a grade channel
-    #: and on every other sport: the bout detector's aerobic merge reads it on a run (D238).
+    #: and on every other sport: the bout detector's aerobic merge reads it on a run (D239).
     grade: SkipValidation[list[float | None] | None] = None
 
 
@@ -1489,7 +1489,7 @@ def _from_stream(
     steps = _watch_step_windows(fit_data, sport_type)
     # Downsampled stream — captured now because the FIT is only
     # reliably in hand at transform time (cloud strips it afterwards). Built
-    # before the detector, which reads a run's grade channel off it (D238).
+    # before the detector, which reads a run's grade channel off it (D239).
     built = build_stream_payload(fit_data.records)
     stream_payload, stream_start = built if built is not None else (None, None)
     if thresholds:
