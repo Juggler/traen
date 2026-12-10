@@ -809,6 +809,14 @@ AEROBIC_MERGE_MAX_TEMPO_SHARE = 0.10
 #: line: neither has a source, and the read-back of D239's retransform measures them.
 AEROBIC_MERGE_MAX_CLIMB_SHARE = 0.25
 
+#: Hill reps fast enough to stay above the lower boundary are bouts of their own, and when the
+#: run's easy pace sits above it too, the long running before and after them joins the first and
+#: last bouts and dilutes the bouts' share (:data:`AEROBIC_MERGE_MAX_CLIMB_SHARE`). So the merge is
+#: refused, too, when this many bouts or more each hold that share of their own graded seconds at
+#: :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or steeper: repeated climbs are reps. A product heuristic,
+#: unsourced (a rep set is three or more), measured in D239's read-back.
+AEROBIC_MERGE_CLIMBING_BOUTS = 3
+
 #: The grade, in percent, from which a run's second counts as climbing for
 #: :data:`AEROBIC_MERGE_MAX_CLIMB_SHARE` (a heuristic, unsourced; the derived grade channel's own
 #: noise is a point or two over its 100 m window, ``stream_builder.GRADE_SMOOTHING_M``).
@@ -840,7 +848,9 @@ def _one_aerobic_effort(
        part with no graded second shows none). On raw speed a hill rep is a gap (run uphill below
        the lower boundary) or a bout (fast enough uphill to stay above it, its jog down the gap), so
        each part is read on its own: one share over the whole window loosened as a run grew longer
-       around its reps. A run without a grade channel keeps the structure its bouts give. A rolling
+       around its reps. Nor do :data:`AEROBIC_MERGE_CLIMBING_BOUTS` bouts or more each climb that
+       share of their own seconds (fast reps whose flat running joins the first and last bouts). A
+       run without a grade channel keeps the structure its bouts give. A rolling
        run whose every slow-down is uphill keeps its structure too: the safe direction, today's
        structure stands (no decoupling figure, no place in the EF trend).
 
@@ -887,7 +897,11 @@ def _one_aerobic_effort(
         _moving, graded, steep = _climbing(grade, spans, masks)
         if graded and steep >= graded * AEROBIC_MERGE_MAX_CLIMB_SHARE:
             return False
-    return True
+    climbing_bouts = 0
+    for span in in_bouts:
+        _moving, graded, steep = _climbing(grade, [span], masks)
+        climbing_bouts += bool(graded) and steep >= graded * AEROBIC_MERGE_MAX_CLIMB_SHARE
+    return climbing_bouts < AEROBIC_MERGE_CLIMBING_BOUTS
 
 
 def _climbing(grade: list[float | None], spans: list[tuple[int, int]], masks: _Masks) -> tuple[int, int, int]:

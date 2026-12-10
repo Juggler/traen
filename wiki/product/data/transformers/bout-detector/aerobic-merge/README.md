@@ -11,7 +11,8 @@ intervals: three or more bouts, none at tempo or above, with under a tenth of th
 above, become one continuous bout, so the session gets a decoupling figure and a place in the efficiency
 trend (WORKLOG D239). A run needs its grade, since raw speed cannot see a hill rep: a slow one falls between
 the bouts, a fast one is a bout. So a run is one effort only when under a quarter of its bouts' graded
-seconds, and under a quarter of the seconds between them, climb at +3 % or steeper. Heart-rate streams and
+seconds, and under a quarter of the seconds between them, climb at +3 % or steeper, and fewer than three of
+its bouts each climb that much. Heart-rate streams and
 swims keep their structure. The cut-offs are heuristics.
 
 ## Works when
@@ -23,7 +24,7 @@ swims keep their structure. The cut-offs are heuristics.
   run around them.
   verified: tests/traen/transformers/test_bout_detector.py::TestAerobicMerge::test_hill_reps_on_raw_speed_keep_their_structure, tests/traen/transformers/test_bout_detector.py::TestAerobicMerge::test_hill_reps_in_a_longer_run_keep_their_structure, tests/traen/transformers/test_garmin_transformer.py::TestAerobicMergeEndToEnd::test_a_hill_rep_run_does_not_read_continuous
 - AC-3: WHEN a run's uphill reps are fast enough to be its bouts THEN it keeps its structure.
-  verified: tests/traen/transformers/test_bout_detector.py::TestAerobicMerge::test_hill_reps_run_above_the_lower_boundary_keep_their_structure
+  verified: tests/traen/transformers/test_bout_detector.py::TestAerobicMerge::test_hill_reps_run_above_the_lower_boundary_keep_their_structure, tests/traen/transformers/test_bout_detector.py::TestAerobicMerge::test_fast_hill_reps_inside_an_easy_run_above_the_line_keep_their_structure
 - AC-4: WHEN every slow-down of a rolling run is uphill THEN it keeps its structure.
   verified: tests/traen/transformers/test_bout_detector.py::TestAerobicMerge::test_a_rolling_run_whose_every_slow_down_is_uphill_keeps_its_structure
 - AC-5: WHEN a ride straddles the lower boundary THEN it reads as one effort, no grade needed; with a tempo

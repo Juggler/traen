@@ -893,6 +893,24 @@ class TestAerobicMerge:
         assert result.structure != "continuous"
         assert detect_bouts(stream, self._RUN, grade=[0.0] * len(stream)).structure == "continuous"
 
+    @pytest.mark.parametrize("easy_minutes", [20, 30])
+    def test_fast_hill_reps_inside_an_easy_run_above_the_line_keep_their_structure(self, easy_minutes):
+        """Easy pace above the lower boundary (3.2 m/s on the flat) before and after 6 x 60 s up a
+        +6 % hill at 3.4 m/s with a 90 s jog down at 3.0 m/s (-6 %, below it): the first and last
+        bouts hold the long flat running, so the bouts' share of climbing falls under 25 %. Six bouts
+        that each climb on most of their seconds are reps (``AEROBIC_MERGE_CLIMBING_BOUTS``)."""
+        stream, grade = [3.2] * (easy_minutes * 60), [0.0] * (easy_minutes * 60)
+        for _ in range(6):
+            stream += [3.4] * 60 + [3.0] * 90
+            grade += [6.0] * 60 + [-6.0] * 90
+        stream += [3.2] * (easy_minutes * 60)
+        grade += [0.0] * (easy_minutes * 60)
+        result = detect_bouts(stream, self._RUN, grade=grade)
+        assert len(result.work_bouts) >= 3
+        assert {bout.dominant_band for bout in result.work_bouts} == {"endurance"}
+        assert result.structure != "continuous"
+        assert detect_bouts(stream, self._RUN, grade=[0.0] * len(stream)).structure == "continuous"
+
     def test_a_rolling_run_whose_every_slow_down_is_uphill_keeps_its_structure(self):
         """The straddling run on rolling ground, each 40 s dip below the lower boundary up a +4 %
         rise: the grade cannot tell it from short hill reps, so it keeps its structure, the safe
