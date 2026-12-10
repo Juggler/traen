@@ -621,7 +621,7 @@ def test_the_plugin_s_server_is_the_host_the_deploy_smoke_tests(tmp_path):
 
 
 @pytest.mark.parametrize("change", ["extra", "missing"])
-def test_the_plugin_holds_exactly_its_four_files(tmp_path, change):
+def test_the_plugin_holds_exactly_its_listed_files(tmp_path, change):
     """Any file beyond the list fails, and so does a listed file that is gone (a skill's asset
     included): the plugin is the list, nothing more and nothing less."""
     import shutil

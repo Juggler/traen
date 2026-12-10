@@ -4,8 +4,8 @@ report the passages that mislead them.
 Billable (under 1 USD a run with both default arms). The gate never runs it, and it gates nothing: the exit code is
 0 whatever the score (its parts are unit-tested without a model: ``tests/traen/eval/test_tool_text_quiz.py``). It
 measures clarity. ``.github/workflows/tool-text.yml`` runs it on ``main`` when the text changes, and on demand.
-Run it after a change to a published tool's definition, the ``athlete-notes`` skill or the Structured Authoring
-Contract, and again after each rewrite of a passage it flagged.
+Run it after a change to a published tool's definition, a plugin skill's description, the ``athlete-notes`` skill
+or the Structured Authoring Contract, and again after each rewrite of a passage it flagged.
 
     uv run python scripts/eval/tool_text_quiz.py --dry-run          # each layer's size, the questions, the stale
     uv run python scripts/eval/tool_text_quiz.py                    # the two default arms, every question 3 times
@@ -16,8 +16,8 @@ Contract, and again after each rewrite of a passage it flagged.
 **The text, in three layers** (:func:`build_layers`), each what Claude holds at that moment, rendered as one
 system prompt: a two-line framing (answer from this text alone, "not stated" when it does not say), then each
 part under a plain heading. ``definitions`` is what every conversation carries from its start: every plugin
-skill's listing (``name: description`` from each ``SKILL.md``'s frontmatter, :func:`skill_listings`; the
-``training-evidence`` skill's theme files are not quizzed) and every published tool as one JSON object
+skill's listing (``name: description`` from each ``SKILL.md``'s frontmatter, :func:`skill_listings`; beyond its
+listing, the ``training-evidence`` skill is not quizzed) and every published tool as one JSON object
 (``name``, ``description``, ``input_schema``: ``toolspec.description_for`` and ``schema_for``, the text the
 budget in ``traen/app/mcp/budget.py`` measures). ``skill`` adds the skill's body and the Project instructions it
 hands the athlete (``assets/project-instructions.md``). ``contract`` adds the Structured Authoring Contract as
@@ -214,7 +214,7 @@ class SkillText(BaseModel):
     project: str
 
 
-def read_skill(folder: Path = SKILL_DIR, project: Path = PROJECT_INSTRUCTIONS) -> SkillText:
+def _split_skill(folder: Path) -> tuple[str, str]:
     """``SKILL.md`` split as the harness's ``plugin-skill`` check splits it: the frontmatter between the first two
     ``---`` lines (its ``name`` and ``description`` the listing), the body after it."""
     lines = (folder / "SKILL.md").read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")
@@ -222,15 +222,18 @@ def read_skill(folder: Path = SKILL_DIR, project: Path = PROJECT_INSTRUCTIONS) -
     if close is None:
         raise ValueError(f"{folder}/SKILL.md opens with no frontmatter")
     front = yaml.safe_load("\n".join(lines[1:close]))
-    return SkillText(listing=f"{front['name']}: {front['description']}",
-                     body="\n".join(lines[close + 1:]).strip(),
-                     project=project.read_text(encoding="utf-8").strip())
+    return f"{front['name']}: {front['description']}", "\n".join(lines[close + 1:]).strip()
+
+
+def read_skill(folder: Path = SKILL_DIR, project: Path = PROJECT_INSTRUCTIONS) -> SkillText:
+    """The ``athlete-notes`` skill: its listing and body (:func:`_split_skill`) and the Project instructions."""
+    listing, body = _split_skill(folder)
+    return SkillText(listing=listing, body=body, project=project.read_text(encoding="utf-8").strip())
 
 
 def skill_listings(skills: Path = SKILLS_DIR) -> list[str]:
     """Each plugin skill's listing, ``name: description``, by folder name: all of them sit in every conversation."""
-    return [read_skill(folder, PROJECT_INSTRUCTIONS).listing
-            for folder in sorted(skills.iterdir()) if (folder / "SKILL.md").is_file()]
+    return [_split_skill(folder)[0] for folder in sorted(skills.iterdir()) if (folder / "SKILL.md").is_file()]
 
 
 def published_tool_names() -> list[str]:

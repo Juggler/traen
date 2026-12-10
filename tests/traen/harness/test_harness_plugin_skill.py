@@ -213,7 +213,7 @@ def test_the_shipped_evidence_skill_defines_every_grade_and_dates_each_theme():
     folder = ROOT / served_text.SKILLS_DIR / EVIDENCE
     body = (folder / "SKILL.md").read_text(encoding="utf-8").split("---\n", 2)[2]
     for grade in served_text.EVIDENCE_GRADES:
-        assert f"**{grade}**" in body, grade
+        assert f"**{grade}.**" in body, grade
     themes = sorted(p.relative_to(folder).as_posix() for p in (folder / "references").glob("*.md"))
     assert themes and all(theme in body for theme in themes)
     assert all(f"skills/{EVIDENCE}/{theme}" in served_text.PLUGIN_FILES for theme in themes)
@@ -252,14 +252,71 @@ def test_a_theme_without_its_review_date_fails(tmp_path):
     _fails(tmp_path, f"{THEME}'s second line does not open with 'Reviewed: YYYY-MM-DD'")
 
 
-@pytest.mark.parametrize("wording", ["see a doctor", "You should", "red flag", "consult"])
-def test_a_prescription_or_referral_fails(tmp_path, wording):
+@pytest.mark.parametrize(("wording", "said"), [
+    ("see a doctor", "see a doctor"), ("You should rest", "you should"), ("red flags", "red flags"),
+    ("consult a clinician", "consult a"), ("athletes must", "athletes must"), ("do not train", "do not train"),
+    ("stop training until", "stop training until"),
+])
+def test_a_prescription_or_referral_fails(tmp_path, wording, said):
     path = _evidence(tmp_path) / "references/illness.md"
-    _replace(path, "lowered the odds of reaching", f"lowered ({wording}) the odds of reaching")
-    _fails(tmp_path, f"says {wording.lower()!r}: a finding is stated, never prescribed")
+    _replace(path, "(odds ratio 0.74;", f"({wording}; odds ratio 0.74;")
+    _fails(tmp_path, f"says {said!r}: a finding is stated, never prescribed")
+
+
+@pytest.mark.parametrize("finding", [
+    "illness requiring medical attention", "after a consultation", "runners who stop training for 14 days",
+])
+def test_a_finding_that_only_names_care_or_time_off_passes(tmp_path, finding):
+    path = _evidence(tmp_path) / "references/illness.md"
+    _replace(path, "(odds ratio 0.74;", f"({finding}; odds ratio 0.74;")
+    assert served_text.check_plugin_skills(tmp_path).ok
 
 
 def test_a_grade_the_body_does_not_define_fails(tmp_path):
     path = _evidence(tmp_path) / "SKILL.md"
-    _replace(path, "- **Disputed**:", "- Disputed:")
-    _fails(tmp_path, "body does not define the grade **Disputed**")
+    _replace(path, "- **Disputed.**", "- Disputed:")
+    _fails(tmp_path, "body does not define the grade **Disputed.**")
+
+
+def _theme(tmp_path: Path, findings: str) -> None:
+    (_evidence(tmp_path) / THEME).write_text(
+        f"# Theme\n\nReviewed: 2026-12-10. Scope.\n\n## Findings\n\n{findings}", encoding="utf-8")
+
+
+@pytest.mark.parametrize("cited", [
+    "(A 2020, PMID 1)", "(A 2020, PMID: 1)", "(A 2020, doi:10.1/x)", "(A 2020, https://doi.org/10.1/x)",
+    "(A 2020, DOI 10.1/x)",
+])
+def test_each_spelling_of_a_citation_passes(tmp_path, cited):
+    _theme(tmp_path, f"- **Weak.** A finding {cited}.\n")
+    assert served_text.check_plugin_skills(tmp_path).ok, served_text.check_plugin_skills(tmp_path).detail
+
+
+@pytest.mark.parametrize("cited", ["(A 2020, doi:)", "(A 2020)", "(A 2020, PMID)"])
+def test_a_citation_without_an_id_fails(tmp_path, cited):
+    _theme(tmp_path, f"- **Weak.** A finding {cited}.\n")
+    _fails(tmp_path, "Findings: a finding cites no PMID or DOI")
+
+
+def test_a_citation_on_an_unindented_wrapped_line_counts(tmp_path):
+    _theme(tmp_path, "- **Weak.** A finding wrapped\nwithout an indent (A 2020, PMID\n\t12345).\n")
+    assert served_text.check_plugin_skills(tmp_path).ok, served_text.check_plugin_skills(tmp_path).detail
+
+
+@pytest.mark.parametrize("item", ["* A star bullet (PMID 1).", "1) A numbered one (PMID 1).", "  - Nested (PMID 1)."])
+def test_every_list_marker_is_a_finding(tmp_path, item):
+    _theme(tmp_path, f"{item}\n")
+    _fails(tmp_path, "Findings: a finding does not open with a bold grade")
+
+
+def test_a_list_before_the_first_heading_is_read(tmp_path):
+    (_evidence(tmp_path) / THEME).write_text(
+        "# Theme\n\nReviewed: 2026-12-10. Scope.\n\n- An ungraded claim.\n", encoding="utf-8")
+    _fails(tmp_path, "before the first heading: a finding does not open with a bold grade")
+
+
+def test_a_summary_heading_with_more_words_keeps_its_exemption(tmp_path):
+    (_evidence(tmp_path) / THEME).write_text(
+        "# Theme\n\nReviewed: 2026-12-10. Scope.\n\n## In short (graded)\n\n1. **Weak.** A summary line.\n",
+        encoding="utf-8")
+    assert served_text.check_plugin_skills(tmp_path).ok, served_text.check_plugin_skills(tmp_path).detail

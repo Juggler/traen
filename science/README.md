@@ -58,21 +58,21 @@ coach, the athlete's Claude, ships in the plugin's `training-evidence` skill
 which Claude opens only when a question rests on it. A theme is added when its review is done:
 
 - **Write from the review, not from memory**, for this reader: a coach weighing load and recovery for
-  an amateur endurance athlete. A heading per sub-question, then "Tested and not shown to work",
-  "Untested" and "Where the evidence stops"; first, an "In short" of graded lines written from the
-  graded body, never stronger than it, since what comes first draws the most attention (E-A44).
-- **Each finding** opens with one grade the skill's body defines, gives its numbers with their
-  population on the same line (n, level, age, sex, device, morning or overnight) and cites its paper
-  by PMID (a DOI where there is none). One cohort reported in two papers is said once and graded as
-  one study. "Disputed" names the side with the better evidence; "Untested" stays apart from tested
-  and not shown to work.
-- **Evidence, never instruction:** state findings in the indicative. No rule, threshold verdict,
-  red-flag list or referral (WORKLOG D119), and nothing about the owner or his data: the repository
-  and the skill are public. No traen tool semantics either; those live in the docstrings.
+  an amateur endurance athlete. A heading per sub-question, then "Tested and not shown to work" (when
+  the review found any), "Untested" and "Where the evidence stops"; first, an "In short" written from
+  the graded body and never stronger than it, since what comes first draws the most attention
+  (E-A44). The grades are the skill's body's; the mechanical rules (grade, citation, date line,
+  wording, caps) are `plugin-skill`'s docstring.
+- **Each finding** gives its numbers with their population on the same line (n, level, age, sex,
+  device, morning or overnight), and a finding of another grade is a bullet of its own. One cohort
+  reported in two papers is said once and graded as one study. Check each PMID against PubMed: a
+  wrong one sends Claude to another paper.
+- **Evidence, never instruction:** no rule, threshold verdict, red-flag list or referral (WORKLOG
+  D119), and nothing about the owner or his data: the repository and the skill are public. No traen
+  tool semantics either; those live in the docstrings.
 - **Ship it:** the file, a line in the skill's theme index and its themes in the description (both
   sit in front of the athlete's Claude; the description keeps within its cap), the file in
   `PLUGIN_FILES` (`scripts/harness/served_text.py`), and the plugin's minor version raised in both
   manifests. The sport-science reviewer reads the file against its review before the PR is ready.
-  `plugin-skill` holds the grades, citations, date line, wording and caps.
 - Where a finding also backs a traen rule, its `E-S` entry here stays the rule's source, and the two
   must not disagree.

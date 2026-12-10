@@ -816,13 +816,22 @@ SKILL_BODY_CAP_CHARS = 7_500
 SKILL_FILE_CAP_CHARS = 20_000
 #: The skill that carries graded evidence (WORKLOG D238): each theme is a file under its `references/`.
 EVIDENCE_SKILL = "training-evidence"
-#: The grades every evidence finding opens with, in bold, as the skill's body defines them.
+#: The grades every evidence finding opens with, bold with a full stop (`**Moderate.**`), as the
+#: skill's body defines them.
 EVIDENCE_GRADES = ("Strong", "Moderate", "Weak", "Disputed", "Untested")
-#: Wording an evidence file never uses: a finding is stated, never prescribed, and traen ships no
-#: health-and-safety instruction, red-flag list or referral (WORKLOG D119, D238).
-EVIDENCE_BANNED_WORDING = (
-    "consult", "see a doctor", "see a physician", "seek medical", "medical attention", "you should",
-    "you must", "do not train", "don't train", "stop training", "red flag",
+#: Wording an evidence file never uses (case ignored, whole words): a finding is stated, never
+#: prescribed, and traen ships no health-and-safety instruction, red-flag list or referral (WORKLOG
+#: D119, D238). Narrow on purpose: "illness requiring medical attention", "a consultation" and
+#: "runners who stop training for 14 days" are findings and pass.
+EVIDENCE_BANNED_PATTERNS = (
+    r"\bconsult(?:s|ing)? (?:a|an|your|with)\b",
+    r"\bsee (?:a|your) (?:doctor|physician|gp)\b",
+    r"\bseek (?:medical|care|help)\b",
+    r"\b(?:you|athletes?|the athlete) (?:should|must)\b",
+    r"\b(?:should|must) not train\b",
+    r"\bdo(?:n't| not) train\b",
+    r"\bstop training (?:if|when|until)\b",
+    r"\bred[- ]flags?\b",
 )
 
 
@@ -1057,8 +1066,8 @@ def _skill_problems(folder: Path) -> list[str]:
     problems += [f"{rel}/{name} is {len(texts[name])} characters (cap {SKILL_FILE_CAP_CHARS})"
                  for name in sorted(present) if name in texts and len(texts[name]) > SKILL_FILE_CAP_CHARS]
     if folder.name == EVIDENCE_SKILL:
-        problems += [f"{rel}/SKILL.md's body does not define the grade **{grade}**"
-                     for grade in EVIDENCE_GRADES if f"**{grade}**" not in body]
+        problems += [f"{rel}/SKILL.md's body does not define the grade **{grade}.**"
+                     for grade in EVIDENCE_GRADES if f"**{grade}.**" not in body]
         problems += [problem for name in sorted(present) if name.startswith("references/") and name in texts
                      for problem in _evidence_problems(f"{rel}/{name}", texts[name])]
     return problems
@@ -1066,9 +1075,32 @@ def _skill_problems(folder: Path) -> list[str]:
 
 #: An evidence file's date line, second in the file: `Reviewed: YYYY-MM-DD`.
 _EVIDENCE_DATE = re.compile(r"Reviewed: \d{4}-\d{2}-\d{2}\b")
-#: A finding: a bullet (`- `) or a numbered summary line (`1. `), with its wrapped lines.
-_EVIDENCE_ITEM = re.compile(r"(?m)^(?:- |\d+\. )(.*(?:\n {2,}\S.*)*)")
-_EVIDENCE_CITATION = re.compile(r"\bPMID \d+|\bdoi:|\bDOI \S")
+#: A list item's marker: `-`, `*` or `+`, or `1.` / `1)`, after any indent.
+_EVIDENCE_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+#: A citation: `PMID 123` (or `PMID: 123`), or a DOI as `doi:10.x/…`, `https://doi.org/10.x/…` or `DOI 10.x/…`.
+_EVIDENCE_CITATION = re.compile(r"\bPMID:? ?\d+|\bdoi(?::|\.org/) ?10\.\d+/\S+|\bDOI:? ?10\.\d+/\S+",
+                                re.IGNORECASE)
+
+
+def _evidence_items(text: str) -> list[tuple[str, str]]:
+    """``(heading, item)`` for each list item in an evidence file, its wrapped lines joined: every line up to
+    the next blank line, list item or heading continues it, indented or not. ``heading`` is the `## `
+    heading above it, or "" before the first."""
+    items: list[tuple[str, list[str]]] = []
+    heading = ""
+    current: list[str] | None = None
+    for line in text.split("\n"):
+        if line.startswith("#"):
+            heading = line[3:].strip() if line.startswith("## ") else heading
+            current = None
+        elif _EVIDENCE_MARKER.match(line):
+            current = [_EVIDENCE_MARKER.sub("", line, count=1)]
+            items.append((heading, current))
+        elif not line.strip():
+            current = None
+        elif current is not None:
+            current.append(line.strip())
+    return [(head, " ".join(" ".join(lines).split())) for head, lines in items]
 
 
 def _evidence_problems(label: str, text: str) -> list[str]:
@@ -1079,26 +1111,26 @@ def _evidence_problems(label: str, text: str) -> list[str]:
         problems.append(f"{label} does not open with a '# ' title")
     if len(lines) < 2 or not _EVIDENCE_DATE.match(lines[1]):
         problems.append(f"{label}'s second line does not open with 'Reviewed: YYYY-MM-DD'")
-    flat = _flat(text).lower()
-    problems += [f"{label} says {phrase!r}: a finding is stated, never prescribed (D119, D238)"
-                 for phrase in EVIDENCE_BANNED_WORDING if phrase in flat]
-    sections = re.split(r"(?m)^## ", text)
-    for section in sections[1:]:
-        heading = section.split("\n", 1)[0].strip()
-        for item in _EVIDENCE_ITEM.findall(section):
-            grade = re.match(r"\*\*(\w+)\.\*\*", item)
-            start = " ".join(item.split())[:50]
-            if grade is None or grade.group(1) not in EVIDENCE_GRADES:
-                problems.append(f"{label}, {heading}: a finding does not open with a bold grade "
-                                f"({', '.join(EVIDENCE_GRADES)}): {start!r}")
-            elif (grade.group(1) != "Untested" and heading.lower() != "in short"
-                  and not _EVIDENCE_CITATION.search(" ".join(item.split()))):
-                problems.append(f"{label}, {heading}: a finding cites no PMID or DOI: {start!r}")
+    flat = _flat(text)
+    for pattern in EVIDENCE_BANNED_PATTERNS:
+        found = re.search(pattern, flat, re.IGNORECASE)
+        if found:
+            problems.append(f"{label} says {found.group(0).lower()!r}: a finding is stated, never prescribed "
+                            "(D119, D238)")
+    for heading, item in _evidence_items(text):
+        where = f"{label}, {heading or 'before the first heading'}"
+        grade = re.match(r"\*\*(\w+)\.\*\*", item)
+        if grade is None or grade.group(1) not in EVIDENCE_GRADES:
+            problems.append(f"{where}: a finding does not open with a bold grade "
+                            f"({', '.join(EVIDENCE_GRADES)}): {item[:50]!r}")
+        elif (grade.group(1) != "Untested" and not heading.lower().startswith("in short")
+              and not _EVIDENCE_CITATION.search(item)):
+            problems.append(f"{where}: a finding cites no PMID or DOI: {item[:50]!r}")
     return problems
 
 
 def check_plugin_skills(root: Path | None = None) -> CheckResult:
-    """Each skill the plugin ships keeps the published frontmatter, its two caps and its files.
+    """Each skill the plugin ships keeps the published frontmatter, its caps and its files.
 
     For every folder under `SKILLS_DIR` (`plugins/traen/skills/`; today `athlete-notes` and
     `training-evidence`) it fails when:
@@ -1111,11 +1143,14 @@ def check_plugin_skills(root: Path | None = None) -> CheckResult:
     to the end of the LF text, is over `SKILL_BODY_CAP_CHARS`; or a path the body names under
     `assets/`, `references/` or `scripts/` is missing, a file beside `SKILL.md` is never named, or one
     is over `SKILL_FILE_CAP_CHARS`. In `EVIDENCE_SKILL` it also fails when the body does not define
-    each of `EVIDENCE_GRADES` in bold, or a theme file under `references/` does not open with a `# `
-    title and a `Reviewed: YYYY-MM-DD` line, uses `EVIDENCE_BANNED_WORDING`, holds a finding (a `- `
-    bullet or a numbered line under a `## ` heading) that does not open with a bold grade
-    (`**Moderate.**`), or a graded finding outside "In short" and not `Untested` that names no
-    `PMID n` or DOI. Why: claude.ai accepts only the published frontmatter and fails a skill on anything else (E-A25);
+    each of `EVIDENCE_GRADES` in its bold form (`**Moderate.**`), or a theme file under `references/`
+    does not open with a `# ` title and a `Reviewed: YYYY-MM-DD` line, matches one of
+    `EVIDENCE_BANNED_PATTERNS`, holds a list item anywhere (`-`, `*`, `+`, `1.` or `1)`, its wrapped
+    lines up to the next blank line, item or heading; `_evidence_items`) that does not open with a
+    bold grade, or a graded item under a heading that does not start "In short", not `Untested`, that
+    cites no PMID or DOI (`_EVIDENCE_CITATION`). It cannot see a second grade inside a finding: a
+    finding of another grade is a list item of its own. Why: claude.ai accepts only the published
+    frontmatter and fails a skill on anything else (E-A25);
     the description sits in every conversation the athlete's Claude holds, and the body loads whole
     whenever the skill matches (E-A26, E-A28), so both are a budget the tool budget
     (`traen/app/mcp/budget.py`) does not count; a file the body never names is never read. The
@@ -1130,11 +1165,12 @@ def check_plugin_skills(root: Path | None = None) -> CheckResult:
     folders = sorted(p for p in skills.iterdir() if p.is_dir()) if skills.is_dir() else []
     problems = [problem for folder in folders for problem in _skill_problems(folder)]
     if not folders:
-        problems.append(f"{SKILLS_DIR} holds no skill folder (mcp-surface lists the one the plugin ships)")
+        problems.append(f"{SKILLS_DIR} holds no skill folder (mcp-surface lists the plugin's skills)")
     if problems:
         return CheckResult(
             "plugin-skill", False,
-            "The plugin's skill breaks its frontmatter, caps or files:\n" + "\n".join(f"  - {p}" for p in problems),
+            "A plugin skill breaks its frontmatter, caps, files or evidence rules:\n"
+            + "\n".join(f"  - {p}" for p in problems),
         )
     return CheckResult(
         "plugin-skill", True,

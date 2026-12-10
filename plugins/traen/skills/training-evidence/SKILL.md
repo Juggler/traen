@@ -7,14 +7,14 @@ These notes condense literature reviews done for traen, one theme per file. They
 what dose serves this athlete's goal now: a finding is evidence to weigh in that decision, never a rule, and
 the decision stays yours. Each finding opens with its grade and names its population:
 
-- **Strong**: consistent, precise results from meta-analyses or several trials or cohorts, in people close to
+- **Strong.** Consistent, precise results from meta-analyses or several trials or cohorts, in people close to
   amateur endurance athletes.
-- **Moderate**: a few consistent studies, or stronger evidence lowered by imprecision, risk of bias, a less similar
-  population (elite, lab, other sports, the general public) or another device or recording (a morning chest
-  strap is not an overnight wrist reading).
-- **Weak**: one small study, a case report, cut-offs fitted and judged on the same sample, or expert consensus.
-- **Disputed**: the studies disagree; the finding names the side with the better evidence.
-- **Untested**: no study addresses it. Untested is not the same as tested and shown not to work; each file keeps
+- **Moderate.** A few consistent studies or one large cohort, or stronger evidence lowered by imprecision, risk of
+  bias, a less similar population (elite, lab, other sports, the general public) or another device or recording (a
+  morning chest strap is not an overnight wrist reading).
+- **Weak.** One small study, a case report, cut-offs fitted and judged on the same sample, or expert consensus.
+- **Disputed.** The studies disagree; the finding names the side with the better evidence.
+- **Untested.** No study addresses it. Untested is not the same as tested and shown not to work; each file keeps
   the two apart.
 
 Most of this evidence comes from young men, often elite, over weeks rather than seasons; each file ends with

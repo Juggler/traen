@@ -22,7 +22,7 @@ and readiness and illness are written; injury risk and intensity add theirs as t
 - AC-1: WHEN the plugin is released THEN each finding in a theme file opens with a grade the body defines
   and, unless untested, cites a PMID or DOI.
   verified: plugin-skill
-- AC-2: WHEN a theme file prescribes, refers or lists red flags THEN the release is refused.
+- AC-2: WHEN a theme file uses the listed referral, red-flag or prescribing wording THEN the release is refused.
   verified: tests/traen/harness/test_harness_plugin_skill.py::test_a_prescription_or_referral_fails
 - AC-3: WHEN the plugin is released THEN every theme file is dated, named by the body and within its cap.
   verified: plugin-skill
