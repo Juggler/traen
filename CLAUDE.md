@@ -50,9 +50,10 @@ budget in `AGENTS.md`:
 ## How work runs here
 
 One orchestrator session plans, builds or dispatches, verifies and records. `AGENTS.md`, "Who
-decides what", says which changes it makes without asking. It makes small edits itself; multi-file
-or parallel work goes to subagents in worktrees, on Opus (Sonnet for simple tasks), their briefs
-carrying the git rules in `AGENTS.md`. Three helpers, each only when its trigger is met:
+decides what", says which changes it makes without asking. It does sequential work itself,
+multi-file changes included; work that splits into sizeable independent pieces goes to
+subagents in worktrees, on Opus (Sonnet for simple tasks), their briefs carrying the git rules in
+`AGENTS.md`. Three helpers, each only when its trigger is met:
 
 - **`sport-science-reviewer`**, when a change touches a rule in its scope: on the decision before
   the build, and on the diff before the PR is ready. Its claims go into `science/` in that PR.
