@@ -32,13 +32,15 @@ budget in `AGENTS.md`:
   copied into the image, so a rename updates every reader. Its examples pass the write gates
   (`authoring-contract-examples`); it and every definition name only published tools
   (`prompt-tool-refs`).
-- **The skill** (`plugins/traen/skills/athlete-notes/`) is product too: its description sits in
-  every conversation beside the definitions, its body loads whenever the skill matches, and the
-  Project block it hands over (`assets/project-instructions.md`) becomes the athlete's own Project
-  instructions. Its caps and frontmatter live in `plugin-skill`; it names only published tools
-  (`prompt-tool-refs`).
+- **The skills** are product too: each description sits in every conversation beside the
+  definitions, and each body loads whenever its skill matches. `athlete-notes` hands over a Project
+  block (`assets/project-instructions.md`) that becomes the athlete's own Project instructions;
+  `training-evidence` carries the project's science reviews as graded, cited findings, one file per
+  theme under `references/`, opened only when a question needs it (how a theme is written:
+  `science/README.md`). Their caps, frontmatter and evidence rules live in `plugin-skill`; they name
+  only published tools (`prompt-tool-refs`).
 - **traen ships no health-and-safety instructions** (no floors, red-flag lists or referral rules) in
-  a definition, the contract, the skill or a check: the models handle that. An athlete's health
+  a definition, the contract, a skill or a check: the models handle that. An athlete's health
   records are the athlete's data and stay.
 - **Say each rule once, where it is canonical**: a tool's semantics in its docstring, the
   authoring rules in the contract, a pipeline rule in its module's docstring (`data-pipeline.md`

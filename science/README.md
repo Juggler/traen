@@ -49,3 +49,30 @@ the work itself is in `WORKLOG.md`.
   orchestrator adds them in the work package's PR. Anyone may add a source note on its own when it
   is relevant to a rule traen computes.
 - This folder is not in the app image (`.dockerignore`).
+
+## The coach's evidence: the `training-evidence` skill
+
+`evidence.md` holds the claims traen's own rules rest on. What a science review concluded for the
+coach, the athlete's Claude, ships in the plugin's `training-evidence` skill
+(`plugins/traen/skills/training-evidence/`, WORKLOG D238): one file per theme under `references/`,
+which Claude opens only when a question rests on it. A theme is added when its review is done:
+
+- **Write from the review, not from memory**, for this reader: a coach weighing load and recovery for
+  an amateur endurance athlete. A heading per sub-question, then "Tested and not shown to work" (when
+  the review found any), "Untested" and "Where the evidence stops"; first, an "In short" written from
+  the graded body and never stronger than it, since what comes first draws the most attention
+  (E-A44). The grades are the skill's body's; the mechanical rules (grade, citation, date line,
+  wording, caps) are `plugin-skill`'s docstring.
+- **Each finding** gives its numbers with their population on the same line (n, level, age, sex,
+  device, morning or overnight), and a finding of another grade is a bullet of its own. One cohort
+  reported in two papers is said once and graded as one study. Check each PMID against PubMed: a
+  wrong one sends Claude to another paper.
+- **Evidence, never instruction:** no rule, threshold verdict, red-flag list or referral (WORKLOG
+  D119), and nothing about the owner or his data: the repository and the skill are public. No traen
+  tool semantics either; those live in the docstrings.
+- **Ship it:** the file, a line in the skill's theme index and its themes in the description (both
+  sit in front of the athlete's Claude; the description keeps within its cap), the file in
+  `PLUGIN_FILES` (`scripts/harness/served_text.py`), and the plugin's minor version raised in both
+  manifests. The sport-science reviewer reads the file against its review before the PR is ready.
+- Where a finding also backs a traen rule, its `E-S` entry here stays the rule's source, and the two
+  must not disagree.

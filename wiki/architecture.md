@@ -62,11 +62,14 @@ nothing else").
 
 - **What Claude installs.** This repository is the marketplace
   (`.claude-plugin/marketplace.json`, one plugin) and `plugins/traen/` is the plugin: its
-  manifest, a `.mcp.json` naming one `http` server, `https://traen.org/mcp`, and one skill,
+  manifest, a `.mcp.json` naming one `http` server, `https://traen.org/mcp`, and two skills:
   `skills/athlete-notes/` (`SKILL.md` and `assets/project-instructions.md`, the Project block it
-  hands the athlete). No other skill, and no commands, agents or hooks (`mcp-surface`). The skill
-  says how the plan is kept in traen (the opening reads, plan items, records), with no safety text
-  (WORKLOG D120); its frontmatter and caps are `plugin-skill`'s. A release raises `version` in both files; Claude reads `plugin.json`'s.
+  hands the athlete) and `skills/training-evidence/` (`SKILL.md` and one graded evidence file per
+  theme under `references/`, WORKLOG D238). No other skill, and no commands, agents or hooks
+  (`mcp-surface`). `athlete-notes` says how the plan is kept in traen (the opening reads, plan
+  items, records), with no safety text (WORKLOG D120); `training-evidence` carries the science
+  reviews' findings, each graded and cited, never a rule. Frontmatter, caps and the evidence rules
+  are `plugin-skill`'s. A release raises `version` in both files; Claude reads `plugin.json`'s.
 - **What `/mcp` serves** (`traen/app/mcp/server.py`): the MCP SDK's low-level server over
   stateless Streamable HTTP, answering in JSON. `tools/list` is exactly `ALL_TOOLS` in
   `traen/app/tools/__init__.py`, the core 32; the 9 `OPTIONAL_TOOLS` are implemented, tested
