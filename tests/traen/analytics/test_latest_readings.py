@@ -17,7 +17,7 @@ from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_items.test_illness_days import _illness
 from tests.traen.plan_seed import seed_week
 from tests.traen.wellness_fixtures import add_garmin_day
-from traen.analytics.latest_readings import INSUFFICIENT, PROVISIONAL, RATED_SHOWN, _illnesses, read_latest
+from traen.analytics.latest_readings import INSUFFICIENT, PROVISIONAL, RATED_SHOWN, Since, _illnesses, read_latest
 from traen.analytics.wellness_view import get_wellness_view
 from traen.db.context import use_athlete
 from traen.db.models import (
@@ -233,3 +233,31 @@ def test_a_role_that_cannot_read_the_plan_store_reads_no_illness_and_the_bands_c
     assert latest.illnesses is None
     assert latest.readings["resting_hr"].median_28d == unread.rolling_7d_ref_median
     assert read.median_28d == 46.5 != unread.rolling_7d_ref_median
+
+
+def test_a_closed_illness_carries_the_days_from_its_last_day_and_the_activities_recorded_after_it(athlete):
+    """WORKLOG D237: an activity on the last ill day is not after it; today's is. An open illness carries none."""
+    with use_athlete(athlete), open_session() as s:
+        seed_item(s, "i_illsince0001", _illness("resolved", _day(9), _day(4)))
+        seed_item(s, "i_illopen00003", _illness("active", _day(1)))
+        for n in (5, 4, 3, 1, 0):
+            add_activity(s, dt.datetime.combine(_day(n), dt.time(7), tzinfo=dt.UTC), minutes=30, key=f"since-{n}")
+    latest = _read(athlete)
+    assert [span.id for span in latest.illnesses] == ["i_illsince0001", "i_illopen00003"]
+    assert latest.since == {"i_illsince0001": Since(days=4, sessions=3)}
+
+
+def test_the_evening_before_the_newest_night_is_named_when_it_ended_late(athlete):
+    """The readings' newest night is today's; the evening before it a ride ending 21:30, within 4 h of the 22:00
+    the nights start at (``evening_finish``); one ending 17:00 is not named. On a UTC calendar."""
+    from traen.timezone import use_athlete_zone
+
+    _nights(athlete, range(30, -1, -1), sleep_min=420.0, awake_min=30.0)
+    with use_athlete(athlete), use_athlete_zone(dt.UTC), open_session() as s:
+        add_activity(s, dt.datetime.combine(_day(1), dt.time(15), tzinfo=dt.UTC), sport=SportType.BIKE,
+                     minutes=120, key="early-ride")
+        assert read_latest(s, first=FIRST, today=TODAY).evening is None
+        add_activity(s, dt.datetime.combine(_day(1), dt.time(20), tzinfo=dt.UTC), sport=SportType.BIKE,
+                     minutes=90, key="late-ride")
+        latest = read_latest(s, first=FIRST, today=TODAY)
+    assert latest.evening is not None and (latest.evening.activity_key, latest.evening.day) == ("late-ride", _day(1))

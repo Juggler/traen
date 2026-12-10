@@ -219,3 +219,66 @@ def test_the_mornings_are_the_overnight_readings():
     assert {m.value for m in OVERNIGHT_METRICS} == OVERNIGHT == set(METRIC_CFG)
     assert {m.value for m in DAY_AGGREGATE_METRICS} == {"stress_score", "body_battery_low"}
     assert not set(OVERNIGHT_METRICS) & set(DAY_AGGREGATE_METRICS)
+
+
+def test_each_morning_names_the_evening_befores_last_finish(athlete):
+    """WORKLOG D237: the morning of the run names the evening before's last finish, the ride that ended at 21:30
+    on the athlete's clock; the morning after names the run's own day, whose last finish is the ride after it.
+    Always, late or not: a fact beside the readings, no word on the night."""
+    with use_athlete(athlete), open_session() as s:
+        _activity(s, RUN_KEY, SportType.RUN, RUN_UTC, 45, 50.0)
+        _activity(s, RIDE_KEY, SportType.BIKE, RIDE_UTC, 60, 40.0)
+        _activity(s, "6150505003", SportType.BIKE, dt.datetime(2026, 10, 11, 18, 0, tzinfo=dt.UTC), 90, 60.0)
+        _activity(s, "6150505004", SportType.RUN, dt.datetime(2026, 10, 11, 6, 0, tzinfo=dt.UTC), 30, 20.0)
+    wellness = _mcp("session_context", CLOCK, activity_key=RUN_KEY)["wellness"]
+    assert wellness["morning_of"]["evening_before"] == {
+        "activity_key": "6150505003", "sport": "bike", "minutes": 90,
+        "ended_at": "2026-10-11T21:30:00+02:00"}
+    assert wellness["morning_after"]["evening_before"]["activity_key"] == RIDE_KEY
+    assert wellness["morning_after"]["evening_before"]["ended_at"] == "2026-10-12T18:30:00+02:00"
+
+
+def _illnesses(athlete) -> None:
+    from tests.traen.plan_items.seed import seed_item
+    from tests.traen.plan_items.test_illness_days import _illness
+
+    with use_athlete(athlete), open_session() as s:
+        _activity(s, RUN_KEY, SportType.RUN, RUN_UTC, 45, 50.0)
+        _activity(s, RIDE_KEY, SportType.BIKE, RIDE_UTC, 60, 40.0)  # after the run: not before it
+        _activity(s, "6150505005", SportType.RUN, dt.datetime(2026, 10, 8, 5, 0, tzinfo=dt.UTC), 40, 30.0)
+        _activity(s, "6150505006", SportType.RUN, dt.datetime(2026, 10, 5, 5, 0, tzinfo=dt.UTC), 40, 30.0)
+        seed_item(s, "i_ctxill000001", _illness("resolved", dt.date(2026, 9, 28), dt.date(2026, 10, 5)))
+        seed_item(s, "i_ctxill000002", _illness("active", dt.date(2026, 10, 10)))
+        seed_item(s, "i_ctxill000003", _illness("resolved", dt.date(2026, 9, 8), dt.date(2026, 9, 14)))
+        seed_item(s, "i_ctxill000004", _illness("resolved", dt.date(2026, 9, 10), dt.date(2026, 9, 15)))
+
+
+def test_the_illnesses_of_the_28_days_to_the_session_name_their_days_and_the_sessions_since(athlete):
+    """WORKLOG D237: the brief's window, the session's day and the 27 before it; a closed one with the days from
+    its last day and the activities after it that started before this session (the run on its last day is not
+    after it, the ride after the run is not before it). An illness whose last day is the day before the window
+    is not named; one ending on its first day is."""
+    from traen.analytics.session_analysis.context import ILLNESS_WINDOW_DAYS
+    from traen.coach.dose import STATE_DAYS
+
+    assert ILLNESS_WINDOW_DAYS == STATE_DAYS == 28
+    _illnesses(athlete)
+    wellness = _mcp("session_context", CLOCK, activity_key=RUN_KEY)["wellness"]
+    assert wellness["illnesses"] == [
+        {"id": "i_ctxill000004", "first_day": "2026-09-10", "last_day": "2026-09-15", "days_before": 27,
+         "sessions_since": 2},
+        {"id": "i_ctxill000001", "first_day": "2026-09-28", "last_day": "2026-10-05", "days_before": 7,
+         "sessions_since": 1},
+        {"id": "i_ctxill000002", "first_day": "2026-10-10", "last_day": "open"},
+    ]
+    assert "illnesses_note" not in wellness
+
+
+def test_on_a_role_that_cannot_read_the_plan_store_the_illnesses_are_not_read(athlete, monkeypatch):
+    from traen.plan import items_read
+
+    _illnesses(athlete)
+    monkeypatch.setattr(items_read, "items_readable", lambda session: False)
+    wellness = _mcp("session_context", CLOCK, activity_key=RUN_KEY)["wellness"]
+    assert wellness["illnesses"] == []
+    assert wellness["illnesses_note"] == items_read.ILLNESS_NOT_READ

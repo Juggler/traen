@@ -85,7 +85,7 @@ def _progressed_week() -> str:
 
 READS = [
     # The dose of this week and next, the audit's figures: the shared reads.
-    ("plan_brief", {}, lambda a: "\nsports:\nsport\tsessions\tplanned_min\tplanned_load" in a["brief"]),
+    ("plan_brief", {}, lambda a: ":\nsport\tsessions\tplanned_min\tplanned_load" in a["brief"]),
     ("athlete_overview", {}, lambda a: a["sections"] == ["coverage", "thresholds", "yearly", "weekly", "daily"]),
     ("athlete_overview", {"sections": ["all"]}, lambda a: "other_sections" not in a),
     ("week_review", {"detail": True}, lambda a: a["planned"]["sessions"]),
