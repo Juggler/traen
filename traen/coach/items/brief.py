@@ -122,10 +122,10 @@ FIXED_MARK_CHARS = 18_000
 #: 3,092, weeks 894; the brief 22,584, no cut), from 4,012 (2026-12-10). With the evening before the newest night
 #: and a closed illness's days and sessions since in ``latest`` (D237), seeded so both print, 6,546 and the goals and
 #: phase pushed out; paid for by trims each fact kept (each week's ``prev_week_min`` basis said once, on its sports
-#: label, and the later week's rows under ``columns above``; a day's load after a comma; the weeks' legend, the
-#: fallback's note and the check-ins' cut line in fewer words): 6,462 (dose 5,137, weeks 1,325), the brief 23,963
-#: with goals one line each and the phase kept; 6,330 on the label-heavy day; on D200's plan 3,938 (dose 3,060,
-#: weeks 878; the brief 22,536, no cut) (2026-12-10).
+#: label, and the later week's rows under ``columns above``; a day's load after a comma; the weeks' legend and the
+#: fallback's note in fewer words): 6,462 (dose 5,137, weeks 1,325), the brief 23,963 with goals one line each and
+#: the phase kept; 6,330 on the label-heavy day; on D200's plan 3,938 (dose 3,060, weeks 878; the brief 22,536, no
+#: cut); re-measured on the final PR 2, the same (2026-12-10).
 DOSE_MARK_CHARS = 6_480
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160

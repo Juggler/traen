@@ -303,7 +303,7 @@ def _part(text: str, title: str) -> tuple[int, int]:
 # naming how each load is had and ``-`` where nothing is stored, 3,955 and 4,131; with coaching precision
 # step C and its trims (D229 to D232), 3,991 and 4,167; with an anchor nothing is selected for named
 # ``unsupported`` (D230), 4,012 and 4,188 (2026-12-09); with the easy runs' HR at pace and D235's trims, 3,986 and
-# 4,162 (2026-12-10). The mark itself is set at the parts' largest, below.
+# 4,162; with D237's trims, 3,938 and 4,114 (2026-12-10). The mark itself is set at the parts' largest, below.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     with session_scope(engine) as s:
@@ -508,7 +508,11 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # the anchors (the science post-review's must 1) the line reads the fixture's +3 where the fitted line read +2, at
 # the same length: no size moved (2026-12-10). An easy run needs a position fix since the code review, so the runs
 # carry one; the HR at pace is the brief's alone, a write's ``latest`` 611 to 494 here: no size of the brief moved.
-# MEASURE_DOSE_PLACEHOLDER
+# Then the evening before the newest night and a closed illness's days and sessions since (D237), seeded so both
+# print: 6,546 on the peak day (dose 5,205, weeks 1,341), goals and phase out, and 6,414 on the label-heavy day, its
+# brief 24,088 over the default; trimmed (``DOSE_MARK_CHARS`` says how): 6,462 on the peak day (dose 5,137 at
+# character 312, 21.4 %; the weeks 1,325 at 5,471, 5.5 %; ``latest`` 619 to 686, a write's 494 to 561), the brief
+# 23,963 with goals and phase kept; 6,330 on the label-heavy day, its brief 23,919 (2026-12-10).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -563,7 +567,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # the label-heavy day at its largest 23,946 (54 to spare), that line went over: 24,101, over budget. The cut
 # line names no tool since (D236): the peak day 22,627, the three lines 483 at 9,473 (2.1 %), goals and phase
 # left out; the label-heavy day 23,995, the line 54 at 11,282 (0.2 %) (2026-12-10).
-# MEASURE_CHECKINS_PLACEHOLDER
+# Joined with D237's ``latest`` and trims: the peak day 22,600, the three lines 483 at 9,446 (2.1 %), goals and phase
+# left out; the label-heavy day 23,968, the line 54 at 11,255 (0.2 %), 32 to spare (2026-12-10).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:
