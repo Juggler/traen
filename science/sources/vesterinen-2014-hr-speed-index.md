@@ -5,9 +5,8 @@
 - **Type:** cohort (28 weeks of training: 14 basic, 14 more intensive)
 - **Population:** 45 recreational runners
 - **Access:** paywalled; **File:** none
-- **Read:** not read by the reviewer; this note is built from the 2026-12-10 recovery-readiness review's digests,
-  which read the abstract, and the index's formula as Nuuttila 2021's full text gives it; the title corrected from
-  PubMed's record on 2026-12-10 (the PR 2 post-review)
+- **Read:** 2026-12-10, sport-science-reviewer (post), abstract (Europe PMC); the formula as Nuuttila 2021 gives it
+  (PMC7967764, summariser); the title corrected from PubMed's record
 
 ## Key findings
 An index "calculated from every continuous-type running exercise ... based on exercise HR-running speed relation

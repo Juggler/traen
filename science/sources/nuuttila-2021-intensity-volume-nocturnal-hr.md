@@ -6,12 +6,11 @@
 - **Population:** 30 recreational endurance athletes (16 men, 14 women, about 36-38 y, VO2max about 47, about
   4.9 h a week); intensity n = 13, volume n = 17
 - **Access:** open (CC BY); **File:** none
-- **Read:** not read by the reviewer; this note is built from the 2026-12-10 recovery-readiness review's digests,
-  one of which read the full text (PMC7967764); the index's formula, its terms and the runs left out re-read in the
-  full text (PubMed Central) on 2026-12-10 by the PR 2 post-review build
+- **Read:** 2026-12-10, sport-science-reviewer (post), PMC7967764 via a summariser; the index's formula, its terms
+  and the runs left out re-read in the full text the same day by the PR 2 post-review build
 
 ## Key findings
-Nocturnal HR (chest ECG, 3 nights a week) changed −2.1 ± 2.6 % with intensity against +0.4 ± 2.5 % with volume (p =
+Nocturnal HR (Firstbeat Bodyguard 2 (ECG), 3 nights a week) changed −2.1 ± 2.6 % with intensity against +0.4 ± 2.5 % with volume (p =
 0.013, ES −0.99); HRV did not move. Maximal speed rose 3.4 ± 3.2 % and 2.1 ± 1.8 %. The HR-running speed index from
 every continuous run (Garmin Forerunner 245M), from the session's average speed and HR: speed − (HR −
 HR_standing)/k, k = (HRmax − HR_standing)/peak speed, HR_standing the control period's mean nocturnal HR + 26 bpm

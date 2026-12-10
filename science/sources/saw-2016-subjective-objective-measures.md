@@ -7,9 +7,9 @@
 - **Population:** 56 studies of athletes in training, any sport and level, reporting subjective and objective
   well-being measures together; RPE not counted as a well-being measure
 - **Access:** open (PMC4789708); **File:** none
-- **Read:** not read by the reviewer; this note is built from the 2026-12-10 recovery-readiness review's digest
-  (`notes/subjective.md`, S1), which read the full text (PMC); the citation checked against PubMed's record on
-  2026-12-10
+- **Read:** 2026-12-10, sport-science-reviewer (post), PMC4789708 first 100,000 of 132,398 characters via a
+  summariser; figures verified (built first from the review's digest, `notes/subjective.md`, S1; the citation
+  checked against PubMed's record)
 
 ## Key findings
 Subjective and objective measures "generally did not correlate". Within studies, the subjective measures were more

@@ -2396,13 +2396,15 @@ The checked claims traen's rules rest on. The rules for this file and the source
   reporting both saw a change in a subscale only). In 643 amateur runners over 16 weeks, pain related to running in
   the prior 7 days was the top feature of an injury model (no pain to moderate: OR 2.3 and 2.5). So the brief prints
   each check-in's answers apart, each dated, none combined into a total or a mean, a missing day left missing
-  (E-S26). The 7-day window follows Fontana's prior-week item; its length is a product heuristic.
+  (E-S26). The 7-day window follows Fontana's prior-week item; its length is a product heuristic. For runners not
+  yet injured the model discriminated poorly (AUROC 67 %, AUPRC 8 %).
 - **Source:** [Saw, Main & Gastin 2016](sources/saw-2016-subjective-objective-measures.md),
   [Fontana, Egbert & Toresdahl 2026](sources/fontana-2026-marathon-injury-prediction.md) (both from the 2026-12-10
   review's digest, which read the full texts; citations checked against PubMed); E-S26
 - **Strength:** systematic review (items read apart: group-level, mostly trained athletes, before wearables); study
   (prior-week pain: one cohort, weekly surveys, injury self-reported); none for the window's length
-- **Checked:** 2026-12-10, by sport-science-reviewer, for recovery-readiness PR 2a (pre: "4a approve"; should 5: date
-  each answer, keep a missing day missing, never combine items into a total); the post-review to confirm
+- **Checked:** 2026-12-10, pre (4a approve, should 5); post 2026-12-10: Saw 2016 (PMC4789708, first 100,000 of
+  132,398 characters, summariser) and Fontana 2026 (Europe PMC abstract; PMC13193517 Table 1, top features and ORs,
+  summariser) verified.
 - **Used in:** `traen/coach/items/brief.py` (`check_in_lines`, `CHECK_IN_DAYS`), `traen/interactions/store.py`
   (`answer_figure`); **Status:** current
