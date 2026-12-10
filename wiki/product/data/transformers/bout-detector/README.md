@@ -17,7 +17,7 @@ dropout neither ends a bout nor reads as easy.
 
 Each bout gets its seconds in each [intensity band](../../intensity/intensity-domains/README.md), and the
 session a structure: continuous, long, short or micro intervals, sprint repeats, or stochastic. On power or
-speed, three or more bouts below tempo are one effort, a run's only if its grade shows no hills.
+speed, three or more bouts below tempo can be [one effort](aerobic-merge/README.md).
 
 ## Works when
 

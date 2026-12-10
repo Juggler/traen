@@ -7,10 +7,11 @@ depends_on: [interval-adherence, wellness-baselines, glitch-flags, efficiency]
 
 # Execution flags
 
-Per sport, 28 days of done runs, rides and swims are read, effort against that output's usual cost:
+Per sport, 28 days of done runs, rides and swims are read against that output's usual cost:
 
-- **Overreach**: sessions cost more than usual (three rated or more), and two fall under target; heart-rate
-  drift is no evidence. Confirmed by an HRV concern within 7 days whose 7 nights hold no ill day.
+- **Overreach**: sessions cost more than usual (three rated or more), and two fall under target or do their
+  reps as one effort; heart-rate drift is no evidence. Confirmed by an HRV concern within 7 days, its 7 nights
+  free of illness.
 - **Headroom**: three power or pace targets beaten at less cost than usual, two wellness channels scored,
   none persistently adverse. Confirmed over two weeks, 90 % of due sessions done.
 - **Low threshold**: three sessions beat power or pace targets at no extra reported cost or unrated; a retest
@@ -36,5 +37,5 @@ glitch-flagged recording is no evidence. The cut-offs are heuristics.
   channel could not be scored and headroom waits; a reading scored adverse withholds it.
   verified: tests/traen/app/test_week_review_execution_flags.py::test_headroom_waits_for_a_reading_that_could_be_scored, tests/traen/app/test_week_review_execution_flags.py::test_at_21_nights_a_resting_hr_7_day_high_withholds_the_headroom_it_allowed, tests/traen/app/test_week_review_execution_flags.py::test_the_hrv_trend_counts_once_its_reference_holds_21_nights, tests/traen/app/test_week_review_execution_flags.py::test_each_channel_needs_its_seven_day_minimum_of_nights
 - AC-6: WHEN two long rides drift 8 % beside sessions rated hard and none falls under target THEN no overreach is
-  raised; two under target raise it.
-  verified: tests/traen/analytics/test_execution_flags.py::test_long_rides_drifting_8_pct_beside_a_hard_rated_block_raise_no_overreach, tests/traen/analytics/test_execution_flags.py::test_the_under_target_leg_needs_two_sessions_beside_a_hard_rated_block
+  raised; two under target, or two whose planned reps were ridden as one effort, raise it.
+  verified: tests/traen/analytics/test_execution_flags.py::test_long_rides_drifting_8_pct_beside_a_hard_rated_block_raise_no_overreach, tests/traen/analytics/test_execution_flags.py::test_the_under_target_leg_needs_two_sessions_beside_a_hard_rated_block, tests/traen/analytics/test_execution_flags.py::test_reps_ridden_as_one_effort_are_under_target_sessions_beside_a_hard_rated_block, tests/traen/app/test_week_review_execution_flags.py::test_tempo_reps_ridden_as_one_effort_beside_a_hard_rated_block_raise_overreach, tests/traen/analytics/test_status_ladder.py::test_reps_ridden_as_one_effort_carry_rule_6bs_verdict_whatever_rung_decides

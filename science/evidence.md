@@ -1615,7 +1615,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   by the reviewer from the fit)
 - **Used in:** `traen/analytics/execution.py` (`_reps_done_as_one_effort`, `_detector_sees`),
   `traen/transformers/bout_detector.py` (`AEROBIC_MERGE_MAX_CLIMB_SHARE`: a run merges only on its grade channel,
-  D239); **Status:** current
+  read in its bouts and its gaps apart, D239); **Status:** current
 
 ### E-S167: A run speed ratio is an IF; Friel's table reads an easy run about two to three points high
 - **Claim:** rTSS reads NGP over threshold pace, and running's energy cost per metre is speed-independent on the
@@ -1903,9 +1903,10 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Malinen 2026](sources/malinen-2026-resilience-reliability.md)
 - **Strength:** study (26 well-trained runners)
 - **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre)
-- **Used in:** D239's argument for retiring the drift strain label and the overreach leg
-  (`traen/transformers/domain_classifier.py` `_compute_strain`, `traen/analytics/execution_flags.py`
-  `_MIN_ADVERSE_SESSIONS`, which now counts under-target sessions alone); **Status:** current; the drift leg it sized
+- **Used in:** D239's argument for retiring the drift strain label and the overreach leg, stated once at
+  `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`; `_compute_strain` and
+  `traen/analytics/execution_flags.py` `_MIN_ADVERSE_SESSIONS`, which now counts under-target sessions alone,
+  point to it); **Status:** current; the drift leg it sized
   left in D239 (with E-S224, E-S225)
 
 ### E-S188: Time in zone and session goal give different intensity distributions, by a factor of about 3 at high intensity
@@ -2480,8 +2481,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** study (31 recreational runners; 51 trained cyclists)
 - **Checked:** 2026-12-10, by sport-science-reviewer, for item 1 / D239 (pre); the citations and abstracts checked
   against PubMed (PMID 39384626, 40402269) while D239 was built
-- **Used in:** `traen/transformers/domain_classifier.py` (`_compute_strain`: no drift strain label),
-  `traen/analytics/execution_flags.py` (no decoupling leg, `_MIN_ADVERSE_SESSIONS`); **Status:** current
+- **Used in:** `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`: no drift strain
+  label, no decoupling leg; `_compute_strain` and `traen/analytics/execution_flags.py` `_MIN_ADVERSE_SESSIONS`
+  point to it); **Status:** current
 
 ### E-S225: HR drift grows with duration; 5 % half-to-half is a normal 2-h figure
 - **Claim:** HR rose 5.5-5.9 % from minute 15 to 90 at a fixed speed, about 2.8 % as half-to-half Pa:HR on a linear
@@ -2490,9 +2492,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Nuuttila 2025](sources/nuuttila-2025-durability-lt1-speed.md), E-S65; arithmetic
 - **Strength:** study; arithmetic (the halving)
 - **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre)
-- **Used in:** D239's argument for retiring the drift label and the overreach leg
-  (`traen/transformers/domain_classifier.py` `_compute_strain`, `traen/analytics/execution_flags.py`
-  `_MIN_ADVERSE_SESSIONS`); **Status:** current
+- **Used in:** D239's argument for retiring the drift label and the overreach leg, stated once at
+  `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`; `_compute_strain` and
+  `traen/analytics/execution_flags.py` `_MIN_ADVERSE_SESSIONS` point to it); **Status:** current
 
 ### E-S226: Rest breaks lower cardiovascular drift
 - **Claim:** 3 × 10 min at 60 % of VO2max with 5-min passive rests, against 30 min continuous: HR 135.2 against
@@ -2507,8 +2509,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S227: The decoupling cool-down tail rule has no source
 - **Claim:** a trailing 60 s mean below 85 % of the work's median output, a 20 min cap and the HR condition (the
-  tail's mean HR below the 10 min before it, since output falling at held HR is decoupling itself, E-S160) are
-  product heuristics. No automatic cool-down rule exists (Friel and House exclude it by hand, E-S186); Coggan's L1
+  tail's mean HR at least 3 bpm below the 10 min before it, since output falling at held HR is decoupling itself,
+  E-S160, and a late fade whose HR eases by less is kept) are product heuristics. No automatic cool-down rule exists (Friel and House exclude it by hand, E-S186); Coggan's L1
   (< 55 % of FTP) would strip the last 20 min of a recovery ride held wholly in L1, so the line is relative to the
   session's own median. To be measured: the dry run on the archive's continuous sessions after D239's merge, at 0.80,
   0.85 and 0.90 (how many tails are dropped, the seconds dropped, how far the figure moves); the numbers go here and in
@@ -2517,4 +2519,5 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none (heuristic, to be measured)
 - **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre)
 - **Used in:** `traen/transformers/garmin.py` (`_decoupling_tail`, `DECOUPLING_TAIL_FRACTION`,
-  `DECOUPLING_TAIL_WINDOW_S`, `DECOUPLING_MAX_TAIL_S`, `DECOUPLING_TAIL_HR_LOOKBACK_S`); **Status:** current
+  `DECOUPLING_TAIL_WINDOW_S`, `DECOUPLING_MAX_TAIL_S`, `DECOUPLING_TAIL_HR_LOOKBACK_S`,
+  `DECOUPLING_TAIL_HR_DROP_BPM`); **Status:** current
