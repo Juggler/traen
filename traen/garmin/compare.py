@@ -1,12 +1,13 @@
 """The side-by-side check (WORKLOG D219): does Garmin's Personal API hand traen what the unofficial
 sign-in stored?
 
-While ``personal_api.PERSONAL_API_LIVE`` is off, an athlete's stored key feeds only this check. It
-reads the last ``COMPARE_DAYS`` through the key and holds each answer against what the unofficial
-pull stored for the same thing: the activity listing (which activities, and each row's fields, less
-the keys Garmin's listing flips on its own, ``traen.sync.fetch._VOLATILE_LISTING_KEYS``), each
-activity's summary, each original FIT file by its hash, and each settled wellness day as the rows
-traen derives from it (value and status per metric, through the same extractors). It writes nothing.
+It ran while ``personal_api.PERSONAL_API_LIVE`` was off, and skips since the switch (WORKLOG D233),
+which its three runs on production decided. It reads the last ``COMPARE_DAYS`` through the key and
+holds each answer against what the unofficial pull stored for the same thing: the activity listing
+(which activities, and each row's fields, less the keys Garmin's listing flips on its own,
+``traen.sync.fetch._VOLATILE_LISTING_KEYS``), each activity's summary, each original FIT file by its
+hash, and each settled wellness day as the rows traen derives from it (value and status per metric,
+through the same extractors). It writes nothing.
 
 The report is counts and the NAMES of fields that differ, never a value, so it can go to the Job's
 log. Two differences are expected and listed apart, since the Personal API lacks them: the
@@ -22,12 +23,10 @@ from __future__ import annotations
 
 import datetime as dt
 import hashlib
-import io
 import math
 from collections import Counter
 from typing import Any
 
-import fitparse
 import httpx
 import structlog
 from sqlalchemy import func, select
@@ -35,7 +34,7 @@ from sqlalchemy import func, select
 from traen.db.models import RawActivity, WellnessMetric, WellnessObservation
 from traen.db.session import open_session
 from traen.garmin import personal_api, store
-from traen.sync.fetch import _transform_relevant, activity_date
+from traen.sync.fetch import _transform_relevant, activity_date, garmin_fit_serial
 from traen.sync.garmin_client import download_fit
 from traen.sync.wellness import GarminWellnessFetcher, _relabel_hrv_absence, extract_observations
 from traen.timezone import athlete_today, athlete_zone
@@ -181,7 +180,7 @@ def _compare_activities(client, start: dt.date, end: dt.date, zone) -> dict:
                 fit_equal += data is not None and hashlib.sha256(data).hexdigest() == digest
                 if data is not None and raw.get("deviceId") is not None:
                     device_compared += 1
-                    device_equal += _fit_serial(data) == str(raw["deviceId"])
+                    device_equal += str(garmin_fit_serial(data)) == str(raw["deviceId"])
     return {
         "official": len(official),
         "stored": len(stored),
@@ -193,19 +192,6 @@ def _compare_activities(client, start: dt.date, end: dt.date, zone) -> dict:
         "device_from_fit": {"compared": device_compared, "equal": device_equal},
         "errors": dict(errors),
     }
-
-
-def _fit_serial(data: bytes) -> str | None:
-    """The recording device's serial number (``file_id.serial_number``) as text, or None. Garmin's
-    listing names the device as ``deviceId``; the Personal API's does not, so whether the FIT's
-    serial is that same number decides whether the device can come from the file."""
-    try:
-        for message in fitparse.FitFile(io.BytesIO(data)).get_messages("file_id"):
-            serial = message.get_value("serial_number")
-            return None if serial is None else str(serial)
-    except Exception:  # an unreadable file names no device
-        return None
-    return None
 
 
 def _compare_wellness(client, start: dt.date, last: dt.date) -> dict:

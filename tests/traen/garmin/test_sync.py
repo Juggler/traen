@@ -152,6 +152,7 @@ def _with_key_and_sign_in(aid):
 
 
 def test_a_stored_key_is_not_used_until_the_route_is_live(monkeypatch):
+    monkeypatch.setattr(service.personal_api, "PERSONAL_API_LIVE", False)  # the switch off (D233's reverse)
     _FakePersonalClient.made = []
     monkeypatch.setattr(service.personal_api, "PersonalApiClient", _FakePersonalClient)
     aid = provision_user("luka@example.com")
@@ -200,10 +201,17 @@ def test_a_refused_key_on_the_live_route_is_a_failed_sign_in(monkeypatch):
     assert recorded == ["KeyRefused"]
 
 
-def test_a_key_alone_is_not_a_route_before_it_is_live():
+def test_a_key_alone_is_a_route_only_while_the_switch_is_on(monkeypatch):
+    monkeypatch.setattr(service.personal_api, "PERSONAL_API_LIVE", False)
     aid = provision_user("luka@example.com")
     with use_athlete(aid):
         with open_session() as s:
             store.put_api_key(s, key="pk-only", expires_on=None)
         with pytest.raises(service.GarminNotOnboarded):
             service.sync_current_athlete()
+    monkeypatch.setattr(service.personal_api, "PERSONAL_API_LIVE", True)
+    pulled = []
+    monkeypatch.setattr(service, "_pull_with_key", lambda key, days: pulled.append(key) or {})
+    with use_athlete(aid):
+        service.sync_current_athlete()
+    assert pulled == ["pk-only"]

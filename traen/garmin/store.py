@@ -119,8 +119,9 @@ def put_api_key(s: Session, *, key: str, expires_on: dt.date | None) -> None:
     """Store (or replace) the athlete's Personal API key, encrypted, with the expiry they chose.
 
     Creates the row when the athlete has no Garmin route yet: a key needs no email or password.
-    Leaves the unofficial sign-in's columns as they are, so the old route keeps working until the
-    sync reads through the key (``traen.garmin.personal_api.PERSONAL_API_LIVE``).
+    Leaves the unofficial sign-in's columns as they are: while
+    ``traen.garmin.personal_api.PERSONAL_API_LIVE`` is on, a stored key is the athlete's route, and
+    turning it off sends their pulls back to the sign-in.
     """
     key = key.strip()
     if not key:

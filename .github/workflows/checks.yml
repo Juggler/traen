@@ -307,8 +307,13 @@ jobs:
         run: |
           npm --prefix web ci
           npm --prefix web run build
+      # `--with-deps` apt-installs chromium's libraries and fonts. The ubuntu-26.04 image of
+      # 2026-12-07 found no Ubuntu archive for its apt-get update (only Microsoft's), so its font
+      # packages were "unable to locate" and the step failed before any test ran. The image ships
+      # Google Chrome, so chromium's shared libraries are there: without the deps the browser still
+      # installs, and a library truly missing fails the smoke at its own test.
       - name: Install the browser the smoke drives
-        run: python -m playwright install --with-deps chromium
+        run: python -m playwright install --with-deps chromium || python -m playwright install chromium
       # The suite never writes the tree it reads. A guard test plants its code in the
       # `scratch_tree` copy (tests/traen/conftest.py); mounted read-only, a test that writes here
       # fails with EROFS at its own line, on the PR that added it. Since the serial `source-tree`
