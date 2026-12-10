@@ -298,6 +298,34 @@ def test_the_under_target_leg_needs_two_sessions_beside_a_hard_rated_block():
     assert [f.state for f in _overreach(hard + under((7, 10)))] == ["candidate"]
 
 
+def test_reps_ridden_as_one_effort_are_under_target_sessions_beside_a_hard_rated_block():
+    """A planned 4 x 10 min at tempo ridden wholly at endurance power gave four bouts, an interval
+    analysis and a delta under target before WORKLOG D239's merge; now one continuous bout, no
+    interval analysis and no delta, but rule 6b's verdict (``execution.reps_as_one_effort``). That
+    session and a second one, beside a block rated harder than its output, raise the overreach
+    candidate as before the merge, each an under-target row: no rep detected of 4 prescribed."""
+    hard = [_act(6, rpe=9, intensity_ratio=0.70)]
+    no_analysis = {"applicable": False, "reason": "no_interval_analysis"}
+    merged = [_act(d, rpe=9, intensity_ratio=0.70, compared=no_analysis) for d in (9, 12)]
+    rows = hard + merged
+    assert statistics.median(session_efficiency(a).rpe_delta for a in rows) >= RPE_DELTA_BAND
+    assert _overreach(rows) == []  # without the verdict: no under-target evidence
+
+    flags = flags_from_rows(rows, persistent_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
+                            completion_rate=None, comparisons=_compared(rows),
+                            one_effort={str(a.id): 4 for a in merged})
+    (over,) = [f for f in flags if f.flag == "overreach_candidate"]
+    assert (over.state, over.sport) == ("candidate", "bike")
+    assert "2 under-target sessions" in over.summary
+    assert [e.agent_view() for e in over.evidence if e.metric == "reps_detected"] == [
+        {"date": "2026-07-09", "metric": "reps_detected", "value": 0.0, "target": 4.0},
+        {"date": "2026-07-12", "metric": "reps_detected", "value": 0.0, "target": 4.0},
+    ]
+    # Before the merge: the same rides' four endurance bouts, 20 % under their tempo targets.
+    before = [_act(d, rpe=9, intensity_ratio=0.70, compared=_adherence(-0.20)) for d in (9, 12)]
+    assert [f.state for f in _overreach(hard + before)] == ["candidate"]
+
+
 def test_neutral_when_no_pattern():
     rows = [_act(6, rpe=6, intensity_ratio=0.78, compared=_adherence(0.005))]
     assert [f.flag for f in _clean(rows, completion=1.0)] == ["neutral"]

@@ -60,11 +60,11 @@ _TARGET_DELTA_UNDERSHOOT_PCT = -3.0
 # Window-level gates.
 _MIN_RPE_SESSIONS = 3
 _MIN_OVERSHOOT_SESSIONS = 3
-#: The adverse-execution leg of an overreach needs this many sessions under their targets, and
-#: corroboration to confirm. It once counted sessions whose HR drift reached 5 % too, a leg that left
-#: in WORKLOG D239: no source ties rising drift to overreaching, free-paced drift did not track a loss
-#: of threshold (E-S224), one session's figure is noisy (E-S187) and drift grows with duration
-#: (E-S225), so long steady sessions read as adverse evidence.
+#: The adverse-execution leg of an overreach needs this many sessions under their targets (a mean
+#: target delta at or below :data:`_TARGET_DELTA_UNDERSHOOT_PCT`, or reps done as one effort:
+#: :func:`flags_from_rows`' ``one_effort``), and corroboration to confirm. It once counted sessions
+#: whose HR drift reached 5 % too, a leg that left in WORKLOG D239 (why no reader decides on the
+#: drift: ``domain_classifier.DECOUPLING_MIN_PAIRS_PER_HALF``).
 _MIN_ADVERSE_SESSIONS = 2
 _HEADROOM_COMPLETION = 0.90
 _MAX_EVIDENCE_ROWS = 6
@@ -393,12 +393,13 @@ def _build_execution_flags_uncached(
     # A week whose report fails is left out of the window whole (its sessions, wellness, coverage
     # and activities), logged, never failing the review it sits behind: the reviewed week's own
     # report is built (and would fail) first, by `week_review` itself. A database error surfaces.
-    from traen.analytics.execution import matched_comparisons
+    from traen.analytics.execution import matched_comparisons, reps_as_one_effort
 
     planned_total = completed_total = 0
     window_flags = []
     scored_channels: set[str] = set()
     comparisons: dict[str, dict | None] = {}
+    one_effort: dict[str, int] = {}
     left_out: set[str] = set()
     for label in iso_weeks_between(start, as_of):
         try:
@@ -407,6 +408,7 @@ def _build_execution_flags_uncached(
             continue
         try:
             comparisons |= matched_comparisons(session, label, as_of=as_of)
+            one_effort |= reps_as_one_effort(session, label, as_of=as_of)
         except SQLAlchemyError:
             raise
         except Exception as exc:  # noqa: BLE001 — one bad week costs the flags that week alone
@@ -448,6 +450,7 @@ def _build_execution_flags_uncached(
         window_days=window_days,
         reports=reports,
         comparisons=comparisons,
+        one_effort=one_effort,
         ill_days=ill_days,
     )
     return ExecutionFlagsResult(
@@ -482,13 +485,17 @@ def flags_from_rows(
     window_days: int = WINDOW_DAYS,
     reports: dict | None = None,
     comparisons: dict[str, dict | None] | None = None,
+    one_effort: Mapping[str, int] | None = None,
     ill_days: Mapping[datetime.date, str] | None = None,
 ) -> list[ExecutionFlag]:
     """The pure flag rules over pre-fetched rows (session-free, unit-testable).
 
     ``comparisons`` maps an activity's analytics id to the comparison of the planned session
     it completed (``execution.matched_comparisons``); an activity with none brings no
-    target-delta evidence.
+    target-delta evidence. ``one_effort`` maps an activity's analytics id to the reps of its
+    session's plan the recording shows done as one continuous effort (rule 6b,
+    ``execution.reps_as_one_effort``): such a session has no interval analysis and so no target
+    delta, and counts as one session under its targets.
 
     ``persistent_wellness_rows`` are the window's persistently adverse wellness flags
     (:func:`wellness_evidence`): an HRV-trend concern or alarm, a resting-HR 7-day mean high, a
@@ -525,6 +532,7 @@ def flags_from_rows(
     """
     reports = reports or {}
     comparisons = comparisons or {}
+    one_effort = one_effort or {}
     ill = ill_days or {}
 
     def marked(row: EvidenceRow) -> EvidenceRow:
@@ -581,6 +589,15 @@ def flags_from_rows(
                             illness_id=illness_id,
                         )
                     )
+            if reps := one_effort.get(str(a.id)):
+                # Reps prescribed above low intensity, recorded as one continuous effort below tempo
+                # (D239's merge, then rule 6b): no interval analysis, so no delta above, where the same
+                # session's bouts gave a negative one before the merge. The value is the reps the
+                # recording shows (none: one effort), the target the reps the plan prescribed.
+                undershoot_rows.append(
+                    EvidenceRow(date=date, metric="reps_detected", value=0.0, target=float(reps),
+                                illness_id=illness_id)
+                )
 
         rpe_deltas = [r.value for r in rpe_rows]
         med_rpe = statistics.median(rpe_deltas) if len(rpe_deltas) >= _MIN_RPE_SESSIONS else None

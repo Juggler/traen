@@ -591,6 +591,23 @@ def _reps_done_as_one_effort(
     return all(any(bout.intent == "recovery" for bout in reps[a + 1:b]) for a, b in zip(work, work[1:]))
 
 
+def _reps_as_one_effort(
+    sport: str, activity: ActivityResult | None, adherence_reason: str | None, plan: list[PlannedBout],
+    declared_test: bool, zone_sets: dict | None,
+) -> int:
+    """The reps (the comparator's, :func:`~traen.analytics.adherence.comparator_plan`) a matched
+    recording shows done as one continuous effort, by rule 6b with no interval analysis stored
+    (:func:`_reps_done_as_one_effort`), else 0: read whatever rung decides the status, so a session
+    rule 0 reads done within 20 % of its minutes still carries it
+    (``SessionExecutionReport.reps_as_one_effort``)."""
+    if activity is None or adherence_reason != "no_interval_analysis":
+        return 0
+    reps = comparator_plan(plan, declared_test=declared_test, zone_sets=zone_sets)
+    if not _reps_done_as_one_effort(sport, activity.data_tier, activity.session_intent, reps, zone_sets):
+        return 0
+    return sum(1 for bout in reps if bout.intent == "work")
+
+
 def in_done_band(actual: float | None, planned: float | None) -> bool:
     """Rule 0: whether ``actual`` is within :data:`_DONE_BAND` of a positive ``planned``."""
     if not planned or planned <= 0 or actual is None:
@@ -1143,6 +1160,9 @@ def _session_report(
     actual_min = float(activity.duration_minutes) if activity is not None else None
     flat = _flat_plan(entry.sport, session_structure)
     status = _status_for(entry.date, entry.executed, as_of)
+    one_effort = _reps_as_one_effort(
+        entry.sport, activity, (adherence or {}).get("reason"), flat, declares_test(general_info), zone_sets
+    )
     if status is ExecutionStatus.COMPLETED and activity is not None:
         status = _classify_completed(
             sport=entry.sport,
@@ -1176,7 +1196,7 @@ def _session_report(
             deltas=[_metric_delta("duration_min", entry.duration_minutes, actual_min)], flags=flags,
             adherence_score=(adherence or {}).get("adherence_score") if applicable else None,
             adherence_verdict=_enum_value((adherence or {}).get("verdict")) if applicable else None,
-            adherence_applicable=applicable, comparison=adherence,
+            adherence_applicable=applicable, comparison=adherence, reps_as_one_effort=one_effort,
         )
 
     # Time-in-zone is a detail read; completion classification above does not use it.
@@ -1290,6 +1310,7 @@ def _session_report(
         ),
         prediction=prediction,
         comparison=adherence,
+        reps_as_one_effort=one_effort,
     )
 
 
@@ -1627,6 +1648,18 @@ def matched_comparisons(db: Session, iso_week: str, *, as_of: datetime.date) -> 
     none: the copy the sync stored on it compared it with a session it no longer completes."""
     report = week_summary_report(db, iso_week, as_of=as_of)
     return {r.matched_activity_id: r.comparison for r in report.sessions if r.matched_activity_id}
+
+
+def reps_as_one_effort(db: Session, iso_week: str, *, as_of: datetime.date) -> dict[str, int]:
+    """``{analytics id -> its reps done as one effort}`` for every activity a planned session of
+    ``iso_week`` matched whose recording shows that session's reps done as one continuous effort
+    (``SessionExecutionReport.reps_as_one_effort``), off the same summary report as
+    :func:`matched_comparisons`. The execution flags count each as a session under its targets."""
+    report = week_summary_report(db, iso_week, as_of=as_of)
+    return {
+        r.matched_activity_id: r.reps_as_one_effort
+        for r in report.sessions if r.matched_activity_id and r.reps_as_one_effort
+    }
 
 
 def build_week_execution_report(

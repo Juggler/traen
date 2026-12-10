@@ -346,3 +346,28 @@ def test_rides_beating_their_ftp_targets_raise_the_stale_anchor_and_its_retest()
     view = _tool("thresholds", {"sport": "bike"}, clock)
     retests = [a for a in view.get("actions", []) if "execution_exceeds_zones" in a["rationale"]]
     assert [(a["type"], a["anchor"]) for a in retests] == [("retest_recommended", "ftp")]
+
+
+def test_tempo_reps_ridden_as_one_effort_beside_a_hard_rated_block_raise_overreach():
+    """Two rides planned as 4 x 5 min at 85 % of FTP, ridden at endurance power and stored as one
+    continuous effort on FTP with no interval analysis (WORKLOG D239's merge), and a third ride,
+    all rated 9 at 0.70: each planned ride is rule 6b's reps done as one effort, an under-target
+    session, so the week review raises the overreach candidate its bouts' delta raised before."""
+    aid = _athlete("Europe/Copenhagen")
+    with use_subject(SUBJECT):
+        seed_week(week_yaml("2026-W41", [
+            endurance_session(sport="bike", day=day, minutes=32, workout_type="tempo", sid=f"s_tmpo{day}41x",
+                              title=f"Tempo {day}", structure_yaml=rep_structure_yaml([0.0] * 4, percent=85.0))
+            for day in ("mon", "wed")
+        ]))
+    one_effort = {"primary": "endurance", "structure": "continuous", "upper_boundary_source": "ftp",
+                  "work_intensity_basis": "avg_power/ftp"}
+    for i, (day, link) in enumerate(((5, "s_tmpomon41x"), (7, "s_tmpowed41x"), (9, None))):
+        _activity(aid, dt.datetime(2026, 10, day, 7, 0, tzinfo=CPH), key=f"tempo{i}", sport=SportType.BIKE, link=link,
+                  data_tier="full", workout_rpe=90, intensity_ratio=0.70, session_intent=one_effort)
+
+    flags = _tool("week_review", {}, SATURDAY)["execution_flags"]["flags"]
+    (over,) = [f for f in flags if f["flag"] == "overreach_candidate"]
+    assert (over["sport"], over["state"]) == ("bike", "candidate")
+    assert [(e["date"], e["value"], e["target"]) for e in over["evidence"] if e["metric"] == "reps_detected"] == [
+        ("2026-10-05", 0.0, 4.0), ("2026-10-07", 0.0, 4.0)]

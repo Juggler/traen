@@ -284,6 +284,11 @@ class SessionExecutionReport(BaseModel):
     #: the comparator's shape and ``execution_flags`` for its per-set deltas, so no reader shows
     #: the copy the sync stored against whichever session the activity was linked to then.
     comparison: dict[str, Any] | None = Field(default=None, exclude=True)
+    #: The reps of the plan this recording shows done as one continuous effort (rule 6b with no
+    #: interval analysis stored, ``execution._reps_as_one_effort``), whatever rung decided
+    #: ``status``; 0 otherwise. Never serialised: ``execution_flags`` reads it, as
+    #: ``execution.reps_as_one_effort``, for a session under its targets.
+    reps_as_one_effort: int = Field(default=0, exclude=True)
 
 
 class UnplannedActivity(BaseModel):
