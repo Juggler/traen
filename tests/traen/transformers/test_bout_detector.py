@@ -774,3 +774,161 @@ class TestTwoReps:
         result = detect_bouts(stream, _make_thresholds(self.lt1, self.ftp), splits=splits, sport_type=SportType.BIKE)
         assert len(result.work_bouts) == 2
         assert result.structure == "long_intervals"
+
+
+class TestAerobicMerge:
+    """Three or more bouts on a power or speed stream, none of them at tempo or above, are one
+    continuous effort (WORKLOG D238, ``bout_detector._one_aerobic_effort``): the seconds at tempo or
+    above stay under 10 % of the work window's readings, and a run needs its grade channel to show
+    no hill reps (at most 10 % of its graded moving seconds at +3 % or steeper, E-S163). Heart rate
+    keeps today's structure. The science pre-review's tests, on synthetic streams: a run at a
+    threshold speed of 4.0 m/s (lower boundary 3.12), a ride at FTP 300 W (lower boundary 180 W)."""
+
+    _RUN = ResolvedThresholds(
+        lower_boundary=3.12,
+        upper_boundary=4.0,
+        metric="speed",
+        sport="run",
+        upper_source="threshold_speed",
+        lower_source="test_fraction_proxy",
+        lower_basis="fixed_fraction_proxy",
+    )
+
+    @staticmethod
+    def _straddling_run() -> list[float]:
+        """70 min of easy running whose pace straddles the lower boundary: 200 s at 3.2 m/s
+        (endurance), then a 40 s dip to 3.0 m/s (easy), every 4 min."""
+        stream: list[float] = []
+        while len(stream) < 4200:
+            stream += [3.2] * 200 + [3.0] * 40
+        return stream[:4200]
+
+    @staticmethod
+    def _hill_reps() -> tuple[list[float], list[float]]:
+        """15 min warm-up at 3.2 m/s on the flat; 8 x 90 s up a +6 % hill at 3.0 m/s (0.75 of
+        threshold speed: below the lower boundary on raw speed) with a 120 s jog down at 3.25 m/s
+        (-6 %); a 10 min cool-down at 3.2 on the flat. The stream and its grade per second."""
+        stream = [3.2] * 900
+        grade = [0.0] * 900
+        for _ in range(8):
+            stream += [3.0] * 90 + [3.25] * 120
+            grade += [6.0] * 90 + [-6.0] * 120
+        stream += [3.2] * 600
+        grade += [0.0] * 600
+        return stream, grade
+
+    def test_a_straddling_easy_run_reads_continuous_on_its_grade_channel(self):
+        stream = self._straddling_run()
+        before = detect_bouts(stream, self._RUN)
+        assert len(before.work_bouts) >= 3
+        assert before.structure != "continuous"  # without a grade channel: today's structure
+        result = detect_bouts(stream, self._RUN, grade=[0.4] * len(stream))
+        assert result.structure == "continuous"
+        (bout,) = result.work_bouts
+        assert (bout.start_sec, bout.end_sec) == (0, len(stream))
+        assert bout.dominant_band == "endurance"
+
+    def test_strides_with_their_jog_back_keep_the_structure(self):
+        """The same run with 6 x 20 s strides at 1.15 of threshold speed, each with a 60 s easy jog
+        before it: each stride is a bout at the top band, so the session is not one effort."""
+        stream = self._straddling_run()
+        for _ in range(6):
+            stream += [3.0] * 60 + [4.6] * 20
+        stream += [3.0] * 300
+        result = detect_bouts(stream, self._RUN, grade=[0.0] * len(stream))
+        assert result.structure != "continuous"
+        assert sum(bout.dominant_band not in ("easy", "endurance") for bout in result.work_bouts) == 6
+
+    def test_hill_reps_on_raw_speed_keep_their_structure(self):
+        """Every bout reads endurance on raw speed (the reps run below the lower boundary), so only
+        the grade channel sees the reps: 720 of 3,180 moving seconds climb at +6 %."""
+        stream, grade = self._hill_reps()
+        result = detect_bouts(stream, self._RUN, grade=grade)
+        assert len(result.work_bouts) >= 3
+        assert {bout.dominant_band for bout in result.work_bouts} == {"endurance"}
+        assert result.structure != "continuous"
+        # The same stream on the flat would merge: the grade is the instrument that refuses it.
+        assert detect_bouts(stream, self._RUN, grade=[0.0] * len(stream)).structure == "continuous"
+
+    def test_a_run_whose_grade_covers_under_half_its_moving_seconds_keeps_its_structure(self):
+        stream = self._straddling_run()
+        grade = [0.0 if i < 2000 else None for i in range(len(stream))]
+        assert detect_bouts(stream, self._RUN, grade=grade).structure != "continuous"
+
+    def test_a_straddling_run_on_heart_rate_keeps_todays_structure(self):
+        """On heart rate the merge does not apply (the band lags the work and holds the drift)."""
+        hr = ResolvedThresholds(
+            lower_boundary=149,
+            upper_boundary=175,
+            metric="heart_rate",
+            sport="run",
+            upper_source="lthr_run",
+            lower_source="test_fraction_proxy",
+            lower_basis="fixed_fraction_proxy",
+        )
+        stream: list[float] = []
+        while len(stream) < 4200:
+            stream += [152] * 200 + [145] * 40
+        result = detect_bouts(stream, hr, grade=[0.0] * len(stream))
+        assert len(result.work_bouts) >= 3
+        assert result.structure == "long_intervals"
+
+    def test_a_straddling_endurance_ride_reads_continuous_without_a_grade(self):
+        """A ride needs no grade: its power carries the terrain."""
+        stream: list[float] = []
+        while len(stream) < 5400:
+            stream += [195] * 300 + [170] * 60
+        result = detect_bouts(stream, _make_thresholds(180, 300))
+        assert result.structure == "continuous"
+        assert len(result.work_bouts) == 1
+
+    def test_a_tempo_finish_inside_an_endurance_bout_keeps_the_structure(self):
+        """A 12 min tempo finish run on from a 25 min endurance bout leaves that bout endurance by
+        its seconds; the tempo seconds (12 % of the work window's readings) refuse the merge."""
+        stream: list[float] = []
+        for _ in range(10):
+            stream += [195] * 300 + [170] * 60
+        stream += [195] * 1500 + [250] * 720 + [140] * 300
+        result = detect_bouts(stream, _make_thresholds(180, 300))
+        assert len(result.work_bouts) >= 3
+        assert result.work_bouts[-1].dominant_band == "endurance"
+        assert result.structure != "continuous"
+        # Five minutes of it (under 10 %) merge.
+        short = stream[:3600] + [195] * 1500 + [250] * 300 + [140] * 300
+        assert detect_bouts(short, _make_thresholds(180, 300)).structure == "continuous"
+
+    def test_reps_at_tempo_keep_their_structure(self):
+        stream = [150] * 600
+        for _ in range(4):
+            stream += [255] * 480 + [150] * 120
+        result = detect_bouts(stream, _make_thresholds(180, 300))
+        assert result.structure == "long_intervals"
+
+    def test_d163s_two_bout_cases_are_unchanged(self):
+        """The merge reads three bouts or more: 2 x 18 min sweet spot with a 5 min spin is still two
+        reps, and an endurance ride with a café stop still one effort of two bouts."""
+        sweet_spot = [160] * 720 + [264] * 1080 + [165] * 300 + [264] * 1080 + [150] * 300
+        result = detect_bouts(sweet_spot, _make_thresholds(230, 300))
+        assert (len(result.work_bouts), result.structure) == (2, "long_intervals")
+        cafe = [195] * 3600 + [0] * 900 + [195] * 2700
+        result = detect_bouts(cafe, _make_thresholds(180, 300))
+        assert (len(result.work_bouts), result.structure) == (2, "continuous")
+
+    def test_a_swim_on_its_stream_keeps_its_structure(self):
+        swim = ResolvedThresholds(
+            lower_boundary=1.0,
+            upper_boundary=1.3,
+            metric="speed",
+            sport="swim",
+            upper_source="css",
+            lower_source="test_fraction_proxy",
+            lower_basis="fixed_fraction_proxy",
+        )
+        stream: list[float] = []
+        while len(stream) < 2400:
+            stream += [1.05] * 200 + [0.9] * 40
+        assert detect_bouts(stream, swim).structure != "continuous"
+
+    def test_a_grade_must_match_the_stream(self):
+        with pytest.raises(ValueError, match="grade"):
+            detect_bouts([3.2] * 100, self._RUN, grade=[0.0] * 99)

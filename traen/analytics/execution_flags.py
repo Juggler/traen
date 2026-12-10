@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from traen.analytics.efficiency import RPE_DELTA_BAND, decoupling_pct, session_efficiency
+from traen.analytics.efficiency import RPE_DELTA_BAND, session_efficiency
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.wellness_view import (
     HRV_TREND_DAYS,
@@ -47,7 +47,6 @@ from traen.db.errors import log_swallowed
 from traen.db.models import ActivityResult, WellnessMetric
 from traen.plan.dates import iso_week_of, iso_weeks_between
 from traen.timezone import athlete_day, athlete_zone
-from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
 
 WINDOW_DAYS = 28
 
@@ -58,14 +57,14 @@ _EVIDENCE_SPORTS = ("bike", "run", "swim")
 # Session-level gates, in PERCENT of the target (`_adherence_aggregate` scales the comparator's fractions).
 _TARGET_DELTA_OVERSHOOT_PCT = 3.0  # mean executed-vs-target at/above this = beat the prescription
 _TARGET_DELTA_UNDERSHOOT_PCT = -3.0
-_DECOUPLING_HIGH_PCT = 5.0  # domain-classifier drift gate reused
-#: The writer's floor (`DECOUPLING_MIN_PAIRS_PER_HALF`) as whole-session minutes: see `_is_steady`.
-_STEADY_MIN_MINUTES = 2 * DECOUPLING_MIN_PAIRS_PER_HALF // 60
 # Window-level gates.
 _MIN_RPE_SESSIONS = 3
 _MIN_OVERSHOOT_SESSIONS = 3
-#: One session's HR drift is noisy (its test-retest typical error is about 40 % of the 5-point
-#: cut, E-S187), so the drift leg needs this many sessions, and corroboration to confirm.
+#: The adverse-execution leg of an overreach needs this many sessions under their targets, and
+#: corroboration to confirm. It once counted sessions whose HR drift reached 5 % too, a leg that left
+#: in WORKLOG D238: no source ties rising drift to overreaching, free-paced drift did not track a loss
+#: of threshold (E-S223), one session's figure is noisy (E-S187) and drift grows with duration
+#: (E-S224), so long steady sessions read as adverse evidence.
 _MIN_ADVERSE_SESSIONS = 2
 _HEADROOM_COMPLETION = 0.90
 _MAX_EVIDENCE_ROWS = 6
@@ -291,35 +290,6 @@ def _adherence_aggregate(comparison: dict | None) -> tuple[float | None, int, in
         under,
         comparison.get("target_metric"),
     )
-
-
-def _is_steady(a: ActivityResult) -> bool:
-    """Long enough and without detected work bouts — the only sessions whose stored
-    decoupling reads as aerobic drift rather than workout shape.
-
-    "Long enough" is the writer's floor as whole-session minutes
-    (``_STEADY_MIN_MINUTES``), a necessary condition of any figure the writer
-    stores today, compared with ``duration_minutes`` (the timer's, rounded half-up),
-    so it never binds on a current row. It guards the rows the 300-pair writer
-    stored, short sessions among them, until the retransform, and may go once the
-    retransform's second dry run is empty. It does not fix the warm-up ramp's bias
-    in an old row long enough to pass: only the retransform does (E-S186).
-
-    "Without detected work bouts" is the bout detector's own verdict,
-    ``session_intent.structure == "continuous"`` — the same verdict the
-    transformer gates the stored figure on since audit 2.10, so the test is
-    redundant with the writer. It stays because rows transformed before 2026-09-03
-    hold the old whole-session, every-sport figure until a ``db retransform``, and
-    because a reader's premise should survive a writer change. It used to be read off
-    ``interval_summary`` being empty — but that column is the generated TITLE
-    ("Bike: 60 min endurance @180w") and is populated on 98 % of production
-    rows, steady sessions included, so the decoupling leg of the overreach
-    trigger could never fire on real data.
-    """
-    if not a.duration_minutes or a.duration_minutes < _STEADY_MIN_MINUTES:
-        return False
-    intent = a.session_intent if isinstance(a.session_intent, dict) else {}
-    return intent.get("structure") == "continuous"
 
 
 def _mix_evidence(groups: list[list[EvidenceRow]], cap: int = _MAX_EVIDENCE_ROWS) -> list[EvidenceRow]:
@@ -575,7 +545,6 @@ def flags_from_rows(
             continue
 
         rpe_rows: list[EvidenceRow] = []
-        decoupling_rows: list[EvidenceRow] = []
         anchored_overshoot_rows: list[EvidenceRow] = []
         undershoot_rows: list[EvidenceRow] = []
         for a in rows:
@@ -586,18 +555,6 @@ def flags_from_rows(
                 rpe_rows.append(
                     EvidenceRow(date=date, metric="rpe_delta", value=eff.rpe_delta, target=0.0,
                                 illness_id=illness_id)
-                )
-            # One formula across the window: an older run's figure is converted (`decoupling_pct`).
-            decoupling = decoupling_pct(a)
-            if _is_steady(a) and decoupling is not None and decoupling >= _DECOUPLING_HIGH_PCT:
-                decoupling_rows.append(
-                    EvidenceRow(
-                        date=date,
-                        metric="hr_pace_decoupling_pct",
-                        value=round(float(decoupling), 1),
-                        target=_DECOUPLING_HIGH_PCT,
-                        illness_id=illness_id,
-                    )
                 )
             mean_delta, _over, _under, target_metric = _adherence_aggregate(comparisons.get(str(a.id)))
             if mean_delta is not None:
@@ -628,14 +585,12 @@ def flags_from_rows(
         rpe_deltas = [r.value for r in rpe_rows]
         med_rpe = statistics.median(rpe_deltas) if len(rpe_deltas) >= _MIN_RPE_SESSIONS else None
 
-        # Overreach: costlier than output justifies + adverse execution.
-        if med_rpe is not None and med_rpe >= RPE_DELTA_BAND and (
-            len(decoupling_rows) >= _MIN_ADVERSE_SESSIONS
-            or len(undershoot_rows) >= _MIN_ADVERSE_SESSIONS
-        ):
+        # Overreach: costlier than output justifies + adverse execution (sessions under their
+        # targets; no drift leg since D238, `_MIN_ADVERSE_SESSIONS`).
+        if med_rpe is not None and med_rpe >= RPE_DELTA_BAND and len(undershoot_rows) >= _MIN_ADVERSE_SESSIONS:
             # Confirmation needs the HRV concern to be contemporaneous with
             # THIS sport's adverse sessions, not merely inside the window.
-            sport_dates = {r.date for r in rpe_rows + decoupling_rows + undershoot_rows}
+            sport_dates = {r.date for r in rpe_rows + undershoot_rows}
 
             def near(dates: set[datetime.date]) -> bool:
                 return any(abs((h - d).days) <= _PROXIMITY_DAYS for h in dates for d in sport_dates)
@@ -654,10 +609,9 @@ def flags_from_rows(
                     state=state,
                     sport=sport,
                     window_days=window_days,
-                    evidence=_mix_evidence([decoupling_rows, undershoot_rows, shown_hrv, rpe_rows]),
+                    evidence=_mix_evidence([undershoot_rows, shown_hrv, rpe_rows]),
                     summary=(
                         f"{sport}: median rpe_delta +{med_rpe:.1f} with "
-                        f"{len(decoupling_rows)} high-decoupling (steady) and "
                         f"{len(undershoot_rows)} under-target sessions in {window_days}d"
                         + (
                             f" — HRV trend corroborates within {_PROXIMITY_DAYS}d"

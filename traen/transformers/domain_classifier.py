@@ -83,9 +83,6 @@ _STOCHASTIC_CONFIDENCE_CAP = 0.5
 _ZONE_DIST_CONFIDENCE = 0.35
 _HR_FALLBACK_PENALTY = 0.15
 _SPRINT_HR_PENALTY = 0.20
-# Reads the stored decoupling, so the writer's floor is its own
-# (``DECOUPLING_MIN_PAIRS_PER_HALF``, below, E-S186).
-_HR_DRIFT_THRESHOLD = 5.0
 _ABOVE_THRESHOLD_IR = 1.05
 
 #: Vocabulary of ``SessionIntent.decoupling_basis`` — what the transformer's
@@ -109,10 +106,11 @@ DECOUPLING_BASIS_POWER_HR = "power_hr"
 #: endurance on, targets and not floors (E-S117). The 300-pair floor before it (5 min per
 #: half) stored a figure on a 10-min jog.
 #:
-#: Each reader that DECIDES on the stored figure inherits it: this module's strain flag
-#: (``_HR_DRIFT_THRESHOLD``) and the overreach leg (``analytics.execution_flags._is_steady``,
-#: whose whole-session bar is derived from it, plus two sessions and corroboration, E-S187).
-#: The Activity screen shows none below it: absent means not observed.
+#: No reader decides on the stored figure: the drift strain label and the overreach leg left in
+#: D238, since free-paced drift did not track a loss of threshold (E-S223), one session's figure is
+#: noisy (E-S187) and drift grows with duration (E-S224). It is served (the activity detail, the
+#: data query, the dashboard), and ``analytics.validity.grade._MIN_SAMPLES`` derives its own floor
+#: from it. The Activity screen shows none below it: absent means not observed.
 DECOUPLING_MIN_PAIRS_PER_HALF = 1200  # 20 min of valid 1 Hz pairs per half (E-S186)
 
 #: Vocabulary of ``session_intent.intensity_ratio_basis`` — what the whole-session
@@ -191,7 +189,6 @@ def classify_session(
     *,
     total_duration_s: int | None = None,
     intensity_ratio: float | None = None,
-    hr_pace_decoupling: float | None = None,
     is_hr_fallback: bool = False,
     load_score: float | None = None,
 ) -> SessionIntent:
@@ -243,7 +240,7 @@ def classify_session(
                 secondary=None,
                 structure=bout_result.structure,
                 confidence=0.6,
-                strain=_compute_strain(hr_pace_decoupling, intensity_ratio),
+                strain=_compute_strain(intensity_ratio),
                 intensity_band_summary=band_minutes,
                 label_source="volume_gate",
                 **boundary_metadata,
@@ -253,7 +250,7 @@ def classify_session(
             secondary=None,
             structure=bout_result.structure,
             confidence=0.1,
-            strain=_compute_strain(hr_pace_decoupling, intensity_ratio),
+            strain=_compute_strain(intensity_ratio),
             intensity_band_summary=band_minutes,
             label_source="volume_gate",
             **boundary_metadata,
@@ -321,7 +318,7 @@ def classify_session(
     if primary_label == "endurance" and _is_recovery(band_minutes, total_duration_s, load_score):
         primary_label = "recovery"
 
-    strain = _compute_strain(hr_pace_decoupling, intensity_ratio)
+    strain = _compute_strain(intensity_ratio)
 
     return SessionIntent(
         primary=primary_label,
@@ -406,22 +403,16 @@ def _label_band_minutes(bout_result: BoutDetectorResult, band_minutes: dict[str,
     return label_minutes
 
 
-def _compute_strain(
-    hr_pace_decoupling: float | None,
-    intensity_ratio: float | None,
-) -> str | None:
-    """The strain flags. ``hr_pace_decoupling`` is the transformer's aerobic
-    decoupling, which since audit 2.10 exists only for a CONTINUOUS run or
-    ride over its work portion (structured sessions, swims and the summary-only
-    path pass None), so the drift leg can no longer fire on interval shape;
-    ``intensity_ratio`` stays the whole-session figure."""
-    high_drift = hr_pace_decoupling is not None and hr_pace_decoupling > _HR_DRIFT_THRESHOLD
-    above_threshold = intensity_ratio is not None and intensity_ratio > _ABOVE_THRESHOLD_IR
-    if high_drift and above_threshold:
-        return "high_hr_drift+above_threshold"
-    if high_drift:
-        return "high_hr_drift"
-    if above_threshold:
+def _compute_strain(intensity_ratio: float | None) -> str | None:
+    """The strain flag: ``above_threshold_avg`` when the whole-session ``intensity_ratio`` is above
+    :data:`_ABOVE_THRESHOLD_IR`, else None.
+
+    No flag reads the decoupling (WORKLOG D238): one session's drift is no verdict. Free-paced HR
+    drift did not track the loss of LT1 speed (E-S223), its typical error is 1.7-2.4 points against a
+    5-point line (E-S187), and drift grows with duration, about 5 % half to half at 2 h (E-S224), so a
+    label above 5 % (``high_hr_drift`` until D238) marked normal long sessions. The figure is served
+    beside the label, never read by it."""
+    if intensity_ratio is not None and intensity_ratio > _ABOVE_THRESHOLD_IR:
         return "above_threshold_avg"
     return None
 
@@ -458,7 +449,7 @@ def classify_summary_average(
         secondary=None,
         structure="continuous",
         confidence=_ZONE_DIST_CONFIDENCE,
-        strain=_compute_strain(None, intensity_ratio),
+        strain=_compute_strain(intensity_ratio),
         intensity_band_summary={},
         label_source="zone_distribution",
     )

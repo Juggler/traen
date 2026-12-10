@@ -12,9 +12,15 @@ from traen.transformers.bout_detector import BoutDetectorResult
 from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
 from traen.transformers.fit_parser import FitData, FitLap, FitLength, FitRecord, FitSession
 from traen.transformers.garmin import (
+    DECOUPLING_MAX_TAIL_S,
     DECOUPLING_MIN_WARMUP_S,
+    DECOUPLING_TAIL_FRACTION,
+    DECOUPLING_TAIL_HR_LOOKBACK_S,
+    DECOUPLING_TAIL_WINDOW_S,
     GarminTransformer,
     _aerobic_decoupling,
+    _decoupling_tail,
+    _record_power,
     _build_splits_from_laps,
     _compute_hr_load_score,
     _compute_weighted_power,
@@ -534,19 +540,19 @@ class TestAerobicDecoupling:
         figure = _aerobic_decoupling(records, sport_type=SportType.RUN, bout_result=self._bouts(warmup_s=0))
         assert (figure == 0.0) if stored else (figure is None)
 
-    def test_a_30_min_ride_with_8_pct_drift_raises_no_high_hr_drift(self, transformer):
+    def test_a_ride_with_8_pct_drift_stores_its_figure_over_40_paired_minutes_and_no_strain(self, transformer):
         """A 30 min ride at 150 bpm whose power falls 230 -> 211.6 W (8 % Pw:Hr drift) is under 40 min
-        of paired work: no figure is stored, so the strain flag that reads it stays down. The same
-        drift over 70 min (its first 10 min left out) stores 8.00 and raises the flag."""
+        of paired work: no figure is stored. The same drift over 70 min (its first 10 min left out)
+        stores 8.00. Neither carries a strain label: the drift label is retired (D238)."""
         short = _fit("cycling", [(900, 150, 8.3, 230), (900, 150, 8.3, 211.6)])
         computed = self._compute(transformer, "cycling", short, self._BIKE, 150)
         assert computed["session_intent"]["structure"] == "continuous"
         assert computed["hr_pace_decoupling"] is None
-        assert "high_hr_drift" not in (computed["session_intent"]["strain"] or "")
+        assert computed["session_intent"]["strain"] is None
         long = _fit("cycling", [(2400, 150, 8.3, 230), (1800, 150, 8.3, 211.6)])
         computed = self._compute(transformer, "cycling", long, self._BIKE, 150)
         assert computed["hr_pace_decoupling"] == pytest.approx(8.0, abs=0.005)
-        assert computed["session_intent"]["strain"] == "high_hr_drift"
+        assert computed["session_intent"]["strain"] is None
 
     def test_a_ride_without_a_power_stream_stores_no_decoupling(self, transformer):
         fit_data = _fit("cycling", [(1800, 140, 8.3, None), (1800, 147, 8.3, None)])
@@ -564,6 +570,158 @@ class TestAerobicDecoupling:
         steadiness verdict nor the warm-up boundary exists to compute on."""
         fit_data = _fit("running", [(1200, 150, 3.6, None), (1200, 153, 3.6, None)])
         computed = self._compute(transformer, "running", fit_data, {"resting_hr": 48}, 151)
+        assert computed["hr_pace_decoupling"] is None
+
+
+def _records(seconds: int, hr, power, speed: float = 8.3, *, altitude=None) -> list[FitRecord]:
+    """``seconds`` per-second records whose HR and power are functions of the second (or constants)."""
+    start = datetime(2026, 3, 19, 6, 0, 0, tzinfo=timezone.utc)
+    return [
+        FitRecord(timestamp=start + timedelta(seconds=t), hr=hr(t) if callable(hr) else hr,
+                  power=power(t) if callable(power) else power, speed=speed(t) if callable(speed) else speed,
+                  cadence=None, position=None, altitude=altitude(t) if callable(altitude) else altitude)
+        for t in range(seconds)
+    ]
+
+
+def _figure(records: list[FitRecord], sport: SportType = SportType.BIKE) -> float | None:
+    bouts = BoutDetectorResult(work_bouts=[], structure="continuous", warmup_seconds=0)
+    return _aerobic_decoupling(records, sport_type=sport, bout_result=bouts)
+
+
+class TestDecouplingTail:
+    """A cool-down the detector did not strip leaves the decoupling (WORKLOG D238, E-S226): the
+    trailing moving seconds whose trailing 60 s mean output is under 0.85 of the work's median, at
+    most 20 min, when HR falls with the output. Synthetic rides (the detector's work window is the
+    whole ride, as on one held wholly below the lower anchor)."""
+
+    @staticmethod
+    def _recovery_ride(tail_s: int, tail_w: float, *, hr_falls: bool = True) -> list[FitRecord]:
+        """60 min at 179 W with HR drifting 125 -> 131 bpm, then ``tail_s`` at ``tail_w``, HR
+        falling 3 bpm a minute (or held at 131)."""
+        def hr(t: int) -> int:
+            if t < 3600:
+                return round(125 + 6 * t / 3600)
+            return round(131 - 3 * (t - 3600) / 60) if hr_falls else 131
+
+        return _records(3600 + tail_s, hr, lambda t: 179 if t < 3600 else tail_w)
+
+    def test_the_constants(self):
+        assert (DECOUPLING_TAIL_FRACTION, DECOUPLING_TAIL_WINDOW_S, DECOUPLING_MAX_TAIL_S) == (0.85, 60, 1200)
+        assert DECOUPLING_TAIL_HR_LOOKBACK_S == 600
+
+    def test_a_zwift_recovery_rides_cool_down_leaves_the_figure(self):
+        """The science pre-review's ride: 60 min at 179 W with drift, then 5 min at 121 W with HR
+        falling. The figure equals the ride's without its last 5 min, within 60 s of samples (the
+        trailing window keeps the cool-down's first 27 s: 2.57 against 2.00 cut at the cool-down);
+        read into the second half, the cool-down stored 6.89."""
+        records = self._recovery_ride(300, 121)
+        figure = _figure(records)
+        assert figure in {_figure(records[: 3600 + k]) for k in range(-60, 61)}
+        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 300 - 27
+        assert (figure, _figure_without_the_tail_rule(records)) == (2.57, 6.89)
+
+    def test_a_tail_at_88_pct_of_the_median_is_kept(self):
+        records = self._recovery_ride(300, 0.88 * 179)
+        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 0
+        assert _figure(records) == _figure_without_the_tail_rule(records)
+
+    def test_a_25_min_tail_at_60_pct_loses_exactly_20_min(self):
+        records = self._recovery_ride(1500, 0.60 * 179)
+        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == DECOUPLING_MAX_TAIL_S
+        assert _figure(records) == _figure_without_the_tail_rule(records[:-DECOUPLING_MAX_TAIL_S])
+
+    def test_a_fade_at_held_hr_is_the_decoupling_itself_and_stays(self):
+        """Output falling while HR holds is decoupling by definition (E-S160): no tail goes."""
+        records = self._recovery_ride(300, 121, hr_falls=False)
+        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:], _record_power) == 0
+        assert _figure(records) == _figure_without_the_tail_rule(records)
+
+    def test_the_window_is_trailing(self):
+        """50 min at 200 W, then 5 min at 100 W with HR falling: a second's trailing 60 s mean is
+        under 170 W (0.85 of the 200 W median) from the cool-down's 19th second, so 282 of its 300
+        seconds go. A centred window would cross the line 29 s earlier and take 311."""
+        records = _records(3300, lambda t: 140 if t < 3000 else 130, lambda t: 200 if t < 3000 else 100)
+        assert _decoupling_tail(records, _record_power) == 282
+
+    def test_a_tail_needs_hr_on_both_sides(self):
+        records = _records(3300, None, lambda t: 200 if t < 3000 else 100)
+        assert _decoupling_tail(records, _record_power) == 0
+
+    def test_a_detected_cool_down_leaves_nothing_more(self):
+        """When the detector stripped the cool-down, the work ends at the work's output: a no-op."""
+        records = self._recovery_ride(300, 121)
+        bouts = BoutDetectorResult(work_bouts=[], structure="continuous", cooldown_seconds=300)
+        stripped = _aerobic_decoupling(records, sport_type=SportType.BIKE, bout_result=bouts)
+        assert _decoupling_tail(records[DECOUPLING_MIN_WARMUP_S:3600], _record_power) == 0
+        assert stripped == _figure_without_the_tail_rule(records[:3600])
+
+
+def _figure_without_the_tail_rule(records: list[FitRecord]) -> float | None:
+    """The figure with the tail rule off (its fraction at 0: no output is below it)."""
+    import traen.transformers.garmin as garmin
+
+    kept = garmin.DECOUPLING_TAIL_FRACTION
+    garmin.DECOUPLING_TAIL_FRACTION = 0.0
+    try:
+        return _figure(records)
+    finally:
+        garmin.DECOUPLING_TAIL_FRACTION = kept
+
+
+class TestAerobicMergeEndToEnd:
+    """D238 through the transformer: a run's grade channel comes from its stream payload (the
+    stored ``grade``, derived from altitude over distance), and a merged session carries a figure.
+    Threshold speed 4.0 m/s (lower boundary 3.12), LTHR 172."""
+
+    _RUN = {"threshold_speed": 4.0, "lthr_run": 172, "resting_hr": 48}
+
+    @staticmethod
+    def _compute(transformer, records: list[FitRecord]) -> dict:
+        session = FitSession(sport="running", total_time_s=len(records),
+                             total_distance_m=sum(r.speed or 0 for r in records))
+        fit_data = FitData(records=records, laps=[], session=session)
+        return transformer.compute(transformer.normalize(_raw("running", fit_data, 143)),
+                                   TestAerobicMergeEndToEnd._RUN, fit_data)
+
+    @staticmethod
+    def _straddling(*, altitude) -> list[FitRecord]:
+        """70 min easy, 200 s at 3.2 m/s and a 40 s dip to 3.0 every 4 min, HR 140 -> 146."""
+        return _records(4200, lambda t: round(140 + 6 * t / 4200), None,
+                        speed=lambda t: 3.2 if t % 240 < 200 else 3.0, altitude=altitude)
+
+    def test_a_straddling_easy_run_reads_continuous_and_carries_a_figure(self, transformer):
+        computed = self._compute(transformer, self._straddling(altitude=50.0))
+        assert computed["stream_payload"].channels["grade"]
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] is not None
+        assert computed["session_intent"]["decoupling_basis"] == "speed_hr"
+        # Without an altitude channel there is no grade: today's structure, no figure.
+        bare = self._compute(transformer, self._straddling(altitude=None))
+        assert bare["session_intent"]["structure"] != "continuous"
+        assert bare["hr_pace_decoupling"] is None
+
+    def test_a_hill_rep_run_does_not_read_continuous(self, transformer):
+        """8 x 90 s up a +6 % hill at 0.75 of threshold speed, HR 0.95 of LTHR, jog down at 3.25 m/s;
+        a 15 min warm-up and 10 min cool-down on the flat at 3.2. On raw speed every bout reads
+        endurance; the grade channel refuses the merge."""
+        shape = [(900, 3.2, 0.0, 140)]
+        for _ in range(8):
+            shape += [(90, 3.0, 6.0, 163), (120, 3.25, -6.0, 140)]
+        shape.append((600, 3.2, 0.0, 138))
+        speed, grade, hr = [], [], []
+        for seconds, v, g, beat in shape:
+            speed += [v] * seconds
+            grade += [g] * seconds
+            hr += [beat] * seconds
+        altitude = [100.0]
+        for v, g in zip(speed, grade):
+            altitude.append(altitude[-1] + v * g / 100)
+        records = _records(len(speed), lambda t: hr[t], None, speed=lambda t: speed[t],
+                           altitude=lambda t: altitude[t])
+        computed = self._compute(transformer, records)
+        assert computed["stream_payload"].channels["grade"]
+        assert computed["session_intent"]["structure"] != "continuous"
         assert computed["hr_pace_decoupling"] is None
 
 
