@@ -789,16 +789,21 @@ MCP_SERVER_PACKAGE = "traen/app/mcp"
 #: Where `/mcp`'s specs are built (`build_specs`), and where a tool write learns its author.
 TOOLSPEC_MODULE = "traen/app/mcp/toolspec.py"
 AUTHOR_MODULE = "traen/app/surface.py"
-#: The plugin: its manifest, its one server, its one skill, and the marketplace that lists it.
+#: The plugin: its manifest, its one server, its two skills, and the marketplace that lists it.
 PLUGIN_DIR = "plugins/traen"
 MARKETPLACE = ".claude-plugin/marketplace.json"
-#: Every file the plugin holds, relative to `PLUGIN_DIR`: the manifest, the server, and the
-#: `athlete-notes` skill with the Project block it hands the athlete (WP35). Nothing else ships.
+#: Every file the plugin holds, relative to `PLUGIN_DIR`: the manifest, the server, the
+#: `athlete-notes` skill with the Project block it hands the athlete (WP35), and the
+#: `training-evidence` skill with one file per theme (WORKLOG D238). Nothing else ships; a theme's
+#: file joins this list in the PR that adds it.
 PLUGIN_FILES = (
     ".claude-plugin/plugin.json",
     ".mcp.json",
     "skills/athlete-notes/SKILL.md",
     "skills/athlete-notes/assets/project-instructions.md",
+    "skills/training-evidence/SKILL.md",
+    "skills/training-evidence/references/illness.md",
+    "skills/training-evidence/references/recovery-readiness.md",
 )
 #: Where the plugin's skills live: one folder per skill, named as the skill.
 SKILLS_DIR = f"{PLUGIN_DIR}/skills"
@@ -806,6 +811,28 @@ SKILLS_DIR = f"{PLUGIN_DIR}/skills"
 SKILL_DESCRIPTION_CAP_CHARS = 300
 #: A skill's body (after its frontmatter) loads whole whenever the skill matches (E-A26).
 SKILL_BODY_CAP_CHARS = 7_500
+#: A file beside SKILL.md loads whole when Claude opens it (E-A26): the published bound for a skill's
+#: body, about 5,000 tokens (E-A25), holds for each such file too.
+SKILL_FILE_CAP_CHARS = 20_000
+#: The skill that carries graded evidence (WORKLOG D238): each theme is a file under its `references/`.
+EVIDENCE_SKILL = "training-evidence"
+#: The grades every evidence finding opens with, bold with a full stop (`**Moderate.**`), as the
+#: skill's body defines them.
+EVIDENCE_GRADES = ("Strong", "Moderate", "Weak", "Disputed", "Untested")
+#: Wording an evidence file never uses (case ignored, whole words): a finding is stated, never
+#: prescribed, and traen ships no health-and-safety instruction, red-flag list or referral (WORKLOG
+#: D119, D238). Narrow on purpose: "illness requiring medical attention", "a consultation" and
+#: "runners who stop training for 14 days" are findings and pass.
+EVIDENCE_BANNED_PATTERNS = (
+    r"\bconsult(?:s|ing)? (?:a|an|your|with)\b",
+    r"\bsee (?:a|your) (?:doctor|physician|gp)\b",
+    r"\bseek (?:medical|care|help)\b",
+    r"\b(?:you|athletes?|the athlete) (?:should|must)\b",
+    r"\b(?:should|must) not train\b",
+    r"\bdo(?:n't| not) train\b",
+    r"\bstop training (?:if|when|until)\b",
+    r"\bred[- ]flags?\b",
+)
 
 
 def _mcp_offenders_in_source(base: Path) -> list[str]:
@@ -893,7 +920,7 @@ def _mcp_offenders_in_plugin(base: Path) -> list[str]:
     if files != sorted(PLUGIN_FILES):
         extra, missing = sorted(set(files) - set(PLUGIN_FILES)), sorted(set(PLUGIN_FILES) - set(files))
         offenders.append(f"{PLUGIN_DIR} holds {extra} beyond PLUGIN_FILES and lacks {missing}: the plugin is its "
-                         "manifest, its one server and the athlete-notes skill, nothing else")
+                         "manifest, its one server and its skills' files, nothing else")
     entries = market.get("plugins") or []
     if [e.get("name") for e in entries] != ["traen"] or entries[0].get("source") != f"./{PLUGIN_DIR}":
         offenders.append(f"{MARKETPLACE} lists {entries!r}: it lists one plugin, traen, at ./{PLUGIN_DIR}")
@@ -933,13 +960,15 @@ def check_mcp_surface(root: Path | None = None) -> CheckResult:
     at `/mcp`; `build_specs` gives `caller` a default, `traen/app/surface.py` defines `DIRECT_CLIENT_AUTHOR`
     (either file missing fails too: `TOOLSPEC_MODULE`, `AUTHOR_MODULE`), or a `build_specs` call in the
     package passes other than `MCP_CALLER`; or `plugins/traen/` holds any file but exactly
-    `PLUGIN_FILES` (the manifest, `.mcp.json`, and the `athlete-notes` skill's `SKILL.md` and
-    `assets/project-instructions.md`), `plugin.json` has a `skills` key or the marketplace entry sets
+    `PLUGIN_FILES` (the manifest, `.mcp.json`, the `athlete-notes` skill's `SKILL.md` and
+    `assets/project-instructions.md`, and the `training-evidence` skill's `SKILL.md` and theme files),
+    `plugin.json` has a `skills` key or the marketplace entry sets
     `strict` (the default `skills/` scan finds the skill, E-A24), the marketplace version differs, or
     the one `http` server is not `checks.yml`'s `--smoke-url` origin plus `/mcp` (a `checks.yml` whose
     deploy names no `https://<host>/health` smoke URL fails too, rather than skip that). Why: the owner's
     brief (2026-10-16), all the tools and nothing else, every call authored `mcp`; since WP35 the
-    plugin also ships one skill, whose shape and caps `plugin-skill` holds. Fix: keep the surface to
+    plugin also ships skills (`athlete-notes`; `training-evidence` since D238), whose shape and caps
+    `plugin-skill` holds. Fix: keep the surface to
     that shape; a new plugin file is added to `PLUGIN_FILES` with its own decision. `root` is for tests."""
     base = root if root is not None else _paths.ROOT
     offenders = _mcp_offenders_in_source(base) + _mcp_offenders_in_plugin(base)
@@ -962,12 +991,12 @@ def check_mcp_surface(root: Path | None = None) -> CheckResult:
         return CheckResult(
             "mcp-surface", False,
             "/mcp must publish the tool registry and nothing else, name its surface on every call, and stay the "
-            "one plugin's one server beside its one skill:\n" + "\n".join(f"  - {o}" for o in offenders),
+            "one plugin's one server beside its skills:\n" + "\n".join(f"  - {o}" for o in offenders),
         )
     return CheckResult(
         "mcp-surface", True,
         "/mcp publishes the tool registry and nothing else, every call names the mcp surface, and the plugin is "
-        "its manifest, its one server and the athlete-notes skill.",
+        "its manifest, its one server and its skills.",
     )
 
 
@@ -1034,13 +1063,77 @@ def _skill_problems(folder: Path) -> list[str]:
     problems += [f"{rel}/SKILL.md: the body names {ref}, which is not in the folder"
                  for ref in sorted(named - present)]
     problems += [f"{rel}/{ref} is in the folder, but the body never names it" for ref in sorted(present - named)]
+    problems += [f"{rel}/{name} is {len(texts[name])} characters (cap {SKILL_FILE_CAP_CHARS})"
+                 for name in sorted(present) if name in texts and len(texts[name]) > SKILL_FILE_CAP_CHARS]
+    if folder.name == EVIDENCE_SKILL:
+        problems += [f"{rel}/SKILL.md's body does not define the grade **{grade}.**"
+                     for grade in EVIDENCE_GRADES if f"**{grade}.**" not in body]
+        problems += [problem for name in sorted(present) if name.startswith("references/") and name in texts
+                     for problem in _evidence_problems(f"{rel}/{name}", texts[name])]
+    return problems
+
+
+#: An evidence file's date line, second in the file: `Reviewed: YYYY-MM-DD`.
+_EVIDENCE_DATE = re.compile(r"Reviewed: \d{4}-\d{2}-\d{2}\b")
+#: A list item's marker: `-`, `*` or `+`, or `1.` / `1)`, after any indent.
+_EVIDENCE_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+#: A citation: `PMID 123` (or `PMID: 123`), or a DOI as `doi:10.x/…`, `https://doi.org/10.x/…` or `DOI 10.x/…`.
+_EVIDENCE_CITATION = re.compile(r"\bPMID:? ?\d+|\bdoi(?::|\.org/) ?10\.\d+/\S+|\bDOI:? ?10\.\d+/\S+",
+                                re.IGNORECASE)
+
+
+def _evidence_items(text: str) -> list[tuple[str, str]]:
+    """``(heading, item)`` for each list item in an evidence file, its wrapped lines joined: every line up to
+    the next blank line, list item or heading continues it, indented or not. ``heading`` is the `## `
+    heading above it, or "" before the first."""
+    items: list[tuple[str, list[str]]] = []
+    heading = ""
+    current: list[str] | None = None
+    for line in text.split("\n"):
+        if line.startswith("#"):
+            heading = line[3:].strip() if line.startswith("## ") else heading
+            current = None
+        elif _EVIDENCE_MARKER.match(line):
+            current = [_EVIDENCE_MARKER.sub("", line, count=1)]
+            items.append((heading, current))
+        elif not line.strip():
+            current = None
+        elif current is not None:
+            current.append(line.strip())
+    return [(head, " ".join(" ".join(lines).split())) for head, lines in items]
+
+
+def _evidence_problems(label: str, text: str) -> list[str]:
+    """What breaks the evidence rules of `check_plugin_skills` in one theme file of `EVIDENCE_SKILL`."""
+    problems: list[str] = []
+    lines = [line for line in text.split("\n") if line.strip()]
+    if not lines or not lines[0].startswith("# "):
+        problems.append(f"{label} does not open with a '# ' title")
+    if len(lines) < 2 or not _EVIDENCE_DATE.match(lines[1]):
+        problems.append(f"{label}'s second line does not open with 'Reviewed: YYYY-MM-DD'")
+    flat = _flat(text)
+    for pattern in EVIDENCE_BANNED_PATTERNS:
+        found = re.search(pattern, flat, re.IGNORECASE)
+        if found:
+            problems.append(f"{label} says {found.group(0).lower()!r}: a finding is stated, never prescribed "
+                            "(D119, D238)")
+    for heading, item in _evidence_items(text):
+        where = f"{label}, {heading or 'before the first heading'}"
+        grade = re.match(r"\*\*(\w+)\.\*\*", item)
+        if grade is None or grade.group(1) not in EVIDENCE_GRADES:
+            problems.append(f"{where}: a finding does not open with a bold grade "
+                            f"({', '.join(EVIDENCE_GRADES)}): {item[:50]!r}")
+        elif (grade.group(1) != "Untested" and not heading.lower().startswith("in short")
+              and not _EVIDENCE_CITATION.search(item)):
+            problems.append(f"{where}: a finding cites no PMID or DOI: {item[:50]!r}")
     return problems
 
 
 def check_plugin_skills(root: Path | None = None) -> CheckResult:
-    """Each skill the plugin ships keeps the published frontmatter, its two caps and its files.
+    """Each skill the plugin ships keeps the published frontmatter, its caps and its files.
 
-    For every folder under `SKILLS_DIR` (`plugins/traen/skills/`; today `athlete-notes`) it fails when:
+    For every folder under `SKILLS_DIR` (`plugins/traen/skills/`; today `athlete-notes` and
+    `training-evidence`) it fails when:
     the folder has no `SKILL.md`; a file in it holds a CR or is not UTF-8; `SKILL.md` does not open
     with a frontmatter between two `---` lines, or the frontmatter (YAML) holds other keys than
     exactly `name` and `description`; `name` is not the folder's name or breaks the published rule
@@ -1048,24 +1141,36 @@ def check_plugin_skills(root: Path | None = None) -> CheckResult:
     nor "claude" in it); `description` is not 1 to `SKILL_DESCRIPTION_CAP_CHARS` characters or holds
     `<` or `>`; the body, counted in characters from the line after the frontmatter's closing `---`
     to the end of the LF text, is over `SKILL_BODY_CAP_CHARS`; or a path the body names under
-    `assets/`, `references/` or `scripts/` is missing, or a file beside `SKILL.md` is never named.
-    Why: claude.ai accepts only the published frontmatter and fails a skill on anything else (E-A25);
+    `assets/`, `references/` or `scripts/` is missing, a file beside `SKILL.md` is never named, or one
+    is over `SKILL_FILE_CAP_CHARS`. In `EVIDENCE_SKILL` it also fails when the body does not define
+    each of `EVIDENCE_GRADES` in its bold form (`**Moderate.**`), or a theme file under `references/`
+    does not open with a `# ` title and a `Reviewed: YYYY-MM-DD` line, matches one of
+    `EVIDENCE_BANNED_PATTERNS`, holds a list item anywhere (`-`, `*`, `+`, `1.` or `1)`, its wrapped
+    lines up to the next blank line, item or heading; `_evidence_items`) that does not open with a
+    bold grade, or a graded item under a heading that does not start "In short", not `Untested`, that
+    cites no PMID or DOI (`_EVIDENCE_CITATION`). It cannot see a second grade inside a finding: a
+    finding of another grade is a list item of its own. Why: claude.ai accepts only the published
+    frontmatter and fails a skill on anything else (E-A25);
     the description sits in every conversation the athlete's Claude holds, and the body loads whole
     whenever the skill matches (E-A26, E-A28), so both are a budget the tool budget
     (`traen/app/mcp/budget.py`) does not count; a file the body never names is never read. The
-    shipped files are byte copies of the frozen texts, and a CRLF checkout would change them.
+    shipped files are byte copies of the frozen texts, and a CRLF checkout would change them. An
+    evidence finding is evidence to weigh, never a rule: its grade and its paper let the athlete's
+    Claude weigh it and fetch the source, and an instruction or red-flag list is what D119 keeps out.
     Fix: trim the text under its cap, or raise the cap here with the decision that needs it; name
-    each file the skill ships, or drop it. `root` is for tests."""
+    each file the skill ships, or drop it; grade and cite each finding, and state it in the
+    indicative. `root` is for tests."""
     base = root if root is not None else _paths.ROOT
     skills = base / SKILLS_DIR
     folders = sorted(p for p in skills.iterdir() if p.is_dir()) if skills.is_dir() else []
     problems = [problem for folder in folders for problem in _skill_problems(folder)]
     if not folders:
-        problems.append(f"{SKILLS_DIR} holds no skill folder (mcp-surface lists the one the plugin ships)")
+        problems.append(f"{SKILLS_DIR} holds no skill folder (mcp-surface lists the plugin's skills)")
     if problems:
         return CheckResult(
             "plugin-skill", False,
-            "The plugin's skill breaks its frontmatter, caps or files:\n" + "\n".join(f"  - {p}" for p in problems),
+            "A plugin skill breaks its frontmatter, caps, files or evidence rules:\n"
+            + "\n".join(f"  - {p}" for p in problems),
         )
     return CheckResult(
         "plugin-skill", True,

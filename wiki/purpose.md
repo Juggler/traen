@@ -62,10 +62,11 @@ In priority order.
 3. **Multi-tenant from the schema up.** Every athlete-owned row is athlete-scoped by row-level
    security; a user sees only their own data.
 4. **Meet athletes in their own Claude.** The plugin distributes the tools, the authoring
-   contract a plan write must follow, and one skill, `athlete-notes`, that says how the plan is
-   kept in traen: what to read first and how a record is written, changed or closed. Coaching
-   knowledge lives in the athlete's Claude; traen ships no safety text (WORKLOG D120), and the
-   write gates run in the core (principle 6).
+   contract a plan write must follow, and two skills: `athlete-notes`, that says how the plan is
+   kept in traen (what to read first and how a record is written, changed or closed), and
+   `training-evidence`, the project's science reviews as graded findings to weigh (WORKLOG D238).
+   Coaching decisions live in the athlete's Claude; traen ships no safety text (WORKLOG D120), and
+   the write gates run in the core (principle 6).
 5. **Low operations.** Managed services over self-hosted infrastructure; one container, one
    database, one scheduled sync.
 6. **Safety lives in the core, never in a prompt.** Because a Claude with no traen doctrine can

@@ -194,6 +194,9 @@ def test_definitions_name_every_published_tool_and_carry_the_skill_listing(layer
     assert all(set(json.loads(line)) == {"name", "description", "input_schema"} for line in tool_lines)
     assert f"{quiz.HEADINGS['listing']}\n{quiz.read_skill().listing}" in definitions
     assert quiz.read_skill().listing.startswith("athlete-notes: ")
+    listings = quiz.skill_listings()
+    assert [listing.split(":", 1)[0] for listing in listings] == ["athlete-notes", "training-evidence"]
+    assert all(listing in definitions for listing in listings)
     assert quiz.HEADINGS["skill"] not in definitions
 
 

@@ -1801,7 +1801,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   and 13 days; any one of them 96, 23.7 %). A 7-day mean at MILD is about 2.6 standard errors from the median under
   independence; for resting HR that is 2-3.5 bpm or more (E-S98). The HRV 3-day streak comes from overlapping windows.
   The headroom gate withholds on any one channel persistently adverse in its 28 days: a veto, since HRV-guided
-  protocols gate on HRV alone (E-S79), nocturnal HR alone separated overreaching (E-S215) and no source requires two.
+  protocols gate on HRV alone (E-S223, E-S80), nocturnal HR alone separated overreaching (E-S215) and no source requires two.
   The window is a heuristic, and so is the coverage it rests on (2 channels whose 7-day reading can be scored: 5 of 7
   nights and the reference's 14, HRV's 21; BH-23). Clean 28-day windows on the snapshot: 65 of the 344 days of 2026 to
   12-10 (18.9 %; each of the 344 windows covered); of those 344 days, the 28-day window held an HRV persistent day on
@@ -2077,7 +2077,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/plan/items_read.py` (`illness_spans`, `IllnessSpan.counted`: days from onset through
   `closed_on`); `docs/mcp/authoring-contract.md` (the episode's `closed_on`); **Status:** current
 
-### E-S200: Wellness changes start before the reported onset and outlast the symptoms
+### E-S200: Wellness changes start before the reported onset; in COVID-19 they outlast the symptoms
 - **Claim:** wearable studies compare an illness against a pre-illness baseline. LnRMSSD was lower on days -2 and -1
   before a positive test (n = 7, baseline the 30 days before); COVID-positive resting HR returned to baseline after
   79 days on average, sleep after about 24. A repository simulation (Gaussian): 7 ill nights at +2.5 SD in a
@@ -2448,3 +2448,18 @@ The checked claims traen's rules rest on. The rules for this file and the source
   summariser) verified.
 - **Used in:** `traen/coach/items/brief.py` (`check_in_lines`, `CHECK_IN_DAYS`), `traen/interactions/store.py`
   (`answer_figure`); **Status:** current
+
+### E-S223: The standard HRV-guided rule gates hard sessions on HRV alone, a 7-day mean against a fixed four-week band; the combined-marker trial does not
+- **Claim:** Vesterinen 2016 (40 recreational runners, 4-min morning supine RMSSD, chest belt, raw RMSSD rather than
+  ln): the band for the 7-day rolling mean was mean ± 0.5 SD of four weeks' RMSSD values from the preparation
+  period, fixed and updated once after four weeks. Outside the band, training was low intensity or rest; hard
+  sessions resumed only when the 7-day mean returned to the band's mean. Weekly session and rest-day counts were
+  held. HRV alone decided, and the judged seven days were outside their reference. Nuuttila 2022 (E-S79) decided on
+  three markers, twice a week. So E-S183's "HRV-guided protocols gate on HRV alone" rests on this trial and E-S80's
+  pool, not on E-S79; this answers E-S217's open question for this trial.
+- **Source:** [Vesterinen 2016](sources/vesterinen-2016-hrv-guided-training.md); E-S79, E-S80
+- **Strength:** study (RCT, n = 40, recreational runners, morning chest strap)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for the training-evidence skill pre review (accepted
+  manuscript, the methods' HRV passage)
+- **Used in:** E-S183 (its citation); `plugins/traen/skills/training-evidence/references/recovery-readiness.md`
+  (the HRV rule's description); **Status:** current
