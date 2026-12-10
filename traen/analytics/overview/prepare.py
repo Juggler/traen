@@ -19,6 +19,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from traen.analytics.duration_curve import RUN_MAX_CREDIBLE_SPEED_MS
+from traen.analytics.hr_at_pace import SPEED_BAND
 from traen.analytics.load import DailyLoadPoint, compute_load_curve
 from traen.analytics.monotony import monotony_strain
 from traen.analytics.overview.collect import OverviewData
@@ -196,10 +197,12 @@ def prepare(data: OverviewData) -> Prepared:
 
 
 #: The aerobic band the efficiency markers read: a ride at 55-75 % of today's FTP
-#: (Coggan's endurance zone) and a run at 70-88 % of today's threshold speed (Friel's
-#: easy aerobic zones) — every such session, not only the ones the sync classified.
+#: (Coggan's endurance zone) and a run at 70-88 % of today's threshold speed, the easy runs'
+#: band ``hr_at_pace.SPEED_BAND`` (Friel's Z2 is its upper part, 0.78-0.88; 0.70 is traen's
+#: heuristic floor, not Friel's; a speed/HR ratio rises about 12 % across it, E-S219) — every
+#: such session, not only the ones the sync classified.
 _EF_BIKE_BAND = (0.55, 0.75)
-_EF_RUN_BAND = (0.70, 0.88)
+_EF_RUN_BAND = SPEED_BAND
 _EF_MIN_MINUTES = {"bike": 30, "run": 20}
 
 #: An average HR below this share of the sport's LTHR during aerobic work is a

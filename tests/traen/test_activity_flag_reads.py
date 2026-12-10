@@ -274,12 +274,12 @@ def test_benchmarks_leave_a_flagged_ride_out_and_count_it():
 
 
 def test_the_week_efficiency_trend_leaves_flagged_sessions_out():
-    """Three honest rides at 200 W and three glitched at 300 W read "improving" against a 200 W baseline; with
+    """Three honest rides at 200 W and three glitched at 300 W read "higher" against a 200 W baseline; with
     the glitches flagged the week is the baseline's, "stable", and the view counts them."""
     honest = [_steady_bike(weighted_power=200) for _ in range(3)]
     glitches = [_steady_bike(weighted_power=300) for _ in range(3)]
     baseline = [_steady_bike(weighted_power=200) for _ in range(4)]
-    assert weekly_efficiency_from_rows(honest + glitches, baseline, []).by_sport["bike"].trend == "improving"
+    assert weekly_efficiency_from_rows(honest + glitches, baseline, []).by_sport["bike"].trend == "higher"
 
     for row in glitches:
         row.anomalies = [ATHLETE_FLAGGED]

@@ -33,9 +33,11 @@ never disagree; this module chooses what to read and restates no rule of the vie
   the window, the 28 days to today (``IllnessSpan.overlaps``). One whose days lie only in the reach before the
   window is not listed, though the references leave its nights out. A role that cannot read the plan store
   (``items_readable``) reads none and is told so (``illnesses`` None), never that there was none.
-- **Session RPE**: the :data:`RATED_SHOWN` newest activities of the window with a rating, through the one
-  resolution (``efficiency.resolve_effort``, the reports loaded first), each with its day, sport and minutes and
-  the workout type of the session its stored link names (none for an activity with no link).
+- **Session RPE and feel**: the :data:`RATED_SHOWN` newest activities of the window with a rating, through the
+  one resolution (``efficiency.resolve_effort``, the reports loaded first), each with the feel beside the effort
+  (1 very weak to 5 very strong, a wellbeing scale, never an RPE fallback), its day, sport and minutes and the
+  workout type of the session its stored link names (none for an activity with no link).
+- **Easy runs' HR at pace** to today (``traen.analytics.hr_at_pace``, whose docstring is the rule; WORKLOG D235).
 """
 
 from __future__ import annotations
@@ -45,6 +47,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
+from traen.analytics.hr_at_pace import HrAtPace, read_hr_at_pace
 from traen.analytics.wellness_view import (
     METRIC_CFG,
     BaselineComputation,
@@ -109,6 +112,8 @@ class Rated:
     workout_type: str | None
     minutes: int
     rpe: float
+    #: The feel, 1 very weak to 5 very strong; None when none resolves.
+    feel: int | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,6 +125,8 @@ class LatestReadings:
     rated: list[Rated]
     #: The open illnesses and the closed ones in the window, by first day; None when not read.
     illnesses: tuple[IllnessSpan, ...] | None
+    #: The easy runs' HR at pace to today; None with no threshold speed (``hr_at_pace.read_hr_at_pace``).
+    hr_at_pace: HrAtPace | None
 
 
 def _band(readings: dict, metric: WellnessMetric, night: dt.date, today: dt.date, ill: frozenset[dt.date],
@@ -183,7 +190,7 @@ def _rated(session: Session, first: dt.date, today: dt.date) -> list[Rated]:
 
     activities = activities_on_days(session, first, today)
     reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities])
-    rated = [(a, effort.rpe) for a in reversed(activities)
+    rated = [(a, effort) for a in reversed(activities)
              if (effort := resolve_effort(a, reports.get(a.raw_activity_id))).rpe is not None][:RATED_SHOWN]
     linked = plan_sessions_for_links(session, [a.planned_session_id for a, _ in rated])
 
@@ -196,8 +203,9 @@ def _rated(session: Session, first: dt.date, today: dt.date) -> list[Rated]:
         return named if isinstance(named, str) else None
 
     return [Rated(day=athlete_day(a.started_at), sport=a.sport_type.value,
-                  workout_type=workout_type(a.planned_session_id), minutes=a.duration_minutes, rpe=rpe)
-            for a, rpe in rated]
+                  workout_type=workout_type(a.planned_session_id), minutes=a.duration_minutes, rpe=effort.rpe,
+                  feel=effort.feel)
+            for a, effort in rated]
 
 
 def read_latest(session: Session, *, first: dt.date, today: dt.date) -> LatestReadings:
@@ -216,4 +224,5 @@ def read_latest(session: Session, *, first: dt.date, today: dt.date) -> LatestRe
                   **{m.value: _banded(readings, m, first, today, ill) for m in BANDED}},
         rated=_rated(session, first, today),
         illnesses=illnesses,
+        hr_at_pace=read_hr_at_pace(session, as_of=today),
     )

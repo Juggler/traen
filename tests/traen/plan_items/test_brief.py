@@ -297,7 +297,8 @@ def _part(text: str, title: str) -> tuple[int, int]:
 # with each week day by day (D223) and the weeks' rehab column, 3,795 and 4,040; with the weeks' legend
 # naming how each load is had and ``-`` where nothing is stored, 3,955 and 4,131; with coaching precision
 # step C and its trims (D229 to D232), 3,991 and 4,167; with an anchor nothing is selected for named
-# ``unsupported`` (D230), 4,012 and 4,188 (2026-12-09). The mark itself is set at the parts' largest, below.
+# ``unsupported`` (D230), 4,012 and 4,188 (2026-12-09); with the easy runs' HR at pace and D235's trims, 3,986 and
+# 4,162 (2026-12-10). The mark itself is set at the parts' largest, below.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     with session_scope(engine) as s:
@@ -349,7 +350,9 @@ def _plan_at_its_largest(engine) -> None:
     and the runs of the two weeks before last are planned and matched, so the run calibration prints (D230).
     The latest readings at their largest (D232): beside the fixture's open illness (``illness_onset``), one
     closed in the 28 days; HRV, resting HR and sleep on nights that differ; and the five newest sessions
-    rated (the three newest print), each linked to its session of 2026-W47 with its workout type."""
+    rated (the three newest print) with a feel, each linked to its session of 2026-W47 with its workout type; and
+    every run an easy run at a varied speed with its HR on a line, 3 bpm higher in the 21 days to ``PEAK``, each
+    rated, so the easy runs' HR at pace prints (D235)."""
     from tests.traen.candidate_fixtures import add_candidate
     from tests.traen.wellness_fixtures import add_garmin_day
     from traen.coach.commitments import put_commitment
@@ -414,6 +417,14 @@ def _plan_at_its_largest(engine) -> None:
                 zoned["planned_session_id"] = f"s_busy47{day_code}0"
             if back <= 5:  # the five newest rated, each completing its session of 2026-W47
                 zoned["workout_rpe"] = 20 + 10 * back
+                zoned["feel"] = 25 * (back % 3 + 2)
+            if sport == "run":  # each an easy run (D235): its speed varied, its HR on a line, 3 bpm up in 21 days
+                share = (1.0, 0.92, 1.06)[back % 3]
+                speed = 1000 / 5.5 / 60 / share
+                zoned |= {"moving_duration_s": round(minutes * 60 * share),
+                          "avg_hr": round(60 + 25 * speed + (3 if back <= 14 else 0))}
+                zoned.setdefault("workout_rpe", 30 + 10 * (back % 2))
+                zoned.setdefault("feel", 50 + 25 * (back % 2))
             row = add_activity(s, at, sport=SportType(sport), minutes=minutes, key=f"max-{back}",
                                load_score=minutes * 0.9, distance_km=minutes / 5.5 if sport == "run" else None, **zoned)
             if sport == "run":
@@ -452,7 +463,10 @@ def _plan_at_its_largest(engine) -> None:
 # at character 347, 21.1 %), the brief 23,925; 6,257 on the label-heavy day (2026-12-09). Then the 3-night means
 # (D234): 6,395 and 6,263. Then each reading whose reference left the closed illness's nights out says so, on all
 # three (D234's review): 6,422 on the peak day (dose 5,087 at character 347, 21.2 %), the brief 23,958 with goals
-# and phase kept; 6,290 on the label-heavy day (2026-12-10).
+# and phase kept; 6,290 on the label-heavy day (2026-12-10). Then each session's feel beside its RPE and the easy
+# runs' HR at pace, the runs seeded so it prints at the snapshot's longest line (D235): 6,571, goals and phase out;
+# trimmed (``DOSE_MARK_CHARS`` says how): 6,473 on the peak day (dose 5,138 at character 328, 21.4 %; the weeks 1,335
+# at 5,488, 5.6 %), the brief 23,990 with goals and phase kept; 6,341 on the label-heavy day (2026-12-10).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -481,6 +495,7 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     assert anchors == ("anchors: threshold_pace 4:16 min/km 2026-04-15 stale very_stale, lthr_run 171 bpm 2026-05-01 "
                        "current aging, ftp 251 W 2026-11-10 current, lthr_bike 158 bpm 2026-10-01 current, css 1:23 "
                        "min/100m 2026-10-01 current aging")
+    assert "· easy runs HR at pace +2 bpm, 21d (6) vs 56d before (6); RPE/feel 3.5/4 vs 3.5/3.5; pace 0.79" in latest
     calibration = "\ncalibration: recorded run load median 1.10 of planned, 60 days (n 6,"
     assert calibration in _section(peak.text, "training dose")
     assert "by distance: est. 17.3 km (all laps, 90 days)" in _section(peak.text, "training dose")

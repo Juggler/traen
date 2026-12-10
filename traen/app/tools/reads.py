@@ -145,8 +145,11 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 #   Each planned session is listed once.
 # - efficiency: EF against a trailing 8-week baseline over steady aerobic sessions only
 #   (continuous, >= 30 min, aerobic band; fewer than 3 on a side reads
-#   insufficient_steady_sessions), and the 21-day RPE-vs-output trend. Overreach reads
-#   above_expected, headroom below_expected; both need corroboration.
+#   insufficient_steady_sessions; higher, lower or stable, each side's RPE, feel, ratio and
+#   minutes beside it), the 21-day RPE-vs-output trend (overreach reads above_expected,
+#   headroom below_expected; both need corroboration), and the easy runs' HR at pace to the
+#   week's end (`traen.analytics.hr_at_pace`, D235) when a side holds an easy run. Each said
+#   in the block's `definitions`.
 # - execution_flags: the 28-day roll-up (overreach_candidate / headroom_candidate /
 #   anchor_stale_low / neutral) with the evidence rows behind each flag.
 # - totals.by_sport: one TSV row per sport, planned (the dose's audit: sessions and commitments, load
@@ -184,6 +187,7 @@ def week_review(
     Start here for a week; activity_detail for one session."""
     from traen.analytics.execution import athlete_words, with_execution_detail
     from traen.analytics.execution_flags import build_execution_flags, flags_first_day, illness_reach_start
+    from traen.analytics.hr_at_pace import read_hr_at_pace
     from traen.analytics.load_basis import anchorless_note, load_notes_paragraph, provisional_anchor_note
     from traen.analytics.week import activity_keys, current_iso_week, get_week_summary, last_complete_iso_week
     from traen.analytics.wellness_view import METRIC_CFG
@@ -222,6 +226,10 @@ def week_review(
         keys = activity_keys(session, [a.activity_id for day in summary.days for a in day.activities])
         report = _execution_report(session, summary.week, today=today, detail=detail)
         payload = summary.review_view(keys=keys, today=today, report=report, ill_days=ill)
+        # The easy runs' HR at pace to the week's end, or today while it runs: tool-layer, as the flags and
+        # the anchors below, so the dashboard's week summaries never pay its pipeline read (D235).
+        payload["efficiency"] = _with_hr_at_pace(
+            payload["efficiency"], read_hr_at_pace(session, as_of=min(summary.end_date, today)))
         # Per sport, planned beside done and the time in zone, first in the totals (D232).
         payload["totals"] = {"by_sport": week_sports(session, summary, today=today),
                              "by_sport_legend": WEEK_SPORTS_LEGEND, **payload["totals"]}
@@ -257,6 +265,20 @@ def week_review(
         totals = payload["totals"]
         totals["load_basis_note"] = load_notes_paragraph(totals.get("load_basis_note"), *notes)
     return payload
+
+
+def _with_hr_at_pace(efficiency: dict | None, reading) -> dict | None:
+    """``week_review``'s efficiency block with the easy runs' HR at pace and its definition, when a side holds
+    an easy run (``hr_at_pace.hr_at_pace_text``, ``DEFINITION``); the block unchanged otherwise, None staying
+    None (nothing derivable)."""
+    from traen.analytics.hr_at_pace import DEFINITION, hr_at_pace_text
+
+    if reading is None or not (reading.current.runs or reading.reference.runs):
+        return efficiency
+    block = dict(efficiency or {})
+    block["hr_at_pace"] = hr_at_pace_text(reading)
+    block["definitions"] = {**block.get("definitions", {}), "hr_at_pace": DEFINITION}
+    return block
 
 
 def _execution_report(session, iso_week: str, *, today: dt.date, detail: bool):

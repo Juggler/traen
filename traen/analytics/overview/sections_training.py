@@ -15,6 +15,7 @@ from collections import defaultdict
 from typing import Any
 
 from traen.analytics.flagged_recording import flagged_count_sentence
+from traen.analytics.hr_at_pace import SPEED_BAND
 from traen.analytics.monotony import week_ended
 from traen.analytics.overview.collect import OverviewData
 from traen.analytics.overview.fmt import hours, mean, mmss, r0, r1, tsv
@@ -134,9 +135,10 @@ def monthly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overvie
     if yard.ftp_w:
         band.append(f"rides >= 30 min at 55-75 % of today's FTP ({0.55 * yard.ftp_w:.0f}-{0.75 * yard.ftp_w:.0f} W)")
     if yard.threshold_speed:
+        low, high = SPEED_BAND
         band.append(
-            f"outdoor runs >= 20 min at 70-88 % of today's threshold speed "
-            f"({mmss(1000 / (0.70 * yard.threshold_speed))}-{mmss(1000 / (0.88 * yard.threshold_speed))}/km)"
+            f"outdoor runs >= 20 min at {low * 100:.0f}-{high * 100:.0f} % of today's threshold speed "
+            f"({mmss(1000 / (low * yard.threshold_speed))}-{mmss(1000 / (high * yard.threshold_speed))}/km)"
         )
     legend = (
         "fx_ctl/fx_tsb at month end; bike20/bike5 = best 20-/5-min power in any ride that month (not spike-filtered); "

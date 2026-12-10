@@ -79,6 +79,7 @@ def test_week_review_names_a_zoning_anchor_in_full_and_the_dose_by_name_where_it
     by name alone (D230)."""
     ftp = ZoningAnchor(name="ftp", value=251.0, unit="W", source_date=dt.date(2026, 11, 10), band=None, status="fresh")
     row = SportIntensity(sport="bike", domains={"power": {"low": 60.0}}, anchors=[ftp])
-    assert sport_intensity(row) == "bike power low 60 min, 0 min unzoned (zoned on ftp 251 W 2026-11-10)"
+    # No minute unzoned: the count is left out at 0, as the planned line leaves a domain out (D235).
+    assert sport_intensity(row) == "bike power low 60 min (zoned on ftp 251 W 2026-11-10)"
     held = {"ftp": SimpleNamespace(anchor=SimpleNamespace(value=251.0, source_date=dt.date(2026, 11, 10)))}
-    assert sport_intensity(row, held) == "bike power low 60 min, 0 min unzoned (zoned on ftp)"
+    assert sport_intensity(row, held) == "bike power low 60 min (zoned on ftp)"

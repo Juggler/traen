@@ -600,7 +600,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Bent 2020](sources/bent-2020-optical-hr-inaccuracy.md)
 - **Strength:** study (53 adults, 6 devices, ECG reference)
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (full text)
-- **Used in:** `traen/analytics/validity/hr.py` (the wrist-optical sentence, consistent); **Status:** current
+- **Used in:** `traen/analytics/validity/hr.py` (the wrist-optical sentence, consistent); `traen/analytics/hr_at_pace.py`
+  (a run on the wrist sensor left out, E-S219); **Status:** current
 
 ### E-S63: HR follows a running-speed step with a time constant of about 58 s and a gain of about 24 bpm per m/s
 - **Claim:** first-order model on +/-0.25 m/s treadmill steps: tau = 57.6 +/- 23.6 s (95 % CI 50.9-64.3), gain
@@ -632,7 +633,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** review
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
 - **Used in:** `traen/hr_quality/detector.py`; the dropped estimate's expected high bias left with the corrections
-  (WORKLOG D197); **Status:** current
+  (WORKLOG D197); each side's median minutes beside the easy runs' HR at pace and the EF trend (E-S219);
+  **Status:** current
 
 ### E-S67: Paroxysmal HR spikes on chest-strap recordings can be arrhythmias and must not be dismissed as artifact
 - **Claim:** across 57,282 sessions of 251 endurance athletes, readings above an individual HRmax occurred in 1.0 %
@@ -826,8 +828,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** the EF printer (narrowed to "steady aerobic sessions", no "comparable"); extends E-S36; **Status:** current
 
 ### E-S88: The ±2 % EF "stable" band has no source
-- **Claim:** `_EF_STABLE_BAND = 0.02` labels a week's EF median improving, stable or declining against its 8-week
-  baseline; the code's own comment says it absorbs route, heat and drift noise; no source sizes EF noise.
+- **Claim:** `_EF_STABLE_BAND = 0.02` labels a week's EF median higher, stable or lower (improving, stable or
+  declining before WORKLOG D235) against its 8-week baseline; the code's own comment says it absorbs route, heat and drift noise; no source sizes EF noise.
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
@@ -2323,6 +2325,34 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** the week flags, no single night (`traen/analytics/week.py`, `week_wellness`;
   `wellness_view.summary_view`'s flags); the dose's `latest` trailing figure (`traen/analytics/latest_readings.py`;
   `traen/coach/dose.py`, `_three_nights`); **Status:** current
+
+### E-S219: HR against speed on easy runs tracks fitness; a speed/HR ratio rises with speed
+- **Claim:** index = v − (HR − HR_standing)/k, HR_standing = nocturnal RHR + 26 bpm, k = (HRmax − HR_standing)/v_peak,
+  from every continuous run, tracked peak-speed change (r 0.43-0.61; Vesterinen 2014) and alone separated responders
+  (ES −0.84; Nuuttila 2021). On that model speed/HR rises ~12 % from 0.70 to 0.88 of threshold speed, ~6 % over
+  0.78-0.88 (arithmetic, illustrative parameters), so a ratio compares like with like only in a narrow band (E-S87).
+  Submaximal HR fell in overreached trained triathletes (Le Meur 2013); in recreational runners the index improved
+  only in responders (E-S215); 14 days off raised runners' submaximal HR 11 bpm (Houmard 1992). So a higher EF or a
+  lower HR at a pace can be fitness or overload in trained athletes, the other way heat, illness, a break or a block
+  not absorbed. traen fits the slope from the athlete's own reference runs instead of k; its 21/56-day windows, 0.70
+  floor and three runs a side are heuristics. On the athlete's 2026 snapshot (repo measurement; the threshold speed
+  on record from 2026-04-15, none before): a figure on 118 of 344 days (34.3 %; 49 % of the 240 days with a
+  threshold; 54.9 % with that speed all year), median +0.7 bpm, IQR −1.8 to +2.6, range −4 to +10; a slope not
+  positive on 8 of 194 fits; slope median 17.2 bpm per m/s (E-S63: 24 in the lab). Runs on the wrist sensor are left
+  out (E-S62): kept in, the median read +1.9, the range to +35.
+- **Source:** [Vesterinen 2014](sources/vesterinen-2014-hr-speed-index.md),
+  [Nuuttila 2021](sources/nuuttila-2021-intensity-volume-nocturnal-hr.md) (formula: the 2026-12-10 review's digest,
+  PMC7967764), [Le Meur 2013](sources/le-meur-2013-overreaching-hrv-triathletes.md) (abstract),
+  [Nuuttila 2024](sources/nuuttila-2024-nocturnal-hr-overreaching.md),
+  [Houmard 1992](sources/houmard-1992-detraining-runners.md) (abstract); E-S62, E-S63, E-S65, E-S87, E-S215;
+  arithmetic; repo measurement
+- **Strength:** study (recreational runners)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for recovery-readiness (pre; formula not re-read here); the
+  coverage measured by the PR 2b build
+- **Used in:** `traen/analytics/hr_at_pace.py` (the easy runs' HR at pace in the dose's `latest` and `week_review`;
+  `SPEED_BAND`, `CURRENT_DAYS`, `REFERENCE_DAYS`, `MIN_RUNS`, the wrist sensor left out); `traen/analytics/efficiency.py`
+  (`EfTrend`'s words, the definition's caveat both ways, each side's medians); `traen/analytics/overview/prepare.py`
+  (`_EF_RUN_BAND`: 0.70 is traen's, not Friel's); **Status:** current
 
 ### E-S221: Across a 2-week overload, recreational runners' 7-day nocturnal HR, RMSSD and sleep time did not change at group level
 - **Claim:** 24 recreational runners (38.6 ± 6.5 y), Polar Vantage V2; 3-week baseline, 2-week overload (+80 %

@@ -9,13 +9,14 @@ depends_on: [session-status, execution-flags]
 
 Claude starts here for a week: this week by default, any ISO week, or the last complete one. It returns
 each day's activities by key, each planned session once with its id, date, status and adherence, the
-week's totals with how the load was scored, wellness flags, efficiency, and the flags of the last 28
-days' execution. [Each sport's row](week-sports/README.md) holds its planned minutes and load beside
+week's totals with how the load was scored, wellness flags, efficiency with the [easy runs' HR at
+pace](../../../../data/transformers/efficiency/easy-run-hr-at-pace/README.md), and 28 days'
+execution flags. [Each sport's row](week-sports/README.md) holds its planned minutes and load beside
 what was done.
 
 With detail, it lays what was done over each planned session: the status refined to partial or
 modified, the deltas, zones, sets, the prediction, heart rate against what was expected, and the
-athlete's own report, with the week's planned-against-done roll-up. Statuses are read on the athlete's
+athlete's report, with the week's planned-against-done roll-up. Statuses are read on the athlete's
 calendar, so today and the days ahead are never missed. activity_detail reads one session.
 
 ## Works when

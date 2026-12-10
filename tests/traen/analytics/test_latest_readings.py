@@ -179,6 +179,23 @@ def test_the_newest_three_ratings_name_their_sport_the_linked_sessions_type_and_
         (_day(1), "strength", "rehab", 22, 3.5), (_day(2), "run", "tempo", 52, 4.0), (_day(4), "run", None, 30, 5.0)]
 
 
+def test_each_rating_carries_its_feel_resolved_as_everywhere(athlete):
+    """The feel beside the RPE (WORKLOG D235): the record's over the watch's column, the column back on 1-5, none
+    where neither holds one."""
+    from traen.db.session_report_models import SessionReport
+
+    with use_athlete(athlete), open_session() as s:
+        recorded = add_activity(s, dt.datetime.combine(_day(3), dt.time(7), tzinfo=dt.UTC), minutes=40, key="feel-3",
+                                workout_rpe=40, feel=100)
+        s.add(SessionReport(raw_activity_id=recorded.raw_activity_id, session_rpe=6, feel=2, source="dashboard"))
+        add_activity(s, dt.datetime.combine(_day(2), dt.time(7), tzinfo=dt.UTC), minutes=40, key="feel-2",
+                     workout_rpe=30, feel=75)
+        add_activity(s, dt.datetime.combine(_day(1), dt.time(7), tzinfo=dt.UTC), minutes=40, key="feel-1",
+                     workout_rpe=20)
+    assert [(r.day, r.rpe, r.feel) for r in _read(athlete).rated] == [
+        (_day(1), 2.0, None), (_day(2), 3.0, 4), (_day(3), 6.0, 2)]
+
+
 def test_the_illnesses_open_or_in_the_28_days_and_none_before(athlete):
     with use_athlete(athlete), open_session() as s:
         seed_item(s, "i_illopen00001", _illness("active", _day(3)))

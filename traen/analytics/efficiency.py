@@ -36,7 +36,7 @@ the opposite direction, not an effort rating (PR #49 review finding).
 **The EF trend is intensity-matched (audit 2.9).** EF rises with intensity —
 intervals read artificially high (HR lags the work), recoveries and warm-ups
 drag it down — so a median over every session tracked the week's session mix,
-not aerobic fitness: a week of intervals read "improving" against an easy base.
+not aerobic fitness: a week of intervals read higher against an easy base.
 Both sides of the week-vs-baseline comparison are now restricted to STEADY
 AEROBIC sessions (:func:`steady_aerobic_session`): the bout detector read one
 continuous effort, at least ``_EF_MIN_STEADY_MINUTES`` long, with the
@@ -47,7 +47,11 @@ is the figure the trend would use for it, on the same basis, and ``ef_basis`` na
 that basis (BH-75): the two used to differ, unstated, on every run with a
 grade-adjusted speed. Its agent view also says whether the session enters the
 trend. Fewer than ``_MIN_TREND_SESSIONS`` qualifying sessions on a side reads
-``insufficient_steady_sessions``, never a trend.
+``insufficient_steady_sessions``, never a trend. The trend's words are ``higher``, ``lower`` and
+``stable`` (:data:`EfTrend`), and each side carries the medians of what else moves EF: its sessions'
+RPE and feel (:func:`resolve_effort`), their speed or power ratio (the intensity ratio on the sport's
+output basis, ``_OUTPUT_BASIS``) and their minutes (WORKLOG D235, E-S219). The easy runs' HR at pace
+(``traen.analytics.hr_at_pace``) is the run reading that takes the pace mix out.
 
 **Decoupling has a per-sport basis (audit 2.10).** The stored column keeps its
 name, ``hr_pace_decoupling``, but holds Friel's (EF1 − EF2) / EF1 drift of speed per
@@ -179,7 +183,9 @@ _LEGACY_RUN_DECOUPLING_BASIS = "hr_speed"
 #: What a session's ``efficiency_factor`` is output OF: a ride's weighted power, or a
 #: run's speed — Garmin's grade-adjusted figure when stored, else the raw speed.
 EfBasis = Literal["weighted_power", "grade_adjusted_speed", "raw_speed"]
-EfTrend = Literal["improving", "stable", "declining", "insufficient_steady_sessions"]
+#: The week's EF median against its baseline's, in words that name the direction and not its meaning: a higher
+#: EF can be fitness or overload, a lower one heat, illness, a break or a block not absorbed (E-S219; WORKLOG D235).
+EfTrend = Literal["higher", "stable", "lower", "insufficient_steady_sessions"]
 
 
 def _stored_decoupling_basis(a: ActivityResult) -> str | None:
@@ -266,12 +272,20 @@ def _run_seconds(a: ActivityResult) -> float | None:
     return None
 
 
+def run_speed(a: ActivityResult) -> float | None:
+    """A run's raw average speed in m/s: its distance over :func:`_run_seconds`; None without both. The one
+    reading of it, for the run EF and the easy runs' HR at pace (``traen.analytics.hr_at_pace``)."""
+    seconds = _run_seconds(a)
+    if not a.distance_km or not seconds:
+        return None
+    return (a.distance_km * 1000.0) / seconds
+
+
 def efficiency_factor(a: ActivityResult) -> float | None:
     """Sport-specific EF for one activity; None when not derivable.
 
-    Bike: weighted power / avg HR. Run: raw speed (m/s, over :func:`_run_seconds`) / avg
-    HR. Other sports: None (swim HR is unreliable in water; strength has no continuous
-    output).
+    Bike: weighted power / avg HR. Run: raw speed (m/s, :func:`run_speed`) / avg HR. Other
+    sports: None (swim HR is unreliable in water; strength has no continuous output).
     """
     if not a.avg_hr or a.avg_hr <= 0:
         return None
@@ -281,11 +295,8 @@ def efficiency_factor(a: ActivityResult) -> float | None:
             return None
         return a.weighted_power / a.avg_hr
     if sport == "run":
-        seconds = _run_seconds(a)
-        if not a.distance_km or not seconds:
-            return None
-        speed_mps = (a.distance_km * 1000.0) / seconds
-        return speed_mps / a.avg_hr
+        speed_mps = run_speed(a)
+        return None if speed_mps is None else speed_mps / a.avg_hr
     return None
 
 
@@ -677,6 +688,18 @@ class SportEfficiencyWeek(BaseModel):
     trend: EfTrend = "insufficient_steady_sessions"
     n_week: int = 0
     n_baseline: int = 0
+    #: Each side's medians over the same cohort (WORKLOG D235): the RPE and the feel (1-5) where a session
+    #: has one (:func:`resolve_effort`), the intensity ratio over the sessions on the sport's output basis
+    #: (run speed/threshold speed, ride NP/FTP: ``_OUTPUT_BASIS``), and the minutes. None where no session
+    #: of the side holds one.
+    week_rpe_median: float | None = None
+    baseline_rpe_median: float | None = None
+    week_feel_median: float | None = None
+    baseline_feel_median: float | None = None
+    week_ratio_median: float | None = None
+    baseline_ratio_median: float | None = None
+    week_minutes_median: float | None = None
+    baseline_minutes_median: float | None = None
     week_not_steady_n: int = 0
     baseline_not_steady_n: int = 0
     week_gap_speed_n: int = 0
@@ -770,10 +793,15 @@ class EfficiencySummary(BaseModel):
                     f"{_HR_AEROBIC_WINDOW[0]:.2f}-{_HR_AEROBIC_WINDOW[1]:.2f}). "
                     "n_week/n_baseline count those; *_not_steady_n are EF-derivable sessions the "
                     f"rule excluded; fewer than {_MIN_TREND_SESSIONS} on a side reads "
-                    "insufficient_steady_sessions, never a trend. NOT implemented: the EF itself "
+                    "insufficient_steady_sessions, never a trend. trend: higher, lower or stable "
+                    f"(within {_EF_STABLE_BAND:.0%} of the baseline median). Higher can be fitness, or "
+                    "overload in trained athletes; lower can be heat, illness, a break, or a block not "
+                    "absorbed. *_rpe_median, *_feel_median (1 very weak to 5 very strong), "
+                    "*_ratio_median (run speed/threshold, ride NP/FTP) and *_minutes_median are each "
+                    "side's, over the same sessions. NOT implemented: the EF itself "
                     "is whole-session (warm-up and cool-down are not excluded from it), and the "
-                    "two sides are not matched on duration or temperature — the temperature "
-                    "fields report, nothing adjusts"
+                    "two sides are not matched on duration, pace or temperature — the medians and the "
+                    "temperature fields report, nothing adjusts"
                 ),
                 "rpe_delta": "reported minus expected-for-intensity RPE; + = overreach side, − = headroom side",
                 "temp_c_median": (
@@ -841,6 +869,25 @@ def _temp_summary(
     )
 
 
+#: The intensity-ratio basis each sport's ratio median reads (the trend's speed or power ratio): a session
+#: in the cohort on an HR ratio (``RATIO_BASIS_HR``) is in its EF median but not in this one.
+_OUTPUT_BASIS = {"run": RATIO_BASIS_SPEED, "bike": RATIO_BASIS_NP}
+
+
+def _cohort_medians(cohort: list[ActivityResult], sport: str, reports: dict) -> dict[str, float | None]:
+    """The RPE, feel, output-ratio and minutes medians of one side's cohort (:class:`SportEfficiencyWeek`), keyed
+    without the side's prefix."""
+    efforts = [resolve_effort(a, reports.get(a.raw_activity_id)) for a in cohort]
+    ratios = [a.intensity_ratio for a in cohort if intensity_ratio_basis(a) == _OUTPUT_BASIS[sport]]
+    medians = {
+        "rpe_median": _median([e.rpe for e in efforts if e.rpe is not None]),
+        "feel_median": _median([float(e.feel) for e in efforts if e.feel is not None]),
+        "ratio_median": _median(ratios),
+        "minutes_median": _median([float(a.duration_minutes) for a in cohort if a.duration_minutes]),
+    }
+    return {key: None if value is None else round(value, 2) for key, value in medians.items()}
+
+
 def _trend_cohort(
     acts: list[ActivityResult], sport: str
 ) -> tuple[list[tuple[ActivityResult, float, bool]], int, list[ActivityResult]]:
@@ -886,8 +933,8 @@ def weekly_efficiency_from_rows(
     before the week. rpe_window_acts: the trailing RPE trend window ending with
     the week. ``reports`` maps ``raw_activity_id`` to a post-session record and
     is passed in rather than queried, keeping this session-free; it holds every
-    record the rows' raws have, because an absent key reads as "no record"
-    (:func:`resolve_effort`). Returns None when nothing is derivable at all.
+    record the rows' raws have (the three windows'), because an absent key reads as
+    "no record" (:func:`resolve_effort`). Returns None when nothing is derivable at all.
 
     ``provenance`` (gap 13) maps ``raw_activity_id`` to
     ``(provider, activity_type_key, has_position)``. **Omitting it makes every
@@ -930,9 +977,9 @@ def weekly_efficiency_from_rows(
         ):
             ratio = week_med / base_med
             if ratio >= 1 + _EF_STABLE_BAND:
-                trend = "improving"
+                trend = "higher"
             elif ratio <= 1 - _EF_STABLE_BAND:
-                trend = "declining"
+                trend = "lower"
             else:
                 trend = "stable"
         digits = 3 if sport == "bike" else 4
@@ -942,12 +989,16 @@ def weekly_efficiency_from_rows(
         base_temp, base_share, base_eligible = _temp_summary(
             [a for a, _ef, _gap in base_cohort], provenance
         )
+        week_side = _cohort_medians([a for a, _ef, _gap in week_cohort], sport, reports)
+        base_side = _cohort_medians([a for a, _ef, _gap in base_cohort], sport, reports)
         summary.by_sport[sport] = SportEfficiencyWeek(
             week_ef_median=round(week_med, digits) if week_med is not None else None,
             baseline_ef_median=round(base_med, digits) if base_med is not None else None,
             trend=trend,
             n_week=len(week_efs),
             n_baseline=len(base_efs),
+            **{f"week_{key}": value for key, value in week_side.items()},
+            **{f"baseline_{key}": value for key, value in base_side.items()},
             week_not_steady_n=week_not_steady,
             baseline_not_steady_n=base_not_steady,
             week_gap_speed_n=sum(1 for _a, _ef, gap in week_cohort if gap),

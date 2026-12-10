@@ -109,8 +109,14 @@ FIXED_MARK_CHARS = 18_000
 #: Each reading whose reference left a recorded illness's nights out says so (D234's review), on all three at
 #: the largest, whose closed illness lies in the references: 6,395 to 6,422 (dose 5,087, weeks 1,335), the brief
 #: 23,958 with goals one line each and the phase kept; 6,290 on the label-heavy day; a dose with no illness in its
-#: references unchanged (2026-12-10).
-DOSE_MARK_CHARS = 6_450
+#: references unchanged (2026-12-10). With each session's feel beside its RPE and the easy runs' HR at pace in
+#: ``latest`` (D235), printing there at the snapshot's longest line, 6,571 and the goals and phase pushed out; paid
+#: for by trims each fact kept (the head's days as ``Nd``, ``ill out`` once in the head when every reading carries
+#: it, ``watch estimate``, the unzoned minutes left out at 0, the brief's second week without the definitions its
+#: first says, ``RPE/feel`` without ``session``, the fallback's note shorter): 6,473 (dose 5,138, weeks 1,335), the
+#: brief 23,990 with goals one line each and the phase kept; 6,341 on the label-heavy day; on D200's plan 3,986 (dose
+#: 3,092, weeks 894; the brief 22,584, no cut), from 4,012 (2026-12-10).
+DOSE_MARK_CHARS = 6_480
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.
@@ -145,7 +151,7 @@ LEFT_OUT = f"left out to fit: goals, current phase, the week items' intent, {_LE
 #: :data:`BLOCK_UNREAD`): the roles and hours went too.
 LEFT_OUT_UNREAD = f"left out to fit: goals, current phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"
 #: The same when the fallback kept the goals one line each and the current phase without its method.
-_KEPT_AIMS = "the goals' detail (each kept on one line) and the current phase's method"
+_KEPT_AIMS = "goals' detail (one line each), current phase's method"
 LEFT_OUT_KEPT_AIMS = LEFT_OUT.replace("goals, current phase", _KEPT_AIMS)
 LEFT_OUT_KEPT_AIMS_UNREAD = LEFT_OUT_UNREAD.replace("goals, current phase", _KEPT_AIMS)
 #: The dose part's one line when its read raised: the rest of the brief stands.

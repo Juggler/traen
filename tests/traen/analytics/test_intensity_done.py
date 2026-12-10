@@ -123,17 +123,16 @@ def test_an_ftp_change_inside_the_window_names_both_anchors(db_session):
         ("lthr_run", 175.0, "aging", "fresh")]
     line = intensity_done_line(list(rows.values()), today=dt.date(2026, 12, 9))
     assert line == (
-        "time in zone (HR lags short reps), one basis per activity: run hr low 38 · mid 2 min, 0 min unzoned "
-        "(zoned on lthr_run 175 bpm "
-        "2026-04-15 aging); bike power low 60 · high 5 min, 0 min unzoned (zoned on ftp 246 W 2026-11-25 "
-        "fresh, ftp 240 W 2026-10-20 fresh)")
+        "time in zone (HR lags short reps), one basis per activity: run hr low 38 · mid 2 min (zoned on lthr_run "
+        "175 bpm 2026-04-15 aging); bike power low 60 · high 5 min (zoned on ftp 246 W 2026-11-25 fresh, ftp 240 W "
+        "2026-10-20 fresh)")
     # Beside the anchors line (WORKLOG D230): the anchor it names today by name alone, its value, date and
     # status said there once; the FTP that zoned the earlier ride as the transform held it.
     statuses = target_anchor_statuses(db_session, evidence_date=dt.date(2026, 12, 9))
     today = {anchor_name(anchor_id): standing for anchor_id, standing in statuses.items()}
     assert intensity_done_line(list(rows.values()), today=dt.date(2026, 12, 9), anchors=today) == (
-        f"{INTENSITY_DONE_HEAD}run hr low 38 · mid 2 min, 0 min unzoned (zoned on lthr_run); bike power low 60 · "
-        "high 5 min, 0 min unzoned (zoned on ftp, ftp 240 W 2026-10-20 fresh)")
+        f"{INTENSITY_DONE_HEAD}run hr low 38 · mid 2 min (zoned on lthr_run); bike power low 60 · "
+        "high 5 min (zoned on ftp, ftp 240 W 2026-10-20 fresh)")
 
 
 def test_no_run_ride_or_swim_says_so():
@@ -170,11 +169,11 @@ def test_minutes_whose_day_no_longer_holds_their_anchor_are_counted_and_said():
     (bike,) = rows
     assert bike.anchor_gone == 45 and [a.value for a in bike.anchors] == [250.0]
     assert intensity_done_line(rows, today=later) == (
-        f"{INTENSITY_DONE_HEAD}bike power low 70 · mid 5 min, 0 min unzoned (zoned on ftp 250 W 2026-11-21 fresh, "
+        f"{INTENSITY_DONE_HEAD}bike power low 70 · mid 5 min (zoned on ftp 250 W 2026-11-21 fresh, "
         "45 min on an anchor no longer selected)")
     alone = SportIntensity(sport="run", domains={"hr": {"low": 20.0, "mid": 0.0, "high": 0.0}}, anchor_gone=20)
     assert intensity_done_line([alone], today=DAY) == (
-        f"{INTENSITY_DONE_HEAD}run hr low 20 min, 0 min unzoned (20 min zoned on an anchor no longer selected)")
+        f"{INTENSITY_DONE_HEAD}run hr low 20 min (20 min zoned on an anchor no longer selected)")
 
 
 def test_a_ride_before_its_ftp_was_dated_counts_on_an_anchor_no_longer_selected(db_session):
