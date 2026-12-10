@@ -6,14 +6,15 @@ built: done
 
 # plan_brief
 
-Returns the plan above the sessions as plain text. It opens with the athlete's own input in the app since
+The plan above the sessions, as plain text. It opens with the athlete's input in the app since
 the previous brief, counted by kind. Then the training dose of this week, next week and the last 28 days,
-as a write answers it, and [the weeks back and ahead](brief-block/README.md). Then
-what is due and waits, goals and the current phase with their measures then and now, rules in force
-(another phase's by id) and open episodes in full, this week and next (intent and fact windows), drift,
-the last changes and an index. The dose, the weeks back and ahead, what is due, the rules and the episodes
-are never cut. Cut, the index keeps each rule in force, open gate and current fact window by id; a brief
-that left parts out says so at its top. Its token gates the plan writes (brief-token). WORKLOG D200, D225.
+as a write answers it, and [the weeks back and ahead](brief-block/README.md). Then what is due and
+waits, with [the check-ins](brief-check-ins/README.md), goals and the phase with their measures
+then and now, rules in force (another phase's by id) and open episodes in full, this week and next
+(intent and fact windows), drift, last changes and an index. The dose, the weeks, what is due, the
+rules and the episodes are never cut, the check-ins aside. Cut, the index keeps each rule in force,
+open gate and current fact window by id; a brief that left parts out says so at its top. Its token
+gates the plan writes (brief-token). WORKLOG D200, D225.
 
 ## Works when
 

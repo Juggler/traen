@@ -824,7 +824,7 @@ def print_efficiency_factor(
     """The week's efficiency factor over its steady aerobic sessions against the 8 weeks before
     (the week reader's ``SportEfficiencyWeek``): both medians and their counts, the not-steady
     counts, the grade-adjusted counts and the temperature medians. Never its trend label, nor
-    "improving", "stable" or "declining" (E-S87, E-S88). ``on`` is not read: the week is named."""
+    "higher", "stable" or "lower" (E-S87, E-S88). ``on`` is not read: the week is named."""
     from traen.analytics.week import get_week_summary
 
     summary = get_week_summary(session, ref.iso_week)

@@ -314,7 +314,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none (for the action)
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review (summary from a search)
 - **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 5) and the rule's `missing_report`, "not stated"
-  with no default (`traen/schemas/plan_items.py`); the floor left with plugin 3.0.0 (WORKLOG D120); **Status:** current
+  with no default (`traen/schemas/plan_items.py`); `traen/coach/items/brief.py` (`check_in_lines`: a day with no
+  answer is left out, never filled; E-S222); the floor left with plugin 3.0.0 (WORKLOG D120); **Status:** current
 
 ### E-S27: Cardiac, illness and energy-availability red flags call for medical evaluation and cover all training
 - **Claim:** exertional syncope, chest pain or tightness and palpitations call for prompt medical evaluation (ESC 2020
@@ -600,7 +601,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Bent 2020](sources/bent-2020-optical-hr-inaccuracy.md)
 - **Strength:** study (53 adults, 6 devices, ECG reference)
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews (full text)
-- **Used in:** `traen/analytics/validity/hr.py` (the wrist-optical sentence, consistent); **Status:** current
+- **Used in:** `traen/analytics/validity/hr.py` (the wrist-optical sentence, consistent); `traen/analytics/hr_at_pace.py`
+  (a run on the wrist sensor left out, E-S219); **Status:** current
 
 ### E-S63: HR follows a running-speed step with a time constant of about 58 s and a gain of about 24 bpm per m/s
 - **Claim:** first-order model on +/-0.25 m/s treadmill steps: tau = 57.6 +/- 23.6 s (95 % CI 50.9-64.3), gain
@@ -632,7 +634,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** review
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
 - **Used in:** `traen/hr_quality/detector.py`; the dropped estimate's expected high bias left with the corrections
-  (WORKLOG D197); **Status:** current
+  (WORKLOG D197); each side's median minutes beside the easy runs' HR at pace and the EF trend (E-S219);
+  **Status:** current
 
 ### E-S67: Paroxysmal HR spikes on chest-strap recordings can be arrhythmias and must not be dismissed as artifact
 - **Claim:** across 57,282 sessions of 251 endurance athletes, readings above an individual HRmax occurred in 1.0 %
@@ -825,13 +828,23 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2 (web page, summariser, quotes extracted)
 - **Used in:** the EF printer (narrowed to "steady aerobic sessions", no "comparable"); extends E-S36; **Status:** current
 
-### E-S88: The ±2 % EF "stable" band has no source
-- **Claim:** `_EF_STABLE_BAND = 0.02` labels a week's EF median improving, stable or declining against its 8-week
-  baseline; the code's own comment says it absorbs route, heat and drift noise; no source sizes EF noise.
-- **Source:** none
-- **Strength:** none
-- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
-- **Used in:** `traen/analytics/efficiency.py` (`_EF_STABLE_BAND`, read by `weekly_efficiency_from_rows`); the trend label is not printed by measure printers; **Status:** current
+### E-S88: No source sizes EF noise; the EF trend's stable band is one athlete's measured noise
+- **Claim:** `_EF_STABLE_BAND` labels a week's EF median higher, stable or lower (improving, stable or declining
+  before WORKLOG D235) against its 8-week baseline; no source sizes EF noise, and the ±2 % it held had none (the code's
+  own guess at route, heat and drift noise). On the athlete's snapshot (repo measurement; outdoor sessions of 30 min or
+  more in the Z2 window, unflagged, since 2025-11-01: 24 runs, 40 rides), the robust CV was 3.6 % (runs) and 4.4 %
+  (rides); a median of 3 against one of 10 drawn at random from the same pool passed ±2 % by draw alone in 48 % (runs)
+  and 65 % (rides) of 20,000 draws, its 95th percentile |ratio − 1| 4.9 % and 8.3 % (3 against 6: 5.4 %, 8.8 %; 4
+  against 12: 4.3 %, 6.9 %). So the band is ±5 % for a run and ±8 % for a ride (WORKLOG D235): a heuristic on one
+  athlete, the pool not split by season or fitness. On 2026's 50 ISO weeks the trend's words of change went from 9
+  (the run 1 lower; rides 5 higher, 3 lower) to none: the 1 run week and 11 ride weeks with three sessions a side all
+  read stable (at most 7.5 %).
+- **Source:** none for EF noise; repo measurement
+- **Strength:** repo measurement (one athlete)
+- **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2; 2026-12-10, on recovery-readiness
+  PR 2's diff (post, should 3: the band from the measured noise), measured by its build
+- **Used in:** `traen/analytics/efficiency.py` (`_EF_STABLE_BAND_RUN`, `_EF_STABLE_BAND_BIKE`, read by
+  `weekly_efficiency_from_rows`); the trend label is not printed by measure printers; **Status:** current
 
 ### E-S89: No source sets which body mass a power-to-mass ratio uses
 - **Claim:** searches found no guidance on when body mass for W/kg should be measured; the printer's choice (the
@@ -2324,6 +2337,46 @@ The checked claims traen's rules rest on. The rules for this file and the source
   `wellness_view.summary_view`'s flags); the dose's `latest` trailing figure (`traen/analytics/latest_readings.py`;
   `traen/coach/dose.py`, `_three_nights`); **Status:** current
 
+### E-S219: HR against speed on easy runs tracks fitness; a speed/HR ratio rises with speed
+- **Claim:** index = v − (HR − HR_standing)/k, HR_standing = mean nocturnal HR + 26 bpm, k = (HRmax − HR_standing)/v_peak
+  (HRmax and peak speed from a treadmill test), from the average speed and HR of every continuous run off trails, ill
+  weeks left out, tracked peak-speed change (r 0.43-0.61; Vesterinen 2014) and alone separated responders (ES −0.84;
+  Nuuttila 2021). On that model speed/HR rises ~12 % from 0.70 to 0.88 of threshold speed, ~6 % over 0.78-0.88
+  (arithmetic, illustrative parameters), so a ratio compares like with like only in a narrow band (E-S87). In
+  competitive athletes a long overload lowered submaximal exercise HR slightly (SMD −0.38; Bosquet 2008); in
+  recreational runners the index improved only in responders (E-S215); 14 days off raised runners' submaximal HR 11 bpm
+  (Houmard 1992). So a higher EF or a lower HR at a pace can be fitness or overload in trained athletes, the other way
+  heat, illness, a break or a block not absorbed. traen holds no HRmax or peak speed and puts the pipeline's LTHR and
+  threshold speed in their place (k from standing to threshold: a heuristic, not the sources' k), its HR_standing
+  Garmin's resting HR (a day's lowest 30 minutes, below a nocturnal mean) as a 28-night median + 26; its figure, the
+  current runs' median HR − k·v less the reference runs', is −k times the index's change. Its 21/56-day windows, 0.70
+  floor and three runs a side are heuristics. A slope fitted to the athlete's own reference runs instead (as PR 2b
+  built it) fell short on the snapshot: on the 118 days it printed, its median 13.1 bpm per m/s (IQR 3.7 to 29.8, below
+  10 on 51; E-S63: 24 in the lab), and it predicted a held-out reference run worse than the anchors' k (median error
+  2.8 against 2.6 bpm, 90th percentile 8.1 against 7.2; 2,067 held out): a line through a few runs takes up the drift
+  and terrain that vary with their pace. On k, on the athlete's 2026 snapshot (repo measurement; the threshold speed on
+  record from 2026-04-15, none before; k median 27.3 bpm per m/s, 26.5 to 27.6; no illness exported, no trail run in
+  2026, every outdoor run located, so leaving out a run with no GPS fix drops none of its 60 easy runs): a figure on
+  126 of 344 days (36.6 %; 52.5 % of the 240 days with a threshold; 58.4 % with that speed all year), median 0 bpm,
+  IQR −2.2 to +2.8, range −4 to +5, 3 bpm or more either way on 55 days; runs a side median 5 and 10. Runs on the
+  wrist sensor are left out (E-S62): kept in on the fitted rule, the median read +1.9, the range to +35.
+- **Source:** [Vesterinen 2014](sources/vesterinen-2014-hr-speed-index.md),
+  [Nuuttila 2021](sources/nuuttila-2021-intensity-volume-nocturnal-hr.md) (full text, PMC7967764: the formula, the
+  runs and weeks left out), [Bosquet 2008](sources/bosquet-2008-hr-overreaching.md) (abstract),
+  [Nuuttila 2024](sources/nuuttila-2024-nocturnal-hr-overreaching.md),
+  [Houmard 1992](sources/houmard-1992-detraining-runners.md) (abstract); E-S62, E-S63, E-S65, E-S87, E-S215;
+  arithmetic; repo measurement
+- **Strength:** study (recreational runners); systematic review (competitive athletes, abstract); none for traen's
+  substitution of LTHR and threshold speed
+- **Checked:** 2026-12-10, by sport-science-reviewer, for recovery-readiness (pre), and on PR 2's diff (post: must 1,
+  k from the anchors for the fitted slope; must 3, Bosquet 2008 for Le Meur 2013, whose abstract reports resting HR
+  and HRV, not exercise HR); the coverage re-measured by the post-review's build
+- **Used in:** `traen/analytics/hr_at_pace.py` (the easy runs' HR at pace in the brief's `latest` and `week_review`;
+  `slope_k`, `STANDING_ABOVE_RESTING`, `SPEED_BAND`, `CURRENT_DAYS`, `REFERENCE_DAYS`, `MIN_RUNS`, the wrist sensor,
+  trail runs, runs with no GPS fix and the reference's ill days left out); `traen/analytics/efficiency.py`
+  (`EfTrend`'s words, the definition's caveat both ways, each side's medians); `traen/analytics/overview/prepare.py`
+  (`_EF_RUN_BAND`: Friel's Z2, the narrow band); **Status:** current
+
 ### E-S221: Across a 2-week overload, recreational runners' 7-day nocturnal HR, RMSSD and sleep time did not change at group level
 - **Claim:** 24 recreational runners (38.6 ± 6.5 y), Polar Vantage V2; 3-week baseline, 2-week overload (+80 %
   planned), 1-week recovery. Nocturnal HR 51.4 → 51.7 bpm (ES 0.10, −0.31 to 0.51); RMSSD 70 → 71 ms; sleep 7.2 → 7.1 h
@@ -2335,3 +2388,23 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-10, by sport-science-reviewer, recovery-readiness PR 1 re-review (MDPI full text via
   summariser)
 - **Used in:** E-S183; **Status:** current
+
+### E-S222: Self-reported items are read one by one and dated; prior-week running pain predicted injury
+- **Claim:** within studies, subjective well-being measures responded to training load more sensitively and
+  consistently than objective ones in 22 of 54, and where the two differed (46 % of studies) 85 % favoured the
+  subjective; folding subscales into a total "typically resulted in reduced sensitivity" (one in five studies
+  reporting both saw a change in a subscale only). In 643 amateur runners over 16 weeks, pain related to running in
+  the prior 7 days was the top feature of an injury model (no pain to moderate: OR 2.3 and 2.5). So the brief prints
+  each check-in's answers apart, each dated, none combined into a total or a mean, a missing day left missing
+  (E-S26). The 7-day window follows Fontana's prior-week item; its length is a product heuristic. For runners not
+  yet injured the model discriminated poorly (AUROC 67 %, AUPRC 8 %).
+- **Source:** [Saw, Main & Gastin 2016](sources/saw-2016-subjective-objective-measures.md),
+  [Fontana, Egbert & Toresdahl 2026](sources/fontana-2026-marathon-injury-prediction.md) (both from the 2026-12-10
+  review's digest, which read the full texts; citations checked against PubMed); E-S26
+- **Strength:** systematic review (items read apart: group-level, mostly trained athletes, before wearables); study
+  (prior-week pain: one cohort, weekly surveys, injury self-reported); none for the window's length
+- **Checked:** 2026-12-10, pre (4a approve, should 5); post 2026-12-10: Saw 2016 (PMC4789708, first 100,000 of
+  132,398 characters, summariser) and Fontana 2026 (Europe PMC abstract; PMC13193517 Table 1, top features and ORs,
+  summariser) verified.
+- **Used in:** `traen/coach/items/brief.py` (`check_in_lines`, `CHECK_IN_DAYS`), `traen/interactions/store.py`
+  (`answer_figure`); **Status:** current

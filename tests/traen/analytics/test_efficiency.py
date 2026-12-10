@@ -9,6 +9,9 @@ from pydantic import ValidationError
 from traen.analytics.efficiency import (
     _AEROBIC_IR_WINDOW,
     _EF_MIN_STEADY_MINUTES,
+    _EF_STABLE_BAND,
+    _EF_STABLE_BAND_BIKE,
+    _EF_STABLE_BAND_RUN,
     ResolvedEffort,
     decoupling_basis,
     decoupling_pct,
@@ -283,7 +286,7 @@ def test_the_weeks_rpe_vs_output_reads_no_run():
 
 def test_a_runs_ef_reads_the_moving_seconds_not_the_whole_minute_timer():
     """A 30:29 run is stored as 30 timer minutes (``round(1829 / 60)``): 1.6 % of the
-    speed, against the EF trend's ±2 % stable band. Garmin's moving time is seconds."""
+    speed, against the EF trend's stable band (±2 % when this was found). Garmin's moving time is seconds."""
     run = _act(SportType.RUN, duration_minutes=30, moving_duration_s=1829.0, distance_km=6.0, avg_hr=150)
     assert efficiency_factor(run) == pytest.approx(6000.0 / 1829.0 / 150)
     block = session_efficiency(run)
@@ -361,7 +364,7 @@ def test_weekly_summary_directions_and_trend():
     ]
     summary = weekly_efficiency_from_rows(week, baseline, rpe_window)
     bike = summary.by_sport["bike"]
-    assert bike.trend == "improving" and bike.n_week == 3 and bike.n_baseline == 4
+    assert bike.trend == "higher" and bike.n_week == 3 and bike.n_baseline == 4
     assert bike.week_not_steady_n == 0 and bike.baseline_not_steady_n == 0
     trend = summary.rpe_vs_output["bike"]
     assert trend.direction == "below_expected" and trend.n == 4 and trend.median_delta == -2.0
@@ -370,9 +373,9 @@ def test_weekly_summary_directions_and_trend():
 # --- audit 2.9: the EF trend is intensity-matched ---------------------------
 
 
-def test_a_week_of_intervals_no_longer_reads_improving_against_an_easy_base():
+def test_a_week_of_intervals_no_longer_reads_higher_against_an_easy_base():
     """EF rises with intensity: interval sessions read artificially high (HR
-    lags the work). Before the steady-only cohort this week read "improving"
+    lags the work). Before the steady-only cohort this week read higher
     on the strength of its session mix alone."""
     week = [
         _act(SportType.BIKE, session_intent=_INTERVALS_BIKE, intensity_ratio=0.95, weighted_power=260, avg_hr=150)
@@ -474,7 +477,67 @@ def test_the_definitions_state_the_steady_only_rule():
     # ...and what the standard asks for that is NOT done (§6 item 3).
     assert "NOT implemented" in definition
     assert "whole-session" in definition and "warm-up and cool-down are not excluded" in definition
-    assert "not matched on duration or temperature" in definition
+    assert "not matched on duration, pace or temperature" in definition
+
+
+def test_the_trend_reads_higher_lower_or_stable_and_says_both_ways_what_each_can_be():
+    """The trend names a direction and not its meaning (D235, E-S219): a higher EF can be fitness or overload, a
+    lower one heat, illness, a break or a block not absorbed, both said in the definition, with each sport's band."""
+    baseline = [_steady_bike(weighted_power=200) for _ in range(4)]
+    words = {power: weekly_efficiency_from_rows([_steady_bike(weighted_power=power) for _ in range(3)], baseline,
+                                                []).by_sport["bike"].trend
+             for power in (217, 200, 183, 215, 185)}
+    assert words == {217: "higher", 200: "stable", 183: "lower", 215: "stable", 185: "stable"}
+    definition = weekly_efficiency_from_rows(baseline, baseline, []).agent_view()["definitions"]["efficiency_factor"]
+    assert ("trend: higher, lower or stable (within 5% of the baseline median for a run, 8% for a ride)"
+            in definition)
+    assert ("Higher can be fitness, or overload in trained athletes; lower can be heat, illness, a break, or a "
+            "block not absorbed") in definition
+    assert "improving" not in definition and "declining" not in definition
+
+
+def test_the_stable_band_is_each_sports_measured_noise():
+    """A heuristic on one athlete's sessions (E-S88): the 95th percentile of |ratio - 1| between medians of 3 and of
+    10 steady sessions drawn from the same pool, 4.9 % for runs and 8.3 % for rides, rounded. A 3-run week 4.6 %
+    faster reads stable, 5.4 % faster higher; a ride 7.5 % up stable, 8.5 % up higher; each the same way down."""
+    assert (_EF_STABLE_BAND_RUN, _EF_STABLE_BAND_BIKE) == (0.05, 0.08)
+    assert _EF_STABLE_BAND == {"run": 0.05, "bike": 0.08}
+    runs = [_steady_run() for _ in range(4)]
+    run_words = {km: weekly_efficiency_from_rows([_steady_run(distance_km=km) for _ in range(3)], runs,
+                                                 []).by_sport["run"].trend
+                 for km in (12.65, 12.55, 11.35, 11.45)}
+    assert run_words == {12.65: "higher", 12.55: "stable", 11.35: "lower", 11.45: "stable"}
+    rides = [_steady_bike(weighted_power=200) for _ in range(4)]
+    ride_words = {power: weekly_efficiency_from_rows([_steady_bike(weighted_power=power) for _ in range(3)], rides,
+                                                     []).by_sport["bike"].trend
+                  for power in (217, 215, 183, 185)}
+    assert ride_words == {217: "higher", 215: "stable", 183: "lower", 185: "stable"}
+
+
+def test_each_side_carries_the_medians_of_what_else_moves_ef():
+    """Each side's RPE and feel (``resolve_effort``: the record over the watch), its output ratio over the sessions
+    on the sport's output basis alone (an HR-ratio session is in the EF median, not this one), and its minutes."""
+    hr_run = {"structure": "continuous", "upper_boundary_source": "lthr_run", "work_intensity_basis": "avg_hr/lthr_run",
+              "intensity_ratio_basis": "avg_hr/lthr_run"}
+    week = [_steady_run(intensity_ratio=0.80, duration_minutes=40, workout_rpe=30, feel=50,
+                        raw_activity_id=uuid.uuid4()),
+            _steady_run(intensity_ratio=0.84, duration_minutes=50, workout_rpe=40, feel=75,
+                        raw_activity_id=uuid.uuid4()),
+            _steady_run(intensity_ratio=0.86, duration_minutes=45, workout_rpe=20, raw_activity_id=uuid.uuid4()),
+            _steady_run(session_intent=hr_run, intensity_ratio=0.80, duration_minutes=90, raw_activity_id=uuid.uuid4())]
+    record = SessionReport(session_rpe=6, feel=2)
+    baseline = [_steady_run(intensity_ratio=0.82, duration_minutes=60) for _ in range(3)]
+    run = weekly_efficiency_from_rows(week, baseline, [], reports={week[2].raw_activity_id: record}).by_sport["run"]
+    assert run.n_week == 4 and run.n_baseline == 3
+    # RPE 3, 4, 6 (the record over the watch's 2); feel 3, 4, 2: medians 4 and 3.
+    assert (run.week_rpe_median, run.week_feel_median) == (4.0, 3.0)
+    # The speed ratios of the three on speed: 0.80, 0.84, 0.86; the HR-ratio run is not one.
+    assert run.week_ratio_median == 0.84
+    assert run.week_minutes_median == 47.5
+    assert (run.baseline_rpe_median, run.baseline_feel_median) == (None, None)
+    assert (run.baseline_ratio_median, run.baseline_minutes_median) == (0.82, 60.0)
+    shown = weekly_efficiency_from_rows(week, baseline, []).agent_view()["by_sport"]["run"]
+    assert shown["week_ratio_median"] == 0.84 and "baseline_rpe_median" not in shown
 
 
 # --- audit 2.10: the decoupling basis travels with the number ---------------

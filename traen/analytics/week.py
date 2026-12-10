@@ -1020,14 +1020,15 @@ def _get_week_summary(
         if rpe_start < monday
         else []
     )
-    # Records for the RPE trend window, fetched here so the assembly stays pure.
+    # Records for the windows, fetched here so the assembly stays pure.
     from traen.interactions.session_report import reports_by_raw_id
 
     rpe_window = rpe_tail + activities
     from traen.analytics.activity_history import hydrate_activity_columns
 
     hydrate_activity_columns(session, rpe_window + baseline_acts, ActivityResult.weather)
-    reports = reports_by_raw_id(session, [a.raw_activity_id for a in rpe_window])
+    # The RPE trend's, and the EF trend's medians of each side (WORKLOG D235).
+    reports = reports_by_raw_id(session, [a.raw_activity_id for a in (*rpe_window, *baseline_acts)])
     # Gap 13: the conditions of BOTH sides of the EF comparison. The baseline is
     # 8 trailing weeks, so it routinely sits in a different season from the week
     # being judged — 74 of 243 of these comparisons in production put a week

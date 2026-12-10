@@ -20,4 +20,4 @@ Cut-offs derived and judged in the same sample; readiness to train partly define
 Garmin; running only.
 
 ## Used by
-E-S215
+E-S215, E-S219

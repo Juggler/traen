@@ -173,7 +173,7 @@ def test_efficiency_factor_prints_both_grade_adjusted_counts_and_never_a_trend(d
     assert value.name == "efficiency factor, steady aerobic sessions, week against the 8 weeks before"
     text = json.dumps(_dump(value))
     assert "trend" not in _keys_anywhere(_dump(value))
-    for word in ("improving", "stable", "declining"):
+    for word in ("higher", "stable", "lower", "improving", "declining"):
         assert word not in text
 
 

@@ -148,8 +148,10 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
     assert week["hard"].startswith("none · quality, not hard: bike 2026-10-22")
     assert state["deviations_28d"] == "1 review: illness 0 · injury 0 · fatigue 1 · life 0 · choice 0 · plan_changed 0"
     # The latest readings as values (D232): no illness or wellness on record; the ride's watch rating, unlinked.
-    assert state["latest"] == ("no illness open or in 28 days · HRV, resting HR and sleep none in 28 days · "
-                               "session RPE 5 bike 60 min 2026-10-13 · check-in answer 2026-10-12")
+    # No easy runs' HR at pace: a write cannot move it, so its answer does not read it (D235).
+    assert state["latest"] == ("no illness in 28 days · HRV, resting HR and sleep none in 28 days · RPE/feel "
+                               "(feel 1 very weak to 5 very strong) 5/- bike 60 min 2026-10-13 · check-in answer "
+                               "2026-10-12")
     assert state["goal"] == "i_dosegoal0001 A 2026-12-06 Autumn 10k (7 weeks 4 days)"
     assert state["phase"] == "i_dosephase001 Base, to 2026-11-22"
     # The time in zone done sits after the 28 days done against planned (WORKLOG D224), the anchors after it

@@ -19,6 +19,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from traen.analytics.duration_curve import RUN_MAX_CREDIBLE_SPEED_MS
+from traen.analytics.efficiency import _AEROBIC_IR_WINDOW
 from traen.analytics.load import DailyLoadPoint, compute_load_curve
 from traen.analytics.monotony import monotony_strain
 from traen.analytics.overview.collect import OverviewData
@@ -27,6 +28,7 @@ from traen.analytics.period_volume import SportVolume, add_activity
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, athlete_flagged
 from traen.schemas.conditions import INDOOR_RIDE_TYPE_KEYS, INDOOR_RUN_TYPE_KEYS
 from traen.timezone import athlete_day, athlete_zone
+from traen.transformers.domain_classifier import RATIO_BASIS_SPEED
 
 
 class PeriodTotals(BaseModel):
@@ -196,10 +198,13 @@ def prepare(data: OverviewData) -> Prepared:
 
 
 #: The aerobic band the efficiency markers read: a ride at 55-75 % of today's FTP
-#: (Coggan's endurance zone) and a run at 70-88 % of today's threshold speed (Friel's
-#: easy aerobic zones) — every such session, not only the ones the sync classified.
+#: (Coggan's endurance zone) and a run at 78-88 % of today's threshold speed (Friel's run-pace
+#: Z2, the EF trend's run window ``efficiency._AEROBIC_IR_WINDOW``): a speed/HR ratio rises with
+#: speed, about 6 % across Z2 against 12 % down to the easy runs' 0.70 (E-S219), so the narrow
+#: band keeps a month's pace mix from moving the median (WORKLOG D235) — every such session, not
+#: only the ones the sync classified.
 _EF_BIKE_BAND = (0.55, 0.75)
-_EF_RUN_BAND = (0.70, 0.88)
+_EF_RUN_BAND = _AEROBIC_IR_WINDOW[RATIO_BASIS_SPEED]
 _EF_MIN_MINUTES = {"bike": 30, "run": 20}
 
 #: An average HR below this share of the sport's LTHR during aerobic work is a

@@ -7,7 +7,9 @@ on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 4 and 7) f
 for a day with nothing due, and asserts the mark of 18,000 on two peak days (the day with nothing
 due is the peak day less its due lines). With seven sessions planned in each of the two weeks, the
 dose and block parts hold their own mark (``DOSE_MARK_CHARS``), the rest still fits 18,000, and the
-default budget keeps every cuttable part out of the fallback (D200, D225). Made-up text only.
+default budget keeps every cuttable part out of the fallback (D200, D225). At its largest the brief is
+measured again beside three active check-ins at their line's cap, and stays within its budget (items 4a
+and 4b, 2026-12-10). Made-up text only.
 """
 
 from __future__ import annotations
@@ -30,11 +32,14 @@ from traen.analytics import plan_measures as pm
 from traen.coach.block import brief_block, unread_line
 from traen.coach.dose import brief_dose
 from traen.coach.items.brief import (
+    CHECK_INS_CUT,
     CUT_ORDER,
     DEFAULT_CHARS,
     DOSE_MARK_CHARS,
     FIXED_MARK_CHARS,
+    LEFT_OUT,
     LEFT_OUT_KEPT_AIMS,
+    LINE_MAX,
     WEEKS_HEADING,
     build_brief,
 )
@@ -297,7 +302,8 @@ def _part(text: str, title: str) -> tuple[int, int]:
 # with each week day by day (D223) and the weeks' rehab column, 3,795 and 4,040; with the weeks' legend
 # naming how each load is had and ``-`` where nothing is stored, 3,955 and 4,131; with coaching precision
 # step C and its trims (D229 to D232), 3,991 and 4,167; with an anchor nothing is selected for named
-# ``unsupported`` (D230), 4,012 and 4,188 (2026-12-09). The mark itself is set at the parts' largest, below.
+# ``unsupported`` (D230), 4,012 and 4,188 (2026-12-09); with the easy runs' HR at pace and D235's trims, 3,986 and
+# 4,162 (2026-12-10). The mark itself is set at the parts' largest, below.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_label_heavy_peak_day_fits_the_owners_mark(engine, labelled):
     with session_scope(engine) as s:
@@ -349,7 +355,9 @@ def _plan_at_its_largest(engine) -> None:
     and the runs of the two weeks before last are planned and matched, so the run calibration prints (D230).
     The latest readings at their largest (D232): beside the fixture's open illness (``illness_onset``), one
     closed in the 28 days; HRV, resting HR and sleep on nights that differ; and the five newest sessions
-    rated (the three newest print), each linked to its session of 2026-W47 with its workout type."""
+    rated (the three newest print) with a feel, each linked to its session of 2026-W47 with its workout type; and
+    every run an easy run at a varied speed with its HR on a line, 3 bpm higher in the 21 days to ``PEAK``, each
+    rated, so the easy runs' HR at pace prints (D235)."""
     from tests.traen.candidate_fixtures import add_candidate
     from tests.traen.wellness_fixtures import add_garmin_day
     from traen.coach.commitments import put_commitment
@@ -414,7 +422,17 @@ def _plan_at_its_largest(engine) -> None:
                 zoned["planned_session_id"] = f"s_busy47{day_code}0"
             if back <= 5:  # the five newest rated, each completing its session of 2026-W47
                 zoned["workout_rpe"] = 20 + 10 * back
-            row = add_activity(s, at, sport=SportType(sport), minutes=minutes, key=f"max-{back}",
+                zoned["feel"] = 25 * (back % 3 + 2)
+            if sport == "run":  # each an easy run (D235): its speed varied, its HR on a line, 3 bpm up in 21 days
+                share = (1.0, 0.92, 1.06)[back % 3]
+                speed = 1000 / 5.5 / 60 / share
+                zoned |= {"moving_duration_s": round(minutes * 60 * share),
+                          "avg_hr": round(60 + 25 * speed + (3 if back <= 14 else 0))}
+                zoned.setdefault("workout_rpe", 30 + 10 * (back % 2))
+                zoned.setdefault("feel", 50 + 25 * (back % 2))
+            # A run recorded outdoors with a position fix, as an easy run must be (D235).
+            located = {"activityType": {"typeKey": "running"}, "startLatitude": 55.7} if sport == "run" else None
+            row = add_activity(s, at, sport=SportType(sport), minutes=minutes, key=f"max-{back}", raw_data=located,
                                load_score=minutes * 0.9, distance_km=minutes / 5.5 if sport == "run" else None, **zoned)
             if sport == "run":
                 s.add(ActivitySplit(activity_result_id=row.id, split_order=0, duration_seconds=minutes * 60,
@@ -425,6 +443,28 @@ def _plan_at_its_largest(engine) -> None:
             if day.weekday() == 1:
                 add_activity(s, at + dt.timedelta(hours=10), sport=SportType.STRENGTH, minutes=40,
                              key=f"maxstr-{back}", load_score=20.0)
+
+
+def _check_ins_at_their_largest(engine) -> dict[str, str]:
+    """Three active check-ins beside the size at its largest, each prompt long enough that its line is cut at
+    ``LINE_MAX`` (items 4a and 4b): a daily 0-10 answered on six of the seven days to ``PEAK``, today too; one
+    asked on the long run's days, which ``PEAK`` holds, with no answer today; and a text one asked on the
+    sweet-spot rides' days, answered on Tuesday's and not asked on ``PEAK``. Returns their ids by name."""
+    from traen.interactions.store import record_check_in_answer
+
+    ids: dict[str, str] = {}
+    with session_scope(engine) as s:
+        for name, kind, on_session in (("daily", "scale_0_10", None), ("long run", "scale_0_10", ("run", "long")),
+                                       ("ride", "text", ("bike", "sweet_spot"))):
+            question, _ = create_check_in(s, prompt=f"{name} {_text(150)}?", kind=kind, active_from="2026-11-16",
+                                          active_to="2026-12-31", why=None, source="mcp", today=PEAK,
+                                          on_session=on_session)
+            ids[name] = question.id
+        for back in (0, 1, 2, 4, 5, 6):
+            record_check_in_answer(s, ids["daily"], str(back + 2), (PEAK - dt.timedelta(days=back)).isoformat(),
+                                   source="mcp", today=PEAK)
+        record_check_in_answer(s, ids["ride"], _text(60), "2026-11-24", source="mcp", today=PEAK)
+    return ids
 
 
 # The dose and the weeks back and ahead at their largest (the science post-review's size finding, 2026-12-09):
@@ -452,7 +492,13 @@ def _plan_at_its_largest(engine) -> None:
 # at character 347, 21.1 %), the brief 23,925; 6,257 on the label-heavy day (2026-12-09). Then the 3-night means
 # (D234): 6,395 and 6,263. Then each reading whose reference left the closed illness's nights out says so, on all
 # three (D234's review): 6,422 on the peak day (dose 5,087 at character 347, 21.2 %), the brief 23,958 with goals
-# and phase kept; 6,290 on the label-heavy day (2026-12-10).
+# and phase kept; 6,290 on the label-heavy day (2026-12-10). Then each session's feel beside its RPE and the easy
+# runs' HR at pace, the runs seeded so it prints at the snapshot's longest line (D235): 6,571, goals and phase out;
+# trimmed (``DOSE_MARK_CHARS`` says how): 6,473 on the peak day (dose 5,138 at character 328, 21.4 %; the weeks 1,335
+# at 5,488, 5.6 %), the brief 23,990 with goals and phase kept; 6,341 on the label-heavy day (2026-12-10). On k from
+# the anchors (the science post-review's must 1) the line reads the fixture's +3 where the fitted line read +2, at
+# the same length: no size moved (2026-12-10). An easy run needs a position fix since the code review, so the runs
+# carry one; the HR at pace is the brief's alone, a write's ``latest`` 611 to 494 here: no size of the brief moved.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -481,6 +527,7 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     assert anchors == ("anchors: threshold_pace 4:16 min/km 2026-04-15 stale very_stale, lthr_run 171 bpm 2026-05-01 "
                        "current aging, ftp 251 W 2026-11-10 current, lthr_bike 158 bpm 2026-10-01 current, css 1:23 "
                        "min/100m 2026-10-01 current aging")
+    assert "· easy runs HR at pace +3 bpm, 21d (6) vs 56d before (6); RPE/feel 3.5/4 vs 3.5/3.5; pace 0.79" in latest
     calibration = "\ncalibration: recorded run load median 1.10 of planned, 60 days (n 6,"
     assert calibration in _section(peak.text, "training dose")
     assert "by distance: est. 17.3 km (all laps, 90 days)" in _section(peak.text, "training dose")
@@ -490,6 +537,48 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     if not labelled:
         assert LEFT_OUT_KEPT_AIMS in peak.text.split("\n\n")[0]
         assert "\n== goals ==\n" in peak.text and "\n== current phase ==\n" in peak.text
+
+
+# The check-ins at their largest beside the size at its largest (items 4a and 4b, 2026-12-10): three active, each
+# line cut at ``LINE_MAX``, one with no answer today. The fixtures above hold no check-in, and at 23,925 and
+# 23,862 characters no line of 160 fits beside them. Before 4a the same three printed two lines (the
+# unanswered one, and the ride's on a day Today does not ask it, the 4b bug): on the peak day the brief left
+# goals and phase out (22,382), on the label-heavy day it went over the budget (24,248, its never-cut part
+# alone 24,114 with the note). With 4a and 4b, on the peak day the three lines print whole (483 characters at
+# character 9,389, 2.1 % of the brief) and the goals and phase are left out: the brief 22,543. On the
+# label-heavy day they do not fit even with goals and phase left out, so the fallback cuts them to one line
+# (91 at 11,198, 0.4 %): the brief 23,948, within the budget (2026-12-10). Joined with D235, whose trims left
+# the label-heavy day at its largest 23,946 (54 to spare), that line went over: 24,101, over budget. The cut
+# line names no tool since (D236): the peak day 22,627, the three lines 483 at 9,473 (2.1 %), goals and phase
+# left out; the label-heavy day 23,995, the line 54 at 11,282 (0.2 %) (2026-12-10).
+@pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
+def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
+    with session_scope(engine) as s:
+        seed_peak_fixture(s, labelled=labelled, phase_ends=MAX_PHASE_ENDS, phase_title=_text(120),
+                          illness_onset="2026-11-26")
+    _plan_at_its_largest(engine)
+    ids = _check_ins_at_their_largest(engine)
+    peak = _brief(engine, PEAK)
+    due = _section(peak.text, "due and waiting")
+    lines = [line for line in due.splitlines() if "check-in" in line]
+    size, at = sum(len(line) + 1 for line in lines), peak.text.index(lines[0])
+    dose = _dose_chars(peak)
+    print(f"{'label-heavy' if labelled else 'peak'} day at its largest with three check-ins: the brief {peak.chars:,} "
+          f"of {DEFAULT_CHARS:,}, cut {peak.cut}; fixed_chars {peak.fixed_chars:,}; the check-ins {size:,} in "
+          f"{len(lines)} lines at character {at:,} ({size / peak.chars:.1%})", file=sys.stderr)
+    assert peak.chars <= DEFAULT_CHARS and not peak.over_budget
+    assert peak.fixed_chars - dose <= FIXED_MARK_CHARS
+    if labelled:
+        assert peak.cut[-1] == CHECK_INS_CUT
+        assert lines == [f"3 check-ins cut to fit; no answer today: {ids['long run']}"]
+        return
+    # The athlete's answers before what the plan is for: part 4 whole, the goals and the phase left out.
+    assert CHECK_INS_CUT not in peak.cut and LEFT_OUT in peak.text.split("\n\n")[0]
+    assert len(lines) == 3 and all(len(line) == LINE_MAX for line in lines)
+    assert lines[0].startswith(f"{ids['daily']} check-in · last 7 days: 11-23 8, 11-24 7, 11-25 6, 11-27 4, 11-28 3, "
+                               "11-29 2 · daily made up")
+    assert lines[1].startswith(f"{ids['long run']} check-in on run/long days · no answer today · last 7 days: none · ")
+    assert lines[2].startswith(f"{ids['ride']} check-in on bike/sweet_spot days · last 7 days: 11-24 text · ride ")
 
 
 # ── the order and what each part holds ───────────────────────────────────────

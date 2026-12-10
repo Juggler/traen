@@ -22,6 +22,7 @@ from traen.analytics.audit.dated import assemble_dated_audit
 from traen.analytics.audit.models import DatedAudit, WeekAudit
 from traen.analytics.audit.ramp import spike_percent
 from traen.analytics.forecast.distance import MIN_RUNG_SECONDS, LapSample, SpeedBook
+from traen.analytics.hr_at_pace import EasyRunSide, HrAtPace, hr_at_pace_text
 from traen.analytics.latest_readings import LatestReadings, Rated, Reading
 from traen.coach import dose
 from traen.enums import SportType
@@ -321,6 +322,28 @@ def test_the_brief_says_the_sports_columns_once_and_the_write_answer_in_each_wee
     assert lines.count(header) == 1 and lines[lines.index(header) - 1] == "sports:"
     at = lines.index("sports (2026-W27's columns):")
     assert lines[at - 1].startswith("2026-W28: ") and lines[at + 1:at + 2] == weeks[1].sports.split("\n")[1:]
+
+
+def test_the_brief_says_what_the_flat_rate_swims_and_the_days_in_a_row_count_on_the_first_week_to_print_it():
+    """The streak's scope and the flat-rate swims' qualifier said once (WORKLOG D235): the streak's on the first
+    week, which always prints it; the qualifier on the first week whose swims print it, so a later week's flat
+    rate is never left without it. A write's answer keeps each week whole."""
+    plan = [_week("2026-W27", {"tue": ("run", 50, "easy")}), _week("2026-W28", {"sat": ("run", 70, "long")}),
+            _week("2026-W29", {"sat": ("run", 70, "long")})]
+    audit = _audit(["2026-W27", "2026-W28", "2026-W29"], plan)
+    weeks = [dose.render_week(w, item=None, today=TODAY) for w in audit.weeks]
+    flat = ", 1 swim on the flat rate alone"
+    weeks[1:] = [w.model_copy(update={"week": w.week + flat + dose.FLAT_RATE_APART}) for w in weeks[1:]]
+    state = dose.DoseState(goal="no open goal", phase="no phase holds today", absorbed_28d="none",
+                           intensity_28d="none", anchors="none", deviations_28d="none", latest="none")
+    lines = dose.dose_lines(dose.Dose(state=state, weeks=weeks))
+    heads = [line for line in lines if line.startswith("2026-W")]
+    assert [dose.FLAT_RATE_APART in h for h in heads] == [False, True, False]
+    assert heads[2].endswith(flat)
+    days = [line for line in lines if line.startswith("days: ")]
+    assert [dose.STREAK_SCOPE in d for d in days] == [True, False, False]
+    assert all(dose.STREAK_SCOPE in w.days[0] for w in weeks)
+    assert all(dose.FLAT_RATE_APART in w.week for w in weeks[1:])
 
 
 def test_the_seam_is_the_previous_weeks_last_hard_session():
@@ -654,19 +677,26 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
         readings={"overnight_hrv": _reading("overnight_hrv", night, 49.32, 52.3, 6, 55.4, 27, "low_outside"),
                   "resting_hr": _reading("resting_hr", night, 50.0, 48.29, 7, 47.0, 26, "high_mild"),
                   "sleep_duration": _reading("sleep_duration", night, 410.4, 432.4, 7, 450.0, 28, "normal")},
-        rated=[Rated(day=night, sport="run", workout_type="long", minutes=95, rpe=4.0),
-               Rated(day=dt.date(2026, 6, 29), sport="bike", workout_type=None, minutes=32, rpe=3.5)],
+        rated=[Rated(day=night, sport="run", workout_type="long", minutes=95, rpe=4.0, feel=2),
+               Rated(day=dt.date(2026, 6, 29), sport="bike", workout_type=None, minutes=32, rpe=3.5, feel=None)],
         illnesses=(_ill("i_doseill0001", dt.date(2026, 6, 2), dt.date(2026, 6, 5), "resolved"),
                    _ill("i_doseill0002", dt.date(2026, 6, 27), None, "active")),
     )
+    at_pace = hr_at_pace_text(HrAtPace(as_of=night, current=EasyRunSide(5, 2.0, 3.0, 0.791, 36.0),
+                                       reference=EasyRunSide(14, 2.0, 3.0, 0.804, 41.0), k=25.3, missing=None,
+                                       bpm=2.4))
     # The head names the median each word is scored against, the 28 nights before the seven, and the last figure.
-    assert dose.READINGS_HEAD == "7-day mean (n) vs 28 nights before (n), 3-night mean"
-    assert dose.latest_line(latest, dt.date(2026, 6, 29)) == (
+    assert dose.READINGS_HEAD == "7d mean (n) vs 28d before (n), 3d mean"
+    # Each session's feel beside its RPE, ``-`` where none resolves, the feel's scale said once (D235); then, in the
+    # brief, the easy runs' HR at pace.
+    assert dose.latest_line(latest, dt.date(2026, 6, 29), at_pace) == (
         "illness i_doseill0001 2026-06-02 to 2026-06-05, i_doseill0002 open since 2026-06-27 · "
         f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (6) vs 55 (27) low_outside, 49; "
         "resting HR 48.3 bpm (7) vs 47 (26) high_mild, 50; "
-        "sleep (device estimate) 432 min (7) vs 450 (28) normal, 410 · "
-        "session RPE 4 run long 95 min 2026-06-30, 3.5 bike 32 min 2026-06-29 · check-in answer 2026-06-29")
+        "sleep (watch estimate) 432 min (7) vs 450 (28) normal, 410 · "
+        "RPE/feel (feel 1 very weak to 5 very strong) 4/2 run long 95 min 2026-06-30, 3.5/- bike 32 min 2026-06-29 · "
+        "easy runs HR at pace +2 bpm, 21d (5) vs 56d before (14); RPE/feel 2/3 vs 2/3; pace 0.79 vs 0.80; 36 vs 41 "
+        "min · check-in answer 2026-06-29")
     # The newest night heads the readings once; a reading on an older night alone names its own; a metric with
     # none, and too few nights for a mean, say so.
     latest = LatestReadings(
@@ -677,15 +707,21 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
                                              nights_3n=1)},
         rated=[], illnesses=None)
     # On fewer than three nights the figure is the mean of those it holds, with their count: never a 3-night mean.
-    assert dose.latest_line(latest, None) == (
+    assert dose.latest_line(latest, None, hr_at_pace_text(None)) == (
         "illness not read: this connection's role cannot read the plan store · "
         f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 2026-06-29 - ms (4) vs 55 (27) insufficient_data, 49 (2); "
-        "resting HR none in 28 days; sleep (device estimate) 432 min (7) vs 450 (28) normal, 410 (1) · "
-        "session RPE none in 28 days · check-in answer none in 28 days")
+        "resting HR none in 28 days; sleep (watch estimate) 432 min (7) vs 450 (28) normal, 410 (1) · "
+        "RPE none in 28 days · easy runs HR at pace none: no threshold pace · check-in answer none in 28 days")
+    two_runs = HrAtPace(as_of=night, current=EasyRunSide(0, None, None, None, None),
+                        reference=EasyRunSide(2, 3.0, 3.0, 0.8, 40.0), k=25.3, missing=None, bpm=None)
     empty = LatestReadings(readings=dict.fromkeys(("overnight_hrv", "resting_hr", "sleep_duration")), rated=[],
                            illnesses=())
+    assert dose.latest_line(empty, None, hr_at_pace_text(two_runs)) == (
+        "no illness in 28 days · HRV, resting HR and sleep none in 28 days · RPE none in 28 days · "
+        "easy runs HR at pace none, 21d (0) vs 56d before (2) · check-in answer none in 28 days")
+    # A write's answer reads no HR at pace (D235): the line goes from the ratings to the check-in answer.
     assert dose.latest_line(empty, None) == (
-        "no illness open or in 28 days · HRV, resting HR and sleep none in 28 days · session RPE none in 28 days · "
+        "no illness in 28 days · HRV, resting HR and sleep none in 28 days · RPE none in 28 days · "
         "check-in answer none in 28 days")
 
 
@@ -701,7 +737,22 @@ def test_a_reference_that_left_ill_nights_out_says_so_on_its_reading_alone():
         rated=[], illnesses=())
     assert dose.latest_line(latest, None).split(" · ")[1] == (
         f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (7) vs 55 (28, ill out) low_outside, 49; "
-        "resting HR 48.3 bpm (7) vs 47 (28) high_mild, 50; sleep (device estimate) none in 28 days")
+        "resting HR 48.3 bpm (7) vs 47 (28) high_mild, 50; sleep (watch estimate) none in 28 days")
+
+
+def test_when_every_reference_left_ill_nights_out_the_head_says_it_once():
+    """Every reading's reference left a recorded illness's nights out, as at the dose's largest: the head says so
+    once (``READINGS_HEAD_ILL``) and no reading repeats it (D235)."""
+    night = dt.date(2026, 6, 30)
+    latest = LatestReadings(
+        readings={"overnight_hrv": _reading("overnight_hrv", night, 49.0, 52.3, 7, 55.4, 28, "low_outside", ill=4),
+                  "resting_hr": _reading("resting_hr", night, 50.0, 48.29, 7, 47.0, 28, "high_mild", ill=4),
+                  "sleep_duration": None},
+        rated=[], illnesses=())
+    assert dose.READINGS_HEAD_ILL == "7d mean (n) vs 28d before (n, ill out), 3d mean"
+    assert dose.latest_line(latest, None).split(" · ")[1] == (
+        f"to 2026-06-30, {dose.READINGS_HEAD_ILL}: HRV 52 ms (7) vs 55 (28) low_outside, 49; "
+        "resting HR 48.3 bpm (7) vs 47 (28) high_mild, 50; sleep (watch estimate) none in 28 days")
 
 
 def test_a_provisional_band_prints_its_word_beside_the_bands_and_the_hrvs_alone():
@@ -715,7 +766,7 @@ def test_a_provisional_band_prints_its_word_beside_the_bands_and_the_hrvs_alone(
         rated=[], illnesses=())
     assert dose.latest_line(latest, None).split(" · ")[1] == (
         f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (7) vs 55 (20) provisional, 49; "
-        "resting HR 48.3 bpm (7) vs 47 (16) high_mild provisional, 50; sleep (device estimate) none in 28 days")
+        "resting HR 48.3 bpm (7) vs 47 (16) high_mild provisional, 50; sleep (watch estimate) none in 28 days")
 
 
 def test_a_planned_load_is_split_by_what_each_bout_stands_on():

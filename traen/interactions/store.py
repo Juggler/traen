@@ -407,6 +407,40 @@ def record_check_in_answer(
     return out
 
 
+#: A 0-10 answer as :func:`answer_value` stores it: ASCII digits only (``\d`` also takes other scripts' digits).
+_STORED_SCALE_RE = re.compile(r"[0-9]{1,2}")
+
+
+def answer_figure(kind: str, value: str) -> str | None:
+    """A stored answer a reader may print as it stands: a 0-10 score or ``yes``/``no`` in the form
+    :func:`answer_value` stores for ``kind``. None for a ``text`` answer and for any value outside its
+    kind's form (no writer stores one), since those words are the athlete's own."""
+    if kind == "scale_0_10" and _STORED_SCALE_RE.fullmatch(value) and int(value) <= 10:
+        return value
+    if kind == "bool" and value in ("yes", "no"):
+        return value
+    return None
+
+
+def answers_between(
+    s: Session, question_ids: list[str], first: dt.date, last: dt.date,
+) -> dict[str, list[tuple[dt.date, str]]]:
+    """Each of ``question_ids``' answers for the days ``first`` … ``last``, oldest first, as
+    ``(day, value as stored)``; a question with none there is left out. One statement."""
+    if not question_ids:
+        return {}
+    rows = s.execute(
+        select(Answer.question_id, Answer.answer_date, Answer.value).where(
+            Answer.question_id.in_(question_ids),
+            Answer.answer_date >= first.isoformat(), Answer.answer_date <= last.isoformat(),
+        ).order_by(Answer.question_id, Answer.answer_date)
+    ).all()
+    out: dict[str, list[tuple[dt.date, str]]] = {}
+    for question_id, day, value in rows:
+        out.setdefault(question_id, []).append((dt.date.fromisoformat(day), value))
+    return out
+
+
 def latest_answer_day(s: Session, start: dt.date, end: dt.date) -> dt.date | None:
     """The latest day in ``start`` … ``end`` any check-in holds an answer for, or None: a date only,
     never the answer (the session write's answer, ``traen.coach.dose``)."""
@@ -421,20 +455,27 @@ def latest_answer_day(s: Session, start: dt.date, end: dt.date) -> dt.date | Non
 # ── dashboard state (comments + due questions for a date) ───────────────────
 
 
+def active_check_ins(s: Session, day: dt.date) -> list[Question]:
+    """Every check-in whose window holds ``day`` (``check_in_status`` ``active``), oldest first, asked
+    on it or not: which of them Today asks is :func:`due_check_ins`."""
+    for_date = day.isoformat()
+    return list(s.execute(
+        select(Question)
+        .where(Question.active_from <= for_date, Question.active_to >= for_date)
+        .order_by(Question.created_at.asc(), Question.id.asc())
+    ).scalars())
+
+
 def due_check_ins(s: Session, day: dt.date) -> list[tuple[Question, str | None]]:
     """The check-ins Today asks on ``day``, oldest first, each with that day's answer (None when
-    unanswered). Which day is asked is the schedule's alone (``traen.interactions.schedule``). Two
-    readers: Today's card (:func:`get_state`) and the evening reminder
-    (``traen.notifications.evening``), so the reminder counts what the card shows unanswered."""
+    unanswered). Which day is asked is the schedule's alone (``traen.interactions.schedule``). Three
+    readers: Today's card (:func:`get_state`), the evening reminder (``traen.notifications.evening``),
+    so the reminder counts what the card shows unanswered, and the brief's "no answer today"
+    (``traen.coach.items.brief.check_in_lines``)."""
     from traen.interactions.schedule import asked_today
 
     for_date = day.isoformat()
-    window = s.execute(
-        select(Question)
-        .where(Question.active_from <= for_date, Question.active_to >= for_date)
-        .order_by(Question.created_at.asc())
-    ).scalars().all()
-    asked = [q for q in window if q.channel == "card" and asked_today(s, q, today=day)]
+    asked = [q for q in active_check_ins(s, day) if q.channel == "card" and asked_today(s, q, today=day)]
     answers = dict(s.execute(
         select(Answer.question_id, Answer.value).where(
             Answer.question_id.in_([q.id for q in asked]), Answer.answer_date == for_date,
