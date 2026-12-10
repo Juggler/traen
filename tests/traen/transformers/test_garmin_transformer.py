@@ -15,6 +15,7 @@ from traen.transformers.garmin import (
     DECOUPLING_MAX_TAIL_S,
     DECOUPLING_MIN_WARMUP_S,
     DECOUPLING_TAIL_FRACTION,
+    DECOUPLING_TAIL_HR_DROP_BPM,
     DECOUPLING_TAIL_HR_LOOKBACK_S,
     DECOUPLING_TAIL_WINDOW_S,
     GarminTransformer,
@@ -592,7 +593,7 @@ def _figure(records: list[FitRecord], sport: SportType = SportType.BIKE) -> floa
 class TestDecouplingTail:
     """A cool-down the detector did not strip leaves the decoupling (WORKLOG D239, E-S227): the
     trailing moving seconds whose trailing 60 s mean output is under 0.85 of the work's median, at
-    most 20 min, when HR falls with the output. Synthetic rides (the detector's work window is the
+    most 20 min, when HR falls with the output by 3 bpm or more. Synthetic rides (the detector's work window is the
     whole ride, as on one held wholly below the lower anchor)."""
 
     @staticmethod
@@ -608,7 +609,7 @@ class TestDecouplingTail:
 
     def test_the_constants(self):
         assert (DECOUPLING_TAIL_FRACTION, DECOUPLING_TAIL_WINDOW_S, DECOUPLING_MAX_TAIL_S) == (0.85, 60, 1200)
-        assert DECOUPLING_TAIL_HR_LOOKBACK_S == 600
+        assert (DECOUPLING_TAIL_HR_LOOKBACK_S, DECOUPLING_TAIL_HR_DROP_BPM) == (600, 3.0)
 
     def test_a_zwift_recovery_rides_cool_down_leaves_the_figure(self):
         """The science pre-review's ride: 60 min at 179 W with drift, then 5 min at 121 W with HR
@@ -643,6 +644,14 @@ class TestDecouplingTail:
         seconds go. A centred window would cross the line 29 s earlier and take 311."""
         records = _records(3300, lambda t: 140 if t < 3000 else 130, lambda t: 200 if t < 3000 else 100)
         assert _decoupling_tail(records, _record_power) == 282
+
+    def test_a_late_fade_with_hr_down_1_bpm_keeps_its_tail(self):
+        """50 min at 200 W and HR 140, then 5 min at 100 W with HR at 139: the output's tail is the
+        same 282 s as above, but its HR is about 1 bpm under the 10 min before it, under the 3 bpm
+        margin, so it stays; at 130 bpm it goes."""
+        power = lambda t: 200 if t < 3000 else 100  # noqa: E731
+        assert _decoupling_tail(_records(3300, lambda t: 140 if t < 3000 else 139, power), _record_power) == 0
+        assert _decoupling_tail(_records(3300, lambda t: 140 if t < 3000 else 130, power), _record_power) == 282
 
     def test_a_tail_needs_hr_on_both_sides(self):
         records = _records(3300, None, lambda t: 200 if t < 3000 else 100)

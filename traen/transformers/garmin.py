@@ -747,26 +747,21 @@ def _whole_session_intensity_ratio(
 # warm-up does not shorten it.
 DECOUPLING_MIN_WARMUP_S = 600
 
-# A cool-down the detector did not strip leaves the figure (WORKLOG D239): a ride held wholly below
-# the lower anchor has no work crossing, so the detector strips no cool-down, and its easy last
-# minutes (lower output, falling HR) sat in the second half. After the work window and the warm-up,
-# `_decoupling_tail` drops the trailing moving seconds whose trailing 60 s mean output is below
-# `DECOUPLING_TAIL_FRACTION` of the work's median output, at most `DECOUPLING_MAX_TAIL_S`, and only
-# when the tail's mean HR is below that of the `DECOUPLING_TAIL_HR_LOOKBACK_S` before it: output
-# falling while HR holds is the decoupling itself (E-S160), so such a tail stays. A no-op where the
-# detector stripped the cool-down. Every number is a product heuristic, unsourced (E-S227: no source
-# sets an automatic cool-down rule; Friel and House exclude it by hand, E-S186; Coggan's L1, under
-# 55 % of FTP, would strip the last 20 min of a recovery ride held wholly in L1, so the line is
-# relative to the session's own median). Module constants, so a measurement can vary them; the
-# dry run's sensitivity at 0.80, 0.85 and 0.90 is recorded in E-S227.
+# The cool-down a decoupling figure leaves out when the detector did not strip it (WORKLOG D239):
+# the rule, why, and the sources of its heuristics are `_decoupling_tail`'s docstring. Module
+# constants, so a measurement can vary them; the sensitivity at 0.80, 0.85 and 0.90 will be recorded
+# in E-S227 from the production dry run.
 #: The share of the work's median output under which a trailing 60 s mean is cool-down.
 DECOUPLING_TAIL_FRACTION = 0.85
 #: The trailing window, in moving seconds, each tail second's mean output is read over.
 DECOUPLING_TAIL_WINDOW_S = 60
 #: The longest tail dropped: 20 min, its own constant (the detector's cap is another rule's).
 DECOUPLING_MAX_TAIL_S = 1200
-#: The moving seconds before the tail whose mean HR the tail's must be below.
+#: The moving seconds before the tail whose mean HR the tail's is compared with.
 DECOUPLING_TAIL_HR_LOOKBACK_S = 600
+#: How far, in bpm, the tail's mean HR must sit below that of the lookback for the tail to go (a
+#: heuristic, E-S227: a late fade whose HR eases by a beat or two stays).
+DECOUPLING_TAIL_HR_DROP_BPM = 3.0
 
 DECOUPLING_BASIS_FOR_SPORT: dict[SportType, str] = {
     SportType.RUN: DECOUPLING_BASIS_SPEED_HR,
@@ -843,17 +838,29 @@ def _aerobic_decoupling(
 
 
 def _decoupling_tail(work: "list[FitRecord]", output) -> int:
-    """How many of ``work``'s last moving seconds are a cool-down the figure leaves out (the rule
-    and its heuristics: the comment above :data:`DECOUPLING_TAIL_FRACTION`), 0 for none.
+    """How many of ``work``'s last moving seconds are a cool-down the decoupling figure leaves out
+    (WORKLOG D239), 0 for none. ``work`` is the work window after the warm-up skip.
 
-    A second is cool-down when the mean ``output`` over the :data:`DECOUPLING_TAIL_WINDOW_S` moving
-    seconds ending at it (a TRAILING window, itself included, fewer at the start of ``work``) is
-    below :data:`DECOUPLING_TAIL_FRACTION` of the median output over ``work``; the tail is the run of
-    such seconds that ends ``work``, cut to its last :data:`DECOUPLING_MAX_TAIL_S`. A window with no
-    output reading (a standing run's seconds) reads as no output. The tail is dropped only when its
-    mean HR is below the mean HR of the :data:`DECOUPLING_TAIL_HR_LOOKBACK_S` moving seconds before
-    it, both read over the seconds holding a heart rate; without HR on either side it stays. Since a
-    trailing mean lags the drop, a cool-down's first seconds (about half a window) stay in."""
+    A ride held wholly below the lower anchor has no work crossing, so the detector strips no
+    cool-down, and its easy last minutes (lower output, falling HR) sat in the second half; where the
+    detector stripped the cool-down this finds none. A second is cool-down when the mean ``output``
+    over the :data:`DECOUPLING_TAIL_WINDOW_S` moving seconds ending at it (a TRAILING window, itself
+    included, fewer at the start of ``work``) is below :data:`DECOUPLING_TAIL_FRACTION` of the median
+    output over ``work``; the tail is the run of such seconds that ends ``work``, cut to its last
+    :data:`DECOUPLING_MAX_TAIL_S`. A window with no output reading (a standing run's seconds) reads
+    as no output. Since a trailing mean lags the drop, a cool-down's first seconds (about half a
+    window) stay in.
+
+    The tail is dropped only when its mean HR is at least :data:`DECOUPLING_TAIL_HR_DROP_BPM` below
+    the mean HR of the :data:`DECOUPLING_TAIL_HR_LOOKBACK_S` moving seconds before it, both read over
+    the seconds holding a heart rate; without HR on either side it stays. Output falling while HR
+    holds is the decoupling itself (E-S160), so such a tail stays, and so does a late fade whose HR
+    eases by less than the margin.
+
+    Every number is a product heuristic, unsourced (E-S227): no source sets an automatic cool-down
+    rule (Friel and House exclude it by hand, E-S186), and Coggan's L1, under 55 % of FTP, would strip
+    the last 20 min of a recovery ride held wholly in L1, so the line is relative to the session's
+    own median."""
     values = [output(r) for r in work]
     readings = [v for v in values if v is not None]
     if not readings:
@@ -874,7 +881,8 @@ def _decoupling_tail(work: "list[FitRecord]", output) -> int:
     before_hr = [r.hr for r in work[max(0, start - DECOUPLING_TAIL_HR_LOOKBACK_S): start] if r.hr]
     if not tail_hr or not before_hr:
         return 0
-    return tail if sum(tail_hr) / len(tail_hr) < sum(before_hr) / len(before_hr) else 0
+    drop = sum(before_hr) / len(before_hr) - sum(tail_hr) / len(tail_hr)
+    return tail if drop >= DECOUPLING_TAIL_HR_DROP_BPM else 0
 
 
 def _summary_speed_ms(normalized: dict) -> float | None:
