@@ -13,7 +13,8 @@
 3. **the weeks back and ahead** (``block_reader``, :data:`WEEKS_HEADING`): the weeks around this one, a
    row each, with the week items' role and hours and the training planned and done (WORKLOG D225);
 4. **due and waiting**, one line each, oldest first (:func:`due_lines`): every open item due on or
-   before today, every open ask, every active check-in with no answer for today;
+   before today, every open ask; then every active check-in with its answers of the last seven days
+   and, when Today asks it today unanswered, ``no answer today`` (:func:`check_in_lines`);
 5. **goals**, each with its measures then (its latest stamp) and now (:func:`goals`);
 6. **the current phase in full**, with its gates and their measures (:func:`current_phase`);
 7. **every rule in force, in full**, but one tied to a phase that is not current, which the index
@@ -27,20 +28,23 @@
    and the last ten changes (:func:`last_changes`);
 10. **the index**: one line per open item not shown above, and the latest reviews (:func:`index`).
 
-**Parts 1 to 4 and part 7 are never cut** (the marks on the peak day: at most 18,000 characters
-besides parts 2 and 3, WORKLOG D138, and ``DOSE_MARK_CHARS`` for those two, D200, D225);
-``fixed_chars`` is their size. When they alone pass ``max_chars`` they print whole, ``over_budget``
-is true and part 1 says so. **Over the budget the rest is cut from the end inward**
-(:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase or a hypothesis cut down keeps its
-id. **The index cut and the fallback keep one line, id and label, for every rule in force, every
-open gate and every standing fact whose window lies over this week or the next**
-(:func:`_always_listed`), and count the rest, the reviews included, naming ``plan_items``. The
+**Parts 1 to 4 and part 7 are never cut** (the marks on the peak day: at most 18,000 characters besides
+parts 2 and 3, WORKLOG D138, and ``DOSE_MARK_CHARS`` for those two, D200, D225), but for part 4's
+check-ins: the fallback cuts them to one line (:data:`CHECK_INS_CUT`) only when, with them whole, the
+brief passes ``max_chars`` even with the goals and the phase left out, and then keeps the goals and the
+phase where they fit (the athlete's answers before what the plan is for: part 4 comes before part 5);
+``fixed_chars`` is their size as printed. When they alone pass ``max_chars`` they print whole, the
+check-ins cut to one line, ``over_budget`` is true and part 1 says so. **Over the budget the rest is
+cut from the end inward** (:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase or a
+hypothesis cut down keeps its id. **The index cut and the fallback keep one line, id and label, for
+every rule in force, every open gate and every standing fact whose window lies over this week or the
+next** (:func:`_always_listed`), and count the rest, the reviews included, naming ``plan_items``. The
 fallback prints parts 1 to 4, the goals one line each and the current phase without its method where
-they fit (the owner's 24,000 is there so the dose does not push goals and phase out, D200), part 7, what
-falls due in the next 14 days and the index counts; part 1 then says what it left out
-(:data:`LEFT_OUT_KEPT_AIMS`, else :data:`LEFT_OUT`; the ``_UNREAD`` forms when neither the dose part nor
-the block was read, since the week items' role
-and hours then went too), so a cut brief never reads as an empty plan.
+they fit (the owner's 24,000 is there so the dose does not push goals and phase out, D200), part 7,
+what falls due in the next 14 days and the index counts; part 1 then says what it left out
+(:data:`LEFT_OUT_KEPT_AIMS`, else :data:`LEFT_OUT`; the ``_UNREAD`` forms when neither the dose part
+nor the block was read, since the week items' role and hours then went too), so a cut brief never reads
+as an empty plan.
 
 It states facts and gives no instructions. **Injected, never imported:** ``measure_reader`` is
 ``traen.analytics.plan_measures.print_measure``, ``dose_reader`` is ``traen.coach.dose.brief_dose``
@@ -56,7 +60,7 @@ from __future__ import annotations
 import datetime as dt
 from collections import Counter
 from collections.abc import Callable, Iterable
-from typing import Protocol
+from typing import NamedTuple, Protocol
 
 import structlog
 from pydantic import BaseModel, ConfigDict, ValidationError
@@ -176,8 +180,8 @@ class PartReader(Protocol):
 
 
 class Brief(BaseModel):
-    """The brief as plain text. ``fixed_chars`` is the never-cut part's size (parts 1 to 4 and 7, with
-    the blank line between); ``cut`` names each cut made to fit ``max_chars``; ``stamp`` is the
+    """The brief as plain text. ``fixed_chars`` is the never-cut part's size as printed (parts 1 to 4
+    and 7, with the blank line between); ``cut`` names each cut made to fit ``max_chars``; ``stamp`` is the
     athlete's item revision count and ``inputs`` their input mark
     (``traen.interactions.input_log.input_mark``), both read in the same transaction before any part:
     what the brief token signs."""
@@ -395,9 +399,9 @@ def read_part(session: Session, today: dt.date, reader: PartReader, *, name: str
 
 def due_lines(ctx: _Context) -> list[str]:
     """Every open item due on or before today (a rule's ``review_on``, a hypothesis's ``check_on``, an
-    episode's ``next_check_on``, a gate's or a goal's date), every open ask (who it ``waits_on``, the
-    ``hypotheses`` it tests) and every active check-in with no answer for today: one line each,
-    oldest first, the undated asks last."""
+    episode's ``next_check_on``, a gate's or a goal's date) and every open ask (who it ``waits_on``, the
+    ``hypotheses`` it tests): one line each, oldest first, the undated asks last. The check-ins follow
+    them (:func:`check_in_lines`)."""
     dated: list[tuple[dt.date, str, str]] = []
     undated: list[tuple[dt.datetime, str, str]] = []
     for entry in ctx.items.values():
@@ -431,21 +435,55 @@ def due_lines(ctx: _Context) -> list[str]:
         ctx.shown.add(entry.id)
     lines = [_clip(line) for _, _, line in sorted(dated)]
     lines += [_clip(line) for _, _, line in sorted(undated)]
-    lines += _check_ins_unanswered(ctx)
     return lines
 
 
-def _check_ins_unanswered(ctx: _Context) -> list[str]:
-    """Every check-in active today with no answer dated today."""
-    from traen.interactions.athlete_input import list_interactions
+#: The days of answers a check-in's line carries: today and the six days before it.
+CHECK_IN_DAYS = 7
+#: The fallback's last resort for part 4's check-ins, named in ``cut`` when made (:func:`build_brief`).
+CHECK_INS_CUT = "check-ins to one line"
 
-    view = list_interactions(ctx.session, since=ctx.today, today=ctx.today)
-    answered = {a.question_id for a in view.answers if a.date == ctx.today.isoformat()}
-    return [
-        _clip(f"{ctx.today.isoformat()} {c.id} check-in · no answer today · {_one_line(c.prompt)}")
-        for c in sorted(view.check_ins, key=lambda c: c.id)
-        if c.status == "active" and c.id not in answered
-    ]
+
+class CheckInLines(NamedTuple):
+    """Part 4's check-ins: ``lines`` whole, one a check-in, and ``cut``, the one line they are cut to."""
+
+    lines: list[str]
+    cut: list[str]
+
+
+def check_in_lines(ctx: _Context) -> CheckInLines:
+    """One line per active check-in (``store.active_check_ins``), oldest first: its id, the session days it
+    is asked on when it is not asked daily (``schedule.on_session_label``), ``no answer today`` when
+    Today asks it today and it has none (``store.due_check_ins``, the schedule's rule: a session
+    check-in on a day without its session is not unanswered), its answers of the last
+    :data:`CHECK_IN_DAYS` days, each dated ``MM-DD`` and oldest first, then the prompt, the line clipped
+    to ``LINE_MAX``. A 0-10 score and yes/no print as stored, any other answer as ``text``
+    (``store.answer_figure``): the athlete's words never print. A day with no answer is left out, never
+    filled, and no answer is summed or averaged with another, of its check-in or another (E-S26; Saw
+    2016: a total hides what a single item shows). Cut, they are one line: how many are active, the
+    ids with no answer today, and the tool that reads them."""
+    from traen.interactions import schedule, store
+
+    active = store.active_check_ins(ctx.session, ctx.today)
+    if not active:
+        return CheckInLines([], [])
+    waiting = [q.id for q, answer in store.due_check_ins(ctx.session, ctx.today) if answer is None]
+    first = ctx.today - dt.timedelta(days=CHECK_IN_DAYS - 1)
+    answers = store.answers_between(ctx.session, [q.id for q in active], first, ctx.today)
+    lines = []
+    for question in active:
+        on = schedule.on_session_label(question)
+        said = ", ".join(f"{day.strftime('%m-%d')} {store.answer_figure(question.kind, value) or 'text'}"
+                         for day, value in answers.get(question.id, []))
+        parts = [f"{question.id} check-in" + (f" on {on} days" if on else "")]
+        if question.id in waiting:
+            parts.append("no answer today")
+        parts += [f"last {CHECK_IN_DAYS} days: {said or 'none'}", _one_line(question.prompt)]
+        lines.append(_clip(" · ".join(parts)))
+    count = f"{len(active)} active check-in{'s' if len(active) > 1 else ''} cut to fit"
+    if waiting:
+        count += f"; no answer today: {', '.join(waiting)}"
+    return CheckInLines(lines, [f"{count}; list_interactions reads them"])
 
 
 # ── part 5: goals ────────────────────────────────────────────────────────────
@@ -1023,20 +1061,22 @@ def build_brief(
     left_out = LEFT_OUT_UNREAD if unread else LEFT_OUT
     left_out_kept = LEFT_OUT_KEPT_AIMS_UNREAD if unread else LEFT_OUT_KEPT_AIMS
     due = due_lines(ctx)
+    check_ins = check_in_lines(ctx)
     standing = _section("rules in force and open episodes", rules_in_force(ctx) + open_episodes(ctx))
-    head_body = (_section("training dose", dose) + "\n\n" + _section(WEEKS_HEADING, block) + "\n\n"
-                 + _section("due and waiting", due))
+    parts_2_and_3 = _section("training dose", dose) + "\n\n" + _section(WEEKS_HEADING, block) + "\n\n"
     about = _about(ctx, built)
     shown_never_cut = set(ctx.shown)
     coming_rows = _coming_due(ctx)
     shown_fixed = set(ctx.shown)
 
-    def head(note: str | None) -> str:
-        """Parts 1 to 4: the never-cut part but the rules (part 7), which follow the goals and the phase."""
-        return "\n".join(about + ([note] if note else [])) + "\n\n" + head_body
+    def head(note: str | None, whole: bool = True) -> str:
+        """Parts 1 to 4: the never-cut part but the rules (part 7), which follow the goals and the phase;
+        the check-ins ``whole`` or cut to one line."""
+        lines = due + (check_ins.lines if whole else check_ins.cut)
+        return "\n".join(about + ([note] if note else [])) + "\n\n" + parts_2_and_3 + _section("due and waiting", lines)
 
-    def never_cut(note: str | None) -> int:
-        return len(head(note)) + 2 + len(standing)
+    def never_cut(note: str | None, whole: bool = True) -> int:
+        return len(head(note, whole)) + 2 + len(standing)
 
     builders: dict[str, Callable[[set[str]], list[str]]] = {
         "goals": lambda cuts: goals(ctx, short="goals to one line each" in cuts),
@@ -1108,11 +1148,15 @@ def build_brief(
 
     cuts: list[str] = []
     note: str | None = None
-    if never_cut(None) > max_chars:  # the never-cut part alone is over: straight to the fallback
+    whole = True
+    # The check-ins' smaller form: one line, unless their whole lines are shorter still.
+    least = never_cut(None) <= never_cut(None, whole=False)
+    if never_cut(None, least) > max_chars:  # the never-cut part alone is over: straight to the fallback
+        whole = least
         cuts = ["the rest to the index counts"]
-        note = (f"over budget: the never-cut part alone is {never_cut(None):,} characters, above "
+        note = (f"over budget: the never-cut part alone is {never_cut(None, whole):,} characters, above "
                 f"max_chars {max_chars:,}; printed whole\n{left_out}")
-        text = fallback(head(note), aims=False)
+        text = fallback(head(note, whole), aims=False)
     else:
         drift = ([("gap", line) for line in drift_gaps(ctx)]
                  + [("written before its parent changed", line) for line in _written_before_parent(ctx)]
@@ -1126,15 +1170,20 @@ def build_brief(
             cuts.append(step)
             text = render(head(None), set(cuts))
         if len(text) > max_chars:
-            # The goals one line each and the phase without its method stay where they fit (D200, D225).
+            # The goals one line each and the phase without its method stay where they fit (D200, D225); the
+            # check-ins are cut to one line only when neither fits with them whole.
             cuts.append("the rest to the index counts")
-            note = left_out_kept
-            text = fallback(head(note), aims=True)
-            if len(text) > max_chars:
-                note = left_out
-                text = fallback(head(note), aims=False)
+            tries = [(True, True), (True, False)] + ([(False, True), (False, False)] if check_ins.lines else [])
+            for whole, aims in tries:
+                note = left_out_kept if aims else left_out
+                text = fallback(head(note, whole), aims=aims)
+                if len(text) <= max_chars:
+                    break
             if len(text) > max_chars:  # said from the length as rendered
                 note = f"over budget: with every cut made the brief is above max_chars {max_chars:,}\n{left_out}"
-                text = fallback(head(note), aims=False)
-    return Brief(text=text, chars=len(text), fixed_chars=never_cut(note), over_budget=len(text) > max_chars,
+                whole = least
+                text = fallback(head(note, whole), aims=False)
+    if not whole:
+        cuts.append(CHECK_INS_CUT)
+    return Brief(text=text, chars=len(text), fixed_chars=never_cut(note, whole), over_budget=len(text) > max_chars,
                  cut=cuts, stamp=stamp, inputs=inputs)

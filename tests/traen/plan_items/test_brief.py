@@ -7,7 +7,9 @@ on one day. It prints ``fixed_chars`` (the never-cut part, parts 1 to 4 and 7) f
 for a day with nothing due, and asserts the mark of 18,000 on two peak days (the day with nothing
 due is the peak day less its due lines). With seven sessions planned in each of the two weeks, the
 dose and block parts hold their own mark (``DOSE_MARK_CHARS``), the rest still fits 18,000, and the
-default budget keeps every cuttable part out of the fallback (D200, D225). Made-up text only.
+default budget keeps every cuttable part out of the fallback (D200, D225). At its largest the brief is
+measured again beside three active check-ins at their line's cap, and stays within its budget (items 4a
+and 4b, 2026-12-10). Made-up text only.
 """
 
 from __future__ import annotations
@@ -30,11 +32,14 @@ from traen.analytics import plan_measures as pm
 from traen.coach.block import brief_block, unread_line
 from traen.coach.dose import brief_dose
 from traen.coach.items.brief import (
+    CHECK_INS_CUT,
     CUT_ORDER,
     DEFAULT_CHARS,
     DOSE_MARK_CHARS,
     FIXED_MARK_CHARS,
+    LEFT_OUT,
     LEFT_OUT_KEPT_AIMS,
+    LINE_MAX,
     WEEKS_HEADING,
     build_brief,
 )
@@ -438,6 +443,28 @@ def _plan_at_its_largest(engine) -> None:
                              key=f"maxstr-{back}", load_score=20.0)
 
 
+def _check_ins_at_their_largest(engine) -> dict[str, str]:
+    """Three active check-ins beside the size at its largest, each prompt long enough that its line is cut at
+    ``LINE_MAX`` (items 4a and 4b): a daily 0-10 answered on six of the seven days to ``PEAK``, today too; one
+    asked on the long run's days, which ``PEAK`` holds, with no answer today; and a text one asked on the
+    sweet-spot rides' days, answered on Tuesday's and not asked on ``PEAK``. Returns their ids by name."""
+    from traen.interactions.store import record_check_in_answer
+
+    ids: dict[str, str] = {}
+    with session_scope(engine) as s:
+        for name, kind, on_session in (("daily", "scale_0_10", None), ("long run", "scale_0_10", ("run", "long")),
+                                       ("ride", "text", ("bike", "sweet_spot"))):
+            question, _ = create_check_in(s, prompt=f"{name} {_text(150)}?", kind=kind, active_from="2026-11-16",
+                                          active_to="2026-12-31", why=None, source="mcp", today=PEAK,
+                                          on_session=on_session)
+            ids[name] = question.id
+        for back in (0, 1, 2, 4, 5, 6):
+            record_check_in_answer(s, ids["daily"], str(back + 2), (PEAK - dt.timedelta(days=back)).isoformat(),
+                                   source="mcp", today=PEAK)
+        record_check_in_answer(s, ids["ride"], _text(60), "2026-11-24", source="mcp", today=PEAK)
+    return ids
+
+
 # The dose and the weeks back and ahead at their largest (the science post-review's size finding, 2026-12-09):
 # the mark above was measured on D200's peak plan, nine rows of weeks and no zoned activity. Here the phase
 # runs eight weeks ahead (thirteen rows), a week item sits on each, three goals with titles at the cap fall
@@ -505,6 +532,46 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     if not labelled:
         assert LEFT_OUT_KEPT_AIMS in peak.text.split("\n\n")[0]
         assert "\n== goals ==\n" in peak.text and "\n== current phase ==\n" in peak.text
+
+
+# The check-ins at their largest beside the size at its largest (items 4a and 4b, 2026-12-10): three active, each
+# line cut at ``LINE_MAX``, one with no answer today. The fixtures above hold no check-in, and at 23,925 and
+# 23,862 characters no line of 160 fits beside them. Before 4a the same three printed two lines (the
+# unanswered one, and the ride's on a day Today does not ask it, the 4b bug): on the peak day the brief left
+# goals and phase out (22,382), on the label-heavy day it went over the budget (24,248, its never-cut part
+# alone 24,114 with the note). With 4a and 4b, on the peak day the three lines print whole (483 characters at
+# character 9,389, 2.1 % of the brief) and the goals and phase are left out: the brief 22,543. On the
+# label-heavy day they do not fit even with goals and phase left out, so the fallback cuts them to one line
+# (91 at 11,198, 0.4 %): the brief 23,948, within the budget (2026-12-10).
+@pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
+def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
+    with session_scope(engine) as s:
+        seed_peak_fixture(s, labelled=labelled, phase_ends=MAX_PHASE_ENDS, phase_title=_text(120),
+                          illness_onset="2026-11-26")
+    _plan_at_its_largest(engine)
+    ids = _check_ins_at_their_largest(engine)
+    peak = _brief(engine, PEAK)
+    due = _section(peak.text, "due and waiting")
+    lines = [line for line in due.splitlines() if "check-in" in line]
+    size, at = sum(len(line) + 1 for line in lines), peak.text.index(lines[0])
+    dose = _dose_chars(peak)
+    print(f"{'label-heavy' if labelled else 'peak'} day at its largest with three check-ins: the brief {peak.chars:,} "
+          f"of {DEFAULT_CHARS:,}, cut {peak.cut}; fixed_chars {peak.fixed_chars:,}; the check-ins {size:,} in "
+          f"{len(lines)} lines at character {at:,} ({size / peak.chars:.1%})", file=sys.stderr)
+    assert peak.chars <= DEFAULT_CHARS and not peak.over_budget
+    assert peak.fixed_chars - dose <= FIXED_MARK_CHARS
+    if labelled:
+        assert peak.cut[-1] == CHECK_INS_CUT
+        cut = f"3 active check-ins cut to fit; no answer today: {ids['long run']}; list_interactions reads them"
+        assert lines == [cut]
+        return
+    # The athlete's answers before what the plan is for: part 4 whole, the goals and the phase left out.
+    assert CHECK_INS_CUT not in peak.cut and LEFT_OUT in peak.text.split("\n\n")[0]
+    assert len(lines) == 3 and all(len(line) == LINE_MAX for line in lines)
+    assert lines[0].startswith(f"{ids['daily']} check-in · last 7 days: 11-23 8, 11-24 7, 11-25 6, 11-27 4, 11-28 3, "
+                               "11-29 2 · daily made up")
+    assert lines[1].startswith(f"{ids['long run']} check-in on run/long days · no answer today · last 7 days: none · ")
+    assert lines[2].startswith(f"{ids['ride']} check-in on bike/sweet_spot days · last 7 days: 11-24 text · ride ")
 
 
 # ── the order and what each part holds ───────────────────────────────────────
