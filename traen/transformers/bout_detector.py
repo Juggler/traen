@@ -801,12 +801,13 @@ AEROBIC_MERGE_MIN_BOUTS = 3
 #: minutes at tempo or above in each newly continuous session).
 AEROBIC_MERGE_MAX_TEMPO_SHARE = 0.10
 
-#: The aerobic merge's climb bar on a run: at most this share of the work window's graded moving
-#: seconds at :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or steeper. Raw speed cannot see hill reps: at
-#: +5 % and +10 % a rep at the same metabolic power runs at about 0.77 and 0.60 of level speed
-#: (E-S163), below tempo, so a hill-rep run reads all endurance on speed. A product heuristic, as is
-#: the grade line: neither has a source, and the read-back of D239's retransform measures them.
-AEROBIC_MERGE_MAX_CLIMB_SHARE = 0.10
+#: The aerobic merge's climb bar on a run, read twice (:func:`_one_aerobic_effort`, bar 3): the
+#: bouts' graded moving seconds and the gaps' must each hold under this share at
+#: :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or steeper. Raw speed cannot see hill reps: at +5 % and
+#: +10 % a rep at the same metabolic power runs at about 0.77 and 0.60 of level speed (E-S163),
+#: below tempo, so a hill-rep run reads all endurance on speed. A product heuristic, as is the grade
+#: line: neither has a source, and the read-back of D239's retransform measures them.
+AEROBIC_MERGE_MAX_CLIMB_SHARE = 0.25
 
 #: The grade, in percent, from which a run's second counts as climbing for
 #: :data:`AEROBIC_MERGE_MAX_CLIMB_SHARE` (a heuristic, unsourced; the derived grade channel's own
@@ -832,10 +833,16 @@ def _one_aerobic_effort(
     1. no bout's dominant band is tempo or above (:data:`_REP_BOUT_BANDS`);
     2. the seconds at tempo or above are under :data:`AEROBIC_MERGE_MAX_TEMPO_SHARE` of the
        readings in the work window ``[start, end)``;
-    3. on a run, a grade channel is available (:data:`_AEROBIC_MERGE_MIN_GRADE_COVERAGE`) and at
-       most :data:`AEROBIC_MERGE_MAX_CLIMB_SHARE` of the work window's graded moving seconds are at
-       :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or steeper (hill reps, E-S163). A run without a grade
-       channel keeps the structure its bouts give.
+    3. on a run, a grade channel is available (:data:`_AEROBIC_MERGE_MIN_GRADE_COVERAGE`) and no
+       hill reps show in it (E-S163): the graded moving seconds inside the bouts, and those in the
+       gaps (the work window's seconds between one bout and the next), are each under
+       :data:`AEROBIC_MERGE_MAX_CLIMB_SHARE` at :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or steeper (a
+       part with no graded second shows none). On raw speed a hill rep is a gap (run uphill below
+       the lower boundary) or a bout (fast enough uphill to stay above it, its jog down the gap), so
+       each part is read on its own: one share over the whole window loosened as a run grew longer
+       around its reps. A run without a grade channel keeps the structure its bouts give. A rolling
+       run whose every slow-down is uphill keeps its structure too: the safe direction, today's
+       structure stands (no decoupling figure, no place in the EF trend).
 
     It extends D163's rule for two bouts (endurance or easy bouts split by a stop stay one effort)
     to any count: an easy run or ride that crosses the easy/endurance line many times is one aerobic
@@ -871,17 +878,32 @@ def _one_aerobic_effort(
     grade = terrain.grade
     if grade is None:
         return False
-    moving = graded = steep = 0
-    for i in range(start, end):
-        if not masks.is_timer(i):
-            continue
-        moving += 1
-        if grade[i] is not None:
-            graded += 1
-            steep += grade[i] >= AEROBIC_MERGE_CLIMB_GRADE_PCT
+    moving, graded, _steep = _climbing(grade, [(start, end)], masks)
     if graded == 0 or graded < moving * _AEROBIC_MERGE_MIN_GRADE_COVERAGE:
         return False
-    return steep <= graded * AEROBIC_MERGE_MAX_CLIMB_SHARE
+    in_bouts = [(bout.start_sec, bout.end_sec) for bout in bouts]
+    in_gaps = [(earlier.end_sec, later.start_sec) for earlier, later in zip(bouts, bouts[1:])]
+    for spans in (in_bouts, in_gaps):
+        _moving, graded, steep = _climbing(grade, spans, masks)
+        if graded and steep >= graded * AEROBIC_MERGE_MAX_CLIMB_SHARE:
+            return False
+    return True
+
+
+def _climbing(grade: list[float | None], spans: list[tuple[int, int]], masks: _Masks) -> tuple[int, int, int]:
+    """``(moving, graded, steep)`` seconds over ``spans`` (each ``[start, end)``): the timer
+    seconds, those of them holding a grade, and those at :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or
+    steeper (:func:`_one_aerobic_effort`, bar 3)."""
+    moving = graded = steep = 0
+    for start, end in spans:
+        for i in range(start, end):
+            if not masks.is_timer(i):
+                continue
+            moving += 1
+            if grade[i] is not None:
+                graded += 1
+                steep += grade[i] >= AEROBIC_MERGE_CLIMB_GRADE_PCT
+    return moving, graded, steep
 
 
 def _classify_structure(bouts, upper, *, two_reps: bool = False):

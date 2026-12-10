@@ -780,7 +780,8 @@ class TestAerobicMerge:
     """Three or more bouts on a power or speed stream, none of them at tempo or above, are one
     continuous effort (WORKLOG D239, ``bout_detector._one_aerobic_effort``): the seconds at tempo or
     above stay under 10 % of the work window's readings, and a run needs its grade channel to show
-    no hill reps (at most 10 % of its graded moving seconds at +3 % or steeper, E-S163). Heart rate
+    no hill reps (under 25 % of the bouts' graded moving seconds, and under 25 % of the gaps', at +3 %
+    or steeper, E-S163). Heart rate
     keeps today's structure. The science pre-review's tests, on synthetic streams: a run at a
     threshold speed of 4.0 m/s (lower boundary 3.12), a ride at FTP 300 W (lower boundary 180 W)."""
 
@@ -841,7 +842,7 @@ class TestAerobicMerge:
 
     def test_hill_reps_on_raw_speed_keep_their_structure(self):
         """Every bout reads endurance on raw speed (the reps run below the lower boundary), so only
-        the grade channel sees the reps: 720 of 3,180 moving seconds climb at +6 %."""
+        the grade channel sees the reps: they are the gaps between the bouts, all at +6 %."""
         stream, grade = self._hill_reps()
         result = detect_bouts(stream, self._RUN, grade=grade)
         assert len(result.work_bouts) >= 3
@@ -849,6 +850,60 @@ class TestAerobicMerge:
         assert result.structure != "continuous"
         # The same stream on the flat would merge: the grade is the instrument that refuses it.
         assert detect_bouts(stream, self._RUN, grade=[0.0] * len(stream)).structure == "continuous"
+
+    @staticmethod
+    def _hills_in_a_longer_run(minutes: int, reps: int, rep_s: int) -> tuple[list[float], list[float]]:
+        """15 min at 3.2 m/s on the flat; ``reps`` x ``rep_s`` up a +6 % hill at 3.0 m/s (below the
+        lower boundary) with a 120 s jog down at 3.25 m/s (-6 %); 3.2 on the flat to ``minutes``."""
+        stream = [3.2] * 900
+        grade = [0.0] * 900
+        for _ in range(reps):
+            stream += [3.0] * rep_s + [3.25] * 120
+            grade += [6.0] * rep_s + [-6.0] * 120
+        rest = minutes * 60 - len(stream)
+        return stream + [3.2] * rest, grade + [0.0] * rest
+
+    @pytest.mark.parametrize(("minutes", "reps", "rep_s"), [(66, 6, 60), (72, 8, 60), (85, 6, 90), (40, 6, 30),
+                                                            (40, 6, 45)])
+    def test_hill_reps_in_a_longer_run_keep_their_structure(self, minutes, reps, rep_s):
+        """The code review's cases: the climbing seconds are 7.5 to 11 % of the work window here, so
+        one share over the whole window (at most 10 % merged) let the 66-min run and the 30 s reps
+        merge, and its bar loosened as the run grew around its reps. Read on the gaps alone, where
+        the slow uphill reps land, every graded second climbs."""
+        stream, grade = self._hills_in_a_longer_run(minutes, reps, rep_s)
+        result = detect_bouts(stream, self._RUN, grade=grade)
+        assert len(result.work_bouts) >= 3
+        assert {bout.dominant_band for bout in result.work_bouts} == {"endurance"}
+        assert result.structure != "continuous"
+
+    def test_hill_reps_run_above_the_lower_boundary_keep_their_structure(self):
+        """45 min easy at 3.0 m/s on the flat (below the lower boundary), 6 x 60 s up a +6 % hill at
+        3.3 m/s (above it: endurance) with a 120 s jog down at 2.8 m/s (-6 %), 15 min easy: the reps
+        are the bouts and the jog-downs the gaps. 360 of the work window's 3,660 moving seconds climb
+        (under 10 %), so the whole-window share let it merge; every bout second climbs."""
+        stream, grade = [3.0] * 2700, [0.0] * 2700
+        for _ in range(6):
+            stream += [3.3] * 60 + [2.8] * 120
+            grade += [6.0] * 60 + [-6.0] * 120
+        stream += [3.0] * 900
+        grade += [0.0] * 900
+        result = detect_bouts(stream, self._RUN, grade=grade)
+        assert [(bout.end_sec - bout.start_sec, bout.dominant_band) for bout in result.work_bouts] == [
+            (60, "endurance")] * 6
+        assert result.structure != "continuous"
+        assert detect_bouts(stream, self._RUN, grade=[0.0] * len(stream)).structure == "continuous"
+
+    def test_a_rolling_run_whose_every_slow_down_is_uphill_keeps_its_structure(self):
+        """The straddling run on rolling ground, each 40 s dip below the lower boundary up a +4 %
+        rise: the grade cannot tell it from short hill reps, so it keeps its structure, the safe
+        direction (no decoupling figure, as before D239)."""
+        stream = self._straddling_run()
+        grade: list[float | None] = []
+        while len(grade) < len(stream):
+            grade += [0.0] * 200 + [4.0] * 40
+        result = detect_bouts(stream, self._RUN, grade=grade[: len(stream)])
+        assert len(result.work_bouts) >= 3
+        assert result.structure != "continuous"
 
     def test_a_run_whose_grade_covers_under_half_its_moving_seconds_keeps_its_structure(self):
         stream = self._straddling_run()
