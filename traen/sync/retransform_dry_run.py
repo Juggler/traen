@@ -52,10 +52,11 @@ retransform rewrites, and the anchors it rewrites it on:
   so a changed threshold shows here), ``hr_pace_decoupling``, ``session_intent.structure``,
   the interval analysis' reps (its bouts over every set) and sets, ``interval_summary``, the
   title, the HR and power zone distributions, and the four peak powers. A JSON value is
-  compared as its column stores it (one JSON round trip);
+  compared as its column stores it (one JSON round trip). ``structure_pairs`` counts the
+  structure changes per ``before->after`` pair (the detector's vocabulary);
 - with ``--detail``, ``field_change_detail``: per changed activity the fields that change,
-  with before and after for the numeric ones only. A title can carry the athlete's own
-  words, so a text, like a label or a distribution, is only named;
+  with before and after for the numeric ones and the structure only. A title can carry the
+  athlete's own words, so a text, like a label or a distribution, is only named;
 - ``anchors``: per key of the transform's athlete metrics that carries an anchor
   (:data:`ANCHOR_KEYS`: ``zones_view.RESOLVER_TO_ANCHOR``'s and ``resting_hr``), its change
   points over the days the run resolved (``SyncService.resolved_metrics_by_day``):
@@ -219,6 +220,9 @@ class SportFieldChanges(BaseModel):
     changed: int = Field(description="of them, those that change at least one compared field")
     #: Every compared field, in ``COMPARED_FIELDS`` order -> the activities that change it.
     fields: dict[str, int]
+    #: The structure changes counted per ``before->after`` pair (``none`` where a side has none):
+    #: the detector's vocabulary, never the athlete's words (WORKLOG D239's read-back).
+    structure_pairs: dict[str, int] = Field(default_factory=dict)
 
 
 #: A numeric field's value in the detail: an int stays an int.
@@ -237,6 +241,8 @@ class FieldChange(BaseModel):
     fields: list[str]
     #: Per numeric field among ``fields``: ``[before, after]``, None where a side has none.
     numbers: dict[str, tuple[_Number, _Number]]
+    #: ``[before, after]`` when ``structure`` is among ``fields``: the detector's vocabulary.
+    structure: tuple[str | None, str | None] | None = None
 
 
 class HrModelEffect(BaseModel):
@@ -464,6 +470,7 @@ def _field_changes(
     derived: Counter[str] = Counter()
     any_changed: Counter[str] = Counter()
     per_field: dict[str, Counter[str]] = {}
+    structure_pairs: dict[str, Counter[str]] = {}
     detail: list[FieldChange] = []
     for raw_id, new in after_by_raw.items():
         if new is None:
@@ -477,6 +484,9 @@ def _field_changes(
             continue
         any_changed[sport] += 1
         per_field.setdefault(sport, Counter()).update(fields)
+        structure = (before.structure, after.structure) if "structure" in fields else None
+        if structure is not None:
+            structure_pairs.setdefault(sport, Counter())[f"{structure[0] or 'none'}->{structure[1] or 'none'}"] += 1
         detail.append(
             FieldChange(
                 raw_activity_id=str(raw_id),
@@ -484,6 +494,7 @@ def _field_changes(
                 sport=sport,
                 fields=fields,
                 numbers={f: (getattr(before, f), getattr(after, f)) for f in fields if f in _NUMERIC_FIELDS},
+                structure=structure,
             )
         )
     detail.sort(key=lambda c: _start_key(c.started_at, c.raw_activity_id))
@@ -493,6 +504,7 @@ def _field_changes(
             derived=derived[sport],
             changed=any_changed[sport],
             fields={f: per_field.get(sport, Counter())[f] for f in COMPARED_FIELDS},
+            structure_pairs=dict(sorted(structure_pairs.get(sport, Counter()).items())),
         )
         for sport in sorted(derived)
     ]

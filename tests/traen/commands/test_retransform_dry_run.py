@@ -734,3 +734,35 @@ def test_the_read_only_engine_keeps_its_link_alive_and_replaces_a_connection_tha
                 assert conn.execute(text("SHOW transaction_read_only")).scalar_one() == "on"
         finally:
             ro.dispose()
+
+
+def test_field_changes_name_the_structure_pair():
+    """WORKLOG D239's read-back: a structure change is counted per ``before->after`` pair and the
+    detail gives both sides (the detector's vocabulary), beside the drift figure's numbers."""
+    from types import SimpleNamespace
+
+    from traen.sync.retransform_dry_run import COMPARED_FIELDS, _Compared, _field_changes
+
+    blank = dict.fromkeys(COMPARED_FIELDS)
+    raw_run, raw_ride = uuid.uuid4(), uuid.uuid4()
+    started = dt.datetime(2026, 11, 22, 9, 0)
+    before = {
+        raw_run: _Compared(**{**blank, "structure": "stochastic", "hr_pace_decoupling": None}),
+        raw_ride: _Compared(**{**blank, "structure": "continuous", "hr_pace_decoupling": 7.74}),
+    }
+    after_rows = {
+        raw_run: SimpleNamespace(sport_type=SportType.RUN, started_at=started),
+        raw_ride: SimpleNamespace(sport_type=SportType.BIKE, started_at=started),
+    }
+    after = {
+        raw_run: _Compared(**{**blank, "structure": "continuous", "hr_pace_decoupling": 1.2}),
+        raw_ride: _Compared(**{**blank, "structure": "continuous", "hr_pace_decoupling": 2.1}),
+    }
+    summary, detail = _field_changes(before, after_rows, after)
+    by_sport = {c.sport: c for c in summary}
+    assert by_sport["run"].structure_pairs == {"stochastic->continuous": 1}
+    assert by_sport["bike"].structure_pairs == {}
+    by_raw = {uuid.UUID(c.raw_activity_id): c for c in detail}
+    assert by_raw[raw_run].structure == ("stochastic", "continuous")
+    assert by_raw[raw_run].numbers["hr_pace_decoupling"] == (None, 1.2)
+    assert by_raw[raw_ride].structure is None and by_raw[raw_ride].numbers["hr_pace_decoupling"] == (7.74, 2.1)
