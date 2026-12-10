@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, load_only
 
+from traen.analytics.activity_clock import stated_start_time, untimed
 from traen.analytics.duration_curve import DurationCurveResult, get_duration_curve
 from traen.analytics.sync_health import SyncHealth, check_sync_health
 from traen.analytics.threshold_state.models import AnchorId, ThresholdStateResult
@@ -131,6 +132,9 @@ class OverviewData(BaseModel):
     #: (``traen import-activities``: provider "manual", source "import") — a duration each and
     #: a distance where one was logged, no recording behind them.
     imported_raw_ids: set[Any]
+    #: raw ids of the hand-logged and imported sessions given no clock time (``activity_clock.untimed``):
+    #: stored at local noon as a placeholder, so they have no start or end on the clock.
+    untimed_raw_ids: set[Any]
     #: raw activity id -> the source's own activity type (Garmin ``activityType.typeKey``:
     #: virtual_ride, treadmill_running, open_water_swimming …); absent for hand-logged rows.
     source_types: dict[Any, str]
@@ -219,14 +223,16 @@ def collect(session: Session, *, subject: str | None = None, curves: bool = True
     )
     manual_raw_ids: set[Any] = set()
     imported_raw_ids: set[Any] = set()
+    untimed_raw_ids: set[Any] = set()
     activity_keys: dict[Any, str] = {}
-    for raw_id, key, source in session.execute(
-        select(RawActivity.id, RawActivity.provider_activity_id, RawActivity.raw_data["source"].as_string()).where(
-            RawActivity.provider == "manual"
-        )
+    for raw_id, key, source, start_time in session.execute(
+        select(RawActivity.id, RawActivity.provider_activity_id, RawActivity.raw_data["source"].as_string(),
+               stated_start_time()).where(RawActivity.provider == "manual")
     ):
         activity_keys[raw_id] = key
         (imported_raw_ids if source == "import" else manual_raw_ids).add(raw_id)
+        if untimed("manual", start_time):
+            untimed_raw_ids.add(raw_id)
     source_types: dict[Any, str] = {}
     source_manual_ids: set[Any] = set()
     source_race_ids: set[Any] = set()
@@ -315,6 +321,7 @@ def collect(session: Session, *, subject: str | None = None, curves: bool = True
         activities=activities,
         manual_raw_ids=manual_raw_ids,
         imported_raw_ids=imported_raw_ids,
+        untimed_raw_ids=untimed_raw_ids,
         source_types=source_types,
         source_manual_ids=source_manual_ids,
         source_race_ids=source_race_ids,

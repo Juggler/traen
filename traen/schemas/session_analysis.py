@@ -976,6 +976,18 @@ class WellnessMetricValue(BaseModel):
     deviation_chronic: str | None = None
 
 
+class ContextEvening(BaseModel):
+    """The last session to end on the day before a morning (``evening_finish.last_finish``, WORKLOG D237)."""
+
+    model_config = _CFG
+
+    activity_key: str
+    sport: str
+    workout_type: str | None = Field(default=None, description="The linked planned session's workout type.")
+    minutes: int
+    ended_at: str = Field(description="Its end on the athlete's clock, with the offset: start plus its minutes.")
+
+
 class ContextWellnessDay(BaseModel):
     """One day's block of metrics, each against the athlete's chronic median."""
 
@@ -989,6 +1001,26 @@ class ContextWellnessDay(BaseModel):
         description="Recorded observation statuses of the block's metrics on the day, counted.",
     )
     note: str | None = None
+    evening_before: ContextEvening | None = Field(
+        default=None,
+        description="The last session to end the day before, a log with no clock time left out; absent when none.",
+    )
+
+
+class ContextIllness(BaseModel):
+    """A recorded illness in the 28 days to the session's day, the brief's window: its id and days, no text."""
+
+    model_config = _CFG
+
+    id: str
+    first_day: str
+    last_day: str = Field(description="Its last day with symptoms; open while it runs; not stated when undated.")
+    days_before: int | None = Field(
+        default=None, description="Days from its last day to the session's, when it closed before that day.",
+    )
+    sessions_since: int | None = Field(
+        default=None, description="Activities recorded after its last day and before this one, when it closed before.",
+    )
 
 
 class ContextWellness(BaseModel):
@@ -1000,6 +1032,10 @@ class ContextWellness(BaseModel):
         description="The overnight readings of the session's day: HRV, resting HR, sleep duration.",
     )
     morning_after: ContextWellnessDay = Field(description="The same readings on the day after.")
+    illnesses: list[ContextIllness] = Field(
+        default_factory=list, description="The recorded illnesses in the 28 days to the session's day.",
+    )
+    illnesses_note: str | None = Field(default=None, description="Present when illness could not be read.")
     provenance: list[BriefProvenance]
 
 

@@ -357,7 +357,9 @@ def _plan_at_its_largest(engine) -> None:
     closed in the 28 days; HRV, resting HR and sleep on nights that differ; and the five newest sessions
     rated (the three newest print) with a feel, each linked to its session of 2026-W47 with its workout type; and
     every run an easy run at a varied speed with its HR on a line, 3 bpm higher in the 21 days to ``PEAK``, each
-    rated, so the easy runs' HR at pace prints (D235)."""
+    rated, so the easy runs' HR at pace prints (D235). And Saturday's planned ride done late, ending within 4 h of
+    the nights' habitual sleep onset, so ``latest`` names the evening before the newest night, the closed illness
+    with its days and the sessions recorded since (D237)."""
     from tests.traen.candidate_fixtures import add_candidate
     from tests.traen.wellness_fixtures import add_garmin_day
     from traen.coach.commitments import put_commitment
@@ -443,6 +445,13 @@ def _plan_at_its_largest(engine) -> None:
             if day.weekday() == 1:
                 add_activity(s, at + dt.timedelta(hours=10), sport=SportType.STRENGTH, minutes=40,
                              key=f"maxstr-{back}", load_score=20.0)
+        # The evening before PEAK's newest night (D237): Saturday's planned ride, done late, ending 21:00, within
+        # 4 h of the fixture's habitual sleep onset (the nights' sleep starts, about 21:25), so ``latest`` names it.
+        add_activity(s, dt.datetime.combine(PEAK - dt.timedelta(days=1), dt.time(18, 30), tzinfo=dt.UTC),
+                     sport=SportType.BIKE, minutes=150, key="max-evening", load_score=135.0,
+                     planned_session_id="s_busy48sat0", load_basis=LoadBasis.POWER,
+                     zone_distribution=_zones(150, hr, (.2, .5, .2, .1, 0)),
+                     power_zone_distribution=_zones(150, power, (.1, .5, .25, .1, .05)))
 
 
 def _check_ins_at_their_largest(engine) -> dict[str, str]:
@@ -499,6 +508,7 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # the anchors (the science post-review's must 1) the line reads the fixture's +3 where the fitted line read +2, at
 # the same length: no size moved (2026-12-10). An easy run needs a position fix since the code review, so the runs
 # carry one; the HR at pace is the brief's alone, a write's ``latest`` 611 to 494 here: no size of the brief moved.
+# MEASURE_DOSE_PLACEHOLDER
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -531,6 +541,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     calibration = "\ncalibration: recorded run load median 1.10 of planned, 60 days (n 6,"
     assert calibration in _section(peak.text, "training dose")
     assert "by distance: est. 17.3 km (all laps, 90 days)" in _section(peak.text, "training dose")
+    assert "illness i_000000009301 2026-11-09 to 2026-11-12, 17d ago, 14 sessions since, " in latest
+    assert "normal, 433; after bike endurance 150 min to 21:00 · RPE/feel" in latest
     assert dose + weeks <= DOSE_MARK_CHARS
     assert peak.fixed_chars - dose - weeks <= FIXED_MARK_CHARS
     assert peak.fixed_chars <= DEFAULT_CHARS and not peak.over_budget
@@ -551,6 +563,7 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # the label-heavy day at its largest 23,946 (54 to spare), that line went over: 24,101, over budget. The cut
 # line names no tool since (D236): the peak day 22,627, the three lines 483 at 9,473 (2.1 %), goals and phase
 # left out; the label-heavy day 23,995, the line 54 at 11,282 (0.2 %) (2026-12-10).
+# MEASURE_CHECKINS_PLACEHOLDER
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:

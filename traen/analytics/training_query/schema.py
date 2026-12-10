@@ -27,9 +27,9 @@ CREATE TABLE days (
     illness_id TEXT
 );
 CREATE TABLE activities (
-    activity_key TEXT, date TEXT, start_local TEXT, weekday TEXT, iso_week TEXT, week_start TEXT,
-    sport TEXT, sub_sport TEXT, indoor INTEGER, source TEXT, device TEXT, title TEXT,
-    duration_min INTEGER, moving_min REAL, distance_km REAL, load REAL, load_basis TEXT,
+    activity_key TEXT, date TEXT, start_local TEXT, end_local TEXT, weekday TEXT, iso_week TEXT,
+    week_start TEXT, sport TEXT, sub_sport TEXT, indoor INTEGER, source TEXT, device TEXT, title TEXT,
+    duration_min INTEGER, moving_min REAL, distance_km REAL, load REAL, load_basis TEXT, hr_load REAL,
     intensity_ratio REAL, data_tier TEXT, avg_hr_bpm INTEGER, max_hr_bpm INTEGER, hr_source TEXT,
     avg_power_w INTEGER, normalized_power_w INTEGER, max_power_w INTEGER, pace_s_per_km REAL,
     pace_s_per_100m REAL, avg_cadence_per_min REAL, elevation_gain_m REAL, decoupling_pct REAL,
@@ -53,8 +53,9 @@ CREATE TABLE zones (
 CREATE TABLE wellness (
     morning_date TEXT, night_of TEXT, weekday TEXT, iso_week TEXT, week_start TEXT,
     overnight_hrv_ms REAL, hrv_7day_avg_ms REAL, resting_hr_bpm REAL, sleep_duration_min REAL,
-    sleep_efficiency_ratio REAL, sleep_score REAL, stress_score REAL, body_battery_high REAL,
-    body_battery_low REAL, weight_kg REAL, endurance_score REAL, missing TEXT
+    sleep_efficiency_ratio REAL, sleep_start_local TEXT, sleep_end_local TEXT, sleep_score REAL,
+    stress_score REAL, body_battery_high REAL, body_battery_low REAL, weight_kg REAL, endurance_score REAL,
+    missing TEXT
 );
 CREATE TABLE fitness (date TEXT, iso_week TEXT, week_start TEXT, {_LOAD});
 CREATE TABLE planned_sessions (

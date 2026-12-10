@@ -32,11 +32,17 @@ never disagree; this module chooses what to read and restates no rule of the vie
   (:attr:`Reading.ill_28d`); then the illnesses listed: the open ones and those that fall in
   the window, the 28 days to today (``IllnessSpan.overlaps``). One whose days lie only in the reach before the
   window is not listed, though the references leave its nights out. A role that cannot read the plan store
-  (``items_readable``) reads none and is told so (``illnesses`` None), never that there was none.
+  (``items_readable``) reads none and is told so (``illnesses`` None), never that there was none. A closed one
+  listed with a dated last day carries the days from it to today and the activities recorded after it
+  (:class:`Since`, WORKLOG D237): after a break, HR runs higher at the same pace for plain detraining reasons
+  (Houmard 1992, E-S219), so the first sessions back are named, never judged.
 - **Session RPE and feel**: the :data:`RATED_SHOWN` newest activities of the window with a rating, through the
   one resolution (``efficiency.resolve_effort``, the reports loaded first), each with the feel beside the effort
   (1 very weak to 5 very strong, a wellbeing scale, never an RPE fallback), its day, sport and minutes and the
   workout type of the session its stored link names (none for an activity with no link).
+- **The evening before the newest night**, the night the readings' head names: its last finish, only when it
+  ended less than 4 h before the athlete's habitual sleep onset (``traen.analytics.evening_finish``, whose
+  docstring is the rule; WORKLOG D237, E-S220).
 
 The easy runs' HR at pace beside them is the brief's alone, read by the dose (``traen.coach.dose``; WORKLOG D235).
 """
@@ -44,10 +50,11 @@ The easy runs' HR at pace beside them is the brief's alone, read by the dose (``
 from __future__ import annotations
 
 import datetime as dt
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from sqlalchemy.orm import Session
 
+from traen.analytics.evening_finish import Finish, late_finish
 from traen.analytics.wellness_view import (
     METRIC_CFG,
     BaselineComputation,
@@ -117,6 +124,15 @@ class Rated:
 
 
 @dataclass(frozen=True, slots=True)
+class Since:
+    """A closed illness against today: the days from its last day, and the activities recorded on the days
+    after it, to today."""
+
+    days: int
+    sessions: int
+
+
+@dataclass(frozen=True, slots=True)
 class LatestReadings:
     """The readings of the window, each metric None when it holds no observed night."""
 
@@ -125,6 +141,10 @@ class LatestReadings:
     rated: list[Rated]
     #: The open illnesses and the closed ones in the window, by first day; None when not read.
     illnesses: tuple[IllnessSpan, ...] | None
+    #: Each listed illness closed on a dated last day, by id (:class:`Since`).
+    since: dict[str, Since] = field(default_factory=dict)
+    #: The evening before the newest night's last finish, when it ended late (``evening_finish.late_finish``).
+    evening: Finish | None = None
 
 
 def _band(readings: dict, metric: WellnessMetric, night: dt.date, today: dt.date, ill: frozenset[dt.date],
@@ -183,27 +203,27 @@ def _rated(session: Session, first: dt.date, today: dt.date) -> list[Rated]:
     from traen.analytics.activity_history import activities_on_days
     from traen.analytics.efficiency import resolve_effort
     from traen.interactions.session_report import reports_by_raw_id
-    from traen.plan.match_source import plan_sessions_for_links
+    from traen.plan.match_source import linked_workout_types
     from traen.timezone import athlete_day
 
     activities = activities_on_days(session, first, today)
     reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities])
     rated = [(a, effort) for a in reversed(activities)
              if (effort := resolve_effort(a, reports.get(a.raw_activity_id))).rpe is not None][:RATED_SHOWN]
-    linked = plan_sessions_for_links(session, [a.planned_session_id for a, _ in rated])
-
-    def workout_type(link: str | None) -> str | None:
-        """The stored prescription's ``general_info.workout_type``; none for an ``other`` session, which has no
-        vocabulary, and for a link that names no stored session."""
-        row = linked.get(link) if link else None
-        info = row.prescription.get("general_info") if row is not None and isinstance(row.prescription, dict) else None
-        named = info.get("workout_type") if isinstance(info, dict) else None
-        return named if isinstance(named, str) else None
-
+    types = linked_workout_types(session, [a.planned_session_id for a, _ in rated])
     return [Rated(day=athlete_day(a.started_at), sport=a.sport_type.value,
-                  workout_type=workout_type(a.planned_session_id), minutes=a.duration_minutes, rpe=effort.rpe,
+                  workout_type=types.get(a.planned_session_id or ""), minutes=a.duration_minutes, rpe=effort.rpe,
                   feel=effort.feel)
             for a, effort in rated]
+
+
+def _since(session: Session, spans: tuple[IllnessSpan, ...] | None, today: dt.date) -> dict[str, Since]:
+    """:class:`Since` for each of ``spans`` closed on a dated last day."""
+    from traen.analytics.activity_history import activities_on_days
+
+    return {span.id: Since(days=(today - span.last_day).days,
+                           sessions=len(activities_on_days(session, span.last_day + dt.timedelta(days=1), today)))
+            for span in spans or () if span.last_day is not None and span.last_day <= today}
 
 
 def read_latest(session: Session, *, first: dt.date, today: dt.date) -> LatestReadings:
@@ -217,9 +237,13 @@ def read_latest(session: Session, *, first: dt.date, today: dt.date) -> LatestRe
     hrv = {row.date: row.value for row in rows if row.metric == WellnessMetric.OVERNIGHT_HRV
            and row.status == WellnessStatus.OBSERVED and row.value is not None}
     signal = compute_hrv_trend_signal(hrv, window_start=first, window_end=today, ill_days=ill)
+    read = {WellnessMetric.OVERNIGHT_HRV.value: _hrv(signal, readings, today, ill),
+            **{m.value: _banded(readings, m, first, today, ill) for m in BANDED}}
+    newest = max((r.night for r in read.values() if r is not None), default=None)
     return LatestReadings(
-        readings={WellnessMetric.OVERNIGHT_HRV.value: _hrv(signal, readings, today, ill),
-                  **{m.value: _banded(readings, m, first, today, ill) for m in BANDED}},
+        readings=read,
         rated=_rated(session, first, today),
         illnesses=illnesses,
+        since=_since(session, illnesses, today),
+        evening=late_finish(session, newest) if newest is not None else None,
     )

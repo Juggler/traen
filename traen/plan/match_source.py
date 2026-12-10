@@ -68,6 +68,19 @@ def plan_sessions_for_links(db: Session, links: Iterable[str | None]) -> dict[st
     return {row.id: row for row in rows}
 
 
+def linked_workout_types(db: Session, links: Iterable[str | None]) -> dict[str, str]:
+    """``{link -> workout_type}``: the stored prescription's ``general_info.workout_type`` of the session
+    each link names (:func:`plan_sessions_for_links`). A link that names no stored session is absent, and so
+    is one whose session has no workout type (an ``other`` session, which has no vocabulary)."""
+    out: dict[str, str] = {}
+    for link, row in plan_sessions_for_links(db, links).items():
+        info = row.prescription.get("general_info") if isinstance(row.prescription, dict) else None
+        named = info.get("workout_type") if isinstance(info, dict) else None
+        if isinstance(named, str):
+            out[link] = named
+    return out
+
+
 def day_of_week(day: str) -> int:
     """Resolve PlannedSession.day (weekday name or ISO date) to a 0–6 index."""
     if day in WEEKDAY_INDEX:

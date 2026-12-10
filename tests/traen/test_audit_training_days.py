@@ -151,7 +151,7 @@ def test_monday_rehab_alone_is_a_rest_day_and_breaks_the_run_of_training_days():
     following = _week("2026-W28", _rehab("mon", "s_tdmon28mon"), *(_run(d, f"s_tdmon28{d}") for d in _DAYS[1:]))
     days = _days("2026-W28", [this, following])
     assert days[0] == _first("1 (1 with rehab only)", "6")
-    assert days[1] == "Mon 2026-07-06 rest · rehab 20 = 20 min · load 10"
+    assert days[1] == "Mon 2026-07-06 rest · rehab 20 = 20 min, load 10"
 
 
 def test_rehab_beside_a_run_is_a_training_day_and_the_run_reaches_back_through_it():
@@ -160,7 +160,7 @@ def test_rehab_beside_a_run_is_a_training_day_and_the_run_reaches_back_through_i
     days = _days("2026-W28", [this, following])
     # Wednesday (today) to next Sunday: 12 days.
     assert days[0] == _first("0", "12")
-    assert days[1] == "Mon 2026-07-06 rehab 20 · run 40 easy = 60 min · load 43"
+    assert days[1] == "Mon 2026-07-06 rehab 20 · run 40 easy = 60 min, load 43"
 
 
 def test_the_days_before_today_read_as_recorded_by_the_same_rule():
@@ -213,7 +213,7 @@ def test_the_seam_at_today_is_counted_once():
     yesterday = _activity("run", TODAY - dt.timedelta(days=1))
     done = _days("2026-W27", plan, activities=[yesterday, _activity("run", TODAY)], done={"s_tdseam0001": TODAY})
     assert done[0] == _first("6", "2")
-    assert done[3] == "Wed 2026-07-01 run 40 easy done = 40 min · load 33"
+    assert done[3] == "Wed 2026-07-01 run 40 easy done = 40 min, load 33"
     unplanned = _days("2026-W27", [_week("2026-W27")], activities=[yesterday, _activity("run", TODAY)])
     assert unplanned[0] == _first("7", "1")
 
@@ -225,7 +225,7 @@ def test_a_session_done_on_another_day_counts_on_its_activitys_day_alone():
     yesterday = _activity("run", TODAY - dt.timedelta(days=1))
     days = _days("2026-W27", plan, activities=[yesterday], done={"s_tdshift001": TODAY - dt.timedelta(days=1)})
     assert days[0] == _first("6", "1")
-    assert days[3] == "Wed 2026-07-01 run 40 easy done = 40 min · load 33"
+    assert days[3] == "Wed 2026-07-01 run 40 easy done = 40 min, load 33"
     ahead = [_week("2026-W27", _run("thu", "s_tdshift002"), _run("sat", "s_tdshift003"))]
     days = _days("2026-W27", ahead, activities=[yesterday], done={"s_tdshift002": TODAY})
     # Yesterday and today in a row; Thursday, its session done, and Friday are none, Saturday is one.
@@ -254,13 +254,13 @@ def test_each_day_prints_its_sessions_by_their_own_types_and_the_commitments_apa
     days = _days("2026-W28", plan, occurrences=[commute])
     assert days == [
         _first("4 (1 with an other session, 1 with a commitment)", "1"),
-        "Mon 2026-07-06 rehab 20 · swim 60 easy = 80 min · load 60",
-        "Tue 2026-07-07 rest · bike 25 commitment = 25 min · load 10",
-        "Wed 2026-07-08 mobility 15 · strength full_body 28 d6 · swim 90 hard = 133 min · load 96",
-        "Thu 2026-07-09 rest · other 30 = 30 min · load 8",
+        "Mon 2026-07-06 rehab 20 · swim 60 easy = 80 min, load 60",
+        "Tue 2026-07-07 rest · bike 25 commitment = 25 min, load 10",
+        "Wed 2026-07-08 mobility 15 · strength full_body 28 d6 · swim 90 hard = 133 min, load 96",
+        "Thu 2026-07-09 rest · other 30 = 30 min, load 8",
         "Fri 2026-07-10 rest",
         "Sat 2026-07-11 rest",
-        "Sun 2026-07-12 run 60 easy long · strength lower 22 d7 = 82 min · load 60",
+        "Sun 2026-07-12 run 60 easy long · strength lower 22 d7 = 82 min, load 60",
     ]
     text = " ".join(days).lower()
     for word in ("heavy", "warning", "too ", "should", "risk", "ratio", "consider"):
@@ -272,9 +272,9 @@ def test_a_past_day_names_each_session_done_or_missed_and_a_planned_one_nothing(
                   _run("thu", "s_tdpast0003"))]
     days = _days("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 29))],
                  done={"s_tdpast0001": dt.date(2026, 6, 29)})
-    assert days[1:5] == ["Mon 2026-06-29 run 40 easy done = 40 min · load 33",
-                         "Tue 2026-06-30 run 40 easy missed = 40 min · load 33", "Wed 2026-07-01 rest",
-                         "Thu 2026-07-02 run 40 easy = 40 min · load 33"]
+    assert days[1:5] == ["Mon 2026-06-29 run 40 easy done = 40 min, load 33",
+                         "Tue 2026-06-30 run 40 easy missed = 40 min, load 33", "Wed 2026-07-01 rest",
+                         "Thu 2026-07-02 run 40 easy = 40 min, load 33"]
 
 
 def test_a_day_with_a_session_of_unresolved_duration_prints_its_figures_as_lower_bounds():
@@ -290,8 +290,8 @@ def test_a_day_with_a_session_of_unresolved_duration_prints_its_figures_as_lower
     plan = [_week("2026-W28", unresolved("mon", "s_tdunres001"), _rehab("mon", "s_tdunres002"),
                   unresolved("tue", "s_tdunres003"))]
     days = _days("2026-W28", plan)
-    assert days[1] == "Mon 2026-07-06 swim ? easy · rehab 20 = ≥20 min · load ≥10"
-    assert days[2] == "Tue 2026-07-07 swim ? easy = ? min · load ?"
+    assert days[1] == "Mon 2026-07-06 swim ? easy · rehab 20 = ≥20 min, load ≥10"
+    assert days[2] == "Tue 2026-07-07 swim ? easy = ? min, load ?"
 
 
 # ── rehab on its own row, the totals unchanged (A2) ──────────────────────────

@@ -128,9 +128,9 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
     # Each day as planned; nothing is planned this week, so the run of training days starts on Tuesday (D223).
     assert week["days"] == [
         "planned rest days 4 · training days in a row (recorded to yesterday, then planned): 1",
-        "Mon 2026-10-19 rest", "Tue 2026-10-20 run 45 easy = 45 min · load 37", "Wed 2026-10-21 rest",
-        "Thu 2026-10-22 bike 75 quality = 75 min · load 101", "Fri 2026-10-23 rest", "Sat 2026-10-24 rest",
-        "Sun 2026-10-25 run 95 easy = 95 min · load 78"]
+        "Mon 2026-10-19 rest", "Tue 2026-10-20 run 45 easy = 45 min, load 37", "Wed 2026-10-21 rest",
+        "Thu 2026-10-22 bike 75 quality = 75 min, load 101", "Fri 2026-10-23 rest", "Sat 2026-10-24 rest",
+        "Sun 2026-10-25 run 95 easy = 95 min, load 78"]
     run, bike = _rows(week["sports"])["run"], _rows(week["sports"])["bike"]
     assert (run["sessions"], run["planned_min"], run["longest_planned_min"]) == ("2", "140", "95")
     assert run["longest_30d_min"] == "80 projected; 80 done 2026-10-04"

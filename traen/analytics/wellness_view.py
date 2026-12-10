@@ -36,7 +36,7 @@ from __future__ import annotations
 import math
 import statistics
 from dataclasses import dataclass, field
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Collection, Literal, Mapping
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -859,8 +859,9 @@ def fetch_wellness_observations(
     The one fetch every windowed wellness read goes through: the wellness view, the week
     review's flags and coverage (``week.week_wellness``) and the dashboard's charts. So the rules a
     reading follows hold on each of them alike, and a read never holds an ORM row it could change.
-    One point read goes to the table itself, :func:`observed_resting_hr` (the latest resting HR on
-    or before a day, however far back).
+    Two reads go to the table itself: :func:`observed_resting_hr` (the latest resting HR on or before
+    a day, however far back) and :func:`sleep_windows` (the nights' observation times, which a reading
+    does not carry).
 
     Batch-aware: the week summaries ask for a window per week (~20 near-identical
     queries per dashboard request), so under an active request memo the table
@@ -950,6 +951,60 @@ def observed_resting_hr(db: Session, as_of: date) -> RestingHrReading | None:
     if row is None or row[0] is None:
         return None
     return RestingHrReading(value=float(int(row[0])), observed_on=row[1])
+
+
+@dataclass(frozen=True, slots=True)
+class SleepWindow:
+    """One night's sleep window as Garmin detected it, both instants naive UTC as stored."""
+
+    start: datetime
+    end: datetime
+
+
+#: The longest time in bed a derived window may hold: a longer one comes from a sleep efficiency near zero,
+#: never a night, and is no window.
+_LONGEST_WINDOW = timedelta(hours=18)
+
+
+def sleep_windows(db: Session, start: date, end: date) -> dict[date, SleepWindow]:
+    """Each night of the mornings ``start`` … ``end`` whose sleep window the store holds, by its morning.
+
+    The sync keeps no sleep start of its own (``traen.sync.wellness``): the sleep duration's row keeps
+    Garmin's ``sleepEndTimestampGMT`` as its ``observed_at``, and the sleep efficiency's value is that
+    night's sleep time over its time in bed, Garmin's sleep end less its ``sleepStartTimestampGMT``,
+    unrounded. So the window's start is its end less the sleep time over the efficiency: Garmin's own
+    start, to the second, for every night the sync stored (only where the efficiency was capped at 1, a
+    sleep time at or above its window, the start reads the sleep time back from the end). A night without
+    an observed duration, an observed efficiency above 0 or an end has no window, and none longer than
+    :data:`_LONGEST_WINDOW` stands. The one reader of the window: ``evening_finish`` takes each night's
+    sleep start from it, and the query snapshot both ends. Read from the table itself, as
+    :func:`observed_resting_hr` is: a :class:`WellnessReading` keeps no observation time.
+    """
+    rows = db.execute(
+        select(WellnessObservation.date, WellnessObservation.metric, WellnessObservation.value,
+               WellnessObservation.observed_at)
+        .where(WellnessObservation.metric.in_((WellnessMetric.SLEEP_DURATION, WellnessMetric.SLEEP_EFFICIENCY)),
+               WellnessObservation.status == WellnessStatus.OBSERVED,
+               WellnessObservation.date >= start, WellnessObservation.date <= end)
+    ).all()
+    durations: dict[date, tuple[float, datetime]] = {}
+    efficiencies: dict[date, float] = {}
+    for day, metric, value, observed_at in rows:
+        if value is None:
+            continue
+        if metric == WellnessMetric.SLEEP_EFFICIENCY:
+            efficiencies[day] = float(value)
+        elif observed_at is not None:
+            durations[day] = (float(value), observed_at)
+    windows: dict[date, SleepWindow] = {}
+    for day, (minutes, ended) in sorted(durations.items()):
+        efficiency = efficiencies.get(day)
+        if efficiency is None or efficiency <= 0 or minutes <= 0:
+            continue
+        in_bed = timedelta(minutes=minutes / efficiency)
+        if in_bed <= _LONGEST_WINDOW:
+            windows[day] = SleepWindow(start=ended - in_bed, end=ended)
+    return windows
 
 
 # ---------------------------------------------------------------------------

@@ -30,6 +30,14 @@ unvalidated (E-S216), and stress and Body Battery low are whole-day aggregates o
 calendar day, the session and its evening included, so a "morning" carried the trough
 the session itself caused (BH-54). Start times are on the athlete's clock with their
 offset (``athlete_local``): the naive UTC clock face read as local time (BH-38).
+
+Beside each morning, the evening before's last finish (``evening_finish.last_finish``:
+sport, workout type, minutes, end), always, since how late a session ended moves the
+night's readings (E-S220); and the recorded illnesses of the 28 days to the session's
+day, the brief's window (:data:`ILLNESS_WINDOW_DAYS`), each by id and days, with the days
+and the activities between its last day and this session when it closed before it. On
+the read-only role, which cannot read the plan store, the list is empty and
+``illnesses_note`` says illness was not read (WORKLOG D237). Facts only.
 """
 
 from __future__ import annotations
@@ -40,7 +48,8 @@ from collections.abc import Iterable
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from traen.analytics.activity_history import activities_between
+from traen.analytics.activity_history import activities_between, activities_on_days
+from traen.analytics.evening_finish import last_finish
 from traen.analytics.flagged_recording import flagged_count_sentence
 from traen.analytics.session_analysis.history import CONTEXT_COMPARABLES, HISTORY_MONTHS, build_history, conditions_of
 from traen.analytics.session_analysis.subject import SessionSubject
@@ -55,6 +64,7 @@ from traen.db.interactions_models import SessionComment
 from traen.db.models import ActivityResult, RawActivity, WellnessMetric
 from traen.interactions.session_report import build_view, reports_by_raw_id
 from traen.plan.dates import week_monday, weekday_name
+from traen.plan.items_read import IllnessWindow
 from traen.schemas.plan_vocabulary import is_key_session
 from traen.schemas.session_analysis import (
     BriefProvenance,
@@ -63,6 +73,8 @@ from traen.schemas.session_analysis import (
     ContextComment,
     ContextComparables,
     ContextDay,
+    ContextEvening,
+    ContextIllness,
     ContextOtherActivity,
     ContextOtherSession,
     ContextPlanned,
@@ -76,6 +88,10 @@ from traen.schemas.session_analysis import (
 from traen.timezone import athlete_local, naive_utc, utc_bounds_for_local_days
 
 __all__ = ["NOT_CARRIED", "PRIOR_LOAD_HOURS", "build_context"]
+
+#: The recorded illnesses named are those in the 28 days to the session's day: the dose's
+#: and the brief's window (``traen.coach.dose.STATE_DAYS``), one window for both reads.
+ILLNESS_WINDOW_DAYS = 28
 
 #: The trailing window of executed load the context carries — three days, the
 #: span over which one hard session still shapes the next (the load-management
@@ -291,6 +307,33 @@ def _wellness_day(view: WellnessResult | None, day: dt.date, metrics: Iterable[W
     return ContextWellnessDay(date=day.isoformat(), status="observed", metrics=values, statuses=statuses)
 
 
+def _evening(session: Session, morning: dt.date) -> ContextEvening | None:
+    """The last finish of the day before ``morning`` (``evening_finish.last_finish``)."""
+    finish = last_finish(session, morning - dt.timedelta(days=1))
+    if finish is None:
+        return None
+    return ContextEvening(activity_key=finish.activity_key, sport=finish.sport, workout_type=finish.workout_type,
+                          minutes=finish.minutes, ended_at=athlete_local(finish.ended).isoformat())
+
+
+def _illnesses(session: Session, subject: SessionSubject, illness: IllnessWindow, as_of: dt.date,
+               ) -> list[ContextIllness]:
+    """The recorded illnesses of the :data:`ILLNESS_WINDOW_DAYS` days to the session's day, each closed before
+    that day with the days and the activities between its last day and this session."""
+    day, started = subject.day, naive_utc(subject.activity.started_at)
+    out: list[ContextIllness] = []
+    for span in illness.spans:
+        if not span.overlaps(day - dt.timedelta(days=ILLNESS_WINDOW_DAYS - 1), day, as_of):
+            continue
+        view = span.agent_view()
+        before = span.last_day is not None and span.last_day < day
+        since = (sum(1 for a in activities_on_days(session, span.last_day + dt.timedelta(days=1), day)
+                     if naive_utc(a.started_at) < started) if before else None)
+        out.append(ContextIllness(id=view["id"], first_day=view["first_day"], last_day=view["last_day"],
+                                  days_before=(day - span.last_day).days if before else None, sessions_since=since))
+    return out
+
+
 def _wellness_section(session: Session, subject: SessionSubject, as_of: dt.date) -> ContextWellness:
     from traen.plan.items_read import ILLNESS_NOT_READ, illness_window
 
@@ -314,10 +357,16 @@ def _wellness_section(session: Session, subject: SessionSubject, as_of: dt.date)
         note += f"; illnesses {ILLNESS_NOT_READ}"
     elif view is not None and ILL_NOTE in view.notes:
         note += f"; {ILL_NOTE}"
+    mornings = [_wellness_day(view, morning, OVERNIGHT_METRICS).model_copy(
+        update={"evening_before": _evening(session, morning)}) for morning in (day, after)]
     return ContextWellness(
-        morning_of=_wellness_day(view, day, OVERNIGHT_METRICS),
-        morning_after=_wellness_day(view, after, OVERNIGHT_METRICS),
-        provenance=[_prov("wellness", f"wellness_observations {day.isoformat()}..{after.isoformat()}", as_of, note)],
+        morning_of=mornings[0],
+        morning_after=mornings[1],
+        illnesses=_illnesses(session, subject, illness, as_of) if illness is not None else [],
+        illnesses_note=ILLNESS_NOT_READ if illness is None else None,
+        provenance=[_prov("wellness", f"wellness_observations {day.isoformat()}..{after.isoformat()}", as_of, note),
+                    _prov("activities", f"activity_results on {(day - dt.timedelta(days=1)).isoformat()}..{day}",
+                          as_of, "each morning's evening before: its last finish")],
     )
 
 

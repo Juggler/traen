@@ -309,19 +309,36 @@ def test_the_minutes_by_rpe_or_open_default_and_unresolved_are_left_out_at_zero(
 
 
 def test_the_brief_says_the_sports_columns_once_and_the_write_answer_in_each_week():
-    """The brief's later week prints its rows under the first week's column names (``dose_lines``); a session
-    write's answer keeps each week's table whole."""
+    """The brief's later week prints its rows under the first week's column names (``dose_lines``), and each
+    week's ``prev_week_min`` basis once, on its label (WORKLOG D237): one basis a week, so the word said once is
+    the word each cell carries in a session write's answer, which keeps each week's table whole."""
     plan = [_week("2026-W27", {"tue": ("run", 50, "easy")}), _week("2026-W28", {"sat": ("run", 70, "long")})]
-    audit = _audit(["2026-W27", "2026-W28"], plan)
+    audit = _audit(["2026-W27", "2026-W28"], plan, activities=[_activity("run", dt.date(2026, 6, 23), 50)])
     weeks = [dose.render_week(w, item=None, today=TODAY) for w in audit.weeks]
     state = dose.DoseState(goal="no open goal", phase="no phase holds today", absorbed_28d="none",
                            intensity_28d="none", anchors="none", deviations_28d="none", latest="none")
     lines = dose.dose_lines(dose.Dose(state=state, weeks=weeks), names={"2026-W27": "this week"})
     header = "\t".join(dose.SPORT_COLUMNS)
     assert all(w.sports.startswith(header + "\n") for w in weeks)
-    assert lines.count(header) == 1 and lines[lines.index(header) - 1] == "sports:"
-    at = lines.index("sports (2026-W27's columns):")
-    assert lines[at - 1].startswith("2026-W28: ") and lines[at + 1:at + 2] == weeks[1].sports.split("\n")[1:]
+    assert [w.prev_week_basis for w in weeks] == ["done", "done+planned"]
+    assert _rows(weeks[0].sports)["run"]["prev_week_min"] == "50 done"
+    assert _rows(weeks[1].sports)["run"]["prev_week_min"] == "0 done+planned"
+    assert "prev_week_basis" not in repr(weeks[0].model_dump())
+    assert lines.count(header) == 1 and lines[lines.index(header) - 1] == "sports (prev week done):"
+    assert lines[lines.index(header) + 1].split("\t")[4] == "50"
+    at = lines.index("sports (columns above, prev week done+planned):")
+    assert lines[at - 1].startswith("2026-W28: ") and lines[at + 1].split("\t")[4] == "0"
+    assert lines[at + 1].split("\t")[6] == "12 projected"  # another column's basis word stays in its cell
+
+
+def test_the_brief_leaves_a_week_whose_previous_week_holds_nothing_unlabelled():
+    """No cell carries a basis (each ``-``: no sport the week plans was done or planned the week before), so
+    the label says none (:func:`dose._basis_once`)."""
+    sports = "\t".join(dose.SPORT_COLUMNS) + "\n" + "\t".join(["run", "1", "50", "41 (pace)", "-", "-", "-", "-", "50",
+                                                             "-"])
+    assert dose._basis_once(sports, "done") == (sports, None)
+    assert dose._basis_once(sports, None) == (sports, None)
+    assert dose._basis_once("none", "done") == ("none", None)
 
 
 def test_the_brief_says_what_the_flat_rate_swims_and_the_days_in_a_row_count_on_the_first_week_to_print_it():
@@ -615,8 +632,8 @@ def test_the_week_is_numbers_and_names_never_a_verdict():
     # Tuesday's run was not recorded: missed, and no training day (D223).
     assert shown.days == [
         "planned rest days 5 · training days in a row (recorded to yesterday, then planned): 1",
-        "Mon 2026-06-29 rest", "Tue 2026-06-30 run 50 easy missed = 50 min · load 41", "Wed 2026-07-01 rest",
-        "Thu 2026-07-02 rest", "Fri 2026-07-03 rest", "Sat 2026-07-04 run 95 easy long = 95 min · load 78",
+        "Mon 2026-06-29 rest", "Tue 2026-06-30 run 50 easy missed = 50 min, load 41", "Wed 2026-07-01 rest",
+        "Thu 2026-07-02 rest", "Fri 2026-07-03 rest", "Sat 2026-07-04 run 95 easy long = 95 min, load 78",
         "Sun 2026-07-05 rest"]
     text = " ".join(str(v) for v in shown.model_dump().values()).lower()
     for word in ("warning", "too ", "should", "risk", "ratio", "consider", "safe", "spike check", "x the"):

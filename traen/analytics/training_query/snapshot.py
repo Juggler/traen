@@ -39,7 +39,10 @@ The rules every table of it keeps (``dictionary`` says what each column means):
   dropped and the answer's note says so); ``left_out`` for the advisors' export
   (``traen db export-snapshot``, D208: training numbers only), which never reads the store and drops
   the column and its dictionary row.
-- **NULL is unmeasured**, never 0, and a unit ends a column's name.
+- **NULL is unmeasured**, never 0, and a unit ends a column's name. A self-report or import given no clock
+  time has none (``activity_clock.untimed``: its stored noon is a placeholder), so its ``start_local`` and
+  ``end_local`` are NULL; an activity's end is ``activity_clock.activity_end``'s and a night's sleep start and
+  end ``wellness_view.sleep_windows``' (WORKLOG D237).
 
 Cost: a handful of bulk reads (the activity history, the raw rows' type and device, the reports,
 the weather temperatures, the laps, the peaks, the wellness rows, the plan), one plan matching
@@ -61,6 +64,7 @@ import structlog
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from traen.analytics.activity_clock import activity_end, stated_start_time, untimed
 from traen.analytics.activity_history import all_activities
 from traen.analytics.duration_curve import RUN_MAX_CREDIBLE_SPEED_MS
 from traen.analytics.efficiency import decoupling_basis, decoupling_pct, resolve_effort, session_efficiency
@@ -76,7 +80,7 @@ from traen.analytics.threshold_state.vocabulary import ANCHOR_NAMES, SPORT_WORDS
 from traen.analytics.training_query.dictionary import column_names, dictionary_rows
 from traen.analytics.training_query.schema import DDL
 from traen.analytics.week import get_planned_summary
-from traen.analytics.wellness_view import COLUMN_NAMES, fetch_wellness_observations, is_partial_day
+from traen.analytics.wellness_view import COLUMN_NAMES, fetch_wellness_observations, is_partial_day, sleep_windows
 from traen.analytics.zones_view import normalise_as_of
 from traen.clock_text import clock_seconds
 from traen.db.context import current_athlete_id
@@ -107,8 +111,10 @@ logger = structlog.get_logger(__name__)
 
 #: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
 #: build is never served.
-SNAPSHOT_BUILD = 3
+SNAPSHOT_BUILD = 4
 TITLE_CHARS = 60
+#: A clock time's format: the athlete's local date and minute.
+_CLOCK = "%Y-%m-%d %H:%M"
 FUTURE_DAYS = 28
 THRESHOLD_MONTHS = 24
 CACHED_ATHLETES = 8
@@ -270,6 +276,8 @@ class _Raw(NamedTuple):
     type_key: str | None
     source: str
     device: str | None
+    #: False for a self-report or import given no clock time (``activity_clock.untimed``).
+    timed: bool
 
 
 def _collect(
@@ -287,7 +295,7 @@ def _collect(
         "activities": _activity_rows(session, activities, raws, links, zone),
         **_split_rows(session, activities, raws),
         "zones": _zone_rows(activities, raws, day_of),
-        "wellness": _wellness_rows(session, today),
+        "wellness": _wellness_rows(session, today, zone),
         "fitness": _fitness_rows(activities, first, today),
         "planned_sessions": planned,
         "thresholds": _threshold_rows(session, today),
@@ -325,23 +333,23 @@ def _day_rows(start: dt.date, end: dt.date, today: dt.date, ill: dict[dt.date, s
 
 
 def _raw_facts(session: Session) -> dict[uuid.UUID, _Raw]:
-    """Each raw row's key, provider, Garmin activity type, how it was recorded and its device: one
-    read of four JSON fields, never the payloads."""
+    """Each raw row's key, provider, Garmin activity type, how it was recorded, its device and whether it has a
+    clock time: one read of five JSON fields, never the payloads."""
     data = RawActivity.raw_data
     rows = session.execute(
         select(
             RawActivity.id, RawActivity.provider_activity_id, RawActivity.provider,
             data["activityType"]["typeKey"].as_string(), data["manualActivity"].as_string(),
-            data["source"].as_string(), data["deviceId"].as_string(),
+            data["source"].as_string(), data["deviceId"].as_string(), stated_start_time(),
         )
     )
     facts: dict[uuid.UUID, _Raw] = {}
-    for raw_id, key, provider, type_key, typed_in, source, device in rows:
+    for raw_id, key, provider, type_key, typed_in, source, device, start_time in rows:
         if provider == "manual":
             how, type_key, device = ("import" if source == "import" else "self_report"), None, None
         else:
             how = "typed_in" if typed_in == "true" else "device"
-        facts[raw_id] = _Raw(key, provider, type_key or None, how, device or None)
+        facts[raw_id] = _Raw(key, provider, type_key or None, how, device or None, not untimed(provider, start_time))
     return facts
 
 
@@ -366,7 +374,8 @@ def _activity_rows(session: Session, activities: list, raws: dict, links: dict, 
         rows.append({
             "activity_key": raw.key,
             "date": start.date().isoformat(),
-            "start_local": start.strftime("%Y-%m-%d %H:%M"),
+            "start_local": start.strftime(_CLOCK) if raw.timed else None,
+            "end_local": athlete_local(activity_end(a), zone).strftime(_CLOCK) if raw.timed else None,
             **_calendar(start.date()),
             "sport": sport,
             "sub_sport": raw.type_key,
@@ -379,6 +388,7 @@ def _activity_rows(session: Session, activities: list, raws: dict, links: dict, 
             "distance_km": a.distance_km,
             "load": a.load_score,
             "load_basis": a.load_basis.value if a.load_basis is not None else None,
+            "hr_load": a.hr_load_score,
             "intensity_ratio": a.intensity_ratio,
             "data_tier": a.data_tier,
             "avg_hr_bpm": a.avg_hr,
@@ -469,15 +479,20 @@ def _zone_rows(activities: list, raws: dict, day_of: dict) -> list[dict]:
     return rows
 
 
-def _wellness_rows(session: Session, today: dt.date) -> list[dict]:
-    """One row per morning with a stored reading, pivoted from every reading on file."""
+def _wellness_rows(session: Session, today: dt.date, zone: dt.tzinfo) -> list[dict]:
+    """One row per morning with a stored reading, pivoted from every reading on file, with its night's sleep
+    window (``wellness_view.sleep_windows``)."""
     by_day: dict[dt.date, dict[WellnessMetric, Any]] = {}
     for reading in fetch_wellness_observations(session, dt.date.min, today):
         by_day.setdefault(reading.date, {})[reading.metric] = reading
+    windows = sleep_windows(session, dt.date.min, today)
     rows = []
     for day in sorted(by_day):
+        window = windows.get(day)
         row: dict[str, Any] = {
             "morning_date": day.isoformat(), "night_of": (day - dt.timedelta(days=1)).isoformat(), **_calendar(day),
+            "sleep_start_local": athlete_local(window.start, zone).strftime(_CLOCK) if window else None,
+            "sleep_end_local": athlete_local(window.end, zone).strftime(_CLOCK) if window else None,
         }
         missing = []
         for metric in WellnessMetric:

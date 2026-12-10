@@ -8,6 +8,7 @@ import re
 from collections import Counter, defaultdict
 from typing import Any
 
+from traen.analytics.activity_clock import activity_end, clock_text
 from traen.analytics.flagged_recording import (
     FLAGGED_MARK,
     flagged_day_legend,
@@ -198,8 +199,10 @@ def daily(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewS
             sessions = f"{sessions} {FLAGGED_MARK}"
             flagged_keys += flagged
         point = prep.curve.get(day)
+        timed = [a for a in acts if a.raw_activity_id not in data.untimed_raw_ids]
+        end = clock_text(max(activity_end(a) for a in timed), day, data.now_local.tzinfo) if timed else None
         rows.append([
-            day.isoformat(), day.strftime("%a"), sessions,
+            day.isoformat(), day.strftime("%a"), sessions, end,
             sum(a.duration_minutes or 0 for a in acts) or None,
             r0(sum(a.load_score or 0.0 for a in acts)) or None,
             r0(point.ctl) if point and point.ctl is not None else None,
@@ -208,13 +211,14 @@ def daily(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewS
             *(wellness_value(m, prep.wellness_by_day.get(day, {}).get(m)) for m in _DAILY_WELLNESS),
         ])
     legend = (
-        "one row per day: sessions as sport codes with counts (R run, B bike, S swim, St strength, O other), min "
+        "one row per day: sessions as sport codes with counts (R run, B bike, S swim, St strength, O other); end = "
+        "the clock time the day's last session ended (+1 the next day; a log with no clock time left out); min "
         "and load summed; load/ctl/atl/tsb as stored, at day end; hrv = overnight HRV ms, rhr, sleep_h, kg"
     )
     if flagged_keys:
         legend += "; " + flagged_day_legend(flagged_keys)
     body = legend + "\n" + tsv(
-        ("date", "dow", "sessions", "min", "load", "ctl", "atl", "tsb", "hrv", "rhr", "sleep_h", "kg"),
+        ("date", "dow", "sessions", "end", "min", "load", "ctl", "atl", "tsb", "hrv", "rhr", "sleep_h", "kg"),
         rows,
     )
     return OverviewSection(key="daily", title=f"11. Last {depth.recent_days} days, day by day", body=body)
@@ -295,7 +299,8 @@ def recent_activities(data: OverviewData, prep: Prepared, depth: OverviewDepth) 
         detail = clip(summary(a.interval_summary), depth.detail_chars)
         if sport == "strength":
             detail = clip(strength_summary(a.strength_sets), _STRENGTH_DETAIL_CHARS) or detail
-        start = None if kind == "hand-logged" else athlete_local(a.started_at, data.now_local.tzinfo).strftime("%H:%M")
+        start = (None if a.raw_activity_id in data.untimed_raw_ids
+                 else athlete_local(a.started_at, data.now_local.tzinfo).strftime("%H:%M"))
         rows.append([
             day.isoformat(), start, sport, kind, marked_title(a, 26), a.duration_minutes,
             r2(a.distance_km) if a.distance_km else None, a.avg_hr, a.max_hr, a.avg_power, a.weighted_power,
@@ -305,8 +310,9 @@ def recent_activities(data: OverviewData, prep: Prepared, depth: OverviewDepth) 
             "summary" if a.data_tier == "volume_only" else None,
         ])
     legend = (
-        "every recorded activity, oldest first. kind = the source's activity type (virtual = trainer ride, its "
-        "km virtual; hand-logged = dashboard log with no clock time); pace: run min/km, swim min/100 m over the "
+        "every recorded activity, oldest first; start blank where a log gave no clock time. kind = the source's "
+        "activity type (virtual = trainer ride, its km virtual; hand-logged = dashboard log); pace: run min/km, "
+        "swim min/100 m over the "
         "moving (else recorded) time; runs' avg_w/np_w = Garmin running power (wrist-based, not comparable "
         "with bike power); cad = rpm (bike) or steps/min (run); elev = metres climbed; load = as stored; basis = "
         "what scored it (planned/rpe/duration = estimates); "

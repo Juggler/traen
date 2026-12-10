@@ -173,7 +173,7 @@ def test_the_brief_carries_the_measured_history_and_the_pipeline_ftp(athlete):
     # The daily table's wellness columns are the overnight readings and the weigh-in; the monthly
     # means add the endurance score and leave Garmin's composites (sleep efficiency and score, stress,
     # Body Battery) to the wellness tool, when named.
-    assert "date\tdow\tsessions\tmin\tload\tctl\tatl\ttsb\thrv\trhr\tsleep_h\tkg\n" in text
+    assert "date\tdow\tsessions\tend\tmin\tload\tctl\tatl\ttsb\thrv\trhr\tsleep_h\tkg\n" in text
     assert "month\tdays\twi\thrv\trhr\tsleep_h\tkg\tendur\n" in text
     assert "bb_hi" not in text and "stress 0-100" not in text
 

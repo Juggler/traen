@@ -99,7 +99,9 @@ def test_the_mornings_hold_the_overnight_readings_alone(athlete):
     after = {m["metric"]: m for m in wellness["morning_after"]["metrics"]}
     assert after["overnight_hrv"]["observed_value"] == 52.0
     assert set(after) == OVERNIGHT
-    assert set(wellness) == {"morning_of", "morning_after", "provenance"}  # no day_aggregates
+    # No day_aggregates; the illnesses of the 28 days to the session's day are a list, here empty (D237).
+    assert set(wellness) == {"morning_of", "morning_after", "illnesses", "provenance"}
+    assert wellness["illnesses"] == []
     assert "stress" not in str(wellness) and "body_battery" not in str(wellness)
 
 
