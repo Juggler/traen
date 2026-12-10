@@ -99,7 +99,11 @@ TABLES: tuple[Table, ...] = (
             _c("activity_key", "TEXT", None, "The session's key (Garmin's id, or man_… for a self-report): "
                "what activity_detail takes.", DEVICE),
             _c("date", "TEXT", None, "Day the session started.", DEVICE),
-            _c("start_local", "TEXT", None, "Start on the athlete's clock, YYYY-MM-DD HH:MM.", DEVICE),
+            _c("start_local", "TEXT", None, "Start on the athlete's clock, YYYY-MM-DD HH:MM; NULL for a self-report "
+               "or import given no clock time.", DEVICE),
+            _c("end_local", "TEXT", None, "End on the athlete's clock, YYYY-MM-DD HH:MM: start_local plus the "
+               "longer of duration_min and the recording's elapsed time, pauses included; NULL where start_local "
+               "is.", TRAEN),
             *_calendar("date"),
             _c("sport", "TEXT", None, "Sport.", TRAEN, _SPORTS),
             _c("sub_sport", "TEXT", None, "Garmin's activity type (road_biking, virtual_ride, treadmill_running, "
@@ -118,6 +122,9 @@ TABLES: tuple[Table, ...] = (
                "fitness and training_load sum.", TRAEN),
             _c("load_basis", "TEXT", None, "What the load was computed from.", TRAEN,
                "power, hr, pace, css, rpe, planned, explicit, duration"),
+            _c("hr_load", "REAL", None, "Runs only: the load of the run's heart rate, on load's scale, kept beside "
+               "its pace-based load (equal to load when hr is the basis); NULL for other sports and for a run "
+               "without HR, a lactate threshold HR or a resting HR.", TRAEN),
             _c("intensity_ratio", "REAL", None, "Intensity relative to the threshold the load used (IF for "
                "power).", TRAEN),
             _c("data_tier", "TEXT", None, "full: a second-by-second recording; partial: a summary with heart "
@@ -235,6 +242,10 @@ TABLES: tuple[Table, ...] = (
             _c("resting_hr_bpm", "REAL", "bpm", "Resting heart rate.", DEVICE),
             _c("sleep_duration_min", "REAL", "min", "Sleep time.", DEVICE),
             _c("sleep_efficiency_ratio", "REAL", None, "Time asleep over time in bed, 0-1.", GARMIN),
+            _c("sleep_start_local", "TEXT", None, "When the watch found the night's sleep began, on the athlete's "
+               "clock, YYYY-MM-DD HH:MM: the end less sleep_duration_min / sleep_efficiency_ratio.", DEVICE),
+            _c("sleep_end_local", "TEXT", None, "When the night's sleep ended, on the athlete's clock, "
+               "YYYY-MM-DD HH:MM.", DEVICE),
             _c("sleep_score", "REAL", None, "Garmin's sleep score, 0-100.", GARMIN),
             _c("stress_score", "REAL", None, "Garmin's all-day stress, 0-100; NULL on today, the day so far.",
                GARMIN),

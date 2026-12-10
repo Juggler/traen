@@ -31,6 +31,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, load_only
 
+from traen.analytics.activity_clock import RawClock, raw_clocks
 from traen.analytics.duration_curve import DurationCurveResult, get_duration_curve
 from traen.analytics.sync_health import SyncHealth, check_sync_health
 from traen.analytics.threshold_state.models import AnchorId, ThresholdStateResult
@@ -131,6 +132,9 @@ class OverviewData(BaseModel):
     #: (``traen import-activities``: provider "manual", source "import") — a duration each and
     #: a distance where one was logged, no recording behind them.
     imported_raw_ids: set[Any]
+    #: raw activity id -> what its raw row says of its clock (``activity_clock.raw_clocks``): whether it has a
+    #: clock time (a log given none is stored at a noon placeholder) and the recording's elapsed time.
+    clocks: dict[Any, RawClock]
     #: raw activity id -> the source's own activity type (Garmin ``activityType.typeKey``:
     #: virtual_ride, treadmill_running, open_water_swimming …); absent for hand-logged rows.
     source_types: dict[Any, str]
@@ -315,6 +319,7 @@ def collect(session: Session, *, subject: str | None = None, curves: bool = True
         activities=activities,
         manual_raw_ids=manual_raw_ids,
         imported_raw_ids=imported_raw_ids,
+        clocks=raw_clocks(session),
         source_types=source_types,
         source_manual_ids=source_manual_ids,
         source_race_ids=source_race_ids,

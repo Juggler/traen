@@ -85,7 +85,7 @@ def test_the_dose_and_block_parts_come_second_and_third_and_are_never_cut(engine
     assert _section(brief, WEEKS_HEADING) == block
     assert brief.text.index(f"== {WEEKS_HEADING} ==") + len(block) < brief.fixed_chars
     assert "2026-W48 this week: " in expected and "2026-W49 next week: " in expected
-    assert "\nsports:\nsport\tsessions\tplanned_min\tplanned_load" in expected
+    assert "\nsports (prev week done):\nsport\tsessions\tplanned_min\tplanned_load" in expected
     assert expected.startswith("goal: ") and "\nabsorbed_28d:" in expected
     # The time in zone done follows the 28 days done against planned, the anchors it was zoned on follow it,
     # and the deviations follow them (WORKLOG D224, D230), as in a session write's answer; the run calibration,

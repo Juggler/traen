@@ -7,15 +7,16 @@ depends_on: [wellness-baselines, illness-record, perceived-effort]
 
 # Latest readings
 
-Once per answer, the dose names any illness open or with a day in the last 28 days, by id and
-its days; then HRV, resting HR and sleep, each as its 7-day mean and nights against the median and nights
-of the 28 nights before its seven, the view's word (`provisional` too while a band is), and the last three
-nights' mean, as the wellness read gives them on the same ill days. Their newest
-night is named once; a reading on an older night names its own. Sleep is the watch's estimate.
-Garmin's 7-day HRV average is never read. Then the three newest ratings, each with its
-feel, sport, the rated session's type, minutes and day; in the brief alone, which prints the rest too,
-the [easy runs' HR at pace](../../../../data/transformers/efficiency/easy-run-hr-at-pace/README.md);
-and the last check-in answer's day. Values and the view's words only. WORKLOG D232, D234, D235.
+Once per answer the dose names any illness open or with a day in the 28 days, by id and its
+days, a closed one with its [days and activities since](days-since-illness/README.md); then HRV,
+resting HR and sleep, each its 7-day mean and nights against the median and nights of the 28 nights
+before its seven, the view's word (`provisional` too while a band is) and the last three nights' mean,
+as the wellness read gives them on its ill days, and a [late evening before](late-evening-finish/README.md)
+their night. The newest night is named once, an older one on its reading. Sleep is the watch's
+estimate; Garmin's 7-day HRV average is never read. Then the three newest ratings with feel, sport,
+type, minutes, day; in the brief alone, the [easy runs' HR at
+pace](../../../../data/transformers/efficiency/easy-run-hr-at-pace/README.md); the last check-in
+answer's day. Values and the view's words only. WORKLOG D232, D234, D235, D237.
 
 ## Works when
 

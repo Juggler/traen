@@ -28,7 +28,8 @@ SWIM_CLOCK_SANITY_SECONDS = 12 * 3600.0
 
 def swim_clock_seconds(timer: float, elapsed: float | None) -> float:
     """A recorded swim's clock: the longer of its timer and its elapsed seconds, the latter
-    only within :data:`SWIM_CLOCK_SANITY_SECONDS`. The load and the supersession rule read it."""
+    only within :data:`SWIM_CLOCK_SANITY_SECONDS`. The load and the supersession rule read it,
+    and so does every recording's end, of any sport (``analytics.activity_clock.activity_end``)."""
     # Written as "not within", so that a NaN fails it as an infinity does.
     if elapsed is None or not elapsed <= SWIM_CLOCK_SANITY_SECONDS:
         return timer

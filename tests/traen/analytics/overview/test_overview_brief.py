@@ -173,7 +173,7 @@ def test_the_brief_carries_the_measured_history_and_the_pipeline_ftp(athlete):
     # The daily table's wellness columns are the overnight readings and the weigh-in; the monthly
     # means add the endurance score and leave Garmin's composites (sleep efficiency and score, stress,
     # Body Battery) to the wellness tool, when named.
-    assert "date\tdow\tsessions\tmin\tload\tctl\tatl\ttsb\thrv\trhr\tsleep_h\tkg\n" in text
+    assert "date\tdow\tsessions\tend\tmin\tload\tctl\tatl\ttsb\thrv\trhr\tsleep_h\tkg\n" in text
     assert "month\tdays\twi\thrv\trhr\tsleep_h\tkg\tendur\n" in text
     assert "bb_hi" not in text and "stress 0-100" not in text
 
@@ -371,3 +371,40 @@ def test_a_commute_ride_is_listed_and_the_commitment_never_named(athlete):
     text = _run()
     assert "Ballerup Cykling" in text
     assert "standing commitments" not in text and "Bike commute" not in text
+
+
+def test_each_day_names_when_its_last_session_ended_and_a_log_with_no_clock_time_has_none():
+    """WORKLOG D237: the daily table's ``end`` is the clock time the day's last session ended, ``+1`` past
+    midnight, its elapsed time counted (the 60-minute run paused for 15 ends at 19:15); a self-report or import
+    given no clock time is stored at noon as a placeholder, so it neither ends a day nor prints a start in the
+    session list (before D237 an import printed its noon and a log given a clock time printed none)."""
+    from traen.timezone import athlete_local, athlete_zone
+
+    athlete_id = provision_user(SUBJECT)
+    with use_athlete(athlete_id), open_session() as s:
+        today, zone = athlete_today(), athlete_zone()
+
+        def local(day: dt.date, hour: int, minute: int = 0) -> dt.datetime:
+            return dt.datetime.combine(day, dt.time(hour, minute), tzinfo=zone)
+
+        one, two, three = (today - dt.timedelta(days=n) for n in (1, 2, 3))
+        _activity(s, sport=SportType.RUN, start=local(one, 18), minutes=60, raw_data={"elapsedDuration": 4500.0})
+        _activity(s, sport=SportType.STRENGTH, start=local(one, 12), minutes=600, provider="manual",
+                  raw_data={"source": "dashboard"}, data_tier="manual")
+        _activity(s, sport=SportType.RUN, start=local(two, 12), minutes=50, km=10.0, provider="manual",
+                  raw_data={"source": "import"}, data_tier="manual")
+        _activity(s, sport=SportType.SWIM, start=local(three, 19, 30), minutes=40, provider="manual",
+                  raw_data={"source": "dashboard", "start_time": "19:30"}, data_tier="manual")
+        _activity(s, sport=SportType.SWIM, start=local(three, 23, 10), minutes=70)
+        assert athlete_local(local(one, 18), zone).strftime("%H:%M") == "18:00"
+    text = _run()
+    head = "date\tdow\tsessions\tend\t"
+    table = text[text.index(head):text.index("## 12. Every session")].splitlines()
+    ends = {cells[0]: cells[3] for cells in (row.split("\t") for row in table[1:]) if len(cells) > 3}
+    assert (ends[one.isoformat()], ends[two.isoformat()], ends[three.isoformat()]) == ("19:15", "", "00:20+1")
+    listed = text[text.index("## 12. Every session"):]
+    starts = sorted((cells[0], cells[2], cells[1]) for cells in (row.split("\t") for row in listed.splitlines())
+                    if len(cells) > 3 and cells[0][:4].isdigit())
+    assert starts == [(three.isoformat(), "swim", "19:30"), (three.isoformat(), "swim", "23:10"),
+                      (two.isoformat(), "run", ""), (one.isoformat(), "run", "18:00"),
+                      (one.isoformat(), "strength", "")]

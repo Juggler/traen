@@ -309,19 +309,36 @@ def test_the_minutes_by_rpe_or_open_default_and_unresolved_are_left_out_at_zero(
 
 
 def test_the_brief_says_the_sports_columns_once_and_the_write_answer_in_each_week():
-    """The brief's later week prints its rows under the first week's column names (``dose_lines``); a session
-    write's answer keeps each week's table whole."""
+    """The brief's later week prints its rows under the first week's column names (``dose_lines``), and each
+    week's ``prev_week_min`` basis once, on its label (WORKLOG D237): one basis a week, so the word said once is
+    the word each cell carries in a session write's answer, which keeps each week's table whole."""
     plan = [_week("2026-W27", {"tue": ("run", 50, "easy")}), _week("2026-W28", {"sat": ("run", 70, "long")})]
-    audit = _audit(["2026-W27", "2026-W28"], plan)
+    audit = _audit(["2026-W27", "2026-W28"], plan, activities=[_activity("run", dt.date(2026, 6, 23), 50)])
     weeks = [dose.render_week(w, item=None, today=TODAY) for w in audit.weeks]
     state = dose.DoseState(goal="no open goal", phase="no phase holds today", absorbed_28d="none",
                            intensity_28d="none", anchors="none", deviations_28d="none", latest="none")
     lines = dose.dose_lines(dose.Dose(state=state, weeks=weeks), names={"2026-W27": "this week"})
     header = "\t".join(dose.SPORT_COLUMNS)
     assert all(w.sports.startswith(header + "\n") for w in weeks)
-    assert lines.count(header) == 1 and lines[lines.index(header) - 1] == "sports:"
-    at = lines.index("sports (2026-W27's columns):")
-    assert lines[at - 1].startswith("2026-W28: ") and lines[at + 1:at + 2] == weeks[1].sports.split("\n")[1:]
+    assert [w.prev_week_basis for w in weeks] == ["done", "done+planned"]
+    assert _rows(weeks[0].sports)["run"]["prev_week_min"] == "50 done"
+    assert _rows(weeks[1].sports)["run"]["prev_week_min"] == "0 done+planned"
+    assert "prev_week_basis" not in repr(weeks[0].model_dump())
+    assert lines.count(header) == 1 and lines[lines.index(header) - 1] == "sports (prev week done):"
+    assert lines[lines.index(header) + 1].split("\t")[4] == "50"
+    at = lines.index("sports (columns above, prev week done+planned):")
+    assert lines[at - 1].startswith("2026-W28: ") and lines[at + 1].split("\t")[4] == "0"
+    assert lines[at + 1].split("\t")[6] == "12 projected"  # another column's basis word stays in its cell
+
+
+def test_the_brief_leaves_a_week_whose_previous_week_holds_nothing_unlabelled():
+    """No cell carries a basis (each ``-``: no sport the week plans was done or planned the week before), so
+    the label says none (:func:`dose._basis_once`)."""
+    sports = "\t".join(dose.SPORT_COLUMNS) + "\n" + "\t".join(["run", "1", "50", "41 (pace)", "-", "-", "-", "-", "50",
+                                                             "-"])
+    assert dose._basis_once(sports, "done") == (sports, None)
+    assert dose._basis_once(sports, None) == (sports, None)
+    assert dose._basis_once("none", "done") == ("none", None)
 
 
 def test_the_brief_says_what_the_flat_rate_swims_and_the_days_in_a_row_count_on_the_first_week_to_print_it():
@@ -615,8 +632,8 @@ def test_the_week_is_numbers_and_names_never_a_verdict():
     # Tuesday's run was not recorded: missed, and no training day (D223).
     assert shown.days == [
         "planned rest days 5 · training days in a row (recorded to yesterday, then planned): 1",
-        "Mon 2026-06-29 rest", "Tue 2026-06-30 run 50 easy missed = 50 min · load 41", "Wed 2026-07-01 rest",
-        "Thu 2026-07-02 rest", "Fri 2026-07-03 rest", "Sat 2026-07-04 run 95 easy long = 95 min · load 78",
+        "Mon 2026-06-29 rest", "Tue 2026-06-30 run 50 easy missed = 50 min, load 41", "Wed 2026-07-01 rest",
+        "Thu 2026-07-02 rest", "Fri 2026-07-03 rest", "Sat 2026-07-04 run 95 easy long = 95 min, load 78",
         "Sun 2026-07-05 rest"]
     text = " ".join(str(v) for v in shown.model_dump().values()).lower()
     for word in ("warning", "too ", "should", "risk", "ratio", "consider", "safe", "spike check", "x the"):
@@ -723,6 +740,43 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
     assert dose.latest_line(empty, None) == (
         "no illness in 28 days · HRV, resting HR and sleep none in 28 days · RPE none in 28 days · "
         "check-in answer none in 28 days")
+
+
+def test_latest_names_a_closed_illnesss_days_and_activities_since_and_a_late_evening_after_the_readings():
+    """A closed illness with a dated last day carries the days from it and the activities recorded after it; an
+    open one and one with no dated last day carry none (WORKLOG D237). The evening before the readings' newest
+    night, when it ended late (``evening_finish.Evening.late``), follows the readings with the night's habitual
+    onset: facts, no verdict."""
+    from traen.analytics.evening_finish import Evening, Finish
+    from traen.analytics.latest_readings import Since
+    from traen.timezone import use_athlete_zone
+
+    night = dt.date(2026, 6, 30)
+    finish = Finish(activity_key="k1", day=dt.date(2026, 6, 29), sport="swim", workout_type="aerobic_endurance",
+                    minutes=70, ended=dt.datetime(2026, 6, 30, 0, 20))
+    latest = LatestReadings(
+        readings={"overnight_hrv": None, "resting_hr": None,
+                  "sleep_duration": _reading("sleep_duration", night, 410.4, 432.4, 7, 450.0, 28, "normal")},
+        rated=[],
+        illnesses=(_ill("i_doseill0001", dt.date(2026, 6, 2), dt.date(2026, 6, 5), "resolved"),
+                   _ill("i_doseill0003", dt.date(2026, 6, 20), dt.date(2026, 6, 26), "resolved"),
+                   _ill("i_doseill0004", dt.date(2026, 6, 10), None, "resolved"),
+                   _ill("i_doseill0002", dt.date(2026, 6, 27), None, "active")),
+        since={"i_doseill0001": Since(days=25, activities=14), "i_doseill0003": Since(days=4, activities=1)},
+        evening=Evening(finish=finish, habitual_onset=dt.datetime(2026, 6, 29, 23, 40), late=True))
+    with use_athlete_zone(dt.UTC):
+        illness, readings = dose.latest_line(latest, None).split(" · ")[:2]
+    assert illness == ("illness i_doseill0001 2026-06-02 to 2026-06-05, 25d ago, 14 activities since, "
+                       "i_doseill0003 2026-06-20 to 2026-06-26, 4d ago, 1 activity since, "
+                       "i_doseill0004 2026-06-10 to not stated, i_doseill0002 open since 2026-06-27")
+    assert readings == (f"to 2026-06-30, {dose.READINGS_HEAD}: HRV none in 28 days; resting HR none in 28 days; "
+                        "sleep (watch estimate) 432 min (7) vs 450 (28) normal, 410; "
+                        "after swim aerobic_endurance 70 min to 00:20+1, onset 23:40")
+    unlinked = Finish(activity_key="k2", day=night, sport="bike", workout_type=None, minutes=150,
+                      ended=dt.datetime(2026, 6, 30, 21, 0))
+    with use_athlete_zone(dt.UTC):
+        evening = Evening(finish=unlinked, habitual_onset=dt.datetime(2026, 7, 1, 0, 10), late=True)
+        assert dose.evening_text(evening) == "after bike 150 min to 21:00, onset 00:10"
 
 
 def test_a_reference_that_left_ill_nights_out_says_so_on_its_reading_alone():

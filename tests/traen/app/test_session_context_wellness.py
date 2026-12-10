@@ -99,7 +99,9 @@ def test_the_mornings_hold_the_overnight_readings_alone(athlete):
     after = {m["metric"]: m for m in wellness["morning_after"]["metrics"]}
     assert after["overnight_hrv"]["observed_value"] == 52.0
     assert set(after) == OVERNIGHT
-    assert set(wellness) == {"morning_of", "morning_after", "provenance"}  # no day_aggregates
+    # No day_aggregates; the illnesses of the 28 days to the session's day are a list, here empty (D237).
+    assert set(wellness) == {"morning_of", "morning_after", "illnesses", "provenance"}
+    assert wellness["illnesses"] == []
     assert "stress" not in str(wellness) and "body_battery" not in str(wellness)
 
 
@@ -217,3 +219,145 @@ def test_the_mornings_are_the_overnight_readings():
     assert {m.value for m in OVERNIGHT_METRICS} == OVERNIGHT == set(METRIC_CFG)
     assert {m.value for m in DAY_AGGREGATE_METRICS} == {"stress_score", "body_battery_low"}
     assert not set(OVERNIGHT_METRICS) & set(DAY_AGGREGATE_METRICS)
+
+
+def test_each_morning_names_the_evening_befores_last_finish(athlete):
+    """WORKLOG D237: the morning of the run names the evening before's last finish, the ride that ended at 21:30
+    on the athlete's clock, with that night's habitual onset (the nights start 23:30 there); the morning after
+    names the run's own day, whose last finish is the ride after it. Always, late or not: a fact beside the
+    readings, no word on the night. The run itself, started after the night's sleep start, is no evening's, nor
+    is the run of the morning before."""
+    with use_athlete(athlete), open_session() as s:
+        _activity(s, RUN_KEY, SportType.RUN, RUN_UTC, 45, 50.0)
+        _activity(s, RIDE_KEY, SportType.BIKE, RIDE_UTC, 60, 40.0)
+        _activity(s, "6150505003", SportType.BIKE, dt.datetime(2026, 10, 11, 18, 0, tzinfo=dt.UTC), 90, 60.0)
+        _activity(s, "6150505004", SportType.RUN, dt.datetime(2026, 10, 11, 6, 0, tzinfo=dt.UTC), 30, 20.0)
+        for back in range(-1, 30):
+            add_garmin_day(s, DAY - dt.timedelta(days=back))  # in bed from 23:30 to 07:30
+    wellness = _mcp("session_context", CLOCK, activity_key=RUN_KEY)["wellness"]
+    assert wellness["morning_of"]["evening_before"] == {
+        "activity_key": "6150505003", "sport": "bike", "minutes": 90,
+        "ended_at": "2026-10-11T21:30:00+02:00", "habitual_onset": "23:30"}
+    assert wellness["morning_after"]["evening_before"]["activity_key"] == RIDE_KEY
+    assert wellness["morning_after"]["evening_before"]["ended_at"] == "2026-10-12T18:30:00+02:00"
+
+
+@pytest.mark.parametrize(("nights", "onset"), [(13, None), (14, "23:30")])
+def test_the_habitual_onset_stands_from_14_nights(athlete, nights, onset):
+    """The science post-review's should 1: ``evening_before.habitual_onset`` is absent with 13 nights before the
+    morning and set with 14."""
+    with use_athlete(athlete), open_session() as s:
+        _activity(s, RUN_KEY, SportType.RUN, RUN_UTC, 45, 50.0)
+        _activity(s, "6150505003", SportType.BIKE, dt.datetime(2026, 10, 11, 18, 0, tzinfo=dt.UTC), 90, 60.0)
+        for back in range(nights + 1):
+            add_garmin_day(s, DAY - dt.timedelta(days=back))
+    evening = _mcp("session_context", CLOCK, activity_key=RUN_KEY)["wellness"]["morning_of"]["evening_before"]
+    assert evening["activity_key"] == "6150505003" and evening.get("habitual_onset") == onset
+
+
+def test_the_onset_leaves_a_recorded_illnesss_nights_out_and_counts_them_where_illness_is_not_read(
+        athlete, monkeypatch):
+    """The code review's fourth finding: as every 28-night reference (WORKLOG D221), the onset leaves the nights of
+    a recorded illness out and reaches back for 28 outside it. Ill the 14 nights before the session's morning, in
+    bed from 02:00; the 42 before at 23:30: the onset is 23:30. On a role that cannot read the plan store every
+    night counts, as in its references there: 14 at 02:00 and 14 at 23:30, the median 00:45."""
+    from tests.traen.plan_items.seed import seed_item
+    from tests.traen.plan_items.test_illness_days import _illness
+    from traen.plan import items_read
+
+    with use_athlete(athlete), open_session() as s:
+        _activity(s, RUN_KEY, SportType.RUN, RUN_UTC, 45, 50.0)
+        _activity(s, "6150505003", SportType.BIKE, dt.datetime(2026, 10, 11, 18, 0, tzinfo=dt.UTC), 90, 60.0)
+        add_garmin_day(s, DAY)
+        for back in range(1, 57):
+            add_garmin_day(s, DAY - dt.timedelta(days=back), sleep_min=300.0 if back <= 14 else 450.0)
+        seed_item(s, "i_ctxonset0001", _illness("resolved", DAY - dt.timedelta(days=14), DAY - dt.timedelta(days=1)))
+    evening = _mcp("session_context", CLOCK, activity_key=RUN_KEY)["wellness"]["morning_of"]["evening_before"]
+    assert evening["habitual_onset"] == "23:30"
+    monkeypatch.setattr(items_read, "items_readable", lambda session: False)
+    evening = _mcp("session_context", CLOCK, activity_key=RUN_KEY)["wellness"]["morning_of"]["evening_before"]
+    assert evening["habitual_onset"] == "00:45"
+
+
+def _illnesses(athlete) -> None:
+    from tests.traen.plan_items.seed import seed_item
+    from tests.traen.plan_items.test_illness_days import _illness
+
+    with use_athlete(athlete), open_session() as s:
+        _activity(s, RUN_KEY, SportType.RUN, RUN_UTC, 45, 50.0)
+        _activity(s, RIDE_KEY, SportType.BIKE, RIDE_UTC, 60, 40.0)  # after the run: not before it
+        _activity(s, "6150505005", SportType.RUN, dt.datetime(2026, 10, 8, 5, 0, tzinfo=dt.UTC), 40, 30.0)
+        _activity(s, "6150505006", SportType.RUN, dt.datetime(2026, 10, 5, 5, 0, tzinfo=dt.UTC), 40, 30.0)
+        seed_item(s, "i_ctxill000001", _illness("resolved", dt.date(2026, 9, 28), dt.date(2026, 10, 5)))
+        seed_item(s, "i_ctxill000002", _illness("active", dt.date(2026, 10, 10)))
+        seed_item(s, "i_ctxill000003", _illness("resolved", dt.date(2026, 9, 8), dt.date(2026, 9, 14)))
+        seed_item(s, "i_ctxill000004", _illness("resolved", dt.date(2026, 9, 10), dt.date(2026, 9, 15)))
+
+
+def test_the_illnesses_of_the_28_days_to_the_session_name_their_days_and_the_activities_since(athlete):
+    """WORKLOG D237: the brief's window, the session's day and the 27 before it; a closed one with the days from
+    its last day and the activities on the days between it and the session's day (the run on its last day is not
+    after it, the ride on the session's day is not before it). An illness whose last day is the day before the
+    window is not named; one ending on its first day is."""
+    from traen.analytics.session_analysis.context import ILLNESS_WINDOW_DAYS
+    from traen.coach.dose import STATE_DAYS
+
+    assert ILLNESS_WINDOW_DAYS == STATE_DAYS == 28
+    _illnesses(athlete)
+    wellness = _mcp("session_context", CLOCK, activity_key=RUN_KEY)["wellness"]
+    assert wellness["illnesses"] == [
+        {"id": "i_ctxill000004", "first_day": "2026-09-10", "last_day": "2026-09-15", "days_before": 27,
+         "activities_since": 2},
+        {"id": "i_ctxill000001", "first_day": "2026-09-28", "last_day": "2026-10-05", "days_before": 7,
+         "activities_since": 1},
+        {"id": "i_ctxill000002", "first_day": "2026-10-10", "last_day": "open"},
+    ]
+    assert "illnesses_note" not in wellness
+
+
+def test_on_a_role_that_cannot_read_the_plan_store_the_illnesses_are_not_read(athlete, monkeypatch):
+    from traen.plan import items_read
+
+    _illnesses(athlete)
+    monkeypatch.setattr(items_read, "items_readable", lambda session: False)
+    wellness = _mcp("session_context", CLOCK, activity_key=RUN_KEY)["wellness"]
+    assert wellness["illnesses"] == []
+    assert wellness["illnesses_note"] == items_read.ILLNESS_NOT_READ
+
+
+def _self_report(s, key: str, started: dt.datetime, *, clock: str | None) -> None:
+    """A self-report given a clock time (``clock``), or none and stored at the local-noon placeholder."""
+    add_activity(s, started, sport=SportType.RUN, minutes=30, key=key, provider="manual", generated_by="manual",
+                 raw_data={"sport": "run", **({"start_time": clock} if clock else {})})
+
+
+def test_the_activities_since_count_whole_days_and_never_a_logs_placeholder(athlete):
+    """The code review's second finding: the activities since an illness are counted by day, the days after its
+    last day and before the session's, so no clock time is read. Of the evening ride's own day, the morning run,
+    a log given 08:00 and one given no clock time (stored at the noon placeholder) are none of them counted; the
+    placeholder once counted as before the ride."""
+    _illnesses(athlete)
+    with use_athlete(athlete), open_session() as s:
+        _self_report(s, "man_ctxtimed01", dt.datetime(2026, 10, 12, 8, 0, tzinfo=COPENHAGEN), clock="08:00")
+        _self_report(s, "man_ctxnoon001", dt.datetime(2026, 10, 12, 12, 0, tzinfo=COPENHAGEN), clock=None)
+    wellness = _mcp("session_context", CLOCK, activity_key=RIDE_KEY)["wellness"]
+    since = {i["id"]: i.get("activities_since") for i in wellness["illnesses"]}
+    assert since == {"i_ctxill000004": 2, "i_ctxill000001": 1, "i_ctxill000002": None}
+
+
+def test_a_log_given_no_clock_time_has_no_start(athlete):
+    """The code review's third finding: an untimed self-report's 12:00 is a placeholder (``activity_clock``), so
+    neither the activity nor another of the day's prints it as ``started_at``, as ``evening_before`` leaves it
+    out; a log given a clock time prints it."""
+    with use_athlete(athlete), open_session() as s:
+        _activity(s, RUN_KEY, SportType.RUN, RUN_UTC, 45, 50.0)
+        _self_report(s, "man_ctxtimed01", dt.datetime(2026, 10, 12, 8, 0, tzinfo=COPENHAGEN), clock="08:00")
+        _self_report(s, "man_ctxnoon001", dt.datetime(2026, 10, 12, 12, 0, tzinfo=COPENHAGEN), clock=None)
+    context = _mcp("session_context", CLOCK, activity_key=RUN_KEY)
+    others = {o["activity_key"]: o for o in context["day"]["other_activities"]}
+    assert others["man_ctxtimed01"]["started_at"] == "2026-10-12T08:00:00+02:00"
+    assert "started_at" not in others["man_ctxnoon001"]
+    activity = _mcp("session_context", CLOCK, activity_key="man_ctxnoon001")["activity"]
+    assert "started_at" not in activity and activity["date"] == DAY.isoformat()
+    assert _mcp("session_context", CLOCK, activity_key="man_ctxtimed01")["activity"]["started_at"] == (
+        "2026-10-12T08:00:00+02:00")

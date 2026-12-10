@@ -119,7 +119,15 @@ FIXED_MARK_CHARS = 18_000
 #: it, ``watch estimate``, the unzoned minutes left out at 0, the brief's second week without the definitions its
 #: first says, ``RPE/feel`` without ``session``, the fallback's note shorter): 6,473 (dose 5,138, weeks 1,335), the
 #: brief 23,990 with goals one line each and the phase kept; 6,341 on the label-heavy day; on D200's plan 3,986 (dose
-#: 3,092, weeks 894; the brief 22,584, no cut), from 4,012 (2026-12-10).
+#: 3,092, weeks 894; the brief 22,584, no cut), from 4,012 (2026-12-10). With the evening before the newest night
+#: and a closed illness's days and sessions since in ``latest`` (D237), seeded so both print, 6,546 and the goals and
+#: phase pushed out; paid for by trims each fact kept (each week's ``prev_week_min`` basis said once, on its sports
+#: label, and the later week's rows under ``columns above``; a day's load after a comma; the weeks' legend and the
+#: fallback's note in fewer words): 6,462 (dose 5,137, weeks 1,325), the brief 23,963 with goals one line each and
+#: the phase kept; 6,330 on the label-heavy day; on D200's plan 3,938 (dose 3,060, weeks 878; the brief 22,536, no
+#: cut); re-measured on the final PR 2, the same. With the night's habitual onset after the evening's finish and
+#: ``activities since`` (D237's post-reviews), 6,477 (dose 5,152, weeks 1,325), the brief 23,978 with goals one line
+#: each and the phase kept; 6,345 on the label-heavy day; D200's plan unchanged (2026-12-10).
 DOSE_MARK_CHARS = 6_480
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
@@ -146,11 +154,11 @@ CUT_ORDER = (
 )
 #: The cuts the fallback keeps the goals and the current phase in.
 FALLBACK_CUTS = frozenset({"goals to one line each", "phase method to the index"})
-_LEFT_OUT_REST = ("open hypotheses, drift and last changes; the index keeps rules in force, open gates and fact "
-                  "windows by id and counts the rest")
+_LEFT_OUT_REST = ("open hypotheses, drift, last changes; the index lists rules in force, open gates and fact windows, "
+                  "counts the rest")
 #: What part 1 says whenever the fallback ran. The week items' role and hours stay in the block and the
 #: dose part.
-LEFT_OUT = f"left out to fit: goals, current phase, the week items' intent, {_LEFT_OUT_REST}"
+LEFT_OUT = f"left out to fit: goals, current phase, week items' intent, {_LEFT_OUT_REST}"
 #: The same when neither the dose part nor the block could be read (:data:`DOSE_UNREAD`,
 #: :data:`BLOCK_UNREAD`): the roles and hours went too.
 LEFT_OUT_UNREAD = f"left out to fit: goals, current phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"

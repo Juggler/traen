@@ -13,9 +13,10 @@ which amends D198's "no flag"). Never a week-over-week ratio (E-S20) and never p
 acute:chronic ratio the audit refuses by design (E-S35). The table's two difference columns,
 ``vs_prev_week_min`` and ``vs_avg_28d_min``, are subtraction only, signed whole minutes of the
 figures shown beside them, whose cells carry the basis word (``done``, ``projected``), said there
-once (WORKLOG D232): an additive difference avoids the ratio's artefacts (its dependence on direction
-and on the divisor's variance), and predicts injury no better (E-S193), so it is a fact printed for a
-turn that does no arithmetic across columns, and nothing more. ``audit-no-acwr`` reads this module with the audit's
+once (WORKLOG D232; the brief says a week's ``prev_week_min`` basis once, on its label, D237): an
+additive difference avoids the ratio's artefacts (its dependence on direction and on the divisor's
+variance), and predicts injury no better (E-S193), so it is a fact printed for a turn that does no
+arithmetic across columns, and nothing more. ``audit-no-acwr`` reads this module with the audit's
 and fails a ``wow_ratio``, a division by or of a 28-day or previous-week figure, or any division in
 the functions that compute a difference (``_less``, ``_signed``, ``_sport_row``, ``_sport_change``),
 here. The only percentages are the run spike's (:func:`_run_spike`), the longest planned run
@@ -96,9 +97,10 @@ candidate read); in the brief alone, ``calibration``: recorded ÷ planned load o
 planned (``analytics.load_calibration``, E-S211), which moves with runs done and not with a write, and
 reads the thresholds of each run's day, so a write's answer leaves it out; the
 review items' deviations by cause, the latest readings as values (:func:`latest_line`: any recorded
-illness, the HRV, resting HR and sleep against the athlete's own band and the last sessions' RPE and feel, read
-by ``traen.analytics.latest_readings``, WORKLOG D232; in the brief alone, as ``calibration`` and for its reason,
-the easy runs' HR at pace, ``traen.analytics.hr_at_pace``, D235) and the check-in answer day, the next open goal
+illness, the HRV, resting HR and sleep against the athlete's own band, a late evening before their night (D237)
+and the last sessions' RPE and feel, read by ``traen.analytics.latest_readings``, WORKLOG D232; in the brief
+alone, as ``calibration`` and for its reason, the easy runs' HR at pace, ``traen.analytics.hr_at_pace``, D235)
+and the check-in answer day, the next open goal
 (and the next A goal when it differs) with the weeks to it, and the phase holding today.
 
 **At most** ``MAX_AUDIT_WEEKS`` weeks, earliest first; more are named on one line that points to
@@ -124,7 +126,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import get_args
 
 import structlog
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -143,8 +145,9 @@ from traen.analytics.audit.models import (
 )
 from traen.analytics.audit.ramp import compared_on, km_text, spike_percent
 from traen.analytics.audit.recovery import STREAK_CAP_DAYS
+from traen.analytics.evening_finish import Evening
 from traen.analytics.intensity_done import SportIntensity, ZoningAnchor
-from traen.analytics.latest_readings import LatestReadings, Rated, Reading
+from traen.analytics.latest_readings import LatestReadings, Rated, Reading, Since
 from traen.analytics.load_calibration import CALIBRATION_DAYS, RunCalibration
 from traen.analytics.plan_measures import DoneOfPlannedSport
 from traen.analytics.threshold_state.models import AnchorId, StalenessBand
@@ -216,6 +219,10 @@ class DoseWeek(BaseModel):
     week: str
     #: TSV, one row per sport (:data:`SPORT_COLUMNS`).
     sports: str
+    #: How the ``prev_week_min`` cells read the week before (``RampSection.prev_week_basis``: ``done``,
+    #: ``done+planned`` or ``planned``), the word each of them carries; the brief says it once per week instead
+    #: (:func:`dose_lines`). Not in the write's answer, whose cells say it.
+    prev_week_basis: str | None = Field(default=None, exclude=True)
     run_spike: str | None = None
     intensity: str
     hard: str
@@ -476,6 +483,7 @@ def render_week(week: WeekAudit, *, item: WeekFormat | None, today: dt.date) -> 
         iso_week=week.iso_week,
         week=week_line(item, week, today=today),
         sports=tsv_table([_sport_row(r, prev_basis=ramp.prev_week_basis) for r in ramp.sports], columns=SPORT_COLUMNS),
+        prev_week_basis=ramp.prev_week_basis,
         run_spike=_run_spike(ramp.sports),
         intensity=_intensity_text(week),
         hard=_hard_text(week),
@@ -543,11 +551,11 @@ def _at_least(value: float, lower_bound: bool) -> str:
 
 
 def _day_line(day: PlannedDay) -> str:
-    """``Mon 2026-12-07 swim 60 easy · rehab 20 = 80 min · load 52``; a rest day opens with ``rest``; a
+    """``Mon 2026-12-07 swim 60 easy · rehab 20 = 80 min, load 52``; a rest day opens with ``rest``; a
     session whose duration is unresolved prints ``?`` and the day's figures ``≥`` (:func:`_at_least`)."""
     held = [*(_session_words(s) for s in day.sessions),
             *(f"{c.sport} {_n(c.minutes)} commitment" for c in day.commitments)]
-    total = (f" = {_at_least(day.minutes, day.lower_bound)} min · load {_at_least(day.load, day.lower_bound)}"
+    total = (f" = {_at_least(day.minutes, day.lower_bound)} min, load {_at_least(day.load, day.lower_bound)}"
              if held else "")
     return f"{weekday_abbr(day.date)} {day.date.isoformat()} " + " · ".join(["rest"] * day.rest + held) + total
 
@@ -966,31 +974,53 @@ def _reading(reading: Reading | None, metric: str, newest: dt.date, *, ill_in_he
             f"{_value(reading.median_28d, spec)} ({nights}) {reading.word}, {_three_nights(reading)}")
 
 
-def _readings_text(readings: dict[str, Reading | None]) -> str:
+def evening_text(evening: Evening) -> str:
+    """``after bike endurance 150 min to 22:40, onset 23:40``: the evening's last finish, its sport, the linked
+    session's workout type, its minutes and its end on the athlete's clock, then the night's habitual onset
+    (``evening_finish``, WORKLOG D237)."""
+    finish = evening.finish
+    if finish is None:
+        return ""
+    onset = evening.onset_clock()
+    return " ".join(w for w in ("after", finish.sport, finish.workout_type, f"{finish.minutes} min",
+                                f"to {finish.clock()}") if w) + (f", onset {onset}" if onset else "")
+
+
+def _readings_text(readings: dict[str, Reading | None], evening: Evening | None = None) -> str:
     """The readings under :data:`READINGS_HEAD` (:data:`READINGS_HEAD_ILL` when every reading's reference left ill
-    nights out), headed by the newest of their nights, each other night named on its reading alone."""
+    nights out), headed by the newest of their nights, each other night named on its reading alone; then, when the
+    evening before that night ended late (``evening_finish.Evening.late``), its last finish and the night's onset
+    (:func:`evening_text`)."""
     present = [r for r in readings.values() if r is not None]
     if not present:
         return f"HRV, resting HR and sleep none in {STATE_DAYS} days"
     newest = max(r.night for r in present)
     ill = all(r.ill_28d for r in present)
     return (f"to {newest.isoformat()}, {READINGS_HEAD_ILL if ill else READINGS_HEAD}: "
-            + "; ".join(_reading(r, metric, newest, ill_in_head=ill) for metric, r in readings.items()))
+            + "; ".join([*(_reading(r, metric, newest, ill_in_head=ill) for metric, r in readings.items()),
+                         *([evening_text(evening)] if evening is not None and evening.finish else [])]))
 
 
-def _illness_text(spans: Sequence[IllnessSpan] | None) -> str:
+def _illness_text(spans: Sequence[IllnessSpan] | None, since: Mapping[str, Since] | None = None) -> str:
     """The open illnesses by id and first day and the closed ones by id and days (``IllnessSpan.agent_view``),
-    or that illness was not read."""
+    each closed on a dated day with the days since and the activities recorded after it (``latest_readings.Since``:
+    ``4d ago, 2 activities since``), or that illness was not read."""
     from traen.plan.items_read import ILLNESS_NOT_READ
 
     if spans is None:
         return f"illness {ILLNESS_NOT_READ}"
     if not spans:
         return f"no illness in {STATE_DAYS} days"
-    listed = [span.agent_view() for span in spans]
+
+    def closed(span: IllnessSpan, view: dict) -> str:
+        after = (since or {}).get(span.id)
+        return f"{view['id']} {view['first_day']} to {view['last_day']}" + (
+            f", {after.days}d ago, {after.activities} {'activity' if after.activities == 1 else 'activities'} since"
+            if after is not None else "")
+
     return "illness " + ", ".join(
-        f"{v['id']} open since {v['first_day']}" if span.is_open else f"{v['id']} {v['first_day']} to {v['last_day']}"
-        for span, v in zip(spans, listed, strict=True))
+        f"{v['id']} open since {v['first_day']}" if span.is_open else closed(span, v)
+        for span, v in ((span, span.agent_view()) for span in spans))
 
 
 #: The feel's scale, said once, after the label that first names it (WORKLOG D235).
@@ -1010,14 +1040,16 @@ def _rated_text(rated: Sequence[Rated]) -> str:
 
 
 def latest_line(latest: LatestReadings, answer_day: dt.date | None, hr_at_pace: str | None = None) -> str:
-    """``latest``: any recorded illness first, then the readings against the athlete's own band, the last
+    """``latest``: any recorded illness first (a closed one with the days and activities since it, D237), then the
+    readings against the athlete's own band and a late evening before their night with its onset (D237), the last
     session RPEs and feels, in the brief the easy runs' HR at pace (``hr_at_pace``, as
     ``hr_at_pace.hr_at_pace_text`` prints it, WORKLOG D235; None in a write's answer) and the check-in answer
-    day, each dated (``traen.analytics.latest_readings``, WORKLOG D232). Values and the view's own words, no
-    verdict."""
+    day, each dated
+    (``traen.analytics.latest_readings``, WORKLOG D232). Values and the view's own words, no verdict."""
     answer = answer_day.isoformat() if answer_day else f"none in {STATE_DAYS} days"
-    return " · ".join([_illness_text(latest.illnesses), _readings_text(latest.readings), _rated_text(latest.rated),
-                       *([hr_at_pace] if hr_at_pace is not None else []), f"check-in answer {answer}"])
+    return " · ".join([_illness_text(latest.illnesses, latest.since), _readings_text(latest.readings, latest.evening),
+                       _rated_text(latest.rated), *([hr_at_pace] if hr_at_pace is not None else []),
+                       f"check-in answer {answer}"])
 
 
 def _weeks_to(day: dt.date, today: dt.date) -> str:
@@ -1174,34 +1206,51 @@ def _labelled(label: str, value: str) -> list[str]:
     return [f"{label}:", *value.splitlines()] if "\t" in value else [f"{label}: {value}"]
 
 
+def _basis_once(sports: str, basis: str | None) -> tuple[str, str | None]:
+    """``sports`` with the basis word taken off its ``prev_week_min`` cells, and ``prev week <basis>`` for the
+    label that says it once; ``sports`` as it is and None when no cell carries it (every one ``-``). One basis
+    per week (``RampSection.prev_week_basis``), so the word said once is the word each cell said."""
+    lines = sports.split("\n")
+    columns = lines[0].split("\t")
+    if basis is None or "prev_week_min" not in columns:
+        return sports, None
+    at, suffix, said = columns.index("prev_week_min"), f" {basis}", False
+    for n, row in enumerate(lines[1:], start=1):
+        cells = row.split("\t")
+        if cells[at].endswith(suffix):
+            cells[at], said = cells[at].removesuffix(suffix), True
+            lines[n] = "\t".join(cells)
+    return ("\n".join(lines), f"prev week {basis}") if said else (sports, None)
+
+
 def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
     """A dose as plain lines, each field under the name ``put_sessions``' ``dose`` gives it: the
     state, then each week headed by its ISO week (and its name in ``names``) and its ``week`` line. The
-    sports tables' column names are said once, over the first week's; a later week's rows name that week's
-    columns as theirs; and what the flat-rate swims and the training days in a row count
+    sports tables' column names are said once, over the first week's, and a later week's rows sit under
+    ``sports (columns above)``; each week's ``prev_week_min`` basis is said once, on its label
+    (:func:`_basis_once`, WORKLOG D237); and what the flat-rate swims and the training days in a row count
     (:data:`FLAT_RATE_APART`, :data:`STREAK_SCOPE`) is said on the first week that prints it alone (WORKLOG
-    D235). No
-    ``changed`` and no ``audit_flags``: the brief reads no write (WORKLOG D231)."""
+    D235). No ``changed`` and no ``audit_flags``: the brief reads no write (WORKLOG D231)."""
     names = names or {}
     state = dose.state
     lines = [f"goal: {state.goal}", f"phase: {state.phase}", *_labelled("absorbed_28d", state.absorbed_28d),
              f"intensity_28d: {state.intensity_28d}", f"anchors: {state.anchors}",
              *([f"calibration: {state.calibration}"] if state.calibration is not None else []),
              f"deviations_28d: {state.deviations_28d}", f"latest: {state.latest}"]
-    headed: str | None = None
-    apart_said = False
+    headed = apart_said = False
     for index, week in enumerate(dose.weeks):
         name = f" {names[week.iso_week]}" if week.iso_week in names else ""
         line = week.week.replace(FLAT_RATE_APART, "") if apart_said else week.week
         apart_said = apart_said or FLAT_RATE_APART in week.week
         days = week.days[0].replace(STREAK_SCOPE, "", 1) if index else week.days[0]
         lines.append(f"{week.iso_week}{name}: {line}")
-        header, _, rows = week.sports.partition("\n")
-        if headed is not None and header == "\t".join(SPORT_COLUMNS) and rows:
-            lines += [f"sports ({headed}'s columns):", *rows.splitlines()]
+        sports, basis = _basis_once(week.sports, week.prev_week_basis)
+        header, _, rows = sports.partition("\n")
+        if headed and header == "\t".join(SPORT_COLUMNS) and rows:
+            lines += [f"sports (columns above{f', {basis}' if basis else ''}):", *rows.splitlines()]
         else:
-            lines += _labelled("sports", week.sports)
-            headed = headed or week.iso_week
+            lines += _labelled(f"sports ({basis})" if basis else "sports", sports)
+            headed = True
         if week.run_spike is not None:
             lines.append(f"run_spike: {week.run_spike}")
         lines += [f"intensity: {week.intensity}", f"hard: {week.hard}", f"days: {days}", *week.days[1:]]
