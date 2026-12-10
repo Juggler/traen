@@ -145,7 +145,7 @@ from traen.analytics.audit.models import (
 )
 from traen.analytics.audit.ramp import compared_on, km_text, spike_percent
 from traen.analytics.audit.recovery import STREAK_CAP_DAYS
-from traen.analytics.evening_finish import Finish
+from traen.analytics.evening_finish import Evening
 from traen.analytics.intensity_done import SportIntensity, ZoningAnchor
 from traen.analytics.latest_readings import LatestReadings, Rated, Reading, Since
 from traen.analytics.load_calibration import CALIBRATION_DAYS, RunCalibration
@@ -974,17 +974,23 @@ def _reading(reading: Reading | None, metric: str, newest: dt.date, *, ill_in_he
             f"{_value(reading.median_28d, spec)} ({nights}) {reading.word}, {_three_nights(reading)}")
 
 
-def evening_text(finish: Finish) -> str:
-    """``after bike endurance 150 min to 22:40``: the evening's last finish, its sport, the linked session's
-    workout type, its minutes and its end on the athlete's clock (``evening_finish``, WORKLOG D237)."""
+def evening_text(evening: Evening) -> str:
+    """``after bike endurance 150 min to 22:40, onset 23:40``: the evening's last finish, its sport, the linked
+    session's workout type, its minutes and its end on the athlete's clock, then the night's habitual onset
+    (``evening_finish``, WORKLOG D237)."""
+    finish = evening.finish
+    if finish is None:
+        return ""
+    onset = evening.onset_clock()
     return " ".join(w for w in ("after", finish.sport, finish.workout_type, f"{finish.minutes} min",
-                                f"to {finish.clock()}") if w)
+                                f"to {finish.clock()}") if w) + (f", onset {onset}" if onset else "")
 
 
-def _readings_text(readings: dict[str, Reading | None], evening: Finish | None = None) -> str:
+def _readings_text(readings: dict[str, Reading | None], evening: Evening | None = None) -> str:
     """The readings under :data:`READINGS_HEAD` (:data:`READINGS_HEAD_ILL` when every reading's reference left ill
     nights out), headed by the newest of their nights, each other night named on its reading alone; then, when the
-    evening before that night ended late (``evening_finish.late_finish``), its last finish (:func:`evening_text`)."""
+    evening before that night ended late (``evening_finish.Evening.late``), its last finish and the night's onset
+    (:func:`evening_text`)."""
     present = [r for r in readings.values() if r is not None]
     if not present:
         return f"HRV, resting HR and sleep none in {STATE_DAYS} days"
@@ -992,13 +998,13 @@ def _readings_text(readings: dict[str, Reading | None], evening: Finish | None =
     ill = all(r.ill_28d for r in present)
     return (f"to {newest.isoformat()}, {READINGS_HEAD_ILL if ill else READINGS_HEAD}: "
             + "; ".join([*(_reading(r, metric, newest, ill_in_head=ill) for metric, r in readings.items()),
-                         *([evening_text(evening)] if evening is not None else [])]))
+                         *([evening_text(evening)] if evening is not None and evening.finish else [])]))
 
 
 def _illness_text(spans: Sequence[IllnessSpan] | None, since: Mapping[str, Since] | None = None) -> str:
     """The open illnesses by id and first day and the closed ones by id and days (``IllnessSpan.agent_view``),
     each closed on a dated day with the days since and the activities recorded after it (``latest_readings.Since``:
-    ``4d ago, 2 sessions since``), or that illness was not read."""
+    ``4d ago, 2 activities since``), or that illness was not read."""
     from traen.plan.items_read import ILLNESS_NOT_READ
 
     if spans is None:
@@ -1009,7 +1015,8 @@ def _illness_text(spans: Sequence[IllnessSpan] | None, since: Mapping[str, Since
     def closed(span: IllnessSpan, view: dict) -> str:
         after = (since or {}).get(span.id)
         return f"{view['id']} {view['first_day']} to {view['last_day']}" + (
-            f", {after.days}d ago, {_plural(after.sessions, 'session')} since" if after is not None else "")
+            f", {after.days}d ago, {after.activities} {'activity' if after.activities == 1 else 'activities'} since"
+            if after is not None else "")
 
     return "illness " + ", ".join(
         f"{v['id']} open since {v['first_day']}" if span.is_open else closed(span, v)
@@ -1033,10 +1040,11 @@ def _rated_text(rated: Sequence[Rated]) -> str:
 
 
 def latest_line(latest: LatestReadings, answer_day: dt.date | None, hr_at_pace: str | None = None) -> str:
-    """``latest``: any recorded illness first (a closed one with the days and sessions since it, D237), then the
-    readings against the athlete's own band and a late evening before their night (D237), the last session RPEs
-    and feels, in the brief the easy runs' HR at pace (``hr_at_pace``, as ``hr_at_pace.hr_at_pace_text`` prints
-    it, WORKLOG D235; None in a write's answer) and the check-in answer day, each dated
+    """``latest``: any recorded illness first (a closed one with the days and activities since it, D237), then the
+    readings against the athlete's own band and a late evening before their night with its onset (D237), the last
+    session RPEs and feels, in the brief the easy runs' HR at pace (``hr_at_pace``, as
+    ``hr_at_pace.hr_at_pace_text`` prints it, WORKLOG D235; None in a write's answer) and the check-in answer
+    day, each dated
     (``traen.analytics.latest_readings``, WORKLOG D232). Values and the view's own words, no verdict."""
     answer = answer_day.isoformat() if answer_day else f"none in {STATE_DAYS} days"
     return " · ".join([_illness_text(latest.illnesses, latest.since), _readings_text(latest.readings, latest.evening),

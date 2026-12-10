@@ -1,41 +1,46 @@
 """An activity's clock: when it ended, and whether it has a clock time at all (WORKLOG D237).
 
-- **Its end** (:func:`activity_end`): its start plus its timer's minutes (``duration_minutes``), the span the
-  matching and the supersession take it to fill; a pause inside it is not counted, so a paused session ended
-  that much later than this says.
+- **Its end** (:func:`activity_end`): its start plus the longer of its timer's minutes (``duration_minutes``)
+  and the recording's elapsed time, pauses included: the listing's ``elapsedDuration``, else the detail's
+  ``summaryDTO.elapsedDuration`` (the transformer fills the one from the other the same way,
+  ``transformers.garmin._listing_with_detail``), an elapsed time beyond ``swim_load.SWIM_CLOCK_SANITY_SECONDS``
+  ignored as the swim's load ignores it (``swim_load.swim_clock_seconds``, the one rule). The timer alone where
+  neither is stored: every self-report.
 - **No clock time** (:func:`untimed`): a self-report or an import logged with no start time
   (``ManualActivityLog.start_time`` None) is stored at local noon, a placeholder that keeps it on its day
   (``ManualActivityLog.started_at_utc``), not a time it happened. It has neither a start nor an end on the
   clock, and every reader of a clock time leaves it out: the overview's daily ``end`` and its sessions'
-  ``start``, the evening's last finish (``evening_finish``) and the query snapshot's ``start_local`` and
-  ``end_local``. Every Garmin row, a session typed into Garmin Connect included, has its clock time.
+  ``start``, the evening's last finish (``evening_finish``), ``session_context``'s ``started_at`` and the query
+  snapshot's ``start_local`` and ``end_local``. Every Garmin row, a session typed into Garmin Connect included,
+  has its clock time.
+- **One read** (:func:`raw_clocks`): what the raw rows say of both, two light columns each; the overview, the
+  query snapshot, the evening's last finish and ``session_context`` read it, and nothing else.
 - **On the athlete's clock** (:func:`clock_text`): ``HH:MM``, with ``+1`` when it ended on a day after the one
-  it started (a swim from 23:10 to 00:20 ends ``00:20+1``).
+  given (a swim from 23:10 to 00:20 ends ``00:20+1``).
 """
 
 from __future__ import annotations
 
 import datetime as dt
 import uuid
-from collections.abc import Iterable
-from typing import Any
+from collections.abc import Iterable, Mapping
+from typing import Any, NamedTuple
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from traen.db.models import RawActivity
+from traen.swim_load import swim_clock_seconds
 from traen.timezone import athlete_local, naive_utc
 
 
-def activity_end(activity: Any) -> dt.datetime:
-    """The activity's end, naive UTC as the store keeps its start: the start plus its timer's minutes."""
-    return naive_utc(activity.started_at) + dt.timedelta(minutes=activity.duration_minutes or 0)
+class RawClock(NamedTuple):
+    """What a raw row says of its activity's clock (:func:`raw_clocks`)."""
 
-
-def stated_start_time() -> Any:
-    """The raw row's stated clock time, as a column: a self-report's ``start_time`` (null when none was given).
-    A Garmin payload has no such key, and every Garmin row has its clock time."""
-    return RawActivity.raw_data["start_time"].as_string()
+    #: False for a self-report or an import given no clock time (:func:`untimed`).
+    timed: bool
+    #: The recording's elapsed seconds, pauses included; None where none is stored (every self-report).
+    elapsed_s: float | None
 
 
 def untimed(provider: str, start_time: str | None) -> bool:
@@ -43,20 +48,57 @@ def untimed(provider: str, start_time: str | None) -> bool:
     return provider == "manual" and not start_time
 
 
-def untimed_raw_ids(session: Session, raw_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
-    """Of ``raw_ids``, those with no clock time (:func:`untimed`): one read of two light columns."""
-    wanted = list(set(raw_ids))
-    if not wanted:
-        return set()
-    rows = session.execute(
-        select(RawActivity.id, RawActivity.provider, stated_start_time()).where(RawActivity.id.in_(wanted))
+def _seconds(text: str | None) -> float | None:
+    """A stored JSON number, read back as text, in seconds; None for none or for anything that is no number."""
+    try:
+        return float(text) if text is not None else None
+    except ValueError:
+        return None
+
+
+def raw_clocks(session: Session, raw_ids: Iterable[uuid.UUID] | None = None) -> dict[uuid.UUID, RawClock]:
+    """Each raw row's :class:`RawClock`, of ``raw_ids`` or, with None, of every row in scope: one read of the
+    stated clock time and the elapsed time, the detail's read only where the listing has none (``COALESCE``
+    stops at the first)."""
+    data, detail = RawActivity.raw_data, RawActivity.detail_data
+    query = select(
+        RawActivity.id, RawActivity.provider, data["start_time"].as_string(),
+        func.coalesce(data["elapsedDuration"].as_string(), detail[("summaryDTO", "elapsedDuration")].as_string()),
     )
-    return {raw_id for raw_id, provider, start_time in rows if untimed(provider, start_time)}
+    if raw_ids is not None:
+        wanted = list(set(raw_ids))
+        if not wanted:
+            return {}
+        query = query.where(RawActivity.id.in_(wanted))
+    return {raw_id: RawClock(timed=not untimed(provider, start_time), elapsed_s=_seconds(elapsed))
+            for raw_id, provider, start_time, elapsed in session.execute(query)}
+
+
+def activity_end(activity: Any, elapsed_s: float | None) -> dt.datetime:
+    """The activity's end, naive UTC as the store keeps its start: the start plus the longer of its timer and
+    ``elapsed_s`` (the module docstring)."""
+    timer = float(activity.duration_minutes or 0) * 60.0
+    return naive_utc(activity.started_at) + dt.timedelta(seconds=swim_clock_seconds(timer, elapsed_s))
+
+
+def clocked_end(activity: Any, clocks: Mapping[uuid.UUID, RawClock]) -> dt.datetime | None:
+    """``activity``'s end (:func:`activity_end`) by its raw row's clock in ``clocks``; None when it has no clock
+    time. A row ``clocks`` does not hold reads as a timed one with no elapsed time."""
+    clock = clocks.get(activity.raw_activity_id)
+    if clock is None:
+        return activity_end(activity, None)
+    return activity_end(activity, clock.elapsed_s) if clock.timed else None
+
+
+def has_clock_time(activity: Any, clocks: Mapping[uuid.UUID, RawClock]) -> bool:
+    """Whether ``activity`` has a clock time by ``clocks`` (a row they do not hold has)."""
+    clock = clocks.get(activity.raw_activity_id)
+    return clock is None or clock.timed
 
 
 def clock_text(end: dt.datetime, day: dt.date, zone: dt.tzinfo | None = None) -> str:
-    """``end`` (naive UTC) on the athlete's clock as ``HH:MM``, ``+1`` after when it fell on a day after ``day``,
-    the day its activity started."""
+    """``end`` (naive UTC) on the athlete's clock as ``HH:MM``, ``+1`` after when it fell on a day after
+    ``day``."""
     local = athlete_local(end, zone)
     later = (local.date() - day).days
     return local.strftime("%H:%M") + (f"+{later}" if later > 0 else "")

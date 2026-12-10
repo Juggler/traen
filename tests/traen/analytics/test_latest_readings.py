@@ -244,7 +244,7 @@ def test_a_closed_illness_carries_the_days_from_its_last_day_and_the_activities_
             add_activity(s, dt.datetime.combine(_day(n), dt.time(7), tzinfo=dt.UTC), minutes=30, key=f"since-{n}")
     latest = _read(athlete)
     assert [span.id for span in latest.illnesses] == ["i_illsince0001", "i_illopen00003"]
-    assert latest.since == {"i_illsince0001": Since(days=4, sessions=3)}
+    assert latest.since == {"i_illsince0001": Since(days=4, activities=3)}
 
 
 def test_the_evening_before_the_newest_night_is_named_when_it_ended_late(athlete):
@@ -260,4 +260,6 @@ def test_the_evening_before_the_newest_night_is_named_when_it_ended_late(athlete
         add_activity(s, dt.datetime.combine(_day(1), dt.time(20), tzinfo=dt.UTC), sport=SportType.BIKE,
                      minutes=90, key="late-ride")
         latest = read_latest(s, first=FIRST, today=TODAY)
-    assert latest.evening is not None and (latest.evening.activity_key, latest.evening.day) == ("late-ride", _day(1))
+    evening = latest.evening
+    assert evening is not None and evening.late and evening.onset_clock() == "22:00"
+    assert evening.finish is not None and (evening.finish.activity_key, evening.finish.day) == ("late-ride", _day(1))

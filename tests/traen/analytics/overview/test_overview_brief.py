@@ -375,9 +375,9 @@ def test_a_commute_ride_is_listed_and_the_commitment_never_named(athlete):
 
 def test_each_day_names_when_its_last_session_ended_and_a_log_with_no_clock_time_has_none():
     """WORKLOG D237: the daily table's ``end`` is the clock time the day's last session ended, ``+1`` past
-    midnight; a self-report or import given no clock time is stored at noon as a placeholder, so it neither ends
-    a day nor prints a start in the session list (before D237 an import printed its noon and a log given a clock
-    time printed none)."""
+    midnight, its elapsed time counted (the 60-minute run paused for 15 ends at 19:15); a self-report or import
+    given no clock time is stored at noon as a placeholder, so it neither ends a day nor prints a start in the
+    session list (before D237 an import printed its noon and a log given a clock time printed none)."""
     from traen.timezone import athlete_local, athlete_zone
 
     athlete_id = provision_user(SUBJECT)
@@ -388,7 +388,7 @@ def test_each_day_names_when_its_last_session_ended_and_a_log_with_no_clock_time
             return dt.datetime.combine(day, dt.time(hour, minute), tzinfo=zone)
 
         one, two, three = (today - dt.timedelta(days=n) for n in (1, 2, 3))
-        _activity(s, sport=SportType.RUN, start=local(one, 18), minutes=60)
+        _activity(s, sport=SportType.RUN, start=local(one, 18), minutes=60, raw_data={"elapsedDuration": 4500.0})
         _activity(s, sport=SportType.STRENGTH, start=local(one, 12), minutes=600, provider="manual",
                   raw_data={"source": "dashboard"}, data_tier="manual")
         _activity(s, sport=SportType.RUN, start=local(two, 12), minutes=50, km=10.0, provider="manual",
@@ -401,7 +401,7 @@ def test_each_day_names_when_its_last_session_ended_and_a_log_with_no_clock_time
     head = "date\tdow\tsessions\tend\t"
     table = text[text.index(head):text.index("## 12. Every session")].splitlines()
     ends = {cells[0]: cells[3] for cells in (row.split("\t") for row in table[1:]) if len(cells) > 3}
-    assert (ends[one.isoformat()], ends[two.isoformat()], ends[three.isoformat()]) == ("19:00", "", "00:20+1")
+    assert (ends[one.isoformat()], ends[two.isoformat()], ends[three.isoformat()]) == ("19:15", "", "00:20+1")
     listed = text[text.index("## 12. Every session"):]
     starts = sorted((cells[0], cells[2], cells[1]) for cells in (row.split("\t") for row in listed.splitlines())
                     if len(cells) > 3 and cells[0][:4].isdigit())

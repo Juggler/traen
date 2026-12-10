@@ -851,7 +851,8 @@ class BriefProvenance(BaseModel):
 #: A start time as the context serves it: the athlete's clock, with the offset, so an ISO
 #: reader takes the instant it is. The naive UTC clock face it served read as local time,
 #: one to two hours early in Copenhagen (bug hunt BH-38).
-_STARTED_AT = "The start on the athlete's clock, ISO 8601 with its UTC offset."
+_STARTED_AT = ("The start on the athlete's clock, ISO 8601 with its UTC offset; absent for a self-report given no "
+               "clock time.")
 
 
 class ContextActivity(BaseModel):
@@ -863,7 +864,7 @@ class ContextActivity(BaseModel):
     activity_key: str
     flagged: str | None = Field(default=None, description=_FLAGGED)
     date: str
-    started_at: str = Field(description=_STARTED_AT)
+    started_at: str | None = Field(default=None, description=_STARTED_AT)
     sport: str
     title: str | None = None
     minutes: int
@@ -923,7 +924,7 @@ class ContextOtherActivity(BaseModel):
 
     activity_key: str
     sport: str
-    started_at: str = Field(description=_STARTED_AT)
+    started_at: str | None = Field(default=None, description=_STARTED_AT)
     minutes: int
     load: float | None = None
     matched_session_id: str | None = None
@@ -977,7 +978,8 @@ class WellnessMetricValue(BaseModel):
 
 
 class ContextEvening(BaseModel):
-    """The last session to end on the day before a morning (``evening_finish.last_finish``, WORKLOG D237)."""
+    """The last session to end the evening before a morning, and that night's habitual sleep onset
+    (``evening_finish.evening_before``, WORKLOG D237)."""
 
     model_config = _CFG
 
@@ -985,7 +987,12 @@ class ContextEvening(BaseModel):
     sport: str
     workout_type: str | None = Field(default=None, description="The linked planned session's workout type.")
     minutes: int
-    ended_at: str = Field(description="Its end on the athlete's clock, with the offset: start plus its minutes.")
+    ended_at: str = Field(description="Its end on the athlete's clock, with the offset: its start plus the longer "
+                          "of its minutes and its elapsed time.")
+    habitual_onset: str | None = Field(
+        default=None, description="The night's habitual sleep onset, HH:MM on the athlete's clock: the median sleep "
+        "start of the 28 nights before, a recorded illness's left out; absent with fewer than 14.",
+    )
 
 
 class ContextWellnessDay(BaseModel):
@@ -1003,7 +1010,8 @@ class ContextWellnessDay(BaseModel):
     note: str | None = None
     evening_before: ContextEvening | None = Field(
         default=None,
-        description="The last session to end the day before, a log with no clock time left out; absent when none.",
+        description="The last session to end from the day before's noon to the night's sleep start, a log with no "
+        "clock time left out; absent when none.",
     )
 
 
@@ -1018,8 +1026,9 @@ class ContextIllness(BaseModel):
     days_before: int | None = Field(
         default=None, description="Days from its last day to the session's, when it closed before that day.",
     )
-    sessions_since: int | None = Field(
-        default=None, description="Activities recorded after its last day and before this one, when it closed before.",
+    activities_since: int | None = Field(
+        default=None, description="Activities on the days after its last day and before the session's, when it "
+        "closed before.",
     )
 
 

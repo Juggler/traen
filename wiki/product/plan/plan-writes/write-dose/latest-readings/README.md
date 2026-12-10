@@ -7,8 +7,8 @@ depends_on: [wellness-baselines, illness-record, perceived-effort]
 
 # Latest readings
 
-Once per answer, the dose names any illness open or with a day in the 28 days, by id and its
-days, a closed one with its [days and sessions since](days-since-illness/README.md); then HRV,
+Once per answer the dose names any illness open or with a day in the 28 days, by id and its
+days, a closed one with its [days and activities since](days-since-illness/README.md); then HRV,
 resting HR and sleep, each its 7-day mean and nights against the median and nights of the 28 nights
 before its seven, the view's word (`provisional` too while a band is) and the last three nights' mean,
 as the wellness read gives them on its ill days, and a [late evening before](late-evening-finish/README.md)

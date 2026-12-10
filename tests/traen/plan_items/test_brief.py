@@ -512,7 +512,11 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # print: 6,546 on the peak day (dose 5,205, weeks 1,341), goals and phase out, and 6,414 on the label-heavy day, its
 # brief 24,088 over the default; trimmed (``DOSE_MARK_CHARS`` says how): 6,462 on the peak day (dose 5,137 at
 # character 312, 21.4 %; the weeks 1,325 at 5,471, 5.5 %; ``latest`` 619 to 686, a write's 494 to 561), the brief
-# 23,963 with goals and phase kept; 6,330 on the label-heavy day, its brief 23,919 (2026-12-10).
+# 23,963 with goals and phase kept; 6,330 on the label-heavy day, its brief 23,919 (2026-12-10). With the night's
+# habitual onset after the evening's finish (``, onset 21:25``) and ``activities since`` for ``sessions since`` (the
+# science post-review's shoulds 1 and 4): 6,477 on the peak day (dose 5,152, weeks 1,325; ``latest`` 701, a write's
+# 576), the brief 23,978 with goals and phase kept, 3 under the mark and 22 under the default; 6,345 on the
+# label-heavy day, its brief 23,934 (2026-12-10).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -545,8 +549,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     calibration = "\ncalibration: recorded run load median 1.10 of planned, 60 days (n 6,"
     assert calibration in _section(peak.text, "training dose")
     assert "by distance: est. 17.3 km (all laps, 90 days)" in _section(peak.text, "training dose")
-    assert "illness i_000000009301 2026-11-09 to 2026-11-12, 17d ago, 14 sessions since, " in latest
-    assert "normal, 433; after bike endurance 150 min to 21:00 · RPE/feel" in latest
+    assert "illness i_000000009301 2026-11-09 to 2026-11-12, 17d ago, 14 activities since, " in latest
+    assert "normal, 433; after bike endurance 150 min to 21:00, onset 21:25 · RPE/feel" in latest
     assert dose + weeks <= DOSE_MARK_CHARS
     assert peak.fixed_chars - dose - weeks <= FIXED_MARK_CHARS
     assert peak.fixed_chars <= DEFAULT_CHARS and not peak.over_budget
@@ -568,7 +572,9 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # line names no tool since (D236): the peak day 22,627, the three lines 483 at 9,473 (2.1 %), goals and phase
 # left out; the label-heavy day 23,995, the line 54 at 11,282 (0.2 %) (2026-12-10).
 # Joined with D237's ``latest`` and trims: the peak day 22,600, the three lines 483 at 9,446 (2.1 %), goals and phase
-# left out; the label-heavy day 23,968, the line 54 at 11,255 (0.2 %), 32 to spare (2026-12-10).
+# left out; the label-heavy day 23,968, the line 54 at 11,255 (0.2 %), 32 to spare (2026-12-10). With the onset and
+# ``activities since`` in ``latest``: the peak day 22,615 (the lines at 9,461), the label-heavy day 23,983 (the line
+# at 11,270), 17 to spare (2026-12-10).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:

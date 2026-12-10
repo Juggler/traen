@@ -723,8 +723,10 @@ def test_a_statement_longer_than_the_limit_is_refused(empty_snapshot):
 
 
 def test_clock_times_heart_rate_load_and_sleep_windows_are_typed_and_null_where_unknown():
-    """WORKLOG D237: an activity's end is its start plus its timer's minutes; a log given no clock time has
-    neither (its stored noon is a placeholder: before D237 ``start_local`` printed it); ``hr_load`` is the stored
+    """WORKLOG D237: an activity's end is its start plus the longer of its timer's minutes and its elapsed time
+    (the listing's, else the detail's: a run paused for 13 minutes ends 60 minutes after its start, not 47); a
+    log given no clock time has neither (its stored noon is a placeholder: before D237 ``start_local`` printed
+    it), and one given a clock time ends on its timer; ``hr_load`` is the stored
     heart-rate load, NULL where none is; a morning's sleep window is the night's, Garmin's start and end as the sync
     stored them. Each athlete reads only its own."""
     from tests.traen.wellness_fixtures import add_garmin_day
@@ -736,7 +738,8 @@ def test_clock_times_heart_rate_load_and_sleep_windows_are_typed_and_null_where_
         zone = athlete_zone()
         today = athlete_today()
         run = add_activity(s, _noon(6), sport=SportType.RUN, minutes=47, key="a-run-2", hr_load_score=58.0,
-                           load_score=55.0)
+                           load_score=55.0, raw_data={"duration": 2820.0},
+                           raw_fields={"detail_data": {"summaryDTO": {"elapsedDuration": 3600.0}}})
         add_activity(s, _noon(6), sport=SportType.SWIM, minutes=30, key="man_alice02", provider="manual",
                      raw_data={"source": "dashboard", "start_time": "06:15"}, generated_by="manual")
         add_garmin_day(s, today - dt.timedelta(days=10), sleep_min=431.0, awake_min=37.0)
@@ -745,10 +748,11 @@ def test_clock_times_heart_rate_load_and_sleep_windows_are_typed_and_null_where_
         "FROM activities"))}
     start = athlete_local(run.started_at, zone)
     assert rows["a-run-2"] == [start.strftime("%Y-%m-%d %H:%M"),
-                               (start + dt.timedelta(minutes=47)).strftime("%Y-%m-%d %H:%M"), "text", 58.0, "real"]
+                               (start + dt.timedelta(minutes=60)).strftime("%Y-%m-%d %H:%M"), "text", 58.0, "real"]
     assert rows["a-ride-1"][3:] == [None, "null"]
     assert rows["man_alice01"][:2] == [None, None]  # no clock time given: no start, no end
-    assert rows["man_alice02"][:2] != [None, None]  # a log given one has both
+    logged = dt.datetime.strptime(rows["man_alice02"][0], "%Y-%m-%d %H:%M")
+    assert rows["man_alice02"][1] == (logged + dt.timedelta(minutes=30)).strftime("%Y-%m-%d %H:%M")
     woke = dt.datetime.combine(today - dt.timedelta(days=10), dt.time(5, 30), tzinfo=dt.UTC)
     assert _rows(ALICE, ("SELECT sleep_start_local, sleep_end_local, typeof(sleep_start_local) FROM wellness "
                          f"WHERE morning_date = '{(today - dt.timedelta(days=10)).isoformat()}'")) == [[

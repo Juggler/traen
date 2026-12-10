@@ -41,10 +41,10 @@ The rules every table of it keeps (``dictionary`` says what each column means):
   the column and its dictionary row.
 - **NULL is unmeasured**, never 0, and a unit ends a column's name. A self-report or import given no clock
   time has none (``activity_clock.untimed``: its stored noon is a placeholder), so its ``start_local`` and
-  ``end_local`` are NULL; an activity's end is ``activity_clock.activity_end``'s and a night's sleep start and
-  end ``wellness_view.sleep_windows``' (WORKLOG D237).
+  ``end_local`` are NULL; an activity's end is ``activity_clock.activity_end``'s, the elapsed time counted, and a
+  night's sleep start and end ``wellness_view.sleep_windows``' (WORKLOG D237).
 
-Cost: a handful of bulk reads (the activity history, the raw rows' type and device, the reports,
+Cost: a handful of bulk reads (the activity history, the raw rows' type, device and clock, the reports,
 the weather temperatures, the laps, the peaks, the wellness rows, the plan), one plan matching
 per planned week and the threshold pipeline per sample, its sources read in one batch
 (``prime_threshold_reads``); no read per activity. Each build logs one
@@ -64,7 +64,7 @@ import structlog
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from traen.analytics.activity_clock import activity_end, stated_start_time, untimed
+from traen.analytics.activity_clock import activity_end, raw_clocks
 from traen.analytics.activity_history import all_activities
 from traen.analytics.duration_curve import RUN_MAX_CREDIBLE_SPEED_MS
 from traen.analytics.efficiency import decoupling_basis, decoupling_pct, resolve_effort, session_efficiency
@@ -276,8 +276,10 @@ class _Raw(NamedTuple):
     type_key: str | None
     source: str
     device: str | None
-    #: False for a self-report or import given no clock time (``activity_clock.untimed``).
+    #: False for a self-report or import given no clock time (``activity_clock.raw_clocks``).
     timed: bool
+    #: The recording's elapsed seconds, None where none is stored (``activity_clock.raw_clocks``).
+    elapsed_s: float | None
 
 
 def _collect(
@@ -333,23 +335,26 @@ def _day_rows(start: dt.date, end: dt.date, today: dt.date, ill: dict[dt.date, s
 
 
 def _raw_facts(session: Session) -> dict[uuid.UUID, _Raw]:
-    """Each raw row's key, provider, Garmin activity type, how it was recorded, its device and whether it has a
-    clock time: one read of five JSON fields, never the payloads."""
+    """Each raw row's key, provider, Garmin activity type, how it was recorded and its device (one read of four
+    JSON fields, never the payloads), and its clock (``activity_clock.raw_clocks``)."""
     data = RawActivity.raw_data
     rows = session.execute(
         select(
             RawActivity.id, RawActivity.provider_activity_id, RawActivity.provider,
             data["activityType"]["typeKey"].as_string(), data["manualActivity"].as_string(),
-            data["source"].as_string(), data["deviceId"].as_string(), stated_start_time(),
+            data["source"].as_string(), data["deviceId"].as_string(),
         )
     )
+    clocks = raw_clocks(session)
     facts: dict[uuid.UUID, _Raw] = {}
-    for raw_id, key, provider, type_key, typed_in, source, device, start_time in rows:
+    for raw_id, key, provider, type_key, typed_in, source, device in rows:
         if provider == "manual":
             how, type_key, device = ("import" if source == "import" else "self_report"), None, None
         else:
             how = "typed_in" if typed_in == "true" else "device"
-        facts[raw_id] = _Raw(key, provider, type_key or None, how, device or None, not untimed(provider, start_time))
+        clock = clocks.get(raw_id)
+        facts[raw_id] = _Raw(key, provider, type_key or None, how, device or None,
+                             clock is None or clock.timed, clock.elapsed_s if clock is not None else None)
     return facts
 
 
@@ -375,7 +380,7 @@ def _activity_rows(session: Session, activities: list, raws: dict, links: dict, 
             "activity_key": raw.key,
             "date": start.date().isoformat(),
             "start_local": start.strftime(_CLOCK) if raw.timed else None,
-            "end_local": athlete_local(activity_end(a), zone).strftime(_CLOCK) if raw.timed else None,
+            "end_local": athlete_local(activity_end(a, raw.elapsed_s), zone).strftime(_CLOCK) if raw.timed else None,
             **_calendar(start.date()),
             "sport": sport,
             "sub_sport": raw.type_key,

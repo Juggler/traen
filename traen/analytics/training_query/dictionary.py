@@ -101,8 +101,9 @@ TABLES: tuple[Table, ...] = (
             _c("date", "TEXT", None, "Day the session started.", DEVICE),
             _c("start_local", "TEXT", None, "Start on the athlete's clock, YYYY-MM-DD HH:MM; NULL for a self-report "
                "or import given no clock time.", DEVICE),
-            _c("end_local", "TEXT", None, "End on the athlete's clock, YYYY-MM-DD HH:MM: start_local plus "
-               "duration_min (a pause not counted); NULL where start_local is.", TRAEN),
+            _c("end_local", "TEXT", None, "End on the athlete's clock, YYYY-MM-DD HH:MM: start_local plus the "
+               "longer of duration_min and the recording's elapsed time, pauses included; NULL where start_local "
+               "is.", TRAEN),
             *_calendar("date"),
             _c("sport", "TEXT", None, "Sport.", TRAEN, _SPORTS),
             _c("sub_sport", "TEXT", None, "Garmin's activity type (road_biking, virtual_ride, treadmill_running, "
@@ -123,7 +124,7 @@ TABLES: tuple[Table, ...] = (
                "power, hr, pace, css, rpe, planned, explicit, duration"),
             _c("hr_load", "REAL", None, "Runs only: the load of the run's heart rate, on load's scale, kept beside "
                "its pace-based load (equal to load when hr is the basis); NULL for other sports and for a run "
-               "without HR or a lactate threshold HR.", TRAEN),
+               "without HR, a lactate threshold HR or a resting HR.", TRAEN),
             _c("intensity_ratio", "REAL", None, "Intensity relative to the threshold the load used (IF for "
                "power).", TRAEN),
             _c("data_tier", "TEXT", None, "full: a second-by-second recording; partial: a summary with heart "

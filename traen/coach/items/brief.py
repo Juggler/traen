@@ -125,7 +125,9 @@ FIXED_MARK_CHARS = 18_000
 #: label, and the later week's rows under ``columns above``; a day's load after a comma; the weeks' legend and the
 #: fallback's note in fewer words): 6,462 (dose 5,137, weeks 1,325), the brief 23,963 with goals one line each and
 #: the phase kept; 6,330 on the label-heavy day; on D200's plan 3,938 (dose 3,060, weeks 878; the brief 22,536, no
-#: cut); re-measured on the final PR 2, the same (2026-12-10).
+#: cut); re-measured on the final PR 2, the same. With the night's habitual onset after the evening's finish and
+#: ``activities since`` (D237's post-reviews), 6,477 (dose 5,152, weeks 1,325), the brief 23,978 with goals one line
+#: each and the phase kept; 6,345 on the label-heavy day; D200's plan unchanged (2026-12-10).
 DOSE_MARK_CHARS = 6_480
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160

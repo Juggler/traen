@@ -8,7 +8,7 @@ import re
 from collections import Counter, defaultdict
 from typing import Any
 
-from traen.analytics.activity_clock import activity_end, clock_text
+from traen.analytics.activity_clock import clock_text, clocked_end, has_clock_time
 from traen.analytics.flagged_recording import (
     FLAGGED_MARK,
     flagged_day_legend,
@@ -199,8 +199,8 @@ def daily(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewS
             sessions = f"{sessions} {FLAGGED_MARK}"
             flagged_keys += flagged
         point = prep.curve.get(day)
-        timed = [a for a in acts if a.raw_activity_id not in data.untimed_raw_ids]
-        end = clock_text(max(activity_end(a) for a in timed), day, data.now_local.tzinfo) if timed else None
+        ends = [stop for a in acts if (stop := clocked_end(a, data.clocks)) is not None]
+        end = clock_text(max(ends), day, data.now_local.tzinfo) if ends else None
         rows.append([
             day.isoformat(), day.strftime("%a"), sessions, end,
             sum(a.duration_minutes or 0 for a in acts) or None,
@@ -299,8 +299,8 @@ def recent_activities(data: OverviewData, prep: Prepared, depth: OverviewDepth) 
         detail = clip(summary(a.interval_summary), depth.detail_chars)
         if sport == "strength":
             detail = clip(strength_summary(a.strength_sets), _STRENGTH_DETAIL_CHARS) or detail
-        start = (None if a.raw_activity_id in data.untimed_raw_ids
-                 else athlete_local(a.started_at, data.now_local.tzinfo).strftime("%H:%M"))
+        start = (athlete_local(a.started_at, data.now_local.tzinfo).strftime("%H:%M")
+                 if has_clock_time(a, data.clocks) else None)
         rows.append([
             day.isoformat(), start, sport, kind, marked_title(a, 26), a.duration_minutes,
             r2(a.distance_km) if a.distance_km else None, a.avg_hr, a.max_hr, a.avg_power, a.weighted_power,

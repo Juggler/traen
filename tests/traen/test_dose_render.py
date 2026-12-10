@@ -742,11 +742,12 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
         "check-in answer none in 28 days")
 
 
-def test_latest_names_a_closed_illnesss_days_and_sessions_since_and_a_late_evening_after_the_readings():
+def test_latest_names_a_closed_illnesss_days_and_activities_since_and_a_late_evening_after_the_readings():
     """A closed illness with a dated last day carries the days from it and the activities recorded after it; an
     open one and one with no dated last day carry none (WORKLOG D237). The evening before the readings' newest
-    night, when it ended late, follows the readings (``evening_finish.late_finish``): facts, no verdict."""
-    from traen.analytics.evening_finish import Finish
+    night, when it ended late (``evening_finish.Evening.late``), follows the readings with the night's habitual
+    onset: facts, no verdict."""
+    from traen.analytics.evening_finish import Evening, Finish
     from traen.analytics.latest_readings import Since
     from traen.timezone import use_athlete_zone
 
@@ -761,20 +762,21 @@ def test_latest_names_a_closed_illnesss_days_and_sessions_since_and_a_late_eveni
                    _ill("i_doseill0003", dt.date(2026, 6, 20), dt.date(2026, 6, 26), "resolved"),
                    _ill("i_doseill0004", dt.date(2026, 6, 10), None, "resolved"),
                    _ill("i_doseill0002", dt.date(2026, 6, 27), None, "active")),
-        since={"i_doseill0001": Since(days=25, sessions=14), "i_doseill0003": Since(days=4, sessions=1)},
-        evening=finish)
+        since={"i_doseill0001": Since(days=25, activities=14), "i_doseill0003": Since(days=4, activities=1)},
+        evening=Evening(finish=finish, habitual_onset=dt.datetime(2026, 6, 29, 23, 40), late=True))
     with use_athlete_zone(dt.UTC):
         illness, readings = dose.latest_line(latest, None).split(" · ")[:2]
-    assert illness == ("illness i_doseill0001 2026-06-02 to 2026-06-05, 25d ago, 14 sessions since, "
-                       "i_doseill0003 2026-06-20 to 2026-06-26, 4d ago, 1 session since, "
+    assert illness == ("illness i_doseill0001 2026-06-02 to 2026-06-05, 25d ago, 14 activities since, "
+                       "i_doseill0003 2026-06-20 to 2026-06-26, 4d ago, 1 activity since, "
                        "i_doseill0004 2026-06-10 to not stated, i_doseill0002 open since 2026-06-27")
     assert readings == (f"to 2026-06-30, {dose.READINGS_HEAD}: HRV none in 28 days; resting HR none in 28 days; "
                         "sleep (watch estimate) 432 min (7) vs 450 (28) normal, 410; "
-                        "after swim aerobic_endurance 70 min to 00:20+1")
+                        "after swim aerobic_endurance 70 min to 00:20+1, onset 23:40")
     unlinked = Finish(activity_key="k2", day=night, sport="bike", workout_type=None, minutes=150,
                       ended=dt.datetime(2026, 6, 30, 21, 0))
     with use_athlete_zone(dt.UTC):
-        assert dose.evening_text(unlinked) == "after bike 150 min to 21:00"
+        evening = Evening(finish=unlinked, habitual_onset=dt.datetime(2026, 7, 1, 0, 10), late=True)
+        assert dose.evening_text(evening) == "after bike 150 min to 21:00, onset 00:10"
 
 
 def test_a_reference_that_left_ill_nights_out_says_so_on_its_reading_alone():
