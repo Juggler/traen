@@ -1,8 +1,8 @@
 """Week summary analytics — executed-side week view.
 
 Computes a Mon-Sun ISO week summary:  per-day activity breakdown, weekly
-totals by sport, and wellness flags for any metric whose deviation is beyond
-'normal' in that 7-day window.
+totals by sport, and wellness flags: each day's multi-night readings beyond the
+athlete's own reference (:func:`wellness_flags_for_days`).
 
 ISO week resolution:
 - iso_week="2026-W24"  → explicit, its days read by ``traen.plan.dates``
@@ -192,18 +192,19 @@ class WeekTotals(BaseModel):
 
 
 class WellnessFlag(BaseModel):
-    """One interpretable wellness signal that is beyond its individual reference."""
+    """One multi-night wellness reading beyond the athlete's own reference. No single night
+    flags (WORKLOG D234, E-S218)."""
 
     model_config = ConfigDict(extra="forbid")
 
     date: datetime.date
     metric: str
-    observed: float  # the night's value; the 7-day mean or trend for the persistent bases
+    observed: float  # the 7-day mean, or the HRV trend's back-transformed 7-day mean
     z: float
-    level: str  # DeviationLevel string, e.g. "low_strong"
-    basis: Literal["daily_point", "7d_mean", "hrv_7d_trend"] = Field(
+    level: str  # DeviationLevel string, e.g. "high_mild", or the HRV trend's candidate state
+    basis: Literal["7d_mean", "hrv_7d_trend"] = Field(
         description=(
-            "Whether the flag is one night, the metric's 7-day mean against the same band, "
+            "Whether the flag is the metric's 7-day mean against the 28 nights before its seven, "
             "or the longitudinal HRV trend."
         )
     )
@@ -391,47 +392,29 @@ def wellness_flags_for_days(
     end: datetime.date,
     *,
     today: datetime.date | None = None,
-    readings: list[WellnessReading] | None = None,
     ill_days: Iterable[datetime.date] | None = None,
 ) -> list[WellnessFlag]:
-    """Compute wellness flags for each day in [start, end]: the week summary's, and the
-    one day Today's Overnight panel reads (``traen.pages.dashboard.readiness``).
-
-    ``readings`` are the stored rows (``fetch_wellness_observations``) when the caller already
-    holds them, as the panel does: every ``METRIC_CFG`` metric from ``start`` less the history it
-    needs (``wellness_view.context_days``) through ``end``. A wider window changes nothing, since
-    each day reads only its own windows. Without them the rows are fetched.
+    """Compute wellness flags for each day in [start, end], the week summary's: what
+    ``week_review`` serves and the headroom gate reads (``execution_flags``).
 
     ``ill_days`` are the days inside a recorded illness: every band and the HRV trend's reference
     leave them out (``wellness_view``'s module docstring), the same exclusion every other read of
     the baselines makes. None: no illness is read here.
 
-    HRV flags use the explicit seven-day ln-HRV trend and only surface
-    concern/alarm candidates. Other metrics retain pointwise robust deviations,
-    and the persistent channels (``PERSISTENT_CHANNELS``) add their 7-day mean
-    against the same band on an observed day: one night beyond the band is
-    context, a week of them is persistence.
-
-    The athlete's ``today`` (default ``athlete_today()``) is still running: its
-    whole-day aggregates are the day so far (``wellness_view.is_partial_day``), so
-    they are neither a point flag on it nor a reading in a later day's band. A
-    morning's stress is mostly sleep and its Body Battery low the lowest point yet,
-    and scored against complete days they flagged an extreme every morning (bug
-    hunt BH-35). The night keyed to today is final and flags as any other. The
-    7-day means and the HRV trend that ``execution_flags.adverse_wellness_days``
-    reads are untouched: neither aggregate is a channel.
-
-    We need chronic history (28 days) before `start` for baseline computation.
+    Only multi-night readings flag (WORKLOG D234): the overnight HRV by its seven-day ln-HRV
+    trend, surfacing only concern/alarm candidates, and each persistent channel
+    (``PERSISTENT_CHANNELS``) by its 7-day mean beyond MILD against the 28 nights before its seven,
+    on an observed day. One night beyond the band never flags: one Garmin night's HRV error is about
+    half the athlete's own night-to-night spread, and three nights is the shortest average the
+    evidence found informative (E-S218); one night stays readable where it is served
+    (``wellness`` detail, the overview's daily table, ``session_context``).
     """
     today = today or athlete_today()
     ill = frozenset(ill_days or ())
     history_fetch_start = start - datetime.timedelta(days=context_days(list(METRIC_CFG), ill=bool(ill)))
 
-    # Metrics with configs (same set as wellness_view.py EXPOSED_METRICS — use METRIC_CFG keys)
-    requested_metrics = [WellnessMetric(m) for m in METRIC_CFG]
-
-    all_rows = readings if readings is not None else fetch_wellness_observations(
-        db, history_fetch_start, end, metrics=requested_metrics
+    all_rows = fetch_wellness_observations(
+        db, history_fetch_start, end, metrics=[WellnessMetric(m) for m in METRIC_CFG]
     )
     obs_lookup: dict[tuple[datetime.date, str], WellnessReading] = {}
     for row in all_rows:
@@ -467,34 +450,15 @@ def wellness_flags_for_days(
 
     # Each channel's baseline per day, the wellness view's own (`wellness_view.daily_baselines`).
     baselines = {
-        metric_name: dict(zip(days, daily_baselines(obs_lookup, metric_name, days, today=today, cfg=cfg,
-                                                     ill_days=ill)))
-        for metric_name, cfg in METRIC_CFG.items()
-        if metric_name != WellnessMetric.OVERNIGHT_HRV.value
+        metric_name: dict(zip(days, daily_baselines(obs_lookup, metric_name, days, today=today,
+                                                     cfg=METRIC_CFG[metric_name], ill_days=ill)))
+        for metric_name in PERSISTENT_CHANNELS
     }
     for d in days:
         for metric_name, by_day in baselines.items():
             comp = by_day[d]
-
             if (
-                comp.deviation_chronic is not None
-                and comp.deviation_chronic != DeviationLevel.NORMAL
-                and comp.z_chronic is not None
-                and comp.observed_value is not None
-            ):
-                flags.append(
-                    WellnessFlag(
-                        date=d,
-                        metric=metric_name,
-                        observed=round(comp.observed_value, 2),
-                        z=round(comp.z_chronic, 3),
-                        level=comp.deviation_chronic,
-                        basis="daily_point",
-                    )
-                )
-            if (
-                metric_name in PERSISTENT_CHANNELS
-                and comp.observed_value is not None  # an unsynced day is not another persistent day
+                comp.observed_value is not None  # an unsynced day is not another persistent day
                 and comp.deviation_rolling_7d is not None
                 and comp.deviation_rolling_7d != DeviationLevel.NORMAL
                 and comp.z_rolling_7d is not None

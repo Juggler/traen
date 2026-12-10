@@ -38,7 +38,7 @@
     {"fg": "--missed", "bg": "--surface", "role": "text", "where": "error lines (the .err messages)"},
     {"fg": "--warn", "bg": "--surface", "role": "text", "where": "estimate badges and soft errors (ActivityDetail .est)"},
     {"fg": "--warn", "bg": "--partial-soft", "over": "--surface", "role": "text", "where": "an injury being monitored (Profile .injstatus.monitoring)"},
-    {"fg": "--warn", "bg": "--warn-soft", "over": "--surface", "role": "text", "where": "an overnight reading on an adverse day, tagged Off range (ReadinessPanel .flag.off)"},
+    {"fg": "--warn", "bg": "--warn-soft", "over": "--surface", "role": "text", "where": "a partial session's status tag and a zone caveat (StatusBadge .partial, Zones .flag)"},
     {"fg": "--done-ink", "bg": "--done-soft", "over": "--surface", "role": "text", "where": "a done status tag and a confirmation (StatusBadge .done, Suggest .msg.ok)"},
     {"fg": "--missed", "bg": "--missed-soft", "over": "--surface", "role": "text", "where": "a missed session's status tag (StatusBadge .missed)"},
     {"fg": "--ink-1", "bg": "--ill-band", "over": "--surface", "role": "text", "where": "the word Ill on a week's illness lane in the Calendar's grid (CalendarGrid .lane)"},

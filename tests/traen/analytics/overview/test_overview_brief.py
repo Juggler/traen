@@ -167,8 +167,13 @@ def test_the_brief_carries_the_measured_history_and_the_pipeline_ftp(athlete):
     # today's FTP: 200 s coasting (Z1), 1 800 s at ~200 W (Z2), 600 s at ~300 W (Z5).
     assert "Coggan zones of today's FTP 287 W" in text
     assert "\t8%\t69%\t0%\t0%\t23%\t0%" in text
-    # The wellness series reach the daily table (HRV 62, resting HR 42, 7.5 h sleep).
-    assert "\t62\t\t42\t7.5\t" in text
+    # The wellness series reach the daily table (HRV 62, resting HR 42, 7.5 h sleep), the
+    # overnight readings beside each other (WORKLOG D234).
+    assert "\t62\t42\t7.5\t" in text
+    # The daily table's wellness columns are the overnight readings and the weigh-in; the monthly
+    # means leave sleep efficiency and Garmin's sleep score to the wellness tool, when named.
+    assert "date\tdow\tsessions\tmin\tload\tctl\tatl\ttsb\thrv\trhr\tsleep_h\tkg\n" in text
+    assert "month\tdays\twi\thrv\trhr\tsleep_h\tstress\tbb_hi\tbb_lo\tkg\tendur\n" in text
 
 
 def test_a_session_imported_from_the_athletes_own_log_is_its_own_source(athlete):

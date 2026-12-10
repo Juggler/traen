@@ -77,17 +77,26 @@ def test_the_readings_are_the_wellness_tools_numbers_on_the_same_ill_days(athlet
     latest = _read(athlete)
     tool = mcp_call(SUBJECT, "wellness", {}, clock=CLOCK)
     hrv, rows = tool["hrv_trend"], _tsv(tool["metrics"])
+    newest = mcp_call(SUBJECT, "wellness", {"detail": True}, clock=CLOCK)["days"][0]
+    assert newest["date"] == TODAY.isoformat()
     assert hrv["reference_ill_nights"] == 7  # the references did leave the ill nights out
     got = latest.readings["overnight_hrv"]
-    assert (got.night.isoformat(), got.value, got.mean_7d, got.nights_7d, got.median_28d, got.nights_28d) == (
-        hrv["as_of"], hrv["latest_ms"], hrv["trend_7d_geomean_ms"], hrv["trend_7d_n"], hrv["reference_median_ms"],
-        hrv["reference_n"])
+    assert (got.night.isoformat(), got.mean_7d, got.nights_7d, got.median_28d, got.nights_28d) == (
+        hrv["as_of"], hrv["trend_7d_geomean_ms"], hrv["trend_7d_n"], hrv["reference_median_ms"], hrv["reference_n"])
     assert got.word == hrv["band"]
-    for metric, column in (("resting_hr", "resting_hr_bpm"), ("sleep_duration", "sleep_duration_min")):
-        got, row = latest.readings[metric], rows[column]
+    for metric, column in (("overnight_hrv", None), ("resting_hr", "resting_hr_bpm"),
+                           ("sleep_duration", "sleep_duration_min")):
+        got, band = latest.readings[metric], newest["baselines"][metric]
+        assert (round(got.mean_3n, 1), got.nights_3n) == (band["rolling_3d_mean"], band["rolling_3d_n"]) == (
+            band["rolling_3d_mean"], 3)
+        if column is None:
+            continue
+        row = rows[column]
         assert got.night.isoformat() == row["date"] == TODAY.isoformat()
-        assert (got.value, round(got.mean_7d, 1), round(got.median_28d, 2)) == (
-            float(row["latest"]), float(row["roll7"]), float(row["chronic_med"]))
+        assert round(got.mean_7d, 1) == float(row["roll7"])
+        # The median the word is scored against: the 7-day mean's reference, not the night's chronic band.
+        assert (round(got.median_28d, 2), got.nights_28d) == (band["rolling_7d_ref_median"], band["rolling_7d_ref_n"])
+        assert got.word == band["deviation_rolling_7d"]
     assert [span.id for span in latest.illnesses] == ["i_illlatest001"]
 
 
@@ -110,12 +119,33 @@ def test_twenty_reference_nights_read_provisional(athlete):
                                               (20, f"normal {PROVISIONAL}"), (21, "normal")])
 def test_a_band_of_fewer_nights_than_a_full_reference_says_provisional_after_its_word(athlete, nights, word):
     """Resting HR and sleep on the view's ladder: a band from 14 nights, provisional to 20, as the HRV's
-    reference reads; at 13 the view scores no word. The nights before tonight are the band's."""
-    _nights(athlete, range(nights, -1, -1))
+    reference reads; at 13 the view scores no word. The band is the 7-day mean's reference, the nights
+    before its seven (WORKLOG D234), so the night's own chronic band, six nights longer, never decides."""
+    _nights(athlete, range(nights + 6, -1, -1))
     latest = _read(athlete)
     for metric in ("resting_hr", "sleep_duration"):
         reading = latest.readings[metric]
         assert (reading.nights_7d, reading.nights_28d, reading.word) == (7, nights, word)
+
+
+def test_the_last_three_nights_are_their_mean_and_hrvs_is_back_transformed_from_its_ln_values(athlete):
+    """HRV 40, 50 and 60 ms on the last three nights read 49.3, their geometric mean (the view's
+    ``rolling_3d_mean``), not 50 and not last night's 60; resting HR is their arithmetic mean (WORKLOG D234,
+    E-S218)."""
+    hrv = {2: 40.0, 1: 50.0, 0: 60.0}
+    rhr = {2: 44.0, 1: 45.0, 0: 49.0}
+    _nights(athlete, range(40, -1, -1), overnight_hrv=lambda n: hrv.get(n, 55.0), resting_hr=lambda n: rhr.get(n, 46.0))
+    readings = _read(athlete).readings
+    assert (round(readings["overnight_hrv"].mean_3n, 1), readings["overnight_hrv"].nights_3n) == (49.3, 3)
+    assert (readings["resting_hr"].mean_3n, readings["resting_hr"].nights_3n) == (46.0, 3)
+
+
+def test_a_night_missing_from_the_three_leaves_the_mean_of_the_two_and_their_count(athlete):
+    """Last night and the one two before it worn, the night between not: the figure is the two nights' mean and
+    says 2, so the dose never prints it as a 3-night mean."""
+    _nights(athlete, [*range(40, 1, -1), 0], resting_hr=lambda n: 50.0 if n == 0 else 46.0)
+    reading = _read(athlete).readings["resting_hr"]
+    assert (reading.night, reading.mean_3n, reading.nights_3n) == (TODAY, 48.0, 2)
 
 
 def test_garmins_seven_day_hrv_average_is_never_read(athlete):
@@ -182,5 +212,5 @@ def test_a_role_that_cannot_read_the_plan_store_reads_no_illness_and_the_bands_c
     monkeypatch.setattr(items_read, "items_readable", lambda session: False)
     latest = _read(athlete)
     assert latest.illnesses is None
-    assert latest.readings["resting_hr"].median_28d == unread.chronic_median
-    assert read.median_28d == 46.5 != unread.chronic_median
+    assert latest.readings["resting_hr"].median_28d == unread.rolling_7d_ref_median
+    assert read.median_28d == 46.5 != unread.rolling_7d_ref_median

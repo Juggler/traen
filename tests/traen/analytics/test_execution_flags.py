@@ -18,9 +18,11 @@ import json
 import uuid
 from datetime import UTC
 from datetime import datetime as dtt
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import pytest
+from pydantic import ValidationError
 
 from tests.traen.adherence_fixtures import stored_adherence
 from traen.analytics.efficiency import RPE_DELTA_BAND, decoupling_pct, session_efficiency
@@ -29,8 +31,9 @@ from traen.analytics.execution_flags import (
     _adherence_aggregate,
     _is_steady,
     _mix_evidence,
-    adverse_wellness_days,
     flags_from_rows,
+    persistent_channel,
+    wellness_evidence,
 )
 from traen.analytics.week import WellnessFlag
 from traen.db.models import ActivityResult
@@ -88,7 +91,7 @@ def _clean(rows, completion=0.95):
     """flags_from_rows with wellness observed and clean."""
     return flags_from_rows(
         rows,
-        adverse_wellness_rows=[],
+        persistent_wellness_rows=[],
         hrv_concern_rows=[],
         wellness_coverage=True,
         completion_rate=completion,
@@ -175,22 +178,19 @@ def test_headroom_needs_wellness_coverage_and_clean_wellness():
     # No wellness data at all -> unknown, never clean -> no headroom flag.
     no_coverage = flags_from_rows(
         rows,
-        adverse_wellness_rows=[],
+        persistent_wellness_rows=[],
         hrv_concern_rows=[],
         wellness_coverage=False,
         completion_rate=0.95,
         comparisons=_compared(rows),
     )
     assert "headroom_candidate" not in {f.flag for f in no_coverage}
-    # An adverse wellness day blocks it — sleep and resting HR persistently off, not just HRV.
+    # A channel persistently adverse blocks it — sleep or resting HR as well as HRV.
     day = datetime.date(2026, 7, 10)
-    adverse_day = [
-        EvidenceRow(date=day, metric="sleep_duration_7d:low_mild", value=401.0),
-        EvidenceRow(date=day, metric="resting_hr_7d:high_mild", value=46.1),
-    ]
+    adverse_day = [EvidenceRow(date=day, metric="sleep_duration_7d:low_mild", value=401.0)]
     with_adverse = flags_from_rows(
         rows,
-        adverse_wellness_rows=adverse_day,
+        persistent_wellness_rows=adverse_day,
         hrv_concern_rows=[],
         wellness_coverage=True,
         completion_rate=0.95,
@@ -234,7 +234,7 @@ def test_overreach_confirmation_requires_contemporaneous_hrv():
 
     near = flags_from_rows(
         rows,
-        adverse_wellness_rows=[],
+        persistent_wellness_rows=[],
         hrv_concern_rows=hrv_row,
         wellness_coverage=True,
         completion_rate=None,
@@ -248,7 +248,7 @@ def test_overreach_confirmation_requires_contemporaneous_hrv():
     )
     far = flags_from_rows(
         rows,
-        adverse_wellness_rows=[],
+        persistent_wellness_rows=[],
         hrv_concern_rows=[far_row],
         wellness_coverage=True,
         completion_rate=None,
@@ -304,7 +304,7 @@ def test_the_5_pct_edge_is_read_on_one_formula(legacy_intent, stored, basis, rea
 
 
 def _overreach(rows: list[ActivityResult]) -> list:
-    return [f for f in flags_from_rows(rows, adverse_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
+    return [f for f in flags_from_rows(rows, persistent_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
                                        completion_rate=None) if f.flag == "overreach_candidate"]
 
 
@@ -355,7 +355,7 @@ def test_interval_sessions_do_not_supply_decoupling_evidence():
     ]
     flags = flags_from_rows(
         rows,
-        adverse_wellness_rows=[],
+        persistent_wellness_rows=[],
         hrv_concern_rows=[],
         wellness_coverage=True,
         completion_rate=None,
@@ -419,7 +419,7 @@ def test_a_comparator_undershoot_is_evidence_in_percent_and_supports_overreach()
              session_intent=_INTERVALS | {"work_intensity_basis": "avg_power/ftp"}, compared=adherence)
         for d in (6, 9, 12)
     ]
-    flags = flags_from_rows(rows, adverse_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
+    flags = flags_from_rows(rows, persistent_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
                             completion_rate=None, comparisons=_compared(rows))
     over = next(f for f in flags if f.flag == "overreach_candidate")
     assert over.sport == "bike" and "3 under-target sessions" in over.summary
@@ -452,7 +452,7 @@ def test_an_after_midnight_session_is_evidence_on_the_athletes_day_in_copenhagen
     """00:30 on Monday 13 July in Copenhagen is 22:30 UTC on Sunday: the evidence is Monday's."""
     rows = [_steady_hard_ride(dtt(2026, 7, d, h, m, tzinfo=_CPH)) for d, h, m in ((13, 0, 30), (15, 7, 0), (17, 7, 0))]
     with use_athlete_zone(_CPH):
-        flags = flags_from_rows(rows, adverse_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
+        flags = flags_from_rows(rows, persistent_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
                                 completion_rate=None, comparisons=_compared(rows))
     over = next(f for f in flags if f.flag == "overreach_candidate")
     assert {e.date for e in over.evidence} == {datetime.date(2026, 7, d) for d in (13, 15, 17)}
@@ -462,7 +462,7 @@ def test_an_evening_session_is_evidence_on_the_athletes_day_in_new_york():
     """21:00 on Sunday 12 July in New York is 01:00 UTC on Monday: the evidence is Sunday's."""
     rows = [_steady_hard_ride(dtt(2026, 7, d, h, 0, tzinfo=_NYC)) for d, h in ((12, 21), (14, 7), (16, 7))]
     with use_athlete_zone(_NYC):
-        flags = flags_from_rows(rows, adverse_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
+        flags = flags_from_rows(rows, persistent_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
                                 completion_rate=None, comparisons=_compared(rows))
     over = next(f for f in flags if f.flag == "overreach_candidate")
     assert {e.date for e in over.evidence} == {datetime.date(2026, 7, d) for d in (12, 14, 16)}
@@ -493,7 +493,7 @@ def test_headroom_stays_a_candidate_inside_one_new_york_week():
 
 
 # ---------------------------------------------------------------------------
-# The adverse wellness day (m007 finding F-1): persistent AND corroborated
+# The headroom gate's wellness veto: any one channel persistently adverse (WORKLOG D234)
 # ---------------------------------------------------------------------------
 
 _DAY = datetime.date(2026, 7, 10)
@@ -508,39 +508,61 @@ _RHR = _flag("resting_hr", "high_mild")
 _SLEEP = _flag("sleep_duration", "low_mild")
 
 
-def test_one_channel_however_persistent_is_not_an_adverse_day():
-    for alone in (_HRV, _RHR, _SLEEP, _flag("overnight_hrv", "alarm_candidate", basis="hrv_7d_trend")):
-        assert adverse_wellness_days([alone]) == {}
-    # Sleep duration and Garmin's sleep score are one channel: the same night, scored twice.
-    assert adverse_wellness_days([_SLEEP, _flag("sleep_score", "low_strong")]) == {}
+def _headroom(flags, ill_days: dict[datetime.date, str] | None = None) -> bool:
+    """Whether four rides beating power targets at RPE 3 over two weeks, completion 95 % and the
+    window's wellness covered, raise headroom beside these week-summary wellness flags: through
+    ``wellness_evidence`` into ``flags_from_rows``, as ``build_execution_flags`` hands them."""
+    rows = [_act(d, rpe=3, intensity_ratio=0.85, compared=_adherence(0.05)) for d in (6, 8, 13, 15)]
+    persistent, hrv = wellness_evidence(flags, ill_days)
+    found = flags_from_rows(rows, persistent_wellness_rows=persistent, hrv_concern_rows=hrv, wellness_coverage=True,
+                            completion_rate=0.95, comparisons=_compared(rows), ill_days=ill_days)
+    return "headroom_candidate" in {f.flag for f in found}
 
 
-def test_two_persistent_channels_on_one_day_are_an_adverse_day_with_their_flags():
-    for pair in ((_HRV, _RHR), (_HRV, _SLEEP), (_RHR, _SLEEP), (_RHR, _flag("sleep_score", "low_mild"))):
-        assert adverse_wellness_days(list(pair)) == {_DAY: list(pair)}
-    # Two channels on DIFFERENT days corroborate nothing.
-    assert adverse_wellness_days([_HRV, _flag("resting_hr", "high_mild", day=_DAY + datetime.timedelta(days=1))]) == {}
+def test_headroom_fires_on_a_window_with_no_persistent_flag():
+    assert _headroom([])
 
 
-def test_single_nights_and_the_watch_composites_never_make_an_adverse_day():
-    nights = [
-        _flag(metric, level, basis="daily_point")
-        for metric, level in (("resting_hr", "high_extreme"), ("sleep_duration", "low_extreme"),
-                              ("sleep_score", "low_strong"), ("stress_score", "high_extreme"),
-                              ("body_battery_high", "low_extreme"), ("body_battery_low", "low_extreme"))
-    ]
-    assert adverse_wellness_days(nights) == {}
-    # Stress and Body Battery are computed from the same heart-rate signal: never a channel,
-    # not even as a 7-day mean beside the HRV trend.
+@pytest.mark.parametrize("flag", [_HRV, _flag("overnight_hrv", "alarm_candidate", basis="hrv_7d_trend"), _RHR,
+                                  _SLEEP], ids=["hrv-concern", "hrv-alarm", "resting-hr-7d-high", "sleep-7d-low"])
+def test_any_one_channel_persistently_adverse_withholds_headroom(flag):
+    """The re-review of the adverse rule (E-S183): one channel alone vetoes headroom. The two-channel
+    count it replaced fired on 22 real days, 21 of them HRV and resting HR, one overnight recording,
+    and on shuffled weeks as often (E-S180)."""
+    assert not _headroom([flag])
+    (row,) = wellness_evidence([flag])[0]
+    expected = f"hrv_trend:{flag.level}" if flag.basis == "hrv_7d_trend" else f"{flag.metric}_7d:{flag.level}"
+    assert (row.date, row.metric) == (_DAY, expected)
+
+
+def test_an_hrv_concern_inside_a_recorded_illness_still_withholds_headroom():
+    """An ill week is no week of clean wellness: the concern's row carries the illness and still vetoes."""
+    ill = {_DAY - datetime.timedelta(days=2): "i_ill0001"}
+    persistent, hrv = wellness_evidence([_HRV], ill)
+    assert [r.illness_id for r in persistent] == [r.illness_id for r in hrv] == ["i_ill0001"]
+    assert not _headroom([_HRV], ill)
+
+
+def test_headroom_fires_beside_a_good_direction_a_single_night_or_a_garmin_score():
+    """A resting HR persistently LOW is the good direction; one night beyond the band is never a flag
+    (the week summary emits none, E-S218), and Garmin's sleep score is no channel (E-S216): none of
+    them is persistently adverse, so headroom still fires."""
+    night = SimpleNamespace(date=_DAY, metric="resting_hr", observed=55.0, z=2.4, level="high_extreme",
+                            basis="daily_point")
+    for flag in (_flag("resting_hr", "low_mild"), night, _flag("sleep_score", "low_mild"),
+                 _flag("sleep_duration", "high_strong")):
+        assert persistent_channel(flag) is None
+        assert _headroom([flag])
+    with pytest.raises(ValidationError):
+        _flag("resting_hr", "high_extreme", basis="daily_point")
+
+
+def test_the_watch_composites_are_never_a_channel():
+    """Stress and Body Battery are computed from the same heart-rate signal: never a channel, not even
+    as a 7-day mean beside the HRV trend's concern, which alone vetoes."""
     watch = [_flag("stress_score", "high_strong"), _flag("body_battery_high", "low_strong")]
-    assert adverse_wellness_days([_HRV, *watch]) == {}
-
-
-def test_a_persistent_channel_counts_only_in_its_adverse_direction():
-    # A LOW resting HR and LONG sleep are the good direction: beside an HRV concern, no adverse day.
-    good = [_flag("resting_hr", "low_mild"), _flag("sleep_duration", "high_strong")]
-    assert adverse_wellness_days([_HRV, *good]) == {}
-    assert adverse_wellness_days([*good]) == {}
+    assert [persistent_channel(f) for f in watch] == [None, None]
+    assert [r.metric for r in wellness_evidence([_HRV, *watch])[0]] == ["hrv_trend:concern_candidate"]
 
 
 def test_a_runs_overshoot_reads_a_stale_anchor_on_the_overshoot_alone():

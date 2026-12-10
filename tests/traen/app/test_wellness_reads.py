@@ -1,13 +1,14 @@
-"""The wellness reads serve every metric, never score a day that has not ended, and say
-what they could not observe (bug hunt WP6).
+"""The wellness reads serve the overnight readings and weight by default and any metric named,
+never score a day that has not ended, and say what they could not observe (bug hunt WP6).
 
 Through the handler ``/mcp`` runs, on Copenhagen-zoned clocks at midday: a UTC-aware
 travel destination sets the process zone to UTC and hides every naive conversion
 (fix-plan rule 3), and a New York case keys the day west of UTC. The rows are the sync's
 own, eleven a day through ``extract_observations`` (``tests/traen/wellness_fixtures.py``).
 
-- BH-34: the default call ("Omit for all") left weight and sleep efficiency out, though
-  the description names weight.
+- BH-34: the default call left weight out, though the description names weight. Since WORKLOG
+  D234 the default is HRV, resting HR, sleep duration and weight; every other metric is served
+  when named.
 - BH-35: today's stress and Body Battery low are the day so far, and were scored and
   flagged against complete days: a spurious extreme every morning.
 - BH-36: a legacy stress row stored as observed at Garmin's -1 sentinel was served as a
@@ -15,6 +16,7 @@ own, eleven a day through ``extract_observations`` (``tests/traen/wellness_fixtu
 - BH-91: a window whose rows observed nothing returned a bare note, and the recorded
   reasons with it were gone.
 - BH-92: the default table and its flags carried no units.
+- WORKLOG D234: the flags are multi-night readings alone; one night never flags (E-S218).
 """
 
 from __future__ import annotations
@@ -86,7 +88,7 @@ def athlete():
 # ── BH-34 and BH-92: every metric by default, each named with its unit ──────────────────
 
 
-def test_the_default_read_serves_every_metric_the_parameter_allows(athlete):
+def test_the_default_read_serves_the_overnight_readings_and_weight_and_any_metric_named(athlete):
     from traen.app.tools.reads import WellnessMetricName
 
     with use_athlete(athlete), open_session() as s:
@@ -95,17 +97,19 @@ def test_the_default_read_serves_every_metric_the_parameter_allows(athlete):
             # The scale is sparse: a weigh-in every third morning.
             add_garmin_day(s, day, weight_kg=72.5 if back % 3 == 0 else None, **_wobble(back))
     table = _table(_mcp("wellness", CLOCK)["metrics"])
+    assert set(table) == {"overnight_hrv_ms", "resting_hr_bpm", "sleep_duration_min", "weight_kg"}
 
-    assert len(table) == len(get_args(WellnessMetricName))
+    named = _table(_mcp("wellness", CLOCK, metrics=list(get_args(WellnessMetricName)))["metrics"])
+    assert len(named) == len(get_args(WellnessMetricName))
     for metric in get_args(WellnessMetricName):
-        _metric_row(table, metric)  # one row each, the eleven the parameter takes
+        _metric_row(named, metric)  # one row each, the eleven the parameter takes, when named
     weight = _metric_row(table, "weight")
     assert (weight["latest"], weight["date"]) == ("72.5", TODAY.isoformat())
     assert weight["n"] == "10"  # the window's weigh-ins, no more
     assert weight["daily_z"] == ""  # ten weigh-ins are no 28-day band: unavailable, not a z
     (today,) = [day for day in _mcp("wellness", CLOCK, detail=True)["days"] if day["date"] == TODAY.isoformat()]
     assert today["baselines"]["weight"]["status"] == "unavailable"  # nine weigh-ins in the 28 days before
-    efficiency = _metric_row(table, "sleep_efficiency")
+    efficiency = _metric_row(named, "sleep_efficiency")
     asleep = _wobble(0)["sleep_min"]  # last night, in a window half an hour longer
     assert float(efficiency["latest"]) == pytest.approx(asleep / (asleep + 30), abs=1e-3)
 
@@ -114,7 +118,8 @@ def test_a_daily_weigher_is_scored_against_the_band(athlete):
     """Weight takes the default band: 28 days, at least 14 weigh-ins (the sparse scale of the
     test above stays ``unavailable``). Every morning on the scale fills it, and a weigh-in
     1.4 kg under a month that moved by a few hundred grams is an extreme: a 2 % overnight
-    loss, the size of a dehydration."""
+    loss, the size of a dehydration. It is the row's band; one morning raises no flag (WORKLOG
+    D234), and weight is no persistent channel."""
     with use_athlete(athlete), open_session() as s:
         for back in range(1, 40):
             add_garmin_day(s, TODAY - dt.timedelta(days=back), weight_kg=72.0 + (back % 5) * 0.2 - 0.4,
@@ -125,24 +130,44 @@ def test_a_daily_weigher_is_scored_against_the_band(athlete):
 
     assert (weight["latest"], weight["date"], weight["daily_band"]) == ("70.6", TODAY.isoformat(), "low_extreme")
     assert float(weight["daily_z"]) < -2
-    assert any(flag.startswith(f"{TODAY} weight_kg 70.6 low_extreme") for flag in view["flags"]), view["flags"]
+    assert view["flags"] == []
     (today,) = [day for day in _mcp("wellness", CLOCK, detail=True)["days"] if day["date"] == TODAY.isoformat()]
     assert today["baselines"]["weight"]["status"] == "strong"
 
 
 def test_the_default_table_and_its_flags_name_each_metrics_unit(athlete):
+    """A week of short nights: the 7-day mean flags, named with its unit, against the median of the 28
+    nights before its seven, the reference its level is scored against."""
     with use_athlete(athlete), open_session() as s:
-        for back in range(1, 40):
+        for back in range(7, 40):
             add_garmin_day(s, TODAY - dt.timedelta(days=back), weight_kg=72.5 if back % 3 == 0 else None,
                            **_wobble(back))
-        add_garmin_day(s, TODAY, sleep_min=300.0)  # a short night: well below the band
+        for back in range(7):
+            add_garmin_day(s, TODAY - dt.timedelta(days=back), **{**_wobble(back), "sleep_min": 300.0})
     view = _mcp("wellness", CLOCK)
     table = _table(view["metrics"])
 
-    assert {"overnight_hrv_ms", "hrv_7day_avg_ms", "resting_hr_bpm", "sleep_duration_min",
-            "sleep_efficiency_ratio", "weight_kg"} <= set(table)
+    assert set(table) == {"overnight_hrv_ms", "resting_hr_bpm", "sleep_duration_min", "weight_kg"}
     assert table["sleep_duration_min"]["latest"] == "300.0"
-    assert any(flag.startswith(f"{TODAY} sleep_duration_min 300.0 low_") for flag in view["flags"]), view["flags"]
+    (flag,) = view["flags"]
+    assert flag.startswith(f"{TODAY} sleep_duration_min 7d mean 300.0 (7) low_extreme (z "), flag
+    assert flag.endswith(" vs median 450.0 (28) of the 28 nights before the seven"), flag
+    named = _table(_mcp("wellness", CLOCK, metrics=["hrv_7day_avg", "sleep_efficiency"])["metrics"])
+    assert set(named) == {"hrv_7day_avg_ms", "sleep_efficiency_ratio"}
+
+
+def test_one_night_never_flags_whatever_its_band(athlete):
+    """A single short night well below the band: the row's ``daily_band`` says it, and no flag does
+    (WORKLOG D234, E-S218); nor does a 7-day mean within the band."""
+    with use_athlete(athlete), open_session() as s:
+        for back in range(1, 40):
+            add_garmin_day(s, TODAY - dt.timedelta(days=back), **_wobble(back))
+        add_garmin_day(s, TODAY, **{**_wobble(0), "sleep_min": 300.0, "resting_hr": 58.0})
+    view = _mcp("wellness", CLOCK)
+    table = _table(view["metrics"])
+    assert table["sleep_duration_min"]["daily_band"] == "low_extreme"
+    assert table["resting_hr_bpm"]["daily_band"] == "high_extreme"
+    assert view["flags"] == []
 
 
 # ── BH-35: the day so far is not scored ────────────────────────────────────────────────
@@ -159,7 +184,7 @@ def _complete_days_and_a_partial_today(s, *, stress_so_far: float, bb_low_so_far
 def test_todays_whole_day_aggregates_are_the_day_so_far_and_are_not_scored(athlete):
     with use_athlete(athlete), open_session() as s:
         _complete_days_and_a_partial_today(s, stress_so_far=16.0, bb_low_so_far=31.0)
-    view = _mcp("wellness", CLOCK)
+    view = _mcp("wellness", CLOCK, metrics=[*DAY_AGGREGATES, "overnight_hrv", "resting_hr"])
     table = _table(view["metrics"])
 
     for metric in DAY_AGGREGATES:
@@ -170,7 +195,7 @@ def test_todays_whole_day_aggregates_are_the_day_so_far_and_are_not_scored(athle
     assert not [flag for flag in view["flags"]
                 if flag.startswith(str(TODAY)) and any(m in flag for m in DAY_AGGREGATES)], view["flags"]
 
-    detail = _mcp("wellness", CLOCK, detail=True)
+    detail = _mcp("wellness", CLOCK, detail=True, metrics=[*DAY_AGGREGATES, "overnight_hrv"])
     (today,) = [day for day in detail["days"] if day["date"] == TODAY.isoformat()]
     for metric, so_far in (("stress_score", 16.0), ("body_battery_low", 31.0)):
         baseline = today["baselines"][metric]
@@ -193,7 +218,7 @@ def test_the_day_so_far_is_the_athletes_today_west_of_utc(athlete):
     with use_athlete(athlete), open_session() as s:
         s.get(Athlete, athlete).timezone = "America/New_York"
         _complete_days_and_a_partial_today(s, stress_so_far=16.0, bb_low_so_far=31.0)
-    view = _mcp("wellness", clock)
+    view = _mcp("wellness", clock, metrics=[*DAY_AGGREGATES, "overnight_hrv"])
     table = _table(view["metrics"])
 
     for metric in DAY_AGGREGATES:
@@ -207,12 +232,12 @@ def test_the_day_so_far_is_the_athletes_today_west_of_utc(athlete):
                 if flag["date"] == TODAY.isoformat() and flag["metric"] in DAY_AGGREGATES]
 
 
-def test_the_partial_day_rule_takes_nothing_from_the_f1_gate(athlete):
-    """``adverse_wellness_days`` (m007 F-1) reads 7-day means and the HRV trend. The same
-    rows read during the week and once it has ended give the gate the same flags and the
-    same adverse days; what the day still running loses is its whole-day points, and only
-    those."""
-    from traen.analytics.execution_flags import adverse_wellness_days
+def test_the_partial_day_rule_takes_nothing_from_the_headroom_gate(athlete):
+    """The headroom gate's wellness veto (``execution_flags.wellness_evidence``) reads 7-day
+    means and the HRV trend. The same rows read during the week and once it has ended give the
+    gate the same flags and the same persistent rows; no whole-day point is a flag (WORKLOG D234),
+    so the day still running loses nothing."""
+    from traen.analytics.execution_flags import persistent_channel, wellness_evidence
     from traen.analytics.week import get_week_summary
 
     with use_athlete(athlete), open_session() as s:
@@ -232,14 +257,12 @@ def test_the_partial_day_rule_takes_nothing_from_the_f1_gate(athlete):
     after = week_flags(dt.datetime(2026, 10, 21, 12, 0, tzinfo=COPENHAGEN))  # the next Wednesday
 
     def gate(flags):
-        return sorted((f.date, f.metric, f.basis, f.level, f.z) for f in flags if f.basis != "daily_point")
+        return sorted((f.date, f.metric, f.basis, f.level, f.z) for f in flags)
 
     assert gate(during) == gate(after)
-    assert adverse_wellness_days(during) == adverse_wellness_days(after)
-    assert {f.metric for f in adverse_wellness_days(during)[TODAY]} == {"resting_hr", "sleep_duration"}
-    went_quiet = ({(f.date, f.metric, f.basis) for f in after}
-                  - {(f.date, f.metric, f.basis) for f in during})
-    assert went_quiet == {(TODAY, metric, "daily_point") for metric in DAY_AGGREGATES}
+    assert wellness_evidence(during) == wellness_evidence(after)
+    assert {persistent_channel(f) for f in during if f.date == TODAY} == {"resting_hr", "sleep"}
+    assert {f.basis for f in during} <= {"7d_mean", "hrv_7d_trend"}
 
 
 # ── BH-36: the legacy stress sentinel is no reading ────────────────────────────────────
@@ -253,7 +276,7 @@ def test_a_legacy_stress_sentinel_is_no_reading_on_any_wellness_read(athlete):
             add_garmin_day(s, day, legacy_stress=-1.0 if day == sentinel else None, **_wobble(back))
         add_garmin_day(s, TODAY)
 
-    detail = _mcp("wellness", CLOCK, detail=True)
+    detail = _mcp("wellness", CLOCK, detail=True, metrics=["stress_score"])
     by_day = {day["date"]: day for day in detail["days"]}
     hole = by_day[sentinel.isoformat()]
     assert hole["observation_status"]["stress_score"] == "missing_worn_no_signal"  # what the extractor writes now
@@ -262,7 +285,8 @@ def test_a_legacy_stress_sentinel_is_no_reading_on_any_wellness_read(athlete):
     assert by_day[YESTERDAY.isoformat()]["baselines"]["stress_score"]["chronic_n"] == 27
     assert detail["summary"]["stress_score"]["min"] >= 0
 
-    compact = _mcp("wellness", CLOCK)
+    compact = _mcp("wellness", CLOCK, metrics=["stress_score"])
+    assert _metric_row(_table(compact["metrics"]), "stress_score")["latest"] != "-1.0"
     assert not [flag for flag in compact["flags"] if " -1.0 " in flag], compact["flags"]
     week = _mcp("week_review", CLOCK)
     assert not [flag for flag in week["wellness_flags"] if flag["observed"] < 0], week["wellness_flags"]
@@ -316,7 +340,9 @@ def _rows_under(text: str, header: str) -> list[dict[str, str]]:
 def test_the_overview_reads_wellness_as_every_wellness_read_does(athlete, zone, clock):
     """``athlete_overview`` (a published tool) reads wellness in a pass of its own
     (``overview.collect``). It served the legacy -1 stress row as a reading, and today's
-    stress and Body Battery low as a day's figure, in the daily table and the monthly means."""
+    stress and Body Battery low as a day's figure, in the daily table and the monthly means.
+    The daily table holds the overnight readings and the weigh-in alone (WORKLOG D234); the
+    monthly means still read stress, neither today's so far nor the -1."""
     from traen.analytics.overview.collect import collect
 
     sentinel = TODAY - dt.timedelta(days=2)
@@ -331,11 +357,9 @@ def test_the_overview_reads_wellness_as_every_wellness_read_does(athlete, zone, 
 
     text = _mcp("athlete_overview", clock, sections=["daily", "wellness"])["text"]
     days = {row["date"]: row for row in _rows_under(text, "date\tdow\tsessions\t")}
-    assert (days[str(TODAY)]["stress"], days[str(TODAY)]["bb_lo"], days[str(TODAY)]["hrv"]) == (
-        "16 so far", "31 so far", "58")  # the night is final; the day's aggregates are marked
-    assert "'so far' = today's stress or Body Battery low" in text
-    assert days[str(sentinel)]["stress"] == ""  # no reading, not -1
-    assert days[str(YESTERDAY)]["stress"] == str(round(_wobble(1)["stress"]))
+    assert days[str(TODAY)]["hrv"] == "58"  # the night is final
+    assert not {"stress", "bb_lo", "bb_hi", "hrv7", "sleep_sc"} & set(days[str(TODAY)])
+    assert "so far" not in text
     (october,) = [row for row in _rows_under(text, "month\tdays\twi\t") if row["month"] == "2026-10"]
     assert october["stress"] == str(round(mean(final_this_month)))  # neither today so far nor -1
 
@@ -351,9 +375,14 @@ def test_a_window_whose_rows_observed_nothing_still_reports_why(athlete):
     with use_athlete(athlete), open_session() as s:
         for back in range(28):  # four weeks off the wrist: eleven rows a day, none observed
             add_garmin_day(s, TODAY - dt.timedelta(days=back), worn=False)
+    from traen.analytics.wellness_view import DEFAULT_METRICS
+
     with use_athlete(athlete), open_session() as s:
+        # The reasons recorded for the metrics read: the default four.
         recorded = dict(s.execute(
-            select(WellnessObservation.status, func.count()).group_by(WellnessObservation.status)
+            select(WellnessObservation.status, func.count())
+            .where(WellnessObservation.metric.in_(DEFAULT_METRICS))
+            .group_by(WellnessObservation.status)
         ).all())
 
     view = _mcp("wellness", CLOCK)

@@ -11,7 +11,8 @@ sets the process zone to UTC for the block and hides every naive conversion, so 
   completion rate of 0.88 on a Wednesday.
 - **Wellness coverage is observed wellness** (BH-23). The sync writes eleven rows a day whether
   or not the watch was worn, and coverage counted rows: "wellness clean" passed with nothing
-  observed. Coverage now needs two of the channels an adverse day is read on.
+  observed. Coverage now needs two of the channels the headroom gate reads
+  (``execution_flags.WELLNESS_COVERAGE_CHANNELS``, a heuristic: E-S183).
 - **A beaten prescription reaches the flags** (BH-21): the comparator's fraction is read as the
   percent the gates speak, so the stale-anchor flag and the threshold retest it drives fire on
   each ride's comparison with the session it completed, recomputed as every session view reads it.
@@ -172,8 +173,8 @@ def test_a_watch_never_worn_is_no_wellness_coverage():
 
 
 def test_one_channel_observed_is_still_no_coverage():
-    """An adverse day needs two channels persistently off; with one observed, "no adverse
-    day" is not evidence of anything."""
+    """"Wellness clean" rests on two observed channels (``WELLNESS_COVERAGE_CHANNELS``): with
+    one observed, the silence of the other two is no evidence that none is persistently adverse."""
     aid = _athlete("Europe/Copenhagen")
     _wellness(aid, last=SATURDAY.date(), resting_hr=48.0)
     assert _coverage(SATURDAY) is False
@@ -208,8 +209,8 @@ def test_the_hrv_trend_is_a_channel_beside_resting_hr():
 
 def test_two_channels_observed_on_one_night_each_are_no_coverage():
     """OD-16 (science pre-review R1 item 10): a channel reads as persistently off only on a
-    7-day mean of five observed nights, so one night per channel cannot show an adverse day,
-    and its "no adverse day" is no evidence. It counted as coverage."""
+    7-day mean of five observed nights, so one night per channel cannot show a channel
+    persistently adverse, and its silence is no evidence. It counted as coverage."""
     aid = _athlete("Europe/Copenhagen")
     _wellness(aid, last=SATURDAY.date(), worn_days=1, resting_hr=48.0, sleep_s=27_000.0)
     assert _coverage(SATURDAY) is False
@@ -231,7 +232,8 @@ def test_each_channel_needs_its_seven_day_minimum_of_nights(worn, covered):
 )
 def test_the_five_nights_fall_inside_one_seven_day_span(worn_on, covered):
     """Science post-review, Must 2: a channel reads as persistently off only on a 7-day mean of
-    five nights, so five nights six days apart can never show an adverse day; five in a row can."""
+    five nights, so five nights six days apart can never show it persistently adverse; five in a
+    row can."""
     aid = _athlete("Europe/Copenhagen")
     _wellness(aid, last=SATURDAY.date(), worn_on=worn_on, resting_hr=48.0, hrv_ms=62.0)
     assert _coverage(SATURDAY) is covered
@@ -268,8 +270,8 @@ def _rides_beating_their_targets(aid) -> None:
 @pytest.mark.parametrize(("worn", "headroom"), [(1, False), (28, True)])
 def test_headroom_needs_each_channel_on_its_seven_day_minimum(worn, headroom):
     """OD-16 at the flag: four rides 8 % over their FTP targets at RPE 3, resting HR and sleep
-    observed. Worn one night, the window cannot show an adverse day, and headroom fired on it;
-    worn every night, it still fires."""
+    observed. Worn one night, the window cannot show a channel persistently adverse, and headroom
+    fired on it; worn every night, it still fires."""
     aid = _athlete("Europe/Copenhagen")
     clock = dt.datetime(2026, 10, 17, 12, 0, tzinfo=CPH)
     _rides_beating_their_targets(aid)

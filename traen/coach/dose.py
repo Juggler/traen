@@ -148,6 +148,7 @@ from traen.analytics.load_calibration import CALIBRATION_DAYS, RunCalibration
 from traen.analytics.plan_measures import DoneOfPlannedSport
 from traen.analytics.threshold_state.models import AnchorId, StalenessBand
 from traen.analytics.threshold_state.status import AnchorStanding, AnchorStatus
+from traen.analytics.wellness_view import ROLLING_3D_DAYS
 from traen.output import tsv_table
 from traen.plan.dates import iso_week_of, session_date, week_monday, weekday_abbr
 from traen.plan.items_read import IllnessSpan, phase_holding
@@ -913,9 +914,10 @@ _READING_TEXT: dict[str, tuple[str, str, str]] = {
     "overnight_hrv": ("HRV", "ms", ".0f"), "resting_hr": ("resting HR", "bpm", ".1f"),
     "sleep_duration": ("sleep (device estimate)", "min", ".0f"),
 }
-#: What the readings' figures are, said once before them; the band's word follows the median, and the last
-#: figure is the dated night's own value, named one night (E-S183).
-READINGS_HEAD = "7-day mean (n) vs 28-day median (n), one night"
+#: What the readings' figures are, said once before them: the 7-day mean against the median of the 28 nights
+#: before its seven, the reference the band's word after it is scored against (E-S217), then the last three
+#: nights' mean (E-S218; E-S183).
+READINGS_HEAD = "7-day mean (n) vs 28 nights before (n), 3-night mean"
 
 
 def _value(value: float | None, spec: str) -> str:
@@ -923,17 +925,23 @@ def _value(value: float | None, spec: str) -> str:
     return "-" if value is None else f"{value:{spec}}".removesuffix(".0")
 
 
+def _three_nights(reading: Reading) -> str:
+    """The last three nights' mean, whole; on fewer than three observed, the mean of those it holds with their
+    count, ``49 (2)``, never read as a 3-night mean (E-S218)."""
+    figure = _value(reading.mean_3n, ".0f")
+    return figure if reading.nights_3n == ROLLING_3D_DAYS else f"{figure} ({reading.nights_3n})"
+
+
 def _reading(reading: Reading | None, metric: str, newest: dt.date) -> str:
-    """``HRV 52 ms (6) vs 55 (27) low_outside, 49``: the 7-day mean and its nights against the 28-day median and
-    its nights, the view's word, then the night's own value; its night named only when it is not ``newest``,
-    the night the head names."""
+    """``HRV 52 ms (6) vs 55 (27) low_outside, 49``: the 7-day mean and its nights against the median and nights
+    of the 28 nights before its seven, the view's word, then the last three nights' mean (:func:`_three_nights`);
+    its night named only when it is not ``newest``, the night the head names."""
     name, unit, spec = _READING_TEXT[metric]
     if reading is None:
         return f"{name} none in {STATE_DAYS} days"
     day = "" if reading.night == newest else f" {reading.night.isoformat()}"
     return (f"{name}{day} {_value(reading.mean_7d, spec)} {unit} ({reading.nights_7d}) vs "
-            f"{_value(reading.median_28d, spec)} ({reading.nights_28d}) {reading.word}, "
-            f"{_value(reading.value, '.0f')}")
+            f"{_value(reading.median_28d, spec)} ({reading.nights_28d}) {reading.word}, {_three_nights(reading)}")
 
 
 def _readings_text(readings: dict[str, Reading | None]) -> str:

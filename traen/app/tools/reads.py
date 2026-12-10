@@ -410,8 +410,13 @@ def zone_distribution(
 
 
 # `hrv_trend` is the HRV signal: the 7-day ln-HRV trend against a non-overlapping prior
-# 28-day reference. The `hrv_7day_avg` row is Garmin's own weekly average (the figure on
-# the athlete's watch), context for what they saw and never a second HRV signal.
+# 28-day reference. A read that names no metric reads the overnight readings and weight
+# (`wellness_view.DEFAULT_METRICS`, D234); Garmin's composites are served when named, and
+# its `hrv_7day_avg` row (the figure on the athlete's watch) is context for what they saw,
+# never a second HRV signal. `flags` holds multi-night readings alone: each persistent
+# channel's 7-day mean beyond its band against the 28 nights before its seven (one night
+# never flags, E-S218). The second signal a candidate needs comes from another source than
+# the overnight recording: HRV and resting HR are one recording (E-S183, E-S215).
 # `unobserved` is each hole's RECORDED sync reason (not worn / worn, no signal / not
 # available in source / unknown): what the sync wrote, never a fact about the athlete.
 # `illnesses` (after the readings, also when the window has none) lists each recorded
@@ -423,19 +428,18 @@ def zone_distribution(
 def wellness(
     days: Annotated[int, Field(ge=1, le=365, description="Lookback in days.")] = 28,
     metrics: Annotated[
-        list[WellnessMetricName] | None, Field(description="Only these metrics. Omit for all.")
+        list[WellnessMetricName] | None, Field(description="Only these metrics.")
     ] = None,
     detail: Annotated[
         bool,
         Field(description="true: every day's values and baselines instead of the summary."),
     ] = False,
 ) -> dict:
-    """HRV, sleep, resting HR, stress, Body Battery, weight and endurance score against the
-    athlete's own baselines: the 7-day HRV trend against the prior 28 days, and one row
-    per metric. A concern or alarm candidate needs an independent second signal before it
-    means anything. `unobserved` says why each gap has no data."""
-    from traen.analytics.wellness_view import context_days, get_wellness_view
-    from traen.db.models import WellnessMetric
+    """HRV, resting HR, sleep and weight against the athlete's baselines; others when named in
+    `metrics`. The 7-day HRV trend vs the prior 28 days, a row per metric, flags from 7-day
+    means. A candidate needs a second signal from another source (sessions, feel,
+    check-ins), not resting HR. `unobserved` explains gaps."""
+    from traen.analytics.wellness_view import DEFAULT_METRICS, context_days, get_wellness_view
     from traen.db.session import open_session
     from traen.plan.items_read import illness_window
     from traen.timezone import athlete_today
@@ -443,7 +447,7 @@ def wellness(
     with athlete_context(), open_session() as session:
         today = athlete_today()
         first = today - dt.timedelta(days=days - 1)
-        names = list(metrics) if metrics else [m.value for m in WellnessMetric]
+        names = list(metrics) if metrics else [m.value for m in DEFAULT_METRICS]
         # The recorded illnesses over the window and the reach its references read (D221), handed
         # in: None on the read-only role, which cannot read the plan store.
         illness = illness_window(session, first - dt.timedelta(days=context_days(names, ill=True)), today, today=today)

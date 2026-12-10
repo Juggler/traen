@@ -588,8 +588,8 @@ From the audit of 12-03, merged with what was open.
    figures could start under the text beside the receding curve.
 8. **Four rating scales**: difficulty 3/10, expected RPE, effort 1 to 10, feel 1 to 5, the check-in's
    0 to 10. Effort and feel after a session are their own thread (the watch's answers first).
-9. **"Off range" marks only an adverse day's counted channels** (E-S183), and the screen does not say
-   what the mark counts. The science keeps the rule; the words for it are open.
+9. **"Off range" is gone** (D234, 12-10): the adverse-day count it marked was retired, so Today marks no
+   channel and each line says its reading (E-S183). Closed.
 10. **Today's run card** repeats the kit's shoe row; one place to write after a session (the note and the
     post-session record are two).
 11. **A title longer than a name** is the authoring contract's to cap (tier 2, the plugin); a cited

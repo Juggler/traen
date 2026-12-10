@@ -3,8 +3,9 @@
 How an athlete's training gets from Garmin into a tool result or a screen, and the rules each
 stage must keep. Most detail lives in the module docstrings; this page states the decisions a
 change must not break, names where each is enforced, and lists where the rest is stated in code.
-Open owner decisions on the pipeline (the bug hunt's OD-3, OD-4, OD-6, OD-9 and
-OD-11–OD-17, the toolkit's OD-18, session-stimulus phase 6) are open work; their detail is in
+Open owner decisions on the pipeline (the bug hunt's OD-3, OD-4, OD-6 and OD-11–OD-17, the
+toolkit's OD-18, session-stimulus phase 6; OD-9, the sleep score as a channel, closed by WORKLOG
+D234) are open work; their detail is in
 `git show 2167f0f35:WORKLOG.md`, "Open items inherited from deleted docs", and the repairs R8 and
 R9 wait on OD-6 and on OD-3 and OD-4 ("Repairs and censuses" below). This page records what has
 been decided and what the code does today. Labels like session-stimulus D3 or bug hunt BH-126 name a deleted programme record;
@@ -340,13 +341,16 @@ store), `interactions/session_report_write.py` (the one upsert) and `session_rep
 - **Fetched until final.** A day is skipped only when all its rows are stored, none is a vendor
   gap and each was written after the day settled (`_final_days`). A day uploaded after the next
   day's last sync keeps its holes until an explicit `--days` re-pull.
-- **The adverse wellness day** needs two persistent channels (m007 F-1): HRV's 7-day trend,
-  resting HR, and sleep, where sleep duration and the sleep score count as one channel
-  (`wellness_view.py::PERSISTENT_CHANNELS`); stress and Body Battery are never a channel of their
-  own. Whether the sleep score should carry the channel at all is OD-9. The
-  z-scores have a floor, one table under every z (`wellness_view.py::SPREAD_FLOORS`, toolkit
-  TK-C). The thresholds and floors are measured, not argued: a change carries a before-and-after
-  rate on seeded noise in its PR.
+- **The overnight readings and their channels** (WORKLOG D234): the state is read from overnight
+  HRV, resting HR and sleep duration (`wellness_view.py::OVERNIGHT_METRICS`); Garmin's composites
+  (sleep score, stress, Body Battery) are served when named and are never a channel. A channel is
+  persistently adverse on HRV's 7-day trend (concern or alarm) or a 7-day mean beyond MILD in its
+  adverse direction (`PERSISTENT_CHANNELS`), every 7-day mean scored against the 28 nights before
+  its seven; one night never flags. Any one channel persistently adverse withholds headroom
+  (`execution_flags.py::flags_from_rows`); no count of channels is read (the two-channel adverse
+  day, m007 F-1, is retired). The z-scores have a floor, one table under every z
+  (`wellness_view.py::SPREAD_FLOORS`, toolkit TK-C). The thresholds and floors are measured, not
+  argued: a change carries a before-and-after rate on the snapshot or seeded noise in its PR.
 - A metric that can be negative (a skin-temperature deviation) must narrow the "≥ 0 is a reading"
   line in `wellness_view.wellness_reading`, `sync_health.watch_reading` and
   `sync/wellness._upsert_observation`, and join `NON_NEGATIVE_RANGES` in its test.

@@ -6,8 +6,8 @@ Illness confounds overreaching, and diagnosing the overtraining syndrome require
 ``overreach_candidate``: the flag stays a candidate, the concern shown beside it with its
 ``illness_id``. A concern is inside an illness when any night of its 7-night trend is ill, so the
 week after the last ill day is inside it too (the post-review's "must change" 1). Every evidence row
-inside an illness carries the mark, a 7-day mean's by its seven nights as well. An adverse wellness
-day inside an illness still withholds ``headroom_candidate``.
+inside an illness carries the mark, a 7-day mean's by its seven nights as well. A persistently
+adverse wellness row inside an illness still withholds ``headroom_candidate`` (WORKLOG D234).
 The illness days are an input (``week_review`` reads and hands them in); the threshold pipeline's
 read, which never passes them, reads no plan store at all.
 
@@ -48,7 +48,7 @@ def _concern(*days: datetime.date) -> list[EvidenceRow]:
 
 
 def _overreach(ill_days: dict | None, concerns: list[EvidenceRow] | None = None):
-    flags = flags_from_rows(_rides(), adverse_wellness_rows=[], hrv_concern_rows=concerns or _concern(),
+    flags = flags_from_rows(_rides(), persistent_wellness_rows=[], hrv_concern_rows=concerns or _concern(),
                             wellness_coverage=True, completion_rate=None, ill_days=ill_days)
     return next(f for f in flags if f.flag == "overreach_candidate")
 
@@ -122,14 +122,14 @@ def test_a_withdrawn_illness_gives_the_confirmation_back(status, state):
     assert _overreach(_concern_and_ill_days(status)).state == state
 
 
-def test_an_ill_adverse_day_still_withholds_headroom():
+def test_an_ill_persistent_row_still_withholds_headroom():
     rows = [_act(d, rpe=3, intensity_ratio=0.85, compared=_adherence(0.05)) for d in (6, 8, 13, 15)]
     adverse = [EvidenceRow(date=datetime.date(2026, 7, 14), metric="resting_hr_7d:high_strong", value=52.0,
                            illness_id=ILL)]
 
     def headroom(adverse_rows):
         return [f.flag for f in flags_from_rows(
-            rows, adverse_wellness_rows=adverse_rows, hrv_concern_rows=[], wellness_coverage=True,
+            rows, persistent_wellness_rows=adverse_rows, hrv_concern_rows=[], wellness_coverage=True,
             completion_rate=0.95, comparisons=_compared(rows), ill_days={datetime.date(2026, 7, 14): ILL},
         ) if f.flag == "headroom_candidate"]
 
@@ -144,34 +144,31 @@ def test_the_wellness_evidence_rows_carry_the_illness():
                      basis="hrv_7d_trend"),
         WellnessFlag(date=day, metric="resting_hr", observed=52.0, z=1.6, level="high_strong", basis="7d_mean"),
     ]
-    adverse, hrv = wellness_evidence(flags, {day: ILL})
-    assert [r.illness_id for r in adverse] == [ILL, ILL] and [r.illness_id for r in hrv] == [ILL]
+    persistent, hrv = wellness_evidence(flags, {day: ILL})
+    assert [r.illness_id for r in persistent] == [ILL, ILL] and [r.illness_id for r in hrv] == [ILL]
     assert all(r.illness_id is None for r in wellness_evidence(flags)[0])
 
 
 def _flags_after(days_after: int) -> list[WellnessFlag]:
-    """An HRV-trend flag, a resting-HR 7-day mean flag and a resting-HR night flag, all dated
-    ``days_after`` the last ill day."""
+    """An HRV-trend flag and a resting-HR 7-day mean flag, both dated ``days_after`` the last ill day. No
+    single night flags (WORKLOG D234)."""
     day = LAST_ILL + datetime.timedelta(days=days_after)
     return [
         WellnessFlag(date=day, metric="overnight_hrv", observed=48.0, z=-1.2, level="concern_candidate",
                      basis="hrv_7d_trend"),
         WellnessFlag(date=day, metric="resting_hr", observed=52.0, z=1.6, level="high_strong", basis="7d_mean"),
-        WellnessFlag(date=day, metric="resting_hr", observed=55.0, z=2.6, level="high_strong", basis="daily_point"),
     ]
 
 
 @pytest.mark.parametrize(("days_after", "marked"), [(1, ILL), (6, ILL), (7, None)])
 def test_a_windowed_row_is_inside_the_illness_while_its_nights_hold_an_ill_one(days_after, marked):
-    """An HRV-trend row and a 7-day mean row read their seven nights; a night's row reads its own."""
+    """An HRV-trend row and a 7-day mean row read their seven nights."""
     flags = _flags_after(days_after)
-    adverse, hrv = wellness_evidence(flags, AFTER_ILLNESS)
+    persistent, hrv = wellness_evidence(flags, AFTER_ILLNESS)
     assert [r.illness_id for r in hrv] == [marked]
-    assert {r.metric: r.illness_id for r in adverse} == {"hrv_trend:concern_candidate": marked,
-                                                         "resting_hr_7d:high_strong": marked}
-    night = flags[2]
-    assert flag_illness(night, AFTER_ILLNESS) is None
-    assert flag_illness(night.model_copy(update={"date": LAST_ILL}), AFTER_ILLNESS) == ILL
+    assert {r.metric: r.illness_id for r in persistent} == {"hrv_trend:concern_candidate": marked,
+                                                            "resting_hr_7d:high_strong": marked}
+    assert all(flag_illness(f, AFTER_ILLNESS) == marked for f in flags)
 
 
 def test_the_definition_of_the_mark_shows_only_with_a_marked_row():
@@ -202,7 +199,7 @@ def test_the_threshold_pipelines_read_never_touches_the_plan_store(monkeypatch):
 @pytest.mark.parametrize(("days_after", "marked"), [(1, ILL), (6, ILL), (7, None)])
 def test_week_reviews_wellness_flags_mark_a_windowed_flag_by_its_nights(days_after, marked):
     """``week_review``'s own wellness flags read the illness by the evidence's rule: an HRV-trend or
-    7-day mean flag by any of its 7 nights, a night's flag by its own day (``execution_flags.flag_illness``)."""
+    7-day mean flag by any of its 7 nights (``execution_flags.flag_illness``)."""
     from traen.analytics.week import WeekSummary, WeekTotals
 
     flags = _flags_after(days_after)
@@ -211,4 +208,4 @@ def test_week_reviews_wellness_flags_mark_a_windowed_flag_by_its_nights(days_aft
         totals=WeekTotals.model_construct(), wellness_flags=flags,
     )
     rows = summary._wellness_flags_view(AFTER_ILLNESS)
-    assert [r.get("illness_id") for r in rows] == [marked, marked, None]
+    assert [r.get("illness_id") for r in rows] == [marked, marked]

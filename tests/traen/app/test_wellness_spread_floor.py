@@ -7,14 +7,14 @@ saw Body Battery high 82 at z -23.6 on mornings at the 100 cap, and sleep effici
 z -3.2. Every z, band and flag in ``wellness_view`` now divides by the larger of the robust
 spread and the metric's floor (``SPREAD_FLOORS``), so every reader serves the same band:
 ``wellness`` (through the handler ``/mcp`` runs), ``session_context`` and the week's flags
-(through their read functions).
+(through their read functions). One night never flags (WORKLOG D234): a dip is the row's band.
 
-The F-1 gate (``execution_flags.adverse_wellness_days``) reads the 7-day means and the HRV
-trend on those bands. Its channels' floors sit below an ordinary athlete's own spread, so it
-reads every such athlete as before: the probes below run a normal athlete, a ceiling-heavy
-Body Battery, a stable sleep efficiency and a real adverse week with the floor and without
-it. The floor moves a verdict only where a resting HR's band had collapsed below one beat,
-and both such verdicts are pinned last.
+The headroom gate's wellness veto (``execution_flags.wellness_evidence``: any channel
+persistently adverse) reads the 7-day means and the HRV trend on those bands. Its channels'
+floors sit below an ordinary athlete's own spread, so it reads every such athlete as before:
+the probes below run a normal athlete, a ceiling-heavy Body Battery, a stable sleep efficiency
+and a real adverse week with the floor and without it. The floor moves a reading only where a
+resting HR's band had collapsed below one beat, and both such readings are pinned last.
 
 On Copenhagen-zoned clocks at midday; the rows are the sync's own, eleven a day
 (``tests/traen/wellness_fixtures.py``).
@@ -130,7 +130,7 @@ def test_every_metric_the_tool_serves_has_its_floor():
 
 def test_the_wellness_tool_reads_the_evaluations_ceiling_readings_as_plausible(athlete):
     _rested_month_and_this_morning(athlete)
-    view = _mcp("wellness")
+    view = _mcp("wellness", metrics=["body_battery_high", "sleep_efficiency"])
     table = _table(view["metrics"])
 
     battery = table["body_battery_high"]
@@ -142,25 +142,26 @@ def test_the_wellness_tool_reads_the_evaluations_ceiling_readings_as_plausible(a
     assert float(efficiency["chronic_med"]) == pytest.approx(0.98, abs=1e-4)
     assert float(efficiency["daily_z"]) == pytest.approx((0.94 - 0.98) / 0.03, abs=0.005)  # it read -5.4
     assert efficiency["daily_band"] == "low_mild"
-    # The week's ordinary days flag nothing, and this morning's Body Battery is a strong dip,
-    # not an extreme; the night's efficiency is not flagged at all.
-    assert view["flags"] == [f"{TODAY} body_battery_high 82.0 low_strong (z -1.75)"]
+    # This morning's Body Battery is a strong dip, not an extreme, in its row; one morning flags
+    # nothing, and neither metric is a persistent channel (WORKLOG D234).
+    assert view["flags"] == []
 
 
-def test_the_weeks_daily_point_flags_read_the_same_band(athlete):
+def test_the_weeks_flags_carry_no_single_morning(athlete):
+    """The week summary's flags are multi-night readings alone: this morning's dip, which read
+    as a daily-point extreme at z -23.6 before the floor and a strong one after it, is no flag."""
     from traen.analytics.week import get_week_summary
 
     _rested_month_and_this_morning(athlete)
     with time_machine.travel(CLOCK, tick=False), use_athlete(athlete), open_session() as s:
         flags = get_week_summary(s, WEEK).wellness_flags
 
-    assert [(f.date, f.metric, f.basis, f.observed, f.level) for f in flags] == [
-        (TODAY, "body_battery_high", "daily_point", 82.0, "low_strong"),
-    ]
-    assert flags[0].z == pytest.approx(-1.75)  # it read -23.607 beside half a dozen ordinary days
+    assert flags == []
 
 
 def test_session_contexts_morning_reads_the_same_band(athlete):
+    """The session's morning (the overnight HRV, resting HR and sleep duration) is the
+    ``wellness`` tool's band on that night, floor and all."""
     from traen.analytics.session_analysis.toolkit_reads import session_context
 
     _rested_month_and_this_morning(athlete)
@@ -176,16 +177,15 @@ def test_session_contexts_morning_reads_the_same_band(athlete):
         context = session_context(s, activity_key=RUN_KEY, as_of=TODAY.isoformat())
 
     morning = {m["metric"]: m for m in context["wellness"]["morning_of"]["metrics"]}
-    battery = morning["body_battery_high"]
-    assert (battery["observed_value"], battery["chronic_median"], battery["deviation_chronic"]) == (
-        82.0, 99.5, "low_strong")
-    assert battery["z_chronic"] == pytest.approx(-1.75)
-    efficiency = morning["sleep_efficiency"]
-    assert efficiency["deviation_chronic"] == "low_mild"
-    assert efficiency["z_chronic"] == pytest.approx(-1.333, abs=0.005)
+    assert set(morning) == {"overnight_hrv", "resting_hr", "sleep_duration"}
+    (today,) = [day for day in _mcp("wellness", detail=True)["days"] if day["date"] == TODAY.isoformat()]
+    for metric, read in morning.items():
+        band = today["baselines"][metric]
+        assert {key: read[key] for key in ("observed_value", "chronic_median", "z_chronic", "deviation_chronic")} == {
+            key: band[key] for key in ("observed_value", "chronic_median", "z_chronic", "deviation_chronic")}, metric
 
 
-# ── The F-1 gate on realistic histories, with the floor and without it ─────────────────
+# ── The headroom gate on realistic histories, with the floor and without it ────────────
 
 
 def _noisy(seed: int, *, battery: float = 88.0, efficiency: float = 0.95, efficiency_sd: float = 0.02,
@@ -233,10 +233,12 @@ def _headroom_sessions(athlete) -> None:
 
 
 def _gate(athlete) -> tuple[dict[dt.date, list[str]], bool]:
-    """The F-1 verdicts on the 28 days ending today: each adverse day with its channels
-    (``adverse_wellness_days`` on the week summaries' flags), and whether the headroom gate
-    lets ``headroom_candidate`` through (``build_execution_flags``)."""
-    from traen.analytics.execution_flags import HRV_CHANNEL, adverse_wellness_days, build_execution_flags
+    """The headroom gate's wellness reading on the 28 days ending today: each day a channel is
+    persistently adverse, with those channels (``persistent_channel`` on the week summaries'
+    flags), and whether the gate lets ``headroom_candidate`` through (``build_execution_flags``)."""
+    from collections import defaultdict
+
+    from traen.analytics.execution_flags import build_execution_flags, persistent_channel
     from traen.analytics.week import get_week_summary
 
     start = TODAY - dt.timedelta(days=27)
@@ -245,12 +247,11 @@ def _gate(athlete) -> tuple[dict[dt.date, list[str]], bool]:
     with time_machine.travel(CLOCK, tick=False), use_athlete(athlete), open_session() as s:
         flags = [f for week in weeks for f in get_week_summary(s, week).wellness_flags if start <= f.date <= TODAY]
         headroom = "headroom_candidate" in {f.flag for f in build_execution_flags(s, as_of=TODAY).flags}
-    adverse = {
-        day: sorted({HRV_CHANNEL if f.basis == "hrv_7d_trend" else wv.PERSISTENT_CHANNELS[f.metric][0]
-                     for f in day_flags})
-        for day, day_flags in adverse_wellness_days(flags).items()
-    }
-    return adverse, headroom
+    adverse: dict[dt.date, set[str]] = defaultdict(set)
+    for flag in flags:
+        if (channel := persistent_channel(flag)) is not None:
+            adverse[flag.date].add(channel)
+    return {day: sorted(channels) for day, channels in adverse.items()}, headroom
 
 
 def _without_the_floor(monkeypatch) -> None:
@@ -259,15 +260,28 @@ def _without_the_floor(monkeypatch) -> None:
     monkeypatch.setattr(wv, "SPREAD_FLOORS", {metric: 1e-9 for metric in WellnessMetric})
 
 
-@pytest.mark.parametrize(("history", "adverse_days"), [
-    pytest.param(lambda: _noisy(7), [], id="normal-athlete"),
-    pytest.param(lambda: _noisy(7, battery=100.0), [], id="ceiling-heavy-body-battery"),
-    pytest.param(lambda: _noisy(7, efficiency=0.985, efficiency_sd=0.006), [], id="stable-sleep-efficiency"),
-    # Five nights of HRV 25 % down and resting HR 5 beats up: adverse from the third night on.
-    pytest.param(lambda: _adverse_nights(_noisy(7)), [TODAY - dt.timedelta(days=back) for back in (2, 1, 0)],
+#: The days seed 7's HRV noise holds a concern streak by chance alone (the 7-day mean 0.5 SD
+#: below its reference for 3 days or more), as an ordinary athlete's trend can: one channel,
+#: which withholds headroom alone since WORKLOG D234 (E-S183 measures how often on real nights).
+HRV_BY_CHANCE = (dt.date(2026, 9, 17), dt.date(2026, 9, 18), *(dt.date(2026, 10, d) for d in range(1, 12)))
+#: Five nights of HRV 25 % down and resting HR 5 beats up: the resting HR's 7-day mean
+#: persistently up from the third night on, beside the HRV trend.
+ADVERSE_WEEK = tuple(TODAY - dt.timedelta(days=back) for back in (2, 1, 0))
+
+
+@pytest.mark.parametrize(("history", "persistent"), [
+    pytest.param(lambda: _noisy(7), dict.fromkeys(HRV_BY_CHANCE, ["hrv"]), id="normal-athlete"),
+    pytest.param(lambda: _noisy(7, battery=100.0), dict.fromkeys(HRV_BY_CHANCE, ["hrv"]),
+                 id="ceiling-heavy-body-battery"),
+    pytest.param(lambda: _noisy(7, efficiency=0.985, efficiency_sd=0.006), dict.fromkeys(HRV_BY_CHANCE, ["hrv"]),
+                 id="stable-sleep-efficiency"),
+    pytest.param(lambda: _adverse_nights(_noisy(7)),
+                 dict.fromkeys(HRV_BY_CHANCE, ["hrv"]) | dict.fromkeys(ADVERSE_WEEK, ["hrv", "resting_hr"]),
                  id="real-adverse-week"),
 ])
-def test_the_floor_moves_no_f1_verdict_on_an_ordinary_athlete(athlete, monkeypatch, history, adverse_days):
+def test_the_floor_moves_no_gate_reading_on_an_ordinary_athlete(athlete, monkeypatch, history, persistent):
+    """Each probe's persistent days, channel for channel, and the gate's verdict are the same
+    with the floor and without it; Body Battery and sleep efficiency are never a channel."""
     _store(athlete, history())
     _headroom_sessions(athlete)
 
@@ -276,9 +290,8 @@ def test_the_floor_moves_no_f1_verdict_on_an_ordinary_athlete(athlete, monkeypat
     assert _gate(athlete) == floored
 
     days, headroom = floored
-    assert sorted(days) == adverse_days
-    assert all(channels == ["hrv", "resting_hr"] for channels in days.values()), days
-    assert headroom is (not adverse_days)  # the real adverse week still trips the gate
+    assert days == persistent
+    assert headroom is False  # a channel persistently adverse in the window withholds it
 
 
 # ── The two verdicts the floor moves: a resting HR banded below one beat ────────────────
@@ -301,9 +314,10 @@ def _steady(back: int, *, resting_hr: float) -> dict[str, float]:
 
 def test_a_real_adverse_week_trips_the_gate_on_a_resting_hr_that_never_moves(athlete):
     """A resting HR on the same whole beat most nights has a MAD of zero. The old band refused
-    to score it (``insufficient_variability``), so the resting-HR channel was blind and five
-    nights of HRV 25 % down and resting HR 3 beats up read as no adverse day: headroom open.
-    Against the floor's one-beat band the 7-day mean is persistently up, beside the HRV trend."""
+    to score it (``insufficient_variability``), so the resting-HR channel was blind, and five
+    nights of resting HR 3 beats up read as nothing. Against the floor's one-beat band the
+    7-day mean is persistently up, beside the HRV trend (25 % down), and either withholds
+    headroom."""
     days = {
         back: _steady(back, resting_hr=43.0 if back % 4 == 0 else 41.0 if back % 7 == 0 else 42.0)
         for back in range(5, 70)
@@ -319,16 +333,16 @@ def test_a_real_adverse_week_trips_the_gate_on_a_resting_hr_that_never_moves(ath
     assert headroom is False
 
 
-def test_a_resting_hr_week_within_one_beat_is_no_second_channel(athlete):
+def test_a_resting_hr_week_within_one_beat_is_no_channel(athlete):
     """A resting HR on 42 most nights and 43 on the rest. With a week at 43 and 44 in it,
     today's band has a median of 42.5 and a MAD of half a beat, 0.74 bpm, and the week (its
-    mean 0.8 beats up) read as a persistent rise, the second channel beside a week of HRV
-    10 % down: an adverse day. Within one beat it is no rise; against the floor's one-beat
-    band it reads normal, and the HRV dip stands alone, which the doctrine never acts on.
+    mean 0.8 beats up) read as a persistent rise beside a week of HRV 10 % down. Within one
+    beat it is no rise; against the floor's one-beat band it reads normal, and the HRV trend
+    is the one channel persistently adverse (which withholds headroom alone, WORKLOG D234).
 
     Yesterday's band is the rounding's too: 42 on 15 of its 28 nights, a MAD of zero, the
     week 1.1 beats above its median and under a beat above the athlete's level. A floor of
-    one beat (1.0) instead of a one-beat MAD reads that as a rise and an adverse day (the
+    one beat (1.0) instead of a one-beat MAD reads that as a rise, a second channel (the
     TK-C review's options, ``b5ff3d60:wiki/history/improvement-pipeline/CROSS_GAP_NOTES.md``)."""
     week = (43.0, 44.0, 43.0, 43.0, 44.0, 43.0, 43.0)  # today, yesterday, ...
     days = {back: _steady(back, resting_hr=43.0 if back % 11 in (0, 3, 6, 9) else 42.0) for back in range(7, 70)}
@@ -339,5 +353,5 @@ def test_a_resting_hr_week_within_one_beat_is_no_second_channel(athlete):
     _headroom_sessions(athlete)
 
     adverse, headroom = _gate(athlete)
-    assert adverse == {}
-    assert headroom is True
+    assert adverse == dict.fromkeys((TODAY - dt.timedelta(days=back) for back in (2, 1, 0)), ["hrv"])
+    assert headroom is False

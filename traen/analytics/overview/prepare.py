@@ -90,10 +90,6 @@ class Prepared(BaseModel):
     #: Each day's wellness, metric -> value (``OverviewData.wellness``): final values only,
     #: so every mean and table reads it.
     wellness_by_day: dict[dt.date, dict[str, float]]
-    #: The athlete's today's stress and Body Battery low, the day so far
-    #: (``OverviewData.wellness_so_far``), keyed as ``wellness_by_day``. A table that prints
-    #: today prints them marked as the day so far; nothing averages them.
-    wellness_so_far: dict[dt.date, dict[str, float]]
 
 
 def sport_of(activity: Any) -> str:
@@ -187,9 +183,6 @@ def prepare(data: OverviewData) -> Prepared:
     wellness_by_day: dict[dt.date, dict[str, float]] = defaultdict(dict)
     for day, metric, value in data.wellness:
         wellness_by_day[day][metric] = value
-    wellness_so_far: dict[dt.date, dict[str, float]] = defaultdict(dict)
-    for day, metric, value in data.wellness_so_far:
-        wellness_so_far[day][metric] = value
 
     return Prepared(
         day_of=day_of,
@@ -199,7 +192,6 @@ def prepare(data: OverviewData) -> Prepared:
         first_day=first_day,
         last_day=last_day,
         wellness_by_day=dict(wellness_by_day),
-        wellness_so_far=dict(wellness_so_far),
     )
 
 

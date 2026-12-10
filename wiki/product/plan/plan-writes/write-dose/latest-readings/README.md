@@ -8,9 +8,9 @@ depends_on: [wellness-baselines, illness-record, perceived-effort]
 # Latest readings
 
 Once per answer, the dose's state names any illness open or with a day in the last 28 days, by id and
-its days; then HRV, resting HR and sleep, each as its 7-day mean with its nights against its 28-day
-median with its nights, the wellness view's own word (`provisional` too while a band is), and the
-night's own value, named one night, as the wellness read gives them on the same ill days. Their newest
+its days; then HRV, resting HR and sleep, each as its 7-day mean and nights against the median and nights
+of the 28 nights before its seven, the view's word (`provisional` too while a band is), and the last three
+nights' mean, as the wellness read gives them on the same ill days (WORKLOG D234). Their newest
 night is named once; a reading on an older night names its own. Sleep is the device's estimate of its
 duration. Garmin's own 7-day HRV average is never read. Then the three newest session ratings, each with
 its sport, the rated session's type, minutes and day, and the day of the last check-in answer. Values
@@ -30,6 +30,6 @@ and the view's words only, no verdict. The brief prints it too. WORKLOG D232.
 - AC-5: WHEN an illness is open or in the 28 days THEN it prints first by id and days; one that cannot be
   read is said so.
   verified: tests/traen/analytics/test_latest_readings.py::test_the_illnesses_open_or_in_the_28_days_and_none_before, tests/traen/analytics/test_latest_readings.py::test_the_listing_is_the_28_days_to_today_while_the_references_leave_out_the_nights_of_the_reach, tests/traen/analytics/test_latest_readings.py::test_a_role_that_cannot_read_the_plan_store_reads_no_illness_and_the_bands_count_every_night
-- AC-6: WHEN the line is printed THEN the illness comes first, the newest night heads the readings, a
-  reading on an older night names its own, and the night's value is named one night.
-  verified: tests/traen/test_dose_render.py::test_latest_prints_the_illness_first_then_each_reading_against_its_band_then_the_ratings_each_dated
+- AC-6: WHEN the line is printed THEN the illness comes first, the newest night heads the readings, the head
+  names each word's median, and a 3-night mean on fewer nights prints their count.
+  verified: tests/traen/test_dose_render.py::test_latest_prints_the_illness_first_then_each_reading_against_its_band_then_the_ratings_each_dated, tests/traen/analytics/test_latest_readings.py::test_the_last_three_nights_are_their_mean_and_hrvs_is_back_transformed_from_its_ln_values, tests/traen/analytics/test_latest_readings.py::test_a_night_missing_from_the_three_leaves_the_mean_of_the_two_and_their_count

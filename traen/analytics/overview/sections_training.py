@@ -460,9 +460,10 @@ def performance(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Ove
     return OverviewSection(key="performance", title="8. Performance markers", body="\n".join(lines))
 
 
+#: The monthly wellness columns. Sleep efficiency and Garmin's sleep score are the ``wellness`` tool's, when
+#: named (WORKLOG D234): the score folds in HRV and is unvalidated (E-S216).
 _WELLNESS_METRICS = (
-    ("overnight_hrv", "hrv"), ("resting_hr", "rhr"), ("sleep_duration", "sleep_h"),
-    ("sleep_efficiency", "sleep_eff"), ("sleep_score", "sleep_sc"), ("stress_score", "stress"),
+    ("overnight_hrv", "hrv"), ("resting_hr", "rhr"), ("sleep_duration", "sleep_h"), ("stress_score", "stress"),
     ("body_battery_high", "bb_hi"), ("body_battery_low", "bb_lo"), ("weight", "kg"), ("endurance_score", "endur"),
 )
 
@@ -472,8 +473,6 @@ def wellness_value(metric: str, value: float | None) -> Any:
         return None
     if metric == "sleep_duration":
         return r1(value / 60.0)
-    if metric == "sleep_efficiency":
-        return r0(value * 100 if value <= 1.0 else value)
     if metric == "weight":
         return r1(value)
     return r0(value)
@@ -496,8 +495,8 @@ def wellness_monthly(data: OverviewData, prep: Prepared, depth: OverviewDepth) -
         ])
     legend = (
         "monthly means over the days observed (Garmin): hrv = overnight HRV ms, rhr = resting HR, sleep_h, "
-        "sleep_eff = sleep efficiency %, sleep_sc = sleep score 0-100, stress 0-100, bb_hi/bb_lo = body battery, "
-        "kg = scale weigh-ins (wi = how many), endur = Garmin endurance score; days = days with any reading"
+        "stress 0-100, bb_hi/bb_lo = body battery, kg = scale weigh-ins (wi = how many), endur = Garmin endurance "
+        "score; days = days with any reading"
     )
     body = legend + "\n" + tsv(("month", "days", "wi", *(label for _, label in _WELLNESS_METRICS)), rows)
     return OverviewSection(key="wellness", title=f"9. Wellness by month (last {depth.months} months)", body=body)

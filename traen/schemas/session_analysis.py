@@ -992,19 +992,14 @@ class ContextWellnessDay(BaseModel):
 
 
 class ContextWellness(BaseModel):
-    """The wellness around the session, split by when Garmin's numbers are taken."""
+    """The overnight readings around the session: the morning of it and the morning after."""
 
     model_config = _CFG
 
     morning_of: ContextWellnessDay = Field(
-        description="The night and morning metrics of the session's day: HRV, sleep, resting HR, "
-        "Body Battery high, weight.",
+        description="The overnight readings of the session's day: HRV, resting HR, sleep duration.",
     )
-    morning_after: ContextWellnessDay = Field(description="The same metrics on the day after.")
-    day_aggregates: ContextWellnessDay = Field(
-        description="Stress and Body Battery low of the session's whole calendar day, the session and "
-        "its evening included; on the athlete's today, the day so far, unscored.",
-    )
+    morning_after: ContextWellnessDay = Field(description="The same readings on the day after.")
     provenance: list[BriefProvenance]
 
 

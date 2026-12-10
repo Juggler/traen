@@ -7,6 +7,7 @@ All imports updated to traen.*; WellnessStatus used directly.
 from __future__ import annotations
 
 import math
+import random
 import statistics
 from datetime import date, timedelta
 
@@ -14,6 +15,9 @@ import pytest
 
 from traen.analytics.wellness_view import (
     BAND_CFG,
+    ILL_REACH_DAYS,
+    MAD_TO_SIGMA,
+    ROLLING_7D_REFERENCE_OFFSET,
     SPREAD_FLOORS,
     BaselineStatus,
     DeviationLevel,
@@ -118,13 +122,14 @@ def test_rolling_means_include_today_skip_missing():
     assert comp.rolling_3d_mean == pytest.approx(58.0)
 
 
-def test_seven_day_mean_is_scored_on_the_chronic_band_and_needs_five_nights():
-    # Chronic D-28..D-1: mostly 48, 50, 52 -> median 50; the last six history nights and today
-    # run 54, so the 7-day mean is 54 and its z sits on the chronic band's own robust scale.
+def test_seven_day_mean_is_scored_on_the_nights_before_its_seven_and_needs_five_nights():
+    # D-28..D-7: mostly 48, 50, 52 -> median 50; the last six history nights and today run 54,
+    # so the 7-day mean is 54 and its z sits on that reference's own robust scale.
     history = _observed([48.0, 50.0, 52.0] * 7 + [50.0] + [54.0] * 6)
     comp = compute_one_baseline(observed_value=54.0, history=history, cfg=BAND_CFG["resting_hr"])
     assert comp.rolling_7d_mean == pytest.approx(54.0)
-    assert comp.z_rolling_7d == pytest.approx((54.0 - comp.chronic_median) / comp.chronic_spread)
+    assert (comp.rolling_7d_ref_median, comp.rolling_7d_ref_n) == (50.0, 22)
+    assert comp.z_rolling_7d == pytest.approx((54.0 - comp.rolling_7d_ref_median) / comp.rolling_7d_ref_spread)
     assert comp.deviation_rolling_7d == DeviationLevel.HIGH_MILD
     # Four observed nights of seven are not a persistent reading.
     sparse = history[:-6] + _missing(3) + _observed([54.0] * 3)
@@ -134,10 +139,68 @@ def test_seven_day_mean_is_scored_on_the_chronic_band_and_needs_five_nights():
 
 
 def test_seven_day_mean_of_an_ln_metric_is_scored_in_ln_space():
-    history = _observed([54.0, 66.0] * 14)
+    history = _observed([54.0, 66.0] * 17)
     comp = compute_one_baseline(observed_value=48.0, history=history, cfg=BAND_CFG["overnight_hrv"])
-    expected = (math.log(comp.rolling_7d_mean) - math.log(comp.chronic_median)) / comp.chronic_spread
+    expected = (math.log(comp.rolling_7d_mean) - math.log(comp.rolling_7d_ref_median)) / comp.rolling_7d_ref_spread
     assert comp.z_rolling_7d == pytest.approx(expected, rel=1e-6)
+
+
+# ---------------------------------------------------------------------------
+# The 7-day mean's reference: the 28 nights before its seven (WORKLOG D234, E-S217)
+# ---------------------------------------------------------------------------
+
+#: 28 nights of resting HR at the athlete's level: the quantiles of a normal at 50 bpm with an SD of
+#: 3, shuffled once, so the reference has a continuous spread, as real nights do (above the floor).
+REFERENCE = [statistics.NormalDist(50.0, 3.0).inv_cdf((i + 0.5) / 28) for i in range(28)]
+random.Random(7).shuffle(REFERENCE)
+LEVEL = statistics.median(REFERENCE)
+ROBUST_SD = MAD_TO_SIGMA * statistics.median(abs(v - LEVEL) for v in REFERENCE)
+RHR = BAND_CFG["resting_hr"]
+
+
+def test_a_one_sd_step_over_seven_nights_reads_mild_on_the_nights_before_them_not_on_the_overlap():
+    """The science's case (pre-review, 1c): 28 nights at the athlete's level, then seven a flat
+    step just over one robust SD up. Against D-34..D-7, which holds none of the seven, the 7-day
+    mean reads MILD. Against D-28..D-1, which holds six of them, the median and the spread move
+    toward the step and the same mean reads under 1.0: the pull the 7-day mean had on its own
+    nights before WORKLOG D234."""
+    stepped = LEVEL + 1.01 * ROBUST_SD
+    comp = compute_one_baseline(observed_value=stepped, history=_observed(REFERENCE + [stepped] * 6), cfg=RHR)
+    assert (comp.rolling_7d_mean, comp.rolling_7d_n) == (pytest.approx(stepped), 7)
+    assert (comp.rolling_7d_ref_median, comp.rolling_7d_ref_n) == (pytest.approx(LEVEL), 28)
+    assert comp.rolling_7d_ref_spread == pytest.approx(ROBUST_SD)
+    assert comp.z_rolling_7d == pytest.approx(1.01)
+    assert comp.deviation_rolling_7d == DeviationLevel.HIGH_MILD
+    overlapping = (comp.rolling_7d_mean - comp.chronic_median) / comp.chronic_spread
+    assert overlapping < 1.0 and comp.chronic_median > LEVEL
+
+
+def test_the_reference_is_exactly_the_28_nights_d34_to_d7():
+    """A night missing from D-34..D-7 leaves the reference 27 nights; one missing from the mean's
+    own seven, or older than D-34, leaves it 28."""
+    nights = [LEVEL, *REFERENCE, *[LEVEL] * 6]  # D-35..D-1
+    for back, n in ((35, 28), (34, 27), (7, 27), (6, 28), (1, 28)):
+        history = _observed(nights)
+        history[35 - back] = HistoryPoint(status=WellnessStatus.MISSING_WORN_NO_SIGNAL, value=None)
+        assert compute_one_baseline(LEVEL, history, RHR).rolling_7d_ref_n == n, back
+
+
+def test_an_ill_stretch_leaves_the_reference_which_reaches_back_at_most_to_d62():
+    """Seven ill nights inside D-34..D-7 leave the reference, which reaches back for 28 nights
+    outside them, to D-41. With every night from D-61 to D-7 ill,
+    the reach ends at D-62 (``ILL_REACH_DAYS`` before D-7): its one night, never D-63's."""
+    nights = REFERENCE * 3  # 84 nights, D-84..D-1
+
+    def history(ill_backs: range) -> list[HistoryPoint]:
+        return [HistoryPoint(status=WellnessStatus.OBSERVED, value=v, ill=84 - i in ill_backs)
+                for i, v in enumerate(nights)]
+
+    comp = compute_one_baseline(LEVEL, history(range(14, 21)), RHR)
+    picked = [nights[84 - back] for back in (*range(41, 20, -1), *range(13, 6, -1))]  # D-41..D-21, D-13..D-7
+    assert (comp.rolling_7d_ref_n, comp.rolling_7d_ref_median) == (28, pytest.approx(statistics.median(picked)))
+    assert ILL_REACH_DAYS + ROLLING_7D_REFERENCE_OFFSET + 1 == 63
+    assert compute_one_baseline(LEVEL, history(range(7, 62)), RHR).rolling_7d_ref_n == 1
+    assert compute_one_baseline(LEVEL, history(range(7, 63)), RHR).rolling_7d_ref_median is None
 
 
 def test_rolling_means_hrv_use_log_space_and_back_transform():

@@ -145,11 +145,8 @@ class OverviewData(BaseModel):
     #: activity id -> {distance m: best time s} for each run's fastest 1 km and 3 km.
     run_peaks: dict[Any, dict[float, float]]
     #: (day, metric, value) for every reading (``wellness_view.wellness_reading``) but the day
-    #: so far below: what every mean and table reads.
+    #: so far (``wellness_view.is_partial_day``): what every mean and table reads.
     wellness: list[tuple[dt.date, str, float]]
-    #: The athlete's today's stress and Body Battery low, the day so far
-    #: (``wellness_view.is_partial_day``): never a day's figure, printed marked or not at all.
-    wellness_so_far: list[tuple[dt.date, str, float]]
     #: (metric, recorded reason, days, first day) for every fetched day without a value.
     wellness_unobserved: list[tuple[str, str, int, dt.date]]
     #: Every candidate on record, stale and superseded ones too (``threshold_evidence_rows``).
@@ -268,18 +265,17 @@ def collect(session: Session, *, subject: str | None = None, curves: bool = True
     # And the day still running is not a day: Garmin takes stress and Body Battery low over
     # the athlete's whole calendar day, so today's are the day so far, and in a 7-day,
     # weekly or monthly mean they read as a day of their own, low every morning (BH-35).
-    # They travel apart, for a table that prints today to mark (`wellness_view.is_partial_day`).
+    # No table prints them since the daily table dropped both (D234), so they are left out
+    # (`wellness_view.is_partial_day`).
     wellness: list[tuple[dt.date, str, float]] = []
-    wellness_so_far: list[tuple[dt.date, str, float]] = []
     unobserved: dict[tuple[str, str], tuple[int, dt.date]] = {}
     for r in readings:
         if r.status != WellnessStatus.OBSERVED:
             key = (r.metric.value, r.status.value)
             days, first = unobserved.get(key, (0, r.date))
             unobserved[key] = (days + 1, min(first, r.date))
-        elif r.value is not None:
-            held = wellness_so_far if is_partial_day(r.metric, r.date, today) else wellness
-            held.append((r.date, r.metric.value, float(r.value)))
+        elif r.value is not None and not is_partial_day(r.metric, r.date, today):
+            wellness.append((r.date, r.metric.value, float(r.value)))
     wellness_unobserved = [
         (metric, status, days, first) for (metric, status), (days, first) in sorted(unobserved.items())
     ]
@@ -325,7 +321,6 @@ def collect(session: Session, *, subject: str | None = None, curves: bool = True
         activity_keys=activity_keys,
         run_peaks=run_peaks,
         wellness=wellness,
-        wellness_so_far=wellness_so_far,
         wellness_unobserved=wellness_unobserved,
         threshold_history=_threshold_history(session),
         served_zones=served_zone_systems(get_current_training_zones(session), ("bike", "run", "swim")),

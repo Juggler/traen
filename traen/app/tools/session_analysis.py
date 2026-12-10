@@ -60,10 +60,8 @@ _CHANNELS_DESC = "hr, power, speed, cadence, altitude, gct, …"
 # a note saying why there is none; the day's other planned sessions and executed
 # activities; the executed load per sport over the 72 h before the start (a sum of
 # stored load scores, unscored sessions counted apart); the morning-of and
-# morning-after wellness (the night and morning metrics), each metric against its
-# chronic median, or not_observed, and apart from them the session day's stress and
-# Body Battery low (`day_aggregates`: Garmin takes both over the whole day, the session
-# included; on the athlete's today, the day so far, unscored); the athlete's words
+# morning-after wellness (the overnight HRV, resting HR and sleep duration, D234), each
+# metric against its chronic median, or not_observed; the athlete's words
 # verbatim (the post-session record, the row's notes, the comments on the planned
 # session); and the newest three comparable sessions by
 # structure signature (session_history's read — an empty list under status

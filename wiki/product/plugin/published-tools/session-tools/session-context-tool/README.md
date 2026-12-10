@@ -9,7 +9,8 @@ built: done
 Claude's first read when analysing one activity. It returns the activity's identity, load and
 conditions (the weather, or why there is none); the planned session it matched, with its purpose and full
 prescription, or why there is none; the day's other sessions and activities; the load of the 72 hours
-before it, by sport; the morning-of and morning-after wellness against the athlete's medians; the
+before it, by sport; the morning-of and morning-after overnight readings (HRV, resting heart rate, sleep
+duration) against the athlete's medians; the
 athlete's own words verbatim (their report, notes and comments); and the newest three comparable
 sessions.
 

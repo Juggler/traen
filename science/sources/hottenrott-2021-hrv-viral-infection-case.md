@@ -11,9 +11,13 @@
 
 ## Key findings
 
-An upper respiratory infection lasting 6 days, fever 38.5-39.3 °C. Standing RMSSD fell from 20.8 to 4.2 ms; supine
-HR rose from 55.5 to 66.0 bpm. He was off training on days 12-20 and restarted on day 21 with an easy 10 km. RMSSD
-fell before symptoms appeared. The authors state that no general time-off rule is suitable.
+An upper respiratory infection lasting 6 days, fever 38.5-39.3 °C. Standing RMSSD fell before symptoms (20.8 → 4.2
+ms, p = 0.002); supine RMSSD, the nearest analogue of overnight HRV, did not change significantly (18.0 → 11.5,
+p = 0.595); supine HR rose 55.5 → 66.0 bpm (p = 0.013). Ten days later supine HR and RMSSD were at or beyond
+pre-illness values (52.1 vs 55.5 bpm; 31.4 vs 18.0 ms). He was off training on days 12-20 and restarted on day 21
+with an easy 10 km. The authors state that no general time-off rule is suitable. (Corrected 2026-12-10: the earlier
+line said RMSSD fell before symptoms without saying it was standing RMSSD; Table 1 re-read at PMC8446376 by
+sport-science-reviewer for recovery-readiness.)
 
 ## Limits
 
@@ -22,4 +26,4 @@ HRV-detection argument must not be cited against the floor's "never infer an ill
 
 ## Used by
 
-E-S41
+E-S41, E-S200

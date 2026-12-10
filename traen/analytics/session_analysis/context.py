@@ -22,16 +22,14 @@ Clock-free for its arguments: ``as_of`` is the day the tool pinned when it
 read, and every section is a projection of stored rows for that day, so the
 same read tomorrow is the same result until a row changes.
 
-The wellness section is split by when Garmin's numbers are taken (bug hunt WP6).
-``morning_of`` and ``morning_after`` hold the night and morning metrics
-(``wellness_view.NIGHT_AND_MORNING_METRICS``) of the session's day and the day
-after. Stress and Body Battery low are whole-day aggregates of the calendar day,
-the session and its evening included, so they stand apart in ``day_aggregates``
-(``wellness_view.DAY_AGGREGATE_METRICS``): in ``morning_of`` a 07:00 run's
-"morning" carried the trough the run itself caused that evening (BH-54). On the
-``as_of`` day they are the day so far, served unscored. Start times are on the
-athlete's clock with their offset (``athlete_local``): the naive UTC clock face
-read as local time (BH-38).
+The wellness section holds the overnight readings (``wellness_view.OVERNIGHT_METRICS``:
+HRV, resting HR, sleep duration) of the session's day, ``morning_of``, and of the day
+after, ``morning_after``, each night against its chronic median (WORKLOG D234). Garmin's
+composites are the ``wellness`` tool's, when named: its sleep score folds in HRV and is
+unvalidated (E-S216), and stress and Body Battery low are whole-day aggregates of the
+calendar day, the session and its evening included, so a "morning" carried the trough
+the session itself caused (BH-54). Start times are on the athlete's clock with their
+offset (``athlete_local``): the naive UTC clock face read as local time (BH-38).
 """
 
 from __future__ import annotations
@@ -47,10 +45,8 @@ from traen.analytics.flagged_recording import flagged_count_sentence
 from traen.analytics.session_analysis.history import CONTEXT_COMPARABLES, HISTORY_MONTHS, build_history, conditions_of
 from traen.analytics.session_analysis.subject import SessionSubject
 from traen.analytics.wellness_view import (
-    DAY_AGGREGATE_METRICS,
     ILL_NOTE,
-    NIGHT_AND_MORNING_METRICS,
-    BaselineStatus,
+    OVERNIGHT_METRICS,
     WellnessResult,
     context_days,
     get_wellness_view,
@@ -95,7 +91,7 @@ NOT_CARRIED: tuple[str, ...] = (
     "the stream's statistics per segment (session_stats); only the coverage block is here",
     "the device facts: HR, power, zones, laps, intervals, efficiency, sensor and RPE (activity_detail)",
     "CTL/ATL/TSB and the longer load history (training_load); prior_load here is a sum of stored load scores",
-    "the wellness baselines beyond the two mornings and the session day's aggregates (wellness)",
+    "the wellness baselines beyond the two mornings' overnight readings, and Garmin's scores (wellness)",
     "comparable sessions beyond the newest three in comparables",
 )
 
@@ -259,10 +255,6 @@ def _prior_load_section(session: Session, subject: SessionSubject, as_of: dt.dat
     )
 
 
-#: What a block says when the day so far is in it: the session's day is the ``as_of`` day.
-_SO_FAR_NOTE = "the athlete's today, still running: these are the day so far, scored once it has ended"
-
-
 def _wellness_day(view: WellnessResult | None, day: dt.date, metrics: Iterable[WellnessMetric]) -> ContextWellnessDay:
     """One block: ``metrics`` on ``day``, each against its chronic median.
 
@@ -296,11 +288,7 @@ def _wellness_day(view: WellnessResult | None, day: dt.date, metrics: Iterable[W
             date=day.isoformat(), status="not_observed", statuses=statuses,
             note="rows exist but no metric was observed (see statuses)",
         )
-    so_far = any(b.status == BaselineStatus.PARTIAL_DAY for b in baselines)
-    return ContextWellnessDay(
-        date=day.isoformat(), status="observed", metrics=values, statuses=statuses,
-        note=_SO_FAR_NOTE if so_far else None,
-    )
+    return ContextWellnessDay(date=day.isoformat(), status="observed", metrics=values, statuses=statuses)
 
 
 def _wellness_section(session: Session, subject: SessionSubject, as_of: dt.date) -> ContextWellness:
@@ -308,7 +296,7 @@ def _wellness_section(session: Session, subject: SessionSubject, as_of: dt.date)
 
     day = subject.day
     after = day + dt.timedelta(days=1)
-    metrics = [m.value for m in (*NIGHT_AND_MORNING_METRICS, *DAY_AGGREGATE_METRICS)]
+    metrics = [m.value for m in OVERNIGHT_METRICS]
     # The recorded illnesses over the mornings and the reach their references read, handed in
     # (D221): the 28-day references leave their days out, as every baseline read does. None on
     # the read-only role, which cannot read the plan store.
@@ -319,17 +307,16 @@ def _wellness_section(session: Session, subject: SessionSubject, as_of: dt.date)
         ill_days=dict(illness.days) if illness is not None else None,
     )
     note = (
-        "the mornings are the night and morning metrics; the day's aggregates are its whole calendar day, "
-        "the session included; the morning after is present only when that day's observation exists"
+        "the mornings are the overnight HRV, resting HR and sleep duration; the morning after is present only "
+        "when that day's observation exists"
     )
     if illness is None:
         note += f"; illnesses {ILLNESS_NOT_READ}"
     elif view is not None and ILL_NOTE in view.notes:
         note += f"; {ILL_NOTE}"
     return ContextWellness(
-        morning_of=_wellness_day(view, day, NIGHT_AND_MORNING_METRICS),
-        morning_after=_wellness_day(view, after, NIGHT_AND_MORNING_METRICS),
-        day_aggregates=_wellness_day(view, day, DAY_AGGREGATE_METRICS),
+        morning_of=_wellness_day(view, day, OVERNIGHT_METRICS),
+        morning_after=_wellness_day(view, after, OVERNIGHT_METRICS),
         provenance=[_prov("wellness", f"wellness_observations {day.isoformat()}..{after.isoformat()}", as_of, note)],
     )
 

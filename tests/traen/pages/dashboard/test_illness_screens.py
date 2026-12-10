@@ -66,8 +66,8 @@ def test_an_open_illness_is_one_line_from_its_first_day():
     _store(i_illopen00001=_illness(_back(1)))
     view = _read()
     assert view.illness == "Ill since Wed 17 Jun"
-    # A line of what was recorded: no chip, and the panel's own words are untouched.
-    assert not [m for m in view.metrics if m.flag]
+    # A line of what was recorded: no mark on any figure, and the panel's own words are untouched.
+    assert all(set(m.model_dump(exclude_defaults=True)) <= {"key", "label", "value", "as_of"} for m in view.metrics)
     assert "Ill" not in view.summary
 
 
