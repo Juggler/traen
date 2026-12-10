@@ -1,27 +1,25 @@
-"""The adverse wellness day, on the store (m007 finding F-1).
+"""The headroom gate's wellness veto, on the store (m007 finding F-1; WORKLOG D234).
 
-``execution_flags.adverse_wellness_days`` is the one reading behind the headroom gate (and was
-behind the load watch's persistent-fatigue sign until the load watch went with the in-app
-agents, 2026-10-29). These tests store wellness rows and read the verdicts back through the
-product's own entry points — ``get_week_summary``, ``build_execution_flags`` — so the claim is
-checked where it is stored, not in a model of it.
+Headroom is withheld when any one channel (the HRV trend, resting HR, sleep duration) is
+persistently adverse in its window (``execution_flags.persistent_channel``). These tests store
+wellness rows and read the verdicts back through the product's own entry points —
+``get_week_summary``, ``build_execution_flags`` — so the claim is checked where it is stored, not
+in a model of it.
 
 - Ordinary nights beyond the band are noise, even when every channel has one on the same night:
-  no adverse day, so the headroom gate stays open. Before F-1 each such
-  night was an adverse day, and the gate never opened.
-- A sustained shift on two independent channels (resting HR up, HRV down) is a pattern: adverse
-  days carrying both channels' flags, headroom withheld.
+  the week summaries carry no flag at all (no single night flags, E-S218), so the headroom gate
+  stays open. Before F-1 each such night withheld it, and the gate never opened.
+- A sustained shift on one channel alone (resting HR up) is persistent: its 7-day means flag, and
+  headroom is withheld (E-S183). The two-channel count this replaced needed a second channel.
 """
-
 from __future__ import annotations
 
 import datetime as dt
-import math
 
 import pytest
 
 from tests.traen.adherence_fixtures import seed_done_reps
-from traen.analytics.execution_flags import adverse_wellness_days, build_execution_flags
+from traen.analytics.execution_flags import build_execution_flags, persistent_channel
 from traen.analytics.week import get_week_summary
 from traen.db.context import DEFAULT_ATHLETE_ID, use_athlete
 from traen.db.models import (
@@ -68,7 +66,7 @@ def _value(metric: WellnessMetric, index: int) -> float:
 
 def _store(aid, as_of: dt.date, *, shifted: bool) -> None:
     """``HISTORY_DAYS`` of the cycle ending ``as_of``; with ``shifted``, the last ``SHIFT_DAYS``
-    carry resting HR 4 bpm up and HRV 25 % down — two independent channels, persistently."""
+    carry resting HR 4 bpm up — one channel, persistently — every other metric on its cycle."""
     first = as_of - dt.timedelta(days=HISTORY_DAYS - 1)
     with use_athlete(aid), open_session() as s:
         for index in range(HISTORY_DAYS):
@@ -78,8 +76,6 @@ def _store(aid, as_of: dt.date, *, shifted: bool) -> None:
                 value = _value(metric, index)
                 if late and metric is WellnessMetric.RESTING_HR:
                     value += 4.0
-                if late and metric is WellnessMetric.OVERNIGHT_HRV:
-                    value = round(value * math.exp(-0.29))
                 unit, source_kind, tier = METRIC_ATTRIBUTES[metric]
                 s.add(WellnessObservation(
                     date=day, metric=metric, value=value, unit=unit, status=WellnessStatus.OBSERVED,
@@ -125,34 +121,26 @@ def as_of(aid) -> dt.date:
 def test_bad_nights_on_every_channel_are_noise_and_the_headroom_gate_opens(aid, as_of):
     _store(aid, as_of, shifted=False)
     _headroom_sessions(aid, as_of)
-    flags = _window_flags(aid, as_of)
-
-    # The noise is there: a night beyond the band, in its adverse direction, on every channel —
-    # each of which used to make an adverse day on its own.
-    nights = {(f.metric, f.date) for f in flags if f.basis == "daily_point"
-              and f.level.startswith("high" if f.metric in ("resting_hr", "stress_score") else "low")}
-    assert {m for m, _ in nights} >= {"resting_hr", "sleep_duration", "sleep_score", "stress_score",
-                                      "body_battery_high", "body_battery_low"}
-    assert len({d for _, d in nights}) >= 4
-    # ...and it never persists: no 7-day mean leaves the band, no HRV concern, no adverse day.
-    assert [f for f in flags if f.basis != "daily_point"] == []
-    assert adverse_wellness_days(flags) == {}
+    # The noise is there: each week holds a night beyond the band in its adverse direction on
+    # every channel, the same night — each of which used to withhold headroom on its own. No 7-day
+    # mean leaves the band and no HRV trend reaches a concern, and no single night flags (E-S218):
+    # the window holds no flag at all.
+    assert _window_flags(aid, as_of) == []
 
     with use_athlete(aid), open_session() as s:
         result = build_execution_flags(s, as_of=as_of)
     assert "headroom_candidate" in {f.flag for f in result.flags}
 
 
-def test_two_channels_persistently_off_are_adverse_days_and_withhold_headroom(aid, as_of):
+def test_one_channel_persistently_off_withholds_headroom(aid, as_of):
     _store(aid, as_of, shifted=True)
     _headroom_sessions(aid, as_of)
     flags = _window_flags(aid, as_of)
 
-    days = adverse_wellness_days(flags)
-    assert len(days) >= 4
-    for day_flags in days.values():  # each adverse day carries both channels' persistent flags
-        assert {f.basis for f in day_flags} == {"7d_mean", "hrv_7d_trend"}
-        assert {f.metric for f in day_flags if f.basis == "7d_mean"} == {"resting_hr"}
+    persistent = [f for f in flags if persistent_channel(f) is not None]
+    assert len({f.date for f in persistent}) >= 4
+    assert {persistent_channel(f) for f in persistent} == {"resting_hr"}  # one channel alone
+    assert {(f.metric, f.basis) for f in flags} == {("resting_hr", "7d_mean")}
 
     with use_athlete(aid), open_session() as s:
         result = build_execution_flags(s, as_of=as_of)

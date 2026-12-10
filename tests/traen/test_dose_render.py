@@ -638,10 +638,10 @@ def test_the_state_names_the_phase_holding_today():
     assert dose.phase_line([phase], dt.date(2026, 8, 1)) == "no phase holds today"
 
 
-def _reading(metric: str, night: dt.date, value: float, mean: float | None, n7: int, median: float | None, n28: int,
-             word: str) -> Reading:
-    return Reading(metric=metric, night=night, value=value, mean_7d=mean, nights_7d=n7, median_28d=median,
-                   nights_28d=n28, word=word)
+def _reading(metric: str, night: dt.date, mean_3n: float, mean: float | None, n7: int, median: float | None, n28: int,
+             word: str, nights_3n: int = 3, ill: int = 0) -> Reading:
+    return Reading(metric=metric, night=night, mean_3n=mean_3n, nights_3n=nights_3n, mean_7d=mean, nights_7d=n7,
+                   median_28d=median, nights_28d=n28, ill_28d=ill, word=word)
 
 
 def _ill(id_: str, first: dt.date, last: dt.date | None, status: str) -> IllnessSpan:
@@ -651,14 +651,16 @@ def _ill(id_: str, first: dt.date, last: dt.date | None, status: str) -> Illness
 def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then_the_ratings_each_dated():
     night = dt.date(2026, 6, 30)
     latest = LatestReadings(
-        readings={"overnight_hrv": _reading("overnight_hrv", night, 49.0, 52.3, 6, 55.4, 27, "low_outside"),
+        readings={"overnight_hrv": _reading("overnight_hrv", night, 49.32, 52.3, 6, 55.4, 27, "low_outside"),
                   "resting_hr": _reading("resting_hr", night, 50.0, 48.29, 7, 47.0, 26, "high_mild"),
-                  "sleep_duration": _reading("sleep_duration", night, 410.0, 432.4, 7, 450.0, 28, "normal")},
+                  "sleep_duration": _reading("sleep_duration", night, 410.4, 432.4, 7, 450.0, 28, "normal")},
         rated=[Rated(day=night, sport="run", workout_type="long", minutes=95, rpe=4.0),
                Rated(day=dt.date(2026, 6, 29), sport="bike", workout_type=None, minutes=32, rpe=3.5)],
         illnesses=(_ill("i_doseill0001", dt.date(2026, 6, 2), dt.date(2026, 6, 5), "resolved"),
                    _ill("i_doseill0002", dt.date(2026, 6, 27), None, "active")),
     )
+    # The head names the median each word is scored against, the 28 nights before the seven, and the last figure.
+    assert dose.READINGS_HEAD == "7-day mean (n) vs 28 nights before (n), 3-night mean"
     assert dose.latest_line(latest, dt.date(2026, 6, 29)) == (
         "illness i_doseill0001 2026-06-02 to 2026-06-05, i_doseill0002 open since 2026-06-27 · "
         f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (6) vs 55 (27) low_outside, 49; "
@@ -669,20 +671,37 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
     # none, and too few nights for a mean, say so.
     latest = LatestReadings(
         readings={"overnight_hrv": _reading("overnight_hrv", dt.date(2026, 6, 29), 49.0, None, 4, 55.0, 27,
-                                            "insufficient_data"),
+                                            "insufficient_data", nights_3n=2),
                   "resting_hr": None,
-                  "sleep_duration": _reading("sleep_duration", night, 410.0, 432.0, 7, 450.0, 28, "normal")},
+                  "sleep_duration": _reading("sleep_duration", night, 410.0, 432.0, 7, 450.0, 28, "normal",
+                                             nights_3n=1)},
         rated=[], illnesses=None)
+    # On fewer than three nights the figure is the mean of those it holds, with their count: never a 3-night mean.
     assert dose.latest_line(latest, None) == (
         "illness not read: this connection's role cannot read the plan store · "
-        f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 2026-06-29 - ms (4) vs 55 (27) insufficient_data, 49; "
-        "resting HR none in 28 days; sleep (device estimate) 432 min (7) vs 450 (28) normal, 410 · "
+        f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 2026-06-29 - ms (4) vs 55 (27) insufficient_data, 49 (2); "
+        "resting HR none in 28 days; sleep (device estimate) 432 min (7) vs 450 (28) normal, 410 (1) · "
         "session RPE none in 28 days · check-in answer none in 28 days")
     empty = LatestReadings(readings=dict.fromkeys(("overnight_hrv", "resting_hr", "sleep_duration")), rated=[],
                            illnesses=())
     assert dose.latest_line(empty, None) == (
         "no illness open or in 28 days · HRV, resting HR and sleep none in 28 days · session RPE none in 28 days · "
         "check-in answer none in 28 days")
+
+
+def test_a_reference_that_left_ill_nights_out_says_so_on_its_reading_alone():
+    """A reference that skipped a recorded illness's nights and reached back for 28 outside it says so beside its
+    nights (``ILL_LEFT_OUT``), on its own reading: the head, printed on every dose, is unchanged. It said "28
+    nights before" of a reference that reached further back (PR 1's review)."""
+    night = dt.date(2026, 6, 30)
+    latest = LatestReadings(
+        readings={"overnight_hrv": _reading("overnight_hrv", night, 49.0, 52.3, 7, 55.4, 28, "low_outside", ill=4),
+                  "resting_hr": _reading("resting_hr", night, 50.0, 48.29, 7, 47.0, 28, "high_mild"),
+                  "sleep_duration": None},
+        rated=[], illnesses=())
+    assert dose.latest_line(latest, None).split(" · ")[1] == (
+        f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (7) vs 55 (28, ill out) low_outside, 49; "
+        "resting HR 48.3 bpm (7) vs 47 (28) high_mild, 50; sleep (device estimate) none in 28 days")
 
 
 def test_a_provisional_band_prints_its_word_beside_the_bands_and_the_hrvs_alone():

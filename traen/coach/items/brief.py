@@ -106,7 +106,11 @@ FIXED_MARK_CHARS = 18_000
 #: out, so the dose and weeks were trimmed (D232): joined, 6,378 (dose 5,043, weeks 1,335) on the peak day,
 #: its brief 23,914 of 24,000 with goals one line each and the phase without its method; 6,246 on the
 #: label-heavy day; on D200's plan 3,991 (dose 3,097, weeks 894; the brief 22,589, no cut) (2026-12-09).
-DOSE_MARK_CHARS = 6_400
+#: Each reading whose reference left a recorded illness's nights out says so (D234's review), on all three at
+#: the largest, whose closed illness lies in the references: 6,395 to 6,422 (dose 5,087, weeks 1,335), the brief
+#: 23,958 with goals one line each and the phase kept; 6,290 on the label-heavy day; a dose with no illness in its
+#: references unchanged (2026-12-10).
+DOSE_MARK_CHARS = 6_450
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.

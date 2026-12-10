@@ -113,8 +113,8 @@ def test_named_sections_render_in_the_briefs_order_and_all_is_the_whole_brief(at
 
 def test_a_tight_budget_shrinks_the_windows_then_cuts_and_says_so(athlete):
     roomy = _call(sections=["daily"])
-    tight = _call(sections=["daily"], max_chars=2_000)
-    assert tight["chars"] <= 2_000 < roomy["chars"]
+    tight = _call(sections=["daily"], max_chars=1_500)
+    assert tight["chars"] <= 1_500 < roomy["chars"]
     assert tight["note"].startswith("cut at the character budget")
 
 

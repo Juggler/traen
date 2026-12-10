@@ -202,7 +202,7 @@ def test_hrv_7d_with_four_nights_is_absent(db_session):
     assert not value.available and value.trend_7d_geomean_ms is None and value.trend_7d_n == 4
 
 
-# ── resting HR (E-S84, E-S98, E-S103) ────────────────────────────────────────
+# ── resting HR (E-S84, E-S98, E-S214) ────────────────────────────────────────
 
 
 def test_resting_hr_reads_the_week_against_a_reference_that_never_overlaps_it(db_session):
@@ -648,7 +648,7 @@ def test_an_unusable_test_review_prints_its_refusals_beside_the_value(db_session
 
 def test_resting_hr_and_weight_printed_for_today_read_todays_morning(db_session):
     """Every real stamp is printed for the athlete's today: a morning reading of today is final.
-    Unverified for resting HR: Garmin's daily figure may fall later in that day (E-S103)."""
+    Unverified for resting HR: Garmin's daily figure may fall later in that day (E-S214)."""
     from traen.timezone import athlete_today
 
     today = athlete_today()

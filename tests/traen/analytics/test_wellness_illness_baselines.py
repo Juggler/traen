@@ -25,7 +25,7 @@ from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_items.test_illness_days import CLOCK, TODAY, _illness
 from tests.traen.wellness_fixtures import add_garmin_day
 from traen.analytics import plan_measures as pm
-from traen.analytics.week import wellness_flags_for_days
+from traen.analytics.week import week_wellness
 from traen.analytics.wellness_view import (
     BAND_CFG,
     HRV_CONTEXT_DAYS,
@@ -89,9 +89,12 @@ def test_an_ill_night_keeps_its_own_reading_and_z_against_the_reference_without_
     assert left.z_chronic is not None and left.z_chronic > 2.0  # its own z, against the clean band
 
 
-def test_with_no_ill_night_the_band_is_the_last_28_days_as_always():
-    history = _points([LEVEL - 100.0] * 20) + _points(NORMAL)  # 48 points, the older 20 far off
-    assert compute_one_baseline(AFTER, history, CFG) == compute_one_baseline(AFTER, _points(NORMAL), CFG)
+def test_with_no_ill_night_the_bands_are_the_last_28_and_the_28_before_the_seven_as_always():
+    """The chronic band reads D-28..D-1 and the 7-day mean's reference D-34..D-7: a night older than
+    that moves neither."""
+    recent = _points(NORMAL + NORMAL[:6])  # D-34..D-1
+    history = _points([LEVEL - 100.0] * 20) + recent  # 54 points, the older 20 far off
+    assert compute_one_baseline(AFTER, history, CFG) == compute_one_baseline(AFTER, recent, CFG)
 
 
 def test_the_reference_reaches_back_at_most_56_days():
@@ -201,7 +204,7 @@ def test_the_wellness_view_and_the_week_flags_with_every_reference_day_ill_read_
     ill = _open_illness_over_the_reach()
     with open_session() as s:
         view = get_wellness_view(s, days=7, end_date=TODAY, today=TODAY, ill_days=ill)
-        flags = wellness_flags_for_days(s, TODAY - timedelta(days=6), TODAY, today=TODAY, ill_days=ill)
+        flags = week_wellness(s, TODAY - timedelta(days=6), TODAY, today=TODAY, ill_days=ill).flags
     resting = view.days[-1].baselines["resting_hr"]
     assert resting.status == BaselineStatus.UNAVAILABLE and resting.gap_counts == {ILL_GAP: ILL_REACH_DAYS}
     assert view.hrv_trend.state == "insufficient_data" and view.hrv_trend.reference_n == 0
@@ -209,11 +212,12 @@ def test_the_wellness_view_and_the_week_flags_with_every_reference_day_ill_read_
 
 
 def test_the_reach_is_the_oldest_reference_walk_of_the_window():
-    """Without illness: the chronic band of the first day reads the 28 days before it, and the HRV
-    reference of the oldest endpoint its persistence may read, four days earlier, the 28 days ending
-    7 before that: the trend's whole context. Three ill days inside the walk push it back by three."""
+    """Without illness: the 7-day mean's reference of the first day reads the 28 days before its
+    seven (D-34..D-7), and the HRV reference of the oldest endpoint its persistence may read, four
+    days earlier, the 28 days ending 7 before that: the trend's whole context. Three ill days inside
+    the walk push it back by three."""
     first = date(2026, 12, 3)
-    assert reference_reach(first, ["resting_hr"], set()) == first - timedelta(days=28)
+    assert reference_reach(first, ["resting_hr"], set()) == first - timedelta(days=34)
     assert reference_reach(first, ["resting_hr", "overnight_hrv"], set()) == first - timedelta(days=HRV_CONTEXT_DAYS)
     ill = {first - timedelta(days=n) for n in (20, 21, 22)}
-    assert reference_reach(first, ["resting_hr"], ill) == first - timedelta(days=31)
+    assert reference_reach(first, ["resting_hr"], ill) == first - timedelta(days=37)

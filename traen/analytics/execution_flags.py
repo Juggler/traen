@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import datetime
 import statistics
-from collections import defaultdict
 from collections.abc import Mapping
 from typing import Literal
 
@@ -41,14 +40,11 @@ from traen.analytics.efficiency import RPE_DELTA_BAND, decoupling_pct, session_e
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.wellness_view import (
     HRV_TREND_DAYS,
-    HRV_TREND_MIN_SAMPLES,
     PERSISTENT_CHANNELS,
     ROLLING_7D_DAYS,
-    ROLLING_7D_MIN_SAMPLES,
-    fetch_wellness_observations,
 )
 from traen.db.errors import log_swallowed
-from traen.db.models import ActivityResult, WellnessMetric, WellnessStatus
+from traen.db.models import ActivityResult, WellnessMetric
 from traen.plan.dates import iso_week_of, iso_weeks_between
 from traen.timezone import athlete_day, athlete_zone
 from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
@@ -76,14 +72,16 @@ _MAX_EVIDENCE_ROWS = 6
 # An HRV-trend concern corroborates an overreach pattern only when it is
 # contemporaneous with the adverse sessions, not merely somewhere in the window.
 _PROXIMITY_DAYS = 7
-#: A day's wellness reads as ADVERSE only when this many independent channels are
-#: persistently off on it: the doctrine's corroboration rule ("any single signal needs an
-#: independent contemporaneous signal"), applied to wellness itself.
-ADVERSE_CHANNELS_PER_DAY = 2
+#: "Wellness clean" rests on at least this many channels (the HRV trend, resting HR, sleep
+#: duration) whose reading could be scored on some day of the window: the days the week summary
+#: says each could have flagged (``week.WeekWellness.scored``: five of seven nights and a reference
+#: of 14, HRV's 21). With fewer, "no channel persistently adverse" is little evidence. A heuristic,
+#: unsourced (bug hunt BH-23; E-S183): no source sets how many channels a clean read needs.
+WELLNESS_COVERAGE_CHANNELS = 2
 #: The HRV trend's channel, read off the overnight HRV (the trend flag's metric).
 HRV_CHANNEL = "hrv"
-#: Each metric an adverse-day channel (``persistent_channel``) is read from: the overnight
-#: HRV for the HRV trend, and ``wellness_view.PERSISTENT_CHANNELS`` for resting HR and sleep.
+#: Each metric a persistent channel (``persistent_channel``) is read from: the overnight HRV for
+#: the HRV trend, and ``wellness_view.PERSISTENT_CHANNELS`` for resting HR and sleep duration.
 CHANNEL_OF_METRIC: dict[WellnessMetric, str] = {
     WellnessMetric.OVERNIGHT_HRV: HRV_CHANNEL,
     **{WellnessMetric(metric): channel for metric, (channel, _adverse) in PERSISTENT_CHANNELS.items()},
@@ -93,9 +91,10 @@ CHANNEL_OF_METRIC: dict[WellnessMetric, str] = {
 def persistent_channel(flag) -> str | None:
     """The channel a week summary's wellness flag (``traen.analytics.week.WellnessFlag``)
     stands for when it reads as persistently adverse, else None: the HRV trend's
-    concern/alarm candidate, or a 7-day mean beyond the band in its channel's adverse
-    direction (``wellness_view.PERSISTENT_CHANNELS``). One night beyond the band
-    (``daily_point``) is never a channel, and neither is the watch's stress or Body Battery."""
+    concern/alarm candidate, or a 7-day mean beyond MILD in its channel's adverse direction
+    (``wellness_view.PERSISTENT_CHANNELS``: resting HR high, sleep duration low). One night is
+    never a flag, and Garmin's sleep score, stress and Body Battery are never a channel
+    (WORKLOG D234). Any one such flag in the window withholds headroom (:func:`flags_from_rows`)."""
     if flag.basis == "hrv_7d_trend":
         return HRV_CHANNEL
     if flag.basis != "7d_mean" or flag.metric not in PERSISTENT_CHANNELS:
@@ -104,54 +103,17 @@ def persistent_channel(flag) -> str | None:
     return channel if flag.level.startswith(adverse) else None
 
 
-def adverse_wellness_days(flags) -> dict[datetime.date, list]:
-    """The days whose wellness reads as ADVERSE, each with the flags that make it so.
-
-    A day is adverse when at least :data:`ADVERSE_CHANNELS_PER_DAY` independent channels —
-    the HRV trend, resting HR, sleep — are each persistently beyond the athlete's reference
-    on it (``persistent_channel``). The one reading, shared by the headroom gate here and
-    Today's Overnight panel (``traen.pages.dashboard.readiness``), which reads it on one day.
-
-    A day inside a recorded illness is adverse by the same rule: a recorded illness takes no
-    day out of this reading, so an ill adverse day still withholds headroom
-    (:func:`flags_from_rows`); its evidence rows carry the illness's id (:func:`wellness_evidence`).
-
-    Why both persistence and a second channel (m007 finding F-1, 2026-10-15): when one night
-    beyond the band on any of seven channels counted, ordinary day-to-day noise marked most
-    days adverse (59 % of the athlete's own last 12 months, 59-74 % in simulation), so the
-    headroom gate never opened and the fatigue sign never closed. Either requirement alone
-    still left the gates shut in most months; together they mark, in noise-only simulation,
-    1-3 % of days (``b5ff3d60:scripts/eval/wellness_flag_noise.py``; the numbers are in
-    ``b5ff3d60:wiki/history/improvement-pipeline/CROSS_GAP_NOTES.md``); shuffling an athlete's
-    own nights by week within the year gave about 0-3 % (round 3), and a real athlete's share
-    is higher by the true episodes (E-S180).
-    """
-    by_day: dict[datetime.date, dict[str, list]] = defaultdict(lambda: defaultdict(list))
-    for flag in flags:
-        channel = persistent_channel(flag)
-        if channel is not None:
-            by_day[flag.date][channel].append(flag)
-    return {
-        day: [flag for channel_flags in channels.values() for flag in channel_flags]
-        for day, channels in sorted(by_day.items())
-        if len(channels) >= ADVERSE_CHANNELS_PER_DAY
-    }
-
-
 def wellness_flag_label(flag) -> str:
-    """How a wellness flag is named in evidence: ``hrv_trend:<state>``, ``<metric>_7d:<level>``
-    for a 7-day mean, ``<metric>:<level>`` for one night."""
+    """How a wellness flag is named in evidence: ``hrv_trend:<state>``, or ``<metric>_7d:<level>``
+    for a 7-day mean."""
     if flag.basis == "hrv_7d_trend":
         return f"hrv_trend:{flag.level}"
-    if flag.basis == "7d_mean":
-        return f"{flag.metric}_7d:{flag.level}"
-    return f"{flag.metric}:{flag.level}"
+    return f"{flag.metric}_7d:{flag.level}"
 
 
 #: The nights a wellness flag's figure holds, ending on its date, by its basis: the HRV trend's and a
-#: channel's 7-day mean, both of which keep ill nights (``wellness_view``). A ``daily_point`` flag
-#: holds its own night alone.
-FLAG_NIGHTS: Mapping[str, int] = {"hrv_7d_trend": HRV_TREND_DAYS, "7d_mean": ROLLING_7D_DAYS, "daily_point": 1}
+#: channel's 7-day mean, both of which keep ill nights (``wellness_view``).
+FLAG_NIGHTS: Mapping[str, int] = {"hrv_7d_trend": HRV_TREND_DAYS, "7d_mean": ROLLING_7D_DAYS}
 
 
 def window_illness(day: datetime.date, ill_days: Mapping[datetime.date, str], nights: int) -> str | None:
@@ -166,9 +128,8 @@ def window_illness(day: datetime.date, ill_days: Mapping[datetime.date, str], ni
 
 
 def flag_illness(flag, ill_days: Mapping[datetime.date, str]) -> str | None:
-    """The recorded illness a wellness flag lies inside: a windowed flag (an HRV trend, a 7-day
-    mean) by any of its nights, a ``daily_point`` flag by its own (:data:`FLAG_NIGHTS`,
-    :func:`window_illness`)."""
+    """The recorded illness a wellness flag lies inside: by any of the nights its figure holds (an
+    HRV trend's or a 7-day mean's, :data:`FLAG_NIGHTS`; :func:`window_illness`)."""
     return window_illness(flag.date, ill_days, FLAG_NIGHTS[flag.basis])
 
 
@@ -176,23 +137,19 @@ def wellness_evidence(
     flags, ill_days: Mapping[datetime.date, str] | None = None
 ) -> tuple[list[EvidenceRow], list[EvidenceRow]]:
     """The two wellness inputs of :func:`flags_from_rows`, from one window's week-summary
-    wellness flags: the adverse wellness days' rows, flag by flag, and every HRV-trend
-    concern/alarm row. A row inside a recorded illness carries its ``illness_id`` (``ill_days``,
-    read by :func:`flag_illness`)."""
+    wellness flags: every persistently adverse row (``persistent_wellness_rows``, each flag
+    :func:`persistent_channel` names a channel for), and every HRV-trend concern/alarm row. A
+    row inside a recorded illness carries its ``illness_id`` (``ill_days``, read by
+    :func:`flag_illness`)."""
     ill = ill_days or {}
-    adverse = [
-        EvidenceRow(date=day, metric=wellness_flag_label(flag), value=flag.observed,
-                    illness_id=flag_illness(flag, ill))
-        for day, day_flags in adverse_wellness_days(flags).items()
-        for flag in day_flags
-    ]
-    hrv = [
-        EvidenceRow(date=flag.date, metric=wellness_flag_label(flag), value=flag.observed,
-                    illness_id=flag_illness(flag, ill))
-        for flag in flags
-        if flag.basis == "hrv_7d_trend"
-    ]
-    return adverse, hrv
+
+    def row(flag) -> EvidenceRow:
+        return EvidenceRow(date=flag.date, metric=wellness_flag_label(flag), value=flag.observed,
+                           illness_id=flag_illness(flag, ill))
+
+    persistent = [row(flag) for flag in flags if persistent_channel(flag) is not None]
+    hrv = [row(flag) for flag in flags if flag.basis == "hrv_7d_trend"]
+    return persistent, hrv
 
 
 FlagName = Literal["overreach_candidate", "headroom_candidate", "anchor_stale_low", "neutral"]
@@ -256,9 +213,9 @@ class ExecutionFlagsResult(BaseModel):
     # Of the planned sessions DUE in the window (dated in it, by as_of), the share done;
     # None when none was due.
     completion_rate: float | None = None
-    # At least two of the adverse-day channels (HRV trend, resting HR, sleep) were each observed
-    # on their minimum of nights inside 7 consecutive days of the window (`observed_channels`): "no
-    # adverse day" is otherwise no evidence.
+    # At least WELLNESS_COVERAGE_CHANNELS of the persistent channels (HRV trend, resting HR, sleep
+    # duration) could be scored on some day of the window (`WELLNESS_COVERAGE_CHANNELS`): "no
+    # channel persistently adverse" is otherwise no evidence.
     wellness_coverage: bool = False
     flags: list[ExecutionFlag] = Field(default_factory=list)
     #: The ``activity_key`` of each run, ride and swim in the window left out of every evidence class
@@ -282,7 +239,7 @@ class ExecutionFlagsResult(BaseModel):
                 "overreach_candidate": "sessions cost more than their output justifies, with adverse execution",
                 "headroom_candidate": (
                     "power-anchored prescriptions repeatedly beaten at low perceived cost, wellness clean "
-                    "(no day with two wellness channels persistently off)"
+                    "(no channel persistently adverse)"
                 ),
                 "anchor_stale_low": "the overshoot concentrates on prescribed targets — zones are likely set low",
             },
@@ -379,46 +336,6 @@ def _mix_evidence(groups: list[list[EvidenceRow]], cap: int = _MAX_EVIDENCE_ROWS
     return out
 
 
-def _min_nights(metric: WellnessMetric) -> int:
-    """The observed nights a metric's channel needs before it can read as persistently off:
-    the HRV trend's floor for the overnight HRV, the 7-day mean's for the others."""
-    return HRV_TREND_MIN_SAMPLES if metric is WellnessMetric.OVERNIGHT_HRV else ROLLING_7D_MIN_SAMPLES
-
-
-def _holds_a_seven_day_reading(dates: list[datetime.date], minimum: int) -> bool:
-    """Whether some 7 consecutive days hold at least ``minimum`` of the sorted, distinct ``dates``:
-    what a 7-day reading (``ROLLING_7D_DAYS``) needs before it exists."""
-    span = datetime.timedelta(days=ROLLING_7D_DAYS - 1)
-    return any(dates[i + minimum - 1] - dates[i] <= span for i in range(len(dates) - minimum + 1))
-
-
-def observed_channels(session: Session, start: datetime.date, end: datetime.date) -> set[str]:
-    """The adverse-day channels (``CHANNEL_OF_METRIC``) with a metric OBSERVED on at least its
-    7-day minimum of days (``_min_nights``) inside some 7 consecutive days of ``start``..``end``
-    — what "wellness clean" can rest on.
-
-    The sync writes eleven rows for every day it fetches, observed or not (a watch in a
-    drawer is eleven rows of ``missing_*`` statuses), so counting rows read a month of
-    nothing as coverage, and headroom claimed "wellness clean" with no wellness observed
-    at all. And since an adverse day takes :data:`ADVERSE_CHANNELS_PER_DAY` channels, a
-    window observing fewer could never show one: its "no adverse day" is no evidence
-    either (bug hunt BH-23). The same holds for a channel observed on fewer nights than
-    its 7-day reading needs: one night per channel cannot show an adverse day (OD-16,
-    science pre-review R1 item 10), and neither can five nights scattered wider than one 7-day
-    span (science post-review, Must 2)."""
-    # Read as every wellness read is (`wellness_view.fetch_wellness_observations`): a stored
-    # value below zero is no observation.
-    dates_by_metric: dict[WellnessMetric, set[datetime.date]] = defaultdict(set)
-    for reading in fetch_wellness_observations(session, start, end, metrics=list(CHANNEL_OF_METRIC)):
-        if reading.status == WellnessStatus.OBSERVED and reading.value is not None:
-            dates_by_metric[reading.metric].add(reading.date)
-    return {
-        CHANNEL_OF_METRIC[metric]
-        for metric, dates in dates_by_metric.items()
-        if _holds_a_seven_day_reading(sorted(dates), _min_nights(metric))
-    }
-
-
 def flags_first_day(as_of: datetime.date, window_days: int = WINDOW_DAYS) -> datetime.date:
     """The first day whose wellness flags the window ending ``as_of`` reads: its first week's
     Monday, since the window reads whole week summaries."""
@@ -479,12 +396,16 @@ def _build_execution_flags_uncached(
     activities = activities_on_days(session, start, as_of)
 
     # Completion + wellness corroboration from the (memoized) week summaries.
-    # Wellness is clean when no day in the window is ADVERSE — two independent
-    # channels (HRV trend, resting HR, sleep) persistently off on it
-    # (`adverse_wellness_days`); sleep and resting HR count beside HRV, since an
-    # HRV-only read let headroom claim "wellness clean" past bad sleep/RHR (PR #49
-    # review). Coverage is tracked separately: no wellness data at all is
-    # unknown, never clean.
+    # Wellness is clean when no channel (HRV trend, resting HR, sleep duration) is
+    # persistently adverse on any day of the window (`persistent_channel`, WORKLOG D234);
+    # sleep and resting HR count beside HRV, since an HRV-only read let headroom claim
+    # "wellness clean" past bad sleep/RHR (PR #49 review). Coverage is tracked
+    # separately: no wellness data at all is unknown, never clean. It is read off the same
+    # summaries, the channels whose reading could be scored on a day of the window
+    # (`WeekSummary.wellness_scored`): a channel silent only because its reading could not be scored
+    # yet (a wearer's first 20 nights, 27 for HRV) is no evidence that it is not adverse. Counting
+    # five observed nights in seven, as the raw rows' count did, held coverage from about a wearer's
+    # fifth night with no veto possible until the 21st (code review of PR 1).
     #
     # Completion counts the sessions that were DUE: dated inside the window, read on
     # the week review's own ladder (`status_on`) as of `as_of`. A session still to
@@ -499,13 +420,14 @@ def _build_execution_flags_uncached(
     # never the copy the sync stored on the activity: that one was against whichever session the
     # sync linked then, and an activity whose session was replaced, or that lost its claim, kept it.
     #
-    # A week whose report fails is left out of the window whole (its sessions, wellness and
-    # activities), logged, never failing the review it sits behind: the reviewed week's own
+    # A week whose report fails is left out of the window whole (its sessions, wellness, coverage
+    # and activities), logged, never failing the review it sits behind: the reviewed week's own
     # report is built (and would fail) first, by `week_review` itself. A database error surfaces.
     from traen.analytics.execution import matched_comparisons
 
     planned_total = completed_total = 0
     window_flags = []
+    scored_channels: set[str] = set()
     comparisons: dict[str, dict | None] = {}
     left_out: set[str] = set()
     for label in iso_weeks_between(start, as_of):
@@ -529,14 +451,18 @@ def _build_execution_flags_uncached(
                 planned_total += 1
                 completed_total += status == "completed"
         window_flags.extend(wf for wf in summary.wellness_flags if start <= wf.date <= as_of)
+        scored_channels |= {
+            CHANNEL_OF_METRIC[WellnessMetric(metric)]
+            for metric, days in summary.wellness_scored.items() if any(start <= day <= as_of for day in days)
+        }
     if left_out:
         zone = athlete_zone()
         activities = [a for a in activities if iso_week_of(athlete_day(a.started_at, zone)) not in left_out]
-    adverse_wellness_rows, hrv_concern_rows = wellness_evidence(window_flags, ill_days)
+    persistent_wellness_rows, hrv_concern_rows = wellness_evidence(window_flags, ill_days)
     completion_rate = (
         round(completed_total / planned_total, 2) if planned_total > 0 else None
     )
-    wellness_coverage = len(observed_channels(session, start, as_of)) >= ADVERSE_CHANNELS_PER_DAY
+    wellness_coverage = len(scored_channels) >= WELLNESS_COVERAGE_CHANNELS
     # Post-session records for the window, fetched HERE so `flags_from_rows`
     # stays session-free and unit-testable. Keyed on raw_activity_id, which is
     # what an ActivityResult carries across a rebuild.
@@ -545,7 +471,7 @@ def _build_execution_flags_uncached(
     reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities])
     flags = flags_from_rows(
         activities,
-        adverse_wellness_rows=adverse_wellness_rows,
+        persistent_wellness_rows=persistent_wellness_rows,
         hrv_concern_rows=hrv_concern_rows,
         wellness_coverage=wellness_coverage,
         completion_rate=completion_rate,
@@ -579,7 +505,7 @@ def _flagged_keys(session: Session, activities: list[ActivityResult]) -> list[st
 def flags_from_rows(
     activities: list[ActivityResult],
     *,
-    adverse_wellness_rows: list[EvidenceRow],
+    persistent_wellness_rows: list[EvidenceRow],
     hrv_concern_rows: list[EvidenceRow],
     wellness_coverage: bool,
     completion_rate: float | None,
@@ -594,10 +520,14 @@ def flags_from_rows(
     it completed (``execution.matched_comparisons``); an activity with none brings no
     target-delta evidence.
 
-    ``adverse_wellness_rows`` are the window's adverse wellness DAYS, flag by flag
-    (``adverse_wellness_days``): any of them withholds headroom. ``hrv_concern_rows``
-    are every HRV-trend concern/alarm in the window, adverse day or not: one of them
-    within :data:`_PROXIMITY_DAYS` of a sport's adverse sessions confirms its overreach.
+    ``persistent_wellness_rows`` are the window's persistently adverse wellness flags
+    (:func:`wellness_evidence`): an HRV-trend concern or alarm, a resting-HR 7-day mean high, a
+    sleep-duration 7-day mean low. Any one of them withholds headroom, a veto in the safe
+    direction: HRV-guided protocols gate on HRV alone and nocturnal HR alone separated
+    overreaching, and no source requires two channels; the two-channel count this replaced fired
+    on shuffled weeks as often as on the real ones (E-S180, E-S183, WORKLOG D234).
+    ``hrv_concern_rows`` are every HRV-trend concern/alarm in the window: one of them within
+    :data:`_PROXIMITY_DAYS` of a sport's adverse sessions confirms its overreach.
 
     ``ill_days`` maps each day inside a recorded illness to its id (WORKLOG D221). A session's
     evidence row dated inside one carries that ``illness_id``. An HRV-trend concern is inside an
@@ -606,9 +536,9 @@ def flags_from_rows(
     last from the last ill day through six days after it. Such a concern carries that illness's
     id and does not count toward confirming an overreach: illness confounds non-functional
     overreaching, and diagnosing the overtraining syndrome requires excluding infection (Meeusen
-    2013, E-S201). The flag stays a candidate, the concern shown beside it with its mark. An
-    adverse wellness day inside an illness still withholds headroom: an ill week is no week of
-    clean wellness.
+    2013, E-S201). The flag stays a candidate, the concern shown beside it with its mark. A
+    persistently adverse row inside an illness still withholds headroom: an ill week is no week
+    of clean wellness.
 
     ``reports`` maps ``raw_activity_id`` to a post-session record and is passed
     in rather than queried, so this stays session-free. It is what makes the
@@ -749,11 +679,11 @@ def flags_from_rows(
             med_rpe is not None
             and med_rpe <= -RPE_DELTA_BAND
             and len(anchored_overshoot_rows) >= _MIN_OVERSHOOT_SESSIONS
-            # "Wellness clean" requires wellness DATA and no adverse wellness
-            # day in the window (two independent channels persistently off,
-            # `adverse_wellness_days`) — no coverage is unknown, never clean.
+            # "Wellness clean" requires wellness DATA and no channel persistently
+            # adverse in the window (`persistent_wellness_rows`) — no coverage is
+            # unknown, never clean.
             and wellness_coverage
-            and not adverse_wellness_rows
+            and not persistent_wellness_rows
         ):
             overshoot_weeks = {iso_week_of(r.date) for r in anchored_overshoot_rows}
             # Confirmation needs OBSERVED completion — an unplanned window

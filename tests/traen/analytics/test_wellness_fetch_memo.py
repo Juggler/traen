@@ -62,7 +62,8 @@ def test_timeline_builds_one_history_point_per_day_instead_of_per_window(monkeyp
     monkeypatch.setattr(view, "HistoryPoint", point)
     result = view.get_wellness_view(None, days=100, end_date=END, metrics=["resting_hr"])
     assert result is not None and len(result.days) == 100
-    assert built <= 128  # old implementation constructs 2,800 overlapping points
+    # One point per day of the window and its context (old implementation: 2,800 overlapping points).
+    assert built <= 100 + view.context_days(["resting_hr"], ill=False)
     assert all(day.baselines["resting_hr"].chronic_n == 28 for day in result.days)
     assert all(day.baselines["resting_hr"].chronic_median == 50 for day in result.days)
 

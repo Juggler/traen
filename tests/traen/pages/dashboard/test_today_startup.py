@@ -135,8 +135,9 @@ def test_summary_keeps_the_target_profile(seed_coach_db):
 
 def test_readiness_keeps_complete_68_day_input(monkeypatch):
     """The bounded read gives the Overnight panel its whole window in one fetch: 30 days shown and
-    the HRV trend's 38 days of context before them, for every metric the week summary flags, whose
-    builder takes those rows (``week.wellness_flags_for_days``) instead of fetching them again."""
+    the HRV trend's 38 days of context before them (more than the 7-day mean's reference, 34), for
+    every readiness metric (``METRIC_CFG``). The panel reads its own bands off those rows and no
+    week-summary read fetches again (WORKLOG D234)."""
     from tests.traen.pages.dashboard.test_build import _seed_wellness
     from traen.analytics import week
     from traen.analytics.wellness_view import METRIC_CFG

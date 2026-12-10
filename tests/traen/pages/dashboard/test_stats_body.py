@@ -1,8 +1,9 @@
 """HRV, resting heart rate, sleep and weight, on Tue 2026-09-29.
 
 Each night is a point; the bold line is a 7-day figure (the watch's own for HRV, the wellness
-read's rolling mean for the other two), and the baseline is the read's chronic median. Weight is
-readings only, with no line bridging them (``ui-ux.md``'s chart rule 8).
+read's rolling mean for the other two), and the baseline is the reference a 7-day figure is read
+against, the read's median of the 28 nights before the seven. Weight is readings only, with no line
+bridging them (``ui-ux.md``'s chart rule 8).
 """
 from __future__ import annotations
 
@@ -90,6 +91,25 @@ def test_resting_hr_is_each_night_a_computed_7_day_mean_and_the_baseline():
     assert _along(plot, plot.baselines)[TODAY] == 50.0
     assert (card.value, card.unit, card.caption) == ("51", "bpm", "7-day mean")
     assert card.takeaway == "Last night 57 bpm, baseline 50 bpm."
+
+
+def test_the_7_day_line_is_drawn_against_the_reference_today_reads_it_on():
+    """Resting HR up to 56 bpm for the last 16 nights, 50 before. Today reads the 7-day mean against
+    the 28 nights before its seven (median 50): above the range. The card's baseline is that reference,
+    so its bold line stands above the dashed one as Today says. It was the night's own reference, the
+    28 nights to the one before, whose median had already risen to 56: the 7-day line sat on the
+    baseline while Today said it was above (PR 1's review)."""
+    from traen.pages.dashboard.readiness import build_readiness
+
+    _seed_nights(WellnessMetric.RESTING_HR, lambda back: 56.0 if back < 16 else 50.0)
+    card = option(snapshot(), "well.rhr")
+    plot = card.plot
+    assert _along(plot, plot.averages)[TODAY] == 56.0
+    assert _along(plot, plot.baselines)[TODAY] == 50.0
+    assert card.takeaway == "Last night 56 bpm, baseline 50 bpm."
+    with open_session() as s:
+        today = build_readiness(s, as_of=TODAY)
+    assert "Resting HR: 7-day average above your usual range." in today.summary
 
 
 def test_a_7_day_mean_needs_most_of_a_week_and_a_gap_stays_a_gap():

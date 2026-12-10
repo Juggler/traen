@@ -3,7 +3,11 @@
 Each night is a point. The bold line is a 7-day figure: the watch's own for HRV (``hrv_7day_avg``),
 and the wellness read's rolling mean for resting heart rate and sleep, the ``roll7`` the ``wellness``
 tool serves, on the same floor as that read's 7-day z (``ROLLING_7D_MIN_SAMPLES``, most of a week),
-so a day with too few nights behind it is a gap. The baseline is the same read's chronic median.
+so a day with too few nights behind it is a gap. The baseline is the reference that 7-day figure is
+read against: the same read's median of the 28 nights before the seven (``rolling_7d_ref_median``),
+the one Today's Overnight panel, ``week_review``'s flags and the dose score a 7-day mean on (WORKLOG
+D234, E-S217). Drawn against the night's own reference, the 28 nights to the one before, which holds
+six of the seven, a week's rise read as smaller on the card than Today said it was.
 
 All three are night and morning metrics, final once the night is in, so today's reading is drawn as
 any other. Weight is its readings alone, with no line bridging them (``ui-ux.md``'s chart rule 8).
@@ -220,9 +224,10 @@ def build_wellness_views(session: Session, *, as_of: dt.date) -> dict[str, ViewP
     )
 
     def medians(metric: WellnessMetric) -> _ByDay:
+        """The baseline: each night's 7-day reference median (the module docstring)."""
         if result is None:
             return {}
-        cells = ((day.date, day.baselines[metric.value].chronic_median) for day in result.days)
+        cells = ((day.date, day.baselines[metric.value].rolling_7d_ref_median) for day in result.days)
         return {day: value for day, value in cells if value is not None}
 
     def rolling(metric: WellnessMetric) -> _ByDay:

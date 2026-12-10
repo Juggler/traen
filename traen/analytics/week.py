@@ -1,8 +1,8 @@
 """Week summary analytics — executed-side week view.
 
 Computes a Mon-Sun ISO week summary:  per-day activity breakdown, weekly
-totals by sport, and wellness flags for any metric whose deviation is beyond
-'normal' in that 7-day window.
+totals by sport, and wellness flags: each day's multi-night readings beyond the
+athlete's own reference (:func:`week_wellness`).
 
 ISO week resolution:
 - iso_week="2026-W24"  → explicit, its days read by ``traen.plan.dates``
@@ -19,7 +19,7 @@ from __future__ import annotations
 import datetime
 import uuid
 from collections.abc import Callable, Iterable, Mapping
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -35,6 +35,7 @@ from traen.analytics.execution_flags import flag_illness
 from traen.analytics.load_basis import LoadBasisShare, load_basis_mix, load_basis_note
 from traen.analytics.strength_execution import performed_set_count
 from traen.analytics.wellness_view import (
+    HRV_UNSCORED_STATES,
     METRIC_CFG,
     PERSISTENT_CHANNELS,
     DeviationLevel,
@@ -192,18 +193,19 @@ class WeekTotals(BaseModel):
 
 
 class WellnessFlag(BaseModel):
-    """One interpretable wellness signal that is beyond its individual reference."""
+    """One multi-night wellness reading beyond the athlete's own reference. No single night
+    flags (WORKLOG D234, E-S218)."""
 
     model_config = ConfigDict(extra="forbid")
 
     date: datetime.date
     metric: str
-    observed: float  # the night's value; the 7-day mean or trend for the persistent bases
+    observed: float  # the 7-day mean, or the HRV trend's back-transformed 7-day mean
     z: float
-    level: str  # DeviationLevel string, e.g. "low_strong"
-    basis: Literal["daily_point", "7d_mean", "hrv_7d_trend"] = Field(
+    level: str  # DeviationLevel string, e.g. "high_mild", or the HRV trend's candidate state
+    basis: Literal["7d_mean", "hrv_7d_trend"] = Field(
         description=(
-            "Whether the flag is one night, the metric's 7-day mean against the same band, "
+            "Whether the flag is the metric's 7-day mean against the 28 nights before its seven, "
             "or the longitudinal HRV trend."
         )
     )
@@ -220,6 +222,10 @@ class WeekSummary(BaseModel):
     days: list[DayEntry]
     totals: WeekTotals
     wellness_flags: list[WellnessFlag] = Field(default_factory=list)
+    #: Each overnight metric's days of the week on which its multi-night reading could be scored, by
+    #: metric name (:class:`WeekWellness`): what the headroom gate's coverage reads
+    #: (``execution_flags``). Never served.
+    wellness_scored: dict[str, list[datetime.date]] = Field(default_factory=dict)
     # Planned-vs-executed (Phase 3). None only in the executed-only view;
     # a populated PlannedSummary (possibly empty + note) when a plan store exists.
     planned: PlannedSummary | None = None
@@ -385,59 +391,59 @@ def activity_keys(db: Session, activity_ids: Iterable[str]) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
-def wellness_flags_for_days(
+class WeekWellness(NamedTuple):
+    """A run of days' wellness read (:func:`week_wellness`): its flags, and the days each overnight
+    metric's multi-night reading could be scored on."""
+
+    flags: list[WellnessFlag]
+    #: Each metric's days, by metric name, on which its reading could be scored and so could have
+    #: flagged, beyond the band or not: an observed night whose HRV trend is not unscored
+    #: (``wellness_view.HRV_UNSCORED_STATES``: five of seven nights and 21 reference nights), or whose
+    #: 7-day mean has its level (``deviation_rolling_7d``: five of seven nights and 14 in the reference).
+    scored: dict[str, list[datetime.date]]
+
+
+def week_wellness(
     db: Session,
     start: datetime.date,
     end: datetime.date,
     *,
     today: datetime.date | None = None,
-    readings: list[WellnessReading] | None = None,
     ill_days: Iterable[datetime.date] | None = None,
-) -> list[WellnessFlag]:
-    """Compute wellness flags for each day in [start, end]: the week summary's, and the
-    one day Today's Overnight panel reads (``traen.pages.dashboard.readiness``).
-
-    ``readings`` are the stored rows (``fetch_wellness_observations``) when the caller already
-    holds them, as the panel does: every ``METRIC_CFG`` metric from ``start`` less the history it
-    needs (``wellness_view.context_days``) through ``end``. A wider window changes nothing, since
-    each day reads only its own windows. Without them the rows are fetched.
+) -> WeekWellness:
+    """Compute wellness flags for each day in [start, end], the week summary's: what
+    ``week_review`` serves and the headroom gate reads (``execution_flags``).
 
     ``ill_days`` are the days inside a recorded illness: every band and the HRV trend's reference
     leave them out (``wellness_view``'s module docstring), the same exclusion every other read of
     the baselines makes. None: no illness is read here.
 
-    HRV flags use the explicit seven-day ln-HRV trend and only surface
-    concern/alarm candidates. Other metrics retain pointwise robust deviations,
-    and the persistent channels (``PERSISTENT_CHANNELS``) add their 7-day mean
-    against the same band on an observed day: one night beyond the band is
-    context, a week of them is persistence.
+    Only multi-night readings flag (WORKLOG D234): the overnight HRV by its seven-day ln-HRV
+    trend, surfacing only concern/alarm candidates, and each persistent channel
+    (``PERSISTENT_CHANNELS``) by its 7-day mean beyond MILD against the 28 nights before its seven,
+    on an observed day. One night beyond the band never flags: one Garmin night's HRV error is about
+    half the athlete's own night-to-night spread, and three nights is the shortest average the
+    evidence found informative (E-S218); one night stays readable where it is served
+    (``wellness`` detail, the overview's daily table, ``session_context``).
 
-    The athlete's ``today`` (default ``athlete_today()``) is still running: its
-    whole-day aggregates are the day so far (``wellness_view.is_partial_day``), so
-    they are neither a point flag on it nor a reading in a later day's band. A
-    morning's stress is mostly sleep and its Body Battery low the lowest point yet,
-    and scored against complete days they flagged an extreme every morning (bug
-    hunt BH-35). The night keyed to today is final and flags as any other. The
-    7-day means and the HRV trend that ``execution_flags.adverse_wellness_days``
-    reads are untouched: neither aggregate is a channel.
-
-    We need chronic history (28 days) before `start` for baseline computation.
+    Beside the flags, the days each reading could be scored on (:attr:`WeekWellness.scored`), read off
+    the same trend and bands: a channel counts toward "wellness clean" only where its silence is a
+    reading, so the first 20 nights of a wearer's history (27 for HRV) give no coverage
+    (``execution_flags.WELLNESS_COVERAGE_CHANNELS``).
     """
     today = today or athlete_today()
     ill = frozenset(ill_days or ())
     history_fetch_start = start - datetime.timedelta(days=context_days(list(METRIC_CFG), ill=bool(ill)))
 
-    # Metrics with configs (same set as wellness_view.py EXPOSED_METRICS — use METRIC_CFG keys)
-    requested_metrics = [WellnessMetric(m) for m in METRIC_CFG]
-
-    all_rows = readings if readings is not None else fetch_wellness_observations(
-        db, history_fetch_start, end, metrics=requested_metrics
+    all_rows = fetch_wellness_observations(
+        db, history_fetch_start, end, metrics=[WellnessMetric(m) for m in METRIC_CFG]
     )
     obs_lookup: dict[tuple[datetime.date, str], WellnessReading] = {}
     for row in all_rows:
         obs_lookup[(row.date, row.metric.value)] = row
 
     flags: list[WellnessFlag] = []
+    scored: dict[str, list[datetime.date]] = {}
     days = [start + datetime.timedelta(days=i) for i in range((end - start).days + 1)]
 
     hrv_values = {
@@ -450,9 +456,11 @@ def wellness_flags_for_days(
 
     for d in days:
         hrv_signal = compute_hrv_trend_signal(hrv_values, window_start=d, window_end=d, ill_days=ill)
+        if hrv_signal is None or hrv_signal.state in HRV_UNSCORED_STATES:
+            continue
+        scored.setdefault(WellnessMetric.OVERNIGHT_HRV.value, []).append(d)
         if (
-            hrv_signal is not None
-            and hrv_signal.state in {"concern_candidate", "alarm_candidate"}
+            hrv_signal.state in {"concern_candidate", "alarm_candidate"}
             and hrv_signal.trend_7d_geomean_ms is not None
             and hrv_signal.delta_robust_sigma is not None
         ):
@@ -467,36 +475,19 @@ def wellness_flags_for_days(
 
     # Each channel's baseline per day, the wellness view's own (`wellness_view.daily_baselines`).
     baselines = {
-        metric_name: dict(zip(days, daily_baselines(obs_lookup, metric_name, days, today=today, cfg=cfg,
-                                                     ill_days=ill)))
-        for metric_name, cfg in METRIC_CFG.items()
-        if metric_name != WellnessMetric.OVERNIGHT_HRV.value
+        metric_name: dict(zip(days, daily_baselines(obs_lookup, metric_name, days, today=today,
+                                                     cfg=METRIC_CFG[metric_name], ill_days=ill)))
+        for metric_name in PERSISTENT_CHANNELS
     }
     for d in days:
         for metric_name, by_day in baselines.items():
             comp = by_day[d]
-
+            # An unsynced day is not another persistent day, and a 7-day mean with no level is no reading.
+            if comp.observed_value is None or comp.deviation_rolling_7d is None:
+                continue
+            scored.setdefault(metric_name, []).append(d)
             if (
-                comp.deviation_chronic is not None
-                and comp.deviation_chronic != DeviationLevel.NORMAL
-                and comp.z_chronic is not None
-                and comp.observed_value is not None
-            ):
-                flags.append(
-                    WellnessFlag(
-                        date=d,
-                        metric=metric_name,
-                        observed=round(comp.observed_value, 2),
-                        z=round(comp.z_chronic, 3),
-                        level=comp.deviation_chronic,
-                        basis="daily_point",
-                    )
-                )
-            if (
-                metric_name in PERSISTENT_CHANNELS
-                and comp.observed_value is not None  # an unsynced day is not another persistent day
-                and comp.deviation_rolling_7d is not None
-                and comp.deviation_rolling_7d != DeviationLevel.NORMAL
+                comp.deviation_rolling_7d != DeviationLevel.NORMAL
                 and comp.z_rolling_7d is not None
                 and comp.rolling_7d_mean is not None
             ):
@@ -511,7 +502,7 @@ def wellness_flags_for_days(
                     )
                 )
 
-    return flags
+    return WeekWellness(flags=flags, scored=scored)
 
 
 # ---------------------------------------------------------------------------
@@ -923,7 +914,7 @@ def get_week_summary(
 
     ``ill_days`` (each day inside a recorded illness with its id, over the week and the reach
     before it) take those days out of the wellness flags' 28-day references
-    (:func:`wellness_flags_for_days`); ``week_review`` passes them, every other caller
+    (:func:`week_wellness`); ``week_review`` passes them, every other caller
     reads the summary without (its wellness flags are read by ``week_review`` alone).
 
     Parameters
@@ -1017,7 +1008,7 @@ def _get_week_summary(
         )
 
     # --- Wellness flags ---
-    wellness_flags = wellness_flags_for_days(session, monday, sunday, ill_days=ill_days)
+    wellness = week_wellness(session, monday, sunday, ill_days=ill_days)
 
     # --- Efficiency signals (EF vs trailing baseline + RPE-vs-output trend) ---
     baseline_start, baseline_end, rpe_start = efficiency_windows(monday, sunday)
@@ -1062,7 +1053,8 @@ def _get_week_summary(
         end_date=sunday,
         days=days,
         totals=totals,
-        wellness_flags=wellness_flags,
+        wellness_flags=wellness.flags,
+        wellness_scored=wellness.scored,
         planned=planned,
         efficiency=efficiency,
     )

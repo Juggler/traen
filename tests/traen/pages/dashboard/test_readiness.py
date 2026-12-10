@@ -1,10 +1,12 @@
-"""Today's Overnight panel on the week review's rule (``traen.pages.dashboard.readiness``).
+"""Today's Overnight panel (``traen.pages.dashboard.readiness``).
 
-The panel marks what ``execution_flags.adverse_wellness_days`` reads on one day, through the same
-functions; one persistent channel or one night is a factual line, never a chip. Every series
-here is synthetic. A flat series has no spread, so each band is scored against its metric's
-floor (``wellness_view.SPREAD_FLOORS``): a shift of k floors is a z of exactly k, which the
-boundary tests use.
+The panel reads the wellness view's bands on one day and says each reading outside the range as a
+factual line: the HRV trend's state, a resting HR or sleep 7-day mean beyond MILD on either side,
+one night strong or beyond on the adverse side when its channel has no 7-day line. No row carries
+a mark and no count of channels is read (WORKLOG D234, E-S183). Every series here is synthetic. A
+flat series has no spread, so each band is scored against its metric's floor
+(``wellness_view.SPREAD_FLOORS``): a shift of k floors is a z of exactly k, which the boundary
+tests use.
 """
 from __future__ import annotations
 
@@ -12,9 +14,9 @@ import math
 from datetime import date, timedelta
 from typing import get_args
 
-from traen.analytics.execution_flags import adverse_wellness_days, persistent_channel
-from traen.analytics.week import WellnessFlag, wellness_flags_for_days
-from traen.analytics.wellness_view import SPREAD_FLOORS, HrvTrendState
+from traen.analytics.execution_flags import persistent_channel
+from traen.analytics.week import week_wellness
+from traen.analytics.wellness_view import HRV_UNSCORED_STATES, SPREAD_FLOORS, HrvTrendState
 from traen.db.models import (
     METRIC_ATTRIBUTES,
     WellnessMetric,
@@ -24,6 +26,7 @@ from traen.db.models import (
 from traen.db.session import open_session
 from traen.pages.dashboard import readiness as rd
 from traen.pages.dashboard._text import day_label
+from traen.schemas.dashboard import ReadinessMetric
 
 HRV = WellnessMetric.OVERNIGHT_HRV
 RHR = WellnessMetric.RESTING_HR
@@ -35,7 +38,7 @@ AS_OF = date(2026, 6, 18)
 YESTERDAY = AS_OF - timedelta(days=1)
 ALL_CLEAR = rd.ALL_CLEAR
 SHORT_WEEK = "too few nights in the last 7 days"
-#: An adverse day of an HRV concern and a resting HR rise: each channel's direction and length.
+#: An HRV concern beside a resting HR rise: each channel's direction and length.
 ADVERSE_HRV_AND_RHR = (
     "HRV: 7-day average below your usual range for 3 or more days. "
     "Resting HR: 7-day average above your usual range."
@@ -73,8 +76,11 @@ def _rows(view) -> dict:
     return {m.key: m for m in view.metrics}
 
 
-def _chipped(view) -> set[str]:
-    return {m.key for m in view.metrics if m.flag == "off_range"}
+def _marked(view) -> set[str]:
+    """The rows that carry anything beyond their figure, label, night and staleness: none since the
+    "Off range" mark was retired (WORKLOG D234)."""
+    plain = {"key", "label", "value", "as_of", "stale"}
+    return {m.key for m in view.metrics if set(m.model_dump(exclude_defaults=True)) - plain}
 
 
 def _floors(metric: WellnessMetric, k: float) -> float:
@@ -99,7 +105,7 @@ def test_every_hrv_trend_state_has_one_reading_in_the_summary():
     range, the reason when it is unscored, the all-clear when it is typical. A reference with no
     spread is scored against the HRV floor (toolkit evaluation item 8), so the line for an
     unscorable reference went with its state."""
-    said = [set(rd.HRV_STATE_COPY), set(rd._HRV_UNSCORED), {"typical"}]
+    said = [set(rd.HRV_STATE_COPY), set(HRV_UNSCORED_STATES), {"typical"}]
     assert set().union(*said) == set(get_args(HrvTrendState)) and sum(map(len, said)) == len(get_args(HrvTrendState))
 
 
@@ -108,11 +114,7 @@ def test_no_line_on_the_panel_advises_or_says_a_channel_stayed():
     HRV streak counts endpoints of overlapping 7-day windows, not independent nights. Every line is
     the summary's, so each kind of line is read: the HRV states, the reasons, the all-clear and the
     resting HR and sleep lines."""
-    flag = WellnessFlag
-    sleep_lines = [
-        rd._seven_day_line([flag(date=AS_OF, metric=metric, level=level, basis="7d_mean", z=1.2, observed=0.0)])
-        for metric in ("sleep_duration", "sleep_score") for level in ("low_mild", "high_mild")
-    ]
+    sleep_lines = [rd._seven_day_line(level) for level in ("low_mild", "high_mild", "low_extreme")]
     lines = [*rd.HRV_STATE_COPY.values(), rd._NO_HISTORY, rd._SHORT_WEEK, rd.ALL_CLEAR, *sleep_lines,
              *(f"one night {side} your usual range" for side in rd._SIDE.values())]
     for line in lines:
@@ -122,15 +124,31 @@ def test_no_line_on_the_panel_advises_or_says_a_channel_stayed():
 
 
 def test_build_readiness_picks_latest_wellness():
-    """Twenty nights: resting HR and sleep are scored, the HRV trend has too short a reference, and
-    the summary names it instead of the all-clear."""
-    _seed_flat(nights=20, metrics=(HRV, RHR, SLEEP))
+    """Twenty-one nights: the 7-day means of resting HR and sleep have the 14 reference nights they
+    need (the 28 nights before the seven), the HRV trend has too short a reference, and the summary
+    names it instead of the all-clear."""
+    _seed_flat(nights=21, metrics=(HRV, RHR, SLEEP))
     out = _read()
     rows = _rows(out)
     assert rows["hrv"].value == "60 ms" and rows["hrv"].stale is False and rows["hrv"].as_of == AS_OF
     assert rows["hrv"].label == "HRV" and rows["resting_hr"].value == "48 bpm" and rows["sleep"].value == "7:30 h"
-    assert "form" not in rows and _chipped(out) == set()
-    assert out.as_of == out.read_day == AS_OF and out.summary == "HRV: too few nights in the last 4 weeks."
+    assert "form" not in rows and _marked(out) == set() and "flag" not in ReadinessMetric.model_fields
+    assert out.as_of == out.read_day == AS_OF
+    assert out.summary == "HRV: too few nights in the 4 weeks before the last 7 days."
+
+
+def test_a_seven_day_mean_needs_fourteen_nights_before_its_seven():
+    """Twenty nights hold 13 before the last seven: no 7-day mean is scored, and each channel says
+    its reference is short, though the one-night band (the 28 nights before the night) has 19. The
+    line names the reference's weeks, the 4 before the last 7 days: "the last 4 weeks", which hold
+    all 20 nights, read as a falsehood on the athlete's screen (code review of PR 1)."""
+    _seed_flat(nights=20, metrics=(HRV, RHR, SLEEP))
+    out = _read()
+    assert out.summary == (
+        "HRV: too few nights in the 4 weeks before the last 7 days. "
+        "Resting HR: too few nights in the 4 weeks before the last 7 days. "
+        "Sleep: too few nights in the 4 weeks before the last 7 days."
+    )
 
 
 def test_build_readiness_stale_when_old():
@@ -149,17 +167,19 @@ def test_a_flat_series_is_the_usual_range_and_the_all_clear():
     _seed_flat()
     out = _read()
     rows = _rows(out)
-    assert {row.flag for row in rows.values()} == {None} and out.summary == ALL_CLEAR
+    assert set(rows) == {"hrv", "resting_hr", "sleep"} and _marked(out) == set() and out.summary == ALL_CLEAR
 
 
 def test_build_readiness_none_on_empty_db():
     assert _read() is None
 
 
-def test_the_chips_are_the_adverse_days_channels_on_every_day_of_a_series():
+def test_the_7_day_lines_are_the_week_reviews_7_day_flags_on_every_day_of_a_series():
     """Parity: on each of 40 days of a noisy series with a resting-HR rise, an HRV fall and later a
-    short-sleep spell, the rows Today chips are exactly the channels ``adverse_wellness_days``
-    returns for that day from the week summary's flags, and none on a day it does not return."""
+    short-sleep spell, the resting HR and sleep 7-day lines Today says, read off its own bands, are
+    exactly the week summary's ``7d_mean`` flags for that day, side for side, so the athlete and
+    their Claude never read two answers; no row is ever marked, on a day two channels are
+    persistently adverse as on any other (WORKLOG D234)."""
     first = AS_OF - timedelta(days=79)
     cycle = (0, 1, -1, 0, 2, -2, 0)  # every 7 nights sum to zero: a 7-day mean sits on the level
     step = {HRV: 4.0, RHR: 1.0, SLEEP: 30.0, SCORE: 3.0}
@@ -173,23 +193,28 @@ def test_the_chips_are_the_adverse_days_channels_on_every_day_of_a_series():
             if 68 <= i <= 76:
                 values[SLEEP] -= 70.0
             _seed(s, first + timedelta(days=i), values)
-    adverse_days = one_channel_days = 0
+    names = {"resting_hr": "Resting HR", "sleep_duration": "Sleep"}
+    two_channel_days = lined_days = 0
     for i in range(40, 80):
         day = first + timedelta(days=i)
         with open_session() as s:
-            flags = wellness_flags_for_days(s, day, day, today=day)
+            flags = week_wellness(s, day, day, today=day).flags
             out = rd.build_readiness(s, as_of=day)
-        expected = {persistent_channel(f) for f in adverse_wellness_days(flags).get(day, [])}
-        assert _chipped(out) == expected, day
-        adverse_days += bool(expected)
-        one_channel_days += not expected and len({persistent_channel(f) for f in flags} - {None}) == 1
-    assert adverse_days >= 3 and one_channel_days >= 3  # the series holds both kinds of day
+        expected = {f"{names[f.metric]}: {rd._seven_day_line(f.level)}" for f in flags if f.basis == "7d_mean"}
+        said = {line for line in out.summary.split(". ") if "7-day average" in line and not line.startswith("HRV")}
+        assert {line.rstrip(".") for line in said} == expected, day
+        assert _marked(out) == set(), day
+        two_channel_days += len({persistent_channel(f) for f in flags} - {None}) >= 2
+        lined_days += bool(expected)
+    assert two_channel_days >= 3 and lined_days >= 6  # the series holds both kinds of day
 
 
-def test_an_hrv_concern_alone_is_a_line_and_with_a_resting_hr_rise_both_rows_chip():
+def test_an_hrv_concern_with_a_resting_hr_rise_marks_no_row_and_says_both_lines():
+    """The re-review's test (E-S183): an HRV concern alone is a line; beside a resting-HR 7-day high,
+    no row carries a mark and the summary reads each channel's line exactly."""
     _seed_flat(shifts=_hrv_drop(5))
     out = _read()
-    assert _chipped(out) == set()
+    assert _marked(out) == set()
     assert out.summary == "HRV: 7-day average below your usual range for 3 or more days."
 
     with open_session() as s:  # resting HR's last 7 nights 1.2 floors up: its 7-day mean HIGH_MILD
@@ -197,9 +222,12 @@ def test_an_hrv_concern_alone_is_a_line_and_with_a_resting_hr_rise_both_rows_chi
             row = s.query(WellnessObservation).filter_by(date=AS_OF - timedelta(days=back), metric=RHR).one()
             row.value = _floors(RHR, 1.2)
     out = _read()
-    assert _chipped(out) == {"hrv", "resting_hr"}
+    assert _marked(out) == set()
     # The rows carry figures alone, so the sentence says which way each channel is off and how long.
-    assert out.summary == ADVERSE_HRV_AND_RHR
+    assert out.summary == (
+        "HRV: 7-day average below your usual range for 3 or more days. "
+        "Resting HR: 7-day average above your usual range."
+    )
 
 
 def test_a_resting_hr_7_day_mean_counts_from_one_floor_above_the_range():
@@ -211,7 +239,7 @@ def test_a_resting_hr_7_day_mean_counts_from_one_floor_above_the_range():
 
     _seed_flat(shifts=rhr_up(0.99))
     with open_session() as s:
-        assert not [f for f in wellness_flags_for_days(s, AS_OF, AS_OF, today=AS_OF) if f.basis == "7d_mean"]
+        assert not [f for f in week_wellness(s, AS_OF, AS_OF, today=AS_OF).flags if f.basis == "7d_mean"]
     out = _read()
     assert out.summary == ALL_CLEAR
 
@@ -220,35 +248,34 @@ def test_a_resting_hr_7_day_mean_counts_from_one_floor_above_the_range():
     _seed_flat(shifts=lambda metric, back: (
         _floors(RHR, 1.0) + 1e-9 if metric is RHR and back < 7 else None))
     with open_session() as s:
-        (flag,) = [f for f in wellness_flags_for_days(s, AS_OF, AS_OF, today=AS_OF) if f.basis == "7d_mean"]
+        (flag,) = [f for f in week_wellness(s, AS_OF, AS_OF, today=AS_OF).flags if f.basis == "7d_mean"]
     assert (flag.metric, flag.level, flag.z) == ("resting_hr", "high_mild", 1.0)
     out = _read()
-    assert _chipped(out) == set() and out.summary == "Resting HR: 7-day average above your usual range."
+    assert _marked(out) == set() and out.summary == "Resting HR: 7-day average above your usual range."
 
 
-def test_one_extreme_night_is_a_line_and_no_chip():
+def test_one_extreme_night_is_a_line_and_no_mark():
     """Resting HR three floors up on the last night only: HIGH_EXTREME for the night, its 7-day mean
     in range (3/7 of a floor)."""
     _seed_flat(shifts=lambda metric, back: _floors(RHR, 3.0) if metric is RHR and back == 0 else None)
     out = _read()
-    assert _rows(out)["resting_hr"].flag is None
+    assert _marked(out) == set()
     assert out.summary == f"Resting HR: one night above your usual range. {ALL_CLEAR}"
 
 
-def test_a_low_7_day_sleep_score_makes_the_sleep_channel_and_the_line_names_the_score():
+def test_a_low_7_day_sleep_score_is_no_line_and_no_flag():
+    """Garmin's sleep score folds in HRV-derived recovery and is unvalidated (E-S216): the panel and the
+    week summary read sleep by its duration alone, so a week of low scores says nothing (WORKLOG D234)."""
     _seed_flat(shifts=lambda metric, back: _floors(SCORE, -1.2) if metric is SCORE and back < 7 else None)
     with open_session() as s:
-        flags = wellness_flags_for_days(s, AS_OF, AS_OF, today=AS_OF)
-    assert [(f.metric, f.level) for f in flags if persistent_channel(f)] == [("sleep_score", "low_mild")]
+        assert week_wellness(s, AS_OF, AS_OF, today=AS_OF).flags == []
     out = _read()
-    sleep = _rows(out)["sleep"]
-    assert sleep.value == "7:30 h"
-    assert _chipped(out) == set()
-    assert out.summary == "Sleep: 7-day sleep score below your usual range."
+    assert _rows(out)["sleep"].value == "7:30 h"
+    assert out.summary == ALL_CLEAR
 
 
 def test_a_night_not_synced_yet_reads_the_day_before_with_its_date():
-    """Today's night is not in; yesterday was adverse (HRV concern, resting HR's 7-day mean up):
+    """Today's night is not in; yesterday had an HRV concern and resting HR's 7-day mean up:
     yesterday is read and dated, never the all-clear."""
     yesterday = AS_OF - timedelta(days=1)
 
@@ -259,7 +286,7 @@ def test_a_night_not_synced_yet_reads_the_day_before_with_its_date():
 
     _seed_flat(end=yesterday, shifts=shifts)
     out = _read()
-    assert _chipped(out) == {"hrv", "resting_hr"}
+    assert _marked(out) == set()
     assert out.summary == f"Latest reading, {day_label(yesterday)}. {ADVERSE_HRV_AND_RHR}"
 
 
@@ -269,14 +296,14 @@ def test_a_channel_too_short_to_score_is_named_and_withholds_the_all_clear():
     _seed_flat(metrics=(RHR, SLEEP, SCORE))
     _seed_flat(nights=25, metrics=(HRV,))
     out = _read()
-    assert out.summary == "HRV: too few nights in the last 4 weeks."
+    assert out.summary == "HRV: too few nights in the 4 weeks before the last 7 days."
 
     with open_session() as s:
         s.query(WellnessObservation).delete()
     _seed_flat(metrics=(HRV, SLEEP, SCORE))
     _seed_flat(nights=10, metrics=(RHR,))
     out = _read()
-    assert out.summary == "Resting HR: too few nights in the last 4 weeks."
+    assert out.summary == "Resting HR: too few nights in the 4 weeks before the last 7 days."
 
 
 def test_a_channel_with_no_reading_on_the_day_read_is_named():
@@ -292,11 +319,11 @@ def test_a_channel_with_no_reading_on_the_day_read_is_named():
 def test_one_low_hrv_night_holds_an_hrv_concern():
     """A known property, not a choice (E-S183): one night 3.6 robust sigma (ln) under a flat
     reference pulls each 7-day trend that holds it 0.51 sigma low, so three endpoints running read
-    as a concern from a single night. HRV alone, so no chip."""
+    as a concern from a single night."""
     low = math.exp(math.log(LEVEL[HRV]) - 3.6 * SPREAD_FLOORS[HRV])
     _seed_flat(shifts=lambda metric, back: low if metric is HRV and back == 2 else None)
     out = _read()
-    assert _chipped(out) == set() and out.summary == f"HRV: {rd.HRV_STATE_COPY['concern_candidate']}."
+    assert _marked(out) == set() and out.summary == f"HRV: {rd.HRV_STATE_COPY['concern_candidate']}."
 
 
 def _clear() -> None:
@@ -309,8 +336,8 @@ def _clear() -> None:
 
 def test_a_7_day_mean_on_the_side_that_is_not_adverse_is_a_line_and_withholds_the_all_clear():
     """Resting HR 1.2 floors low, or sleep 1.2 floors long, over the last 7 nights: the week summary
-    flags the 7-day mean (``low_mild`` / ``high_mild``), which is no channel of an adverse day but is
-    outside the range, so the row says so, with no chip, and the all-clear is not given."""
+    flags the 7-day mean (``low_mild`` / ``high_mild``), which is no persistent channel (the good
+    direction) but is outside the range, so the line says so and the all-clear is not given."""
     for metric, k, key, name, level, line in (
         (RHR, -1.2, "resting_hr", "Resting HR", "low_mild", "7-day average below your usual range"),
         (SLEEP, 1.2, "sleep", "Sleep", "high_mild", "7-day average above your usual range"),
@@ -318,10 +345,10 @@ def test_a_7_day_mean_on_the_side_that_is_not_adverse_is_a_line_and_withholds_th
         _clear()
         _seed_flat(shifts=lambda m, back, metric=metric, k=k: _floors(metric, k) if m is metric and back < 7 else None)
         with open_session() as s:
-            flags = wellness_flags_for_days(s, AS_OF, AS_OF, today=AS_OF)
+            flags = week_wellness(s, AS_OF, AS_OF, today=AS_OF).flags
         assert [(f.metric, f.level) for f in flags if f.basis == "7d_mean"] == [(metric.value, level)]
         out = _read()
-        assert _chipped(out) == set()
+        assert _marked(out) == set()
         assert out.summary == f"{name}: {line}." and ALL_CLEAR not in out.summary
 
 
@@ -354,7 +381,7 @@ def test_five_endpoints_at_two_sigma_or_lower_give_the_alarm_line():
     nights, each 2.5 robust sigma (ln) under their reference, so the trend is an alarm."""
     _seed_flat(shifts=lambda metric, back: 53.0 if metric is HRV and back < 11 else None)
     out = _read()
-    assert _chipped(out) == set()
+    assert _marked(out) == set()
     assert out.summary == f"HRV: {rd.HRV_STATE_COPY['alarm_candidate']}."
 
 
@@ -362,17 +389,18 @@ def test_five_endpoints_at_two_sigma_or_lower_give_the_alarm_line():
 
 
 def test_one_metric_synced_early_does_not_move_the_day_read():
-    """Finding 1: only today's sleep score is in, and yesterday was adverse. The day read is the
-    newest with all three channels, yesterday, so its chips show, not three channels unread."""
+    """Finding 1: only today's sleep duration is in, and yesterday had an HRV concern and a resting
+    HR rise. The day read is the newest with all three channels, yesterday, so its lines show, not
+    two channels unread."""
     def shifts(metric, back):
         if metric is RHR and back < 7:
             return _floors(RHR, 1.2)
         return _hrv_drop(5)(metric, back)
 
     _seed_flat(end=YESTERDAY, shifts=shifts)
-    _seed_flat(nights=1, metrics=(SCORE,))
+    _seed_flat(nights=1, metrics=(SLEEP,))
     out = _read()
-    assert out.read_day == YESTERDAY and _chipped(out) == {"hrv", "resting_hr"}
+    assert out.read_day == YESTERDAY and _marked(out) == set()
     assert out.summary == f"Latest reading, {day_label(YESTERDAY)}. {ADVERSE_HRV_AND_RHR}"
 
 
@@ -387,14 +415,14 @@ def test_a_night_after_the_day_read_has_no_one_night_line():
     assert out.summary == f"Latest reading, {day_label(YESTERDAY)}. {ALL_CLEAR}"
 
 
-def test_a_sleep_score_without_a_duration_is_the_sleep_row():
-    """Finding 3: the watch gives a sleep score and no duration. The sleep row shows the score on
-    its scale, and the channel is scored."""
+def test_a_sleep_score_without_a_duration_is_no_sleep_reading():
+    """Finding 3, since WORKLOG D234: the watch gives a sleep score and no duration. The score is no
+    reading of the panel's (E-S216), so there is no sleep row and sleep is named as unread, never
+    the all-clear."""
     _seed_flat(metrics=(HRV, RHR, SCORE))
     out = _read()
-    sleep = _rows(out)["sleep"]
-    assert (sleep.label, sleep.value, sleep.as_of) == ("Sleep score", "80/100", AS_OF)
-    assert out.summary == ALL_CLEAR
+    assert set(_rows(out)) == {"hrv", "resting_hr"} and out.read_day == AS_OF
+    assert out.summary == f"Sleep: no reading on {day_label(AS_OF)}."
 
 
 def test_a_row_whose_night_is_not_the_day_read_carries_its_own_date():
@@ -411,9 +439,9 @@ def test_a_row_whose_night_is_not_the_day_read_carries_its_own_date():
     assert out.summary == f"HRV: no reading on {day_label(AS_OF)}."
 
 
-def test_two_sleep_metrics_off_on_opposite_sides_are_each_said():
-    """Finding 6: sleep duration's 7-day mean is low and the sleep score's high on the same day: the
-    line takes each metric's side from its own flag and never assumes one metric or one side."""
+def test_a_sleep_score_off_the_other_way_leaves_the_durations_line_alone():
+    """Finding 6, since WORKLOG D234: sleep duration's 7-day mean is low and the sleep score's high on
+    the same day: the line is the duration's alone."""
     def shifts(metric, back):
         if back < 7 and metric is SLEEP:
             return _floors(SLEEP, -1.2)
@@ -423,15 +451,14 @@ def test_two_sleep_metrics_off_on_opposite_sides_are_each_said():
 
     _seed_flat(shifts=shifts)
     out = _read()
-    line = "7-day average below your usual range; 7-day sleep score above your usual range"
-    assert _chipped(out) == set()
-    assert out.summary == f"Sleep: {line}."
+    assert _marked(out) == set()
+    assert out.summary == "Sleep: 7-day average below your usual range."
 
 
-def test_an_hrv_watch_beside_an_adverse_day_is_still_said():
-    """The sport-science review of 2026-12-02: resting HR up and sleep down make the day adverse;
-    HRV's 7-day average below the range for two days is no persistent channel, so it has no mark,
-    and the sentence still says it, with the counted channels' lines."""
+def test_an_hrv_watch_beside_two_persistent_channels_is_still_said():
+    """The sport-science review of 2026-12-02: resting HR up and sleep down are persistent; HRV's
+    7-day average below the range for two days is not, and the sentence still says it, with the
+    other channels' lines, no row marked."""
     def shifts(metric, back):
         if back < 7 and metric is RHR:
             return _floors(RHR, 1.2)
@@ -441,7 +468,7 @@ def test_an_hrv_watch_beside_an_adverse_day_is_still_said():
 
     _seed_flat(shifts=shifts)
     out = _read()
-    assert _chipped(out) == {"resting_hr", "sleep"}
+    assert _marked(out) == set()
     assert out.summary == (
         f"HRV: {rd.HRV_STATE_COPY['watch_low']}. Resting HR: 7-day average above your usual range. "
         "Sleep: 7-day average below your usual range."

@@ -11,9 +11,10 @@ from a dump of an upstream model, so a field added upstream later (a trend label
 leak into a stamp that is stored for good.
 
 **The definitions are the science reviewer's** (``science/evidence.md``: E-S84 to E-S93, E-S95 to
-E-S103); each printer's docstring names its entries and says what it never prints. The thresholds are
-read only through the selection pipeline (``anchor_statuses``), the effort only through
-``resolve_effort`` with the session's report loaded first.
+E-S103, and E-S214, which supersedes E-S103); each printer's docstring names its entries and says
+what it never prints. The thresholds are read only through the selection pipeline
+(``anchor_statuses``), the effort only through ``resolve_effort`` with the session's report loaded
+first.
 
 **The stamp** (:func:`stamp`) is what the item write stores in ``plan_item_revisions.measures``: every
 measure the item names, printed for the athlete's day of the write, and a review's computed numbers.
@@ -893,7 +894,7 @@ def print_resting_hr(session: Session, ref: RestingHrMeasure, *, on: dt.date) ->
     """The day's resting HR, or "no reading on <day>" with the latest reading; the 7-day mean over
     D−6..D with n of 7; the median of the 28 days D−34..D−7 before it, which never overlaps the
     mean, with its n, and none below 14 readings. The source is Garmin's own method. No z, no
-    deviation label, no band (E-S84, E-S98, E-S103). The 28 days leave a recorded illness's days
+    deviation label, no band (E-S84, E-S98, E-S214). The 28 days leave a recorded illness's days
     out and reach back for 28 outside it, as every baseline does (``wellness_view.reference_days``):
     ``reference_from`` then lies further back and ``ill_left_out`` counts them. When every day of
     that reach lies inside one, no reference remains: the measure is unavailable and says so, its

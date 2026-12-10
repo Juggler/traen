@@ -18,8 +18,8 @@
       });
   }
 
-  /** A served value as its figure and its unit: "62 ms" is 62 and ms, "7:30 h" 7:30 and h, a sleep score
-   *  "82/100" 82 and /100; a value with no number leading stays whole. */
+  /** A served value as its figure and its unit: "62 ms" is 62 and ms, "7:30 h" 7:30 and h; a value with no
+   *  number leading stays whole. */
   export function figureParts(value) {
     const m = String(value ?? "").match(/^([\d.,:]+)\s*(.*)$/);
     return m ? { num: m[1], unit: m[2] || null } : { num: String(value ?? ""), unit: null };
@@ -45,16 +45,14 @@
   // The overnight readings against the athlete's own range: three figures in one row, each with its
   // label under it, as every set of key figures is (DESIGN.md, "Figures lead"; the redesign of
   // 2026-12-02: three rows of a label and a line beside a figure read as a form). What each reading
-  // says is the summary under them, the server's words (traen/pages/dashboard/readiness.py). "Off range"
-  // in words under a label marks a day the week review reads as adverse, so the flag is never colour
-  // alone and never a chip (m003 TASK-010, UX-014). A figure whose night is not the day the panel reads
-  // is dated under its label, and greyed when stale; the day read, when it is not today, is dated beside
-  // the heading. A recorded illness the 7-day readings hold leads the lines under the figures, dated, as
-  // the server words it (D221): a fact beside the readings, never a mark, a chip or advice.
+  // says is the summary under them, the server's words (traen/pages/dashboard/readiness.py); no figure
+  // carries a mark (D234). A figure whose night is not the day the panel reads is dated under its
+  // label, and greyed when stale; the day read, when it is not today, is dated beside the heading. A
+  // recorded illness the 7-day readings hold leads the lines under the figures, dated, as the server
+  // words it (D221): a fact beside the readings, never a mark, a chip or advice.
   import FigureBlock from "./FigureBlock.svelte";
 
   let { readiness } = $props();
-  const FLAG = { off_range: "Off range" };
   const dated = $derived(readingDate(readiness));
   const lines = $derived(summaryLines(readiness));
   const ill = $derived(illnessLine(readiness));
@@ -68,11 +66,9 @@
   <ul class="figs">
     {#each readiness.metrics as m (m.key)}
       {@const fig = figureParts(m.value)}
-      {@const flag = m.stale ? null : FLAG[m.flag]}
       {@const day = m.as_of && m.as_of !== readiness.read_day ? fmtDate(m.as_of) : null}
       <li class="m" class:stale={m.stale}>
         <FigureBlock value={fig.num} unit={fig.unit} caption={m.label} size="normal" />
-        {#if flag}<span class="note flag">{flag}</span>{/if}
         {#if day}<span class="note">{day}</span>{/if}
       </li>
     {/each}
@@ -98,7 +94,6 @@
   .m { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   .m.stale :global(.nv) { color: var(--ink-3); }
   .note { font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
-  .note.flag { font-weight: 600; color: var(--warn); }
   /* The figures' explanation under a hairline: a line for each channel, its name first, so the second
      channel never starts in the middle of a line. */
   .sum { margin: var(--space-4) 0 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--divider); list-style: none;

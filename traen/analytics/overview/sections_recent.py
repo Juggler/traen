@@ -178,25 +178,10 @@ def key_sessions(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Ov
     )
 
 
-#: The daily table's wellness columns, in order.
-_DAILY_WELLNESS = (
-    "overnight_hrv", "hrv_7day_avg", "resting_hr", "sleep_duration", "sleep_score", "stress_score",
-    "body_battery_high", "body_battery_low", "weight",
-)
-
-#: How a value of the day still running prints (``Prepared.wellness_so_far``): beside the
-#: number, so it never reads as the day's whole.
-SO_FAR = "so far"
-
-
-def _wellness_cells(prep: Prepared, day: dt.date, metrics: tuple[str, ...]) -> list[Any]:
-    """One day's wellness cells: its final values, and today's stress and Body Battery
-    low marked as the day so far (bug hunt BH-35)."""
-    final, so_far = prep.wellness_by_day.get(day, {}), prep.wellness_so_far.get(day, {})
-    return [
-        f"{wellness_value(m, so_far[m])} {SO_FAR}" if m in so_far else wellness_value(m, final.get(m))
-        for m in metrics
-    ]
+#: The daily table's wellness columns, in order: the overnight readings and the weigh-in. Garmin's
+#: composites (its 7-day HRV, sleep score, stress, Body Battery) are the ``wellness`` tool's, when
+#: named (WORKLOG D234).
+_DAILY_WELLNESS = ("overnight_hrv", "resting_hr", "sleep_duration", "weight")
 
 
 def daily(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewSection:
@@ -220,23 +205,16 @@ def daily(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> OverviewS
             r0(point.ctl) if point and point.ctl is not None else None,
             r0(point.atl) if point and point.atl is not None else None,
             r0(point.tsb) if point and point.tsb is not None else None,
-            *_wellness_cells(prep, day, _DAILY_WELLNESS),
+            *(wellness_value(m, prep.wellness_by_day.get(day, {}).get(m)) for m in _DAILY_WELLNESS),
         ])
     legend = (
         "one row per day: sessions as sport codes with counts (R run, B bike, S swim, St strength, O other), min "
-        "and load summed; load/ctl/atl/tsb as stored, at day end; hrv = overnight HRV ms, hrv7 = Garmin's 7-day "
-        "HRV average, rhr, sleep_h, sleep_sc, stress, bb_hi/bb_lo = body battery, kg"
+        "and load summed; load/ctl/atl/tsb as stored, at day end; hrv = overnight HRV ms, rhr, sleep_h, kg"
     )
-    if any(m in prep.wellness_so_far.get(data.today, {}) for m in _DAILY_WELLNESS):  # the day so far is today's
-        legend += (
-            f"; '{SO_FAR}' = today's stress or Body Battery low, which Garmin takes over the whole day: the day "
-            "so far, not the day's figure"
-        )
     if flagged_keys:
         legend += "; " + flagged_day_legend(flagged_keys)
     body = legend + "\n" + tsv(
-        ("date", "dow", "sessions", "min", "load", "ctl", "atl", "tsb", "hrv", "hrv7", "rhr", "sleep_h",
-         "sleep_sc", "stress", "bb_hi", "bb_lo", "kg"),
+        ("date", "dow", "sessions", "min", "load", "ctl", "atl", "tsb", "hrv", "rhr", "sleep_h", "kg"),
         rows,
     )
     return OverviewSection(key="daily", title=f"11. Last {depth.recent_days} days, day by day", body=body)

@@ -449,7 +449,10 @@ def _plan_at_its_largest(engine) -> None:
 # brief 23,914 with goals one line each and the phase without its method; 6,246 on the label-heavy day,
 # its never-cut part 23,717. Then each anchor's staleness band where not fresh and the run calibration on a
 # line of its own, the anchors' sports said by their names (D230's review): 6,389 on the peak day (dose 5,054
-# at character 347, 21.1 %), the brief 23,925; 6,257 on the label-heavy day (2026-12-09).
+# at character 347, 21.1 %), the brief 23,925; 6,257 on the label-heavy day (2026-12-09). Then the 3-night means
+# (D234): 6,395 and 6,263. Then each reading whose reference left the closed illness's nights out says so, on all
+# three (D234's review): 6,422 on the peak day (dose 5,087 at character 347, 21.2 %), the brief 23,958 with goals
+# and phase kept; 6,290 on the label-heavy day (2026-12-10).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
