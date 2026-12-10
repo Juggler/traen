@@ -2403,9 +2403,10 @@ The checked claims traen's rules rest on. The rules for this file and the source
   watch's estimates (E-S214, E-S216).
   Measured on production 2026-12-10 (a query over the build-4 snapshot, 2026; the evening approximated as the day
   before's last timed finish): habitual onset median 23:56 (range 23:34 to 01:02); the clause would print on 124 of
-  344 mornings (36 %), 43 of them with a session typed into Garmin by hand, whose clock may be when it was typed;
-  onset on weekday nights 23:58, on Friday and Saturday nights 00:19 (SD 42 to 47 min); a weekday/weekend split, as
-  Leota's, flips 2 of 344 mornings, so traen keeps one median of all nights.
+  344 mornings (36 %), 43 of them with a session typed into Garmin by hand, whose start the owner types as the real
+  time, with a few slips (his word, 2026-12-10), so those starts are read as timed; onset on weekday nights 23:58,
+  on Friday and Saturday nights 00:19 (SD 42 to 47 min); a weekday/weekend split, as Leota's, flips 2 of 344
+  mornings, so traen keeps one median of all nights.
 - **Source:** [Leota 2025](sources/leota-2025-exercise-timing-sleep.md); E-S214, E-S216; repo measurement
 - **Strength:** study (cohort, wearable; physically active adults, not athletes; WHOOP-employed co-authors); none
   (heuristic) for traen's onset window and its 14-night floor
