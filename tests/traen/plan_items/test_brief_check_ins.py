@@ -26,7 +26,14 @@ from traen.coach.items import brief as brief_module
 from traen.coach.items.brief import CHECK_INS_CUT, LEFT_OUT, LEFT_OUT_KEPT_AIMS, LINE_MAX, build_brief
 from traen.db.interactions_models import Answer
 from traen.db.session import session_scope
-from traen.interactions.store import answer_figure, create_check_in, due_check_ins, record_check_in_answer
+from traen.interactions.schedule import describe
+from traen.interactions.store import (
+    answer_figure,
+    create_check_in,
+    create_question,
+    due_check_ins,
+    record_check_in_answer,
+)
 
 #: Thursday of 2026-W50, a rest day; the long run is planned on Sunday.
 TODAY = dt.date(2026, 12, 10)
@@ -82,6 +89,21 @@ def test_a_session_check_in_has_no_answer_today_only_on_a_day_today_asks_it(engi
     assert _line(_brief(engine, LONG_RUN_DAY).text, question) == (
         f"{question} check-in on run/long days · no answer today · last 7 days: none · Made-up foot pain on the "
         "long run, 0-10?")
+
+
+def test_an_older_one_off_today_never_asks_says_so_and_a_week_of_none_is_not_read_as_skipped(engine):
+    """An older one-off (``once``, the retired in-app agents') whose window holds today is active but asked on no
+    day: its line says so in the schedule's own words (``describe``), so its week of "none" does not read as a
+    daily check-in skipped (the code review's nit 6, 2026-12-10)."""
+    with session_scope(engine) as s:
+        once = create_question(s, "Made-up how was the trip?", "text", "2026-12-01", "2026-12-31", "once",
+                               source="agent")
+        once_id = once.id
+        assert due_check_ins(s, TODAY) == [] and describe(once).endswith("not on Today")
+    daily = _check_in(engine, "Made-up sleep 0-10?")
+    lines = _due(_brief(engine).text).splitlines()
+    assert lines == [f"{once_id} check-in not on Today · last 7 days: none · Made-up how was the trip?",
+                     f"{daily} check-in · no answer today · last 7 days: none · Made-up sleep 0-10?"]
 
 
 # ── 4a: the answers ──────────────────────────────────────────────────────────

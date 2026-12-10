@@ -23,6 +23,7 @@ from traen.analytics.hr_at_pace import (
     CURRENT_DAYS,
     DEFINITION,
     MIN_MINUTES,
+    NO_SLOPE,
     REFERENCE_DAYS,
     SPEED_BAND,
     STANDING_ABOVE_RESTING,
@@ -187,6 +188,18 @@ def test_no_lthr_or_no_resting_hr_prints_no_figure_and_says_why(lthr, resting, w
     assert hr_at_pace_text(reading) == f"easy runs HR at pace none: {why}, 21d (3) vs 56d before (5)"
 
 
+@pytest.mark.parametrize("lthr", [60.0, 52.0], ids=["k-zero", "k-below-zero"])
+def test_an_lthr_at_or_below_the_hr_standing_is_no_k_and_says_why(lthr):
+    """A low provisional LTHR beside a high resting HR: (60 - 60) / 4 = 0 and (52 - 60) / 4 = -2 bpm per m/s, on
+    which the line would read HR falling with speed. No k, no figure, and the line says why (the code review's
+    nit 7, 2026-12-10)."""
+    reading = _reading([_on_line(r, 4) for r in (0.75, 0.8, 0.85)], REFERENCE, lthr=lthr)
+    assert (reading.k, reading.bpm, reading.missing) == (None, None, NO_SLOPE)
+    assert hr_at_pace_text(reading) == ("easy runs HR at pace none: LTHR <= resting HR + 26, 21d (3) vs 56d before "
+                                        "(5)")
+    assert NO_SLOPE in DEFINITION
+
+
 def test_no_threshold_speed_says_so():
     assert hr_at_pace_text(None) == "easy runs HR at pace none: no threshold pace"
 
@@ -208,8 +221,8 @@ def test_a_run_shorter_than_thirty_minutes_is_out(minutes, easy):
 
 @pytest.mark.parametrize("provenance", [
     ("garmin", "treadmill_running", False), ("garmin", "indoor_running", False), ("garmin", "virtual_run", True),
-    ("manual", None, False), None,
-], ids=["treadmill", "indoor", "virtual", "self-report", "unknown"])
+    ("manual", None, False), None, ("garmin", "running", False), ("garmin", None, False),
+], ids=["treadmill", "indoor", "virtual", "self-report", "unknown", "no-position-fix", "unknown-type-no-fix"])
 def test_a_run_not_recorded_outdoors_is_out(provenance):
     assert easy_ratio(_run(0.8, 140), THRESHOLD, provenance) is None
 
@@ -226,8 +239,19 @@ def test_a_trail_run_is_not_an_easy_run_and_moves_no_figure():
     assert (reading.current.runs, reading.bpm) == (3, pytest.approx(0, abs=1e-9))
 
 
-def test_a_run_outdoors_without_a_position_fix_stays():
-    assert easy_ratio(_run(0.8, 140), THRESHOLD, ("garmin", "running", False)) == pytest.approx(0.8)
+def test_a_run_without_a_position_fix_is_out_and_moves_no_figure():
+    """A generic ``running`` run with GPS off, a treadmill run not typed so among them: its speed is the
+    accelerometer's estimate, as an indoor run's is (the code review's finding 2, 2026-12-10). Three such runs 15
+    bpm above the line among three located ones leave the figure at 0; a located run of an unknown type stays."""
+    unlocated = ("garmin", "running", False)
+    assert easy_ratio(_run(0.8, 140), THRESHOLD, ("garmin", None, True)) == pytest.approx(0.8)
+    located = [_on_line(r) for r in (0.75, 0.8, 0.85)]
+    belt = [_on_line(r, 15) for r in (0.75, 0.8, 0.85)]
+    provenance = ({a.raw_activity_id: OUTDOORS for a in (*located, *REFERENCE)}
+                  | {a.raw_activity_id: unlocated for a in belt})
+    reading = _reading([*located, *belt], REFERENCE, provenance=provenance)
+    assert (reading.current.runs, reading.bpm) == (3, pytest.approx(0, abs=1e-9))
+    assert "outdoor with GPS" in DEFINITION
 
 
 @pytest.mark.parametrize("source", [HrSource.PAIRED_SENSOR, HrSource.UNKNOWN, None])

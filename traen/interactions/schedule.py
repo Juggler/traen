@@ -53,6 +53,8 @@ DayState = Literal["answered", "missing", "not_done"]
 
 #: The word that sets a check-in back to every day (``update_check_in(on_session="daily")``).
 DAILY = "daily"
+#: What a check-in asked on no day is, on Today: :func:`describe`'s words, which the brief's line prints alone.
+NOT_ON_TODAY = "not on Today"
 
 
 def session_vocabulary() -> dict[str, frozenset[str]]:
@@ -111,7 +113,7 @@ def describe(question: Question) -> str:
         return "daily"
     if kind == "sessions":
         return f"on {on_session_label(question)} session days"
-    return "not asked: an older one-off, not on Today"
+    return f"not asked: an older one-off, {NOT_ON_TODAY}"
 
 
 def on_session_label(question: Question) -> str | None:

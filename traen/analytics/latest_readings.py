@@ -37,7 +37,8 @@ never disagree; this module chooses what to read and restates no rule of the vie
   one resolution (``efficiency.resolve_effort``, the reports loaded first), each with the feel beside the effort
   (1 very weak to 5 very strong, a wellbeing scale, never an RPE fallback), its day, sport and minutes and the
   workout type of the session its stored link names (none for an activity with no link).
-- **Easy runs' HR at pace** to today (``traen.analytics.hr_at_pace``, whose docstring is the rule; WORKLOG D235).
+
+The easy runs' HR at pace beside them is the brief's alone, read by the dose (``traen.coach.dose``; WORKLOG D235).
 """
 
 from __future__ import annotations
@@ -47,7 +48,6 @@ from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
 
-from traen.analytics.hr_at_pace import HrAtPace, read_hr_at_pace
 from traen.analytics.wellness_view import (
     METRIC_CFG,
     BaselineComputation,
@@ -125,8 +125,6 @@ class LatestReadings:
     rated: list[Rated]
     #: The open illnesses and the closed ones in the window, by first day; None when not read.
     illnesses: tuple[IllnessSpan, ...] | None
-    #: The easy runs' HR at pace to today; None with no threshold speed (``hr_at_pace.read_hr_at_pace``).
-    hr_at_pace: HrAtPace | None
 
 
 def _band(readings: dict, metric: WellnessMetric, night: dt.date, today: dt.date, ill: frozenset[dt.date],
@@ -224,5 +222,4 @@ def read_latest(session: Session, *, first: dt.date, today: dt.date) -> LatestRe
                   **{m.value: _banded(readings, m, first, today, ill) for m in BANDED}},
         rated=_rated(session, first, today),
         illnesses=illnesses,
-        hr_at_pace=read_hr_at_pace(session, as_of=today),
     )

@@ -430,7 +430,9 @@ def _plan_at_its_largest(engine) -> None:
                           "avg_hr": round(60 + 25 * speed + (3 if back <= 14 else 0))}
                 zoned.setdefault("workout_rpe", 30 + 10 * (back % 2))
                 zoned.setdefault("feel", 50 + 25 * (back % 2))
-            row = add_activity(s, at, sport=SportType(sport), minutes=minutes, key=f"max-{back}",
+            # A run recorded outdoors with a position fix, as an easy run must be (D235).
+            located = {"activityType": {"typeKey": "running"}, "startLatitude": 55.7} if sport == "run" else None
+            row = add_activity(s, at, sport=SportType(sport), minutes=minutes, key=f"max-{back}", raw_data=located,
                                load_score=minutes * 0.9, distance_km=minutes / 5.5 if sport == "run" else None, **zoned)
             if sport == "run":
                 s.add(ActivitySplit(activity_result_id=row.id, split_order=0, duration_seconds=minutes * 60,
@@ -495,7 +497,8 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # trimmed (``DOSE_MARK_CHARS`` says how): 6,473 on the peak day (dose 5,138 at character 328, 21.4 %; the weeks 1,335
 # at 5,488, 5.6 %), the brief 23,990 with goals and phase kept; 6,341 on the label-heavy day (2026-12-10). On k from
 # the anchors (the science post-review's must 1) the line reads the fixture's +3 where the fitted line read +2, at
-# the same length: no size moved (2026-12-10).
+# the same length: no size moved (2026-12-10). An easy run needs a position fix since the code review, so the runs
+# carry one; the HR at pace is the brief's alone, a write's ``latest`` 611 to 494 here: no size of the brief moved.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:

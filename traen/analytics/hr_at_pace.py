@@ -20,8 +20,10 @@ worse than k did (E-S219).
   takes it (``wellness_view.daily_baselines``' ``chronic_median``: none below its 14 nights, a recorded illness's
   nights left out, reaching back for 28 outside it). Garmin's resting HR is a day's lowest 30 minutes, below the
   nocturnal mean the sources add 26 to, which raises k a little (E-S219).
-- **Easy runs** (:func:`easy_ratio`): a run a device recorded outdoors (``resolve_activity_conditions``:
-  no treadmill, indoor or virtual run, no self-report) and not on a trail (Garmin's ``trail_running``,
+- **Easy runs** (:func:`easy_ratio`): a run a device recorded outdoors with a position fix (:data:`LOCATED`,
+  ``resolve_activity_conditions``' located states: no treadmill, indoor or virtual run, no self-report, and no run
+  with GPS off, a treadmill run under the generic type among them, whose speed the watch's accelerometer estimates
+  as an indoor run's is, ``INDOOR_RUN_TYPE_KEYS``) and not on a trail (Garmin's ``trail_running``,
   ``TRAIL_RUN_TYPE_KEYS``: the ground, not the effort, sets its speed; Nuuttila 2021 left trail runs out),
   :data:`MIN_MINUTES` minutes or longer, with an average HR and a speed (``efficiency.run_speed``, the run EF's raw
   speed), its recording not flagged as a glitch (``athlete_flagged``) and its HR not the watch's wrist sensor's
@@ -35,14 +37,17 @@ worse than k did (E-S219).
   being what is read. A role that cannot read the plan store (``items_readable``: the read-only role) reads no
   illness: every reference run stays and the resting-HR median counts every night, as the wellness view does when
   handed no ill days.
-- **No figure** with fewer than :data:`MIN_RUNS` runs on a side, with no LTHR, or with no resting HR (no k).
+- **No figure** with fewer than :data:`MIN_RUNS` runs on a side, or with no k: no LTHR, no resting HR, or an LTHR
+  at or below the HR standing (a k of 0 or below, :data:`NO_SLOPE`: a low provisional LTHR beside a high resting HR,
+  on which the line would read HR falling with speed).
 - **Beside it**, each side's runs, median RPE and feel (``efficiency.resolve_effort``, the reports loaded first),
   median speed ratio and median minutes: what else moves HR at a pace (effort, the pace mix, and duration, since
   drift starts at 10-20 min, E-S65). Higher HR at a pace can be heat, illness, a break or a block not absorbed; lower
   can be fitness, or overload in trained athletes (E-S219); the reading says which runs it compares, not which.
 
-:func:`hr_at_pace_text` prints it, one line, for the dose's ``latest`` and ``week_review`` alike;
-``week_review`` says what it is in :data:`DEFINITION`.
+:func:`hr_at_pace_text` prints it, one line, for the brief's ``latest`` (``traen.coach.dose``: a write cannot move
+it, so a write's answer does not read it) and ``week_review`` alike; ``week_review`` says what it is in
+:data:`DEFINITION`. Where its read raises, each prints :data:`UNREADABLE` and the rest stands.
 """
 
 from __future__ import annotations
@@ -60,6 +65,7 @@ from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.db.models import ActivityResult
 from traen.db.session_report_models import SessionReport
 from traen.enums import HrSource, SportType
+from traen.schemas.conditions import ConditionsState
 from traen.transformers.garmin import TRAIL_RUN_TYPE_KEYS
 
 #: The current side: the days to the reading's day, that day included.
@@ -83,19 +89,28 @@ THRESHOLD_FIELD = "threshold_speed"
 #: Why no k stands, as the line says it.
 NO_LTHR = "no LTHR"
 NO_RESTING_HR = "no resting HR"
+NO_SLOPE = f"LTHR <= resting HR + {STANDING_ABOVE_RESTING}"
+#: What the brief's ``latest`` and ``week_review`` print where the read raised: the rest of each stands.
+UNREADABLE = "easy runs HR at pace could not be read"
+#: The conditions of a run recorded outdoors: ``resolve_activity_conditions``' two located states, outdoor by type
+#: and with a position fix. The type decides first, since a position alone is not evidence of being outdoors
+#: (Zwift supplies coordinates, ``db.scoped.activity_provenance_by_raw_id``); the fix then says GPS measured the
+#: speed. A run of an outdoor type with none (``UNLOCATED``: GPS off, a treadmill run under the generic
+#: ``running``) has the accelerometer's estimate for its speed, as an indoor run does.
+LOCATED = frozenset({ConditionsState.OBSERVED, ConditionsState.NOT_RETURNED})
 
 
 #: What the line is, said once beside it in ``week_review``'s efficiency definitions.
 DEFINITION = (
-    f"easy runs: outdoor, not trail, >= {MIN_MINUTES} min, {SPEED_BAND[0]:.2f}-{SPEED_BAND[1]:.2f} of threshold "
-    "speed (the threshold_pace in force on the reading's last day, for both sides), HR not from the wrist sensor; "
-    "reference runs on recorded ill days left out. Each run's HR less k x its speed (m/s), k = (LTHR - (28-night "
-    f"median resting HR + {STANDING_ABOVE_RESTING})) / threshold speed, on the reading's last day; the figure is the "
-    f"newer runs' median of it minus the older runs', the {CURRENT_DAYS} days to the week's end (today while it "
-    f"runs) against the {REFERENCE_DAYS} before, beside each side's runs, median RPE/feel (feel 1 very weak to 5 "
-    f"very strong), speed ratio (pace) and minutes. No figure with fewer than {MIN_RUNS} runs a side, no LTHR or no "
-    "resting HR. Higher can be heat, illness, a break or a block not absorbed; lower can be fitness, or overload in "
-    "trained athletes"
+    f"easy runs: outdoor with GPS, not trail, >= {MIN_MINUTES} min, {SPEED_BAND[0]:.2f}-{SPEED_BAND[1]:.2f} of "
+    "threshold speed (the threshold_pace in force on the reading's last day, for both sides), HR not from the wrist "
+    "sensor; reference runs on recorded ill days left out. Each run's HR less k x its speed (m/s), k = (LTHR - "
+    f"(28-night median resting HR + {STANDING_ABOVE_RESTING})) / threshold speed, on the reading's last day; the "
+    f"figure is the newer runs' median of it minus the older runs', the {CURRENT_DAYS} days to the week's end (today "
+    f"while it runs) against the {REFERENCE_DAYS} before, beside each side's runs, median RPE/feel (feel 1 very weak "
+    f"to 5 very strong), speed ratio (pace) and minutes. No figure with fewer than {MIN_RUNS} runs a side, no LTHR, "
+    f"no resting HR or {NO_SLOPE}. Higher can be heat, illness, a break or a block not absorbed; lower can be "
+    "fitness, or overload in trained athletes"
 )
 
 
@@ -118,9 +133,9 @@ class HrAtPace:
     as_of: dt.date
     current: EasyRunSide
     reference: EasyRunSide
-    #: bpm per m/s (:func:`slope_k`); None with no LTHR or no resting HR.
+    #: bpm per m/s (:func:`slope_k`), above 0; None with no LTHR or no resting HR, or at 0 or below.
     k: float | None
-    #: Why no k stands (:data:`NO_LTHR`, :data:`NO_RESTING_HR`); None when one does.
+    #: Why no k stands (:data:`NO_LTHR`, :data:`NO_RESTING_HR`, :data:`NO_SLOPE`); None when one does.
     missing: str | None
     #: The current runs' median ``HR − k·v`` less the reference runs'; None when no figure stands.
     bpm: float | None
@@ -135,7 +150,7 @@ def slope_k(lthr: float, resting_hr: float, threshold_speed: float) -> float:
 def easy_ratio(a: ActivityResult, threshold_speed: float, provenance: tuple | None) -> float | None:
     """The run's speed over ``threshold_speed`` when it is an easy run (the module docstring), else None.
     ``provenance`` is ``(provider, activity_type_key, has_position)``, ``activity_history.provenance_by_raw_id``'s;
-    a run without one is not known to be outdoors."""
+    a run without one is not known to be outdoors, and one without a position not known to be (:data:`LOCATED`)."""
     if a.sport_type != SportType.RUN or provenance is None or athlete_flagged(a.anomalies):
         return None
     if a.hr_source == HrSource.WRIST_OPTICAL:
@@ -148,7 +163,7 @@ def easy_ratio(a: ActivityResult, threshold_speed: float, provenance: tuple | No
     conditions = resolve_activity_conditions(type_key=type_key, provider=provider, weather=None,
                                              has_gps=has_position)
     speed = run_speed(a)
-    if not conditions.outdoor_expected or speed is None:
+    if conditions.state not in LOCATED or speed is None:
         return None
     ratio = speed / threshold_speed
     return ratio if SPEED_BAND[0] <= ratio <= SPEED_BAND[1] else None
@@ -176,8 +191,9 @@ def hr_at_pace_from_rows(
 ) -> HrAtPace:
     """The reading from each side's activities (any sport; the easy runs are picked here, :func:`easy_ratio`),
     session-free; the reference already without its ill days' runs (:func:`read_hr_at_pace`). ``lthr`` and
-    ``resting_hr`` (the 28-night median) give ``k``; either None, no k and no figure. ``provenance`` and ``reports``
-    are keyed on ``raw_activity_id``; an absent report reads as "no record" (``resolve_effort``)."""
+    ``resting_hr`` (the 28-night median) give ``k``; either None, or a k of 0 or below, no k and no figure.
+    ``provenance`` and ``reports`` are keyed on ``raw_activity_id``; an absent report reads as "no record"
+    (``resolve_effort``)."""
 
     def easy(rows: Sequence[ActivityResult]) -> list[tuple[ActivityResult, float]]:
         picked = ((a, easy_ratio(a, threshold_speed, provenance.get(a.raw_activity_id))) for a in rows)
@@ -186,6 +202,8 @@ def hr_at_pace_from_rows(
     now, before = easy(current), easy(reference)
     missing = NO_LTHR if lthr is None else NO_RESTING_HR if resting_hr is None else None
     k = slope_k(lthr, resting_hr, threshold_speed) if missing is None else None
+    if k is not None and k <= 0:
+        k, missing = None, NO_SLOPE
     bpm = None
     if k is not None and len(now) >= MIN_RUNS and len(before) >= MIN_RUNS:
 
@@ -256,7 +274,8 @@ def _figure(value: float | None) -> str:
 def hr_at_pace_text(reading: HrAtPace | None) -> str:
     """``easy runs HR at pace +2 bpm, 21d (5) vs 56d before (14); RPE/feel 2/3 vs 2/3; pace 0.79 vs 0.80; 36 vs 41
     min``: the figure, then each side's runs and medians, current first; with no figure, the runs alone, after why
-    when no k stands (``none: no LTHR, 21d (5) ...``); with no threshold speed, that."""
+    when no k stands (``none: no LTHR, 21d (5) ...``, ``none: LTHR <= resting HR + 26, ...``); with no threshold
+    speed, that."""
     head = "easy runs HR at pace"
     if reading is None:
         return f"{head} none: no threshold pace"

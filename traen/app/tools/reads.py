@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime as dt
 from typing import TYPE_CHECKING, Annotated, Literal, get_args
 
+import structlog
 from pydantic import Field, WithJsonSchema
 
 from traen.db.tenancy import athlete_context
@@ -24,6 +25,8 @@ from traen.schemas.plan_sessions import PlanDraft
 
 if TYPE_CHECKING:
     from traen.plan.items_read import IllnessWindow
+
+log = structlog.get_logger(__name__)
 
 _GRANULARITIES = ("day", "week", "month")
 
@@ -148,8 +151,9 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 #   insufficient_steady_sessions; higher, lower or stable, each side's RPE, feel, ratio and
 #   minutes beside it), the 21-day RPE-vs-output trend (overreach reads above_expected,
 #   headroom below_expected; both need corroboration), and the easy runs' HR at pace to the
-#   week's end (`traen.analytics.hr_at_pace`, D235) when a side holds an easy run. Each said
-#   in the block's `definitions`.
+#   week's end (`traen.analytics.hr_at_pace`, D235) when a side holds an easy run, none for a
+#   week not begun, "could not be read" where its read raised. Each said in the block's
+#   `definitions`.
 # - execution_flags: the 28-day roll-up (overreach_candidate / headroom_candidate /
 #   anchor_stale_low / neutral) with the evidence rows behind each flag.
 # - totals.by_sport: one TSV row per sport, planned (the dose's audit: sessions and commitments, load
@@ -187,7 +191,6 @@ def week_review(
     Start here for a week; activity_detail for one session."""
     from traen.analytics.execution import athlete_words, with_execution_detail
     from traen.analytics.execution_flags import build_execution_flags, flags_first_day, illness_reach_start
-    from traen.analytics.hr_at_pace import read_hr_at_pace
     from traen.analytics.load_basis import anchorless_note, load_notes_paragraph, provisional_anchor_note
     from traen.analytics.week import activity_keys, current_iso_week, get_week_summary, last_complete_iso_week
     from traen.analytics.wellness_view import METRIC_CFG
@@ -227,9 +230,10 @@ def week_review(
         report = _execution_report(session, summary.week, today=today, detail=detail)
         payload = summary.review_view(keys=keys, today=today, report=report, ill_days=ill)
         # The easy runs' HR at pace to the week's end, or today while it runs: tool-layer, as the flags and
-        # the anchors below, so the dashboard's week summaries never pay its pipeline read (D235).
-        payload["efficiency"] = _with_hr_at_pace(
-            payload["efficiency"], read_hr_at_pace(session, as_of=min(summary.end_date, today)))
+        # the anchors below, so the dashboard's week summaries never pay its pipeline read (D235). A week not
+        # begun has none: read to today, it would be the weeks before it.
+        if summary.start_date <= today:
+            payload["efficiency"] = _hr_at_pace(session, payload["efficiency"], as_of=min(summary.end_date, today))
         # Per sport, planned beside done and the time in zone, first in the totals (D232).
         payload["totals"] = {"by_sport": week_sports(session, summary, today=today),
                              "by_sport_legend": WEEK_SPORTS_LEGEND, **payload["totals"]}
@@ -265,6 +269,21 @@ def week_review(
         totals = payload["totals"]
         totals["load_basis_note"] = load_notes_paragraph(totals.get("load_basis_note"), *notes)
     return payload
+
+
+def _hr_at_pace(session, efficiency: dict | None, *, as_of: dt.date) -> dict | None:
+    """``efficiency`` with the easy runs' HR at pace to ``as_of`` (:func:`_with_hr_at_pace`), read in a savepoint:
+    a read that raises, a database error too, costs this line alone, which says so (``hr_at_pace.UNREADABLE``),
+    its exception logged by type alone (its text can quote stored content), as ``week_sports``' parts are."""
+    from traen.analytics.hr_at_pace import UNREADABLE, read_hr_at_pace
+
+    try:
+        with session.begin_nested():
+            reading = read_hr_at_pace(session, as_of=as_of)
+    except Exception as exc:  # noqa: BLE001 - week_review stands without this line
+        log.warning("week_review hr at pace read failed", error_type=type(exc).__name__)
+        return {**(efficiency or {}), "hr_at_pace": UNREADABLE}
+    return _with_hr_at_pace(efficiency, reading)
 
 
 def _with_hr_at_pace(efficiency: dict | None, reading) -> dict | None:

@@ -96,16 +96,16 @@ candidate read); in the brief alone, ``calibration``: recorded ÷ planned load o
 planned (``analytics.load_calibration``, E-S211), which moves with runs done and not with a write, and
 reads the thresholds of each run's day, so a write's answer leaves it out; the
 review items' deviations by cause, the latest readings as values (:func:`latest_line`: any recorded
-illness, the HRV, resting HR and sleep against the athlete's own band, the last sessions' RPE and feel and the
-easy runs' HR at pace (D235), read by ``traen.analytics.latest_readings``, WORKLOG D232) and the check-in answer
-day, the next open goal
+illness, the HRV, resting HR and sleep against the athlete's own band and the last sessions' RPE and feel, read
+by ``traen.analytics.latest_readings``, WORKLOG D232; in the brief alone, as ``calibration`` and for its reason,
+the easy runs' HR at pace, ``traen.analytics.hr_at_pace``, D235) and the check-in answer day, the next open goal
 (and the next A goal when it differs) with the weeks to it, and the phase holding today.
 
 **At most** ``MAX_AUDIT_WEEKS`` weeks, earliest first; more are named on one line that points to
 ``plan_audit``. :func:`read_dose` takes the caller's session: the tool (``traen.app.tools.plan``)
 reads it after the write's transaction committed, outside its lock, and a read that raises leaves
 the write standing and answers one line (:data:`DOSE_UNREADABLE`), its exception logged by type,
-never by text. Within the state, ``anchors`` and ``calibration`` are each contained
+never by text. Within the state, ``anchors``, ``calibration`` and the easy runs' HR at pace are each contained
 (:func:`_contained`): one that raises answers its own line and the rest of the dose stands.
 
 **The brief opens with the same facts** (review item 2): :func:`brief_dose` reads this ISO week and
@@ -202,7 +202,8 @@ class DoseState(BaseModel):
     #: alone (the module docstring); None below its pairs.
     calibration: str | None = None
     deviations_28d: str
-    #: The latest readings as values, each dated (:func:`latest_line`, WORKLOG D232).
+    #: The latest readings as values, each dated (:func:`latest_line`, WORKLOG D232); the brief's with the easy runs'
+    #: HR at pace (D235).
     latest: str
 
 
@@ -816,8 +817,8 @@ def _zoning_anchor(anchor: ZoningAnchor, today: Mapping[str, AnchorStanding]) ->
 def sport_intensity(row: SportIntensity, held: Mapping[str, AnchorStanding] | None = None) -> str:
     """One sport's time in zone: each basis's low, mid and high minutes (a domain under half a minute left
     out, as the planned line leaves it), the summary-only minutes apart and the unzoned minutes (each left out
-    under half a minute, WORKLOG D235), then the
-    anchors that zoned them (:func:`_zoning_anchor`; one ``held`` holds, as the dose's ``anchors`` line prints
+    under half a minute, WORKLOG D235, but the unzoned count kept where nothing else would follow the sport), then
+    the anchors that zoned them (:func:`_zoning_anchor`; one ``held`` holds, as the dose's ``anchors`` line prints
     it, named alone; ``week_review``, with no such line, passes none) and the minutes zoned on an anchor the
     day's set no longer holds."""
     parts = []
@@ -826,7 +827,7 @@ def sport_intensity(row: SportIntensity, held: Mapping[str, AnchorStanding] | No
         parts.append(f"{basis} " + (" · ".join(bands) if bands else "0") + " min")
     if row.average_hr_only >= 0.5:
         parts.append(f"{_n(row.average_hr_only)} min by average HR only")
-    if row.unzoned >= 0.5:
+    if row.unzoned >= 0.5 or not parts:
         parts.append(f"{_n(row.unzoned)} min unzoned")
     text = f"{row.sport} " + ", ".join(parts)
     gone = [f"{_n(row.anchor_gone)} min on {ANCHOR_GONE}"] if row.anchor_gone >= 0.5 else []
@@ -1008,16 +1009,15 @@ def _rated_text(rated: Sequence[Rated]) -> str:
         for r in rated)
 
 
-def latest_line(latest: LatestReadings, answer_day: dt.date | None) -> str:
+def latest_line(latest: LatestReadings, answer_day: dt.date | None, hr_at_pace: str | None = None) -> str:
     """``latest``: any recorded illness first, then the readings against the athlete's own band, the last
-    session RPEs and feels, the easy runs' HR at pace (``hr_at_pace.hr_at_pace_text``, WORKLOG D235) and the
-    check-in answer day, each dated (``traen.analytics.latest_readings``, WORKLOG D232). Values and the view's
-    own words, no verdict."""
-    from traen.analytics.hr_at_pace import hr_at_pace_text
-
+    session RPEs and feels, in the brief the easy runs' HR at pace (``hr_at_pace``, as
+    ``hr_at_pace.hr_at_pace_text`` prints it, WORKLOG D235; None in a write's answer) and the check-in answer
+    day, each dated (``traen.analytics.latest_readings``, WORKLOG D232). Values and the view's own words, no
+    verdict."""
     answer = answer_day.isoformat() if answer_day else f"none in {STATE_DAYS} days"
     return " · ".join([_illness_text(latest.illnesses), _readings_text(latest.readings), _rated_text(latest.rated),
-                       hr_at_pace_text(latest.hr_at_pace), f"check-in answer {answer}"])
+                       *([hr_at_pace] if hr_at_pace is not None else []), f"check-in answer {answer}"])
 
 
 def _weeks_to(day: dt.date, today: dt.date) -> str:
@@ -1051,9 +1051,10 @@ def phase_line(phases: Sequence[PhaseFormat], today: dt.date) -> str:
     return f"{phase.id} {' '.join(phase.title.split())}, to {phase.ends_on.isoformat()}"
 
 
-def read_state(session: Session, *, today: dt.date, calibration: bool = False) -> DoseState:
-    """The state block, read in the caller's athlete scope; ``calibration`` for the brief (the module
-    docstring)."""
+def read_state(session: Session, *, today: dt.date, brief: bool = False) -> DoseState:
+    """The state block, read in the caller's athlete scope; ``brief``: with the brief's own reads, ``calibration``
+    and the easy runs' HR at pace, which a write cannot move (the module docstring)."""
+    from traen.analytics import hr_at_pace
     from traen.analytics.audit.anchors import target_anchor_statuses
     from traen.analytics.intensity_done import intensity_done
     from traen.analytics.latest_readings import read_latest
@@ -1077,6 +1078,10 @@ def read_state(session: Session, *, today: dt.date, calibration: bool = False) -
         found = run_load_calibration(session, today=today)
         return calibration_text(found) if found is not None else None
 
+    def at_pace() -> str:
+        return hr_at_pace.hr_at_pace_text(hr_at_pace.read_hr_at_pace(session, as_of=today))
+
+    at_pace_line = _contained(at_pace, hr_at_pace.UNREADABLE, "dose hr at pace read failed") if brief else None
     return DoseState(
         goal=goal_line(items_read.open_goals(session), today),
         phase=phase_line(items_read.set_phases(session), today),
@@ -1085,9 +1090,10 @@ def read_state(session: Session, *, today: dt.date, calibration: bool = False) -
                                           anchors=by_name),
         anchors=anchors,
         calibration=(_contained(calibrated, CALIBRATION_UNREADABLE, "dose calibration read failed")
-                     if calibration else None),
+                     if brief else None),
         deviations_28d=deviations_line(items_read.reviews_between(session, start, today)),
-        latest=latest_line(read_latest(session, first=start, today=today), latest_answer_day(session, start, today)),
+        latest=latest_line(read_latest(session, first=start, today=today), latest_answer_day(session, start, today),
+                           at_pace_line),
     )
 
 
@@ -1112,7 +1118,7 @@ def _place(content: dict | None) -> tuple[str, dt.date] | None:
 
 def read_dose(
     session: Session, iso_weeks: Sequence[str], *, today: dt.date, before: Mapping[str, dict | None] | None = None,
-    after: Mapping[str, dict | None] | None = None, calibration: bool = False,
+    after: Mapping[str, dict | None] | None = None, brief: bool = False,
 ) -> Dose:
     """The dose of ``iso_weeks`` (any order, repeats allowed) as stored now: the first
     ``MAX_AUDIT_WEEKS`` of them, earliest first, each from the dated audit, and the state.
@@ -1120,8 +1126,8 @@ def read_dose(
     ``before`` and ``after`` are a committed write's ``SessionsResult.before`` and ``after``, given for
     that write's answer only: ``changed`` then opens the dose, :data:`CHANGED_NOTHING` alone when
     they are empty, else the weeks as the write found them against the weeks as it left them, read in
-    one pass with the weeks as stored (``audit_read.build_write_audits``). ``calibration``: the brief's
-    (:func:`read_state`)."""
+    one pass with the weeks as stored (``audit_read.build_write_audits``). ``brief``: with the brief's own
+    reads (:func:`read_state`)."""
     from traen.coach.audit_read import build_dated_audit, build_write_audits
     from traen.plan import items_read
 
@@ -1154,7 +1160,7 @@ def read_dose(
         changed = changed_lines(prior, written, touched, places=places) if before else [CHANGED_NOTHING]
     return Dose(
         changed=changed,
-        state=read_state(session, today=today, calibration=calibration),
+        state=read_state(session, today=today, brief=brief),
         weeks=[render_week(audited[iso], item=items.get(iso), today=today) for iso in shown],
         more=more,
     )
@@ -1206,8 +1212,8 @@ def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
 
 def brief_dose(session: Session, *, today: dt.date) -> list[str]:
     """The brief's training dose (``traen.coach.items.brief``, which takes it injected): the state with its
-    ``calibration`` and this ISO week's and the next's dose, as :func:`read_dose` reads them, as
-    :func:`dose_lines`."""
+    ``calibration`` and the easy runs' HR at pace, and this ISO week's and the next's dose, as :func:`read_dose`
+    reads them, as :func:`dose_lines`."""
     this, following = iso_week_of(today), iso_week_of(today + dt.timedelta(days=7))
-    dose = read_dose(session, [this, following], today=today, calibration=True)
+    dose = read_dose(session, [this, following], today=today, brief=True)
     return dose_lines(dose, names={this: "this week", following: "next week"})

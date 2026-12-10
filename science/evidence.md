@@ -2356,10 +2356,10 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2.8 against 2.6 bpm, 90th percentile 8.1 against 7.2; 2,067 held out): a line through a few runs takes up the drift
   and terrain that vary with their pace. On k, on the athlete's 2026 snapshot (repo measurement; the threshold speed on
   record from 2026-04-15, none before; k median 27.3 bpm per m/s, 26.5 to 27.6; no illness exported, no trail run in
-  2026): a figure on 126 of 344 days (36.6 %; 52.5 % of the 240 days with a threshold; 58.4 % with that speed all
-  year), median 0 bpm, IQR −2.2 to +2.8, range −4 to +5, 3 bpm or more either way on 55 days; runs a side median 5 and
-  10. Runs on the wrist sensor are left out (E-S62): kept in on the fitted rule, the median read +1.9, the range to
-  +35.
+  2026, every outdoor run located, so leaving out a run with no GPS fix drops none of its 60 easy runs): a figure on
+  126 of 344 days (36.6 %; 52.5 % of the 240 days with a threshold; 58.4 % with that speed all year), median 0 bpm,
+  IQR −2.2 to +2.8, range −4 to +5, 3 bpm or more either way on 55 days; runs a side median 5 and 10. Runs on the
+  wrist sensor are left out (E-S62): kept in on the fitted rule, the median read +1.9, the range to +35.
 - **Source:** [Vesterinen 2014](sources/vesterinen-2014-hr-speed-index.md),
   [Nuuttila 2021](sources/nuuttila-2021-intensity-volume-nocturnal-hr.md) (full text, PMC7967764: the formula, the
   runs and weeks left out), [Bosquet 2008](sources/bosquet-2008-hr-overreaching.md) (abstract),
@@ -2371,11 +2371,11 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-10, by sport-science-reviewer, for recovery-readiness (pre), and on PR 2's diff (post: must 1,
   k from the anchors for the fitted slope; must 3, Bosquet 2008 for Le Meur 2013, whose abstract reports resting HR
   and HRV, not exercise HR); the coverage re-measured by the post-review's build
-- **Used in:** `traen/analytics/hr_at_pace.py` (the easy runs' HR at pace in the dose's `latest` and `week_review`;
+- **Used in:** `traen/analytics/hr_at_pace.py` (the easy runs' HR at pace in the brief's `latest` and `week_review`;
   `slope_k`, `STANDING_ABOVE_RESTING`, `SPEED_BAND`, `CURRENT_DAYS`, `REFERENCE_DAYS`, `MIN_RUNS`, the wrist sensor,
-  trail runs and the reference's ill days left out); `traen/analytics/efficiency.py` (`EfTrend`'s words, the
-  definition's caveat both ways, each side's medians); `traen/analytics/overview/prepare.py` (`_EF_RUN_BAND`: Friel's
-  Z2, the narrow band); **Status:** current
+  trail runs, runs with no GPS fix and the reference's ill days left out); `traen/analytics/efficiency.py`
+  (`EfTrend`'s words, the definition's caveat both ways, each side's medians); `traen/analytics/overview/prepare.py`
+  (`_EF_RUN_BAND`: Friel's Z2, the narrow band); **Status:** current
 
 ### E-S221: Across a 2-week overload, recreational runners' 7-day nocturnal HR, RMSSD and sleep time did not change at group level
 - **Claim:** 24 recreational runners (38.6 ± 6.5 y), Polar Vantage V2; 3-week baseline, 2-week overload (+80 %

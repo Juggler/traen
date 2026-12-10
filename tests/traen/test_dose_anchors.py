@@ -1,7 +1,7 @@
 """The dose state's ``anchors`` line (WORKLOG D230): each load anchor with value, own date, the pipeline's status
 and its staleness band where not fresh, read through ``get_threshold_state`` only
-(``audit.anchors.target_anchor_statuses``); the run calibration is the brief's own field. Each is contained: one
-that raises answers its own line and the dose stands. Made-up anchors."""
+(``audit.anchors.target_anchor_statuses``); the run calibration and the easy runs' HR at pace are the brief's own
+(D235). Each is contained: one that raises answers its own line and the dose stands. Made-up anchors."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from structlog.testing import capture_logs
 
 from tests.traen.candidate_fixtures import add_candidate
-from traen.analytics import load_calibration
+from traen.analytics import hr_at_pace, load_calibration
 from traen.analytics.audit import anchors as audit_anchors
 from traen.analytics.audit.anchors import target_anchor_statuses
 from traen.analytics.intensity_done import SportIntensity, ZoningAnchor
@@ -58,7 +58,7 @@ def test_a_calibration_read_that_raises_answers_its_own_line_and_the_state_stand
 
     monkeypatch.setattr(load_calibration, "run_load_calibration", broken)
     with capture_logs() as logs:
-        state = dose.read_state(db_session, today=TODAY, calibration=True)
+        state = dose.read_state(db_session, today=TODAY, brief=True)
     assert state.calibration == dose.CALIBRATION_UNREADABLE == "the run calibration could not be read"
     assert state.anchors.startswith("threshold_pace ")
     assert [e["error_type"] for e in logs if e["event"] == "dose calibration read failed"] == ["ZeroDivisionError"]
@@ -70,7 +70,44 @@ def test_the_calibration_is_the_brief_s_alone(db_session, monkeypatch):
     called = []
     monkeypatch.setattr(load_calibration, "run_load_calibration", lambda session, *, today: called.append(today))
     assert dose.read_state(db_session, today=TODAY).calibration is None and called == []
-    assert dose.read_state(db_session, today=TODAY, calibration=True).calibration is None and called == [TODAY]
+    assert dose.read_state(db_session, today=TODAY, brief=True).calibration is None and called == [TODAY]
+
+
+def test_the_easy_runs_hr_at_pace_is_the_brief_s_alone(db_session, monkeypatch):
+    """As the calibration, and for its reason: a write cannot move it, and its read is the pipeline's anchors, a
+    resting-HR band and 77 days of runs (the code review's nit 4, 2026-12-10). The brief's ``latest`` prints it
+    before the check-in answer; a write's answer neither reads nor prints it."""
+    called = []
+    real = hr_at_pace.read_hr_at_pace
+    monkeypatch.setattr(hr_at_pace, "read_hr_at_pace",
+                        lambda session, *, as_of: called.append(as_of) or real(session, as_of=as_of))
+    written = dose.read_state(db_session, today=TODAY).latest
+    assert "easy runs HR at pace" not in written and called == []
+    briefed = dose.read_state(db_session, today=TODAY, brief=True).latest
+    assert called == [TODAY]
+    assert " · easy runs HR at pace none: no threshold pace · check-in answer " in briefed
+    assert briefed.replace(" · easy runs HR at pace none: no threshold pace", "") == written
+
+
+def test_an_hr_at_pace_read_that_raises_answers_its_own_line_and_the_state_stands(db_session, monkeypatch):
+    """Its read reaches the pipeline, illness, the wellness band and 77 days of runs: one that raises costs its own
+    line, logged by type alone, and the dose keeps its goal, phase, anchors and the rest of ``latest`` (the code
+    review's finding 1, 2026-12-10), as ``anchors`` and ``calibration`` do."""
+    add_candidate(db_session, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 3.9, "m/s", dt.date(2026, 4, 15))
+    db_session.flush()
+
+    def broken(session, as_of, ill):
+        raise ValueError("a stored title the log must not hold")
+
+    monkeypatch.setattr(hr_at_pace, "_resting_hr_median", broken)
+    with capture_logs() as logs:
+        state = dose.read_state(db_session, today=TODAY, brief=True)
+    assert hr_at_pace.UNREADABLE == "easy runs HR at pace could not be read"
+    assert f" · {hr_at_pace.UNREADABLE} · check-in answer " in state.latest
+    assert state.latest.startswith("no illness in 28 days · ")
+    assert state.anchors.startswith("threshold_pace ") and state.goal and state.phase and state.intensity_28d
+    (event,) = [e for e in logs if e["event"] == "dose hr at pace read failed"]
+    assert event["error_type"] == "ValueError" and "stored title" not in str(event)
 
 
 def test_week_review_names_a_zoning_anchor_in_full_and_the_dose_by_name_where_its_anchors_line_holds_it():

@@ -150,6 +150,15 @@ def test_the_line_prints_summary_minutes_apart_and_a_stale_anchor_s_admission():
         "13 min unzoned (zoned on lthr_run 171 bpm 2025-09-01 stale stale_admitted); swim 50 min unzoned")
 
 
+def test_a_sport_with_nothing_else_to_print_keeps_its_unzoned_count_under_half_a_minute():
+    """The unzoned count is left out under half a minute (D235), but not where it is all the sport has: the row
+    would be the sport's name alone (the code review's nit 5, 2026-12-10)."""
+    assert intensity_done_line([SportIntensity(sport="swim", unzoned=0.3)], today=DAY) == (
+        f"{INTENSITY_DONE_HEAD}swim 0 min unzoned")
+    run = SportIntensity(sport="run", domains={"hr": {"low": 30.0}}, unzoned=0.3)
+    assert intensity_done_line([run], today=DAY) == f"{INTENSITY_DONE_HEAD}run hr low 30 min"
+
+
 def test_the_line_says_where_it_is_read_that_hr_lags_short_reps():
     """E-S206, the science post-review: HR lags short work (E-S63), so the line carries it, not a docstring."""
     assert INTENSITY_DONE_HEAD == "time in zone (HR lags short reps), one basis per activity: "

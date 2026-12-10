@@ -454,11 +454,12 @@ class CheckInLines(NamedTuple):
 
 def check_in_lines(ctx: _Context) -> CheckInLines:
     """One line per active check-in (``store.active_check_ins``), oldest first: its id, the session days it
-    is asked on when it is not asked daily (``schedule.on_session_label``), ``no answer today`` when
-    Today asks it today and it has none (``store.due_check_ins``, the schedule's rule: a session
-    check-in on a day without its session is not unanswered), its answers of the last
-    :data:`CHECK_IN_DAYS` days, each dated ``MM-DD`` and oldest first, then the prompt, the line clipped
-    to ``LINE_MAX``. A 0-10 score and yes/no print as stored, any other answer as ``text``
+    is asked on when it is not asked daily (``schedule.on_session_label``) or ``not on Today`` for one asked on
+    no day (``schedule.NOT_ON_TODAY``, ``schedule.describe``'s words: an older one-off, whose days without an
+    answer are not days skipped), ``no answer today`` when Today asks it today and it has none
+    (``store.due_check_ins``, the schedule's rule: a session check-in on a day without its session is not
+    unanswered), its answers of the last :data:`CHECK_IN_DAYS` days, each dated ``MM-DD`` and oldest first, then
+    the prompt, the line clipped to ``LINE_MAX``. A 0-10 score and yes/no print as stored, any other answer as ``text``
     (``store.answer_figure``): the athlete's words never print. A day with no answer is left out, never
     filled, and no answer is summed or averaged with another, of its check-in or another (E-S26, E-S222:
     a total hides what a single item shows). Cut, they are one line: how many are active and the
@@ -476,9 +477,12 @@ def check_in_lines(ctx: _Context) -> CheckInLines:
     lines = []
     for question in active:
         on = schedule.on_session_label(question)
+        asked = f" on {on} days" if on else ""
+        if schedule.asked_on(question) == "not_asked":
+            asked = f" {schedule.NOT_ON_TODAY}"
         said = ", ".join(f"{day.strftime('%m-%d')} {store.answer_figure(question.kind, value) or 'text'}"
                          for day, value in answers.get(question.id, []))
-        parts = [f"{question.id} check-in" + (f" on {on} days" if on else "")]
+        parts = [f"{question.id} check-in{asked}"]
         if question.id in waiting:
             parts.append("no answer today")
         parts += [f"last {CHECK_IN_DAYS} days: {said or 'none'}", _one_line(question.prompt)]

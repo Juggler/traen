@@ -22,7 +22,7 @@ from traen.analytics.audit.dated import assemble_dated_audit
 from traen.analytics.audit.models import DatedAudit, WeekAudit
 from traen.analytics.audit.ramp import spike_percent
 from traen.analytics.forecast.distance import MIN_RUNG_SECONDS, LapSample, SpeedBook
-from traen.analytics.hr_at_pace import EasyRunSide, HrAtPace
+from traen.analytics.hr_at_pace import EasyRunSide, HrAtPace, hr_at_pace_text
 from traen.analytics.latest_readings import LatestReadings, Rated, Reading
 from traen.coach import dose
 from traen.enums import SportType
@@ -681,14 +681,15 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
                Rated(day=dt.date(2026, 6, 29), sport="bike", workout_type=None, minutes=32, rpe=3.5, feel=None)],
         illnesses=(_ill("i_doseill0001", dt.date(2026, 6, 2), dt.date(2026, 6, 5), "resolved"),
                    _ill("i_doseill0002", dt.date(2026, 6, 27), None, "active")),
-        hr_at_pace=HrAtPace(as_of=night, current=EasyRunSide(5, 2.0, 3.0, 0.791, 36.0),
-                            reference=EasyRunSide(14, 2.0, 3.0, 0.804, 41.0), k=25.3, missing=None, bpm=2.4),
     )
+    at_pace = hr_at_pace_text(HrAtPace(as_of=night, current=EasyRunSide(5, 2.0, 3.0, 0.791, 36.0),
+                                       reference=EasyRunSide(14, 2.0, 3.0, 0.804, 41.0), k=25.3, missing=None,
+                                       bpm=2.4))
     # The head names the median each word is scored against, the 28 nights before the seven, and the last figure.
     assert dose.READINGS_HEAD == "7d mean (n) vs 28d before (n), 3d mean"
-    # Each session's feel beside its RPE, ``-`` where none resolves, the feel's scale said once (D235); then the
-    # easy runs' HR at pace.
-    assert dose.latest_line(latest, dt.date(2026, 6, 29)) == (
+    # Each session's feel beside its RPE, ``-`` where none resolves, the feel's scale said once (D235); then, in the
+    # brief, the easy runs' HR at pace.
+    assert dose.latest_line(latest, dt.date(2026, 6, 29), at_pace) == (
         "illness i_doseill0001 2026-06-02 to 2026-06-05, i_doseill0002 open since 2026-06-27 · "
         f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (6) vs 55 (27) low_outside, 49; "
         "resting HR 48.3 bpm (7) vs 47 (26) high_mild, 50; "
@@ -704,9 +705,9 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
                   "resting_hr": None,
                   "sleep_duration": _reading("sleep_duration", night, 410.0, 432.0, 7, 450.0, 28, "normal",
                                              nights_3n=1)},
-        rated=[], illnesses=None, hr_at_pace=None)
+        rated=[], illnesses=None)
     # On fewer than three nights the figure is the mean of those it holds, with their count: never a 3-night mean.
-    assert dose.latest_line(latest, None) == (
+    assert dose.latest_line(latest, None, hr_at_pace_text(None)) == (
         "illness not read: this connection's role cannot read the plan store · "
         f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 2026-06-29 - ms (4) vs 55 (27) insufficient_data, 49 (2); "
         "resting HR none in 28 days; sleep (watch estimate) 432 min (7) vs 450 (28) normal, 410 (1) · "
@@ -714,10 +715,14 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
     two_runs = HrAtPace(as_of=night, current=EasyRunSide(0, None, None, None, None),
                         reference=EasyRunSide(2, 3.0, 3.0, 0.8, 40.0), k=25.3, missing=None, bpm=None)
     empty = LatestReadings(readings=dict.fromkeys(("overnight_hrv", "resting_hr", "sleep_duration")), rated=[],
-                           illnesses=(), hr_at_pace=two_runs)
-    assert dose.latest_line(empty, None) == (
+                           illnesses=())
+    assert dose.latest_line(empty, None, hr_at_pace_text(two_runs)) == (
         "no illness in 28 days · HRV, resting HR and sleep none in 28 days · RPE none in 28 days · "
         "easy runs HR at pace none, 21d (0) vs 56d before (2) · check-in answer none in 28 days")
+    # A write's answer reads no HR at pace (D235): the line goes from the ratings to the check-in answer.
+    assert dose.latest_line(empty, None) == (
+        "no illness in 28 days · HRV, resting HR and sleep none in 28 days · RPE none in 28 days · "
+        "check-in answer none in 28 days")
 
 
 def test_a_reference_that_left_ill_nights_out_says_so_on_its_reading_alone():
@@ -729,7 +734,7 @@ def test_a_reference_that_left_ill_nights_out_says_so_on_its_reading_alone():
         readings={"overnight_hrv": _reading("overnight_hrv", night, 49.0, 52.3, 7, 55.4, 28, "low_outside", ill=4),
                   "resting_hr": _reading("resting_hr", night, 50.0, 48.29, 7, 47.0, 28, "high_mild"),
                   "sleep_duration": None},
-        rated=[], illnesses=(), hr_at_pace=None)
+        rated=[], illnesses=())
     assert dose.latest_line(latest, None).split(" · ")[1] == (
         f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (7) vs 55 (28, ill out) low_outside, 49; "
         "resting HR 48.3 bpm (7) vs 47 (28) high_mild, 50; sleep (watch estimate) none in 28 days")
@@ -743,7 +748,7 @@ def test_when_every_reference_left_ill_nights_out_the_head_says_it_once():
         readings={"overnight_hrv": _reading("overnight_hrv", night, 49.0, 52.3, 7, 55.4, 28, "low_outside", ill=4),
                   "resting_hr": _reading("resting_hr", night, 50.0, 48.29, 7, 47.0, 28, "high_mild", ill=4),
                   "sleep_duration": None},
-        rated=[], illnesses=(), hr_at_pace=None)
+        rated=[], illnesses=())
     assert dose.READINGS_HEAD_ILL == "7d mean (n) vs 28d before (n, ill out), 3d mean"
     assert dose.latest_line(latest, None).split(" · ")[1] == (
         f"to 2026-06-30, {dose.READINGS_HEAD_ILL}: HRV 52 ms (7) vs 55 (28) low_outside, 49; "
@@ -758,7 +763,7 @@ def test_a_provisional_band_prints_its_word_beside_the_bands_and_the_hrvs_alone(
         readings={"overnight_hrv": _reading("overnight_hrv", night, 49.0, 52.3, 7, 55.4, 20, "provisional"),
                   "resting_hr": _reading("resting_hr", night, 50.0, 48.29, 7, 47.0, 16, "high_mild provisional"),
                   "sleep_duration": None},
-        rated=[], illnesses=(), hr_at_pace=None)
+        rated=[], illnesses=())
     assert dose.latest_line(latest, None).split(" · ")[1] == (
         f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (7) vs 55 (20) provisional, 49; "
         "resting HR 48.3 bpm (7) vs 47 (16) high_mild provisional, 50; sleep (watch estimate) none in 28 days")

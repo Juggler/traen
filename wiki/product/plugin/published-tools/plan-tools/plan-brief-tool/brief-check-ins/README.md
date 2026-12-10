@@ -8,7 +8,8 @@ depends_on: [check-ins, session-check-ins]
 # Brief check-ins
 
 Under what is due, the brief prints one line per active check-in: its id, the session days it is asked
-on when it is not daily, "no answer today" when Today asks it today and it has no answer, its answers of
+on when it is not daily or "not on Today" for an older one-off Today never asks, "no answer today" when
+Today asks it today and it has no answer, its answers of
 the last seven days, then its question, cut to the line. Each answer is dated; a score or yes/no shows
 as given, a written answer only as "text". A day with no answer is left out, and no answer is added to
 or averaged with another. The newest answer day stays in the dose. When the brief cannot fit with the
@@ -27,3 +28,5 @@ which wait today. WORKLOG D236.
   verified: tests/traen/plan_items/test_brief_check_ins.py::test_no_line_is_printed_when_no_check_in_is_active
 - AC-5: WHEN the brief is cut THEN the check-ins stay whole until the goals and phase are left out.
   verified: tests/traen/plan_items/test_brief_check_ins.py::test_the_fallback_keeps_the_check_ins_whole_before_the_goals_and_phase_and_cuts_them_last, tests/traen/plan_items/test_brief.py::test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget
+- AC-6: WHEN an older one-off Today never asks is active THEN its line says "not on Today", so its days without an answer do not read as skipped.
+  verified: tests/traen/plan_items/test_brief_check_ins.py::test_an_older_one_off_today_never_asks_says_so_and_a_week_of_none_is_not_read_as_skipped
