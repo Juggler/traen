@@ -2401,6 +2401,11 @@ The checked claims traen's rules rest on. The rules for this file and the source
   vs 556). Only the sleep difference is clear of zero; none is adjusted for the session's strain (34 of the 64 late
   finishes are swims), and a later finish before a fixed wake time shortens sleep by itself. Sleep and HRV are the
   watch's estimates (E-S214, E-S216).
+  Measured on production 2026-12-10 (a query over the build-4 snapshot, 2026; the evening approximated as the day
+  before's last timed finish): habitual onset median 23:56 (range 23:34 to 01:02); the clause would print on 124 of
+  344 mornings (36 %), 43 of them with a session typed into Garmin by hand, whose clock may be when it was typed;
+  onset on weekday nights 23:58, on Friday and Saturday nights 00:19 (SD 42 to 47 min); a weekday/weekend split, as
+  Leota's, flips 2 of 344 mornings, so traen keeps one median of all nights.
 - **Source:** [Leota 2025](sources/leota-2025-exercise-timing-sleep.md); E-S214, E-S216; repo measurement
 - **Strength:** study (cohort, wearable; physically active adults, not athletes; WHOOP-employed co-authors); none
   (heuristic) for traen's onset window and its 14-night floor
