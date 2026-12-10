@@ -936,10 +936,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** HR measures relate to running performance only when at least 3-4 days are averaged; Table 1 gives
   resting HR a typical error of about 10 %, a signal-to-noise ratio of 0.7 and a smallest worthwhile change of
   about −2 %; a vagal HRV index showed a signal-to-noise ratio of 3 against 1.3 for supine resting HR (Schmitt, as
-  cited). The paper's measures are 5-min morning recordings, not a watch's daily figure. Both figures are from
-  5-min morning recordings. A wearable's daily RHR varied by SD 3.03 bpm, with CV higher below 60 bpm (Quer 2020,
-  via the review's digest). The athlete's Garmin RHR, a 24-h minimum, varied by CV 4.4 % (repo): low noise, not
-  validity (E-S214).
+  cited). The paper's measures are 5-min morning recordings, not a watch's daily figure. A wearable's daily RHR
+  varied by SD 3.03 bpm, with CV higher below 60 bpm (Quer 2020, via the review's digest). The athlete's Garmin
+  RHR, a 24-h minimum, varied by CV 4.4 % (repo): low noise, not validity (E-S214).
 - **Source:** [Buchheit 2014](sources/buchheit-2014-hr-monitoring-rome.md),
   [Quer 2020](sources/quer-2020-wearable-resting-hr-variability.md); E-S214
 - **Strength:** narrative review (technology report)
@@ -1779,30 +1778,38 @@ The checked claims traen's rules rest on. The rules for this file and the source
   WORKLOG D230); **Status:** current
 
 ### E-S183: Today marks no channel; a multi-night reading beyond the band, or one night beyond it, is a factual line
-- **Claim:** The Overnight panel prints each channel's night, with these lines: the HRV trend's state; a resting-HR
-  or sleep-duration 7-day mean beyond MILD on either side, against the 28 nights before its seven (E-S217); one
-  night of resting HR or sleep at strong or beyond in the adverse direction, when that channel has no 7-day line. No
-  row carries a mark and no count of channels is read. HRV and resting HR are one overnight recording (r −0.72, repo;
-  E-S214, E-S215), so both off is one recording's shift; either with short sleep, two sources. Sleep duration
-  under-reads broken nights (E-S216). Share of the 405 real days (2026-12-10 rules): HRV concern or alarm 16.3 %,
-  resting HR 7-day high 9.9 %, sleep 7-day low 3.2 % (reproduced by the PR 1 build: 66, 40 and 13 days; any one of
-  them 96, 23.7 %). A 7-day mean at MILD is about 2.6 standard errors from the median under independence; for
-  resting HR that is 2-3.5 bpm or more (E-S98). The HRV 3-day streak comes from overlapping windows. The headroom
-  gate withholds on any one channel persistently adverse in its 28 days: a veto, since HRV-guided protocols gate on
-  HRV alone (E-S79), nocturnal HR alone separated overreaching (E-S215) and no source requires two. The window is a
-  heuristic, and so is the coverage it rests on (2 channels with a 7-day reading, BH-23). Clean 28-day windows on the
-  snapshot: 65 of the 344 days of 2026 to 12-10 (18.9 %); the windows that held a persistent day held an HRV one on
-  208 days (60.5 %), a resting-HR one on 157 (45.6 %) and a sleep one on 105 (30.5 %). No pass mark: withholding is
-  the safe direction. The dose's `latest` prints the last three nights' mean beside each 7-day reading (E-S218).
+- **Claim:** The Overnight panel prints each channel's night, with these lines: the HRV trend's state; a resting-HR or
+  sleep-duration 7-day mean beyond MILD on either side, against the 28 nights before its seven (E-S217); one night of
+  resting HR or sleep at strong or beyond in the adverse direction, when that channel has no 7-day line. No row
+  carries a mark and no count of channels is read. HRV and resting HR are one overnight recording (r −0.72, repo;
+  E-S214, E-S215), so both off is one recording's shift; either with short sleep, two sources. Sleep duration reads
+  broken nights long (its overestimate grows on them; E-S216). Share of the 405 real days (2026-12-10 rules): HRV
+  concern or alarm 16.3 %, resting HR 7-day high 9.9 %, sleep 7-day low 3.2 % (reproduced by the PR 1 build: 66, 40
+  and 13 days; any one of them 96, 23.7 %). A 7-day mean at MILD is about 2.6 standard errors from the median under
+  independence; for resting HR that is 2-3.5 bpm or more (E-S98). The HRV 3-day streak comes from overlapping windows.
+  The headroom gate withholds on any one channel persistently adverse in its 28 days: a veto, since HRV-guided
+  protocols gate on HRV alone (E-S79), nocturnal HR alone separated overreaching (E-S215) and no source requires two.
+  The window is a heuristic, and so is the coverage it rests on (2 channels whose 7-day reading can be scored: 5 of 7
+  nights and the reference's 14, HRV's 21; BH-23). Clean 28-day windows on the snapshot: 65 of the 344 days of 2026 to
+  12-10 (18.9 %; each of the 344 windows covered); of those 344 days, the 28-day window held an HRV persistent day on
+  208 (60.5 %), a resting-HR one on 157 (45.6 %) and a sleep one on 105 (30.5 %). Independent nights at the generic
+  athlete's sizes (ln HRV SD 0.10, resting HR 1.8 bpm, sleep 45 min; shipped bands, floors and HRV streak rule; 40
+  seeds of 385 days; reviewer's simulation 2026-12-10, reproduced with traen's own functions): HRV concern 6.9 % of
+  days (6.8 % in the simulation, whose streak starts on its first scored day), resting HR 7-day high 2.9 %, sleep
+  7-day low 2.4 %, any 11.7 %; clean 28-day windows 26.5 %. About half of 28-day windows (47 %) hold an HRV concern by
+  chance alone. No pass mark: withholding is the safe direction. The dose's `latest` prints the last three nights'
+  mean beside each 7-day reading (E-S218).
 - **Source:** [Bellenger 2016](sources/bellenger-2016-autonomic-hr-training-status.md),
   [Meeusen 2013](sources/meeusen-2013-overtraining-consensus.md); E-S79, E-S98, E-S180, E-S214 to E-S217, E-S221
 - **Strength:** meta-analysis and consensus (abstracts); studies for single-channel gating; none (heuristic) for the
   window
 - **Checked:** 2026-11-29; 2026-12-02; 2026-12-10, by sport-science-reviewer, recovery-readiness PR 1 re-review
-  (the clean-window share measured by the PR 1 build, repo)
+  (the clean-window share measured by the PR 1 build, repo); 2026-12-10, PR 1 review (the noise-only rates, the
+  reviewer's simulation reproduced with traen's functions; the shares re-measured with coverage by scored readings)
 - **Used in:** `traen/pages/dashboard/readiness.py` (module docstring, `HRV_STATE_COPY`, `_summary`, `_unscored`);
-  `traen/analytics/execution_flags.py` (`flags_from_rows`, `wellness_evidence`, `WELLNESS_COVERAGE_CHANNELS`); the
-  dose's `latest` (`traen/coach/dose.py`, `READINGS_HEAD`, WORKLOG D232, D234); **Status:** current
+  `traen/analytics/execution_flags.py` (`flags_from_rows`, `wellness_evidence`, `WELLNESS_COVERAGE_CHANNELS`);
+  `traen/analytics/week.py` (`week_wellness`: the days a reading could be scored, the coverage); the dose's `latest`
+  (`traen/coach/dose.py`, `READINGS_HEAD`, WORKLOG D232, D234); **Status:** current
 
 ### E-S184: Resting HRV rises slightly with overreaching and more with improvement in morning recordings; no single marker detects overreaching
 - **Claim:** Overreaching (performance decreased): resting RMSSD rose slightly (SMD 0.26, P = 0.01); HF power and SD1
@@ -2065,19 +2072,21 @@ The checked claims traen's rules rest on. The rules for this file and the source
   0.45 (normal) instead of 1.08 (mild), and the bias lasts 28 days. traen leaves the days of a recorded illness out
   of the 28-day references (chronic band, the 7-day mean's reference, HRV reference), reaching back up to 56 days
   for 28 days outside it, and keeps them in each night's own reading, the 7-day mean, the acute band and the HRV
-  trend. No source tests that rule: it is a heuristic. The persistence figures are COVID-19's. In one febrile URTI,
-  supine HR and RMSSD 10 days later were at or beyond pre-illness values (52.1 vs 55.5 bpm; 31.4 vs 18.0 ms;
-  Hottenrott 2021, Table 1 verified). The rule is unaffected.
+  trend. No source tests that rule: it is a heuristic. The persistence figures are COVID-19's. In one febrile URTI
+  (Hottenrott 2021, Table 1, period means of daily morning tests), supine HR and RMSSD over the 10 days after the
+  illness period were at or beyond the pre-illness means (52.1 vs 55.5 bpm; 31.4 vs 18.0 ms; neither difference
+  significant). The rule is unaffected.
 - **Source:** [Radin 2021](sources/radin-2021-covid-wearable-recovery.md),
   [Parpa 2025](sources/parpa-2025-hrv-covid-soccer.md),
   [Hottenrott 2021](sources/hottenrott-2021-hrv-viral-infection-case.md); arithmetic
 - **Strength:** study (cohort, COVID-19); none for the rule
 - **Checked:** 2026-12-09, by sport-science-reviewer, for illness registration (pre review; Radin main text, Parpa
   abstract and part of the methods); 2026-12-10, by sport-science-reviewer, for recovery-readiness (pre; Hottenrott
-  Table 1 re-read at PMC8446376)
+  Table 1 re-read at PMC8446376; PR 1 review: Table 1's periods, the Results' timeline and Figure 2's caption)
 - **Used in:** `traen/analytics/wellness_view.py` (`reference_days`, `_chronic_points`, `ILL_REACH_DAYS`,
-  `ILL_GAP`); the dose's `latest`, its ill days handed to the view as the `wellness` tool hands them
-  (`traen/analytics/latest_readings.py`, `_illnesses`, WORKLOG D232); **Status:** current
+  `ILL_GAP`, `rolling_7d_ref_ill_nights` and the summary flag's "ill nights left out"); the dose's `latest`, its ill
+  days handed to the view as the `wellness` tool hands them (`traen/analytics/latest_readings.py`, `_illnesses`,
+  WORKLOG D232; `traen/coach/dose.py`, `ILL_LEFT_OUT`); **Status:** current
 
 ### E-S201: Illness confounds overreaching; diagnosing OTS requires excluding infection
 - **Claim:** illness, most often an upper respiratory infection, is a confounding factor at the NFOR stage; "The
@@ -2088,8 +2097,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Meeusen 2013](sources/meeusen-2013-overtraining-consensus.md)
 - **Strength:** consensus (full text, postprint)
 - **Checked:** 2026-12-09, by sport-science-reviewer, for illness registration (post review)
-- **Used in:** `traen/analytics/execution_flags.py` (`flags_from_rows`, `persistent_channel`,
-  `wellness_evidence`); **Status:** current
+- **Used in:** `traen/analytics/execution_flags.py` (`flags_from_rows`, `flag_illness`, `wellness_evidence`);
+  **Status:** current
 
 ### E-S205: HR at VT1 sits at about 91 % of HR at VT2; Friel's 0.90 × LTHR bound approximates LT1 at group level
 - **Claim:** 1,411 endurance-trained runners (treadmill, gas exchange): HR at VT1 85.1 ± 4.6 % and at VT2 93.5 ± 2.5 %
@@ -2221,7 +2230,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   reliably detected in group settings over time", acceptable "in groups over longer periods, rather than in
   individuals over shorter periods". 49 sleep-lab patients (mean 55 y), one night of lab PSG: a Garmin Forerunner
   945 overestimated total sleep time by 83 min (95 % CI 53.5-112.7; MAE 84.6 min). With specificity about 0.3, the
-  overestimate grows with time awake (measured: E-S216). So traen names sleep duration the device's estimate
+  overestimate grows with time awake (E-S216: larger on poorer nights, no slope given). So traen names sleep
+  duration the device's estimate
   and prints it beside the athlete's own band (7-day mean against the 28 nights before its seven, the wellness
   view's rule) as
   values and the view's word, with no verdict; no study here validates an individual's 7-day change. No
@@ -2273,14 +2283,16 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S216: Garmin's sleep overestimate grows on disrupted nights; its sleep score folds in HRV and is unvalidated
 - **Claim:** 34 adults, 8 h in bed, one night disrupted: total sleep bias Fenix 5S +43.7 min, Vivosmart 3 +46.8 min,
-  proportional bias R² 0.61 and 0.69; "devices tended to perform worse on nights with poorer/disrupted sleep". The
-  score blends duration, stages and "evidence of recovery activity … derived from heart rate variability data"; no
-  validation found. So the score is not independent of HRV (r 0.45, repo), and duration under-reads broken nights.
+  with proportional bias (R² 0.61 and 0.69) but no slope given for these devices; bias was "generally more variable
+  and biased on nights with lower TST and SE", and "devices tended to perform worse on nights with poorer/disrupted
+  sleep". The score blends duration, stages and "evidence of recovery activity … derived from heart rate
+  variability data"; no validation found. So the score is not independent of HRV (r 0.45, repo), and duration
+  reads broken nights long (its overestimate grows on them).
 - **Source:** [Chinoy 2021](sources/chinoy-2021-consumer-sleep-trackers-psg.md),
   [Garmin 2021](sources/garmin-2021-sleep-score.md); E-S212
 - **Strength:** study (lab, older Garmin models); practitioner (vendor)
 - **Checked:** 2026-12-10, by sport-science-reviewer, for recovery-readiness (pre; Chinoy Table 1 and abstract at
-  PMC8120339)
+  PMC8120339; PR 1 review: the discussion's sentence on lower TST and SE)
 - **Used in:** `traen/analytics/wellness_view.py` (`PERSISTENT_CHANNELS`, `OVERNIGHT_METRICS` and `METRIC_CFG`: the
   score out; `SPREAD_FLOORS`); Today's sleep row (`traen/pages/dashboard/readiness.py`); the dose's `latest`
   (`traen/analytics/latest_readings.py`); the overview's monthly means (`overview/sections_training.py`) and
@@ -2289,15 +2301,16 @@ The checked claims traen's rules rest on. The rules for this file and the source
 ### E-S217: A 7-day mean scored against a reference holding six of its nights is pulled toward normal
 - **Claim:** repo simulation (independent Gaussian nights, median and 1.4826 × MAD, 20,000 draws): a +1 SD shift of
   the last 7 nights reads z 0.76 against D-28..D-1 and 1.03 against D-34..D-7, MILD on 26 % vs 52 %; with no shift the
-  one-sided MILD rate is 0.7 % vs 2.2 %. On the athlete's data, resting-HR 7-day flag days 17 → 40 and sleep 4 → 13
-  (repo measurement). The non-overlap is the HRV trend's construction; whether the trials' bands (E-S79) excluded the
-  seven nights is unread: a heuristic.
+  one-sided MILD rate is 0.7 % vs 2.2 %. On the athlete's data, resting-HR 7-day high days 17 → 40 and sleep-duration
+  7-day low days 4 → 13 (405 days; repo measurement). The non-overlap is the HRV trend's construction; whether the
+  trials' bands (E-S79) excluded the seven nights is unread: a heuristic.
 - **Source:** none (arithmetic, repo measurement); E-S79, E-S84
 - **Strength:** none (heuristic)
 - **Checked:** 2026-12-10, by sport-science-reviewer, for recovery-readiness (pre); the 40 and 13 days reproduced
   by the PR 1 build
 - **Used in:** `traen/analytics/wellness_view.py` (`compute_one_baseline`'s 7-day z, `ROLLING_7D_REFERENCE_OFFSET`,
-  `context_days`, `reference_reach`); the dose's `latest` (`traen/analytics/latest_readings.py`;
+  `context_days`, `reference_reach`, `summary_view`'s `roll7_band`); the body cards' baseline
+  (`traen/pages/dashboard/wellness.py`); the dose's `latest` (`traen/analytics/latest_readings.py`;
   `traen/coach/dose.py`, `READINGS_HEAD`); E-S183; **Status:** current
 
 ### E-S218: Three nights is the shortest average the evidence found informative; one Garmin night is mostly error
@@ -2307,7 +2320,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Dial 2025](sources/dial-2025-wearable-hrv-rhr-validation.md); E-S84, E-S98
 - **Strength:** study (n = 13); study (trained triathletes, abstract)
 - **Checked:** 2026-12-10, by sport-science-reviewer, for recovery-readiness (pre)
-- **Used in:** the week flags, no single night (`traen/analytics/week.py`, `wellness_flags_for_days`;
+- **Used in:** the week flags, no single night (`traen/analytics/week.py`, `week_wellness`;
   `wellness_view.summary_view`'s flags); the dose's `latest` trailing figure (`traen/analytics/latest_readings.py`;
   `traen/coach/dose.py`, `_three_nights`); **Status:** current
 

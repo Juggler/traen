@@ -83,7 +83,7 @@ def test_the_readings_are_the_wellness_tools_numbers_on_the_same_ill_days(athlet
     got = latest.readings["overnight_hrv"]
     assert (got.night.isoformat(), got.mean_7d, got.nights_7d, got.median_28d, got.nights_28d) == (
         hrv["as_of"], hrv["trend_7d_geomean_ms"], hrv["trend_7d_n"], hrv["reference_median_ms"], hrv["reference_n"])
-    assert got.word == hrv["band"]
+    assert got.word == hrv["band"] and got.ill_28d == 7
     for metric, column in (("overnight_hrv", None), ("resting_hr", "resting_hr_bpm"),
                            ("sleep_duration", "sleep_duration_min")):
         got, band = latest.readings[metric], newest["baselines"][metric]
@@ -96,7 +96,9 @@ def test_the_readings_are_the_wellness_tools_numbers_on_the_same_ill_days(athlet
         assert round(got.mean_7d, 1) == float(row["roll7"])
         # The median the word is scored against: the 7-day mean's reference, not the night's chronic band.
         assert (round(got.median_28d, 2), got.nights_28d) == (band["rolling_7d_ref_median"], band["rolling_7d_ref_n"])
-        assert got.word == band["deviation_rolling_7d"]
+        assert got.word == band["deviation_rolling_7d"] == row["roll7_band"]
+        # The ill nights that reference left out, as the detail counts them (absent when none).
+        assert got.ill_28d == band["rolling_7d_ref_ill_nights"] == 7
     assert [span.id for span in latest.illnesses] == ["i_illlatest001"]
 
 

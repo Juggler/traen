@@ -275,7 +275,7 @@ BAND_CFG: dict[str, _MetricCfg] = {
     for metric in WellnessMetric
 }
 
-#: The metrics the week summary reads (``week.wellness_flags_for_days``), on the same bands as
+#: The metrics the week summary reads (``week.week_wellness``), on the same bands as
 #: every other read: the overnight readings (:data:`OVERNIGHT_METRICS`), the overnight HRV by its
 #: trend and the others by their 7-day mean (:data:`PERSISTENT_CHANNELS`). No single night flags:
 #: one Garmin night's HRV error is about half the athlete's own night-to-night spread (E-S218).
@@ -342,6 +342,12 @@ HrvTrendState = Literal[
     "alarm_candidate",
 ]
 HrvAction = Literal["not_actionable", "none", "monitor_only", "corroboration_required"]
+#: The trend states that score nothing on their day: too few nights for a 7-day trend or a reference
+#: (``insufficient_data``), or a reference under ``HRV_REFERENCE_COACHING_MIN_SAMPLES`` nights, which
+#: never flags (``provisional``). Today names the channel unscored on them
+#: (``traen.pages.dashboard.readiness``), and the headroom gate's coverage counts no day of them
+#: (``week.week_wellness``).
+HRV_UNSCORED_STATES: frozenset[str] = frozenset({"insufficient_data", "provisional"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,6 +389,8 @@ class BaselineComputation:
     rolling_7d_ref_median: float | None = None
     rolling_7d_ref_n: int = 0
     rolling_7d_ref_spread: float | None = None
+    # The days inside a recorded illness that reference skipped, reaching back for its 28 outside one.
+    rolling_7d_ref_ill_nights: int = 0
     # The 7-day mean's z on that reference — persistence, where `z_chronic` is one night against
     # D-28..D-1. None below ROLLING_7D_MIN_SAMPLES observed days.
     z_rolling_7d: float | None = None
@@ -634,7 +642,7 @@ def compute_one_baseline(
     against the floor.
     """
     chronic_slice, ill_skipped = _chronic_points(history, cfg.chronic_window_days)
-    reference_slice, _ = _chronic_points(history[:-ROLLING_7D_REFERENCE_OFFSET], cfg.chronic_window_days)
+    reference_slice, reference_ill = _chronic_points(history[:-ROLLING_7D_REFERENCE_OFFSET], cfg.chronic_window_days)
     acute_slice = history[-cfg.acute_window_days :]
 
     # Gap counts over the chronic window, and the days a recorded illness took out of it.
@@ -723,6 +731,7 @@ def compute_one_baseline(
         rolling_7d_ref_median=stored(reference_median_stats),
         rolling_7d_ref_n=reference_n,
         rolling_7d_ref_spread=reference_spread,
+        rolling_7d_ref_ill_nights=reference_ill,
         z_rolling_7d=z_r7,
         deviation_rolling_7d=dev_r7,
         gap_counts=gap_counts,
@@ -754,9 +763,9 @@ def daily_baselines(
     ``cfg.chronic_window_days`` before it, and its 7-day mean against the
     ``cfg.chronic_window_days`` before its seven nights (:func:`compute_one_baseline`), a day with
     no row a gap and the day so far its status with no value (neither a gap nor a reading). The
-    one place the window is built: the wellness view, the week's flags
-    (``week.wellness_flags_for_days``), Today's Overnight panel (``traen.pages.dashboard.readiness``)
-    and the dose's ``latest`` (``latest_readings``) read it.
+    one place the window is built: the wellness view, the week's flags and coverage
+    (``week.week_wellness``), Today's Overnight panel (``traen.pages.dashboard.readiness``) and the
+    dose's ``latest`` (``latest_readings``) read it.
 
     ``ill_days`` are the days inside a recorded illness: both references leave them out and reach
     back for 28 days outside one (the module docstring); ``readings`` then reach
@@ -848,11 +857,10 @@ def fetch_wellness_observations(
     each as a :class:`WellnessReading` (:func:`wellness_reading`).
 
     The one fetch every windowed wellness read goes through: the wellness view, the week
-    review's flags, the execution flags' coverage (``execution_flags.observed_channels``)
-    and the dashboard's charts. So the rules a reading follows hold on each of them alike,
-    and a read never holds an ORM row it could change. One point read goes to the table
-    itself, :func:`observed_resting_hr` (the latest resting HR on or before a day, however
-    far back).
+    review's flags and coverage (``week.week_wellness``) and the dashboard's charts. So the rules a
+    reading follows hold on each of them alike, and a read never holds an ORM row it could change.
+    One point read goes to the table itself, :func:`observed_resting_hr` (the latest resting HR on
+    or before a day, however far back).
 
     Batch-aware: the week summaries ask for a window per week (~20 near-identical
     queries per dashboard request), so under an active request memo the table
@@ -973,9 +981,18 @@ class MetricBaseline(BaseModel):
     #: the one before it. The 7-day mean's z and level are read against it.
     rolling_7d_ref_median: float | None = None
     rolling_7d_ref_n: int = 0
+    #: The days inside a recorded illness that reference left out, reaching back for 28 outside it;
+    #: None when it left none out, and then the detail does not carry it (:meth:`WellnessResult.agent_view`).
+    rolling_7d_ref_ill_nights: int | None = None
     z_rolling_7d: float | None = None
     deviation_rolling_7d: str | None = None
     gap_counts: dict[str, int] = Field(default_factory=dict)
+
+    def detail_view(self) -> dict:
+        """The baseline as the ``detail=true`` day carries it: every field, the reference's ill nights
+        only when it left some out (as ``hrv_trend``'s ``reference_ill_nights``)."""
+        left_out = self.rolling_7d_ref_ill_nights is not None
+        return self.model_dump(exclude=None if left_out else {"rolling_7d_ref_ill_nights"})
 
 
 def _final(bl: MetricBaseline) -> bool:
@@ -1318,7 +1335,7 @@ class WellnessResult(BaseModel):
                     "date": str(day.date),
                     **({"illness_id": day.illness_id} if day.illness_id is not None else {}),
                     "observation_status": day.observation_status,
-                    "baselines": {m: bl.model_dump() for m, bl in day.baselines.items()},
+                    "baselines": {m: bl.detail_view() for m, bl in day.baselines.items()},
                 }
                 for day in reversed(self.days)
             ],
@@ -1339,10 +1356,13 @@ class WellnessResult(BaseModel):
         ``hrv_trend``, its streak computed from eligible seven-day ln-HRV trend endpoints, and
         each persistent channel (:data:`PERSISTENT_CHANNELS`) by its 7-day mean on its row's
         night, when that mean is beyond MILD on either side against the 28 nights before its
-        seven, whose median the flag names. One night never flags (E-S218): it is the row's
-        ``daily_z`` against ``chronic_med``, the 28 nights to the one before it, and every night
-        is in ``detail=true``. Each metric is named with its unit (:data:`COLUMN_NAMES`), in the
-        table and in the flags.
+        seven, whose median the flag names, and says when that reference left a recorded illness's
+        nights out (:data:`ILL_NOTE` says how far it then reaches). One night never flags (E-S218):
+        it is the row's ``daily_z`` and ``daily_band`` against ``chronic_med``, the 28 nights to the
+        one before it, and every night is in ``detail=true``. The row's ``roll7`` is read by its own
+        level, ``roll7_band``, against the 28 nights before its seven, never against ``chronic_med``,
+        which holds six of its nights (E-S217). Each metric is named with its unit
+        (:data:`COLUMN_NAMES`), in the table and in the flags.
         """
         from traen.output import tsv_table
 
@@ -1355,6 +1375,7 @@ class WellnessResult(BaseModel):
             "daily_z",
             "daily_band",
             "roll7",
+            "roll7_band",
             "n",
         ]
         rows: list[dict] = []
@@ -1383,7 +1404,7 @@ class WellnessResult(BaseModel):
                 rows.append({"metric": name, "latest": "", "date": "", "chronic_med": "",
                              "acute_med": "", "daily_z": "",
                              "daily_band": BaselineStatus.PARTIAL_DAY if so_far else BaselineStatus.NO_OBSERVATION,
-                             "roll7": "", "n": 0})
+                             "roll7": "", "roll7_band": "", "n": 0})
                 continue
             n_observed = sum(1 for day in self.days if (bl := day.baselines.get(m)) and _final(bl))
             seven = latest_bl.deviation_rolling_7d
@@ -1392,6 +1413,7 @@ class WellnessResult(BaseModel):
                     f"{latest_date} {name} 7d mean {latest_bl.rolling_7d_mean} ({latest_bl.rolling_7d_n}) {seven} "
                     f"(z {latest_bl.z_rolling_7d}) vs median {latest_bl.rolling_7d_ref_median} "
                     f"({latest_bl.rolling_7d_ref_n}) of the 28 nights before the seven"
+                    + (", ill nights left out" if latest_bl.rolling_7d_ref_ill_nights else "")
                 )
             rows.append(
                 {
@@ -1403,6 +1425,7 @@ class WellnessResult(BaseModel):
                     "daily_z": latest_bl.z_chronic,
                     "daily_band": latest_bl.deviation_chronic,
                     "roll7": latest_bl.rolling_7d_mean,
+                    "roll7_band": latest_bl.deviation_rolling_7d,
                     "n": n_observed,
                 }
             )
@@ -1566,6 +1589,7 @@ def get_wellness_view(
                 rolling_7d_n=comp.rolling_7d_n,
                 rolling_7d_ref_median=_rounded(m, comp.rolling_7d_ref_median, 2),
                 rolling_7d_ref_n=comp.rolling_7d_ref_n,
+                rolling_7d_ref_ill_nights=comp.rolling_7d_ref_ill_nights or None,
                 z_rolling_7d=round(comp.z_rolling_7d, 3) if comp.z_rolling_7d is not None else None,
                 deviation_rolling_7d=comp.deviation_rolling_7d,
                 gap_counts=comp.gap_counts,

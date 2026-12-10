@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import datetime
 import statistics
-from collections import defaultdict
 from collections.abc import Mapping
 from typing import Literal
 
@@ -41,14 +40,11 @@ from traen.analytics.efficiency import RPE_DELTA_BAND, decoupling_pct, session_e
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.wellness_view import (
     HRV_TREND_DAYS,
-    HRV_TREND_MIN_SAMPLES,
     PERSISTENT_CHANNELS,
     ROLLING_7D_DAYS,
-    ROLLING_7D_MIN_SAMPLES,
-    fetch_wellness_observations,
 )
 from traen.db.errors import log_swallowed
-from traen.db.models import ActivityResult, WellnessMetric, WellnessStatus
+from traen.db.models import ActivityResult, WellnessMetric
 from traen.plan.dates import iso_week_of, iso_weeks_between
 from traen.timezone import athlete_day, athlete_zone
 from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
@@ -77,9 +73,10 @@ _MAX_EVIDENCE_ROWS = 6
 # contemporaneous with the adverse sessions, not merely somewhere in the window.
 _PROXIMITY_DAYS = 7
 #: "Wellness clean" rests on at least this many channels (the HRV trend, resting HR, sleep
-#: duration) holding a 7-day reading in the window (:func:`observed_channels`): with fewer, "no
-#: channel persistently adverse" is little evidence. A heuristic, unsourced (bug hunt BH-23;
-#: E-S183): no source sets how many channels a clean read needs.
+#: duration) whose reading could be scored on some day of the window: the days the week summary
+#: says each could have flagged (``week.WeekWellness.scored``: five of seven nights and a reference
+#: of 14, HRV's 21). With fewer, "no channel persistently adverse" is little evidence. A heuristic,
+#: unsourced (bug hunt BH-23; E-S183): no source sets how many channels a clean read needs.
 WELLNESS_COVERAGE_CHANNELS = 2
 #: The HRV trend's channel, read off the overnight HRV (the trend flag's metric).
 HRV_CHANNEL = "hrv"
@@ -217,8 +214,8 @@ class ExecutionFlagsResult(BaseModel):
     # None when none was due.
     completion_rate: float | None = None
     # At least WELLNESS_COVERAGE_CHANNELS of the persistent channels (HRV trend, resting HR, sleep
-    # duration) were each observed on their minimum of nights inside 7 consecutive days of the
-    # window (`observed_channels`): "no channel persistently adverse" is otherwise no evidence.
+    # duration) could be scored on some day of the window (`WELLNESS_COVERAGE_CHANNELS`): "no
+    # channel persistently adverse" is otherwise no evidence.
     wellness_coverage: bool = False
     flags: list[ExecutionFlag] = Field(default_factory=list)
     #: The ``activity_key`` of each run, ride and swim in the window left out of every evidence class
@@ -339,44 +336,6 @@ def _mix_evidence(groups: list[list[EvidenceRow]], cap: int = _MAX_EVIDENCE_ROWS
     return out
 
 
-def _min_nights(metric: WellnessMetric) -> int:
-    """The observed nights a metric's channel needs before it can read as persistently off:
-    the HRV trend's floor for the overnight HRV, the 7-day mean's for the others."""
-    return HRV_TREND_MIN_SAMPLES if metric is WellnessMetric.OVERNIGHT_HRV else ROLLING_7D_MIN_SAMPLES
-
-
-def _holds_a_seven_day_reading(dates: list[datetime.date], minimum: int) -> bool:
-    """Whether some 7 consecutive days hold at least ``minimum`` of the sorted, distinct ``dates``:
-    what a 7-day reading (``ROLLING_7D_DAYS``) needs before it exists."""
-    span = datetime.timedelta(days=ROLLING_7D_DAYS - 1)
-    return any(dates[i + minimum - 1] - dates[i] <= span for i in range(len(dates) - minimum + 1))
-
-
-def observed_channels(session: Session, start: datetime.date, end: datetime.date) -> set[str]:
-    """The persistent channels (``CHANNEL_OF_METRIC``) with a metric OBSERVED on at least its
-    7-day minimum of days (``_min_nights``) inside some 7 consecutive days of ``start``..``end``
-    — what "wellness clean" can rest on (:data:`WELLNESS_COVERAGE_CHANNELS` of them).
-
-    The sync writes eleven rows for every day it fetches, observed or not (a watch in a
-    drawer is eleven rows of ``missing_*`` statuses), so counting rows read a month of
-    nothing as coverage, and headroom claimed "wellness clean" with no wellness observed
-    at all (bug hunt BH-23). A channel observed on fewer nights than its 7-day reading needs
-    cannot read as persistently adverse: one night per channel (OD-16, science pre-review R1
-    item 10), and neither can five nights scattered wider than one 7-day span (science
-    post-review, Must 2)."""
-    # Read as every wellness read is (`wellness_view.fetch_wellness_observations`): a stored
-    # value below zero is no observation.
-    dates_by_metric: dict[WellnessMetric, set[datetime.date]] = defaultdict(set)
-    for reading in fetch_wellness_observations(session, start, end, metrics=list(CHANNEL_OF_METRIC)):
-        if reading.status == WellnessStatus.OBSERVED and reading.value is not None:
-            dates_by_metric[reading.metric].add(reading.date)
-    return {
-        CHANNEL_OF_METRIC[metric]
-        for metric, dates in dates_by_metric.items()
-        if _holds_a_seven_day_reading(sorted(dates), _min_nights(metric))
-    }
-
-
 def flags_first_day(as_of: datetime.date, window_days: int = WINDOW_DAYS) -> datetime.date:
     """The first day whose wellness flags the window ending ``as_of`` reads: its first week's
     Monday, since the window reads whole week summaries."""
@@ -441,7 +400,12 @@ def _build_execution_flags_uncached(
     # persistently adverse on any day of the window (`persistent_channel`, WORKLOG D234);
     # sleep and resting HR count beside HRV, since an HRV-only read let headroom claim
     # "wellness clean" past bad sleep/RHR (PR #49 review). Coverage is tracked
-    # separately: no wellness data at all is unknown, never clean.
+    # separately: no wellness data at all is unknown, never clean. It is read off the same
+    # summaries, the channels whose reading could be scored on a day of the window
+    # (`WeekSummary.wellness_scored`): a channel silent only because its reading could not be scored
+    # yet (a wearer's first 20 nights, 27 for HRV) is no evidence that it is not adverse. Counting
+    # five observed nights in seven, as the raw rows' count did, held coverage from about a wearer's
+    # fifth night with no veto possible until the 21st (code review of PR 1).
     #
     # Completion counts the sessions that were DUE: dated inside the window, read on
     # the week review's own ladder (`status_on`) as of `as_of`. A session still to
@@ -456,13 +420,14 @@ def _build_execution_flags_uncached(
     # never the copy the sync stored on the activity: that one was against whichever session the
     # sync linked then, and an activity whose session was replaced, or that lost its claim, kept it.
     #
-    # A week whose report fails is left out of the window whole (its sessions, wellness and
-    # activities), logged, never failing the review it sits behind: the reviewed week's own
+    # A week whose report fails is left out of the window whole (its sessions, wellness, coverage
+    # and activities), logged, never failing the review it sits behind: the reviewed week's own
     # report is built (and would fail) first, by `week_review` itself. A database error surfaces.
     from traen.analytics.execution import matched_comparisons
 
     planned_total = completed_total = 0
     window_flags = []
+    scored_channels: set[str] = set()
     comparisons: dict[str, dict | None] = {}
     left_out: set[str] = set()
     for label in iso_weeks_between(start, as_of):
@@ -486,6 +451,10 @@ def _build_execution_flags_uncached(
                 planned_total += 1
                 completed_total += status == "completed"
         window_flags.extend(wf for wf in summary.wellness_flags if start <= wf.date <= as_of)
+        scored_channels |= {
+            CHANNEL_OF_METRIC[WellnessMetric(metric)]
+            for metric, days in summary.wellness_scored.items() if any(start <= day <= as_of for day in days)
+        }
     if left_out:
         zone = athlete_zone()
         activities = [a for a in activities if iso_week_of(athlete_day(a.started_at, zone)) not in left_out]
@@ -493,7 +462,7 @@ def _build_execution_flags_uncached(
     completion_rate = (
         round(completed_total / planned_total, 2) if planned_total > 0 else None
     )
-    wellness_coverage = len(observed_channels(session, start, as_of)) >= WELLNESS_COVERAGE_CHANNELS
+    wellness_coverage = len(scored_channels) >= WELLNESS_COVERAGE_CHANNELS
     # Post-session records for the window, fetched HERE so `flags_from_rows`
     # stays session-free and unit-testable. Keyed on raw_activity_id, which is
     # what an ActivityResult carries across a rebuild.

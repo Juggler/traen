@@ -347,8 +347,9 @@ store), `interactions/session_report_write.py` (the one upsert) and `session_rep
   persistently adverse on HRV's 7-day trend (concern or alarm) or a 7-day mean beyond MILD in its
   adverse direction (`PERSISTENT_CHANNELS`), every 7-day mean scored against the 28 nights before
   its seven; one night never flags. Any one channel persistently adverse withholds headroom
-  (`execution_flags.py::flags_from_rows`); no count of channels is read (the two-channel adverse
-  day, m007 F-1, is retired). The z-scores have a floor, one table under every z
+  (`execution_flags.py::flags_from_rows`); no count of adverse channels is read (the two-channel
+  adverse day, m007 F-1, is retired). Headroom's coverage counts a channel only where its reading
+  could be scored (`execution_flags.py::WELLNESS_COVERAGE_CHANNELS`). The z-scores have a floor, one table under every z
   (`wellness_view.py::SPREAD_FLOORS`, toolkit TK-C). The thresholds and floors are measured, not
   argued: a change carries a before-and-after rate on the snapshot or seeded noise in its PR.
 - A metric that can be negative (a skin-temperature deviation) must narrow the "≥ 0 is a reading"

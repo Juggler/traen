@@ -639,9 +639,9 @@ def test_the_state_names_the_phase_holding_today():
 
 
 def _reading(metric: str, night: dt.date, mean_3n: float, mean: float | None, n7: int, median: float | None, n28: int,
-             word: str, nights_3n: int = 3) -> Reading:
+             word: str, nights_3n: int = 3, ill: int = 0) -> Reading:
     return Reading(metric=metric, night=night, mean_3n=mean_3n, nights_3n=nights_3n, mean_7d=mean, nights_7d=n7,
-                   median_28d=median, nights_28d=n28, word=word)
+                   median_28d=median, nights_28d=n28, ill_28d=ill, word=word)
 
 
 def _ill(id_: str, first: dt.date, last: dt.date | None, status: str) -> IllnessSpan:
@@ -687,6 +687,21 @@ def test_latest_prints_the_illness_first_then_each_reading_against_its_band_then
     assert dose.latest_line(empty, None) == (
         "no illness open or in 28 days · HRV, resting HR and sleep none in 28 days · session RPE none in 28 days · "
         "check-in answer none in 28 days")
+
+
+def test_a_reference_that_left_ill_nights_out_says_so_on_its_reading_alone():
+    """A reference that skipped a recorded illness's nights and reached back for 28 outside it says so beside its
+    nights (``ILL_LEFT_OUT``), on its own reading: the head, printed on every dose, is unchanged. It said "28
+    nights before" of a reference that reached further back (PR 1's review)."""
+    night = dt.date(2026, 6, 30)
+    latest = LatestReadings(
+        readings={"overnight_hrv": _reading("overnight_hrv", night, 49.0, 52.3, 7, 55.4, 28, "low_outside", ill=4),
+                  "resting_hr": _reading("resting_hr", night, 50.0, 48.29, 7, 47.0, 28, "high_mild"),
+                  "sleep_duration": None},
+        rated=[], illnesses=())
+    assert dose.latest_line(latest, None).split(" · ")[1] == (
+        f"to 2026-06-30, {dose.READINGS_HEAD}: HRV 52 ms (7) vs 55 (28, ill out) low_outside, 49; "
+        "resting HR 48.3 bpm (7) vs 47 (28) high_mild, 50; sleep (device estimate) none in 28 days")
 
 
 def test_a_provisional_band_prints_its_word_beside_the_bands_and_the_hrvs_alone():

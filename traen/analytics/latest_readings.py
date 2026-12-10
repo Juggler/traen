@@ -28,7 +28,8 @@ never disagree; this module chooses what to read and restates no rule of the vie
   their count (:attr:`Reading.nights_3n`).
 - **Recorded illness** (``traen.plan.items_read``, the one reader of its days, WORKLOG D221): the ill days of
   the reach the references read, handed to both as the ``wellness`` tool hands them, so the references leave
-  them out exactly as the tool's do (E-S200); then the illnesses listed: the open ones and those that fall in
+  them out exactly as the tool's do (E-S200), each reading counting the ill nights its reference left out
+  (:attr:`Reading.ill_28d`); then the illnesses listed: the open ones and those that fall in
   the window, the 28 days to today (``IllnessSpan.overlaps``). One whose days lie only in the reach before the
   window is not listed, though the references leave its nights out. A role that cannot read the plan store
   (``items_readable``) reads none and is told so (``illnesses`` None), never that there was none.
@@ -92,6 +93,8 @@ class Reading:
     #: while too few nights stand.
     median_28d: float | None
     nights_28d: int
+    #: The nights inside a recorded illness that reference left out, reaching back for 28 outside it (E-S200).
+    ill_28d: int
     #: The view's word for the 7-day mean, on a band followed by :data:`PROVISIONAL` while it is one (the module
     #: docstring).
     word: str
@@ -135,7 +138,8 @@ def _hrv(signal: HrvTrendSignal | None, readings: dict, today: dt.date, ill: fro
     return Reading(
         metric=WellnessMetric.OVERNIGHT_HRV.value, night=signal.as_of, mean_3n=band.rolling_3d_mean,
         nights_3n=band.rolling_3d_n, mean_7d=signal.trend_7d_geomean_ms, nights_7d=signal.trend_7d_n,
-        median_28d=signal.reference_median_ms, nights_28d=signal.reference_n, word=signal.band or signal.state,
+        median_28d=signal.reference_median_ms, nights_28d=signal.reference_n, ill_28d=signal.reference_ill_nights or 0,
+        word=signal.band or signal.state,
     )
 
 
@@ -151,7 +155,7 @@ def _banded(readings: dict, metric: WellnessMetric, first: dt.date, today: dt.da
     return Reading(
         metric=metric.value, night=night, mean_3n=band.rolling_3d_mean, nights_3n=band.rolling_3d_n,
         mean_7d=band.rolling_7d_mean, nights_7d=band.rolling_7d_n, median_28d=band.rolling_7d_ref_median,
-        nights_28d=band.rolling_7d_ref_n,
+        nights_28d=band.rolling_7d_ref_n, ill_28d=band.rolling_7d_ref_ill_nights,
         word=" ".join([band.deviation_rolling_7d or INSUFFICIENT, *([PROVISIONAL] if provisional else [])]),
     )
 

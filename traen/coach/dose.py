@@ -932,16 +932,24 @@ def _three_nights(reading: Reading) -> str:
     return figure if reading.nights_3n == ROLLING_3D_DAYS else f"{figure} ({reading.nights_3n})"
 
 
+#: Said beside a reference's nights when it left a recorded illness's nights out and reached back for 28 outside
+#: it (E-S200), after the illness the line opens with: on that reading alone, so the head, printed on every dose,
+#: does not grow, and in two words, since at the dose's largest it is said on all three (``DOSE_MARK_CHARS``).
+ILL_LEFT_OUT = "ill out"
+
+
 def _reading(reading: Reading | None, metric: str, newest: dt.date) -> str:
     """``HRV 52 ms (6) vs 55 (27) low_outside, 49``: the 7-day mean and its nights against the median and nights
-    of the 28 nights before its seven, the view's word, then the last three nights' mean (:func:`_three_nights`);
-    its night named only when it is not ``newest``, the night the head names."""
+    of the 28 nights before its seven (``(27, ill out)`` when that reference left ill nights out,
+    :data:`ILL_LEFT_OUT`), the view's word, then the last three nights' mean (:func:`_three_nights`); its night
+    named only when it is not ``newest``, the night the head names."""
     name, unit, spec = _READING_TEXT[metric]
     if reading is None:
         return f"{name} none in {STATE_DAYS} days"
     day = "" if reading.night == newest else f" {reading.night.isoformat()}"
+    nights = f"{reading.nights_28d}, {ILL_LEFT_OUT}" if reading.ill_28d else f"{reading.nights_28d}"
     return (f"{name}{day} {_value(reading.mean_7d, spec)} {unit} ({reading.nights_7d}) vs "
-            f"{_value(reading.median_28d, spec)} ({reading.nights_28d}) {reading.word}, {_three_nights(reading)}")
+            f"{_value(reading.median_28d, spec)} ({nights}) {reading.word}, {_three_nights(reading)}")
 
 
 def _readings_text(readings: dict[str, Reading | None]) -> str:

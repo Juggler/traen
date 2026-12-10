@@ -7,17 +7,21 @@
 - **Population:** 1 elite male marathoner (30 y, 2:18 PB)
 - **Access:** open (CC BY 4.0); **File:** none
 - **Read:** 2026-11-16, sport-science-reviewer, full text through a summariser; the two abstract sentences quoted
-  verbatim
+  verbatim; 2026-12-10, sport-science-reviewer, Table 1, the Results' timeline and Figure 2's caption at
+  PMC8446376 (through a summariser)
 
 ## Key findings
 
-An upper respiratory infection lasting 6 days, fever 38.5-39.3 °C. Standing RMSSD fell before symptoms (20.8 → 4.2
-ms, p = 0.002); supine RMSSD, the nearest analogue of overnight HRV, did not change significantly (18.0 → 11.5,
-p = 0.595); supine HR rose 55.5 → 66.0 bpm (p = 0.013). Ten days later supine HR and RMSSD were at or beyond
-pre-illness values (52.1 vs 55.5 bpm; 31.4 vs 18.0 ms). He was off training on days 12-20 and restarted on day 21
-with an easy 10 km. The authors state that no general time-off rule is suitable. (Corrected 2026-12-10: the earlier
-line said RMSSD fell before symptoms without saying it was standing RMSSD; Table 1 re-read at PMC8446376 by
-sport-science-reviewer for recovery-readiness.)
+An upper respiratory infection: sore throat from day 12, fever on days 13-15 (38.5-39.3 °C). Table 1 gives
+means (± SD) of the daily morning orthostatic test over three periods: pre (days 1-10), URTI (days 11-16) and post
+(days 17-26). Standing RMSSD fell from 20.8 to 4.2 ms, pre to URTI (p = 0.002), and the text says RMSSD 'was
+already decreasing days before the viral infection symptoms were felt' (Figure 2 plots standing RMSSD). Supine
+RMSSD, the nearest analogue of overnight HRV, did not change significantly (18.0 → 11.5 ms, p = 0.595); supine HR
+rose 55.5 → 66.0 bpm (p = 0.013). Over the post period, supine HR and RMSSD were at or beyond the pre-period means
+(52.1 vs 55.5 bpm, p = 0.070; 31.4 vs 18.0 ms, p = 0.65). He was off training on days 12-20 and restarted on day
+21 with an easy 10 km. The authors state that no general time-off rule is suitable. (Corrected 2026-12-10: the
+earlier text did not say that the fall before symptoms was standing RMSSD, and read the table's period means as
+single days.)
 
 ## Limits
 

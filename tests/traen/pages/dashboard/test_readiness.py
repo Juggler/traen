@@ -15,8 +15,8 @@ from datetime import date, timedelta
 from typing import get_args
 
 from traen.analytics.execution_flags import persistent_channel
-from traen.analytics.week import wellness_flags_for_days
-from traen.analytics.wellness_view import SPREAD_FLOORS, HrvTrendState
+from traen.analytics.week import week_wellness
+from traen.analytics.wellness_view import HRV_UNSCORED_STATES, SPREAD_FLOORS, HrvTrendState
 from traen.db.models import (
     METRIC_ATTRIBUTES,
     WellnessMetric,
@@ -105,7 +105,7 @@ def test_every_hrv_trend_state_has_one_reading_in_the_summary():
     range, the reason when it is unscored, the all-clear when it is typical. A reference with no
     spread is scored against the HRV floor (toolkit evaluation item 8), so the line for an
     unscorable reference went with its state."""
-    said = [set(rd.HRV_STATE_COPY), set(rd._HRV_UNSCORED), {"typical"}]
+    said = [set(rd.HRV_STATE_COPY), set(HRV_UNSCORED_STATES), {"typical"}]
     assert set().union(*said) == set(get_args(HrvTrendState)) and sum(map(len, said)) == len(get_args(HrvTrendState))
 
 
@@ -133,17 +133,21 @@ def test_build_readiness_picks_latest_wellness():
     assert rows["hrv"].value == "60 ms" and rows["hrv"].stale is False and rows["hrv"].as_of == AS_OF
     assert rows["hrv"].label == "HRV" and rows["resting_hr"].value == "48 bpm" and rows["sleep"].value == "7:30 h"
     assert "form" not in rows and _marked(out) == set() and "flag" not in ReadinessMetric.model_fields
-    assert out.as_of == out.read_day == AS_OF and out.summary == "HRV: too few nights in the last 4 weeks."
+    assert out.as_of == out.read_day == AS_OF
+    assert out.summary == "HRV: too few nights in the 4 weeks before the last 7 days."
 
 
 def test_a_seven_day_mean_needs_fourteen_nights_before_its_seven():
     """Twenty nights hold 13 before the last seven: no 7-day mean is scored, and each channel says
-    its reference is short, though the one-night band (the 28 nights before the night) has 19."""
+    its reference is short, though the one-night band (the 28 nights before the night) has 19. The
+    line names the reference's weeks, the 4 before the last 7 days: "the last 4 weeks", which hold
+    all 20 nights, read as a falsehood on the athlete's screen (code review of PR 1)."""
     _seed_flat(nights=20, metrics=(HRV, RHR, SLEEP))
     out = _read()
     assert out.summary == (
-        "HRV: too few nights in the last 4 weeks. Resting HR: too few nights in the last 4 weeks. "
-        "Sleep: too few nights in the last 4 weeks."
+        "HRV: too few nights in the 4 weeks before the last 7 days. "
+        "Resting HR: too few nights in the 4 weeks before the last 7 days. "
+        "Sleep: too few nights in the 4 weeks before the last 7 days."
     )
 
 
@@ -194,7 +198,7 @@ def test_the_7_day_lines_are_the_week_reviews_7_day_flags_on_every_day_of_a_seri
     for i in range(40, 80):
         day = first + timedelta(days=i)
         with open_session() as s:
-            flags = wellness_flags_for_days(s, day, day, today=day)
+            flags = week_wellness(s, day, day, today=day).flags
             out = rd.build_readiness(s, as_of=day)
         expected = {f"{names[f.metric]}: {rd._seven_day_line(f.level)}" for f in flags if f.basis == "7d_mean"}
         said = {line for line in out.summary.split(". ") if "7-day average" in line and not line.startswith("HRV")}
@@ -235,7 +239,7 @@ def test_a_resting_hr_7_day_mean_counts_from_one_floor_above_the_range():
 
     _seed_flat(shifts=rhr_up(0.99))
     with open_session() as s:
-        assert not [f for f in wellness_flags_for_days(s, AS_OF, AS_OF, today=AS_OF) if f.basis == "7d_mean"]
+        assert not [f for f in week_wellness(s, AS_OF, AS_OF, today=AS_OF).flags if f.basis == "7d_mean"]
     out = _read()
     assert out.summary == ALL_CLEAR
 
@@ -244,7 +248,7 @@ def test_a_resting_hr_7_day_mean_counts_from_one_floor_above_the_range():
     _seed_flat(shifts=lambda metric, back: (
         _floors(RHR, 1.0) + 1e-9 if metric is RHR and back < 7 else None))
     with open_session() as s:
-        (flag,) = [f for f in wellness_flags_for_days(s, AS_OF, AS_OF, today=AS_OF) if f.basis == "7d_mean"]
+        (flag,) = [f for f in week_wellness(s, AS_OF, AS_OF, today=AS_OF).flags if f.basis == "7d_mean"]
     assert (flag.metric, flag.level, flag.z) == ("resting_hr", "high_mild", 1.0)
     out = _read()
     assert _marked(out) == set() and out.summary == "Resting HR: 7-day average above your usual range."
@@ -264,7 +268,7 @@ def test_a_low_7_day_sleep_score_is_no_line_and_no_flag():
     week summary read sleep by its duration alone, so a week of low scores says nothing (WORKLOG D234)."""
     _seed_flat(shifts=lambda metric, back: _floors(SCORE, -1.2) if metric is SCORE and back < 7 else None)
     with open_session() as s:
-        assert wellness_flags_for_days(s, AS_OF, AS_OF, today=AS_OF) == []
+        assert week_wellness(s, AS_OF, AS_OF, today=AS_OF).flags == []
     out = _read()
     assert _rows(out)["sleep"].value == "7:30 h"
     assert out.summary == ALL_CLEAR
@@ -292,14 +296,14 @@ def test_a_channel_too_short_to_score_is_named_and_withholds_the_all_clear():
     _seed_flat(metrics=(RHR, SLEEP, SCORE))
     _seed_flat(nights=25, metrics=(HRV,))
     out = _read()
-    assert out.summary == "HRV: too few nights in the last 4 weeks."
+    assert out.summary == "HRV: too few nights in the 4 weeks before the last 7 days."
 
     with open_session() as s:
         s.query(WellnessObservation).delete()
     _seed_flat(metrics=(HRV, SLEEP, SCORE))
     _seed_flat(nights=10, metrics=(RHR,))
     out = _read()
-    assert out.summary == "Resting HR: too few nights in the last 4 weeks."
+    assert out.summary == "Resting HR: too few nights in the 4 weeks before the last 7 days."
 
 
 def test_a_channel_with_no_reading_on_the_day_read_is_named():
@@ -341,7 +345,7 @@ def test_a_7_day_mean_on_the_side_that_is_not_adverse_is_a_line_and_withholds_th
         _clear()
         _seed_flat(shifts=lambda m, back, metric=metric, k=k: _floors(metric, k) if m is metric and back < 7 else None)
         with open_session() as s:
-            flags = wellness_flags_for_days(s, AS_OF, AS_OF, today=AS_OF)
+            flags = week_wellness(s, AS_OF, AS_OF, today=AS_OF).flags
         assert [(f.metric, f.level) for f in flags if f.basis == "7d_mean"] == [(metric.value, level)]
         out = _read()
         assert _marked(out) == set()

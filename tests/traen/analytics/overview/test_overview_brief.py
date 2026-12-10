@@ -171,9 +171,11 @@ def test_the_brief_carries_the_measured_history_and_the_pipeline_ftp(athlete):
     # overnight readings beside each other (WORKLOG D234).
     assert "\t62\t42\t7.5\t" in text
     # The daily table's wellness columns are the overnight readings and the weigh-in; the monthly
-    # means leave sleep efficiency and Garmin's sleep score to the wellness tool, when named.
+    # means add the endurance score and leave Garmin's composites (sleep efficiency and score, stress,
+    # Body Battery) to the wellness tool, when named.
     assert "date\tdow\tsessions\tmin\tload\tctl\tatl\ttsb\thrv\trhr\tsleep_h\tkg\n" in text
-    assert "month\tdays\twi\thrv\trhr\tsleep_h\tstress\tbb_hi\tbb_lo\tkg\tendur\n" in text
+    assert "month\tdays\twi\thrv\trhr\tsleep_h\tkg\tendur\n" in text
+    assert "bb_hi" not in text and "stress 0-100" not in text
 
 
 def test_a_session_imported_from_the_athletes_own_log_is_its_own_source(athlete):

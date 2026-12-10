@@ -9,10 +9,13 @@ sets the process zone to UTC for the block and hides every naive conversion, so 
   is up to six days ahead: the flags were dated that Sunday, and every session of the week
   still to come counted as not completed, so an athlete who had done everything due read a
   completion rate of 0.88 on a Wednesday.
-- **Wellness coverage is observed wellness** (BH-23). The sync writes eleven rows a day whether
-  or not the watch was worn, and coverage counted rows: "wellness clean" passed with nothing
-  observed. Coverage now needs two of the channels the headroom gate reads
-  (``execution_flags.WELLNESS_COVERAGE_CHANNELS``, a heuristic: E-S183).
+- **Wellness coverage is wellness that could be scored** (BH-23). The sync writes eleven rows a day
+  whether or not the watch was worn, and coverage counted rows: "wellness clean" passed with
+  nothing observed. Coverage now needs two of the channels the headroom gate reads, each with a
+  reading that could have flagged on a day of the window: five of seven nights and a reference
+  (``execution_flags.WELLNESS_COVERAGE_CHANNELS``, a heuristic: E-S183). Five observed nights
+  alone let headroom fire on a wearer's first weeks, when no channel could veto it (PR 1's code
+  review).
 - **A beaten prescription reaches the flags** (BH-21): the comparator's fraction is read as the
   percent the gates speak, so the stale-anchor flag and the threshold retest it drives fire on
   each ride's comparison with the session it completed, recomputed as every session view reads it.
@@ -141,13 +144,17 @@ def _bundle(*, resting_hr: float | None = None, sleep_s: float | None = None, hr
     )
 
 
-def _wellness(aid, *, last: dt.date, worn_days: int = 28, worn_on: set[int] | None = None, **readings) -> None:
-    """28 days of the sync's eleven rows a day, through the sync's own extractor; the watch was
-    worn on the last ``worn_days`` of them, or on the days ``worn_on`` names (days before ``last``)."""
+def _wellness(aid, *, last: dt.date, days: int = 28, worn_days: int | None = None, worn_on: set[int] | None = None,
+              **readings) -> None:
+    """``days`` days of the sync's eleven rows a day, through the sync's own extractor; the watch
+    was worn on the last ``worn_days`` of them (every one by default), or on the days ``worn_on``
+    names (days before ``last``). A reading is a value, or ``value(back)`` for the night ``back``
+    days before ``last``."""
     with use_athlete(aid), open_session() as s:
-        for back in range(28):
-            worn = back in worn_on if worn_on is not None else back < worn_days
-            bundle = _bundle(**readings) if worn else _bundle()
+        for back in range(days):
+            worn = back in worn_on if worn_on is not None else back < (days if worn_days is None else worn_days)
+            night = {name: value(back) if callable(value) else value for name, value in readings.items()}
+            bundle = _bundle(**night) if worn else _bundle()
             for row in extract_observations(last - dt.timedelta(days=back), bundle):
                 s.add(row)
 
@@ -216,26 +223,46 @@ def test_two_channels_observed_on_one_night_each_are_no_coverage():
     assert _coverage(SATURDAY) is False
 
 
+#: A reference before the window: 21 nights ending 28 days before the Saturday, the day before the
+#: window's first. A night 7 days before the Saturday holds 14 of them in its 28 nights before its
+#: seven, so a 7-day reading of five nights ending there can be scored; no night of the window is one
+#: of them.
+REFERENCE_BEFORE_THE_WINDOW = set(range(28, 49))
+
+
 @pytest.mark.parametrize(("worn", "covered"), [(4, False), (5, True)])
 def test_each_channel_needs_its_seven_day_minimum_of_nights(worn, covered):
-    """Five observed nights is the 7-day mean's floor (``ROLLING_7D_MIN_SAMPLES``) and the HRV
-    trend's (``HRV_TREND_MIN_SAMPLES``): four is no coverage, five is."""
+    """Five observed nights is the 7-day mean's floor (``ROLLING_7D_MIN_SAMPLES``): beside a
+    reference long enough to score on, four nights in the window's last seven-day span is no
+    coverage, five is."""
     aid = _athlete("Europe/Copenhagen")
-    _wellness(aid, last=SATURDAY.date(), worn_days=worn, resting_hr=48.0, hrv_ms=62.0)
+    _wellness(aid, last=SATURDAY.date(), days=49, worn_on=REFERENCE_BEFORE_THE_WINDOW | set(range(7, 7 + worn)),
+              resting_hr=48.0, sleep_s=27_000.0)
     assert _coverage(SATURDAY) is covered
 
 
 @pytest.mark.parametrize(
     ("worn_on", "covered"),
-    [({0, 6, 12, 18, 24}, False), ({0, 1, 2, 3, 4}, True)],
+    [({0, 6, 12, 18, 24}, False), ({7, 8, 9, 10, 11}, True)],
     ids=["six-days-apart", "consecutive"],
 )
 def test_the_five_nights_fall_inside_one_seven_day_span(worn_on, covered):
     """Science post-review, Must 2: a channel reads as persistently off only on a 7-day mean of
     five nights, so five nights six days apart can never show it persistently adverse; five in a
-    row can."""
+    row can, where the reference behind them can score them."""
     aid = _athlete("Europe/Copenhagen")
-    _wellness(aid, last=SATURDAY.date(), worn_on=worn_on, resting_hr=48.0, hrv_ms=62.0)
+    _wellness(aid, last=SATURDAY.date(), days=49, worn_on=REFERENCE_BEFORE_THE_WINDOW | worn_on,
+              resting_hr=48.0, sleep_s=27_000.0)
+    assert _coverage(SATURDAY) is covered
+
+
+@pytest.mark.parametrize(("nights", "covered"), [(27, False), (28, True)])
+def test_the_hrv_trend_counts_once_its_reference_holds_21_nights(nights, covered):
+    """The HRV trend scores nothing on a provisional reference (``HRV_UNSCORED_STATES``): beside
+    resting HR, which scores from its 21st night, it is coverage from its 28th night, the first whose
+    28 nights before the seven hold 21."""
+    aid = _athlete("Europe/Copenhagen")
+    _wellness(aid, last=SATURDAY.date(), worn_days=nights, resting_hr=48.0, hrv_ms=62.0)
     assert _coverage(SATURDAY) is covered
 
 
@@ -267,18 +294,39 @@ def _rides_beating_their_targets(aid) -> None:
                                   "work_intensity_basis": "avg_power/ftp"})
 
 
-@pytest.mark.parametrize(("worn", "headroom"), [(1, False), (28, True)])
-def test_headroom_needs_each_channel_on_its_seven_day_minimum(worn, headroom):
-    """OD-16 at the flag: four rides 8 % over their FTP targets at RPE 3, resting HR and sleep
-    observed. Worn one night, the window cannot show a channel persistently adverse, and headroom
-    fired on it; worn every night, it still fires."""
-    aid = _athlete("Europe/Copenhagen")
-    clock = dt.datetime(2026, 10, 17, 12, 0, tzinfo=CPH)
-    _rides_beating_their_targets(aid)
-    _wellness(aid, last=clock.date(), worn_days=worn, resting_hr=48.0, sleep_s=27_000.0)
+def _headroom(flags: list[dict]) -> bool:
+    return any(f["flag"] == "headroom_candidate" and f["sport"] == "bike" for f in flags)
 
-    flags = _tool("week_review", {}, clock)["execution_flags"]["flags"]
-    assert any(f["flag"] == "headroom_candidate" and f["sport"] == "bike" for f in flags) is headroom
+
+@pytest.mark.parametrize(("nights", "headroom"), [(1, False), (19, False), (20, False), (21, True), (28, True)])
+def test_headroom_waits_for_a_reading_that_could_be_scored(nights, headroom):
+    """Four rides 8 % over their FTP targets at RPE 3, and HRV, resting HR and sleep observed on the
+    last ``nights`` nights. "Wellness clean" needs two channels whose reading could have flagged: resting
+    HR and sleep score from their 21st night (14 nights before the seven), the HRV trend from its 28th
+    (21). The code review's failure: with the first night 18 days before the Saturday, five nights in a
+    seven-day span counted as coverage, and headroom fired on a window where no channel could veto it;
+    the same held to the 20th night."""
+    aid = _athlete("Europe/Copenhagen")
+    _rides_beating_their_targets(aid)
+    _wellness(aid, last=SATURDAY.date(), worn_days=nights, resting_hr=48.0, sleep_s=27_000.0, hrv_ms=62.0)
+
+    flags = _tool("week_review", {}, SATURDAY)["execution_flags"]
+    assert flags["wellness_coverage"] is headroom
+    assert _headroom(flags["flags"]) is headroom
+
+
+def test_at_21_nights_a_resting_hr_7_day_high_withholds_the_headroom_it_allowed():
+    """The 21st night's resting HR is scored: 48 bpm on the first 14 nights and 58 on the last seven
+    put its 7-day mean high against the 14 nights before the seven, and that one channel withholds the
+    headroom the same rides raised on a flat resting HR (above)."""
+    aid = _athlete("Europe/Copenhagen")
+    _rides_beating_their_targets(aid)
+    _wellness(aid, last=SATURDAY.date(), worn_days=21, resting_hr=lambda back: 58.0 if back < 7 else 48.0,
+              sleep_s=27_000.0, hrv_ms=62.0)
+
+    flags = _tool("week_review", {}, SATURDAY)["execution_flags"]
+    assert flags["wellness_coverage"] is True
+    assert not _headroom(flags["flags"])
 
 
 def test_rides_beating_their_ftp_targets_raise_the_stale_anchor_and_its_retest():

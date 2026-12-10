@@ -25,7 +25,7 @@ from tests.traen.plan_items.seed import seed_item
 from tests.traen.plan_items.test_illness_days import CLOCK, TODAY, _illness
 from tests.traen.wellness_fixtures import add_garmin_day
 from traen.analytics import plan_measures as pm
-from traen.analytics.week import wellness_flags_for_days
+from traen.analytics.week import week_wellness
 from traen.analytics.wellness_view import (
     BAND_CFG,
     HRV_CONTEXT_DAYS,
@@ -204,7 +204,7 @@ def test_the_wellness_view_and_the_week_flags_with_every_reference_day_ill_read_
     ill = _open_illness_over_the_reach()
     with open_session() as s:
         view = get_wellness_view(s, days=7, end_date=TODAY, today=TODAY, ill_days=ill)
-        flags = wellness_flags_for_days(s, TODAY - timedelta(days=6), TODAY, today=TODAY, ill_days=ill)
+        flags = week_wellness(s, TODAY - timedelta(days=6), TODAY, today=TODAY, ill_days=ill).flags
     resting = view.days[-1].baselines["resting_hr"]
     assert resting.status == BaselineStatus.UNAVAILABLE and resting.gap_counts == {ILL_GAP: ILL_REACH_DAYS}
     assert view.hrv_trend.state == "insufficient_data" and view.hrv_trend.reference_n == 0

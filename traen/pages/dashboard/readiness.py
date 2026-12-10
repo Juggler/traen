@@ -58,6 +58,7 @@ from traen.analytics.wellness_view import (
     HRV_CONCERN_STREAK_DAYS,
     HRV_ILL_CONTEXT_DAYS,
     HRV_REFERENCE_COACHING_MIN_SAMPLES,
+    HRV_UNSCORED_STATES,
     METRIC_CFG,
     PERSISTENT_CHANNELS,
     ROLLING_7D_DAYS,
@@ -94,10 +95,6 @@ HRV_STATE_COPY: dict[HrvTrendState, str] = {
     "concern_candidate": f"7-day average below your usual range for {HRV_CONCERN_STREAK_DAYS} or more days",
     "alarm_candidate": f"7-day average well below your usual range for {HRV_ALARM_STREAK_DAYS} or more days",
 }
-#: The trend states that leave the HRV channel unscored on a day: too few nights for a trend or a
-#: reference (``wellness_view.compute_hrv_trend_signal``).
-_HRV_UNSCORED: frozenset[str] = frozenset({"insufficient_data", "provisional"})
-
 #: One night beyond the band, in a channel's adverse direction (``PERSISTENT_CHANNELS``).
 _ONE_NIGHT_BEYOND: dict[str, frozenset[str]] = {
     "high": frozenset({DeviationLevel.HIGH_STRONG, DeviationLevel.HIGH_EXTREME}),
@@ -115,8 +112,11 @@ _ROWS: tuple[tuple[str, str, WellnessMetric], ...] = (
 #: Each channel as the summary names it, in the panel's order.
 _NAMES: dict[str, str] = {HRV_CHANNEL: "HRV", "resting_hr": "resting HR", "sleep": "sleep"}
 #: Why a channel is unscored on the day read (:func:`_unscored`): a reference too short for a band,
-#: or fewer than five nights in the last seven.
-_NO_HISTORY = "too few nights in the last 4 weeks"
+#: or fewer than five nights in the last seven. The reference is the 28 nights before the last seven
+#: (D-34..D-7), so the line names those weeks, which the athlete can count on the chart: "the last 4
+#: weeks" read wrong where they held enough, as on a wearer's 20th night (20 nights in the last 4
+#: weeks, 13 in the reference).
+_NO_HISTORY = "too few nights in the 4 weeks before the last 7 days"
 _SHORT_WEEK = "too few nights in the last 7 days"
 #: The one statement the panel makes when nothing is outside the range: what it checked.
 ALL_CLEAR = "HRV, resting HR and sleep 7-day averages are within your usual range."
@@ -157,14 +157,14 @@ def _unscored(
     trend on the day read (None: no HRV that night); ``bands`` holds each other channel metric's
     band on the day read, for the metrics observed on it.
 
-    A short reference is "too few nights in the last 4 weeks": under 21 reference nights for the HRV
-    trend, under the chronic window's 14 nights for a 7-day mean (both references are the 28 nights
-    before the seven). Any other unscored reading has fewer than five nights in the last seven
+    A short reference is :data:`_NO_HISTORY`: under 21 reference nights for the HRV trend, under the
+    chronic window's 14 nights for a 7-day mean (both references are the 28 nights before the
+    seven). Any other unscored reading has fewer than five nights in the last seven
     (``HRV_TREND_MIN_SAMPLES``, ``ROLLING_7D_MIN_SAMPLES``)."""
     if channel == HRV_CHANNEL:
         if hrv is None:
             return f"no reading on {day_label(read_day)}"
-        if hrv.state not in _HRV_UNSCORED:
+        if hrv.state not in HRV_UNSCORED_STATES:
             return None
         return _NO_HISTORY if hrv.reference_n < HRV_REFERENCE_COACHING_MIN_SAMPLES else _SHORT_WEEK
     on_day = [band for metric, band in bands.items() if CHANNEL_OF_METRIC[metric] == channel]

@@ -156,6 +156,39 @@ def test_the_default_table_and_its_flags_name_each_metrics_unit(athlete):
     assert set(named) == {"hrv_7day_avg_ms", "sleep_efficiency_ratio"}
 
 
+@pytest.mark.parametrize("ill", [False, True], ids=["no-illness", "ill-nights-in-the-reference"])
+def test_the_7_day_mean_is_read_by_its_own_level_and_its_flag_says_when_ill_nights_left_its_reference(
+        athlete, ill):
+    """A week of short nights. The row reads ``roll7`` beside its own level, ``roll7_band``, scored
+    against the 28 nights before its seven, never against ``chronic_med``, which holds six of its
+    nights (E-S217): the table printed the two side by side with no 7-day word. With a recorded
+    illness inside that reference, which leaves its nights out and reaches back for 28 outside it,
+    the flag says so; it said "the 28 nights before the seven" of a reference reaching further back
+    (PR 1's review)."""
+    from tests.traen.plan_items.seed import seed_item
+    from tests.traen.plan_items.test_illness_days import _illness
+
+    with use_athlete(athlete), open_session() as s:
+        for back in range(7, 70):
+            add_garmin_day(s, TODAY - dt.timedelta(days=back), **_wobble(back))
+        for back in range(7):
+            add_garmin_day(s, TODAY - dt.timedelta(days=back), **{**_wobble(back), "sleep_min": 300.0})
+        if ill:
+            seed_item(s, "i_illwellness1", _illness("resolved", TODAY - dt.timedelta(days=20),
+                                                    TODAY - dt.timedelta(days=14)))
+    view = _mcp("wellness", CLOCK)
+    table = _table(view["metrics"])
+
+    assert table["sleep_duration_min"]["roll7_band"] == "low_extreme"
+    assert table["resting_hr_bpm"]["roll7_band"] == table["overnight_hrv_ms"]["roll7_band"] == "normal"
+    assert table["weight_kg"]["roll7_band"] == ""
+    (flag,) = view["flags"]
+    seven = " vs median 450.0 (28) of the 28 nights before the seven"
+    assert flag.endswith(seven + ", ill nights left out" if ill else seven), flag
+    newest = _mcp("wellness", CLOCK, detail=True)["days"][0]["baselines"]["sleep_duration"]
+    assert newest.get("rolling_7d_ref_ill_nights") == (7 if ill else None)
+
+
 def test_one_night_never_flags_whatever_its_band(athlete):
     """A single short night well below the band: the row's ``daily_band`` says it, and no flag does
     (WORKLOG D234, E-S218); nor does a 7-day mean within the band."""
@@ -341,8 +374,9 @@ def test_the_overview_reads_wellness_as_every_wellness_read_does(athlete, zone, 
     """``athlete_overview`` (a published tool) reads wellness in a pass of its own
     (``overview.collect``). It served the legacy -1 stress row as a reading, and today's
     stress and Body Battery low as a day's figure, in the daily table and the monthly means.
-    The daily table holds the overnight readings and the weigh-in alone (WORKLOG D234); the
-    monthly means still read stress, neither today's so far nor the -1."""
+    The daily table holds the overnight readings and the weigh-in alone, and the monthly means
+    those and the endurance score (WORKLOG D234), so neither prints stress or Body Battery; the -1
+    row is still read as a hole, and today's final night counts in its month."""
     from traen.analytics.overview.collect import collect
 
     sentinel = TODAY - dt.timedelta(days=2)
@@ -353,7 +387,7 @@ def test_the_overview_reads_wellness_as_every_wellness_read_does(athlete, zone, 
             day = TODAY - dt.timedelta(days=back)
             add_garmin_day(s, day, legacy_stress=-1.0 if day == sentinel else None, **_wobble(back))
         add_garmin_day(s, TODAY, overnight_hrv=58.0, stress=16.0, bb_low=31.0)  # the night, and the day so far
-    final_this_month = [_wobble(back)["stress"] for back in range(1, 14) if back != 2]
+    hrv_this_month = [58.0, *(_wobble(back)["overnight_hrv"] for back in range(1, TODAY.day))]
 
     text = _mcp("athlete_overview", clock, sections=["daily", "wellness"])["text"]
     days = {row["date"]: row for row in _rows_under(text, "date\tdow\tsessions\t")}
@@ -361,7 +395,8 @@ def test_the_overview_reads_wellness_as_every_wellness_read_does(athlete, zone, 
     assert not {"stress", "bb_lo", "bb_hi", "hrv7", "sleep_sc"} & set(days[str(TODAY)])
     assert "so far" not in text
     (october,) = [row for row in _rows_under(text, "month\tdays\twi\t") if row["month"] == "2026-10"]
-    assert october["stress"] == str(round(mean(final_this_month)))  # neither today so far nor -1
+    assert not {"stress", "bb_lo", "bb_hi"} & set(october)
+    assert october["hrv"] == str(round(mean(hrv_this_month)))  # today's night is final
 
     with time_machine.travel(clock, tick=False), use_athlete(athlete), open_session() as s:
         data = collect(s)
