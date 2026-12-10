@@ -98,6 +98,7 @@ class _Garmin:
 @pytest.fixture
 def athlete(monkeypatch):
     monkeypatch.setenv("GARMIN_VAULT_KEY", _KEY)
+    monkeypatch.setattr(compare.personal_api, "PERSONAL_API_LIVE", False)  # the check runs only before the switch
     aid = provision_user("luka@example.com")
     with use_athlete(aid):
         with open_session() as s:

@@ -22,9 +22,11 @@ The endpoint list and shapes are Garmin's OpenAPI description, "Garmin Connect P
 official client, ``garmin/connect-personal-api-python``. Garmin publishes no rate limit and may
 throttle without notice: a 429, like any failure, raises, and the fetch treats it as a vendor gap.
 
-``PERSONAL_API_LIVE`` decides whether a pull reads through the key. Until it is True, a stored key
-only feeds the side-by-side check (:mod:`traen.garmin.compare`) and the sync keeps the unofficial
-sign-in, so the switch happens once the two routes agree on real data.
+``PERSONAL_API_LIVE`` decides whether a pull reads through the key. It went on (WORKLOG D233) after
+the side-by-side check (:mod:`traen.garmin.compare`) found, over two weeks of real data in three
+runs, the same activities, every FIT byte for byte and every settled wellness reading equal, with
+nothing differing but fields the Personal API leaves out (:attr:`PersonalApiClient.lacks_listing_fields`).
+An athlete with no key keeps the unofficial sign-in.
 """
 
 from __future__ import annotations
@@ -39,9 +41,9 @@ TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 #: Where the athlete creates a key (Garmin's Personal API page names it).
 CREATE_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken"
 
-#: Whether pulls read through the athlete's Personal API key when one is stored. False while the
-#: side-by-side check runs (WORKLOG D219); flipped in its own change once the check is clean.
-PERSONAL_API_LIVE = False
+#: Whether pulls read through the athlete's Personal API key when one is stored (WORKLOG D233).
+#: Turning it off sends every pull back to the unofficial sign-in, which stays until it is retired.
+PERSONAL_API_LIVE = True
 
 #: Per-request timeout. Garmin's official client uses 30 s.
 TIMEOUT_S = 30.0
@@ -94,6 +96,11 @@ class PersonalApiClient:
     """A signed-in Personal API client for one athlete's key, answering the unofficial client's
     methods (the module docstring). Exchanges the key on construction, like the unofficial
     client's login; close it (or use it as a context manager) when the pull ends."""
+
+    #: Its listing and summary lack fields the unofficial client's carry, ``deviceId`` among them
+    #: (``traen garmin compare`` on production, 2026-12-09): the fetch keeps the stored ones and
+    #: takes the device from the FIT (``traen.sync.fetch``'s docstring).
+    lacks_listing_fields = True
 
     def __init__(self, key: str, *, http: httpx.Client | None = None) -> None:
         self._own_http = http is None

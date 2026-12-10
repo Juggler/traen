@@ -46,6 +46,7 @@ def test_no_garmin_at_all(client):
 
 
 def test_the_sign_in_is_the_route_until_a_key_is_live(client, monkeypatch):
+    monkeypatch.setattr(personal_api, "PERSONAL_API_LIVE", False)  # the state before the switch (D233)
     with use_athlete(client.athlete_id), open_session() as s:
         store.put_credentials(s, email="g@garmin.test", password="pw")
     assert client.get("/api/garmin").json()["route"] == "sign_in"
@@ -85,7 +86,7 @@ def test_a_key_garmin_could_not_be_asked_about_is_stored_unchecked(client, monke
     r = client.put("/api/garmin/key", json={"key": _SECRET, "expires_on": None})
     assert r.status_code == 200
     body = r.json()
-    assert body["check"] == "unchecked" and body["route"] == "none"
+    assert body["check"] == "unchecked" and body["route"] == "key"  # the next pull reads through it
     assert body["key"]["expires_on"] is None and body["key"]["expires_in_days"] is None
 
 

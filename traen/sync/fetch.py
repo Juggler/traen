@@ -5,14 +5,24 @@ detail, the weather) and upsert the raw rows; and the wellness range.
 three) and calls :func:`sync_activities` with the listing window and :func:`sync_wellness_range` with
 the wellness window. Nothing here transforms: a raw row whose payload changed in a way the transform
 can see is left ``processed = False`` for the service's transform loop.
+
+Through Garmin's Personal API (WORKLOG D219) the listing and the summary lack fields the unofficial
+client's carry: Garmin's bookkeeping flags, which nothing here reads, and the listing's ``deviceId``,
+which a retest's device condition and the data access read. A client that says so
+(``lacks_listing_fields``) has each stored row keep the keys its answer lacks
+(:func:`keep_stored_keys`), so a stored row loses nothing and an unchanged one is not rewritten, and a
+new row takes ``deviceId`` from its FIT's serial number (:func:`fit_serial`), the same number for a
+watch's recording (7 of 9 on production, 2026-12-10; the two others had no matching serial).
 """
 
 from __future__ import annotations
 
+import io
 import re
 import sys
 from datetime import date, timedelta, tzinfo
 
+import fitparse
 import structlog
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
@@ -116,6 +126,32 @@ def _answered_not_found(exc: BaseException) -> bool:
     return False
 
 
+def keep_stored_keys(new: dict, stored: dict | None, depth: int = 2) -> dict:
+    """``new`` with each key ``stored`` holds and ``new`` lacks, walked ``depth`` levels into the
+    dicts both hold. A value both hold is ``new``'s: only an absent key is kept."""
+    if not stored:
+        return new
+    merged = dict(new)
+    for key, value in stored.items():
+        if key not in merged:
+            merged[key] = value
+        elif depth > 1 and isinstance(merged[key], dict) and isinstance(value, dict):
+            merged[key] = keep_stored_keys(merged[key], value, depth - 1)
+    return merged
+
+
+def fit_serial(data: bytes) -> int | None:
+    """The recording device's serial number (``file_id.serial_number``), or None: Garmin's
+    ``deviceId`` for a watch's recording, where the Personal API's listing has none."""
+    try:
+        for message in fitparse.FitFile(io.BytesIO(data)).get_messages("file_id"):
+            serial = message.get_value("serial_number")
+            return serial if isinstance(serial, int) else None
+    except Exception:  # an unreadable file names no device
+        return None
+    return None
+
+
 def _fetch_extra(garmin_client, method: str, activity_id, retry_spent: bool) -> dict | None:
     """One rich-sync fetch (``get_activity``, the detail, or ``get_activity_weather``): the
     payload; ``{}`` for a definite empty answer (None, a 404) or a failure past the retry
@@ -137,6 +173,7 @@ def sync_activities(db: Session, garmin_client, start: date, end: date, *, zone:
     WIDE listing window (see :meth:`SyncService.sync`) costs no extra downloads at all.
 
     Returns ``(listed, new_count, fit_failures)``."""
+    partial = bool(getattr(garmin_client, "lacks_listing_fields", False))
     print(f"     Fetching activity list: {start} -> {end} ...", end="", flush=True, file=sys.stderr)
     activities = garmin_client.get_activities_by_date(start.isoformat(), end.isoformat())
     total = len(activities)
@@ -213,7 +250,7 @@ def sync_activities(db: Session, garmin_client, start: date, end: date, *, zone:
                 weather_data = _fetch_extra(garmin_client, "get_activity_weather", activity_id, retry_spent)
 
         created = _upsert_raw_activity(
-            db, raw, fit_bytes, detail_data, weather_data, fit_attempted=fit_attempted
+            db, raw, fit_bytes, detail_data, weather_data, fit_attempted=fit_attempted, partial=partial
         )
         if created:
             count += 1
@@ -231,6 +268,7 @@ def _upsert_raw_activity(
     weather_data: dict | None = None,
     *,
     fit_attempted: bool = False,
+    partial: bool = False,
 ) -> bool:
     """Insert a RawActivity if it doesn't exist. Returns True if created.
 
@@ -246,6 +284,9 @@ def _upsert_raw_activity(
     ``fit_attempted`` records that a FIT download was tried for this row, so
     a fruitless attempt increments ``fit_attempts`` and eventually stops
     being retried (see MAX_FIT_ATTEMPTS).
+
+    ``partial`` marks payloads that lack fields (the module docstring): the
+    stored row keeps them, and a ``deviceId`` comes from the FIT.
     """
     raw_id = raw_data.get("activityId")
     if not raw_id:
@@ -266,6 +307,13 @@ def _upsert_raw_activity(
             RawActivity.provider_activity_id == provider_id,
         )
     ).one_or_none()
+    if partial:
+        if existing:
+            raw_data = keep_stored_keys(raw_data, existing.raw_data)
+            if detail_data:
+                detail_data = keep_stored_keys(detail_data, existing.detail_data)
+        if "deviceId" not in raw_data and fit_bytes and (serial := fit_serial(fit_bytes)) is not None:
+            raw_data = {**raw_data, "deviceId": serial}
     if existing:
         values: dict = {}
         # `material` gates the re-transform (a FIT re-parse), NOT the write. The
