@@ -10,8 +10,8 @@ depends_on: [garmin-login, garmin-sync]
 Garmin's official Personal API gives each Garmin Connect user their own data with a key they create. The
 pull reads through it (WORKLOG D233) once a side-by-side check found the same activities, recordings
 and wellness as the old sign-in. It has no weather, no Endurance Score and no device id: the first reads
-as unknown, the second as not in the source, and the third comes from the recording file. A stored row
-keeps every field the official answer lacks. An athlete with no key keeps the old sign-in.
+as unknown, the second as not in the source, and the third comes from a Garmin recording file. A stored
+row keeps the fields the official answer is known to lack. An athlete with no key keeps the old sign-in.
 
 ## Works when
 
@@ -28,4 +28,4 @@ keeps every field the official answer lacks. An athlete with no key keeps the ol
   verified: tests/traen/garmin/test_sync.py::test_a_refused_key_on_the_live_route_is_a_failed_sign_in
 - AC-6: WHEN the official answer lacks a field THEN a stored row keeps it unchanged, and a new row takes
   its device id from its recording.
-  verified: tests/traen/garmin/test_personal_fetch.py::test_a_stored_row_keeps_what_the_official_answer_lacks_and_is_not_reprocessed, tests/traen/garmin/test_personal_fetch.py::test_a_new_activity_takes_its_device_from_the_fit
+  verified: tests/traen/garmin/test_personal_fetch.py::test_a_stored_row_keeps_what_the_official_answer_lacks_and_is_not_reprocessed, tests/traen/garmin/test_personal_fetch.py::test_a_new_activity_takes_its_device_from_a_garmin_fit_only

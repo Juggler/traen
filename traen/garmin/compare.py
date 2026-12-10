@@ -1,12 +1,13 @@
 """The side-by-side check (WORKLOG D219): does Garmin's Personal API hand traen what the unofficial
 sign-in stored?
 
-While ``personal_api.PERSONAL_API_LIVE`` is off, an athlete's stored key feeds only this check. It
-reads the last ``COMPARE_DAYS`` through the key and holds each answer against what the unofficial
-pull stored for the same thing: the activity listing (which activities, and each row's fields, less
-the keys Garmin's listing flips on its own, ``traen.sync.fetch._VOLATILE_LISTING_KEYS``), each
-activity's summary, each original FIT file by its hash, and each settled wellness day as the rows
-traen derives from it (value and status per metric, through the same extractors). It writes nothing.
+It ran while ``personal_api.PERSONAL_API_LIVE`` was off, and skips since the switch (WORKLOG D233),
+which its three runs on production decided. It reads the last ``COMPARE_DAYS`` through the key and
+holds each answer against what the unofficial pull stored for the same thing: the activity listing
+(which activities, and each row's fields, less the keys Garmin's listing flips on its own,
+``traen.sync.fetch._VOLATILE_LISTING_KEYS``), each activity's summary, each original FIT file by its
+hash, and each settled wellness day as the rows traen derives from it (value and status per metric,
+through the same extractors). It writes nothing.
 
 The report is counts and the NAMES of fields that differ, never a value, so it can go to the Job's
 log. Two differences are expected and listed apart, since the Personal API lacks them: the
@@ -33,7 +34,7 @@ from sqlalchemy import func, select
 from traen.db.models import RawActivity, WellnessMetric, WellnessObservation
 from traen.db.session import open_session
 from traen.garmin import personal_api, store
-from traen.sync.fetch import _transform_relevant, activity_date, fit_serial
+from traen.sync.fetch import _transform_relevant, activity_date, garmin_fit_serial
 from traen.sync.garmin_client import download_fit
 from traen.sync.wellness import GarminWellnessFetcher, _relabel_hrv_absence, extract_observations
 from traen.timezone import athlete_today, athlete_zone
@@ -179,7 +180,7 @@ def _compare_activities(client, start: dt.date, end: dt.date, zone) -> dict:
                 fit_equal += data is not None and hashlib.sha256(data).hexdigest() == digest
                 if data is not None and raw.get("deviceId") is not None:
                     device_compared += 1
-                    device_equal += str(fit_serial(data)) == str(raw["deviceId"])
+                    device_equal += str(garmin_fit_serial(data)) == str(raw["deviceId"])
     return {
         "official": len(official),
         "stored": len(stored),

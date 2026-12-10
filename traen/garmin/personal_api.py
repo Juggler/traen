@@ -25,7 +25,7 @@ throttle without notice: a 429, like any failure, raises, and the fetch treats i
 ``PERSONAL_API_LIVE`` decides whether a pull reads through the key. It went on (WORKLOG D233) after
 the side-by-side check (:mod:`traen.garmin.compare`) found, over two weeks of real data in three
 runs, the same activities, every FIT byte for byte and every settled wellness reading equal, with
-nothing differing but fields the Personal API leaves out (:attr:`PersonalApiClient.lacks_listing_fields`).
+nothing differing but fields the Personal API leaves out (:attr:`PersonalApiClient.listing_lacks`).
 An athlete with no key keeps the unofficial sign-in.
 """
 
@@ -97,10 +97,28 @@ class PersonalApiClient:
     methods (the module docstring). Exchanges the key on construction, like the unofficial
     client's login; close it (or use it as a context manager) when the pull ends."""
 
-    #: Its listing and summary lack fields the unofficial client's carry, ``deviceId`` among them
-    #: (``traen garmin compare`` on production, 2026-12-09): the fetch keeps the stored ones and
-    #: takes the device from the FIT (``traen.sync.fetch``'s docstring).
-    lacks_listing_fields = True
+    #: The fields its listing and summary lack that the unofficial client's carry, as dotted paths:
+    #: every difference three runs of ``traen garmin compare`` found on production (2026-12-09/10),
+    #: none of them a value. The fetch keeps a stored row's value at exactly these paths, and takes
+    #: ``deviceId`` from a Garmin FIT (``traen.sync.fetch``'s docstring); any other key an answer
+    #: leaves out is gone at Garmin too (a cleared RPE), so it is not brought back.
+    listing_lacks = frozenset({
+        "atpActivity", "courseId", "deviceId", "hasHeatMap", "hasIntensityIntervals", "hasPolyline",
+        "hasSplits", "purposeful", "timeZoneId", "userPro", "userRoles", "activityType.isHidden",
+        "activityType.restricted", "activityType.trimmable", "activityType.usesConnectedGps",
+        "eventType.sortOrder",
+    })
+    summary_lacks = frozenset({
+        "activityTypeDTO.isHidden", "activityTypeDTO.restricted", "activityTypeDTO.trimmable",
+        "activityTypeDTO.usesConnectedGps", "eventTypeDTO.sortOrder", "timeZoneUnitDTO.factor",
+        "timeZoneUnitDTO.unitId", "timeZoneUnitDTO.unitKey", "metadataDTO.agentApplicationInstallationId",
+        "metadataDTO.agentString", "metadataDTO.associatedCourseId", "metadataDTO.associatedWorkoutId",
+        "metadataDTO.deviceApplicationInstallationId", "metadataDTO.deviceMetaDataDTO",
+        "metadataDTO.diveNumber", "metadataDTO.groupRideUUID", "metadataDTO.hasChartData",
+        "metadataDTO.hasHeatMap", "metadataDTO.hasHrTimeInZones", "metadataDTO.hasIntensityIntervals",
+        "metadataDTO.hasPolyline", "metadataDTO.hasPowerTimeInZones", "metadataDTO.hasSplits",
+        "metadataDTO.isAtpActivity", "metadataDTO.sessionResultType", "metadataDTO.thirdPartyGymEquipment",
+    })
 
     def __init__(self, key: str, *, http: httpx.Client | None = None) -> None:
         self._own_http = http is None
