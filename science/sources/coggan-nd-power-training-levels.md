@@ -18,4 +18,4 @@ Written for cycling power. The page does not say which CR10 scale it uses. Read 
 
 ## Used by
 
-E-S128, E-S129, E-S130, E-S142
+E-S128, E-S129, E-S130, E-S142, E-S226

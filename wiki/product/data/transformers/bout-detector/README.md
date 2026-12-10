@@ -8,16 +8,16 @@ depends_on: [intensity-domains]
 # Bout detector
 
 The bout detector reads a session's intensity second by second against the athlete's boundaries (first
-threshold below, threshold above) and finds the periods of deliberate work. An easy start or end of up
-to 20 minutes is stripped; a longer one is not, though its easy seconds form no bout. An easy stretch of
-30 seconds or more ends a bout.
+threshold, threshold) and finds the periods of deliberate work. An easy start or end of up
+to 20 minutes is stripped. An easy stretch of 30 seconds or more ends a bout.
 
-On a run or ride, laps the athlete pressed mark the bouts, while auto-laps are only distance markers. A
-swim always takes its laps, since its per-second speed is the least trustworthy stream. A paused rest
-still separates two reps; a sensor dropout neither ends a bout nor reads as easy.
+On a run or ride, laps the athlete pressed mark the bouts, auto-laps never. A swim always takes its laps,
+its per-second speed being the least trustworthy stream. A paused rest still separates two reps; a sensor
+dropout neither ends a bout nor reads as easy.
 
 Each bout gets its seconds in each [intensity band](../../intensity/intensity-domains/README.md), and the
-session a structure: continuous, long, short or micro intervals, sprint repeats, or stochastic.
+session a structure: continuous, long, short or micro intervals, sprint repeats, or stochastic. On power or
+speed, three or more bouts below tempo are one effort, a run's only if its grade shows no hills.
 
 ## Works when
 

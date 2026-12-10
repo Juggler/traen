@@ -10,17 +10,15 @@ depends_on: [perceived-effort]
 Three descriptions of how a session went, none a verdict on its own.
 
 The efficiency factor is output per heartbeat: a ride's weighted power or a run's speed (grade-adjusted
-where Garmin sends it) over heart rate; a swim or strength session has none. Its trend
-compares steady aerobic sessions of 30 minutes or more, three a side: higher, lower or stable (inside
-5 % for runs, 8 % for rides), each side's medians beside it. The runs' [HR at
-pace](easy-run-hr-at-pace/README.md) takes the pace mix out.
+where Garmin sends it) over heart rate; swims and strength have none. Its trend compares steady
+aerobic sessions of 30 minutes or more, three a side: higher, lower or stable (within 5 % for runs, 8 %
+for rides), with medians. The runs' [HR at pace](easy-run-hr-at-pace/README.md) takes the pace mix out.
 
-Decoupling is how far output per heartbeat falls between the halves of a steady effort. A swim, an
-interval session or one under 40 paired minutes has none.
+Decoupling is the fall in output per heartbeat between a steady effort's halves, less a cool-down whose
+heart rate falls. Swims, intervals or under 40 paired minutes have none; no flag reads it.
 
 The reported [effort](../../intensity/perceived-effort/README.md) is set against what that output
-usually costs: higher reads as possible overreach, lower as headroom; a session measured only by heart
-rate gets none.
+usually costs: higher reads as possible overreach, lower as headroom; a heart-rate-only session has none.
 
 ## Works when
 
@@ -36,8 +34,8 @@ rate gets none.
   gives.
   verified: tests/traen/analytics/test_efficiency.py::test_a_legacy_run_and_a_new_run_read_the_same_decoupling
 - AC-5: WHEN either half of a steady run holds fewer than 20 minutes of paired readings THEN it has no
-  decoupling, and a 30-minute ride's drift raises no strain flag.
-  verified: tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_steady_run_needs_1200_pairs_in_each_half, tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_heart_rate_dropout_in_one_half_takes_a_50_min_runs_figure_away, tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_30_min_ride_with_8_pct_drift_raises_no_high_hr_drift
+  decoupling, and no drift raises a strain flag.
+  verified: tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_steady_run_needs_1200_pairs_in_each_half, tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_heart_rate_dropout_in_one_half_takes_a_50_min_runs_figure_away, tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_ride_with_8_pct_drift_stores_its_figure_over_40_paired_minutes_and_no_strain, tests/traen/transformers/test_domain_classifier.py::TestStrainFlag::test_a_3_h_ride_drifting_8_pct_stores_no_strain_label
 - AC-6: WHEN the warm-up found is shorter than 10 minutes, or none was found, THEN the first 10 minutes stay
   out of the decoupling, and a steady start from standstill reads no drift.
   verified: tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_warm_up_under_10_minutes_is_extended_to_10, tests/traen/transformers/test_garmin_transformer.py::TestAerobicDecoupling::test_a_standing_start_stores_no_drift

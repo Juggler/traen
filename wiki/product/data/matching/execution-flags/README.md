@@ -9,8 +9,8 @@ depends_on: [interval-adherence, wellness-baselines, glitch-flags, efficiency]
 
 Per sport, 28 days of done runs, rides and swims are read, effort against that output's usual cost:
 
-- **Overreach**: sessions cost more than usual (three rated or more), and two steady ones show 5 % heart-rate
-  drift, or two fall under target. Confirmed by an HRV concern within 7 days whose 7 nights hold no ill day.
+- **Overreach**: sessions cost more than usual (three rated or more), and two fall under target; heart-rate
+  drift is no evidence. Confirmed by an HRV concern within 7 days whose 7 nights hold no ill day.
 - **Headroom**: three power or pace targets beaten at less cost than usual, two wellness channels scored,
   none persistently adverse. Confirmed over two weeks, 90 % of due sessions done.
 - **Low threshold**: three sessions beat power or pace targets at no extra reported cost or unrated; a retest
@@ -35,3 +35,6 @@ glitch-flagged recording is no evidence. The cut-offs are heuristics.
 - AC-5: WHEN a 7-day mean has fewer than 14 nights before its seven, or an HRV trend fewer than 21, THEN that
   channel could not be scored and headroom waits; a reading scored adverse withholds it.
   verified: tests/traen/app/test_week_review_execution_flags.py::test_headroom_waits_for_a_reading_that_could_be_scored, tests/traen/app/test_week_review_execution_flags.py::test_at_21_nights_a_resting_hr_7_day_high_withholds_the_headroom_it_allowed, tests/traen/app/test_week_review_execution_flags.py::test_the_hrv_trend_counts_once_its_reference_holds_21_nights, tests/traen/app/test_week_review_execution_flags.py::test_each_channel_needs_its_seven_day_minimum_of_nights
+- AC-6: WHEN two long rides drift 8 % beside sessions rated hard and none falls under target THEN no overreach is
+  raised; two under target raise it.
+  verified: tests/traen/analytics/test_execution_flags.py::test_long_rides_drifting_8_pct_beside_a_hard_rated_block_raise_no_overreach, tests/traen/analytics/test_execution_flags.py::test_the_under_target_leg_needs_two_sessions_beside_a_hard_rated_block
