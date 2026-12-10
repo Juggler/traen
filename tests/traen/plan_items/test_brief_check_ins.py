@@ -212,7 +212,7 @@ def test_the_fallback_keeps_the_check_ins_whole_before_the_goals_and_phase_and_c
         seen.append(_state(brief))
         if not _state(brief)[0]:
             (line,) = [line for line in _due(brief.text).splitlines() if "check-in" in line]
-            assert line == f"3 active check-ins cut to fit; no answer today: {knee}; list_interactions reads them"
+            assert line == f"3 check-ins cut to fit; no answer today: {knee}"
             assert brief.cut[-1] == CHECK_INS_CUT and "the rest to the index counts" in brief.cut
         if brief.over_budget:
             break
@@ -230,4 +230,4 @@ def test_with_the_never_cut_part_alone_over_the_check_ins_are_cut_to_one_line(en
     brief = _brief(engine, max_chars=200)
     assert brief.over_budget and brief.cut == ["the rest to the index counts", CHECK_INS_CUT]
     assert "over budget: the never-cut part alone is" in brief.text
-    assert "3 active check-ins cut to fit; no answer today: " in _due(brief.text)
+    assert "3 check-ins cut to fit; no answer today: " in _due(brief.text)

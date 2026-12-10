@@ -12,8 +12,8 @@ on when it is not daily, "no answer today" when Today asks it today and it has n
 the last seven days, then its question, cut to the line. Each answer is dated; a score or yes/no shows
 as given, a written answer only as "text". A day with no answer is left out, and no answer is added to
 or averaged with another. The newest answer day stays in the dose. When the brief cannot fit with the
-lines whole, even with the goals and phase left out, they become one line: how many are active, which
-wait today, and where to read them.
+lines whole, even with the goals and phase left out, they become one line: how many are active and
+which wait today. WORKLOG D236.
 
 ## Works when
 

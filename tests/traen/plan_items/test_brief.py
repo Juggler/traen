@@ -542,7 +542,10 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # alone 24,114 with the note). With 4a and 4b, on the peak day the three lines print whole (483 characters at
 # character 9,389, 2.1 % of the brief) and the goals and phase are left out: the brief 22,543. On the
 # label-heavy day they do not fit even with goals and phase left out, so the fallback cuts them to one line
-# (91 at 11,198, 0.4 %): the brief 23,948, within the budget (2026-12-10).
+# (91 at 11,198, 0.4 %): the brief 23,948, within the budget (2026-12-10). Joined with D235, whose trims left
+# the label-heavy day at its largest 23,946 (54 to spare), that line went over: 24,101, over budget. The cut
+# line names no tool since (D236): the peak day 22,627, the three lines 483 at 9,473 (2.1 %), goals and phase
+# left out; the label-heavy day 23,995, the line 54 at 11,282 (0.2 %) (2026-12-10).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:
@@ -562,8 +565,7 @@ def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine,
     assert peak.fixed_chars - dose <= FIXED_MARK_CHARS
     if labelled:
         assert peak.cut[-1] == CHECK_INS_CUT
-        cut = f"3 active check-ins cut to fit; no answer today: {ids['long run']}; list_interactions reads them"
-        assert lines == [cut]
+        assert lines == [f"3 check-ins cut to fit; no answer today: {ids['long run']}"]
         return
     # The athlete's answers before what the plan is for: part 4 whole, the goals and the phase left out.
     assert CHECK_INS_CUT not in peak.cut and LEFT_OUT in peak.text.split("\n\n")[0]

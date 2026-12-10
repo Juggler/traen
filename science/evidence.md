@@ -314,7 +314,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none (for the action)
 - **Checked:** 2026-11-13, by sport-science-reviewer, for WP35 pre review (summary from a search)
 - **Used in:** `plugins/traen/skills/athlete-notes/SKILL.md` (point 5) and the rule's `missing_report`, "not stated"
-  with no default (`traen/schemas/plan_items.py`); the floor left with plugin 3.0.0 (WORKLOG D120); **Status:** current
+  with no default (`traen/schemas/plan_items.py`); `traen/coach/items/brief.py` (`check_in_lines`: a day with no
+  answer is left out, never filled; E-S222); the floor left with plugin 3.0.0 (WORKLOG D120); **Status:** current
 
 ### E-S27: Cardiac, illness and energy-availability red flags call for medical evaluation and cover all training
 - **Claim:** exertional syncope, chest pain or tightness and palpitations call for prompt medical evaluation (ESC 2020
@@ -2365,3 +2366,21 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-10, by sport-science-reviewer, recovery-readiness PR 1 re-review (MDPI full text via
   summariser)
 - **Used in:** E-S183; **Status:** current
+
+### E-S222: Self-reported items are read one by one and dated; prior-week running pain predicted injury
+- **Claim:** within studies, subjective well-being measures responded to training load more sensitively and
+  consistently than objective ones in 22 of 54, and where the two differed (46 % of studies) 85 % favoured the
+  subjective; folding subscales into a total "typically resulted in reduced sensitivity" (one in five studies
+  reporting both saw a change in a subscale only). In 643 amateur runners over 16 weeks, pain related to running in
+  the prior 7 days was the top feature of an injury model (no pain to moderate: OR 2.3 and 2.5). So the brief prints
+  each check-in's answers apart, each dated, none combined into a total or a mean, a missing day left missing
+  (E-S26). The 7-day window follows Fontana's prior-week item; its length is a product heuristic.
+- **Source:** [Saw, Main & Gastin 2016](sources/saw-2016-subjective-objective-measures.md),
+  [Fontana, Egbert & Toresdahl 2026](sources/fontana-2026-marathon-injury-prediction.md) (both from the 2026-12-10
+  review's digest, which read the full texts; citations checked against PubMed); E-S26
+- **Strength:** systematic review (items read apart: group-level, mostly trained athletes, before wearables); study
+  (prior-week pain: one cohort, weekly surveys, injury self-reported); none for the window's length
+- **Checked:** 2026-12-10, by sport-science-reviewer, for recovery-readiness PR 2a (pre: "4a approve"; should 5: date
+  each answer, keep a missing day missing, never combine items into a total); the post-review to confirm
+- **Used in:** `traen/coach/items/brief.py` (`check_in_lines`, `CHECK_IN_DAYS`), `traen/interactions/store.py`
+  (`answer_figure`); **Status:** current

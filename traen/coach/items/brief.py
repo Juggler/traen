@@ -438,7 +438,8 @@ def due_lines(ctx: _Context) -> list[str]:
     return lines
 
 
-#: The days of answers a check-in's line carries: today and the six days before it.
+#: The days of answers a check-in's line carries: today and the six days before it, as the prior-week item
+#: E-S222 rests on; the length itself a heuristic.
 CHECK_IN_DAYS = 7
 #: The fallback's last resort for part 4's check-ins, named in ``cut`` when made (:func:`build_brief`).
 CHECK_INS_CUT = "check-ins to one line"
@@ -459,9 +460,11 @@ def check_in_lines(ctx: _Context) -> CheckInLines:
     :data:`CHECK_IN_DAYS` days, each dated ``MM-DD`` and oldest first, then the prompt, the line clipped
     to ``LINE_MAX``. A 0-10 score and yes/no print as stored, any other answer as ``text``
     (``store.answer_figure``): the athlete's words never print. A day with no answer is left out, never
-    filled, and no answer is summed or averaged with another, of its check-in or another (E-S26; Saw
-    2016: a total hides what a single item shows). Cut, they are one line: how many are active, the
-    ids with no answer today, and the tool that reads them."""
+    filled, and no answer is summed or averaged with another, of its check-in or another (E-S26, E-S222:
+    a total hides what a single item shows). Cut, they are one line: how many are active and the
+    ids with no answer today. It names no tool: the skill's description, in every conversation, names
+    ``list_interactions`` as the read before planning, and at the size fixtures at their largest the
+    pointer did not fit (WORKLOG D236)."""
     from traen.interactions import schedule, store
 
     active = store.active_check_ins(ctx.session, ctx.today)
@@ -480,10 +483,10 @@ def check_in_lines(ctx: _Context) -> CheckInLines:
             parts.append("no answer today")
         parts += [f"last {CHECK_IN_DAYS} days: {said or 'none'}", _one_line(question.prompt)]
         lines.append(_clip(" · ".join(parts)))
-    count = f"{len(active)} active check-in{'s' if len(active) > 1 else ''} cut to fit"
+    cut = f"{len(active)} check-in{'s' if len(active) > 1 else ''} cut to fit"
     if waiting:
-        count += f"; no answer today: {', '.join(waiting)}"
-    return CheckInLines(lines, [f"{count}; list_interactions reads them"])
+        cut += f"; no answer today: {', '.join(waiting)}"
+    return CheckInLines(lines, [cut])
 
 
 # ── part 5: goals ────────────────────────────────────────────────────────────
