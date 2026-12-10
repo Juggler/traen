@@ -2375,7 +2375,26 @@ The checked claims traen's rules rest on. The rules for this file and the source
   `slope_k`, `STANDING_ABOVE_RESTING`, `SPEED_BAND`, `CURRENT_DAYS`, `REFERENCE_DAYS`, `MIN_RUNS`, the wrist sensor,
   trail runs, runs with no GPS fix and the reference's ill days left out); `traen/analytics/efficiency.py`
   (`EfTrend`'s words, the definition's caveat both ways, each side's medians); `traen/analytics/overview/prepare.py`
-  (`_EF_RUN_BAND`: Friel's Z2, the narrow band); **Status:** current
+  (`_EF_RUN_BAND`: Friel's Z2, the narrow band); `traen/analytics/latest_readings.py` (`Since`: a closed illness's
+  days and the sessions since, named, never judged, D237); **Status:** current
+
+### E-S220: Sessions ending within about 4 h of habitual sleep onset move that night's HR, HRV and sleep
+- **Claim:** 14,689 WHOOP users (37.9 y), 4.08 million nights; timing "relative to each individual's habitual sleep
+  onset"; bouts ending ≥4 h before onset "are not associated with changes in sleep"; maximal vs light strain ending
+  2 h before: RHR +3.9 bpm (6.8 %), HRV −14.1 %; larger with strain; light sessions near onset also raised RHR (~2 bpm).
+  traen's habitual onset is the median of the athlete's stored sleep starts over the 28 nights before (Garmin's own
+  start, read back from the stored end, minutes and efficiency), from 14 nights; the 28 and 14 are heuristics. On the
+  athlete's 2026 snapshot (repo measurement): the last finish after 22:00 on 64 of 238 training days (26.9 %), after
+  23:00 on 13 (5.5 %), median 20:19; the next morning after a finish at 22:00 or later vs before 19:00, 26 min less
+  sleep (64 vs 96 mornings; 35 min over all years, 489 vs 563), HRV 2.3 % lower (2.6 %, 80 vs 131 nights), RHR +0.4
+  bpm (+0.2): associations, not adjusted for the session's strain. Sleep and HRV are the watch's estimates (E-S214,
+  E-S216).
+- **Source:** [Leota 2025](sources/leota-2025-exercise-timing-sleep.md); E-S214, E-S216; repo measurement
+- **Strength:** study (cohort, wearable; WHOOP-employed co-authors)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for recovery-readiness (pre; PMC12000559); the finishes and
+  next mornings measured by the PR 3 build
+- **Used in:** `traen/analytics/evening_finish.py` (`LATE_HOURS`, `ONSET_NIGHTS`, the dose's `latest` evening clause);
+  `traen/analytics/session_analysis/context.py` (`evening_before`); the overview's `end` column; **Status:** current
 
 ### E-S221: Across a 2-week overload, recreational runners' 7-day nocturnal HR, RMSSD and sleep time did not change at group level
 - **Claim:** 24 recreational runners (38.6 ± 6.5 y), Polar Vantage V2; 3-week baseline, 2-week overload (+80 %
