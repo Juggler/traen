@@ -31,8 +31,9 @@ recomputes a complete ``cp_multi_trial`` / ``cs_multi_trial`` battery from one
 trial activity per trial, inside the spacing the registry declares, and fits
 the form the reference states; :func:`review_output` here is the
 single-activity dispatcher, and it REFUSES ``ftp_ramp`` by name because the
-reference gives its formula but not the rule for reading a stage off the file
-(``config.PROTOCOL_REVIEW_REFUSALS``). Every review returns its provenance —
+reference gives its formula but not the rule for reading a stage off the file, and
+the talk tests because their stage is the athlete's speech, the refusal saying how
+to declare one (``config.PROTOCOL_REVIEW_REFUSALS``, D254). Every review returns its provenance —
 which activities and laps, the number each came from, the gates it passed — and
 a refusal names what is missing. The helpers the three share live here.
 """

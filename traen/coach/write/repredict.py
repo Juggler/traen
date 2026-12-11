@@ -36,6 +36,10 @@ REPREDICT_AUTHOR = "system"
 #: was reached. Loads, minutes of distance bouts, expected HR and output carry anchor values.
 _RULE_KEYS = ("computed_class", "class_source", "resolution", "effective_intensity", "effective_by")
 
+#: The share a record's load may move by, read again under its own inputs, before a rule moved it
+#: (WORKLOG D255(b): a bout rated 6 carries about 0.75 of its old load and may keep its class).
+_LOAD_TOLERANCE = 0.01
+
 
 class RepredictOutcome(BaseModel):
     """One session whose prediction a repredict re-issues (or, dry, would)."""
@@ -47,6 +51,8 @@ class RepredictOutcome(BaseModel):
     sport: str
     class_before: str | None
     class_after: str | None
+    intensity_before: str | None = None
+    intensity_after: str | None = None
     load_before: float | None
     load_after: float | None
 
@@ -90,10 +96,27 @@ def _reissue_under_own_inputs(model: PlannedSession, record: dict | None) -> dic
     return prediction_for_write(model, snapshot, failed=None)
 
 
-def _class_and_load(record: dict | None) -> tuple[str | None, float | None]:
+def _rule_load(record: dict | None) -> float | None:
+    """The record's load when its own inputs set it, else None: a load on an HR rung (``hr_*`` in its
+    basis) reads the executed instrument and resting HR, which a record does not store, so a re-issue
+    under its own inputs cannot reproduce it."""
+    load = (record or {}).get("load") or {}
+    if any(str(token).startswith("hr_") for token in load.get("basis") or ()):
+        return None
+    return load.get("tss")
+
+
+def _load_moved(old: dict, again: dict) -> bool:
+    """Whether a rule moved the load: read again under the record's own inputs, it differs by more than
+    :data:`_LOAD_TOLERANCE` of itself (WORKLOG D255(b))."""
+    before, after = _rule_load(old), _rule_load(again)
+    return before is not None and after is not None and abs(after - before) > _LOAD_TOLERANCE * max(before, 1.0)
+
+
+def _class_intensity_and_load(record: dict | None) -> tuple[str | None, str | None, float | None]:
     record = record or {}
     analysis, load = record.get("analysis") or {}, record.get("load") or {}
-    return analysis.get("computed_class"), load.get("tss")
+    return analysis.get("computed_class"), analysis.get("effective_intensity"), load.get("tss")
 
 
 def repredict_sessions(
@@ -116,7 +139,9 @@ def repredict_sessions(
     scored against. So only a session dated today or later with no matched activity (the past/done
     guard's own test, ``past_guard``) is a candidate, and only one whose record, read again under its
     OWN stored anchors and zone sets by today's rules, decides differently (its class, how it was
-    reached, its expected RPE labels: :func:`_rule_reading`) is re-issued, with today's anchors. A
+    reached, its effective intensity, its expected RPE labels: :func:`_rule_reading`; or its load, by
+    more than 1 %, where no HR rung set it: :func:`_load_moved`, WORKLOG D255) is re-issued, with
+    today's anchors. Each outcome names its class, effective intensity and load before and after. A
     changed anchor alone issues nothing, as D1 holds. A session with no record, or a "not predicted"
     one, gets one when it can now be predicted; a prediction that fails now never replaces a record
     (``failed``). A failed anchor read refuses the whole run. A stored session that no longer
@@ -168,12 +193,15 @@ def repredict_sessions(
             # A rule changed only where the old record's own inputs now read differently: a moved
             # anchor alone issues nothing (D1), however much it moves the load or the expected HR.
             again = _reissue_under_own_inputs(model, old)
-            if again is None or again.get("status") != "predicted" or _rule_reading(again) == _rule_reading(old):
+            if again is None or again.get("status") != "predicted" or (
+                _rule_reading(again) == _rule_reading(old) and not _load_moved(old, again)
+            ):
                 continue
         fresh[sid] = new
-        (cb, lb), (ca, la) = _class_and_load(old), _class_and_load(new)
+        (cb, ib, lb), (ca, ia, la) = _class_intensity_and_load(old), _class_intensity_and_load(new)
         outcomes.append(RepredictOutcome(
-            session_id=sid, date=on, sport=model.sport, class_before=cb, class_after=ca, load_before=lb, load_after=la,
+            session_id=sid, date=on, sport=model.sport, class_before=cb, class_after=ca, intensity_before=ib,
+            intensity_after=ia, load_before=lb, load_after=la,
         ))
     outcomes.sort(key=lambda o: (o.date, o.session_id))
     unchanged = len(live) - len(fresh) - (failed - invalid)

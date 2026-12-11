@@ -100,7 +100,7 @@ def _days(iso: str, plan: Sequence[WeekFile], **kwargs) -> list[str]:
 
 def _first(rest: str, in_a_row: str) -> str:
     """The days' first line: ``rest`` the planned rest days and what they held."""
-    return (f"planned rest days {rest} · training days in a row (recorded to yesterday, then "
+    return (f"planned rest days {rest} · training days in a row (done to yesterday, then "
             f"planned): {in_a_row}")
 
 

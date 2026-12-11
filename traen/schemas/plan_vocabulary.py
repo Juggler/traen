@@ -257,7 +257,10 @@ WORKOUT_TYPE_TABLE: Mapping[str, Mapping[str, WorkoutTypeIntent]] = MappingProxy
     }),
     "swim": MappingProxyType({
         "recovery": _checks("recovery", "endurance"),
-        "aerobic_endurance": _checks("endurance"),
+        # An aerobic set may sit in Tempo, 0.90-0.95 of CSS (Swim Smooth's steady, CSS +6 s/100 m, does for a
+        # CSS faster than about 1:54/100 m; E-S42, E-S249): never a mismatch, never hard by its class, but
+        # quality, not easy (WORKLOG D256, the analysis's ``_effective``).
+        "aerobic_endurance": _checks("endurance", "tempo"),
         "threshold_css": _checks("threshold"),
         "vo2_aerobic_power": _checks("vo2max"),
         "sprint_speed": _checks("sprint", "vo2max"),
@@ -275,3 +278,30 @@ def workout_type_intent(sport: str, workout_type: str | None) -> WorkoutTypeInte
     if not workout_type:
         return None
     return WORKOUT_TYPE_TABLE.get(sport, {}).get(workout_type.lower())
+
+
+#: The computed classes an easy workout type is checked against, and nothing above them.
+_EASY_CLASSES: frozenset[ComputedClass] = frozenset({"recovery", "endurance"})
+
+
+#: What an easy type may read beside an easy class and stay an easy-intent type: a run's long its finish
+#: (mixed), a swim's aerobic set its Tempo zone (D256; that session reads quality, not easy). Pinned per
+#: sport by ``test_easy_intent_types``.
+_EASY_BESIDE: frozenset[ComputedClass] = frozenset({"mixed", "tempo"})
+
+
+def _easy_intent(sport: str, types: Mapping[str, WorkoutTypeIntent]) -> frozenset[str]:
+    return frozenset(
+        workout_type for workout_type, intent in types.items()
+        if intent.compatible is not None and intent.compatible & _EASY_CLASSES
+        and intent.compatible <= _EASY_CLASSES | _EASY_BESIDE
+    )
+
+
+#: The workout types that intend easy work, per sport (D245): every type :data:`WORKOUT_TYPE_TABLE` checks
+#: as recovery or endurance, alone or beside :data:`_EASY_BESIDE`. Run easy, recovery, long; bike
+#: endurance, recovery; swim aerobic_endurance, recovery. A type the table cannot check (fartlek,
+#: race_prep, mixed, a swim's race_pace) is not easy intent, whatever its label's intensity.
+EASY_INTENT_TYPES: Mapping[str, frozenset[str]] = MappingProxyType({
+    sport: _easy_intent(sport, types) for sport, types in WORKOUT_TYPE_TABLE.items()
+})

@@ -95,7 +95,7 @@ def test_the_dose_and_block_parts_come_second_and_third_and_are_never_cut(engine
     def first(prefix: str) -> int:
         return next(n for n, line in enumerate(lines) if line.startswith(prefix))
 
-    at = first("intensity_28d: ")
+    at = first("time_in_zone_28d: ")
     assert first("absorbed_28d:") < at < first("2026-W48 this week: ")
     assert lines[at + 1].startswith("anchors: threshold_pace ")
     assert lines[at + 2].startswith("deviations_28d: ")

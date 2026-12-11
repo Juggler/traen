@@ -398,18 +398,20 @@ def test_the_round_trip_read_leaves_it_out_and_a_verbatim_resubmission_changes_n
     assert _stored_general("s_effw000051")["effective_intensity"] == "hard"
 
 
-# ── only clean minutes bind (the W1b continuation, after the phase-4 census) ──
+# ── only clean minutes bind, and hard work authored by RPE is hard ─────────────
 #
 # A table change alone turned 14 RPE-authored aerobic swims into key sessions on
 # production. RPE-resolved minutes rest on population tables (about +-2 points, V-B4) and
-# move with conventions, so structure-hard counts only a CLEAN resolution, the mismatch
-# flag's own evidence bar; an approximate session keeps its label's word, and its row
-# still shows what its RPE reads.
+# move with conventions, so the structure's READING counts only on a CLEAN resolution, the
+# mismatch flag's own evidence bar; an approximate session's row still shows what its RPE
+# reads. The author's own rating is another matter (WORKLOG D255, E-S247): work authored at
+# RPE 7 or more on 10 min or more makes an approximate session hard. Below 7 the label's word
+# stands, which keeps those aerobic swims easy.
 
 
-def _rpe_vo2_run(label: str = "easy", **kw) -> dict:
-    """6 x 4 min at RPE 10 in a 49-min run: approximate (24 min from the RPE)."""
-    return session_dict("run", label, warmup(15), rep(6, seg(min_=4, rpe=10), rest(min_=2)), cooldown(10), **kw)
+def _rpe_vo2_run(label: str = "easy", rpe: int = 10, **kw) -> dict:
+    """6 x 4 min at RPE ``rpe`` (10) in a 49-min run: approximate (24 min from the RPE)."""
+    return session_dict("run", label, warmup(15), rep(6, seg(min_=4, rpe=rpe), rest(min_=2)), cooldown(10), **kw)
 
 
 def _rpe_vo2_ride(label: str = "mixed", **kw) -> dict:
@@ -417,7 +419,9 @@ def _rpe_vo2_ride(label: str = "mixed", **kw) -> dict:
     return session_dict("bike", label, warmup(), rep(5, seg(min_=4, rpe=7), rest(min_=4)), cooldown(), **kw)
 
 
-def test_an_approximate_session_is_never_structure_hard_through_its_rpe_minutes():
+def test_an_approximate_session_is_hard_by_its_authored_rpe_and_its_reading_binds_nothing():
+    """6 x 4 min at RPE 10 under an easy label: 24 min of work authored at 7 or more, so hard by
+    structure (it was pinned easy by label before D255). Its vo2max reading still binds nothing."""
     from traen.analytics.prescription.analysis import analyse_session
 
     parsed = parse_week_text(week_text(_rpe_vo2_run())).sessions[0]
@@ -426,31 +430,36 @@ def test_an_approximate_session_is_never_structure_hard_through_its_rpe_minutes(
     # The RPE reading still shows, for information ...
     assert a.computed_class == "vo2max" and a.label_minutes.get("vo2max") == pytest.approx(24.0)
     assert [w.source for w in a.work] == ["rpe"]
-    # ... and binds nothing: the label's word stands.
-    assert (a.structure_hard, a.structure_hard_reason) == (False, None)
-    assert (a.effective_intensity, a.effective_by) == ("easy", "label")
-    assert derived_intensity(parsed, {"threshold_speed": 4.0}, {}) == "easy"
+    # ... and the author's rating makes it hard.
+    assert (a.structure_hard, a.structure_hard_reason) == (True, "24 min of work authored at RPE 7 or more")
+    assert (a.effective_intensity, a.effective_by) == ("hard", "structure")
+    assert derived_intensity(parsed, {"threshold_speed": 4.0}, {}) == "hard"
 
 
-def test_an_approximate_session_is_never_key_and_a_clean_one_still_is():
-    week = _week(_rpe_vo2_run(sid="s_eff0000061", day="tue"), _threshold_run(sid="s_eff0000062", day="thu"))
+def test_an_approximate_session_is_key_by_its_authored_rpe_and_not_below_7():
+    """The same run at RPE 10 is key, hard by structure; at RPE 6 its label's word stands."""
+    week = _week(
+        _rpe_vo2_run(sid="s_eff0000061", day="tue"), _rpe_vo2_run(rpe=6, sid="s_eff0000063", day="wed"),
+        _threshold_run(sid="s_eff0000062", day="thu"),
+    )
     derived = derive_week(week, {"threshold_speed": 4.0}, {})
-    rpe_run, clean_run = (s.prescription.general_info for s in derived.sessions)
-    assert rpe_run.effective_intensity == "easy" and not is_key_session("run", rpe_run.model_dump())
+    rpe_run, rpe6_run, clean_run = (s.prescription.general_info for s in derived.sessions)
+    assert rpe_run.effective_intensity == "hard" and is_key_session("run", rpe_run.model_dump())
+    assert rpe6_run.effective_intensity == "easy" and not is_key_session("run", rpe6_run.model_dump())
     assert clean_run.effective_intensity == "hard" and is_key_session("run", clean_run.model_dump())
     rows = {r.session_id: r for r in _published(week, profile={"threshold_speed": 4.0}).prescription.sessions}
-    assert rows["s_eff0000061"].key is None and rows["s_eff0000061"].computed == "vo2max"
-    assert rows["s_eff0000061"].effective == "easy by label"
+    assert rows["s_eff0000061"].computed == "vo2max" and "hard by structure" in rows["s_eff0000061"].key
+    assert rows["s_eff0000063"].key is None and rows["s_eff0000063"].effective == "easy by label"
     assert rows["s_eff0000062"].key and "hard by structure" in rows["s_eff0000062"].key
 
 
-def test_an_approximate_vo2max_reading_does_not_count_in_the_published_audit():
-    """The same three rides through ``plan_audit``: read vo2max approximately, counted as
-    no VO2max session and spaced as no hard one."""
+def test_an_approximate_vo2max_reading_counts_as_hard_and_never_as_vo2max_in_the_published_audit():
+    """Three rides of 5 x 4 min at RPE 7 through ``plan_audit``: hard by their authored rating
+    (20 min each, D255), spaced and counted as hard; read vo2max approximately, so no VO2max session."""
     week = _week(_rpe_vo2_ride(sid="s_eff0000071", day="mon"), _rpe_vo2_ride(sid="s_eff0000072", day="wed"),
                  _rpe_vo2_ride(sid="s_eff0000073", day="fri"))
     report = _published(week)
     assert {r.computed for r in report.prescription.sessions} == {"vo2max"}
     assert {r.resolution for r in report.prescription.sessions} == {"approximate"}
     assert report.recovery.vo2_count_total == 0
-    assert report.spacing.hard_sessions == [] and report.recovery.hard_count_total == 0
+    assert report.recovery.hard_count_total == 3 and len(report.spacing.hard_sessions) == 3

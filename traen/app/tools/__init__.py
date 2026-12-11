@@ -169,7 +169,7 @@ ALL_TOOLS: list = [
 # them, so /mcp never publishes one. Enabling one means moving it into ``ALL_TOOLS``.
 OPTIONAL_TOOLS: list = [
     # Retired from the published set (WORKLOG D226): the time in zone done reaches every brief and
-    # session write (the dose's ``intensity_28d``), and its history query_training_data's ``zones``.
+    # session write (the dose's ``time_in_zone_28d``), and its history query_training_data's ``zones``.
     zone_distribution,
     session_series,
     session_kinetics,

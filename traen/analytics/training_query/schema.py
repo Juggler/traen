@@ -63,7 +63,7 @@ CREATE TABLE planned_sessions (
     title TEXT, intent TEXT, intensity TEXT, planned_min REAL, status TEXT
 );
 CREATE TABLE thresholds (
-    sport TEXT, anchor TEXT, value REAL, unit TEXT, display TEXT, selection TEXT, source TEXT,
+    sport TEXT, anchor TEXT, value REAL, unit TEXT, display TEXT, status TEXT, source TEXT,
     evidence_date TEXT, valid_from TEXT, valid_to TEXT
 );
 CREATE TABLE peak_efforts (

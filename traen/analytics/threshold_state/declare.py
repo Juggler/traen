@@ -52,8 +52,9 @@ ACCEPTABLE, with the missing evidence named in the note.
 Since #148 the same tier also covers ``css_400_200`` (``review_css``) and the
 two complete multi-trial batteries — ``cp_multi_trial`` / ``cs_multi_trial``,
 declared with ``activity_ids`` (one trial activity per trial) and verified by
-``verify_battery`` — while ``review_output`` refuses ``ftp_ramp`` by name, with
-the rule the protocol reference lacks. A refused protocol keeps its self-reported
+``verify_battery`` — while ``review_output`` refuses ``ftp_ramp`` and the talk
+tests by name, with the rule the protocol reference lacks or, for a talk test, how
+to declare one (D254). A refused protocol keeps its self-reported
 tier exactly as FTP does.
 
 ``normalize_declared_value`` is the shared input boundary: it accepts the
@@ -77,7 +78,12 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.threshold_state.bands import PLAUSIBLE_BAND, css_band_paces
 from traen.analytics.threshold_state.conditions import raw_condition_facts, retest_conditions_for
-from traen.analytics.threshold_state.config import DECLARABLE_TEST_PROTOCOLS, REVIEW_ONLY_ANCHORS
+from traen.analytics.threshold_state.config import (
+    DECLARABLE_TEST_PROTOCOLS,
+    RETEST_PROTOCOLS,
+    REVIEW_ONLY_ANCHORS,
+    SUBMAX_MODEL_PROTOCOLS,
+)
 from traen.analytics.threshold_state.formatters import format_display
 from traen.analytics.threshold_state.models import RetestConditions
 from traen.analytics.threshold_state.vocabulary import SPORT_TYPES, anchor_name, anchor_names, sport_word
@@ -520,7 +526,9 @@ def record_declared_candidate(
 
     - **No protocol** — MANUAL_ENTRY / UNKNOWN. Low-trust, never sets zones.
     - **Protocol named** — PROTOCOL_TEST / ACCEPTABLE. A real field test can set
-      zones; conduct is taken on the athlete's word. See the module docstring.
+      zones; conduct is taken on the athlete's word. See the module docstring. A
+      DFA-alpha1 protocol (``config.SUBMAX_MODEL_PROTOCOLS``) is a model's reading,
+      not a test: SUBMAX_MODEL / POOR, provisional, never sets zones (WORKLOG D253).
     - **Protocol + ``activity_id``** — PROTOCOL_TEST / HIGH, and *not* marked
       self-reported. The anchor is recomputed here from the stored samples (the
       HR window for LTHR, the output window for FTP / threshold pace) and the
@@ -640,16 +648,27 @@ def record_declared_candidate(
                 f"{protocol_id} session's activity_key. A reported HR number is not evidence: "
                 "the sensor, the window and the steadiness all have to be checked against the samples"
             )
-        source_type = CandidateSourceType.PROTOCOL_TEST
-        protocol_quality = ProtocolQuality.ACCEPTABLE
         derivation_method = f"self-reported {protocol_id} result (athlete declaration)"
         evidence_ref |= {"test_protocol_id": protocol_id, "self_reported": True}
-        # Provenance leads so it survives the 500-char column even behind a long
-        # note; the athlete's own words follow.
-        evidence_summary = (
-            f"self-reported {protocol_id} result — protocol named by the athlete; "
-            "conduct not verified from device data"
-        )
+        if protocol_id in SUBMAX_MODEL_PROTOCOLS:
+            # A DFA-alpha1 LT1 is a model's reading, not a test (WORKLOG D253, E-S244): provisional,
+            # it sets no zone, and its sentence travels on the anchor as the selection's reason.
+            source_type = CandidateSourceType.SUBMAX_MODEL
+            protocol_quality = ProtocolQuality.POOR
+            evidence_summary = (
+                f"self-reported {protocol_id} reading — DFA-alpha1 agrees with the first ventilatory "
+                "threshold across a group, not for one athlete, and reads low when fatigued, so it is "
+                f"provisional and sets no zone; {RETEST_PROTOCOLS[anchor_id]} measures it"
+            )
+        else:
+            source_type = CandidateSourceType.PROTOCOL_TEST
+            protocol_quality = ProtocolQuality.ACCEPTABLE
+            # Provenance leads so it survives the 500-char column even behind a long
+            # note; the athlete's own words follow.
+            evidence_summary = (
+                f"self-reported {protocol_id} result — protocol named by the athlete; "
+                "conduct not verified from device data"
+            )
         if note:
             evidence_summary = f"{evidence_summary}; {note}"
         evidence_summary = evidence_summary[:500]

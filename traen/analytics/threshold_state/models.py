@@ -369,6 +369,12 @@ class ActionFlag(BaseModel):
     priority: ActionPriority
     about_anchor: AnchorId | None = None
     rationale: str
+    #: A due retest's test (WORKLOG D252: staleness, an aging LTHR, the lookback notice), None on every
+    #: other flag. ``actions.merge_due_retests`` folds the due retests of one sport into one flag per
+    #: protocol, naming every anchor it resolves.
+    protocol_id: str | None = None
+    #: The anchors a due retest is for, in the order named (one before the merge); empty otherwise.
+    resolves: list[AnchorId] = Field(default_factory=list)
 
 
 class UseCaseRecommendation(BaseModel):

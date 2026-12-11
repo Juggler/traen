@@ -206,16 +206,12 @@ def normalise_as_of(as_of: AsOf) -> datetime:
     where the day actually ends on either side of UTC, and across a DST change,
     because `utc_bounds_for_local_days` converts each date with its own offset.
 
-    Known residual, recorded rather than half-fixed: the pipeline then projects
-    this instant back to a calendar with `as_of.date()` (`candidates.py`,
-    `service.py`) for the `source_date` bound and the recency counts, which reads
-    the UTC calendar of the instant. That equals the athlete's day for every zone
-    at or east of UTC and is one day later for a negative offset — the same trade
-    `app/tools/reads.py::_anchor_horizon` already shipped in #206, and rebasing
-    those projections is a change to SELECTION, which belongs to the pipeline
-    alone. It is strictly better than what it replaces either way: the horizon
-    itself is now tight instead of up to a day out. A scoring read's activity
-    bound is never projected that way: the pipeline compares it as an instant.
+    The pipeline projects this instant back to the athlete's calendar for the
+    `source_date` bounds and the recency counts (`threshold_state.horizon.read_day`,
+    WORKLOG D252): its UTC date is one day later for a negative offset, which once
+    aged every anchor of an athlete west of UTC a day early and dropped it from the
+    365-day lookback a day early. A scoring read's activity bound is never projected:
+    the pipeline compares it as an instant.
     """
     if isinstance(as_of, ScoringHorizon):
         return as_of.as_of

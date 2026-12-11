@@ -74,6 +74,14 @@ is ``clean``, the mismatch flag's own evidence bar (``structure_counts``): an
 ``approximate`` session (an RPE-authored one) keeps its label's word, and its row still
 shows the class and minutes its RPE reads, for information; an unresolved structure
 leaves the label's word standing too.
+
+**Hard work authored by RPE is hard** (WORKLOG D255, :func:`_authored_hard`). An
+``approximate`` session whose work bouts authored at RPE ``HARD_AUTHORED_RPE`` (7) or more
+total ``HARD_HIGH_MINUTES`` (10) or more is structure-hard: the author's own rating, a range
+read at its midpoint (``rpe.authored_rpe``), never the RPE table's reading of it
+(``rpe.bout_level``), which moves with conventions. Warm-up, cool-down and recovery bouts
+never count. Below 7 the label's word stands, so RPE-authored aerobic swims stay easy; the
+class its RPE reads still binds nothing (no VO2max count, no mismatch).
 """
 
 from __future__ import annotations
@@ -148,6 +156,12 @@ _SEAM_METRICS = ("power", "pace")
 HARD_CLASSES: frozenset[str] = frozenset({"threshold", "vo2max", "sprint"})
 HARD_HIGH_MINUTES = 10.0
 HARD_THRESHOLD_MINUTES = 20.0
+#: The authored rating at which an ``approximate`` session's work is hard (WORKLOG D255, E-S247):
+#: CR10 7 is about the respiratory compensation point in trained cyclists (7.2 +/- 1.0) and the
+#: bottom of the session-RPE high zone (7-10), so work authored at 7 or more sits above the second
+#: threshold for most people. Its minutes are held to ``HARD_HIGH_MINUTES``, the clean path's bar
+#: (unsourced, a heuristic).
+HARD_AUTHORED_RPE = 7.0
 
 _LEVEL: dict[Intensity, int] = {"easy": 0, "quality": 1, "hard": 2}
 
@@ -460,13 +474,32 @@ def _structure_hard(
     return False, None
 
 
+def _authored_hard(bouts: list[_Bout]) -> tuple[bool, str | None]:
+    """An ``approximate`` session's structure-hard (WORKLOG D255): its timed work bouts authored at
+    ``HARD_AUTHORED_RPE`` or more (a range at its midpoint) total ``HARD_HIGH_MINUTES`` or more."""
+    minutes = sum(
+        b.seconds for b in bouts
+        if b.is_work and b.seconds and (authored_rpe(b.bout.rpe_min, b.bout.rpe_max) or 0.0) >= HARD_AUTHORED_RPE
+    ) / 60.0
+    if minutes >= HARD_HIGH_MINUTES:
+        return True, f"{minutes:.0f} min of work authored at RPE {HARD_AUTHORED_RPE:g} or more"
+    return False, None
+
+
 def _effective(
     label: Intensity, workout_type: str | None, sport: str, computed: str | None, counts: bool, hard: bool
 ) -> tuple[Intensity, EffectiveBy]:
     if not counts:
+        # An approximate session's structure only ever raises its label, through its authored RPE.
+        if hard:
+            return "hard", ("both" if label == "hard" else "structure")
         return label, "label"
     if sport == "bike" and workout_type == "sweet_spot" and computed in ("tempo", "threshold"):
         return "quality", "label"  # #227: a declared sweet spot that reads sweet spot stays quality
+    if sport == "swim" and workout_type == "aerobic_endurance" and computed == "tempo" and not hard:
+        # An aerobic set swum in Tempo (0.90-0.95 of CSS) is above the first threshold, heavy work, so
+        # quality, never easy (D256; E-S240, E-S249, E-S250); its class stays compatible.
+        return "quality", "structure"
     structure: Intensity = "hard" if hard else "easy"
     if _LEVEL[structure] == _LEVEL[label]:
         return label, "both"
@@ -537,7 +570,12 @@ def analyse_session(
         work=bool(work),
     )
     counts = resolution == "clean" and computed is not None  # PrescriptionAnalysis.structure_counts
-    hard, hard_reason = _structure_hard(computed, domain_minutes, label_minutes) if counts else (False, None)
+    if counts:
+        hard, hard_reason = _structure_hard(computed, domain_minutes, label_minutes)
+    elif resolution == "approximate":
+        hard, hard_reason = _authored_hard(timed)
+    else:
+        hard, hard_reason = False, None
     effective, by = _effective(label, workout_type, sport, computed, counts, hard)
 
     return PrescriptionAnalysis(

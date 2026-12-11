@@ -14,12 +14,12 @@ from collections.abc import Iterable, Mapping
 from pydantic import BaseModel, ConfigDict
 
 from traen.analytics.estimate_labels import ANCHOR_LABEL_KEYS, labels_for
-from traen.analytics.threshold_state.config import SOURCE_TIER
+from traen.analytics.threshold_state.actions import merge_due_retests
+from traen.analytics.threshold_state.config import SOURCE_TIER, TALK_TEST_RULE
 from traen.analytics.threshold_state.formatters import format_change
 from traen.analytics.threshold_state.measurement import (
     MDC_DIFFERENCE_FACTOR,
     SMALLEST_WORTHWHILE_CHANGE,
-    no_established_repeat_error,
     typical_error_for,
 )
 from traen.analytics.threshold_state.models import (
@@ -104,64 +104,38 @@ def _newer_candidate_notes(a, state) -> list[str]:
 
 
 def _measurement_block(a, state) -> dict | None:
-    """What this anchor's number can and cannot resolve (gap 6).
+    """What this anchor's number can and cannot resolve (gap 6), or that its repeat error is unmeasured.
 
-    Reads readiness off the ANCHOR, not off `RawEvidence`. The 2026-08-02 review
-    corrected an earlier fix here twice over: `include_candidates=False` does not
-    mean candidates were never fetched — `get_threshold_state` always builds the
-    full internal candidate sets to select from, and the flag only controls
-    whether they are serialized. So the previous "not checked" wording was wrong
-    in the other direction, and on the `thresholds` read's targeting pass it meant
-    the administration count could never be reported at all. `select_authoritative`
-    now computes it where the candidates actually are.
+    Reads readiness off the ANCHOR, not off `RawEvidence`: `get_threshold_state` always builds the full internal
+    candidate sets to select from, and `select_authoritative` computes the administration count where the
+    candidates are (the 2026-08-02 review).
 
-    The ``note`` is load-bearing: the detectability figure comes from published
-    groups or an engineering assumption, never from this athlete, and a reader who
-    took it for a measured personal error would be over-reading it in exactly the
-    direction this gap exists to prevent.
+    **Only a measured error earns words** (WORKLOG D247). A protocol's repeat error is measured when it is this
+    athlete's own, certified over repeated administrations of the same protocol under matched conditions
+    (#138), or a published test-retest term (``decision_grade``). Then the line says, in the unit the athlete
+    reads the anchor in (``format_change``): the typical error of one result, the gap a later result must open
+    to show a real change (MDC = error x 1.96 x sqrt 2), the change worth acting on and whether one retest can
+    confirm it; with what was matched, or the athlete's own spread and what keeps it from deciding, and
+    ``to_measure_it``. Every other anchor carries one short field, ``repeat_error``, and no prose:
 
-    **THREE protocol states, not two (#247).** ``typical_error_for`` returning None
-    was rendered as "no test protocol behind this value" whatever the anchor
-    carried, so an authoritative ``lt1_power_talk`` result — a declared protocol
-    test, printed as ``source_type=protocol_test`` two columns to the left — was
-    described in the same row as having no protocol at all. Four independent
-    reflections in one groom cohort flagged the contradiction. Missing uncertainty
-    calibration is not missing provenance, and the branches now say which is which:
+    - ``unmeasured``: a protocol is on record and its error is a placeholder (every engineering term in
+      ``PROTOCOL_TYPICAL_ERROR`` today) or not established (``no_established_repeat_error``: every LT1-family
+      protocol). The placeholder's assumed figure, shown "for scale", and the gap it would ask a later result to
+      open decided nothing and filled about 0.7 KB per tested anchor (VERIFICATION 9).
+    - ``no protocol``: a vendor estimate, a workout-derived number, or a ``protocol_test`` row that names no
+      protocol (a carried-over value). Missing uncertainty calibration is not missing provenance (#247), so the
+      two stay apart.
 
-    1. an error term exists — the calibrated / engineering-assumption wording,
-       unchanged, and ``decision_grade`` still decides which of the two it is;
-    2. a protocol is on record with no error term for this anchor —
-       ``no_established_repeat_error``, shared verbatim with
-       ``actions.py::_promotion_rationale`` so one claim keeps one wording. It
-       names the protocol and invents no bar: every LT1-family declarable protocol
-       (``lt1_power_talk``/``_dfa``, ``lt1_pace_talk``/``_dfa``, ``lt1_swim_step``)
-       lands here today;
-    3. no protocol at all — a vendor estimate or a workout-derived number, where
-       there is genuinely no reliability term that could apply; or a
-       ``protocol_test`` row that names no protocol (a carried-over value), which
-       says so in its source's word rather than "no test protocol behind this
-       value" beside a ``protocol_test`` label (M1, 2026-11-23).
-
-    The words are plain (M1): the typical error of one result, the gap two
-    results must open to show a real change, and the change worth acting on,
-    each in the unit the athlete reads the anchor in (``format_change``). The
-    athlete's own repeat error is reported only when a protocol is on record to
-    repeat.
-
-    Only state 1 may print a change bar; states 2 and 3 print none, so the
-    worthwhile-vs-detectable clause below cannot fire for them and the reader is
-    never told a change is distinguishable when nothing established that.
+    A value with nothing on record answers None.
     """
     if a.value is None:
         return None
 
     err = typical_error_for(a.protocol_id, a.anchor_id)
-    worthwhile = SMALLEST_WORTHWHILE_CHANGE.get(a.anchor_id)
     retest = a.retest
     # A certified repeat spread of THIS protocol is this athlete's measured
     # error (#138), and it is what `actions._held` judges by — so the bar
-    # printed here is the same one, not the table's placeholder beside a clause
-    # saying the conditions were matched.
+    # printed here is the same one.
     certified = (
         retest.observed_spread_pct / 100.0
         if retest is not None
@@ -170,60 +144,29 @@ def _measurement_block(a, state) -> dict | None:
         and retest.protocol_id == a.protocol_id
         else None
     )
-    error_fraction = certified if certified is not None else (err.typical_error_pct if err else None)
-    if error_fraction is None and worthwhile is None:
-        return None
+    if certified is None and not (err is not None and err.decision_grade):
+        return {"repeat_error": "unmeasured" if a.protocol_id else "no protocol"}
+    error_fraction = certified if certified is not None else err.typical_error_pct
+    worthwhile = SMALLEST_WORTHWHILE_CHANGE.get(a.anchor_id)
 
-    # Plain terms (survey of 2026-11-23, M1): the typical error of one result, the gap two
-    # results must open to show a real change (MDC = error x 1.96 x sqrt 2), and the change
-    # worth acting on, each in the unit the athlete reads the anchor in (a pace anchor in
-    # seconds of pace, never m/s).
     def amount(fraction: float) -> str:
         return format_change(a.anchor_id, a.value, fraction, a.unit or "")
 
-    parts: list[str] = []
-    if error_fraction is not None:
-        te, mdc = amount(error_fraction), amount(error_fraction * MDC_DIFFERENCE_FACTOR)
-        pct = f"{error_fraction * 100:.1f}%"
-        if certified is not None:
-            parts.append(
-                f"typical error {te} ({pct}), this athlete's own over repeated {a.protocol_id} tests; "
-                f"a later result would have to differ from this one by more than {mdc} to show a real change"
-            )
-        elif err.decision_grade:
-            parts.append(
-                f"typical error {te} ({pct}) for {a.protocol_id}, from published repeat tests; "
-                f"a later result would have to differ from this one by more than {mdc} to show a real change"
-            )
-        else:
-            parts.append(
-                f"typical error not measured for {a.protocol_id}: an assumed {pct} ({te}) is shown "
-                f"for scale and decides nothing; at that error a later result would have to differ from "
-                f"this one by more than {mdc} to show a real change"
-            )
-    elif a.protocol_id:
-        parts.append(no_established_repeat_error(a.protocol_id))
-    elif a.source_type in (CandidateSourceType.PROTOCOL_TEST, CandidateSourceType.LAB_TEST):
-        # The source says test; the row names no protocol (a value carried over or declared
-        # without one), so no protocol's error can be looked up. Said in the source's own
-        # word, so the label beside it and this line agree.
-        parts.append(
-            f"no test protocol is recorded on this {a.source_type.value} value, so no repeat-test error applies"
-        )
-    else:
-        source = a.source_type.value if a.source_type else "this"
-        parts.append(f"a {source} value names no test protocol, so no repeat-test error applies")
+    te, mdc = amount(error_fraction), amount(error_fraction * MDC_DIFFERENCE_FACTOR)
+    pct = f"{error_fraction * 100:.1f}%"
+    whose = (f", this athlete's own over repeated {a.protocol_id} tests" if certified is not None
+             else f" for {a.protocol_id}, from published repeat tests")
+    parts = [f"typical error {te} ({pct}){whose}; "
+             f"a later result would have to differ from this one by more than {mdc} to show a real change"]
     if worthwhile is not None:
         # Sourced for cycling power only (E-S29); on every other anchor the 1 % is an
         # assumption, and the line says so.
         assumed = " (an assumed figure)" if worthwhile.basis == "engineering_placeholder" else ""
         parts.append(
-            f"a change worth acting on is {amount(worthwhile.fraction)} ({worthwhile.fraction * 100:g}%)"
-            + assumed
+            f"a change worth acting on is {amount(worthwhile.fraction)} ({worthwhile.fraction * 100:g}%)" + assumed
         )
-        if error_fraction is not None and worthwhile.fraction < error_fraction * MDC_DIFFERENCE_FACTOR:
+        if worthwhile.fraction < error_fraction * MDC_DIFFERENCE_FACTOR:
             parts.append("one retest cannot confirm a change this small")
-
     if retest is None or retest.protocol_id is None:
         pass  # no protocol to repeat: `to_measure_it` says what would give one
     elif certified is not None:
@@ -316,7 +259,9 @@ def anchor_rows_for(
         if newer:
             row["newer_candidates"] = newer
         measurement = _measurement_block(a, state)
-        if measurement:
+        if measurement and "repeat_error" in measurement:
+            row["repeat_error"] = measurement["repeat_error"]
+        elif measurement:
             # A compact line, not a nested object: `render`'s human path stringifies
             # whatever a cell holds, so a dict here would print as a Python repr and
             # make a rendered table unreadable. The structured numbers stay
@@ -427,13 +372,17 @@ def action_flag_rows(result, stale_result=None) -> list[dict]:
     retest of the aged-out test it cannot replace (WP4 review, F4). A provisional
     selection raises no flag of its own here — no hold, and no staleness retest while it
     is fresh — so admitting the stale pass's retest beside it duplicates nothing.
+
+    The due retests of a sport, from either read, are then one row per protocol naming every
+    anchor it resolves (``actions.merge_due_retests``, WORKLOG D252), each with what is on file
+    for the anchors the stale read gave it.
     """
-    rows = [
-        _flag_row(sport_enum, flag)
-        for sport_enum, state in result.sport_states.items()
-        for flag in state.interpretation.action_flags
-        if flag.action_type is not ActionType.HOLD_ANCHOR
-    ]
+    flags: dict[AnchorSport, list] = {}
+    on_file: dict[tuple[AnchorSport, AnchorId], str] = {}
+    for sport_enum, state in result.sport_states.items():
+        flags.setdefault(sport_enum, []).extend(
+            flag for flag in state.interpretation.action_flags if flag.action_type is not ActionType.HOLD_ANCHOR
+        )
     if stale_result is not None:
         current = {
             (sport_enum, anchor.anchor_id)
@@ -442,9 +391,9 @@ def action_flag_rows(result, stale_result=None) -> list[dict]:
             if anchor.value is not None and anchor.selection_status is SelectionStatus.AUTHORITATIVE
         }
         for sport_enum, state in stale_result.sport_states.items():
-            on_file = {anchor.anchor_id: anchor for anchor in state.interpretation.authoritative_anchors}
+            selected = {anchor.anchor_id: anchor for anchor in state.interpretation.authoritative_anchors}
             for flag in state.interpretation.action_flags:
-                anchor = on_file.get(flag.about_anchor)
+                anchor = selected.get(flag.about_anchor)
                 if (
                     flag.action_type is not ActionType.RETEST_RECOMMENDED
                     or anchor is None
@@ -453,14 +402,39 @@ def action_flag_rows(result, stale_result=None) -> list[dict]:
                     or anchor.staleness_band not in (StalenessBand.STALE, StalenessBand.VERY_STALE)
                 ):
                     continue
-                row = _flag_row(sport_enum, flag)
-                row["on_file"] = (
+                flags.setdefault(sport_enum, []).append(flag)
+                on_file[(sport_enum, anchor.anchor_id)] = (
                     f"{anchor.display_value} {anchor.display_unit or ''}".rstrip()
                     + f" ({anchor.source_type.value if anchor.source_type else 'unknown'}, "
                     f"{anchor.source_date.isoformat() if anchor.source_date else 'undated'})"
                 )
-                rows.append(row)
+    rows = []
+    for sport_enum, sport_flags in flags.items():
+        for flag in merge_due_retests(sport_flags):
+            row = _flag_row(sport_enum, flag)
+            filed = [(a, on_file[(sport_enum, a)]) for a in flag.resolves if (sport_enum, a) in on_file]
+            if filed:
+                row["on_file"] = (
+                    filed[0][1] if len(filed) == 1 else "; ".join(f"{anchor_name(a)} {text}" for a, text in filed)
+                )
+            rows.append(row)
     rows.sort(key=lambda row: _PRIORITY_ORDER[ActionPriority(row["priority"])])
+    return _talk_rule_once(rows)
+
+
+#: What a later talk retest of the same read says in place of the rule (both LT1s can be due at once).
+TALK_RULE_AGAIN = "; the talk-test rule as above"
+
+
+def _talk_rule_once(rows: list[dict]) -> list[dict]:
+    """``TALK_TEST_RULE`` once per read, on the first talk retest (``actions.merge_due_retests``
+    appends it per sport, so a due bike and run LT1 would print it twice)."""
+    tail, told = f". {TALK_TEST_RULE}", False
+    for row in rows:
+        if row["rationale"].endswith(tail):
+            if told:
+                row["rationale"] = row["rationale"][: -len(tail)] + TALK_RULE_AGAIN
+            told = True
     return rows
 
 
@@ -544,10 +518,55 @@ def served_zone_systems(training_zones: Mapping, sports: Iterable[str]) -> list[
     return systems
 
 
+#: The LT1 a served system names beside its zones (D247): the bike power zones' and the run pace zones'.
+LT1_OF: dict[str, tuple[AnchorId, AnchorId]] = {
+    "ftp": (AnchorId.LT1_POWER, AnchorId.LTHR_CYCLING),
+    "threshold_pace": (AnchorId.LT1_PACE, AnchorId.LTHR_RUNNING),
+}
+
+
+def lt1_source(standing: AnchorStanding) -> str:
+    """The word for where an LT1 came from: its protocol's test (``talk``, ``dfa``), a lab test, else its source
+    type (``lt1_power_talk`` -> ``talk``)."""
+    a = standing.anchor
+    protocol = (a.protocol_id or "") if a is not None else ""
+    if protocol.startswith(("lt1_power_", "lt1_pace_")):
+        return protocol.rsplit("_", 1)[-1]
+    source = a.source_type if a is not None else None
+    return "lab" if source is CandidateSourceType.LAB_TEST else (source.value if source is not None else "unknown")
+
+
+def _lt1_text(system: ServedZoneSystem, standing: AnchorStanding, lthr: AnchorStanding | None,
+              stage_hr: int | None) -> str:
+    """``lt1_power 186 W (talk test 2026-09-14; stage mean HR 131 bpm, 0.74 of lthr_bike) sits in Z2 160-215 W``:
+    a current LT1 with its source, the mean heart rate of the stage it was declared from where its recording holds one
+    (``analytics.lt1_stage``) and its share of the sport's current LTHR, and the served zone its value sits in.
+    Shown beside the zones, never a bound of them (the low/mid edge stays the zone table's, E-S205)."""
+    a = standing.anchor
+    source = {"talk": "talk test", "dfa": "DFA-alpha1 test"}.get(word := lt1_source(standing), f"{word} value")
+    day = a.source_date.isoformat() if a.source_date is not None else "undated"
+    if stage_hr is None:
+        hr = "stage mean HR not recorded"
+    else:
+        hr = f"stage mean HR {stage_hr} bpm"
+        if lthr is not None and lthr.status is AnchorStatus.CURRENT and lthr.anchor is not None and lthr.anchor.value:
+            hr += f", {stage_hr / lthr.anchor.value:.2f} of {lthr.name}"
+    text = f"{standing.name} {standing.display} ({source} {day}; {hr})"
+    if system.threshold and a.value:
+        fraction = a.value / system.threshold
+        band = next((b for b in system.bands
+                     if fraction >= b.lower and (b.upper is None or fraction < b.upper)), None)
+        if band is not None:
+            bounds = _bounds_text(system.sport, system.metric, band.lower, band.upper, system.threshold)
+            text += f" sits in {band.name} {bounds}"
+    return text
+
+
 def served_zone_rows(
     training_zones: Mapping,
     sports: Iterable[str],
     standings: Mapping[AnchorId, AnchorStanding] | None = None,
+    stage_hr: Mapping[AnchorId, int | None] | None = None,
 ) -> list[dict]:
     """:func:`served_zone_systems` as ``thresholds`` publishes them: per system its anchor
     and a TSV of each zone's name, percent of the anchor and, where an anchor sets the
@@ -556,7 +575,10 @@ def served_zone_rows(
     A system with no anchor carries ``no_bounds``: its anchor's one status (``standings``,
     as :func:`anchor_rows_for` takes them), so a null anchor beside a provisional or stale
     value on the anchor list reads as the same fact the overview prints, "reference only"
-    (M1, 2026-11-23)."""
+    (M1, 2026-11-23).
+
+    The bike power and run pace systems name a current LT1 beside their zones (``lt1``,
+    :func:`_lt1_text`, D247; ``stage_hr``: each LT1's stage heart rate, ``analytics.lt1_stage``)."""
     rows: list[dict] = []
     for system in served_zone_systems(training_zones, sports):
         sport, metric, threshold = system.sport, system.metric, system.threshold
@@ -583,6 +605,10 @@ def served_zone_rows(
         }
         if threshold is None and standings is not None:
             row["no_bounds"] = _no_bounds_reason(system.of, standings.get(anchor_for(system.of)))
+        lt1_id, lthr_id = LT1_OF.get(system.of, (None, None))
+        lt1 = (standings or {}).get(lt1_id) if lt1_id is not None else None
+        if lt1 is not None and lt1.status is AnchorStatus.CURRENT and lt1.anchor is not None and lt1.display:
+            row["lt1"] = _lt1_text(system, lt1, (standings or {}).get(lthr_id), (stage_hr or {}).get(lt1_id))
         rows.append(row)
     return rows
 

@@ -34,11 +34,13 @@ _LOW_TRUST_SOURCES = {
     CandidateSourceType.SUBMAX_MODEL,
     CandidateSourceType.WORKOUT_DERIVED,
 }
-_TRUSTWORTHY_SOURCES = {
+#: The sources selection stands behind: a lab or protocol test, a race. The lookback notice counts
+#: them as newer evidence too (``service``, WORKLOG D252).
+TRUSTWORTHY_SOURCES = frozenset({
     CandidateSourceType.LAB_TEST,
     CandidateSourceType.PROTOCOL_TEST,
     CandidateSourceType.RACE_DERIVED,
-}
+})
 _HR_ANCHORS = {
     AnchorId.LTHR_CYCLING,
     AnchorId.LTHR_RUNNING,
@@ -212,7 +214,7 @@ def select_authoritative(
     # `retest.same_administration`): what a test supersedes is an earlier administration.
     # That administration's row is the one its own ranking takes (E-S173, `_ranked_by_quality`).
     earlier = [c for c in ranked if c is not top and not same_administration(top, c)]
-    superseded = next((c for c in earlier if c.source_type in _TRUSTWORTHY_SOURCES), None)
+    superseded = next((c for c in earlier if c.source_type in TRUSTWORTHY_SOURCES), None)
     if superseded is not None:
         superseded = _ranked_by_quality(superseded, earlier)
 
@@ -277,41 +279,24 @@ def _mdc(selected: AnchorCandidate, other: AnchorCandidate, anchor_id: AnchorId)
     return minimum_detectable_change(_reference(selected, other).value, protocol_of(selected), anchor_id)
 
 
-def _within_reach(selected: AnchorCandidate, other: AnchorCandidate, anchor_id: AnchorId) -> bool:
-    """Whether ``other`` lands within what ``selected`` can be told apart from: the selected
-    protocol's minimum detectable change where its error is decision-grade (measured, or from
-    the literature), else the major band (5 bpm on a heart-rate anchor, 5 % on any other), each
-    on the earlier of the two (:func:`_reference`).
-
-    A placeholder error decides no confirmation (the science review of 2026-11-28, E-S139):
-    ``ftp_20min``'s assumed bar is 13.9 %, wider than every published repeat error, and it let an
-    older 247 W test "confirm" a 280 W one."""
-    gap = abs(other.value - selected.value)
-    error = typical_error_for(protocol_of(selected), anchor_id)
-    if error is not None and error.decision_grade:
-        return gap <= _mdc(selected, other, anchor_id)
-    if anchor_id in _HR_ANCHORS:
-        return gap <= DISAGREEMENT_BANDS_BPM["moderate"]
-    return _fraction(selected, other) <= DISAGREEMENT_BANDS_PERCENT["moderate"]
+#: The selected results whose earlier comparisons read as a change (WORKLOG D251): a lab or protocol test
+#: naming its protocol, so what it measured and how is on file.
+_CHANGE_SOURCES = {CandidateSourceType.LAB_TEST, CandidateSourceType.PROTOCOL_TEST}
 
 
-def _confirmed_since(
-    selected: AnchorCandidate, older: AnchorCandidate, others: list[AnchorCandidate], anchor_id: AnchorId
-) -> bool:
-    """Whether a second trustworthy result confirms the selected level over an older one it
-    disagrees with (WORKLOG D174): dated after ``older``, not the selected result itself (at
-    least ``MIN_SEPARATION_DAYS`` from it, so the recorded test and its declaration are not
-    two results), within the selected result's reach (:func:`_within_reach`), and nearer the
-    selected value than the older one (280 W, then 267 W, beside an older 260 W confirms
-    nothing)."""
-    return any(
-        r is not older
-        and r.source_type in _TRUSTWORTHY_SOURCES
-        and r.source_date > older.source_date
-        and abs((r.source_date - selected.source_date).days) >= MIN_SEPARATION_DAYS
-        and _within_reach(selected, r, anchor_id)
-        and abs(r.value - selected.value) < abs(r.value - older.value)
-        for r in others
+def _a_change(selected: AnchorCandidate, other: AnchorCandidate) -> bool:
+    """Whether ``other`` is an earlier result the selected one reads as a change from, never a
+    disagreement past moderate (WORKLOG D251, E-S246): the selected result is a lab or protocol
+    test naming its protocol, and ``other`` is dated at least ``MIN_SEPARATION_DAYS`` before it.
+    Thresholds move within weeks (E-S140, E-S245), so an earlier result beyond the band is what
+    the athlete was, not evidence against what they are. Closer than ``MIN_SEPARATION_DAYS``, two
+    results are one fitness measured twice (a Saturday ramp beside a Sunday 20-minute test), and
+    a gap between them is a disagreement. A selected row naming no protocol (a carried-over
+    backfill row) has no provenance to call a gap a change, so it keeps the bands."""
+    return (
+        selected.source_type in _CHANGE_SOURCES
+        and protocol_of(selected) is not None
+        and (selected.source_date - other.source_date).days >= MIN_SEPARATION_DAYS
     )
 
 
@@ -458,10 +443,15 @@ def _disagreement_against(
     **WORKLOG D174 (2026-11-25), after the M1 survey and its science review.** A heart-rate
     anchor's same-protocol pair is judged by the protocol's measurement error too (an
     LTHR entry in ``PROTOCOL_TYPICAL_ERROR``); cross-protocol and no-protocol HR pairs keep
-    the 3/5 bpm bands. And an OLDER trustworthy result that disagrees majorly stops
-    counting once a second result has confirmed the selected level since
-    (:func:`_confirmed_since`): the level changed, and two results say so. It is named
-    in a note instead. Without such a repeat the disagreement stays major.
+    the 3/5 bpm bands.
+
+    **WORKLOG D251 (2026-12-10), reversing D174's "stays major without a repeat".** An EARLIER
+    result beside a selected lab or protocol test naming its protocol is a change
+    (:func:`_a_change`): beyond the band it scores ``moderate``, never ``major``, and a note says
+    "<earlier> to <later> is a change of <signed>", so the anchor stays usable at MODERATE
+    (E-S246). Only a result dated on or after the selected one (or under two days before it) can
+    make it ``major``. A test's LTHR beside a carried-over, older, protocol-less row once
+    held every ride's HR zones off for weeks this way.
     """
     worst = "none"
     notes: list[str] = []
@@ -470,7 +460,7 @@ def _disagreement_against(
     eligible = [
         o
         for o in others
-        if o.source_type in _TRUSTWORTHY_SOURCES
+        if o.source_type in TRUSTWORTHY_SOURCES
         and o.outlier_status == OutlierStatus.NONE
         and not same_administration(selected, o)
     ]
@@ -490,14 +480,9 @@ def _disagreement_against(
                 notes.append(note)
                 continue
         level = _band_level(selected, o, anchor_id)
-        if level == "major" and o.source_date < selected.source_date and _confirmed_since(
-            selected, o, compared, anchor_id
-        ):
-            notes.append(
-                f"earlier {o.source_type.value} {o.display_value} {o.display_unit} "
-                f"({o.source_date.isoformat()}); a repeated result since confirms the change"
-            )
-            continue
+        if level == "major" and _a_change(selected, o):
+            notes.append(_change(selected, o))
+            level = "moderate"
         if selected_protocol is not None and other_protocol is not None and other_protocol != selected_protocol:
             notes.append(
                 f"compared across methods ({selected_protocol} vs {other_protocol}), "
@@ -594,12 +579,7 @@ def score_confidence(
                 f"{_change(sel_cand, disagreeing)}, {_yardstick(sel_cand, disagreeing, anchor_id)}"
             )
     elif (
-        selected.source_type
-        in (
-            CandidateSourceType.LAB_TEST,
-            CandidateSourceType.PROTOCOL_TEST,
-            CandidateSourceType.RACE_DERIVED,
-        )
+        selected.source_type in TRUSTWORTHY_SOURCES
         and selected.staleness_band == StalenessBand.FRESH
         and trust_disagreement in ("none", "mild")
         and sel_cand is not None
@@ -619,7 +599,7 @@ def score_confidence(
         # test's own declaration (`retest.same_administration`) is the same result again, and an
         # unchosen possible high outlier disagrees with nothing, so it corroborates nothing.
         if sel_cand is None or not any(
-            c.source_type in _TRUSTWORTHY_SOURCES
+            c.source_type in TRUSTWORTHY_SOURCES
             and c.outlier_status == OutlierStatus.NONE
             and not same_administration(sel_cand, c)
             for c in others

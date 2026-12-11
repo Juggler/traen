@@ -160,10 +160,14 @@ class ComponentScores(BaseModel):
 
     - ``duration``: total time vs prescribed (100 inside ±10%, → 0 at ±50%).
     - ``intensity``: interval sessions — work-bout target fidelity (comparator
-      credit); steady-state sessions — zone discipline (fraction of time in
-      the prescribed work zone, read in that zone's own system; None when the
-      activity cannot be read in it, which the ``zones_not_comparable`` flag
-      says).
+      credit); steady-state sessions — zone discipline, read in the prescribed
+      work zone's own system (None when the activity cannot be read in it,
+      which the ``zones_not_comparable`` flag says): for a target in the low
+      domain the fraction of time at or below the target zone's top, for a mid
+      or high target the fraction in it (``execution._zone_discipline_score``,
+      D246).
+    - ``above_target_min`` / ``below_target_min``: a steady session's executed
+      minutes above and below that target zone, beside the score.
     - ``structure``: reps completed / pattern held (from the per-set roll-up).
     - ``composite``: weighted mean over the AVAILABLE components; ``weights``
       records the renormalised weights actually applied, so the number is
@@ -174,6 +178,8 @@ class ComponentScores(BaseModel):
 
     duration: float | None = None
     intensity: float | None = None
+    above_target_min: float | None = None
+    below_target_min: float | None = None
     structure: float | None = None
     composite: float | None = None
     weights: dict[str, float] = Field(default_factory=dict)

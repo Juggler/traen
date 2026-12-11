@@ -376,9 +376,10 @@ def test_an_rpe_hour_reads_its_rule_on_a_swim_and_a_run(rpe):
 
 def test_an_rpe_4_hour_swim_reads_the_all_day_floor():
     """Friel's 50 per hour as a CSS fraction is 0.794, the Recovery zone; the all-day floor (Coggan's
-    L2 in the swim zones, E-S130) holds it at 0.90, Endurance, below threshold."""
+    L2 in the swim zones, E-S130) holds it at 0.875, the middle of Endurance (0.85-0.90 since D256),
+    below threshold."""
     reading = rpe_reading(_bout(seconds=3600.0, of="css", rpe=4), "swim", SWIM_PROFILE, {})
-    assert round(reading, 3) == 0.9
+    assert round(reading, 3) == 0.875
 
 
 def test_a_short_swim_bouts_rpe_reads_the_swim_zone_table():
@@ -387,6 +388,7 @@ def test_a_short_swim_bouts_rpe_reads_the_swim_zone_table():
     work = _bout(seconds=600.0, of="css", rpe=7)
     assert bout_if(work, SWIM_PROFILE, {}, "swim") == (pytest.approx(1.05, abs=1e-3), "rpe_fallback")
     warm_up = _bout(seconds=900.0, of="css", rpe=3).model_copy(update={"intent": "warmup"})
+    # RPE 3 is tempo: the middle of the swim's Tempo zone, 0.90-0.95 of CSS (D256).
     assert bout_if(warm_up, SWIM_PROFILE, {}, "swim") == (pytest.approx(0.925, abs=1e-3), "rpe_fallback")
 
 
@@ -880,9 +882,9 @@ def test_a_total_beyond_the_timed_metres_covers_the_open_step():
 
 def test_a_swims_span_weighs_friels_row_by_the_cube():
     """An easy hour written in metres: the span's RPE rows are TSS per hour, so the fraction is their
-    cube root (a square root reads lower), held at the swim's all-day reading (0.90 of CSS, E-S130):
-    70.0 over the span and 1.1 for the rests (44.4 before the floor). A swim's load is the flat rate;
-    this reading is only the class's volume gate."""
+    cube root (a square root reads lower), held at the swim's all-day reading (0.875 of CSS since D256,
+    E-S130): 65.5 (71.1 at the 0.90 floor before it, 44.4 with no floor). A swim's load is the flat
+    rate; this reading is only the class's volume gate."""
     from traen.analytics.forecast.estimator import swim_pace_weighted_reading
 
     rest = {"type": "segment", "intent": "recovery", "name": "rest",
@@ -898,7 +900,7 @@ def test_a_swims_span_weighs_friels_row_by_the_cube():
         ],
         minutes=60,
     )
-    assert swim_pace_weighted_reading(session, {}, {}) == pytest.approx(71.1, abs=0.05)
+    assert swim_pace_weighted_reading(session, {}, {}) == pytest.approx(65.5, abs=0.05)
 
 
 def test_the_bout_estimate_has_no_second_swim_load():

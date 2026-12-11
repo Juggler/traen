@@ -283,15 +283,15 @@ way raises `retest_recommended` naming both results.
 Two administrations of one protocol are judged by that protocol's minimum detectable
 change before any band (gap 6). Since WORKLOG D174 this holds for an LTHR too
 (`ftp_20min` and `threshold_pace_30min` carry a 2.5 % placeholder error, E-S134/E-S135);
-a cross-protocol or no-protocol HR pair keeps the 3/5 bpm bands. An older trustworthy
-result in major disagreement stops counting once a second result has confirmed the new
-level (dated after it, at least two days from the selected result, within the selected
-result's reach and nearer it than the older result): the level changed (E-S133), and a
-measurement note names the earlier result instead. The reach is the protocol's minimum
-detectable change only where its error is measured (`decision_grade`), the 5 % / 5 bpm
-band otherwise, and a pair inside a placeholder bar is reported as differing within the
-detectable change at a typical error assumed and not measured (the bar named in the anchor's
-unit), never as agreeing (E-S139).
+a cross-protocol or no-protocol HR pair keeps the 3/5 bpm bands. Since WORKLOG D251 (which
+reverses D174's "stays major without a repeat") an EARLIER result beside a selected lab or
+protocol test naming its protocol is a change, not a disagreement: beyond the band it scores
+`moderate`, never `major`, and a measurement note says "<earlier> to <later> is a change of
+<signed>", so the anchor stays usable at moderate (E-S246; thresholds move within weeks,
+E-S140, E-S245). Only a result dated on or after the selected one, or under two days before
+it, can make it `major`; a selected row naming no protocol keeps the bands. A pair inside a
+placeholder bar is reported as differing within the detectable change at a typical error
+assumed and not measured (the bar named in the anchor's unit), never as agreeing (E-S139).
 
 `overall_confidence` is operationally weighted: it returns the confidence
 of the anchor recommended for the `set_zones` use case, not the worst

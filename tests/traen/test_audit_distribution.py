@@ -86,8 +86,8 @@ def test_swim_distance_bout_derives_time_from_css():
     ]
     section = _build(sessions)
     swim = next(s for s in section.sports if s.sport == "swim")
-    # 1500 m at 0.9 x 1.3 m/s = 1282 s = 21.4 min -> Endurance -> low
-    assert swim.low_minutes == pytest.approx(21.4, abs=0.1)
+    # 1500 m at 0.9 x 1.3 m/s = 1282 s = 21.4 min -> Tempo (0.90-0.95 since D256, E-S249) -> mid
+    assert swim.mid_minutes == pytest.approx(21.4, abs=0.1)
     # est 25 min - resolved 21.4 -> ~3.6 min unresolved
     assert swim.unresolved_minutes == pytest.approx(3.6, abs=0.1)
 
@@ -130,7 +130,7 @@ def _distance(sport: str, meters: int, zone: str, of: str) -> str:
 
 
 @pytest.mark.parametrize(("sport", "meters", "zone", "of", "fraction", "speed"), [
-    ("swim", 1500, "Recovery", "css", 0.80, 1.3),  # the floor read 0.65: 29.6 min
+    ("swim", 1500, "Recovery", "css", 0.825, 1.3),  # the floor read 0.65; 0.80 before D256
     ("run", 8000, "Z1", "threshold_pace", 0.73, 4.0),  # the floor read 0.65: 51.3 min
     ("run", 8000, "Z1-high", "threshold_pace", 0.78 - 0.1 / 6, 4.0),
 ])
@@ -316,12 +316,15 @@ def test_an_offset_swim_is_labelled_and_timed_at_its_prescribed_speed():
     assert section.confidence != "low"
 
 
-def test_an_offset_below_the_threshold_band_reads_endurance():
-    """CSS 1.3 m/s is 76.9 s per 100 m; + 5 s is 0.939 of CSS: Endurance."""
+def test_an_offset_0_90_to_0_95_of_css_reads_tempo_and_mid():
+    """CSS 1.3 m/s is 76.9 s per 100 m; + 5 s is 0.939 of CSS: the Tempo zone since D256 (E-S249,
+    E-S43: MLSS sits near 0.95 of CSS, and 5 % below CS is already the heavy domain), mid; it read
+    Endurance, low."""
     section = _build(_offset_swim(minutes=27), profile={"css": 1.3})
     swim = next(s for s in section.sports if s.sport == "swim")
-    assert [z.zone for z in swim.zones] == ["Endurance"]
-    assert swim.low_minutes == pytest.approx(2000 / (1.3 * (100 / 1.3) / (100 / 1.3 + 5)) / 60, abs=0.1)
+    assert [z.zone for z in swim.zones] == ["Tempo"]
+    assert swim.low_minutes == 0.0
+    assert swim.mid_minutes == pytest.approx(2000 / (1.3 * (100 / 1.3) / (100 / 1.3 + 5)) / 60, abs=0.1)
 
 
 def test_an_offset_swim_without_css_is_unresolved_not_guessed():

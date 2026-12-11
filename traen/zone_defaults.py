@@ -52,10 +52,15 @@ RUN_PACE_DEFAULTS: list[ZoneBoundary] = [
     {"name": "Z5c", "lower": 1.11, "upper": None},
 ]
 
-# CSS-based 5-zone, % of CSS speed
+# CSS-based 6-zone, % of CSS speed (WORKLOG D256; E-S249, E-S250, E-S43). The first lactate threshold sits
+# near 0.89 of critical speed, swimming 5 % below it is already the heavy domain and MLSS sits near 0.95 of
+# CSS, so 0.90-0.95 is Tempo (mid), neither Endurance (low) nor Threshold; at CSS a continuous swim is
+# severe and an intermittent one steady, so Threshold is 0.95-1.02, its top 1.02 kept from the five-zone
+# table, a convention (the speed at VO2max sits near 1.04 of CS, E-S250). Five zones until D256.
 SWIM_PACE_DEFAULTS: list[ZoneBoundary] = [
     {"name": "Recovery", "lower": 0.0, "upper": 0.85},
-    {"name": "Endurance", "lower": 0.85, "upper": 0.95},
+    {"name": "Endurance", "lower": 0.85, "upper": 0.90},
+    {"name": "Tempo", "lower": 0.90, "upper": 0.95},
     {"name": "Threshold", "lower": 0.95, "upper": 1.02},
     {"name": "VO2max", "lower": 1.02, "upper": 1.08},
     {"name": "Sprint", "lower": 1.08, "upper": None},
@@ -63,13 +68,13 @@ SWIM_PACE_DEFAULTS: list[ZoneBoundary] = [
 
 
 #: Each zone name's intensity RANK, not its row index: Z5a and Z5b are the domain Z5 is, Z5c and
-#: Coggan's Z6 the one above it, and the swim's Threshold sits where Z4 sits. Ranking rather than
-#: counting is what makes one colour mean one intensity on every screen, across tables of 5, 6 and
-#: 7 bands (the Profile's zone tables, a session's intensity profile; ``web/src/lib/zones.js`` reads
+#: Coggan's Z6 the one above it, and the swim's Tempo and Threshold sit where Z3 and Z4 sit. Ranking
+#: rather than counting is what makes one colour mean one intensity on every screen, across tables
+#: of 6 and 7 bands (the Profile's zone tables, a session's intensity profile; ``web/src/lib/zones.js`` reads
 #: the same ranks, and ``tests/traen/fixtures/zone_ranks.json`` holds both sides to them).
 ZONE_RANKS: dict[str, int] = {
     "Z1": 1, "Z2": 2, "Z3": 3, "Z4": 4, "Z5": 5, "Z5a": 5, "Z5b": 5, "Z5c": 6, "Z6": 6,
-    "Recovery": 1, "Endurance": 2, "Threshold": 4, "VO2max": 5, "Sprint": 6,
+    "Recovery": 1, "Endurance": 2, "Tempo": 3, "Threshold": 4, "VO2max": 5, "Sprint": 6,
 }
 
 

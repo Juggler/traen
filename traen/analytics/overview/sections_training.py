@@ -35,7 +35,7 @@ from traen.analytics.overview.prepare import (
     recent_weeks,
     sport_of,
 )
-from traen.analytics.overview.sections_context import leading_int
+from traen.analytics.overview.sections_context import anchor_status_of, leading_int
 from traen.analytics.period_volume import calendar_years
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.transformers.histogram import bin_value
@@ -233,6 +233,14 @@ def _pct(part: float, whole: float) -> str | None:
     return f"{part / whole:.0%}" if whole else None
 
 
+def _unless_current(data: OverviewData, field: str) -> str:
+    """``, stale`` (the anchor's one status, ``threshold_state.status``) when a yardstick anchor is not current,
+    else nothing: a stale-admitted pace scores the tables as a current one does, and the caption says which it is
+    (WORKLOG D247)."""
+    status = anchor_status_of(data, field)
+    return f", {status}" if status not in (None, "current") else ""
+
+
 def zone_seconds(activity: Any, yard: Any) -> tuple[str, list[float]] | None:
     """One ride's seconds in each Coggan zone of today's FTP, or one run's in each Friel
     pace zone of today's threshold speed (standing and walking left out), from its
@@ -287,7 +295,8 @@ def intensity(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overv
     if power and power_edges:
         bounds = [r0(e) for e in power_edges]
         lines.append(
-            f"bike power — share of riding time in Coggan zones of today's FTP {yard.ftp_w:.0f} W (Z1 "
+            f"bike power — share of riding time in Coggan zones of today's FTP {yard.ftp_w:.0f} W"
+            f"{_unless_current(data, 'ftp')} (Z1 "
             f"<{bounds[0]} W, Z2 {bounds[0]}-{bounds[1]}, Z3 {bounds[1]}-{bounds[2]}, Z4 {bounds[2]}-{bounds[3]}, "
             f"Z5 {bounds[3]}-{bounds[4]}, Z6 >{bounds[4]}), from every ride's per-second power histogram; one "
             "fixed yardstick for all years; coasting counts in Z1; h = hours with power data:"
@@ -301,7 +310,8 @@ def intensity(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overv
         paces = [mmss(1000 / e) for e in speed_edges]
         lines.append(
             f"run pace — share of moving time in Friel pace zones of threshold pace {mmss(1000 / yard.threshold_speed)}"
-            f"/km (today's load anchor): Z1 slower than {paces[0]}/km, Z2 {paces[0]}-{paces[1]}, Z3 "
+            f"/km (today's load anchor{_unless_current(data, 'threshold_speed')}): Z1 slower than {paces[0]}/km, "
+            f"Z2 {paces[0]}-{paces[1]}, Z3 "
             f"{paces[1]}-{paces[2]}, Z4 {paces[2]}-{paces[3]}, Z5 faster than {paces[3]}; from every run's "
             "per-second speed histogram (standing below 1 m/s left out; treadmill speed is the watch's estimate; "
             "grade not adjusted); h = hours:"
@@ -315,7 +325,7 @@ def intensity(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overv
         lines.append(
             "heart rate — share of time in the Friel HR zones each session's stored zone table uses (% of LTHR: "
             "run Z1 <85, Z2 85-90, Z3 90-95, Z4 95-100, Z5 >100; bike Z1 <81, Z2 81-90, Z3 90-94, Z4 94-100, Z5 "
-            ">100; a different set from section 2's pipeline zones), sessions with HR only. Each session was zoned "
+            ">100), sessions with HR only. Each session was zoned "
             "against the LTHR it was scored with, which moved over the years (section 4), so the HR shares are "
             "NOT on one yardstick — the power and pace tables are; h = hours with HR:"
         )

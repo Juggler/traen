@@ -1,15 +1,18 @@
 """Intensity done: the time in zone of the days past, per sport, by domain, on each activity's one basis.
 
-What the dose's ``intensity_28d`` prints (``traen.coach.dose``, WORKLOG D224, E-S206), and the one place its rules
+What the dose's ``time_in_zone_28d`` prints (``traen.coach.dose``, WORKLOG D224, E-S206), and the one place its rules
 are said:
 
 - **Time in zone, one basis per activity.** An activity's stored minutes per zone, as the sync bucketed its samples
   (``garmin._stream_distributions``), on the one basis that counts for it (:func:`primary_basis`, the rule
   ``query_training_data``'s ``zones.is_primary`` marks): its load's basis where it has those zones, else power on a
   ride with power zones, else heart rate. Its other basis is never added: a ride's heart rate and power are two
-  readings of the same minutes. Heart rate lags short work (tau about 58 s, E-S63) and drifts up over long work
-  (E-S65), so short hard reps read low and long steady work reads high; power counts 1-s samples, coasting in Z1.
-  It is time in zone, not the session's goal (they differ about threefold in zones 2 and 3 together, E-S188).
+  readings of the same minutes. **What each basis reads** (the one statement; the brief's rule and
+  ``week_review``'s legend say it short and point here): heart rate lags short hard work and reads it lower
+  (tau about 58 s, E-S63; E-S242), and drifts up on long or hot work (E-S65), while the heart rate at the first
+  threshold also rises after about 2 h; after about 2 h of riding, power at the first threshold falls (217 to
+  196 W in one study, E-S241), so late power minutes read low. Power counts 1-s samples, coasting in Z1. It is
+  time in zone, not the session's goal (they differ about threefold in zones 2 and 3 together, E-S188).
 - **Domains from the one table** (``traen.intensity_domains.zone_class``), on the served zone system of the
   activity's own sport and metric, by zone name, so a declared zone set with moved bounds keeps its domains.
   Nothing here lists a zone. A zone name the table does not hold is counted unzoned, never as a domain.
@@ -156,6 +159,13 @@ def tally(activities: Iterable[ActivityResult], *, day_of: Callable[[ActivityRes
     for row in by_sport.values():
         row.domains = {basis: row.domains[basis] for basis in ("power", "hr") if basis in row.domains}
     return [by_sport[sport] for sport in ENDURANCE_SPORTS if sport in by_sport]
+
+
+def activity_intensity(a: ActivityResult) -> SportIntensity | None:
+    """One activity's time in zone by the rule above (:func:`tally` over it alone), no anchor named: what
+    ``week_review`` prints beside each run, ride and swim (D245). None for any other sport."""
+    rows = tally([a], day_of=lambda _: dt.date.min)
+    return rows[0] if rows else None
 
 
 def name_anchors(rows: list[SportIntensity], sets: Mapping[dt.date, Mapping[str, object]]) -> None:

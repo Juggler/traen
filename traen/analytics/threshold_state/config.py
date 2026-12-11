@@ -29,22 +29,52 @@ SOURCE_TIER: dict[CandidateSourceType, int] = {
 # Sized to a realistic retest cadence (about one test per block), not to how fast
 # fitness could move: a stale candidate drops out of the default selection, so
 # aging_max is when an untested anchor stops setting zones. An engineering choice (E-S16).
+# The LT1 rows share the upper anchors' bands (WORKLOG D252): LT1 power rose as much as LT2
+# power in eleven weeks of training (E-S245, superseding E-S16's "LT1 moves slower").
 STALENESS_BANDS: dict[AnchorId, tuple[int, int, int | None]] = {
     AnchorId.FTP: (42, 98, 168),
     AnchorId.CRITICAL_POWER: (42, 98, 168),
     AnchorId.W_PRIME: (42, 98, 168),
-    AnchorId.LT1_POWER: (56, 112, 182),
+    AnchorId.LT1_POWER: (42, 98, 168),
     AnchorId.THRESHOLD_PACE: (42, 98, 168),
     AnchorId.CRITICAL_SPEED: (42, 98, 168),
     AnchorId.D_PRIME: (42, 98, 168),
-    AnchorId.LT1_PACE: (56, 112, 182),
+    AnchorId.LT1_PACE: (42, 98, 168),
     AnchorId.CSS: (42, 98, 168),
-    AnchorId.LT1_PACE_SWIM: (56, 112, 182),
+    AnchorId.LT1_PACE_SWIM: (42, 98, 168),
     AnchorId.LTHR_CYCLING: (182, 365, None),
     AnchorId.LTHR_RUNNING: (182, 365, None),
     AnchorId.HR_MAX_CYCLING: (180, 365, None),
     AnchorId.HR_MAX_RUNNING: (180, 365, None),
 }
+
+#: The retest a due anchor is named with when its own protocol cannot measure it again (WORKLOG D252):
+#: an anchor whose selected result names no protocol (a carried-over row) or one that does not
+#: resolve it. Each is a protocol of
+#: ``DECLARABLE_TEST_PROTOCOLS`` that resolves the anchor (held at import, below), so one test
+#: that resolves two due anchors (``threshold_pace_30min``: threshold_pace and lthr_run) is one
+#: action (``actions.merge_due_retests``).
+RETEST_PROTOCOLS: dict[AnchorId, str] = {
+    AnchorId.FTP: "ftp_20min",
+    AnchorId.CRITICAL_POWER: "cp_multi_trial",
+    AnchorId.W_PRIME: "cp_multi_trial",
+    AnchorId.LTHR_CYCLING: "ftp_20min",
+    AnchorId.HR_MAX_CYCLING: "hr_max_cycling_ramp",
+    AnchorId.LT1_POWER: "lt1_power_talk",
+    AnchorId.THRESHOLD_PACE: "threshold_pace_30min",
+    AnchorId.CRITICAL_SPEED: "cs_multi_trial",
+    AnchorId.D_PRIME: "cs_multi_trial",
+    AnchorId.LTHR_RUNNING: "threshold_pace_30min",
+    AnchorId.HR_MAX_RUNNING: "hr_max_running_hill",
+    AnchorId.LT1_PACE: "lt1_pace_talk",
+    AnchorId.CSS: "css_400_200",
+    AnchorId.LT1_PACE_SWIM: "lt1_swim_step",
+}
+
+#: The days before a selected anchor with nothing newer leaves the 365-day candidate lookback
+#: (``horizon.LOOKBACK_DAYS``) in which its retest says so (WORKLOG D252). A 2026-03-10 result
+#: leaves on 2027-03-11, so its notice runs 2027-02-09 to 2027-03-10. An engineering choice (E-S248).
+LOOKBACK_NOTICE_DAYS = 30
 
 # Disagreement-severity thresholds — for power / speed / pace anchors (fractional); engineering choices (E-S16)
 DISAGREEMENT_BANDS_PERCENT: dict[str, float] = {
@@ -355,6 +385,14 @@ DECLARABLE_TEST_PROTOCOLS: dict[str, tuple[AnchorSport, frozenset[AnchorId]]] = 
     "lt1_swim_step": (AnchorSport.SWIMMING, frozenset({AnchorId.LT1_PACE_SWIM})),
 }
 
+#: The declarable protocols whose result is a model's reading, not a test (WORKLOG D253, E-S244): a
+#: DFA-alpha1 LT1 agrees with a ventilatory threshold at group level only (individual limits of
+#: agreement about -39 to +27 bpm, -118 to +83 W) and reads about 12 bpm low when fatigued. Its
+#: declaration lands SUBMAX_MODEL, provisional, and never sets a zone or a lower boundary
+#: (``declare.record_declared_candidate``); its anchor's retest is the talk test
+#: (``actions.retest_protocol``, ``RETEST_PROTOCOLS``).
+SUBMAX_MODEL_PROTOCOLS: frozenset[str] = frozenset({"lt1_power_dfa", "lt1_pace_dfa"})
+
 #: The protocols a result may be declared under, as ``declare_threshold``'s schema enumerates
 #: them: exactly the table above, the one ``validate_declared_protocol`` checks (the toolkit
 #: evaluation's item 3). The schema refuses any other id before the tool runs; the pairing of
@@ -369,6 +407,11 @@ DeclarableProtocol = Literal[
 # One list, held to the table at import: a protocol added to the table and not here (or the
 # reverse) fails loudly instead of being refused by the schema or accepted with no gate.
 assert set(get_args(DeclarableProtocol)) == set(DECLARABLE_TEST_PROTOCOLS)
+# Every default retest resolves its anchor, and every anchor has one.
+assert set(RETEST_PROTOCOLS) == set(STALENESS_BANDS)
+assert all(anchor in DECLARABLE_TEST_PROTOCOLS[p][1] for anchor, p in RETEST_PROTOCOLS.items())
+assert SUBMAX_MODEL_PROTOCOLS <= set(DECLARABLE_TEST_PROTOCOLS)
+assert not SUBMAX_MODEL_PROTOCOLS & set(RETEST_PROTOCOLS.values())
 
 # The canonical ids live with the plan schema (a session prescribes a protocol by
 # one of these). Deriving the set from those Literals keeps the two in lockstep —
@@ -566,7 +609,31 @@ BATTERY_REVIEW_RULES: dict[str, BatteryReviewRule] = {
 # is served verbatim as the refusal (``review_output``), so the coach sees what
 # is missing rather than a bare "unsupported".
 # The ramp formula is a training-platform convention with no validation study known (E-S18).
+#
+# The talk tests (WORKLOG D254, E-S243) are refused for another reason: the stage that is LT1 is
+# the athlete's speech, which no file records. Their refusal, after the test and before
+# declare_threshold, and an LT1's due retest (``actions.merge_due_retests``), before the test, are
+# where Claude reads how to run and declare one; this is the rule's one copy. A stage's HR is its
+# mean, as ``thresholds`` shows it (``analytics.lt1_stage``); declare_threshold stores none, so it
+# travels in the note. The
+# equivocal stage sits at or above the first ventilatory threshold and the last comfortable one
+# below it, nearer the equivocal stage the better trained the athlete (Vieira 2022, Foster 2008,
+# Woltmann 2015, Rodriguez-Marroyo 2013), so LT1 is declared at the last comfortable stage, a
+# floor, with the equivocal stage beside it in the note.
+#: The talk tests, run in equal stages whose LT1 is one stage's output.
+TALK_TEST_PROTOCOLS: frozenset[str] = frozenset({"lt1_power_talk", "lt1_pace_talk"})
+TALK_TEST_RULE = (
+    "lt1_power_talk / lt1_pace_talk: equal stages, a standard passage read at the end of each; stop "
+    "at the equivocal stage, the first where speech is not comfortable. Declare the last comfortable "
+    "stage's power or pace as LT1; in declare_threshold's note, its stage mean HR and the equivocal "
+    "stage's power or pace and mean HR. LT1 lies between the two."
+)
+_TALK_TEST_REFUSAL = (
+    "a talk test has no server-side review: the stage is the athlete's speech, which the file does "
+    f"not record. {TALK_TEST_RULE}"
+)
 PROTOCOL_REVIEW_REFUSALS: dict[str, str] = {
+    **dict.fromkeys(sorted(TALK_TEST_PROTOCOLS), _TALK_TEST_REFUSAL),
     "ftp_ramp": (
         "ftp_ramp has no server-side review: the ramp-test convention (a training-platform "
         "practice with no validation study known; one platform scores 0.75 × the best 1-min "

@@ -560,22 +560,25 @@ def test_a_bare_number_alone_is_provisional_and_not_selected():
     assert tested["selected"] is True and tested["selection"]["status"] == "current" and "note" not in tested
 
 
-def test_a_protocol_result_in_major_disagreement_is_provisional_and_not_selected():
-    """WP42 science post-review: two FTP tests far apart (268 W, then 340 W) are a major disagreement
-    between trustworthy sources, so the newer is selected but not stood behind: provisional. The
-    answer says `selected: false` and R1's note, since the selected value is the declared one."""
+def test_a_protocol_result_far_from_an_earlier_one_is_a_change_and_selected():
+    """WORKLOG D251 (reversing the WP42 post-review's reading): two FTP tests far apart (268 W, then
+    340 W ten days later) used to be a major disagreement that held the newer one provisional. The
+    earlier result is a change: the newer is selected, current and usable at moderate, and its
+    measurement note names the change."""
     import datetime as dt
-
-    from traen.analytics.threshold_state.declare import PROVISIONAL_NOTE
 
     provision_user(SUBJECT)
     earlier = (dt.datetime.now(dt.UTC) - dt.timedelta(days=10)).date().isoformat()
     with use_subject(SUBJECT):
         tools.declare_threshold("bike", "ftp", 268, protocol="ftp_20min", declared_date=earlier)
-        disputed = tools.declare_threshold("bike", "ftp", 340, protocol="ftp_20min")
+        changed = tools.declare_threshold("bike", "ftp", 340, protocol="ftp_20min")
+        served = tools.thresholds_state("bike")
 
-    assert disputed["selection"]["status"] == "provisional" and disputed["selection"]["value"] == 340.0
-    assert disputed["selected"] is False and disputed["note"] == PROVISIONAL_NOTE
+    assert changed["selection"]["status"] == "current" and changed["selection"]["value"] == 340.0
+    assert changed["selected"] is True and "note" not in changed
+    (ftp,) = [a for a in served["anchors"] if a["anchor_id"] == "ftp"]
+    assert ftp["confidence"] == "moderate"
+    assert any(n.endswith("is a change of +26.9%") for n in ftp["measurement_notes"])
 
 
 def test_a_same_day_correction_is_what_every_read_serves():
@@ -601,3 +604,34 @@ def test_a_same_day_correction_is_what_every_read_serves():
     assert (back["already_recorded"], back["selected"]) == (False, True)
     assert not back["applies_to"].startswith("nothing new")
     assert (ftp(served_back), zone_anchor(served_back)) == (250.0, "250 W")
+
+
+def test_a_dfa_alpha1_lt1_is_a_provisional_model_reading_that_sets_no_lower_boundary():
+    """WORKLOG D253 (E-S244): a declared lt1_power_dfa is a model's reading, not a protocol test. It
+    lands submax_model, provisional and unusable, its sentence on the anchor; with nothing else
+    declared for LT1 the ride's lower boundary stays 0.75 of FTP. A talk test then sets it."""
+    from traen.analytics.zones_view import resolver_inputs
+    from traen.transformers.threshold_resolver import resolve_thresholds
+
+    def lower() -> tuple[float, str]:
+        with use_subject(SUBJECT), athlete_context(), open_session() as s:
+            profile, _ = resolver_inputs(s)
+        resolved = resolve_thresholds("bike", profile)
+        return resolved.lower_boundary, resolved.lower_basis
+
+    provision_user(SUBJECT)
+    with use_subject(SUBJECT):
+        tools.declare_threshold("bike", "ftp", 260, protocol="ftp_20min")
+        dfa = tools.declare_threshold("bike", "lt1_power", 180, protocol="lt1_power_dfa")
+
+    assert (dfa["source_type"], dfa["protocol_quality"]) == ("submax_model", "poor")
+    assert dfa["selected"] is False
+    assert (dfa["selection"]["status"], dfa["selection"]["usable_zones"]) == ("provisional", "false")
+    assert "DFA-alpha1 agrees with the first ventilatory threshold across a group" in json.dumps(dfa["selection"])
+    assert lower() == (pytest.approx(195.0), "fixed_fraction_proxy")
+
+    with use_subject(SUBJECT):
+        talk = tools.declare_threshold("bike", "lt1_power", 185, protocol="lt1_power_talk")
+    assert talk["source_type"] == "protocol_test" and talk["selected"] is True
+    assert lower() == (185.0, "individual_first_threshold_anchor")
+

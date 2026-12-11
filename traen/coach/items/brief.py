@@ -96,7 +96,7 @@ FIXED_MARK_CHARS = 18_000
 #: The mark for the dose part and the weeks back and ahead (parts 2 and 3) together: the dose part
 #: measured at 2,213 characters on the peak test plan with seven sessions in each of its two weeks and a
 #: year of history (D200), 2,268 once the sports table gained its two difference columns (D201), under a
-#: mark of 3,000; with each week day by day (D223), ``intensity_28d`` (D224) and the weeks with their
+#: mark of 3,000; with each week day by day (D223), ``time_in_zone_28d`` (D224) and the weeks with their
 #: rehab column (D225), 3,795 on that plan and 4,040 on its label-heavy day. That plan holds nine weeks
 #: and no zoned activity, so the mark is set at the parts' largest (``test_brief``, 2026-12-09): the phase
 #: eight weeks ahead (thirteen rows, a week item on each), three goals and the phase with titles at the
@@ -104,7 +104,7 @@ FIXED_MARK_CHARS = 18_000
 #: commute in both weeks: 6,041 (dose 4,633 with its days dated in full, weeks 1,408) on the peak day,
 #: 5,909 on the label-heavy day. On D200's plan they measure 4,103 (dose 3,135, weeks 968; the brief
 #: 22,701 of 24,000, no cut). With the run spike by distance beside the minutes (D229), the anchors
-#: line and the run calibration (D230), the anchors' values moved out of ``intensity_28d``, every anchor
+#: line and the run calibration (D230), the anchors' values moved out of ``time_in_zone_28d``, every anchor
 #: on record, each run done with a lap and six runs matched: 6,425 (dose 5,017, weeks 1,408) on the peak
 #: day. With the latest readings as values at their largest too (D232), 6,906, the goals and phase pushed
 #: out, so the dose and weeks were trimmed (D232): joined, 6,378 (dose 5,043, weeks 1,335) on the peak day,
@@ -127,7 +127,18 @@ FIXED_MARK_CHARS = 18_000
 #: the phase kept; 6,330 on the label-heavy day; on D200's plan 3,938 (dose 3,060, weeks 878; the brief 22,536, no
 #: cut); re-measured on the final PR 2, the same. With the night's habitual onset after the evening's finish and
 #: ``activities since`` (D237's post-reviews), 6,477 (dose 5,152, weeks 1,325), the brief 23,978 with goals one line
-#: each and the phase kept; 6,345 on the label-heavy day; D200's plan unchanged (2026-12-10).
+#: each and the phase kept; 6,345 on the label-heavy day; D200's plan unchanged (2026-12-10). With each current LT1
+#: beside its upper anchor and the time-in-zone rule naming drift (D250, +58 at the largest), 6,527 and the goals and
+#: phase pushed out; paid for inside the dose by trims each fact kept (a pace as ``4:16/km``; days and weeks counted
+#: ``60d``, ``28d``, ``30d``, ``90d``, ``3w``; ``no review``, its key naming the 28 days; the next A goal's priority
+#: said by its label alone; the feel scale's two ends by a comma, -59): 6,476 (dose 5,151, weeks 1,325), the brief
+#: 23,977 with goals one line each and the phase kept; 6,351 on the label-heavy day (2026-12-10). With run and bike
+#: tempo listed as quality (D255 a, +50), paid for by trims each fact kept (the time-in-zone head without "time in
+#: zone", its key naming it; a planned week's intensity unit said once; ``quality:`` after the hard list; ``avg``):
+#: 6,471 on the peak day, the label-heavy day with three check-ins 23,988 of 24,000 (2026-12-10). With ``quality,
+#: not hard:`` back and the key ``time_in_zone_28d`` (the science post-review, +23), paid for by trims each fact
+#: kept (``equals`` for ``equal to``, ``baseline done``, ``done to yesterday``, ``flat rate only``, -18): 6,476 on
+#: the peak day (dose 5,151, weeks 1,325), the label-heavy day with three check-ins 23,993 (2026-12-10).
 DOSE_MARK_CHARS = 6_480
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160

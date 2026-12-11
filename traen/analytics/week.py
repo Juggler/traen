@@ -127,10 +127,12 @@ class PlannedSummary(BaseModel):
     note: str | None = None  # e.g. "no plan file for week 2026-W24"
 
     def review_view(
-        self, *, keys: dict[str, str], today: datetime.date, report: WeekExecutionReport | None
+        self, *, keys: dict[str, str], today: datetime.date, report: WeekExecutionReport | None,
+        intensities: Mapping[str, str] | None = None,
     ) -> dict:
         """The roll-up as ``week_review`` publishes it (:meth:`WeekSummary.review_view`):
-        each session by its durable ids and its status as of ``today``, the statuses
+        each session by its durable ids, its effective intensity (``intensities``, by session id:
+        ``week_sports.session_facts``, D245) and its status as of ``today``, the statuses
         counted, and each session's adherence and their mean from ``report``, the week's
         execution report (``traen.analytics.execution``), which recomputes it against the
         current plan as every session view does. None leaves adherence out."""
@@ -143,6 +145,7 @@ class PlannedSummary(BaseModel):
                 "date": str(p.date),
                 "sport": p.sport,
                 "title": p.title,
+                "intensity": (intensities or {}).get(p.id),
                 "duration_minutes": p.duration_minutes,
                 "status": status_on(p.date, p.executed, today),
                 "activity_key": keys.get(p.matched_activity_id) if p.matched_activity_id else None,
@@ -235,10 +238,15 @@ class WeekSummary(BaseModel):
 
     def review_view(
         self, *, keys: dict[str, str], today: datetime.date, report: WeekExecutionReport | None,
-        ill_days: Mapping[datetime.date, str] | None = None,
+        ill_days: Mapping[datetime.date, str] | None = None, activity_facts: Mapping[str, dict] | None = None,
+        intensities: Mapping[str, str] | None = None,
     ) -> dict:
         """The ``week_review`` tool's envelope: every handle durable, every planned
         session once.
+
+        ``activity_facts`` (by analytics id) and ``intensities`` (by session id) are each session's
+        own facts (``week_sports.session_facts``, D245): laid on its activity's entry and on its planned
+        session's.
 
         A wellness flag inside a recorded illness carries that illness's ``illness_id``
         (``ill_days``: each ill day with its id, read by ``execution_flags.flag_illness``; None
@@ -270,6 +278,7 @@ class WeekSummary(BaseModel):
                     "data_tier": a.data_tier,
                     "interval_summary": a.interval_summary,
                     "intensity_ratio": a.intensity_ratio,
+                    **(activity_facts or {}).get(a.activity_id, {}),
                     "session_id": a.planned_session_id if a.matched else None,
                     "unplanned": True if a.unplanned else None,
                 }
@@ -281,7 +290,8 @@ class WeekSummary(BaseModel):
             "end_date": str(self.end_date),
             "days": days,
             "planned": (
-                None if self.planned is None else self.planned.review_view(keys=keys, today=today, report=report)
+                None if self.planned is None
+                else self.planned.review_view(keys=keys, today=today, report=report, intensities=intensities)
             ),
             "totals": self._totals_view(),
             "wellness_flags": self._wellness_flags_view(ill_days or {}),

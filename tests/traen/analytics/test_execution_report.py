@@ -281,7 +281,9 @@ def test_continuous_ride_split_into_bouts_is_not_scored_as_missed_intervals(tmp_
     assert "missed" not in joined and "extra rep" not in joined
     # Scored on the steady-state pair: duration + executed time-in-zone.
     assert bike["scores"]["structure"] is None
-    assert bike["scores"]["intensity"] == 87.5  # 70 of 80 executed minutes in power Z2
+    # All 80 executed minutes at or below the top of the easy target (power Z2): its 10 in Z1 are no miss (D246).
+    assert bike["scores"]["intensity"] == 100.0
+    assert (bike["scores"]["above_target_min"], bike["scores"]["below_target_min"]) == (0.0, 10.0)
     assert set(bike["scores"]["weights"]) == {"duration", "intensity"}
 
 

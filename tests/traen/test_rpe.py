@@ -29,6 +29,8 @@ from traen.rpe import (
     bout_rpe_range,
     expected_session_rpe,
     manual_session_if,
+    rated_bout_fraction,
+    rated_bout_load,
     session_if,
 )
 from traen.schemas.interval_adherence import PlannedBout
@@ -51,10 +53,23 @@ def test_the_bout_table_is_coggans_cr10_per_level():
 
 
 def test_every_rating_reads_one_level_and_the_gap_reads_threshold():
-    assert [bout_level(r).level for r in range(1, 11)] == [1, 2, 3, 4, 4, 5, 5, 6, 6, 6]
+    assert [bout_level(r).level for r in range(1, 11)] == [1, 2, 3, 4, 4, 4, 5, 6, 6, 6]
     assert bout_level(5.5).level == 4  # Coggan's 5-6 gap: laboratory LT2 at CR10 5-6.5
+    assert bout_level(6.5).level == 5  # L5 begins above 6 (D255(b))
     assert bout_level(7.5).level == 6  # "> 7"
     assert bout_level(0) is None and bout_level(11) is None and bout_level(None) is None
+
+
+@pytest.mark.parametrize(("rpe", "fraction"), [(5.5, 0.975), (6.0, 0.975), (6.5, 1.125)])
+def test_a_5_minute_ride_at_rpe_6_reads_threshold_not_vo2max(rpe, fraction):
+    """WORKLOG D255(b) (E-S247, narrowing E-S128): a bout rated 6 reads Coggan L4, 0.975 FTP, where it
+    read L5, 1.125; 6.5 (an authored 6-7) still reads L5, and 5.5 is unchanged."""
+    assert rated_bout_fraction(rpe, minutes=5, work=True) == pytest.approx(fraction)
+
+
+def test_a_bout_rated_6_carries_about_three_quarters_of_its_old_load():
+    """0.975**2 / 1.125**2: the planned load of a short bout rated 6 falls to about 0.75."""
+    assert rated_bout_load(6, 5) / rated_bout_load(6.5, 5) == pytest.approx(0.75, abs=0.01)
 
 
 def test_the_expected_bout_rpe_per_label():
@@ -81,12 +96,12 @@ def test_the_session_table_is_friels_with_the_60_minute_cap():
     ("key", "by_rpe"),
     [
         # Coggan's own levels: L4 is his Z4 (90-105 % FTP), no longer IF 0.70 at RPE 5.
-        (("bike", "power"), [0.45, 0.65, 0.825, 0.975, 0.975, 1.125, 1.125, 1.275, 1.275, 1.275]),
+        (("bike", "power"), [0.45, 0.65, 0.825, 0.975, 0.975, 0.975, 1.125, 1.275, 1.275, 1.275]),
         # Friel's run pace: threshold is Z4 + Z5a, vo2max Z5b then Z5c.
-        (("run", "pace"), [0.73, 0.83, 0.91, 0.985, 0.985, 1.07, 1.07, 1.15, 1.15, 1.15]),
-        # CSS: no tempo zone, so tempo reads the top of Endurance (0.85-0.95), never the
-        # threshold boundary (the W2a continuation).
-        (("swim", "pace"), [0.80, 0.90, 0.925, 0.985, 0.985, 1.05, 1.05, 1.05, 1.05, 1.05]),
+        (("run", "pace"), [0.73, 0.83, 0.91, 0.985, 0.985, 0.985, 1.07, 1.15, 1.15, 1.15]),
+        # CSS's six zones (D256): tempo reads Tempo's middle (0.90-0.95), threshold Threshold's
+        # (0.95-1.02, at CSS); Recovery borrows Endurance's width (0.85-0.90).
+        (("swim", "pace"), [0.825, 0.875, 0.925, 0.985, 0.985, 0.985, 1.05, 1.05, 1.05, 1.05]),
     ],
 )
 def test_the_bout_table_through_the_w4a_labels(key, by_rpe):

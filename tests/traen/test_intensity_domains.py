@@ -57,6 +57,7 @@ _DOC_MAPS = {
     ("swim", "pace"): {
         "Recovery": ("low", "endurance"),
         "Endurance": ("low", "endurance"),
+        "Tempo": ("mid", "tempo"),
         "Threshold": ("mid", "threshold"),
         "VO2max": ("high", "vo2max"),
         "Sprint": ("high", "sprint"),
@@ -144,12 +145,15 @@ def _band(thresholds: ResolvedThresholds, fraction: float) -> str:
 class TestTheBandReaderPerSport:
     """The executed band reader reads the sport's table (D4), at each boundary."""
 
-    def test_swim_at_0_85_and_0_95_of_css(self):
+    def test_swim_at_0_85_0_90_and_0_95_of_css(self):
         swim = _thresholds("swim", "speed", 1.25, 0.85)
         assert _band(swim, 0.849) == "easy"
         assert _band(swim, 0.85) == "endurance"
-        assert _band(swim, 0.90) == "endurance"  # the generic table read this tempo (P3)
-        assert _band(swim, 0.949) == "endurance"
+        assert _band(swim, 0.899) == "endurance"
+        # The Tempo zone since D256 (E-S249, E-S43): 0.90-0.95 of CSS is mid, where it read endurance;
+        # Threshold, at CSS, starts at 0.95.
+        assert _band(swim, 0.90) == "tempo"
+        assert _band(swim, 0.949) == "tempo"
         assert _band(swim, 0.95) == "near_threshold"
         assert _band(swim, 1.019) == "near_threshold"
         assert _band(swim, 1.02) == "above_threshold"

@@ -25,8 +25,9 @@ The rules every table of it keeps (``dictionary`` says what each column means):
   ``wellness_view.fetch_wellness_observations`` (a negative sentinel is no reading; today's
   whole-day aggregates are the day so far and are left out), plan status through the week's
   matching (``week.get_planned_summary``), whose link is the one ``activities.planned_session_id``
-  carries. Thresholds come only from the selection pipeline (``get_threshold_state``), sampled at
-  each month start over the last ``THRESHOLD_MONTHS`` months and today; peak efforts leave out what
+  carries. Thresholds come only from the selection pipeline, as its one status per anchor
+  (``anchor_statuses``, what ``thresholds`` states), sampled at each month start over the last
+  ``THRESHOLD_MONTHS`` months and today; peak efforts leave out what
   the duration curve leaves out (``BLOCKING_ANOMALIES``, a run's speed spike, a time faster than
   the world record).
 - **No athlete words.** The only free text is ``activities.title`` and ``planned_sessions.title``,
@@ -74,9 +75,7 @@ from traen.analytics.load import compute_load_curve
 from traen.analytics.overview.fixed_load import moving_seconds
 from traen.analytics.sanity import SanityVerdict, check_pace
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, prime_threshold_reads
-from traen.analytics.threshold_state.service import get_threshold_state
-from traen.analytics.threshold_state.status import SELECTED_STATUSES
-from traen.analytics.threshold_state.vocabulary import ANCHOR_NAMES, SPORT_WORDS
+from traen.analytics.threshold_state.status import AnchorStatus, anchor_statuses
 from traen.analytics.training_query.dictionary import column_names, dictionary_rows
 from traen.analytics.training_query.schema import DDL
 from traen.analytics.week import get_planned_summary
@@ -583,27 +582,24 @@ def _threshold_samples(today: dt.date) -> list[tuple[dt.date, dt.datetime]]:
 
 
 def _threshold_rows(session: Session, today: dt.date) -> list[dict]:
-    """Each anchor's periods at one value, from the pipeline's selection at each sample."""
+    """Each anchor's periods at one value, from the pipeline's one status at each sample
+    (``threshold_state.status.anchor_statuses``, the read ``thresholds`` states): a current or provisional
+    anchor names the targeting pass's selection, a stale one the best evidence on record, so this table and
+    ``thresholds`` never name two values for one anchor on one day (WORKLOG D248)."""
     samples = _threshold_samples(today)
     # Every sample's sources in one batch, as the Stats card's threshold history reads its replays.
     prime_threshold_reads(session, [as_of for _day, as_of in samples])
     seen: dict[tuple[str, str], dict[int, tuple]] = {}
     for index, (_day, as_of) in enumerate(samples):
-        result = get_threshold_state(
-            sports=None, anchor_ids=None, anchor_families=None, as_of=as_of, include_candidates=False,
-            max_candidates_per_anchor=1, include_stale_candidates=False, session=session,
-            include_execution_flags=False,
-        )
-        for sport, state in result.sport_states.items():
-            for anchor in state.interpretation.authoritative_anchors:
-                if anchor.selection_status not in SELECTED_STATUSES or anchor.value is None:
-                    continue
-                display = " ".join(p for p in (anchor.display_value, anchor.display_unit) if p) or None
-                seen.setdefault((SPORT_WORDS[sport], ANCHOR_NAMES[anchor.anchor_id]), {})[index] = (
-                    float(anchor.value), anchor.unit, display, anchor.selection_status.value,
-                    anchor.source_type.value if anchor.source_type is not None else None,
-                    anchor.source_date,
-                )
+        for standing in anchor_statuses(session, as_of=as_of).values():
+            anchor = standing.anchor
+            if standing.status is AnchorStatus.UNSUPPORTED or anchor is None or anchor.value is None:
+                continue
+            seen.setdefault((standing.sport_word, standing.name), {})[index] = (
+                float(anchor.value), anchor.unit, standing.display, standing.status.value,
+                anchor.source_type.value if anchor.source_type is not None else None,
+                anchor.source_date,
+            )
     days = [day for day, _as_of in samples]
     return [
         _threshold_row(sport, anchor, state, start, end)
@@ -640,9 +636,9 @@ def _periods(days: list[dt.date], states: dict[int, tuple]) -> list[tuple[tuple,
 
 
 def _threshold_row(sport: str, anchor: str, state: tuple, valid_from: dt.date, valid_to: dt.date | None) -> dict:
-    value, unit, display, selection, source, evidence = state
+    value, unit, display, status, source, evidence = state
     return {
-        "sport": sport, "anchor": anchor, "value": value, "unit": unit, "display": display, "selection": selection,
+        "sport": sport, "anchor": anchor, "value": value, "unit": unit, "display": display, "status": status,
         "source": source, "evidence_date": evidence.isoformat() if evidence else None,
         "valid_from": valid_from.isoformat(), "valid_to": valid_to.isoformat() if valid_to else None,
     }

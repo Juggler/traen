@@ -7,7 +7,8 @@ RPE answers two different questions in this app, and each has its own cited tabl
   CR10 ratings per power level (Coggan 2001, the table TrainingPeaks republishes):
   L1 < 2, L2 2-3, L3 3-4, L4 4-5, L5 6-7, L6 > 7. It is consistent with laboratory
   data, which put the second lactate threshold at about CR10 5-6.5 (Dantas 2015) and
-  Borg 14-16 (Grummt 2024, n = 6 311). The table is applied to every sport through
+  Borg 14-16 (Grummt 2024, n = 6 311). One departure: a rating of 6 reads L4, not L5
+  (:data:`VO2MAX_ABOVE_RPE`, WORKLOG D255(b)). The table is applied to every sport through
   the W4a labels: a level's zone in Coggan's power set carries a label in
   :data:`traen.intensity_domains.DOMAIN_TABLE`, and each sport's served zone system
   places that label at its own fractions of its own anchor.
@@ -31,8 +32,9 @@ falls as it lengthens, its reading never jumps, and a higher rating never reads 
 W2a continuation 2: the first cut was a cliff, 31.7 at 19:59 and 20.0 at 20:00 for RPE 5;
 the easy-end floor of 2026-11-23: an easy run read tempo at 20 min and recovery at 45).
 The forecast's RPE fallback, the audit's distribution, the prescription analysis and
-W2b's expected power or pace all read it. A label a sport's zones do not carry (swim
-tempo) reads at the top of the highest zone below it, never up across the boundary.
+W2b's expected power or pace all read it. A label a declared zone set leaves out reads the
+served defaults' zone for it, unless that lands in a declared zone above the label: then the
+top of the highest declared zone below it, never up across the boundary (P4-05).
 
 Both are population averages: people differ by about +/-2 points, and RPE rises with
 time at a fixed intensity (Garcin 1998; Crewe 2008). So every minute resolved from an
@@ -64,6 +66,7 @@ from traen.intensity_domains import (
     DomainBand,
     IntensityLabel,
     ZoneSchemaKey,
+    band_at,
     domain_bands,
     zone_class,
 )
@@ -102,7 +105,9 @@ class BoutRpeLevel(BaseModel):
 
 
 #: Bout RPE <-> intensity: Coggan's CR10 per power level (Coggan 2001). Level 7
-#: (neuromuscular power) carries no CR10 rating ("maximal") and is not a row.
+#: (neuromuscular power) carries no CR10 rating ("maximal") and is not a row. The rows are
+#: Coggan's as printed; how a rating reads them is :func:`bout_level`'s, which departs from
+#: them at 6 (:data:`VO2MAX_ABOVE_RPE`).
 BOUT_RPE_TABLE: tuple[BoutRpeLevel, ...] = (
     BoutRpeLevel(level=1, name="active recovery", zone="Z1", rpe_low=None, rpe_high=2.0),
     BoutRpeLevel(level=2, name="endurance", zone="Z2", rpe_low=2.0, rpe_high=3.0),
@@ -113,20 +118,32 @@ BOUT_RPE_TABLE: tuple[BoutRpeLevel, ...] = (
 )
 
 
+#: The rating L5 (VO2max) begins above (WORKLOG D255(b), E-S247): 6 itself reads L4, lactate
+#: threshold, and 6.5 (an authored 6-7) still reads L5. A departure from Coggan's printed L5 "6-7"
+#: (E-S128, practitioner data): laboratory CR10 sits at 7.2 +/- 1.0 at the respiratory compensation
+#: point in trained cyclists (Rodriguez-Marroyo 2013), and the second lactate threshold at Borg 15,
+#: about CR10 5 (Grummt 2024, n = 6,311), so a bout rated 6 is threshold work, at 0.975 FTP, not
+#: 1.125. Its planned load falls to about 0.75 of what L5 gave (0.975**2 / 1.125**2).
+VO2MAX_ABOVE_RPE = 6.0
+
+
 def bout_level(rpe: float | None) -> BoutRpeLevel | None:
     """The Coggan level an authored bout RPE reads as; None outside 1-10 (or no RPE).
 
     Coggan's printed ranges share their bounds (2-3, 3-4, 4-5) and leave 5-6 open, so
     one rule settles every rating: a rating reads the highest level it has reached
-    (the level whose lower bound it meets), and above 7 is L6 ("> 7"). So 3 is tempo
-    and 4 threshold, and the 5-6 gap reads L4, lactate threshold, where laboratory data
-    put the second threshold (CR10 5-6.5).
+    (the level whose lower bound it meets), L5 only above :data:`VO2MAX_ABOVE_RPE` (6)
+    and L6 only above 7 ("> 7"). So 3 is tempo and 4 threshold, and the 5-6 gap and 6
+    itself read L4, lactate threshold, where laboratory data put the second threshold
+    (CR10 5-6.5; WORKLOG D255(b), E-S247).
     """
     if rpe is None or not RPE_MIN <= rpe <= RPE_MAX:
         return None
     if rpe > 7.0:
         return BOUT_RPE_TABLE[-1]
-    reached = [row for row in BOUT_RPE_TABLE if (row.rpe_low or 0.0) <= rpe and row.level < 6]
+    if rpe > VO2MAX_ABOVE_RPE:
+        return BOUT_RPE_TABLE[-2]
+    reached = [row for row in BOUT_RPE_TABLE if (row.rpe_low or 0.0) <= rpe and row.level < 5]
     return reached[-1]
 
 
@@ -178,9 +195,11 @@ def bout_rpe_fraction(
     The rating's level (:func:`bout_level`) gives a label; the sport's zones carrying
     that label give the fraction. Where two levels share a label (L1 and L2 are both
     endurance; L5 and L6 both vo2max) they split the label's zones in order; a label
-    with one level reads all its zones (Friel's threshold is Z4 and Z5a). A label the
-    sport has no zone for (swim has no tempo zone) reads at the top of the highest zone
-    below it (:func:`_top_of`), never up across the boundary into the zone above.
+    with one level reads all its zones (Friel's threshold is Z4 and Z5a; swim RPE 3 reads
+    Tempo's midpoint, 0.925 of CSS, and RPE 4 Threshold's, 0.985, since D256). A label a
+    declared set leaves out reads the defaults' zone for it, or, where that lands in a declared
+    zone above the label, the top of the highest declared zone below it (:func:`_top_of`),
+    never up across the boundary into the zone above.
 
     Without a sport's system (``key`` defaulted) this is Coggan's own power levels.
     """
@@ -188,7 +207,7 @@ def bout_rpe_fraction(
     if placed is None:
         return None
     bands, chunk = placed
-    if not chunk:  # the sport has no zone for the label: the top of the highest zone below it
+    if not chunk:  # no zone for the label: the top of the highest zone below it
         label = bout_level(rpe).label  # type: ignore[union-attr]
         rank = INTENSITY_LABELS.index(label)
         below = [i for i, band in enumerate(bands) if INTENSITY_LABELS.index(band.label) < rank]
@@ -200,11 +219,11 @@ def bout_rpe_fraction(
 
 def _top_of(bands: tuple[DomainBand, ...], index: int) -> float:
     """A fraction at the top of the zone ``bands[index]``, inside it: the midpoint of its
-    upper half (swim's Endurance, 0.85-0.95 of CSS, reads 0.925). Never its upper bound,
-    which is the next zone's lower bound and reads as that zone (``band_at`` is half-open):
-    a label a sport does not carry must never round up into the zone above, across the
-    threshold boundary for swim tempo (the session stimulus W2a census). An open top zone
-    reads its representative."""
+    upper half (a zone of 0.85-0.95 reads 0.925). Never its upper bound, which is the next
+    zone's lower bound and reads as that zone (``band_at`` is half-open): a label a sport does
+    not carry must never round up into the zone above, across the threshold boundary for swim
+    tempo before the swim had a Tempo zone (the session stimulus W2a census; D256). An open top
+    zone reads its representative."""
     band = bands[index]
     if band.upper is None:
         return _representative(bands, index, index)
@@ -226,22 +245,33 @@ def _placed(
     zones = [i for i, band in enumerate(bands) if band.label == label]
     if not zones and zone_sets:
         defaults = domain_bands(key)
-        carried = [i for i, band in enumerate(defaults) if band.label == label]
-        if carried:
-            # A declared zone set that leaves out a label the sport carries reads the served
-            # defaults' zones for it.
-            bands, zones = defaults, carried
-    if not zones:
-        # The sport carries no zone for the label (swim tempo): the caller reads the top of the
-        # highest zone below it in THESE bands, the athlete's own where declared, so the reading
-        # stays inside the athlete's zone below the boundary, never the default's (a default
-        # Endurance top of 0.925 sits in a declared Threshold that starts at 0.92; the phase-4
-        # review, P4-05).
+        carried = _share(siblings.index(level), len(siblings), [
+            i for i, band in enumerate(defaults) if band.label == label
+        ])
+        # A declared zone set that leaves out a label the sport carries reads the served defaults'
+        # zones for it, unless that reading lands in a declared zone above the label: then the
+        # caller reads the top of the highest declared zone below it, the athlete's own, never up
+        # across the boundary (a declared five-zone swim set whose Threshold starts at 0.92: the
+        # defaults' Tempo, 0.925, would read threshold; the phase-4 review, P4-05).
+        if carried and not _above(band_at(bands, _representative(defaults, carried[0], carried[-1])), label):
+            return defaults, carried
         return bands, []
-    i, n = siblings.index(level), len(siblings)
+    if not zones:  # no zone system carries the label (none since D256): the top of the zone below it
+        return bands, []
+    return bands, _share(siblings.index(level), len(siblings), zones)
+
+
+def _share(i: int, n: int, zones: list[int]) -> list[int]:
+    """The ``i``-th of ``n`` levels sharing a label reads its share of the label's zones, in order."""
+    if not zones:
+        return []
     start = (i * len(zones)) // n
     stop = max(start + 1, ((i + 1) * len(zones)) // n)
-    return bands, zones[start:stop]
+    return zones[start:stop]
+
+
+def _above(band: DomainBand, label: str) -> bool:
+    return INTENSITY_LABELS.index(band.label) > INTENSITY_LABELS.index(label)
 
 
 #: Session RPE <-> load: Friel's RPE -> TSS per hour (Friel, "Estimating Training
@@ -302,8 +332,8 @@ ALL_DAY_LEVEL = 2
 
 def all_day_fraction(key: ZoneSchemaKey = COGGAN_POWER, zone_sets: Mapping | None = None) -> float:
     """The intensity an all-day effort reads in the served zone system ``key``: the bout-table
-    reading of Coggan's L2 (run 0.83 of threshold speed, bike 0.65 of FTP, swim 0.90 of CSS on
-    the defaults). The floor of the duration rule (:func:`rated_bout_load`).
+    reading of Coggan's L2 (run 0.83 of threshold speed, bike 0.65 of FTP, swim 0.875 of CSS on
+    the defaults since D256). The floor of the duration rule (:func:`rated_bout_load`).
 
     Why a floor (E-S130): Friel's session table is power-derived and whole-session, and it
     sits about one point below Coggan's at the easy end (his RPE 4 is low zone 2, E-S108).
@@ -418,7 +448,7 @@ def rated_bout_fraction(
 
     The reading is the fraction whose load at the sport's ``exponent`` is that load: on a
     swim, the CSS fraction whose cube gives Friel's TSS, R2's ``(fraction²)^(1/3)`` (RPE 4
-    for 60 min reads 0.90 of CSS: the all-day floor; Friel's 50/h alone would read 0.794).
+    for 60 min reads 0.875 of CSS: the all-day floor; Friel's 50/h alone would read 0.794).
     A swim's own load never reads it."""
     if rpe is None or not RPE_MIN <= rpe <= RPE_MAX:
         return None

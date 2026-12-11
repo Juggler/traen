@@ -32,19 +32,20 @@ def test_the_median_its_quartiles_and_both_sides_bases():
                                          planned_bases={"rpe": 4, "pace": 1})
     # Recorded ÷ planned: under 1 is a recording below its forecast.
     assert calibration_text(calibration) == (
-        "recorded run load median 0.87 of planned, 60 days (n 5, IQR 0.82-0.90; recorded hr 3, pace 2; planned rpe 4, "
+        "recorded run load median 0.87 of planned, 60d (n 5, IQR 0.82-0.90; recorded hr 3, pace 2; planned rpe 4, "
         "pace 1)")
 
 
 def test_each_side_names_two_bases_and_counts_the_rest_together():
     """The C2 code review: the line stays short however many bases each side holds: 140 characters at three
-    recorded and five planned bases, where the line before naming every one made 162 (measured here)."""
+    recorded and five planned bases (136 since its window reads `60d`, D250), where the line before naming every
+    one made 162 (measured here)."""
     calibration = RunCalibration(n=40, median=0.91, q1=0.84, q3=0.97, recorded_bases={"pace": 20, "hr": 15, "power": 5},
                                  planned_bases={"rpe": 22, "pace": 9, "hr": 5, "open": 3, "power": 1})
     text = calibration_text(calibration)
-    assert text == ("recorded run load median 0.91 of planned, 60 days (n 40, IQR 0.84-0.97; recorded pace 20, hr 15, "
+    assert text == ("recorded run load median 0.91 of planned, 60d (n 40, IQR 0.84-0.97; recorded pace 20, hr 15, "
                     "+5 other; planned rpe 22, pace 9, +9 other)")
-    assert len(text) == 140
+    assert len(text) == 136
 
 
 def _seed(valid: int) -> None:

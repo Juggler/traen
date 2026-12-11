@@ -7,7 +7,7 @@ stay as they were. These tests pin the numbers, so a later rewording cannot drop
 
 from __future__ import annotations
 
-from traen.analytics.threshold_state.config import PROTOCOL_REVIEW_REFUSALS
+from traen.analytics.threshold_state.config import PROTOCOL_REVIEW_REFUSALS, TALK_TEST_RULE
 from traen.analytics.threshold_state.measurement import PROTOCOL_TYPICAL_ERROR
 from traen.db.models import AnchorId
 
@@ -35,3 +35,16 @@ def test_the_3_min_all_out_bias_keeps_its_number_and_its_label():
     assert "~5-8 %" in about
     assert "no source found" in about
     assert "served" not in about
+
+
+def test_the_talk_test_rule_is_the_reviewers_text():
+    """WORKLOG D254: the sport-science reviewer's text (E-S243), the stage's HR its mean, as ``thresholds``
+    shows it, in declare_threshold's note, which stores no HR (the post-review); both talk tests serve it as
+    their refusal."""
+    assert TALK_TEST_RULE == (
+        "lt1_power_talk / lt1_pace_talk: equal stages, a standard passage read at the end of each; stop at "
+        "the equivocal stage, the first where speech is not comfortable. Declare the last comfortable stage's "
+        "power or pace as LT1; in declare_threshold's note, its stage mean HR and the equivocal stage's power "
+        "or pace and mean HR. LT1 lies between the two."
+    )
+    assert all(TALK_TEST_RULE in PROTOCOL_REVIEW_REFUSALS[p] for p in ("lt1_power_talk", "lt1_pace_talk"))
