@@ -110,6 +110,9 @@ REGISTERED_TABLES: Mapping[str, Any] = MappingProxyType({
         "hard_classes": analysis.HARD_CLASSES,
         "hard_high_minutes": analysis.HARD_HIGH_MINUTES,
         "hard_threshold_minutes": analysis.HARD_THRESHOLD_MINUTES,
+        # WORKLOG D255: an approximate session's work authored at this RPE or more, on
+        # hard_high_minutes of it, is hard.
+        "hard_authored_rpe": analysis.HARD_AUTHORED_RPE,
         "fallback_budget": FALLBACK_BUDGET,
         "seam": (analysis.SEAM_LOW, analysis.SEAM_HIGH),
         "classifier": {
@@ -158,6 +161,8 @@ REGISTERED_TABLES: Mapping[str, Any] = MappingProxyType({
         "authored_range": "midpoint",
         "all_day_level": rpe.ALL_DAY_LEVEL,
         "duration_floor": "all_day_reading",
+        # WORKLOG D255(b): L5 only above this rating; 6 reads L4.
+        "vo2max_above": rpe.VO2MAX_ABOVE_RPE,
     },
     "hr_correspondence": {
         "coggan_hr_for_power": expected.COGGAN_HR_FOR_POWER,

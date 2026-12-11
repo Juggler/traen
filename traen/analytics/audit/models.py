@@ -332,9 +332,9 @@ class SpacingSection(BaseModel):
     hard_sessions: list[HardSessionRef] = Field(default_factory=list)
     seam_considered: bool = False  # the previous week holds a stored session
     notes: list[str] = Field(default_factory=list)
-    #: The audited week's quality sessions that are not hard (bike sweet spot: the recovery
-    #: section's quality count less its hard count), dated. Read by the session write's answer;
-    #: left out of plan_audit's dump.
+    #: The audited week's quality sessions that are not hard (bike sweet spot and tempo, run tempo,
+    #: WORKLOG D255(a): the recovery section's quality count less its hard count), dated. Read by
+    #: the session write's answer; left out of plan_audit's dump.
     quality_sessions: list[HardSessionRef] = Field(default_factory=list, exclude=True)
     #: Hard sessions, fewest days apart (seam included): the fewest calendar days from one hard
     #: session to the next, the later one in the audited week, so Tuesday to Wednesday is 1 and
@@ -397,7 +397,8 @@ class RecoverySection(BaseModel):
     `hard_count_*` is the RECOVERY-COST count: the sessions validate's
     CONSECUTIVE_HARD_SESSIONS (consecutive days within one week) is about.
     `quality_count_*` is the PHASE-STIMULUS count — hard plus the sub-threshold
-    quality types (bike sweet spot) — and is what "did this week train anything"
+    quality types (bike sweet spot and tempo, run tempo: ``validation.QUALITY_BY_SPORT``,
+    WORKLOG D255(a)) — and is what "did this week train anything"
     is answered from. A sweet-spot week reads 0 hard / 1 quality,
     and is not an easy week. Neither is the share of time above threshold; that
     is zone minutes on `DistributionSection`.

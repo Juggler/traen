@@ -143,10 +143,11 @@ def test_the_surveys_week_reads_easy_throughout():
 
 
 def test_the_all_day_readings_are_coggans_l2_midpoint_in_each_sports_zones():
-    """Bike 0.65 (the midpoint of Coggan's 56-75 %), run 0.83 (Friel's pace Z2), swim 0.90 (Endurance)."""
+    """Bike 0.65 (the midpoint of Coggan's 56-75 %), run 0.83 (Friel's pace Z2), swim 0.875 (Endurance,
+    0.85-0.90 since D256)."""
     assert all_day_fraction(("bike", "power")) == pytest.approx(0.65)
     assert all_day_fraction(("run", "pace")) == pytest.approx(0.83)
-    assert all_day_fraction(("swim", "pace")) == pytest.approx(0.90)
+    assert all_day_fraction(("swim", "pace")) == pytest.approx(0.875)
 
 
 def test_an_authored_1_2_run_forecasts_the_bottom_zone():

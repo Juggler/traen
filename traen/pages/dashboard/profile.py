@@ -284,8 +284,8 @@ _FRIEL7: dict[str, str] = {  # bike HR, run HR, run pace — Friel's names
     "Z4": "Sub-threshold", "Z5a": "Super-threshold",
     "Z5b": "Aerobic capacity", "Z5c": "Anaerobic capacity",
 }
-_CSS5: dict[str, str] = {  # swim pace, % of CSS speed
-    "Recovery": "Easy, technique", "Endurance": "Aerobic base",
+_CSS6: dict[str, str] = {  # swim pace, % of CSS speed
+    "Recovery": "Easy, technique", "Endurance": "Aerobic base", "Tempo": "Just below CSS",
     "Threshold": "At CSS", "VO2max": "Fast aerobic", "Sprint": "Speed",
 }
 
@@ -297,7 +297,7 @@ _BAND_SETS: dict[str, tuple[list[ZoneBoundary], dict[str, str]]] = {
     "friel7_bike_hr": (BIKE_HR_DEFAULTS, _FRIEL7),
     "friel7_run_hr": (RUN_HR_DEFAULTS, _FRIEL7),
     "friel7_run_pace": (RUN_PACE_DEFAULTS, _FRIEL7),
-    "css5": (SWIM_PACE_DEFAULTS, _CSS5),
+    "css6": (SWIM_PACE_DEFAULTS, _CSS6),
 }
 
 
@@ -324,7 +324,7 @@ _ZONE_SURFACES: list[_ZoneSurface] = [
     _ZoneSurface(
         sport="swim", metric="pace", metric_label="Pace",
         anchor_sport=AnchorSport.SWIMMING, anchor_id=AnchorId.CSS,
-        anchor_name="CSS", pct_of="CSS", band_set="css5",
+        anchor_name="CSS", pct_of="CSS", band_set="css6",
         note="Percentages are of CSS speed, so they climb as a band's paces get faster. "
              "Paces are written fast → slow, the lower number first. "
              "Swim sets are prescribed as an offset from CSS.",

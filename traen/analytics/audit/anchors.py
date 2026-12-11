@@ -42,6 +42,9 @@ OF_TO_ANCHOR: dict[str, tuple[AnchorSport, AnchorId]] = {
     "lthr_bike": (AnchorSport.CYCLING, AnchorId.LTHR_CYCLING),
     "css": (AnchorSport.SWIMMING, AnchorId.CSS),
 }
+#: The LT1s read beside the five: the session write's dose names a current one beside its upper anchor
+#: (``traen.coach.dose.anchors_line``, WORKLOG D250).
+LT1_ANCHORS: tuple[AnchorId, ...] = (AnchorId.LT1_PACE, AnchorId.LT1_POWER)
 
 
 def stale_bands(statuses: dict[AnchorId, AnchorStanding]) -> dict[str, str]:
@@ -59,11 +62,13 @@ def stale_bands(statuses: dict[AnchorId, AnchorStanding]) -> dict[str, str]:
 def target_anchor_statuses(session: Session, *, evidence_date: dt.date) -> dict[AnchorId, AnchorStanding]:
     """The five prescribable anchors' statuses on ``evidence_date`` — the athlete's today,
     never an audited week's Monday: how old the test behind an anchor is, is a question
-    about evidence."""
+    about evidence — and the two LT1s' (:data:`LT1_ANCHORS`). One anchor set for every
+    caller, so the audit and the dose share one memoized read in a call; selection is per
+    anchor, so the five select what they select alone."""
     return anchor_statuses(
         session,
         as_of=normalise_as_of(evidence_date),
-        anchor_ids=[anchor_id for _, anchor_id in OF_TO_ANCHOR.values()],
+        anchor_ids=[*(anchor_id for _, anchor_id in OF_TO_ANCHOR.values()), *LT1_ANCHORS],
     )
 
 

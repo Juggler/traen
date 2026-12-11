@@ -14,7 +14,31 @@ from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict
 
-from traen.timezone import utc_bounds_for_local_days
+from traen.timezone import athlete_day, utc_bounds_for_local_days
+
+#: How many athlete-local days back a read loads stored candidates (``candidates.load_stored_candidates``):
+#: a candidate dated ``d`` is read through ``d + LOOKBACK_DAYS`` and gone the day after
+#: (:func:`lookback_leaves_on`). Engineering bound, said once here.
+LOOKBACK_DAYS = 365
+
+
+def read_day(as_of: datetime) -> date:
+    """The athlete-local day a read at the naive-UTC instant ``as_of`` is of: what every calendar
+    projection in the pipeline counts on (the stored candidates' lookback and upper bound, each
+    candidate's recency, the 120-day presence count).
+
+    ``as_of`` is the instant that ENDS the athlete's day (``zones_view.normalise_as_of``, a
+    scoring horizon's ``as_of``), and its UTC date is one day later for a zone west of UTC. Read as
+    UTC's calendar, an athlete in New York aged every anchor a day early and lost one from the
+    lookback a day early, so the 30-day lookback notice (WORKLOG D252) named the wrong day; read on
+    the athlete's calendar, every zone ages an anchor on the same local days."""
+    return athlete_day(as_of)
+
+
+def lookback_leaves_on(source_date: date) -> date:
+    """The first athlete-local day a candidate dated ``source_date`` is no longer read: 2026-03-10's
+    is 2027-03-11."""
+    return source_date + timedelta(days=LOOKBACK_DAYS + 1)
 
 
 class ScoringHorizon(BaseModel):

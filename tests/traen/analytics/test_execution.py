@@ -19,6 +19,7 @@ from traen.analytics.execution import (
     _pace_zone_minutes,
     _planned_intensity_label,
     _status_for,
+    _steady_intensity_score,
     _structure_score,
     _zone_discipline_score,
 )
@@ -121,12 +122,43 @@ def test_compose_scores_renormalises_weights():
 
 
 def test_zone_discipline_prefix_match():
-    # Dominant planned zone Z5 covers a Z5a/Z5b HR split.
+    # Dominant planned zone Z5 covers a Z5a/Z5b HR split; a high target stays two-sided.
     planned = {"Z5": 20.0}
     actual = {"Z5A": 10.0, "Z5B": 5.0, "Z3": 5.0}
-    assert _zone_discipline_score(planned, actual) == 75.0
+    assert _zone_discipline_score(planned, actual).score == 75.0
+    assert _zone_discipline_score(planned, actual, ("run", "heart_rate")) == (75.0, 0.0, 5.0)
     assert _zone_discipline_score({}, actual) is None
     assert _zone_discipline_score(planned, {}) is None
+
+
+def test_an_easy_target_is_scored_one_sided():
+    """D246 (E-S240, Seiler 2007): a steady target in the low domain reads the share at or below the target
+    zone's top, time below it no miss; the minutes above and below sit beside the score."""
+    run_hr = ("run", "heart_rate")
+    # All of a Z2 run in Z1 is on target.
+    assert _zone_discipline_score({"Z2": 60.0}, {"Z1": 60.0}, run_hr) == (100.0, 0.0, 60.0)
+    # 20 % above the Z2 top scores 80, those minutes named.
+    assert _zone_discipline_score({"Z2": 50.0}, {"Z1": 10.0, "Z2": 30.0, "Z3": 8.0, "Z4": 2.0}, run_hr) == (
+        80.0, 10.0, 10.0)
+    # The swim's own low zone, by its names.
+    assert _zone_discipline_score({"ENDURANCE": 30.0}, {"RECOVERY": 10.0, "ENDURANCE": 20.0},
+                                  ("swim", "pace")).score == 100.0
+
+
+def test_a_mid_target_stays_two_sided():
+    """D246: a Z3 target is the share in Z3; time below it is a miss, as time above it is."""
+    result = _zone_discipline_score({"Z3": 40.0}, {"Z2": 10.0, "Z3": 30.0, "Z4": 10.0}, ("run", "heart_rate"))
+    assert result == (60.0, 10.0, 10.0)
+
+
+def test_a_sub_zone_target_scores_as_its_zone():
+    """VERIFICATION 5: a ``Z2-high`` target labelled ``Z2-HIGH`` never met the executed ``Z2`` and scored 0.0.
+    It is labelled by its base zone, so the planned and executed rows meet and the run scores as a Z2 run."""
+    bout = _planned(percent=None, of="lthr_run", zone="Z2-high")
+    assert _bout_zone_label(bout, {}, {}) == "Z2"
+    planned = {("run", "heart_rate", _bout_zone_label(bout, {}, {})): 45.0}
+    actual = {("run", "heart_rate", "Z1"): 5.0, ("run", "heart_rate", "Z2"): 40.0}
+    assert _steady_intensity_score(planned, actual) == (100.0, 0.0, 5.0)
 
 
 def test_planned_intensity_label():

@@ -288,16 +288,39 @@ class TestTheSeams:
 
     def test_the_easy_band_is_symmetric_an_endurance_reading_never_contradicts_a_recovery_label(self):
         """Reading 3 both ways: a recovery label over an endurance reading is compatible in
-        every sport, and swim's aerobic_endurance row (endurance only) accepts recovery."""
+        every sport, and swim's aerobic_endurance row (endurance and tempo) accepts recovery."""
         for sport, steps in {
             "run": [seg(min_=75, pct=82)],
             "bike": [seg(min_=150, pct=65)],
-            "swim": [rep(20, seg(m=200, pct=90), rest(sec=20))],
+            "swim": [rep(20, seg(m=200, pct=87), rest(sec=20))],  # Endurance is 0.85-0.90 (D256)
         }.items():
             a = analyse_session(session(sport, "recovery", *steps), PROFILE, {})
             assert (a.computed_class, a.check) == ("endurance", "compatible"), sport
         s = session("swim", "aerobic_endurance", rep(10, seg(m=200, pct=82), rest(sec=20)))
         assert analyse_session(s, PROFILE, {}).check == "compatible"
+
+    def test_an_aerobic_swim_at_0_92_of_css_reads_tempo_quality_not_hard_and_no_mismatch(self):
+        """D256 (E-S249, E-S250): 0.90-0.95 of CSS is the Tempo zone, heavy-domain work above the
+        first threshold (about 0.89 of CS) and below MLSS. An aerobic set swum there (8 x 200 at 92 %)
+        is tempo, compatible with its label, never hard by structure, and quality, not easy."""
+        s = session("swim", "aerobic_endurance", rep(8, seg(m=200, pct=92), rest(sec=20)))
+        a = analyse_session(s, PROFILE, {})
+        assert (a.computed_class, a.check) == ("tempo", "compatible")
+        assert (a.structure_hard, a.effective_intensity) == (False, "quality")
+
+    def test_an_aerobic_swim_at_0_87_of_css_reads_endurance_and_easy(self):
+        """Below Tempo (Endurance, 0.85-0.90 of CSS) an aerobic set stays easy."""
+        s = session("swim", "aerobic_endurance", rep(10, seg(m=200, pct=87), rest(sec=20)))
+        a = analyse_session(s, PROFILE, {})
+        assert (a.computed_class, a.check) == ("endurance", "compatible")
+        assert (a.structure_hard, a.effective_intensity) == (False, "easy")
+
+    def test_a_threshold_swim_at_0_97_of_css_is_threshold_and_hard(self):
+        """At CSS (0.95-1.02 since D256) intermittent work is threshold: 16 x 100 at 97 % is hard."""
+        s = session("swim", "threshold_css", rep(16, seg(m=100, pct=97), rest(sec=15)))
+        a = analyse_session(s, PROFILE, {})
+        assert (a.computed_class, a.check) == ("threshold", "compatible")
+        assert (a.structure_hard, a.structure_hard_reason, a.effective_intensity) == (True, "class threshold", "hard")
 
     def test_the_symmetry_is_the_checks_rule_not_the_tables_rows(self, monkeypatch):
         """Were a recovery row to list recovery alone, an endurance reading would still pass,
@@ -324,9 +347,10 @@ class TestTheSeams:
 
 
 class TestTheEffectiveIntensity:
-    def test_a_structure_hard_session_under_an_easy_label_reads_hard_by_structure(self):
+    def test_a_structure_hard_session_under_a_quality_label_reads_hard_by_structure(self):
+        """A run tempo is quality by its label since D255(a); its VO2max reps make it hard."""
         a = analyse_session(_tempo_thursday(), PROFILE, {})
-        assert (a.label_intensity, a.effective_intensity, a.effective_by) == ("easy", "hard", "structure")
+        assert (a.label_intensity, a.effective_intensity, a.effective_by) == ("quality", "hard", "structure")
         assert a.structure_hard_reason == "class vo2max"
 
     def test_twenty_minutes_in_the_threshold_band_make_it_hard(self):

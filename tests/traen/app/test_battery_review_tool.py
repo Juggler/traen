@@ -143,3 +143,19 @@ def test_ftp_ramp_reviews_to_a_refusal_naming_the_missing_rule_not_an_error():
     assert ftp["usable"] is False and "value" not in ftp
     assert "0.75 × power of the last completed 1-min stage" in ftp["refusals"][0]
     assert "what completes a stage" in ftp["refusals"][0]
+
+
+@pytest.mark.parametrize("protocol, anchor", [("lt1_power_talk", "lt1_power"), ("lt1_pace_talk", "lt1_pace")])
+def test_a_talk_test_reviews_to_the_rule_for_declaring_it(protocol, anchor):
+    """WORKLOG D254 (E-S243): the stage a talk test ends on is the athlete's speech, which no file
+    records, so the review refuses it, and the refusal is how to run and declare one: the last
+    comfortable stage as LT1 with its stage HR, the equivocal stage in the note."""
+    from traen.analytics.threshold_state.config import TALK_TEST_RULE
+
+    provision_user(SUBJECT)
+    keys = _seed_cp_battery(SUBJECT)
+    with use_subject(SUBJECT):
+        review = tools.test_review(keys[0], protocol)
+    assert review["usable_anchors"] == []
+    (refusal,) = review["anchors"][anchor]["refusals"]
+    assert refusal.endswith(TALK_TEST_RULE)

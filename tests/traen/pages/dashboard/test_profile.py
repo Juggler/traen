@@ -413,9 +413,11 @@ def test_pace_zones_read_fastest_first():
     swim = _scale(scales, "swim", "pace")
     assert swim.anchor_label == "CSS 1:26 /100 m"
     # The CSS band names are the prescription vocabulary, not Z-numbers.
-    assert [z.name for z in swim.zones] == ["Recovery", "Endurance", "Threshold", "VO2max", "Sprint"]
-    assert next(z for z in swim.zones if z.name == "Threshold").abs_range == "1:24–1:31 /100 m"
-    assert next(z for z in swim.zones if z.name == "Threshold").tone == 4
+    assert [z.name for z in swim.zones] == ["Recovery", "Endurance", "Tempo", "Threshold", "VO2max", "Sprint"]
+    # Six zones since D256: Tempo 90-95 % of CSS speed below CSS, Threshold 95-102 % at it.
+    tempo, threshold = (next(z for z in swim.zones if z.name == name) for name in ("Tempo", "Threshold"))
+    assert (tempo.abs_range, tempo.label, tempo.tone) == ("1:31–1:36 /100 m", "Just below CSS", 3)
+    assert (threshold.abs_range, threshold.label, threshold.tone) == ("1:24–1:31 /100 m", "At CSS", 4)
 
 
 def _ends(written: str) -> tuple[float, float]:
@@ -449,7 +451,7 @@ def test_every_zone_range_reads_low_number_first():
     assert len(tables) == 5  # every table but swim heart rate, which no anchor sets
     second = {(scale.sport, scale.metric): scale.zones[1] for scale in tables}
     assert {key: (zone.name, zone.pct_range, zone.abs_range) for key, zone in second.items()} == {
-        ("swim", "pace"): ("Endurance", "85–95% CSS", "1:24–1:34 /100 m"),
+        ("swim", "pace"): ("Endurance", "85–90% CSS", "1:29–1:34 /100 m"),
         ("bike", "power"): ("Z2", "55–75% FTP", "138–188 W"),
         ("bike", "heart_rate"): ("Z2", "81–90% LTHR", "130–144 bpm"),
         ("run", "pace"): ("Z2", "78–88% speed", "4:33–5:08 /km"),
@@ -488,7 +490,7 @@ def test_a_fresh_declared_anchor_is_never_called_stale():
     assert "self-reported rather than measured from a completed test" in detail
     assert "manual_entry" not in detail
     # The bands themselves still render — the anchor is real, just untrusted.
-    assert len(swim.zones) == 5
+    assert len(swim.zones) == 6
 
     # Both facts can be true at once, and both are then reported.
     both = _scale(

@@ -263,7 +263,7 @@ def test_an_rpe_authored_bout_gets_an_approximate_pace():
 
 def test_a_long_rpe_swim_reads_the_all_day_floor():
     """A 90-min swim at RPE 4 is a session-like rating: Friel's TSS as a CSS fraction (0.794) held at the
-    all-day floor (0.90 of CSS, E-S130), the reading its forecast gives, never the bout table's
+    all-day floor (0.875 of CSS, E-S130), the reading its forecast gives, never the bout table's
     threshold (0.985)."""
     from traen.rpe import all_day_fraction
 

@@ -113,10 +113,12 @@ DOMAIN_TABLE: Mapping[ZoneSchemaKey, Mapping[str, ZoneClass]] = MappingProxyType
     ("bike", "heart_rate"): MappingProxyType(dict(_FRIEL_SEVEN)),
     ("run", "heart_rate"): MappingProxyType(dict(_FRIEL_SEVEN)),
     ("run", "pace"): MappingProxyType(dict(_FRIEL_SEVEN)),
-    # CSS 5-zone, % of CSS speed. The swim Sprint zone is sprint by label.
+    # CSS 6-zone, % of CSS speed. Tempo (0.90-0.95 of CSS) is heavy-domain work below MLSS, mid
+    # like Coggan's Z3 (WORKLOG D256, E-S249). The swim Sprint zone is sprint by label.
     ("swim", "pace"): MappingProxyType({
         "Recovery": _z("low", "endurance"),
         "Endurance": _z("low", "endurance"),
+        "Tempo": _z("mid", "tempo"),
         "Threshold": _z("mid", "threshold"),
         "VO2max": _z("high", "vo2max"),
         "Sprint": _z("high", "sprint"),

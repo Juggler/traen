@@ -1,6 +1,18 @@
 from __future__ import annotations
 
+from datetime import date
+
+from traen.analytics.threshold_state.config import (
+    DECLARABLE_TEST_PROTOCOLS,
+    LOOKBACK_NOTICE_DAYS,
+    RETEST_PROTOCOLS,
+    STALENESS_BANDS,
+    SUBMAX_MODEL_PROTOCOLS,
+    TALK_TEST_PROTOCOLS,
+    TALK_TEST_RULE,
+)
 from traen.analytics.threshold_state.formatters import format_change, format_display
+from traen.analytics.threshold_state.horizon import LOOKBACK_DAYS
 from traen.analytics.threshold_state.measurement import (
     Detectability,
     Worthwhileness,
@@ -15,18 +27,12 @@ from traen.analytics.threshold_state.models import (
     AnchorConfidence,
     AnchorId,
     AuthoritativeAnchor,
-    CandidateSourceType,
     ConfidenceLevel,
     SelectionStatus,
     StalenessBand,
 )
+from traen.analytics.threshold_state.selector import TRUSTWORTHY_SOURCES
 from traen.analytics.threshold_state.vocabulary import anchor_name
-
-_GOLD_STANDARD_SOURCES = {
-    CandidateSourceType.LAB_TEST,
-    CandidateSourceType.PROTOCOL_TEST,
-    CandidateSourceType.RACE_DERIVED,
-}
 
 _UPPER_BOUNDARY = {
     AnchorId.FTP,
@@ -35,6 +41,129 @@ _UPPER_BOUNDARY = {
     AnchorId.CRITICAL_SPEED,
     AnchorId.CSS,
 }
+
+#: The anchors a retest is due for once stale (medium) or very stale (high): the upper anchors, and
+#: since WORKLOG D252 the LT1 anchors on the same bands (E-S245).
+_RETEST_ONCE_STALE = _UPPER_BOUNDARY | {AnchorId.LT1_POWER, AnchorId.LT1_PACE, AnchorId.LT1_PACE_SWIM}
+#: The anchors a retest is due for once aging (WORKLOG D252): an LTHR (aging past 182 days) never
+#: reaches stale inside the 365-day lookback, so without this it was never retested at all (E-S248).
+_RETEST_ONCE_AGING = {AnchorId.LTHR_CYCLING, AnchorId.LTHR_RUNNING}
+
+_PRIORITY_RANK = {ActionPriority.LOW: 0, ActionPriority.MEDIUM: 1, ActionPriority.HIGH: 2}
+
+
+def retest_protocol(a: AuthoritativeAnchor) -> str:
+    """The test that measures ``a`` again: its own protocol when that resolves it and is a test, else
+    the anchor's default (``config.RETEST_PROTOCOLS``: a carried-over row naming none, or a DFA-alpha1
+    reading, D253)."""
+    own = a.protocol_id
+    if (
+        own is not None
+        and own not in SUBMAX_MODEL_PROTOCOLS
+        and a.anchor_id in DECLARABLE_TEST_PROTOCOLS.get(own, (None, frozenset()))[1]
+    ):
+        return own
+    return RETEST_PROTOCOLS[a.anchor_id]
+
+
+def _due_retests(a: AuthoritativeAnchor, *, read_day: date | None, leaves_on: date | None) -> list[ActionFlag]:
+    """The retests ``a`` is due (WORKLOG D252), one flag per reason, each naming its protocol
+    (:func:`retest_protocol`) for :func:`merge_due_retests`:
+
+    - staleness: an upper or LT1 anchor stale (medium) or very stale (high);
+    - an LTHR aging (medium), past 182 days: from day 183;
+    - the lookback notice (high): the selected result, with nothing newer on file, leaves the
+      365-day candidate lookback on ``leaves_on`` (``service`` decides that it has nothing newer),
+      said in the ``LOOKBACK_NOTICE_DAYS`` before it. After that day the anchor is not read at all:
+      its zones, its load and its class go with it.
+    """
+    name = anchor_name(a.anchor_id)
+    band = a.staleness_band
+    protocol = retest_protocol(a)
+    when = f" ({a.source_date.isoformat()})" if a.source_date is not None else ""
+    out: list[ActionFlag] = []
+
+    def due(priority: ActionPriority, rationale: str) -> None:
+        out.append(ActionFlag(
+            action_type=ActionType.RETEST_RECOMMENDED, priority=priority, about_anchor=a.anchor_id,
+            rationale=rationale, protocol_id=protocol, resolves=[a.anchor_id],
+        ))
+
+    if (a.anchor_id in _RETEST_ONCE_STALE and band in (StalenessBand.STALE, StalenessBand.VERY_STALE)) or (
+        a.anchor_id in _RETEST_ONCE_AGING
+        and band in (StalenessBand.AGING, StalenessBand.STALE, StalenessBand.VERY_STALE)
+    ):
+        age = (
+            f", {(read_day - a.source_date).days} days"
+            if read_day is not None and a.source_date is not None else ""
+        )
+        priority = ActionPriority.HIGH if band is StalenessBand.VERY_STALE else ActionPriority.MEDIUM
+        due(priority, f"{name}{when} is {band.value.replace('_', ' ')}{age}")
+    if read_day is not None and leaves_on is not None and 0 < (leaves_on - read_day).days <= LOOKBACK_NOTICE_DAYS:
+        due(
+            ActionPriority.HIGH,
+            f"{name}{when} leaves the {LOOKBACK_DAYS}-day lookback on {leaves_on.isoformat()} with nothing newer "
+            "on file, and is not read after it",
+        )
+    return out
+
+
+def _names(anchors: list[AnchorId]) -> str:
+    words = [anchor_name(a) for a in anchors]
+    return words[0] if len(words) == 1 else f"{', '.join(words[:-1])} and {words[-1]}"
+
+
+_ANCHOR_ORDER = {a: i for i, a in enumerate(STALENESS_BANDS)}
+
+
+def merge_due_retests(flags: list[ActionFlag]) -> list[ActionFlag]:
+    """One sport's flags with its due retests (those naming a protocol, :func:`_due_retests`) folded
+    into ONE flag per protocol, naming every anchor it resolves (WORKLOG D252): threshold pace stale
+    and lthr_run aging are one ``threshold_pace_30min``, never two retests of one test. Every other
+    flag passes unchanged, in order, ahead of the merged ones.
+
+    Each due anchor goes to the protocol, of those its due retests name, that resolves the most due
+    anchors (its own on a tie), so a threshold pace last tested at 20 minutes beside an aging lthr_run
+    is one 30-minute test. The merged flag is about the first anchor it names, at the highest
+    priority among its reasons, and its rationale is the reasons, then the protocol and what it
+    resolves, anchors in ``STALENESS_BANDS`` order (threshold_pace before lthr_run) whichever read
+    raised them. A talk test's retest carries ``TALK_TEST_RULE`` after it (WORKLOG D254), so Claude reads how
+    to run and declare it before the test, not only in ``test_review``'s refusal after it."""
+    due = sorted(
+        (f for f in flags if f.protocol_id is not None),
+        key=lambda f: _ANCHOR_ORDER.get(f.about_anchor, len(_ANCHOR_ORDER)),
+    )
+    if not due:
+        return flags
+    anchors = list(dict.fromkeys(a for f in due for a in f.resolves))
+    offered = list(dict.fromkeys(f.protocol_id for f in due))
+
+    def resolves(protocol: str) -> list[AnchorId]:
+        return [a for a in anchors if a in DECLARABLE_TEST_PROTOCOLS[protocol][1]]
+
+    chosen: dict[AnchorId, str] = {}
+    for f in due:
+        for anchor in f.resolves:
+            if anchor not in chosen:
+                chosen[anchor] = max(
+                    (p for p in offered if anchor in DECLARABLE_TEST_PROTOCOLS[p][1]),
+                    key=lambda p, own=f.protocol_id: (len(resolves(p)), p == own),
+                )
+    merged: list[ActionFlag] = []
+    for protocol in dict.fromkeys(chosen[a] for a in anchors):
+        group = [f for f in due if chosen[f.resolves[0]] == protocol]
+        named = list(dict.fromkeys(a for f in group for a in f.resolves))
+        reasons = list(dict.fromkeys(f.rationale for f in group))
+        merged.append(ActionFlag(
+            action_type=ActionType.RETEST_RECOMMENDED,
+            priority=max((f.priority for f in group), key=_PRIORITY_RANK.__getitem__),
+            about_anchor=named[0],
+            rationale=f"{'; '.join(reasons)}: one {protocol} resolves {_names(named)}"
+                      + (f". {TALK_TEST_RULE}" if protocol in TALK_TEST_PROTOCOLS else ""),
+            protocol_id=protocol,
+            resolves=named,
+        ))
+    return [f for f in flags if f.protocol_id is None] + merged
 
 
 def _held(a: AuthoritativeAnchor) -> str | None:
@@ -158,8 +287,8 @@ def _promotion_rationale(a: AuthoritativeAnchor) -> str:
     if verdict.minimum_detectable_change is None:
         # A valid protocol this table does not cover. Say so rather than implying
         # the move cleared a bar that was never computed. The sentence itself is
-        # `no_established_repeat_error` so this surface and `view.py`'s
-        # measurement line make one claim in one wording (#247).
+        # `no_established_repeat_error`, the one wording of the claim `thresholds`
+        # says as `repeat_error: unmeasured` (#247, WORKLOG D247).
         return f"{detail} ({no_established_repeat_error(a.protocol_id)})"
     if verdict.decides:
         return (
@@ -207,12 +336,20 @@ def build_action_flags(
     *,
     data_gap_sport: str | None = None,
     execution_overshoot_anchors: set[AnchorId] | None = None,
+    read_day: date | None = None,
+    lookback_leaves: dict[AnchorId, date] | None = None,
 ) -> list[ActionFlag]:
     """One sport's action flags, per anchor in ``anchors``' order, then the sport's data gap.
 
     ``data_gap_sport`` is the sport's word when no stored candidate of the sport, of any anchor,
     is dated in the last 120 days (``service.py`` counts them), and None otherwise: a high
     ``data_gap`` flag, about no anchor, then closes the list.
+
+    The due retests (:func:`_due_retests`) are one flag per anchor and reason here, each naming its
+    protocol; the published read folds them per protocol (:func:`merge_due_retests`, through
+    ``view.action_flag_rows``, after it has chosen which read each anchor's comes from).
+    ``read_day`` is the athlete-local day of the read and ``lookback_leaves`` the day each selected
+    anchor with nothing newer leaves the lookback (``service``), for the notice.
     """
     out: list[ActionFlag] = []
     conf_by_id = {c.anchor_id: c for c in confidence}
@@ -230,26 +367,8 @@ def build_action_flags(
             and c.confidence_level in (ConfidenceLevel.HIGH, ConfidenceLevel.MODERATE)
             else None
         )
-        # retest_recommended for stale/very_stale upper-boundary
-        if a.anchor_id in _UPPER_BOUNDARY:
-            if a.staleness_band == StalenessBand.STALE:
-                out.append(
-                    ActionFlag(
-                        action_type=ActionType.RETEST_RECOMMENDED,
-                        priority=ActionPriority.MEDIUM,
-                        about_anchor=a.anchor_id,
-                        rationale=f"{anchor_name(a.anchor_id)} is stale",
-                    )
-                )
-            elif a.staleness_band == StalenessBand.VERY_STALE:
-                out.append(
-                    ActionFlag(
-                        action_type=ActionType.RETEST_RECOMMENDED,
-                        priority=ActionPriority.HIGH,
-                        about_anchor=a.anchor_id,
-                        rationale=f"{anchor_name(a.anchor_id)} is very stale",
-                    )
-                )
+        # retest_recommended when due: staleness, an aging LTHR, the lookback notice (D252)
+        out.extend(_due_retests(a, read_day=read_day, leaves_on=(lookback_leaves or {}).get(a.anchor_id)))
         # retest_recommended when executions chronically exceed the anchor's
         # zones (execution_exceeds_zones, signals spec Phase 4) — age-independent:
         # a fresh-but-low anchor still undertrains every session built on it.
@@ -303,7 +422,7 @@ def build_action_flags(
         if (
             a.selection_status == SelectionStatus.AUTHORITATIVE
             and c.usable_for_zone_setting
-            and a.source_type in _GOLD_STANDARD_SOURCES
+            and a.source_type in TRUSTWORTHY_SOURCES
             and a.staleness_band == StalenessBand.FRESH
             and a.other_administrations >= 1
         ):
@@ -341,7 +460,7 @@ def build_action_flags(
         # stale), and `disagreeing_results` is set only on that one.
         if (
             a.selection_status == SelectionStatus.AUTHORITATIVE
-            and a.source_type in _GOLD_STANDARD_SOURCES
+            and a.source_type in TRUSTWORTHY_SOURCES
             and a.staleness_band == StalenessBand.FRESH
             and c.confidence_level == ConfidenceLevel.LOW
             and c.disagreeing_results

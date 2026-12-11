@@ -87,9 +87,12 @@ def test_each_sport_reads_planned_beside_done_with_rehab_apart_and_the_time_in_z
     assert rows["run"][2:6] == ["42", "38", "1", "8.0"]
     assert rows["bike"][2:6] == ["0", "0", "0", "-"]
     assert rows["rehab"][2:6] == ["20", "-", "1", "-"]
-    assert rows["strength"] == ["0", "0", "30", "15", "1", "-", "-"]
+    assert rows["strength"] == ["0", "0", "30", "15", "1", "-", "-", "-"]
     # Time in zone through today, the dose's printing; strength has none.
     assert rows["run"][6] == "42 min unzoned" and rows["rehab"][6] == "-"
+    # The run done for an easy plan, apart, with its counts (D245); none for rehab or strength.
+    assert rows["run"][7] == "42 min unzoned, 1 session (reps 0, hr_finding 0, wrist 0)"
+    assert rows["rehab"][7] == rows["bike"][7] == "-"
 
 
 def test_a_week_ahead_reads_its_plan_and_nothing_done(db_session):
@@ -173,4 +176,4 @@ def test_a_role_that_cannot_read_the_plan_store_reads_no_planned_side_and_logs_n
 
 def test_the_legend_says_the_marker_and_the_thresholds_once_and_reuses_the_doses_zone_rule():
     assert LEGEND.count(UNREAD) == 1 and LEGEND.count("today's thresholds") == 1
-    assert f"time_in_zone through today {INTENSITY_DONE_RULE}" in LEGEND
+    assert f"time_in_zone through today, {INTENSITY_DONE_RULE}" in LEGEND

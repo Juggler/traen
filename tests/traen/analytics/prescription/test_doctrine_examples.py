@@ -205,6 +205,7 @@ EXAMPLES = [
         "aerobic_endurance",
         [
             seg(m=300, pct=80, intent="warmup"),
+            # "Just below CSS": the Tempo zone since D256 (0.90-0.95, E-S249), which the label accepts.
             rep(10, seg(m=200, pct=90), rest(sec=20)),
             seg(m=200, pct=80, intent="cooldown"),
         ],

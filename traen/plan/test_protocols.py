@@ -78,6 +78,8 @@ SwimTestProtocolId = Literal[
 # about how the session went:
 #
 #   lt1_power_talk / lt1_pace_talk — "Stop when athlete reaches the Equivocal stage."
+#                                     (Which stage is LT1, and how to declare it:
+#                                     ``threshold_state.config.TALK_TEST_RULE``, D254.)
 #   lt1_power_dfa / lt1_pace_dfa   — "Continue until DFA alpha1 drops clearly and
 #                                     consistently below 0.75."
 #   ftp_ramp                       — "Continue to failure."

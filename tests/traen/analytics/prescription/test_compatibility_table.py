@@ -30,7 +30,8 @@ def test_a_row_is_checkable_or_says_why_not():
 
 
 def test_the_doc_s_rows():
-    """The alignment doc's W1 item 2 table, verbatim."""
+    """The alignment doc's W1 item 2 table, verbatim, but swim ``aerobic_endurance``, which also accepts the Tempo
+    zone since WORKLOG D256 (E-S249)."""
     expected = {
         "run": {
             "recovery": {"recovery", "endurance"},
@@ -63,7 +64,7 @@ def test_the_doc_s_rows():
         },
         "swim": {
             "recovery": {"recovery", "endurance"},
-            "aerobic_endurance": {"endurance"},
+            "aerobic_endurance": {"endurance", "tempo"},
             "threshold_css": {"threshold"},
             "vo2_aerobic_power": {"vo2max"},
             "sprint_speed": {"sprint", "vo2max"},
@@ -86,3 +87,16 @@ def test_a_type_the_table_lacks_has_no_row():
     assert workout_type_intent("strength", "lower") is None
     assert workout_type_intent("run", None) is None
     assert workout_type_intent("run", "") is None
+
+
+def test_easy_intent_types():
+    """The easy-intent types per sport (D245), pinned: ``_EASY_BESIDE`` admits a mixed or tempo
+    reading for every sport, so a new row that accepts tempo must show up here, not silently join
+    the easy population (D256 admits it for the swim's aerobic set alone, read as quality)."""
+    from traen.schemas.plan_vocabulary import EASY_INTENT_TYPES
+
+    assert {sport: set(types) for sport, types in EASY_INTENT_TYPES.items()} == {
+        "run": {"easy", "long", "recovery"},
+        "bike": {"endurance", "recovery"},
+        "swim": {"aerobic_endurance", "recovery"},
+    }

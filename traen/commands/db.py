@@ -415,8 +415,8 @@ def db_repredict(
     later, no matched activity) whose record the current rules would issue differently, after a
     change to those rules (`traen.coach.write.repredict_sessions`). Past and done sessions keep
     the record they were scored against. Prints one JSON object keyed by athlete id (never the
-    login): per athlete the sessions re-issued with their class and load before and after, and
-    the counts left unchanged and skipped as done. No push."""
+    login): per athlete the sessions re-issued with their class, effective intensity and load
+    before and after, and the counts left unchanged and skipped as done. No push."""
     import json
 
     from sqlalchemy import select

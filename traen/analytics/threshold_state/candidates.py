@@ -44,7 +44,7 @@ from traen.analytics.threshold_state.config import (
     ProtocolExtractionRule,
 )
 from traen.analytics.threshold_state.formatters import format_display as _format_display
-from traen.analytics.threshold_state.horizon import ScoringHorizon
+from traen.analytics.threshold_state.horizon import LOOKBACK_DAYS, ScoringHorizon, read_day
 from traen.analytics.threshold_state.maximality import credible_maximality
 from traen.analytics.threshold_state.models import (
     AnchorCandidate,
@@ -83,8 +83,9 @@ def _staleness_band_for(anchor_id: AnchorId, recency_days: int) -> StalenessBand
     return StalenessBand.VERY_STALE
 
 
-def _to_pydantic(row: ThresholdAnchorCandidate, as_of: datetime) -> AnchorCandidate:
-    recency = max(0, (as_of.date() - row.source_date).days)
+def _to_pydantic(row: ThresholdAnchorCandidate, day: date) -> AnchorCandidate:
+    """``row`` as read on the athlete-local ``day`` (``horizon.read_day``): its recency and band."""
+    recency = max(0, (day - row.source_date).days)
     band = _staleness_band_for(row.anchor_id, recency)
     display_value, display_unit = _format_display(row.anchor_id, row.value, row.unit)
     return AnchorCandidate(
@@ -130,16 +131,17 @@ def load_stored_candidates(
     sport: AnchorSport,
     anchor_ids: list[AnchorId],
     as_of: datetime,
-    lookback_days: int = 365,
+    lookback_days: int = LOOKBACK_DAYS,
 ) -> list[AnchorCandidate]:
-    cutoff = (as_of - timedelta(days=lookback_days)).date()
+    day = read_day(as_of)
+    cutoff = day - timedelta(days=lookback_days)
     stmt = (
         select(ThresholdAnchorCandidate)
         .where(
             ThresholdAnchorCandidate.sport == sport,
             ThresholdAnchorCandidate.anchor_id.in_(anchor_ids),
             ThresholdAnchorCandidate.source_date >= cutoff,
-            ThresholdAnchorCandidate.source_date <= as_of.date(),
+            ThresholdAnchorCandidate.source_date <= day,
         )
         .order_by(*_STORED_ORDER)
     )
@@ -151,7 +153,6 @@ def load_stored_candidates(
     # date. Outside a memo the per-date SQL runs as before. Candidate models stay
     # fresh for each interpretation and date either way.
     if bulk_memo_reads():
-        day = as_of.date()
         rows = memoized(
             ("stored_candidate_selection", tenant_key(), sport, tuple(anchor_ids), cutoff, day),
             lambda: sorted(
@@ -165,7 +166,7 @@ def load_stored_candidates(
         )
     else:
         rows = db.execute(stmt).scalars().all()
-    return [_to_pydantic(r, as_of) for r in rows]
+    return [_to_pydantic(r, day) for r in rows]
 
 
 def stored_candidate_rows(db: Session) -> list[ThresholdAnchorCandidate]:
@@ -269,8 +270,8 @@ def _prime_bounded_sources(db: Session, as_ofs: list[datetime], ends: list[datet
     looks up."""
     stamp = tenant_key()
     stored = list(db.scalars(select(ThresholdAnchorCandidate).where(or_(*(
-        and_(ThresholdAnchorCandidate.source_date >= (horizon - timedelta(days=365)).date(),
-             ThresholdAnchorCandidate.source_date <= horizon.date())
+        and_(ThresholdAnchorCandidate.source_date >= read_day(horizon) - timedelta(days=LOOKBACK_DAYS),
+             ThresholdAnchorCandidate.source_date <= read_day(horizon))
         for horizon in as_ofs
     ))).order_by(*_STORED_ORDER)))
     # The service's presence flag deliberately has no upper bound. Preserve that
@@ -278,21 +279,23 @@ def _prime_bounded_sources(db: Session, as_ofs: list[datetime], ends: list[datet
     # intervening years when an old selected session and current display are far apart.
     presence = {row[0]: row[1:] for row in db.execute(select(
         ThresholdAnchorCandidate.sport,
-        *(func.count().filter(ThresholdAnchorCandidate.source_date >= (horizon - timedelta(days=120)).date())
+        *(func.count().filter(ThresholdAnchorCandidate.source_date >= read_day(horizon) - timedelta(days=120))
           for horizon in as_ofs),
     ).where(
-        ThresholdAnchorCandidate.source_date >= (as_ofs[0] - timedelta(days=120)).date(),
+        ThresholdAnchorCandidate.source_date >= read_day(as_ofs[0]) - timedelta(days=120),
     ).group_by(ThresholdAnchorCandidate.sport)).all()}
     links = db.execute(_LINKS.where(
         ActivityResult.sport_type.in_([SPORT_TYPES[sport] for sport in _PROTOCOL_SPORTS]),
         _any_window(ends, PROTOCOL_LOOKBACK_DAYS),
     )).all()
     for horizon_index, horizon in enumerate(as_ofs):
-        cutoff = (horizon - timedelta(days=365)).date()
+        day = read_day(horizon)
+        cutoff = day - timedelta(days=LOOKBACK_DAYS)
         for sport in AnchorSport:
-            memoized(("stored_candidates", stamp, sport, horizon), lambda sport=sport, horizon=horizon, cutoff=cutoff: [
-                _to_pydantic(row, horizon) for row in stored
-                if row.sport == sport and cutoff <= row.source_date <= horizon.date()
+            memoized(("stored_candidates", stamp, sport, horizon),
+                     lambda sport=sport, cutoff=cutoff, day=day: [
+                _to_pydantic(row, day) for row in stored
+                if row.sport == sport and cutoff <= row.source_date <= day
             ])
             count = presence[sport][horizon_index] if sport in presence else 0
             memoized(("any_candidate_in_120", stamp, sport, horizon), lambda count=count: count)
@@ -1011,7 +1014,7 @@ def derive_workout_candidates(
     readings = [reading for activity_id in tests if (reading := protocol[activity_id]) is not None]
     if not readings:
         return []
-    caps = _stored_protocol_caps(db, as_of.date())
+    caps = _stored_protocol_caps(db, read_day(as_of))
     # The candidates leave in this order, and it decides a same-day tie: the service sorts
     # by day and `select_authoritative` by rank, both stably, so of two tests one day the
     # one listed first is selected. The latest start first, then the higher recording id, so the
@@ -1034,7 +1037,7 @@ def _candidate_on(
 
     # Its recency counts from the same horizon day a stored candidate's does (`_to_pydantic`),
     # so a derived and a declared result of one day stand level.
-    recency = max(0, (as_of.date() - reading.source_date).days)
+    recency = max(0, (read_day(as_of) - reading.source_date).days)
     formula = f"{rule.value_multiplier:g} × {rule.target_duration_seconds // 60}-min mean {rule.output_channel}"
     return AnchorCandidate(
         anchor_id=rule.anchor_id,
@@ -1451,7 +1454,7 @@ def derive_provisional_lthr_candidates(
 
     # The newest session it rests on, on the athlete's calendar (BH-59).
     source_date = athlete_day(max(b.started_at for b in top))
-    recency = max(0, (as_of.date() - source_date).days)
+    recency = max(0, (read_day(as_of) - source_date).days)
     return [
         AnchorCandidate(
             anchor_id=anchor_id,

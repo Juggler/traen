@@ -53,8 +53,8 @@ def test_threshold_work_is_moderate_and_only_above_threshold_is_hard():
 
 def test_swim_pace_zones_band_by_name():
     swim = ("swim", "pace")
-    assert [band_for(swim, z) for z in ("Recovery", "Endurance", "Threshold", "VO2max", "Sprint")] == [
-        "easy", "easy", "moderate", "hard", "hard",
+    assert [band_for(swim, z) for z in ("Recovery", "Endurance", "Tempo", "Threshold", "VO2max", "Sprint")] == [
+        "easy", "easy", "moderate", "moderate", "hard", "hard",
     ]
     # A Friel key is not a swim zone: unrecognised, never guessed.
     assert band_for(swim, "Z3") is None

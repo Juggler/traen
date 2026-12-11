@@ -368,9 +368,9 @@ def no_established_repeat_error(protocol_id: str) -> str:
     test protocol behind this value", contradicting the ``protocol_test`` source
     printed in the same row.
 
-    **Defined once because two surfaces say it.** ``actions.py`` phrases the
-    promotion rationale from here and ``view.py`` the measurement line; a second
-    phrasing of one claim is how the two drift apart.
+    **Defined once.** ``actions.py`` phrases the promotion rationale from here; the
+    ``thresholds`` read says the same fact in one word, ``repeat_error: unmeasured``
+    (``view._measurement_block``, WORKLOG D247).
 
     It states NO number, on purpose. Borrowing a neighbouring protocol's typical
     error would be exactly the invented figure this module refuses to ship, and

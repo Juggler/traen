@@ -55,8 +55,9 @@ def _published(evidence) -> dict:
 #   (one activity per trial, 48 h apart, inside 10 days); a partial battery is refused with
 #   the missing piece named.
 # - ftp_ramp is refused by name: the protocol reference gives the formula but no rule for
-#   reading a stage off the file. Every other protocol has no review: the athlete's own
-#   arithmetic is declared with `protocol` alone.
+#   reading a stage off the file. The talk tests are refused because their stage is the athlete's
+#   speech; their refusal is how to run and declare one (``config.TALK_TEST_RULE``, D254). Every
+#   other protocol has no review: the athlete's own arithmetic is declared with `protocol` alone.
 #
 # Left to the caller: the weather, the athlete's feel, and whether the result disagrees with
 # the standing anchor. An LTHR anchor never expires on its own, so a wrong one is permanent.
@@ -65,16 +66,17 @@ def test_review(
         str | None, Field(description="The test's activity_key; null for a battery.")
     ],
     protocol: Literal[
-        "ftp_20min", "threshold_pace_30min", "css_400_200", "cp_multi_trial", "cs_multi_trial", "ftp_ramp"
+        "ftp_20min", "threshold_pace_30min", "css_400_200", "cp_multi_trial", "cs_multi_trial", "ftp_ramp",
+        "lt1_power_talk", "lt1_pace_talk",
     ],
     activity_keys: Annotated[
         list[str] | None, Field(description="A battery's trial activity_keys, one per trial.")
     ] = None,
 ) -> dict:
     """Recompute a completed threshold test from its recorded samples: per anchor, the value to
-    declare, whether it is usable, and the refusals and flags behind that. ftp_ramp is refused (no
-    review rule). Read it before declare_threshold, then declare a usable anchor at exactly its value
-    with the same activity."""
+    declare, whether it is usable, and the refusals and flags behind that. ftp_ramp and the talk tests
+    are refused; the refusal says how to declare them. Read it before declare_threshold, then declare a
+    usable anchor at exactly its value with the same activity."""
     from traen.analytics.activity_view import activity_key_for
     from traen.analytics.threshold_state.battery_review import review_battery
     from traen.analytics.threshold_state.config import BATTERY_REVIEW_RULES, LTHR_WINDOW_RULES
@@ -162,7 +164,8 @@ def test_review(
 #   wins selection (a lab test outranks it) and is fresh or aging (for FTP, pace and CSS fresh to
 #   42 days, aging to 98: ``config.STALENESS_BANDS``), so a backdated one may set nothing. Several protocols have
 #   no extraction from the file, a swim css_400_200 among them, so this is how their results
-#   reach the plan.
+#   reach the plan. A DFA-alpha1 LT1 (lt1_power_dfa, lt1_pace_dfa) is a model's reading, not a test:
+#   it lands submax_model, provisional, and sets nothing (``config.SUBMAX_MODEL_PROTOCOLS``, D253).
 # - With activity_key (activity_keys for a battery) after test_review: the write recomputes the
 #   anchor from the samples and refuses a value that disagrees — protocol_test at high quality,
 #   not self-reported. LTHR can ONLY be declared this way.

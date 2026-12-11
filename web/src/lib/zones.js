@@ -37,8 +37,9 @@ export function comparesZones(zones = []) {
 // (traen/pages/dashboard/profile.py; tests/traen/fixtures/zone_ranks.json holds both sides to the
 // same ranks): Z5a and Z5b are Z5's red, and Friel's Z5c, Coggan's Z6 and Garmin's Z7 the sixth rank's
 // plum. A swim's named bands take the rank of the band they sit at, read by name before digits:
-// "VO2max" drew in Z2's tone until 2026-12-04. Anything unzoned is the muted ink.
-const NAMED = { recovery: 1, endurance: 2, threshold: 4, vo2max: 5, sprint: 6, z5c: 6 };
+// "VO2max" drew in Z2's tone until 2026-12-04; the swim's "Tempo" (D256) is Z3's. Anything unzoned
+// is the muted ink.
+const NAMED = { recovery: 1, endurance: 2, tempo: 3, threshold: 4, vo2max: 5, sprint: 6, z5c: 6 };
 
 /** A zone's intensity rank, 1 to 6, or 0 for no zone. */
 export function zoneRank(zone) {

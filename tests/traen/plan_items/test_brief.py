@@ -350,7 +350,8 @@ def _plan_at_its_largest(engine) -> None:
     cap; and the four weeks before done, each activity zoned on its one basis: a run on heart rate (one on
     a summary's average alone), a ride on power and another on heart rate, a swim unzoned, a commute ride
     and a strength session beside them, on two FTPs (one changed inside the 28 days) and two LTHRs (the
-    run's aging), with a threshold pace and a CSS on record, so every anchor prints a value. Each run done
+    run's aging), with a threshold pace, a CSS and both LT1s from talk tests on record, so every anchor prints a
+    value and each LT1 prints beside its upper anchor (D250). Each run done
     records a lap, so each planned run's distance is estimated from them (the run spike by distance, D229),
     and the runs of the two weeks before last are planned and matched, so the run calibration prints (D230).
     The latest readings at their largest (D232): beside the fixture's open illness (``illness_onset``), one
@@ -402,6 +403,11 @@ def _plan_at_its_largest(engine) -> None:
         add_candidate(s, AnchorSport.CYCLING, AnchorId.LTHR_CYCLING, 158.0, "bpm", dt.date(2026, 10, 1))
         add_candidate(s, AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE, 3.9, "m/s", dt.date(2026, 4, 15))
         add_candidate(s, AnchorSport.SWIMMING, AnchorId.CSS, 1.2, "m/s", dt.date(2026, 10, 1))
+        for sport, anchor, value, unit, day, protocol in (
+            (AnchorSport.CYCLING, AnchorId.LT1_POWER, 186.0, "W", dt.date(2026, 10, 20), "lt1_power_talk"),
+            (AnchorSport.RUNNING, AnchorId.LT1_PACE, 3.2, "m/s", dt.date(2026, 11, 1), "lt1_pace_talk"),
+        ):
+            add_candidate(s, sport, anchor, value, unit, day, evidence_ref={"test_protocol_id": protocol})
         s.flush()
         for back in range(1, 29):
             day = PEAK - dt.timedelta(days=back + 6)
@@ -516,7 +522,15 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # habitual onset after the evening's finish (``, onset 21:25``) and ``activities since`` for ``sessions since`` (the
 # science post-review's shoulds 1 and 4): 6,477 on the peak day (dose 5,152, weeks 1,325; ``latest`` 701, a write's
 # 576), the brief 23,978 with goals and phase kept, 3 under the mark and 22 under the default; 6,345 on the
-# label-heavy day, its brief 23,934 (2026-12-10).
+# label-heavy day, its brief 23,934 (2026-12-10). Then both LT1s on record from talk tests, current, so each prints
+# beside its upper anchor, and the time-in-zone rule naming drift as well as lag (D250): 6,527 (dose 5,202), the
+# goals and phase pushed out; paid for inside the dose by trims each fact kept (``DOSE_MARK_CHARS`` says how):
+# 6,476 on the peak day (dose 5,151, weeks 1,325), the brief 23,977 with goals and phase kept; 6,351 on the
+# label-heavy day (2026-12-10).
+# Then run and bike tempo as quality (D255 a): 6,526; trimmed inside the dose (DOSE_MARK_CHARS says how):
+# 6,471 on the peak day (2026-12-10). Then ``quality, not hard:`` back and the key ``time_in_zone_28d`` (+23), with
+# trims inside the dose (DOSE_MARK_CHARS says how): 6,476 on the peak day (dose 5,151, weeks 1,325), the brief
+# 23,977; 6,351 on the label-heavy day, its brief 23,940 (2026-12-10).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -526,29 +540,32 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     peak = _brief(engine, PEAK)
     (dose, dose_at), (weeks, weeks_at) = _part(peak.text, "training dose"), _part(peak.text, WEEKS_HEADING)
     intensity = next(line for line in _section(peak.text, "training dose").splitlines()
-                     if line.startswith("intensity_28d: "))
+                     if line.startswith("time_in_zone_28d: "))
     latest = next(line for line in _section(peak.text, "training dose").splitlines() if line.startswith("latest: "))
     print(f"{'label-heavy' if labelled else 'peak'} day at its largest: the brief {peak.chars:,} of "
           f"{DEFAULT_CHARS:,}, cut {peak.cut}; fixed_chars {peak.fixed_chars:,}, the rest of it "
           f"{peak.fixed_chars - dose - weeks:,} (mark {FIXED_MARK_CHARS:,}); the dose {dose:,} at character "
           f"{dose_at:,} ({dose / peak.chars:.1%}), the weeks back and ahead {weeks:,} at {weeks_at:,} "
           f"({weeks / peak.chars:.1%}), together {dose + weeks:,} (mark {DOSE_MARK_CHARS:,}); "
-          f"intensity_28d {len(intensity)}, latest {len(latest)}", file=sys.stderr)
+          f"time_in_zone_28d {len(intensity)}, latest {len(latest)}", file=sys.stderr)
     print(intensity, latest, _section(peak.text, WEEKS_HEADING), sep="\n", file=sys.stderr)
     rows = _section(peak.text, WEEKS_HEADING).splitlines()[2:]
     assert len(rows) == 4 + 1 + 8 and all("\t10.5-12.5\t" in row for row in rows)
     # The anchors that zoned the minutes by name, their values said once on the anchors line (D230); the FTP
     # that zoned rides before it changed keeps its value and date.
     assert "(zoned on lthr_run)" in intensity and "(zoned on ftp, lthr_bike, ftp 240 W 2026-10-01 fresh)" in intensity
-    assert "by average HR only" in intensity
+    assert "by avg HR only" in intensity
     anchors = next(line for line in _section(peak.text, "training dose").splitlines() if line.startswith("anchors: "))
-    assert anchors == ("anchors: threshold_pace 4:16 min/km 2026-04-15 stale very_stale, lthr_run 171 bpm 2026-05-01 "
-                       "current aging, ftp 251 W 2026-11-10 current, lthr_bike 158 bpm 2026-10-01 current, css 1:23 "
-                       "min/100m 2026-10-01 current aging")
+    # Each LT1 beside its upper anchor, compact (D250).
+    assert anchors == ("anchors: threshold_pace 4:16/km 2026-04-15 stale very_stale, lt1 5:12/km talk, lthr_run 171 "
+                       "bpm 2026-05-01 current aging, ftp 251 W 2026-11-10 current, lt1 186 W talk, lthr_bike 158 bpm "
+                       "2026-10-01 current, css 1:23/100m 2026-10-01 current aging")
+    assert intensity.startswith("time_in_zone_28d: one basis per activity; HR lags short reps, drifts up on long "
+                                "work: ")
     assert "· easy runs HR at pace +3 bpm, 21d (6) vs 56d before (6); RPE/feel 3.5/4 vs 3.5/3.5; pace 0.79" in latest
-    calibration = "\ncalibration: recorded run load median 1.10 of planned, 60 days (n 6,"
+    calibration = "\ncalibration: recorded run load median 1.10 of planned, 60d (n 6,"
     assert calibration in _section(peak.text, "training dose")
-    assert "by distance: est. 17.3 km (all laps, 90 days)" in _section(peak.text, "training dose")
+    assert "by distance: est. 17.3 km (all laps, 90d)" in _section(peak.text, "training dose")
     assert "illness i_000000009301 2026-11-09 to 2026-11-12, 17d ago, 14 activities since, " in latest
     assert "normal, 433; after bike endurance 150 min to 21:00, onset 21:25 · RPE/feel" in latest
     assert dose + weeks <= DOSE_MARK_CHARS
@@ -574,7 +591,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # Joined with D237's ``latest`` and trims: the peak day 22,600, the three lines 483 at 9,446 (2.1 %), goals and phase
 # left out; the label-heavy day 23,968, the line 54 at 11,255 (0.2 %), 32 to spare (2026-12-10). With the onset and
 # ``activities since`` in ``latest``: the peak day 22,615 (the lines at 9,461), the label-heavy day 23,983 (the line
-# at 11,270), 17 to spare (2026-12-10).
+# at 11,270), 17 to spare (2026-12-10). With the dose's
+# trims since (DOSE_MARK_CHARS): the peak day 22,618, the label-heavy day 23,993, 7 to spare (2026-12-10).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:

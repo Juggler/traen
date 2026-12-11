@@ -270,31 +270,19 @@ def _confidence(cands):
     return score_confidence(AnchorId.FTP, select_authoritative(AnchorId.FTP, cands, AS_OF), cands, AS_OF)
 
 
-def test_a_placeholder_error_confirms_no_change_s1():
-    """S1: ``ftp_20min``'s error is a placeholder (bar 13.9 %), so whether a later result confirms
-    the selected level is read on the 5 % band. A 247 W test does not confirm 280 W over an
-    older 250 W ramp."""
-    conf = _confidence([_test(280, 2), _test(250, 60, "ftp_ramp"), _test(247, 30)])
-    assert conf.confidence_level is ConfidenceLevel.LOW
-    assert conf.disagreeing_results.startswith(
-        "protocol_test 250 W (2026-02-05) to protocol_test 280 W (2026-04-04) is a change of +12.0%"
-    )
-    # Inside the placeholder's bar, outside the band: still no confirmation.
-    conf = _confidence([_test(280, 2), _test(230, 60, "ftp_ramp"), _test(262, 30)])
-    assert conf.confidence_level is ConfidenceLevel.LOW
-    assert "protocol_test 230 W (2026-02-05) to the selected 280 W (2026-04-04) is a change of +21.7%" in (
-        conf.limiting_factors
-    )
-
-
-def test_a_confirming_result_is_nearer_the_new_level_than_the_old():
-    """280 W, then 267 W beside an older 260 W: 267 W is inside the band of 280 W but nearer 260 W,
-    so it confirms nothing."""
-    conf = _confidence([_test(280, 2), _test(260, 60, "ftp_ramp"), _test(267, 30)])
-    assert conf.confidence_level is ConfidenceLevel.LOW
-    confirmed = _confidence([_test(280, 2), _test(260, 60, "ftp_ramp"), _test(277, 30)])
-    assert confirmed.confidence_level is ConfidenceLevel.HIGH
-    assert any("a repeated result since confirms the change" in n for n in confirmed.measurement_notes)
+def test_an_earlier_result_is_a_change_with_or_without_a_repeat_since():
+    """WORKLOG D251 (reversing D174's "stays major without a repeat"): an earlier result beyond
+    the band beside a selected protocol test is a change, moderate, named in a note; a repeat at
+    the new level since (D174's confirmation) no longer decides anything."""
+    for between in (247, 267, 277):
+        conf = _confidence([_test(280, 2), _test(250, 60, "ftp_ramp"), _test(between, 30)])
+        assert conf.confidence_level is ConfidenceLevel.MODERATE, between
+        assert conf.usable_for_zone_setting is True
+        assert conf.disagreeing_results is None
+        assert "protocol_test 250 W (2026-02-05) to protocol_test 280 W (2026-04-04) is a change of +12.0%" in (
+            conf.measurement_notes
+        )
+        assert not any("confirms the change" in n for n in conf.measurement_notes)
 
 
 def test_a_placeholder_pair_claims_no_measurement_and_one_claim_with_the_promotion_s1():
@@ -327,12 +315,11 @@ def test_a_measured_error_says_the_pair_agrees_and_decides_confirmation(monkeypa
     assert _confidence([_test(280, 2), _test(265, 30)]).measurement_notes == [
         "a second ftp_20min agrees to within the protocol's measurement error"
     ]
-    conf = _confidence([_test(280, 2), _test(230, 60, "ftp_ramp"), _test(262, 30)])
-    assert conf.confidence_level is ConfidenceLevel.HIGH
-    # Beyond it, the yardstick names the band that decided and the published bar, never "measured".
-    assert _confidence([_test(280, 2), _test(230, 30)]).disagreeing_results == (
-        "protocol_test 230 W (2026-03-07) to protocol_test 280 W (2026-04-04) is a change of +21.7%, beyond the "
-        "5% disagreement band (and the 13.9% a change from the earlier 230 W would need at ftp_20min's published "
+    # Beyond it, a later result's yardstick names the band that decided and the published bar, never
+    # "measured" (an earlier one is a change, D251).
+    assert _confidence([_test(280, 30, supporting_efforts_count=1), _test(230, 2)]).disagreeing_results == (
+        "protocol_test 280 W (2026-03-07) to protocol_test 230 W (2026-04-04) is a change of -17.9%, beyond the "
+        "5% disagreement band (and the 13.9% a change from the earlier 280 W would need at ftp_20min's published "
         "typical error)"
     )
 
@@ -346,12 +333,12 @@ def test_the_worst_disagreement_counts_in_every_order_s2():
     assert {_confidence(list(order)).confidence_level for order in permutations([selected, mild, moderate])} == {
         ConfidenceLevel.MODERATE
     }
-    near, far = _test(270, 20, "ftp_ramp"), _test(290, 30, "ftp_ramp")
-    named = {
-        _confidence(list(order)).disagreeing_results for order in permutations([_test(250, 2), near, far])
-    }
+    # Two later results, both major (an earlier one is a change, D251): the furthest is named.
+    selected = _test(250, 30, supporting_efforts_count=1)
+    near, far = _test(270, 20, "ftp_ramp"), _test(290, 2, "ftp_ramp")
+    named = {_confidence(list(order)).disagreeing_results for order in permutations([selected, near, far])}
     assert named == {
-        "protocol_test 290 W (2026-03-07) to protocol_test 250 W (2026-04-04) is a change of -13.8%, "
+        "protocol_test 250 W (2026-03-07) to protocol_test 290 W (2026-04-04) is a change of +16.0%, "
         "beyond the 5% disagreement band"
     }
 
@@ -461,13 +448,15 @@ def test_an_earlier_administration_held_twice_is_one_result():
 
 def test_a_pair_is_banded_on_the_earlier_result():
     """The bands read a change from the earlier result (E-S152): 250 then 262.6 W is +5.04 %,
-    major; 262.6 then 250 W is -4.80 %, moderate. Two methods, so the bands alone decide."""
-    rise = _confidence([_test(262.6, 2), _test(250, 30, "ftp_ramp")])
+    major; 262.6 then 250 W is -4.80 %, moderate. Two methods, so the bands alone decide. The
+    selected result is the earlier one here (ranked first on its effort count): a later result
+    is the one that can be major (WORKLOG D251)."""
+    rise = _confidence([_test(250, 30, supporting_efforts_count=1), _test(262.6, 2, "ftp_ramp")])
     assert rise.confidence_level is ConfidenceLevel.LOW
-    assert "protocol_test 250 W (2026-03-07) to the selected 262.6 W (2026-04-04) is a change of +5.0%" in (
+    assert "the selected 250 W (2026-03-07) to protocol_test 262.6 W (2026-04-04) is a change of +5.0%" in (
         rise.limiting_factors
     )
-    fall = _confidence([_test(250, 2), _test(262.6, 30, "ftp_ramp")])
+    fall = _confidence([_test(262.6, 30, supporting_efforts_count=1), _test(250, 2, "ftp_ramp")])
     assert fall.confidence_level is ConfidenceLevel.MODERATE
     assert "major disagreement between trustworthy sources" not in fall.limiting_factors
 
@@ -542,3 +531,94 @@ def test_a_declaration_does_not_lift_past_a_possible_high_outlier():
     assert sel.value == 280.0
     assert sel.selection_status is SelectionStatus.PROVISIONAL
     assert "possible high outlier" in sel.selection_reason
+
+
+# ── WORKLOG D251: an earlier result is a change, not a disagreement (E-S246) ─────────────────────
+
+
+def _lthr(value, day, protocol="ftp_20min", *, reviewed=True, **k):
+    """An lthr_bike result on ``day``: reviewed (recomputed from its recording, high quality, one
+    verified window) by default; ``protocol=None`` is a carried-over row naming no protocol."""
+    ref = {"test_protocol_id": protocol, "activity_id": f"a-{day.isoformat()}", "self_reported": False} if (
+        protocol and reviewed
+    ) else ({"test_protocol_id": protocol} if protocol else None)
+    fields = dict(
+        anchor_id=AnchorId.LTHR_CYCLING, value=value, unit="bpm", display_value=f"{value:g}", display_unit="bpm",
+        source_type=CandidateSourceType.PROTOCOL_TEST, source_date=day, recency_days=(AS_OF.date() - day).days,
+        evidence_ref=ref, supporting_efforts_count=1 if (protocol and reviewed) else None,
+        protocol_quality=ProtocolQuality.HIGH if (protocol and reviewed) else ProtocolQuality.UNKNOWN,
+    )
+    return _c(**(fields | k))
+
+
+def _lthr_confidence(cands, as_of):
+    sel = select_authoritative(AnchorId.LTHR_CYCLING, cands, as_of)
+    return sel, score_confidence(AnchorId.LTHR_CYCLING, sel, cands, as_of)
+
+
+def test_a_reviewed_lthr_beside_an_older_row_with_no_protocol_is_usable():
+    """D251's production case, values invented: a reviewed ftp_20min's LTHR met an older carried-over
+    row (no protocol, so the 5 bpm band judged it), read major, and every ride lost its HR zones for
+    weeks. The older row is a change."""
+    as_of = datetime(2026, 8, 18)
+    test, carried = _lthr(178, date(2026, 7, 22)), _lthr(168, date(2026, 3, 18), protocol=None)
+    sel, conf = _lthr_confidence([carried, test], as_of)
+    assert sel.value == 178
+    assert conf.confidence_level is ConfidenceLevel.MODERATE
+    assert conf.usable_for_zone_setting is True and conf.usable_for_session_targeting is True
+    assert conf.measurement_notes == [
+        "protocol_test 168 bpm (2026-03-18) to protocol_test 178 bpm (2026-07-22) is a change of +10 bpm"
+    ]
+    assert conf.disagreeing_results is None
+    assert "major disagreement between trustworthy sources" not in conf.limiting_factors
+
+
+def test_two_reviewed_lthr_tests_beyond_the_detectable_change_are_a_change():
+    """164 bpm, then 178 four months later, both reviewed ftp_20min: 14 bpm clears the protocol's
+    detectable change, so it is a real change, not a conflict: moderate and usable."""
+    as_of = datetime(2026, 8, 18)
+    sel, conf = _lthr_confidence([_lthr(164, date(2026, 3, 18)), _lthr(178, date(2026, 7, 22))], as_of)
+    assert sel.value == 178
+    assert conf.confidence_level is ConfidenceLevel.MODERATE and conf.usable_for_zone_setting is True
+    assert conf.measurement_notes == [
+        "protocol_test 164 bpm (2026-03-18) to protocol_test 178 bpm (2026-07-22) is a change of +14 bpm"
+    ]
+
+
+def test_a_later_race_six_percent_from_a_protocol_test_is_still_major():
+    """Major stays for a result dated on or after the selected one: a race (ranked below the test)
+    three weeks after a 280 W ftp_20min and 6 % away holds the test LOW, names the race, and asks
+    for a repeat."""
+    from traen.analytics.threshold_state.actions import build_action_flags
+
+    test = _test(280, 30, supporting_efforts_count=1)
+    race = _test(296.8, 9, None, source_type=CandidateSourceType.RACE_DERIVED)
+    sel = select_authoritative(AnchorId.FTP, [race, test], AS_OF)
+    conf = score_confidence(AnchorId.FTP, sel, [race, test], AS_OF)
+    assert sel.value == 280
+    assert conf.confidence_level is ConfidenceLevel.LOW and conf.usable_for_zone_setting is False
+    assert conf.disagreeing_results.startswith(
+        "protocol_test 280 W (2026-03-07) to race_derived 296.8 W (2026-03-28) is a change of +6.0%"
+    )
+    flags = build_action_flags([sel], [conf])
+    assert any(f.action_type.value == "retest_recommended" and "a repeat settles which holds" in f.rationale
+               for f in flags)
+
+
+def test_an_earlier_result_under_two_days_before_is_still_a_disagreement():
+    """Two results under ``MIN_SEPARATION_DAYS`` apart are one fitness measured twice (a ramp the
+    day before a 20-minute test): their gap is a disagreement, as before D251."""
+    conf = _confidence([_test(260, 2), _test(300, 3, "ftp_ramp")])
+    assert conf.confidence_level is ConfidenceLevel.LOW
+    assert conf.disagreeing_results is not None
+
+
+def test_a_selected_row_naming_no_protocol_keeps_the_bands():
+    """The change reading needs the selected result's provenance (a lab or protocol test naming its
+    protocol): a carried-over row naming none, selected over an earlier test, stays major."""
+    as_of = datetime(2026, 4, 3)
+    carried = _lthr(168, date(2026, 3, 18), protocol=None, supporting_efforts_count=1)
+    earlier = _lthr(178, date(2026, 1, 4), protocol=None)
+    sel, conf = _lthr_confidence([carried, earlier], as_of)
+    assert sel.value == 168
+    assert conf.confidence_level is ConfidenceLevel.LOW

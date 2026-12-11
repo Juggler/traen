@@ -130,7 +130,7 @@ def test_a_battery_id_through_the_single_activity_dispatcher_is_a_caller_error(d
     with pytest.raises(ValueError, match="pass activity_keys"):
         review_output(db_session, reload_for_review(db_session, ride), "cp_multi_trial")
     with pytest.raises(ValueError, match="no server-side review"):
-        review_output(db_session, reload_for_review(db_session, ride), "lt1_power_talk")
+        review_output(db_session, reload_for_review(db_session, ride), "hr_max_cycling_ramp")
 
 
 # ── css_400_200 ──────────────────────────────────────────────────────────────
