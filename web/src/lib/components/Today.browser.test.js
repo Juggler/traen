@@ -223,8 +223,8 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
     Object.assign(activityStore, { index: [], indexLimit: 0, indexError: null });
   });
   afterEach(() => { inbox.items = []; sessionNav.openId = null; });
-  const mounted = async (plan) => {
-    app = mount(Today, { target, props: { plan, readiness } });
+  const mounted = async (plan, ready = readiness) => {
+    app = mount(Today, { target, props: { plan, readiness: ready } });
     flushSync();
     await vi.waitFor(() => expect(target.querySelectorAll("div.list > .row")).toHaveLength(2));
   };
@@ -274,6 +274,16 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
     await mounted(plan);
     expect(target.querySelector("#coming-h")).toBeNull();
     expect(columns()[2]).toEqual(["Overnight"]);
+  });
+
+  it("from 1600 px with no Overnight and nothing coming up: two columns, never an empty third", async () => {
+    windowFor(DESK_QUERY, WIDE_QUERY);
+    const plan = thursday();
+    plan.next_session = null;
+    plan.weeks[0].sessions = plan.weeks[0].sessions.slice(0, 2);
+    await mounted(plan, null);
+    expect(target.querySelector(".page").classList.contains("wide")).toBe(false);
+    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work"], ["This week", "Recent activities"]]);
   });
 
   it("a window resized across 1280 and 1600 px moves the cards, never the day's check-ins", async () => {

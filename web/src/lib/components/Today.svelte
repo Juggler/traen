@@ -98,6 +98,9 @@
   const wide = new MediaQuery(WIDE_QUERY);
   // What comes next, where a desktop has the room for it (a phone has the week's strip and the Calendar).
   const upcoming = $derived(desk.current ? comingUp(plan) : []);
+  // Three columns only when the third has a card: with no Overnight and nothing coming up, two (code
+  // review 12-11: an empty third track squeezed the day and the week into two thirds of the width).
+  const three = $derived(wide.current && (!!readiness || upcoming.length > 0));
 
   // The week's planned time from the same minutes its bars draw, so the two always agree; done is the
   // same timed sessions once executed, so the two compare like with like. A session without minutes
@@ -294,7 +297,7 @@
      (This week, recent activities), then the body and what comes next (Overnight, Coming up); with two
      columns Overnight closes the day's and Coming up joins the week's. The day and its check-ins never
      move between layouts, so an answer being written there survives a window resized across one. -->
-<div class="page" class:desk={desk.current} class:wide={wide.current}>
+<div class="page" class:desk={desk.current} class:wide={three}>
   {#if !plan || weeks.length === 0}
     <div class="col">
       <!-- No plan yet: the server sends no plan when the athlete has neither a stored week nor a
@@ -312,15 +315,15 @@
       {#if !desk.current}{@render theWeek()}{/if}
       {@render dailyWork()}
       {#if !desk.current}<RecentActivities limit={5} />{/if}
-      {#if !wide.current}{@render overnight()}{/if}
+      {#if !three}{@render overnight()}{/if}
     </div>
     {#if desk.current}
       <div class="col">
         {@render theWeek()}
-        {#if !wide.current}{@render ahead()}{/if}
+        {#if !three}{@render ahead()}{/if}
         <RecentActivities limit={5} />
       </div>
-      {#if wide.current}<div class="col">{@render overnight()}{@render ahead()}</div>{/if}
+      {#if three}<div class="col">{@render overnight()}{@render ahead()}</div>{/if}
     {/if}
   {/if}
 </div>

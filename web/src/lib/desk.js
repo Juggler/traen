@@ -11,7 +11,8 @@ export const WIDE_QUERY = "(min-width: 1600px)";
 export function deskColumn(screen, { desk = false, grid = false } = {}) {
   if (screen === "stats") return null;
   if (screen === "calendar" && grid) return "1840px";
-  if (screen === "profile" || screen === "zones") return "1040px";
+  // Profile and its zones (App names both "profile"); its Suggest form ("suggest") is a 640 px page.
+  if (screen === "profile") return "1040px";
   if (!desk) return "640px";
   return DESK_COLUMNS[screen] ?? "640px";
 }

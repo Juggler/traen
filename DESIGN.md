@@ -147,7 +147,9 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   (24 px between columns), top-aligned, never a grid of rows whose cards stretch to each other's height.
   What a screen leads with on the phone leads the first column; the order down a column is the phone's
   order, so the two read alike. A layout keys on the page's own width (a container query), not the
-  window's, so the same page in a narrow panel (the Calendar's side sheet) stays one column.
+  window's, so the same page in a narrow panel (the Calendar's side sheet) stays one column. Today is the
+  exception: never shown in a panel, it moves its cards between columns in the markup (so a keyboard
+  walks them in the screen's order), which only the window's width (`desk.js`) can decide.
 - **Today**: from 1600 px three columns: the day (its sessions or its rest card, the check-ins, the
   daily work, the phone's order); the week (This week, recent activities); the body and what comes next
   (Overnight, then Coming up). From 1280 px two: the day and Overnight; the week, coming up and recent.
