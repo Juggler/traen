@@ -22,7 +22,7 @@ from pydantic import ValidationError
 from sqlalchemy import func, select, text, update
 
 from tests.traen.audit_yaml import endurance_session, week_yaml
-from tests.traen.plan_items.examples import MINIMAL
+from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
 from tests.traen.plan_items.item_writes import (
     CLOCK,
     TODAY,
@@ -35,7 +35,7 @@ from tests.traen.plan_items.item_writes import (
     state,
     yaml_text,
 )
-from tests.traen.plan_items.seed import seed_item
+from tests.traen.plan_items.seed import seed_gate, seed_item
 from tests.traen.plan_seed import seed_week
 from traen.analytics import plan_measures as pm
 from traen.analytics.threshold_state.declare import record_declared_candidate
@@ -74,10 +74,6 @@ def _fact(engine) -> str:
 
 def _phase(engine, starts_on="2026-11-23", ends_on="2026-12-20") -> tuple[str, str]:
     return create(engine, {**MINIMAL["phase"], "starts_on": starts_on, "ends_on": ends_on})
-
-
-def _gate(engine, about: str, **fields) -> tuple[str, str]:
-    return create(engine, {**MINIMAL["gate"], "about": about, **fields})
 
 
 # ── the write's shape ────────────────────────────────────────────────────────
@@ -208,7 +204,7 @@ def test_measure_not_on_the_list_is_named_before_the_format_reads_it(engine, mea
 def test_a_test_result_with_no_review_rule_names_the_threshold(engine):
     for protocol in ("ftp_ramp", "lt1_power_talk"):
         ref = {"measure": "test_result", "protocol": protocol, "activity_key": "123"}
-        message = refused(engine, new({**MINIMAL["gate"], "about": "i_zzzzzzzzzzzz", "measures": [ref]}),
+        message = refused(engine, new({**MINIMAL["goal"], "measures": [ref]}),
                            code="MEASURE_NOT_ON_LIST")
         assert "no review rule; name the anchor under threshold" in message
 
@@ -244,28 +240,44 @@ def test_sealed_refuses_a_facts_words_and_a_hypothesis_claim(engine):
 
 
 def test_verdict_no_evidence(engine):
-    goal_id, _ = create(engine, MINIMAL["goal"])
-    gate_id, token = _gate(engine, goal_id)
-    refused(engine, ({**MINIMAL["gate"], "id": gate_id, "about": goal_id, "status": "passed"}, token),
-             code="VERDICT_NO_EVIDENCE")
-    refused(engine, ({**MINIMAL["gate"], "id": gate_id, "about": goal_id, "status": "passed", "evidence": " "},
-                      token), code="VERDICT_NO_EVIDENCE")
     hypothesis_id, token = create(engine, MINIMAL["hypothesis"])
     refused(engine, ({**MINIMAL["hypothesis"], "id": hypothesis_id, "status": "supported"}, token),
+             code="VERDICT_NO_EVIDENCE")
+    refused(engine, ({**MINIMAL["hypothesis"], "id": hypothesis_id, "status": "supported", "outcome": " "}, token),
              code="VERDICT_NO_EVIDENCE")
 
 
 def test_verdict_rewritten(engine):
-    goal_id, _ = create(engine, MINIMAL["goal"])
-    gate_id, _ = _gate(engine, goal_id, status="passed", evidence="made-up evidence")
-    token = f"i:{gate_id}@1"
-    base = {**MINIMAL["gate"], "id": gate_id, "about": goal_id}
-    refused(engine, ({**base, "status": "failed", "evidence": "made-up evidence"}, token), code="VERDICT_REWRITTEN")
-    refused(engine, ({**base, "status": "passed", "evidence": "other evidence"}, token), code="VERDICT_REWRITTEN")
+    hypothesis_id, _ = create(engine, {**MINIMAL["hypothesis"], "status": "supported", "outcome": "made-up"})
+    token = f"i:{hypothesis_id}@1"
+    base = {**MINIMAL["hypothesis"], "id": hypothesis_id}
+    refused(engine, ({**base, "status": "refuted", "outcome": "made-up"}, token), code="VERDICT_REWRITTEN")
+    refused(engine, ({**base, "status": "supported", "outcome": "other"}, token), code="VERDICT_REWRITTEN")
     refused(engine, ({**base, "status": "open"}, token), code="VERDICT_REWRITTEN")
-    # Anything else of a closed gate is frozen.
-    refused(engine, ({**base, "status": "passed", "evidence": "made-up evidence", "title": "x"}, token),
+    # Anything else of a closed hypothesis is frozen.
+    refused(engine, ({**base, "status": "supported", "outcome": "made-up", "evidence": "x"}, token),
              code="FROZEN_PAST")
+
+
+# ── the retired gate kind (WORKLOG D260) ─────────────────────────────────────
+
+
+def _stored_gate(engine) -> str:
+    with session_scope(engine) as s:
+        seed_gate(s, "i_gatestored01", STORED_GATE, due_on=dt.date(2026, 12, 1))
+    return "i_gatestored01"
+
+
+def test_a_gate_is_neither_created_nor_changed_and_the_refusal_says_where_its_step_goes(engine):
+    message = refused(engine, new({k: v for k, v in STORED_GATE.items() if k != "after_the_fact"}), code="FORMAT")
+    assert "the gate kind is retired" in message and "week's intent" in message and "hypothesis" in message
+    gate_id = _stored_gate(engine)
+    for status in ("open", "withdrawn"):
+        message = refused(engine, ({**STORED_GATE, "id": gate_id, "status": status}, f"i:{gate_id}@1"),
+                          code="FORMAT")
+        assert "the gate kind is retired" in message
+    message = refused(engine, new(MINIMAL["note"]), code="FORMAT", confirm=[gate_id])
+    assert "the gate kind is retired" in message and gate_id in message
 
 
 def test_episode_no_fact(engine):
@@ -351,24 +363,22 @@ def test_after_the_fact_is_fixed_at_creation(engine):
 
 
 def test_five_items_with_one_fault_land_none(engine):
-    goal_id, _ = create(engine, MINIMAL["goal"])
-    gate_id, token = _gate(engine, goal_id)
+    hypothesis_id, token = create(engine, MINIMAL["hypothesis"])
     refused(engine, new(MINIMAL["note"]), new(MINIMAL["ask"]), new(MINIMAL["week"]),
-             ({**MINIMAL["gate"], "id": gate_id, "about": goal_id, "status": "passed"}, token),
+             ({**MINIMAL["hypothesis"], "id": hypothesis_id, "status": "supported"}, token),
              new(MINIMAL["fact"]), code="VERDICT_NO_EVIDENCE")
 
 
 # ── accepted ─────────────────────────────────────────────────────────────────
 
 
-def test_a_gate_closed_not_assessable_with_its_evidence(engine):
-    goal_id, _ = create(engine, MINIMAL["goal"])
-    gate_id, token = _gate(engine, goal_id, due_on="2026-11-30")
-    assert item_row(engine, gate_id).due_on == dt.date(2026, 11, 30)
-    put(engine, ({**MINIMAL["gate"], "id": gate_id, "about": goal_id, "due_on": "2026-11-30",
-                   "status": "not_assessable", "evidence": "no test possible"}, token))
-    row = item_row(engine, gate_id)
-    assert (row.status, row.is_open, row.due_on) == ("not_assessable", False, None)
+def test_a_hypothesis_closed_inconclusive_with_its_outcome(engine):
+    hypothesis_id, token = create(engine, {**MINIMAL["hypothesis"], "check_on": "2026-11-30"})
+    assert item_row(engine, hypothesis_id).due_on == dt.date(2026, 11, 30)
+    put(engine, ({**MINIMAL["hypothesis"], "id": hypothesis_id, "check_on": "2026-11-30",
+                   "status": "inconclusive", "outcome": "no test possible"}, token))
+    row = item_row(engine, hypothesis_id)
+    assert (row.status, row.is_open, row.due_on) == ("inconclusive", False, None)
 
 
 def test_an_episode_whose_next_check_is_not_stated_has_no_due_day(engine):
@@ -380,11 +390,10 @@ def test_an_episode_whose_next_check_is_not_stated_has_no_due_day(engine):
 
 def test_not_stated_passes_every_required_text(engine):
     fact_id = _fact(engine)
-    goal_id, _ = create(engine, MINIMAL["goal"])
     result = put(
         engine,
         new({**MINIMAL["rule"], "rule_class": "restriction", "protects": NOT_STATED, "missing_report": NOT_STATED}),
-        new({**MINIMAL["gate"], "about": goal_id, "if_not": NOT_STATED}),
+        new({**MINIMAL["hypothesis"], "would_change": NOT_STATED}),
         new({**MINIMAL["episode"], "rests_on": fact_id, "current_state": NOT_STATED}),
     )
     assert [o.status for o in result.items] == ["created"] * 3
@@ -425,16 +434,18 @@ def test_the_reason_links_items_and_sessions_in_order(engine):
     assert rev.reason_links == [{"kind": "session", "id": "s_itemlink01"}, {"kind": "item", "id": goal_id}]
 
 
-def test_a_moved_parent_lists_its_weeks_gates_and_future_sessions(engine):
+def test_a_moved_parent_lists_its_weeks_and_future_sessions(engine):
     with time_machine.travel(CLOCK, tick=False):
         seed_week(week_yaml("2026-W49", [endurance_session(sport="run", day="tue", minutes=40, workout_type="easy",
                                                            sid="s_itemdep001", title="Easy")]))
     week_id, _ = create(engine, {**MINIMAL["week"], "week": "2026-W49"})
     phase_id, token = _phase(engine)
-    gate_id, _ = _gate(engine, phase_id)
+    with session_scope(engine) as s:  # a stored gate about the phase is history: never a dependant
+        seed_gate(s, "i_gatestored01", {**STORED_GATE, "about": phase_id})
     moved = put(engine, ({**MINIMAL["phase"], "id": phase_id, "ends_on": "2026-12-27"}, token))
     kinds = {(d.kind, d.id) for d in moved.dependants}
-    assert {("week", week_id), ("gate", gate_id), ("session", "s_itemdep001")} <= kinds
+    assert {("week", week_id), ("session", "s_itemdep001")} <= kinds and {d.kind for d in moved.dependants} <= {
+        "week", "session"}
     assert all(d.parent == phase_id for d in moved.dependants)
     # A change that moves no date lists none.
     assert put(engine, ({**MINIMAL["phase"], "id": phase_id, "ends_on": "2026-12-27", "purpose": "x"},
@@ -568,14 +579,15 @@ def test_a_create_is_never_matched_to_content_the_call_replaces(engine):
     assert result.items[1].id != goal_id
 
 
-def test_a_confirmed_item_that_no_longer_parses_is_format_with_its_error_count_only(engine):
+def test_a_confirmed_item_that_no_longer_parses_is_format_naming_its_failing_fields_only(engine):
+    """The refusal names the fields that fail (here the note's missing ``text``), never the stored text."""
     with session_scope(engine) as s:
         s.execute(text(
             "INSERT INTO plan_items (id, kind, status, is_open, revision, content) "
             "VALUES ('i_brokennote01', 'note', 'open', true, 1, CAST(:c AS jsonb))"),
             {"c": json.dumps({"kind": "note", "status": "open", "title": "made-up secret words"})})
     message = refused(engine, new(MINIMAL["ask"]), code="FORMAT", confirm=["i_brokennote01"])
-    assert "1 errors" in message and "secret" not in message
+    assert "no longer reads as its format (fields: text)" in message and "secret" not in message
 
 
 def test_the_boundary_caps(engine):
@@ -598,7 +610,7 @@ def test_a_refusal_never_echoes_the_callers_text_at_length(engine):
     long = "z" * 200
     for items, kwargs in [
         ((new({**MINIMAL["goal"], "measures": [{"measure": long}]}),), {}),
-        ((new({**MINIMAL["gate"], "about": "i_zzzzzzzzzzzz",
+        ((new({**MINIMAL["goal"],
                 "measures": [{"measure": "test_result", "protocol": long, "activity_key": "1"}]}),), {}),
         ((new({**MINIMAL["note"], long: 1}),), {}),
         ((new({**MINIMAL["note"], "kind": long}),), {}),  # the format's own message quotes the tag

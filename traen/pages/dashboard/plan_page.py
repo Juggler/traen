@@ -5,8 +5,7 @@ item's own day overdue, today or within ``plan_due.COMING_DAYS``, and the gaps: 
 current phase without a role, a goal no phase covers, a gap between phases); the season (the set
 phases and the planned goals, the current phase with its purpose); the weeks of the current phase
 (role, intent, the hours aimed for, how many sessions are drafted); the rules in force; the open
-gates with their checks and measures; the open hypotheses; and the changes, item revisions newest
-first.
+hypotheses; and the changes, item revisions newest first.
 
 **What it reads.** Items only through ``traen.plan.items_read``, and only of the kinds the screen
 shows (``SHOWN_KINDS``) and an episode's due day, never its text: facts, reviews, notes and asks are
@@ -17,7 +16,7 @@ kind alone. It imports neither the brief nor the measure printers (``plan_measur
 A measure prints what the item's latest stamp stored (a W/kg in ``weight_measures.w_per_kg_text``'s
 wording); a threshold also prints what the pipeline selects today (``get_threshold_state``), and no
 other measure is recomputed. The check-ins that wait on the athlete are the client's own read (trap 6).
-No verdict: nothing here judges a gate, a rule or a week.
+No verdict: nothing here judges a rule or a week.
 """
 
 from __future__ import annotations
@@ -58,7 +57,6 @@ from traen.schemas.dashboard import (
     PlanChangeView,
     PlanDueRow,
     PlanFieldChange,
-    PlanGateView,
     PlanGoalView,
     PlanHypothesisView,
     PlanMeasureView,
@@ -68,14 +66,14 @@ from traen.schemas.dashboard import (
     PlanSeasonView,
     PlanWeekView,
 )
-from traen.schemas.plan_items import NOT_STATED
+from traen.schemas.plan_items import NOT_STATED, RETIRED_KINDS
 from traen.timezone import athlete_day
 
 #: The kinds whose items the screen reads whole. An episode is read for its due day and type alone
 #: (``read.episode_dues``), never its text.
-SHOWN_KINDS = ("goal", "phase", "week", "gate", "rule", "hypothesis")
+SHOWN_KINDS = ("goal", "phase", "week", "rule", "hypothesis")
 #: The kinds whose revisions the Changes list shows (an episode's are not: its text is the Profile's).
-CHANGE_KINDS = ("goal", "phase", "week", "gate", "rule", "hypothesis")
+CHANGE_KINDS = ("goal", "phase", "week", "rule", "hypothesis")
 #: The changes the page carries: ten shown, the rest behind "All changes"; the total is counted.
 CHANGES_CARRIED = 50
 
@@ -98,9 +96,9 @@ MEASURE_LABELS = {
 }
 #: A changed field's name on screen; any other is its name in words.
 FIELD_LABELS = {
-    "on": "Day", "starts_on": "Starts", "ends_on": "Ends", "due_on": "Due", "review_on": "Review",
-    "check_on": "Check", "if_pass": "If it passes", "if_not": "If not", "lifts_when": "Lifts when",
-    "set_by": "Set by", "rule_class": "Class", "would_change": "Would change it", "planned_tests": "Planned tests",
+    "on": "Day", "starts_on": "Starts", "ends_on": "Ends", "review_on": "Review", "check_on": "Check",
+    "lifts_when": "Lifts when", "set_by": "Set by", "rule_class": "Class", "would_change": "Would change it",
+    "planned_tests": "Planned tests",
 }
 #: Fields a change never lists: the envelope, the measures (named in the item), the stamp flag.
 QUIET_FIELDS = frozenset({"id", "kind", "measures", "after_the_fact", "activity_key", "official_time_s"})
@@ -301,7 +299,7 @@ def _due(rows: list[ItemRow], episodes: list[EpisodeDue], phases: list[tuple[dt.
          today: dt.date, phase_now: ItemRow | None, set_weeks: set[str]) -> list[PlanDueRow]:
     dated: list[PlanDueRow] = []
     for row in rows:
-        if not row.is_open or row.kind not in ("gate", "hypothesis", "rule", "goal"):
+        if not row.is_open or row.kind not in ("hypothesis", "rule", "goal"):
             continue
         state = due_state(row.due_on, today)
         if state is None:
@@ -393,17 +391,6 @@ def _rules(rows: list[ItemRow], titles: dict[str, str]) -> list[PlanRuleView]:
     return out
 
 
-def _gates(rows: list[ItemRow], titles: dict[str, str], stamps: dict[str, dict],
-           thresholds: _Thresholds) -> list[PlanGateView]:
-    gates = sorted((r for r in rows if r.kind == "gate" and r.status == "open"),
-                   key=lambda r: (r.item.due_on or dt.date.max, r.id))
-    return [PlanGateView(
-        id=r.id, title=r.item.title, due_on=r.item.due_on, about=titles.get(r.item.about),
-        check=r.item.check, if_pass=r.item.if_pass, if_not=r.item.if_not,
-        measures=_measures(r, stamps, thresholds), after_the_fact=r.item.after_the_fact,
-    ) for r in gates]
-
-
 def _hypotheses(rows: list[ItemRow], stamps: dict[str, dict], thresholds: _Thresholds) -> list[PlanHypothesisView]:
     open_ = sorted((r for r in rows if r.kind == "hypothesis" and r.status == "open"),
                    key=lambda r: (r.item.check_on if isinstance(r.item.check_on, dt.date) else dt.date.max, r.id))
@@ -416,7 +403,7 @@ def _hypotheses(rows: list[ItemRow], stamps: dict[str, dict], thresholds: _Thres
 
 #: Fields that name another item by id: a change shows that item's title, or leaves the field out.
 REF_FIELDS = frozenset({"about", "episode", "phase", "rests_on", "superseded_by"})
-#: Who set a rule, as the screen says it.
+#: Who set a rule, as the screen says it. ``planner`` only in a revision written before WORKLOG D259.
 SET_BY_WORDS = {"athlete": "You", "clinician": "Clinician", "planner": "Your Claude"}
 
 
@@ -514,7 +501,9 @@ def build_plan_page(session: Session, *, as_of: dt.date, generated_at: dt.dateti
     stamps = latest_stamps(session, [r.id for r in rows if getattr(r.item, "measures", None) and r.is_open])
     thresholds = _Thresholds(session, as_of)
     changes, total = recent_revisions(session, CHANGE_KINDS, limit=CHANGES_CARRIED)
-    names = cited_names(session, cited_ids(t for rev in changes for t in _cited_texts(rev)), shown=SHOWN_KINDS)
+    # A retired kind's item (a gate, D260) was shown, so an older reason that cites it still names it by title.
+    names = cited_names(session, cited_ids(t for rev in changes for t in _cited_texts(rev)),
+                        shown=(*SHOWN_KINDS, *RETIRED_KINDS))
     return PlanScreenPayload(
         generated_at=generated_at, today=as_of, has_plan=has_plan_items(session),
         due=_due(rows, episodes, phases, as_of, phase_now, set(weeks)),
@@ -522,7 +511,6 @@ def build_plan_page(session: Session, *, as_of: dt.date, generated_at: dt.dateti
         current_phase=phase_now.item.title if phase_now is not None else None,
         weeks=_weeks(session, phase_now, weeks, as_of),
         rules=_rules(rows, titles),
-        gates=_gates(rows, titles, stamps, thresholds),
         hypotheses=_hypotheses(rows, stamps, thresholds),
         changes=[_change(rev, titles, names) for rev in changes], changes_total=total,
         unreadable=read.unreadable,

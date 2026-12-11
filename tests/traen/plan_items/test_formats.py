@@ -33,13 +33,27 @@ def _refused(kind: str, **changes) -> str:
 # ── the kinds, their spellings and their statuses ────────────────────────────
 
 
-def test_the_eleven_kinds_are_the_counts_views_spellings():
+def test_the_ten_kinds_are_the_counts_views_spellings():
     assert list(pi.ITEM_FORMATS) == [
-        "week", "goal", "phase", "gate", "rule", "fact", "hypothesis", "episode", "review", "note", "ask"
+        "week", "goal", "phase", "rule", "fact", "hypothesis", "episode", "review", "note", "ask"
     ]
     assert list(typing.get_args(pi.ItemKind)) == list(pi.ITEM_FORMATS)
-    # The counts view names these seven and folds the rest into `other` (PR 852's `_NAMED_KINDS`).
-    assert {"rule", "gate", "hypothesis", "week", "goal", "phase", "note"} <= set(pi.ITEM_FORMATS)
+    # The counts view names seven spellings, the retired `gate` among them, and folds the rest into
+    # `other` (PR 852's `_NAMED_KINDS`).
+    assert {"rule", "hypothesis", "week", "goal", "phase", "note"} <= set(pi.ITEM_FORMATS)
+
+
+def test_a_retired_kind_has_no_format_and_says_what_replaces_it():
+    assert set(pi.RETIRED_KINDS) == {"gate"} and not set(pi.RETIRED_KINDS) & set(pi.ITEM_FORMATS)
+    assert "week's intent" in pi.RETIRED_KINDS["gate"] and "hypothesis" in pi.RETIRED_KINDS["gate"]
+    with pytest.raises(ValidationError):
+        pi.parse_item({"kind": "gate", "status": "open", "title": "x", "about": I1, "check": "x",
+                       "if_pass": "x", "if_not": "x"})
+
+
+def test_a_rule_is_set_by_the_athlete_or_a_clinician_never_the_planner():
+    assert typing.get_args(pi.RuleFormat.model_fields["set_by"].annotation) == ("athlete", "clinician", "not stated")
+    assert "set_by" in _refused("rule", set_by="planner")
 
 
 @pytest.mark.parametrize("kind", list(MINIMAL))
@@ -54,7 +68,6 @@ def test_the_statuses_are_the_specifications_and_every_kind_can_be_withdrawn():
         "week": ("set", "withdrawn"),
         "goal": ("planned", "done", "did_not_finish", "did_not_start", "dropped", "withdrawn"),
         "phase": ("set", "withdrawn"),
-        "gate": ("open", "passed", "failed", "not_assessable", "waived", "withdrawn"),
         "rule": ("in_force", "lifted", "superseded", "withdrawn"),
         "fact": ("standing", "superseded", "withdrawn"),
         "hypothesis": ("open", "supported", "refuted", "inconclusive", "withdrawn"),
@@ -81,7 +94,7 @@ def test_every_kind_and_status_fits_the_tables_shape_check():
 
 
 def test_a_status_outside_the_kinds_list_and_an_unknown_kind_are_refused():
-    assert "status" in _refused("gate", status="in_force")
+    assert "status" in _refused("hypothesis", status="in_force")
     assert "status" in _refused("review", status="open")
     with pytest.raises(ValidationError):
         pi.parse_item({**MINIMAL["note"], "kind": "plan"})
@@ -146,13 +159,6 @@ def test_an_answered_ask_states_its_answer():
     assert "answer" in _refused("ask", status="answered")
 
 
-def test_a_gate_has_evidence_only_once_decided():
-    # Leaving open without evidence is the write's VERDICT_NO_EVIDENCE, so the format admits it.
-    assert _item("gate", status="passed").evidence is None
-    assert _item("gate", status="not_assessable", evidence="no test possible").status == "not_assessable"
-    assert "an open gate has none" in _refused("gate", evidence="too early")
-
-
 def test_a_fact_window_is_ordered():
     window = {"starts_on": "2026-11-20", "ends_on": "2026-11-27", "sports_closed": ["run"]}
     assert _item("fact", window=window).window.sports_closed == ["run"]
@@ -189,7 +195,7 @@ def test_the_typed_fields_that_admit_not_stated():
 
 
 @pytest.mark.parametrize(("kind", "field"), [
-    ("goal", "on"), ("goal", "priority"), ("phase", "starts_on"), ("gate", "due_on"), ("gate", "about"),
+    ("goal", "on"), ("goal", "priority"), ("phase", "starts_on"),
     ("rule", "rule_class"), ("fact", "said_by"), ("episode", "episode_type"),
     ("episode", "rests_on"), ("review", "on"), ("ask", "due_on"), ("week", "role"), ("week", "week"),
 ])
@@ -211,7 +217,7 @@ def test_an_episodes_onset_is_a_date_or_a_short_text():
 
 
 @pytest.mark.parametrize(("kind", "field"), [
-    ("rule", "protects"), ("rule", "missing_report"), ("gate", "if_not"), ("episode", "current_state"),
+    ("rule", "protects"), ("rule", "missing_report"), ("hypothesis", "would_change"), ("episode", "current_state"),
     ("goal", "target"), ("hypothesis", "evidence"),
 ])
 def test_exactly_not_stated_passes_every_required_text(kind, field):
@@ -237,15 +243,12 @@ def test_a_restriction_requires_its_own_texts_and_a_plan_rule_refuses_them():
 
 
 def test_a_verdict_requires_its_text_and_withdrawn_is_no_verdict():
-    assert pi.missing_texts(_item("gate", status="passed")) == ["evidence"]
-    assert pi.missing_texts(_item("gate", status="not_assessable", evidence="")) == ["evidence"]
-    assert pi.missing_texts(_item("gate", status="waived", evidence="not stated")) == []
-    assert pi.missing_texts(_item("gate", status="withdrawn")) == []
-    assert pi.missing_texts(_item("gate")) == []
+    assert pi.missing_texts(_item("hypothesis", status="supported")) == ["outcome"]
+    assert pi.missing_texts(_item("hypothesis", status="inconclusive", outcome="not stated")) == []
+    assert pi.missing_texts(_item("hypothesis")) == []
     assert pi.missing_texts(_item("hypothesis", status="refuted", outcome="  ")) == ["outcome"]
     assert pi.missing_texts(_item("hypothesis", status="withdrawn")) == []
     assert dict(pi.VERDICT_STATUSES) == {
-        "gate": {"passed", "failed", "not_assessable", "waived"},
         "hypothesis": {"supported", "refuted", "inconclusive"},
     }
 
@@ -254,8 +257,6 @@ def test_blank_texts_a_status_requires_are_faults():
     ask = _item("ask", status="answered", answer="   ")
     assert pi.missing_texts(ask) == ["answer"]
     assert pi.text_faults(ask) == [pi.TextFault(path="answer", fault="empty", cap=600, length=3)]
-    gate = _item("gate", status="passed", evidence="")
-    assert pi.text_faults(gate) == [pi.TextFault(path="evidence", fault="empty", cap=600, length=0)]
     hypothesis = _item("hypothesis", status="supported", outcome="")
     assert pi.text_faults(hypothesis) == [pi.TextFault(path="outcome", fault="empty", cap=600, length=0)]
 
@@ -294,11 +295,12 @@ def test_a_test_protocol_with_no_review_rule():
 
 def test_measure_faults_scan_only_kinds_with_measures():
     acwr = [{"measure": "acwr"}]
-    for kind in ("goal", "gate", "hypothesis"):
+    for kind in ("goal", "hypothesis"):
         assert [f.measure for f in pi.measure_faults({**MINIMAL[kind], "measures": acwr})] == ["acwr"], kind
     for kind in ("note", "rule", "week", "ask"):
         assert pi.measure_faults({**MINIMAL[kind], "measures": acwr}) == [], kind
     assert pi.measure_faults({"kind": "plan", "measures": acwr}) == []
+    assert pi.measure_faults({"kind": "gate", "measures": acwr}) == []  # a retired kind has no format
     assert pi.measure_faults({"measures": acwr}) == []
 
 
@@ -324,13 +326,13 @@ def _cap(model: type[BaseModel], field: str) -> int | None:
 
 def test_the_caps_are_the_specifications():
     f = pi.ITEM_FORMATS
-    assert {_cap(f[k], "title") for k in ("goal", "phase", "gate", "rule", "note")} == {120}
+    assert {_cap(f[k], "title") for k in ("goal", "phase", "rule", "note")} == {120}
     assert _cap(f["episode"], "site") == 120
     assert _cap(f["phase"], "method") == 4_000 and _cap(f["note"], "text") == 4_000
     assert _cap(f["review"], "what_happened") == 3_000
     assert _cap(pi.Deviation, "note") == 300 and _cap(pi.Lesson, "text") == 300
     for kind, field in [("week", "intent"), ("goal", "target"), ("fact", "quote"), ("hypothesis", "claim"),
-                        ("rule", "protects"), ("ask", "answer"), ("gate", "evidence")]:
+                        ("rule", "protects"), ("ask", "answer"), ("hypothesis", "outcome")]:
         assert _cap(f[kind], field) == 600, (kind, field)
 
 
@@ -402,10 +404,10 @@ def test_the_ask_hypothesis_link_is_stored_on_the_ask_only():
     assert not set(pi.ITEM_FORMATS["hypothesis"].model_fields) & {"asks", "ask", "hypotheses"}
 
 
-def test_the_gate_or_rule_test_is_in_the_gates_docstring_word_for_word():
-    doc = inspect.getdoc(pi.GateFormat)
-    assert "A gate is one decision about one step, over once decided." in doc
+def test_a_rules_docstring_says_it_applies_until_lifted_and_who_sets_it():
+    doc = inspect.getdoc(pi.RuleFormat)
     assert "A rule applies again until lifted." in doc
+    assert "the athlete or a clinician, never the planner" in doc
 
 
 # ── measures ─────────────────────────────────────────────────────────────────
@@ -562,7 +564,7 @@ def _all_models() -> list[type[BaseModel]]:
 def test_the_walk_reaches_the_nested_models():
     names = {m.__name__ for m in _all_models()}
     assert {"HoursRange", "FactWindow", "Deviation", "Lesson", "WPerKgMeasure", "BestEffortMeasure"} <= names
-    assert len(names) == 11 + 4 + 15 + 6  # the six declared values (D167)
+    assert len(names) == 10 + 4 + 15 + 6  # the six declared values (D167)
 
 
 def test_no_field_has_a_banned_name():
@@ -603,7 +605,7 @@ def test_an_official_time_is_an_integer_not_a_boolean():
 
 def test_a_day_is_never_a_number():
     for kind, field in [("goal", "on"), ("fact", "said_on"), ("rule", "review_on"), ("episode", "onset"),
-                        ("hypothesis", "check_on"), ("gate", "due_on")]:
+                        ("hypothesis", "check_on"), ("ask", "due_on")]:
         _refused(kind, **{field: 20261206})
         _refused(kind, **{field: 1_764_979_200})  # a midnight timestamp, which lax Pydantic reads as a day
         _refused(kind, **{field: 1.5})
@@ -612,7 +614,7 @@ def test_a_day_is_never_a_number():
 
 def test_a_day_is_never_a_digit_string_or_a_short_form():
     for kind, field in [("goal", "on"), ("fact", "said_on"), ("rule", "review_on"), ("hypothesis", "check_on"),
-                        ("gate", "due_on"), ("episode", "next_check_on"), ("review", "on")]:
+                        ("ask", "due_on"), ("episode", "next_check_on"), ("review", "on")]:
         for written in ("1764547200", "0", "20261206", "2026-1-5", "2026-12-01T00:00:00"):
             _refused(kind, **{field: written})
         assert getattr(_item(kind, **{field: "2026-12-01"}), field) == date(2026, 12, 1)

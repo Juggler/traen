@@ -957,16 +957,15 @@ def _seed_plan_items(aid, today: dt.date) -> None:
                                         "target": "The bike at 78 to 80 % of FTP; the run off feel.",
                                         "role": "the season's A race",
                                         "measures": [{"measure": "threshold", "anchor": "ftp"}]})
-        seed_item(s, "i_galgatebase1", {"kind": "gate", "status": "open", "title": "Base 2 exit", "about": base,
-                                        "due_on": day(today - dt.timedelta(days=5)),
-                                        "check": "CSS at 1:20 /100 m or faster on the test, and a 2:30 h ride with "
-                                                 "less than 5 % drift.",
-                                        "if_pass": "Build 1 starts as written.",
-                                        "if_not": "One more base week; Build 1 moves a week.",
+        seed_item(s, "i_galhypexit01", {"kind": "hypothesis", "status": "open",
+                                        "claim": "Base 2 ends with CSS at 1:20 /100 m or faster on the test, and a "
+                                                 "2:30 h ride with less than 5 % drift.",
+                                        "check_on": day(today - dt.timedelta(days=5)), "evidence": "Made up.",
+                                        "would_change": "One more base week; Build 1 moves a week.",
                                         "measures": [{"measure": "threshold", "anchor": "css"},
                                                      {"measure": "longest_session", "sport": "bike"}]})
         stamped = day(today - dt.timedelta(days=12))
-        s.execute(update(PlanItemRevision).where(PlanItemRevision.item_id == "i_galgatebase1").values(measures={
+        s.execute(update(PlanItemRevision).where(PlanItemRevision.item_id == "i_galhypexit01").values(measures={
             "stamped_at": f"{stamped}T08:00:00+00:00", "athlete_today": stamped, "values": [
                 {"ref": {"measure": "threshold", "anchor": "css"},
                  "value": {"available": True, "measure": "threshold", "anchor": "css", "standing": "current",
@@ -980,10 +979,10 @@ def _seed_plan_items(aid, today: dt.date) -> None:
                                         "review_on": day(today + dt.timedelta(days=4)), "limit": "Flat or uphill only.",
                                         "reason": "Made-up reason.", "lifts_when": "Two weeks of hill runs without "
                                         "pain above 2 of 10.", "protects": "Made up.", "missing_report": "Made up."})
-        seed_item(s, "i_galruleplan1", {"kind": "rule", "status": "in_force", "title": "Key bike and key run never on "
-                                        "consecutive days", "rule_class": "plan", "set_by": "planner",
-                                        "sports": ["bike", "run"], "review_on": "standing", "limit": "Made up.",
-                                        "reason": "Made up.", "lifts_when": "Not stated"})
+        seed_item(s, "i_galruleplan1", {"kind": "rule", "status": "in_force", "title": "Friday evenings stay free",
+                                        "rule_class": "plan", "set_by": "athlete", "sports": "all",
+                                        "review_on": "standing", "limit": "Made up.", "reason": "Made up.",
+                                        "lifts_when": "Not stated"})
         seed_item(s, "i_galhypcss001", {"kind": "hypothesis", "status": "open", "claim": "Two swims a week hold CSS "
                                         "through Base.", "check_on": day(today - dt.timedelta(days=4)),
                                         "evidence": "Made up.",

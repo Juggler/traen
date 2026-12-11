@@ -349,9 +349,10 @@ An array of objects, one per set the athlete reports, only when `sport` is
 
 ## Plan items
 
-Everything above a session is a plan item, one of eleven kinds: `week`, `goal`,
-`phase`, `gate`, `rule`, `fact`, `hypothesis`, `episode`, `review`, `note`,
-`ask`. A gate is one decision about one step, over once decided. A rule applies again until lifted.
+Everything above a session is a plan item, one of ten kinds: `week`, `goal`,
+`phase`, `rule`, `fact`, `hypothesis`, `episode`, `review`, `note`, `ask`. A
+step that waits on a check is a line in a week's `intent` or a phase's
+`method`; a claim to test is a hypothesis.
 
 Examples are invented and teach format only; their values recommend nothing.
 
@@ -400,13 +401,14 @@ The brief lists drift one finding a line, kind first, ten at most.
   is said in this conversation carries today's day. A day learned later makes a
   new fact.
 - `after_the_fact: true`, on a create only, records history closed: a week or
-  phase already past (which needs it), a decided gate or hypothesis, a goal
+  phase already past (which needs it), a hypothesis supported, refuted or
+  inconclusive, a goal
   `done`, `did_not_finish` or `did_not_start` dated before today, a review dated
   before today. Such an item gets no measures stamp and never reopens. A live
   item cannot take the flag.
 - A past week or ended phase changes in nothing, but a withdrawn past week
   recorded after the fact is corrected by an update of that item; a review only
-  to `withdrawn`; a closed gate or hypothesis not at all.
+  to `withdrawn`; a closed hypothesis not at all.
 
 ### Texts and their caps
 
@@ -472,36 +474,19 @@ method:                 # keys: run | bike | swim | strength | other | all
 # optional: fuelling, planned_tests
 ```
 
-### gate
-
-One step of a phase, goal, episode or rule (`about`), decided once; a condition
-that applies again is a rule. `status`: open | passed | failed | not_assessable |
-waived | withdrawn. Decided, it states `evidence`; open, it has none.
-
-```yaml
-kind: gate
-status: open
-title: Pool lane booking
-about: i_examplephase
-due_on: 2027-03-19      # leave out for a gate a condition triggers
-check: The club confirms the lane.
-if_pass: The swims stay on their usual days.
-if_not: Ask which days suit instead.
-# optional: measures; evidence, once decided
-```
-
 ### rule
 
-`status`: in_force | lifted | superseded | withdrawn. A `restriction` holds
-training back; a `plan` rule says how training is planned. A restriction also
-states `protects` and `missing_report`; a plan rule states neither.
+A limit or arrangement that applies again until lifted, set by the athlete or a
+clinician. `status`: in_force | lifted | superseded | withdrawn. A `restriction` holds training back;
+a `plan` rule says how training is planned. A restriction also states `protects`
+and `missing_report`; a plan rule states neither.
 
 ```yaml
 kind: rule
 status: in_force
 title: Friday evenings
 rule_class: restriction # restriction | plan
-set_by: athlete         # athlete | clinician | planner | not stated
+set_by: athlete         # athlete | clinician | not stated
 sports: [swim]          # a list of run, bike, swim, strength, other | all | not stated
 review_on: 2027-06-30   # a date | standing | not stated
 limit: No swims on Friday evenings.
@@ -615,7 +600,7 @@ waits_on: athlete       # athlete | clinician | other | not stated
 
 ### Measures: a closed list
 
-A goal, gate or hypothesis names at most 8, each `{measure, …}`; the write
+A goal or hypothesis names at most 8, each `{measure, …}`; the write
 stores what each stood at, and the brief prints then and now.
 
 - `threshold`: `anchor`, as `thresholds` names it: ftp, critical_power, w_prime,

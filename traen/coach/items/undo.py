@@ -15,17 +15,19 @@ a restore is refused by the item rules. Against the sealed and frozen rules, per
   that write there was nothing, so it rewrites no record (an import batch of ``after_the_fact``
   items included);
 - *restoring a changed past week or ended phase* is refused (``FROZEN_PAST``): the frozen past wins;
-- *reopening a gate or hypothesis* by undoing the write that closed it is allowed, the one way past
+- *reopening a hypothesis* by undoing the write that closed it is allowed, the one way past
   ``VERDICT_REWRITTEN``; its revision carries ``reverts_write_id``, so the wrong verdict and its
   correction both stay in history;
 - *redoing a write* (undoing the undo of it) is allowed whatever the date, for one item, only when it
   restores exactly what the original write landed AND the undo's own restore of that item was itself
   exempt: it withdrew what the write created, or it was itself such a redo (:func:`_was_exempt`,
   judged per item from the revisions; a reopened verdict needs no redo case, since closing an open
-  gate is refused by no rule). So an import batch an undo withdrew comes back whole, while an edit
+  hypothesis is refused by no rule). So an import batch an undo withdrew comes back whole, while an edit
   undone and then redone once its week is past meets the frozen guard like any write (WORKLOG D136,
   a departure from the specification's two exemptions);
-- every other restore meets ``SEALED``, ``VERDICT_REWRITTEN`` and the frozen guard as a write does.
+- every other restore meets ``SEALED``, ``VERDICT_REWRITTEN`` and the frozen guard as a write does;
+- an item of a retired kind (``RETIRED_KINDS``: a gate) is never written again, so an undo or a
+  restore that would write one is refused ``FORMAT`` with what replaces the kind.
 
 A chain of undos (an undo of an undo of …) is followed iteratively up to :data:`UNDO_CHAIN_MAX` deep;
 past it the undo is refused (``UNDO_CHAIN``).
@@ -57,6 +59,7 @@ from traen.coach.items.write import (
     check_reason,
     land,
     lock_items,
+    no_longer_reads,
     reason_links,
     refuse,
     shown_id,
@@ -68,7 +71,7 @@ from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.session import session_scope
 from traen.plan.items_read import revision_count
 from traen.plan.revision import item_token
-from traen.schemas.plan_items import ItemFormat, canonical, parse_item
+from traen.schemas.plan_items import RETIRED_KINDS, ItemFormat, canonical, parse_item
 from traen.timezone import athlete_today
 
 
@@ -115,11 +118,13 @@ class ItemRevertResult(BaseModel):
 
 
 def _parsed(content: dict, item_id: str, *, what: str) -> ItemFormat:
+    retired = RETIRED_KINDS.get(content.get("kind"))
+    if retired is not None:
+        raise refuse(Fault(code="FORMAT", message=retired), item_id=item_id)
     try:
         return parse_item({**content, "id": item_id})
     except ValidationError as exc:
-        raise refuse(Fault(code="FORMAT", message=f"{what} no longer reads as its format ({exc.error_count()} "
-                                                  "errors)"), item_id=item_id) from None
+        raise refuse(Fault(code="FORMAT", message=no_longer_reads(what, exc)), item_id=item_id) from None
 
 
 def _undoing_writes(session: Session, write_id: str) -> list[str]:
@@ -155,8 +160,8 @@ def _was_exempt(session: Session, undo: PlanItemRevision) -> bool:
     it withdrew what the undone write created, or it was a redo (it restored what the write before
     landed) whose own undone revision was exempt. Followed iteratively down the chain, refused past
     :data:`UNDO_CHAIN_MAX` (``UNDO_CHAIN``). A reopened verdict needs no case here: every reopen by an
-    undo is the top-level ``reopening`` exemption, and closing an open gate or hypothesis (a redo of a
-    reopen) is refused by no rule."""
+    undo is the top-level ``reopening`` exemption, and closing an open hypothesis (a redo of a reopen)
+    is refused by no rule."""
     for _depth in range(UNDO_CHAIN_MAX + 1):
         if undo.reverts_write_id is None:
             return False
@@ -244,7 +249,7 @@ def undo_item_write(
                 outcomes.append(UndoneItem(id=row.id, status="unchanged",
                                            base_revision=item_token(row.id, row.revision)))
                 continue
-            reopening = (item.kind in ("gate", "hypothesis") and after.get("status") == "open"
+            reopening = (item.kind == "hypothesis" and after.get("status") == "open"
                          and prior.content.get("status") == "open" and rev.content.get("status") != "open")
             # Undoing an undo: back to exactly what the original write landed, and only where that undo's
             # own restore of this item was itself exempt (``_was_exempt``).

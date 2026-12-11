@@ -1,7 +1,7 @@
 <script>
   // The Plan screen (P3-SPEC, PR B): the plan above the sessions, in the owner's order: what is due
-  // and open, the season, the weeks of the current phase, what is in force, the gates, the open
-  // hypotheses, and the changes. An empty section is left out. Read-only: nothing here writes.
+  // and open, the season, the weeks of the current phase, what is in force, the open hypotheses,
+  // and the changes. An empty section is left out. Read-only: nothing here writes.
   // Every text is the plan's own, rendered as text. Orange marks the current phase alone; a state is
   // said in words beside any colour (UX-014), a word, never a chip (DESIGN.md: chips only to choose).
   // Due and open leads with the one thing the athlete does here, the check-ins that wait, and folds
@@ -9,11 +9,9 @@
   // which have no role (the design audit of 2026-12-03 found Plan opening on bookkeeping).
   // Two long lists read in one pass (DESIGN.md principle 6; production's Plan ran 13,500 px on a
   // phone, its ten changes 6,300 of them): a change says its day, item, reason in three lines and the
-  // fields it changed, and opens to its whole reason and before and after; a gate says its title,
-  // check day and check in two lines, and opens to what follows and its measures. The gates with a
-  // check day show and the rest fold behind All gates; a gate due above is open from the start, and
-  // its line above takes the athlete to it, as a rule's and a hypothesis's do. A shut row is one
-  // control from edge to edge; text is cut only where the row opens to it.
+  // fields it changed, and opens to its whole reason and before and after. A rule's or a
+  // hypothesis's due line takes the athlete to it. A shut row is one control from edge to edge; text
+  // is cut only where the row opens to it.
   import { changeWhen, checkDay, dueState, dueText, fieldValue, measureLine, ruleTag, reviewText, setByLabel, sportsText, timeline, timelineLabel, weekFacts } from "../planScreen.js";
   import { weekTitle } from "../weekView.js";
   import { dayRange, fmtDate, weekDates } from "../dates.js";
@@ -23,17 +21,13 @@
   let { plan, waiting = 0, ontoday = () => {}, onweek = () => {} } = $props();
 
   const SHOWN = 10;
-  // Gates shown before All gates: every gate with a check day, and at least this many.
-  const GATES_SHOWN = 3;
   // The due lines that take the athlete to their item below.
-  const JUMPS = new Set(["gate", "hypothesis", "rule"]);
+  const JUMPS = new Set(["hypothesis", "rule"]);
   let allChanges = $state(false);
-  let allGates = $state(false);
   let showGaps = $state(false);
   // What the athlete opened or shut: a change by its item, day and reason (a newer change arriving
-  // above it moves no row's state), a gate by its id.
+  // above it moves no row's state).
   let openChange = $state({});
-  let gateToggled = $state({});
 
   const season = $derived(plan.season);
   const line = $derived(season ? timeline(season, plan.today) : null);
@@ -42,23 +36,14 @@
   const hidden = $derived(plan.changes.length - SHOWN);
   const dueNow = $derived(plan.due.filter((row) => row.state !== "gap"));
   const gaps = $derived(plan.due.filter((row) => row.state === "gap"));
-  const dueIds = $derived(new Set(plan.due.map((row) => row.item_id).filter(Boolean)));
-  const gateOpen = (g) => gateToggled[g.id] ?? dueIds.has(g.id);
-  // The server sends the gates by check day, the undated last (plan_page._gates): the first ones are the dated.
-  const gatesShownCount = $derived(Math.max(plan.gates.filter((g) => g.due_on).length, GATES_SHOWN));
-  const gates = $derived(allGates ? plan.gates : plan.gates.slice(0, gatesShownCount));
   const changeKey = (c) => `${c.item_id}|${c.on}|${c.reason ?? ""}`;
   // A change opens only to more than its row shows: its fields' values, or a reason past about three
   // lines. Only such a row cuts its reason, so no text is cut without a way to open it.
   const changeMore = (c) => c.fields.length > 0 || (c.reason ?? "").length > 100;
 
-  // A due line's item below: shown (a gate behind All gates brought out) and opened, then scrolled
-  // to and focused, so a keyboard or screen reader lands where the eye does.
+  // A due line's item below, scrolled to and focused, so a keyboard or screen reader lands where the
+  // eye does.
   async function jump(row) {
-    if (row.kind === "gate") {
-      gateToggled[row.item_id] = true;
-      if (!gates.some((g) => g.id === row.item_id)) allGates = true;
-    }
     await tick();
     const el = document.getElementById(`item-${row.item_id}`);
     if (!el) return;
@@ -68,32 +53,8 @@
     el.focus({ preventScroll: true });
   }
   const empty = $derived(!plan.due.length && !season && !plan.weeks.length && !plan.rules.length
-                         && !plan.gates.length && !plan.hypotheses.length && !plan.changes.length);
+                         && !plan.hypotheses.length && !plan.changes.length);
 </script>
-
-{#snippet measures(list, afterTheFact)}
-  {#if list.length}
-    <div class="meas">
-      <table>
-        <thead><tr><th scope="col">Measure</th><th scope="col">When written</th><th scope="col">Today</th></tr></thead>
-        <tbody>
-          {#each list as m, i (i)}
-            <tr>
-              <th scope="row">{m.label}</th>
-              <td class="tnum" class:note={!m.then && m.then_note}>{m.then ?? m.then_note ?? "–"}</td>
-              <td class="tnum">{m.today ?? "–"}</td>
-            </tr>
-          {/each}
-        </tbody>
-      </table>
-      <p class="cap">
-        {#if afterTheFact}Recorded after the fact: no values from when it was written.
-        {:else if list.some((m) => m.then_on)}When written: {fmtDate(list.find((m) => m.then_on).then_on)}.{/if}
-        Today’s value shows for a threshold only.{#if plan.thresholds_note} {plan.thresholds_note}{/if}
-      </p>
-    </div>
-  {/if}
-{/snippet}
 
 {#snippet chevron(open)}
   <svg class="chev fold" class:up={open} viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
@@ -103,7 +64,7 @@
   {#if empty}
     <section class="card" aria-labelledby="plan-empty-h">
       <h2 id="plan-empty-h">No plan above the sessions yet</h2>
-      <p class="body">Goals, phases, weeks, gates and rules show here once your Claude writes them.</p>
+      <p class="body">Goals, phases, weeks and rules show here once your Claude writes them.</p>
     </section>
   {/if}
 
@@ -249,40 +210,6 @@
     </section>
   {/if}
 
-  {#if plan.gates.length}
-    <section class="card" aria-labelledby="plan-gates-h">
-      <h2 id="plan-gates-h">Gates</h2>
-      <ul class="rows" id="plan-gates-list">
-        {#each gates as g (g.id)}
-          {@const open = gateOpen(g)}
-          <li class="gate" id="item-{g.id}" tabindex="-1">
-            <button type="button" class="head" class:shut={!open} aria-expanded={open} aria-controls="gate-{g.id}"
-                    onclick={() => (gateToggled[g.id] = !open)}>
-              <span class="ititle">{g.title}</span><span class="state">{checkDay(g.due_on)}</span>{@render chevron(open)}
-            </button>
-            {#if g.about}<p class="sub">About {g.about}</p>{/if}
-            <div id="gate-{g.id}">
-              <p class="body" class:clamp={!open}>{g.check}</p>
-              {#if open}
-                <dl class="kv">
-                  <dt>If it passes</dt><dd>{g.if_pass}</dd>
-                  <dt>If not</dt><dd>{g.if_not}</dd>
-                </dl>
-                {@render measures(g.measures, g.after_the_fact)}
-              {/if}
-            </div>
-          </li>
-        {/each}
-      </ul>
-      {#if plan.gates.length > gatesShownCount}
-        <button type="button" class="more" aria-expanded={allGates} aria-controls="plan-gates-list"
-                onclick={() => (allGates = !allGates)}>
-          {allGates ? "Fewer gates" : `All gates (${plan.gates.length})`}
-        </button>
-      {/if}
-    </section>
-  {/if}
-
   {#if plan.hypotheses.length}
     <section class="card" aria-labelledby="plan-hyp-h">
       <h2 id="plan-hyp-h">Open hypotheses</h2>
@@ -294,6 +221,7 @@
               <dt>Would change it</dt><dd>{h.would_change}</dd>
               {#if h.measures.length}<dt>Measures</dt><dd>{#each h.measures as m, i (i)}<span class="mline tnum">{measureLine(m)}</span>{/each}</dd>{/if}
             </dl>
+            {#if h.measures.length && plan.thresholds_note}<p class="sub">{plan.thresholds_note}</p>{/if}
           </li>
         {/each}
       </ul>
@@ -444,18 +372,11 @@
   .fact { white-space: nowrap; }
   .chev { width: 18px; height: 18px; align-self: center; fill: none; stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-  /* Rules, gates, hypotheses: their fields as a short list. */
+  /* Rules, hypotheses: their fields as a short list. */
   .kv { display: grid; grid-template-columns: minmax(84px, 30%) minmax(0, 1fr); gap: var(--space-1) var(--space-3); margin: var(--space-2) 0 0; }
   .kv dt { font: 600 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
   .kv dd { margin: 0; font: 400 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
   .mline { display: block; }
-  .meas { margin-top: var(--space-2); border-radius: var(--r-inner); background: var(--surface-2); padding: var(--space-2) var(--space-3); }
-  .meas table { width: 100%; border-collapse: collapse; font: 500 var(--fs-small) var(--font-ui); color: var(--ink-0); }
-  .meas thead th { font: 600 var(--fs-caption) var(--font-ui); color: var(--ink-2); text-align: right; padding-bottom: 2px; }
-  .meas thead th:first-child, .meas tbody th { text-align: left; }
-  .meas tbody th { font-weight: 500; overflow-wrap: anywhere; }
-  .meas td.note { color: var(--ink-2); font-weight: 400; white-space: normal; }
-  .meas td { text-align: right; padding: 3px 0 3px var(--space-3); white-space: nowrap; }
 
   /* Changes */
   .when { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }

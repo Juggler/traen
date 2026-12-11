@@ -19,7 +19,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from pydantic import BaseModel, ConfigDict, ValidationError
-from sqlalchemy import and_, exists, func, or_, select, tuple_
+from sqlalchemy import exists, func, select, tuple_
 from sqlalchemy.orm import Session
 
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
@@ -103,8 +103,7 @@ def status_counts(session: Session) -> dict[str, dict[str, int]]:
 
     The read for the athlete (his own Claude, or his command-line read), never for the operator:
     a status says what an item is about, so the read-only role's counts view
-    (``plan_item_counts``) carries none (WORKLOG D134). Test 6's count of gates closed
-    ``not_assessable`` is ``status_counts(s)["gate"]["not_assessable"]``."""
+    (``plan_item_counts``) carries none (WORKLOG D134)."""
     out: dict[str, dict[str, int]] = {}
     rows = session.execute(
         select(PlanItem.kind, PlanItem.status, func.count()).group_by(PlanItem.kind, PlanItem.status)
@@ -190,23 +189,27 @@ class StoredItems:
         self.skipped = 0
 
     def item(self, item_id: str) -> ItemFormat | None:
-        """One item's current content, or None when this athlete has no such item."""
+        """One item's current content, or None when this athlete has no such item or it no longer
+        parses (a retired kind's included; counted in ``skipped``)."""
         row = self._session.execute(select(PlanItem).where(PlanItem.id == item_id)).scalar_one_or_none()
-        return _format(row) if row is not None else None
+        if row is None:
+            return None
+        try:
+            return _format(row)
+        except (ValidationError, TypeError):
+            self.skipped += 1
+            return None
 
     def due_between(self, start: dt.date, end: dt.date) -> list[DueVerdict]:
-        """The gates and hypotheses whose own due day, from the content (a gate's ``due_on``, a
-        hypothesis's ``check_on`` when it is a date), lies in ``start`` … ``end``, whatever their
+        """The hypotheses whose ``check_on``, when a date, lies in ``start`` … ``end``, whatever their
         status: the ``due_on`` column is cleared when an item closes, so it cannot answer for a
         verdict already given. The day is filtered in SQL on the content's ISO text (``not stated``
         sorts outside any span of dates); a row whose content does not parse is skipped and counted
         in ``skipped``, never raised. Oldest first, then by id."""
-        lo, hi = start.isoformat(), end.isoformat()
-        gate_due, check_on = PlanItem.content["due_on"].astext, PlanItem.content["check_on"].astext
-        rows = self._session.execute(select(PlanItem).where(or_(
-            and_(PlanItem.kind == "gate", gate_due >= lo, gate_due <= hi),
-            and_(PlanItem.kind == "hypothesis", check_on >= lo, check_on <= hi),
-        ))).scalars()
+        check_on = PlanItem.content["check_on"].astext
+        rows = self._session.execute(select(PlanItem).where(
+            PlanItem.kind == "hypothesis", check_on >= start.isoformat(), check_on <= end.isoformat(),
+        )).scalars()
         out: list[DueVerdict] = []
         for row in rows:
             try:
@@ -214,14 +217,14 @@ class StoredItems:
             except ValidationError:
                 self.skipped += 1
                 continue
-            due = item.due_on if item.kind == "gate" else item.check_on
+            due = item.check_on
             if isinstance(due, dt.date) and start <= due <= end:
                 out.append(DueVerdict(id=row.id, kind=item.kind, status=item.status, due=due))
         return sorted(out, key=lambda v: (v.due, v.id))
 
 
 #: The kinds whose presence shows the Plan tab: the plan above the sessions (P3-SPEC, decision 1).
-PLAN_TAB_KINDS = ("goal", "phase", "week", "gate", "rule")
+PLAN_TAB_KINDS = ("goal", "phase", "week", "rule")
 
 
 def has_plan_items(session: Session) -> bool:

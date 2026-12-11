@@ -3,7 +3,7 @@ export function fullPlan() {
   return {
     generated_at: "2026-11-25T09:00:00Z", today: "2026-11-25", has_plan: true, current_phase: "Base 2",
     due: [
-      { kind: "gate", state: "overdue", label: "Base 2 exit", item_id: "i_g", due_on: "2026-11-20", days: -5 },
+      { kind: "hypothesis", state: "overdue", label: "Base 2 exit", item_id: "i_g", due_on: "2026-11-20", days: -5 },
       { kind: "episode", state: "overdue", label: "Injury", item_id: "i_e", due_on: "2026-11-24", days: -1 },
       { kind: "rule", state: "today", label: "No downhill run repeats", item_id: "i_r", due_on: "2026-11-25", days: 0 },
       { kind: "hypothesis", state: "soon", label: "Two swims a week hold CSS.", item_id: "i_h", due_on: "2026-12-09", days: 14 },
@@ -37,16 +37,14 @@ export function fullPlan() {
     rules: [
       { id: "i_r", title: "No downhill run repeats", rule_class: "restriction", set_by: "clinician", sports: ["run"],
         all_sports: false, lifts_when: "Two weeks of hill runs without pain.", review_on: "2026-11-25", review: "date", phase_title: null },
-      { id: "i_r2", title: "Key sessions never on consecutive days", rule_class: "plan", set_by: "planner", sports: [],
+      { id: "i_r2", title: "Friday evenings stay free", rule_class: "plan", set_by: "athlete", sports: [],
         all_sports: true, lifts_when: "Not stated", review_on: null, review: "standing", phase_title: "Base 2" },
     ],
-    gates: [
-      { id: "i_g", title: "Base 2 exit", due_on: "2026-11-20", about: "Base 2", check: "CSS at 1:20 /100 m or faster.",
-        if_pass: "Build 1 starts as written.", if_not: "One more base week.", after_the_fact: false,
-        measures: [{ label: "CSS", then: "1:22 /100 m", then_on: "2026-11-12", today: "1:21 /100 m", today_on: "2026-11-09" },
-                   { label: "Longest session, bike", then: "2:05 h", then_on: "2026-11-12", today: null, today_on: null }] },
-    ],
     hypotheses: [
+      { id: "i_g", claim: "Base 2 exit", check_on: "2026-11-20", would_change: "One more base week.",
+        measures: [{ label: "CSS", then: "1:22 /100 m", then_on: "2026-11-12", today: "1:21 /100 m", today_on: "2026-11-09" },
+                   { label: "Longest session, bike", then: "2:05 h", then_on: "2026-11-12", today: null, today_on: null }],
+        after_the_fact: false },
       { id: "i_h", claim: "Two swims a week hold CSS.", check_on: "2026-11-15", would_change: "CSS slower than 1:24 on a test.",
         measures: [{ label: "CSS", then: "1:22 /100 m", then_on: "2026-11-01", today: "1:21 /100 m", today_on: "2026-11-09" }], after_the_fact: false },
       { id: "i_h2", claim: "The lower saddle helps.", check_on: "2026-12-12", would_change: "Ache after two long rides.", measures: [], after_the_fact: false },
@@ -61,4 +59,4 @@ export function fullPlan() {
 }
 
 export const emptyPlan = () => ({ generated_at: "2026-11-25T09:00:00Z", today: "2026-11-25", has_plan: false, current_phase: null,
-  due: [], season: null, weeks: [], rules: [], gates: [], hypotheses: [], changes: [], changes_total: 0, unreadable: 0 });
+  due: [], season: null, weeks: [], rules: [], hypotheses: [], changes: [], changes_total: 0, unreadable: 0 });

@@ -16,7 +16,7 @@
    before today, every open ask; then every active check-in with its answers of the last seven days
    and, when Today asks it today unanswered, ``no answer today`` (:func:`check_in_lines`);
 5. **goals**, each with its measures then (its latest stamp) and now (:func:`goals`);
-6. **the current phase in full**, with its gates and their measures (:func:`current_phase`);
+6. **the current phase in full** (:func:`current_phase`);
 7. **every rule in force, in full**, but one tied to a phase that is not current, which the index
    names by id (:func:`rules_in_force`), **every open episode in full** (:func:`open_episodes`) and the
    injuries resolved in the year with the running since, the earlier ones on one line
@@ -39,8 +39,8 @@ fit (the athlete's answers before what the plan is for: part 4 comes before part
 their size as printed. When they alone pass ``max_chars`` they print whole, the check-ins cut to one line,
 ``over_budget`` is true and part 1 says so. **Over the budget the rest is cut from the end inward**
 (:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase, a hypothesis or a resolved injury cut down
-keeps its id. **The index cut and the fallback keep one line, id and label, for every rule in force, every
-open gate and every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
+keeps its id. **The index cut and the fallback keep one line, id and label, for every rule in force and
+every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
 and count the rest, the reviews included, naming ``plan_items``. The fallback prints parts 1 to 4, the goals
 one line each and the current phase without its method where they fit (the owner's 24,000 is there so the
 dose does not push goals and phase out, D200), part 7 (its resolved injuries cut), what falls due in the
@@ -78,6 +78,7 @@ from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday
 from traen.plan.items_read import StoredItems, phase_holding, revision_count
 from traen.schemas.plan_items import (
     NOT_STATED,
+    RETIRED_KINDS,
     ItemFormat,
     parse_item,
 )
@@ -174,7 +175,7 @@ CUT_ORDER = (
 CLOSED_CUT = "closed injuries to their ids"
 #: The cuts the fallback keeps the goals and the current phase in.
 FALLBACK_CUTS = frozenset({"goals to one line each", "phase method to the index"})
-_LEFT_OUT_REST = ("open hypotheses, drift, last changes; the index lists rules in force, open gates, fact windows, "
+_LEFT_OUT_REST = ("open hypotheses, drift, last changes; the index lists rules in force, fact windows, "
                   "counts the rest")
 #: What part 1 says whenever the fallback ran. The week items' role and hours stay in the block and the
 #: dose part.
@@ -256,10 +257,12 @@ class _Context:
         self.source = StoredItems(session)
         self.items: dict[str, _Item] = {}
         #: Stored items whose content no longer parses as their kind's format (or is no JSON object):
-        #: the open ones named in part 1, the closed ones counted.
+        #: the open ones named in part 1, the closed ones counted. A retired kind's rows are history,
+        #: not unreadable: they are not read (``RETIRED_KINDS``).
         self.unreadable: list[str] = []
         self.unreadable_closed = 0
-        for row in session.execute(select(PlanItem).order_by(PlanItem.id)).scalars():
+        rows = select(PlanItem).where(PlanItem.kind.not_in(list(RETIRED_KINDS))).order_by(PlanItem.id)
+        for row in session.execute(rows).scalars():
             try:
                 item = parse_item({**row.content, "id": row.id, "kind": row.kind, "status": row.status})
             except (ValidationError, TypeError):
@@ -435,7 +438,7 @@ def read_part(session: Session, today: dt.date, reader: PartReader, *, name: str
 
 def due_lines(ctx: _Context) -> list[str]:
     """Every open item due on or before today (a rule's ``review_on``, a hypothesis's ``check_on``, an
-    episode's ``next_check_on``, a gate's or a goal's date) and every open ask (who it ``waits_on``, the
+    episode's ``next_check_on``, a goal's date) and every open ask (who it ``waits_on``, the
     ``hypotheses`` it tests): one line each, oldest first, the undated asks last. The check-ins follow
     them (:func:`check_in_lines`)."""
     dated: list[tuple[dt.date, str, str]] = []
@@ -555,8 +558,7 @@ def goals(ctx: _Context, *, short: bool = False) -> list[str]:
 
 def current_phase(ctx: _Context, *, method: bool = True) -> list[str]:
     """The phase whose ``starts_on`` … ``ends_on`` holds today, whole (its ``method`` per sport unless
-    cut), then the gates ``about`` it: an open one whole with its ``measures`` then and now, a decided
-    one on one line."""
+    cut)."""
     entry = ctx.current_phase
     if entry is None:
         return ["no phase holds today"]
@@ -570,19 +572,6 @@ def current_phase(ctx: _Context, *, method: bool = True) -> list[str]:
     else:
         lines.append(f"method: not printed here (cut to fit); {len(phase.method)} sports in {entry.id}")
     ctx.shown.add(entry.id)
-    for gate_entry in sorted(ctx.of_kind("gate"), key=lambda e: e.id):
-        gate = gate_entry.item
-        if gate.about != entry.id or gate_entry.status == "withdrawn":
-            continue
-        due = f" · due {gate.due_on.isoformat()}" if gate.due_on is not None else ""
-        header = f"{gate_entry.id} gate {gate_entry.status}{due} · {_one_line(gate.title)}"
-        ctx.shown.add(gate_entry.id)
-        if gate_entry.status != "open":
-            lines.append(_clip(header))
-            continue
-        lines.append(header)
-        lines += [_text("check", gate.check), _text("if pass", gate.if_pass), _text("if not", gate.if_not)]
-        lines += _measure_lines(gate_entry, ctx, gate.measures)
     return lines
 
 
@@ -814,8 +803,8 @@ _DUE_WHAT = {"rule": "rule review", "episode": "episode next check"}
 
 
 def _coming_lines(rows: list[_Item], *, whole: set[str], in_full: set[str]) -> list[str]:
-    """The coming-due lines: an item another part prints in full (``in_full``: a goal, an open gate,
-    a hypothesis) is left out; a rule or an episode part 7 prints whole (``whole``) is named by its id
+    """The coming-due lines: an item another part prints in full (``in_full``: a goal, a hypothesis)
+    is left out; a rule or an episode part 7 prints whole (``whole``) is named by its id
     alone; any other carries its label."""
     out: list[str] = []
     for e in rows:
@@ -870,8 +859,8 @@ def _span_of(entry: _Item) -> tuple[dt.date, dt.date]:
 
 
 def _written_before_parent(ctx: _Context) -> list[str]:
-    """Week items in a parent's span, gates about it, and a phase's sessions from today on, last
-    written before the parent's dates changed (a ``confirm`` clears the mark)."""
+    """Week items in a parent's span and a phase's sessions from today on, last written before the
+    parent's dates changed (a ``confirm`` clears the mark)."""
     out: list[str] = []
     parents = ctx.of_kind("goal", open_only=True) + ctx.of_kind("phase", open_only=True)
     for parent in sorted(parents, key=lambda e: e.id):
@@ -882,8 +871,6 @@ def _written_before_parent(ctx: _Context) -> list[str]:
         stale = [e for e in ctx.of_kind("week", open_only=True)
                  if week_monday(e.item.week) <= end and start <= week_monday(e.item.week) + dt.timedelta(days=6)
                  and e.updated_at < changed]
-        stale += [e for e in ctx.of_kind("gate", open_only=True)
-                  if e.item.about == parent.id and e.updated_at < changed]
         on = athlete_day(changed).isoformat()
         for e in sorted(stale, key=lambda e: e.id):
             out.append(f"{e.id} {e.kind} was last written before {parent.id}'s dates changed ({on})")
@@ -932,8 +919,8 @@ def _sessions_before(ctx: _Context, parent: _Item, start: dt.date, end: dt.date,
 #: ``said_on``, a resolved episode's ``closed_on``: E-S106), so no write resolves it.
 CHECK_DAY_FIELDS = {"hypothesis": "check_on", "episode": "next_check_on"}
 #: The text that names an item, the first of these it has, which a second open item of its kind
-#: repeats only when one item was written twice. Other texts repeat by design (a gate's "move on",
-#: a ``context`` shared by facts said together).
+#: repeats only when one item was written twice. Other texts repeat by design (a ``context`` shared
+#: by facts said together).
 NAMING_TEXTS = ("title", "question", "claim", "quote", "site")
 
 _MOVED = ("value", "source_date", "source_type", "protocol_id")
@@ -1004,12 +991,13 @@ def last_changes(ctx: _Context) -> list[str]:
     five rows): its day, write id, kind, a review's day (``on``), item id and the reason's first
     120 characters."""
     rows = ctx.session.execute(
-        select(PlanItemRevision.write_id, PlanItemRevision.item_id, PlanItemRevision.reason, PlanItemRevision.ts)
+        select(PlanItemRevision.write_id, PlanItemRevision.item_id, PlanItemRevision.reason, PlanItemRevision.ts,
+               PlanItem.kind)
+        .join(PlanItem, PlanItem.id == PlanItemRevision.item_id)
         .order_by(PlanItemRevision.ts.desc(), PlanItemRevision.item_id).limit(CHANGES_SHOWN)).all()
     out: list[str] = []
-    for write_id, item_id, reason, ts in rows:
+    for write_id, item_id, reason, ts, kind in rows:
         entry = ctx.items.get(item_id)
-        kind = entry.kind if entry is not None else "item"
         on = f" {entry.item.on.isoformat()}" if entry is not None and entry.kind == "review" else ""
         out.append(_clip(f"{athlete_day(ts).isoformat()} {write_id} {kind}{on} {item_id} · {_one_line(reason)[:120]}"))
     return out
@@ -1043,9 +1031,9 @@ def index(ctx: _Context) -> list[str]:
 
 
 def _always_listed(ctx: _Context, entry: _Item) -> bool:
-    """What holds now and so is never only counted (WORKLOG D154): a rule in force, an open gate, a
-    standing fact whose window lies over this week or the next. Read over the open items alone."""
-    if entry.kind in ("rule", "gate"):
+    """What holds now and so is never only counted (WORKLOG D154): a rule in force, a standing fact
+    whose window lies over this week or the next. Read over the open items alone."""
+    if entry.kind == "rule":
         return True
     return entry.kind == "fact" and entry.item.window is not None and _over_these_weeks(ctx, entry.item.window)
 
@@ -1228,16 +1216,13 @@ def build_brief(
         return lines
 
     def printed_in_full(cuts: set[str]) -> set[str]:
-        """The goals, open gates and hypotheses this render prints whole in their own parts: every
-        open goal unless goals are cut to one line, every open hypothesis unless hypotheses are,
-        and every open gate about the current phase (the phase's cut leaves its gates whole)."""
+        """The goals and hypotheses this render prints whole in their own parts: every open goal
+        unless goals are cut to one line, every open hypothesis unless hypotheses are."""
         out: set[str] = set()
         if "goals to one line each" not in cuts:
             out |= {e.id for e in ctx.of_kind("goal", open_only=True)}
         if "hypotheses to one line each" not in cuts:
             out |= {e.id for e in ctx.of_kind("hypothesis", open_only=True)}
-        if ctx.current_phase is not None:
-            out |= {e.id for e in ctx.of_kind("gate", open_only=True) if e.item.about == ctx.current_phase.id}
         return out
 
     def render(top: str, cuts: set[str]) -> str:

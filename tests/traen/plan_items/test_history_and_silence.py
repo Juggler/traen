@@ -2,7 +2,7 @@
 
 A fact's ``said_on`` and a resolved episode's ``closed_on`` may say "not stated": kept as such,
 printed "date not stated", sorted last, counted, never a substituted day, and dated later only as a
-new fact (``SEALED``). ``after_the_fact`` is also accepted on the create of a decided gate or
+new fact (``SEALED``). ``after_the_fact`` is also accepted on the create of a concluded
 hypothesis, a goal over and dated before today, and a review dated before today: such an item never
 gets a stamp and never reopens, and a live item cannot take the flag. Invented text only.
 """
@@ -47,9 +47,6 @@ def _undo(engine, write_id: str):
 
 def _history(engine, kind: str) -> dict:
     """One historical item of ``kind``, each with a measure where its format takes one."""
-    if kind == "gate":
-        goal = create(engine, {**MINIMAL["goal"], "title": "The gate's goal"})[0]
-        return {**MINIMAL["gate"], "about": goal, "status": "passed", "evidence": NOT_STATED, "measures": MEASURES}
     if kind == "hypothesis":
         return {**MINIMAL["hypothesis"], "status": "refuted", "outcome": NOT_STATED, "measures": MEASURES}
     if kind == "goal":
@@ -196,7 +193,7 @@ def test_the_undo_of_the_write_that_closed_undated_puts_it_back(engine):
 # ── history goes in closed and unstamped ─────────────────────────────────────
 
 
-@pytest.mark.parametrize("kind", ["gate", "hypothesis", "goal", "review"])
+@pytest.mark.parametrize("kind", ["hypothesis", "goal", "review"])
 def test_a_historical_item_is_created_without_a_stamp(engine, kind):
     result = put(engine, new({**_history(engine, kind), "after_the_fact": True}))
     assert result.items[0].status == "created" and result.items[0].measures is None
@@ -205,9 +202,6 @@ def test_a_historical_item_is_created_without_a_stamp(engine, kind):
 
 
 @pytest.mark.parametrize("kind, fields", [
-    ("gate", {"status": "not_assessable", "evidence": NOT_STATED}),
-    ("gate", {"status": "waived", "evidence": NOT_STATED}),
-    ("gate", {"status": "failed", "evidence": NOT_STATED}),
     ("hypothesis", {"status": "supported", "outcome": NOT_STATED}),
     ("hypothesis", {"status": "inconclusive", "outcome": NOT_STATED}),
     ("goal", {"status": "did_not_finish", "on": "2026-11-24"}),
@@ -220,8 +214,6 @@ def test_every_decided_status_takes_the_flag(engine, kind, fields):
 
 
 @pytest.mark.parametrize("kind, fields", [
-    ("gate", {"status": "open", "evidence": None}),
-    ("gate", {"status": "withdrawn"}),
     ("hypothesis", {"status": "open"}),
     ("hypothesis", {"status": "withdrawn"}),
     ("goal", {"status": "planned", "on": "2026-05-03"}),
@@ -243,7 +235,6 @@ def test_an_open_item_cannot_take_the_flag_when_it_closes(engine):
 
 
 @pytest.mark.parametrize("kind, fields, code", [
-    ("gate", {"status": "open", "evidence": None}, "VERDICT_REWRITTEN"),
     ("hypothesis", {"status": "open"}, "VERDICT_REWRITTEN"),
     ("goal", {"status": "planned"}, "FROZEN_PAST"),
     ("goal", {"on": (TODAY + dt.timedelta(days=30)).isoformat()}, "FROZEN_PAST"),

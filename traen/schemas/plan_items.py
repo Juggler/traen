@@ -1,7 +1,7 @@
 """The plan store's item formats: one Pydantic model per kind (package 2, PR 3).
 
-An item is one stored piece of the planner's thinking: a week, a goal, a phase, a gate, a rule, a
-fact, a hypothesis, an episode, a review, a note or an ask. The tables (``plan_items``,
+An item is one stored piece of the planner's thinking: a week, a goal, a phase, a rule, a fact, a
+hypothesis, an episode, a review, a note or an ask. A kind leaves by :data:`RETIRED_KINDS`. The tables (``plan_items``,
 ``plan_item_revisions``) check shape only (a snake_case ``kind`` and ``status``, a ``week_key`` on a
 week); what each kind holds is said here, so a kind added later is code (WORKLOG D131).
 
@@ -10,14 +10,14 @@ What this module owns, and what it leaves to the write checks:
 - **The format.** Every model is ``extra="forbid"`` and frozen. A field or value outside it, a status
   not in the kind's list, an unreal ISO week, and a cross-field rule no named write check owns (a
   goal's ``official_time_s`` only when done, an episode's ``closed_on`` when resolved, an ask's
-  ``answer`` when answered, a fact's ``superseded_by`` when superseded, a gate's ``evidence`` absent
-  while open) is a Pydantic ``ValidationError``: the write's ``FORMAT`` refusal.
-  A plan rule that states a restriction's own texts is ``FORMAT`` too.
+  ``answer`` when answered, a fact's ``superseded_by`` when superseded) is a Pydantic
+  ``ValidationError``: the write's ``FORMAT`` refusal. A plan rule that states a restriction's own
+  texts is ``FORMAT`` too.
 - **What a named refusal owns stays out of the model**, so the refusal carries its own code, and a
   pure helper here finds it for the write: a text over its cap or a present text left blank
   (``TEXT_CAP``, ``REQUIRED_TEXT``: :func:`text_faults`); a text the status or class makes required
   and left out or blank (a restriction's ``protects`` and ``missing_report``, ``REQUIRED_TEXT``; a
-  verdict's ``evidence`` or ``outcome``, ``VERDICT_NO_EVIDENCE``; an answered ask's ``answer``:
+  verdict's ``outcome``, ``VERDICT_NO_EVIDENCE``; an answered ask's ``answer``:
   :func:`missing_texts`; a text both blank and a required verdict text is reported as
   ``VERDICT_NO_EVIDENCE``, the more specific code); a measure off the closed list or a test
   protocol with no review rule (``MEASURE_NOT_ON_LIST``: :func:`measure_faults`, run on the raw
@@ -586,48 +586,22 @@ class PhaseFormat(ItemFormat):
     method: Annotated[dict[SportName | Literal["all"], str], Prose(4_000)]
 
 
-class GateFormat(ItemFormat):
-    """A gate is one decision about one step, over once decided.
-    A rule applies again until lifted.
-
-    So a gate decides one step of a phase, goal, episode or rule (``about``), once; a condition that
-    applies again belongs in a rule.
-    """
-
-    kind: Annotated[Literal["gate"], _w("envelope_for")]
-    status: Annotated[
-        Literal["open", "passed", "failed", "not_assessable", "waived", "withdrawn"], _w("envelope_for")
-    ]
-    title: Title
-    about: Annotated[ItemRef, _c("refs_exist"), _b("current_phase")]
-    #: None for a gate a condition triggers.
-    due_on: Annotated[Day | None, _w("envelope_for")] = None
-    measures: Annotated[Measures, _m("stamp"), _b("current_phase")] = []
-    check: Text600
-    if_pass: Text600
-    if_not: Text600
-    evidence: OptionalText600 = None
-
-    @model_validator(mode="after")
-    def _no_evidence_while_open(self) -> GateFormat:
-        if self.status == "open" and self.evidence is not None:
-            raise ValueError("evidence is written when the gate is decided; an open gate has none")
-        return self
-
-
 #: The texts a restriction states and a plan rule does not.
 RESTRICTION_TEXTS: Final = ("protects", "missing_report")
 
 
 class RuleFormat(ItemFormat):
     """A rule applies again until lifted. A ``restriction`` also states what it protects and what a
-    missing report means; a ``plan`` rule does not (both are the write's ``REQUIRED_TEXT`` check)."""
+    missing report means; a ``plan`` rule does not (both are the write's ``REQUIRED_TEXT`` check).
+
+    Its ``set_by`` is the athlete or a clinician, never the planner (WORKLOG D259; what belongs in a rule
+    is the ``athlete-notes`` skill's item 5)."""
 
     kind: Annotated[Literal["rule"], _w("envelope_for")]
     status: Annotated[Literal["in_force", "lifted", "superseded", "withdrawn"], _w("envelope_for")]
     title: Title
     rule_class: Annotated[Literal["restriction", "plan"], _c("required_texts"), _b("rules_in_force")]
-    set_by: Annotated[Literal["athlete", "clinician", "planner", NOT_STATED], _b("rules_in_force")]
+    set_by: Annotated[Literal["athlete", "clinician", NOT_STATED], _b("rules_in_force")]
     sports: Annotated[
         Annotated[list[SportName], Field(min_length=1, max_length=SPORTS_MAX)] | Literal["all", NOT_STATED],
         _b("rules_in_force"),
@@ -791,11 +765,19 @@ class AskFormat(ItemFormat):
 ITEM_FORMATS: Mapping[str, type[ItemFormat]] = MappingProxyType({
     get_args(model.model_fields["kind"].annotation)[0]: model
     for model in (
-        WeekFormat, GoalFormat, PhaseFormat, GateFormat, RuleFormat, FactFormat, HypothesisFormat,
+        WeekFormat, GoalFormat, PhaseFormat, RuleFormat, FactFormat, HypothesisFormat,
         EpisodeFormat, ReviewFormat, NoteFormat, AskFormat,
     )
 })
-ItemKind = Literal["week", "goal", "phase", "gate", "rule", "fact", "hypothesis", "episode", "review", "note", "ask"]
+ItemKind = Literal["week", "goal", "phase", "rule", "fact", "hypothesis", "episode", "review", "note", "ask"]
+#: A kind that has left the formats, with what replaces it: its stored rows stay as history (read by
+#: id with ``plan_items`` and ``plan_history``), the readers pass them over, and a write that names
+#: the kind is refused ``FORMAT`` with this text. ``gate``: WORKLOG D260, whose migration withdrew
+#: every open gate.
+RETIRED_KINDS: Mapping[str, str] = MappingProxyType({
+    "gate": ("the gate kind is retired: write a step that waits on a check as a line in the week's intent "
+             "or the phase's method, and a claim to test as a hypothesis"),
+})
 #: Every kind's statuses, in order, read off its ``status`` literal.
 STATUSES: Mapping[str, tuple[str, ...]] = MappingProxyType({
     kind: get_args(model.model_fields["status"].annotation) for kind, model in ITEM_FORMATS.items()
@@ -806,7 +788,6 @@ OPEN_STATUSES: Mapping[str, frozenset[str]] = MappingProxyType({
     "week": frozenset({"set"}),
     "goal": frozenset({"planned"}),
     "phase": frozenset({"set"}),
-    "gate": frozenset({"open"}),
     "rule": frozenset({"in_force"}),
     "fact": frozenset({"standing"}),
     "hypothesis": frozenset({"open"}),
@@ -868,8 +849,8 @@ class ItemPut(BaseModel):
 
 
 class DueVerdict(BaseModel):
-    """A gate or a hypothesis whose own due date (a gate's ``due_on``, a hypothesis's ``check_on``
-    when a date) falls in a review's span, with its status when read. The store's read builds it
+    """A hypothesis whose ``check_on``, when a date, falls in a review's span, with its status when
+    read (a stamp stored before WORKLOG D260 may list gates too). The store's read builds it
     (``traen.plan.items_read.StoredItems.due_between``) and a review's stamp stores it
     (``traen.analytics.plan_measures.stamp``): it lives here, below both, so neither imports the
     other."""
@@ -877,7 +858,7 @@ class DueVerdict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str
-    kind: Literal["gate", "hypothesis"]
+    kind: Literal["hypothesis"]
     status: str
     due: date
 
@@ -948,19 +929,18 @@ def text_faults(item: BaseModel) -> list[TextFault]:
 
 # ── texts a status or class makes required: REQUIRED_TEXT, VERDICT_NO_EVIDENCE ──
 
-#: The statuses that are a verdict, per kind: a gate decided, a hypothesis concluded. ``withdrawn``
-#: is not one, so a gate an undo withdraws is not a verdict without evidence.
+#: The statuses that are a verdict, per kind: a hypothesis concluded. ``withdrawn`` is not one, so a
+#: hypothesis an undo withdraws is not a verdict without an outcome.
 VERDICT_STATUSES: Mapping[str, frozenset[str]] = MappingProxyType({
-    "gate": frozenset({"passed", "failed", "not_assessable", "waived"}),
     "hypothesis": frozenset({"supported", "refuted", "inconclusive"}),
 })
 #: The text each verdict states (its refusal is ``VERDICT_NO_EVIDENCE``).
-VERDICT_TEXTS: Mapping[str, str] = MappingProxyType({"gate": "evidence", "hypothesis": "outcome"})
+VERDICT_TEXTS: Mapping[str, str] = MappingProxyType({"hypothesis": "outcome"})
 
 
 def texts_required_by_state(item: ItemFormat) -> tuple[str, ...]:
-    """The optional texts ``item``'s status or class makes required: a verdict's ``evidence`` or
-    ``outcome`` (:data:`VERDICT_STATUSES`), an answered ask's ``answer``, a restriction's
+    """The optional texts ``item``'s status or class makes required: a verdict's ``outcome``
+    (:data:`VERDICT_STATUSES`), an answered ask's ``answer``, a restriction's
     ``protects`` and ``missing_report``. Each may say :data:`NOT_STATED`."""
     if item.status in VERDICT_STATUSES.get(item.kind, ()):
         return (VERDICT_TEXTS[item.kind],)

@@ -6,7 +6,7 @@ no override: a test reaches a frozen state through the test seeds (direct insert
 clock, never through a flag, so ``past-done-override`` stays ``put_sessions``' alone.
 
 The write runs the more specific refusals first (``SEALED`` for a fact's words or a hypothesis's
-claim, ``VERDICT_REWRITTEN`` for a closed gate's or hypothesis's verdict, ``traen.coach.items.checks``);
+claim, ``VERDICT_REWRITTEN`` for a concluded hypothesis's verdict, ``traen.coach.items.checks``);
 this guard then refuses everything else the table freezes, under ``FROZEN_PAST``. The undo's three
 exemptions (withdrawing what the undone write created, reopening the verdict that write gave, and a
 redo of one of these; ``traen.coach.items.undo``, WORKLOG D136) are the undo's own, never a parameter
@@ -24,7 +24,7 @@ from traen.schemas.plan_items import VERDICT_STATUSES
 #: What may still change on a fact after its creation (with ``status`` only toward these).
 FACT_MUTABLE = frozenset({"status", "superseded_by", "context"})
 FACT_STATUSES_AFTER = frozenset({"superseded", "withdrawn"})
-#: A goal that is over. Beside a decided gate or hypothesis, what may be recorded after the fact.
+#: A goal that is over. Beside a concluded hypothesis, what may be recorded after the fact.
 GOAL_OVER = frozenset({"done", "did_not_finish", "did_not_start"})
 #: The repair every refusal names: where the change goes instead.
 _REPAIR = "Write the change as a new item instead, or put it in the week to come."
@@ -49,9 +49,9 @@ def _changed(before: dict, after: dict) -> list[str]:
 
 def _history(content: dict, kind: str, today: date) -> bool:
     """Whether a create is a record of history: a week already past, a phase already ended, a
-    decided gate or hypothesis, a goal over (:data:`GOAL_OVER`) and dated before today, a review
-    dated before today."""
-    if kind in ("gate", "hypothesis"):
+    concluded hypothesis, a goal over (:data:`GOAL_OVER`) and dated before today, a review dated
+    before today."""
+    if kind == "hypothesis":
         return content.get("status") in VERDICT_STATUSES[kind]
     if kind == "goal":
         return content.get("status") in GOAL_OVER and _day(content["on"]) < today
@@ -67,8 +67,8 @@ def after_the_fact_refusal(after: dict, *, kind: str, today: date) -> str | None
     stamp for good (the write's ``FORMAT``)."""
     if not after.get("after_the_fact") or _history(after, kind, today):
         return None
-    return ("after_the_fact: true marks history when it is created (a past week, an ended phase, a decided gate "
-            "or hypothesis, a goal over or a review dated before today); this one is none of these, so leave "
+    return ("after_the_fact: true marks history when it is created (a past week, an ended phase, a concluded "
+            "hypothesis, a goal over or a review dated before today); this one is none of these, so leave "
             "the flag out")
 
 
@@ -93,7 +93,6 @@ def refusal(before: dict | None, after: dict, *, kind: str, today: date) -> str 
     - A **fact**: only ``status`` (to ``superseded`` or ``withdrawn``), ``superseded_by`` and
       ``context`` change.
     - A **hypothesis**: its ``claim`` never changes; once closed, nothing does.
-    - A **gate**: once closed, nothing changes.
     - A **review**: only ``status``, to ``withdrawn``.
     - A **goal** recorded after the fact never reopens: it is neither planned again nor moved to
       today or later (the other kinds that take the flag are closed for good by the rules above).
@@ -126,9 +125,6 @@ def refusal(before: dict | None, after: dict, *, kind: str, today: date) -> str 
     if kind == "goal" and before.get("after_the_fact"):
         if after.get("status") == "planned" or _day(after["on"]) >= today:
             return f"a goal recorded after the fact never reopens (changed: {', '.join(changed)}). {_REPAIR}"
-    if kind == "gate" and before.get("status") != "open":
-        return (f"a closed gate changes in nothing (it is {before.get('status')}; changed: "
-                f"{', '.join(changed)}). {_REPAIR}")
     if kind == "review":
         if any(name != "status" for name in changed) or after.get("status") != "withdrawn":
             return f"a review is kept as written; a correction is a new review (changed: {', '.join(changed)})."

@@ -618,7 +618,7 @@ def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_see
     expect(page.get_by_text("1 check-in waits on you")).to_be_visible()
 
     headings = page.locator("main.content h2").all_inner_texts()
-    assert headings == ["Due and open", "Season", "Weeks of Base 2", "In force", "Gates", "Open hypotheses",
+    assert headings == ["Due and open", "Season", "Weeks of Base 2", "In force", "Open hypotheses",
                         "Changes"], headings
     overflow = page.evaluate(OVERFLOW)
     assert overflow <= 1, f"the Plan screen scrolls horizontally at {width} px by {overflow}px"
@@ -629,7 +629,7 @@ def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_see
         f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
 
     # A change folds to the names of the fields it changed and opens to their before and after, by a
-    # tap anywhere on its row (here its day); a gate due above is open from the start (round 14).
+    # tap anywhere on its row (here its day) (round 14).
     row = page.locator("li.chg", has=page.locator("button.head")).first
     change = row.locator("button.head")
     expect(change).to_have_attribute("aria-expanded", "false")
@@ -638,13 +638,12 @@ def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_see
     row.click(position={"x": when["x"] - row_box["x"] + 2, "y": when["y"] - row_box["y"] + when["height"] / 2})
     expect(change).to_have_attribute("aria-expanded", "true")
     expect(row.locator("dl.diff")).to_contain_text("Before:")
-    expect(page.locator("li.gate button.head").first).to_have_attribute("aria-expanded", "true")
-    # A due gate's line lands on its gate, in view and focused (a smooth scroll drew no frame on
-    # production's hidden pane and left the gate 4,000 px below, 2026-12-03).
-    page.locator("button.jump", has_text="Gate:").first.click()
+    # A due hypothesis's line lands on it, in view and focused (a smooth scroll drew no frame on
+    # production's hidden pane and left the item 4,000 px below, 2026-12-03).
+    page.locator("button.jump", has_text="Check:").first.click()
     landed = page.evaluate("""() => { const el = document.activeElement;
-      return { gate: el.matches('li.gate'), top: el.getBoundingClientRect().top, h: innerHeight }; }""")
-    assert landed["gate"] and 0 <= landed["top"] < landed["h"], landed
+      return { item: el.id.startsWith('item-i_galhyp'), top: el.getBoundingClientRect().top, h: innerHeight }; }""")
+    assert landed["item"] and 0 <= landed["top"] < landed["h"], landed
 
     # This week's row, by keyboard: focus shows, and Enter opens the Calendar on it.
     week = page.get_by_role("button", name=re.compile(r"^This week, .+: Hold\. Open it in the Calendar$"))

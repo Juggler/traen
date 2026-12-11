@@ -24,15 +24,15 @@ afterEach(() => {
 });
 
 describe("the Plan screen, mounted", () => {
-  it("draws two measures of one name (two test results on one gate)", () => {
+  it("draws two measures of one name (two test results on one hypothesis)", () => {
     const plan = fullPlan();
     const twice = { label: "Test result", then: null, then_on: null, today: null, today_on: null };
-    plan.gates[0].measures = [twice, { ...twice }];
     plan.hypotheses[0].measures = [twice, { ...twice }];
     plan.season.goals[1].measures = [twice, { ...twice }];
     const el = show(plan);
-    expect([...el.querySelectorAll(".meas tbody th")].map((th) => th.textContent)).toEqual(["Test result", "Test result"]);
-    expect(el.querySelectorAll(".mline").length).toBe(2);
+    expect([...el.querySelectorAll("#item-i_g .mline")].map((m) => m.textContent.split(" when")[0]))
+      .toEqual(["Test result", "Test result"]);
+    expect([...el.querySelectorAll(".goals-list .sub.tnum")].length).toBe(2);
   });
 
   it("All changes shows the rest, and Fewer changes hides them again", () => {
@@ -51,13 +51,14 @@ describe("the Plan screen, mounted", () => {
 
   it("says when a value is not shown, that thresholds could not be read, and marks a withdrawn item", () => {
     const plan = fullPlan();
-    plan.gates[0].measures = [{ label: "Test result", then: null, then_note: "not shown here", then_on: null,
-                                today: null, today_on: null }];
+    plan.hypotheses[0].measures = [{ label: "Test result", then: null, then_note: "not shown here", then_on: null,
+                                     today: null, today_on: null }];
     plan.thresholds_note = "Your thresholds couldn't be read when this page was built.";
     plan.changes[1].withdrawn = true;
     const el = show(plan);
-    expect(el.querySelector(".meas tbody td").textContent).toBe("not shown here");
-    expect(el.querySelector(".meas .cap").textContent).toContain("Your thresholds couldn't be read");
+    const hypothesis = el.querySelector("#item-i_g");
+    expect(hypothesis.querySelector(".mline").textContent).toBe("Test result when written: not shown here");
+    expect(hypothesis.textContent).toContain("Your thresholds couldn't be read");
     expect(el.querySelectorAll("li.chg")[1].textContent).toContain("Withdrawn");
   });
 
@@ -78,38 +79,17 @@ describe("the Plan screen, mounted", () => {
     expect(region().textContent).not.toContain("Before:");
   });
 
-  it("a folded gate opens to what follows it and its measures; an open one shuts", () => {
+  it("a due hypothesis's line lands on the hypothesis below", async () => {
     const plan = fullPlan();
-    plan.gates.push({ ...plan.gates[0], id: "i_g2", title: "Build 1 exit", due_on: null });
+    plan.due = [{ kind: "hypothesis", state: "soon", label: "The lower saddle helps.", item_id: "i_h2",
+                  due_on: "2026-12-12", days: 17 }];
     const el = show(plan);
-    const [due, later] = [...el.querySelectorAll("li.gate button.head")];
-    expect(el.querySelector("#gate-i_g2 .kv")).toBeNull();
-    later.click();
-    flushSync();
-    expect(later.getAttribute("aria-expanded")).toBe("true");
-    expect(el.querySelector("#gate-i_g2 .kv").textContent).toContain("If it passes");
-    expect(el.querySelector("#gate-i_g2 .meas")).not.toBeNull();
-    due.click();
-    flushSync();
-    expect(due.getAttribute("aria-expanded")).toBe("false");
-    expect(el.querySelector("#gate-i_g .kv")).toBeNull();
-  });
-
-  it("a due gate's line brings out a folded gate, opens it and lands on it", async () => {
-    const plan = fullPlan();
-    const undated = (n) => ({ ...plan.gates[0], id: `i_u${n}`, title: `Standing ${n}`, due_on: null });
-    plan.gates = [undated(1), undated(2), undated(3), undated(4)];
-    plan.due = [{ kind: "gate", state: "soon", label: "Standing 4", item_id: "i_u4", due_on: "2026-12-01", days: 6 }];
-    const el = show(plan);
-    expect(el.querySelector("#item-i_u4")).toBeNull();
     el.querySelector("button.jump").click();
     await new Promise((r) => setTimeout(r, 0));
     flushSync();
-    const gate = el.querySelector("#item-i_u4");
-    expect(gate).not.toBeNull();
-    expect(document.activeElement).toBe(gate);
-    expect(gate.querySelector("button.head").getAttribute("aria-expanded")).toBe("true");
-    expect(gate.querySelector(".kv").textContent).toContain("If it passes");
+    const hypothesis = el.querySelector("#item-i_h2");
+    expect(document.activeElement).toBe(hypothesis);
+    expect(hypothesis.querySelector(".kv").textContent).toContain("Would change it");
   });
 
   // Svelte drops the space at the start of an element's text when it mounts: the capture of

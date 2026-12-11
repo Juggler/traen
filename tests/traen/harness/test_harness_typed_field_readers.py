@@ -249,8 +249,9 @@ def test_on_the_real_tree_every_typed_field_names_its_reader():
     result = domain_rules.check_typed_field_readers()
     assert result.ok, result.detail
     # The walk reached the nested models (a week's hours, a fact's window, a review's deviation, every
-    # measure variant): 11 kinds and 25 nested models (the fact's six declared values among them).
-    assert result.detail.startswith("36 item-format models"), result.detail
+    # measure variant): 10 kinds (the gate retired, WORKLOG D260) and 25 nested models (the fact's six declared
+    # values among them).
+    assert result.detail.startswith("35 item-format models"), result.detail
 
 
 def test_on_the_real_tree_envelope_for_resolves_every_marker_naming_it():

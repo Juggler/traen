@@ -13,8 +13,8 @@ import json
 import pytest
 from sqlalchemy import select
 
-from tests.traen.plan_items.examples import MINIMAL
-from tests.traen.plan_items.seed import seed_item
+from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
+from tests.traen.plan_items.seed import seed_gate, seed_item
 from traen.analytics import plan_measures as pm
 from traen.analytics.threshold_state.declare import declare_threshold_value
 from traen.coach.items import brief
@@ -34,7 +34,7 @@ NOW = dt.datetime(2026, 11, 25, 9, 0, tzinfo=dt.UTC)
 P_BASE, P_BUILD, P_OLD = "i_phasebase002", "i_phasebuild01", "i_phaseold0001"
 W47, W48, W49, W50X = "i_week47000000", "i_week48000000", "i_week49000000", "i_week50withdr"
 G_A, G_B, G_DROP = "i_goalhalf0001", "i_goal10k00001", "i_goaldropped1"
-GATE_OPEN, GATE_PASSED = "i_gatebase2ex1", "i_gatepassed01"
+H_EXIT, H_SUPPORTED, GATE = "i_hypbase2ex01", "i_hypsupport01", "i_gatebase2ex1"
 R_RESTRICT, R_PLAN, R_SUPER, R_LIFTED = "i_rulerestrict", "i_ruleplan0001", "i_rulesuperse1", "i_rulelifted01"
 H_SOON, H_FAR, H_REFUTED = "i_hypsoon00001", "i_hypfar000001", "i_hyprefuted01"
 EPISODE, FACT, REVIEW = "i_episode00001", "i_fact00000001", "i_review000001"
@@ -47,7 +47,7 @@ SENTINELS = {
     "fact": "SENTINEL fact quote", "fact_context": "SENTINEL fact context", "episode_site": "SENTINEL episode site",
     "episode_state": "SENTINEL episode state", "review": "SENTINEL review text", "note": "SENTINEL note text",
     "note_title": "SENTINEL note title", "ask": "SENTINEL ask question", "superseded": "SENTINEL superseded rule",
-    "refuted": "SENTINEL refuted claim", "passed": "SENTINEL passed gate", "dropped": "SENTINEL dropped goal",
+    "refuted": "SENTINEL refuted claim", "supported": "SENTINEL supported claim", "dropped": "SENTINEL dropped goal",
     "withdrawn_week": "SENTINEL withdrawn week",
 }
 
@@ -97,18 +97,19 @@ def seed_plan(session) -> None:
                              "measures": [{"measure": "threshold", "anchor": "ftp"}]})
     seed_item(session, G_B, {**MINIMAL["goal"], "title": "10 km road race", "on": "2026-12-06", "priority": "B"})
     seed_item(session, G_DROP, {**MINIMAL["goal"], "status": "dropped", "title": SENTINELS["dropped"]})
-    seed_item(session, GATE_OPEN, {
-        **MINIMAL["gate"], "title": "Base 2 exit", "about": P_BASE, "due_on": "2026-11-20",
-        "check": "CSS at 1:20 /100 m or faster.", "if_pass": "Build 1 starts as written.", "if_not": "One more week.",
+    seed_item(session, H_EXIT, {
+        **MINIMAL["hypothesis"], "claim": "Base 2 exit", "check_on": "2026-11-20",
+        "would_change": "CSS slower than 1:20 /100 m: one more week.",
         "measures": [{"measure": "threshold", "anchor": "css"}, {"measure": "longest_session", "sport": "bike"}]})
-    session.execute(PlanItemRevision.__table__.update().where(PlanItemRevision.item_id == GATE_OPEN)
+    session.execute(PlanItemRevision.__table__.update().where(PlanItemRevision.item_id == H_EXIT)
                     .values(measures=_stamp("css", "1:22", "min/100m", "2026-11-12")))
-    # A gate opened, then passed in a second revision with its evidence.
-    passed = {**MINIMAL["gate"], "status": "passed", "about": P_BASE, "title": SENTINELS["passed"],
-              "evidence": "made up"}
-    seed_item(session, GATE_PASSED, passed, revision=2, reason="The test was run.")
-    _revision(session, GATE_PASSED, {**passed, "status": "open", "evidence": None}, revision=1,
-              ts=NOW - dt.timedelta(days=9), reason="New gate.")
+    # A hypothesis opened, then supported in a second revision with its outcome.
+    supported = {**MINIMAL["hypothesis"], "status": "supported", "claim": SENTINELS["supported"], "outcome": "made up"}
+    seed_item(session, H_SUPPORTED, supported, revision=2, reason="The test was run.")
+    _revision(session, H_SUPPORTED, {**supported, "status": "open", "outcome": None}, revision=1,
+              ts=NOW - dt.timedelta(days=9), reason="New hypothesis.")
+    # A gate stored before the kind was retired (D260): history the page never reads.
+    seed_gate(session, GATE, {**STORED_GATE, "title": "Base 2 gate", "about": P_BASE}, due_on=dt.date(2026, 11, 20))
     # Every field that may say "not stated" does: the notes go in unshaped (package 4).
     seed_item(session, R_UNSHAPED, {**MINIMAL["rule"], "title": "An unshaped rule", "set_by": "not stated",
                                     "sports": "not stated", "review_on": "not stated"})
@@ -152,7 +153,7 @@ def test_every_section_on_invented_items(engine):
     # Due and open: oldest first, then the gaps.
     due = [(d.kind, d.state, d.item_id or d.iso_week or str(d.gap_from), d.days) for d in page.due]
     assert due == [
-        ("gate", "overdue", GATE_OPEN, -5),
+        ("hypothesis", "overdue", H_EXIT, -5),
         ("episode", "overdue", EPISODE, -1),
         ("rule", "today", R_RESTRICT, 0),
         ("goal", "soon", G_B, 11),
@@ -189,16 +190,12 @@ def test_every_section_on_invented_items(engine):
     assert page.rules[1].all_sports and page.rules[1].phase_title == "Base 2"
     assert page.rules[0].set_by == "clinician" and page.rules[0].lifts_when.startswith("Two weeks")
 
-    # Gates: the open one, its texts, its measures as stamped and (a threshold only) today.
-    (gate,) = page.gates
-    assert (gate.id, gate.about, gate.if_not) == (GATE_OPEN, "Base 2", "One more week.")
-    css, longest = gate.measures
+    # Open hypotheses only; the first with its measures as stamped and (a threshold only) today.
+    assert [h.id for h in page.hypotheses] == [H_EXIT, H_SOON, H_FAR, H_UNSHAPED]
+    assert page.hypotheses[3].check_on is None
+    css, longest = page.hypotheses[0].measures
     assert (css.label, css.then, css.then_on, css.today) == ("CSS", "1:22 /100 m", dt.date(2026, 11, 12), None)
     assert (longest.label, longest.then, longest.today) == ("Longest session, bike", "2:05 h", None)
-
-    # Open hypotheses only.
-    assert [h.id for h in page.hypotheses] == [H_SOON, H_FAR, H_UNSHAPED]
-    assert page.hypotheses[2].check_on is None
 
     # Changes: newest first; W48's second revision names its role and intent before and after.
     assert page.changes_total == len(page.changes)
@@ -211,10 +208,11 @@ def test_every_section_on_invented_items(engine):
         ("Role", "step", "hold"), ("Intent", "Raise the long ride.", "Travel: the step is held back.")}
     assert page.changes[0].on >= page.changes[-1].on
     assert not any(c.kind in ("fact", "episode", "review", "note", "ask") for c in page.changes)
-    # A gate closed: its status in words, its evidence added; an item it names by its title, never an id.
-    (closed,) = [c for c in page.changes if c.item_id == GATE_PASSED and not c.created]
+    # A hypothesis closed: its status in words, its outcome added; an item it names by its title, never an id.
+    (closed,) = [c for c in page.changes if c.item_id == H_SUPPORTED and not c.created]
     assert {(f.field, f.before, f.after) for f in closed.fields} == {
-        ("Status", "open", "passed"), ("Evidence", None, "made up")}
+        ("Status", "open", "supported"), ("Outcome", None, "made up")}
+    assert not any(c.item_id == GATE for c in page.changes)
     values = [v for c in page.changes for f in c.fields for v in (f.before, f.after)]
     assert not any(v.startswith("i_") for v in values if v)
 
@@ -251,15 +249,16 @@ def test_a_changes_reason_names_what_it_cites_in_words(engine):
         s.flush()
         s.add(PlanSession(id="s_ride000001", iso_week="2026-W48", ordinal=0, title="Long  ride",
                           prescription={}, revision=1))
-        reason = (f"Note {NOTE} gains; {FACT} rested on {GATE_OPEN} (phase {P_BASE}; s_gone000001). "
-                  "s_ride000001 moves to Thursday; session s_gone000001 is gone.")
+        reason = (f"Note {NOTE} gains; {FACT} rested on {H_EXIT} (phase {P_BASE}; s_gone000001). "
+                  f"s_ride000001 moves to Thursday; session s_gone000001 is gone; gate {GATE} is history.")
         week = {**MINIMAL["week"], "week": "2026-W47", "role": "hold",
-                "intent": f"More bike time (fact {FACT}), after {GATE_OPEN}."}
+                "intent": f"More bike time (fact {FACT}), after {H_EXIT}."}
         _revision(s, W47, week, revision=2, ts=NOW, reason=reason)
     page = _page(engine)
     change = next(c for c in page.changes if c.item_id == W47 and c.reason.startswith("A note"))
+    # A retired gate is named by its title, as it was shown before the kind was retired (D260).
     assert change.reason == ("A note gains; a fact rested on “Base 2 exit”. “Long ride” moves to Thursday; "
-                             "a removed session is gone.")
+                             "a removed session is gone; gate “Base 2 gate” is history.")
     # A field's value cites ids too (11 of production's did): read alike.
     intent = next(f for f in change.fields if f.after and f.after.startswith("More bike time"))
     assert intent.after == "More bike time, after “Base 2 exit”."
@@ -269,11 +268,25 @@ def test_a_changes_reason_names_what_it_cites_in_words(engine):
         assert SENTINELS[name] not in shown
 
 
+def test_a_planners_rule_in_history_reads_in_words(engine):
+    """A rule revision written before WORKLOG D259 says ``set_by: planner``; the migration's revision says not
+    stated: the change reads "Your Claude" before and nothing after, never the stored word."""
+    with session_scope(engine) as s:
+        rule = {**MINIMAL["rule"], "title": "Old rule", "set_by": "not stated"}
+        seed_item(s, "i_ruleplanner1", rule, revision=2, reason="Who set it now reads not stated.")
+        stored = canonical(parse_item({**rule, "id": "i_ruleplanner1"}))
+        s.add(PlanItemRevision(item_id="i_ruleplanner1", revision=1, content={**stored, "set_by": "planner"},
+                               author="mcp", reason="New rule.", write_id=new_write_id(),
+                               ts=NOW - dt.timedelta(days=2)))
+    (change,) = [c for c in _page(engine).changes if c.item_id == "i_ruleplanner1" and not c.created]
+    assert [(f.field, f.before, f.after) for f in change.fields] == [("Set by", "Your Claude", None)]
+
+
 def test_a_threshold_reads_today_through_the_pipeline(engine):
     with session_scope(engine) as s:
         seed_plan(s)
         declare_threshold_value(s, sport="swim", anchor="css", value="1:21/100m", declared_date=TODAY, via="test")
-    css = _page(engine).gates[0].measures[0]
+    css = _page(engine).hypotheses[0].measures[0]
     assert (css.then, css.today, css.today_on) == ("1:22 /100 m", "1:21 /100 m", TODAY)
 
 
@@ -293,9 +306,9 @@ def test_today_and_the_stamp_print_a_stale_threshold_by_one_rule(engine):
         assert printed.standing == "stale" and printed.value is not None
         stamp = {"stamped_at": f"{TODAY}T08:00:00+00:00", "athlete_today": TODAY.isoformat(), "values": [
             {"ref": {"measure": "threshold", "anchor": "css"}, "value": printed.model_dump(mode="json")}]}
-        s.execute(PlanItemRevision.__table__.update().where(PlanItemRevision.item_id == GATE_OPEN)
+        s.execute(PlanItemRevision.__table__.update().where(PlanItemRevision.item_id == H_EXIT)
                   .values(measures=stamp))
-    css = _page(engine).gates[0].measures[0]
+    css = _page(engine).hypotheses[0].measures[0]
     assert css.then == css.today == "1:30 /100 m"
 
 
@@ -315,7 +328,7 @@ def test_a_failed_threshold_read_leaves_today_empty_and_a_database_failure_surfa
 
     monkeypatch.setattr(status, "anchor_statuses", broken)
     page = _page(engine)
-    css = page.gates[0].measures[0]
+    css = page.hypotheses[0].measures[0]
     assert (css.then, css.today) == ("1:22 /100 m", None)
     assert page.thresholds_note == THRESHOLDS_UNREADABLE
 
@@ -440,26 +453,29 @@ def test_a_failed_plan_build_logs_its_type_alone(engine, monkeypatch):
 def test_an_athlete_with_no_item_has_no_plan(engine):
     page = _page(engine)
     assert not page.has_plan
-    assert (page.due, page.season, page.weeks, page.rules, page.gates, page.hypotheses, page.changes) == (
-        [], None, [], [], [], [], [])
+    assert (page.due, page.season, page.weeks, page.rules, page.hypotheses, page.changes) == (
+        [], None, [], [], [], [])
     assert page.thresholds_note is None
     with session_scope(engine) as s:
         assert not build_today_payload(s, as_of=TODAY, generated_at=NOW).has_plan
 
 
-@pytest.mark.parametrize("kind", ["fact", "note", "ask", "hypothesis", "review"])
-def test_only_a_goal_phase_week_gate_or_rule_shows_the_tab(engine, kind):
+@pytest.mark.parametrize("kind", ["fact", "note", "ask", "hypothesis", "review", "gate"])
+def test_only_a_goal_phase_week_or_rule_shows_the_tab(engine, kind):
+    """A stored gate (a retired kind, D260) is history: alone, it shows no tab."""
     with session_scope(engine) as s:
-        content = MINIMAL[kind] if kind != "ask" else {**MINIMAL["ask"]}
-        seed_item(s, "i_onlyone00001", content)
+        if kind == "gate":
+            seed_gate(s, "i_onlyone00001", STORED_GATE)
+        else:
+            seed_item(s, "i_onlyone00001", MINIMAL[kind])
         assert not has_plan_items(s)
         assert not build_today_payload(s, as_of=TODAY, generated_at=NOW).has_plan
     assert not _page(engine).has_plan
 
 
-@pytest.mark.parametrize("kind", ["goal", "phase", "week", "gate", "rule"])
+@pytest.mark.parametrize("kind", ["goal", "phase", "week", "rule"])
 @pytest.mark.parametrize("closed", [False, True])
-def test_any_goal_phase_week_gate_or_rule_shows_the_tab_in_any_status(engine, kind, closed):
+def test_any_goal_phase_week_or_rule_shows_the_tab_in_any_status(engine, kind, closed):
     content = {**MINIMAL[kind], "status": "withdrawn"} if closed else MINIMAL[kind]
     with session_scope(engine) as s:
         seed_item(s, "i_onlyone00001", content)
@@ -505,11 +521,11 @@ def test_the_route_serves_the_athletes_own_page(engine, monkeypatch):
         monkeypatch.setenv("DEV_SUBJECT", "alice-plan@example.com")
         mine = client.get("/api/plan")
         assert mine.status_code == 200 and "plan_build;dur=" in mine.headers["server-timing"]
-        assert mine.json()["has_plan"] is True and mine.json()["gates"][0]["id"] == GATE_OPEN
+        assert mine.json()["has_plan"] is True and mine.json()["hypotheses"][0]["id"] == H_EXIT
         assert client.get("/api/today").json()["has_plan"] is True
         monkeypatch.setenv("DEV_SUBJECT", "bob-plan@example.com")
         theirs = client.get("/api/plan").json()
-        assert theirs["has_plan"] is False and theirs["gates"] == [] and theirs["changes"] == []
+        assert theirs["has_plan"] is False and theirs["hypotheses"] == [] and theirs["changes"] == []
         assert client.get("/api/today").json()["has_plan"] is False
 
 
@@ -522,7 +538,7 @@ def _brief_context(session, today: dt.date):
 
 @pytest.mark.parametrize("today", [
     TODAY,                       # the fixture's day
-    dt.date(2026, 11, 20),       # the gate due today
+    dt.date(2026, 11, 20),       # the exit hypothesis due today
     dt.date(2026, 11, 22),       # the hypothesis 17 days off: neither due nor coming
     dt.date(2026, 11, 26),       # the hypothesis 13 days off; the restriction overdue by one
     dt.date(2026, 12, 20),       # the last day of the phase: the gap after it starts tomorrow

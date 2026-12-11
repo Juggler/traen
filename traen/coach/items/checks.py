@@ -5,8 +5,9 @@ None; the write (``traen.coach.items.write``) runs them in a fixed order, names 
 repair and refuses the whole call on the first fault. Codes are stable: tests and the athlete's Claude
 read them. What each code means is the specification's table; here, which check owns it:
 
-- ``MEASURE_NOT_ON_LIST``, and a missing ``rests_on`` (``EPISODE_NO_FACT``): :func:`raw_faults`, on
-  the raw content BEFORE the format parses it (the format would answer either with ``FORMAT``).
+- ``MEASURE_NOT_ON_LIST``, a missing ``rests_on`` (``EPISODE_NO_FACT``) and a retired kind
+  (``FORMAT``, with what replaces it): :func:`raw_faults`, on the raw content BEFORE the format parses
+  it (the format would answer each with a bare ``FORMAT``).
 - ``VERDICT_NO_EVIDENCE``, ``REQUIRED_TEXT``, ``TEXT_CAP``: :func:`required_texts`, from the formats'
   ``missing_texts`` and ``text_faults``. A verdict text that is missing or blank is
   ``VERDICT_NO_EVIDENCE`` (the more specific code wins over ``REQUIRED_TEXT``); a text over its cap is
@@ -46,6 +47,7 @@ from traen.schemas.plan_items import (
     MEASURE_NAMES,
     NOT_STATED,
     PHASE_MAX_DAYS,
+    RETIRED_KINDS,
     VERDICT_STATUSES,
     VERDICT_TEXTS,
     ItemFormat,
@@ -97,9 +99,13 @@ MEASURE_FAULTS_SHOWN = 5
 
 
 def raw_faults(raw: dict) -> Fault | None:
-    """``MEASURE_NOT_ON_LIST`` for a measure off the closed list (an excluded name says so, a test
-    protocol with no review rule names the threshold instead); ``EPISODE_NO_FACT`` for an episode
-    with no ``rests_on``. Read on the raw content, before ``parse_item``."""
+    """``FORMAT`` for a kind on ``RETIRED_KINDS``, naming what replaces it; ``MEASURE_NOT_ON_LIST``
+    for a measure off the closed list (an excluded name says so, a test protocol with no review rule
+    names the threshold instead); ``EPISODE_NO_FACT`` for an episode with no ``rests_on``. Read on
+    the raw content, before ``parse_item``."""
+    retired = RETIRED_KINDS.get(raw.get("kind")) if isinstance(raw.get("kind"), str) else None
+    if retired is not None:
+        return Fault(code="FORMAT", message=retired)
     found = measure_faults(raw)
     if found:
         # The list itself is named once, by the refusal's repair.
@@ -117,10 +123,10 @@ def raw_faults(raw: dict) -> Fault | None:
 
 
 def required_texts(item: ItemFormat) -> Fault | None:
-    """The texts the item must state, and every text's cap. A verdict's ``evidence`` or ``outcome``
-    left out or blank is ``VERDICT_NO_EVIDENCE``; any other required text left out or blank (a
-    restriction's own texts, an answered ask's answer, a required text sent empty) is
-    ``REQUIRED_TEXT``; a text over its cap is ``TEXT_CAP``."""
+    """The texts the item must state, and every text's cap. A verdict's ``outcome`` left out or blank
+    is ``VERDICT_NO_EVIDENCE``; any other required text left out or blank (a restriction's own texts,
+    an answered ask's answer, a required text sent empty) is ``REQUIRED_TEXT``; a text over its cap is
+    ``TEXT_CAP``."""
     faults = text_faults(item)
     blank = [fault.path for fault in faults if fault.fault == "empty"]
     missing = missing_texts(item)
@@ -329,8 +335,8 @@ def closing_dated(before: dict, after: dict, *, kind: str) -> Fault | None:
 
 
 def verdict_rewritten(before: dict, after: dict, *, kind: str) -> Fault | None:
-    """``VERDICT_REWRITTEN`` when a closed gate or hypothesis has its status, evidence or outcome
-    changed. (An undo of the write that closed it may reopen it: the undo's own exemption.)"""
+    """``VERDICT_REWRITTEN`` when a concluded hypothesis has its status or outcome changed. (An undo of
+    the write that closed it may reopen it: the undo's own exemption.)"""
     if kind not in VERDICT_TEXTS or before.get("status") == "open":
         return None
     changed = [name for name in ("status", VERDICT_TEXTS[kind]) if before.get(name) != after.get(name)]

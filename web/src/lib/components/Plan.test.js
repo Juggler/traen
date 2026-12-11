@@ -12,7 +12,7 @@ const text = (html) => bare(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 describe("the Plan screen (P3-SPEC PR B)", () => {
   test("every section, in the owner's order", () => {
     const html = text(render(Plan, { props: { plan: fullPlan(), waiting: 1 } }).body);
-    const order = ["Due and open", "Season", "Weeks of Base 2", "In force", "Gates", "Open hypotheses", "Changes"]
+    const order = ["Due and open", "Season", "Weeks of Base 2", "In force", "Open hypotheses", "Changes"]
       .map((h) => html.indexOf(h));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -21,7 +21,7 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
   test("a due line says its state in words, never by colour alone, and never as a chip", () => {
     const body = bare(render(Plan, { props: { plan: fullPlan() } }).body);
     const html = text(body);
-    for (const words of ["Gate: Base 2 exit 5 days overdue", "Injury check 1 day overdue",
+    for (const words of ["Check: Base 2 exit 5 days overdue", "Injury check 1 day overdue",
       "Review: No downhill run repeats Today", "Check: Two swims a week hold CSS. In 14 days"]) expect(html).toContain(words);
     // DESIGN.md: chips only to choose, never to state (the design audit of 2026-12-03 counted about 25).
     expect(body).not.toMatch(/class="tag[ "]/);
@@ -85,21 +85,20 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     const html = text(render(Plan, { props: { plan: fullPlan() } }).body);
     expect(html).toContain("No downhill run repeats Restriction Set by Clinician Sports Run Lifts when Two weeks");
     expect(html).toContain("Review Wed 25 Nov");
-    expect(html).toContain("Set by Your Claude Sports All sports Phase Base 2");
+    expect(html).toContain("Friday evenings stay free Plan rule Set by You Sports All sports Phase Base 2");
+    expect(html).not.toContain("Set by Your Claude");
     expect(html).toContain("Review Standing");
   });
 
-  test("a gate's measures as written and today, in a table with headers", () => {
-    const html = bare(render(Plan, { props: { plan: fullPlan() } }).body);
-    expect(html).toMatch(/<th scope="col"[^>]*>When written<\/th>/);
-    expect(text(html)).toContain("CSS 1:22 /100 m 1:21 /100 m");
-    expect(text(html)).toContain("Longest session, bike 2:05 h –");
-    expect(text(html)).toContain("When written: Thu 12 Nov.");
+  test("a hypothesis's measures as written and today", () => {
+    const html = text(render(Plan, { props: { plan: fullPlan() } }).body);
+    expect(html).toContain("CSS when written: 1:22 /100 m, today: 1:21 /100 m");
+    expect(html).toContain("Longest session, bike when written: 2:05 h");
   });
 
-  // How late a check is, Due and open says once; a gate and a hypothesis say their check day alike,
-  // passed or not (the critic of 2026-12-03 read "4 days overdue" and "Check was Sun 29 Nov" as two facts).
-  test("a gate and a hypothesis say their check day alike, passed or not", () => {
+  // How late a check is, Due and open says once; a hypothesis says its check day, passed or not (the
+  // critic of 2026-12-03 read "4 days overdue" and "Check was Sun 29 Nov" as two facts).
+  test("a hypothesis says its check day, passed or not", () => {
     const html = text(render(Plan, { props: { plan: fullPlan() } }).body);
     expect(html).toContain("Two swims a week hold CSS. Check Sun 15 Nov");
     expect(html).toContain("The lower saddle helps. Check Sat 12 Dec");
@@ -124,45 +123,20 @@ describe("the Plan screen (P3-SPEC PR B)", () => {
     expect(html).not.toMatch(/<p class="body[^"]*\bclamp\b[^"]*">Reason 1\./);
   });
 
-  test("the gates with a check day show, at least three, and the rest fold behind All gates", () => {
-    const plan = fullPlan();
-    const undated = (n) => ({ ...plan.gates[0], id: `i_u${n}`, title: `Standing ${n}`, due_on: null });
-    plan.gates.push(undated(1), undated(2), undated(3));
-    const html = text(render(Plan, { props: { plan } }).body);
-    expect(html).toContain("Standing 2");
-    expect(html).not.toContain("Standing 3");
-    expect(html).toContain("All gates (4)");
-    plan.gates.splice(1, 0, { ...plan.gates[0], id: "i_g9", title: "Dated", due_on: "2026-12-20" },
-                      { ...plan.gates[0], id: "i_g8", title: "Dated too", due_on: "2026-12-27" });
-    const more = text(render(Plan, { props: { plan } }).body);
-    expect(more).toContain("Dated too");
-    expect(more).not.toContain("Standing 1");
-    expect(more).toContain("All gates (6)");
-  });
-
   test("a due line with its item below is a control that goes to it", () => {
     const html = bare(render(Plan, { props: { plan: fullPlan() } }).body);
-    expect(html).toMatch(/<button type="button" class="jump[^"]*">\s*<span class="ititle[^"]*">Gate: Base 2 exit<\/span>/);
+    expect(html).toMatch(/<button type="button" class="jump[^"]*">\s*<span class="ititle[^"]*">Check: Base 2 exit<\/span>/);
     expect(html).toMatch(/<button type="button" class="jump[^"]*">\s*<span class="ititle[^"]*">Review: No downhill run repeats/);
     // An injury check has no item on this screen: a line, not a control.
     expect(html).not.toMatch(/class="jump[^"]*">\s*<span class="ititle[^"]*">Injury check/);
     expect(html).toMatch(/<li[^>]*id="item-i_g"/);
   });
 
-  test("a gate due above is open; any other folds to its title, check day and check", () => {
-    const plan = fullPlan();
-    plan.gates.push({ ...plan.gates[0], id: "i_g2", title: "Build 1 exit", due_on: null, check: "FTP 280 W." });
-    const html = bare(render(Plan, { props: { plan } }).body);
-    expect(html).toMatch(/aria-expanded="true" aria-controls="gate-i_g"/);
-    expect(html).toMatch(/aria-expanded="false" aria-controls="gate-i_g2"/);
-    expect(text(html)).toContain("Build 1 exit No check date About Base 2 FTP 280 W.");
-    expect((text(html).match(/If it passes/g) ?? []).length).toBe(1);
-  });
-
   test("empty sections are left out", () => {
-    const plan = { ...fullPlan(), due: [], gates: [], hypotheses: [], changes: [] };
+    const plan = { ...fullPlan(), due: [], hypotheses: [], changes: [] };
     const html = text(render(Plan, { props: { plan } }).body);
-    for (const h of ["Due and open", "Gates", "Open hypotheses", "Changes"]) expect(html).not.toContain(h);
+    for (const h of ["Due and open", "Open hypotheses", "Changes"]) expect(html).not.toContain(h);
+    expect(html).not.toContain("Gates");
     expect(html).toContain("In force");
   });
 

@@ -48,7 +48,8 @@ WEEK_KEY_PATTERN = "^[0-9]{4}-W[0-9]{2}$"
 
 
 class PlanItem(Base):
-    """One item, at its current revision: a rule, a gate, a goal, a week, a note and the other kinds.
+    """One item, at its current revision: a rule, a goal, a week, a note and the other kinds (a
+    retired kind's rows stay as history, ``plan_items.RETIRED_KINDS``).
 
     ``is_open`` is derived by the write path from the kind and the status, and read by the brief and the
     counts view; ``due_on`` is the one date the due list sorts by; ``week_key`` is set on a week item only.

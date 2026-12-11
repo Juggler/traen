@@ -17,7 +17,7 @@ describe("the Plan screen's words", () => {
     expect(dueState({ state: "soon", days: 8 })).toBe("In 8 days");
   });
 
-  test("a gate's and a hypothesis's check day read alike, passed or not", () => {
+  test("a hypothesis's check day, or its absence", () => {
     expect(checkDay("2026-11-28")).toBe("Check Sat 28 Nov");
     expect(checkDay(null)).toBe("No check date");
   });

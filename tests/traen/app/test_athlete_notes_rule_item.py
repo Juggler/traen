@@ -1,4 +1,6 @@
-"""The skill's rule item carries the owner's two answers of 2026-11-22 (the science post-review's wording)."""
+"""The skill's rule item: a rule holds what the coach cannot decide, changes without an approval round,
+and a clinician's limit on training still moves only on the clinician's word (WORKLOG D259; the owner's
+answers of 2026-11-22 for the clinician's part). The gate kind is retired (D260), so the skill names none."""
 
 from __future__ import annotations
 
@@ -12,20 +14,24 @@ def _rule_item() -> str:
     """The numbered point on rules, found by its opening words, so a renumbering of the list moves it whole."""
     body = SKILL.read_text(encoding="utf-8")
     points = [" ".join(p.split()) for p in re.split(r"\n\d+\. ", body)[1:]]
-    (item,) = [p for p in points if p.startswith("A gate lifts no rule by itself.")]
+    (item,) = [p for p in points if p.startswith("A rule holds only what you cannot decide:")]
     return item
 
 
-def test_a_rule_ends_on_the_athletes_word_except_a_clinicians_limit_on_training():
+def test_a_clinicians_limit_on_training_moves_only_on_the_clinicians_word():
     item = _rule_item()
-    assert "The athlete's word is enough, except that a clinician's limit on what or how much they may train" in item
+    said = item.replace("A clinician's", "a clinician's")
+    assert ("a clinician's limit on what or how much they may train is loosened or ended only on the clinician's "
+            "word") in said
     assert "relayed, or given ahead as a condition now met" in item
     assert "a clinician's cue or advice is no such limit" in item
-    assert "a waived gate is never written as passed" in item
-    assert "one with a clinical criterion only on that criterion" not in item
 
 
-def test_a_new_rule_is_only_what_the_claude_could_not_reach_itself():
+def test_a_rule_changes_without_an_approval_round():
     item = _rule_item()
-    assert "Propose a new rule only for what you could not know or reach yourself" in item
-    assert "This test ends no rule in force." in item
+    assert "then tell the athlete what changed; no approval is needed" in item
+    assert "agrees" not in item and "Propose a new rule" not in item
+
+
+def test_the_skill_names_no_gate():
+    assert not re.search(r"\bgates?\b", SKILL.read_text(encoding="utf-8"), re.IGNORECASE)

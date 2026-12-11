@@ -771,8 +771,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** goal priority, phases, the week hours range; **Status:** current
 
 ### E-S82: The plan store's week roles, gate, hypothesis, episode and rule vocabularies have no source
-- **Claim:** step, repeat, unload and hold (skill rule 8), the gate statuses, the hypothesis outcomes (skill rule 6)
-  and the rule classes are product vocabularies. Only taper (E-S21) and a practitioner rest week (E-S81) have support.
+- **Claim:** step, repeat, unload and hold (skill rule 8), the gate statuses (the kind retired 2026-12-11, WORKLOG
+  D260), the hypothesis outcomes (skill rule 6) and the rule classes are product vocabularies. Only taper (E-S21) and a practitioner rest week (E-S81) have support.
   No endurance-specific deload source was found (Bell 2023 covers strength and physique, read as an abstract
   paraphrase).
 - **Source:** none

@@ -68,13 +68,6 @@ def test_a_hypothesis_claim_is_sealed_and_a_closed_one_changes_in_nothing():
     assert refusal(closed, {**closed, "evidence": "more"}, kind="hypothesis", today=TODAY)
 
 
-def test_a_closed_gate_changes_in_nothing():
-    open_ = _c("gate")
-    assert refusal(open_, {**open_, "title": "x"}, kind="gate", today=TODAY) is None
-    passed = _c("gate", status="passed", evidence="made-up")
-    assert refusal(passed, {**passed, "title": "x"}, kind="gate", today=TODAY)
-
-
 def test_a_review_may_only_be_withdrawn():
     review = _c("review")
     assert refusal(review, {**review, "status": "withdrawn"}, kind="review", today=TODAY) is None
