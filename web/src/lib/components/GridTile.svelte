@@ -1,7 +1,8 @@
 <script>
   // One item in a day of the Calendar's grid (the desktop calendar's D4): a planned session, or an
-  // activity no session claimed. An outlined item on the grid's sheet, never a card in a card: the
-  // control's edge (3:1), the input radius, no shadow; a thin left edge in its state's colour once it
+  // activity no session claimed. A quiet card on the grid's sheet, as the desktop's mockup draws one
+  // (DESIGN.md, "Desktop"): a light edge, the inner radius, no shadow, its title naming it as every card's
+  // does, and the control's edge (3:1) under the pointer; a thin left edge in its state's colour once it
   // has one (done, partial or modified, missed). Its sport's glyph in a column of its own, the title
   // beside it on up to three lines, then its figures (gridView.js's `tileFigures`, `activityFigures`)
   // as lines of whole items: a line wraps between its items, never inside one, and an item that moves
@@ -45,13 +46,14 @@
 <style>
   .tile { position: relative; display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 0;
           padding: var(--space-2) calc(var(--space-2) - 2px) var(--space-2) calc(var(--space-2) + 2px);
-          border: 1px solid var(--border-control); border-radius: var(--r-input); background: var(--surface);
+          border: 1px solid var(--border-2); border-radius: var(--r-inner); background: var(--surface);
           text-align: left; color: var(--ink-1); font: 500 var(--fs-meta)/1.3 var(--font-ui); }
   button.tile { cursor: pointer; }
+  button.tile:hover { border-color: var(--border-control); }
   button.tile:hover .title { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
   button.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  /* An activity the device did not record opens nothing: its edge only draws it. */
-  .tile.still { border-color: var(--border-2); }
+  /* An activity the device did not record opens nothing: its edge only draws it, the sheet's hairline. */
+  .tile.still { border-color: var(--border-1); }
   /* The state's thin edge: done green, partial and modified amber, missed red (never alone: its word). */
   .tile.done, .tile.partial, .tile.modified, .tile.missed { border-left-width: 3px; padding-left: var(--space-2); }
   .tile.done { border-left-color: var(--done); }
