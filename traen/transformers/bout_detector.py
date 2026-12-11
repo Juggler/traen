@@ -814,8 +814,9 @@ AEROBIC_MERGE_MAX_CLIMB_SHARE = 0.25
 #: last bouts and dilutes the bouts' share (:data:`AEROBIC_MERGE_MAX_CLIMB_SHARE`). So the merge is
 #: refused, too, when this many bouts or more each hold that share of their own graded seconds at
 #: :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or steeper: repeated climbs are reps. A product heuristic,
-#: unsourced (a rep set is three or more). The production dry run of 2026-12-11 merged 32 of 423 runs
-#: since 2024, every one a planned easy or long run (intensity 0.62-0.82); it does not count refusals.
+#: unsourced (a rep set is three or more). The final code's production dry run of 2026-12-11 merged 33 of
+#: 423 runs since 2024, every one a planned easy or long run (intensity 0.62-0.82); this rule kept two hilly
+#: 20-25 min easy runs as reps, which carry no decoupling figure either way.
 AEROBIC_MERGE_CLIMBING_BOUTS = 3
 
 #: The grade, in percent, from which a run's second counts as climbing for

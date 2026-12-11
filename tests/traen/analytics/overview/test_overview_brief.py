@@ -62,7 +62,7 @@ def _activity(s, *, sport: SportType, start: dt.datetime, minutes: int, km: floa
                         generated_by="test", distance_km=km, load_score=load, **fields)
 
 
-def _seed(athlete: uuid.UUID, *, days: int = 120) -> None:
+def _seed(athlete: uuid.UUID, *, days: int = 120, ftp_age: int = 10) -> None:
     with use_athlete(athlete), open_session() as s:
         today = athlete_today()
         for back in range(days):
@@ -108,7 +108,7 @@ def _seed(athlete: uuid.UUID, *, days: int = 120) -> None:
                     date=day, metric=metric, value=value, unit=unit, status=WellnessStatus.OBSERVED,
                     source_kind=source_kind, evidence_tier=tier, quality={}, source_endpoint="test",
                 ))
-        add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 287.0, "W", today - dt.timedelta(days=10),
+        add_candidate(s, AnchorSport.CYCLING, AnchorId.FTP, 287.0, "W", today - dt.timedelta(days=ftp_age),
                       derivation_method="test fixture", evidence_ref={"recorded_via": "test"},
                       protocol_quality=ProtocolQuality.ACCEPTABLE)
         s.add(PlanMacro(
@@ -176,6 +176,21 @@ def test_the_brief_carries_the_measured_history_and_the_pipeline_ftp(athlete):
     assert "date\tdow\tsessions\tend\tmin\tload\tctl\tatl\ttsb\thrv\trhr\tsleep_h\tkg\n" in text
     assert "month\tdays\twi\thrv\trhr\tsleep_h\tkg\tendur\n" in text
     assert "bb_hi" not in text and "stress 0-100" not in text
+
+
+def test_a_zone_table_caption_names_its_anchors_status_when_not_current():
+    """D247: a stale-admitted FTP scores the power table as a current one would, so the caption says
+    it is stale; the HR caption no longer calls its zones a different set from section 2's."""
+    _seed(provision_user(SUBJECT), days=30, ftp_age=130)
+    text = _run()
+    assert "bike\tftp\tstale\t287 W" in text
+    assert "Coggan zones of today's FTP 287 W, stale (Z1 " in text
+    assert "a different set from section 2" not in text
+
+
+def test_a_current_anchors_caption_names_no_status(athlete):
+    text = _run()
+    assert "Coggan zones of today's FTP 287 W (Z1 " in text
 
 
 def test_a_session_imported_from_the_athletes_own_log_is_its_own_source(athlete):

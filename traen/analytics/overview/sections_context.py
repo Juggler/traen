@@ -331,7 +331,7 @@ def published_evidence_rows(rows: list[tuple]) -> list[tuple]:
     ]
 
 
-def _status_of(data: OverviewData, field: str) -> str | None:
+def anchor_status_of(data: OverviewData, field: str) -> str | None:
     """A resolver field's anchor's one status today (``threshold_state.status``)."""
     standing = data.anchor_status.get(RESOLVER_TO_ANCHOR[field][1]) if field in RESOLVER_TO_ANCHOR else None
     return standing.status.value if standing is not None else None
@@ -463,7 +463,7 @@ def thresholds(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Over
         lines.append(tsv(
             ("anchor", "status", "value", "use", "source", "date"),
             [
-                (field_name(field), _status_of(data, field), anchor_display(field, anchor.value),
+                (field_name(field), anchor_status_of(data, field), anchor_display(field, anchor.value),
                  (LOAD_USE if field in _LOAD_FIELDS else SYNC_USE).get(anchor.status, anchor.status),
                  anchor.source, anchor.source_date)
                 for field, anchor in data.load_anchors.items()
@@ -551,7 +551,7 @@ def yardstick_text(data: OverviewData, prep: Prepared) -> str:
         anchor = data.load_anchors.get(field)
         if anchor is None:
             return ""
-        status = _status_of(data, field)
+        status = anchor_status_of(data, field)
         return (
             f" ({f'{status}; ' if status else ''}{LOAD_USE.get(anchor.status, anchor.status)}, "
             f"{anchor.source_date})"

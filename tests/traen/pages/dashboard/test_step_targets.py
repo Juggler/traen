@@ -318,8 +318,8 @@ def test_swim_pace_per_100_m_from_a_css_offset_and_a_percent():
     assert (main_set.label, main_set.count, main_set.set_total) == ("8 × 100", 8, "800 m")
     assert _absolute(swim["Hold CSS plus five"]) == ("1:25", "/100 m", "CSS +5 s/100 m", "CSS 1:20 /100 m")
     assert swim["Rest"].measure == "20 s" and swim["Rest"].intensity_target is None
-    # A named CSS band: 85–95 % of CSS speed, 1:24 to 1:34 per 100 m, the faster pace first.
-    assert _absolute(swim["Warm-up"]) == ("1:24–1:34", "/100 m", "Endurance", "CSS 1:20 /100 m")
+    # A named CSS band: 85–90 % of CSS speed (D256), 1:29 to 1:34 per 100 m, the faster pace first.
+    assert _absolute(swim["Warm-up"]) == ("1:29–1:34", "/100 m", "Endurance", "CSS 1:20 /100 m")
     steady = _steps(sessions["s_cssswim001"])["Steady"]
     assert _absolute(steady) == ("1:24", "/100 m", "95% CSS", "CSS 1:20 /100 m")
 
@@ -495,7 +495,7 @@ def test_every_range_reads_low_number_first_and_an_open_band_keeps_its_form():
     written = {name: (step.intensity_target.value, step.intensity_target.unit) for name, step in steps.items()}
     assert written == {
         "Pace Z1": ("≥5:08", "/km"), "Pace Z2": ("4:33–5:08", "/km"), "Pace Z5c": ("≤3:36", "/km"),
-        "CSS Recovery": ("≥1:34", "/100 m"), "CSS Endurance": ("1:24–1:34", "/100 m"),
+        "CSS Recovery": ("≥1:34", "/100 m"), "CSS Endurance": ("1:29–1:34", "/100 m"),
         "CSS Sprint": ("≤1:14", "/100 m"),
         "Watts Z1": ("<138", "W"), "Watts Z2": ("138–188", "W"), "Watts Z6": ("≥300", "W"),
         "HR Z1": ("<143", "bpm"), "HR Z2": ("143–151", "bpm"), "HR Z5c": ("≥178", "bpm"),
@@ -550,14 +550,17 @@ def test_swim_distance_steps_resolve_with_a_css_anchor():
     assert len(segments) == 1 + 6 + 2 * 8 + 1
     assert all(s.unresolved is None for s in segments)
     warm_up, drill, rep, rest, cool_down = segments[0], segments[1], segments[7], segments[8], segments[-1]
-    assert warm_up == ProfileSegmentView(duration_s=266.7, intensity=0.9, zone_rank=2)  # 300 m at Endurance's 90 %
+    # 300 m at Endurance's 87.5 % (0.85-0.90 since D256).
+    assert warm_up == ProfileSegmentView(duration_s=274.3, intensity=0.875, zone_rank=2)
     assert drill == ProfileSegmentView(duration_s=61.5)                      # untargeted: the estimator's default
-    assert rep == ProfileSegmentView(duration_s=85.0, intensity=0.941, zone_rank=2)  # 1:25 /100 m: Endurance
+    # 1:25 /100 m is 94 % of CSS speed: the Tempo zone (0.90-0.95 since D256, E-S249), in Z3's colour.
+    assert rep == ProfileSegmentView(duration_s=85.0, intensity=0.941, zone_rank=3)
     assert rest == ProfileSegmentView(duration_s=20.0)
     # RPE 1–2: the estimator's RPE pace in the swim's own zone system (session stimulus
     # W2a), as the derived duration times it. The range reads its midpoint, 1.5, Coggan's L1
-    # (E-S129): 400 m at 80 % of CSS speed, the Recovery zone (at the range's top it read 90 %).
-    assert cool_down == ProfileSegmentView(duration_s=400.0)
+    # (E-S129): 400 m at 82.5 % of CSS speed, the Recovery zone read by the open-bottom rule
+    # (0.80-0.85 since D256; at the range's top it read Endurance).
+    assert cool_down == ProfileSegmentView(duration_s=387.9)
 
 
 def test_swim_distance_steps_are_unresolved_without_a_css_anchor():

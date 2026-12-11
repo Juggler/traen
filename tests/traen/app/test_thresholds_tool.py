@@ -75,7 +75,7 @@ def test_every_sport_is_served_when_none_is_named():
     css = zones["css"]
     assert css["anchor"] == "1:35/100m"
     # A pace zone's fractions are of SPEED: the lower bound is the slower pace.
-    assert "Endurance\t85-95%\t1:52-1:40/100m" in css["bands"].splitlines()
+    assert "Endurance\t85-90%\t1:52-1:46/100m" in css["bands"].splitlines()  # 0.85-0.90 since D256
     assert "Recovery\t<85%\tslower than 1:52/100m" in css["bands"].splitlines()
 
 

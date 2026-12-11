@@ -139,8 +139,8 @@ session for the VO2max count, and the compatibility table does not check it.
   HARD     Bike:  threshold, vo2max, anaerobic, sprint, over_under, test
            Run:   threshold, vo2max, speed, hills, test
            Swim:  threshold_css, vo2_aerobic_power, sprint_speed, test
-  QUALITY  Bike:  sweet_spot
-           Run:   —
+  QUALITY  Bike:  sweet_spot, tempo
+           Run:   tempo (WORKLOG D255(a), E-S240)
            Swim:  —
 
 Strength and Other: always "easy" here (no workout_type intensity signal) —
@@ -219,7 +219,7 @@ _HARD_BY_SPORT: dict[str, frozenset[str]] = {
 # Work the coaching doctrine treats as a real quality stimulus but whose recovery
 # cost does not earn the hard-session spacing rules. Issue #227.
 #
-# Bike sweet spot is the only member, and it is here because the doctrine said so in
+# Bike sweet spot was the first member, and it is here because the doctrine said so in
 # three places (the project's cycling-sessions and block-design skills, deleted on
 # 2026-10-29 with the in-app agents; git keeps them at
 # `7add7cbe:.claude/skills/<name>/SKILL.md`):
@@ -234,17 +234,20 @@ _HARD_BY_SPORT: dict[str, frozenset[str]] = {
 # (the cycling-sessions sweet-spot reference) — the property the 48 h and
 # consecutive-day rules exist to protect against.
 #
-# Deliberately EMPTY for run and swim, and deliberately without bike/run `tempo`
-# or swim `race_pace`. Issue #227 verified the sweet-spot mismatch only, and the
-# word "tempo" does not mean one thing across sports (the served bike zone table
-# puts tempo at Z3, 76-87 % FTP, below sweet spot; the block-design archetype
-# table calls a "tempo run" sustained threshold exposure). Widening this set is a
-# doctrine question that needs its own citation, not a convenience.
-_QUALITY_BIKE = frozenset({"sweet_spot"})
+# Run and bike `tempo` joined it with their own citation (WORKLOG D255(a), E-S240): work above
+# the first ventilatory threshold delayed autonomic recovery about as much at threshold as in
+# intervals, while below it recovery took 5-10 min even after 2 h (Seiler 2007); a tempo run
+# (Friel run Z3) and bike tempo (Coggan L3, 0.75-0.90 FTP) sit above a group VT1 (about 0.70 of
+# critical power). So both are a real stimulus to count. Quality, not hard: nothing measured makes
+# a spacing claim for them, so the spacing rules do not read them. Swim `race_pace` stays out
+# (no citation), and the word "tempo" still means different things across sports (bike Z3 sits
+# below sweet spot; a "tempo run" is sustained work near threshold).
+_QUALITY_BIKE = frozenset({"sweet_spot", "tempo"})
+_QUALITY_RUN = frozenset({"tempo"})
 
 _QUALITY_BY_SPORT: dict[str, frozenset[str]] = {
     "bike": _QUALITY_BIKE,
-    "run": frozenset(),
+    "run": _QUALITY_RUN,
     "swim": frozenset(),
     "strength": frozenset(),
     "other": frozenset(),
@@ -369,8 +372,9 @@ def is_quality_session(session: PlannedSession) -> bool:
 
     The QUALITY-EXPOSURE question: does this week train what its phase is for.
     Broader than `is_hard_session` by exactly the sub-threshold quality types —
-    bike sweet spot today. Says nothing about above-threshold minutes. Reads the
-    EFFECTIVE intensity, as ``is_hard_session`` does.
+    bike sweet spot and tempo, run tempo (``QUALITY_BY_SPORT``, WORKLOG D255(a)). Says
+    nothing about above-threshold minutes. Reads the EFFECTIVE intensity, as
+    ``is_hard_session`` does.
     """
     return _effective_intensity(session) in ("hard", "quality")
 

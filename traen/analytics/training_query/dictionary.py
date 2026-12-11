@@ -298,9 +298,10 @@ TABLES: tuple[Table, ...] = (
     ),
     Table(
         "thresholds", "table",
-        "One row per threshold anchor and period it stood at one value, as the selection pipeline chose it "
-        "on each month start over the last 24 months and today. A period starts on its evidence_date when "
-        "that falls between two samples, else on the sample that first saw it.",
+        "One row per threshold anchor and period it stood at one value and status, as the selection "
+        "pipeline stated it (what thresholds states) on each month start over the last 24 months and today. "
+        "A period starts on its evidence_date when that falls between two samples, else on the sample that "
+        "first saw it.",
         "sport, anchor, valid_from",
         "activities by sport and date BETWEEN valid_from AND coalesce(valid_to, date).",
         (
@@ -310,8 +311,9 @@ TABLES: tuple[Table, ...] = (
             _c("value", "REAL", None, "The value, in unit.", TRAEN),
             _c("unit", "TEXT", None, "The value's unit (W, bpm, m/s …); a pace anchor is a speed.", TRAEN),
             _c("display", "TEXT", None, "The value as the athlete reads it (a pace as m:ss /km).", TRAEN),
-            _c("selection", "TEXT", None, "authoritative, or provisional (thin evidence).", TRAEN,
-               "authoritative, provisional"),
+            _c("status", "TEXT", None, "current: zones and targets are built from it; stale: the best evidence "
+               "on record is past its band, nothing prescribes from it; provisional: shown for reference, sets "
+               "nothing.", TRAEN, "current, stale, provisional"),
             _c("source", "TEXT", None, "What the evidence was.", TRAEN,
                "protocol_test, lab_test, race_derived, workout_derived, submax_model, vendor_estimate, "
                "manual_entry"),

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import structlog
 from sqlalchemy import func, select
@@ -17,6 +17,8 @@ from traen.analytics.threshold_state.candidates import (
     stored_candidates_for_sport,
     workout_candidates_for_sport,
 )
+from traen.analytics.threshold_state.config import PROTOCOL_LOOKBACK_DAYS
+from traen.analytics.threshold_state.horizon import LOOKBACK_DAYS, lookback_leaves_on, read_day
 from traen.analytics.threshold_state.models import (
     AnchorConfidence,
     AnchorFamily,
@@ -26,11 +28,13 @@ from traen.analytics.threshold_state.models import (
     ConfidenceLevel,
     Interpretation,
     RawEvidence,
+    SelectionStatus,
     SportThresholdState,
     ThresholdStateResult,
     UseCaseRecommendation,
 )
 from traen.analytics.threshold_state.selector import (
+    TRUSTWORTHY_SOURCES,
     score_confidence,
     select_authoritative,
 )
@@ -97,7 +101,7 @@ def _resolve_sports(
 ) -> list[AnchorSport]:
     if sports:
         return sports
-    cutoff = (as_of - timedelta(days=365)).date()
+    cutoff = read_day(as_of) - timedelta(days=LOOKBACK_DAYS)
     # The sports in the enum's order, whichever read found them: neither read orders its rows,
     # so the order they came back in would set the order of every per-sport list a tool prints.
     if bulk_memo_reads():
@@ -300,7 +304,7 @@ def _get_threshold_state_uncached(
         overshoot_map = {"bike": AnchorId.FTP, "run": AnchorId.THRESHOLD_PACE, "swim": AnchorId.CSS}
         overshoot_anchor_ids = {
             overshoot_map[s]
-            for s in (chronic_overshoot_sports(db, as_of=as_of.date()) if include_execution_flags else ())
+            for s in (chronic_overshoot_sports(db, as_of=read_day(as_of)) if include_execution_flags else ())
             if s in overshoot_map
         }
     except SQLAlchemyError:
@@ -363,6 +367,26 @@ def _get_threshold_state_uncached(
         for c in all_cands:
             if c.anchor_id in by_anchor:
                 by_anchor[c.anchor_id].append(c)
+        # The lookback notice (D252) is a STORED row's: one is read for LOOKBACK_DAYS from its own date. A derived
+        # recorded test is re-derived from the last PROTOCOL_LOOKBACK_DAYS of workouts on every read, so it leaves
+        # on its own clock, the day after its 90th: it gives no notice, and holds a stored row's off only while it
+        # is still read on the day that row leaves (a newer one gone at day 91 silenced the stored row's for good;
+        # the code review).
+        stored_ids = {id(c) for c in stored}
+
+        def read_until(c) -> date:
+            if id(c) in stored_ids:
+                return lookback_leaves_on(c.source_date)
+            return c.source_date + timedelta(days=PROTOCOL_LOOKBACK_DAYS + 1)
+
+        def leaves_alone(a) -> bool:
+            """Whether the selected stored ``a`` leaves the lookback with nothing newer still read."""
+            gone = lookback_leaves_on(a.source_date)
+            return not any(
+                c.anchor_id == a.anchor_id and c.source_type in TRUSTWORTHY_SOURCES
+                and c.source_date > a.source_date and read_until(c) > gone
+                for c in all_cands
+            )
 
         # Order newest first and, for a targeting read, drop stale evidence. Selection, confidence,
         # retest readiness and the action flags see every remaining candidate; the caller's
@@ -383,7 +407,7 @@ def _get_threshold_state_uncached(
 
         def _count_in_120() -> int:
             if bulk_memo_reads():
-                cutoff = (as_of - timedelta(days=120)).date()
+                cutoff = read_day(as_of) - timedelta(days=120)
                 return sum(r.sport == sport and r.source_date >= cutoff for r in stored_candidate_rows(db))
             return (
                 db.execute(
@@ -391,7 +415,7 @@ def _get_threshold_state_uncached(
                     .select_from(ThresholdAnchorCandidate)
                     .where(
                         ThresholdAnchorCandidate.sport == sport,
-                        ThresholdAnchorCandidate.source_date >= (as_of - timedelta(days=120)).date(),
+                        ThresholdAnchorCandidate.source_date >= read_day(as_of) - timedelta(days=120),
                     )
                 ).scalar()
                 or 0
@@ -399,11 +423,20 @@ def _get_threshold_state_uncached(
 
         any_in_120 = memoized(("any_candidate_in_120", tenant_key(), sport, as_of), _count_in_120) > 0
 
+        leaves = {
+            a.anchor_id: lookback_leaves_on(a.source_date)
+            for a in anchors
+            if a.selection_status is SelectionStatus.AUTHORITATIVE
+            and a.candidate is not None and id(a.candidate) in stored_ids
+            and a.source_date is not None and leaves_alone(a)
+        }
         actions = build_action_flags(
             anchors,
             confidences,
             data_gap_sport=None if any_in_120 else sport_word(sport),
             execution_overshoot_anchors=overshoot_anchor_ids,
+            read_day=read_day(as_of),
+            lookback_leaves=leaves,
         )
 
         use_case_recs = _use_case_recommendations(anchors, confidences, sport)

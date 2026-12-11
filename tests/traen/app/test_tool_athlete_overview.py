@@ -243,8 +243,8 @@ def test_the_thresholds_section_names_the_served_zones_with_their_bounds(athlete
     ) in text
     # No CSS on record: the names a swim target may use, and no bounds.
     assert (
-        "swim pace, of: css: Recovery | Endurance | Threshold | VO2max | Sprint (unsupported — no anchor on record"
-        in text
+        "swim pace, of: css: Recovery | Endurance | Tempo | Threshold | VO2max | Sprint "
+        "(unsupported — no anchor on record" in text
     )
     # No other zone schema's names reach the brief (WP36 removed the last one).
     for schema in ("cycling_ftp7", "running_lthr5", "swimming_css_bands", "three_band_operational"):
@@ -292,8 +292,8 @@ def test_a_stale_anchor_gives_reference_bounds_labelled_as_stale(athlete):
     text = _call(sections=["thresholds"])["text"]
     line = next(line for line in text.splitlines() if line.startswith("swim pace, of: css"))
     assert "CSS 1:30 /100 m, stale — reference only, not a current anchor" in line
-    # 90 s/100 m: Threshold is 95-102 % of CSS speed, so 1:28-1:35, fastest first.
-    assert "Threshold 1:28-1:35" in line and line.endswith("Sprint …-1:23")
+    # 90 s/100 m: Tempo is 90-95 % of CSS speed and Threshold 95-102 % (D256), fastest first.
+    assert "Tempo 1:35-1:40 | Threshold 1:28-1:35" in line and line.endswith("Sprint …-1:23")
 
 
 # ── the published definition ────────────────────────────────────────────────

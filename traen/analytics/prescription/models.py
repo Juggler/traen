@@ -115,9 +115,9 @@ class PrescriptionAnalysis(BaseModel):
     #: checkable, or the threshold/VO2max seam note that made it compatible.
     reason: str | None = None
     label_intensity: Intensity
-    #: The structure's word, set only when the structure counts (:attr:`structure_counts`):
-    #: an ``approximate`` session's RPE reading shows in its class and minutes, for
-    #: information, and is never structure-hard.
+    #: The structure's word: by its reading when the structure counts (:attr:`structure_counts`),
+    #: and for an ``approximate`` session by its authored RPE alone (7 or more on 10 min of work,
+    #: WORKLOG D255); that session's RPE reading shows in its class and minutes, for information.
     structure_hard: bool = False
     structure_hard_reason: str | None = None
     effective_intensity: Intensity
@@ -129,9 +129,10 @@ class PrescriptionAnalysis(BaseModel):
     def structure_counts(self) -> bool:
         """Whether the structure's reading binds: a ``clean`` resolution with a class,
         the mismatch flag's own evidence bar (fallback minutes within 15 %). Only then
-        does it make a session hard (and so key) or count it as a VO2max session. An
+        does its reading make a session hard (and so key) or count it as a VO2max session. An
         ``approximate`` session's minutes rest on the RPE tables' population averages
         (about +/-2 points between people, V-B4) and move with conventions, so they
         carry no binding consequence the flag itself would not carry: the label's word
-        stands (the session stimulus W1b continuation, after the phase-4 census)."""
+        stands (the session stimulus W1b continuation, after the phase-4 census), unless
+        the author's own rating says hard (WORKLOG D255, ``analysis._authored_hard``)."""
         return self.resolution == "clean" and self.computed_class is not None

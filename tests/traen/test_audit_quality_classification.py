@@ -72,9 +72,9 @@ def _spacing(sessions):
 def test_the_three_classes_are_distinct_and_the_sets_do_not_overlap():
     for sport, quality in QUALITY_BY_SPORT.items():
         assert not (quality & HARD_BY_SPORT[sport]), sport
-    assert QUALITY_BY_SPORT["bike"] == frozenset({"sweet_spot"})
-    # Deliberately empty: issue #227 verified the sweet-spot mismatch only.
-    assert QUALITY_BY_SPORT["run"] == frozenset()
+    # Sweet spot (issue #227) and, with their own citation, run and bike tempo (WORKLOG D255(a), E-S240).
+    assert QUALITY_BY_SPORT["bike"] == frozenset({"sweet_spot", "tempo"})
+    assert QUALITY_BY_SPORT["run"] == frozenset({"tempo"})
     assert QUALITY_BY_SPORT["swim"] == frozenset()
 
     week = parse_week_text(week_yaml(_ISO, [
@@ -120,6 +120,23 @@ def test_sweet_spot_only_week_is_quality_exposure_without_hard_spacing():
     assert section.quality_count_total == 1 and section.hard_count_total == 0
     # It buys no 48 h shadow and appears in no hard-session list.
     assert spacing.hard_sessions == []
+
+
+def test_a_run_tempo_is_quality_counted_and_never_spaced_as_hard():
+    """WORKLOG D255(a) (E-S240): a tempo run, above a group VT1, is a quality stimulus. It counts in
+    the recovery section's quality count and is absent from spacing's hard list: quality makes no
+    spacing claim. A bike tempo likewise."""
+    sessions = [
+        endurance_session(sport="run", day="tue", minutes=50, workout_type="tempo", sid="s_tmp0000001", percent=88.0),
+        _bike("thu", "s_tmp0000002", workout_type="tempo", percent=80.0),
+        _endurance("sun", "s_tmp0000003"),
+    ]
+    section = _recovery(sessions)
+    spacing = _spacing(sessions)
+
+    assert section.quality_count_by_sport == {"run": 1, "bike": 1} and section.hard_count_total == 0
+    assert spacing.hard_sessions == []
+    assert [r.workout_type for r in spacing.quality_sessions] == ["tempo", "tempo"]
 
 
 def test_threshold_work_is_hard_and_quality_at_once():

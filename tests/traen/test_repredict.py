@@ -189,3 +189,68 @@ def test_one_athletes_lock_wait_running_out_is_its_own_busy_error(athlete, monke
     assert out[str(athlete)] == {"error": "LockNotAvailable", "sqlstate": "55P03"}
     assert "error" not in out[str(second)]
     assert len(_revisions(athlete, "s_repred0001")) == 1
+
+
+# ── WORKLOG D255: what the RPE rules of 2026-12-10 move, and what the dry run says of it ──────────
+
+
+def _segment(name: str, minutes: float, rpe: tuple[int, int], *, indent: str = "        ") -> str:
+    return (
+        f"{indent}- type: segment\n"
+        f"{indent}  intent: work\n"
+        f"{indent}  name: {name}\n"
+        f"{indent}  prescription: {{mode: time, time_minutes: {minutes}}}\n"
+        f"{indent}  targets: {{rpe: {{min: {rpe[0]}, max: {rpe[1]}}}}}\n"
+    )
+
+
+def _reps(count: int, minutes: float, rpe: int) -> str:
+    return (
+        "        - type: repeat\n"
+        "          name: reps\n"
+        f"          repeat: {{count: {count}}}\n"
+        "          children:\n"
+        + _segment("rep", minutes, (rpe, rpe), indent="            ")
+        + "            - type: segment\n"
+        "              intent: recovery\n"
+        "              name: jog\n"
+        "              prescription: {mode: time, time_minutes: 2}\n"
+    )
+
+
+def _written_under(monkeypatch, sid: str, structure: str, minutes: int, **old_rules) -> str:
+    """One easy run on Thursday of ``WEEK``, written with ``old_rules`` (module attribute -> value) in
+    force, as production's plan was before D255."""
+    aid = provision_user(SUBJECT)
+    for target, value in old_rules.items():
+        monkeypatch.setattr(target, value)
+    with time_machine.travel(CLOCK, tick=False), use_subject(SUBJECT), use_tool_caller("chat"):
+        write_week(week_yaml(WEEK, [
+            endurance_session(sport="run", day="thu", minutes=minutes, workout_type="easy", sid=sid,
+                              structure_yaml=structure),
+        ]), base_revision="new", reason="the athlete asked for next week")
+    monkeypatch.undo()
+    return aid
+
+
+def test_a_dry_run_names_the_effective_intensity_a_rule_raised(monkeypatch):
+    """6 x 4 min at RPE 10 under an easy label read easy before D255 and reads hard by its authored
+    rating now: the dry run lists it with its effective intensity before and after."""
+    aid = _written_under(
+        monkeypatch, "s_repred0011", _segment("warm-up", 15, (2, 3)) + _reps(6, 4, 10), 51,
+        **{"traen.analytics.prescription.analysis.HARD_AUTHORED_RPE": 11.0},
+    )
+    (outcome,) = _run(aid, dry_run=True).sessions
+    assert (outcome.session_id, outcome.intensity_before, outcome.intensity_after) == ("s_repred0011", "easy", "hard")
+
+
+def test_a_rule_that_moves_only_the_load_is_re_issued(monkeypatch):
+    """Two 3-min bouts at RPE 6 inside an easy hour read VO2max before D255(b) and threshold now: the
+    class and the effective intensity stay, the planned load falls, and the dry run lists it."""
+    aid = _written_under(
+        monkeypatch, "s_repred0012", _segment("easy", 60, (2, 3)) + _reps(2, 3, 6), 70,
+        **{"traen.rpe.VO2MAX_ABOVE_RPE": 5.9},
+    )
+    (outcome,) = _run(aid, dry_run=True).sessions
+    assert outcome.class_before == outcome.class_after and outcome.intensity_before == outcome.intensity_after
+    assert outcome.load_after < outcome.load_before

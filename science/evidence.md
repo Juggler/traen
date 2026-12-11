@@ -190,15 +190,15 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S16: Staleness bands, disagreement bands and lower-boundary proxies are engineering choices
 - **Claim:**
-  - Staleness: FTP / CP / pace / CS / CSS fresh ≤ 42 d, aging ≤ 98 d, stale ≤ 168 d. LT1 56/112/182 d. LTHR 182/365 d. HRmax 180/365 d.
+  - Staleness: FTP / CP / pace / CS / CSS fresh ≤ 42 d, aging ≤ 98 d, stale ≤ 168 d. LT1 56/112/182 d (superseded by E-S245: LT1 shares the upper anchors' 42/98/168 d since WORKLOG D252). LTHR 182/365 d. HRmax 180/365 d.
   - Disagreement: mild < 2 %, moderate 2-5 %, major > 5 %; heart rate 3 and 5 bpm.
   - Lower-boundary proxies, used when no individual LT1-family anchor exists: 0.75 × FTP, 0.78 × threshold speed, 0.81 × LTHR (bike), 0.85 × LTHR (run), 0.85 × CSS. These are not physiological estimates.
-  - LT1 moves with the aerobic base and slower than threshold, and LTHR is stable within a person even as power and pace move (the LTHR half now rests on E-S133 and E-S134).
+  - LT1 moves with the aerobic base and slower than threshold (superseded by E-S245), and LTHR is stable within a person even as power and pace move (the LTHR half now rests on E-S133 and E-S134).
 - **Source:** none
 - **Strength:** none
 - **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 E3.13, E3.14, E3.16; proxies corrected to the product's 2026-11-13 (WP36: the 0.80 run figure was a removed module's copy)
 - **Used in:** `traen/analytics/threshold_state/config.py` (`STALENESS_BANDS`, `DISAGREEMENT_BANDS_PERCENT`,
-  `DISAGREEMENT_BANDS_BPM`); `traen/transformers/threshold_resolver.py` (the `_LOWER_PROXY_FRACTION_*` constants); **Status:** current
+  `DISAGREEMENT_BANDS_BPM`); `traen/transformers/threshold_resolver.py` (the `_LOWER_PROXY_FRACTION_*` constants); **Status:** current; its LT1 clause superseded by E-S245
 
 ### E-S17: "Race pace beyond ~30 min falls 3-5 % below CS" is doctrine with no source
 - **Claim:** sustainable race pace for efforts beyond ~30 min is 3-5 % below CS. No source was found. E-S06 shows it does not hold for recreational marathons.
@@ -491,13 +491,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S43: Swimming just below CSS is heavy-domain work, not low intensity
 - **Claim:** MLSS speed 88.3 ± 2.9 % vs CSS 92.7 ± 2.6 % of maximal aerobic speed (about 0.95 of CSS; 8 well-trained
-  swimmers, r = 0.87); swimming 5 % below CS characterises the heavy domain (9 male competitive swimmers).
-- **Source:** [Dekerle 2005](sources/dekerle-2005-css-not-mlss.md) (abstract via search summary); Dekerle 2009 JSAMS
-  (coachsci summary)
+  swimmers, r = 0.87); swimming 5 % below CS characterises the heavy domain (9 male competitive swimmers, E-S249).
+  The CSS there came from four trials to exhaustion (95-110 % of MAS), not a 400 and a 200; bias ± 95 % limits of
+  agreement against MLSS speed 0.07 ± 0.13 m/s.
+- **Source:** [Dekerle 2005](sources/dekerle-2005-css-not-mlss.md),
+  [Dekerle 2010](sources/dekerle-2010-cs-swimming-domains.md)
 - **Strength:** study (small samples, trained swimmers)
-- **Checked:** 2026-11-16, by sport-science-reviewer, for finish-list R2 (F40)
-- **Used in:** `traen/transformers/interval_detector.py` (`_LOW_ZONE_UPPER`: swim Endurance stays work); contradicts
-  `traen/intensity_domains.py` (`DOMAIN_TABLE[("swim", "pace")]["Endurance"]` low); **Status:** current, re-read before relying on it
+- **Checked:** 2026-11-16, by sport-science-reviewer, for finish-list R2 (F40); 2026-12-10, by the build agent, for
+  the sport-science-reviewer's post review of D256: the Dekerle 2005 abstract re-read (Europe PMC, PMID 16195984)
+- **Used in:** `traen/zone_defaults.py` (`SWIM_PACE_DEFAULTS`: Tempo 0.90-0.95 of CSS, read mid in
+  `traen/intensity_domains.py`, Threshold 0.95-1.02, WORKLOG D256); `traen/transformers/interval_detector.py`
+  (`_LOW_ZONE_UPPER`: swim Endurance stays work); **Status:** current, re-read before relying on it
 
 ### E-S44: The CSS 400's length-sum check tolerates only rounding
 - **Claim:** lap timer minus active lengths over 0.5 s × (lengths + 1) is unswum time (whole-second rounding) when
@@ -1218,7 +1222,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Coggan, TrainingPeaks](sources/coggan-nd-power-training-levels.md)
 - **Strength:** method definition
 - **Checked:** 2026-11-23, by sport-science-reviewer, for easy-run class (pre review)
-- **Used in:** `traen/rpe.py` (`BOUT_RPE_TABLE`, `ALL_DAY_LEVEL`); **Status:** current
+- **Used in:** `traen/rpe.py` (`BOUT_RPE_TABLE`, `ALL_DAY_LEVEL`); **Status:** current; narrowed by E-S247 (a rating of 6 reads L4 in `bout_level`)
 
 ### E-S129: An authored RPE range reads at its midpoint, a heuristic
 - **Claim:** the midpoint equals the containing Coggan level for 2-3, 3-4, 4-5 and 6-7. Against the earlier reading of a range's top, a range whose top sits on or above the next level's lower bound now reads one level lower: 1-2 (L2 to L1), 2-3 (L3 to L2), 2-4 and 3-4 (L4 to L3), 4-6 and 5-6 (L5 to L4; 5-6 is Coggan's gap, where laboratory data put the second threshold at CR10 5-6.5). A midpoint on a shared bound reads the higher level (2-4 reads 3, L3). No source defines what a prescribed range means.
@@ -1228,7 +1232,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen.rpe.authored_rpe`; **Status:** current
 
 ### E-S130: Friel's session table under-reads running at the easy end; an all-day floor holds it
-- **Claim:** Friel's RPE 2-3 (30-40/h) read as a fraction of run speed is 0.55-0.63, against about 65/h (0.81) for easy running (E-S109). Friel's RPE 4 is low zone 2 (E-S108), so his scale sits about one point below Coggan's at the easy end. So a rating at Coggan's L2 or below reads the bout table at every length (L2 is held "all day", E-S128), and a harder rating's duration reading never falls below the L2 reading (run 0.83 of threshold speed, bike 0.65 of FTP, swim 0.90 of CSS on the defaults): long RPE 2-3 runs forecast 69/h (were 30-40), long RPE 2-3 rides 42/h (were 30-40). The floor's level is a heuristic. Known limit: on a run the floor binds for every rating from 2 to about 5.9 beyond about 30 min (0.83 of threshold speed), so a long run's load cannot tell RPE 2 from 5.9 (69/h both; RPE 6 reads 70, 7 reads 80), because Friel's power-derived table under-reads running across the scale (E-S109: run about 65/h against bike 50/h at the same easy effort). On a swim it binds from 2 to about 6.3 beyond about 32 min (RPE 4-5 from about 26 min), reading 0.90 of CSS; on a 60 min swim the floor binds from RPE 2 to about 6.3, all at 0.90 of CSS (`test_an_hour_rated_bout_reads_the_all_day_floor_where_friel_reads_lower`). A swim's load is the flat rate and is not affected. A run-specific mapping is the open follow-up.
+- **Claim:** Friel's RPE 2-3 (30-40/h) read as a fraction of run speed is 0.55-0.63, against about 65/h (0.81) for easy running (E-S109). Friel's RPE 4 is low zone 2 (E-S108), so his scale sits about one point below Coggan's at the easy end. So a rating at Coggan's L2 or below reads the bout table at every length (L2 is held "all day", E-S128), and a harder rating's duration reading never falls below the L2 reading (run 0.83 of threshold speed, bike 0.65 of FTP, swim 0.875 of CSS on the defaults since WORKLOG D256): long RPE 2-3 runs forecast 69/h (were 30-40), long RPE 2-3 rides 42/h (were 30-40). The floor's level is a heuristic. Known limit: on a run the floor binds for every rating from 2 to about 5.9 beyond about 30 min (0.83 of threshold speed), so a long run's load cannot tell RPE 2 from 5.9 (69/h both; RPE 6 reads 70, 7 reads 80), because Friel's power-derived table under-reads running across the scale (E-S109: run about 65/h against bike 50/h at the same easy effort). On a swim it binds from 2 to about 5.7 (RPE 3 from about 21 min, RPE 4 to 5.7 from about 26 min), reading 0.875 of CSS; on a 60 min swim the floor binds from RPE 2 to about 5.7, all at 0.875 of CSS (`test_an_hour_rated_bout_reads_the_all_day_floor_where_friel_reads_lower`; before D256 the floor was 0.90 and bound to about 6.3). A swim's load is the flat rate and is not affected. A run-specific mapping is the open follow-up.
 - **Source:** [Schell 2016](sources/schell-2016-planning-with-tss.md), [Friel 2009](sources/friel-2009-estimating-tss.md), E-S128
 - **Strength:** practitioner; none for the constant
 - **Checked:** 2026-11-23, by sport-science-reviewer, for easy-run class (pre review)
@@ -1253,7 +1257,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Lucía et al. 2000](sources/lucia-2000-hr-performance-elite-cyclists.md)
 - **Strength:** study (13 elite cyclists; abstract)
 - **Checked:** 2026-11-25, by sport-science-reviewer, for the M1 selection change (WORKLOG D174)
-- **Used in:** `traen/analytics/threshold_state/selector.py` (`_disagreement_against`, `_confirmed_since`); E-S16's LTHR line; **Status:** current
+- **Used in:** `traen/analytics/threshold_state/selector.py` (`_disagreement_against`, `_a_change`; `_confirmed_since` went with WORKLOG D251); E-S16's LTHR line; E-S246, E-S248; **Status:** current
 
 ### E-S134: Heart rate at the thresholds varies 1.4-2.9 % between 18 and 35 °C
 - **Claim:** in 16 trained participants tested at 18 °C and 35 °C, heart rate at the lactate and ventilatory thresholds had a coefficient of variation of 1.4-2.9 % between conditions. It brackets the low end of traen's 2.5 % LTHR placeholder error.
@@ -1337,8 +1341,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   [Hopkins 2001](sources/hopkins-2001-reliability-power-tests.md)
 - **Strength:** meta-analysis (abstract); two studies (trained cyclists; abstracts)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 16 (S1, pre review)
-- **Used in:** `traen/analytics/threshold_state/selector.py` (why a placeholder error decides no confirmation and
-  claims no measurement: `_within_reach`, `_same_protocol_note`); the candidate for
+- **Used in:** `traen/analytics/threshold_state/selector.py` (why a placeholder error claims no measurement:
+  `_same_protocol_note`; the confirmation, `_within_reach`, went with WORKLOG D251); the candidate for
   `PROTOCOL_TYPICAL_ERROR[("ftp_20min", FTP)]` in `measurement.py`; **Status:** current
 
 ### E-S140: FTP can rise more than 5 % within three weeks of training
@@ -1349,8 +1353,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Bennett 2021](sources/bennett-2021-sleep-low-ftp.md)
 - **Strength:** study (55 trained cyclists; abstract)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 16 (S1, pre review)
-- **Used in:** not yet (argues against scoring an older same-protocol power or pace result as a disagreement,
-  `selector.py`); **Status:** current
+- **Used in:** `traen/analytics/threshold_state/selector.py` (`_a_change`: an earlier result beside a protocol test is
+  a change, WORKLOG D251); E-S246; **Status:** current
 
 ### E-S141: The 1.10 x best stored test high-outlier ratio is an engineering heuristic
 - **Claim:** a derived protocol reading more than 10 % above the highest stored lab or protocol test for its anchor
@@ -1485,8 +1489,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   have no source (E-S16)
 - **Strength:** method convention
 - **Checked:** 2026-11-28, by sport-science-reviewer, for code-quality round 2 item 16 (post review of `_reference`)
-- **Used in:** `traen/analytics/threshold_state/selector.py` (`_reference`, `_fraction`, `_mdc`, `_band_level`,
-  `_within_reach`), `measurement.py` (`interpret_change`); **Status:** current
+- **Used in:** `traen/analytics/threshold_state/selector.py` (`_reference`, `_fraction`, `_mdc`, `_band_level`;
+  `_within_reach` went with WORKLOG D251), `measurement.py` (`interpret_change`); **Status:** current
 
 ### E-S153: A summary-only session's label is its average's zone in the one table; recovery only by the gate; no anchor, no label
 - **Claim:** a run or ride with no stream reads its average HR's zone (Friel: run Z1 < 85, Z2 85-89, Z3 90-94, Z4
@@ -1773,7 +1777,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none; E-S16
 - **Strength:** none
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 K1 (pre and post)
-- **Used in:** none (parked with K1); **Status:** current
+- **Used in:** none (parked with K1); **Status:** current; the parked note resolved by E-S246 (an earlier result
+  is a change, moderate at most, so an old test no longer holds a fresh one LOW; WORKLOG D251)
 
 ### E-S182: A run, ride or swim within 80-120 % of its planned minutes or load reads done
 - **Claim:** status ladder rule 0 marks a matched run, ride or swim `completed` when either of two ratios is 0.8 to
@@ -1921,7 +1926,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   quality sessions, dated, each with its workout type; both shown, WORKLOG D198; in `changed`, the domain minutes
   that moved and the hard and quality sessions added, removed, moved or retyped, `_sport_change` and
   `_class_changes`, D201). The sessions are traen's spacing classes, not the source's session goal. The executed side,
-  time in zone, stands beside them in the dose's state (`intensity_28d`, E-S206, D224); **Status:** current
+  time in zone, stands beside them in the dose's state (`time_in_zone_28d`, E-S206, D224); **Status:** current
 
 ### E-S189: Triathlon monitoring combines internal and external load; no single response marker predicts maladaptation
 - **Claim:** a combination of external and internal markers is best practice. "No single marker … consistently
@@ -2133,11 +2138,11 @@ The checked claims traen's rules rest on. The rules for this file and the source
   [Laursen 2005](sources/laursen-2005-ultra-triathlon-hr-thresholds.md); E-S12, E-S119
 - **Strength:** study (cross-sectional, 1,411 runners); study (21 triathletes, abstract)
 - **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre; post 2026-12-09)
-- **Used in:** `traen/intensity_domains.py` (`_FRIEL_SEVEN`), so the dose's `intensity_28d`
+- **Used in:** `traen/intensity_domains.py` (`_FRIEL_SEVEN`), so the dose's `time_in_zone_28d`
   (`traen/analytics/intensity_done.py`); **Status:** current
 
 ### E-S206: Executed intensity is time in zone on one basis per activity; it is not the planned domain minutes' method
-- **Claim:** `intensity_28d` sums each activity's stored minutes per zone on its one basis (its load's, else power on a
+- **Claim:** `time_in_zone_28d` sums each activity's stored minutes per zone on its one basis (its load's, else power on a
   ride with power zones, else heart rate) through the one domain table, never across bases. HR lags (time constant
   about 58 s, E-S63), so short work reads low; drift raises HR after 10-20 min (E-S65); power is 1-s samples, coasting
   in Z1; time in zone and session goal differ about ×3 in zones 2 and 3 together (E-S188), so the executed minutes stand
@@ -2148,8 +2153,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none; E-S63, E-S65, E-S153, E-S185, E-S188, E-S192
 - **Strength:** none (construct)
 - **Checked:** 2026-12-09, by sport-science-reviewer, for coaching precision B1 (pre; post 2026-12-09)
-- **Used in:** `traen/analytics/intensity_done.py` (the rules), `traen/coach/dose.py` (`intensity_28d`, WORKLOG D224),
-  `week_review`'s `time_in_zone` per sport (`traen/coach/week_sports.py`, WORKLOG D232); **Status:** current
+- **Used in:** `traen/analytics/intensity_done.py` (the rules), `traen/coach/dose.py` (`time_in_zone_28d`, WORKLOG D224),
+  `week_review`'s `time_in_zone` per sport (`traen/coach/week_sports.py`, WORKLOG D232); **Status:** current;
+  extended by E-S241 (after about 2 h power at the first threshold falls, so late power minutes read low)
 
 ### E-S207: A day holding only rehab or mobility counts as a rest day; a convention, counted apart
 - **Claim:** a day whose only authored sessions are strength typed `rehab` or `mobility` counts as a rest day and does
@@ -2520,10 +2526,151 @@ The checked claims traen's rules rest on. The rules for this file and the source
   short once the tail goes). At 0.80 up to 2.6 points of cool-down stay in (a ride 5.8 against 3.2); at 0.90 one ride
   moves 3.9 points more (2.4 to -1.5), the line cutting into its main set. Three winter rides whose output per beat
   rose through the ride read -6.5 to -10.1 % at every fraction (a figure; no flag reads it, E-S224). The report counts
-  figures, not the seconds dropped.
+  figures, not the seconds dropped. The final code's dry run (commit 2d7d261, the 3 bpm margin and the climbing rule
+  in) left every figure as at 0.85, rides and runs alike.
 - **Source:** none; [Coggan nd](sources/coggan-nd-power-training-levels.md) for the alternative weighed
 - **Strength:** none (heuristic; measured on one athlete's history)
-- **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre); 2026-12-11, the dry run above (orchestrator)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre); 2026-12-11, the dry runs above (orchestrator)
 - **Used in:** `traen/transformers/garmin.py` (`_decoupling_tail`, `DECOUPLING_TAIL_FRACTION`,
   `DECOUPLING_TAIL_WINDOW_S`, `DECOUPLING_MAX_TAIL_S`, `DECOUPLING_TAIL_HR_LOOKBACK_S`,
   `DECOUPLING_TAIL_HR_DROP_BPM`); **Status:** current
+
+### E-S240: Below VT1 the acute autonomic cost is small even at 120 min; work above VT1 delays recovery alike at threshold and in intervals
+- **Claim:** In highly trained runners, HRV returned within 5-10 min after 60 or 120 min below VT1. Sessions at
+  threshold (30 min between VT1 and VT2, 2.7 mM) and above VT2 (6x3 min) delayed it by the same amount, about 30 min.
+  In trained men recovery after intervals took >= 90 min. Only one below-VT1 intensity was tested.
+- **Source:** [Seiler 2007](sources/seiler-2007-autonomic-recovery-intensity.md); E-S205, E-S22
+- **Strength:** study (9 highly trained, 8 trained men; abstract)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D246 and (a) (pre)
+- **Used in:** `traen/analytics/execution.py` (`_zone_discipline_score`, the steady score one-sided on an easy target,
+  WORKLOG D246); `traen/plan/validation.py` (`_QUALITY_BY_SPORT`: run and bike tempo are quality, never spaced as
+  hard, WORKLOG D255(a)); `traen/coach/week_sports.py` (the module docstring: easy-day control read per intent);
+  **Status:** current; qualifies E-S22
+
+### E-S241: After about 2 h, power at the first threshold falls and the HR at it rises
+- **Claim:** After 2 h at 90 % of VT1 power, VT1 power fell from 217 to 196 W (lactate threshold 212 to 190 W). HR at
+  VT1 rose from 142 to 151 bpm. After 150 min of moderate cycling, VT1 power fell from 211 to 198 W (13 well-trained
+  cyclists and triathletes). So late in a long ride, power minutes zoned on rested thresholds read low. HR above a
+  rested-LTHR line overstates the domain only in part.
+- **Source:** [Stevenson 2022](sources/stevenson-2022-prolonged-cycling-vt1.md),
+  [Hamilton 2024](sources/hamilton-2024-durability-vt1.md); E-S65
+- **Strength:** studies (14 and 13 trained cyclists and triathletes; abstracts)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D245 and D250 (pre); Hamilton 2024's authors, title and
+  numbers checked against its abstract (Europe PMC, PMID 38546844) the same day, by the build agent
+- **Used in:** `traen/analytics/intensity_done.py` (the module docstring's basis paragraph), `traen/coach/week_sports.py`
+  (`LEGEND`), `traen/coach/dose.py` (`INTENSITY_DONE_RULE`), WORKLOG D245, D250; **Status:** current; extends E-S206
+
+### E-S242: HR time in zone reads short hard work lower than output does
+- **Claim:** Runners: zone 2 17.0 % by HR vs 5.3 % by speed; zone 3 3.4 % vs 14.7 %. Cyclists: zone 2 8.8 % by HR vs
+  9.0 % by power; zone 3 4.4 % vs 11.5 %; zone 1 86.8 % vs 79.5 %. RPE zones (1-4, 5-6, 7-10) read 44.9 / 29.9 /
+  25.2 %.
+- **Source:** [Bellinger 2020](sources/bellinger-2020-tid-quantification-runners.md),
+  [Sanders 2017](sources/sanders-2017-tid-objective-subjective.md)
+- **Strength:** study (14 highly trained runners; 15 road cyclists; abstracts)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D245 (pre)
+- **Used in:** the lag clause: `traen/analytics/intensity_done.py` (the module docstring), `traen/coach/dose.py`
+  (`INTENSITY_DONE_RULE`), `traen/coach/week_sports.py` (`LEGEND`), WORKLOG D245; **Status:** current; extends E-S188
+
+### E-S243: LT1 lies between the talk test's last comfortable and equivocal stages
+- **Claim:** The last positive stage's workload, VO2 and HR did not differ from VT1 (systematic review, mostly cardiac
+  patients). In highly trained cyclists the equivocal stage matched VT (148 vs 150 bpm) and the negative stage matched
+  the RCT. In active adults the equivocal stage was "higher intensity" training. Errors lean toward passing above VT.
+- **Source:** [Vieira 2022](sources/vieira-2022-talk-test-systematic-review.md),
+  [Rodríguez-Marroyo 2013](sources/rodriguez-marroyo-2013-talk-test-cyclists.md),
+  [Woltmann 2015](sources/woltmann-2015-talk-test-intensity.md), [Foster 2008](sources/foster-2008-talk-test-marker.md)
+- **Strength:** systematic review (clinical); studies (abstracts)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D254 and D247 (pre)
+- **Used in:** `traen/analytics/threshold_state/config.py` (`TALK_TEST_RULE`, served as `test_review`'s refusal for
+  `lt1_power_talk` / `lt1_pace_talk`, WORKLOG D254), `traen/analytics/threshold_state/actions.py`
+  (`merge_due_retests`: the talk retest's rationale), `traen/analytics/threshold_state/view.py` (`stage mean HR`);
+  **Status:** current
+
+### E-S244: A DFA-alpha1 LT1 agrees with VT1 at group level only, and reads low when fatigued
+- **Claim:** In 56 sub-elite cyclists, VT1 vs HRVT1 limits of agreement were -39 to +27 bpm and -118 to +83 W. In 14
+  runners the bias was -0.9 bpm (-12 to +10.5) fresh and -12.3 bpm (-30 to +6) on a second ramp.
+- **Source:** [Cassirame 2025](sources/cassirame-2025-dfa-a1-cyclists.md),
+  [Van Hooren 2025](sources/van-hooren-2025-dfa-a1-fatigue.md)
+- **Strength:** study (abstracts)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D253 (pre)
+- **Used in:** `traen/analytics/threshold_state/config.py` (`SUBMAX_MODEL_PROTOCOLS`), `declare.py`
+  (`record_declared_candidate`: a DFA-alpha1 result enters as a submaximal model's reading, provisional, setting no
+  zone; WORKLOG D253), `actions.py` (`retest_protocol` never names it); **Status:** current
+
+### E-S245: LT1 power rose as much as LT2 power in amateur cyclists
+- **Claim:** Over 11 weeks (8.7 h a week), the control group's LT1 power rose from 216 to 238 W and its LT2 power from
+  290 to 318 W, both about +10 %. No source supports a longer LT1 staleness band.
+- **Source:** [de Lange 2025](sources/de-lange-2025-taper-lt1-lt2.md)
+- **Strength:** study (15 male cyclists; abstract)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D252 (pre)
+- **Used in:** `traen/analytics/threshold_state/config.py` (`STALENESS_BANDS`, the LT1 rows at 42/98/168 d, WORKLOG
+  D252); **Status:** current; supersedes E-S16's LT1 clause
+
+### E-S246: An earlier result is a change, not a disagreement
+- **Claim:** A gap between a later lab or protocol result and an earlier one is reported as a change and caps
+  confidence at moderate; only a result dated on or after the selected one can make it major. traen's MDC (SEM x 1.96
+  x sqrt2) is the bar for real change. Thresholds move within weeks (E-S140, E-S245). HR at threshold has an MDC of
+  about 15 bpm (E-S135).
+- **Source:** none for the rule; E-S133, E-S135, E-S140, E-S245
+- **Strength:** method definition (MDC); none (rule)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D251 (pre)
+- **Used in:** `traen/analytics/threshold_state/selector.py` (`_disagreement_against`, `_a_change`, WORKLOG D251;
+  a result under `MIN_SEPARATION_DAYS` before the selected one is one fitness measured twice and keeps the bands);
+  **Status:** current; resolves E-S181's parked note
+
+### E-S247: CR10 >= 7 sits above the second threshold for most people; 6 sits at or below it
+- **Claim:** Trained cyclists: CR10 at VT 4.1 ± 1.4, at the RCT 7.2 ± 1.0. 6,311 lab tests: LT2 at Borg 15 [14-16],
+  4 mM at 16 [15-17]; Borg 15 "hard" ≈ Foster CR10 5, Borg 17 "very hard" ≈ CR10 7. RPE zone 3 = 7-10. So an authored
+  >= 7 is hard, and 6 reads Coggan L4, not L5. The >= 10 min bar has no source.
+- **Source:** [Rodríguez-Marroyo 2013](sources/rodriguez-marroyo-2013-talk-test-cyclists.md),
+  [Grummt 2024](sources/grummt-2024-rpe-lactate-thresholds.md),
+  [Sanders 2017](sources/sanders-2017-tid-objective-subjective.md); E-S37, E-S128, E-S129
+- **Strength:** study (abstracts); none (10 min)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D255 and (b) (pre)
+- **Used in:** `traen/analytics/prescription/analysis.py` (`HARD_AUTHORED_RPE`, `_authored_hard`, WORKLOG D255; the
+  10 min is `HARD_HIGH_MINUTES`), `traen/rpe.py` (`VO2MAX_ABOVE_RPE`, `bout_level`); **Status:** current; narrows
+  E-S128
+
+### E-S248: Retest cadences and the lookback notice are engineering choices
+- **Claim:** An LTHR retest once aging (> 182 d), an LT1 retest once stale, and a notice 30 days before a selected
+  anchor leaves the 365-day lookback. No trial compares retest frequencies. LTHR is stable within a season (E-S133),
+  but no study measured it across a break.
+- **Source:** none; E-S16, E-S133
+- **Strength:** none
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D252 (pre)
+- **Used in:** `traen/analytics/threshold_state/actions.py` (`_due_retests`, `merge_due_retests`),
+  `config.py` (`RETEST_PROTOCOLS`, `LOOKBACK_NOTICE_DAYS`), WORKLOG D252; **Status:** current
+
+### E-S249: Swimming 5 % below critical speed holds a lactate steady state in the heavy domain; at critical speed it is severe
+- **Claim:** 9 competitive male swimmers, critical speed from the slope of four all-out swims (100, 200, 400, 800 m).
+  At 0.95 of it, lactate, VO2 and RPE stayed stable (end 3.8 ± 1.9 mmol/L, 87 ± 14 % of peak VO2, RPE 4.7 ± 1.3;
+  48.9 ± 14.1 min to exhaustion): heavy. At critical speed, 24.3 ± 7.7 min, VO2 reaching 95 % of peak; at 1.05 of it,
+  8.6 ± 3.1 min: severe. 10 × 400 m at critical speed with 40 s rests held lactate steady while RPE rose. With MLSS
+  at about 0.95 of CSS (E-S43), 0.90-0.95 of CSS is heavy work below MLSS (traen's swim Tempo, mid) and 0.95-1.02
+  spans MLSS to CSS and just above (Threshold, hard). The 0.90 bound between Endurance and Tempo sits at a group's
+  first lactate threshold (E-S250); neither study used traen's 400-and-200 CSS.
+- **Source:** [Dekerle 2010](sources/dekerle-2010-cs-swimming-domains.md); E-S43
+- **Strength:** study (9 competitive male swimmers; abstract)
+- **Checked:** 2026-12-10, by the build agent from the abstract (PubMed and Europe PMC, PMID 19577514), for the
+  sport-science-reviewer's post review of D256; 2026-12-11, by sport-science-reviewer (post): abstract re-read on
+  Europe PMC, every number matches
+- **Used in:** `traen/zone_defaults.py` (`SWIM_PACE_DEFAULTS`, `ZONE_RANKS`' Tempo), `traen/intensity_domains.py` (the
+  swim Tempo row, mid), `traen/schemas/plan_vocabulary.py` (swim `aerobic_endurance` accepts tempo),
+  `traen/analytics/prescription/analysis.py` (`_effective`: that set reads quality), WORKLOG D256;
+  **Status:** current; refines E-S43's zone mapping
+
+### E-S250: Swimming's first lactate threshold sits at about 0.89 of critical speed; 0.90-0.95 of CSS is the heavy domain
+- **Claim:** 13 swimmers: the speeds at the lactate threshold (moderate-heavy boundary), the lactate turn point
+  (heavy-severe) and maximal aerobic speed were predicted at 89, 98 and 104 % of critical speed from a 3-min all-out
+  test (regression through origin); step test and 3MT agreed (LT 1.21 ± 0.06 m/s both, r = 0.92; LTP 1.33 ± 0.07 m/s,
+  r = 0.90). A 2026 systematic review of 26 swimming studies supports a three-zone model (aerobic threshold about
+  1 mmol/L, near GET; anaerobic threshold 3-6 mmol/L, near RCP), MLSS and CS generally in zone 3 or at the 2/3
+  boundary, and boundaries athlete- and method-dependent. So 0.90-0.95 of CSS is zone 2, heavy work above the first
+  threshold, not easy; traen's Endurance/Tempo bound at 0.90 sits at the group LT. CS here is the 3MT's, not a
+  400-and-200 CSS.
+- **Source:** [Piatrikova 2020](sources/piatrikova-2020-swim-intensity-domains.md),
+  [Iturralde-Stokman 2026](sources/iturralde-stokman-2026-swim-intensity-zones-review.md); E-S43, E-S249, E-S240
+- **Strength:** study (13 swimmers; abstract); systematic review (26 studies, no meta-analysis)
+- **Checked:** 2026-12-11, by sport-science-reviewer, for D256 (post, fix round)
+- **Used in:** `traen/zone_defaults.py` (`SWIM_PACE_DEFAULTS`: Endurance/Tempo at 0.90),
+  `traen/analytics/prescription/analysis.py` (`_effective`: a swim aerobic_endurance reading tempo is quality), WORKLOG
+  D256; **Status:** current; refines E-S249

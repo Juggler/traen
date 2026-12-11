@@ -77,8 +77,8 @@ def _ten_session_week():
         ),
         session_dict("bike", "endurance", seg(min_=120, pct=65), sid="s_wk00000005", day="sat"),
         session_dict("run", "long", seg(min_=100, pct=82), sid="s_wk00000006", day="sun"),
-        session_dict(
-            "swim", "aerobic_endurance", rep(10, seg(m=200, pct=90), rest(sec=20)), sid="s_wk00000007", day="fri"
+        session_dict(  # the swim in Endurance, 0.85-0.90 of CSS (D256)
+            "swim", "aerobic_endurance", rep(10, seg(m=200, pct=87), rest(sec=20)), sid="s_wk00000007", day="fri"
         ),
         session_dict(
             "bike",

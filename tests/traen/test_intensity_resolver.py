@@ -224,7 +224,7 @@ def test_intensity_fraction_sub_zone_needs_no_anchor():
 
 def test_intensity_fraction_zone_without_a_zone_set_reads_the_defaults():
     target = IntensityTarget(zone="Threshold", of="css")
-    # SWIM_PACE_DEFAULTS Threshold is (0.95, 1.02)
+    # SWIM_PACE_DEFAULTS Threshold is (0.95, 1.02): at CSS (D256)
     assert intensity_fraction(target, {}, {}) == pytest.approx(0.985)
 
 
@@ -254,7 +254,7 @@ def _served(sport: str, metric: str) -> dict:
         ("ftp", "Z1", ("bike", "power"), 0.45),  # Z2 is 0.55-0.75: 0.35-0.55
         ("lthr_run", "Z1", ("run", "heart_rate"), 0.825),  # Z2 is 0.85-0.90: 0.80-0.85
         ("lthr_bike", "Z1", ("bike", "heart_rate"), 0.765),  # Z2 is 0.81-0.90: 0.72-0.81
-        ("css", "Recovery", ("swim", "pace"), 0.80),  # Endurance is 0.85-0.95: 0.75-0.85
+        ("css", "Recovery", ("swim", "pace"), 0.825),  # Endurance is 0.85-0.90 (D256): 0.80-0.85
     ],
 )
 def test_an_open_bottomed_zone_reads_at_the_open_bottom_rule(of, zone, key, expected):

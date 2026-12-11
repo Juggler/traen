@@ -69,7 +69,7 @@ from __future__ import annotations
 
 import datetime
 import logging
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import ValidationError
 from sqlalchemy import select
@@ -93,6 +93,7 @@ from traen.analytics.adherence import (
 )
 from traen.analytics.commitment_match import attribute_activities
 from traen.analytics.efficiency import resolve_effort
+from traen.analytics.execution_lines import reps_line, strength_line
 from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, estimate_session_tss
 from traen.analytics.forecast.models import SWIM_FLAT_RATE
 from traen.analytics.prediction.models import BoutHr, PredictionRecord
@@ -124,6 +125,7 @@ from traen.analytics.zones_view import (
 from traen.db.errors import loggable_traceback
 from traen.db.models import ActivityResult, ActivitySplit, ActivityStream
 from traen.enums import LoadBasis, SportType
+from traen.intensity_domains import DOMAIN_TABLE, base_zone_name
 from traen.intensity_resolver import anchor_value, anchor_zone_key
 from traen.memo import memoized, tenant_key
 from traen.plan.commitment_read import list_commitments
@@ -818,7 +820,9 @@ def _bout_zone_label(
     CSS), so it too needs the anchor.
     """
     if bout.intensity_zone:
-        return str(bout.intensity_zone).upper()
+        # A sub-zone target (``Z2-high``) is its zone's time: the executed side is stored per zone, so the
+        # label is the base zone's (``Z2``), or the planned and executed rows never meet (D246).
+        return base_zone_name(str(bout.intensity_zone)).upper()
     resolved = planned_target(bout, metrics)
     if resolved is None:
         return None
@@ -980,20 +984,63 @@ def _zone_comparisons(planned: dict[ZoneKey, float], actual: dict[ZoneKey, float
     return rows
 
 
-def _zone_discipline_score(planned_work: dict[str, float], actual: dict[str, float]) -> float | None:
-    """Steady-state intensity: fraction of executed time in the dominant
-    prescribed work zone (prefix match, so planned Z5 covers Z5a/Z5b/Z5c)."""
+class ZoneDiscipline(NamedTuple):
+    """A steady session's zone discipline (:func:`_zone_discipline_score`): the score 0-100 and the executed
+    minutes above and below the target zone, None where the zone system's order is not known."""
+
+    score: float
+    above_min: float | None = None
+    below_min: float | None = None
+
+
+def _zone_order(system: ZoneSystem | None) -> list[str]:
+    """The zone names of ``system``, low to high and upper-cased as the executed side labels them
+    (``intensity_domains.DOMAIN_TABLE``); empty for a system the table does not hold."""
+    return [name.upper() for name in DOMAIN_TABLE.get(system, {})] if system is not None else []
+
+
+def _is_low_domain(system: ZoneSystem | None, zone: str) -> bool:
+    """Whether ``zone`` (upper-cased) is in the low domain of ``system``'s one table."""
+    table = DOMAIN_TABLE.get(system, {}) if system is not None else {}
+    return any(name.upper() == zone and klass.domain == "low" for name, klass in table.items())
+
+
+def _zone_discipline_score(
+    planned_work: dict[str, float], actual: dict[str, float], system: ZoneSystem | None = None,
+) -> ZoneDiscipline | None:
+    """Steady-state intensity against the dominant prescribed work zone (D246).
+
+    - **A target in the low domain** (``Z1``, ``Z2``, swim ``Endurance``; ``intensity_domains``'s one table):
+      the share of executed time at or below the target zone's top. Time below an easy target is not a miss:
+      it has no measured recovery cost (E-S240, Seiler 2007), and coasting is Z1 (E-S206).
+    - **A mid or high target** stays two-sided: the share in the target zone (prefix match, so planned Z5
+      covers Z5a/Z5b/Z5c).
+
+    Either way the executed minutes above and below the target zone are carried beside the score, where
+    ``system``'s zone order is known. All executed time counts, warm-up and cool-down included."""
     if not planned_work or not actual:
         return None
     dominant = max(planned_work.items(), key=lambda kv: kv[1])[0]
     total = sum(actual.values())
     if total <= 0:
         return None
-    in_zone = sum(v for k, v in actual.items() if k.startswith(dominant))
-    return round(100.0 * in_zone / total, 1)
+    order = _zone_order(system)
+    covered = [i for i, name in enumerate(order) if name.startswith(dominant)]
+    if not covered:
+        in_zone = sum(v for k, v in actual.items() if k.startswith(dominant))
+        return ZoneDiscipline(score=round(100.0 * in_zone / total, 1))
+    low, top = min(covered), max(covered)
+    rank = {name: i for i, name in enumerate(order)}
+    above = sum(v for k, v in actual.items() if k in rank and rank[k] > top)
+    below = sum(v for k, v in actual.items() if k in rank and rank[k] < low)
+    if _is_low_domain(system, dominant):
+        counted = sum(v for k, v in actual.items() if k in rank and rank[k] <= top)
+    else:
+        counted = sum(v for k, v in actual.items() if k.startswith(dominant))
+    return ZoneDiscipline(score=round(100.0 * counted / total, 1), above_min=round(above, 1), below_min=round(below, 1))
 
 
-def _steady_intensity_score(planned_work: dict[ZoneKey, float], actual: dict[ZoneKey, float]) -> float | None:
+def _steady_intensity_score(planned_work: dict[ZoneKey, float], actual: dict[ZoneKey, float]) -> ZoneDiscipline | None:
     """Zone discipline (:func:`_zone_discipline_score`) in the zone system of the dominant
     prescribed work zone, on that system's executed minutes alone. None when the activity
     cannot be read in that system: a 45-min run at exactly its prescribed pace scored 0 here
@@ -1003,7 +1050,7 @@ def _steady_intensity_score(planned_work: dict[ZoneKey, float], actual: dict[Zon
     sport, metric, _zone = max(planned_work.items(), key=lambda kv: kv[1])[0]
     planned_in = {zone: m for (s, mt, zone), m in planned_work.items() if (s, mt) == (sport, metric)}
     actual_in = {zone: m for (s, mt, zone), m in actual.items() if (s, mt) == (sport, metric)}
-    return _zone_discipline_score(planned_in, actual_in)
+    return _zone_discipline_score(planned_in, actual_in, (sport, metric))
 
 
 # ---------------------------------------------------------------------------
@@ -1214,15 +1261,20 @@ def _session_report(
     scores: ComponentScores | None = None
     if activity is not None:
         duration_score = _duration_score(entry.duration_minutes, actual_min)
+        discipline: ZoneDiscipline | None = None
         if applicable:
             intensity_score = _intensity_score_interval(bouts)
             structure_score = _structure_score(sets)
             weights = _WEIGHTS_INTERVAL
         else:
-            intensity_score = _steady_intensity_score(planned_work_zones, actual_zones)
+            discipline = _steady_intensity_score(planned_work_zones, actual_zones)
+            intensity_score = discipline.score if discipline is not None else None
             structure_score = None
             weights = _WEIGHTS_STEADY
         scores = _compose_scores(duration_score, intensity_score, structure_score, weights)
+        if scores is not None and discipline is not None:
+            scores = scores.model_copy(update={"above_target_min": discipline.above_min,
+                                               "below_target_min": discipline.below_min})
 
     # ── Fuelling: prescribed beside recorded, nothing resolved (gap 12) ─────
     # Both halves are already in this scope — the planned session's structured
@@ -1902,6 +1954,9 @@ _REVIEW_ENTRY_OMITS = frozenset({
     "schema_version", "session_id", "date", "weekday", "sport", "title", "key",
     "matched_activity_id",
 })
+#: A strength session's own words and time, kept beside its one-line sets (WORKLOG D249): the
+#: record's rating, feel and notes reach the review here, not through :func:`athlete_words`.
+_STRENGTH_WORDS = frozenset({"duration_minutes", "session_rpe", "feel", "notes"})
 #: The week report's planned-vs-actual totals, as the review's ``planned.rollup``. Its
 #: counts and mean adherence replace the review's own; its sessions are merged into the
 #: entries and its unplanned list is not repeated.
@@ -1977,6 +2032,11 @@ def with_execution_detail(
       is the report's live recomputation, and its ``status`` the report's, which refines
       ``completed`` into ``partial`` or ``modified`` against the prescription; ``counts``
       and the mean adherence follow.
+    - A strength session's sets and a swim's reps are one line each (WORKLOG D249,
+      :mod:`traen.analytics.execution_lines`): ``strength.summary``, beside the record's
+      duration, rating, feel and notes, and ``reps`` in place of a swim's ``sets`` and
+      ``bouts``. Every set stays in ``activity_detail`` and on the dashboard, which reads
+      the report itself.
     - ``planned.rollup`` carries the week's planned-vs-actual totals.
     - The report's separate unplanned list is not repeated: the days flag each unplanned
       activity, and a standing commitment's leg is labelled there (``commitment``) so it
@@ -1997,6 +2057,13 @@ def with_execution_detail(
                 k: v for k, v in r.model_dump(mode="json", exclude_none=True, exclude=_REVIEW_ENTRY_OMITS).items()
                 if v not in ([], {})
             }
+            if r.strength is not None:
+                detail["strength"] = {"summary": strength_line(r.strength)} | r.strength.model_dump(
+                    mode="json", exclude_none=True, include=_STRENGTH_WORDS)
+            if r.sport == SportType.SWIM.value and r.bouts:
+                detail.pop("sets", None)
+                detail["reps"] = reps_line(r.bouts, r.sets)
+                del detail["bouts"]
             if r.matched_activity_id in words:
                 detail["report"] = words[r.matched_activity_id]
             merged = {k: v for k, v in entry.items() if k not in ("adherence_score", "adherence_verdict")}

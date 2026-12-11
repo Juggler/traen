@@ -501,11 +501,14 @@ def test_the_effort_labels_are_the_duration_curves():
     assert list(typing.get_args(pi.RunEffort)) == list(duration_curve._RUN_LABELS.values())
 
 
-def test_the_reviewed_protocols_are_test_reviews_less_ftp_ramp():
-    from traen.analytics.threshold_state.config import BATTERY_REVIEW_RULES
+def test_the_reviewed_protocols_are_test_reviews_less_the_refused_ones():
+    """test_review also takes the protocols it refuses by name (ftp_ramp, the talk tests: D254), whose
+    result is never reviewed, so never a test_result measure."""
+    from traen.analytics.threshold_state.config import BATTERY_REVIEW_RULES, PROTOCOL_REVIEW_REFUSALS
 
     reviewed = typing.get_args(typing.get_type_hints(thresholds.test_review)["protocol"])
-    assert set(typing.get_args(pi.ReviewedProtocol)) == set(reviewed) - {"ftp_ramp"}
+    assert set(PROTOCOL_REVIEW_REFUSALS) <= set(reviewed)
+    assert set(typing.get_args(pi.ReviewedProtocol)) == set(reviewed) - set(PROTOCOL_REVIEW_REFUSALS)
     assert pi.BATTERY_PROTOCOLS == set(BATTERY_REVIEW_RULES)
 
 

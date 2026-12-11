@@ -82,14 +82,25 @@ class TestSameProtocolIsReliabilityNotDisagreement:
         ]
         assert not any("measurement error" in f for f in conf.limiting_factors)
 
-    def test_a_repeat_outside_measurement_error_still_drops_confidence(self):
-        """The gate must not swallow a real disagreement.
-
-        250 W vs 340 W is 36 %, far outside anything the protocol can excuse.
-        """
+    def test_an_earlier_repeat_outside_measurement_error_is_a_change(self):
+        """WORKLOG D251: 340 W, then 250 W twenty days later, is far outside what the protocol can
+        excuse, and the earlier result is what the athlete was: a change, moderate, usable."""
         assert abs(340 - 250) > minimum_detectable_change(250.0, "ftp_20min", AnchorId.FTP)
         _sel, conf = _score([_ftp(250, "ftp_20min", 30), _ftp(340, "ftp_20min", 10)])
 
+        assert conf.confidence_level is ConfidenceLevel.MODERATE
+        assert conf.usable_for_zone_setting is True
+        assert "major disagreement between trustworthy sources" not in conf.limiting_factors
+        assert conf.measurement_notes == [
+            "protocol_test 340 W (2026-03-10) to protocol_test 250 W (2026-03-30) is a change of -26.5%"
+        ]
+
+    def test_a_later_repeat_outside_measurement_error_still_drops_confidence(self):
+        """The gate must not swallow a real disagreement: a result dated after the selected one
+        (here ranked below it on its effort count) 36 % away is major."""
+        _sel, conf = _score([_ftp(250, "ftp_20min", 10, supporting_efforts_count=1), _ftp(340, "ftp_20min", 30)])
+
+        assert _sel.value == 250
         assert conf.confidence_level is ConfidenceLevel.LOW
         assert "major disagreement between trustworthy sources" in conf.limiting_factors
 
@@ -112,16 +123,18 @@ class TestSameProtocolIsReliabilityNotDisagreement:
         assert "major disagreement between trustworthy sources" in conf.limiting_factors
         assert conf.measurement_notes == []
 
-    def test_a_same_protocol_lthr_pair_just_beyond_its_measurement_error_is_major(self):
+    def test_a_same_protocol_lthr_pair_just_beyond_its_measurement_error_is_a_change(self):
         """A same-protocol LTHR pair is judged by the protocol's error (WORKLOG D174), its bar
         taken on the earlier result, as a promotion's is (review of item 16): 170 after 183 bpm
         is 13 bpm, just beyond the ~12.7 bpm MDC at 2.5 % on 183, so it falls back to the bpm
-        bands and is a major disagreement. 170 after 182 bpm (12 bpm) is inside 182's ~12.6."""
+        bands. The earlier result is a change (WORKLOG D251): moderate, usable, named. 170 after
+        182 bpm (12 bpm) is inside 182's ~12.6."""
         cands = [
             _c(
                 anchor_id=AnchorId.LTHR_RUNNING,
                 value=170,
                 unit="bpm",
+                display_unit="bpm",
                 source_date=date(2026, 3, 30),
                 evidence_ref={"test_protocol_id": "threshold_pace_30min"},
             ),
@@ -129,14 +142,18 @@ class TestSameProtocolIsReliabilityNotDisagreement:
                 anchor_id=AnchorId.LTHR_RUNNING,
                 value=183,
                 unit="bpm",
+                display_unit="bpm",
                 source_date=date(2026, 3, 10),
                 evidence_ref={"test_protocol_id": "threshold_pace_30min"},
             ),
         ]
         sel = select_authoritative(AnchorId.LTHR_RUNNING, cands, AS_OF)
         conf = score_confidence(AnchorId.LTHR_RUNNING, sel, cands, AS_OF)
-        assert conf.confidence_level is ConfidenceLevel.LOW
-        assert "major disagreement between trustworthy sources" in conf.limiting_factors
+        assert conf.confidence_level is ConfidenceLevel.MODERATE
+        assert conf.usable_for_zone_setting is True
+        assert conf.measurement_notes == [
+            "protocol_test 183 bpm (2026-03-10) to protocol_test 170 bpm (2026-03-30) is a change of -13 bpm"
+        ]
         inside = [cands[0], cands[1].model_copy(update={"value": 182})]
         sel = select_authoritative(AnchorId.LTHR_RUNNING, inside, AS_OF)
         assert score_confidence(AnchorId.LTHR_RUNNING, sel, inside, AS_OF).confidence_level is ConfidenceLevel.HIGH
@@ -188,15 +205,26 @@ class TestPromotionGate:
         assert "repeat error is not measured" in promotes[0].rationale
         promotes[0].rationale.encode("cp1252")
 
-    def test_a_move_beyond_the_disagreement_band_promotes_nothing(self):
-        """A 28 % jump is a major disagreement, so the anchor reads provisional and sets no
-        zones; a promotion beside it would urge adopting a value the same read says sets
-        nothing (M1, 2026-11-23). The limiting factor names the result it disagrees with."""
+    def test_a_move_beyond_the_band_from_an_earlier_test_is_promoted_as_a_change(self):
+        """A 28 % jump from an earlier test is a change (WORKLOG D251): usable at MODERATE, so the
+        promotion reports the new value in use and how big the move is."""
         cands = [_ftp(320, "ftp_20min", 30), _ftp(250, "ftp_20min", 2)]
         sel, flags = self._flags(cands)
         conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
-        assert conf.usable_for_zone_setting is False
-        assert "protocol_test 250 W (2026-03-02) to the selected 320 W (2026-03-30) is a change of +28.0%" in (
+        assert (conf.confidence_level, conf.usable_for_zone_setting) == (ConfidenceLevel.MODERATE, True)
+        (promote,) = [f for f in flags if f.action_type is ActionType.PROMOTE_CANDIDATE]
+        assert "the earlier ftp_20min gave 250 W, a change of +28.0%" in promote.rationale
+
+    def test_a_move_beyond_the_band_to_a_later_result_promotes_nothing(self):
+        """A result dated after the selected one 22 % away is a major disagreement, so the anchor
+        reads provisional and sets no zones; a promotion beside it would urge adopting a value the
+        same read says sets nothing (M1, 2026-11-23). The limiting factor names the result it
+        disagrees with."""
+        cands = [_ftp(320, "ftp_20min", 2, supporting_efforts_count=1), _ftp(250, "ftp_20min", 30)]
+        sel, flags = self._flags(cands)
+        conf = score_confidence(AnchorId.FTP, sel, cands, AS_OF)
+        assert sel.value == 320 and conf.usable_for_zone_setting is False
+        assert "the selected 320 W (2026-03-02) to protocol_test 250 W (2026-03-30) is a change of -21.9%" in (
             conf.limiting_factors
         )
         assert ActionType.PROMOTE_CANDIDATE not in self._types(flags)

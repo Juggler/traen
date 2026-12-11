@@ -39,7 +39,7 @@ def _at(day: dt.date, hour: int = 7) -> dt.datetime:
 
 
 def _first(rest: str, in_a_row: str) -> str:
-    return (f"planned rest days {rest} · training days in a row (recorded to yesterday, then "
+    return (f"planned rest days {rest} · training days in a row (done to yesterday, then "
             f"planned): {in_a_row}")
 
 

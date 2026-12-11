@@ -143,9 +143,18 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 
 # What the published description leaves to the payload, which states it where it applies:
 #
+# - The order (D245): week and dates, totals, execution_flags, efficiency, wellness_flags,
+#   illnesses, then planned, then days (`_in_review_order`), detail or not: what comes first
+#   draws a reader's attention (E-A44, E-A106).
 # - Activities are named by their durable `activity_key` and planned sessions by their
 #   `s_` id; the transient ActivityResult id is not published (`WeekSummary.review_view`).
-#   Each planned session is listed once.
+#   Each planned session is listed once, with its effective intensity (easy, quality, hard:
+#   `plan.validation.effective_intensity`).
+# - Each run, ride and swim carries, only when present, its own time in zone on its one basis
+#   (as the per-sport column prints it), the athlete's rpe and feel (`efficiency.resolve_effort`:
+#   the record, a self-report's log, the watch), `hr_sensor: wrist` for wrist optical HR and
+#   `hr_finding`, the HR detector's stored findings with their minutes
+#   (`traen.coach.week_sports.session_facts`, D245). Facts, no verdict (E-S187).
 # - efficiency: EF against a trailing 8-week baseline over steady aerobic sessions only
 #   (continuous, >= 30 min, aerobic band; fewer than 3 on a side reads
 #   insufficient_steady_sessions; higher, lower or stable, each side's RPE, feel, ratio and
@@ -158,7 +167,9 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 #   anchor_stale_low / neutral) with the evidence rows behind each flag.
 # - totals.by_sport: one TSV row per sport, planned (the dose's audit: sessions and commitments, load
 #   with its bases) beside done (every activity: minutes, load, sessions, distance) and the time in
-#   zone through today (`intensity_done`'s one rule), rehab on its own row, a part whose read did not
+#   zone through today (`intensity_done`'s one rule), and the time in zone of the sessions done for an
+#   easy-intent plan with how many prescribe reps, carry an HR finding or were on a wrist sensor (D245),
+#   rehab on its own row, a part whose read did not
 #   answer (the read-only role's planned side among them) "not read"; `by_sport_legend` says so once
 #   (`traen.coach.week_sports`, D232). It replaced the done totals per sport, which it holds.
 #   detail's roll-up keeps the recorded forecasts' planned load, the comparison's own.
@@ -171,9 +182,10 @@ def _filter(schema: dict, description: str) -> WithJsonSchema:
 #   (`traen.analytics.execution.with_execution_detail`): a status refined into partial or
 #   modified, deltas, zones, sets and bouts, the prediction and `hr_vs_expected`, the
 #   strength and fuelling records and the athlete's own `report` (RPE, feel, notes), and
-#   the week's planned-vs-actual roll-up. The report's separate unplanned list is not
-#   repeated; a standing commitment's leg is labelled on its day (the commute stays
-#   operator configuration, runbook §1.5).
+#   the week's planned-vs-actual roll-up. A strength session's sets and a swim's reps are
+#   one line each (D249, `traen.analytics.execution_lines`); activity_detail has every set.
+#   The report's separate unplanned list is not repeated; a standing commitment's leg is
+#   labelled on its day (the commute stays operator configuration, runbook §1.5).
 def week_review(
     iso_week: Annotated[
         str | None,
@@ -184,11 +196,11 @@ def week_review(
         Field(description="true adds each session's planned-vs-done match and the week's roll-up."),
     ] = False,
 ) -> dict:
-    """A week planned against done: activities by day and activity_key, each planned
-    session once (session_id, date, status, adherence), per sport planned and done minutes,
-    load and time in zone, wellness flags, efficiency, 28-day execution_flags. detail=true
-    adds per-session deltas, zones, sets, prediction, hr_vs_expected, the athlete's report.
-    Start here for a week; activity_detail for one session."""
+    """A week, totals first: per sport planned and done minutes, load, time in zone
+    (planned-easy apart), execution_flags, efficiency, wellness flags; each planned session
+    once (intensity, status, adherence); each day's activities by activity_key, a run, ride
+    or swim with its time in zone, RPE, feel, HR caveats. detail=true adds deltas, zones,
+    sets, the athlete's report. activity_detail reads one."""
     from traen.analytics.execution import athlete_words, with_execution_detail
     from traen.analytics.execution_flags import build_execution_flags, flags_first_day, illness_reach_start
     from traen.analytics.load_basis import anchorless_note, load_notes_paragraph, provisional_anchor_note
@@ -196,7 +208,7 @@ def week_review(
     from traen.analytics.wellness_view import METRIC_CFG
     from traen.analytics.zones_view import load_anchor_state, scoring_horizon
     from traen.coach.week_sports import LEGEND as WEEK_SPORTS_LEGEND
-    from traen.coach.week_sports import week_sports
+    from traen.coach.week_sports import session_facts, week_sports
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads
     from traen.plan.dates import week_span
@@ -228,14 +240,17 @@ def week_review(
         summary = get_week_summary(session, iso_week, ill_days=ill)
         keys = activity_keys(session, [a.activity_id for day in summary.days for a in day.activities])
         report = _execution_report(session, summary.week, today=today, detail=detail)
-        payload = summary.review_view(keys=keys, today=today, report=report, ill_days=ill)
+        # Each session's own facts (D245): read once for the week, each part in a savepoint.
+        facts = session_facts(session, summary, today=today)
+        payload = summary.review_view(keys=keys, today=today, report=report, ill_days=ill,
+                                      activity_facts=facts.activities, intensities=facts.intensities)
         # The easy runs' HR at pace to the week's end, or today while it runs: tool-layer, as the flags and
         # the anchors below, so the dashboard's week summaries never pay its pipeline read (D235). A week not
         # begun has none: read to today, it would be the weeks before it.
         if summary.start_date <= today:
             payload["efficiency"] = _hr_at_pace(session, payload["efficiency"], as_of=min(summary.end_date, today))
         # Per sport, planned beside done and the time in zone, first in the totals (D232).
-        payload["totals"] = {"by_sport": week_sports(session, summary, today=today),
+        payload["totals"] = {"by_sport": week_sports(session, summary, today=today, facts=facts),
                              "by_sport_legend": WEEK_SPORTS_LEGEND, **payload["totals"]}
         if detail:
             payload = with_execution_detail(payload, report, keys, words=athlete_words(session, report))
@@ -268,7 +283,22 @@ def week_review(
     if any(notes):
         totals = payload["totals"]
         totals["load_basis_note"] = load_notes_paragraph(totals.get("load_basis_note"), *notes)
-    return payload
+    return _in_review_order(payload)
+
+
+#: ``week_review``'s keys in the order it returns them (D245): the week's totals and flags first, then each
+#: planned session, then each day. What a reader meets first draws its attention (E-A44, E-A106): the totals
+#: used to sit after every day and session. A key not named here keeps its place before ``planned``.
+_REVIEW_HEAD = ("week", "start_date", "end_date", "note", "totals", "execution_flags", "efficiency",
+                "wellness_flags", "illnesses", "illnesses_note")
+_REVIEW_TAIL = ("planned", "days")
+
+
+def _in_review_order(payload: dict) -> dict:
+    """``payload`` with its keys in :data:`_REVIEW_HEAD` order, the rest, then :data:`_REVIEW_TAIL`."""
+    named = (*_REVIEW_HEAD, *_REVIEW_TAIL)
+    order = [*_REVIEW_HEAD, *(k for k in payload if k not in named), *_REVIEW_TAIL]
+    return {k: payload[k] for k in order if k in payload}
 
 
 def _hr_at_pace(session, efficiency: dict | None, *, as_of: dt.date) -> dict | None:
@@ -690,12 +720,13 @@ def activity_detail(
 def thresholds(
     sport: Annotated[Sport | None, Field(description="bike, run or swim; omit for all three.")] = None,
 ) -> dict:
-    """Each threshold anchor's status (current, provisional, stale, unsupported), value, source,
-    confidence and whether it sets zones; the training zones that session targets name, with
-    their bounds; and the actions due (retest, promote, data gap). Read it before writing
-    intensity targets. declare_threshold records a new value (test_review first for a recorded
-    test)."""
-    # Never assume a threshold: this is the one read of the selection pipeline's answer.
+    """Actions due (retest, promote, data gap); the zones a session target names, with bounds
+    and, for bike and run, where a current LT1 sits; each threshold anchor's status (current,
+    provisional, stale, unsupported), value, source, confidence, repeat_error and whether it
+    sets zones. Read it before writing intensity targets. declare_threshold records a new
+    value (test_review first for a recorded test)."""
+    # Never assume a threshold: this is the one read of the selection pipeline's answer, in
+    # the order of use (WORKLOG D247): what is due, the zones a target names, then the anchors.
     # `status` is the anchor's one status (``threshold_state.status``), from the targeting pass
     # and the stale-inclusive one below, the same word training_load, plan_audit,
     # training_forecast and athlete_overview state it in; a stale anchor's row names the stale
@@ -703,14 +734,19 @@ def thresholds(
     # `zones` is the SERVED zone system — the names put_sessions validates a target's zone
     # against (TARGET_ZONE_UNKNOWN) and the bounds its minutes and load are derived from,
     # through zones_view — never the pipeline's own zone schemas, whose names differ.
+    # A bike or run system names a current LT1 (`lt1`) with its source and the heart rate of the
+    # stage it was declared from (`analytics.lt1_stage`), beside the zones and never a bound of
+    # them. `repeat_error: unmeasured` stands where no measured test-retest error exists; only a
+    # measured one earns a `measurement` line (`view._measurement_block`).
     # `actions` are the pipeline's action flags, which it always computed and this read
     # used to drop; `hold_anchor` is left out because it asks for nothing. The three
     # pipeline passes share one request memo, so the candidate reads and the 90-day
     # workout scan run once.
-    from traen.analytics.threshold_state.models import AnchorSport
+    from traen.analytics.lt1_stage import stage_hr
+    from traen.analytics.threshold_state.models import AnchorSport, AnchorStatus
     from traen.analytics.threshold_state.service import get_threshold_state
     from traen.analytics.threshold_state.status import standings as anchor_standings
-    from traen.analytics.threshold_state.view import action_flag_rows, served_zone_rows
+    from traen.analytics.threshold_state.view import LT1_OF, action_flag_rows, served_zone_rows
     from traen.analytics.threshold_state.view import agent_view as threshold_agent_view
     from traen.analytics.zones_view import get_current_training_zones, normalise_as_of
     from traen.db.session import open_session
@@ -720,6 +756,7 @@ def thresholds(
     if sport is not None and sport not in sport_map:  # direct-call guard
         raise Refused(f"unknown sport {sport!r} (choose bike, run, or swim)")
     sports_filter = [sport_map[sport]] if sport else None
+    lt1_ids = [lt1 for lt1, _ in LT1_OF.values()]
 
     with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
         # End of today, the same day-granular `as_of` every other consumer of the
@@ -757,13 +794,21 @@ def thresholds(
         # The same instant, not a second `normalise_as_of(None)`: across the athlete's
         # midnight the two would bound two different days.
         served = get_current_training_zones(session, sport=sport, as_of=as_of)
-    standings = anchor_standings(result, stale)
-    view = threshold_agent_view(result, standings)
-    view["zones"] = served_zone_rows(served, [sport] if sport else list(sport_map), standings)
+        standings = anchor_standings(result, stale)
+        # A current LT1's stage heart rate, off its talk test's own laps (D247).
+        stage = {
+            anchor_id: stage_hr(session, anchor_id, standing.anchor.value, standing.anchor.source_date,
+                                standing.anchor.protocol_id)
+            for anchor_id in lt1_ids
+            if (standing := standings.get(anchor_id)) is not None and standing.status is AnchorStatus.CURRENT
+            and standing.anchor is not None
+        }
     actions = action_flag_rows(result, stale)
-    if actions:
-        view["actions"] = actions
-    return view
+    return {
+        **({"actions": actions} if actions else {}),
+        "zones": served_zone_rows(served, [sport] if sport else list(sport_map), standings, stage),
+        **threshold_agent_view(result, standings),
+    }
 
 
 def duration_curve(

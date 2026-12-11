@@ -123,7 +123,8 @@ def test_an_ftp_change_inside_the_window_names_both_anchors(db_session):
         ("lthr_run", 175.0, "aging", "fresh")]
     line = intensity_done_line(list(rows.values()), today=dt.date(2026, 12, 9))
     assert line == (
-        "time in zone (HR lags short reps), one basis per activity: run hr low 38 · mid 2 min (zoned on lthr_run "
+        "one basis per activity; HR lags short reps, drifts up on long work: "
+        "run hr low 38 · mid 2 min (zoned on lthr_run "
         "175 bpm 2026-04-15 aging); bike power low 60 · high 5 min (zoned on ftp 246 W 2026-11-25 fresh, ftp 240 W "
         "2026-10-20 fresh)")
     # Beside the anchors line (WORKLOG D230): the anchor it names today by name alone, its value, date and
@@ -146,7 +147,8 @@ def test_the_line_prints_summary_minutes_apart_and_a_stale_anchor_s_admission():
                                                              status="stale_admitted")])
     swim = SportIntensity(sport="swim", unzoned=50)
     assert intensity_done_line([run, swim], today=DAY) == (
-        "time in zone (HR lags short reps), one basis per activity: run hr low 30 min, 45 min by average HR only, "
+        "one basis per activity; HR lags short reps, drifts up on long work: "
+        "run hr low 30 min, 45 min by avg HR only, "
         "13 min unzoned (zoned on lthr_run 171 bpm 2025-09-01 stale stale_admitted); swim 50 min unzoned")
 
 
@@ -161,7 +163,7 @@ def test_a_sport_with_nothing_else_to_print_keeps_its_unzoned_count_under_half_a
 
 def test_the_line_says_where_it_is_read_that_hr_lags_short_reps():
     """E-S206, the science post-review: HR lags short work (E-S63), so the line carries it, not a docstring."""
-    assert INTENSITY_DONE_HEAD == "time in zone (HR lags short reps), one basis per activity: "
+    assert INTENSITY_DONE_HEAD == "one basis per activity; HR lags short reps, drifts up on long work: "
     assert intensity_done_line([SportIntensity(sport="swim", unzoned=5)], today=DAY).startswith(INTENSITY_DONE_HEAD)
 
 

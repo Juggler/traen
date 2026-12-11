@@ -86,16 +86,16 @@ def test_the_construction_is_the_design_sessions():
 def test_a_swims_reading_holds_its_load_then_the_all_day_floor_takes_over():
     """How an RPE reads as a fraction of CSS; the swim's own load is the flat rate and reads none of this.
     A swim's zone-table reading is a speed ratio, so up to 20 min the reading is the bout table cubed
-    (E-S01): RPE 4 reads 0.985 of CSS. Friel's table gives TSS on every sport (his IF squared), which on a
-    swim sits below the Endurance zone, so from about 26 min the all-day floor (Coggan's L2 in the swim
-    zones, 0.90 of CSS, E-S130) holds the reading: a long RPE 4 swim reads Endurance, never Threshold and
-    never Recovery."""
+    (E-S01): RPE 4 reads 0.985 of CSS (the middle of Threshold, 0.95-1.02). Friel's table gives
+    TSS on every sport (his IF squared), which on a swim sits below the Endurance zone, so from about 26 min
+    the all-day floor (Coggan's L2 in the swim zones, 0.875 of CSS, E-S130) holds the reading: a long RPE 4
+    swim reads Endurance, never Threshold and never Recovery."""
     def reading(minutes: float) -> float:
         return rpe_reading(_bout(4, minutes), "swim", PROFILE, {})
 
     key = ("swim", "pace")
     assert reading(20.0) == pytest.approx(bout_rpe_fraction(4, key), abs=1e-6)
-    assert all_day_fraction(key) == pytest.approx(0.90, abs=1e-6)
+    assert all_day_fraction(key) == pytest.approx(0.875, abs=1e-6)
     for minutes in (30.0, 40.0, 90.0, 180.0):
         assert reading(minutes) == pytest.approx(all_day_fraction(key), abs=1e-6)
     assert 0.85 <= reading(90.0) < 0.95

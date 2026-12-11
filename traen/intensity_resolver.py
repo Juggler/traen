@@ -287,7 +287,7 @@ def open_bottom_bounds(
     at a 4:00/km threshold), and every plan write stored a distance-mode Z1 step at about
     twice its real minutes. Read this way the default tables give run pace 0.68-0.78
     (it reads 0.73), bike power 0.35-0.55 (0.45), run HR 0.80-0.85 (0.825), bike HR
-    0.72-0.81 (0.765) and swim Recovery 0.75-0.85 (0.80): accepted recovery intensities,
+    0.72-0.81 (0.765) and swim Recovery 0.80-0.85 (0.825): accepted recovery intensities,
     every number taken from the table itself. It mirrors the open top, which reads its
     lower bound. On bounds, so both readers apply this one function: a zone set's zone
     (:func:`open_bottom_band`) and ``traen.rpe``'s RPE-rated bout in a bottom zone

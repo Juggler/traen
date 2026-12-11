@@ -14,4 +14,8 @@ expected:
     lthr_cycling:
       staleness_band: aging
       selection_status: authoritative
-  reasoning_summary: LTHR drifts slowly — still only aging half a year after the test.
+  action_flags:
+    must_contain:
+      - action_type: retest_recommended
+        about_anchor: lthr_cycling
+  reasoning_summary: LTHR drifts slowly — still only aging half a year after the test, and retested once aging (D252).

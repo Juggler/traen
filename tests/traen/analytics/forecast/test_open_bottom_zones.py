@@ -41,7 +41,8 @@ CSS = 100 / 80
 FTP = 250.0
 PROFILE = {"threshold_speed": THRESHOLD_SPEED, "css": CSS, "ftp": FTP}
 #: The open-bottom rule's readings of the default tables (OD-10).
-RUN_Z1, BIKE_Z1, SWIM_RECOVERY = 0.73, 0.45, 0.80
+# Swim Recovery borrows Endurance's width, 0.05 since D256 (0.80-0.85), where it read 0.75-0.85 (0.80).
+RUN_Z1, BIKE_Z1, SWIM_RECOVERY = 0.73, 0.45, 0.825
 
 RECOVERY_RUN = """\
 id: s_openbot001
@@ -195,7 +196,7 @@ def test_a_distance_z1_warm_up_and_cool_down_add_their_real_minutes():
 
 
 def test_a_400_m_recovery_swim_derives_about_six_to_seven_minutes():
-    """At CSS 1:20/100 m, Recovery is 1:40/100 m: 6.7 min, not the midpoint's 12.5."""
+    """At CSS 1:20/100 m, Recovery is 1:37/100 m: 6.5 min, not the midpoint's 12.5."""
     result = session_duration_minutes(_session(EASY_SWIM), PROFILE, {})
     assert 6.0 <= result.minutes <= 7.0
     assert result.minutes == pytest.approx(_minutes_at(SWIM_RECOVERY, 400, CSS), abs=0.01)

@@ -23,7 +23,7 @@ here. The only percentages are the run spike's (:func:`_run_spike`), the longest
 against the 30-day longest by minutes and by distance (the farthest planned run's estimate, its
 method, against the longest recorded distance, compared unrounded, shown to the tenth: WORKLOG
 D229, E-S210), the basis the flag compared on first (``ramp.compared_on``), each rounded up as the
-audit's warning is (``ramp.spike_percent``, E-S07), the word (over, under, equal to) from the
+audit's warning is (``ramp.spike_percent``, E-S07), the word (over, under, equals) from the
 comparison and no category word; on a week after today against the longest done too; with no
 estimate, which run has none and why. Bike and swim show the pair alone (E-S92: the reference is
 studied for running only).
@@ -70,7 +70,7 @@ this module reads it and renders it, nothing more:
   the phase in ``state``, each sport's minutes and longest; no score; rehab on its own row, beside
   strength (``audit.common.REHAB_TYPES``, WORKLOG D223), here and in ``absorbed_28d``;
 - **each day** (``days``, D223): first the planned rest days, how many held rehab only, an other
-  session or a commitment, and the training days in a row into the week, recorded to yesterday,
+  session or a commitment, and the training days in a row into the week, done to yesterday,
   then planned, as the audit counts them (``audit.recovery``: one definition of a training day both
   sides of today, ``90+`` at its cap); then a line a day, Monday first, dated ISO, each session with
   its sport, planned minutes and effective class (``long`` where its own workout type says so), a
@@ -198,7 +198,7 @@ class DoseState(BaseModel):
     absorbed_28d: str
     #: The time in zone done in the 28 days to today (:func:`intensity_done_line`); its rules are
     #: ``traen.analytics.intensity_done``'s (WORKLOG D224, E-S206).
-    intensity_28d: str
+    time_in_zone_28d: str
     #: Each sport's load anchors today with value, date, status and band (:func:`anchors_line`; WORKLOG D230).
     anchors: str
     #: The run's recorded load against its planned load (:func:`calibration_text`; WORKLOG D230): the brief's
@@ -336,14 +336,14 @@ def _sport_row(row: SportRamp, *, prev_basis: str | None) -> dict:
 
 
 def _against(planned: float, reference: float) -> str:
-    """``10 % over``, ``25 % under`` or ``equal to``: the word from the comparison itself, the
+    """``10 % over``, ``25 % under`` or ``equals``: the word from the comparison itself, the
     percent rounded up either side (``ramp.spike_percent``), so a run just past or short of the
     reference never prints as equal to it."""
     if planned > reference:
         return f"{spike_percent(planned, reference) - 100} % over"
     if planned < reference:
         return f"{math.ceil(round((reference - planned) / reference * 100, 6))} % under"
-    return "equal to"
+    return "equals"
 
 
 def _minutes_spike(run: SportRamp) -> str:
@@ -352,7 +352,7 @@ def _minutes_spike(run: SportRamp) -> str:
     (E-S137) and the source measured runs done. The reference's minutes and day are the run row's
     ``longest_30d_min`` (:func:`_longest_text`), said there once."""
     planned = run.longest_planned_minutes
-    line = f"by minutes: {_against(planned, run.longest_minutes_30d)} the 30-day longest" + (
+    line = f"by minutes: {_against(planned, run.longest_minutes_30d)} the 30d longest" + (
         ", projected" if _projected(run) else "")
     done = run.longest_executed_minutes_30d
     if _projected(run) and done != run.longest_minutes_30d:
@@ -369,11 +369,11 @@ def _distance_reference(ref: DistanceReference) -> str:
 
 
 def _estimate(planned: PlannedRunDistance) -> str:
-    """``est. 14.2 km (pace target)``, ``est. 17.3 km (all laps, 90 days)``: the farthest planned run's
+    """``est. 14.2 km (pace target)``, ``est. 17.3 km (all laps, 90d)``: the farthest planned run's
     estimate and how it was made (``forecast.distance``'s rungs, the speed book's window where laps were
     read), dated when it is not the week's longest run by minutes."""
     day = "" if planned.longest_by_minutes else f" on {planned.date.isoformat()}"
-    window = f", {planned.window_days} days" if planned.window_days else ""
+    window = f", {planned.window_days}d" if planned.window_days else ""
     return f"est. {km_text(planned.km)}{day} ({planned.method}{window})"
 
 
@@ -422,16 +422,22 @@ def _run_spike(rows: Sequence[SportRamp]) -> str | None:
 
 
 def _intensity_text(week: WeekAudit) -> str:
-    """Planned minutes per sport by domain, then what fell back or did not resolve (E-S188, E-S149), each left
-    out at 0, as the rest days' counts are (:func:`day_lines`)."""
+    """Planned minutes per sport by domain, the unit said once after the last sport with minutes, then what fell
+    back or did not resolve (E-S188, E-S149), each left out at 0, as the rest days' counts are
+    (:func:`day_lines`)."""
     parts: list[str] = []
+    last_read = -1  # the last sport with minutes: the unit is said once, after it
     for sport in week.distribution.sports:
         bands = [(name, minutes) for name, minutes in (
             ("low", sport.low_minutes), ("mid", sport.mid_minutes), ("high", sport.high_minutes)) if minutes >= 0.5]
-        parts.append(f"{sport.sport} " + (" · ".join(f"{name} {_n(m)}" for name, m in bands) + " min"
+        if bands:
+            last_read = len(parts)
+        parts.append(f"{sport.sport} " + (" · ".join(f"{name} {_n(m)}" for name, m in bands)
                                           if bands else "none resolved"))
     if not parts:
         return "no run, ride or swim planned"
+    if last_read >= 0:
+        parts[last_read] += " min"
     fallback = sum(s.fallback_minutes for s in week.distribution.sports)
     unresolved = sum(s.unresolved_minutes for s in week.distribution.sports)
     rest = [f"{_n(minutes)} min {words}" for minutes, words in (
@@ -444,8 +450,8 @@ def _dated(refs: Sequence[HardSessionRef]) -> str:
 
 
 def _hard_text(week: WeekAudit) -> str:
-    """The week's hard sessions, its quality that is not hard, and the seam, each dated with its own
-    workout type: the classes are traen's spacing ones, not a session goal by zone (E-S188)."""
+    """The week's hard sessions, its quality that is not hard (``quality, not hard:``), and the seam, each dated
+    with its own workout type: the classes are traen's spacing ones, not a session goal by zone (E-S188)."""
     hard = [r for r in week.spacing.hard_sessions if not r.from_previous_week]
     before = [r for r in week.spacing.hard_sessions if r.from_previous_week]
     if not week.spacing.seam_considered:
@@ -456,11 +462,12 @@ def _hard_text(week: WeekAudit) -> str:
 
 
 def _baseline(week: WeekAudit, today: dt.date) -> str:
-    """``executed``, or ``projected, N of 28 days planned`` for a week after today (E-S137)."""
+    """``done`` (the 28 days are executed), or ``projected, N of 28d planned`` for a week after today
+    (E-S137)."""
     if week_monday(week.iso_week) > today:
         days = [r.baseline_planned_days for r in week.ramp.sports if r.baseline_planned_days]
-        return f"projected, {max(days)} of 28 days planned" if days else "executed"
-    return "executed"
+        return f"projected, {max(days)} of 28d planned" if days else "done"
+    return "done"
 
 
 def week_line(item: WeekFormat | None, week: WeekAudit, *, today: dt.date) -> str:
@@ -510,7 +517,7 @@ def audit_flags_line(week: WeekAudit) -> str:
 #: Said after the flat-rate swims (:func:`_estimates_text`), and after the training days in a row
 #: (:func:`day_lines`): what each count is, which the brief says on its first week alone (:func:`dose_lines`).
 FLAT_RATE_APART = ", not in that count"
-STREAK_SCOPE = " (recorded to yesterday, then planned)"
+STREAK_SCOPE = " (done to yesterday, then planned)"
 
 
 def _estimates_text(ramp: RampSection) -> str:
@@ -520,7 +527,7 @@ def _estimates_text(ramp: RampSection) -> str:
     if ramp.low_confidence_reasons:
         text += " (" + ", ".join(f"{r} {n}" for r, n in sorted(ramp.low_confidence_reasons.items())) + ")"
     if ramp.flat_rate_swims:
-        text += f", {_plural(ramp.flat_rate_swims, 'swim')} on the flat rate alone{FLAT_RATE_APART}"
+        text += f", {_plural(ramp.flat_rate_swims, 'swim')} on the flat rate only{FLAT_RATE_APART}"
     return text
 
 
@@ -619,7 +626,7 @@ def _spike_side(run: SportRamp | None, *, reference: bool) -> str:
         return "no run planned"
     if not run.longest_minutes_30d:
         return "no run in the 30 days before the week"
-    words = f"{_against(run.longest_planned_minutes, run.longest_minutes_30d)} the 30-day longest"
+    words = f"{_against(run.longest_planned_minutes, run.longest_minutes_30d)} the 30d longest"
     projected = ", projected" if _projected(run) else ""
     return words + (f" ({_n(run.longest_minutes_30d)} min{projected})" if reference else projected)
 
@@ -640,7 +647,7 @@ def _spike_change(iso: str, before: WeekAudit, after: WeekAudit) -> str | None:
     moved = sides[0][1] != sides[1][1]
     executed = not any(r is not None and _projected(r) for r in (was, now))
     if all(planned and reference for planned, reference in sides) and not moved and executed:
-        return f"{iso} run spike: {_against(*sides[0])} → {_against(*sides[1])} the 30-day longest, by minutes"
+        return f"{iso} run spike: {_against(*sides[0])} → {_against(*sides[1])} the 30d longest, by minutes"
     return (f"{iso} run spike: {_spike_side(was, reference=moved)} → {_spike_side(now, reference=moved)}"
             ", by minutes")
 
@@ -797,9 +804,10 @@ def absorbed_table(by_sport: dict[str, DoneOfPlannedSport], *, today: dt.date) -
 
 
 def deviations_line(reviews: Sequence[ReviewFormat]) -> str:
-    """The deviations the reviews of the 28 days recorded, counted by cause, every cause named."""
+    """The deviations the reviews of the 28 days recorded, counted by cause, every cause named; ``no review``, the
+    key naming the days (``deviations_28d``)."""
     if not reviews:
-        return f"no review in {STATE_DAYS} days"
+        return "no review"
     counts = {cause: 0 for cause in get_args(DeviationCause)}
     for review in reviews:
         for deviation in review.deviations:
@@ -822,6 +830,19 @@ def _zoning_anchor(anchor: ZoningAnchor, today: Mapping[str, AnchorStanding]) ->
     return " ".join([anchor.name, f"{anchor.value:.0f}", anchor.unit, day, *words])
 
 
+def zoned_parts(row: SportIntensity) -> list[str]:
+    """Each basis's low, mid and high minutes (``hr low 30 · mid 6 min``; a domain under half a minute left out),
+    then the summary-only minutes when half a minute or more: the zoned part of :func:`sport_intensity`, and the
+    whole of one activity's in ``week_review`` (``week_sports.session_facts``)."""
+    parts = []
+    for basis, domains in row.domains.items():
+        bands = [f"{name} {_n(minutes)}" for name, minutes in domains.items() if minutes >= 0.5]
+        parts.append(f"{basis} " + (" · ".join(bands) if bands else "0") + " min")
+    if row.average_hr_only >= 0.5:
+        parts.append(f"{_n(row.average_hr_only)} min by avg HR only")
+    return parts
+
+
 def sport_intensity(row: SportIntensity, held: Mapping[str, AnchorStanding] | None = None) -> str:
     """One sport's time in zone: each basis's low, mid and high minutes (a domain under half a minute left
     out, as the planned line leaves it), the summary-only minutes apart and the unzoned minutes (each left out
@@ -829,12 +850,7 @@ def sport_intensity(row: SportIntensity, held: Mapping[str, AnchorStanding] | No
     the anchors that zoned them (:func:`_zoning_anchor`; one ``held`` holds, as the dose's ``anchors`` line prints
     it, named alone; ``week_review``, with no such line, passes none) and the minutes zoned on an anchor the
     day's set no longer holds."""
-    parts = []
-    for basis, domains in row.domains.items():
-        bands = [f"{name} {_n(minutes)}" for name, minutes in domains.items() if minutes >= 0.5]
-        parts.append(f"{basis} " + (" · ".join(bands) if bands else "0") + " min")
-    if row.average_hr_only >= 0.5:
-        parts.append(f"{_n(row.average_hr_only)} min by average HR only")
+    parts = zoned_parts(row)
     if row.unzoned >= 0.5 or not parts:
         parts.append(f"{_n(row.unzoned)} min unzoned")
     text = f"{row.sport} " + ", ".join(parts)
@@ -847,11 +863,12 @@ def sport_intensity(row: SportIntensity, held: Mapping[str, AnchorStanding] | No
     return text
 
 
-#: How the time in zone done is counted, and where its reader sees it, that heart rate lags short work (E-S63,
-#: E-S206): said in ``intensity_28d``'s head and in ``week_review``'s legend (``week_sports.LEGEND``).
-INTENSITY_DONE_RULE = "(HR lags short reps), one basis per activity"
-#: What ``intensity_28d`` opens with.
-INTENSITY_DONE_HEAD = f"time in zone {INTENSITY_DONE_RULE}: "
+#: How the time in zone done is counted, said short in ``time_in_zone_28d``'s head and in ``week_review``'s legend
+#: (``week_sports.LEGEND``): heart rate lags short work and drifts up on long work, one basis per activity (the
+#: one statement, with its sources, is ``traen.analytics.intensity_done``'s docstring; WORKLOG D250).
+INTENSITY_DONE_RULE = "one basis per activity; HR lags short reps, drifts up on long work"
+#: What ``time_in_zone_28d`` opens with.
+INTENSITY_DONE_HEAD = f"{INTENSITY_DONE_RULE}: "
 #: The anchor that zoned minutes the day's set no longer holds (``intensity_done.name_anchors``).
 ANCHOR_GONE = "an anchor no longer selected"
 
@@ -859,7 +876,7 @@ ANCHOR_GONE = "an anchor no longer selected"
 def intensity_done_line(
     rows: Sequence[SportIntensity], *, today: dt.date, anchors: Mapping[str, AnchorStanding] | None = None,
 ) -> str:
-    """``intensity_28d``: the time in zone of the 28 days to today per sport (``intensity_done``), or that no
+    """``time_in_zone_28d``: the time in zone of the 28 days to today per sport (``intensity_done``), or that no
     run, ride or swim was done. ``anchors``: today's standings by published name, as :func:`anchors_line`
     prints them; a zoning anchor one of them holds is named alone."""
     if not rows:
@@ -884,7 +901,13 @@ def _standing(standing: AnchorStanding | None, name: str) -> str:
     band = anchor.staleness_band
     words = [standing.status.value, *([band.value] if band not in (None, StalenessBand.FRESH)
                                        and band.value != standing.status.value else [])]
-    return " ".join([name, standing.display, day, *words])
+    return " ".join([name, _compact(standing.display), day, *words])
+
+
+def _compact(display: str) -> str:
+    """A pace as ``4:16/km`` or ``1:23/100m``, the ``min`` before the slash left out (WORKLOG D250); any other
+    display as it is."""
+    return display.replace(" min/", "/")
 
 
 def _bases(counts: Mapping[str, int]) -> str:
@@ -895,21 +918,39 @@ def _bases(counts: Mapping[str, int]) -> str:
 
 
 def calibration_text(calibration: RunCalibration) -> str:
-    """``recorded run load median 0.87 of planned, 60 days (n 18, IQR 0.80-0.95; recorded pace 12, hr 6; planned
+    """``recorded run load median 0.87 of planned, 60d (n 18, IQR 0.80-0.95; recorded pace 12, hr 6; planned
     rpe 14, pace 4)``: recorded ÷ planned, its spread and each side's bases (:func:`_bases`;
     ``analytics.load_calibration``, E-S211)."""
-    return (f"recorded run load median {calibration.median:.2f} of planned, {CALIBRATION_DAYS} days "
+    return (f"recorded run load median {calibration.median:.2f} of planned, {CALIBRATION_DAYS}d "
             f"(n {calibration.n}, IQR {calibration.q1:.2f}-{calibration.q3:.2f}; "
             f"recorded {_bases(calibration.recorded_bases)}; planned {_bases(calibration.planned_bases)})")
+
+
+def _lt1(standing: AnchorStanding | None) -> str | None:
+    """``lt1 186 W talk``: a current LT1, compact beside its upper anchor (WORKLOG D250): its value and where it
+    came from (``threshold_state.view.lt1_source``); its date and stage are ``thresholds``'."""
+    from traen.analytics.threshold_state.view import lt1_source
+
+    if standing is None or standing.status is not AnchorStatus.CURRENT or standing.display is None:
+        return None
+    return f"lt1 {_compact(standing.display)} {lt1_source(standing)}"
 
 
 def anchors_line(statuses: Mapping[AnchorId, AnchorStanding]) -> str:
     """``anchors``: each sport's load anchors today (:data:`LOAD_ANCHORS`), read through the pipeline only
     (``audit.anchors.target_anchor_statuses``, ``get_threshold_state``), each with value, date, status and band
-    (:func:`_standing`); the names say the sport."""
+    (:func:`_standing`), and a current LT1 beside the FTP and the threshold pace (:func:`_lt1`, read with
+    :data:`audit.anchors.LT1_ANCHORS`); the names say the sport."""
+    from traen.analytics.threshold_state.view import LT1_OF
     from traen.analytics.threshold_state.vocabulary import anchor_name
 
-    return ", ".join(_standing(statuses.get(a), anchor_name(a)) for a in LOAD_ANCHORS)
+    parts: list[str] = []
+    for a in LOAD_ANCHORS:
+        name = anchor_name(a)
+        parts.append(_standing(statuses.get(a), name))
+        if name in LT1_OF and (lt1 := _lt1(statuses.get(LT1_OF[name][0]))) is not None:
+            parts.append(lt1)
+    return ", ".join(parts)
 
 
 def _contained[T](read: Callable[[], T], fallback: T, event: str) -> T:
@@ -966,7 +1007,7 @@ def _reading(reading: Reading | None, metric: str, newest: dt.date, *, ill_in_he
     names."""
     name, unit, spec = _READING_TEXT[metric]
     if reading is None:
-        return f"{name} none in {STATE_DAYS} days"
+        return f"{name} none in {STATE_DAYS}d"
     day = "" if reading.night == newest else f" {reading.night.isoformat()}"
     ill = reading.ill_28d and not ill_in_head
     nights = f"{reading.nights_28d}, {ILL_LEFT_OUT}" if ill else f"{reading.nights_28d}"
@@ -993,7 +1034,7 @@ def _readings_text(readings: dict[str, Reading | None], evening: Evening | None 
     (:func:`evening_text`)."""
     present = [r for r in readings.values() if r is not None]
     if not present:
-        return f"HRV, resting HR and sleep none in {STATE_DAYS} days"
+        return f"HRV, resting HR and sleep none in {STATE_DAYS}d"
     newest = max(r.night for r in present)
     ill = all(r.ill_28d for r in present)
     return (f"to {newest.isoformat()}, {READINGS_HEAD_ILL if ill else READINGS_HEAD}: "
@@ -1010,7 +1051,7 @@ def _illness_text(spans: Sequence[IllnessSpan] | None, since: Mapping[str, Since
     if spans is None:
         return f"illness {ILLNESS_NOT_READ}"
     if not spans:
-        return f"no illness in {STATE_DAYS} days"
+        return f"no illness in {STATE_DAYS}d"
 
     def closed(span: IllnessSpan, view: dict) -> str:
         after = (since or {}).get(span.id)
@@ -1024,15 +1065,15 @@ def _illness_text(spans: Sequence[IllnessSpan] | None, since: Mapping[str, Since
 
 
 #: The feel's scale, said once, after the label that first names it (WORKLOG D235).
-FEEL_SCALE = "(feel 1 very weak to 5 very strong)"
+FEEL_SCALE = "(feel 1 very weak, 5 very strong)"
 
 
 def _rated_text(rated: Sequence[Rated]) -> str:
-    """``RPE/feel (feel 1 very weak to 5 very strong) 4/3 run long 95 min 2026-11-28, …``: each session's rating
+    """``RPE/feel (feel 1 very weak, 5 very strong) 4/3 run long 95 min 2026-11-28, …``: each session's rating
     and its feel (``-`` for none) with its sport, the linked session's workout type and the minutes, newest
     first; the feel's scale said once (:data:`FEEL_SCALE`)."""
     if not rated:
-        return f"RPE none in {STATE_DAYS} days"
+        return f"RPE none in {STATE_DAYS}d"
     return f"RPE/feel {FEEL_SCALE} " + ", ".join(
         " ".join(w for w in (f"{_value(r.rpe, '.1f')}/{_value(r.feel, '.0f')}", r.sport, r.workout_type,
                              f"{r.minutes} min", r.day.isoformat()) if w)
@@ -1046,32 +1087,34 @@ def latest_line(latest: LatestReadings, answer_day: dt.date | None, hr_at_pace: 
     ``hr_at_pace.hr_at_pace_text`` prints it, WORKLOG D235; None in a write's answer) and the check-in answer
     day, each dated
     (``traen.analytics.latest_readings``, WORKLOG D232). Values and the view's own words, no verdict."""
-    answer = answer_day.isoformat() if answer_day else f"none in {STATE_DAYS} days"
+    answer = answer_day.isoformat() if answer_day else f"none in {STATE_DAYS}d"
     return " · ".join([_illness_text(latest.illnesses, latest.since), _readings_text(latest.readings, latest.evening),
                        _rated_text(latest.rated), *([hr_at_pace] if hr_at_pace is not None else []),
                        f"check-in answer {answer}"])
 
 
 def _weeks_to(day: dt.date, today: dt.date) -> str:
-    days = (day - today).days
-    weeks, rest = divmod(days, 7)
-    return _plural(weeks, "week") + (f" {_plural(rest, 'day')}" if rest else "")
+    """``3w``, ``3w 2d``, ``5d``: weeks and days to a goal, counted as the dose counts days (WORKLOG D250)."""
+    weeks, rest = divmod((day - today).days, 7)
+    return " ".join([*([f"{weeks}w"] if weeks else []), *([f"{rest}d"] if rest or not weeks else [])])
 
 
-def _goal_text(goal: GoalFormat, today: dt.date) -> str:
+def _goal_text(goal: GoalFormat, today: dt.date, *, priority: bool = True) -> str:
     title = " ".join(goal.title.split())
-    return f"{goal.id} {goal.priority} {goal.on.isoformat()} {title} ({_weeks_to(goal.on, today)})"
+    return " ".join([goal.id, *([goal.priority] if priority else []), goal.on.isoformat(), title,
+                     f"({_weeks_to(goal.on, today)})"])
 
 
 def goal_line(goals: Sequence[GoalFormat], today: dt.date) -> str:
-    """The next open goal on or after today, and the next A goal when it is another one."""
+    """The next open goal on or after today, and the next A goal when it is another one (its priority said by its
+    label, ``next A:``, once)."""
     ahead = sorted((g for g in goals if g.on >= today), key=lambda g: (g.on, g.id or ""))
     if not ahead:
         return "no open goal ahead"
     line = _goal_text(ahead[0], today)
     a_goal = next((g for g in ahead if g.priority == "A"), None)
     if a_goal is not None and a_goal is not ahead[0]:
-        line += f"; next A: {_goal_text(a_goal, today)}"
+        line += f"; next A: {_goal_text(a_goal, today, priority=False)}"
     return line
 
 
@@ -1118,7 +1161,7 @@ def read_state(session: Session, *, today: dt.date, brief: bool = False) -> Dose
         goal=goal_line(items_read.open_goals(session), today),
         phase=phase_line(items_read.set_phases(session), today),
         absorbed_28d=absorbed_table(absorbed, today=today),
-        intensity_28d=intensity_done_line(intensity_done(session, start=start, end=today), today=today,
+        time_in_zone_28d=intensity_done_line(intensity_done(session, start=start, end=today), today=today,
                                           anchors=by_name),
         anchors=anchors,
         calibration=(_contained(calibrated, CALIBRATION_UNREADABLE, "dose calibration read failed")
@@ -1234,7 +1277,7 @@ def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
     names = names or {}
     state = dose.state
     lines = [f"goal: {state.goal}", f"phase: {state.phase}", *_labelled("absorbed_28d", state.absorbed_28d),
-             f"intensity_28d: {state.intensity_28d}", f"anchors: {state.anchors}",
+             f"time_in_zone_28d: {state.time_in_zone_28d}", f"anchors: {state.anchors}",
              *([f"calibration: {state.calibration}"] if state.calibration is not None else []),
              f"deviations_28d: {state.deviations_28d}", f"latest: {state.latest}"]
     headed = apart_said = False
