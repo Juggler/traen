@@ -796,7 +796,8 @@ AEROBIC_MERGE_MIN_BOUTS = 3
 #: The aerobic merge's tempo bar: the seconds at tempo or above (:data:`_REP_BOUT_BANDS`) must be
 #: under this share of the work window's readings. A bout's dominant band is decided by its seconds,
 #: so a progression or a tempo finish run on from a long endurance bout leaves that bout endurance;
-#: this bar keeps such a session out (the science pre-review of D239, claim 1). A product heuristic:
+#: this bar keeps out one with 10 % or more of its readings at tempo or above; a shorter finish merges
+#: and its figure reads across it (the science pre-review of D239, claim 1). A product heuristic:
 #: no source sets it, and the read-back of D239's retransform measures what it lets through (the
 #: minutes at tempo or above in each newly continuous session).
 AEROBIC_MERGE_MAX_TEMPO_SHARE = 0.10
@@ -821,7 +822,10 @@ AEROBIC_MERGE_CLIMBING_BOUTS = 3
 
 #: The grade, in percent, from which a run's second counts as climbing for
 #: :data:`AEROBIC_MERGE_MAX_CLIMB_SHARE` (a heuristic, unsourced; the derived grade channel's own
-#: noise is a point or two over its 100 m window, ``stream_builder.GRADE_SMOOTHING_M``).
+#: noise is, by estimate, a point or two over its 100 m window, ``stream_builder.GRADE_SMOOTHING_M``:
+#: 1-2 m of altimeter noise over 100 m, unmeasured). At this line a threshold-effort rep runs at about
+#: 0.85 of threshold speed (E-S163), so threshold-effort reps on 2.4-3 % grades read endurance and are
+#: not counted: a recorded gap.
 AEROBIC_MERGE_CLIMB_GRADE_PCT = 3.0
 
 #: A run's grade channel counts as available to the merge when it holds a value on at least this

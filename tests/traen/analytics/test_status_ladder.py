@@ -678,11 +678,17 @@ def _tempo_4x10() -> PlannedSession:
                 minutes=77.0, sport="bike", title="4 x 10 min tempo", workout_type="tempo")
 
 
+_EASY_ON_POWER = _STEADY_ON_POWER | {"primary": "endurance"}
+
+
 @pytest.mark.parametrize("summary_only", [False, True])
 @pytest.mark.parametrize(("minutes", "intent", "status", "reps"), [
-    pytest.param(77, _STEADY_ON_POWER, COMPLETED, 4, id="done-in-its-minutes"),
-    pytest.param(100, _STEADY_ON_POWER, MODIFIED, 4, id="long"),
-    pytest.param(77, _STEADY_ON_POWER | {"structure": "long_intervals"}, COMPLETED, 0, id="reps-detected"),
+    pytest.param(77, _EASY_ON_POWER, COMPLETED, 4, id="done-in-its-minutes"),
+    pytest.param(100, _EASY_ON_POWER, MODIFIED, 4, id="long"),
+    pytest.param(77, _EASY_ON_POWER | {"structure": "long_intervals"}, COMPLETED, 0, id="reps-detected"),
+    # Run together at tempo or above (recoveries above the detector's line): the reps were done.
+    pytest.param(77, _STEADY_ON_POWER, COMPLETED, 0, id="one-effort-at-threshold"),
+    pytest.param(77, _EASY_ON_POWER | {"primary": "tempo"}, COMPLETED, 0, id="one-effort-at-tempo"),
 ])
 def test_reps_ridden_as_one_effort_carry_rule_6bs_verdict_whatever_rung_decides(minutes, intent, status, reps,
                                                                                  summary_only):

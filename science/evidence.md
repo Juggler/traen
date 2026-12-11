@@ -633,7 +633,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S65: Cardiovascular drift starts after about 10-20 min of prolonged exercise
 - **Claim:** HR rises progressively, and stroke volume falls, from about 10-20 min of constant-load exercise. HR rose
-  about 10 % from 20 to 120 min in one study of the same group (secondary).
+  10 % from minute 20 to 120 without fluid and 5 % with full replacement (Hamilton 1991, the group's study; E-S225).
 - **Source:** [Coyle & Gonzalez-Alonso 2001](sources/coyle-2001-cardiovascular-drift.md) (abstract)
 - **Strength:** review
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
@@ -1611,12 +1611,15 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** Minetti's 5th-order fit of the energy cost of running per metre (Cr = 155.4i⁵ − 30.4i⁴ − 43.3i³ +
   46.3i² + 19.5i + 3.6 J/kg/m, R² 0.999; measured level value 3.40 ± 0.24, independent of speed) gives 4.69 at
   +5 % and 5.97 at +10 %, against 3.6 on the level. At the same metabolic power a hill rep therefore runs at about
-  0.77 and 0.60 of level speed, below the low line (0.88 of threshold speed). A speed detector cannot see hill
-  reps, so the absence of detected bouts is evidence only against reps prescribed on pace.
+  0.77 and 0.60 of level speed, below the tempo line (0.88 of threshold speed), and at +5 % or steeper below the
+  lower boundary (0.78). The same fit gives 4.23 at +3 % (0.85 of level speed) and about 4.09 at +2.4 % (0.88). A
+  speed detector cannot see hill reps, so the absence of detected bouts is evidence only against reps prescribed on
+  pace.
 - **Source:** [Minetti 2002](sources/minetti-2002-energy-cost-slopes.md)
 - **Strength:** lab study (10 elite male mountain runners, treadmill)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 post review (the speed ratios computed
-  by the reviewer from the fit)
+  by the reviewer from the fit); 2026-12-11, for D239 post review (the tempo line named, the +2.4 % and +3 % values
+  computed from the same fit)
 - **Used in:** `traen/analytics/execution.py` (`_reps_done_as_one_effort`, `_detector_sees`),
   `traen/transformers/bout_detector.py` (`AEROBIC_MERGE_MAX_CLIMB_SHARE`: a run merges only on its grade channel,
   read in its bouts and its gaps apart, D239); **Status:** current
@@ -2478,26 +2481,31 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** E-S183 (its citation); `plugins/traen/skills/training-evidence/references/recovery-readiness.md`
   (the HRV rule's description); **Status:** current
 
-### E-S224: Free-paced HR drift does not track threshold loss; HR at a fixed output does
-- **Claim:** after 90 min at 90 % of LT1 speed, LT1 speed fell 5.3-5.8 % and the change in HR did not correlate with
-  it (r = −0.316, p = 0.083); DFA-a1 did (r = 0.463). HR at a fixed power before and after about 2.5 h tracked the
-  loss of VT1 power (r_rm −0.76, 95 % CI −0.87 to −0.58). No cut-off was proposed.
+### E-S224: HR drift at a fixed speed was not significantly related to the loss of LT1 speed; HR at fixed power steps tracked the loss of VT1 power
+- **Claim:** after 90 min at 90 % of LT1 speed (fixed, treadmill), LT1 speed fell 5.3-5.8 %; the change in HR was the
+  strongest marker after DFA-a1 (r = 0.463) but not significant (r = −0.316, p = 0.083, n = 31: a trend too small a
+  study to confirm). HR at fixed power steps before and after about 2.5 h tracked the loss of VT1 power (r_rm −0.76,
+  95 % CI −0.87 to −0.58). Neither study tested free-paced field decoupling, and neither proposed a cut-off.
 - **Source:** [Nuuttila 2025](sources/nuuttila-2025-durability-lt1-speed.md),
   [Rothschild 2025](sources/rothschild-2025-decoupling-durability-vt1.md)
 - **Strength:** study (31 recreational runners; 51 trained cyclists)
 - **Checked:** 2026-12-10, by sport-science-reviewer, for item 1 / D239 (pre); the citations and abstracts checked
-  against PubMed (PMID 39384626, 40402269) while D239 was built
+  against PubMed (PMID 39384626, 40402269) while D239 was built; 2026-12-11, by sport-science-reviewer (post; Nuuttila
+  full text)
 - **Used in:** `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`: no drift strain
   label, no decoupling leg; `_compute_strain` and `traen/analytics/execution_flags.py` `_MIN_ADVERSE_SESSIONS`
   point to it); **Status:** current
 
-### E-S225: HR drift grows with duration; 5 % half-to-half is a normal 2-h figure
-- **Claim:** HR rose 5.5-5.9 % from minute 15 to 90 at a fixed speed, about 2.8 % as half-to-half Pa:HR on a linear
-  rise. HR rose about 10 % from minute 20 to 120 (E-S65), about 5 % half-to-half. The halving is the reviewer's
-  arithmetic.
-- **Source:** [Nuuttila 2025](sources/nuuttila-2025-durability-lt1-speed.md), E-S65; arithmetic
+### E-S225: HR drift grows with duration and dehydration: about 2.5-5 % half-to-half at 2 h
+- **Claim:** 10 trained cyclists, 2 h at 70 % of VO2max at 22 °C: HR rose 10 % from minute 20 to 120 with no fluid
+  (2.9 % of body mass lost) and 5 % with full replacement (Hamilton 1991); on a linear rise about 5 % and 2.5 %
+  half-to-half. HR rose 5.5-5.9 % from minute 15 to 90 at a fixed running speed (Nuuttila 2025), about 2.8 %
+  half-to-half. The halving is the reviewer's arithmetic.
+- **Source:** [Hamilton 1991](sources/hamilton-1991-fluid-cardiovascular-drift.md),
+  [Nuuttila 2025](sources/nuuttila-2025-durability-lt1-speed.md); arithmetic
 - **Strength:** study; arithmetic (the halving)
-- **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre); 2026-12-11, by sport-science-reviewer (post:
+  the 2-h figure re-sourced to Hamilton 1991, whose with-fluid arm is half the no-fluid one)
 - **Used in:** D239's argument for retiring the drift label and the overreach leg, stated once at
   `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`; `_compute_strain` and
   `traen/analytics/execution_flags.py` `_MIN_ADVERSE_SESSIONS` point to it); **Status:** current

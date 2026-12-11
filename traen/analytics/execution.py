@@ -593,6 +593,10 @@ def _reps_done_as_one_effort(
     return all(any(bout.intent == "recovery" for bout in reps[a + 1:b]) for a, b in zip(work, work[1:]))
 
 
+#: The recording's labels that read the work below tempo (``domain_classifier.SessionIntent.primary``).
+_BELOW_TEMPO_PRIMARIES = frozenset({"recovery", "endurance"})
+
+
 def _reps_as_one_effort(
     sport: str, activity: ActivityResult | None, adherence_reason: str | None, plan: list[PlannedBout],
     declared_test: bool, zone_sets: dict | None,
@@ -601,8 +605,12 @@ def _reps_as_one_effort(
     recording shows done as one continuous effort, by rule 6b with no interval analysis stored
     (:func:`_reps_done_as_one_effort`), else 0: read whatever rung decides the status, so a session
     rule 0 reads done within 20 % of its minutes still carries it
-    (``SessionExecutionReport.reps_as_one_effort``)."""
+    (``SessionExecutionReport.reps_as_one_effort``). Only a recording classified below tempo
+    (``session_intent.primary`` recovery or endurance) counts: reps run together at the planned
+    intensity (a threshold set with jog recoveries above the detector's line) were done."""
     if activity is None or adherence_reason != "no_interval_analysis":
+        return 0
+    if (activity.session_intent or {}).get("primary") not in _BELOW_TEMPO_PRIMARIES:
         return 0
     reps = comparator_plan(plan, declared_test=declared_test, zone_sets=zone_sets)
     if not _reps_done_as_one_effort(sport, activity.data_tier, activity.session_intent, reps, zone_sets):

@@ -107,10 +107,12 @@ DECOUPLING_BASIS_POWER_HR = "power_hr"
 #: half) stored a figure on a 10-min jog.
 #:
 #: No reader decides on the stored figure (WORKLOG D239; this is the one statement of why): the
-#: drift strain label (``high_hr_drift``) and the overreach flag's drift leg left, since free-paced
-#: HR drift did not track the loss of LT1 speed (E-S224), one session's figure has a typical error of
-#: 1.7-2.4 points against a 5-point line (E-S187), and drift grows with duration, about 5 % half to
-#: half at 2 h (E-S225), so a 5 % line marked normal long sessions. It is served (the activity
+#: drift strain label (``high_hr_drift``) and the overreach flag's drift leg left, since HR drift
+#: during a fixed-speed 90-min run was not significantly related to the loss of LT1 speed (r = -0.32,
+#: p = 0.083, n = 31) while HR at fixed power steps was (E-S224), one session's figure has a typical
+#: error of 1.7-2.4 points against a 5-point line (E-S187), and drift grows with duration and
+#: dehydration, about 2.5 % half to half at 2 h with drinking and 5 % without (E-S225), so a 5 % line
+#: marked ordinary long sessions. It is served (the activity
 #: detail, the data query, the dashboard), and ``analytics.validity.grade._MIN_SAMPLES`` derives its
 #: own floor from it. The Activity screen shows none below it: absent means not observed.
 DECOUPLING_MIN_PAIRS_PER_HALF = 1200  # 20 min of valid 1 Hz pairs per half (E-S186)

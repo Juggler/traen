@@ -2,11 +2,21 @@
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from traen.enums import SportType
 from traen.transformers.base import SplitResult
 from traen.transformers.bout_detector import (
+    AEROBIC_MERGE_CLIMB_GRADE_PCT,
+    AEROBIC_MERGE_CLIMBING_BOUTS,
+    AEROBIC_MERGE_MAX_TEMPO_SHARE,
+    _Masks,
+    _one_aerobic_effort,
+    _Terrain,
+    band_cuts,
+    classify_band,
     detect_bouts,
 )
 from traen.transformers.threshold_resolver import ResolvedThresholds
@@ -1001,6 +1011,50 @@ class TestAerobicMerge:
         while len(stream) < 2400:
             stream += [1.05] * 200 + [0.9] * 40
         assert detect_bouts(stream, swim).structure != "continuous"
+
+    @staticmethod
+    def _bars(spans, stream, thresholds, *, sport: str, grade=None) -> bool:
+        """The merge's bars read on endurance bouts over ``spans``, the work window the whole stream."""
+        bouts = [SimpleNamespace(start_sec=a, end_sec=b, dominant_band="endurance") for a, b in spans]
+        return _one_aerobic_effort(bouts, stream, 0, len(stream), band_cuts(thresholds), _Masks(),
+                                   _Terrain(sport=sport, grade=grade))
+
+    @pytest.mark.parametrize(("tempo_s", "merges"), [(99, True), (100, False)])
+    def test_the_tempo_bar_sits_at_10_pct_of_the_readings(self, tempo_s, merges):
+        """The science post-review's boundary: 9.9 % of 1,000 readings at tempo merge, 10.0 % refuse."""
+        thresholds = _make_thresholds(180, 300)
+        assert classify_band(250, band_cuts(thresholds)) == "tempo"
+        assert AEROBIC_MERGE_MAX_TEMPO_SHARE == 0.10
+        stream = [195.0] * (1000 - tempo_s) + [250.0] * tempo_s
+        spans = [(0, 300), (350, 650), (700, 1000)]
+        assert self._bars(spans, stream, thresholds, sport="bike") is merges
+
+    @pytest.mark.parametrize(("climbing", "merges"), [(2, True), (3, False)])
+    def test_three_climbing_bouts_are_reps_and_two_are_not(self, climbing, merges):
+        """Long flat first and last bouts dilute the bouts' share (300 of 2,300 graded seconds climb,
+        under 25 %), so only the count of bouts that each climb refuses the merge."""
+        assert AEROBIC_MERGE_CLIMBING_BOUTS == 3
+        spans = [(0, 1000), (1050, 1150), (1200, 1300), (1350, 1450), (1500, 2500)]
+        grade = [0.0] * 2500
+        for a, b in spans[1:1 + climbing]:
+            grade[a:b] = [6.0] * (b - a)
+        assert self._bars(spans, [3.2] * 2500, self._RUN, sport="run", grade=grade) is merges
+
+    @pytest.mark.parametrize(("speed", "grade_pct", "merges"), [(3.40, 3.0, False), (3.48, 2.5, True)])
+    def test_threshold_effort_reps_under_3_pct_read_endurance_a_recorded_gap(self, speed, grade_pct, merges):
+        """Reps at threshold effort run at about 0.85 of threshold speed at +3 % and 0.87 at +2.5 %
+        (Minetti's fit, E-S163), both endurance on raw speed: at +3 % the grade refuses the merge; at
+        +2.5 % nothing counts them and the session merges (the gap ``AEROBIC_MERGE_CLIMB_GRADE_PCT``
+        records)."""
+        assert AEROBIC_MERGE_CLIMB_GRADE_PCT == 3.0
+        cuts = band_cuts(self._RUN)
+        assert classify_band(speed, cuts) == "endurance"
+        stream, grade, spans = [3.0] * 600, [0.0] * 600, []
+        for _ in range(5):
+            spans.append((len(stream), len(stream) + 240))
+            stream += [speed] * 240 + [3.0] * 120
+            grade += [grade_pct] * 240 + [0.0] * 120
+        assert self._bars(spans, stream, self._RUN, sport="run", grade=grade) is merges
 
     def test_a_grade_must_match_the_stream(self):
         with pytest.raises(ValueError, match="grade"):

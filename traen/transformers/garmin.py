@@ -848,8 +848,9 @@ def _decoupling_tail(work: "list[FitRecord]", output) -> int:
     included, fewer at the start of ``work``) is below :data:`DECOUPLING_TAIL_FRACTION` of the median
     output over ``work``; the tail is the run of such seconds that ends ``work``, cut to its last
     :data:`DECOUPLING_MAX_TAIL_S`. A window with no output reading (a standing run's seconds) reads
-    as no output. Since a trailing mean lags the drop, a cool-down's first seconds (about half a
-    window) stay in.
+    as no output. A low finish longer than about 30 min stays whole: the lookback below then reads
+    the same easy spin, so its HR shows no drop (a recorded limit, unmeasured). Since a trailing
+    mean lags the drop, a cool-down's first seconds (about half a window) stay in.
 
     The tail is dropped only when its mean HR is at least :data:`DECOUPLING_TAIL_HR_DROP_BPM` below
     the mean HR of the :data:`DECOUPLING_TAIL_HR_LOOKBACK_S` moving seconds before it, both read over
