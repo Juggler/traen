@@ -1411,7 +1411,7 @@ class PlanRuleView(BaseModel):
     id: str
     title: str
     rule_class: Literal["restriction", "plan"]
-    set_by: Literal["athlete", "clinician", "planner", "not stated"]
+    set_by: Literal["athlete", "clinician", "not stated"]
     sports: list[str] = Field(default_factory=list)
     all_sports: bool = False
     lifts_when: str

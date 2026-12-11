@@ -41,20 +41,25 @@ def seed_item(session: Session, item_id: str, content: dict, *, revision: int = 
     return write_id
 
 
-def seed_gate(session: Session, item_id: str, content: dict, *, due_on: dt.date | None = None) -> str:
-    """A gate as one was stored before the kind was retired (WORKLOG D260), with its one revision: raw,
-    since no format parses the kind any more. Returns the write id."""
+def seed_stored(session: Session, item_id: str, content: dict, *, is_open: bool,
+                due_on: dt.date | None = None) -> str:
+    """An item as it was stored before its format changed (a retired kind, a value since dropped), with
+    its one revision: raw, since no format parses it now. Returns the write id."""
     now = dt.datetime.now(dt.UTC)
     write_id = new_write_id()
-    status = content["status"]
-    session.add(PlanItem(id=item_id, kind="gate", status=status, is_open=status == "open",
-                         due_on=due_on if status == "open" else None, revision=1, content=content,
-                         created_at=now, updated_at=now))
+    session.add(PlanItem(id=item_id, kind=content["kind"], status=content["status"], is_open=is_open,
+                         due_on=due_on, revision=1, content=content, created_at=now, updated_at=now))
     session.flush()
     session.add(PlanItemRevision(item_id=item_id, revision=1, content=content, author=SEED_AUTHOR,
                                  reason="seed", write_id=write_id, ts=now))
     session.flush()
     return write_id
+
+
+def seed_gate(session: Session, item_id: str, content: dict, *, due_on: dt.date | None = None) -> str:
+    """A gate as one was stored before the kind was retired (WORKLOG D260): open while its status is."""
+    is_open = content["status"] == "open"
+    return seed_stored(session, item_id, content, is_open=is_open, due_on=due_on if is_open else None)
 
 
 def digest(session: Session) -> tuple[int, int, str]:

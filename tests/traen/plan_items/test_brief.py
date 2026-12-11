@@ -39,7 +39,6 @@ from traen.coach.items.brief import (
     DEFAULT_CHARS,
     DOSE_MARK_CHARS,
     FIXED_MARK_CHARS,
-    LEFT_OUT,
     LEFT_OUT_KEPT_AIMS,
     LINE_MAX,
     STANDING_HEADING,
@@ -95,6 +94,10 @@ def _rule_lengths() -> list[dict[str, int]]:
     return out
 
 
+#: How much longer a hypothesis's due-line label ("hypothesis check · ") is than a gate's was ("gate · ").
+_GATE_TO_HYPOTHESIS = len("hypothesis check · ") - len("gate · ")
+
+
 def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "2026-12-27",
                       phase_title: str | None = None, illness_onset: str | None = None) -> dict[str, list[str]]:
     """The second pass's shape: 38 rules, 2 episodes on their facts, 9 asks, a phase, 5 hypotheses
@@ -102,11 +105,16 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
     reviews, 5 hypothesis checks and 2 episode checks fall due on ``PEAK``. The other rules are
     standing or reviewed later.
 
+    The rules' setters take the named ones in turn (the planner is no longer one, D259); a hypothesis
+    standing for a gate has a claim 12 characters shorter than the gate's title, since "hypothesis
+    check · " is 12 longer than "gate · ", so its due line keeps the gate's length.
+
     ``labelled``: the same rules, episodes and asks, none of them due; the 20 items due on ``PEAK`` are
     kinds whose due line carries a label, each near the line's cap: 6 goals with titles of 120
-    characters, 7 hypotheses with claims of 400 and 7 more whose due lines are as long as the gates'
-    they stand for. ``phase_ends`` and ``phase_title``: the phase's last day and title (the size at its largest); ``illness_onset``: the second episode an open illness from
-    that day, its text the same length (the latest readings at their largest, D232)."""
+    characters, 7 hypotheses with claims of 400 and 7 standing for the gates with titles of 120.
+    ``phase_ends`` and ``phase_title``: the phase's last day and title (the size at its largest);
+    ``illness_onset``: the second episode an open illness from that day, its text the same length (the
+    latest readings at their largest, D232)."""
     ids: dict[str, list[str]] = {"rule": [], "episode": [], "ask": [], "due": []}
     n = 0
 
@@ -123,7 +131,7 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
         due = index < 13 and not labelled
         content = {
             "kind": "rule", "status": "in_force", "rule_class": "restriction" if "protects" in lengths else "plan",
-            "set_by": ("athlete", "clinician", "not stated")[index % 3],
+            "set_by": ("athlete", "clinician")[index % 2],
             "sports": ["run", "bike"] if index % 2 else "all",
             "review_on": PEAK.isoformat() if due else ("standing" if index % 2 else "2027-01-31"),
             **{name: _text(length) for name, length in lengths.items()},
@@ -151,12 +159,10 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
                                     "waits_on": ("athlete", "clinician", "other")[index % 3]})
         ids["ask"].append(ask_id)
     if labelled:
-        # A gate's due line read "gate · <title>", a hypothesis's "hypothesis check · <claim>": the claim
-        # standing for a gate is 11 characters shorter than its title was, so the line keeps its length.
         for index in range(14):
             hypothesis_id = nxt()
-            seed_item(session, hypothesis_id, {**MINIMAL["hypothesis"], "claim": _text(120 - 11 if index < 7 else 400),
-                                               "check_on": PEAK.isoformat()})
+            claim = _text(120 - _GATE_TO_HYPOTHESIS if index < 7 else 400)
+            seed_item(session, hypothesis_id, {**MINIMAL["hypothesis"], "claim": claim, "check_on": PEAK.isoformat()})
             ids["due"].append(hypothesis_id)
         for _ in range(6):
             goal_id = nxt()
@@ -166,8 +172,8 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
         return ids
     for index in range(5):
         hypothesis_id = nxt()
-        seed_item(session, hypothesis_id, {**MINIMAL["hypothesis"], "claim": _text(60 - 11 if index < 3 else 120),
-                                           "check_on": PEAK.isoformat()})
+        claim = _text(60 - _GATE_TO_HYPOTHESIS if index < 3 else 120)
+        seed_item(session, hypothesis_id, {**MINIMAL["hypothesis"], "claim": claim, "check_on": PEAK.isoformat()})
         ids["due"].append(hypothesis_id)
     assert len(ids["due"]) == 20
     return ids
@@ -593,7 +599,9 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # at 11,270), 17 to spare (2026-12-10). With the dose's
 # trims since (DOSE_MARK_CHARS): the peak day 22,618, the label-heavy day 23,993, 7 to spare (2026-12-10).
 # With the weeks' runs column and its trims (D243): the peak day 22,623, the label-heavy day 23,998, 2 to spare
-# (2026-12-11).
+# (2026-12-11). With the gate kind retired (D260) the phase no longer prints gates under it, so on the peak day
+# the fallback keeps the goals one line each and the phase without its method beside the three whole lines:
+# 23,419; the label-heavy day 23,998 (2026-12-11).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:
@@ -615,8 +623,8 @@ def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine,
         assert peak.cut[-1] == CHECK_INS_CUT
         assert lines == [f"3 check-ins cut to fit; no answer today: {ids['long run']}"]
         return
-    # The athlete's answers before what the plan is for: part 4 whole, the goals and the phase left out.
-    assert CHECK_INS_CUT not in peak.cut and LEFT_OUT in peak.text.split("\n\n")[0]
+    # The athlete's answers whole, and what the plan is for in its cut form beside them.
+    assert CHECK_INS_CUT not in peak.cut and LEFT_OUT_KEPT_AIMS in peak.text.split("\n\n")[0]
     assert len(lines) == 3 and all(len(line) == LINE_MAX for line in lines)
     assert lines[0].startswith(f"{ids['daily']} check-in · last 7 days: 11-23 8, 11-24 7, 11-25 6, 11-27 4, 11-28 3, "
                                "11-29 2 · daily made up")

@@ -17,9 +17,11 @@ import time_machine
 import yaml
 from structlog.testing import capture_logs
 
-from tests.traen.plan_items.examples import MINIMAL
+from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
+from tests.traen.plan_items.seed import seed_gate
 from traen.app.surface import use_tool_caller
 from traen.app.tools import plan_store as tools
+from traen.db.session import open_session
 from traen.db.tenancy import athlete_context, provision_user, use_subject
 from traen.refusal import CodedRefused
 
@@ -57,7 +59,6 @@ def test_every_kind_read_and_written_back_as_it_came_is_unchanged(subject):
         subject,
         ({**MINIMAL["week"], "role": "off", "hours": {"min": 6, "max": 8.5}}, "new"),
         ({**MINIMAL["goal"], "measures": [{"measure": "hrv_7d"}, {"measure": "w_per_kg", "anchor": "ftp"}]}, "new"),
-        ({**MINIMAL["gate"], "about": phase, "due_on": "2026-12-01"}, "new"),
         ({**MINIMAL["rule"], "sports": "all", "review_on": "standing", "phase": phase}, "new"),
         ({**MINIMAL["episode"], "rests_on": fact, "onset": "two weeks ago, made up"}, "new"),
         ({**MINIMAL["review"], "deviations": [{"cause": "fatigue", "note": "made up"}]}, "new"),
@@ -71,6 +72,20 @@ def test_every_kind_read_and_written_back_as_it_came_is_unchanged(subject):
     again = _put(subject, *[(item["item_yaml"], item["base_revision"]) for item in read])
     assert [o["status"] for o in again["items"]] == ["unchanged"] * len(MINIMAL)
     assert again["write_id"] is None
+
+
+def test_a_stored_gate_reads_whole_by_its_id_and_is_never_written_again(subject):
+    """The gate kind is retired (WORKLOG D260): a stored gate is history, read as stored by its id;
+    sent back, the write refuses it and names where its text goes now."""
+    gate = "i_storedgate01"
+    with as_caller(subject), athlete_context(), open_session() as session:
+        seed_gate(session, gate, STORED_GATE)
+    with as_caller(subject):
+        (read,) = tools.plan_items(ids=[gate])["items"]
+    assert read["kind"] == "gate" and "title: Long run ready" in read["item_yaml"]
+    with pytest.raises(CodedRefused) as caught:
+        _put(subject, (read["item_yaml"], read["base_revision"]))
+    assert caught.value.code == "FORMAT" and "phase's method" in str(caught.value)
 
 
 def test_plan_items_reads_by_ids_or_by_kind_and_leaves_out_ids_it_does_not_know(subject):

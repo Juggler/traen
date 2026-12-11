@@ -221,6 +221,7 @@
               <dt>Would change it</dt><dd>{h.would_change}</dd>
               {#if h.measures.length}<dt>Measures</dt><dd>{#each h.measures as m, i (i)}<span class="mline tnum">{measureLine(m)}</span>{/each}</dd>{/if}
             </dl>
+            {#if h.measures.length && plan.thresholds_note}<p class="sub">{plan.thresholds_note}</p>{/if}
           </li>
         {/each}
       </ul>

@@ -66,7 +66,7 @@ from traen.schemas.dashboard import (
     PlanSeasonView,
     PlanWeekView,
 )
-from traen.schemas.plan_items import NOT_STATED
+from traen.schemas.plan_items import NOT_STATED, RETIRED_KINDS
 from traen.timezone import athlete_day
 
 #: The kinds whose items the screen reads whole. An episode is read for its due day and type alone
@@ -96,9 +96,9 @@ MEASURE_LABELS = {
 }
 #: A changed field's name on screen; any other is its name in words.
 FIELD_LABELS = {
-    "on": "Day", "starts_on": "Starts", "ends_on": "Ends", "due_on": "Due", "review_on": "Review",
-    "check_on": "Check", "if_pass": "If it passes", "if_not": "If not", "lifts_when": "Lifts when",
-    "set_by": "Set by", "rule_class": "Class", "would_change": "Would change it", "planned_tests": "Planned tests",
+    "on": "Day", "starts_on": "Starts", "ends_on": "Ends", "review_on": "Review", "check_on": "Check",
+    "lifts_when": "Lifts when", "set_by": "Set by", "rule_class": "Class", "would_change": "Would change it",
+    "planned_tests": "Planned tests",
 }
 #: Fields a change never lists: the envelope, the measures (named in the item), the stamp flag.
 QUIET_FIELDS = frozenset({"id", "kind", "measures", "after_the_fact", "activity_key", "official_time_s"})
@@ -501,7 +501,9 @@ def build_plan_page(session: Session, *, as_of: dt.date, generated_at: dt.dateti
     stamps = latest_stamps(session, [r.id for r in rows if getattr(r.item, "measures", None) and r.is_open])
     thresholds = _Thresholds(session, as_of)
     changes, total = recent_revisions(session, CHANGE_KINDS, limit=CHANGES_CARRIED)
-    names = cited_names(session, cited_ids(t for rev in changes for t in _cited_texts(rev)), shown=SHOWN_KINDS)
+    # A retired kind's item (a gate, D260) was shown, so an older reason that cites it still names it by title.
+    names = cited_names(session, cited_ids(t for rev in changes for t in _cited_texts(rev)),
+                        shown=(*SHOWN_KINDS, *RETIRED_KINDS))
     return PlanScreenPayload(
         generated_at=generated_at, today=as_of, has_plan=has_plan_items(session),
         due=_due(rows, episodes, phases, as_of, phase_now, set(weeks)),

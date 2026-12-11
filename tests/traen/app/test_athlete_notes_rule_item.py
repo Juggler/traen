@@ -20,8 +20,9 @@ def _rule_item() -> str:
 
 def test_a_clinicians_limit_on_training_moves_only_on_the_clinicians_word():
     item = _rule_item()
-    assert "a clinician's limit on what or how much they may train is loosened or ended only on the clinician's word" in (
-        item.replace("A clinician's", "a clinician's"))
+    said = item.replace("A clinician's", "a clinician's")
+    assert ("a clinician's limit on what or how much they may train is loosened or ended only on the clinician's "
+            "word") in said
     assert "relayed, or given ahead as a condition now met" in item
     assert "a clinician's cue or advice is no such limit" in item
 

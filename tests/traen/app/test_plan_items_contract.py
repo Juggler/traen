@@ -1,4 +1,4 @@
-"""The contract's "Plan items" part (package 4, B): the eleven formats as the athlete's Claude reads them.
+"""The contract's "Plan items" part (package 4, B): the ten formats as the athlete's Claude reads them.
 
 Each kind has one example that the write takes as served (written here for real, through the
 published tools, and checked without a database by ``authoring-contract-examples``). The lists the
@@ -51,12 +51,25 @@ def test_the_tool_says_it_holds_both_formats():
 
 def test_there_is_one_example_per_kind():
     assert sorted(example["kind"] for example in _examples()) == sorted(KINDS)
-    assert len(KINDS) == 11
+    assert len(KINDS) == 10
 
 
-def test_the_gate_or_rule_sentence_is_the_formats_word_for_word():
-    sentence = _flat(pi.GateFormat.__doc__.split("\n\n")[0])
-    assert sentence in _flat(_part())
+def test_a_retired_kind_is_named_nowhere_and_its_refusal_says_where_its_text_goes():
+    """The gate kind is retired (WORKLOG D260): the part says where a step that waits on a check goes,
+    and so does the refusal a gate's write meets."""
+    part = _flat(_part())
+    assert "A step that waits on a check is a line in a week's `intent` or a phase's `method`" in part
+    assert "gate" not in part
+    refusal = pi.RETIRED_KINDS["gate"]
+    assert "week's intent" in refusal and "phase's method" in refusal and "hypothesis" in refusal
+
+
+def test_a_rule_is_what_the_coach_cannot_decide():
+    """D259: a rule's setter is the athlete or a clinician, and the part says the planner's own method
+    goes in a phase or a week."""
+    part = _flat(_part())
+    assert "set by the athlete or a clinician: what you cannot decide yourself" in part
+    assert "planner" not in part
 
 
 @pytest.mark.parametrize("sentence", [

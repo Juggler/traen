@@ -1,8 +1,9 @@
 """What a cut brief still names (package 4, fix round 1: ruling 1, D154 as amended).
 
-A rule in force, an open gate and a standing fact whose window lies over this week or the next keep
-a line with their id through every cut and the fallback; the rest, reviews included, is counted and
-the count names plan_items. A brief that left parts out says so in part 1. Invented text only.
+A rule in force and a standing fact whose window lies over this week or the next keep a line with
+their id through every cut and the fallback; the rest, reviews included, is counted and the count names
+plan_items. A stored gate (a retired kind, D260) is history: never named, never counted. A brief that
+left parts out says so in part 1. Invented text only.
 """
 
 from __future__ import annotations
@@ -11,8 +12,8 @@ import datetime as dt
 
 import time_machine
 
-from tests.traen.plan_items.examples import MINIMAL
-from tests.traen.plan_items.seed import seed_item
+from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
+from tests.traen.plan_items.seed import seed_gate, seed_item
 from traen.analytics import plan_measures as pm
 from traen.app.mcp.toolspec import description_for
 from traen.app.tools import plan_brief
@@ -27,9 +28,9 @@ CLOCK = dt.datetime(2026, 11, 25, 12, 0, tzinfo=dt.UTC)
 TODAY = CLOCK.date()
 NOW, PAST, FUTURE = "i_phasenow0010", "i_phasepast010", "i_phasenext010"
 RULE_PAST, RULE_NEXT, RULE_DUE = "i_rulepast0010", "i_rulenext0010", "i_ruledue00010"
-GATE, GATE_NEXT = "i_gateopen0010", "i_gatenext0010"
+GATE = "i_gateopen0010"
 WINDOW, WINDOW_NEXT, WINDOW_OPEN = "i_factwindow10", "i_factwindow20", "i_factwindow30"
-KEPT = (RULE_PAST, RULE_NEXT, RULE_DUE, GATE, GATE_NEXT, WINDOW, WINDOW_NEXT, WINDOW_OPEN)
+KEPT = (RULE_PAST, RULE_NEXT, RULE_DUE, WINDOW, WINDOW_NEXT, WINDOW_OPEN)
 COUNTED = ("i_notesnote010", "i_factplain010", "i_factlater010")
 LEFT_OUT = "left out to fit"
 
@@ -51,8 +52,7 @@ def _seed(engine) -> None:
         seed_item(s, RULE_PAST, {**rule, "title": "Of the past phase", "phase": PAST, "review_on": "standing"})
         seed_item(s, RULE_NEXT, {**rule, "title": "Of the next phase", "phase": FUTURE, "review_on": "standing"})
         seed_item(s, RULE_DUE, {**rule, "title": "Of the past, due", "phase": PAST, "review_on": "2026-11-30"})
-        seed_item(s, GATE, {**MINIMAL["gate"], "title": "Undated gate", "about": RULE_PAST})
-        seed_item(s, GATE_NEXT, {**MINIMAL["gate"], "title": "Next phase's gate", "about": FUTURE})
+        seed_gate(s, GATE, {**STORED_GATE, "about": FUTURE})
         for item_id, window in (
             (WINDOW, {"starts_on": "2026-11-20", "ends_on": "2026-11-23", "sports_closed": ["swim"]}),
             (WINDOW_NEXT, {"starts_on": "2026-12-06", "ends_on": "2026-12-09", "sports_closed": ["run"]}),
@@ -86,7 +86,7 @@ def _tighter(size: int, brief) -> int:
     return 1 if "the rest to the index counts" in brief.cut else min(size, brief.chars) - 1
 
 
-def test_every_cut_and_the_fallback_still_name_each_rule_gate_and_window(engine, monkeypatch):
+def test_every_cut_and_the_fallback_still_name_each_rule_and_window(engine, monkeypatch):
     monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
     _seed(engine)
     seen, size = [], 24_000
@@ -96,6 +96,7 @@ def test_every_cut_and_the_fallback_still_name_each_rule_gate_and_window(engine,
         lines = brief.text.splitlines()
         for item_id in KEPT:
             assert any(item_id in line for line in lines), (item_id, brief.cut)
+        assert GATE not in brief.text and "gate" not in brief.text.split("== index ==")[1], brief.cut
         if "index to its counts" in brief.cut or "the rest to the index counts" in brief.cut:
             index = brief.text.split("== index ==\n")[1].splitlines()
             *kept, count = index

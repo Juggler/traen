@@ -6,8 +6,9 @@ runs, a redo after a dropped answer, the undo of a batch and its redo, and an un
 and written again (a past week by the update of its withdrawn item, any other kind as new items). It
 runs at the 38 rules in force paper test 1 counted and at the 21 a pruned import brings. Then what
 the athlete and their Claude get: the brief's never-cut part within its mark, a sub-sport limit, "not stated"
-sports and a paired gate's rule unchanged and uncut in it, and the Plan page with its time. Run
-with ``-s`` to see the measured sizes and time. Invented text only.
+sports and an arrangement unchanged and uncut in it, and the Plan page with its time. Paper test 1's 29 gates
+are a retired kind (WORKLOG D260): their text is written into the phases' methods, where a step that waits on
+a check now goes. Run with ``-s`` to see the measured sizes and time. Invented text only.
 """
 
 from __future__ import annotations
@@ -41,12 +42,14 @@ TODAY = CLOCK.date()
 THIS_MONDAY = dt.date(2026, 11, 23)
 
 #: Paper test 1's items per kind (its second pass for the asks; computed blocks and sessions are not
-#: imported), 274 in all.
-COUNTS = {"fact": 22, "episode": 2, "goal": 18, "phase": 38, "rule": 78, "gate": 29, "week": 11,
+#: imported), 274 in all with its 29 gates, 245 without.
+COUNTS = {"fact": 22, "episode": 2, "goal": 18, "phase": 38, "rule": 78, "week": 11,
           "hypothesis": 14, "ask": 9, "review": 7, "note": 46}
 #: Their characters of text per kind.
-CHARS = {"fact": 3_936, "episode": 1_049, "goal": 1_927, "phase": 10_053, "rule": 14_081, "gate": 6_235,
+CHARS = {"fact": 3_936, "episode": 1_049, "goal": 1_927, "phase": 10_053, "rule": 14_081,
          "week": 849, "hypothesis": 2_287, "ask": 1_243, "review": 1_428, "note": 5_785}
+#: Paper test 1's gates' characters of text, written into the phases' methods.
+GATE_CHARS = 6_235
 #: Of the 78 rules: 38 in force holding 7,646 characters (13 restrictions), the rest closed history.
 RULES_IN_FORCE, RESTRICTIONS, RULES_IN_FORCE_CHARS = 38, 13, 7_646
 #: After the pruning (21): the same length per rule and the same share of restrictions.
@@ -54,7 +57,7 @@ PRUNED_RULES_IN_FORCE = 21
 
 SUB_SPORT = "No open-water swims before the marina reopens; swims in the pool are not covered by this."
 UNSTATED_SPORTS = "Nothing is booked on the last evening before a travel day, whatever was planned for it."
-PAIRED = "The second weekly club ride waits until the gate about this rule is decided."
+ARRANGEMENT = "The second weekly club ride waits until the athlete's work week has a free evening again."
 
 _WORDS = "invented words that fill a rehearsal item and say nothing about anyone at all "
 
@@ -110,7 +113,7 @@ def _phases() -> list[dict]:
     return [{
         "kind": "phase", "status": "set", "title": f"Phase {n}", "starts_on": start.isoformat(),
         "ends_on": end.isoformat(), "purpose": _text(size, f"purpose {n}"), "rhythm": _text(size, f"rhythm {n}"),
-        "method": {"all": _text(size, f"method {n}")},
+        "method": {"all": _text(size + GATE_CHARS // COUNTS["phase"], f"method {n}")},
         **({"after_the_fact": True} if end < TODAY else {}),
     } for n, (start, end) in enumerate(spans)]
 
@@ -120,7 +123,7 @@ def _rules(rules_in_force: int) -> list[dict]:
     closed_text = (CHARS["rule"] - in_force_text * rules_in_force) // (COUNTS["rule"] - rules_in_force)
     restrictions = round(RESTRICTIONS * rules_in_force / RULES_IN_FORCE)
     named = {0: ("No open water", ["swim"], SUB_SPORT), 1: ("Travel eve", NOT_STATED, UNSTATED_SPORTS),
-             2: ("Second club ride", ["bike"], PAIRED)}
+             2: ("Second club ride", ["bike"], ARRANGEMENT)}
     out = []
     for n in range(COUNTS["rule"]):
         in_force = n < rules_in_force
@@ -133,20 +136,6 @@ def _rules(rules_in_force: int) -> list[dict]:
             "review_on": ("standing", NOT_STATED, "2026-11-25")[n % 3], "limit": limit,
             "reason": _text(size, f"why {n}"), "lifts_when": _text(size, f"lifts {n}"),
             **({"protects": _text(size, f"protects {n}"), "missing_report": NOT_STATED} if restriction else {}),
-        })
-    return out
-
-
-def _gates(rules: list[str], phases: list[str]) -> list[dict]:
-    size = _share("gate", 3)
-    out = []
-    for n in range(COUNTS["gate"]):
-        decided = n >= 8  # twenty-one were decided before the import
-        out.append({
-            "kind": "gate", "title": f"Gate {n}", "about": rules[2] if n == 0 else phases[n % len(phases)],
-            "check": _text(size, f"check {n}"), "if_pass": _text(size, f"pass {n}"),
-            "if_not": _text(size, f"else {n}"), "status": "passed" if decided else "open",
-            **({"evidence": NOT_STATED, "after_the_fact": True} if decided else {}),
         })
     return out
 
@@ -288,7 +277,6 @@ def test_the_import_works_at_real_size(rules_in_force):
         ids = imported.write(_goals() + _phases())
         phases = ids[COUNTS["goal"]:]
         rules = imported.write(_rules(rules_in_force))
-        gates = imported.write(_gates(rules, phases))
         imported.write(_weeks())
         week_write = imported.writes[-1]
         hypotheses = imported.write(_hypotheses())
@@ -328,12 +316,12 @@ def test_the_import_works_at_real_size(rules_in_force):
 
         served = imported.call("plan_brief", {})
         # Unchanged and uncut: each limit whole on its own line, the sports as written.
-        for limit in (SUB_SPORT, UNSTATED_SPORTS, PAIRED):
+        for limit in (SUB_SPORT, UNSTATED_SPORTS, ARRANGEMENT):
             assert f"limit: {limit}" in served["brief"].split("\n"), limit
         header = next(line for line in served["brief"].split("\n") if line.startswith(f"{rules[1]} restriction"))
         assert f" · {NOT_STATED} · review" in header
         assert all(f"{rule} " in served["brief"] for rule in rules[:rules_in_force])
-        assert all(f"{item} " in served["brief"] for item in [*rewritten, *gates[:8]])  # the eight still open
+        assert all(f"{item} " in served["brief"] for item in rewritten)
 
         with use_athlete(athlete), open_session() as session:
             brief = build_brief(session, today=TODAY, measure_reader=print_measure, dose_reader=brief_dose,
