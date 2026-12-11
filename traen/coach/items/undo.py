@@ -59,6 +59,7 @@ from traen.coach.items.write import (
     check_reason,
     land,
     lock_items,
+    no_longer_reads,
     reason_links,
     refuse,
     shown_id,
@@ -123,8 +124,7 @@ def _parsed(content: dict, item_id: str, *, what: str) -> ItemFormat:
     try:
         return parse_item({**content, "id": item_id})
     except ValidationError as exc:
-        raise refuse(Fault(code="FORMAT", message=f"{what} no longer reads as its format ({exc.error_count()} "
-                                                  "errors)"), item_id=item_id) from None
+        raise refuse(Fault(code="FORMAT", message=no_longer_reads(what, exc)), item_id=item_id) from None
 
 
 def _undoing_writes(session: Session, write_id: str) -> list[str]:

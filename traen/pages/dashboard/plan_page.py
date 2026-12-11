@@ -403,8 +403,8 @@ def _hypotheses(rows: list[ItemRow], stamps: dict[str, dict], thresholds: _Thres
 
 #: Fields that name another item by id: a change shows that item's title, or leaves the field out.
 REF_FIELDS = frozenset({"about", "episode", "phase", "rests_on", "superseded_by"})
-#: Who set a rule, as the screen says it.
-SET_BY_WORDS = {"athlete": "You", "clinician": "Clinician"}
+#: Who set a rule, as the screen says it. ``planner`` only in a revision written before WORKLOG D259.
+SET_BY_WORDS = {"athlete": "You", "clinician": "Clinician", "planner": "Your Claude"}
 
 
 def _text(value: Any, name: str = "") -> str | None:

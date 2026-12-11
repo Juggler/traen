@@ -64,11 +64,10 @@ def test_a_retired_kind_is_named_nowhere_and_its_refusal_says_where_its_text_goe
     assert "week's intent" in refusal and "phase's method" in refusal and "hypothesis" in refusal
 
 
-def test_a_rule_is_what_the_coach_cannot_decide():
-    """D259: a rule's setter is the athlete or a clinician, and the part says the planner's own method
-    goes in a phase or a week."""
+def test_a_rule_is_set_by_the_athlete_or_a_clinician():
+    """D259: the part names the two setters, and no planner (what belongs in a rule is the skill's)."""
     part = _flat(_part())
-    assert "set by the athlete or a clinician: what you cannot decide yourself" in part
+    assert "A limit or arrangement that applies again until lifted, set by the athlete or a clinician." in part
     assert "planner" not in part
 
 

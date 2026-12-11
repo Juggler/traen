@@ -72,7 +72,7 @@ def test_open_gates_are_withdrawn_and_planner_rules_read_not_stated():
     assert gate.content == {**STORED_GATE, "status": "withdrawn"}
     first, withdrawn = revisions[OPEN]
     assert first.content == STORED_GATE and withdrawn.content == gate.content
-    assert withdrawn.author == "system" and withdrawn.reason.startswith("The gate kind is retired (WORKLOG D260)")
+    assert withdrawn.author == "system" and withdrawn.reason.startswith("Gates are retired")
 
     assert (items[PASSED].status, items[PASSED].revision, len(revisions[PASSED])) == ("passed", 1, 1)
 
@@ -81,7 +81,7 @@ def test_open_gates_are_withdrawn_and_planner_rules_read_not_stated():
     assert parse_item({**rule.content, "id": PLANNER}).set_by == "not stated"
     kept_planner, now_unstated = revisions[PLANNER]
     assert kept_planner.content["set_by"] == "planner" and now_unstated.author == "system"
-    assert "WORKLOG D259" in now_unstated.reason
+    assert now_unstated.reason.startswith("Rules are now set by the athlete or a clinician")
     assert (items[KEPT].revision, len(revisions[KEPT])) == (1, 1)
 
     # One write per athlete: the default athlete's two changes share a write id, the other's is its own.

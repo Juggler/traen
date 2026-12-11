@@ -268,6 +268,20 @@ def test_a_changes_reason_names_what_it_cites_in_words(engine):
         assert SENTINELS[name] not in shown
 
 
+def test_a_planners_rule_in_history_reads_in_words(engine):
+    """A rule revision written before WORKLOG D259 says ``set_by: planner``; the migration's revision says not
+    stated: the change reads "Your Claude" before and nothing after, never the stored word."""
+    with session_scope(engine) as s:
+        rule = {**MINIMAL["rule"], "title": "Old rule", "set_by": "not stated"}
+        seed_item(s, "i_ruleplanner1", rule, revision=2, reason="Who set it now reads not stated.")
+        stored = canonical(parse_item({**rule, "id": "i_ruleplanner1"}))
+        s.add(PlanItemRevision(item_id="i_ruleplanner1", revision=1, content={**stored, "set_by": "planner"},
+                               author="mcp", reason="New rule.", write_id=new_write_id(),
+                               ts=NOW - dt.timedelta(days=2)))
+    (change,) = [c for c in _page(engine).changes if c.item_id == "i_ruleplanner1" and not c.created]
+    assert [(f.field, f.before, f.after) for f in change.fields] == [("Set by", "Your Claude", None)]
+
+
 def test_a_threshold_reads_today_through_the_pipeline(engine):
     with session_scope(engine) as s:
         seed_plan(s)

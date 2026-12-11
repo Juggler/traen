@@ -22,6 +22,11 @@ role, so the migration walks ``athletes``, enters each tenant's scope with ``set
 the athlete in every predicate (the shape of ``d65e554ba82c``). One transaction: a failure leaves
 every row as it was.
 
+**The deploy's window.** The deploy migrates before it rolls the container, so for a minute or so the old
+code still serves ``/mcp``: a gate or a planner's rule written then stays as written. A gate needs nothing
+(no reader shows the kind); such a rule would read as unreadable in the brief until rewritten, so the
+production read-back after the deploy looks for that count.
+
 **Downgrade** is a no-op: the withdrawn gates and the rules' "not stated" are valid content under the
 earlier formats too, and the revisions are append-only history.
 
@@ -50,13 +55,15 @@ _log = logging.getLogger("alembic.runtime.migration")
 
 #: Who the revisions are by, and why (kept word for word with each revision; at most 2,000 characters).
 AUTHOR = "system"
+#: Read by the athlete's Claude (``plan_history``, the brief's last changes) and, a rule's, by the athlete on
+#: the Plan screen's Changes: plain words, no field names or decision ids.
 GATE_REASON = (
-    "The gate kind is retired (WORKLOG D260): this open gate is withdrawn and its text stays in its history. "
-    "A step that waits on a check is now a line in the week's intent or the phase's method."
+    "Gates are retired: this open gate is withdrawn and its text stays in its history. A step that waits on "
+    "a check is now a line in the week's intent or the phase's method."
 )
 RULE_REASON = (
-    "A rule's set_by is now the athlete or a clinician (WORKLOG D259): this rule's set_by said planner, "
-    "so it now says not stated."
+    "Rules are now set by the athlete or a clinician. This one was marked as set by the coach, so who set it "
+    "now reads not stated."
 )
 
 _OPEN_GATES = sa.text(

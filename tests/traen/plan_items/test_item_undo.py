@@ -23,7 +23,7 @@ from traen.analytics import plan_measures as pm
 from traen.coach.items.undo import revert_item, undo_item_write
 from traen.coach.items.write import PlanItemsRefused
 from traen.db.context import use_athlete
-from traen.db.plan_item_models import PlanItem
+from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.session import session_scope
 from traen.db.tenancy import provision_user
 
@@ -151,6 +151,21 @@ def test_a_gate_is_never_written_again_by_an_undo_or_a_revert(engine):
     assert "the gate kind is retired" in _refused(engine, lambda: _undo(engine, write_id), code="FORMAT")
     assert "the gate kind is retired" in _refused(engine, lambda: _revert(engine, "i_gatestored01", 1),
                                                   code="FORMAT")
+    assert state(engine) == before
+
+
+def test_a_revision_with_a_dropped_value_is_refused_by_the_fields_that_fail(engine):
+    """A rule revision written before WORKLOG D259 says ``set_by: planner``: restoring it is refused, and the
+    refusal names the field (never its text), so the caller writes the rule as it should read now."""
+    rule_id, token = create(engine, MINIMAL["rule"])
+    put(engine, ({**MINIMAL["rule"], "id": rule_id, "limit": "made-up new limit"}, token))
+    with session_scope(engine) as s:
+        first = s.execute(select(PlanItemRevision).where(PlanItemRevision.item_id == rule_id,
+                                                         PlanItemRevision.revision == 1)).scalar_one()
+        first.content = {**first.content, "set_by": "planner"}
+    before = state(engine)
+    said = _refused(engine, lambda: _revert(engine, rule_id, 1), code="FORMAT")
+    assert "no longer reads as its format (fields: set_by)" in said and "planner" not in said
     assert state(engine) == before
 
 

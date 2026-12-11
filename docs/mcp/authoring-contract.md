@@ -401,7 +401,8 @@ The brief lists drift one finding a line, kind first, ten at most.
   is said in this conversation carries today's day. A day learned later makes a
   new fact.
 - `after_the_fact: true`, on a create only, records history closed: a week or
-  phase already past (which needs it), a closed hypothesis, a goal
+  phase already past (which needs it), a hypothesis supported, refuted or
+  inconclusive, a goal
   `done`, `did_not_finish` or `did_not_start` dated before today, a review dated
   before today. Such an item gets no measures stamp and never reopens. A live
   item cannot take the flag.
@@ -476,9 +477,7 @@ method:                 # keys: run | bike | swim | strength | other | all
 ### rule
 
 A limit or arrangement that applies again until lifted, set by the athlete or a
-clinician: what you cannot decide yourself. Your own method and cautions go in a
-phase's `method` or a week's `intent`, where each plan weighs them. `status`:
-in_force | lifted | superseded | withdrawn. A `restriction` holds training back;
+clinician. `status`: in_force | lifted | superseded | withdrawn. A `restriction` holds training back;
 a `plan` rule says how training is planned. A restriction also states `protects`
 and `missing_report`; a plan rule states neither.
 

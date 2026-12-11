@@ -594,9 +594,8 @@ class RuleFormat(ItemFormat):
     """A rule applies again until lifted. A ``restriction`` also states what it protects and what a
     missing report means; a ``plan`` rule does not (both are the write's ``REQUIRED_TEXT`` check).
 
-    Its ``set_by`` is the athlete or a clinician, never the planner: a rule holds what the planner
-    cannot decide, and the planner's own method and cautions are written where they are weighed each
-    time, a phase's method or a week's intent (WORKLOG D259)."""
+    Its ``set_by`` is the athlete or a clinician, never the planner (WORKLOG D259; what belongs in a rule
+    is the ``athlete-notes`` skill's item 5)."""
 
     kind: Annotated[Literal["rule"], _w("envelope_for")]
     status: Annotated[Literal["in_force", "lifted", "superseded", "withdrawn"], _w("envelope_for")]

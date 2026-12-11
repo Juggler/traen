@@ -287,16 +287,23 @@ def check_reason(reason: str) -> None:
             f"the reason is {len(reason)} characters, over the cap of {REASON_MAX_CHARS}")))
 
 
+def no_longer_reads(what: str, exc: ValidationError) -> str:
+    """Why stored content no longer parses, by the fields that fail (their names only, never their text):
+    a value a format has since dropped, such as a rule's ``set_by: planner`` (WORKLOG D259)."""
+    fields = sorted({str(error["loc"][-1]) for error in exc.errors() if error.get("loc")})
+    return (f"{what} no longer reads as its format (fields: {', '.join(fields) or 'none named'}); write the item "
+            "as it should read now")
+
+
 def parsed_row(row: PlanItem) -> ItemFormat:
-    """A stored item read back through its format; ``FORMAT`` (its error count only, no text) when it
-    no longer parses, or with what replaces its kind when that kind is retired (``RETIRED_KINDS``)."""
+    """A stored item read back through its format; ``FORMAT`` (:func:`no_longer_reads`) when it no longer
+    parses, or with what replaces its kind when that kind is retired (``RETIRED_KINDS``)."""
     if row.kind in RETIRED_KINDS:
         raise refuse(Fault(code="FORMAT", message=RETIRED_KINDS[row.kind]), item_id=row.id)
     try:
         return parse_item({**row.content, "id": row.id, "kind": row.kind, "status": row.status})
     except ValidationError as exc:
-        raise refuse(Fault(code="FORMAT", message=(
-            f"the stored item no longer reads as its format ({exc.error_count()} errors)")), item_id=row.id) from None
+        raise refuse(Fault(code="FORMAT", message=no_longer_reads("the stored item", exc)), item_id=row.id) from None
 
 
 def stored_content(row: PlanItem) -> dict:
