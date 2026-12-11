@@ -155,8 +155,8 @@
   @container statcard (min-width: 400px) {
     .top { flex-direction: row; flex-wrap: wrap; align-items: flex-start; column-gap: var(--space-4); }
     .head { flex: 1 1 128px; min-width: min-content; }
-    /* Beside the chips the caption may take two lines: never one word alone on the second. */
-    .head :global(.cap) { text-wrap: pretty; }
+    /* Beside the chips the caption may take two lines: two of a length, never one word alone. */
+    .head :global(.cap) { text-wrap: balance; }
     .chips { flex: 0 1 auto; margin-left: auto; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; }
     .line { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
   }
