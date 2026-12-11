@@ -638,14 +638,11 @@ def _plan_item_example_problems(text: str, fences: list[tuple[str, int, str]]) -
     from pydantic import ValidationError
 
     from traen.coach.items import checks, frozen
-    from traen.schemas.plan_items import GateFormat, ItemKind, canonical, load_item_yaml, parse_item
+    from traen.schemas.plan_items import ItemKind, canonical, load_item_yaml, parse_item
 
     if f"\n{CONTRACT_ITEMS_SECTION}\n" not in text:
         return [f"the contract has no {CONTRACT_ITEMS_SECTION!r} part"]
-    part = text.split(f"\n{CONTRACT_ITEMS_SECTION}\n", 1)[1]
     problems: list[str] = []
-    if _flat(GateFormat.__doc__.split("\n\n")[0]) not in _flat(part):
-        problems.append(f"{CONTRACT_ITEMS_SECTION}: lost GateFormat's gate-or-rule sentence")
     today = dt.date.fromisoformat(CONTRACT_ITEMS_DAY)
     kinds = get_args(ItemKind)
     for kind in kinds:
@@ -696,9 +693,8 @@ def check_authoring_contract_examples() -> CheckResult:
 
     Reads `docs/mcp/authoring-contract.md` itself. Every `yaml` fence parses through the plan's strict loader
     (a duplicate key fails); a section in `CONTRACT_FRONTMATTER_SECTIONS` (none today) parses as a stream.
-    In the part "Plan items" (`CONTRACT_ITEMS_SECTION`) each of the eleven kinds serves exactly one example,
-    which runs through the item write's checks (`_plan_item_example_problems`), and GateFormat's gate-or-rule
-    sentence stands word for word.
+    In the part "Plan items" (`CONTRACT_ITEMS_SECTION`) each kind of `ItemKind` serves exactly one example,
+    which runs through the item write's checks (`_plan_item_example_problems`).
     `CONTRACT_ENVELOPE_SECTION` serves exactly one example, and each `CONTRACT_PRESCRIPTION_SECTIONS` heading
     exactly one complete prescription, which is pasted into the envelope, validated as a `PlannedSession` of
     its sport, run through `submission_blockers` (the put gates) and then, as the only session of its week,

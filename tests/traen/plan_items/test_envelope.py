@@ -16,7 +16,7 @@ DAY = date(2026, 12, 1)
 
 #: Per kind: the field that sets ``due_on`` (None: the kind is never due) and a value that is a date.
 DUE_SOURCE: dict[str, str | None] = {
-    "week": None, "goal": "on", "phase": None, "gate": "due_on", "rule": "review_on", "fact": None,
+    "week": None, "goal": "on", "phase": None, "rule": "review_on", "fact": None,
     "hypothesis": "check_on", "episode": "next_check_on", "review": None, "note": None, "ask": "due_on",
 }
 
@@ -56,7 +56,7 @@ def test_the_open_statuses_named_in_the_specification():
     open_by_kind = {kind: {s for s in statuses if envelope_for(_item(kind, s)).is_open}
                     for kind, statuses in pi.STATUSES.items()}
     assert open_by_kind == {
-        "week": {"set"}, "goal": {"planned"}, "phase": {"set"}, "gate": {"open"}, "rule": {"in_force"},
+        "week": {"set"}, "goal": {"planned"}, "phase": {"set"}, "rule": {"in_force"},
         "fact": {"standing"}, "hypothesis": {"open"}, "episode": {"active", "monitoring"}, "review": set(),
         "note": {"open"}, "ask": {"open"},
     }
@@ -74,9 +74,8 @@ def test_an_open_item_whose_due_field_is_a_word_is_never_due(kind, field, word):
     assert envelope.is_open and envelope.due_on is None
 
 
-@pytest.mark.parametrize("kind", ["gate", "ask"])
-def test_a_gate_or_ask_with_no_due_day_is_open_and_never_due(kind):
-    content = {**MINIMAL[kind]}
+def test_an_ask_with_no_due_day_is_open_and_never_due():
+    content = {**MINIMAL["ask"]}
     envelope = envelope_for(pi.parse_item(content))
     assert envelope.is_open and envelope.due_on is None
 

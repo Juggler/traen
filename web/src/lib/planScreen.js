@@ -9,7 +9,6 @@ import { capitalised, count } from "./words.js";
 /** A due row's line: what is due, in the plan's words. */
 export function dueText(row) {
   switch (row.kind) {
-    case "gate": return `Gate: ${row.label}`;
     case "hypothesis": return `Check: ${row.label}`;
     case "rule": return `Review: ${row.label}`;
     case "episode": return `${row.label} check`;
@@ -39,7 +38,7 @@ export function weekFacts(week) {
   return [hours ? `Aimed for ${hours}` : null, drafted].filter(Boolean);
 }
 
-const SET_BY = { athlete: "You", clinician: "Clinician", planner: "Your Claude" };
+const SET_BY = { athlete: "You", clinician: "Clinician" };
 
 export function setByLabel(setBy) {
   return SET_BY[setBy] ?? "Not stated";
@@ -62,8 +61,8 @@ export function ruleTag(rule) {
 }
 
 /**
- * A gate's or a hypothesis's check day, said the same way in both sections and whether it has passed
- * or not: Due and open alone says how late a check is, once.
+ * A hypothesis's check day, said the same way whether it has passed or not: Due and open alone says
+ * how late a check is, once.
  */
 export function checkDay(on) {
   return on ? `Check ${fmtDate(on)}` : "No check date";

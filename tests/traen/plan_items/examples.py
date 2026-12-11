@@ -14,12 +14,8 @@ MINIMAL: dict[str, dict] = {
         "kind": "phase", "status": "set", "title": "Base", "starts_on": "2026-11-23", "ends_on": "2026-12-20",
         "purpose": "aerobic volume", "rhythm": "3 up, 1 down", "method": {"run": "easy mileage", "all": "sleep"},
     },
-    "gate": {
-        "kind": "gate", "status": "open", "title": "Long run ready", "about": I1, "check": "90 min easy",
-        "if_pass": "add tempo", "if_not": "hold",
-    },
     "rule": {
-        "kind": "rule", "status": "in_force", "title": "No hills", "rule_class": "plan", "set_by": "planner",
+        "kind": "rule", "status": "in_force", "title": "No hills", "rule_class": "plan", "set_by": "athlete",
         "sports": ["run"], "review_on": "2026-12-01", "limit": "flat routes", "reason": "calf",
         "lifts_when": "four weeks pain free",
     },
@@ -56,12 +52,8 @@ YAML_EXAMPLES: dict[str, str] = {
         "kind: phase\nstatus: set\ntitle: Base\nstarts_on: 2026-11-23\nends_on: 2026-12-20\n"
         "purpose: aerobic volume\nrhythm: 3 up, 1 down\nmethod:\n  run: easy mileage\n  all: sleep\n"
     ),
-    "gate": (
-        f"kind: gate\nstatus: open\ntitle: Long run ready\nabout: {I1}\ncheck: 90 min easy\n"
-        "if_pass: add tempo\nif_not: hold\n"
-    ),
     "rule": (
-        "kind: rule\nstatus: in_force\ntitle: No hills\nrule_class: plan\nset_by: planner\nsports: [run]\n"
+        "kind: rule\nstatus: in_force\ntitle: No hills\nrule_class: plan\nset_by: athlete\nsports: [run]\n"
         "review_on: 2026-12-01\nlimit: flat routes\nreason: calf\nlifts_when: four weeks pain free\n"
     ),
     "fact": "kind: fact\nstatus: standing\nsaid_on: 2026-11-20\nsaid_by: athlete\nquote: made-up words\n",
@@ -78,3 +70,10 @@ YAML_EXAMPLES: dict[str, str] = {
     "ask": "kind: ask\nstatus: open\nquestion: how is the calf?\nwaits_on: athlete\n",
 }
 YAML_OVERRIDES: dict[str, dict] = {"week": {"role": "off"}}
+
+#: A gate as one was stored before the kind was retired (WORKLOG D260): the raw content of a row a
+#: test inserts directly, since no write path makes one any more.
+STORED_GATE: dict = {
+    "kind": "gate", "status": "open", "title": "Long run ready", "about": I1, "check": "90 min easy",
+    "if_pass": "add tempo", "if_not": "hold", "measures": [], "after_the_fact": False,
+}

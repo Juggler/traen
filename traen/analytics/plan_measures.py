@@ -1,6 +1,6 @@
 """The plan store's measure printers and the stamp (package 2, PR 4).
 
-An item (a goal, a gate, a hypothesis) names the numbers it rests on as ``MeasureRef``\\ s, from the
+An item (a goal, a hypothesis) names the numbers it rests on as ``MeasureRef``\\ s, from the
 closed list in ``traen.schemas.plan_items`` (``MEASURE_FORMATS``; ``EXCLUDED_MEASURES`` are refused at
 the write). Each name has one printer, ``print_<measure>(session, ref, *, on)``, here or (the
 threshold, body weight and W/kg, which a page may import) in ``traen.analytics.weight_measures``, which reads the
@@ -25,7 +25,7 @@ printer called again at read. An item recorded after the fact gets none.
 :func:`print_measure` from their caller, as the session write takes its executed read
 (``traen.coach.past_guard``): this module reaches the execution report, whose closure reaches the
 commitments, so ``traen.coach.items`` must not import it (``commitment-authorship``). What a printer
-needs from the store (a goal's official time, a review's span, the gates and hypotheses due in it)
+needs from the store (a goal's official time, a review's span, the hypotheses due in it)
 comes in through :class:`ItemSource`, which ``traen.plan.items_read.StoredItems`` implements.
 """
 
@@ -79,9 +79,9 @@ _CFG = ConfigDict(extra="forbid", frozen=True)
 
 class ItemSource(Protocol):
     """What a printer reads from the item store, handed in by the caller
-    (``traen.plan.items_read.StoredItems``): one item's current content, and the gates and
-    hypotheses whose own due date (from the content, not the ``due_on`` column, which a closed
-    item clears) falls in a span."""
+    (``traen.plan.items_read.StoredItems``): one item's current content, and the hypotheses whose
+    own check date (from the content, not the ``due_on`` column, which a closed item clears) falls in
+    a span."""
 
     def item(self, item_id: str) -> ItemFormat | None: ...
 
@@ -1153,7 +1153,7 @@ class ReviewSpan(BaseModel):
 
 class ReviewNumbers(BaseModel):
     """What a review's write stores beside its text: done of planned per sport over its span and
-    the gates and hypotheses due in the span, each with its status at the write."""
+    the hypotheses due in the span, each with its status at the write."""
 
     model_config = _CFG
 

@@ -25,8 +25,8 @@ from sqlalchemy import func, select
 
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.audit_yaml import endurance_session, strength_session, week_yaml
-from tests.traen.plan_items.examples import MINIMAL
-from tests.traen.plan_items.seed import seed_item
+from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
+from tests.traen.plan_items.seed import seed_gate, seed_item
 from tests.traen.plan_seed import seed_week
 from traen.analytics import plan_measures as pm
 from traen.coach.block import brief_block, unread_line
@@ -97,14 +97,15 @@ def _rule_lengths() -> list[dict[str, int]]:
 
 def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "2026-12-27",
                       phase_title: str | None = None, illness_onset: str | None = None) -> dict[str, list[str]]:
-    """The second pass's shape: 38 rules, 2 episodes on their facts, 9 asks, a phase with 3 gates, 2
-    hypotheses; 13 rule reviews, 3 gates, 2 hypothesis checks and 2 episode checks fall due on
-    ``PEAK``. The other rules are standing or reviewed later.
+    """The second pass's shape: 38 rules, 2 episodes on their facts, 9 asks, a phase, 5 hypotheses
+    (the second pass's 3 gates and 2 hypotheses: the gate kind is retired, WORKLOG D260); 13 rule
+    reviews, 5 hypothesis checks and 2 episode checks fall due on ``PEAK``. The other rules are
+    standing or reviewed later.
 
     ``labelled``: the same rules, episodes and asks, none of them due; the 20 items due on ``PEAK`` are
-    kinds whose due line carries a label, each near the line's cap: 7 gates and 6 goals with titles
-    of 120 characters, 7 hypotheses with claims of 400. ``phase_ends`` and ``phase_title``: the phase's
-    last day and title (the size at its largest); ``illness_onset``: the second episode an open illness from
+    kinds whose due line carries a label, each near the line's cap: 6 goals with titles of 120
+    characters, 7 hypotheses with claims of 400 and 7 more whose due lines are as long as the gates'
+    they stand for. ``phase_ends`` and ``phase_title``: the phase's last day and title (the size at its largest); ``illness_onset``: the second episode an open illness from
     that day, its text the same length (the latest readings at their largest, D232)."""
     ids: dict[str, list[str]] = {"rule": [], "episode": [], "ask": [], "due": []}
     n = 0
@@ -122,7 +123,7 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
         due = index < 13 and not labelled
         content = {
             "kind": "rule", "status": "in_force", "rule_class": "restriction" if "protects" in lengths else "plan",
-            "set_by": ("athlete", "clinician", "planner")[index % 3],
+            "set_by": ("athlete", "clinician", "not stated")[index % 3],
             "sports": ["run", "bike"] if index % 2 else "all",
             "review_on": PEAK.isoformat() if due else ("standing" if index % 2 else "2027-01-31"),
             **{name: _text(length) for name, length in lengths.items()},
@@ -150,14 +151,11 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
                                     "waits_on": ("athlete", "clinician", "other")[index % 3]})
         ids["ask"].append(ask_id)
     if labelled:
-        for _ in range(7):
-            gate_id = nxt()
-            seed_item(session, gate_id, {**MINIMAL["gate"], "about": phase, "title": _text(120),
-                                         "due_on": PEAK.isoformat(), "check": _text(200)})
-            ids["due"].append(gate_id)
-        for _ in range(7):
+        # A gate's due line read "gate · <title>", a hypothesis's "hypothesis check · <claim>": the claim
+        # standing for a gate is 11 characters shorter than its title was, so the line keeps its length.
+        for index in range(14):
             hypothesis_id = nxt()
-            seed_item(session, hypothesis_id, {**MINIMAL["hypothesis"], "claim": _text(400),
+            seed_item(session, hypothesis_id, {**MINIMAL["hypothesis"], "claim": _text(120 - 11 if index < 7 else 400),
                                                "check_on": PEAK.isoformat()})
             ids["due"].append(hypothesis_id)
         for _ in range(6):
@@ -166,14 +164,9 @@ def seed_peak_fixture(session, *, labelled: bool = False, phase_ends: str = "202
             ids["due"].append(goal_id)
         assert len(ids["due"]) == 20
         return ids
-    for _ in range(3):
-        gate_id = nxt()
-        seed_item(session, gate_id, {**MINIMAL["gate"], "about": phase, "title": _text(60),
-                                     "due_on": PEAK.isoformat(), "check": _text(200)})
-        ids["due"].append(gate_id)
-    for _ in range(2):
+    for index in range(5):
         hypothesis_id = nxt()
-        seed_item(session, hypothesis_id, {**MINIMAL["hypothesis"], "claim": _text(120),
+        seed_item(session, hypothesis_id, {**MINIMAL["hypothesis"], "claim": _text(60 - 11 if index < 3 else 120),
                                            "check_on": PEAK.isoformat()})
         ids["due"].append(hypothesis_id)
     assert len(ids["due"]) == 20
@@ -251,8 +244,8 @@ def test_with_the_never_cut_part_over_the_budget_what_falls_due_soon_keeps_its_i
     coming = brief.text.split("== due in the next 14 days ==\n")[1].split("\n\n")[0].splitlines()
     for item_id in ids["due"]:
         assert any(item_id in line for line in coming), item_id
-    # A rule or an episode the never-cut part prints whole is named by its id alone; a gate or a
-    # hypothesis, printed nowhere else here, carries its label.
+    # A rule or an episode the never-cut part prints whole is named by its id alone; a hypothesis,
+    # printed nowhere else here, carries its label.
     for item_id in ids["due"][:13]:
         assert f"2026-11-29 {item_id} rule review" in coming, item_id
     for item_id in ids["due"][13:15]:
@@ -298,7 +291,7 @@ def _part(text: str, title: str) -> tuple[int, int]:
 # joined the never-cut part later (D200) with a mark of its own; with both weeks planned busy, at the
 # owner's 20,000 the peak day fell back to the index counts, its goals and phase left out, so the
 # default rose to 24,000 (D200), where the peak day keeps every part. The label-heavy day fell back
-# at 20,000 before the dose part too (its gates, goals and hypotheses print again below the due
+# at 20,000 before the dose part too (its goals and hypotheses print again below the due
 # lines: about 6,000 characters with every cut made), and still does at 24,000; it holds the marks
 # and the budget, and its fallback is the orchestrator's open question (D200). The weeks back and ahead
 # joined the never-cut part under the dose part's mark (D225), measured with it at 3,118 and 3,363; joined
@@ -680,16 +673,16 @@ def test_the_parts_come_in_order_and_a_rule_of_a_phase_not_current_goes_to_the_i
 
 
 def test_due_lines_run_oldest_first_and_an_unanswered_check_in_is_listed(engine):
-    gate_late, gate_early = "i_dddddddddd01", "i_dddddddddd02"
+    late, early = "i_dddddddddd01", "i_dddddddddd02"
     with session_scope(engine) as s:
         seed_item(s, "i_aaaaaaaaaaa1", MINIMAL["phase"])
-        seed_item(s, gate_late, {**MINIMAL["gate"], "about": "i_aaaaaaaaaaa1", "due_on": "2026-11-24"})
-        seed_item(s, gate_early, {**MINIMAL["gate"], "about": "i_aaaaaaaaaaa1", "due_on": "2026-11-20"})
-        seed_item(s, "i_dddddddddd03", {**MINIMAL["gate"], "about": "i_aaaaaaaaaaa1", "due_on": "2026-11-26"})
+        seed_item(s, late, {**MINIMAL["hypothesis"], "check_on": "2026-11-24"})
+        seed_item(s, early, {**MINIMAL["hypothesis"], "claim": "an earlier claim", "check_on": "2026-11-20"})
+        seed_item(s, "i_dddddddddd03", {**MINIMAL["hypothesis"], "claim": "a later claim", "check_on": "2026-11-26"})
         question, _ = create_check_in(s, prompt="made-up check-in?", kind="bool", active_from="2026-11-20",
                                       active_to="2026-11-30", why=None, source="mcp", today=TODAY)
     due = _section(_brief(engine, TODAY).text, "due and waiting")
-    assert due.index(gate_early) < due.index(gate_late)
+    assert due.index(early) < due.index(late)
     assert "i_dddddddddd03" not in due  # due tomorrow: in the next 14 days, not due
     assert f"{question.id} check-in · no answer today" in due
 
@@ -905,8 +898,8 @@ def test_over_the_budget_after_every_cut_is_said_from_the_length_as_rendered(eng
     with session_scope(engine) as s:
         seed_item(s, "i_aaaaaaaaaaa1", MINIMAL["phase"])
         for n in range(40):  # due in 5 days: their coming-due lines are never cut
-            seed_item(s, _id(900 + n), {**MINIMAL["gate"], "about": "i_aaaaaaaaaaa1", "title": _text(120),
-                                         "due_on": "2026-11-30"})
+            seed_item(s, _id(900 + n), {**MINIMAL["hypothesis"], "claim": f"{n} {_text(120)}",
+                                         "check_on": "2026-11-30"})
     brief = _brief(engine, TODAY, max_chars=4_000)
     assert brief.fixed_chars < 4_000 < brief.chars and brief.over_budget
     assert brief.cut[-1] == "the rest to the index counts"
@@ -918,9 +911,13 @@ def test_coming_due_leaves_out_what_its_own_part_prints_whole(engine):
         engine, MINIMAL["phase"], {**MINIMAL["goal"], "on": "2026-11-30"},
         {**MINIMAL["hypothesis"], "check_on": "2026-11-30"}, {**MINIMAL["rule"], "review_on": "2026-11-30"},
         clock=CLOCK)
-    gate = _create(engine, {**MINIMAL["gate"], "about": phase, "due_on": "2026-11-30"}, clock=CLOCK)[0]
-    coming = _brief(engine, TODAY).text.split("== due in the next 14 days ==\n")[1].split("\n\n")[0]
-    for printed_whole in (goal, hypothesis, gate):
+    with session_scope(engine) as s:  # a stored gate is history: never due (WORKLOG D260)
+        seed_gate(s, "i_gatestored01", {**STORED_GATE, "about": phase, "due_on": "2026-11-30"},
+                  due_on=dt.date(2026, 11, 30))
+    brief = _brief(engine, TODAY).text
+    coming = brief.split("== due in the next 14 days ==\n")[1].split("\n\n")[0]
+    assert "i_gatestored01" not in brief.split("== last changes ==")[0] and "unreadable" not in brief
+    for printed_whole in (goal, hypothesis):
         assert printed_whole not in coming
     assert coming == f"2026-11-30 {rule} rule review"
 
@@ -974,16 +971,13 @@ def test_every_kind_of_drift_is_listed_or_counted(engine):
 
 
 def test_stock_texts_and_silences_no_write_settles_are_no_loose_end(engine):
-    """What the import left: texts shared by design across items (an exit gate's "move on", a rule's
-    "when met", a context shared by facts said together, a gate titled as the rule it is about) and
-    "not stated" where the format allows it and no write settles it."""
+    """What the import left: texts shared by design across items (a rule's "when met", a context shared
+    by facts said together) and "not stated" where the format allows it and no write settles it."""
     (rule,) = _create(engine, {**MINIMAL["rule"], "title": "Base exit", "lifts_when": "when met",
                                "review_on": "not stated", "set_by": "not stated", "reason": "not stated"},
                       clock=CLOCK)
     _create(engine,
             {**MINIMAL["rule"], "title": "Build exit", "lifts_when": "when met", "sports": "not stated"},
-            {**MINIMAL["gate"], "about": rule, "title": "Base exit", "if_pass": "move on", "if_not": "not stated"},
-            {**MINIMAL["gate"], "about": rule, "title": "Build exit", "if_pass": "move on"},
             {**MINIMAL["fact"], "context": "carried over", "said_on": "not stated"},
             {**MINIMAL["fact"], "quote": "other made-up words", "context": "carried over"},
             {**MINIMAL["goal"], "target": "not stated"}, clock=CLOCK)

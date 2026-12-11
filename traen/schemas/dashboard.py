@@ -1048,8 +1048,8 @@ class ReadinessView(BaseModel):
 
 class TodayPayload(BaseModel):
     """The opening screen's compact plan and Overnight panel (``readiness``); details load
-    independently. ``has_plan``: the athlete holds a goal, phase, week, gate or rule item (any
-    status), which shows the Plan tab (``traen.plan.items_read.has_plan_items``)."""
+    independently. ``has_plan``: the athlete holds a goal, phase, week or rule item (any status),
+    which shows the Plan tab (``traen.plan.items_read.has_plan_items``)."""
 
     model_config = ConfigDict(extra="forbid")
     generated_at: datetime
@@ -1323,14 +1323,14 @@ class ProfilePayload(BaseModel):
 
 
 class PlanDueRow(BaseModel):
-    """One line of "Due and open". ``kind`` says what it is: an item's own day (a gate's, a
-    hypothesis's check, a rule's review, a goal's day, an episode's next check, labelled by its type
-    only), or a gap (``week``: a coming week of the current phase without a role; ``uncovered``: a
-    goal no phase covers; ``phase_gap``: days between two phases). ``state`` is ``overdue``,
-    ``today``, ``soon`` or ``gap``; ``days`` is ``due_on`` less today."""
+    """One line of "Due and open". ``kind`` says what it is: an item's own day (a hypothesis's check,
+    a rule's review, a goal's day, an episode's next check, labelled by its type only), or a gap
+    (``week``: a coming week of the current phase without a role; ``uncovered``: a goal no phase
+    covers; ``phase_gap``: days between two phases). ``state`` is ``overdue``, ``today``, ``soon`` or
+    ``gap``; ``days`` is ``due_on`` less today."""
 
     model_config = ConfigDict(extra="forbid")
-    kind: Literal["gate", "hypothesis", "rule", "goal", "episode", "week", "uncovered", "phase_gap"]
+    kind: Literal["hypothesis", "rule", "goal", "episode", "week", "uncovered", "phase_gap"]
     state: Literal["overdue", "today", "soon", "gap"]
     label: str
     item_id: str | None = None
@@ -1420,19 +1420,6 @@ class PlanRuleView(BaseModel):
     phase_title: str | None = None
 
 
-class PlanGateView(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    id: str
-    title: str
-    due_on: date | None = None
-    about: str | None = None
-    check: str
-    if_pass: str
-    if_not: str
-    measures: list[PlanMeasureView] = Field(default_factory=list)
-    after_the_fact: bool = False
-
-
 class PlanHypothesisView(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str
@@ -1486,7 +1473,6 @@ class PlanScreenPayload(BaseModel):
     current_phase: str | None = None
     weeks: list[PlanWeekView] = Field(default_factory=list)
     rules: list[PlanRuleView] = Field(default_factory=list)
-    gates: list[PlanGateView] = Field(default_factory=list)
     hypotheses: list[PlanHypothesisView] = Field(default_factory=list)
     changes: list[PlanChangeView] = Field(default_factory=list)
     changes_total: int = 0

@@ -50,8 +50,9 @@ _SEQ = itertools.count()
 REPAIR_TOOL = {
     "NO_BRIEF": "plan_brief(", "STALE_BRIEF": "plan_brief(", "STALE_ITEM": "plan_items(", "UNKNOWN_ID": "plan_items(",
     "MEASURE_NOT_ON_LIST": "Name a measure on the list", "VERDICT_NO_EVIDENCE": "Add the evidence",
-    "VERDICT_REWRITTEN": "Write a new gate or hypothesis", "SEALED": "Write a new fact",
+    "VERDICT_REWRITTEN": "Write a new hypothesis", "SEALED": "Write a new fact",
     "PHASE_OVERLAP": "end or withdraw the other phase", "PHASE_WEEKS": "Start the phase on a Monday",
+    "FORMAT": "Correct the field as the error says",
 }
 
 
@@ -142,29 +143,37 @@ def test_r1_a_goal_naming_acwr_is_refused_as_excluded_by_design(athletes):
     assert "excluded by design" in message
 
 
-def test_r2_a_gate_naming_a_vendor_score_or_garmins_hrv_average_is_refused(athletes):
+def test_r2_a_hypothesis_naming_a_vendor_score_or_garmins_hrv_average_is_refused(athletes):
     a, _ = athletes
-    phase = _phase(a)
     for name in ("endurance_score", "hrv_7day_avg"):
-        refused(athletes, a, ({**MINIMAL["gate"], "about": phase, "measures": [{"measure": name}]}, "new"),
+        refused(athletes, a, ({**MINIMAL["hypothesis"], "measures": [{"measure": name}]}, "new"),
                 code="MEASURE_NOT_ON_LIST")
 
 
-def test_r3_a_gate_passed_without_evidence_is_refused(athletes):
+def test_r3_a_hypothesis_concluded_without_its_outcome_is_refused(athletes):
     a, _ = athletes
-    gate, token = create(a, {**MINIMAL["gate"], "about": _phase(a)})
-    refused(athletes, a, ({**MINIMAL["gate"], "about": _row(a, gate).content["about"], "id": gate,
-                           "status": "passed"}, token), code="VERDICT_NO_EVIDENCE")
+    hypothesis, token = create(a, MINIMAL["hypothesis"])
+    refused(athletes, a, ({**MINIMAL["hypothesis"], "id": hypothesis, "status": "supported"}, token),
+            code="VERDICT_NO_EVIDENCE")
 
 
-def test_r4_a_passed_gate_rewritten_to_failed_or_its_evidence_changed_is_refused(athletes):
+def test_r4_a_concluded_hypothesis_rewritten_or_its_outcome_changed_is_refused(athletes):
     a, _ = athletes
-    phase = _phase(a)
-    gate, token = create(a, {**MINIMAL["gate"], "about": phase})
-    passed = {**MINIMAL["gate"], "about": phase, "id": gate, "status": "passed", "evidence": "made-up evidence"}
-    token = put(a, (passed, token))["items"][0]["base_revision"]
-    refused(athletes, a, ({**passed, "status": "failed"}, token), code="VERDICT_REWRITTEN")
-    refused(athletes, a, ({**passed, "evidence": "other made-up evidence"}, token), code="VERDICT_REWRITTEN")
+    hypothesis, token = create(a, MINIMAL["hypothesis"])
+    supported = {**MINIMAL["hypothesis"], "id": hypothesis, "status": "supported", "outcome": "made-up outcome"}
+    token = put(a, (supported, token))["items"][0]["base_revision"]
+    refused(athletes, a, ({**supported, "status": "refuted"}, token), code="VERDICT_REWRITTEN")
+    refused(athletes, a, ({**supported, "outcome": "other made-up outcome"}, token), code="VERDICT_REWRITTEN")
+
+
+def test_r4b_a_gate_or_a_planners_rule_is_refused_naming_where_it_goes(athletes):
+    """The gate kind is retired (WORKLOG D260) and a rule is set by the athlete or a clinician (D259)."""
+    a, _ = athletes
+    gate = {"kind": "gate", "status": "open", "title": "Long run ready", "about": _phase(a), "check": "90 min easy",
+            "if_pass": "add tempo", "if_not": "hold"}
+    message = refused(athletes, a, (gate, "new"), code="FORMAT")
+    assert "the gate kind is retired" in message and "phase's method" in message
+    assert "set_by" in refused(athletes, a, ({**MINIMAL["rule"], "set_by": "planner"}, "new"), code="FORMAT")
 
 
 def test_r5_no_token_a_forged_one_or_another_athletes_is_no_brief(athletes):
@@ -223,29 +232,28 @@ def test_r10_an_unknown_id_in_a_field_in_the_reason_or_another_athletes_item_is_
 
 def test_r11_five_items_one_faulty_land_none(athletes):
     a, _ = athletes
-    gate, token = create(a, {**MINIMAL["gate"], "about": _phase(a)})
-    about = _row(a, gate).content["about"]
+    _phase(a)
+    hypothesis, token = create(a, {**MINIMAL["hypothesis"], "claim": "the one to close"})
     refused(athletes, a,
             (MINIMAL["note"], "new"), (MINIMAL["ask"], "new"), ({**MINIMAL["hypothesis"]}, "new"),
-            ({**MINIMAL["gate"], "about": about, "id": gate, "status": "passed"}, token),
+            ({**MINIMAL["hypothesis"], "claim": "the one to close", "id": hypothesis, "status": "supported"}, token),
             ({**MINIMAL["goal"]}, "new"), code="VERDICT_NO_EVIDENCE")
     with scoped(a) as s:
-        assert {row.kind for row in s.execute(select(PlanItem)).scalars()} == {"phase", "gate"}
+        assert {row.kind for row in s.execute(select(PlanItem)).scalars()} == {"phase", "hypothesis"}
 
 
 # ── accepted ─────────────────────────────────────────────────────────────────
 
 
-def test_a1_a_gate_closed_not_assessable_with_its_evidence_is_written(athletes):
+def test_a1_a_hypothesis_closed_inconclusive_with_its_outcome_is_written(athletes):
     a, _ = athletes
-    phase = _phase(a)
-    gate, token = create(a, {**MINIMAL["gate"], "about": phase, "due_on": "2026-12-01"})
-    assert _row(a, gate).due_on == dt.date(2026, 12, 1)
-    out = put(a, ({**MINIMAL["gate"], "about": phase, "due_on": "2026-12-01", "id": gate, "status": "not_assessable",
-                   "evidence": "the test could not be run"}, token))
+    hypothesis, token = create(a, {**MINIMAL["hypothesis"], "check_on": "2026-12-01"})
+    assert _row(a, hypothesis).due_on == dt.date(2026, 12, 1)
+    out = put(a, ({**MINIMAL["hypothesis"], "check_on": "2026-12-01", "id": hypothesis, "status": "inconclusive",
+                   "outcome": "the test could not be run"}, token))
     assert out["items"][0]["status"] == "updated"
-    row = _row(a, gate)
-    assert (row.status, row.is_open, row.due_on) == ("not_assessable", False, None)
+    row = _row(a, hypothesis)
+    assert (row.status, row.is_open, row.due_on) == ("inconclusive", False, None)
 
 
 def test_a2_an_episode_whose_next_check_is_not_stated_is_written_and_named_as_drift(athletes):
@@ -262,12 +270,11 @@ def test_a2_an_episode_whose_next_check_is_not_stated_is_written_and_named_as_dr
 
 def test_a3_not_stated_passes_every_required_text(athletes):
     a, _ = athletes
-    phase = _phase(a)
     fact = create(a, MINIMAL["fact"])[0]
     out = put(a,
               ({**MINIMAL["rule"], "rule_class": "restriction", "protects": NOT_STATED, "missing_report": NOT_STATED},
                "new"),
-              ({**MINIMAL["gate"], "about": phase, "if_not": NOT_STATED}, "new"),
+              ({**MINIMAL["hypothesis"], "would_change": NOT_STATED}, "new"),
               ({**MINIMAL["episode"], "rests_on": fact, "current_state": NOT_STATED}, "new"))
     assert [o["status"] for o in out["items"]] == ["created"] * 3
 

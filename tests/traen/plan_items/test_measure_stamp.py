@@ -4,10 +4,9 @@
   for an item that names no measure and for one recorded after the fact; otherwise every measure
   printed for the day handed in, in plain JSON (so the stamp a write returns equals the one it
   stores); a review's own numbers over its span.
-- ``read.status_counts``: every status per kind, for the athlete only (test 6 reads gates closed
-  not assessable here, never in the operator's view).
-- ``read.StoredItems``: an item's current content, and the gates and hypotheses due in a span read
-  from the content, since the ``due_on`` column is cleared once an item closes.
+- ``read.status_counts``: every status per kind, for the athlete only, never in the operator's view.
+- ``read.StoredItems``: an item's current content (None for a retired kind's), and the hypotheses due
+  in a span read from the content, since the ``due_on`` column is cleared once an item closes.
 
 Items are inserted as rows (the write path is PR 5). Made-up content only.
 """
@@ -19,7 +18,7 @@ import json
 
 from sqlalchemy import text
 
-from tests.traen.plan_items.examples import MINIMAL
+from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
 from tests.traen.plan_items.measure_rows import PLANNED_WEEK, run_session, seed_activity
 from traen.analytics import plan_measures as pm
 from traen.analytics.threshold_state.declare import record_declared_candidate
@@ -44,7 +43,7 @@ def _insert(s, item_id: str, content: dict, *, due_on: dt.date | None = None) ->
         "VALUES (:id, :kind, :status, :is_open, :due_on, :week_key, 1, CAST(:content AS jsonb))"
     ), {
         "id": item_id, "kind": content["kind"], "status": content["status"],
-        "is_open": content["status"] in OPEN_STATUSES[content["kind"]], "due_on": due_on,
+        "is_open": content["status"] in OPEN_STATUSES.get(content["kind"], {"open"}), "due_on": due_on,
         "week_key": content.get("week") if content["kind"] == "week" else None,
         "content": json.dumps(content),
     })
@@ -55,7 +54,7 @@ def _insert(s, item_id: str, content: dict, *, due_on: dt.date | None = None) ->
 
 def test_an_item_that_names_no_measure_and_an_item_recorded_after_the_fact_get_no_stamp(db_session):
     today = dt.date(2026, 11, 20)
-    assert pm.stamp(db_session, parse_item(MINIMAL["gate"]), today=today) is None
+    assert pm.stamp(db_session, parse_item(MINIMAL["hypothesis"]), today=today) is None
     goal = {**MINIMAL["goal"], "measures": [{"measure": "body_weight"}]}
     assert pm.stamp(db_session, parse_item({**goal, "after_the_fact": True}), today=today) is None
     assert pm.stamp(db_session, parse_item(goal), today=today) is not None
@@ -91,20 +90,21 @@ def test_the_stamp_prints_every_named_measure_for_the_day_and_survives_json(db_s
 def test_a_review_stamps_done_of_planned_and_the_verdicts_due_in_its_span(db_session):
     phase = {**MINIMAL["phase"], "starts_on": "2026-06-08", "ends_on": "2026-06-21"}
     _insert(db_session, "i_phase0000001", phase)
-    passed = {**MINIMAL["gate"], "about": "i_phase0000001", "due_on": "2026-06-12", "status": "passed",
-              "evidence": "made-up evidence"}
-    _insert(db_session, "i_gate00000001", passed)  # closed: its due_on column is NULL
+    refuted = {**MINIMAL["hypothesis"], "check_on": "2026-06-12", "status": "refuted", "outcome": "made-up"}
+    _insert(db_session, "i_hypo00000003", refuted)  # closed: its due_on column is NULL
     _insert(db_session, "i_hypo00000001", {**MINIMAL["hypothesis"], "check_on": "2026-06-20"},
             due_on=dt.date(2026, 6, 20))
-    _insert(db_session, "i_gate00000002", {**MINIMAL["gate"], "about": "i_phase0000001", "due_on": "2026-06-22"},
+    _insert(db_session, "i_hypo00000004", {**MINIMAL["hypothesis"], "check_on": "2026-06-22"},
             due_on=dt.date(2026, 6, 22))  # the day after the span
+    _insert(db_session, "i_gate00000001", {**STORED_GATE, "about": "i_phase0000001", "due_on": "2026-06-12"},
+            due_on=dt.date(2026, 6, 12))  # a retired kind: never due
     _insert(db_session, "i_hypo00000002", {**MINIMAL["hypothesis"], "check_on": "not stated"})
     review = parse_item({**MINIMAL["review"], "about": "i_phase0000001", "on": "2026-06-22"})
     stamp = pm.stamp(db_session, review, today=dt.date(2026, 6, 22), items=StoredItems(db_session))
     assert stamp["values"] == []
     assert stamp["review"]["span"] == {"starts_on": "2026-06-08", "ends_on": "2026-06-21"}
     assert stamp["review"]["due"] == [
-        {"id": "i_gate00000001", "kind": "gate", "status": "passed", "due": "2026-06-12"},
+        {"id": "i_hypo00000003", "kind": "hypothesis", "status": "refuted", "due": "2026-06-12"},
         {"id": "i_hypo00000001", "kind": "hypothesis", "status": "open", "due": "2026-06-20"},
     ]
     assert stamp["review"]["done_of_planned"] == {}
@@ -135,19 +135,23 @@ def test_every_measure_on_the_closed_list_has_one_printer():
 def test_status_counts_counts_every_status_for_this_athlete_only():
     alice, bob = provision_user("counts-a@example.com"), provision_user("counts-b@example.com")
     with use_athlete(alice), open_session() as s:
-        _insert(s, "i_gate00000001", {**MINIMAL["gate"], "status": "not_assessable", "evidence": "not stated"})
-        _insert(s, "i_gate00000002", {**MINIMAL["gate"], "status": "not_assessable", "evidence": "made up"})
-        _insert(s, "i_gate00000003", MINIMAL["gate"])
+        _insert(s, "i_hypo00000001", {**MINIMAL["hypothesis"], "status": "inconclusive", "outcome": "not stated"})
+        _insert(s, "i_hypo00000002", {**MINIMAL["hypothesis"], "status": "inconclusive", "outcome": "made up"})
+        _insert(s, "i_hypo00000003", MINIMAL["hypothesis"])
         _insert(s, "i_rule00000001", MINIMAL["rule"])
+        _insert(s, "i_gate00000001", {**STORED_GATE, "status": "withdrawn"})
     with use_athlete(bob), open_session() as s:
-        _insert(s, "i_gate00000009", {**MINIMAL["gate"], "status": "failed", "evidence": "made up"})
+        _insert(s, "i_hypo00000009", {**MINIMAL["hypothesis"], "status": "refuted", "outcome": "made up"})
     with use_athlete(alice), open_session() as s:
         counts = status_counts(s)
-        assert counts == {"gate": {"not_assessable": 2, "open": 1}, "rule": {"in_force": 1}}
-        assert StoredItems(s).item("i_gate00000009") is None
-        assert StoredItems(s).item("i_rule00000001").title == MINIMAL["rule"]["title"]
+        assert counts == {"gate": {"withdrawn": 1}, "hypothesis": {"inconclusive": 2, "open": 1},
+                          "rule": {"in_force": 1}}
+        items = StoredItems(s)
+        assert items.item("i_hypo00000009") is None and items.skipped == 0
+        assert items.item("i_rule00000001").title == MINIMAL["rule"]["title"]
+        assert items.item("i_gate00000001") is None and items.skipped == 1  # a retired kind reads as none
     with use_athlete(bob), open_session() as s:
-        assert status_counts(s) == {"gate": {"failed": 1}}
+        assert status_counts(s) == {"hypothesis": {"refuted": 1}}
 
 
 def test_a_review_of_a_goal_counts_done_of_planned_on_the_goals_day_only(db_session, seed_coach_db):
@@ -171,12 +175,15 @@ def test_a_review_of_a_goal_counts_done_of_planned_on_the_goals_day_only(db_sess
 
 
 def test_due_between_skips_and_counts_a_row_that_no_longer_parses(db_session):
-    _insert(db_session, "i_gate00000001", {**MINIMAL["gate"], "due_on": "2026-06-12"}, due_on=dt.date(2026, 6, 12))
-    _insert(db_session, "i_gate00000002", {"kind": "gate", "status": "open", "due_on": "2026-06-13"})  # malformed
-    _insert(db_session, "i_gate00000003", {**MINIMAL["gate"], "due_on": "2026-07-01"}, due_on=dt.date(2026, 7, 1))
+    _insert(db_session, "i_hypo00000001", {**MINIMAL["hypothesis"], "check_on": "2026-06-12"},
+            due_on=dt.date(2026, 6, 12))
+    malformed = {"kind": "hypothesis", "status": "open", "check_on": "2026-06-13"}
+    _insert(db_session, "i_hypo00000002", malformed)
+    _insert(db_session, "i_hypo00000003", {**MINIMAL["hypothesis"], "check_on": "2026-07-01"},
+            due_on=dt.date(2026, 7, 1))
     items = StoredItems(db_session)
     due = items.due_between(dt.date(2026, 6, 8), dt.date(2026, 6, 21))
-    assert [v.id for v in due] == ["i_gate00000001"] and items.skipped == 1
+    assert [v.id for v in due] == ["i_hypo00000001"] and items.skipped == 1
 
 
 def test_the_light_report_on_the_review_path_matches_the_full_one(db_session, seed_coach_db):

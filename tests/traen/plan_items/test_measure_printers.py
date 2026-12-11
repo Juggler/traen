@@ -480,7 +480,7 @@ def test_lt1_proxy_and_an_unreviewable_protocol_are_refused_at_the_write():
     proxy = measure_faults({"kind": "goal", "measures": [{"measure": "lt1_proxy"}]})
     assert proxy and "excluded by design" in proxy[0].message
     for protocol in ("ftp_ramp", "lt1_power_talk"):
-        faults = measure_faults({"kind": "gate", "measures": [
+        faults = measure_faults({"kind": "hypothesis", "measures": [
             {"measure": "test_result", "protocol": protocol, "activity_key": "x"},
         ]})
         assert faults and "no review rule" in faults[0].message, protocol

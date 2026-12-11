@@ -76,6 +76,7 @@ from traen.schemas.plan_items import (
     OPEN_STATUSES,
     PHASE_MAX_DAYS,
     REASON_MAX_CHARS,
+    RETIRED_KINDS,
     ItemFormat,
     ItemPut,
     ThresholdMeasure,
@@ -115,7 +116,7 @@ def envelope_for(item: ItemFormat) -> Envelope:
     """The derived columns of one item.
 
     ``is_open``: the status is one of the kind's open statuses (``OPEN_STATUSES``). ``due_on``, while
-    open: a goal's ``on``; a gate's or an ask's ``due_on``; a rule's ``review_on``, a hypothesis's
+    open: a goal's ``on``; an ask's ``due_on``; a rule's ``review_on``, a hypothesis's
     ``check_on`` and an episode's ``next_check_on`` when each is a date. NULL for every other kind
     and whenever the item is closed. ``week_key``: a week item's ``week``.
     """
@@ -127,7 +128,7 @@ def envelope_for(item: ItemFormat) -> Envelope:
         week_key = item.week
     elif kind == "goal":
         due_on = item.on
-    elif kind in ("gate", "ask"):
+    elif kind == "ask":
         due_on = item.due_on
     elif kind == "rule":
         due_on = _a_date(item.review_on)
@@ -171,7 +172,7 @@ REPAIRS: dict[str, str] = {
     "SEALED": "Write a new fact and set superseded_by on the old fact to it (an undated closing's day, learned "
               "later, is a new fact alone), or write a new hypothesis and link the old one.",
     "VERDICT_NO_EVIDENCE": 'Add the evidence (a hypothesis: its outcome); it may say "not stated".',
-    "VERDICT_REWRITTEN": "Write a new gate or hypothesis.",
+    "VERDICT_REWRITTEN": "Write a new hypothesis.",
     "EPISODE_NO_FACT": "Write the fact first, then name its id in rests_on.",
     "REQUIRED_TEXT": 'State the text; it may say "not stated".',
     "FROZEN_PAST": "",
@@ -232,10 +233,10 @@ class ItemOutcome(BaseModel):
 
 class Dependant(BaseModel):
     """An item or session written against a parent whose dates this write changed: a week in the
-    old or new span, a gate about the parent, a phase's sessions from today on (P2 §3)."""
+    old or new span, a phase's sessions from today on (P2 §3)."""
 
     parent: str
-    kind: Literal["week", "gate", "session"]
+    kind: Literal["week", "session"]
     id: str
     on: date | None = None
 
@@ -288,7 +289,9 @@ def check_reason(reason: str) -> None:
 
 def parsed_row(row: PlanItem) -> ItemFormat:
     """A stored item read back through its format; ``FORMAT`` (its error count only, no text) when it
-    no longer parses."""
+    no longer parses, or with what replaces its kind when that kind is retired (``RETIRED_KINDS``)."""
+    if row.kind in RETIRED_KINDS:
+        raise refuse(Fault(code="FORMAT", message=RETIRED_KINDS[row.kind]), item_id=row.id)
     try:
         return parse_item({**row.content, "id": row.id, "kind": row.kind, "status": row.status})
     except ValidationError as exc:
@@ -547,8 +550,8 @@ def _span(content: dict, kind: str) -> tuple[date, date]:
 
 def _dependants(session: Session, prepared: Sequence[_Prepared], today: date) -> list[Dependant]:
     """For each goal whose ``on`` and each phase whose ``starts_on`` or ``ends_on`` this write
-    changes: the week items in the old and new spans, the gates about it, and for a phase the
-    sessions in either span from today on. Nothing is stored for the mark (the brief derives it)."""
+    changes: the week items in the old and new spans, and for a phase the sessions in either span
+    from today on. Nothing is stored for the mark (the brief derives it)."""
     out: list[Dependant] = []
     for p in prepared:
         if p.before is None or p.state != "updated" or p.item.kind not in ("goal", "phase"):
@@ -562,9 +565,6 @@ def _dependants(session: Session, prepared: Sequence[_Prepared], today: date) ->
             monday, sunday = week_span(week_key)
             if any(monday <= end and start <= sunday for start, end in spans):
                 out.append(Dependant(parent=p.item_id, kind="week", id=week_id))
-        gates = session.execute(select(PlanItem.id).where(
-            PlanItem.kind == "gate", PlanItem.content["about"].astext == p.item_id).order_by(PlanItem.id)).scalars()
-        out += [Dependant(parent=p.item_id, kind="gate", id=gate) for gate in gates]
         if p.item.kind == "phase":
             out += _sessions_in(session, p.item_id, spans, today)
     return out

@@ -1,5 +1,5 @@
 // Whether the navigation shows the Plan tab (P3-SPEC decision 1): the athlete holds a goal, phase,
-// week, gate or rule. The flag arrives on Today's read (`has_plan`, the read the app opens on) and on
+// week or rule. The flag arrives on Today's read (`has_plan`, the read the app opens on) and on
 // the Plan page's own; between them, a start on another screen (a refresh on #/stats) shows what
 // this browser last saw for the SAME account: the flag is kept with a digest of the account's email
 // (never the email), another account signing in never sees it (`restorePlanTab`, from

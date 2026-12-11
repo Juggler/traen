@@ -4,7 +4,8 @@ An undo withdraws what the write created and restores what it changed, as a writ
 revisions carry ``reverts_write_id``; it is refused, nothing written, when an item changed since, and
 a repeat answers the undo in force. Against the frozen and sealed rules: withdrawing what the undone
 write created is always allowed; restoring a changed past week is refused; undoing the write that
-closed a gate reopens it, which ``revert_item`` never does. Made-up content only.
+closed a hypothesis reopens it, which ``revert_item`` never does; a retired kind (a gate) is never
+written again. Made-up content only.
 """
 
 from __future__ import annotations
@@ -15,8 +16,9 @@ import pytest
 import time_machine
 from sqlalchemy import select
 
-from tests.traen.plan_items.examples import MINIMAL
+from tests.traen.plan_items.examples import MINIMAL, STORED_GATE
 from tests.traen.plan_items.item_writes import CLOCK, create, item_row, new, put, revisions, state
+from tests.traen.plan_items.seed import seed_gate
 from traen.analytics import plan_measures as pm
 from traen.coach.items.undo import revert_item, undo_item_write
 from traen.coach.items.write import PlanItemsRefused
@@ -127,18 +129,29 @@ def test_restoring_a_changed_week_once_past_is_refused(engine):
     _refused(engine, lambda: _revert(engine, week_id, 1, clock=two_weeks_later), code="FROZEN_PAST")
 
 
-def test_undoing_the_write_that_closed_a_gate_reopens_it_and_a_revert_never_does(engine):
-    goal_id, _ = create(engine, MINIMAL["goal"])
-    gate_id, token = create(engine, {**MINIMAL["gate"], "about": goal_id})
-    close = put(engine, ({**MINIMAL["gate"], "id": gate_id, "about": goal_id, "status": "failed",
-                           "evidence": "made-up evidence"}, token))
-    _refused(engine, lambda: _revert(engine, gate_id, 1), code="VERDICT_REWRITTEN")
+def test_undoing_the_write_that_closed_a_hypothesis_reopens_it_and_a_revert_never_does(engine):
+    hypothesis_id, token = create(engine, MINIMAL["hypothesis"])
+    close = put(engine, ({**MINIMAL["hypothesis"], "id": hypothesis_id, "status": "refuted",
+                           "outcome": "made-up outcome"}, token))
+    _refused(engine, lambda: _revert(engine, hypothesis_id, 1), code="VERDICT_REWRITTEN")
     undo = _undo(engine, close.write_id)
-    row = item_row(engine, gate_id)
-    assert (row.status, row.is_open, row.content["evidence"]) == ("open", True, None)
-    revs = revisions(engine, gate_id)
-    assert [r.content["status"] for r in revs] == ["open", "failed", "open"]  # both stay in history
+    row = item_row(engine, hypothesis_id)
+    assert (row.status, row.is_open, row.content["outcome"]) == ("open", True, None)
+    revs = revisions(engine, hypothesis_id)
+    assert [r.content["status"] for r in revs] == ["open", "refuted", "open"]  # both stay in history
     assert revs[-1].reverts_write_id == close.write_id and undo.changed
+
+
+def test_a_gate_is_never_written_again_by_an_undo_or_a_revert(engine):
+    """The gate kind is retired (WORKLOG D260): a write that touched a stored gate is not undone whole,
+    and no revision of a gate is restored; nothing is written."""
+    with session_scope(engine) as s:
+        write_id = seed_gate(s, "i_gatestored01", STORED_GATE)
+    before = state(engine)
+    assert "the gate kind is retired" in _refused(engine, lambda: _undo(engine, write_id), code="FORMAT")
+    assert "the gate kind is retired" in _refused(engine, lambda: _revert(engine, "i_gatestored01", 1),
+                                                  code="FORMAT")
+    assert state(engine) == before
 
 
 def test_revert_restores_an_earlier_revision_as_a_new_one(engine):
@@ -159,14 +172,13 @@ def test_an_unknown_write_is_refused(engine):
 
 
 def test_undoing_an_undo_brings_back_exactly_what_the_write_landed_whatever_its_date(engine):
-    """The third exemption (WORKLOG D136): an import batch (a past week, a fact, a review, a gate
+    """The third exemption (WORKLOG D136): an import batch (a past week, a fact, a review, a hypothesis
     created closed) undone by mistake comes back whole when the undo is undone, even weeks later, since
     it restores exactly the state the original write landed. Anything else of a past week stays
     frozen."""
-    goal_id, _ = create(engine, MINIMAL["goal"])
     batch = put(engine, new({**MINIMAL["week"], "week": "2026-W46", "after_the_fact": True}),
                  new(MINIMAL["fact"]), new(MINIMAL["review"]),
-                 new({**MINIMAL["gate"], "about": goal_id, "status": "passed", "evidence": "made-up"}))
+                 new({**MINIMAL["hypothesis"], "status": "supported", "outcome": "made-up"}))
     landed = _contents(engine, [o.id for o in batch.items])
     undo = _undo(engine, batch.write_id)
     assert {item_row(engine, o.id).status for o in batch.items} == {"withdrawn"}
@@ -265,15 +277,14 @@ def test_a_chain_of_redos_of_a_create_stays_exempt_once_past_and_of_an_edit_does
              code="FROZEN_PAST")
 
 
-def test_undoing_a_redo_of_a_reopened_gate_reopens_it_again(engine):
-    """W closes a gate, U reopens it, R (undo of U) closes it again; undoing R reopens it again: every
-    reopen by an undo is the reopen exemption, at any depth of the chain, so ``_was_exempt`` needs no
-    case for it (WORKLOG D136)."""
-    goal_id, _ = create(engine, MINIMAL["goal"])
-    gate_id, token = create(engine, {**MINIMAL["gate"], "about": goal_id})
-    close = put(engine, ({**MINIMAL["gate"], "id": gate_id, "about": goal_id, "status": "failed",
-                           "evidence": "made-up evidence"}, token))
+def test_undoing_a_redo_of_a_reopened_hypothesis_reopens_it_again(engine):
+    """W closes a hypothesis, U reopens it, R (undo of U) closes it again; undoing R reopens it again:
+    every reopen by an undo is the reopen exemption, at any depth of the chain, so ``_was_exempt``
+    needs no case for it (WORKLOG D136)."""
+    hypothesis_id, token = create(engine, MINIMAL["hypothesis"])
+    close = put(engine, ({**MINIMAL["hypothesis"], "id": hypothesis_id, "status": "refuted",
+                           "outcome": "made-up outcome"}, token))
     reopen = _undo(engine, close.write_id)
     reclose = _undo(engine, reopen.write_id)
-    assert item_row(engine, gate_id).status == "failed"
-    assert _undo(engine, reclose.write_id).changed and item_row(engine, gate_id).status == "open"
+    assert item_row(engine, hypothesis_id).status == "refuted"
+    assert _undo(engine, reclose.write_id).changed and item_row(engine, hypothesis_id).status == "open"
