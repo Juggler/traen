@@ -11,6 +11,10 @@ screen"): what layout and navigation do, which the component tests cannot see.
 - The week's head holds its title, role and meter on one line on a 375 px phone.
 - The 0 to 10 check-in is two rows of answers at least 44 x 44 px (owner, 2026-12-02); an answer keeps the
   card where it was tapped, and the next visit folds it over an answer that is not clipped.
+- On a desktop (DESIGN.md, "Desktop") the cards stand in columns: three from 1600 px (the day; the week; Overnight
+  and Coming up), two from 1280 (the day and Overnight; the week, Coming up and recent), each a stack 16 px apart,
+  24 px between columns, top-aligned and as tall as its own cards; below 1280 px the phone's one 640 px column.
+  Coming up's rows open their sessions.
 
 The athlete is the gallery's on a busy day (`gallery_seed`, as the UI review's capture seeds it), every value
 invented.
@@ -159,3 +163,81 @@ def test_an_answer_keeps_the_check_in_where_it_was_tapped_and_the_next_visit_fol
     expect(fold).to_contain_text("7", timeout=TIMEOUT)
     clipped = fold.locator(".foldanswer").evaluate("(el) => el.scrollWidth - el.clientWidth")
     assert clipped <= 0, f"the folded answer is clipped by {clipped} px beside a long question"
+
+
+#: What each desktop column holds, top to bottom, by a selector for each card (DESIGN.md, "Desktop").
+_DAY = ["ul.days", "article[data-inbox-item]"]
+_COLUMNS = {
+    1600: [_DAY, ["section.week", ":has(> .caprow)"], ["#overnight-h", "#coming-h"]],
+    1280: [_DAY + ["#overnight-h"], ["section.week", "#coming-h", ":has(> .caprow)"]],
+}
+
+_COLUMN_BOXES = """(cols) => cols.map((col) => {
+  const box = (el) => { const r = el.getBoundingClientRect(); return {x: r.x, y: r.y, w: r.width, h: r.height}; };
+  return {box: box(col), cards: [...col.children].filter((el) => el.offsetHeight > 0).map(box)};
+})"""
+
+
+def _desk(page_factory, width: int):
+    return page_factory(viewport={"width": width, "height": 1000}, reduced_motion="reduce")
+
+
+@pytest.mark.parametrize("width", [1280, 1600, 1920])
+def test_a_desktop_stands_todays_cards_in_columns_of_stacks(page_factory, dashboard_url, shared_seed, width):
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
+    page = _desk(page_factory, width)
+    _today(page, dashboard_url)
+    expect(page.locator("#coming-h")).to_be_visible(timeout=TIMEOUT)
+    columns = page.locator(".page > .col")
+    want = _COLUMNS[1600 if width >= 1600 else 1280]
+    expect(columns).to_have_count(len(want))
+    for i, cards in enumerate(want):
+        for card in cards:
+            expect(columns.nth(i).locator(card).first).to_be_visible()
+    # Each column's order is the phone's: the cards' tops rise down the column as listed.
+    for i, cards in enumerate(want):
+        tops = [columns.nth(i).locator(card).first.evaluate(_BOX)["y"] for card in cards]
+        assert tops == sorted(tops), f"column {i + 1} at {width} px is out of the phone's order: {cards}, {tops}"
+
+    boxes = page.locator(".page > .col").evaluate_all(_COLUMN_BOXES)
+    tops = {round(c["box"]["y"], 1) for c in boxes}
+    assert len(tops) == 1, f"the columns are not top-aligned at {width} px: {boxes}"
+    for left, right in zip(boxes, boxes[1:]):
+        gap = right["box"]["x"] - (left["box"]["x"] + left["box"]["w"])
+        assert abs(gap - 24) < 0.5, f"{gap} px between columns at {width} px, not 24"
+    for i, c in enumerate(boxes):
+        cards = c["cards"]
+        # A column is as tall as its own cards: never stretched to its neighbour's height.
+        bottom = cards[-1]["y"] + cards[-1]["h"]
+        assert abs(c["box"]["y"] + c["box"]["h"] - bottom) < 0.5, f"column {i + 1} is stretched at {width} px: {c}"
+        # A stack of cards 16 px apart (the day's head sits 8 px over its cards, as on a phone).
+        gaps = [b["y"] - (a["y"] + a["h"]) for a, b in zip(cards, cards[1:])]
+        assert all(abs(g - 16) < 0.5 or (i == 0 and j == 0 and abs(g - 8) < 0.5) for j, g in enumerate(gaps)), \
+            f"column {i + 1}'s cards are not 16 px apart at {width} px: {gaps}"
+    overflow = page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    assert overflow <= 0, f"Today scrolls sideways by {overflow} px at {width} px"
+
+    # The check-in keeps its two rows of 44 px answers in a column (owner, 2026-12-02).
+    answers = [b.evaluate(_BOX) for b in page.locator("article[data-inbox-item] .sbtn").all()]
+    assert len(answers) == 11 and all(a["w"] >= 44 - 0.5 and a["h"] >= 44 - 0.5 for a in answers), answers
+    assert len({round(a["y"]) for a in answers}) == 2, f"the 0 to 10 answers are not two rows at {width} px"
+
+
+def test_below_1280_px_today_stays_the_phones_one_column(page_factory, dashboard_url, shared_seed):
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
+    page = page_factory(viewport={"width": 1024, "height": 768}, reduced_motion="reduce")
+    _today(page, dashboard_url)
+    expect(page.locator(".page > .col")).to_have_count(1)
+    assert abs(page.locator(".page").evaluate(_BOX)["w"] - 640) < 0.5
+    expect(page.locator("#coming-h")).to_have_count(0)
+
+
+def test_a_session_coming_up_opens_it(page_factory, dashboard_url, shared_seed):
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
+    page = _desk(page_factory, 1600)
+    _today(page, dashboard_url)
+    row = page.locator("[aria-labelledby=coming-h] button.crow").first
+    expect(row).to_be_visible(timeout=TIMEOUT)
+    opened = row.get_attribute("data-session")
+    row.click()
+    expect(page).to_have_url(re.compile(rf"#/session/{opened}$"), timeout=TIMEOUT)
