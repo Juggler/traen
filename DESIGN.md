@@ -138,26 +138,36 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
 - **The frame.** From 721 px the side navigation replaces the tab bar: the wordmark, then each page as
   its glyph (the tab bar's) and its name; the page you are on a raised row in bold, its glyph given to
   the accent's dot. The header band holds the screen title (or Back), the freshness stamp and Sync, an
-  outlined button, over a hairline as wide as the content (`TopBar`).
+  outlined button, over a hairline as wide as the content (`TopBar`); the band takes the content's
+  scrollbar gutters, so its edges are the content's at every width (`AppShell`).
 - **Widths** (`desk.js`): from 1280 px Today reads at 1840 px, the Plan at 1440, a session and an
   activity at 1280, the activity list at 960, Profile at 1040; the Calendar is the grid from 1360 px
   (four weeks, a column for each week's figures, at most 1840 px; D220); Stats uses the whole width.
 - **Columns are stacks.** A desktop screen is two or three columns, each a stack of cards 16 px apart
   (24 px between columns), top-aligned, never a grid of rows whose cards stretch to each other's height.
   What a screen leads with on the phone leads the first column; the order down a column is the phone's
-  order, so the two read alike.
-- **Today**: from 1600 px three columns: the day (its sessions or its rest card, the daily work, the
-  check-ins); the week (This week, recent activities); the body and what comes next (Overnight, then the
-  sessions coming up). From 1280 px two: the day and Overnight; the week, coming up and recent.
+  order, so the two read alike. A layout keys on the page's own width (a container query), not the
+  window's, so the same page in a narrow panel (the Calendar's side sheet) stays one column.
+- **Today**: from 1600 px three columns: the day (its sessions or its rest card, the check-ins, the
+  daily work, the phone's order); the week (This week, recent activities); the body and what comes next
+  (Overnight, then Coming up). From 1280 px two: the day and Overnight; the week, coming up and recent.
+  Coming up is the desktop's own card: up to five planned sessions after today, from this week and the
+  plan's next session (what Today already loads), daily work included, none done or missed.
 - **The Plan**: two columns: what is due and the season with its weeks; what is in force, the open
-  hypotheses and the changes.
+  hypotheses and the changes. A plan with only one of the two halves keeps the phone's centred column.
 - **A session**: its card (title, figures, the intensity profile) on the left, held in view while the
   sheet on the right (the action, structure, kit, purpose, notes, changes) scrolls. **An activity**
-  likewise: what it was on the left, its charts, laps and zones on the right.
-- **The Calendar**: the steps say where they go in full ("Previous 4 weeks", "Next 4 weeks", "This
-  week"); today's cell carries the accent's area tint and its date a filled "Today" mark.
-- **Stats**: a card wide enough sets its chips beside its title and figure rather than under them, so
-  a desktop's cards are shorter and three fit across from 1600 px at the small size.
+  likewise: what it was on the left, its charts, laps and zones on the right. A card is held only while
+  it fits the window; a taller one scrolls with the page, so its foot is never out of reach.
+- **The Calendar**: the steps say where they go in full ("Previous 4 weeks", "Next 4 weeks"), and "This
+  week", shown when away from it, comes first, so the two steps never move under the pointer; today's
+  cell carries the accent's area tint and its date a filled "Today" mark. A day's sessions are quiet
+  cards with a hairline edge, the control's 3:1 edge on hover: a tile is a card named by its own text,
+  like Today's cards. The week column reads name and role, count and standing, Trained and Planned as
+  figures, the week's TSS ("72 of ≈ 531 TSS"), CTL, ATL and TSB with their bands, then the intent.
+- **Stats**: the grid takes the whole width. A card wide enough sets its chips beside its title and
+  figure, in at most two lines, rather than under them, so a desktop's cards are shorter; at the small
+  size three fit across from 1600 px, and never more than three.
 
 ## Inspiration, and what we take from it
 

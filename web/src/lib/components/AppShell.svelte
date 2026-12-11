@@ -30,7 +30,8 @@
   <div class="main">
     <!-- Immersive stats owns its gestures (the reel), so the pull-to-refresh layer mounts only on
          the document-scrolled views. -->
-    {#if !immersive}<TopBar {title} {meta} {back} /><PullToRefresh />{/if}
+    <!-- The bar sits in a box with the content's gutters, so its edges are the content's (see .bar). -->
+    {#if !immersive}<div class="bar"><TopBar {title} {meta} {back} /></div><PullToRefresh />{/if}
     <main class="content" class:immersive>{@render body()}</main>
   </div>
   {#if !immersive}<BottomNav {active} {onselect} {withPlan} />{/if}
@@ -41,8 +42,12 @@
      can't shrink below its content and the column overflows the viewport. */
   .main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   .content { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 26px; overflow-y: auto; }
-  /* A gutter on both edges keeps a centred column where the top bar centres its own, scrollbar or not. */
+  /* A gutter on both edges keeps a centred column where the top bar centres its own, scrollbar or not.
+     The bar's box takes the same gutters (a stable gutter needs overflow other than visible), so when a
+     column is wider than the room both shrink alike and Back, the title, Sync and the hairline keep to
+     the content's edges; without it the bar ran a scrollbar's width wider on each side (12-11). */
   .columned .content { scrollbar-gutter: stable both-edges; }
+  @media (min-width: 721px) { .columned .bar { overflow: hidden; scrollbar-gutter: stable both-edges; } }
   .shell.immersive { height: 100dvh; }
   .content.immersive { padding: 0; overflow: hidden; }
   @media (max-width: 720px) {
