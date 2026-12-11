@@ -131,8 +131,9 @@
 {/snippet}
 
 <style>
-  /* Today's column, as its recent activities list (desktop review 2026-12-02). */
-  .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 640px; margin: 0 auto; width: 100%; }
+  /* The shell's column (`--column`, desk.js): Today's 640 px up to a desktop, 960 px on one (DESIGN.md,
+     "Desktop"), where each row's figures take their own column. */
+  .wrap { flex: 1; min-height: 0; overflow: auto; max-width: var(--column, 640px); margin: 0 auto; width: 100%; }
   .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: var(--space-5); }
   .h { margin: 0; font: 700 20px var(--font-ui); color: var(--ink-0); }
   .empty { padding: 30px 4px; color: var(--ink-3); }

@@ -54,6 +54,9 @@
   }
   const empty = $derived(!plan.due.length && !season && !plan.weeks.length && !plan.rules.length
                          && !plan.hypotheses.length && !plan.changes.length);
+  // The two columns of a desktop (DESIGN.md, "Desktop"): what leads (the empty card among it), and what holds.
+  const leads = $derived(empty || !!(plan.due.length || waiting || season || plan.weeks.length));
+  const holds = $derived(!!(plan.rules.length || plan.hypotheses.length || plan.changes.length));
 </script>
 
 {#snippet chevron(open)}
@@ -61,218 +64,229 @@
 {/snippet}
 
 <div class="page">
-  {#if empty}
-    <section class="card" aria-labelledby="plan-empty-h">
-      <h2 id="plan-empty-h">No plan above the sessions yet</h2>
-      <p class="body">Goals, phases, weeks and rules show here once your Claude writes them.</p>
-    </section>
-  {/if}
-
-  {#if plan.due.length || waiting}
-    <section class="card" aria-labelledby="plan-due-h">
-      <h2 id="plan-due-h">Due and open</h2>
-      <ul class="rows">
-        {#if waiting}
-          <li class="due">
-            <span class="ititle">{count(waiting, "check-in waits", "check-ins wait")} on you</span>
-            <button type="button" class="go" onclick={ontoday}>Today<span aria-hidden="true">{" ›"}</span></button>
-          </li>
+  <div class="cols">
+    <!-- What is due and the season with its weeks; then what is in force, the open hypotheses and the
+         changes: the phone's order, two columns side by side on a desktop. -->
+    {#if leads}
+      <div class="col">
+        {#if empty}
+          <section class="card" aria-labelledby="plan-empty-h">
+            <h2 id="plan-empty-h">No plan above the sessions yet</h2>
+            <p class="body">Goals, phases, weeks and rules show here once your Claude writes them.</p>
+          </section>
         {/if}
-        {#each dueNow as row, i (row.kind + (row.item_id ?? row.iso_week ?? row.gap_from) + i)}
-          {#if row.item_id && JUMPS.has(row.kind)}
-            <li class="due"><button type="button" class="jump" onclick={() => jump(row)}>
-              <span class="ititle">{dueText(row)}</span><span class="state">{dueState(row)}</span>
-              <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-            </button></li>
-          {:else}
-            <li class="due"><span class="ititle">{dueText(row)}</span><span class="state">{dueState(row)}</span></li>
-          {/if}
-        {/each}
-        {#if gaps.length}
-          <li class="gaps">
-            <div class="due">
-              <span class="ititle">{count(gaps.length, "gap")} in the plan</span>
-              <button type="button" class="go" aria-expanded={showGaps} aria-controls="plan-gaps"
-                      onclick={() => (showGaps = !showGaps)}>{showGaps ? "Hide" : "Show"}</button>
+
+        {#if plan.due.length || waiting}
+          <section class="card" aria-labelledby="plan-due-h">
+            <h2 id="plan-due-h">Due and open</h2>
+            <ul class="rows">
+              {#if waiting}
+                <li class="due">
+                  <span class="ititle">{count(waiting, "check-in waits", "check-ins wait")} on you</span>
+                  <button type="button" class="go" onclick={ontoday}>Today<span aria-hidden="true">{" ›"}</span></button>
+                </li>
+              {/if}
+              {#each dueNow as row, i (row.kind + (row.item_id ?? row.iso_week ?? row.gap_from) + i)}
+                {#if row.item_id && JUMPS.has(row.kind)}
+                  <li class="due"><button type="button" class="jump" onclick={() => jump(row)}>
+                    <span class="ititle">{dueText(row)}</span><span class="state">{dueState(row)}</span>
+                    <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+                  </button></li>
+                {:else}
+                  <li class="due"><span class="ititle">{dueText(row)}</span><span class="state">{dueState(row)}</span></li>
+                {/if}
+              {/each}
+              {#if gaps.length}
+                <li class="gaps">
+                  <div class="due">
+                    <span class="ititle">{count(gaps.length, "gap")} in the plan</span>
+                    <button type="button" class="go" aria-expanded={showGaps} aria-controls="plan-gaps"
+                            onclick={() => (showGaps = !showGaps)}>{showGaps ? "Hide" : "Show"}</button>
+                  </div>
+                  {#if showGaps}
+                    <ul class="gaplist" id="plan-gaps">
+                      {#each gaps as row, i (row.kind + (row.item_id ?? row.iso_week ?? row.gap_from) + i)}<li>{dueText(row)}</li>{/each}
+                    </ul>
+                  {/if}
+                </li>
+              {/if}
+            </ul>
+          </section>
+        {/if}
+
+        {#if season}
+          <section class="card" aria-labelledby="plan-season-h">
+            <h2 id="plan-season-h">Season</h2>
+            <div class="tl" role="img" aria-label={timelineLabel(season, plan.today)}>
+              <div class="months" aria-hidden="true">
+                {#each line.ticks as t (t.key)}<span style:left="{t.left}%">{t.label}</span>{/each}
+              </div>
+              <div class="track" aria-hidden="true">
+                {#each line.phases as p (p.id)}<span class="bar" class:cur={p.current} style:left="{p.left}%" style:width="{p.width}%"></span>{/each}
+              </div>
+              <div class="goals" aria-hidden="true">
+                {#each line.goals as g (g.id)}
+                  <svg class="mark" class:a={g.priority === "A"} style:left="{g.left}%" viewBox="0 0 12 10"><path d="M6 1 11 9H1z" /></svg>
+                {/each}
+              </div>
+              <!-- Today is a line from the phases down to its word, the word centred under it, so it never reads
+                   as the label of a goal's mark beside it (the design audit of 2026-12-03). -->
+              <span class="todayline" aria-hidden="true" style:left="{line.today}%"></span>
+              <div class="todayrow" aria-hidden="true">
+                <span class="nowlabel" style:left="{line.today}%" class:start={line.today < 8} class:end={line.today > 92}>Today</span>
+              </div>
             </div>
-            {#if showGaps}
-              <ul class="gaplist" id="plan-gaps">
-                {#each gaps as row, i (row.kind + (row.item_id ?? row.iso_week ?? row.gap_from) + i)}<li>{dueText(row)}</li>{/each}
+            {#if season.phases.length}
+              <ul class="rows">
+                {#each season.phases as p (p.id)}
+                  <li class="ph" class:cur={p.current}>
+                    <div class="line">
+                      <span class="ititle">{p.title}</span>
+                      {#if p.current}<span class="state now">Now</span>{:else}<span class="d tnum">{dayRange(p.starts_on, p.ends_on)}</span>{/if}
+                    </div>
+                    {#if p.current}
+                      <p class="d tnum">{dayRange(p.starts_on, p.ends_on)} · {count(p.weeks, "week")}</p>
+                      {#if p.purpose}<p class="body">{p.purpose}</p>{/if}
+                    {/if}
+                  </li>
+                {/each}
               </ul>
             {/if}
-          </li>
-        {/if}
-      </ul>
-    </section>
-  {/if}
-
-  {#if season}
-    <section class="card" aria-labelledby="plan-season-h">
-      <h2 id="plan-season-h">Season</h2>
-      <div class="tl" role="img" aria-label={timelineLabel(season, plan.today)}>
-        <div class="months" aria-hidden="true">
-          {#each line.ticks as t (t.key)}<span style:left="{t.left}%">{t.label}</span>{/each}
-        </div>
-        <div class="track" aria-hidden="true">
-          {#each line.phases as p (p.id)}<span class="bar" class:cur={p.current} style:left="{p.left}%" style:width="{p.width}%"></span>{/each}
-        </div>
-        <div class="goals" aria-hidden="true">
-          {#each line.goals as g (g.id)}
-            <svg class="mark" class:a={g.priority === "A"} style:left="{g.left}%" viewBox="0 0 12 10"><path d="M6 1 11 9H1z" /></svg>
-          {/each}
-        </div>
-        <!-- Today is a line from the phases down to its word, the word centred under it, so it never reads
-             as the label of a goal's mark beside it (the design audit of 2026-12-03). -->
-        <span class="todayline" aria-hidden="true" style:left="{line.today}%"></span>
-        <div class="todayrow" aria-hidden="true">
-          <span class="nowlabel" style:left="{line.today}%" class:start={line.today < 8} class:end={line.today > 92}>Today</span>
-        </div>
-      </div>
-      {#if season.phases.length}
-        <ul class="rows">
-          {#each season.phases as p (p.id)}
-            <li class="ph" class:cur={p.current}>
-              <div class="line">
-                <span class="ititle">{p.title}</span>
-                {#if p.current}<span class="state now">Now</span>{:else}<span class="d tnum">{dayRange(p.starts_on, p.ends_on)}</span>{/if}
-              </div>
-              {#if p.current}
-                <p class="d tnum">{dayRange(p.starts_on, p.ends_on)} · {count(p.weeks, "week")}</p>
-                {#if p.purpose}<p class="body">{p.purpose}</p>{/if}
-              {/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      {#if season.goals.length}
-        <!-- Named, so the goals read as their own list, not as phases out of date order (a December race
-             under January's phase, the critic of round 27). -->
-        <h3 class="subh" id="plan-goals-h">Goals</h3>
-        <ul class="rows goals-list" aria-labelledby="plan-goals-h">
-          {#each season.goals as g (g.id)}
-            <li>
-              <div class="line">
-                <span class="ititle"><svg class="gmark" class:a={g.priority === "A"} viewBox="0 0 12 10" aria-hidden="true"><path d="M6 1 11 9H1z" /></svg>{g.title}</span>
-                <span class="state tnum">{g.priority} · {fmtDate(g.on)}</span>
-              </div>
-              <p class="sub">Target: {g.target}</p>
-              {#each g.measures as m, i (i)}<p class="sub tnum">{measureLine(m)}</p>{/each}
-              {#if g.measures.length && plan.thresholds_note}<p class="sub">{plan.thresholds_note}</p>{/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-    </section>
-  {/if}
-
-  {#if plan.weeks.length}
-    <section class="card" aria-labelledby="plan-weeks-h">
-      <h2 id="plan-weeks-h">Weeks of {plan.current_phase}</h2>
-      <ul class="rows">
-        {#each plan.weeks as w (w.iso_week)}
-          {@const title = weekTitle(w, plan.today)}
-          <li>
-            <button type="button" class="wk" onclick={() => onweek(w.start_date)}
-                    aria-label="{title}, {weekDates(w)}: {roleLabel(w.role)}. Open it in the Calendar">
-              <span class="wmain">
-                <!-- Named as the Calendar names it (This week, Next week, Week 51), its days beside the name. -->
-                <span class="line"><span class="wname"><span class="ititle">{title}</span><span class="d tnum">{weekDates(w)}</span></span><span class="state">{roleLabel(w.role)}</span></span>
-                {#if w.intent}<span class="body">{w.intent}</span>{/if}
-                <!-- Each fact whole: a narrow line breaks after the dot, never inside "10 sessions drafted". -->
-                <span class="nums tnum">{#each weekFacts(w) as fact, i (i)}{i ? "\u00a0· " : ""}<span class="fact">{fact}</span>{/each}</span>
-              </span>
-              <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-            </button>
-          </li>
-        {/each}
-      </ul>
-      <p class="cap">Planned and done time for each week are on the Calendar.</p>
-    </section>
-  {/if}
-
-  {#if plan.rules.length}
-    <section class="card" aria-labelledby="plan-force-h">
-      <h2 id="plan-force-h">In force</h2>
-      <ul class="rows">
-        {#each plan.rules as r (r.id)}
-          <li id="item-{r.id}" tabindex="-1">
-            <div class="line"><span class="ititle">{r.title}</span><span class="state">{ruleTag(r)}</span></div>
-            <dl class="kv">
-              <dt>Set by</dt><dd>{setByLabel(r.set_by)}</dd>
-              <dt>Sports</dt><dd>{sportsText(r)}</dd>
-              {#if r.phase_title}<dt>Phase</dt><dd>{r.phase_title}</dd>{/if}
-              <dt>Lifts when</dt><dd>{r.lifts_when}</dd>
-              <dt>Review</dt><dd>{reviewText(r)}</dd>
-            </dl>
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
-
-  {#if plan.hypotheses.length}
-    <section class="card" aria-labelledby="plan-hyp-h">
-      <h2 id="plan-hyp-h">Open hypotheses</h2>
-      <ul class="rows">
-        {#each plan.hypotheses as h (h.id)}
-          <li id="item-{h.id}" tabindex="-1">
-            <div class="line"><span class="ititle">{h.claim}</span><span class="state">{checkDay(h.check_on)}</span></div>
-            <dl class="kv">
-              <dt>Would change it</dt><dd>{h.would_change}</dd>
-              {#if h.measures.length}<dt>Measures</dt><dd>{#each h.measures as m, i (i)}<span class="mline tnum">{measureLine(m)}</span>{/each}</dd>{/if}
-            </dl>
-            {#if h.measures.length && plan.thresholds_note}<p class="sub">{plan.thresholds_note}</p>{/if}
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
-
-  {#if plan.changes.length}
-    <section class="card" aria-labelledby="plan-changes-h">
-      <h2 id="plan-changes-h">Changes</h2>
-      <ul class="rows" id="plan-changes-list">
-        {#each changes as c, i (c.item_id + c.on + i)}
-          {@const more = changeMore(c)}
-          {@const open = more && !!openChange[changeKey(c)]}
-          <li class="chg">
-            <span class="when">{changeWhen(c)}{c.withdrawn ? " · Withdrawn" : c.created ? " · Added" : ""}</span>
-            {#if more}
-              <button type="button" class="head" class:shut={!open} aria-expanded={open} aria-controls="plan-change-{i}"
-                      onclick={() => (openChange[changeKey(c)] = !open)}>
-                <span class="ititle">{c.label}</span>{@render chevron(open)}
-              </button>
-            {:else}
-              <p class="ititle">{c.label}</p>
+            {#if season.goals.length}
+              <!-- Named, so the goals read as their own list, not as phases out of date order (a December race
+                   under January's phase, the critic of round 27). -->
+              <h3 class="subh" id="plan-goals-h">Goals</h3>
+              <ul class="rows goals-list" aria-labelledby="plan-goals-h">
+                {#each season.goals as g (g.id)}
+                  <li>
+                    <div class="line">
+                      <span class="ititle"><svg class="gmark" class:a={g.priority === "A"} viewBox="0 0 12 10" aria-hidden="true"><path d="M6 1 11 9H1z" /></svg>{g.title}</span>
+                      <span class="state tnum">{g.priority} · {fmtDate(g.on)}</span>
+                    </div>
+                    <p class="sub">Target: {g.target}</p>
+                    {#each g.measures as m, i (i)}<p class="sub tnum">{measureLine(m)}</p>{/each}
+                    {#if g.measures.length && plan.thresholds_note}<p class="sub">{plan.thresholds_note}</p>{/if}
+                  </li>
+                {/each}
+              </ul>
             {/if}
-            <div id="plan-change-{i}">
-              {#if c.reason}<p class="body" class:clamp={more && !open}>{c.reason}</p>{/if}
-              {#if open && c.fields.length}
-                <dl class="diff">
-                  {#each c.fields as f (f.field)}
-                    <dt>{f.field}</dt>
-                    <dd><span class="was"><span class="sr">{"Before: "}</span>{fieldValue(f.before)}</span>
-                        <span class="is"><span class="sr">{"After: "}</span>{fieldValue(f.after)}</span></dd>
-                  {/each}
-                </dl>
-              {:else if c.fields.length}
-                <p class="sub">Changed: {c.fields.map((f) => inSentence(f.field)).join(", ")}</p>
-              {/if}
-            </div>
-          </li>
-        {/each}
-      </ul>
-      {#if hidden > 0}
-        <button type="button" class="more" aria-expanded={allChanges} aria-controls="plan-changes-list"
-                onclick={() => (allChanges = !allChanges)}>
-          {allChanges ? "Fewer changes" : `All changes (${plan.changes.length})`}
-        </button>
-      {/if}
-      {#if allChanges && plan.changes_total > plan.changes.length}
-        <p class="cap">The latest {plan.changes.length} of {plan.changes_total} changes.</p>
-      {/if}
-    </section>
-  {/if}
+          </section>
+        {/if}
+
+        {#if plan.weeks.length}
+          <section class="card" aria-labelledby="plan-weeks-h">
+            <h2 id="plan-weeks-h">Weeks of {plan.current_phase}</h2>
+            <ul class="rows">
+              {#each plan.weeks as w (w.iso_week)}
+                {@const title = weekTitle(w, plan.today)}
+                <li>
+                  <button type="button" class="wk" onclick={() => onweek(w.start_date)}
+                          aria-label="{title}, {weekDates(w)}: {roleLabel(w.role)}. Open it in the Calendar">
+                    <span class="wmain">
+                      <!-- Named as the Calendar names it (This week, Next week, Week 51), its days beside the name. -->
+                      <span class="line"><span class="wname"><span class="ititle">{title}</span><span class="d tnum">{weekDates(w)}</span></span><span class="state">{roleLabel(w.role)}</span></span>
+                      {#if w.intent}<span class="body">{w.intent}</span>{/if}
+                      <!-- Each fact whole: a narrow line breaks after the dot, never inside "10 sessions drafted". -->
+                      <span class="nums tnum">{#each weekFacts(w) as fact, i (i)}{i ? "\u00a0· " : ""}<span class="fact">{fact}</span>{/each}</span>
+                    </span>
+                    <svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+            <p class="cap">Planned and done time for each week are on the Calendar.</p>
+          </section>
+        {/if}
+      </div>
+    {/if}
+    {#if holds}
+      <div class="col">
+        {#if plan.rules.length}
+          <section class="card" aria-labelledby="plan-force-h">
+            <h2 id="plan-force-h">In force</h2>
+            <ul class="rows">
+              {#each plan.rules as r (r.id)}
+                <li id="item-{r.id}" tabindex="-1">
+                  <div class="line"><span class="ititle">{r.title}</span><span class="state">{ruleTag(r)}</span></div>
+                  <dl class="kv">
+                    <dt>Set by</dt><dd>{setByLabel(r.set_by)}</dd>
+                    <dt>Sports</dt><dd>{sportsText(r)}</dd>
+                    {#if r.phase_title}<dt>Phase</dt><dd>{r.phase_title}</dd>{/if}
+                    <dt>Lifts when</dt><dd>{r.lifts_when}</dd>
+                    <dt>Review</dt><dd>{reviewText(r)}</dd>
+                  </dl>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+
+        {#if plan.hypotheses.length}
+          <section class="card" aria-labelledby="plan-hyp-h">
+            <h2 id="plan-hyp-h">Open hypotheses</h2>
+            <ul class="rows">
+              {#each plan.hypotheses as h (h.id)}
+                <li id="item-{h.id}" tabindex="-1">
+                  <div class="line"><span class="ititle">{h.claim}</span><span class="state">{checkDay(h.check_on)}</span></div>
+                  <dl class="kv">
+                    <dt>Would change it</dt><dd>{h.would_change}</dd>
+                    {#if h.measures.length}<dt>Measures</dt><dd>{#each h.measures as m, i (i)}<span class="mline tnum">{measureLine(m)}</span>{/each}</dd>{/if}
+                  </dl>
+                  {#if h.measures.length && plan.thresholds_note}<p class="sub">{plan.thresholds_note}</p>{/if}
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+
+        {#if plan.changes.length}
+          <section class="card" aria-labelledby="plan-changes-h">
+            <h2 id="plan-changes-h">Changes</h2>
+            <ul class="rows" id="plan-changes-list">
+              {#each changes as c, i (c.item_id + c.on + i)}
+                {@const more = changeMore(c)}
+                {@const open = more && !!openChange[changeKey(c)]}
+                <li class="chg">
+                  <span class="when">{changeWhen(c)}{c.withdrawn ? " · Withdrawn" : c.created ? " · Added" : ""}</span>
+                  {#if more}
+                    <button type="button" class="head" class:shut={!open} aria-expanded={open} aria-controls="plan-change-{i}"
+                            onclick={() => (openChange[changeKey(c)] = !open)}>
+                      <span class="ititle">{c.label}</span>{@render chevron(open)}
+                    </button>
+                  {:else}
+                    <p class="ititle">{c.label}</p>
+                  {/if}
+                  <div id="plan-change-{i}">
+                    {#if c.reason}<p class="body" class:clamp={more && !open}>{c.reason}</p>{/if}
+                    {#if open && c.fields.length}
+                      <dl class="diff">
+                        {#each c.fields as f (f.field)}
+                          <dt>{f.field}</dt>
+                          <dd><span class="was"><span class="sr">{"Before: "}</span>{fieldValue(f.before)}</span>
+                              <span class="is"><span class="sr">{"After: "}</span>{fieldValue(f.after)}</span></dd>
+                        {/each}
+                      </dl>
+                    {:else if c.fields.length}
+                      <p class="sub">Changed: {c.fields.map((f) => inSentence(f.field)).join(", ")}</p>
+                    {/if}
+                  </div>
+                </li>
+              {/each}
+            </ul>
+            {#if hidden > 0}
+              <button type="button" class="more" aria-expanded={allChanges} aria-controls="plan-changes-list"
+                      onclick={() => (allChanges = !allChanges)}>
+                {allChanges ? "Fewer changes" : `All changes (${plan.changes.length})`}
+              </button>
+            {/if}
+            {#if allChanges && plan.changes_total > plan.changes.length}
+              <p class="cap">The latest {plan.changes.length} of {plan.changes_total} changes.</p>
+            {/if}
+          </section>
+        {/if}
+      </div>
+    {/if}
+  </div>
 
   {#if plan.unreadable}
     <p class="cap foot">{count(plan.unreadable, "item")} could not be read and {plan.unreadable === 1 ? "is" : "are"} left out.</p>
@@ -280,9 +294,17 @@
 </div>
 
 <style>
-  /* One column at every width, centred, as Today (UX-016). */
-  .page { width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column;
-          gap: var(--space-4); min-width: 0; overflow-x: clip; }
+  /* The shell's column (`--column`, desk.js: 640 px up to a desktop's), centred; the columns below key on
+     this width, not the window's (UX-016). */
+  .page { width: 100%; max-width: var(--column, 640px); margin: 0 auto; display: flex; flex-direction: column;
+          gap: var(--space-4); min-width: 0; overflow-x: clip; container-type: inline-size; }
+  .cols, .col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+  /* A desktop's two stacks, each from the top and as long as its own cards; a plan with only one of them
+     keeps the phone's column. */
+  @container (min-width: 880px) {
+    .cols { display: grid; grid-template-columns: minmax(0, 640px); justify-content: center; gap: var(--space-5); align-items: start; }
+    .cols:has(> .col + .col) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   .card { padding: var(--space-4) var(--space-5) var(--space-3); }
   h2 { margin: 0 0 var(--space-2); font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
   .rows { list-style: none; margin: 0; padding: 0; }
@@ -377,6 +399,10 @@
   .kv dt { font: 600 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
   .kv dd { margin: 0; font: 400 var(--fs-small)/1.45 var(--font-ui); color: var(--ink-1); overflow-wrap: anywhere; }
   .mline { display: block; }
+  /* On a desktop's wide card a field's name keeps to its own width, so its value stays beside it. */
+  @container (min-width: 880px) {
+    .kv { grid-template-columns: minmax(84px, max-content) minmax(0, 1fr); column-gap: var(--space-5); }
+  }
 
   /* Changes */
   .when { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
