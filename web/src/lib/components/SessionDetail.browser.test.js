@@ -56,7 +56,7 @@ describe("the record card's note", () => {
   });
 
   // The bug (UI review 2026-12-02): "Add" did nothing with the box empty, and nothing said why. It is never
-  // drawn disabled (ui-ux.md, "Disabled buttons"): pressed empty, it says what it needs and focuses the box.
+  // drawn disabled (DESIGN.md, "Disabled buttons"): pressed empty, it says what it needs and focuses the box.
   it("says what Add needs when pressed with the box empty, sends nothing, and acts once there is a note", () => {
     vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
     show();

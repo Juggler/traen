@@ -1,4 +1,4 @@
-"""The UI review's capture from the synthetic athlete (wiki/ui-ux.md, "Reviewing a screen").
+"""The UI review's capture from the synthetic athlete (DESIGN.md, "Reviewing a screen").
 
 Opt-in, like the gallery: it is evidence for a review, not a gate.
 

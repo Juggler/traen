@@ -164,7 +164,7 @@ def test_down_with_no_open_issue_opens_one_that_mentions_the_owner_once(tmp_path
     body = calls["gh"][2]["stdin"]
     assert re.findall(r"@[\w-]+", body) == ["@someone"]
     assert body.startswith(f"@someone {URL} does not answer: HTTP 503, on each of 3 tries 30 s apart.")
-    assert RUN_URL in body and "operations.md" in body
+    assert RUN_URL in body and "blob/main/.github/workflows/uptime.yml" in body
     last = body.rstrip("\n").splitlines()[-1]
     assert last.startswith("Last checked ") and last.endswith(f"still down (HTTP 503). {RUN_URL} {MARK}")
     assert f"::error::{URL} is down" in done.stdout

@@ -2,7 +2,7 @@
 focus week first, each Today's summary of the week (``plan_view.build_week_summaries``: its
 sessions as tiles, what was recorded unplanned, the commitments due) beside its figures.
 
-**One source per question** (``wiki/ui-ux.md``, charts rule 9). Every figure is read from the
+**One source per question** (``DESIGN.md``, charts rule 9). Every figure is read from the
 context Stats' cards read (``StatsContext``), built once for the page from the whole history, so the
 grid, Stats and the athlete's Claude give one answer for a week:
 

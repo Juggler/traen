@@ -54,7 +54,7 @@
   let sending = $state(false);
   async function submit() {
     const typed = draft;
-    // Add is never drawn disabled (ui-ux.md, "Disabled buttons"): pressed with the box empty, it says
+    // Add is never drawn disabled (DESIGN.md, "Disabled buttons"): pressed with the box empty, it says
     // what it needs and puts the cursor there.
     if (!typed.trim()) { askedForNote = true; noteBox?.focus(); return; }
     if (sending) return;

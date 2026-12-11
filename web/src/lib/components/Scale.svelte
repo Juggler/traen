@@ -45,7 +45,7 @@
      accent and the control edge are alike in greyscale; the design critic of 2026-12-03). */
   .sbtn.selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-chip-bg);
                    color: var(--ink-0); font-weight: 700; }
-  /* Held, an answer is quiet, not faded or dashed (ui-ux.md, "Disabled buttons"). */
+  /* Held, an answer is quiet, not faded or dashed (DESIGN.md, "Disabled buttons"). */
   .sbtn:disabled, .sbtn[aria-disabled="true"] { background: var(--surface-2); color: var(--ink-3); border-color: transparent; cursor: default; }
   .ends { row-gap: 0; text-align: center;
           font: 500 var(--fs-caption)/1.3 var(--font-ui); color: var(--ink-2); }

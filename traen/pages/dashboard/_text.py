@@ -13,7 +13,7 @@ that is not missing DATA, it is a missing PLAN, and the sentence points at the p
 rather than at the window — ``no_plan``.
 
 Who made a change reads one closed set of labels (``author_label``). The rest is how a card
-prints a number, by ``ui-ux.md``'s micro-formatting: a date as
+prints a number, by ``DESIGN.md``'s micro-formatting: a date as
 "Sat 10 Oct", a true minus, and a duration in minutes under an hour and h:mm from one.
 """
 from __future__ import annotations
@@ -53,7 +53,7 @@ def day_label(d: dt.date) -> str:
 
 
 def day_span(first: dt.date, last: dt.date, *, today: dt.date) -> str:
-    """Days ``first`` to ``last`` as the screens write a span (``ui-ux.md``'s ranges, ``dates.js``'
+    """Days ``first`` to ``last`` as the screens write a span (``DESIGN.md``'s ranges, ``dates.js``'
     ``dayRange``): "8–11 Dec", "28 Nov – 2 Dec", one day as its label ("Tue 8 Dec"). A year is named
     where it is not ``today``'s: "8–11 Mar 2025", "30 Dec 2025 – 2 Jan"."""
     year = f" {last.year}" if last.year != today.year else ""

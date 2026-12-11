@@ -197,7 +197,7 @@ class IntensityWeeksPlot(BaseModel):
     low: list[float] = Field(default_factory=list)
     moderate: list[float] = Field(default_factory=list)
     high: list[float] = Field(default_factory=list)
-    #: The minutes with no zone data (``ui-ux.md``'s chart rule 10: unread time is named, never dropped).
+    #: The minutes with no zone data (``DESIGN.md``'s chart rule 10: unread time is named, never dropped).
     unread: list[float] = Field(default_factory=list)
 
 
@@ -369,7 +369,7 @@ class TrendPlot(BaseModel):
     ``sparse`` says how to draw it. False: ``values`` holds one reading per ``step`` from ``start``
     (a day, or a week by its Monday), None where there is none, and the line breaks at a None;
     ``averages`` and ``baselines`` ride the same steps. True: ``days`` and ``values`` are the readings
-    alone, each a day offset from ``start``, drawn as dots with no line between them (``ui-ux.md``'s
+    alone, each a day offset from ``start``, drawn as dots with no line between them (``DESIGN.md``'s
     chart rule 8). ``weeks`` is the same measure's weekly means further back than ``start``: a range
     that starts before ``start`` draws them, a week a point.
     """
@@ -516,7 +516,7 @@ class CardOption(BaseModel):
     unit: str | None = None  # "TSS", "h", "W", "/km"
     caption: str | None = None  # under the number: "This week so far, of 480 planned"
     #: One factual sentence with a number, at most about 90 characters (two lines on a phone).
-    #: It never repeats the card's title (``ui-ux.md``'s chart rule 1).
+    #: It never repeats the card's title (``DESIGN.md``'s chart rule 1).
     takeaway: str
     plot: Plot | None = None  # None: the takeaway says why, in the plot's place
     by_range: dict[str, OptionText] = Field(default_factory=dict)
@@ -534,7 +534,7 @@ class ViewPayload(BaseModel):
     ranges: list[RangeChip] = Field(default_factory=list)
     default_range: RangeKey | None = None
     options: list[CardOption] = Field(min_length=1)
-    #: Only CTL's "CTL, ATL and TSB describe training, not fitness" (``ui-ux.md``'s chart rule 4). A note
+    #: Only CTL's "CTL, ATL and TSB describe training, not fitness" (``DESIGN.md``'s chart rule 4). A note
     #: that holds for one option alone is the option's (``CardOption.note``).
     note: str | None = None
 

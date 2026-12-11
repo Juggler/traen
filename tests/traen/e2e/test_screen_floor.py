@@ -14,7 +14,7 @@ A screen joins `SCREENS` in the PR that redesigns it, with its primary action's 
 what Enter on it must lead to: a URL; for an action that acts where it is, `PRESSED` (the
 server accepts its write, the control reports itself pressed and keeps the focus, in sight,
 through the re-render the write brings, and a reload still shows it pressed); or, for an action
-that needs an entry first, `DESCRIBED` (it is never disabled for it, ui-ux.md "Disabled buttons":
+that needs an entry first, `DESCRIBED` (it is never disabled for it, DESIGN.md "Disabled buttons":
 Enter puts the focus in the field it needs, which shows what to write as its description).
 Today is the first (TASK-010). Session follows (TASK-011): a planned run (its completion
 toggle), a done run (its activity) and a planned swim (the swim report's Send, which says what it

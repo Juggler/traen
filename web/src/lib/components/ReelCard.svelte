@@ -1,6 +1,6 @@
 <script>
   // One Stats card: its title, one big number with its unit and caption, the chips, the plot, one
-  // sentence, and a note only where the view or the chosen option has one (ui-ux.md, "The card"). A
+  // sentence, and a note only where the view or the chosen option has one (DESIGN.md, "The card"). A
   // card has up to two rows of chips (a sport, a measure) and a row of ranges (3m to 2y). The chips
   // choose the option, and the number, the plot and the sentence follow it, all three on the option;
   // the range chooses what the option says (built per range on the server) and how far back the plot

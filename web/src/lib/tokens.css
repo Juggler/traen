@@ -1,6 +1,6 @@
 /* traen's design tokens: the one place a colour, typeface, size, radius, space or motion value
    is named (m003 ARCH-001). Chosen by the owner at gate 1a on 2026-10-03 ("C tuned") from the
-   brief in wiki/design-direction/traen-design-direction.txt:
+   brief in docs/design/brief.txt:
    cool white and soft silver, deep black ink, a small orange accent, one grotesque family at two
    widths. tokens.pairs.json declares every colour pair the screens use, and the
    ui-token-contrast guard holds each to its WCAG minimum. */

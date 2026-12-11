@@ -36,7 +36,7 @@ def check_ui_copy_plurals(
     bracketed plural ending (`LAZY_PLURAL`), an interpolated noun included (`f"{n} {noun}(s)"`), or on a
     builder that has moved. Docstrings and comments may quote the defect; tool results are not UI copy
     (the owner's decision). Why: "1 legs" or "demand(s)" on a screen reads as unfinished; the rule is in
-    the Copy section of `wiki/ui-ux.md`. Fix: write the count with
+    the Copy section of `DESIGN.md`. Fix: write the count with
     `traen.pages.dashboard.plan_view.fmt_count(n, noun)`. `root` and `builders` are for tests.
     Incident: 2026-10-01, #445 then #447 — the same defect fixed twice in two days.
     """

@@ -69,7 +69,7 @@ describe("Button", () => {
     for (const s of pressed) expect(s).toContain(':not([aria-disabled="true"])');
   });
 
-  it("draws no disabled button of any component with a dashed edge (ui-ux.md, Disabled buttons)", () => {
+  it("draws no disabled button of any component with a dashed edge (DESIGN.md, Disabled buttons)", () => {
     // A component's own disabled button (aria-disabled, or :disabled on a button-like class) follows
     // the same rule; a disabled field (input, select, textarea) keeps its dashed edge.
     const dashed = [];

@@ -101,7 +101,7 @@ if [ -z "$open_issue" ]; then
   # One paragraph per line: GitHub shows each line break in an issue.
   printf '%s\n\n' \
     "@$NOTIFY $url does not answer: $why, on each of $ATTEMPTS tries $PAUSE s apart." \
-    "The uptime check (.github/workflows/uptime.yml) asks again every 10 minutes. While the app stays down it rewrites only the last line below, which sends no email; it closes this issue with a comment once the app answers. What to read first: https://github.com/$REPO/blob/main/wiki/operations.md#the-uptime-alert" \
+    "The uptime check (.github/workflows/uptime.yml) asks again every 10 minutes. While the app stays down it rewrites only the last line below, which sends no email; it closes this issue with a comment once the app answers. What to read first: https://github.com/$REPO/blob/main/.github/workflows/uptime.yml" \
     "First failed check: $now, $RUN_URL" \
     "$last" | gh issue create --repo "$REPO" --title "$TITLE" --label "$LABEL" --body-file -
   echo "Opened a '$LABEL' issue."

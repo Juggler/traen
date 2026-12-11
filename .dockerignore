@@ -34,10 +34,6 @@ science/
 infra/
 Dockerfile*
 
-# The redesign's design material, which no build stage reads. The PNG masters are not in the repository (WP26); the app ships the
-# renditions in web/src/lib/images/ (m003 ARCH-015).
-wiki/design-direction/
-
 # From docs the app reads only the authoring contract, served by the
 # read_authoring_contract tool.
 docs/*

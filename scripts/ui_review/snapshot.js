@@ -1,4 +1,4 @@
-// The UI review's snapshot (wiki/ui-ux.md, "Reviewing a screen"): the screen as one standalone HTML
+// The UI review's snapshot (DESIGN.md, "Reviewing a screen"): the screen as one standalone HTML
 // file, to render, measure and sketch on. Evaluate it in the page as an expression (Playwright's
 // page.evaluate, or a browser tool's JavaScript runner on production): it resolves to the page's
 // markup without its scripts, its lazy images made eager and its form values written into the

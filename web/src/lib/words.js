@@ -1,4 +1,4 @@
-// Words the screens share (wiki/ui-ux.md, Copy): a sport's one name, a count that agrees with its
+// Words the screens share (DESIGN.md, Copy): a sport's one name, a count that agrees with its
 // noun, a phrase as a sentence, a name inside one, a plan title and its notes as the athlete reads
 // them, a week's role and a target in words.
 

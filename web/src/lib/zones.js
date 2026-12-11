@@ -1,4 +1,4 @@
-// Training zones on the screens: a zone's colour (the zone colours watches use: wiki/ui-ux.md,
+// Training zones on the screens: a zone's colour (the zone colours watches use: DESIGN.md,
 // non-negotiable 5) and the time-in-zone rows a planned-against-done chart draws
 // (ZoneCompareBar).
 //

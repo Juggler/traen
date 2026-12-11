@@ -40,7 +40,7 @@ def clock_text(seconds: float, *, hours: bool = False, tenths: bool = False) -> 
 
 
 def duration_text(seconds: float) -> str:
-    """``seconds`` as a duration read on its own, its unit beside it (``wiki/ui-ux.md``, Copy):
+    """``seconds`` as a duration read on its own, its unit beside it (``DESIGN.md``, Copy):
     "20 s" under a minute, "10 min" or "1:20 min" under an hour, "1:30 h" from an hour (to the
     minute). Every step, hold and rest of a planned session reads this way, never as a decimal
     minute (a 20 s stride is authored as 0.3333 min, which read "0.3333 min"). The total is
