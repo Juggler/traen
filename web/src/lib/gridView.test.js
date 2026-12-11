@@ -139,36 +139,36 @@ describe("days ill", () => {
 });
 
 describe("the week's column", () => {
-  test("last week: its name, role and phase, Trained leading, Planned under it, the count, the load at Sunday", () => {
+  test("last week: its name, role and phase, the count, Trained and Planned, the TSS done, the load at Sunday", () => {
     expect(weekColumn(byIso["2026-W49"], GRID_TODAY, grid.bands)).toEqual({
       title: "Last week", role: "Hold", phase: "Base 2, 2 of 5",
-      lead: { label: "Trained", time: { value: "5:28", unit: "h" }, tss: 301, approx: false },
-      aside: { label: "Planned", parts: ["8:15 h"] },
       count: "3 of 6 done",
       standing: "",
       ill: "2 days ill",
+      times: [{ value: "5:28", unit: "h", label: "Trained" }, { value: "8:15", unit: "h", label: "Planned" }],
+      tss: "301 TSS",
       load: { ctl: "61", atl: "47", tsb: "+14", words: "Load below average", swatch: "var(--tsb-below)",
               when: "Sunday", projected: false },
       intent: "Keep the volume; two quality days.",
     });
   });
 
-  test("this week: Trained so far, Planned with its estimated TSS, the standing time, the load today", () => {
+  test("this week: Trained so far beside Planned, the TSS done of the TSS planned, the standing time, the load today", () => {
     const column = weekColumn(byIso["2026-W50"], GRID_TODAY, grid.bands);
     expect(column).toMatchObject({
       title: "This week", role: "Step", phase: "Base 2, 3 of 5",
-      lead: { label: "Trained", time: { value: "1:41", unit: "h" }, tss: 72 },
-      aside: { label: "Planned", parts: ["11:20 h", "≈ 531 TSS"] },
+      times: [{ value: "1:41", unit: "h", label: "Trained" }, { value: "11:20", unit: "h", label: "Planned" }],
+      tss: "72 of ≈ 531 TSS",
       count: "1 of 7 done", standing: "2:30 h standing",
     });
     expect(column.load).toMatchObject({ tsb: "+8", words: "Load below average", when: "today" });
   });
 
-  test("next week: Planned leads with ≈ before its TSS, the sessions counted, the load projected in grey", () => {
+  test("next week: Planned leads, its TSS after ≈, the sessions counted, the load projected in grey", () => {
     const column = weekColumn(byIso["2026-W51"], GRID_TODAY, grid.bands);
     expect(column).toMatchObject({
-      title: "Next week", lead: { label: "Planned", time: { value: "11:30", unit: "h" }, tss: 623, approx: true },
-      aside: null, count: "4 sessions", standing: "1:15 h standing",
+      title: "Next week", times: [{ value: "11:30", unit: "h", label: "Planned" }], tss: "≈ 623 TSS",
+      count: "4 sessions", standing: "1:15 h standing",
     });
     // With no standing time expected, the items the row says Standing on are counted instead.
     expect(weekColumn({ ...byIso["2026-W51"], commitment_minutes: {} }, GRID_TODAY, grid.bands).standing)
@@ -177,18 +177,28 @@ describe("the week's column", () => {
                                   when: "projected, as planned", projected: true });
   });
 
-  test("a week of its role alone: the hours it aims for, no count and no load", () => {
+  test("a week of its role alone: the hours it aims for, no TSS, no count and no load", () => {
     expect(weekColumn(byIso["2026-W52"], GRID_TODAY, grid.bands)).toEqual({
       title: "Week 52", role: "Unload", phase: "Base 2, 5 of 5",
-      lead: { label: "Aimed for", time: { value: "5–6", unit: "h" }, tss: null, approx: false },
-      aside: null, count: "", standing: "", ill: "", load: null, intent: "Absorb the block before Build 1.",
+      times: [{ value: "5–6", unit: "h", label: "Aimed for" }], tss: "",
+      count: "", standing: "", ill: "", load: null, intent: "Absorb the block before Build 1.",
     });
   });
 
-  test("a week begun with nothing done yet trains 0 min, never a blank", () => {
+  test("a week begun with no plan sets the hours its role aims for beside Trained", () => {
+    const unplanned = { ...byIso["2026-W50"], figures: { ...byIso["2026-W50"].figures, planned_minutes: null, planned_tss: null },
+                        role: { ...byIso["2026-W52"].role } };
+    expect(weekColumn(unplanned, GRID_TODAY, grid.bands)).toMatchObject({
+      times: [{ value: "1:41", unit: "h", label: "Trained" }, { value: "5–6", unit: "h", label: "Aimed for" }],
+      tss: "72 TSS",
+    });
+  });
+
+  test("a week begun with nothing done yet trains 0 min and 0 TSS, never a blank", () => {
     const fresh = { ...byIso["2026-W50"], figures: { ...byIso["2026-W50"].figures, trained_minutes: 0, trained_tss: 0 } };
-    expect(weekColumn(fresh, GRID_TODAY, grid.bands).lead).toEqual(
-      { label: "Trained", time: { value: "0", unit: "min" }, tss: 0, approx: false });
+    const column = weekColumn(fresh, GRID_TODAY, grid.bands);
+    expect(column.times[0]).toEqual({ value: "0", unit: "min", label: "Trained" });
+    expect(column.tss).toBe("0 of ≈ 531 TSS");
   });
 });
 
