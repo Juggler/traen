@@ -315,7 +315,8 @@ def test_a_plant_in_the_scratch_tree_fails_a_guard_of_each_module(scratch_tree, 
     (scratch_tree / rel).write_text(source, encoding="utf-8")
     result = check()
     assert not result.ok and Path(rel).name in result.detail, result.detail
-    assert not (ROOT / rel).exists()
+    # The real tree is untouched: a new file is absent there, an existing one (WORKLOG.md) differs.
+    assert not (ROOT / rel).exists() or (ROOT / rel).read_text(encoding="utf-8") != source
 
 
 def test_a_change_in_the_scratch_tree_fails_the_data_kept_guard(scratch_tree):
