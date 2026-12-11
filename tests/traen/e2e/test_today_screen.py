@@ -1,4 +1,4 @@
-"""Today as the UI review of 2026-12-02 rebuilt it, in a real browser on a phone (wiki/ui-ux.md, "Reviewing a
+"""Today as the UI review of 2026-12-02 rebuilt it, in a real browser on a phone (DESIGN.md, "Reviewing a
 screen"): what layout and navigation do, which the component tests cannot see.
 
 - "See all" opens the activity list at its top, and Back returns to where Today was left: the app scrolls the

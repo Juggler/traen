@@ -79,7 +79,6 @@ INERT_CHANGES = {
     "science only": ["science/evidence.md", "science/sources/friel-2009-estimating-tss.md"],
     "a new science note": ["science/sources/new-2026-note.md"],
     "worklog and science": ["WORKLOG.md", "science/README.md"],
-    "wiki only": ["wiki/README.md"],
     "root guides": ["AGENTS.md", "CLAUDE.md", "README.md"],
 }
 

@@ -1,4 +1,4 @@
-// Numbers with their units, as every screen prints them (wiki/ui-ux.md, Copy): a pace "4:18 /km" or
+// Numbers with their units, as every screen prints them (DESIGN.md, Copy): a pace "4:18 /km" or
 // "1:38 /100 m", power "248 W", a distance "2.5 km", a total "4,210 TSS", a temperature "25.6 °C".
 // Tabular figures are the CSS's job. The chart kit's numbers come through here too, so a unit reads
 // the same on every card and on the activity's own screen.

@@ -1,8 +1,18 @@
 # The response-time budget
 
 The canonical budget per endpoint, in request telemetry `duration_ms` (ASGI request entry to response
-headers). `check_request_budget.py` beside this file reads the table; what the cells mean, `deferred`
-included, and how to capture and check a window: [operations](../../wiki/operations.md#app-responsiveness).
+headers). `check_request_budget.py` beside this file reads the table, and its `ROUTES` name the same
+rows. A `deferred` cell (an owner ruling, 2026-09-06) is accepted, not met: the checker reports it
+`DEFER`, the cold budget still gates, and deferring a new cell is the owner's decision (`DEFERRALS`).
+
+**Capturing and checking a window.** From one deployed candidate, capture a cold load and the warm
+traffic after it (`python scripts/ops/scw_logs.py --container --since 1h > raw.log`); record the
+image, commit, UTC windows and whether the process was new. Split it into cold and warm windows,
+run `sanitize_capture.py` on each (keep only sanitised output: raw lines carry client IPs), read its
+missing-routes line before keeping a window (an absent sample is `FAIL n=0`), then
+`check_request_budget.py --cold cold.jsonl --warm warm.jsonl` (`--route` scopes it, `--min-samples`
+raises the floor). The browser's `/api/activity/{activity_key}` is the server's `/api/activity/{key}`.
+On the one-vCPU threadpool a duration includes waiting on sibling requests.
 
 | Endpoint | Warm ms | Cold ms |
 |---|---|---|

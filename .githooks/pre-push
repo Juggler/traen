@@ -15,7 +15,8 @@
 #
 # Wired by `git config core.hooksPath .githooks` (set at SessionStart by
 # scripts/session_hydrate.sh). Git runs a hook from the top of the working tree.
-# Bypass a single push with `git push --no-verify`.
+# Never bypassed (AGENTS.md, "Branch, PR and sync workflow"): when it refuses, push to a claude/*
+# branch and let CI gate the PR.
 set -uo pipefail
 
 pushing_main=0

@@ -21,10 +21,10 @@ from scripts.harness import (
     ci_infra,
     data_kept,
     domain_rules,
-    product_map,
     served_text,
     suite_checks,
     web_ui,
+    worklog,
 )
 from scripts.harness import paths as _paths
 from scripts.harness.common import PYTEST_TARGETS, CheckResult, _exception_text
@@ -405,9 +405,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("no-db-exception-text", architecture.check_no_db_exception_text),
     _check("fenced-tables", architecture.check_fenced_tables),
     _check("refusal-codes", architecture.check_refusal_codes),
-    _check("product-map", product_map.check_product_map),
-    _check("agent-patterns-size", product_map.check_agent_patterns_size),
-    _check("worklog-size", product_map.check_worklog_size),
+    _check("worklog-size", worklog.check_worklog_size),
     # The full tier, last: pytest needs Postgres and is nearly all of the run, so every
     # cheap verdict above has printed before it starts.
     _check("pytest", _pytest, "full"),

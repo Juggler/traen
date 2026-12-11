@@ -3,7 +3,7 @@
 Each night is a point; the bold line is a 7-day figure (the watch's own for HRV, the wellness
 read's rolling mean for the other two), and the baseline is the reference a 7-day figure is read
 against, the read's median of the 28 nights before the seven. Weight is readings only, with no line
-bridging them (``ui-ux.md``'s chart rule 8).
+bridging them (``DESIGN.md``'s chart rule 8).
 """
 from __future__ import annotations
 

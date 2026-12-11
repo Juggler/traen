@@ -26,13 +26,13 @@
 # The paths the suite never reads are checks.yml's `gatefilter` exclusions, exactly (INERT below;
 # tests/traen/scripts/test_ci_gate_filter.py holds the two lists equal). Only `dir/**` and exact
 # paths are read; a pattern of any other shape matches nothing, so it can only answer `false`.
-# Renames count both paths (`--no-renames`): a file moved into `wiki/` leaves the code it was.
+# Renames count both paths (`--no-renames`): a file moved into `science/` leaves the code it was.
 #
 # Environment: RECORD (the record's path; no file there when the run kept none), HEAD_SHA (the
 # gated commit). No token: the step that downloads the record holds it.
 set -uo pipefail
 
-INERT=('wiki/**' 'README.md' 'CLAUDE.md' 'AGENTS.md' 'WORKLOG.md' 'science/**')
+INERT=('README.md' 'CLAUDE.md' 'AGENTS.md' 'WORKLOG.md' 'science/**')
 
 verdict() {
   local why=${2//[$'\r\n']/ }

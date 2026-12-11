@@ -127,7 +127,7 @@ def test_today_on_a_phone_is_operable_by_keyboard(page_factory, dashboard_url):
     """The UI/UX floor, on the one screen this smoke changes the risk profile of.
 
     Three of the adopted floor's checks, at the smallest supported viewport
-    (375 px, `ui-ux.md`):
+    (375 px, `DESIGN.md`):
 
     - **responsive** — the mobile chrome is the one that renders (`BottomNav`,
       not `SideNav`), and the page does not scroll horizontally, which the floor

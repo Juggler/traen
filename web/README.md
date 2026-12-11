@@ -6,7 +6,7 @@ A Svelte 5 SPA (`web/src`) built by Vite to `web/dist` and served **single-origi
 itself (`traen serve`, the FastAPI host), not a separate deploy. Its data comes from the REST API
 (`/api/today`, `/api/snapshot`, `/api/state`, `/api/activities`, …); the app stores each page until
 its data changes and rebuilds it when the data arrives (`traen/pages/cache.py`,
-`traen/pages/rebuild.py`, and `wiki/architecture.md`). Login is **Google OAuth** (a signed session
+`traen/pages/rebuild.py`). Login is **Google OAuth** (a signed session
 cookie), limited to the closed circle of provisioned users, and each read is scoped to the athlete by
 row-level security.
 
@@ -57,5 +57,5 @@ npm --prefix web test           # vitest: the unit suite, then the browser-compi
 The repository's gate (`python scripts/harness/check_repo.py`) runs this as `web-tests`. The
 browser smoke in `tests/traen/e2e/` (pytest driving Playwright's chromium against a real app)
 serves the **built** `web/dist`, so build first; the screen gallery is
-`python -m pytest tests/traen/e2e -m gallery`. How a screen is designed and validated:
-`wiki/ui-ux.md` and `testing.md` beside it.
+`python -m pytest tests/traen/e2e -m gallery`. How a screen is designed and reviewed:
+`DESIGN.md`.

@@ -1,4 +1,4 @@
-"""Draw, measure and compare screens for the UI review (wiki/ui-ux.md, "Reviewing a screen").
+"""Draw, measure and compare screens for the UI review (DESIGN.md, "Reviewing a screen").
 
 A screen enters as a standalone HTML file: a snapshot `snapshot.js` took of the real app (the
 synthetic athlete's, from `tests/traen/e2e/test_ui_review.py`, or production's, through a browser

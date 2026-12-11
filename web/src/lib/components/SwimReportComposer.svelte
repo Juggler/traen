@@ -30,7 +30,7 @@
   // label is the heading of the card it finishes the swim in (SessionDetail), with marking it done
   // without the sets under it. Send is never drawn disabled: a grey Send read as broken to every
   // reviewer (UI review 2026-12-02), so it stays ready and, pressed with the box empty, says what it
-  // needs and puts the cursor there (ui-ux.md, "Disabled buttons").
+  // needs and puts the cursor there (DESIGN.md, "Disabled buttons").
   let { session, primary = false } = $props();
   let text = $state("");
   let box = $state(null);

@@ -18,7 +18,9 @@ manifest's folder; `check_ui_image_budget` reads `id`, `alt`, `decorative` and e
   rather than ship a smeared photo.
 - **Metadata.** None is embedded (SEC-006).
 - **Masters.** They are not in the repository (WP26): the owner keeps them outside it, in the
-  `traen-exports\\design-masters-2026-11-22` folder (`design-direction/README.md`). Before
+  `traen-exports\\design-masters-2026-11-22` folder, with the casting script, the prompts and a
+  README; a lost master is regenerated from its prompt. Every picture is fictional, black and white
+  with one muted-orange item; a decorative one takes empty alt. Before
   anything is written or removed, every master the catalog lists is checked against the
   catalog's `sha256`; one missing or different stops the run. Nothing here copies a master into `web/`.
   `--index` and `--check` open no master.
@@ -142,7 +144,7 @@ def _encode(image, pil_format: str, start: int, floor: int, options: dict, ceili
 
 #: What a full write says when it is not told where the masters are.
 NO_LIBRARY = ("The PNG masters are not in the repository: they are in the owner's "
-              "traen-exports\\design-masters-2026-11-22 folder (design-direction/README.md); "
+              "traen-exports\\design-masters-2026-11-22 folder; "
               "pass that folder with --library <dir>.")
 
 

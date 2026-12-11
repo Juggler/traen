@@ -86,7 +86,7 @@ testpaths = ["tests/traen"]
 # `gallery` captures the redesign's screen gallery (m003, ARCH-014): evidence for
 # the builder, the design evaluator and the owner, not a gate, and minutes long.
 # Run it with `-m gallery`. `ui_review` captures the screens a UI review asks for into .ui-review/
-# (wiki/ui-ux.md, "Reviewing a screen"), likewise evidence: run it with `-m ui_review`.
+# (DESIGN.md, "Reviewing a screen"), likewise evidence: run it with `-m ui_review`.
 addopts = "-m 'not live and not gallery and not ui_review'"
 markers = [
     "live: hits a real model endpoint — costs money, needs ANTHROPIC_API_KEY",

@@ -35,7 +35,7 @@ def notify_keygen(as_json: Annotated[bool, typer.Option("--json")] = False) -> N
     if as_json:
         typer.echo(json.dumps({"vapid_private_key": private, "vapid_public_key": public}))
         return
-    typer.echo("# Put these in Secret Manager (operations.md), with the contact address a push service may reach:")
+    typer.echo("# Put these in Secret Manager (infra/scaleway/), with the contact address a push service may reach:")
     typer.echo(f"VAPID_PRIVATE_KEY={private}")
     typer.echo("VAPID_SUBJECT=mailto:you@example.com")
     typer.echo("")

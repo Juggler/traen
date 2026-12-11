@@ -1,6 +1,6 @@
 """time-travel.yml runs one probe per schedule, and each probe keeps an issue of its own.
 
-The canary is two probes (testing.md, "The time-travel canary"): every day, 7 days
+The canary is two probes (`.github/workflows/time-travel.yml`): every day, 7 days
 ahead, so each calendar day is probed once a week before it arrives; and every Monday,
 45 days ahead. Which probe a run is comes from the schedule that fired it, in the
 "Pick the future moment" step, and so does the label of the issue the run keeps. Two

@@ -10,7 +10,7 @@ D234, E-S217). Drawn against the night's own reference, the 28 nights to the one
 six of the seven, a week's rise read as smaller on the card than Today said it was.
 
 All three are night and morning metrics, final once the night is in, so today's reading is drawn as
-any other. Weight is its readings alone, with no line bridging them (``ui-ux.md``'s chart rule 8).
+any other. Weight is its readings alone, with no line bridging them (``DESIGN.md``'s chart rule 8).
 
 Each card has the range row (``_range``): HRV, resting heart rate and sleep open on their 90 nights,
 weight on its 180 days. Up to six months a card draws each night (or reading); a year or two draws

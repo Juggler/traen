@@ -22,7 +22,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-#: The canonical table, beside this script (`wiki/operations.md` says what its cells mean).
+#: The canonical table, beside this script, which says what its cells mean.
 BUDGET_TABLE = Path(__file__).resolve().with_name("budget.md")
 ROUTES = {
     ("GET", "/api/today"), ("GET", "/api/snapshot"),

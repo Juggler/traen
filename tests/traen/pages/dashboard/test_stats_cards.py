@@ -1,7 +1,7 @@
 """The 19 cards as a set: one shape, one question each, few words.
 
 The titles live in the client's registry (``web/src/lib/views.js``), so they are restated here:
-a takeaway never repeats its card's title (``ui-ux.md``'s chart rule 1). Every option's words are
+a takeaway never repeats its card's title (``DESIGN.md``'s chart rule 1). Every option's words are
 checked at every range it speaks for, since the number and sentence of each range are written here.
 """
 from __future__ import annotations

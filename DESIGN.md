@@ -1,12 +1,14 @@
 # DESIGN.md — how traen looks and behaves
 
-The visual direction for every screen of the dashboard (`web/`). It sits on three things that stay:
-the approved [design brief](wiki/design-direction/traen-design-direction.txt) ("the precision of a
-training instrument with the photographic character of an endurance field guide"), the values in
-[`tokens.css`](web/src/lib/tokens.css), and the rules in [`wiki/ui-ux.md`](wiki/ui-ux.md) (the
-non-negotiables, copy, charts, accessibility and how a screen is reviewed). Where this page and
-`ui-ux.md` differ, `ui-ux.md` wins until this page's change is made there. What changed, round by
-round, and what is still open: the [design log](wiki/design-log.md).
+The visual direction and the rules for every screen of the dashboard (`web/`). It rests on the
+approved [design brief](docs/design/brief.txt) ("the precision of a training instrument with the
+photographic character of an endurance field guide") and the values in
+[`tokens.css`](web/src/lib/tokens.css), chosen by the owner on 2026-10-03 ("C tuned"). The brief
+predates the final design: where it puts a coach in the interface, read the plan's own words and
+the athlete's check-ins beside what they are about; there is no in-app coach and no chat. The
+rules code cites by number (the non-negotiables, the chart rules, the accessibility floor) are at
+the foot of this page; keep their numbers when they change. The rounds of the redesign and their
+open list: `git show 6627d08a6:wiki/design-log.md`.
 
 ## The idea
 
@@ -143,3 +145,116 @@ no zone, band or state to show; a traffic light on a load figure; a grey tile be
 number; a card inside a card; a select where a few buttons fit; rings, dials or a composite score
 whose inputs are hidden; a chart that scrolls sideways on a phone; motion on load or on every tap;
 a chat persona.
+
+## Rules the code cites
+
+### The non-negotiables
+
+1. **Cool white and soft silver, deep black ink.** The page is `--app-bg`, cards `--surface`, a
+   well inside them `--surface-2`. Photographs are black and white with one small muted-orange
+   item, so they add no colour beyond the accent.
+2. **The orange accent is selective** (Colour, above). White text sits on it only as a bold label
+   of 18.66 px or more; orange text, and a fill behind a small white label, use `--accent-text`.
+3. **One typeface, two widths.** A display title adds `--display-word-space` (without it "Easy
+   run" read as "Easyrun"). Uppercase belongs only to the screen title and the wordmark; labels are
+   in sentence case.
+4. **Surfaces are softly sculpted, selectively.** The large radius (`--r-hero`) and the shaped
+   photo belong to the session card; other cards are quieter (`--r-card`). Contour lines
+   (`--contour`) never run under text. A photo never sits under or over a figure, a target or a
+   control, and a screen without a fitting photo still holds its composition.
+5. **Status is never colour alone** (Colour, above).
+
+### Charts
+
+Stats draws with a small SVG kit (`web/src/lib/components/stats/`). Every chart follows these rules:
+
+1. **One chart, one question.** The title names it; the takeaway answers it as one factual sentence
+   with a number, and never repeats the title.
+2. **The future goes on the same axis as the past**: history solid, drafted weeks outlined or
+   dashed, a today line.
+3. **The horizon honestly.** Numbers only where weeks are drafted, never an extrapolated curve. The
+   season plan is on the Plan screen, on no chart.
+4. **No verdicts the data cannot carry.** CTL/ATL/TSB keep their "description of training, not
+   fitness" label; nothing reads "on track"; ACWR and ramp have no safe zones.
+5. **One highlight per chart**, in the orange accent; colour beyond it only where it carries a
+   meaning (Colour, above). A load figure never wears a traffic light.
+6. **Sports are told apart by glyph, label and position**, never by a rainbow.
+7. **One y-axis per chart.** Different units get their own panels.
+8. **No invented data**: no smoothing on daily data, no line bridging sparse readings, isolated
+   points drawn, a partial period labelled as partial and never compared as a full one.
+9. **One source per question.** A chart reads the same analytics a tool serves, so the athlete and
+   their Claude never see two answers.
+10. **Believable data.** Records pass a plausibility check, commutes are attributed as commitments,
+    unclassified sessions are counted and named; axes, units and a legend where one is needed.
+
+### The card
+
+A Stats card reads, in order: its title on one line, one big number with its unit and caption, at
+most two rows of chips (each one way of choosing) and a row of ranges the data reaches, the plot,
+one sentence, and a note only where the view has one. A chip with no option stays in place, drawn
+disabled with its reason, so no row moves. The number and sentence for each range are built on the
+server. On a phone the cards swipe one at a time and each fits 390 x 844 without the page
+scrolling; wider than 720 px they lay out in a grid with a size control. No card has a photo. The
+cards and their order: `web/src/lib/views.js`.
+
+### Copy
+
+`ui-copy-plurals` enforces the count rule; the rest is review.
+
+- **Voice**: factual, concise, training-specific, second person; the system rarely says "I".
+- **Words**: "session", never "workout"; CTL, ATL and TSB are never "fitness", "fatigue" or "form"
+  (E-S95). Never "AI says", "Your coach thinks", "Smart recommendation", "Magic", slogans or
+  exclamation marks. A chart takeaway states; it never advises.
+- **Labels and buttons** are in sentence case, and an action keeps its name through its flow
+  ("Publish", then "Published"). A count agrees with its number (`fmt_count`).
+- **Formats** (`durations.js`, `units.js`, `dates.js`, `words.js`, `traen/clock_text.py`): dates
+  `Tue 14 May`; a duration on its own `45 min`, `1:30 h`, never `1:30` or `45m`; a step `20 s`,
+  `1:30 min`; intervals `3 × 12 min`; ranges an en dash without spaces, low first (`240–256 W`);
+  zones an arrow (`Z1 → Z2`); paces `4:18 /km`, `1:38 /100 m`; power `248 W`; load `96 TSS`. A
+  unit is set smaller and quieter than its number.
+
+### Accessibility: the floor
+
+It applies to new and changed UI, and a screen you touch comes up to it.
+
+1. **Keyboard-operable**, focus visible.
+2. **Labelled**: icon-only controls carry an accessible name; inputs have labels.
+3. **Contrast**: text 4.5:1, large text and non-text UI 3:1 (`ui-token-contrast` checks each pair
+   in `tokens.pairs.json`; declare a new pair when a component composes one).
+4. **Colour is never the sole carrier of meaning.**
+5. **Reduced motion respected** (principle 8; `app.css` stops it all under
+   `prefers-reduced-motion`).
+
+Primary actions, navigation items, row actions and a check-in's answers are at least 44 × 44 px. A
+chart mark that opens a page is as wide as it is drawn: the first tap shows its readout, the second
+opens it (`stats/pointer.js`). A new screen opens at its top; Back and Forward return to where it
+was left (`scrollMemory.js`). Designed at 390 px, verified at 375, 430, 768 and 1280 px; a horizontal
+page scroll is a defect at every width.
+
+### Disabled buttons
+
+As few as possible. A button that sends what the athlete wrote is never disabled for an empty box:
+pressed empty, it says what it needs and puts the cursor there (a grey Send read as broken to every
+reviewer on 12-02). One that must be disabled is a flat panel (`--surface-2`, its label `--ink-3`,
+no edge), never dashed or faded (a disabled field keeps its dashed edge); it stays focusable
+(`aria-disabled`) and says why (`Button.svelte`, `reason` and `explain`).
+
+### Reviewing a screen
+
+How a screen is judged and a redesign chosen (D209), with `scripts/ui_review/` (each file's header
+says how to run it):
+
+1. **Capture**: `snapshot.js` and `render.py shoot`, measured by `measure.js`. Production captures
+   go to Claude reviewers only and stay outside git; the synthetic athlete (`pytest -m ui_review`)
+   stands in for everyone else (on 12-02 the two scored alike).
+2. **Diagnose, blind**: three fresh Claude runs (`panel.py`) on `questions.md`'s *Diagnose*, and the
+   advisors (`CLAUDE.md`) on the synthetic picture only.
+3. **Read the agreement**: a finding most reviewers name is acted on; one reviewer's only when a
+   measurement or a rule here backs it. A measurement overrules an eye. A finding against an owner
+   decision is reported, not built.
+4. **Sketch**: CSS patches on the snapshot (`render.py sketch`): B fixes the agreed findings in
+   place, C is bolder within the rules.
+5. **Compare, blind**: lettered anew for each reviewer (`panel.py compare`); the majority's first
+   choice wins, with what the panel says to borrow.
+6. **Build and read back**: a PR with the gallery's before and after; once deployed, the live
+   screen is captured and measured again.

@@ -1,6 +1,6 @@
 # UI review questions
 
-The panel's two questionnaires (wiki/ui-ux.md, "Reviewing a screen"). Each reviewer gets one of them
+The panel's two questionnaires (DESIGN.md, "Reviewing a screen"). Each reviewer gets one of them
 and the pictures, and nothing else: no app name, no design rules, no earlier answers. Everything
 below a questionnaire's heading, down to the next heading, is sent as it stands; `{tasks}` is
 replaced with the screen's tasks.

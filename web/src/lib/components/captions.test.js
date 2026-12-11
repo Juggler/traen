@@ -1,4 +1,4 @@
-// One caption rule (wiki/ui-ux.md, non-negotiable 3; m003 UX-002, UX-013): uppercase belongs only to
+// One caption rule (DESIGN.md, non-negotiable 3; m003 UX-002, UX-013): uppercase belongs only to
 // the screen title (TopBar) and the wordmark (SideNav), and an in-card caption is app.css's one
 // `.cap`, so no component restates its look. A module's heading is SectionHeader's.
 import { readdirSync, readFileSync, statSync } from "node:fs";

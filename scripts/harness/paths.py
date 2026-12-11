@@ -25,16 +25,8 @@ JOBS_TF = SCALEWAY / "jobs.tf"
 SECRETS_TF = SCALEWAY / "secrets.tf"
 
 
-#: The product wiki: a tree of page folders, each holding README.md (`scripts/productmap`).
-PRODUCT_WIKI = ROOT / "wiki" / "product"
-
-
 #: The Cloudflare Worker that rotates every athlete's Garmin token, on UTC crons.
 FRESHENER_WRANGLER = ROOT / "infra" / "garmin-token-freshener" / "wrangler.jsonc"
-
-
-#: The dated findings on how agents are built and used here (`research-scout` returns its entries).
-AGENT_PATTERNS = ROOT / "wiki" / "agent-patterns.md"
 
 
 #: The working document every session reads at start (`AGENTS.md`, "Start here").
