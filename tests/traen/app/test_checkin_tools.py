@@ -273,7 +273,7 @@ FLAGGED = [
     ("calf aching on the warm-up", "health", ["aching"]),
     ("my legs ache in the knees", "health", ["ache"]),  # a site after it: a report
     ("tender spot on the shin", "health", ["tender"]),
-    ("knee gave way on the descent", "health", ["gave way"]),
+    ("knee gave way on the descent", "health", ["knee gave way"]),
     ("my knee keeps locking up", "health", ["knee keeps locking up"]),
     ("morning stiffness in the achilles again", "health", ["morning stiffness"]),
     ("low libido for a few weeks", "energy", ["low libido"]),
@@ -283,6 +283,14 @@ FLAGGED = [
     ("knee gave out on the stairs", "health", ["knee gave out"]),
     ("achilles stiff in the mornings", "health", ["achilles stiff"]),
     ("quads ache above my knee", "health", ["ache"]),  # a body part after the preposition: a report
+    # The code review's cases: a shoulder, a muscle with its site, a joint locked in a movement.
+    ("my shoulder aches when I swim", "health", ["aches"]),
+    ("aching shoulder after the masters set", "health", ["aching"]),
+    ("arms ache in the elbow", "health", ["ache"]),
+    ("calf muscle aches since Sunday", "health", ["aches"]),
+    ("my calf muscles ache", "health", ["ache"]),
+    ("hamstring muscle aching on the run", "health", ["aching"]),
+    ("my knee locked in a squat yesterday", "health", ["knee locked"]),
     # Danish.
     ("Jeg har feber", "health", ["feber"]),
     ("ondt i knæet på nedløbet", "health", ["ondt"]),
@@ -301,6 +309,8 @@ FLAGGED = [
     ("trykøm på skinnebenet", "health", ["trykøm"]),
     ("morgenstivhed i akillessenen", "health", ["morgenstivhed"]),
     ("knæet svigtede på trappen", "health", ["knæet svigtede"]),
+    ("knæet låste på trappen", "health", ["knæet låste"]),
+    ("knæet har låst", "health", ["knæet har låst"]),
     ("nedsat sexlyst den sidste måned", "energy", ["nedsat sexlyst"]),
     ("færre morgenrejsninger", "energy", ["færre morgenrejsninger"]),
     ("knæet føles ustabilt", "health", ["knæet føles ustabilt"]),
@@ -331,6 +341,8 @@ NOT_FLAGGED = [
     "legs ached on the last climb", "legs aching for the final 5 km", "legs ache at the end of long runs",
     "no loss of libido", "my legs gave out on the last climb", "the knee is not unstable anymore",
     "pace was unstable in the wind", "stiff legs after the long ride", "knæet er ikke ustabilt",
+    "the trail gave way under my foot", "arms ache after the swim", "knæet svigtede ikke på trappen",
+    "det murrer ikke i knæet",
 ]
 
 

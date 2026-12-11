@@ -301,16 +301,18 @@ HEALTH_PHRASES: tuple[str, ...] = (
     r"tight(?:ness)?\s+(?:in\s+(?:my|the)\s+)?chest", r"chest\s+(?:tightness|pressure)",
     r"chest\s+(?:felt|feels|was|is|got)\s+tight", r"shortness\s+of\s+breath", r"(?:difficulty|trouble)\s+breathing",
     r"numbness", r"pins\s+and\s+needles",
-    # The running-problem question's phrases (E-S235): a joint giving way (not "giving way to" traffic),
-    # giving out or buckling (a joint's, not tired legs'), unstable, or locking (not "locked out", "locked in"
-    # a pace); morning stiffness, and a joint or tendon named stiff (not stiff legs after a session).
-    r"(?:giving|gave|gives)\s+way(?!\s+to\b)",
+    # The running-problem question's phrases (E-S235), each with a joint, so the trail or tired legs read
+    # nothing: giving way (not "giving way to" traffic), giving out or buckling, unstable, or locking (not
+    # "locked out" a lift, "locked in" a pace); morning stiffness, and a joint or tendon named stiff.
+    r"(?:knees?|ankles?|hips?|joints?)\s+(?:(?:just|suddenly|nearly|almost|kind\s+of|has|had|keeps|kept)\s+)?"
+    r"(?:giving|gave|gives|give)\s+way(?!\s+to\b)",
     r"(?:knees?|ankles?|hips?)\s+(?:(?:just|suddenly|nearly|almost|kind\s+of)\s+)?"
     r"(?:gave\s+out|gives\s+out|giving\s+out|buckled|buckles|buckling)",
     r"(?:knees?|ankles?|hips?|joints?|shoulders?)\s+" + _JOINT_FILLER + r"unstable\b",
     r"instability\s+(?:in|of)\s+(?:my|the|both)\s+(?:(?:left|right)\s+)?(?:knees?|ankles?|hips?|shoulders?)\b",
     r"(?:knees?|hips?|ankles?|joints?|back)\s+(?:(?:is|was|are|were|keeps|kept|started|has\s+been|have\s+been)\s+)?"
-    r"(?:locking|locked|locks)(?:\s+up)?(?!\s+(?:out|in)\b)",
+    r"(?:locking|locked|locks)(?:\s+up)?(?!\s+out\b)"
+    r"(?!\s+in\s+(?:(?:the|a|my|on)\s+)?(?:pace|effort|rhythm|groove|tempo|speed|cadence|power|watts)\b)",
     r"morning\s+stiffness",
     r"(?:achilles|knees?|ankles?|hips?|heels?|joints?|plantar\s+fascia)\s+" + _JOINT_FILLER + r"stiff(?:ness)?\b",
     r"stiff\s+(?:achilles|knees?|ankles?|heels?|joints?)\b",
@@ -325,7 +327,7 @@ HEALTH_PHRASES: tuple[str, ...] = (
     r"(?:har|havde|haft|fik|fået)\s+(?:lidt\s+|let\s+|høj\s+)?temperatur", r"hæve(?:t|de)\s+op",
     r"kast(?:e|ede|er)\s+op", r"tynd\s+mave",
     r"(?:knæ(?:et)?|ankel(?:en)?|anklen|hofte(?:n)?|ryg(?:gen)?)\s+(?:\w+\s+)?"
-    r"(?:svigt(?:er|ede|et)|g(?:iver|av)\s+efter|låse(?:r|de|t)|g(?:år|ik)\s+i\s+baglås)",
+    r"(?:svigt(?:er|ede|et)|g(?:iver|av)\s+efter|lås(?:er|te|t|ede|et)\b|g(?:år|ik)\s+i\s+baglås)",
     r"(?:knæ(?:et)?|ankel(?:en)?|anklen|hofte(?:n)?|skulder(?:en)?)\s+" + _DANISH_JOINT_FILLER + r"ustabil\w*",
     r"ustabil\w*\s+(?:i|på)\s+(?:knæet|anklen|hoften|skulderen)",
     r"(?:achillessenen|akillessenen|knæet|anklen|hoften|hælen)\s+" + _DANISH_JOINT_FILLER + r"stiv\w*",
@@ -374,11 +376,17 @@ _DANISH_EFFORTS = (
 #: it ("hurt my knee", "painful on the achilles", "ondt i knæet", "ondt på ydersiden").
 _NO_SITE = r"(?!\s+(?:my|me|his|her|the|a|an|both|left|right|in|on|for|at|around|behind|under|across|through)\b)"
 _NO_DANISH_SITE = r"(?!\s+(?:i|på|under|bag|ved|over|omkring)\b)"
+#: An injury site just before a muscle group ("calf muscles ache", "hamstring muscle aching"): the soreness
+#: masks do not apply after one. One fixed-width look-behind per word.
+_NOT_AFTER_SITE = "".join(rf"(?<!{site} )" for site in (
+    "calf", "calves", "shin", "shins", "hamstring", "hamstrings", "groin", "achilles", "hip", "back", "adductor",
+    "adductors", "soleus", "foot", "arch",
+))
 #: A place on the body after an ache, so a report ("legs ache in the knees", "quads ache above my
 #: knee"); a preposition alone is no site ("legs aching for the final 5 km", "legs ache at the end").
 _BODY_PARTS = (
     r"(?:knee|kneecap|ankle|achilles|calf|calves|shin|hip\s+flexor|hip|hamstring|groin|foot|feet|heel|toe|arch|"
-    r"back|it\s*band|itb|tendon|joint|bone|patella|tibia|plantar)"
+    r"back|it\s*band|itb|tendon|joint|bone|patella|tibia|plantar|shoulder|elbow|wrist)"
 )
 _NO_BODY_SITE = (
     r"(?!\s+(?:(?:in|on|at|around|behind|under|across|through|of|near|above|below)\s+)?"
@@ -397,11 +405,13 @@ TRAINING_TALK: tuple[re.Pattern[str], ...] = tuple(re.compile(p, re.IGNORECASE) 
     r"\b" + _DANISH_EFFORTS + r"\s+(?:\w+\s+){0,2}?(?P<w>ondt)\b" + _NO_DANISH_SITE,
     r"\b(?P<w>injur(?:y|ies))[\s-]+prevent\w*",
     # The soreness after a session in the big muscles or all over: "legs ache after the squats", "aching quads".
-    # A site ("my calf aches", "the knee is aching") is a report.
-    r"\b(?:legs?|quads?|glutes?|muscles?|arms?|shoulders?|everything|body)\s+" + _ACHE_FILLER
+    # A site ("my calf aches", "calf muscles ache", "the knee is aching", a shoulder) is a report.
+    _NOT_AFTER_SITE + r"\b(?:legs?|quads?|glutes?|muscles?|arms?|everything|body)\s+" + _ACHE_FILLER
     + r"(?P<w>ache|aches|aching)\b" + _NO_BODY_SITE,
-    r"\b(?P<w>aching)\s+(?:legs?|quads?|glutes?|muscles?|arms?|shoulders?|body)\b",
-    r"\bmuscle\s+(?P<w>aches?|aching)\b",
+    r"\b(?P<w>aching)\s+(?:legs?|quads?|glutes?|muscles?|arms?|body)\b",
+    _NOT_AFTER_SITE + r"\bmuscle\s+(?P<w>aches?|aching)\b",
+    # A Danish verb the athlete negates after it ("knæet svigtede ikke", "det murrer ikke i knæet").
+    r"\b(?P<w>murrer|murrede|svigter|svigtede|svigtet|låser|låste|låst|giver|gav)\s+(?:ikke|aldrig)\b",
     r"\b(?P<w>flu|covid|corona|influenza)[\s-]+(?:jabs?|shots?|vaccines?|vaccinations?|boosters?|vaccinated)\b",
     r"\b(?:vaccin\w*|jabs?|shots?)\s+(?:mod|against|for)\s+(?P<w>flu|covid|corona|influenza)\b",
     r"\b(?P<w>covid|corona)[\s-]+(?:test|tests|testen)\s+(?:was\s+|is\s+|came\s+back\s+|var\s+|er\s+)?negati\w*",

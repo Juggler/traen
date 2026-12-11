@@ -121,8 +121,9 @@ def _item_yaml(item_id: str, kind: str, status: str, content: dict) -> str:
 # also signs the athlete's input mark, so a write after the athlete answered, commented, reported or
 # ticked is refused until a brief read it. max_chars bounds the cuttable part only: the dose, the
 # weeks back and ahead, rules in force (another phase's keeps an id line, D154), open episodes,
-# injuries closed in the year (D242) and what is due print whole (WORKLOG D138), but the check-ins, cut
-# to one line only when nothing fits with them whole (traen.coach.items.brief.CHECK_INS_CUT); its default
+# injuries closed in the year (cut to their ids at the most, D242) and what is due print (WORKLOG
+# D138), but the check-ins, cut to one line only when nothing fits with them whole
+# (traen.coach.items.brief.CHECK_INS_CUT); its default
 # is the most a caller may ask, since the never-cut dose part joined (D200). The bounds and the default
 # are traen.coach.items.brief's (test_plan_tool_gate holds them equal).
 def plan_brief(
