@@ -5,12 +5,13 @@ The owner reads Stats on a phone, one card at a time: every card, every chip and
 screen down to the bottom navigation, with no tiles above it. A card has at most two rows of chips (a
 sport, a measure) and a row of ranges; a chip the others rule out is drawn disabled where it always is,
 so no row moves. A wide screen has the same 19 cards in a grid of two or more columns under four
-chapters, and a size control (Small, Medium, Large) that sets the columns and the plots' height, kept
-by the browser. Each measure is taken on the gallery's synthetic athlete with `stats=True` (ten years,
-two of them week by week), so every card, chip and range draws a plot: an empty card proves nothing, and
-each pass asserts the plot is there. The audit's traps are the ones a screenshot misses: boxes of SVG
-text, a card's clipped overflow, a control that measures under 44 px, and a plot squeezed to nothing by
-the text around it.
+chapters (three at the Small size from 1600 px), and a size control (Small, Medium, Large) that sets the
+columns and the plots' height, kept by the browser; a card wide enough sets its chips beside its title
+and figure, in at most two lines, so it is shorter (DESIGN.md, "Desktop"). Each measure is taken on the
+gallery's synthetic athlete with `stats=True` (ten years, two of them week by week), so every card, chip
+and range draws a plot: an empty card proves nothing, and each pass asserts the plot is there. The
+audit's traps are the ones a screenshot misses: boxes of SVG text, a card's clipped overflow, a control
+that measures under 44 px, and a plot squeezed to nothing by the text around it.
 
 Around that sweep, what can only go wrong at the seams: a deep link on both screens, a link to a card
 that no longer exists, an order saved against an older reel, a snapshot of the old shape or of a newer
@@ -69,6 +70,8 @@ NAV_GAP_PX = 24
 PHONE = {"viewport": {"width": 390, "height": 844}, "has_touch": True, "is_mobile": True, "device_scale_factor": 2,
          "reduced_motion": "reduce", "service_workers": "block"}
 WIDE = {"viewport": {"width": 1280, "height": 800}, "reduced_motion": "reduce", "service_workers": "block"}
+#: The narrowest window where Small takes three columns (DESIGN.md, "Desktop").
+LAPTOP = {"viewport": {"width": 1600, "height": 1000}, "reduced_motion": "reduce", "service_workers": "block"}
 #: The owner's PC, where the three sizes give three, two and one columns (WP24, D50).
 DESKTOP = {"viewport": {"width": 1920, "height": 1080}, "reduced_motion": "reduce", "service_workers": "block"}
 
@@ -305,11 +308,14 @@ def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, sha
     assert not errors, f"Stats threw: {errors}"
 
 
-def test_every_card_chip_and_range_holds_in_a_wide_grid(page_factory, dashboard_url, shared_seed):
-    """1280 x 800: the same 19 cards in a grid of at least two columns, under their four chapters, no page
-    scrolling sideways, and no label on another on any chip or range."""
+@pytest.mark.parametrize("context", [pytest.param(WIDE, id="1280"), pytest.param(LAPTOP, id="1600"),
+                                     pytest.param(DESKTOP, id="1920")])
+def test_every_card_chip_and_range_holds_in_a_wide_grid(page_factory, dashboard_url, shared_seed, context):
+    """1280, 1600 and 1920 px: the same 19 cards in a grid of at least two columns, under their four chapters,
+    no page scrolling sideways, and no label on another on any chip or range, whether a card sets its chips
+    beside its title or under it."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
-    page, errors = _open(page_factory, dashboard_url, "#/stats", WIDE)
+    page, errors = _open(page_factory, dashboard_url, "#/stats", context)
     expect(page.locator("[data-view]")).to_have_count(len(CARDS), timeout=TIMEOUT)
     expect(page.locator(".chapter-title")).to_have_text(CHAPTERS)
     in_order = page.locator("[data-view]").evaluate_all("(cards) => cards.map((c) => c.dataset.view)")
@@ -332,6 +338,7 @@ def test_every_card_chip_and_range_holds_in_a_wide_grid(page_factory, dashboard_
 #: Each size's columns at each width, and the least height its plots draw at (Reel.svelte).
 SIZES = {
     "1280": (WIDE, {"Small": (2, 260), "Medium": (2, 360), "Large": (1, 480)}),
+    "1600": (LAPTOP, {"Small": (3, 260), "Medium": (2, 360), "Large": (1, 480)}),
     "1920": (DESKTOP, {"Small": (3, 260), "Medium": (2, 360), "Large": (1, 480)}),
 }
 
@@ -415,6 +422,59 @@ def test_the_size_control_sets_the_columns_and_the_plots_and_the_browser_keeps_i
     assert audit["navGap"] is not None and 0 <= audit["navGap"] <= NAV_GAP_PX, (
         f"narrowed, the card ends {audit['navGap']} px above the bottom navigation")
     assert not errors, f"Stats threw: {errors}"
+
+
+#: Where a card's chips stand against its title and figure, and how many lines they take.
+_PLACE = """(card) => {
+  const box = (el) => el.getBoundingClientRect();
+  const head = box(card.querySelector('.head'));
+  const title = card.querySelector('h3');
+  const range = document.createRange();
+  range.selectNodeContents(title);
+  const rows = [...card.querySelectorAll('.chips [data-row]')].map(box);
+  const chips = box(card.querySelector('.chips'));
+  return {
+    card: box(card).width, height: box(card).height,
+    titleRight: range.getBoundingClientRect().right, headBottom: head.bottom, headTop: head.top,
+    chipsLeft: chips.left, chipsTop: chips.top, chipsBottom: chips.bottom,
+    lines: new Set(rows.map((r) => Math.round(r.top))).size,
+    // Each row's place in its card: pressing a chip may scroll the page, never move a chip in its card.
+    rows: rows.map((r) => [Math.round(r.left - box(card).left), Math.round(r.top - box(card).top)]),
+  };
+}"""
+
+
+def test_a_wide_card_sets_its_chips_beside_its_title_and_a_phone_under_it(page_factory, dashboard_url, shared_seed):
+    """The owner's PC at 1920 x 1080, Small: a card with room sets its chips beside its title and figure, at its
+    right, in at most two lines and no lower than the title and figure, so the card is shorter by their lines;
+    a chip pressed there leaves every chip where it stood. A phone's card keeps them under its figure."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
+    page, errors = _open(page_factory, dashboard_url, "#/stats", DESKTOP)
+    expect(page.locator("[data-view]")).to_have_count(len(CARDS), timeout=TIMEOUT)
+    page.evaluate("() => document.fonts.ready.then(() => true)")
+    for view in ("load.weekly", "load.trajectory", "int.weekly", "vol.year_over_year"):
+        card = _card(page, view)
+        place = card.evaluate(_PLACE)
+        assert place["chipsLeft"] > place["titleRight"], f"{view}'s chips are not beside its title: {place}"
+        assert place["chipsTop"] <= place["headTop"] + 0.5, f"{view}'s chips start below its title: {place}"
+        # No lower than the title and figure: the card is shorter by the chips' lines and the gap above them.
+        assert place["chipsBottom"] <= place["headBottom"] + 0.5, f"{view}'s chips run past its figure: {place}"
+        assert place["lines"] <= 2, f"{view}'s chips take {place['lines']} lines"
+        # A chip pressed: the number and the plot follow it, and no chip moves.
+        rows = ROWS.get(view, {})
+        for row, chips in rows.items():
+            for chip in [*chips[1:], chips[0]]:
+                if chip in DISABLED.get(view, {}).get(row, []):
+                    continue
+                _press(_group(card, view, row), chip)
+                assert card.evaluate(_PLACE)["rows"] == place["rows"], f"{view}'s chips moved on {chip}"
+
+    phone, phone_errors = _open(page_factory, dashboard_url, "#/stats/load.weekly", PHONE)
+    focal = phone.locator('[data-view="load.weekly"][data-focal]')
+    expect(focal).to_be_visible(timeout=TIMEOUT)
+    place = focal.evaluate(_PLACE)
+    assert place["chipsTop"] >= place["headBottom"] - 0.5, f"a phone's chips are beside its title: {place}"
+    assert not errors and not phone_errors, f"Stats threw: {errors + phone_errors}"
 
 
 def test_the_standard_order_again_keeps_the_size(page_factory, dashboard_url, shared_seed):

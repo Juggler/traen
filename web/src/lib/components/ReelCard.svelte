@@ -12,20 +12,25 @@
   //
   // `focal` is the card in view. On the swiped reel the others are inert (out of the tab order and the
   // accessibility tree), so Tab cannot wander into a neighbour and scroll the reel. `immersive` strips
-  // the card to its plot: a phone held sideways, where `detail` shows the sentence over it.
+  // the card to its plot: a phone held sideways, where `detail` shows the sentence over it. `grid` is a
+  // card in the wide screen's grid: one wide enough sets its chips beside its title and figure (DESIGN.md,
+  // "Desktop"), so it is shorter by their lines; the reel's cards keep them under, whatever the phone.
   import { untrack } from "svelte";
   import ChartRenderer from "./ChartRenderer.svelte";
   import FigureBlock from "./FigureBlock.svelte";
   import SegmentedControl from "./SegmentedControl.svelte";
-  import { chipRows, chosenOption, chosenRange, optionText, rememberChoice, rememberedChoice } from "../stats/card.js";
+  import {
+    chipLines, chipRows, chosenOption, chosenRange, optionText, rememberChoice, rememberedChoice,
+  } from "../stats/card.js";
 
-  let { meta, view, mounted = false, immersive = false, focal = true, detail = false } = $props();
+  let { meta, view, mounted = false, immersive = false, focal = true, detail = false, grid = false } = $props();
   const uid = $props.id();
 
   let choice = $state(untrack(() => rememberedChoice(meta.id)));
   const option = $derived(chosenOption(view, choice.picks));
   const rows = $derived(chipRows(view, option));
   const ranges = $derived(view.ranges ?? []);
+  const lines = $derived(chipLines(rows, ranges.length > 0));
   const range = $derived(chosenRange(view, choice.range));
   const text = $derived(optionText(option, range));
   const holdsFigure = $derived(view.options.some((o) => o.value != null
@@ -39,35 +44,43 @@
   const pick = (row, key) => choose({ ...choice, picks: { ...option.chips, [row]: key } });
 </script>
 
-<article class="reelcard" class:immersive data-reel-card data-view={meta.id} data-focal={focal ? "true" : undefined}
-         data-option={option.key} aria-labelledby="{uid}-title" inert={!focal} aria-describedby="{uid}-takeaway">
+<article class="reelcard" class:immersive class:grid data-reel-card data-view={meta.id}
+         data-focal={focal ? "true" : undefined} data-option={option.key} aria-labelledby="{uid}-title" inert={!focal}
+         aria-describedby="{uid}-takeaway">
   <div class="inner card" data-reel-inner>
-    <header class="head">
-      <h3 class="title" id="{uid}-title">{meta.title}</h3>
-      {#if holdsFigure}
-        <div class="fig">
-          {#if text.value != null}<FigureBlock value={text.value} unit={text.unit} caption={text.caption} />{/if}
-        </div>
-      {/if}
-    </header>
-    {#if (rows.length || ranges.length) && !immersive}
-      <!-- The rows wrap where the card is narrow; the ranges keep to the right end of their line. -->
-      <div class="chips">
-        {#each rows as row (row.key)}
-          <div class="row" data-row={row.key}>
-            <SegmentedControl label="{meta.title}: {row.label}" value={row.value}
-                              onchange={(key) => pick(row.key, key)} options={row.chips} />
-          </div>
-        {/each}
-        {#if ranges.length}
-          <div class="row ranges" data-row="range">
-            <SegmentedControl label="{meta.title}: range" value={range?.key}
-                              onchange={(key) => choose({ ...choice, range: key })}
-                              options={ranges.map((r) => ({ id: r.key, label: r.key }))} />
+    <div class="top">
+      <header class="head">
+        <h3 class="title" id="{uid}-title">{meta.title}</h3>
+        {#if holdsFigure}
+          <div class="fig">
+            {#if text.value != null}<FigureBlock value={text.value} unit={text.unit} caption={text.caption} />{/if}
           </div>
         {/if}
-      </div>
-    {/if}
+      </header>
+      {#if lines.length && !immersive}
+        <!-- The rows wrap where the card is narrow, the ranges at the right end of their line; on a wide
+             card they stand beside the title in the lines `chipLines` makes, else under it. -->
+        <div class="chips">
+          {#each lines as line, i (i)}
+            <div class="line">
+              {#each line as row (row.key)}
+                <div class="row" data-row={row.key}>
+                  <SegmentedControl label="{meta.title}: {row.label}" value={row.value}
+                                    onchange={(key) => pick(row.key, key)} options={row.chips} />
+                </div>
+              {/each}
+              {#if ranges.length && i === lines.length - 1}
+                <div class="row ranges" data-row="range">
+                  <SegmentedControl label="{meta.title}: range" value={range?.key}
+                                    onchange={(key) => choose({ ...choice, range: key })}
+                                    options={ranges.map((r) => ({ id: r.key, label: r.key }))} />
+                </div>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      {/if}
+    </div>
     <div class="chart">
       {#if !option.plot}
         <div class="nodata"><p id="{uid}-takeaway">{text.takeaway}</p></div>
@@ -116,6 +129,8 @@
     display: flex; flex-direction: column; gap: var(--space-3);
   }
 
+  /* The title and figure, then the chips under them: the phone's order, and a narrow card's. */
+  .top { flex: none; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   .head { flex: none; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
   .title { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); white-space: nowrap; overflow: hidden;
            text-overflow: ellipsis; }
@@ -124,8 +139,27 @@
   /* A figure keeps its unit beside it; a long caption wraps under it instead. */
   .fig :global(.num) { flex-wrap: nowrap; }
   .chips { flex: none; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+  /* A line is only the wide card's: under the title its rows wrap as one flow. */
+  .line { display: contents; }
   .row { min-width: 0; max-width: 100%; }
   .ranges { margin-left: auto; }
+
+  /* A card of the wide screen's grid is its own container, so the chips follow the card's width, never the
+     window's: a card in a narrow column keeps them under, as the phone does. */
+  .reelcard.grid { container: statcard / inline-size; }
+  /* Wide enough, the chips stand beside the title and figure, right-aligned, in at most two lines, and the
+     card is shorter by their lines (DESIGN.md, "Desktop"). The title and figure keep at least 128 px, the
+     widest figure most cards draw, and never less than the title's own width; a card whose chips do not fit
+     beside them takes them onto a line under, at the right. The figure's width counts, so a chip that
+     changes it could move the chips only on the few pixels where a card just fits. */
+  @container statcard (min-width: 400px) {
+    .top { flex-direction: row; flex-wrap: wrap; align-items: flex-start; column-gap: var(--space-4); }
+    .head { flex: 1 1 128px; min-width: min-content; }
+    /* Beside the chips the caption may take two lines: never one word alone on the second. */
+    .head :global(.cap) { text-wrap: pretty; }
+    .chips { flex: 0 1 auto; margin-left: auto; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; }
+    .line { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+  }
 
   /* The plot's area: --plot-h at the least (the grid's height for its size, Reel.svelte), and what the
      card leaves. */
@@ -155,7 +189,7 @@
       calc(env(safe-area-inset-bottom) + var(--space-3))
       calc(env(safe-area-inset-left) + var(--space-3));
   }
-  .reelcard.immersive .head, .reelcard.immersive .explain { display: none; }
+  .reelcard.immersive .top, .reelcard.immersive .explain { display: none; }
   .im-detail {
     position: absolute; pointer-events: none; z-index: 3;
     left: calc(env(safe-area-inset-left) + var(--space-3));
