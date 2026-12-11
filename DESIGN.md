@@ -77,8 +77,8 @@ pool. Calm, dense where density helps, never decorated.
   updates is set in tabular figures: Archivo's default digits differ in width by a unit or two.
 - **Space.** 16 px page gutters on a phone; 20 to 24 px inside a card or sheet; sections 16 px apart
   inside a sheet with a hairline (`--divider`) inset by the sheet's padding, 16 px between cards.
-  One column, 640 px at most, its edges the top bar's too; Stats lays out a grid, and so does the
-  Calendar from 1360 px (four weeks, a column for each week's figures, at most 1840 px; D220).
+  One column, 640 px at most, its edges the top bar's too, on a phone and up to 1280 px; a desktop
+  spreads the screens into columns (Desktop, below).
 - **Surfaces.** `--app-bg` page; `--surface` card and sheet; `--surface-2` for a selected row or a
   recessed well, never as a tile behind a figure. The large radius only on the session card. On
   the done surface a hairline takes the done colour's soft tint (`--done-soft`).
@@ -126,6 +126,38 @@ pool. Calm, dense where density helps, never decorated.
   or the figures beside the marks; a state is a word or a shape as well as a colour; a week's
   count runs only to today; a body figure (HRV, resting HR, sleep) is read against the athlete's
   own range, not a score.
+
+## Desktop
+
+The owner's mockups of 2026-12-11 (Today, Calendar and Stats on a PC) set the desktop's direction: a
+quiet side navigation, a header band over a hairline, and each screen's cards in columns that use the
+width. They are a template, not a specification: the screens keep their own data, words and rules, and
+nothing the app does not have is drawn (no search, "log workout", export, month view or photo panel).
+A phone is unchanged, and below 1280 px every screen keeps its one column.
+
+- **The frame.** From 721 px the side navigation replaces the tab bar: the wordmark, then each page as
+  its glyph (the tab bar's) and its name; the page you are on a raised row in bold, its glyph given to
+  the accent's dot. The header band holds the screen title (or Back), the freshness stamp and Sync, an
+  outlined button, over a hairline as wide as the content (`TopBar`).
+- **Widths** (`desk.js`): from 1280 px Today reads at 1840 px, the Plan at 1440, a session and an
+  activity at 1280, the activity list at 960, Profile at 1040; the Calendar is the grid from 1360 px
+  (four weeks, a column for each week's figures, at most 1840 px; D220); Stats uses the whole width.
+- **Columns are stacks.** A desktop screen is two or three columns, each a stack of cards 16 px apart
+  (24 px between columns), top-aligned, never a grid of rows whose cards stretch to each other's height.
+  What a screen leads with on the phone leads the first column; the order down a column is the phone's
+  order, so the two read alike.
+- **Today**: from 1600 px three columns: the day (its sessions or its rest card, the daily work, the
+  check-ins); the week (This week, recent activities); the body and what comes next (Overnight, then the
+  sessions coming up). From 1280 px two: the day and Overnight; the week, coming up and recent.
+- **The Plan**: two columns: what is due and the season with its weeks; what is in force, the open
+  hypotheses and the changes.
+- **A session**: its card (title, figures, the intensity profile) on the left, held in view while the
+  sheet on the right (the action, structure, kit, purpose, notes, changes) scrolls. **An activity**
+  likewise: what it was on the left, its charts, laps and zones on the right.
+- **The Calendar**: the steps say where they go in full ("Previous 4 weeks", "Next 4 weeks", "This
+  week"); today's cell carries the accent's area tint and its date a filled "Today" mark.
+- **Stats**: a card wide enough sets its chips beside its title and figure rather than under them, so
+  a desktop's cards are shorter and three fit across from 1600 px at the small size.
 
 ## Inspiration, and what we take from it
 

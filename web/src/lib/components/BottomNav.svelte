@@ -1,17 +1,11 @@
 <script>
   // Plan (a flag) sits between Calendar and Stats, shown only when the athlete has a plan above the
   // sessions (`withPlan`; P3-SPEC decision 1).
+  import { NAV_ICON } from "../navIcons.js";
   import { PAGES } from "../routes.js";
 
   let { active, onselect, withPlan = false } = $props();
-  const ICON = {
-    today: "M3 12h3.5l2.5 7 4-15 2.5 8H21",
-    calendar: "M4 5h16v15H4z M4 9h16 M8 3v4 M16 3v4",
-    plan: "M5 21V4 M5 4h12l-2.5 4 2.5 4H5",
-    stats: "M3 20h18 M6 20v-6 M12 20V6 M18 20v-9",
-    profile: "M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M5 21c1-4 4-6 7-6s6 2 7 6",
-  };
-  const tabs = $derived(PAGES.filter((t) => t.id !== "plan" || withPlan).map((t) => ({ ...t, d: ICON[t.id] })));
+  const tabs = $derived(PAGES.filter((t) => t.id !== "plan" || withPlan).map((t) => ({ ...t, d: NAV_ICON[t.id] })));
 </script>
 
 <nav class="bnav">

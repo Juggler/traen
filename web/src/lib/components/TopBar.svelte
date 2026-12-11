@@ -48,6 +48,15 @@
   .back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .right { display: flex; align-items: center; gap: var(--space-1); min-width: 0; }
   .meta { font: 500 var(--fs-caption) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
+  /* A desktop's bar (DESIGN.md, "Desktop"): taller, the title at the phone's screen size, the stamp beside
+     Sync, and a hairline under it as wide as the content, so the screen's head reads as one band. */
+  @media (min-width: 721px) {
+    .top { position: relative; height: 84px; }
+    .top::after { content: ""; position: absolute; left: 26px; right: 26px; bottom: 0; height: 1px; background: var(--divider); }
+    .t { font-size: var(--fs-screen); }
+    .right { gap: var(--space-3); }
+    .meta { font-size: var(--fs-meta); }
+  }
   @media (max-width: 720px) {
     .top {
       max-width: none;

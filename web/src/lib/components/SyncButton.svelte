@@ -39,6 +39,15 @@
   .icon.spin { animation: rot 1.1s linear infinite; }
   @keyframes rot { to { transform: rotate(360deg); } }
   .lbl { white-space: nowrap; }
+  /* On a desktop Sync is the bar's one button: a secondary action, outlined in the control edge
+     (DESIGN.md, "One action vocabulary"), its glyph and word at the meta size. */
+  @media (min-width: 721px) {
+    .sync { gap: var(--space-2); padding: 0 var(--space-4); border: 1.5px solid var(--border-control); border-radius: var(--r-control);
+            background: var(--surface); color: var(--ink-0); font: 600 var(--fs-meta) var(--font-ui); }
+    .sync:hover:not(:disabled) { background: var(--surface-2); }
+    .sync.err { color: var(--missed); }
+    .icon { width: 14px; height: 14px; }
+  }
   @media (max-width: 720px) {
     .lbl { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; }
   }
