@@ -92,6 +92,27 @@ describe("the Plan screen, mounted", () => {
     expect(hypothesis.querySelector(".kv").textContent).toContain("Would change it");
   });
 
+  it("sets its sections in two stacks, in the phone's order: what is due first, what is in force second", () => {
+    const el = show(fullPlan(), { waiting: 1 });
+    const stacks = [...el.querySelectorAll(".page > .cols > .col")];
+    expect(stacks.map((col) => [...col.querySelectorAll("h2")].map((h) => h.id))).toEqual([
+      ["plan-due-h", "plan-season-h", "plan-weeks-h"], ["plan-force-h", "plan-hyp-h", "plan-changes-h"]]);
+  });
+
+  it("a plan with nothing in force keeps one stack, and so does an empty one", () => {
+    const plan = fullPlan();
+    plan.rules = [];
+    plan.hypotheses = [];
+    plan.changes = [];
+    expect(show(plan).querySelectorAll(".page > .cols > .col").length).toBe(1);
+    unmount(app);
+    target.remove();
+    const empty = { ...plan, due: [], season: null, weeks: [] };
+    const el = show(empty);
+    expect(el.querySelectorAll(".page > .cols > .col").length).toBe(1);
+    expect(el.querySelector(".col #plan-empty-h")).not.toBeNull();
+  });
+
   // Svelte drops the space at the start of an element's text when it mounts: the capture of
   // 2026-12-03 read "Today›" and Profile's "Training zones→".
   it("keeps the space before the way to Today", () => {
