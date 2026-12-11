@@ -55,7 +55,7 @@ pool. Calm, dense where density helps, never decorated.
 6. **Show what the moment needs.** On a session of today or before, its action comes first, right
    under its card: after training the athlete opens it for that. A session ahead reads target,
    structure, kit, purpose. Once done: the result first, the recorded activity at its foot; the
-   structure folds to one line; one place to write. A long list (rules, gates, shoes) shows its
+   structure folds to one line; one place to write. A long list (changes, shoes) shows its
    first items and folds the rest.
 7. **Words, not handles.** The screen speaks to the athlete: text Claude wrote reads as words (the
    store's ids it cites are not shown, a plan code only where it is the reference the screen
