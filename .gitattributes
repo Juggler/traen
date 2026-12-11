@@ -19,3 +19,7 @@ plugins/traen/skills/** text eol=lf
 # too, which chokes on a CR, and the Windows one under cmd, which wants CRLF.
 .claude/skills/impeccable/scripts/impeccable text eol=lf
 .claude/skills/impeccable/scripts/impeccable.cmd text eol=crlf
+
+# The research lab's notebook (research/README.md): a frozen preregistration is hashed, and its hash must hold on
+# every checkout, so its text stays LF (research/lab/notebook.py normalises line endings as well).
+research/** text eol=lf
