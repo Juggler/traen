@@ -4,6 +4,7 @@
   register ID [--file prereg.md]                            freeze a preregistration in the ledger
   confirm ID --name NAME [--prereg FILE] [--rerun REASON] -- COMMAND...
                                                             run one confirmatory analysis under a frozen prereg
+  redact ID --file F --replace OLD NEW [--replace ...]      take text git must not show out of a file, frozen or not
   private [ID]                                              print (and make) the private folder
   status                                                    investigations, findings and the lab's diversity
   check                                                     the lab's rules (what the repository's gate runs)
@@ -49,7 +50,8 @@ def _cmd_confirm(args: argparse.Namespace) -> int:
         raise nb.LabError(f"{folder.name}: the confirmatory analysis {args.name!r} already ran (ledger line "
                           f"{earlier[-1]['_line']}); the held-out data have been seen. A rerun states why: --rerun "
                           "'<reason>' (a bug fix in the frozen procedure, never a luckier result)")
-    private = nb.private_root() / folder.name
+    root = nb.private_root()
+    private = root / folder.name
     private.mkdir(parents=True, exist_ok=True)
     log = private / f"confirm-{args.name}-{nb.now_utc().replace(':', '')}.log"
     env = {**os.environ, "LAB_INVESTIGATION": folder.name, "LAB_PRIVATE": str(private), "LAB_RUN": "confirm"}
@@ -58,11 +60,19 @@ def _cmd_confirm(args: argparse.Namespace) -> int:
     sys.stdout.write(completed.stdout.decode("utf-8", errors="replace"))
     nb.append_ledger({
         "event": "confirm", "investigation": folder.name, "name": args.name, "prereg": args.prereg,
-        "prereg_sha256": prereg, "command": " ".join(command), "exit": completed.returncode,
+        "prereg_sha256": prereg, "command": nb.public_command(command, root), "exit": completed.returncode,
         "log_sha256": hashlib.sha256(completed.stdout).hexdigest(), "rerun_reason": args.rerun,
     })
     print(f"\nconfirm {args.name!r}: exit {completed.returncode}; output kept privately at {log}")
     return completed.returncode
+
+
+def _cmd_redact(args: argparse.Namespace) -> int:
+    folder = nb.resolve_investigation(args.investigation)
+    before, after = nb.redact(folder, args.file, [tuple(pair) for pair in args.replace])
+    print(f"{folder.name}/{args.file} redacted: sha256 {before[:16]}… → {after[:16]}…; the original is kept in "
+          f"{nb.private_root() / folder.name / 'redacted'}")
+    return 0
 
 
 def _cmd_private(args: argparse.Namespace) -> int:
@@ -137,6 +147,12 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--prereg", default="prereg.md")
     p.add_argument("--rerun", default=None, help="why a confirmatory analysis that already ran runs again")
     p.set_defaults(run=_cmd_confirm)
+    p = sub.add_parser("redact", help="take text the repository must not show out of an investigation's file")
+    p.add_argument("investigation")
+    p.add_argument("--file", default="prereg.md", help="the file, relative to the investigation's folder")
+    p.add_argument("--replace", nargs=2, action="append", required=True, metavar=("OLD", "NEW"),
+                   help="replace every OLD with NEW; repeat for more")
+    p.set_defaults(run=_cmd_redact)
     p = sub.add_parser("private", help="print (and make) the private folder")
     p.add_argument("investigation", nargs="?")
     p.set_defaults(run=_cmd_private)

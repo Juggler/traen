@@ -39,7 +39,8 @@ catches far more than one that reads the paper alone.
 Work through each of these, and record for each what you checked and what you found:
 
 - **Time and leakage.** Did anything fitted, tuned or explored see the held-out data? Were thresholds, windows or
-  exclusions chosen after looking?
+  exclusions chosen after looking? Compare the private folder's file times with the ledger's freeze: a held-out
+  export older than the freeze was in hand before the plan was.
 - **The plan.** Is the confirmatory analysis the one frozen? Count the forking paths around it: metrics, windows,
   subsets, models tried. A claim selected from many tries needs a correction or a fresh holdout.
 - **Baselines.** Is it compared with traen's current method and with something naive? Is the baseline given a fair
@@ -48,7 +49,8 @@ Work through each of these, and record for each what you checked and what you fo
   change in the athlete's habits, regression to the mean, selection of sessions, survivorship. Test the most
   plausible one yourself.
 - **Uncertainty.** Are intervals reported, and do they respect autocorrelation (effective n, block methods)? Is
-  the effect larger than the noise floor and than a change that would matter?
+  the effect larger than the noise floor and than a change that would matter? Could the frozen design have decided
+  at all: simulate it under its own hypothesis. A negative from a test that could not have passed is not earned.
 - **Robustness.** Perturb what the result should not depend on: another window, missing or noisier data, another
   reasonable threshold, the other athlete or dataset where one exists.
 - **Scope.** One athlete is one athlete. Is a population claim made from n = 1, a causal claim from a correlation,
@@ -58,6 +60,9 @@ Work through each of these, and record for each what you checked and what you fo
   to traen is engineering, which can still be valuable.
 - **Your own test.** Design and run at least one new analysis aimed at breaking the claim. Scratch code goes in
   the investigation's `review/` folder; anything carrying an athlete's values goes to the private folder.
+- **Data rules.** Nothing in the investigation's folder or its ledger lines may carry an athlete's values, a date
+  tied to them or their text (research/README.md, "Data"). List each slip in `review.md` by file and line without
+  repeating it; the principal redacts.
 
 Agreement with the researcher, with another model or with a plausible story is not evidence. A finding that an
 existing metric, method or assumption does not work can score as high as any other when it is well supported.

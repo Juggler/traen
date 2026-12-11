@@ -48,6 +48,8 @@ You decide when to read, reason, build, run, delegate, reconsider or stop. What 
   baseline, analysis, decision rule), frozen with `python -m research.lab register <id>`, and its confirmatory
   analysis runs once with `python -m research.lab confirm <id> --name <name> -- <command>` on data the
   exploration did not touch (later time, or another athlete). Seeing the held-out data twice is on the record.
+  Before freezing, estimate what the design can decide (the prereg's "Power"): in the pilot, a frozen test that
+  had about a 30 % chance of passing even if its hypothesis was true was spent on a held-out year.
 - **Baselines.** Compare against traen's current method where one exists (its outputs are in the data; its code
   is in `traen/`) and against something naive. Traen's method is a baseline, not the truth.
 - **Uncertainty and dependence.** Days are autocorrelated; one athlete is n = 1. Use `research/lab/stats.py`
@@ -77,16 +79,19 @@ evidence.
   athlete's values go in the private folder (`python -m research.lab private <id>`). What you write in
   `research/` is method and result at the level the README allows: counts, comparisons between methods, test
   statistics and intervals of differences; never an athlete's own values, dates tied to them, or their text.
+  A plan, a log or a command line names such a date by its rule ("the first day traen holds a threshold speed")
+  and lets the script find it in the private data. A frozen prereg cannot be edited: if one slipped, say so in
+  your return, and the principal redacts it (`python -m research.lab redact`).
 - **No commits.** The principal commits. Never `git add -A`, `git stash`, `git checkout` or `git reset`: other
   agents work in this checkout.
 - **Budget.** Your brief states it. Stop at it, or earlier when your question is answered or dead.
 
 ## Finish
 
-Keep your folder's `README.md` current (its front matter `status`: open, finding, negative or abandoned) and
-`log.md` complete. If you reached a claim, write `finding.md`: the claim in one or two sentences; its evidence
-level; the frozen prereg and the confirmatory run it rests on; the key numbers at the README's level; what
-would refute it; its limits; the closest prior work. Run `python -m research.lab check` and fix what it reports.
+Keep your folder's `README.md` current (its front matter `status`: open, finding, negative, inconclusive or
+abandoned) and `log.md` complete. If you reached a claim, write `finding.md`: the claim in one or two sentences;
+its evidence level; the frozen prereg and the confirmatory run it rests on; the key numbers at the README's level;
+what would refute it; its limits; the closest prior work. Run `python -m research.lab check` and fix what it reports.
 
 Then return exactly this, and nothing else:
 

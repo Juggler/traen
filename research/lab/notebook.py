@@ -14,9 +14,18 @@
   automated researchers cheated: Anthropic's AAR, 2026, 67 % of the 39 methods flagged).
 - **The private folder** holds whatever may carry an athlete's numbers: confirmatory logs, exports, figures. It is
   `TRAEN_RESEARCH_PRIVATE` or `~/traen-research-private`, and never inside a git work tree (`private_root`).
+- **A redaction** (`redact`) takes out of an investigation's file, a frozen prereg included, text the public
+  repository must not show (a date tied to the athlete, one of their values) that slipped in. The original goes to
+  the private folder, and a `redact` line records the text's hash before and after, so a frozen plan stays
+  verifiable from the private copy while the repository shows the redacted text. The pilot's researchers wrote an
+  athlete's dates into frozen preregs (research/sessions/2026-12-11-pilot.md): a freeze must not force a leak.
 - **`research/` holds text the public repository can show** (`check_tree`): Markdown, code and configuration in
   `TEXT_SUFFIXES`, the ledger, the research environment's lock, each file under `MAX_FILE_BYTES`. Data, figures
-  and archives never enter it, synthetic ones included: commit the generator and its seed instead.
+  and archives never enter it, synthetic ones included: commit the generator and its seed instead. No text names a
+  home folder (`/home/<name>`, `/Users/<name>`, `C:\\Users\\<name>`): on the owner's PC its second part is a person's
+  name, so the ledger records a command free of local paths (`public_command`). Whether a number or a date is an
+  athlete's own is a judgement no check makes: the researcher, the reviewer and the principal make it
+  (research/README.md, "Data").
 
 `check_all` is what the repository's gate runs (`scripts/harness/data_kept.py`, `research-lab`) and what
 `python -m research.lab check` prints.
@@ -29,7 +38,8 @@ import hashlib
 import json
 import os
 import re
-from collections.abc import Iterator
+import sys
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,10 +47,12 @@ ROOT = Path(__file__).resolve().parents[2]
 #: The front matter every investigation's README.md opens with.
 REQUIRED_KEYS = ("id", "question", "lens", "topic", "status", "data", "started")
 #: open: work in progress. finding: a claim waiting for or past review. negative: the investigation ran and the
-#: answer is no (a metric, method or assumption does not do what was hoped), recorded as a result. refuted: a
-#: claim the review or a later test broke. abandoned: stopped before an answer, with the reason in the log.
-#: promoted: a finding the owner took into traen's own process (WORKLOG decision, science/evidence.md).
-STATUSES = ("open", "finding", "negative", "refuted", "abandoned", "promoted")
+#: answer is no (a metric, method or assumption does not do what was hoped), recorded as a result. inconclusive:
+#: the test ran and could not decide (too little power, a confound), with the test that could; two of the pilot's
+#: three investigations ended there. refuted: a claim the review or a later test broke. abandoned: stopped before
+#: an answer, with the reason in the log. promoted: a finding the owner took into traen's own process (WORKLOG
+#: decision, science/evidence.md).
+STATUSES = ("open", "finding", "negative", "inconclusive", "refuted", "abandoned", "promoted")
 #: The data tiers an investigation may name (research/README.md, "Data").
 DATA_TIERS = ("synthetic", "public", "athlete", "none")
 
@@ -54,6 +66,9 @@ MAX_FILE_BYTES = 200_000
 SKIPPED_DIRS = {".venv", "__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache"}
 
 PRIVATE_ENV = "TRAEN_RESEARCH_PRIVATE"
+
+#: An absolute path into a home folder; its second part is usually a person's name.
+_HOME_PATH = re.compile(r"(?:/home/|/Users/|\b[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/))[\w.-][^/\\\s\"'`]*")
 
 _SLUG = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
@@ -182,6 +197,19 @@ def new_investigation(slug: str, *, lens: str, topic: str, question: str, data: 
     return folder
 
 
+def frozen_chains(entries: list[dict]) -> dict[tuple[str, str], list[str]]:
+    """Each frozen file's hashes in ledger order, keyed by (investigation, file): the text as registered, then the
+    text after each redaction of it. The file must hash to the last one."""
+    chains: dict[tuple[str, str], list[str]] = {}
+    for entry in entries:
+        key = (str(entry.get("investigation")), str(entry.get("file")))
+        if entry.get("event") == "prereg" and key not in chains:
+            chains[key] = [str(entry.get("sha256"))]
+        elif entry.get("event") == "redact" and key in chains and entry.get("from_sha256") == chains[key][-1]:
+            chains[key].append(str(entry.get("sha256")))
+    return chains
+
+
 def register(folder: Path, file_name: str = "prereg.md", root: Path | None = None) -> str:
     """Freeze a preregistration: record its hash in the ledger. Registering the same text again is a no-op."""
     path = folder / file_name
@@ -191,30 +219,71 @@ def register(folder: Path, file_name: str = "prereg.md", root: Path | None = Non
     if _PREREG_UNFILLED in text:
         raise LabError(f"{path} still holds the template's placeholder lines: fill it in before freezing it")
     digest = text_sha256(path)
-    for entry in read_ledger(root):
-        if entry.get("event") == "prereg" and entry.get("investigation") == folder.name \
-                and entry.get("file") == file_name:
-            if entry.get("sha256") == digest:
-                return digest
-            raise LabError(f"{folder.name}/{file_name} was registered with other text (ledger line "
-                           f"{entry['_line']}): a frozen prereg never changes; write an amendment file and "
-                           "register that")
+    chain = frozen_chains(read_ledger(root)).get((folder.name, file_name))
+    if chain:
+        if digest in chain:
+            return chain[0]
+        raise LabError(f"{folder.name}/{file_name} was registered with other text: a frozen prereg never changes; "
+                       "write an amendment file and register that")
     append_ledger({"event": "prereg", "investigation": folder.name, "file": file_name, "sha256": digest}, root)
     return digest
 
 
 def registered_prereg(folder: Path, file_name: str, root: Path | None = None) -> str:
-    """The frozen hash of a registered, unchanged prereg; refused when unregistered or edited since."""
+    """The frozen hash of a registered prereg whose text is as frozen (or as last redacted through `redact`);
+    refused when unregistered or edited since."""
     path = folder / file_name
-    for entry in read_ledger(root):
-        if entry.get("event") == "prereg" and entry.get("investigation") == folder.name \
-                and entry.get("file") == file_name:
-            if not path.is_file() or text_sha256(path) != entry.get("sha256"):
-                raise LabError(f"{folder.name}/{file_name} changed after it was registered: a confirmatory run "
-                               "needs the plan exactly as frozen")
-            return entry["sha256"]
-    raise LabError(f"{folder.name}/{file_name} is not registered: run `python -m research.lab register "
-                   f"{folder.name}` before any confirmatory analysis")
+    chain = frozen_chains(read_ledger(root)).get((folder.name, file_name))
+    if not chain:
+        raise LabError(f"{folder.name}/{file_name} is not registered: run `python -m research.lab register "
+                       f"{folder.name}` before any confirmatory analysis")
+    if not path.is_file() or text_sha256(path) != chain[-1]:
+        raise LabError(f"{folder.name}/{file_name} changed after it was registered: a confirmatory run needs the "
+                       "plan exactly as frozen")
+    return chain[0]
+
+
+def redact(folder: Path, file_name: str, replacements: Sequence[tuple[str, str]], root: Path | None = None,
+           environ: dict[str, str] | None = None) -> tuple[str, str]:
+    """Replace text the public repository must not show in one of an investigation's files, frozen or not; the
+    original goes to `<private>/<id>/redacted/`, and a `redact` line records the hashes before and after.
+
+    Refused when a frozen file is not as frozen (or as last redacted), or when a text to replace is absent; the
+    refusal never echoes the text, which may be the private detail itself."""
+    path = (folder / file_name).resolve()
+    if folder.resolve() not in path.parents or not path.is_file():
+        raise LabError(f"{folder.name}/{file_name}: not a file of this investigation")
+    if not replacements:
+        raise LabError("name at least one text to replace: --replace OLD NEW")
+    chain = frozen_chains(read_ledger(root)).get((folder.name, file_name))
+    before = text_sha256(path)
+    if chain and before != chain[-1]:
+        raise LabError(f"{folder.name}/{file_name} changed after it was frozen: restore the frozen text, then redact")
+    original = path.read_bytes()
+    text = original.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    for number, (old, new) in enumerate(replacements, start=1):
+        if not old or old not in text:
+            raise LabError(f"{folder.name}/{file_name}: replacement {number}'s text is not in the file")
+        text = text.replace(old, new)
+    keep = private_root(environ) / folder.name / "redacted"
+    keep.mkdir(parents=True, exist_ok=True)
+    (keep / f"{file_name.replace('/', '_')}.{before[:12]}").write_bytes(original)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    after = text_sha256(path)
+    append_ledger({"event": "redact", "investigation": folder.name, "file": file_name, "from_sha256": before,
+                   "sha256": after, "replacements": len(replacements)}, root)
+    return before, after
+
+
+def public_command(command: Sequence[str], private: Path) -> str:
+    """A command as the ledger keeps it, free of local paths: the private folder written `$LAB_PRIVATE_ROOT`, the
+    interpreter running the lab `python`, the repository's root `.` and the home folder `~`."""
+    text = " ".join(command)
+    for local, public in ((str(private), "$LAB_PRIVATE_ROOT"), (sys.executable, "python"), (str(ROOT), "."),
+                          (str(Path.home()), "~")):
+        if len(local) > 1:
+            text = text.replace(local, public)
+    return text
 
 
 def earlier_confirms(folder: Path, name: str, root: Path | None = None) -> list[dict]:
@@ -246,7 +315,24 @@ def check_tree(root: Path | None = None) -> list[str]:
             elif path.stat().st_size > MAX_FILE_BYTES:
                 offences.append(f"{rel}: {path.stat().st_size:,} bytes, over {MAX_FILE_BYTES:,}: output belongs "
                                 "in the private folder")
+    for path in _text_files(base):
+        for number, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines(), start=1):
+            if _HOME_PATH.search(line):
+                offences.append(f"{path.relative_to(base.parent).as_posix()}:{number}: names a home folder; write a "
+                                "path from the repository's root, `~` or `$LAB_PRIVATE_ROOT`")
+                break
     return offences
+
+
+def _text_files(base: Path) -> Iterator[Path]:
+    """The text research/ shows (its notes, code and ledger), not the lock or tool folders."""
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIPPED_DIRS)
+        for name in sorted(filenames):
+            path = Path(dirpath) / name
+            if path.suffix.lower() in TEXT_SUFFIXES or (path.parent == base and name == LEDGER_NAME):
+                if path.stat().st_size <= MAX_FILE_BYTES * 5:
+                    yield path
 
 
 def check_investigations(root: Path | None = None) -> list[str]:
@@ -271,12 +357,15 @@ def check_investigations(root: Path | None = None) -> list[str]:
 
 
 def check_ledger(root: Path | None = None) -> list[str]:
-    """Every frozen prereg is unchanged, and every confirmatory run names a prereg registered before it."""
+    """Every frozen prereg is as frozen or as last redacted through `redact`, every redaction starts from its file's
+    current text, and every confirmatory run names a prereg registered before it."""
     try:
         entries = read_ledger(root)
     except LabError as exc:
         return [f"research/{exc}"]
     offences: list[str] = []
+    chains: dict[tuple[str, str], list[str]] = {}
+    first_line: dict[tuple[str, str], int] = {}
     frozen: dict[str, set[str]] = {}
     for entry in entries:
         where = f"research/{LEDGER_NAME} line {entry['_line']}"
@@ -285,21 +374,37 @@ def check_ledger(root: Path | None = None) -> list[str]:
         if not isinstance(investigation, str) or not investigation:
             offences.append(f"{where}: names no investigation")
             continue
-        folder = investigations_dir(root) / investigation
+        key = (investigation, str(entry.get("file", "")))
         if event == "prereg":
-            path = folder / str(entry.get("file", ""))
-            if not path.is_file():
-                offences.append(f"{where}: {investigation}/{entry.get('file')} is gone; a frozen prereg stays")
-            elif text_sha256(path) != entry.get("sha256"):
-                offences.append(f"{where}: {investigation}/{entry.get('file')} changed after it was frozen; "
-                                "restore it and put the change in an amendment file")
+            if key in chains:
+                if entry.get("sha256") not in chains[key]:
+                    offences.append(f"{where}: {investigation}/{key[1]} registered a second time with other text")
+                continue
+            chains[key] = [str(entry.get("sha256"))]
+            first_line[key] = entry["_line"]
             frozen.setdefault(investigation, set()).add(str(entry.get("sha256")))
+        elif event == "redact":
+            if key in chains:
+                if entry.get("from_sha256") != chains[key][-1]:
+                    offences.append(f"{where}: redacts {investigation}/{key[1]} from a text that was not its "
+                                    "current one")
+                else:
+                    chains[key].append(str(entry.get("sha256")))
         elif event == "confirm":
             if entry.get("prereg_sha256") not in frozen.get(investigation, set()):
                 offences.append(f"{where}: a confirmatory run of {investigation} under no prereg registered "
                                 "before it")
         else:
             offences.append(f"{where}: unknown event {event!r}")
+    for key, chain in chains.items():
+        where = f"research/{LEDGER_NAME} line {first_line[key]}"
+        path = investigations_dir(root) / key[0] / key[1]
+        if not path.is_file():
+            offences.append(f"{where}: {key[0]}/{key[1]} is gone; a frozen prereg stays")
+        elif text_sha256(path) != chain[-1]:
+            offences.append(f"{where}: {key[0]}/{key[1]} changed after it was frozen; restore it, put a change of "
+                            "plan in an amendment file and take out private text with `python -m research.lab "
+                            "redact`")
     return offences
 
 
@@ -349,7 +454,9 @@ A change of plan is a new file (`prereg-amendment-1.md`), registered on its own,
 
 ## Data and split
 {_PREREG_UNFILLED} Source and tier; the exploration window and the held-out window (or independent data) the
-confirmatory analysis uses; what is excluded and why.
+confirmatory analysis uses; what is excluded and why. Name a window by a calendar boundary or by its rule ("from
+the first day traen holds a threshold speed"), never by a date tied to the athlete (a test, an illness, a race):
+the script finds that date in the private data, and this file is public once frozen.
 
 ## Baseline
 {_PREREG_UNFILLED} What the claim is compared with: traen's current method where one exists, and a naive one.
@@ -357,6 +464,11 @@ confirmatory analysis uses; what is excluded and why.
 ## Analysis
 {_PREREG_UNFILLED} The exact procedure, the primary metric, the test or interval, how many comparisons and their
 correction, the script that runs it.
+
+## Power
+{_PREREG_UNFILLED} What this design can decide: the effect it has a fair chance to detect, or the bound it can set,
+on the held-out data's size and spread (simulate it on the exploration data where no formula fits). A design that
+cannot decide is redesigned or dropped, not run.
 
 ## Decision rule
 {_PREREG_UNFILLED} What result supports, refutes or leaves the hypothesis undecided.

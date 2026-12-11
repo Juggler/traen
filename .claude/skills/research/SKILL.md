@@ -65,10 +65,14 @@ Other investigations this session (do not open them until your own prereg is fro
 Budget: <work time, confirmatory analyses, model-API spend>
 ```
 
+State a fact about the data in a brief only once you have checked it in the data: the pilot's briefs said the
+public streams were sampled at 5 s, most are at 1 s, and a researcher's summariser trusted the brief.
+
 ## 4. Triage
 
-Read each report and its folder, not just the report. For each investigation decide, and write in the session
-file with the reason: review it, continue it (a second round with a sharper question or more budget), or stop
+Read each report and its folder, not just the report, and read new text for athlete-tied dates and values now:
+a frozen prereg that carries one is redacted (step 6) before a reviewer reads it. For each investigation decide,
+and write in the session file with the reason: review it, continue it (a second round with a sharper question or more budget), or stop
 it. A second round may open the forum: researchers may now read each other's folders, or one may be asked to
 attack another's claim. Allocate effort to evidence, not to eloquence; a direction producing only prose gets
 stopped.
@@ -83,12 +87,17 @@ also run `sport-science-reviewer` on it. For a finding the owner may want to act
 
 ## 6. Record
 
-- Each investigation's README front matter carries its status after review (finding, negative, refuted,
-  abandoned), and its summary the verdict with a pointer to `review.md`.
+- Each investigation's README front matter carries its status after review (finding, negative, inconclusive,
+  refuted, abandoned), and its summary the verdict with a pointer to `review.md`.
 - `research/findings.md`: one line per finding and per negative result, with its verdict and scores.
 - `research/agenda.md`: the threads to continue, the questions researchers set aside, the directions abandoned
   and why, and what the next session should do first.
 - The session file: what was launched, decided and found, and your honest assessment (step 8).
+- Read every new or changed file under `research/` for an athlete's values, dates tied to them and their text,
+  the reviewers' lists of slips included: the check sees file types, sizes and home-folder paths, never whether a
+  number is someone's. Take a slip out with `python -m research.lab redact <id> --file <f> --replace OLD NEW` (a
+  frozen prereg too: the original stays private and verifiable), and say in the session file what kind of text
+  was redacted, never the text.
 - Run `python -m research.lab check` and fix what it reports. Commit on a `claude/` branch, staging the paths
   explicitly, and open a pull request (the lab's notebook is text and code; `AGENTS.md`, "Branch, PR and sync
   workflow").

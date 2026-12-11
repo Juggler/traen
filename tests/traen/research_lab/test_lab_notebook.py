@@ -155,3 +155,70 @@ def test_an_investigation_needs_its_front_matter_and_a_known_status(lab):
     assert any("status 'exciting'" in o for o in nb.check_investigations(lab))
     readme.write_text("# no front matter\n", encoding="utf-8")
     assert any("no front matter" in o for o in nb.check_investigations(lab))
+
+
+def test_a_redaction_keeps_a_frozen_prereg_verifiable_and_usable(lab, capsys):
+    folder = _new(lab)
+    (folder / "prereg.md").write_text("# Preregistration\n\nHeld out: from the athlete's test on 2031-05-04.\n",
+                                      encoding="utf-8")
+    frozen = nb.register(folder, root=lab)
+    assert cli.main(["redact", folder.name, "--replace", "on 2031-05-04", "on [an athlete-tied date]"]) == 0
+    text = (folder / "prereg.md").read_text(encoding="utf-8")
+    assert "2031-05-04" not in text and "[an athlete-tied date]" in text
+    kept = list((nb.private_root() / folder.name / "redacted").iterdir())
+    assert len(kept) == 1 and nb.text_sha256(kept[0]) == frozen  # the original, verifiable against the freeze
+    redaction = nb.read_ledger(lab)[-1]
+    assert redaction["event"] == "redact" and redaction["from_sha256"] == frozen
+    assert redaction["sha256"] == nb.text_sha256(folder / "prereg.md")
+    assert nb.check_all(lab) == []
+    assert nb.registered_prereg(folder, "prereg.md", root=lab) == frozen  # a confirm still names the plan as frozen
+    assert nb.register(folder, root=lab) == frozen  # the redacted text registers as the same plan
+    assert cli.main(["confirm", folder.name, "--name", "primary", "--", sys.executable, "-c", "print(1)"]) == 0
+    assert nb.read_ledger(lab)[-1]["prereg_sha256"] == frozen
+    (folder / "prereg.md").write_text(text + "A quiet change.\n", encoding="utf-8")
+    assert any("changed after it was frozen" in o for o in nb.check_ledger(lab))
+    with pytest.raises(nb.LabError, match="restore the frozen text"):
+        nb.redact(folder, "prereg.md", [("quiet", "loud")], root=lab)
+
+
+def test_a_redaction_never_echoes_the_text_it_could_not_find(lab):
+    folder = _new(lab)
+    with pytest.raises(nb.LabError) as refusal:
+        nb.redact(folder, "log.md", [("resting HR 41 on 2031-05-04", "x")], root=lab)
+    assert "2031" not in str(refusal.value) and "41" not in str(refusal.value)
+    with pytest.raises(nb.LabError, match="not a file of this investigation"):
+        nb.redact(folder, "../../ledger.jsonl", [("a", "b")], root=lab)
+
+
+def test_a_redaction_of_an_unfrozen_file_is_recorded_too(lab):
+    folder = _new(lab)
+    log = folder / "log.md"
+    log.write_text(log.read_text(encoding="utf-8") + "\nIll from 2031-05-04.\n", encoding="utf-8")
+    nb.redact(folder, "log.md", [("Ill from 2031-05-04.", "[redacted]")], root=lab)
+    assert "2031" not in log.read_text(encoding="utf-8")
+    assert nb.read_ledger(lab)[-1]["event"] == "redact" and nb.check_all(lab) == []
+
+
+def test_the_ledger_records_a_command_without_local_paths(lab, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home" / "someone"))
+    private = nb.private_root()
+    command = [sys.executable, str(lab / "research" / "run.py"), str(private / "inv" / "data.csv"),
+               str(Path.home() / "cache" / "a.zip")]
+    recorded = nb.public_command(command, private).replace("\\", "/")
+    assert recorded == "python ./research/run.py $LAB_PRIVATE_ROOT/inv/data.csv ~/cache/a.zip"
+
+
+@pytest.mark.parametrize("line,offends", [
+    ("python run.py /home/jane/traen-research-private/x.csv", True),
+    ("C:\\\\Users\\\\Jane Doe\\\\traen-research-private", True),
+    ("see /Users/jdoe/cache", True),
+    ("the private folder, `~/traen-research-private` or `$LAB_PRIVATE_ROOT`", False),
+    ("a home folder (`/home/<name>`)", False),
+])
+def test_research_text_never_names_a_home_folder(lab, line, offends):
+    folder = _new(lab)
+    (folder / "notes.md").write_text(f"# Notes\n\n{line}\n", encoding="utf-8")
+    offences = nb.check_tree(lab)
+    assert bool(offences) is offends
+    if offends:
+        assert "notes.md:3: names a home folder" in offences[0] and "jane" not in offences[0].lower()

@@ -61,9 +61,10 @@ progress. The procedure is the skill's; the researchers' work inside it is not p
 
 - `python -m research.lab` (`research/lab/`, standard library only): `new` starts an investigation, `register`
   freezes a preregistration, `confirm` runs one confirmatory analysis under it and keeps its output privately,
-  `private` names the private folder, `status` lists investigations with the spread of lenses and topics, `check`
-  runs the lab's rules. The rules and their reasons are `research/lab/notebook.py`'s docstring; the repository's
-  gate runs them as `research-lab`.
+  `redact` takes text the repository must not show out of an investigation's file (a frozen prereg too, its
+  original kept privately and both hashes in the ledger), `private` names the private folder, `status` lists
+  investigations with the spread of lenses and topics, `check` runs the lab's rules. The rules and their reasons
+  are `research/lab/notebook.py`'s docstring; the repository's gate runs them as `research-lab`.
 - `research/lab/stats.py`: time-ordered splits, effective sample size, block bootstrap intervals, a paired
   sign-flip test for comparing methods on the same days, Holm and Benjamini-Hochberg, e-values for sequential
   falsification.
@@ -86,6 +87,9 @@ individual-level claims only.
 
 - a hypothesis and an analysis plan frozen before the confirmatory result was seen (`prereg.md`,
   `python -m research.lab register`), with what would refute it;
+- a design that could decide: the prereg's "Power" says what effect it could detect or what bound it could set on
+  the held-out data (in the pilot, a test with about a 30 % chance of passing under its own hypothesis spent a
+  held-out year and ended `inconclusive`);
 - a confirmatory analysis on data the exploration did not touch: a later stretch of time, or another athlete or
   dataset, run once (`python -m research.lab confirm`); a rerun states its reason in the ledger, and a held-out
   stretch once looked at is spent: the next confirmation needs new data;
@@ -112,6 +116,9 @@ same data must be able to re-run it.
 reads: counts; comparisons between methods (a ratio of errors, a difference in skill); test statistics, p- and
 e-values, intervals of differences. Never the athlete's own values (heart rates, paces, powers, thresholds, HRV,
 weights, sleep), dates tied to them, trajectories, figures, or his words. When in doubt, it stays private.
+A plan, a log or a command names such a date by its rule ("the first day traen holds a threshold speed") and the
+script finds it in the private data; the ledger records commands free of local paths. A slip is redacted with
+`python -m research.lab redact`, never edited quietly: a frozen plan stays verifiable from the private original.
 
 **The private folder** (`TRAEN_RESEARCH_PRIVATE`, else `~/traen-research-private`, refused inside a git work
 tree) holds exports, logs, figures and anything else that may carry those values. In a cloud session it lives in
@@ -126,13 +133,14 @@ question needs them (`CLAUDE.md`, D208).
 snapshot: at most 2,000 rows and 40,000 characters an answer, so page by date and select columns; titles are
 free text and are left out). Save what is fetched to the private folder and analyse it there.
 
-**Public data reachable today.** GoldenCheetah OpenData's example athlete, in the project's GitHub repository
-(`git clone --depth 1 https://github.com/GoldenCheetah/OpenData`, `examples/*.zip`): one anonymised male
-cyclist, 731 activities from 2005 to 2017, mostly rides with heart rate, some with power, each a CSV stream at
-5 s. Cite Liversedge (2020), GoldenCheetah OpenData Project, OSF, doi:10.17605/OSF.IO/6HFPZ. The pages read
-state no data licence: use it for research, never commit or redistribute it. The full OpenData (thousands of
-athletes, on OSF) and other candidates (Simula's PMData; Lövdal et al.'s competitive runners; PhysioNet's
-treadmill tests) need their hosts allowed, or a local session.
+**Public data reachable today.** GoldenCheetah OpenData's example athlete, in the project's GitHub repository (`git
+clone --depth 1 https://github.com/GoldenCheetah/OpenData`, `examples/*.zip`): one anonymised male cyclist, 731
+activities from 2005 to 2017, mostly rides with heart rate, some with power, each a CSV stream, most at 1 s and some
+at 5 s or about 1.26 s: read the interval from `secs` (the pilot's brief said 5 s and a summariser trusted it). Cite
+Liversedge (2020), GoldenCheetah OpenData Project, OSF, doi:10.17605/OSF.IO/6HFPZ. The pages read state no data
+licence: use it for research, never commit or redistribute it. The full OpenData (thousands of athletes, on OSF) and
+other candidates (Simula's PMData; Lövdal et al.'s competitive runners; PhysioNet's treadmill tests) need their
+hosts allowed, or a local session.
 
 ## Review
 
