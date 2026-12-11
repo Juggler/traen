@@ -6,6 +6,9 @@ import { activityStore } from "../activity.svelte.js";
 import { resetShoeWrites, shoeWrites } from "../shoes.svelte.js";
 import { grey, planned, soft } from "../fixtures/shoes.js";
 import { json } from "../testing.js";
+import { DESK_QUERY, WIDE_QUERY } from "../desk.js";
+import { sessionNav } from "../sessionNav.svelte.js";
+import { inbox } from "../inbox.svelte.js";
 
 // Today's week states, mounted (plan-store package 3): the present ISO week as itself, its role
 // and intent from the plan, and the quiet day's words. Invented payloads in TodayPlan's shape.
@@ -97,6 +100,14 @@ describe("Today on the present week", () => {
     expect(target.querySelector(".hero")).toBeNull();
   });
 
+  it("the next session's day and distance read apart, a space each side of the dot", () => {
+    // Svelte dropped the space opening an {#if} block's text: "Sat 12 Dec· ≈ 30 km" (2026-12-11).
+    const next = run("s_next000001", "2027-01-04", { estimated_distance_label: "30 km" });
+    show({ today: "2026-12-21", current_week: "2026-W52", available_weeks: ["2027-W01"], next_session: next,
+           weeks: [week("2026-W52", "2026-12-21", "2026-12-27")] });
+    expect(target.querySelector(".next-date").textContent).toBe("Mon 4 Jan · ≈ 30 km");
+  });
+
   it("no plan yet only without a plan, and no in-app coach", () => {
     show(null);
     expect(title()).toBe("No plan yet");
@@ -184,5 +195,124 @@ describe("a run's shoe line", () => {
     await unmount(app);
     show(day(soft)); // changed on the phone
     expect(target.querySelector(".tshoe").textContent).toBe("Shoe: Soft pair");
+  });
+});
+
+describe("Today on a desktop (DESIGN.md, Desktop)", () => {
+  // A window as wide as `queries` say (desk.js's), as matchMedia answers them; jsdom draws no layout, so where
+  // the columns stand and that they are top-aligned is the e2e test's (test_today_screen.py).
+  const windowFor = (...queries) => vi.stubGlobal("matchMedia", vi.fn((query) => ({
+    matches: queries.includes(query), media: query, addEventListener() {}, removeEventListener() {},
+  })));
+  const readiness = { as_of: "2026-11-19", read_day: "2026-11-19", summary: "HRV, resting HR and sleep are within your usual range.",
+                      metrics: [{ key: "hrv", label: "HRV", value: "60 ms" }] };
+  const mobility = run("s_mob0000001", "2026-11-19", { title: "Hip mobility", duration_min: 10 });
+  const thursday = () => ({ today: "2026-11-19", current_week: "2026-W47", available_weeks: ["2026-W47"],
+    next_session: run("s_fri0000001", "2026-11-20"),
+    weeks: [week("2026-W47", "2026-11-16", "2026-11-22", { sessions: [
+      run("s_thu0000001", "2026-11-19", { status: "today", title: "Tempo run" }), mobility,
+      run("s_fri0000001", "2026-11-20", { title: "Sweet-spot ride", sport: "bike", duration_min: 90, key: true }),
+      run("s_sat0000001", "2026-11-21", { title: "Long run", duration_min: 100 }),
+      run("s_sat0000002", "2026-11-21", { title: "Ankle routine", duration_min: 10 }),
+    ] })] });
+  // Two recorded activities, so the recent activities' card is drawn.
+  const recorded = [1, 2].map((i) => ({ key: `70${i}`, sport: "run", title: `Run ${i}`, date: "2026-11-18",
+                                        duration_min: 40, distance_km: 8 }));
+  beforeEach(() => {
+    fetch.mockImplementation(async () => json({ activities: recorded }));
+    Object.assign(activityStore, { index: [], indexLimit: 0, indexError: null });
+  });
+  afterEach(() => { inbox.items = []; sessionNav.openId = null; });
+  const mounted = async (plan, ready = readiness) => {
+    app = mount(Today, { target, props: { plan, readiness: ready } });
+    flushSync();
+    await vi.waitFor(() => expect(target.querySelectorAll("div.list > .row")).toHaveLength(2));
+  };
+  // Each column's parts, by what heads them (the day's cards are its list, `days`).
+  const columns = () => [...target.querySelectorAll(".page > .col")].map((col) => [...col.children].map((el) =>
+    el.classList.contains("checkins") ? "check-ins" : el.querySelector("h2")?.textContent.trim() ?? el.classList[0]));
+
+  it("from 1600 px: the day, the week, then the body and what comes next, each in the phone's order", async () => {
+    windowFor(DESK_QUERY, WIDE_QUERY);
+    await mounted(thursday());
+    expect(target.querySelector(".page").classList.contains("wide")).toBe(true);
+    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work"], ["This week", "Recent activities"],
+                               ["Overnight", "Coming up"]]);
+  });
+
+  it("from 1280 px: the day and Overnight, then the week, coming up and recent", async () => {
+    windowFor(DESK_QUERY);
+    await mounted(thursday());
+    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work", "Overnight"],
+                               ["This week", "Coming up", "Recent activities"]]);
+  });
+
+  it("below 1280 px: the phone's one column, and nothing coming up", async () => {
+    await mounted(thursday());
+    expect(target.querySelector(".page").classList.contains("desk")).toBe(false);
+    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "This week", "Daily work", "Recent activities", "Overnight"]]);
+    expect(target.querySelector("#coming-h")).toBeNull();
+  });
+
+  it("coming up lists the sessions after today, their day, time, distance and key, each opening its session", async () => {
+    windowFor(DESK_QUERY, WIDE_QUERY);
+    await mounted(thursday());
+    const rows = [...target.querySelectorAll("[aria-labelledby=coming-h] .crow")];
+    expect(rows.map((r) => r.querySelector(".cttl").textContent))
+      .toEqual(["Sweet-spot ride, Bike", "Long run, Run", "Ankle routine, Run"]);
+    expect(rows.map((r) => r.querySelector(".cmeta").textContent))
+      .toEqual(["Fri 20 Nov · 1:30 h · Key", "Sat 21 Nov · 1:40 h", "Sat 21 Nov · 10 min"]);
+    rows[1].click();
+    expect(sessionNav.openId).toBe("s_sat0000001");
+  });
+
+  it("a day with nothing after it in the payload draws no coming up", async () => {
+    windowFor(DESK_QUERY, WIDE_QUERY);
+    const plan = thursday();
+    plan.next_session = null;
+    plan.weeks[0].sessions = plan.weeks[0].sessions.slice(0, 2);
+    await mounted(plan);
+    expect(target.querySelector("#coming-h")).toBeNull();
+    expect(columns()[2]).toEqual(["Overnight"]);
+  });
+
+  it("from 1600 px with no Overnight and nothing coming up: two columns, never an empty third", async () => {
+    windowFor(DESK_QUERY, WIDE_QUERY);
+    const plan = thursday();
+    plan.next_session = null;
+    plan.weeks[0].sessions = plan.weeks[0].sessions.slice(0, 2);
+    await mounted(plan, null);
+    expect(target.querySelector(".page").classList.contains("wide")).toBe(false);
+    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work"], ["This week", "Recent activities"]]);
+  });
+
+  it("a window resized across 1280 and 1600 px moves the cards, never the day's check-ins", async () => {
+    // A window whose width the test sets: matchMedia answers from it, and tells its listeners when it changes.
+    let width = 1700;
+    const listeners = new Set();
+    const minOf = (query) => Number(query.match(/min-width: (\d+)px/)[1]);
+    vi.stubGlobal("matchMedia", vi.fn((query) => ({
+      get matches() { return width >= minOf(query); }, media: query,
+      addEventListener: (_, f) => listeners.add(f), removeEventListener: (_, f) => listeners.delete(f),
+    })));
+    const resize = (w) => { width = w; for (const f of [...listeners]) f(new Event("change")); flushSync(); };
+    inbox.items = [{ id: "q_knee", kind: "scale_0_10", title: "Left knee pain 0-10?", body: null, answer: null, answered: false }];
+    await mounted(thursday());
+    const checkIn = target.querySelector("[data-inbox-item=q_knee]");
+    expect(columns()).toHaveLength(3);
+    resize(1400);
+    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work", "Overnight"],
+                               ["This week", "Coming up", "Recent activities"]]);
+    resize(1000);
+    expect(columns()).toHaveLength(1);
+    expect(target.querySelector("#coming-h")).toBeNull();
+    expect(target.querySelector("[data-inbox-item=q_knee]")).toBe(checkIn);
+  });
+
+  it("before the first plan: the day's column alone, its check-ins under it", () => {
+    windowFor(DESK_QUERY, WIDE_QUERY);
+    app = mount(Today, { target, props: { plan: null } });
+    flushSync();
+    expect(columns()).toEqual([["No plan yet", "check-ins"]]);
   });
 });

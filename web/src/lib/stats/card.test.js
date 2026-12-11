@@ -3,7 +3,8 @@
 // photo (WP24); the browser suite holds that on the screen (test_screen_floor.py).
 import { describe, expect, it } from "vitest";
 import {
-  cardViews, chipRows, chosenOption, chosenRange, drawable, isCard, optionText, rememberChoice, rememberedChoice,
+  cardViews, chipLines, chipRows, chosenOption, chosenRange, drawable, isCard, optionText, rememberChoice,
+  rememberedChoice,
 } from "./card.js";
 
 const OPTIONS = [
@@ -95,6 +96,23 @@ describe("the chip rows", () => {
 
   it("are none for a view with none", () => {
     expect(chipRows({ options: OPTIONS }, OPTIONS[0])).toEqual([]);
+  });
+});
+
+describe("the chips beside the title", () => {
+  const keys = (lines) => lines.map((line) => line.map((row) => row.key));
+  it("put a first row of two on a line of its own, the second beside the ranges", () => {
+    expect(keys(chipLines(VOLUME.rows, true))).toEqual([["sport"], ["measure"]]);
+    expect(keys(chipLines(VOLUME.rows, false))).toEqual([["sport"], ["measure"]]);
+  });
+
+  it("keep one row on one line with the ranges, and give ranges alone a line", () => {
+    expect(keys(chipLines(VOLUME.rows.slice(0, 1), true))).toEqual([["sport"]]);
+    expect(keys(chipLines([], true))).toEqual([[]]);
+  });
+
+  it("are no line at all with neither chips nor ranges", () => {
+    expect(chipLines([], false)).toEqual([]);
   });
 });
 

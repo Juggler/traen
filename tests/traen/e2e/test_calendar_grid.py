@@ -6,9 +6,12 @@ synthetic athlete with a nine-session week (`nine_sessions=True`) and the two fi
 progressed one holding every state a tile takes:
 
 - at 1360, 1440, 1920 and 3440 px wide the grid shows its four rows, the page never scrolls sideways,
-  the grid stops at 1840 px, and every figure on a tile and in a week's column is whole: no item runs
-  past the line it sits on (an item that does not fit goes whole to the next line), and the week's
-  figures stay inside their column;
+  the grid stops at 1840 px, the week's column takes 17 % of it between 208 and 300 px, and every
+  figure on a tile and in a week's column is whole: no item runs past the line it sits on (an item that
+  does not fit goes whole to the next line), and the week's figures stay inside their column;
+- the steps say where they go ("Previous 4 weeks", "Next 4 weeks"), "This week" comes before them when
+  this week is not a row, so they keep their place, and today's cell wears the accent's area tint with a
+  filled "Today" mark on its date (DESIGN.md, "Desktop");
 - a tile opens its session in the side sheet, over a scrim that covers the side navigation too,
   focus inside it; Escape closes it and gives the focus back to the tile;
 - a tick in the sheet (Mark completed) leaves the tile saying Done, the server's write accepted;
@@ -84,18 +87,21 @@ _CUT = """() => {
   }
   for (const col of document.querySelectorAll('section.wrow .wcol')) {
     const box = inner(col);
-    for (const el of col.querySelectorAll('.fig, .lv > *, .line, .lw, .wphase, .wname')) {
+    for (const el of col.querySelectorAll('.time, .tss, .lv > *, .line, .lw, .wphase, .wname')) {
       if (el.getBoundingClientRect().right > box.right + 0.5) cut.push(`week column "${el.innerText}" past its column`);
     }
   }
   return cut;
 }"""
 
-#: The grid's box and the window's.
+#: The grid's box and the window's, and the width of a week's column.
 _GRID_BOX = """() => {
   const r = document.querySelector('.cgrid').getBoundingClientRect();
   const main = document.querySelector('main.content').getBoundingClientRect();
-  return { width: r.width, left: r.left - main.left, right: main.right - r.right };
+  const sheet = document.querySelector('.gsheet').getBoundingClientRect();
+  const week = document.querySelector('section.wrow .wside').getBoundingClientRect();
+  return { width: r.width, left: r.left - main.left, right: main.right - r.right,
+           sheet: sheet.width, week: week.width };
 }"""
 
 
@@ -112,6 +118,8 @@ def test_the_grid_fits_every_wide_screen_with_its_figures_whole(page_factory, da
     box = page.evaluate(_GRID_BOX)
     assert box["width"] <= GRID_MAX_PX + 0.5, f"the grid is {box['width']:.0f}px wide, past its {GRID_MAX_PX}"
     assert abs(box["left"] - box["right"]) <= 2, f"the grid is not centred: {box}"
+    week = min(max(208, 0.17 * box["sheet"]), 300)
+    assert abs(box["week"] - week) <= 1, f"the week's column is {box['week']:.0f}px of a {box['sheet']:.0f}px sheet"
     cut = page.evaluate(_CUT)
     assert not cut, f"figures cut at {viewport['width']} px:\n" + "\n".join(cut)
     unnamed = page.evaluate(UNNAMED)
@@ -125,6 +133,73 @@ def test_the_grid_fits_every_wide_screen_with_its_figures_whole(page_factory, da
         words = {re.sub(r"^[,\s]+", "", w).strip() for w in page.locator("section.wrow .tile .st").all_inner_texts()}
         for word in ("Done", "Partial", "Modified", "Missed"):
             assert word in words, f"no tile says {word}: {sorted(words)}"
+
+
+#: What today's cell and its mark are painted with, and what the tokens resolve to.
+_TODAY = """() => {
+  const css = getComputedStyle(document.documentElement);
+  const resolve = (token) => {
+    const probe = document.createElement('i');
+    probe.style.color = `var(${token})`;
+    document.body.append(probe);
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  };
+  const cell = document.querySelector('section.wrow li.day.today');
+  const mark = cell?.querySelector('.tword');
+  return {
+    cells: document.querySelectorAll('section.wrow li.day.today').length,
+    cell: cell && getComputedStyle(cell).backgroundColor, tint: resolve('--accent-area'),
+    mark: mark && mark.innerText, fill: mark && getComputedStyle(mark).backgroundColor,
+    fillToken: resolve('--accent-text'),
+    ink: mark && getComputedStyle(mark).color, inkToken: resolve('--on-accent'),
+    weight: mark && Number(getComputedStyle(mark).fontWeight), defined: !!css.getPropertyValue('--accent-area').trim(),
+  };
+}"""
+
+
+def test_the_steps_say_where_they_go_keep_their_place_and_today_is_marked(page_factory, dashboard_url, shared_seed):
+    """1440 x 900: the steps name where they go, as 44 px targets in the keyboard's order; away from this week
+    "This week" comes first, so Previous and Next stand where they stood, and it goes back. Today's cell wears
+    the accent's area tint, its date a filled "Today" mark, white and bold on the text accent."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, nine_sessions=True, fixed_weeks=True)
+    page = page_factory(viewport={"width": 1440, "height": 900})
+    _open_grid(page, dashboard_url)
+    steps = page.locator(".gsteps button")
+    expect(steps).to_have_text(["Previous 4 weeks", "Next 4 weeks"])
+    expect(page.get_by_role("button", name="Previous 4 weeks", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Next 4 weeks", exact=True)).to_be_visible()
+    placed = {s.get_attribute("data-step"): s.bounding_box() for s in steps.all()}
+
+    today = page.evaluate(_TODAY)
+    assert today["defined"] and today["cells"] == 1, today
+    assert today["cell"] == today["tint"], f"today's cell is {today['cell']}, not the accent's area tint"
+    assert today["mark"] == "Today" and today["weight"] >= 700, today
+    assert (today["fill"], today["ink"]) == (today["fillToken"], today["inkToken"]), today
+
+    _open_grid(page, dashboard_url, _route("progressed"))
+    expect(steps).to_have_text(["This week", "Previous 4 weeks", "Next 4 weeks"])
+    expect(page.locator("section.wrow li.day.today")).to_have_count(0)
+    for which in ("earlier", "later"):
+        box = page.locator(f'[data-step="{which}"]').bounding_box()
+        assert abs(box["x"] - placed[which]["x"]) <= 0.5, f"{which} moved when This week came: {box} {placed[which]}"
+    for step in steps.all():
+        size = step.bounding_box()
+        assert size["height"] >= 43.5 and size["width"] >= 43.5, f"a step is {size['width']}x{size['height']} px"
+    page.keyboard.press("Tab")  # into the page: the first stop the steps can be reached from
+    names = []
+    for _ in range(30):
+        name = page.evaluate("() => document.activeElement.closest('.gsteps') && document.activeElement.innerText")
+        if name:
+            names.append(name.strip())
+        if len(names) == 3:
+            break
+        page.keyboard.press("Tab")
+    assert names == ["This week", "Previous 4 weeks", "Next 4 weeks"], names
+    page.get_by_role("button", name="This week", exact=True).click()
+    expect(page).to_have_url(re.compile(r"#/calendar$"), timeout=TIMEOUT)
+    expect(page.locator("section.wrow li.day.today")).to_have_count(1, timeout=TIMEOUT)
 
 
 def test_a_tile_opens_the_side_sheet_and_escape_gives_the_focus_back(page_factory, dashboard_url, shared_seed):

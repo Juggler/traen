@@ -191,46 +191,40 @@ export function loadLine(load, state, bands = []) {
 const minutes = (value) => (value == null ? null : durationParts(value) ?? { value: "0", unit: "min" });
 
 /**
- * The week's column (D5), the same lines in every row so they scan down the weeks:
+ * The week's column (D5), the same lines in every row so they scan down the weeks, in the order the
+ * desktop's mockup reads them (DESIGN.md, "Desktop"):
  *
  * 1. `title` as the phone names the week ("Last week", "Week 52"), its `role` word, and its `phase`;
- * 2. `lead`, the figures that lead: Trained (a week begun) as hours and TSS done, everything done
- *    (unplanned and commutes included); else Planned (a week ahead); else the hours a role aims for;
- * 3. `aside`, under it on a week begun: Planned (`8:15 h`, `≈ 460 TSS`), or the hours aimed for;
- * 4. `count`: "3 of 7 done" on a week begun (the phone's count, `doneAsPlanned`), "8 sessions" ahead,
- *    and `standing`, the time the week's standing commitments are expected to take over all seven
- *    days ("2:30 h standing", `commitment_minutes`), which Planned counts though the row draws them
- *    from today on; with none expected, the items the row says Standing on ("1 standing"); and
- *    `ill`, the week's days ill ("2 days ill", the Illness card's words), D221's count;
+ * 2. under it, `count`: "3 of 7 done" on a week begun (the phone's count, `doneAsPlanned`), "8 sessions"
+ *    ahead; `standing`, the time the week's standing commitments are expected to take over all seven
+ *    days ("2:30 h standing", `commitment_minutes`), which Planned counts though the row draws them from
+ *    today on, or with none expected the items the row says Standing on ("1 standing"); and `ill`, the
+ *    week's days ill ("2 days ill", the Illness card's words), D221's count;
+ * 3. `times`, the figures that lead, each with its word under it: Trained on a week begun, everything
+ *    done (unplanned and commutes included), then Planned, or with no plan the hours a role aims for
+ *    (Aimed for); a week ahead, Planned, else Aimed for;
+ * 4. `tss`, the load done of the load planned, under them: "72 of ≈ 531 TSS", "301 TSS" with none
+ *    planned, "≈ 623 TSS" on a week ahead (a planned TSS is always an estimate);
  * 5. `load` (`loadLine`);
  * 6. `intent`, the plan's line for the week, last.
  *
- * The figures are the server's (`GridWeekFigures`); a planned TSS is always an estimate ("≈").
+ * The figures are the server's (`GridWeekFigures`).
  */
 export function weekColumn(week, today, bands = []) {
   const figures = week.figures ?? {};
   const begun = figures.state === "past" || figures.state === "current";
   const role = week.role ?? null;
   const aimed = hoursRange(role?.hours_min, role?.hours_max);
-  const planned = figures.planned_minutes != null || figures.planned_tss != null
-    ? { time: minutes(figures.planned_minutes), tss: figures.planned_tss == null ? null : Math.round(figures.planned_tss) }
-    : null;
-  let lead = null;
-  if (begun) {
-    lead = { label: "Trained", time: minutes(figures.trained_minutes ?? 0),
-             tss: figures.trained_tss == null ? null : Math.round(figures.trained_tss), approx: false };
-  } else if (planned) {
-    lead = { label: "Planned", ...planned, approx: true };
-  } else if (aimed) {
-    lead = { label: "Aimed for", time: aimed, tss: null, approx: false };
-  }
-  let aside = null;
-  if (begun && planned) {
-    aside = { label: "Planned", parts: [planned.time && `${planned.time.value} ${planned.time.unit}`,
-                                        tss(planned.tss, true)].filter(Boolean) };
-  } else if (begun && aimed) {
-    aside = { label: "Aimed for", parts: [`${aimed.value} ${aimed.unit}`] };
-  }
+  const plannedTime = minutes(figures.planned_minutes);
+  const plannedTss = figures.planned_tss == null ? null : Math.round(figures.planned_tss);
+  const trainedTss = begun && figures.trained_tss != null ? Math.round(figures.trained_tss) : null;
+  const times = [];
+  if (begun) times.push({ ...minutes(figures.trained_minutes ?? 0), label: "Trained" });
+  if (plannedTime) times.push({ ...plannedTime, label: "Planned" });
+  else if (aimed && plannedTss == null) times.push({ ...aimed, label: "Aimed for" });
+  let tssLine = "";
+  if (trainedTss != null) tssLine = plannedTss != null ? `${trainedTss} of ≈ ${plannedTss} TSS` : `${trainedTss} TSS`;
+  else if (plannedTss != null) tssLine = `≈ ${plannedTss} TSS${begun ? " planned" : ""}`;
   const sessions = week.sessions ?? [];
   const standingMinutes = Object.values(week.commitment_minutes ?? {}).reduce((t, m) => t + m, 0);
   const standingItems = (week.commitments ?? []).length + (week.unplanned ?? []).filter((u) => u.commitment_label).length;
@@ -239,8 +233,8 @@ export function weekColumn(week, today, bands = []) {
     title: weekTitle(week, today),
     role: role ? WEEK_ROLE[role.role] ?? role.role : null,
     phase: phaseShort(role),
-    lead,
-    aside,
+    times,
+    tss: tssLine,
     count: !sessions.length ? "" : begun ? `${sessions.filter(doneAsPlanned).length} of ${sessions.length} done`
       : count(sessions.length, "session"),
     standing: standingMinutes ? `${fmtDuration(standingMinutes)} standing`

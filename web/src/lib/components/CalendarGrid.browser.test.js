@@ -75,7 +75,7 @@ describe("the grid", () => {
     expect(target.querySelector("section.wrow")).toBeNull();
   });
 
-  it("a day: its date, the month on its first, today's date and word in the accent's text", async () => {
+  it("a day: its date, the month on its first, today's date with a filled Today mark", async () => {
     await show();
     const last = row("2026-W49");
     expect([...last.querySelectorAll(".dnum")].map((d) => d.textContent)).toEqual(["30", "1 Dec", "2", "3", "4", "5", "6"]);
@@ -83,6 +83,9 @@ describe("the grid", () => {
     expect(today).toHaveLength(1);
     expect(today[0].dataset.day).toBe(GRID_TODAY);
     expect(today[0].querySelector(".dnum").textContent).toBe("9Today");
+    // The mark is the date's own: one, in today's cell, and drawn only (the day's words say Today).
+    expect([...target.querySelectorAll(".tword")].map((m) => m.closest("li").dataset.day)).toEqual([GRID_TODAY]);
+    expect(today[0].querySelector(".dnum").getAttribute("aria-hidden")).toBe("true");
     expect(today[0].querySelector(".sr").textContent).toBe("Today, Wednesday 9 Dec");
     // An empty day draws nothing; a week with nothing planned says so once.
     expect(row("2026-W52").querySelectorAll(".items")).toHaveLength(0);
@@ -131,23 +134,28 @@ describe("the grid", () => {
     expect(commit.textContent.trim()).toBe("Bike commute, 25 min · Standing");
   });
 
-  it("the week's column, the same lines in every row", async () => {
+  it("the week's column, the same lines in every row, in the mockup's order", async () => {
     await show();
     const column = (iso) => row(iso).querySelector(".wcol");
+    // `seen` joins what the eye reads apart: a figure, its unit and its word under it.
     const lines = (iso) => [...column(iso).children].map(seen);
     expect(lines("2026-W49")).toEqual([
-      "Last week · Hold Base 2, 2 of 5", "Trained 5:28h 301TSS", "Planned 8:15 h", "3 of 6 done · 2 days ill",
+      "Last week · Hold Base 2, 2 of 5", "3 of 6 done · 2 days ill", "5:28hTrained/ 8:15hPlanned 301 TSS",
       "CTL 61 ATL 47 TSB +14 Load below average · Sunday", "Keep the volume; two quality days.",
     ]);
     expect(lines("2026-W50")).toEqual([
-      "This week · Step Base 2, 3 of 5", "Trained 1:41h 72TSS", "Planned 11:20 h · ≈ 531 TSS", "1 of 7 done · 2:30 h standing",
+      "This week · Step Base 2, 3 of 5", "1 of 7 done · 2:30 h standing", "1:41hTrained/ 11:20hPlanned 72 of ≈ 531 TSS",
       "CTL 60 ATL 52 TSB +8 Load below average · today", "Longer long ride; sweet spot holds.",
     ]);
     expect(lines("2026-W51")).toEqual([
-      "Next week · Step Base 2, 4 of 5", "Planned 11:30h ≈623TSS", "4 sessions · 1:15 h standing",
+      "Next week · Step Base 2, 4 of 5", "4 sessions · 1:15 h standing", "11:30hPlanned ≈ 623 TSS",
       "CTL 64 ATL 75 TSB −11 projected, as planned", "Most volume of the block.",
     ]);
-    expect(lines("2026-W52")).toEqual(["Week 52 · Unload Base 2, 5 of 5", "Aimed for 5–6h", "Absorb the block before Build 1."]);
+    expect(lines("2026-W52")).toEqual(["Week 52 · Unload Base 2, 5 of 5", "5–6hAimed for", "Absorb the block before Build 1."]);
+    // The times are heard with their words, the slash between them drawn only.
+    const times = column("2026-W50").querySelector(".times");
+    expect(times.textContent.replace(/\s+/g, " ").trim()).toBe("1:41h Trained, / 11:20h Planned");
+    expect(times.querySelector(".slash").getAttribute("aria-hidden")).toBe("true");
     // The row is named by its week, for a screen reader, ahead of its days.
     const named = row("2026-W49");
     expect(document.getElementById(named.getAttribute("aria-labelledby")).textContent.trim()).toBe("Last week · , Hold");
@@ -182,11 +190,11 @@ describe("the grid", () => {
 
 describe("the steps", () => {
   const step = (which) => target.querySelector(`[data-step="${which}"]`);
-  it("at the plan's ends both are disabled, focusable, and say why when pressed", async () => {
+  it("say where they go, and at the plan's ends both are disabled, focusable, and say why when pressed", async () => {
     await show();
-    expect(step("earlier").getAttribute("aria-label")).toBe("Earlier 4 weeks");
-    expect(step("later").getAttribute("aria-label")).toBe("Later 4 weeks");
-    expect(seen(step("earlier"))).toBe("4 weeks");
+    // Named by their own words, in full (DESIGN.md, "Desktop").
+    expect([seen(step("earlier")), seen(step("later"))]).toEqual(["Previous 4 weeks", "Next 4 weeks"]);
+    expect([step("earlier").hasAttribute("aria-label"), step("later").hasAttribute("aria-label")]).toEqual([false, false]);
     expect(step("earlier").getAttribute("aria-disabled")).toBe("true");
     expect(step("earlier").hasAttribute("disabled")).toBe(false);
     step("earlier").click();
@@ -199,7 +207,7 @@ describe("the steps", () => {
       .toBe("Your plan has no later weeks yet");
     expect(weekNav.start).toBeNull();
     // This week is a row: no "This week".
-    expect([...target.querySelectorAll("button")].some((b) => b.textContent.trim() === "This week")).toBe(false);
+    expect(step("this")).toBeNull();
   });
 
   it("a step with weeks beyond the rows moves the focus by 4 weeks and keeps the address", async () => {
@@ -212,12 +220,14 @@ describe("the steps", () => {
     await vi.waitFor(() => expect(fetch.mock.calls.at(-1)[0]).toBe("/api/plan/grid?week=2027-W01"));
   });
 
-  it("away from this week, This week goes back to it", async () => {
+  it("away from this week, This week comes first, before the two steps, and goes back to it", async () => {
     showWeek("2027-01-04");
     payload.focus_week = "2027-W01";
     await show();
-    const back = [...target.querySelectorAll("button")].find((b) => b.textContent.trim() === "This week");
-    expect(back).toBeTruthy();
+    // First in the keyboard's order and the row's, so the two steps keep their place when it comes.
+    expect([...target.querySelectorAll(".gsteps button")].map((b) => b.dataset.step)).toEqual(["this", "earlier", "later"]);
+    const back = step("this");
+    expect(seen(back)).toBe("This week");
     back.click();
     flushSync();
     expect(weekNav.start).toBeNull();

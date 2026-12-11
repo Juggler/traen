@@ -4,7 +4,8 @@
   //
   // Laid out as the Session screen is (DESIGN.md): the activity's card (its done state, sport and day,
   // title, where and how it felt, and its key figures in a row), then one sheet: how it went against
-  // its session, what the athlete records after it, the recorded detail in tabs, and the run's shoe.
+  // its session, what the athlete records after it, the recorded detail in tabs, and the run's shoe. On a
+  // desktop the card stands on the left, held in view, and the sheet scrolls beside it ("Desktop").
   import { untrack } from "svelte";
   import FigureBlock from "../FigureBlock.svelte";
   import Parts from "../Parts.svelte";
@@ -30,6 +31,7 @@
   import { fmtNum, kmh, pace, paceUnit, tempC, whole } from "../../units.js";
   import { contentRendered } from "../../navigationTiming.js";
   import { pageRead } from "../../pageRead.svelte.js";
+  import { holdInView } from "../../holdInView.js";
 
   let { key, refreshVersion = 0, onread = () => {} } = $props();
 
@@ -147,72 +149,85 @@
   {:else if !payload}
     <Skeleton />
   {:else}
-    <article class="card head" class:done aria-labelledby="activity-title">
-      {#if done}<p class="state"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 8.4 7 10.8l4.5-5.6" /></svg>Done</p>{/if}
-      <p class="cap">{caption}</p>
-      <h2 class="title" id="activity-title">{title}</h2>
-      {#if status && !done}<div class="badge"><StatusBadge {status} /></div>{/if}
-      {#if meta.some(Boolean)}<p class="meta"><Parts parts={meta} /></p>{/if}
-      {#if figures.length}
-        <div class="figs">
-          {#each figures as f (f.caption)}<FigureBlock value={f.value} unit={f.unit} caption={f.caption} size="normal" />{/each}
-        </div>
-        {#if plannedLine}<p class="planned">{plannedLine}</p>{/if}
-      {/if}
-    </article>
+    <div class="cols">
+      <div class="held" {@attach holdInView}>
+        <article class="card head" class:done aria-labelledby="activity-title">
+          {#if done}<p class="state"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 8.4 7 10.8l4.5-5.6" /></svg>Done</p>{/if}
+          <p class="cap">{caption}</p>
+          <h2 class="title" id="activity-title">{title}</h2>
+          {#if status && !done}<div class="badge"><StatusBadge {status} /></div>{/if}
+          {#if meta.some(Boolean)}<p class="meta"><Parts parts={meta} /></p>{/if}
+          {#if figures.length}
+            <div class="figs">
+              {#each figures as f (f.caption)}<FigureBlock value={f.value} unit={f.unit} caption={f.caption} size="normal" />{/each}
+            </div>
+            {#if plannedLine}<p class="planned">{plannedLine}</p>{/if}
+          {/if}
+        </article>
+      </div>
 
-    <!-- The activity's sections, one sheet under its card (DESIGN.md, principle 1). -->
-    <div class="sheet">
-      {#if saysMore(payload.execution, stated)}
-        <section class="sec" aria-labelledby="activity-result">
-          <ActivityResult execution={payload.execution} sport={payload.sport} {stated} labelledby="activity-result" />
+      <!-- The activity's sections, one sheet under its card (DESIGN.md, principle 1). -->
+      <div class="sheet">
+        {#if saysMore(payload.execution, stated)}
+          <section class="sec" aria-labelledby="activity-result">
+            <ActivityResult execution={payload.execution} sport={payload.sport} {stated} labelledby="activity-result" />
+          </section>
+        {/if}
+
+        <!-- Keyed for the same reason as on the session detail: this component is
+             reused across hash navigations, and its draft is per-activity. -->
+        <section class="sec">
+          {#key key}
+            <SessionReportCard
+              activityKey={key}
+              durationMinutes={payload.duration_minutes ?? 0}
+              plannedFuelling={payload.execution?.fuelling?.prescribed ?? null}
+              compact
+            />
+          {/key}
         </section>
-      {/if}
 
-      <!-- Keyed for the same reason as on the session detail: this component is
-           reused across hash navigations, and its draft is per-activity. -->
-      <section class="sec">
-        {#key key}
-          <SessionReportCard
-            activityKey={key}
-            durationMinutes={payload.duration_minutes ?? 0}
-            plannedFuelling={payload.execution?.fuelling?.prescribed ?? null}
-            compact
-          />
-        {/key}
-      </section>
+        <section class="sec data" aria-label="Recorded data">
+          <Tabs {tabs} active={activeTab} onselect={(id) => (tab = id)} label="Activity sections" />
 
-      <section class="sec data" aria-label="Recorded data">
-        <Tabs {tabs} active={activeTab} onselect={(id) => (tab = id)} label="Activity sections" />
-
-        <div class="page">
-          {#if activeTab === "overview"}<ActivityOverview {payload} />
-          {:else if activeTab === "charts"}<ActivityCharts {payload} />
-          {:else if activeTab === "laps"}<ActivityLaps {payload} />
-          {:else if activeTab === "intervals"}<ActivityIntervals {payload} />
-          {:else if activeTab === "curve"}<ActivityCurve {payload} />
-          {:else if activeTab === "dynamics"}<ActivityDynamics {payload} />
-          {:else if activeTab === "nerd"}<ActivityNerd {payload} />{/if}
-        </div>
-      </section>
-
-      {#if payload.shoe}
-        <!-- A run's shoe and where it came from (WP45), last, as the Session screen's kit; no other
-             sport has a shoe line. -->
-        <section class="sec" aria-labelledby="activity-kit">
-          <h2 class="h" id="activity-kit">Kit</h2>
-          <ShoePick kind="activity" id={payload.shoe.activity_key} view={payload.shoe} />
+          <div class="page">
+            {#if activeTab === "overview"}<ActivityOverview {payload} />
+            {:else if activeTab === "charts"}<ActivityCharts {payload} />
+            {:else if activeTab === "laps"}<ActivityLaps {payload} />
+            {:else if activeTab === "intervals"}<ActivityIntervals {payload} />
+            {:else if activeTab === "curve"}<ActivityCurve {payload} />
+            {:else if activeTab === "dynamics"}<ActivityDynamics {payload} />
+            {:else if activeTab === "nerd"}<ActivityNerd {payload} />{/if}
+          </div>
         </section>
-      {/if}
+
+        {#if payload.shoe}
+          <!-- A run's shoe and where it came from (WP45), last, as the Session screen's kit; no other
+               sport has a shoe line. -->
+          <section class="sec" aria-labelledby="activity-kit">
+            <h2 class="h" id="activity-kit">Kit</h2>
+            <ShoePick kind="activity" id={payload.shoe.activity_key} view={payload.shoe} />
+          </section>
+        {/if}
+      </div>
     </div>
   {/if}
 </div>
 
 <style>
-  /* The Session screen's column: on a wide screen the activity's card, its answers and its tables read at
-     the width the session does (at 1080 px each effort answer was 180 px wide; desktop review 2026-12-02). */
-  .wrap { flex: 1; min-height: 0; overflow: auto; max-width: 640px; margin: 0 auto; width: 100%;
-          display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-7); }
+  /* The Session screen's column, the shell's (`--column`, desk.js: 640 px up to a desktop's): the activity's
+     card, its answers and its tables read at the width the session does (at 1080 px each effort answer was
+     180 px wide; desktop review 2026-12-02). The columns below key on this width, not the window's. */
+  .wrap { flex: 1; min-height: 0; overflow: auto; max-width: var(--column, 640px); margin: 0 auto; width: 100%;
+          display: flex; flex-direction: column; gap: var(--space-4); padding-bottom: var(--space-7);
+          container-type: inline-size; }
+  .cols { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+  /* A desktop's two columns, as the session's (DESIGN.md, "Desktop"): what it was, held in view while it
+     fits (holdInView.js), and its sheet scrolling beside it, both from the top. */
+  @container (min-width: 880px) {
+    .cols { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-5); align-items: start; }
+    .held:global([data-held]) { position: sticky; top: 0; }
+  }
   /* The activity's card: as the session's, without a photo. */
   .head { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); }
   .head.done { background: var(--done-surface); }

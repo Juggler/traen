@@ -6,9 +6,12 @@
   // and the time still to do, then its sessions, each one compact card of the same size (title on up to
   // two lines; duration, sport, distance and key; a Done badge or the shoe; its photo) that opens the
   // session, where the target, profile and purpose are; a finished one in the done surface. Then the
-  // day's check-ins, the week, the daily work, recent activities and readiness, in one column at every
-  // width (UX-016). The UI review of 2026-12-02 (WORKLOG D209) set this layout.
+  // day's check-ins, the week, the daily work, recent activities and readiness, in one column on a phone
+  // and up to 1280 px (UX-016). The UI review of 2026-12-02 (WORKLOG D209) set this layout. A desktop
+  // spreads the same cards into columns (DESIGN.md, "Desktop"; the layout at the foot of the markup).
+  import { MediaQuery } from "svelte/reactivity";
   import Button from "./Button.svelte";
+  import ComingUp from "./ComingUp.svelte";
   import FigureBlock from "./FigureBlock.svelte";
   import Inbox from "./Inbox.svelte";
   import PhotoFrame from "./PhotoFrame.svelte";
@@ -28,6 +31,8 @@
   import { fmtDate, localToday } from "../dates.js";
   import { durationParts, fmtDuration } from "../durations.js";
   import { completionLocked, doneAsPlanned, isExecuted, weekCompletion } from "../status.js";
+  import { comingUp } from "../todayView.js";
+  import { DESK_QUERY, WIDE_QUERY } from "../desk.js";
 
   let { plan, readiness = null, fresh = true } = $props();
 
@@ -86,6 +91,16 @@
   // announced); on a quiet day their empty slot gives back the page's gap.
   const quiet = $derived(!(inbox.items ?? []).length && !inbox.error);
 
+  // A desktop's columns, at desk.js's widths, the shell's own (the column it gives Today is 1840 px from
+  // DESK_QUERY): two from 1280 px, three from 1600. Below, the phone's one column. The markup follows
+  // them, not only the style, so the order a keyboard and a screen reader walk is the order on screen.
+  const desk = new MediaQuery(DESK_QUERY);
+  const wide = new MediaQuery(WIDE_QUERY);
+  // What comes next, where a desktop has the room for it (a phone has the week's strip and the Calendar).
+  const upcoming = $derived(desk.current ? comingUp(plan) : []);
+  // Three columns only when the third has a card: with no Overnight and nothing coming up, two (code
+  // review 12-11: an empty third track squeezed the day and the week into two thirds of the width).
+  const three = $derived(wide.current && (!!readiness || upcoming.length > 0));
 
   // The week's planned time from the same minutes its bars draw, so the two always agree; done is the
   // same timed sessions once executed, so the two compare like with like. A session without minutes
@@ -147,148 +162,186 @@
   </div>
 {/snippet}
 
-
-
-<div class="page">
-  {#if !plan || weeks.length === 0}
-    <!-- No plan yet: the server sends no plan when the athlete has neither a stored week nor a
-         week's role, and else always the present week. The check-ins still show: Claude may ask
-         before it writes the first plan. -->
-    <section class="card rest-card" aria-labelledby="empty-h">
-      {@render dayFrame("No plan yet", "No training weeks are planned yet.", "empty-h", "empty")}
-    </section>
-    {@render checkIns()}
-  {:else}
-    {#if daySessions.length}
-      <!-- The day, said once, and how much of it is done; then its sessions, one card each. -->
-      <div class="dayhead">
-        <h2 class="daytitle" id="day-h">{fmtDate(today)}</h2>
-        {#if todaySessions.length > 1}<span class="daycount tnum">{dayCount}</span>{/if}
-      </div>
-      <ul class="days" aria-labelledby="day-h">
-        {#each daySessions as s (s.id)}
-          {@const executed = isExecuted(s.status) || s.status === "missed"}
-          <!-- A finished session states what was done (its recorded time), as the session it opens does. -->
-          {@const time = durationParts(finished(s) ? (s.actual_duration_min ?? s.duration_min) : s.duration_min)}
-          {@const shoe = executed ? "" : shoeOf(s)}
-          <li>
-            <!-- One session: a compact card, the same for every session of the day and as tall as the
-                 tallest of them, opening it. -->
-            <button type="button" class="tile" class:done={finished(s)} data-session={s.id} onclick={() => openSession(s.id)}>
-              <span class="ttext">
-                <span class="ttitle">{displayTitle(s.title)}</span>
-                <span class="tfoot">
-                  {#if time}<span class="tdur tnum"><span class="tv">{time.value}</span><span class="tu">{time.unit}</span></span>{/if}
-                  <span class="teye">{eyebrow(s, !executed)}</span>
-                  <!-- Done is the card's own surface and a tick after its line, not a badge that wraps onto a
-                       line of its own (the owner, 12-02: a Done chip on a green card says it twice), and not
-                       before the time, which would push it out of line with the cards above and below. -->
-                  {#if finished(s)}<span class="tick" role="img" aria-label="Done"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 8.4 7 10.8l4.5-5.6" /></svg></span>{/if}
-                  {#if executed && !finished(s)}<StatusBadge status={s.status} />{/if}
-                </span>
-                {#if shoe}<span class="tshoe">{shoe}</span>{/if}
+{#snippet theDay()}
+  {#if daySessions.length}
+    <!-- The day, said once, and how much of it is done; then its sessions, one card each. -->
+    <div class="dayhead">
+      <h2 class="daytitle" id="day-h">{fmtDate(today)}</h2>
+      {#if todaySessions.length > 1}<span class="daycount tnum">{dayCount}</span>{/if}
+    </div>
+    <ul class="days" aria-labelledby="day-h">
+      {#each daySessions as s (s.id)}
+        {@const executed = isExecuted(s.status) || s.status === "missed"}
+        <!-- A finished session states what was done (its recorded time), as the session it opens does. -->
+        {@const time = durationParts(finished(s) ? (s.actual_duration_min ?? s.duration_min) : s.duration_min)}
+        {@const shoe = executed ? "" : shoeOf(s)}
+        <li>
+          <!-- One session: a compact card, the same for every session of the day and as tall as the
+               tallest of them, opening it. -->
+          <button type="button" class="tile" class:done={finished(s)} data-session={s.id} onclick={() => openSession(s.id)}>
+            <span class="ttext">
+              <span class="ttitle">{displayTitle(s.title)}</span>
+              <span class="tfoot">
+                {#if time}<span class="tdur tnum"><span class="tv">{time.value}</span><span class="tu">{time.unit}</span></span>{/if}
+                <span class="teye">{eyebrow(s, !executed)}</span>
+                <!-- Done is the card's own surface and a tick after its line, not a badge that wraps onto a
+                     line of its own (the owner, 12-02: a Done chip on a green card says it twice), and not
+                     before the time, which would push it out of line with the cards above and below. -->
+                {#if finished(s)}<span class="tick" role="img" aria-label="Done"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 8.4 7 10.8l4.5-5.6" /></svg></span>{/if}
+                {#if executed && !finished(s)}<StatusBadge status={s.status} />{/if}
               </span>
-              {#if photoOf(s)}<span class="tphoto"><PhotoFrame photo={photoOf(s)} crop="plain" sizes="240px" /></span>{/if}
+              {#if shoe}<span class="tshoe">{shoe}</span>{/if}
+            </span>
+            {#if photoOf(s)}<span class="tphoto"><PhotoFrame photo={photoOf(s)} crop="plain" sizes="240px" /></span>{/if}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <!-- A rest day, designed: the day, what it holds, and the next session one tap away. In a week
+         with no sessions it says so, and where the plan picks up. -->
+    <section class="card rest-card" aria-labelledby="rest-h">
+      {@render dayFrame(dayLine.title, dayLine.line, "rest-h")}
+      {#if next}
+        <div class="rest-next">
+          <div class="next-line">
+            <span class="next-label">Next</span>
+            <span class="next-what">{displayTitle(next.title)}</span>
+            <span class="next-when">
+              {#if nextTime}<FigureBlock value={nextTime.value} unit={nextTime.unit} size="normal" />{/if}
+              <!-- One string: Svelte drops the space that opens a block's text, so " · " read "Dec· 30 km". -->
+              <span class="next-date">{[fmtDate(next.date), distanceLine(next)].filter(Boolean).join(" · ")}</span>
+              {#if next.shoe}<span class="next-date">{shoeLine(next.shoe, shoeWrites.sessions[next.id])}</span>{/if}
+            </span>
+          </div>
+          <Button variant="primary" full onclick={() => openSession(next.id)}>Open next session</Button>
+        </div>
+      {/if}
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet theWeek()}
+  {#if week}
+    <!-- The week: its title, role and count on one line; its planned and done time; its days; then the
+         plan's note on it. The count is the sessions done, in words (a bar beside it said it again, the
+         design critics of 2026-12-02); the strip's legend counts the key ones. -->
+    <section class="card week" aria-labelledby="week-h">
+      <div class="weekhead">
+        <div class="wname">
+          <h2 class="wtitle" id="week-h">This week</h2>
+          {#if role}<span class="role-tag"><span class="sr">{"Week role: "}</span>{roleName(role.role)}</span>{/if}
+        </div>
+        {#if weekHasSessions}{@const c = weekCompletion(week)}<span class="wcount tnum">{c.done} of {c.total} done</span>{/if}
+      </div>
+      {#if figuresShown}
+        <div class="totals">
+          {#if planned}<FigureBlock value={planned.value} unit={planned.unit}
+                                    caption={untimed ? `Planned, plus ${untimed} untimed` : "Planned"} size="normal" />
+          {:else if !weekHasSessions}<FigureBlock value="–" caption="No planned time" size="normal" />{/if}
+          {#if doneTime}<FigureBlock value={doneTime.value} unit={doneTime.unit} caption="Trained" size="normal" />{/if}
+          {#if aimed}<FigureBlock value={aimed.value} unit={aimed.unit} caption="Hours aimed for" size="normal" />{/if}
+        </div>
+      {/if}
+      {#if weekHasSessions || (week.unplanned ?? []).length}<TrainingWeekStrip {week} {today} />{/if}
+      {#if role?.intent}
+        <!-- The week's intent, the plan's words beside the week they are about, as the plan wrote them. -->
+        <div class="note">
+          <p id="week-note" class:open={noteOpen} bind:this={noteEl}>{asLine(role.intent)}</p>
+          {#if noteLong}
+            <button type="button" class="more" aria-expanded={noteOpen} aria-controls="week-note"
+                    onclick={() => (noteOpen = !noteOpen)}>{noteOpen ? "Less" : "More"}</button>
+          {/if}
+        </div>
+      {/if}
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet dailyWork()}
+  {#if micro.length}
+    <section class="card">
+      <SectionHeader title="Daily work" />
+      <ul class="rows">
+        {#each micro as s (s.id)}
+          {@const done = isExecuted(s.status)}
+          {@const tickError = interactions.writeErrors[`done:${s.id}`]}
+          <li class="mrow">
+            <button class="mcheck" class:on={done} role="checkbox" aria-checked={done}
+                    aria-label="Mark {displayTitle(s.title)} completed" disabled={completionLocked(s)}
+                    onclick={() => toggleCompletion(s.id, done)}>
+              <span class="box" aria-hidden="true">{#if done}<svg viewBox="0 0 12 12"><path d="M2.5 6.5 5 9l4.5-6" /></svg>{/if}</span>
             </button>
+            <button class="mtitle" class:done onclick={() => openSession(s.id)}>{displayTitle(s.title)}</button>
+            {#if s.duration_min}<span class="mdur tnum">{fmtDuration(s.duration_min)}</span>{/if}
+            <!-- A tick that did not land (interactions.writeErrors): it is taken back, and says so. -->
+            {#if tickError}<p class="merror" role="alert">{tickError}</p>{/if}
           </li>
         {/each}
       </ul>
-    {:else}
-      <!-- A rest day, designed: the day, what it holds, and the next session one tap away. In a week
-           with no sessions it says so, and where the plan picks up. -->
-      <section class="card rest-card" aria-labelledby="rest-h">
-        {@render dayFrame(dayLine.title, dayLine.line, "rest-h")}
-        {#if next}
-          <div class="rest-next">
-            <div class="next-line">
-              <span class="next-label">Next</span>
-              <span class="next-what">{displayTitle(next.title)}</span>
-              <span class="next-when">
-                {#if nextTime}<FigureBlock value={nextTime.value} unit={nextTime.unit} size="normal" />{/if}
-                <span class="next-date">{fmtDate(next.date)}{#if distanceLine(next)} · {distanceLine(next)}{/if}</span>
-                {#if next.shoe}<span class="next-date">{shoeLine(next.shoe, shoeWrites.sessions[next.id])}</span>{/if}
-              </span>
-            </div>
-            <Button variant="primary" full onclick={() => openSession(next.id)}>Open next session</Button>
-          </div>
-        {/if}
+    </section>
+  {/if}
+{/snippet}
+
+{#snippet overnight()}
+  {#if readiness}<ReadinessPanel {readiness} />{/if}
+{/snippet}
+
+{#snippet ahead()}
+  {#if upcoming.length}<ComingUp sessions={upcoming} />{/if}
+{/snippet}
+
+<!-- The page: on a phone and up to 1280 px one column, the day, its check-ins, the week, the daily work,
+     recent activities and Overnight. A desktop's columns are stacks of those cards (DESIGN.md, "Desktop"),
+     each in the phone's order: the day (its sessions or rest card, check-ins, daily work), then the week
+     (This week, recent activities), then the body and what comes next (Overnight, Coming up); with two
+     columns Overnight closes the day's and Coming up joins the week's. The day and its check-ins never
+     move between layouts, so an answer being written there survives a window resized across one. -->
+<div class="page" class:desk={desk.current} class:wide={three}>
+  {#if !plan || weeks.length === 0}
+    <div class="col">
+      <!-- No plan yet: the server sends no plan when the athlete has neither a stored week nor a
+           week's role, and else always the present week. The check-ins still show: Claude may ask
+           before it writes the first plan. -->
+      <section class="card rest-card" aria-labelledby="empty-h">
+        {@render dayFrame("No plan yet", "No training weeks are planned yet.", "empty-h", "empty")}
       </section>
+      {@render checkIns()}
+    </div>
+  {:else}
+    <div class="col">
+      {@render theDay()}
+      {@render checkIns()}
+      {#if !desk.current}{@render theWeek()}{/if}
+      {@render dailyWork()}
+      {#if !desk.current}<RecentActivities limit={5} />{/if}
+      {#if !three}{@render overnight()}{/if}
+    </div>
+    {#if desk.current}
+      <div class="col">
+        {@render theWeek()}
+        {#if !three}{@render ahead()}{/if}
+        <RecentActivities limit={5} />
+      </div>
+      {#if three}<div class="col">{@render overnight()}{@render ahead()}</div>{/if}
     {/if}
-
-
-    {@render checkIns()}
-
-    {#if week}
-      <!-- The week: its title, role and count on one line; its planned and done time; its days; then the
-           plan's note on it. The count is the sessions done, in words (a bar beside it said it again, the
-           design critics of 2026-12-02); the strip's legend counts the key ones. -->
-      <section class="card week" aria-labelledby="week-h">
-        <div class="weekhead">
-          <div class="wname">
-            <h2 class="wtitle" id="week-h">This week</h2>
-            {#if role}<span class="role-tag"><span class="sr">{"Week role: "}</span>{roleName(role.role)}</span>{/if}
-          </div>
-          {#if weekHasSessions}{@const c = weekCompletion(week)}<span class="wcount tnum">{c.done} of {c.total} done</span>{/if}
-        </div>
-        {#if figuresShown}
-          <div class="totals">
-            {#if planned}<FigureBlock value={planned.value} unit={planned.unit}
-                                      caption={untimed ? `Planned, plus ${untimed} untimed` : "Planned"} size="normal" />
-            {:else if !weekHasSessions}<FigureBlock value="–" caption="No planned time" size="normal" />{/if}
-            {#if doneTime}<FigureBlock value={doneTime.value} unit={doneTime.unit} caption="Trained" size="normal" />{/if}
-            {#if aimed}<FigureBlock value={aimed.value} unit={aimed.unit} caption="Hours aimed for" size="normal" />{/if}
-          </div>
-        {/if}
-        {#if weekHasSessions || (week.unplanned ?? []).length}<TrainingWeekStrip {week} {today} />{/if}
-        {#if role?.intent}
-          <!-- The week's intent, the plan's words beside the week they are about, as the plan wrote them. -->
-          <div class="note">
-            <p id="week-note" class:open={noteOpen} bind:this={noteEl}>{asLine(role.intent)}</p>
-            {#if noteLong}
-              <button type="button" class="more" aria-expanded={noteOpen} aria-controls="week-note"
-                      onclick={() => (noteOpen = !noteOpen)}>{noteOpen ? "Less" : "More"}</button>
-            {/if}
-          </div>
-        {/if}
-      </section>
-    {/if}
-
-    {#if micro.length}
-      <section class="card">
-        <SectionHeader title="Daily work" />
-        <ul class="rows">
-          {#each micro as s (s.id)}
-            {@const done = isExecuted(s.status)}
-            {@const tickError = interactions.writeErrors[`done:${s.id}`]}
-            <li class="mrow">
-              <button class="mcheck" class:on={done} role="checkbox" aria-checked={done}
-                      aria-label="Mark {displayTitle(s.title)} completed" disabled={completionLocked(s)}
-                      onclick={() => toggleCompletion(s.id, done)}>
-                <span class="box" aria-hidden="true">{#if done}<svg viewBox="0 0 12 12"><path d="M2.5 6.5 5 9l4.5-6" /></svg>{/if}</span>
-              </button>
-              <button class="mtitle" class:done onclick={() => openSession(s.id)}>{displayTitle(s.title)}</button>
-              {#if s.duration_min}<span class="mdur tnum">{fmtDuration(s.duration_min)}</span>{/if}
-              <!-- A tick that did not land (interactions.writeErrors): it is taken back, and says so. -->
-              {#if tickError}<p class="merror" role="alert">{tickError}</p>{/if}
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    <RecentActivities limit={5} />
-
-    {#if readiness}<ReadinessPanel {readiness} />{/if}
   {/if}
 </div>
 
 <style>
-  /* One column at every width (UX-016): the phone's layout, centred on a wider screen.
+  /* One column on a phone and up to 1280 px (UX-016): the phone's layout, centred on a wider screen.
      width: 100% is load-bearing: .page is a flex item of the column-flex .content, and the
      auto cross-margins that centre it cancel align-items: stretch, so without it the page
      would size to its content, and a long unbroken title could push it past the viewport. */
-  .page { width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column;
-          gap: var(--space-4); min-width: 0; overflow-x: clip; }
+  .page { width: 100%; max-width: 640px; margin: 0 auto; min-width: 0; overflow-x: clip; }
+  /* A column is a stack of cards 16 px apart. */
+  .col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+  /* A desktop: the columns side by side, 24 px apart, as wide as the shell's column for Today (`--column`,
+     so the cards' edges are the top bar's), each as tall as its own cards (top-aligned, never stretched to
+     its neighbour's height: DESIGN.md, "Desktop"). */
+  .page.desk { max-width: var(--column, 100%); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+               align-items: start; gap: var(--space-5); }
+  .page.wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   /* No gap of its own: the check-ins' live region is mounted even when empty, and a gap after it put
      12 px more above the first card than between any other two (Inbox spaces its error from its cards). */
   .checkins { display: flex; flex-direction: column; min-width: 0; }

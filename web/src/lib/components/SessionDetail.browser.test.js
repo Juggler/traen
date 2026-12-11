@@ -265,6 +265,28 @@ describe("the sheet's sections", () => {
   });
 });
 
+// A desktop's two columns (DESIGN.md, "Desktop"): the card in the column held in view, every section in the
+// sheet beside it, so the CSS sets them side by side from the page's own width; a session the plan no
+// longer holds is its one card. The layout itself is measured in a browser (test_desk_detail_screens.py).
+describe("the columns", () => {
+  it("hold the card on its own and every section in the sheet beside it", () => {
+    app = mount(SessionDetail, { target, props: { session: { ...run(), purpose: "Build aerobic endurance." } } });
+    flushSync();
+    const cols = target.querySelector(".detail > .cols");
+    expect([...cols.children].map((el) => el.className.split(" ")[0])).toEqual(["held", "sheet"]);
+    expect(cols.querySelector(".held > article.hero")).not.toBeNull();
+    expect(cols.querySelector(".held section")).toBeNull();
+    expect(cols.querySelectorAll(".sheet > section.card").length).toBeGreaterThan(1);
+  });
+
+  it("are not drawn for a session the plan no longer holds", () => {
+    app = mount(SessionDetail, { target, props: { session: null } });
+    flushSync();
+    expect(target.querySelector(".cols")).toBeNull();
+    expect(target.querySelector(".detail > section.gone")).not.toBeNull();
+  });
+});
+
 describe("why this session", () => {
   it("opens and closes the plan's notes from one fold, its chevron turning with it", () => {
     app = mount(SessionDetail, { target, props: { session: { ...run(), description: "Keep it conversational." }, embedded: true } });

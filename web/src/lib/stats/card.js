@@ -63,6 +63,18 @@ export function chipRows(view, option) {
   });
 }
 
+/**
+ * The chips as a card wide enough sets them beside its title and figure (DESIGN.md, "Desktop"): at most
+ * two lines, so they stand no taller than the title and figure. With two rows of chips the first takes a
+ * line of its own and the second shares the last with the ranges; with one, it shares its line with the
+ * ranges. Each line is a list of rows; `ranges` says whether the last line ends with the range row. A
+ * narrower card ignores the lines and wraps the rows as one flow (ReelCard.svelte).
+ */
+export function chipLines(rows, ranges = false) {
+  const lines = rows.length > 1 ? [rows.slice(0, 1), rows.slice(1)] : [rows];
+  return lines.filter((line, i) => line.length || (ranges && i === lines.length - 1));
+}
+
 /** The range a card shows: the one chosen while it is offered, else the one it opens on; none with no row. */
 export function chosenRange(view, key) {
   const ranges = view.ranges ?? [];
