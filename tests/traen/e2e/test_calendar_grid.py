@@ -94,10 +94,12 @@ _CUT = """() => {
   return cut;
 }"""
 
-#: The grid's box and the window's, and the width of a week's column.
+#: The grid's box, its margins inside the scroller (the scrollbar's gutter is the scroller's, not a margin),
+#: and the width of a week's column.
 _GRID_BOX = """() => {
   const r = document.querySelector('.cgrid').getBoundingClientRect();
-  const main = document.querySelector('main.content').getBoundingClientRect();
+  const c = document.querySelector('main.content'); const box = c.getBoundingClientRect();
+  const main = { left: box.left + c.clientLeft, right: box.left + c.clientLeft + c.clientWidth };
   const sheet = document.querySelector('.gsheet').getBoundingClientRect();
   const week = document.querySelector('section.wrow .wside').getBoundingClientRect();
   return { width: r.width, left: r.left - main.left, right: main.right - r.right,
