@@ -15,4 +15,4 @@ single validated test. Already cited in `traen/interactions/health_words.py:53-5
 The indicator list and weights were not read.
 
 ## Used by
-E-S27
+E-S27, E-S235

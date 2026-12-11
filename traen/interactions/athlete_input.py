@@ -271,6 +271,10 @@ DANISH_HEALTH_WORDS = frozenset({
     "forkølelsen", "influenza", "corona", "covid", "opkast", "diarré", "diarre", "omgangssyge",
     "ondt", "smertefuld", "smertefulde", "smertefuldt", "forstuvet", "forstuvede", "forstuvning", "forstrækning",
     "forstrakt", "fibersprængning", "hævelse", "hævelsen", "hævelser", "skavank", "skavanker", "betændt", "brækket",
+    # A dull ache ("det murrer i knæet", the running-problem question), tender to the touch and morning
+    # stiffness (site signs; E-S235). "Øm" and "ømhed" stay out, as "sore" does: muscle soreness after a session.
+    "murrer", "murrede", "murrende", "trykøm", "trykømt", "trykømme", "trykømhed", "trykømheden", "morgenstivhed",
+    "morgenstivheden",
 })
 #: A Danish word ending in one of these names pain, an injury or an inflammation, alone or
 #: in a compound: "smerter", "knæsmerter", "lægskade", "senebetændelse", "halsbetændelse".
@@ -279,6 +283,12 @@ DANISH_HEALTH_ENDINGS = (
     "betændelse", "betændelsen",
 )
 
+#: Between a joint and how it is ("knee feels a bit unstable", "achilles is still stiff"): no
+#: negation can sit here, so "the knee is not unstable" reads nothing.
+_JOINT_FILLER = (
+    r"(?:(?:is|was|are|were|feels?|felt|feeling|still|always|really|so|quite|a|bit|very|slightly|kind\s+of)\s+){0,3}"
+)
+_DANISH_JOINT_FILLER = r"(?:(?:er|var|føles|føltes|virker|virkede|lidt|helt|stadig|så|meget)\s+){0,3}"
 #: Health reports in more than one word, as an athlete writes them (English, then Danish),
 #: and the Danish health words said in two: what the flag points at, never advice. "Chest
 #: pain" is here so it reads as itself rather than as "pain". Left out on purpose:
@@ -291,6 +301,19 @@ HEALTH_PHRASES: tuple[str, ...] = (
     r"tight(?:ness)?\s+(?:in\s+(?:my|the)\s+)?chest", r"chest\s+(?:tightness|pressure)",
     r"chest\s+(?:felt|feels|was|is|got)\s+tight", r"shortness\s+of\s+breath", r"(?:difficulty|trouble)\s+breathing",
     r"numbness", r"pins\s+and\s+needles",
+    # The running-problem question's phrases (E-S235): a joint giving way (not "giving way to" traffic),
+    # giving out or buckling (a joint's, not tired legs'), unstable, or locking (not "locked out", "locked in"
+    # a pace); morning stiffness, and a joint or tendon named stiff (not stiff legs after a session).
+    r"(?:giving|gave|gives)\s+way(?!\s+to\b)",
+    r"(?:knees?|ankles?|hips?)\s+(?:(?:just|suddenly|nearly|almost|kind\s+of)\s+)?"
+    r"(?:gave\s+out|gives\s+out|giving\s+out|buckled|buckles|buckling)",
+    r"(?:knees?|ankles?|hips?|joints?|shoulders?)\s+" + _JOINT_FILLER + r"unstable\b",
+    r"instability\s+(?:in|of)\s+(?:my|the|both)\s+(?:(?:left|right)\s+)?(?:knees?|ankles?|hips?|shoulders?)\b",
+    r"(?:knees?|hips?|ankles?|joints?|back)\s+(?:(?:is|was|are|were|keeps|kept|started|has\s+been|have\s+been)\s+)?"
+    r"(?:locking|locked|locks)(?:\s+up)?(?!\s+(?:out|in)\b)",
+    r"morning\s+stiffness",
+    r"(?:achilles|knees?|ankles?|hips?|heels?|joints?|plantar\s+fascia)\s+" + _JOINT_FILLER + r"stiff(?:ness)?\b",
+    r"stiff\s+(?:achilles|knees?|ankles?|heels?|joints?)\b",
     r"(?:dark\s+)?(?:brown|red|black|cola[\s-]+colou?red)\s+(?:urine|pee|wee)", r"dark\s+(?:urine|pee|wee)",
     r"blood\s+in\s+(?:my\s+|the\s+)?(?:urine|pee|wee|stool|poo)", r"(?:felt|heard)\s+(?:a\s+)?(?:pop|snap)",
     r"(?:can['’]?t|cannot|couldn['’]?t|could\s+not|unable\s+to)\s+(?:bear|put|take)\s+(?:any\s+)?weight",
@@ -301,6 +324,12 @@ HEALTH_PHRASES: tuple[str, ...] = (
     r"(?:hørte|mærkede|følte)\s+et\s+(?:smæld|knæk|pop)", r"(?:kan|kunne)\s+ikke\s+støtte\s+på",
     r"(?:har|havde|haft|fik|fået)\s+(?:lidt\s+|let\s+|høj\s+)?temperatur", r"hæve(?:t|de)\s+op",
     r"kast(?:e|ede|er)\s+op", r"tynd\s+mave",
+    r"(?:knæ(?:et)?|ankel(?:en)?|anklen|hofte(?:n)?|ryg(?:gen)?)\s+(?:\w+\s+)?"
+    r"(?:svigt(?:er|ede|et)|g(?:iver|av)\s+efter|låse(?:r|de|t)|g(?:år|ik)\s+i\s+baglås)",
+    r"(?:knæ(?:et)?|ankel(?:en)?|anklen|hofte(?:n)?|skulder(?:en)?)\s+" + _DANISH_JOINT_FILLER + r"ustabil\w*",
+    r"ustabil\w*\s+(?:i|på)\s+(?:knæet|anklen|hoften|skulderen)",
+    r"(?:achillessenen|akillessenen|knæet|anklen|hoften|hælen)\s+" + _DANISH_JOINT_FILLER + r"stiv\w*",
+    r"stiv\w*\s+i\s+(?:achillessenen|akillessenen|knæet|anklen|hoften|hælen)",
 )
 #: The energy-availability warning signs in Danish — the vocabulary's ``ENERGY_PHRASES``' own
 #: signs (Mountjoy et al. 2023): a missed period, weight loss, persistent hunger or eating
@@ -314,6 +343,8 @@ DANISH_ENERGY_PHRASES: tuple[str, ...] = (
     r"spiser\s+for\s+lidt", r"spist\s+for\s+lidt", r"spr(?:inger|unget)\s+måltider(?:\s+over)?",
     r"fryser\s+(?:hele\s+tiden|altid)", r"altid\s+(?:kold|frossen)",
     r"svimmel(?:t|hed|heden)?", r"ør\s+i\s+hovedet", r"træthedsbrud\w*", r"stressfraktur\w*",
+    r"(?:lav|nedsat|ingen|mindre|mistet)\s+(?:sexlyst|libido|lyst\s+til\s+sex)",
+    r"(?:ingen|færre|sjældnere|mistet|mindre)\s+morgenrejsning(?:er)?", r"rejsningsproblem\w*",
 )
 
 
@@ -332,6 +363,8 @@ _EFFORT_FILLER = (
     r"(?:(?:was|were|is|are|felt|feel|feels|got|gets|really|so|properly|proper|absolutely|seriously|quite|bloody|"
     r"badly|all|very)\s+){0,2}"
 )
+#: Between a muscle group and its ache ("legs still ache", "quads are a bit aching").
+_ACHE_FILLER = r"(?:(?:is|are|was|were|feel|feels|felt|still|really|so|all|slightly|bit|a|kind\s+of)\s+){0,3}"
 _DANISH_EFFORTS = (
     r"(?:intervallerne|intervallet|intervaller|interval|bakkerne|bakken|bakker|bakke|spurterne|spurten|spurter|"
     r"spurt|gentagelserne|gentagelsen|gentagelser|gentagelse|sættene|sættet|sæt|serierne|serien|serier|serie|"
@@ -341,6 +374,17 @@ _DANISH_EFFORTS = (
 #: it ("hurt my knee", "painful on the achilles", "ondt i knæet", "ondt på ydersiden").
 _NO_SITE = r"(?!\s+(?:my|me|his|her|the|a|an|both|left|right|in|on|for|at|around|behind|under|across|through)\b)"
 _NO_DANISH_SITE = r"(?!\s+(?:i|på|under|bag|ved|over|omkring)\b)"
+#: A place on the body after an ache, so a report ("legs ache in the knees", "quads ache above my
+#: knee"); a preposition alone is no site ("legs aching for the final 5 km", "legs ache at the end").
+_BODY_PARTS = (
+    r"(?:knee|kneecap|ankle|achilles|calf|calves|shin|hip\s+flexor|hip|hamstring|groin|foot|feet|heel|toe|arch|"
+    r"back|it\s*band|itb|tendon|joint|bone|patella|tibia|plantar)"
+)
+_NO_BODY_SITE = (
+    r"(?!\s+(?:(?:in|on|at|around|behind|under|across|through|of|near|above|below)\s+)?"
+    r"(?:(?:my|me|his|her|the|a|an|both)\s+)?(?:(?:left|right|lower|upper|inner|outer)\s+)?"
+    + _BODY_PARTS + r"(?:e?s)?\b)"
+)
 #: Words that are not what they look like — training talk using a health or energy word
 #: for something else, and a negation of something else — each blanked (the ``w`` group)
 #: before the text is read. An effort that hurt is talk unless a site follows
@@ -352,6 +396,12 @@ TRAINING_TALK: tuple[re.Pattern[str], ...] = tuple(re.compile(p, re.IGNORECASE) 
     r"\b(?P<w>painful)\s+(?:\w+\s+)?" + _EFFORTS + r"\b" + _NO_SITE,
     r"\b" + _DANISH_EFFORTS + r"\s+(?:\w+\s+){0,2}?(?P<w>ondt)\b" + _NO_DANISH_SITE,
     r"\b(?P<w>injur(?:y|ies))[\s-]+prevent\w*",
+    # The soreness after a session in the big muscles or all over: "legs ache after the squats", "aching quads".
+    # A site ("my calf aches", "the knee is aching") is a report.
+    r"\b(?:legs?|quads?|glutes?|muscles?|arms?|shoulders?|everything|body)\s+" + _ACHE_FILLER
+    + r"(?P<w>ache|aches|aching)\b" + _NO_BODY_SITE,
+    r"\b(?P<w>aching)\s+(?:legs?|quads?|glutes?|muscles?|arms?|shoulders?|body)\b",
+    r"\bmuscle\s+(?P<w>aches?|aching)\b",
     r"\b(?P<w>flu|covid|corona|influenza)[\s-]+(?:jabs?|shots?|vaccines?|vaccinations?|boosters?|vaccinated)\b",
     r"\b(?:vaccin\w*|jabs?|shots?)\s+(?:mod|against|for)\s+(?P<w>flu|covid|corona|influenza)\b",
     r"\b(?P<w>covid|corona)[\s-]+(?:test|tests|testen)\s+(?:was\s+|is\s+|came\s+back\s+|var\s+|er\s+)?negati\w*",

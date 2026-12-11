@@ -31,7 +31,9 @@ from traen.schemas.strength import (
 PERFORMED: frozenset[StrengthSetStatus] = frozenset({"done", "as_prescribed"})
 
 
-def _valid_actuals(raw_actuals: list[dict[str, Any]] | None) -> list[StrengthSetActual]:
+def valid_actuals(raw_actuals: list[dict[str, Any]] | None) -> list[StrengthSetActual]:
+    """A stored set log's entries that still validate, in order; the query snapshot's ``strength_sets`` reads
+    an unplanned log through it (WORKLOG D257)."""
     actuals: list[StrengthSetActual] = []
     for value in raw_actuals or []:
         try:
@@ -46,7 +48,7 @@ def _valid_actuals(raw_actuals: list[dict[str, Any]] | None) -> list[StrengthSet
 def performed_set_count(raw_actuals: list[dict[str, Any]] | None) -> int:
     """How many of a stored set log's entries were done (:data:`PERFORMED`); a malformed entry
     counts for nothing, as :func:`build_strength_execution` reads it."""
-    return sum(actual.status in PERFORMED for actual in _valid_actuals(raw_actuals))
+    return sum(actual.status in PERFORMED for actual in valid_actuals(raw_actuals))
 
 
 def _load_semantics(load: dict[str, Any]) -> str:
@@ -175,7 +177,7 @@ def build_strength_execution(
     """Join actuals to current plan coordinates; retain unknown coordinates as extras."""
     if session.sport != "strength" or not raw_actuals:
         return None
-    actuals = _valid_actuals(raw_actuals)
+    actuals = valid_actuals(raw_actuals)
     by_key = {(a.block_index, a.item_index, a.set_index): a for a in actuals}
     planned = build_planned_strength_rows(session)
     comparisons: list[StrengthSetComparison] = []

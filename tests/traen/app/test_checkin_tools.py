@@ -268,6 +268,21 @@ FLAGGED = [
     ("no improvement in the pain", "health", ["pain"]),  # a negation of the change, not the pain
     ("starving after every session lately", "energy", ["starving"]),
     ("missed my period again this month", "energy", ["missed my period"]),
+    # The running-problem words and a man's energy signs (WORKLOG D258).
+    ("a dull ache in my left shin", "health", ["ache"]),
+    ("calf aching on the warm-up", "health", ["aching"]),
+    ("my legs ache in the knees", "health", ["ache"]),  # a site after it: a report
+    ("tender spot on the shin", "health", ["tender"]),
+    ("knee gave way on the descent", "health", ["gave way"]),
+    ("my knee keeps locking up", "health", ["knee keeps locking up"]),
+    ("morning stiffness in the achilles again", "health", ["morning stiffness"]),
+    ("low libido for a few weeks", "energy", ["low libido"]),
+    ("fewer morning erections lately", "energy", ["fewer morning erections"]),
+    ("my knee feels unstable on descents", "health", ["knee feels unstable"]),
+    ("instability in my left ankle since the trail race", "health", ["instability in my left ankle"]),
+    ("knee gave out on the stairs", "health", ["knee gave out"]),
+    ("achilles stiff in the mornings", "health", ["achilles stiff"]),
+    ("quads ache above my knee", "health", ["ache"]),  # a body part after the preposition: a report
     # Danish.
     ("Jeg har feber", "health", ["feber"]),
     ("ondt i knæet på nedløbet", "health", ["ondt"]),
@@ -282,6 +297,14 @@ FLAGGED = [
     ("svimmel efter træningen", "energy", ["svimmel"]),
     ("har tabt mig 3 kg", "energy", ["tabt mig"]),
     ("har ikke fået min menstruation i to måneder", "energy", ["ikke fået min menstruation"]),
+    ("det murrer i knæet efter løbet", "health", ["murrer"]),
+    ("trykøm på skinnebenet", "health", ["trykøm"]),
+    ("morgenstivhed i akillessenen", "health", ["morgenstivhed"]),
+    ("knæet svigtede på trappen", "health", ["knæet svigtede"]),
+    ("nedsat sexlyst den sidste måned", "energy", ["nedsat sexlyst"]),
+    ("færre morgenrejsninger", "energy", ["færre morgenrejsninger"]),
+    ("knæet føles ustabilt", "health", ["knæet føles ustabilt"]),
+    ("achillessenen er stiv om morgenen", "health", ["achillessenen er stiv"]),
 ]
 
 #: Negated, scored zero, or training talk: neither flag reads anything in these.
@@ -299,6 +322,15 @@ NOT_FLAGGED = [
     "breathless at the top of the climb", "no period of easy running this week",
     "intervallerne gjorde virkelig ondt", "det skader ikke at tage en hviledag", "sygt god tur i dag",
     "hurtig tur i regnvejr", "temperaturen var 30 grader", "hævet puls i dag", "skadesforebyggende øvelser",
+    # The soreness after a session, and the running-problem words used for something else (WORKLOG D258).
+    "legs ache after the squats", "quads still aching from Tuesday", "aching legs after the long run",
+    "muscle aches after the gym", "whole body aches after the race", "no ache in the shin today",
+    "no morning stiffness this week", "gave way to a car at the roundabout", "locked in the pace for 5 km",
+    "back locked out on the deadlift", "ømme ben efter styrketræning", "motivationen svigtede i dag",
+    "ingen morgenstivhed", "headache after work",
+    "legs ached on the last climb", "legs aching for the final 5 km", "legs ache at the end of long runs",
+    "no loss of libido", "my legs gave out on the last climb", "the knee is not unstable anymore",
+    "pace was unstable in the wind", "stiff legs after the long ride", "knæet er ikke ustabilt",
 ]
 
 

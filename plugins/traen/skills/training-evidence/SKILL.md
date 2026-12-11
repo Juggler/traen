@@ -1,6 +1,6 @@
 ---
 name: training-evidence
-description: "Sports science for coaching endurance athletes, graded, cited by PMID: what holds, what is weak, disputed or untested. Read a theme before a decision or answer rests on it: recovery and readiness (HRV, resting HR, sleep, effort, feel); illness."
+description: "Sports science for coaching endurance athletes, graded, cited by PMID: what holds, what is weak, disputed or untested. Read a theme before a decision rests on it: recovery and readiness (HRV, resting HR, sleep, effort, feel); illness; injury and durability (load spikes, strength, shoes, return)."
 ---
 
 These notes condense literature reviews done for traen, one theme per file. They serve the plan's question,
@@ -28,3 +28,5 @@ Themes, each file opening with its review date and a graded summary:
   power, sleep, how the athlete feels and life stress, and how these signals combine, watch-made scores included.
 - references/illness.md: how often athletes are ill and what precedes it, training during a mild illness, the
   return to training, the cost of time off, and what a watch sees before symptoms.
+- references/injury-durability.md: running load and injury (single-run spikes, weekly change, frequency), who gets
+  injured, early warning signs, strength work, durability over long sessions, shoes, triathlon and age, the return.

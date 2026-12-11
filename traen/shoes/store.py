@@ -56,6 +56,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+import traen.shoes.rules as rules
 from traen.analytics.sync_health import kept_overlaps
 from traen.db.coach_models import PlanSession
 from traen.db.models import ActivityResult, RawActivity
@@ -64,7 +65,6 @@ from traen.enums import ShoeType, SportType
 from traen.plan.match_source import plan_sessions_for_links
 from traen.schemas.shoes import KindOffer, KindRow, ShoeList, ShoeOption, ShoeSaved, ShoeView
 from traen.schemas.storable import StorableBody
-from traen.shoes import rules
 from traen.shoes.rules import RuleRow, ShoeCandidate, warning_sentence
 from traen.timezone import athlete_day, athlete_today, utc_bounds_for_local_days
 

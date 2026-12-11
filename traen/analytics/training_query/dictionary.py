@@ -163,6 +163,11 @@ TABLES: tuple[Table, ...] = (
             _c("anaerobic_te", "REAL", None, "Garmin's anaerobic training effect, 0-5.", GARMIN),
             _c("temperature_c", "REAL", "°C", "Air temperature from the weather record; outdoor sessions "
                "only.", GARMIN),
+            _c("shoe_id", "TEXT", None, "A run's shoe (shoes.shoe_id): the one the athlete set on it, else the "
+               "shoe of the planned session it completed; NULL when none, and on other sports.", TRAEN),
+            _c("shoe_source", "TEXT", None, "Where shoe_id came from: athlete (set on the run), session_athlete "
+               "(the planned session's, set by the athlete), session_job (the planned session's, picked by "
+               "traen and not confirmed by the athlete).", TRAEN, "athlete, session_athlete, session_job"),
         ),
     ),
     Table(
@@ -339,6 +344,68 @@ TABLES: tuple[Table, ...] = (
             _c("distance_m", "REAL", "m", "Distance of a pace effort; NULL for power.", TRAEN),
             _c("power_w", "REAL", "W", "Best average power over duration_s.", TRAEN),
             _c("time_s", "REAL", "s", "Fastest time over distance_m.", TRAEN),
+        ),
+    ),
+    Table(
+        "shoes", "table",
+        "One row per running shoe the athlete keeps in traen, retired ones included.",
+        "shoe_id",
+        "activities by shoe_id.",
+        (
+            _c("shoe_id", "TEXT", None, "The shoe.", TRAEN),
+            _c("name", "TEXT", None, "The athlete's name for it.", ATHLETE),
+            _c("shoe_type", "TEXT", None, "The athlete's kind for it.", ATHLETE,
+               "race, track_spikes, tempo, daily, max_cushion, trail, other"),
+            _c("counts_from", "TEXT", None, "The first day a run adds to distance_km.", ATHLETE),
+            _c("retired_on", "TEXT", None, "The day the athlete retired it; NULL while in use.", ATHLETE),
+            _c("starting_km", "REAL", "km", "Its distance before traen counted it.", ATHLETE),
+            _c("distance_km", "REAL", "km", "starting_km plus the recorded distance of every run on it from "
+               "counts_from (what Profile shows).", TRAEN),
+            _c("runs", "INTEGER", None, "Runs on it from counts_from.", TRAEN),
+        ),
+    ),
+    Table(
+        "strength_sets", "table",
+        "One row per strength set the athlete logged, skipped sets included; a session's sets not logged have "
+        "no row.",
+        "activity_key, block_index, item_index, set_index",
+        "activities by activity_key; its planned_sessions row through activities.planned_session_id (intent "
+        "rehab or mobility is rehab).",
+        (
+            _c("activity_key", "TEXT", None, "The activity.", ATHLETE),
+            _c("date", "TEXT", None, "The activity's day.", TRAEN),
+            _c("block_index", "INTEGER", None, "Block in the planned session, from 0.", ATHLETE),
+            _c("item_index", "INTEGER", None, "Exercise within the block, from 0.", ATHLETE),
+            _c("set_index", "INTEGER", None, "Set of the exercise, from 1.", ATHLETE),
+            _c("exercise", "TEXT", None, "The exercise's name, first 60 characters.", ATHLETE),
+            _c("exercise_id", "TEXT", None, "The exercise's stable id across sessions (program: or "
+               "prescription:); NULL when it has none, then only exercise names it.", ATHLETE),
+            _c("status", "TEXT", None, "How the athlete logged the set.", ATHLETE, "as_prescribed, done, skipped"),
+            _c("outcome", "TEXT", None, "The set against its planned set: on_target, under, over, adjusted "
+               "(one up, one down), skipped, or extra (not in the plan); NULL when the activity completed no "
+               "planned strength session.", TRAEN,
+               "on_target, under, over, adjusted, skipped, extra"),
+            _c("mode", "TEXT", None, "Whether the set counts reps or time.", ATHLETE, "reps, time"),
+            _c("side", "TEXT", None, "each_side: reps are per side; alternating: reps are both sides "
+               "together.", ATHLETE, "bilateral, each_side, alternating"),
+            _c("reps", "INTEGER", None, "Reps done; NULL when skipped, or logged as prescribed against a range.",
+               ATHLETE),
+            _c("time_s", "REAL", "s", "Seconds done on a time set.", ATHLETE),
+            _c("load", "REAL", None, "Load for one rep in load_unit; with load_semantics assistance it is help, "
+               "so more is easier.", ATHLETE),
+            _c("load_unit", "TEXT", None, "The load's unit.", ATHLETE, "kg, lb, bodyweight, assisted"),
+            _c("load_semantics", "TEXT", None, "What load means.", ATHLETE,
+               "external, added_to_bodyweight, bodyweight, assistance"),
+            _c("from_plan", "INTEGER", None, "1 when the set was logged as prescribed and reps, time_s and load "
+               "are its planned set's exact values (a range stays NULL); 0 when they are the athlete's own.",
+               TRAEN, _BINARY),
+            _c("effort", "REAL", None, "The athlete's effort for the set on effort_scale.", ATHLETE),
+            _c("effort_scale", "TEXT", None, "rpe (0-10) or rir (reps in reserve).", ATHLETE, "rpe, rir"),
+            _c("target_reps_min", "INTEGER", None, "Planned reps, low end.", ATHLETE),
+            _c("target_reps_max", "INTEGER", None, "Planned reps, high end.", ATHLETE),
+            _c("target_time_s", "REAL", "s", "Planned seconds.", ATHLETE),
+            _c("target_load_min", "REAL", None, "Planned load in load_unit, low end.", ATHLETE),
+            _c("target_load_max", "REAL", None, "Planned load in load_unit, high end.", ATHLETE),
         ),
     ),
     Table(

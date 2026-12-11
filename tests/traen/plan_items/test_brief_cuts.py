@@ -101,7 +101,7 @@ def test_every_cut_and_the_fallback_still_name_each_rule_gate_and_window(engine,
             *kept, count = index
             assert all(line.startswith(tuple(KEPT)) for line in kept), kept
             assert "more open items" in count and "written reviews: 2" in count
-            assert count.endswith("(plan_items lists them by kind)")
+            assert count.endswith("(plan_items, by kind)")
             for item_id in COUNTED:
                 assert item_id not in brief.text.split("== index ==")[1], item_id
         if brief.cut == ["the rest to the index counts"]:
@@ -123,7 +123,7 @@ def test_the_fallback_says_in_part_1_what_it_left_out(engine, monkeypatch):
         assert (LEFT_OUT in part_1) is fell_back, brief.cut
         if fell_back:
             fallbacks += 1
-            for part in ("goals", "current phase", "week items' intent", "open hypotheses", "drift", "last changes"):
+            for part in ("goals", "phase", "week items' intent", "open hypotheses", "drift", "last changes"):
                 assert part in part_1, part
         if brief.cut == ["the rest to the index counts"]:
             break

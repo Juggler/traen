@@ -29,9 +29,12 @@ The rules every table of it keeps (``dictionary`` says what each column means):
   (``anchor_statuses``, what ``thresholds`` states), sampled at each month start over the last
   ``THRESHOLD_MONTHS`` months and today; peak efforts leave out what
   the duration curve leaves out (``BLOCKING_ANOMALIES``, a run's speed spike, a time faster than
-  the world record).
-- **No athlete words.** The only free text is ``activities.title`` and ``planned_sessions.title``,
-  cut to ``TITLE_CHARS``; notes are a ``has_notes`` flag. The one field no other read serves is
+  the world record). A run's shoe and a shoe's distance are ``traen.shoes.store``'s (``run_shoes``,
+  ``shoe_totals``), what Profile shows (WORKLOG D244); a logged strength set against its planned set is the session
+  view's comparison (``strength_execution``; WORKLOG D257).
+- **No athlete words.** The only free text is ``activities.title``, ``planned_sessions.title`` and
+  ``strength_sets.exercise``, cut to ``TITLE_CHARS``, and ``shoes.name`` (at most 60 characters, its table's
+  check); notes are a ``has_notes`` flag, and a strength set's notes are not read. The one field no other read serves is
   Garmin's ``deviceId`` (``activities.device``).
 - **Illness by its id alone** (WORKLOG D221). ``days.illness_id`` is the recorded illness whose days
   hold the day, by the one rule (``traen.plan.items_read.illness_spans`` and ``ill_days``), never its
@@ -46,7 +49,8 @@ The rules every table of it keeps (``dictionary`` says what each column means):
   night's sleep start and end ``wellness_view.sleep_windows``' (WORKLOG D237).
 
 Cost: a handful of bulk reads (the activity history, the raw rows' type, device and clock, the reports,
-the weather temperatures, the laps, the peaks, the wellness rows, the plan), one plan matching
+the weather temperatures, the laps, the peaks, the wellness rows, the plan, the shoes; a strength log is
+its activity row's own column), one plan matching
 per planned week and the threshold pipeline per sample, its sources read in one batch
 (``prime_threshold_reads``); no read per activity. Each build logs one
 ``training_query.snapshot_built`` line with its time and row counts.
@@ -74,6 +78,8 @@ from traen.analytics.intensity_done import primary_basis, zone_minutes
 from traen.analytics.load import compute_load_curve
 from traen.analytics.overview.fixed_load import moving_seconds
 from traen.analytics.sanity import SanityVerdict, check_pace
+from traen.analytics.strength_execution import build_strength_execution, valid_actuals
+from traen.analytics.strength_progression import exercise_identity
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, prime_threshold_reads
 from traen.analytics.threshold_state.status import AnchorStatus, anchor_statuses
 from traen.analytics.training_query.dictionary import column_names, dictionary_rows
@@ -94,6 +100,7 @@ from traen.db.models import (
     WellnessStatus,
 )
 from traen.db.page_cache_models import AthleteDataVersion
+from traen.db.shoe_models import Shoe
 from traen.enums import SportType
 from traen.interactions.session_report import reports_by_raw_id
 from traen.memo import analytics_memo
@@ -103,6 +110,8 @@ from traen.plan.loader import load_all_weeks_into_memo
 from traen.plan.match_source import planned_session_to_dict
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS, ConditionsState
 from traen.schemas.plan_vocabulary import EFFECTIVE_INTENSITY_FIELD
+from traen.schemas.strength import StrengthSetActual, StrengthSetComparison
+from traen.shoes.store import run_shoes, shoe_totals
 from traen.timezone import athlete_day, athlete_local, athlete_today, athlete_zone, zone_label
 from traen.transformers.base import is_length_split
 
@@ -110,7 +119,7 @@ logger = structlog.get_logger(__name__)
 
 #: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
 #: build is never served.
-SNAPSHOT_BUILD = 4
+SNAPSHOT_BUILD = 5
 TITLE_CHARS = 60
 #: A clock time's format: the athlete's local date and minute.
 _CLOCK = "%Y-%m-%d %H:%M"
@@ -126,7 +135,8 @@ _CURVE_EFFORTS = frozenset({("bike", "power"), ("run", "pace")})
 _SPAN_COLUMNS: dict[str, str | None] = {
     "days": "date", "activities": "date", "laps": None, "swim_lengths": None, "zones": "date",
     "wellness": "morning_date", "fitness": "date", "planned_sessions": "date", "thresholds": "valid_from",
-    "peak_efforts": "date", "weekly_by_sport": "week_start", "data_dictionary": None,
+    "peak_efforts": "date", "shoes": None, "strength_sets": "date", "weekly_by_sport": "week_start",
+    "data_dictionary": None,
 }
 
 
@@ -291,9 +301,10 @@ def _collect(
     first = min(day_of.values(), default=today)
     start, end = min(first, today), max(today + dt.timedelta(days=FUTURE_DAYS), last_planned)
     ill = ill_days(illness_spans(session, today=today), start, end, today=today) if illness else None
+    shoes, shoe_of = _shoe_rows(session, zone)
     tables = {
         "days": _day_rows(start, end, today, ill),
-        "activities": _activity_rows(session, activities, raws, links, zone),
+        "activities": _activity_rows(session, activities, raws, links, zone, shoe_of),
         **_split_rows(session, activities, raws),
         "zones": _zone_rows(activities, raws, day_of),
         "wellness": _wellness_rows(session, today, zone),
@@ -301,6 +312,8 @@ def _collect(
         "planned_sessions": planned,
         "thresholds": _threshold_rows(session, today),
         "peak_efforts": _peak_rows(session, activities, raws, zone),
+        "shoes": shoes,
+        "strength_sets": _strength_rows(session, activities, raws, links, day_of),
     }
     last_sync = session.execute(
         select(func.max(SyncRun.completed_at)).where(SyncRun.status != "failed")
@@ -357,7 +370,10 @@ def _raw_facts(session: Session) -> dict[uuid.UUID, _Raw]:
     return facts
 
 
-def _activity_rows(session: Session, activities: list, raws: dict, links: dict, zone: dt.tzinfo) -> list[dict]:
+def _activity_rows(
+    session: Session, activities: list, raws: dict, links: dict, zone: dt.tzinfo,
+    shoe_of: dict[tuple[str, str], tuple[str, str]],
+) -> list[dict]:
     reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities])
     temperatures = dict(session.execute(select(ActivityResult.id, ActivityResult.weather["temp_c"].as_float())).all())
     rows = []
@@ -419,8 +435,77 @@ def _activity_rows(session: Session, activities: list, raws: dict, links: dict, 
             "aerobic_te": a.aerobic_te,
             "anaerobic_te": a.anaerobic_te,
             "temperature_c": conditions.temp_c if conditions.state is ConditionsState.OBSERVED else None,
+            **dict(zip(("shoe_id", "shoe_source"), shoe_of.get((raw.provider, raw.key), (None, None)), strict=True)),
         })
     return rows
+
+
+def _shoe_rows(session: Session, zone: dt.tzinfo) -> tuple[list[dict], dict[tuple[str, str], tuple[str, str]]]:
+    """Every shoe, retired ones included, with its distance and runs as Profile counts them (``shoe_totals``),
+    and each live run's derived shoe and its source by provider and key (``run_shoes``). No shoe, no reads."""
+    shoes = list(session.execute(select(Shoe).order_by(Shoe.counts_from, Shoe.id)).scalars())
+    if not shoes:
+        return [], {}
+    totals = shoe_totals(session).shoes
+    rows = [{
+        "shoe_id": str(shoe.id), "name": shoe.name, "shoe_type": shoe.shoe_type.value,
+        "counts_from": shoe.counts_from.isoformat(),
+        "retired_on": athlete_day(shoe.retired_at, zone).isoformat() if shoe.retired_at is not None else None,
+        "starting_km": _r(shoe.starting_km, 2), "distance_km": _r(totals[shoe.id].km, 2), "runs": totals[shoe.id].runs,
+    } for shoe in shoes]
+    shoe_of = {(run.provider, run.activity_key): (str(run.shoe_id), run.source.value)
+               for run in run_shoes(session) if run.shoe_id is not None and run.source is not None}
+    return rows, shoe_of
+
+
+def _strength_rows(session: Session, activities: list, raws: dict, links: dict, day_of: dict) -> list[dict]:
+    """One row per logged strength set (``ActivityResult.strength_sets``). When the activity completed a planned
+    strength session, each set is joined to its planned set as ``strength_execution.build_strength_execution``
+    joins them (the session view's comparison): the prescription beside the log and the outcome; a set logged as
+    prescribed takes its planned set's exact reps, time and load (``from_plan``), and a range stays NULL, never
+    collapsed. A malformed stored entry is skipped, as every read of the log skips it; a set's notes are never
+    read (WORKLOG D257). No log, no plan read."""
+    logged = [a for a in activities if a.strength_sets]
+    if not logged:
+        return []
+    planned = {stored.id: stored for week in load_all_weeks_into_memo(session) for stored in week.sessions if stored.id}
+    rows: list[dict] = []
+    for a in logged:
+        stored = planned.get(links.get(str(a.id)))
+        execution = build_strength_execution(stored, a.strength_sets) if stored is not None else None
+        sets: list[tuple[StrengthSetActual, StrengthSetComparison | None, str | None]] = (
+            [(row.actual, row if row.outcome != "extra" else None, row.outcome)
+             for exercise in execution.exercises for row in exercise.sets if row.actual is not None]
+            if execution is not None else [(actual, None, None) for actual in valid_actuals(a.strength_sets)]
+        )
+        for actual, target, outcome in sorted(sets, key=lambda s: (s[0].block_index, s[0].item_index,
+                                                                    s[0].set_index)):
+            filled = actual.status == "as_prescribed" and target is not None
+            effort = actual.actual_effort
+            rows.append({
+                "activity_key": raws[a.raw_activity_id].key, "date": day_of[a.id].isoformat(),
+                "block_index": actual.block_index, "item_index": actual.item_index, "set_index": actual.set_index,
+                "exercise": _clip(actual.title),
+                "exercise_id": exercise_identity(actual.program_exercise_id, actual.prescription_id),
+                "status": actual.status, "outcome": outcome, "mode": actual.mode, "side": actual.side,
+                "reps": _exact(target.target_reps_min, target.target_reps_max) if filled else actual.actual_reps,
+                "time_s": target.target_seconds if filled else actual.actual_seconds,
+                "load": _exact(target.target_load_min, target.target_load_max) if filled else actual.actual_load,
+                "load_unit": actual.load_unit, "load_semantics": actual.load_semantics, "from_plan": int(filled),
+                "effort": effort.value if effort is not None else None,
+                "effort_scale": effort.mode if effort is not None else None,
+                "target_reps_min": target.target_reps_min if target is not None else None,
+                "target_reps_max": target.target_reps_max if target is not None else None,
+                "target_time_s": target.target_seconds if target is not None else None,
+                "target_load_min": target.target_load_min if target is not None else None,
+                "target_load_max": target.target_load_max if target is not None else None,
+            })
+    return rows
+
+
+def _exact(low: float | None, high: float | None) -> float | None:
+    """A planned range's one value when it names one (low equals high), else None: never collapsed."""
+    return low if low is not None and low == high else None
 
 
 def _split_rows(session: Session, activities: list, raws: dict) -> dict[str, list[dict]]:

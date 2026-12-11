@@ -28,10 +28,15 @@ ILLNESS_TERMS = (*FEVER_TERMS, "ill", "sick", "illness", "flu", "covid", "vomiti
                  "diarrhea")
 #: The whole words that report pain or an injury (G12). "Niggle" is the product's own word
 #: for an injury ("Report a new injury/niggle", the injury procedure; the phase 3b review,
-#: P3b-09). "Strain", "pulled" and "tweaked" stay out on purpose: training talk uses them
-#: for other things ("a high-strain day", "pulled the pace", "tweaked the plan").
+#: P3b-09). "Ache" is a word of the running-problem question (pain, ache, stiffness, swelling,
+#: instability/giving way, locking); "tender" is the cardinal sign of bone stress and the
+#: palpation sign of Achilles tendinopathy (E-S235). The question's phrases are the flag's own
+#: (``athlete_input.HEALTH_PHRASES``). "Strain", "pulled" and "tweaked" stay out on purpose:
+#: training talk uses them for other things ("a high-strain day", "pulled the pace", "tweaked
+#: the plan"), and so do "sore", "stiff" and "achy" (the soreness after a hard session).
 INJURY_TERMS = ("pain", "painful", "hurt", "hurts", "hurting", "injury", "injured", "sprain", "sprained",
-                "swollen", "swelling", "niggle", "niggles", "niggling")
+                "swollen", "swelling", "niggle", "niggles", "niggling", "ache", "aches", "aching", "tender",
+                "tenderness")
 #: A word just before a term (within :data:`NEGATION_REACH` words) that says the
 #: opposite — "no pain", "not sick", "without a fever" — and the suffix "-free".
 NEGATIONS = ("no", "not", "never", "without", "zero", "nothing", "none")
@@ -52,7 +57,8 @@ _CLAUSE_BREAK_RE = re.compile(r"[,.;!?\n]|\b(?:but|and)\b", re.IGNORECASE)
 
 #: Energy-availability warning signs as an athlete says them (Mountjoy et al. 2023's
 #: REDs signs an athlete can report: menstrual disturbance, weight loss, persistent
-#: hunger or restricted eating, dizziness, feeling cold, a bone-stress injury). A
+#: hunger or restricted eating, dizziness, feeling cold, a bone-stress injury; and a man's
+#: lower libido and fewer morning erections, which can come with a stable weight, E-S235). A
 #: phrase counts only where the words do not negate it — "not hungry" is not a sign —
 #: by the one negation rule (:func:`negated`).
 ENERGY_PHRASES: tuple[str, ...] = (
@@ -60,6 +66,9 @@ ENERGY_PHRASES: tuple[str, ...] = (
     "amenorrhoea", "lost weight", "losing weight", "weight loss", "always hungry", "constantly hungry",
     "starving", "not eating enough", "under-eating", "undereating", "skipping meals", "dizzy", "lightheaded",
     "light-headed", "always cold", "cold all the time", "stress fracture", "bone stress",
+    "low libido", "reduced libido", "decreased libido", "loss of libido", "lost my libido", "low sex drive",
+    "reduced sex drive", "lost my sex drive", "no morning erections", "fewer morning erections",
+    "lost my morning erections", "erectile dysfunction",
 )
 ENERGY_PHRASE_RE = re.compile(r"\b(" + "|".join(re.escape(p) for p in ENERGY_PHRASES) + r")\b", re.IGNORECASE)
 

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import math
+
 from tests.traen.audit_yaml import endurance_session, week_before, week_yaml
 from tests.traen.plan_rows import parse_week_text
 from traen.analytics.audit.baselines import SportBaselines
@@ -15,14 +18,15 @@ def _week(sport: str, minutes: float, iso="2026-W28", workout_type=None, day="tu
     return parse_week_text(text)
 
 
-def _baseline(sport: str, avg: float, longest_30d=None, longest_90d=None, series=None):
+def _baseline(sport: str, avg: float, longest_30d=None, last=None, series=None):
     return {
         sport: SportBaselines(
             sport=sport,
             weekly_avg_minutes_28d=avg,
             weekly_avg_load_28d=avg,
             longest_minutes_30d=longest_30d,
-            longest_minutes_90d=longest_90d,
+            last_day=last[0] if last else None,
+            last_minutes=last[1] if last else None,
             weekly_minutes_52w=series or [],
         )
     }
@@ -92,16 +96,20 @@ def test_long_run_spike_small_band_and_the_very_large_one():
     assert "redesign" not in flag.message  # the unsourced directive is gone (D176)
 
 
-def _spike_flags(planned: float, longest_30d: float | None, longest_90d: float | None = None):
+def _spike_flags(planned: float, longest_30d: float | None, last: tuple[dt.date, float] | None = None):
     week = _week("run", planned, workout_type="long")
-    _, flags = _build(week, baselines=_baseline("run", 240.0, longest_30d=longest_30d, longest_90d=longest_90d))
+    _, flags = _build(week, baselines=_baseline("run", 240.0, longest_30d=longest_30d, last=last))
     return [f for f in flags if f.code == "LONG_RUN_SPIKE"]
 
 
-_SOURCE = "(observational, recreational runners). Minutes are traen's proxy for it."
+_SOURCE = ("(observational, and traumatic injuries rose too; adult runners with no problem at the start). "
+           "Minutes are traen's proxy for it.")
+#: The base rate and the share of injuries after runs that were no spike, said with each tier (E-S230).
+_ABSOLUTE = ("(traen's arithmetic on the paper's counts); 85 % of its overuse injuries (1,117 of 1,311) followed runs "
+             "at most 10 % above")
 _ONE_TIER = (
     "Frandsen 2025 measured recorded distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the "
-    f"injury rate of runs within 10 % {_SOURCE}"
+    f"overuse-injury rate of runs at most 10 % above it, roughly 3 against 2 per 1,000 runs {_ABSOLUTE} {_SOURCE}"
 )
 
 
@@ -120,7 +128,8 @@ def test_exactly_1_10_is_no_flag_and_1_30_and_2_00_are_one_warning_tier():
     (over_200,) = _spike_flags(201.0, 100.0)
     assert over_200.severity == "warning" and over_200.message.endswith(
         "(100 min), by minutes: over 100 % above it. Frandsen 2025 measured recorded distance: runs over 100 % above "
-        f"the 30-day longest had about 2.3x the injury rate of runs within 10 % {_SOURCE}"
+        "the 30-day longest had about 2.3x the overuse-injury rate of runs at most 10 % above it, roughly 4-5 against "
+        f"2 per 1,000 runs {_ABSOLUTE} {_SOURCE}"
     )
 
 
@@ -136,20 +145,37 @@ def test_the_spike_edges_by_ratio():
     assert severe.severity == "warning" and "over 100 % above it" in severe.message and _ONE_TIER not in severe.message
 
 
-def test_no_run_in_the_last_30_days_is_an_info_not_a_comparison_with_90_days():
-    """After a break the 90-day longest is an older, longer run, so a spike read against it reads
-    low; the source's reference is undefined, and the longest planned run gets an info saying so
-    (R1 item 9), with a 90-day run on record or none."""
-    expected = (
-        "longest planned run 120 min (AUTHORED sessions only — a standing commitment is never the week's "
-        "long run): no run on record in the last 30 days, so the single-session spike check has no reference."
-    )
-    for longest_90d in (100.0, None):
-        (flag,) = _spike_flags(120.0, None, longest_90d)
-        assert (flag.severity, flag.message) == ("info", expected)
+def test_no_run_in_the_last_30_days_is_an_info_naming_the_last_run_on_record():
+    """After a break an older run is longer, so a spike read against it reads low; the source's reference is
+    undefined, and the longest planned run gets an info saying so (R1 item 9), with the last run on record at
+    any age, 45 days or 200 days back, or none in the year read (E-S231): a fact, no instruction (D243)."""
+    head = ("longest planned run 120 min (AUTHORED sessions only — a standing commitment is never the week's "
+            "long run): no run on record in the last 30 days, so the single-session spike check has no reference; ")
+    for back in (45, 200):
+        day = dt.date(2026, 7, 6) - dt.timedelta(days=back)
+        (flag,) = _spike_flags(120.0, None, (day, 52.0))
+        assert (flag.severity, flag.message) == ("info", f"{head}the last run on record {day.isoformat()}, 52 min.")
+    (flag,) = _spike_flags(120.0, None)
+    assert flag.message == f"{head}no run on record in the year before."
     week = _week("run", 120, workout_type="long")
-    _, flags = _build(week)
-    assert [(f.severity, f.message) for f in flags if f.code == "LONG_RUN_SPIKE"] == [("info", expected)]
+    section, flags = _build(week)
+    assert [(f.severity, f.message) for f in flags if f.code == "LONG_RUN_SPIKE"] == [
+        ("info", f"{head}no run on record in the year before.")]
+    assert not any("treat" in n or "return" in n for n in section.notes)
+
+
+def test_frandsens_absolute_figures_follow_from_its_counts():
+    """E-S230: 1,311 overuse injuries over 588,071 runs is about 2 per 1,000; the hazard ratios against runs at
+    most 10 % above the 30-day longest (1.64, 1.52 for >10-100 %, 2.28 over 100 %) put a spike at about 3 and
+    a very large one at 4-5 per 1,000; 1,117 of the 1,311 followed runs at most 10 % above, 85 %."""
+    crude = 1_311 / 588_071 * 1_000  # 2.2 per 1,000 runs
+    from_incidence = -math.log(1 - 0.305) / 200 * 1_000  # 30.5 % injured by 200 runs: 1.8 per 1,000
+    for base in (crude, from_incidence):
+        assert round(base) == 2
+        assert all(2.5 <= base * ratio < 3.7 for ratio in (1.52, 1.64))  # roughly 3
+        assert round(base * 2.28) in (4, 5)
+    assert round(1_117 / 1_311 * 100) == 85
+    assert "roughly 3 against 2 per 1,000 runs" in _ONE_TIER and "1,117 of 1,311" in _ONE_TIER
 
 
 def test_weeks_higher_rank_and_totals():

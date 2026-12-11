@@ -47,7 +47,32 @@ def test_longest_session_windows():
     acts = _four_june_runs() + [_act("run", dt.date(2026, 4, 15), 100)]
     run = compute_baselines(acts, end_date=_END, sports=["run"])["run"]
     assert run.longest_minutes_30d == 60.0
-    assert run.longest_minutes_90d == 100.0
+    assert (run.last_day, run.last_minutes) == (dt.date(2026, 6, 28), 60.0)
+
+
+def test_the_last_session_is_on_record_at_any_age_and_of_one_day_the_longest():
+    """The spike check's info names the last run when the 30 days hold none (D243): one older than any window."""
+    acts = [_act("run", dt.date(2025, 9, 2), 40), _act("run", dt.date(2025, 9, 2), 75),
+            _act("run", dt.date(2025, 3, 1), 90)]
+    run = compute_baselines(acts, end_date=_END, sports=["run"])["run"]
+    assert run.longest_minutes_30d is None
+    assert (run.last_day, run.last_minutes) == (dt.date(2025, 9, 2), 75.0)
+
+
+def test_a_past_week_names_the_last_run_before_it_not_one_inside_or_after_it():
+    """A past audited week (end_date the Sunday before it) with runs inside and after it and none in the 30 days
+    before: the last run is the one before the window (D243)."""
+    acts = [_act("run", dt.date(2026, 4, 20), 50), _act("run", dt.date(2026, 7, 1), 30),
+            _act("run", dt.date(2026, 7, 20), 90)]
+    run = compute_baselines(acts, end_date=_END, sports=["run"])["run"]
+    assert run.longest_minutes_30d is None
+    assert (run.last_day, run.last_minutes) == (dt.date(2026, 4, 20), 50.0)
+
+
+def test_a_run_of_0_minutes_is_never_the_last_run():
+    acts = [_act("run", dt.date(2026, 3, 2), 45), _act("run", dt.date(2026, 4, 1), 0)]
+    run = compute_baselines(acts, end_date=_END, sports=["run"])["run"]
+    assert (run.last_day, run.last_minutes) == (dt.date(2026, 3, 2), 45.0)
 
 
 def test_weekly_series_buckets_mon_sun_oldest_first():
@@ -68,5 +93,5 @@ def test_sport_with_no_history():
     bike = out["bike"]
     assert bike.weekly_avg_minutes_28d == 0.0
     assert bike.longest_minutes_30d is None
-    assert bike.longest_minutes_90d is None
+    assert (bike.last_day, bike.last_minutes) == (None, None)
     assert bike.weekly_minutes_52w == []

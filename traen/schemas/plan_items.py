@@ -705,12 +705,15 @@ class EpisodeFormat(ItemFormat):
     status: Annotated[
         Literal["active", "monitoring", "resolved", "withdrawn"], _w("envelope_for"), _r("illness_spans")
     ]
-    episode_type: Annotated[Literal["injury", "illness"], _b("open_episodes"), _r("illness_spans")]
+    episode_type: Annotated[
+        Literal["injury", "illness"], _b("open_episodes"), _b("closed_injuries"), _r("illness_spans")
+    ]
     site: Title
     onset: Annotated[
         Day | Annotated[str, StringConstraints(min_length=1, max_length=120)],
         Field(union_mode="left_to_right"),
         _b("open_episodes"),
+        _b("closed_injuries"),
         _c("closing_order"),
         _r("illness_spans"),
     ]
@@ -718,7 +721,8 @@ class EpisodeFormat(ItemFormat):
         Day | Literal[NOT_STATED], _w("envelope_for"), _b("due_lines"), _b("drift_loose_ends")
     ]
     closed_on: Annotated[
-        Day | Literal[NOT_STATED] | None, _b("open_episodes"), _c("closing_dated"), _c("closing_order"),
+        Day | Literal[NOT_STATED] | None, _b("open_episodes"), _b("closed_injuries"), _c("closing_dated"),
+        _c("closing_order"),
         _r("illness_spans"),
     ] = None
     rests_on: Annotated[ItemRef, _c("episode_fact"), _c("refs_exist")]
