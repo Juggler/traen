@@ -803,6 +803,7 @@ PLUGIN_FILES = (
     "skills/athlete-notes/assets/project-instructions.md",
     "skills/training-evidence/SKILL.md",
     "skills/training-evidence/references/illness.md",
+    "skills/training-evidence/references/intensity-zones.md",
     "skills/training-evidence/references/recovery-readiness.md",
 )
 #: Where the plugin's skills live: one folder per skill, named as the skill.
