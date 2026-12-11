@@ -579,14 +579,15 @@ def test_a_create_is_never_matched_to_content_the_call_replaces(engine):
     assert result.items[1].id != goal_id
 
 
-def test_a_confirmed_item_that_no_longer_parses_is_format_with_its_error_count_only(engine):
+def test_a_confirmed_item_that_no_longer_parses_is_format_naming_its_failing_fields_only(engine):
+    """The refusal names the fields that fail (here the note's missing ``text``), never the stored text."""
     with session_scope(engine) as s:
         s.execute(text(
             "INSERT INTO plan_items (id, kind, status, is_open, revision, content) "
             "VALUES ('i_brokennote01', 'note', 'open', true, 1, CAST(:c AS jsonb))"),
             {"c": json.dumps({"kind": "note", "status": "open", "title": "made-up secret words"})})
     message = refused(engine, new(MINIMAL["ask"]), code="FORMAT", confirm=["i_brokennote01"])
-    assert "1 errors" in message and "secret" not in message
+    assert "no longer reads as its format (fields: text)" in message and "secret" not in message
 
 
 def test_the_boundary_caps(engine):
