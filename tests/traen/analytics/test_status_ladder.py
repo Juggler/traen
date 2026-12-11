@@ -668,6 +668,39 @@ def test_rule_6b_on_a_ride_reads_any_stated_target(targets, status, summary_only
     assert _report(ride, minutes=67, km=None, intent=_STEADY_ON_POWER, summary_only=summary_only) is status
 
 
+def _tempo_4x10() -> PlannedSession:
+    """WU 15 min, 4 x 10 min at 85 % of FTP with a 3 min spin, CD 10 min: a 77-minute estimate."""
+    return _run([_step("Warm-up", "warmup", "ride", mode="time", time_minutes=15.0),
+                 _repeat(4, _step("Tempo", "work", "ride", mode="time", time_minutes=10.0,
+                                  targets={"intensity": {"percent": 85, "of": "ftp"}}),
+                         _step("Spin", "recovery", "easy_spin", mode="time", time_minutes=3.0, recovery="easy_spin")),
+                 _step("Cool-down", "cooldown", "ride", mode="time", time_minutes=10.0)],
+                minutes=77.0, sport="bike", title="4 x 10 min tempo", workout_type="tempo")
+
+
+_EASY_ON_POWER = _STEADY_ON_POWER | {"primary": "endurance"}
+
+
+@pytest.mark.parametrize("summary_only", [False, True])
+@pytest.mark.parametrize(("minutes", "intent", "status", "reps"), [
+    pytest.param(77, _EASY_ON_POWER, COMPLETED, 4, id="done-in-its-minutes"),
+    pytest.param(100, _EASY_ON_POWER, MODIFIED, 4, id="long"),
+    pytest.param(77, _EASY_ON_POWER | {"structure": "long_intervals"}, COMPLETED, 0, id="reps-detected"),
+    # Run together at tempo or above (recoveries above the detector's line): the reps were done.
+    pytest.param(77, _STEADY_ON_POWER, COMPLETED, 0, id="one-effort-at-threshold"),
+    pytest.param(77, _EASY_ON_POWER | {"primary": "tempo"}, COMPLETED, 0, id="one-effort-at-tempo"),
+])
+def test_reps_ridden_as_one_effort_carry_rule_6bs_verdict_whatever_rung_decides(minutes, intent, status, reps,
+                                                                                 summary_only):
+    """4 x 10 min at tempo ridden wholly at endurance power: D239's merge reads it one continuous
+    effort with no interval analysis, so it has no target delta. Rule 0 reads it done in its
+    planned minutes, yet the report carries the four reps done as one effort, which the execution
+    flags count as a session under its targets (``SessionExecutionReport.reps_as_one_effort``)."""
+    report = _session(_tempo_4x10(), minutes=minutes, km=None, intent=intent, summary_only=summary_only)
+    assert (report.status, report.reps_as_one_effort) == (status, reps)
+    assert "reps_as_one_effort" not in report.model_dump()
+
+
 @pytest.mark.parametrize("summary_only", [False, True])
 def test_a_pool_swim_without_an_analysis_is_never_rule_6b(summary_only):
     swim = _run([_repeat(8, _step("100", "work", "swim", mode="distance", distance_meters=100.0),

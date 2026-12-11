@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import inspect
+
 import pytest
 
+from tests.traen.transformers.test_garmin_transformer import _fit, _raw
 from traen.transformers.bout_detector import BoutDetectorResult, WorkBout
 from traen.transformers.domain_classifier import (
     _ZONE_DIST_CONFIDENCE,
@@ -12,6 +15,7 @@ from traen.transformers.domain_classifier import (
     classify_summary_average,
     work_portion_intensity_ratio,
 )
+from traen.transformers.garmin import GarminTransformer
 from traen.transformers.threshold_resolver import ResolvedThresholds, hr_thresholds
 
 
@@ -177,24 +181,38 @@ class TestConfidence:
 
 
 class TestStrainFlag:
-    def test_high_hr_drift(self):
+    def test_the_label_reads_no_drift(self):
+        """WORKLOG D239 (E-S224, E-S225): one session's HR drift is no verdict, so the classifier
+        takes no decoupling and the strain flag never reads one (``high_hr_drift`` is retired)."""
+        assert "hr_pace_decoupling" not in inspect.signature(classify_session).parameters
         result = _make_result([_make_bout(600, "near_threshold")])
-        intent = classify_session(result, hr_pace_decoupling=7.0)
-        assert intent.strain == "high_hr_drift"
+        with pytest.raises(TypeError):
+            classify_session(result, hr_pace_decoupling=7.0)
+        assert classify_session(result).strain is None
 
     def test_above_threshold_avg(self):
         result = _make_result([_make_bout(600, "near_threshold")])
         intent = classify_session(result, intensity_ratio=1.08)
         assert intent.strain == "above_threshold_avg"
 
-    def test_combined_strain(self):
+    def test_above_threshold_avg_is_the_only_strain_and_starts_above_1_05(self):
         result = _make_result([_make_bout(600, "near_threshold")])
-        intent = classify_session(
-            result,
-            hr_pace_decoupling=7.0,
-            intensity_ratio=1.08,
+        assert classify_session(result, intensity_ratio=1.05).strain is None
+        assert classify_session(result, intensity_ratio=1.051).strain == "above_threshold_avg"
+
+    def test_a_3_h_ride_drifting_8_pct_stores_no_strain_label(self):
+        """The science pre-review's test (D239): a 3 h steady ride at 140 bpm whose power fades
+        200 -> 184 W stores its 8.00 % decoupling (its first 10 min left out, 85 min a half) and no
+        strain label. Under the retired rule it read ``high_hr_drift``."""
+        transformer = GarminTransformer()
+        fit_data = _fit("cycling", [(5700, 140, 8.3, 200), (5100, 140, 8.3, 184)])
+        computed = transformer.compute(
+            transformer.normalize(_raw("cycling", fit_data, 140)), {"ftp": 250, "lthr_bike": 165, "resting_hr": 48},
+            fit_data,
         )
-        assert intent.strain == "high_hr_drift+above_threshold"
+        assert computed["session_intent"]["structure"] == "continuous"
+        assert computed["hr_pace_decoupling"] == pytest.approx(8.0, abs=0.005)
+        assert computed["session_intent"]["strain"] is None
 
     def test_no_strain(self):
         result = _make_result([_make_bout(600, "near_threshold")])
@@ -265,30 +283,23 @@ class TestVolumeGate:
         )
         assert intent.primary == "endurance"
 
-    def test_short_easy_session_with_high_hr_drift_is_still_recovery(self):
+    def test_a_short_easy_session_is_recovery_and_no_drift_reaches_the_label(self):
         """Recovery is decided by intensity, duration and load; HR drift is no condition
-        (session stimulus W4a, decision D4). A 40-min easy run whose HR rose 8 % is still
-        recovery — the drift is reported as strain, not held against the label."""
+        (session stimulus W4a, decision D4), and since D239 the classifier takes no drift at all
+        (:class:`TestStrainFlag`): a 40-min easy run is recovery, with no strain."""
         result = _make_result([_make_bout(2400, "easy")])
-        intent = classify_session(
-            result,
-            total_duration_s=2400,
-            intensity_ratio=0.60,
-            load_score=25.0,
-            hr_pace_decoupling=8.0,
-        )
+        intent = classify_session(result, total_duration_s=2400, intensity_ratio=0.60, load_score=25.0)
         assert intent.primary == "recovery"
-        assert intent.strain == "high_hr_drift"
+        assert intent.strain is None
 
-    def test_the_volume_gate_ignores_hr_drift_too(self):
+    def test_the_volume_gate_decides_on_the_same_three_conditions(self):
         """The trivial-bout path (too little work to read a band) decides recovery on
         the same three conditions, with no drift condition."""
         result = _make_result([])
-        intent = classify_session(
-            result, total_duration_s=1800, load_score=20.0, hr_pace_decoupling=12.0
-        )
+        intent = classify_session(result, total_duration_s=1800, load_score=20.0)
         assert intent.primary == "recovery"
         assert intent.label_source == "volume_gate"
+        assert intent.strain is None
 
     def test_recovery_still_needs_all_three_other_conditions(self):
         """Duration over 60 min, load over 40 or 5+ minutes above the lower boundary

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import statistics
 from collections.abc import Sequence
 from dataclasses import replace
 from datetime import datetime, timezone
@@ -14,6 +15,7 @@ from traen.db.models import ActivityResult
 from traen.enums import HrLoadModel, LoadBasis, SportType
 from traen.intensity_domains import DOMAIN_TABLE, SCHEMA_FOR_STREAM
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS
+from traen.schemas.streams import StreamPayload
 from traen.swim_load import swim_clock_seconds, swim_load
 from traen.transformers.base import (
     LENGTH_IDLE_SPLIT_TYPE,
@@ -723,7 +725,9 @@ def _whole_session_intensity_ratio(
 # None when the detector read structure (intervals make the figure a function
 # of the workout, not of drift; two reps count since D163, E-S117; a 2 x 20 at tempo
 # with a recovery under 10 % of the work still reads `continuous` and its figure
-# crosses that recovery, a biased one: `bout_detector._two_bouts_are_reps`), when
+# crosses that recovery, a biased one: `bout_detector._two_bouts_are_reps`; three or
+# more bouts below tempo on power or speed are one effort since D239, and so carry a
+# figure, `bout_detector._one_aerobic_effort`, which names its gaps), when
 # either half holds fewer valid pairs than `DECOUPLING_MIN_PAIRS_PER_HALF` (`domain_classifier`,
 # where the floor is argued), and — because the detector supplies both the steadiness verdict and
 # the work-portion boundaries — whenever the detector did not run: the figure
@@ -742,6 +746,22 @@ def _whole_session_intensity_ratio(
 # multiple of tau. A longer one keeps its own boundary. Timer seconds, so a pause inside the
 # warm-up does not shorten it.
 DECOUPLING_MIN_WARMUP_S = 600
+
+# The cool-down a decoupling figure leaves out when the detector did not strip it (WORKLOG D239):
+# the rule, why, and the sources of its heuristics are `_decoupling_tail`'s docstring. Module
+# constants, so a measurement can vary them. The production dry run of 2026-12-11 set 0.85: runs read
+# the same at 0.80, 0.85 and 0.90; on rides 0.80 left cool-down in and 0.90 cut into a main set (E-S227).
+#: The share of the work's median output under which a trailing 60 s mean is cool-down.
+DECOUPLING_TAIL_FRACTION = 0.85
+#: The trailing window, in moving seconds, each tail second's mean output is read over.
+DECOUPLING_TAIL_WINDOW_S = 60
+#: The longest tail dropped: 20 min, its own constant (the detector's cap is another rule's).
+DECOUPLING_MAX_TAIL_S = 1200
+#: The moving seconds before the tail whose mean HR the tail's is compared with.
+DECOUPLING_TAIL_HR_LOOKBACK_S = 600
+#: How far, in bpm, the tail's mean HR must sit below that of the lookback for the tail to go (a
+#: heuristic, E-S227: a late fade whose HR eases by a beat or two stays).
+DECOUPLING_TAIL_HR_DROP_BPM = 3.0
 
 DECOUPLING_BASIS_FOR_SPORT: dict[SportType, str] = {
     SportType.RUN: DECOUPLING_BASIS_SPEED_HR,
@@ -782,8 +802,9 @@ def _aerobic_decoupling(
     The detector's boundaries index its stream, which is built over ALL records
     (pause-fill included), so the slice is taken before the pause samples are
     dropped. The warm-up left out is the detected one's timer seconds or
-    :data:`DECOUPLING_MIN_WARMUP_S`, whichever is longer. The halves are temporal
-    halves of what remains.
+    :data:`DECOUPLING_MIN_WARMUP_S`, whichever is longer; a trailing cool-down the
+    detector left in goes too (:func:`_decoupling_tail`, a heuristic, E-S227). The
+    halves are temporal halves of what remains.
     """
     if bout_result.structure != "continuous":
         return None
@@ -798,6 +819,7 @@ def _aerobic_decoupling(
     warmup_s = sum(1 for r in records[:start] if not r.is_pause)
     moving = [r for r in records[:end] if not r.is_pause]
     work = moving[max(warmup_s, DECOUPLING_MIN_WARMUP_S):]
+    work = work[: len(work) - _decoupling_tail(work, output)]
     mid = len(work) // 2
     halves: list[tuple[float, float]] = []
     for half in (work[:mid], work[mid:]):
@@ -813,6 +835,55 @@ def _aerobic_decoupling(
     ef_1, ef_2 = out_1 / hr_1, out_2 / hr_2  # m/s or watts per beat
     # + 0.0: a drift that rounds to nothing stores 0.0, never a -0.0 a reader would print with a sign.
     return round((ef_1 - ef_2) / ef_1 * 100, 2) + 0.0
+
+
+def _decoupling_tail(work: "list[FitRecord]", output) -> int:
+    """How many of ``work``'s last moving seconds are a cool-down the decoupling figure leaves out
+    (WORKLOG D239), 0 for none. ``work`` is the work window after the warm-up skip.
+
+    A ride held wholly below the lower anchor has no work crossing, so the detector strips no
+    cool-down, and its easy last minutes (lower output, falling HR) sat in the second half; where the
+    detector stripped the cool-down this finds none. A second is cool-down when the mean ``output``
+    over the :data:`DECOUPLING_TAIL_WINDOW_S` moving seconds ending at it (a TRAILING window, itself
+    included, fewer at the start of ``work``) is below :data:`DECOUPLING_TAIL_FRACTION` of the median
+    output over ``work``; the tail is the run of such seconds that ends ``work``, cut to its last
+    :data:`DECOUPLING_MAX_TAIL_S`. A window with no output reading (a standing run's seconds) reads
+    as no output. A low finish longer than about 30 min stays whole: the lookback below then reads
+    the same easy spin, so its HR shows no drop (a recorded limit, unmeasured). Since a trailing
+    mean lags the drop, a cool-down's first seconds (about half a window) stay in.
+
+    The tail is dropped only when its mean HR is at least :data:`DECOUPLING_TAIL_HR_DROP_BPM` below
+    the mean HR of the :data:`DECOUPLING_TAIL_HR_LOOKBACK_S` moving seconds before it, both read over
+    the seconds holding a heart rate; without HR on either side it stays. Output falling while HR
+    holds is the decoupling itself (E-S160), so such a tail stays, and so does a late fade whose HR
+    eases by less than the margin.
+
+    Every number is a product heuristic, unsourced (E-S227): no source sets an automatic cool-down
+    rule (Friel and House exclude it by hand, E-S186), and Coggan's L1, under 55 % of FTP, would strip
+    the last 20 min of a recovery ride held wholly in L1, so the line is relative to the session's
+    own median."""
+    values = [output(r) for r in work]
+    readings = [v for v in values if v is not None]
+    if not readings:
+        return 0
+    line = DECOUPLING_TAIL_FRACTION * statistics.median(readings)
+    window = DECOUPLING_TAIL_WINDOW_S
+    tail = 0
+    while tail < min(len(work), DECOUPLING_MAX_TAIL_S):
+        i = len(work) - 1 - tail
+        seen = [v for v in values[max(0, i - window + 1): i + 1] if v is not None]
+        if (sum(seen) / len(seen) if seen else 0.0) >= line:
+            break
+        tail += 1
+    if tail == 0:
+        return 0
+    start = len(work) - tail
+    tail_hr = [r.hr for r in work[start:] if r.hr]
+    before_hr = [r.hr for r in work[max(0, start - DECOUPLING_TAIL_HR_LOOKBACK_S): start] if r.hr]
+    if not tail_hr or not before_hr:
+        return 0
+    drop = sum(before_hr) / len(before_hr) - sum(tail_hr) / len(tail_hr)
+    return tail if drop >= DECOUPLING_TAIL_HR_DROP_BPM else 0
 
 
 def _summary_speed_ms(normalized: dict) -> float | None:
@@ -1279,6 +1350,9 @@ class _IntentStream(BaseModel):
     #: The pause-fill.
     paused: SkipValidation[list[bool]]
     is_hr_fallback: SkipValidation[bool]
+    #: A run's grade in percent per record (:func:`_grade_per_record`), None without a grade channel
+    #: and on every other sport: the bout detector's aerobic merge reads it on a run (D239).
+    grade: SkipValidation[list[float | None] | None] = None
 
 
 class _PeakColumns(BaseModel):
@@ -1422,8 +1496,14 @@ def _from_stream(
     )
     # The watch's own steps (WP15), [] without step data.
     steps = _watch_step_windows(fit_data, sport_type)
+    # Downsampled stream — captured now because the FIT is only
+    # reliably in hand at transform time (cloud strips it afterwards). Built
+    # before the detector, which reads a run's grade channel off it (D239).
+    built = build_stream_payload(fit_data.records)
+    stream_payload, stream_start = built if built is not None else (None, None)
     if thresholds:
-        intent = _intent_stream(fit_data, thresholds)
+        grade = _grade_per_record(stream_payload, len(fit_data.records)) if sport_type == SportType.RUN else None
+        intent = _intent_stream(fit_data, thresholds, grade)
         bout_result, analysis_bouts = _session_bouts(intent, thresholds, splits, sport_type, steps, zone_sets)
         # Aerobic decoupling — only now, because it needs the detector's
         # two answers: was this ONE continuous effort, and where does its
@@ -1454,11 +1534,6 @@ def _from_stream(
     peaks = _peak_power_columns(peak_powers, normalized, fit_data, series.active_records)
     _set_split_zones(splits, fit_data, sport_type, anchors.lthr, anchors.ftp, hr_zones, power_zones)
     all_splits = _with_pool_lengths(splits, fit_data)
-
-    # Downsampled stream — captured now because the FIT is only
-    # reliably in hand at transform time (cloud strips it afterwards).
-    built = build_stream_payload(fit_data.records)
-    stream_payload, stream_start = built if built is not None else (None, None)
 
     fields = {
         "weighted_power": weighted_power,
@@ -1716,8 +1791,11 @@ def _recorded_lap_hr(splits: list[SplitResult], records: list[FitRecord]) -> Non
         split.max_hr = max(beats)
 
 
-def _intent_stream(fit_data: FitData, thresholds: ResolvedThresholds) -> _IntentStream:
-    """The detector's stream on the thresholds' metric, one value per record, with its reading and pause masks."""
+def _intent_stream(
+    fit_data: FitData, thresholds: ResolvedThresholds, grade: list[float | None] | None = None
+) -> _IntentStream:
+    """The detector's stream on the thresholds' metric, one value per record, with its reading and pause
+    masks and ``grade`` beside them (:class:`_IntentStream`)."""
     # Build positionally-aligned intent stream so bout detector
     # indices match record positions; a position with no reading holds 0,
     # which no reader takes for a sample. `observed` marks the real
@@ -1736,7 +1814,21 @@ def _intent_stream(fit_data: FitData, thresholds: ResolvedThresholds) -> _Intent
     observed = [value is not None and not r.is_pause for value, r in zip(raw_values, fit_data.records)]
     paused = [r.is_pause for r in fit_data.records]
     is_hr_fallback = thresholds.metric == "heart_rate"
-    return _IntentStream(values=intent_stream, observed=observed, paused=paused, is_hr_fallback=is_hr_fallback)
+    return _IntentStream(
+        values=intent_stream, observed=observed, paused=paused, is_hr_fallback=is_hr_fallback, grade=grade
+    )
+
+
+def _grade_per_record(payload: StreamPayload | None, n: int) -> list[float | None] | None:
+    """The stored ``grade`` channel spread over the ``n`` records it was binned from, one value per
+    record (record ``i`` lies in bin ``i // step_s``, ``build_stream_payload``), None without one: the
+    same series the stream payload serves, so the merge reads the grade a reader of the activity
+    sees (``stream_builder.derive_grade`` says why it is a slope and not summed altitude)."""
+    grade = payload.channels.get("grade") if payload is not None else None
+    if not grade:
+        return None
+    step = payload.step_s
+    return [grade[i // step] if i // step < len(grade) else None for i in range(n)]
 
 
 def _session_bouts(
@@ -1757,6 +1849,7 @@ def _session_bouts(
         zones=band_zones,
         paused=intent.paused,
         observed=intent.observed,
+        grade=intent.grade,
     )
     # The interval analysis's bouts: the watch's own steps when the recording carries
     # them (WP15), else the detector's. The label, the decoupling and the work portion
@@ -1790,7 +1883,6 @@ def _session_label(
         bout_result,
         total_duration_s=int(normalized["duration_minutes"] * 60),
         intensity_ratio=load.intensity_ratio,
-        hr_pace_decoupling=hr_pace_decoupling,
         is_hr_fallback=intent.is_hr_fallback,
         load_score=_volume_gate_reading(sport_type, load.load_score, load.load_basis, normalized, athlete_metrics),
     )

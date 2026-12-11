@@ -1,7 +1,10 @@
 """Bout detector — Layer 2 of the session intent pipeline.
 
 Isolates key work periods from per-second streams, strips warmup/cooldown/
-recovery valleys, and classifies session structure.
+recovery valleys, and classifies session structure. On a power or speed stream, two bouts are two
+reps only by :func:`_two_bouts_are_reps` (D163), and three or more that never reach tempo are one
+continuous aerobic effort (:func:`_one_aerobic_effort`, D239); a heart-rate stream keeps the
+structure its bouts give.
 
 The watch's own steps (WP15, :func:`bouts_from_watch_steps`) are the other source of bouts:
 when a recording carries them, its interval analysis is built on them, not on this
@@ -186,6 +189,7 @@ def detect_bouts(
     *,
     paused: list[bool] | None = None,
     observed: list[bool] | None = None,
+    grade: list[float | None] | None = None,
 ) -> BoutDetectorResult:
     """Work bouts for one session, from the laps when they can be trusted and
     from the per-second stream otherwise.
@@ -193,6 +197,11 @@ def detect_bouts(
     Each second of a bout is banded by the sport's one intensity table
     (:func:`band_cuts`); ``zones`` is the athlete's zone set for the thresholds'
     sport and metric, or None for the sport's default zones.
+
+    ``grade`` is the run's grade in percent per second of the stream (the stored ``grade``
+    channel, ``stream_builder.derive_grade``, spread over its bins), None where it has no
+    value; only the aerobic merge reads it, and only on a run (:func:`_one_aerobic_effort`).
+    Without it a run keeps the structure its bouts give.
 
     The stream is positional (one value per wall-clock second, a gap written as 0), and
     two masks, each as long as the stream, say what its zeros are:
@@ -235,7 +244,7 @@ def detect_bouts(
             BoutDetectorResult(work_bouts=[], structure="continuous")
         )
 
-    for name, mask in (("paused", paused), ("observed", observed)):
+    for name, mask in (("paused", paused), ("observed", observed), ("grade", grade)):
         if mask is not None and len(mask) != len(stream):
             raise ValueError(f"{name} has {len(mask)} values for a stream of {len(stream)}")
     masks = _Masks(paused=paused, observed=observed)
@@ -243,8 +252,10 @@ def detect_bouts(
     cuts = band_cuts(thresholds, zones)
     # Two bouts become two reps only on an output stream (power, speed): on heart rate a
     # low-reading artefact could make the "recovery" that sets the structure, and the structure
-    # gates the estimate that corrects that artefact (``_two_bouts_are_reps``).
+    # gates the estimate that corrects that artefact (``_two_bouts_are_reps``). The aerobic merge
+    # reads output streams only too (``_one_aerobic_effort``).
     output = thresholds.metric in ("power", "speed")
+    terrain = _Terrain(sport=thresholds.sport, grade=grade)
 
     is_swim = sport_type == SportType.SWIM
     has_typed_splits = bool(splits) and any(s.split_type for s in splits)
@@ -258,10 +269,10 @@ def detect_bouts(
         # is a continuous swim, and saying so is better than inventing structure
         # out of the least reliable stream we hold.
         if not result.work_bouts and not is_swim:
-            result = _detect_from_stream(stream, cuts, masks, output=output)
+            result = _detect_from_stream(stream, cuts, masks, output=output, terrain=terrain)
         return with_boundary_provenance(result)
 
-    return with_boundary_provenance(_detect_from_stream(stream, cuts, masks, output=output))
+    return with_boundary_provenance(_detect_from_stream(stream, cuts, masks, output=output, terrain=terrain))
 
 
 def bouts_from_watch_steps(
@@ -336,6 +347,18 @@ class _Masks:
 _NO_MASKS = _Masks()
 
 
+@dataclass(frozen=True)
+class _Terrain:
+    """What the aerobic merge needs beside the stream: the thresholds' sport and, on a run, the
+    grade per second (``detect_bouts``' ``grade``; None = no grade channel)."""
+
+    sport: str | None = None
+    grade: list[float | None] | None = None
+
+
+_NO_TERRAIN = _Terrain()
+
+
 def _crossing_runs(stream, lower, upper, masks: _Masks = _NO_MASKS) -> list[tuple[int, int, int, int]]:
     """Maximal runs of consecutive samples at/above the lower boundary, passing over the
     seconds without a reading (:meth:`_Masks.is_unknown`).
@@ -381,7 +404,9 @@ def _is_work_crossing(run: tuple[int, int, int, int]) -> bool:
     return at_or_above_lower >= _SUSTAINED_ABOVE_LOWER or above_upper >= _MIN_BOUT_DURATION
 
 
-def _detect_from_stream(stream, cuts: BandCuts, masks: _Masks = _NO_MASKS, *, output: bool = True):
+def _detect_from_stream(
+    stream, cuts: BandCuts, masks: _Masks = _NO_MASKS, *, output: bool = True, terrain: _Terrain = _NO_TERRAIN
+):
     lower, upper = cuts.lower, cuts.upper
     n = len(stream)
     work_runs = [run for run in _crossing_runs(stream, lower, upper, masks) if _is_work_crossing(run)]
@@ -488,6 +513,20 @@ def _detect_from_stream(stream, cuts: BandCuts, masks: _Masks = _NO_MASKS, *, ou
         bout = _create_bout(stream, readings_start, readings_end, cuts, masks)
         if bout.duration_seconds >= _MIN_BOUT_DURATION:
             bouts.append(bout)
+
+    # Three or more bouts that never reach tempo are one aerobic effort (WORKLOG D239).
+    if (
+        output
+        and len(bouts) >= AEROBIC_MERGE_MIN_BOUTS
+        and _one_aerobic_effort(bouts, stream, work_stream_start, work_stream_end, cuts, masks, terrain)
+    ):
+        bout = _create_bout(stream, readings_start, readings_end, cuts, masks)
+        return BoutDetectorResult(
+            work_bouts=[bout],
+            structure="continuous",
+            warmup_seconds=warmup_seconds,
+            cooldown_seconds=cooldown_seconds,
+        )
 
     two_reps = output and len(bouts) == 2 and _two_bouts_are_reps(bouts, stream, lower, masks)
     structure = _classify_structure(bouts, upper, two_reps=two_reps)
@@ -748,6 +787,143 @@ def _two_bouts_are_reps(bouts, stream, lower: float, masks: _Masks = _NO_MASKS) 
     if bands <= _UPPER_BOUT_BANDS:
         return True
     return bands <= _REP_BOUT_BANDS and rest_fraction(bouts) >= STRUCTURED_MIN_REST_FRACTION
+
+
+#: The fewest bouts the aerobic merge (:func:`_one_aerobic_effort`) reads: two bouts are D163's
+#: case (:func:`_two_bouts_are_reps`), which already keeps two endurance or easy bouts one effort.
+AEROBIC_MERGE_MIN_BOUTS = 3
+
+#: The aerobic merge's tempo bar: the seconds at tempo or above (:data:`_REP_BOUT_BANDS`) must be
+#: under this share of the work window's readings. A bout's dominant band is decided by its seconds,
+#: so a progression or a tempo finish run on from a long endurance bout leaves that bout endurance;
+#: this bar keeps out one with 10 % or more of its readings at tempo or above; a shorter finish merges
+#: and its figure reads across it (the science pre-review of D239, claim 1). A product heuristic:
+#: no source sets it, and the read-back of D239's retransform measures what it lets through (the
+#: minutes at tempo or above in each newly continuous session).
+AEROBIC_MERGE_MAX_TEMPO_SHARE = 0.10
+
+#: The aerobic merge's climb bar on a run, read twice (:func:`_one_aerobic_effort`, bar 3): the
+#: bouts' graded moving seconds and the gaps' must each hold under this share at
+#: :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or steeper. Raw speed cannot see hill reps: at +5 % and
+#: +10 % a rep at the same metabolic power runs at about 0.77 and 0.60 of level speed (E-S163),
+#: below tempo, so a hill-rep run reads all endurance on speed. A product heuristic, as is the grade
+#: line: neither has a source, and the read-back of D239's retransform measures them.
+AEROBIC_MERGE_MAX_CLIMB_SHARE = 0.25
+
+#: Hill reps fast enough to stay above the lower boundary are bouts of their own, and when the
+#: run's easy pace sits above it too, the long running before and after them joins the first and
+#: last bouts and dilutes the bouts' share (:data:`AEROBIC_MERGE_MAX_CLIMB_SHARE`). So the merge is
+#: refused, too, when this many bouts or more each hold that share of their own graded seconds at
+#: :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or steeper: repeated climbs are reps. A product heuristic,
+#: unsourced (a rep set is three or more). The final code's production dry run of 2026-12-11 merged 33 of
+#: 423 runs since 2024, every one a planned easy or long run (intensity 0.62-0.82); this rule kept two hilly
+#: 20-25 min easy runs as reps, which carry no decoupling figure either way.
+AEROBIC_MERGE_CLIMBING_BOUTS = 3
+
+#: The grade, in percent, from which a run's second counts as climbing for
+#: :data:`AEROBIC_MERGE_MAX_CLIMB_SHARE` (a heuristic, unsourced; the derived grade channel's own
+#: noise is, by estimate, a point or two over its 100 m window, ``stream_builder.GRADE_SMOOTHING_M``:
+#: 1-2 m of altimeter noise over 100 m, unmeasured). At this line a threshold-effort rep runs at about
+#: 0.85 of threshold speed (E-S163), so threshold-effort reps on 2.4-3 % grades read endurance and are
+#: not counted: a recorded gap.
+AEROBIC_MERGE_CLIMB_GRADE_PCT = 3.0
+
+#: A run's grade channel counts as available to the merge when it holds a value on at least this
+#: share of the work window's moving seconds; a thinner one cannot say the run held no hill reps, so
+#: the merge does not apply (an engineering choice).
+_AEROBIC_MERGE_MIN_GRADE_COVERAGE = 0.5
+
+#: The sports the aerobic merge reads: a ride and a run, the two whose decoupling and EF trend the
+#: merge exists for. A swim on the stream path (one without typed laps) keeps its structure.
+_AEROBIC_MERGE_SPORTS = frozenset({"bike", "run"})
+
+
+def _one_aerobic_effort(
+    bouts, stream, start: int, end: int, cuts: BandCuts, masks: _Masks, terrain: _Terrain
+) -> bool:
+    """Three or more stream bouts on an output stream are one continuous aerobic effort (WORKLOG
+    D239), merged by the caller into one bout over the work window's readings, when:
+
+    1. no bout's dominant band is tempo or above (:data:`_REP_BOUT_BANDS`);
+    2. the seconds at tempo or above are under :data:`AEROBIC_MERGE_MAX_TEMPO_SHARE` of the
+       readings in the work window ``[start, end)``;
+    3. on a run, a grade channel is available (:data:`_AEROBIC_MERGE_MIN_GRADE_COVERAGE`) and no
+       hill reps show in it (E-S163): the graded moving seconds inside the bouts, and those in the
+       gaps (the work window's seconds between one bout and the next), are each under
+       :data:`AEROBIC_MERGE_MAX_CLIMB_SHARE` at :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or steeper (a
+       part with no graded second shows none). On raw speed a hill rep is a gap (run uphill below
+       the lower boundary) or a bout (fast enough uphill to stay above it, its jog down the gap), so
+       each part is read on its own: one share over the whole window loosened as a run grew longer
+       around its reps. Nor do :data:`AEROBIC_MERGE_CLIMBING_BOUTS` bouts or more each climb that
+       share of their own seconds (fast reps whose flat running joins the first and last bouts). A
+       run without a grade channel keeps the structure its bouts give. A rolling
+       run whose every slow-down is uphill keeps its structure too: the safe direction, today's
+       structure stands (no decoupling figure, no place in the EF trend).
+
+    It extends D163's rule for two bouts (endurance or easy bouts split by a stop stay one effort)
+    to any count: an easy run or ride that crosses the easy/endurance line many times is one aerobic
+    effort, not intervals (E-S117: decoupling is defined on one steady aerobic effort; E-S120: an
+    interval session is repeated bouts of high-intensity work). Such a session gets a decoupling
+    figure and EF-trend eligibility (by its intensity window), loses the stochastic cap on its
+    label's confidence, and reads ``continuous`` in adherence (a planned rep session run wholly
+    below tempo then reads as modified). The three bars are product heuristics, unsourced, measured
+    in D239's read-back.
+
+    Recorded gaps: a session on heart rate keeps today's structure (the caller reads output streams
+    only: the HR band lags the work, tau about 58 s, E-S63, and holds the drift, E-S65, so "all below
+    tempo" would miss short reps and keep only the low-drift sessions; a run before its first
+    threshold pace is on heart rate). A swim keeps its structure (:data:`_AEROBIC_MERGE_SPORTS`). A
+    merged session's figure can read across a stop (a cafe stop, run/walk), which reads low (E-S226),
+    as D163 accepted for two bouts. A stride run straight out of endurance pace, with no 30 s easy
+    either side, stays inside its endurance bout and counts only toward bar 2; strides with their
+    easy jog-back are bouts of their own at the top band and refuse the merge."""
+    if terrain.sport not in _AEROBIC_MERGE_SPORTS:
+        return False
+    if any(bout.dominant_band in _REP_BOUT_BANDS for bout in bouts):
+        return False
+    readings = tempo = 0
+    for i in range(start, end):
+        if masks.is_sample(i):
+            readings += 1
+            if classify_band(stream[i], cuts) in _REP_BOUT_BANDS:
+                tempo += 1
+    if readings == 0 or tempo >= readings * AEROBIC_MERGE_MAX_TEMPO_SHARE:
+        return False
+    if terrain.sport != "run":
+        return True
+    grade = terrain.grade
+    if grade is None:
+        return False
+    moving, graded, _steep = _climbing(grade, [(start, end)], masks)
+    if graded == 0 or graded < moving * _AEROBIC_MERGE_MIN_GRADE_COVERAGE:
+        return False
+    in_bouts = [(bout.start_sec, bout.end_sec) for bout in bouts]
+    in_gaps = [(earlier.end_sec, later.start_sec) for earlier, later in zip(bouts, bouts[1:])]
+    for spans in (in_bouts, in_gaps):
+        _moving, graded, steep = _climbing(grade, spans, masks)
+        if graded and steep >= graded * AEROBIC_MERGE_MAX_CLIMB_SHARE:
+            return False
+    climbing_bouts = 0
+    for span in in_bouts:
+        _moving, graded, steep = _climbing(grade, [span], masks)
+        climbing_bouts += bool(graded) and steep >= graded * AEROBIC_MERGE_MAX_CLIMB_SHARE
+    return climbing_bouts < AEROBIC_MERGE_CLIMBING_BOUTS
+
+
+def _climbing(grade: list[float | None], spans: list[tuple[int, int]], masks: _Masks) -> tuple[int, int, int]:
+    """``(moving, graded, steep)`` seconds over ``spans`` (each ``[start, end)``): the timer
+    seconds, those of them holding a grade, and those at :data:`AEROBIC_MERGE_CLIMB_GRADE_PCT` or
+    steeper (:func:`_one_aerobic_effort`, bar 3)."""
+    moving = graded = steep = 0
+    for start, end in spans:
+        for i in range(start, end):
+            if not masks.is_timer(i):
+                continue
+            moving += 1
+            if grade[i] is not None:
+                graded += 1
+                steep += grade[i] >= AEROBIC_MERGE_CLIMB_GRADE_PCT
+    return moving, graded, steep
 
 
 def _classify_structure(bouts, upper, *, two_reps: bool = False):

@@ -198,10 +198,11 @@ def test_a_flagged_session_is_no_execution_evidence_in_any_class():
     flags = _clean(_overshoot_rides(flag_one=True))
     assert {f.flag for f in flags} == {"neutral"}
 
-    # The RPE-versus-output and decoupling classes rest on the recording too: three hard-felt steady runs
-    # read as overreach; with one flagged, two RPE readings are no median and nothing fires.
+    # The RPE-versus-output and under-target classes rest on the recording too: three hard-felt
+    # sessions under their targets read as overreach; with one flagged, two RPE readings are no median
+    # and nothing fires.
     runs = [
-        _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=7.5, sport_type=SportType.RUN)
+        _act(d, rpe=9, intensity_ratio=0.70, sport_type=SportType.RUN, compared=_adherence(-0.08))
         for d in (6, 9, 12)
     ]
     assert "overreach_candidate" in {f.flag for f in _clean(runs)}

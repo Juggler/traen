@@ -633,7 +633,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S65: Cardiovascular drift starts after about 10-20 min of prolonged exercise
 - **Claim:** HR rises progressively, and stroke volume falls, from about 10-20 min of constant-load exercise. HR rose
-  about 10 % from 20 to 120 min in one study of the same group (secondary).
+  10 % from minute 20 to 120 without fluid and 5 % with full replacement (Hamilton 1991, the group's study; E-S225).
 - **Source:** [Coyle & Gonzalez-Alonso 2001](sources/coyle-2001-cardiovascular-drift.md) (abstract)
 - **Strength:** review
 - **Checked:** 2026-11-17, by sport-science-reviewer, for the WP47 pre reviews
@@ -1146,7 +1146,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Friel 2008](sources/friel-2008-aerobic-decoupling.md)
 - **Strength:** method definition (practitioner)
 - **Checked:** 2026-11-23, by sport-science-reviewer, H3 pre review (page read through a summariser)
-- **Used in:** `traen/transformers/garmin.py::_aerobic_decoupling` (decoupling only on `continuous`); `traen/transformers/bout_detector.py::_two_bouts_are_reps`; **Status:** current
+- **Used in:** `traen/transformers/garmin.py::_aerobic_decoupling` (decoupling only on `continuous`); `traen/transformers/bout_detector.py::_two_bouts_are_reps`, `traen/transformers/bout_detector.py::_one_aerobic_effort` (three or more bouts below tempo on power or speed are one effort, D239); the 5 % band no longer labels a session or raises a flag (D239, E-S224); **Status:** current
 
 ### E-S118: The 10 % rest fraction is traen's measurement on runs, not a published cut-off
 - **Claim:** on 50 labelled runs every multi-bout interval session had at least 12.3 % recovery over work; on synthetic run probes (threshold speed 4.0 m/s), steady runs with one to three stops of 40 s to 3 min had at most 5 %, measured 2026-09-02 and not re-measured since. The plateau of every value from 3 % to 12 % scoring the same (40/50) measured the label composite's gate (retired W4d); the live reader `_two_bouts_are_reps` rests on the separation alone. No bike session and no stop over 3 min was measured, and no published source sets a rest-to-work ratio that separates reps from stops. Hence two bouts are reps on it only at tempo or above and only across a ridden or run recovery.
@@ -1575,7 +1575,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** method definition (practitioner)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 29b (pre)
 - **Used in:** `traen/transformers/garmin.py::_aerobic_decoupling`, `traen/analytics/efficiency.py::decoupling_pct`
-  (a run's older cost-ratio figure converted); **Status:** current
+  (a run's older cost-ratio figure converted); `traen/transformers/garmin.py::_decoupling_tail` (a tail whose output
+  falls while HR holds stays: that is the decoupling, D239); **Status:** current
 
 ### E-S161: Coggan's IF is NP over FTP; an expected RPE reads only a ratio stored as NP or speed
 - **Claim:** "IF is simply the ratio of the normalized power ... to your threshold power" (Coggan); Friel's RPE
@@ -1610,13 +1611,18 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** Minetti's 5th-order fit of the energy cost of running per metre (Cr = 155.4i⁵ − 30.4i⁴ − 43.3i³ +
   46.3i² + 19.5i + 3.6 J/kg/m, R² 0.999; measured level value 3.40 ± 0.24, independent of speed) gives 4.69 at
   +5 % and 5.97 at +10 %, against 3.6 on the level. At the same metabolic power a hill rep therefore runs at about
-  0.77 and 0.60 of level speed, below the low line (0.88 of threshold speed). A speed detector cannot see hill
-  reps, so the absence of detected bouts is evidence only against reps prescribed on pace.
+  0.77 and 0.60 of level speed, below the tempo line (0.88 of threshold speed), and at +5 % or steeper below the
+  lower boundary (0.78). The same fit gives 4.23 at +3 % (0.85 of level speed) and about 4.09 at +2.4 % (0.88). A
+  speed detector cannot see hill reps, so the absence of detected bouts is evidence only against reps prescribed on
+  pace.
 - **Source:** [Minetti 2002](sources/minetti-2002-energy-cost-slopes.md)
 - **Strength:** lab study (10 elite male mountain runners, treadmill)
 - **Checked:** 2026-11-28, by sport-science-reviewer, for round 2 item 18 post review (the speed ratios computed
-  by the reviewer from the fit)
-- **Used in:** `traen/analytics/execution.py` (`_reps_done_as_one_effort`, `_detector_sees`); **Status:** current
+  by the reviewer from the fit); 2026-12-11, for D239 post review (the tempo line named, the +2.4 % and +3 % values
+  computed from the same fit)
+- **Used in:** `traen/analytics/execution.py` (`_reps_done_as_one_effort`, `_detector_sees`),
+  `traen/transformers/bout_detector.py` (`AEROBIC_MERGE_MAX_CLIMB_SHARE`: a run merges only on its grade channel,
+  read in its bouts and its gaps apart, D239); **Status:** current
 
 ### E-S167: A run speed ratio is an IF; Friel's table reads an easy run about two to three points high
 - **Claim:** rTSS reads NGP over threshold pace, and running's energy cost per metre is speed-independent on the
@@ -1894,8 +1900,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre)
 - **Used in:** `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`),
   `traen/transformers/garmin.py` (`DECOUPLING_MIN_WARMUP_S`), `traen/analytics/validity/grade.py` (`_MIN_SAMPLES`,
-  derived from it), `traen/analytics/execution_flags.py` (`_is_steady`'s `_STEADY_MIN_MINUTES`, derived from it);
-  **Status:** current; supersedes the 300-pair floor (5 min per half), which no entry held
+  derived from it); E-S227 (no automatic cool-down rule: Friel and House exclude it by hand). The overreach leg's
+  `_STEADY_MIN_MINUTES` left with that leg (D239); **Status:** current, as the floor of a served figure no reader
+  decides on (D239); supersedes the 300-pair floor (5 min per half), which no entry held
 
 ### E-S187: One session's HR drift is noisy, so a single figure does not decide
 - **Claim:** the change in HR against minutes 14-19 of a prolonged moderate run has an ICC of 0.41-0.58 at 39-89 min
@@ -1904,7 +1911,11 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** [Malinen 2026](sources/malinen-2026-resilience-reliability.md)
 - **Strength:** study (26 well-trained runners)
 - **Checked:** 2026-11-29, by sport-science-reviewer, for item 6 (pre)
-- **Used in:** `traen/analytics/execution_flags.py` (`_MIN_ADVERSE_SESSIONS`); **Status:** current
+- **Used in:** D239's argument for retiring the drift strain label and the overreach leg, stated once at
+  `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`; `_compute_strain` and
+  `traen/analytics/execution_flags.py` `_MIN_ADVERSE_SESSIONS`, which now counts under-target sessions alone,
+  point to it); **Status:** current; the drift leg it sized
+  left in D239 (with E-S224, E-S225)
 
 ### E-S188: Time in zone and session goal give different intensity distributions, by a factor of about 3 at high intensity
 - **Claim:** 570 sessions, 29 elite cross-country skiers. By time in zone: 96.1 % of time in zone 1, and 2.9 % /
@@ -2469,6 +2480,68 @@ The checked claims traen's rules rest on. The rules for this file and the source
   manuscript, the methods' HRV passage)
 - **Used in:** E-S183 (its citation); `plugins/traen/skills/training-evidence/references/recovery-readiness.md`
   (the HRV rule's description); **Status:** current
+
+### E-S224: HR drift at a fixed speed was not significantly related to the loss of LT1 speed; HR at fixed power steps tracked the loss of VT1 power
+- **Claim:** after 90 min at 90 % of LT1 speed (fixed, treadmill), LT1 speed fell 5.3-5.8 %; the change in HR was the
+  strongest marker after DFA-a1 (r = 0.463) but not significant (r = −0.316, p = 0.083, n = 31: a trend too small a
+  study to confirm). HR at fixed power steps before and after about 2.5 h tracked the loss of VT1 power (r_rm −0.76,
+  95 % CI −0.87 to −0.58). Neither study tested free-paced field decoupling, and neither proposed a cut-off.
+- **Source:** [Nuuttila 2025](sources/nuuttila-2025-durability-lt1-speed.md),
+  [Rothschild 2025](sources/rothschild-2025-decoupling-durability-vt1.md)
+- **Strength:** study (31 recreational runners; 51 trained cyclists)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for item 1 / D239 (pre); the citations and abstracts checked
+  against PubMed (PMID 39384626, 40402269) while D239 was built; 2026-12-11, by sport-science-reviewer (post; Nuuttila
+  full text)
+- **Used in:** `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`: no drift strain
+  label, no decoupling leg; `_compute_strain` and `traen/analytics/execution_flags.py` `_MIN_ADVERSE_SESSIONS`
+  point to it); **Status:** current
+
+### E-S225: HR drift grows with duration and dehydration: about 2.5-5 % half-to-half at 2 h
+- **Claim:** 10 trained cyclists, 2 h at 70 % of VO2max at 22 °C: HR rose 10 % from minute 20 to 120 with no fluid
+  (2.9 % of body mass lost) and 5 % with full replacement (Hamilton 1991); on a linear rise about 5 % and 2.5 %
+  half-to-half. HR rose 5.5-5.9 % from minute 15 to 90 at a fixed running speed (Nuuttila 2025), about 2.8 %
+  half-to-half. The halving is the reviewer's arithmetic.
+- **Source:** [Hamilton 1991](sources/hamilton-1991-fluid-cardiovascular-drift.md),
+  [Nuuttila 2025](sources/nuuttila-2025-durability-lt1-speed.md); arithmetic
+- **Strength:** study; arithmetic (the halving)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre); 2026-12-11, by sport-science-reviewer (post:
+  the 2-h figure re-sourced to Hamilton 1991, whose with-fluid arm is half the no-fluid one)
+- **Used in:** D239's argument for retiring the drift label and the overreach leg, stated once at
+  `traen/transformers/domain_classifier.py` (`DECOUPLING_MIN_PAIRS_PER_HALF`; `_compute_strain` and
+  `traen/analytics/execution_flags.py` `_MIN_ADVERSE_SESSIONS` point to it); **Status:** current
+
+### E-S226: Rest breaks lower cardiovascular drift
+- **Claim:** 3 × 10 min at 60 % of VO2max with 5-min passive rests, against 30 min continuous: HR 135.2 against
+  140.1 bpm, stroke volume 144.5 against 138.9 mL, the same cardiac output. A decoupling figure read across stops
+  reads low.
+- **Source:** [Colakoglu 2018](sources/colakoglu-2018-intermittent-cv-drift.md)
+- **Strength:** study (7 trained male cyclists)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre); the citation and abstract checked against
+  PubMed (PMID 30223593) while D239 was built
+- **Used in:** D239 A's read-back (figures whose work window crosses a stop of 5 min or more);
+  `traen/transformers/bout_detector.py` (`_one_aerobic_effort`'s recorded gap); **Status:** current
+
+### E-S227: The decoupling cool-down tail rule has no source
+- **Claim:** a trailing 60 s mean below 85 % of the work's median output, a 20 min cap and the HR condition (the
+  tail's mean HR at least 3 bpm below the 10 min before it, since output falling at held HR is decoupling itself,
+  E-S160, and a late fade whose HR eases by less is kept) are product heuristics. No automatic cool-down rule exists
+  (Friel and House exclude it by hand, E-S186); Coggan's L1 (< 55 % of FTP) would strip the last 20 min of a recovery
+  ride held wholly in L1, so the line is relative to the session's own median. Measured 2026-12-11 by a read-only dry
+  run (commit 80e42c4, before the 3 bpm margin and the climbing rule) on the owner's production history since
+  2024-01-01 (423 runs, 449 rides), at 0.80, 0.85 and 0.90: runs identical at all three (7 gain a figure, from D239's
+  merge); rides 23, 24 and 25 change. At 0.85 the six 60-min indoor recovery rides since October that stored 4.3-8.3 %
+  read 0.2-3.5 %, the 2-h rides at the same power 2.7-3.2 % read -1.3 to 2.4 %, four rides lose their figure (too
+  short once the tail goes). At 0.80 up to 2.6 points of cool-down stay in (a ride 5.8 against 3.2); at 0.90 one ride
+  moves 3.9 points more (2.4 to -1.5), the line cutting into its main set. Three winter rides whose output per beat
+  rose through the ride read -6.5 to -10.1 % at every fraction (a figure; no flag reads it, E-S224). The report counts
+  figures, not the seconds dropped. The final code's dry run (commit 2d7d261, the 3 bpm margin and the climbing rule
+  in) left every figure as at 0.85, rides and runs alike.
+- **Source:** none; [Coggan nd](sources/coggan-nd-power-training-levels.md) for the alternative weighed
+- **Strength:** none (heuristic; measured on one athlete's history)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre); 2026-12-11, the dry runs above (orchestrator)
+- **Used in:** `traen/transformers/garmin.py` (`_decoupling_tail`, `DECOUPLING_TAIL_FRACTION`,
+  `DECOUPLING_TAIL_WINDOW_S`, `DECOUPLING_MAX_TAIL_S`, `DECOUPLING_TAIL_HR_LOOKBACK_S`,
+  `DECOUPLING_TAIL_HR_DROP_BPM`); **Status:** current
 
 ### E-S240: Below VT1 the acute autonomic cost is small even at 120 min; work above VT1 delays recovery alike at threshold and in intervals
 - **Claim:** In highly trained runners, HRV returned within 5-10 min after 60 or 120 min below VT1. Sessions at

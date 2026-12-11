@@ -11,7 +11,8 @@ adverse wellness row inside an illness still withholds ``headroom_candidate`` (W
 The illness days are an input (``week_review`` reads and hands them in); the threshold pipeline's
 read, which never passes them, reads no plan store at all.
 
-The rides are ``test_execution_flags``'s overreach fixture: hard by rating, drifting, three of them.
+The rides are ``test_execution_flags``'s overreach fixture: hard by rating, under their targets, three
+of them.
 Made-up numbers and content only.
 """
 
@@ -40,7 +41,7 @@ ILL = "i_illflags0001"
 
 
 def _rides():
-    return [_act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=7.5) for d in (6, 9, 12)]
+    return [_act(d, rpe=9, intensity_ratio=0.70, compared=_adherence(-0.08)) for d in (6, 9, 12)]
 
 
 def _concern(*days: datetime.date) -> list[EvidenceRow]:
@@ -48,8 +49,10 @@ def _concern(*days: datetime.date) -> list[EvidenceRow]:
 
 
 def _overreach(ill_days: dict | None, concerns: list[EvidenceRow] | None = None):
-    flags = flags_from_rows(_rides(), persistent_wellness_rows=[], hrv_concern_rows=concerns or _concern(),
-                            wellness_coverage=True, completion_rate=None, ill_days=ill_days)
+    rides = _rides()
+    flags = flags_from_rows(rides, persistent_wellness_rows=[], hrv_concern_rows=concerns or _concern(),
+                            wellness_coverage=True, completion_rate=None, ill_days=ill_days,
+                            comparisons=_compared(rides))
     return next(f for f in flags if f.flag == "overreach_candidate")
 
 

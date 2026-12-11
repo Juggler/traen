@@ -2,7 +2,7 @@
 
 The DB assembly path (fetch + week summaries + wellness coverage) is a thin
 wrapper; these cover the pure rules over pre-built rows, the adherence
-aggregate, the steady gate, evidence mixing, and the week iterator.
+aggregate, evidence mixing, and the week iterator. No session's HR drift is evidence (WORKLOG D239).
 
 The comparison every rule reads (a session report's, passed in by activity id: ``comparisons``)
 is built by the real comparator (``tests.traen.adherence_fixtures``), which states its deltas as
@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import statistics
 import uuid
 from datetime import UTC
 from datetime import datetime as dtt
@@ -25,11 +26,10 @@ import pytest
 from pydantic import ValidationError
 
 from tests.traen.adherence_fixtures import stored_adherence
-from traen.analytics.efficiency import RPE_DELTA_BAND, decoupling_pct, session_efficiency
+from traen.analytics.efficiency import RPE_DELTA_BAND, session_efficiency
 from traen.analytics.execution_flags import (
     EvidenceRow,
     _adherence_aggregate,
-    _is_steady,
     _mix_evidence,
     flags_from_rows,
     persistent_channel,
@@ -40,8 +40,6 @@ from traen.db.models import ActivityResult
 from traen.enums import SportType
 from traen.plan.dates import iso_weeks_between
 from traen.timezone import use_athlete_zone
-from traen.transformers.domain_classifier import DECOUPLING_MIN_PAIRS_PER_HALF
-from traen.transformers.garmin import DECOUPLING_MIN_WARMUP_S
 
 #: Each fixture activity's comparison, by its id: what its session report would carry.
 _COMPARED: dict[str, dict] = {}
@@ -116,23 +114,6 @@ def test_iso_weeks_in_window_spans_weeks():
     assert labels[0] == "2026-W27" and labels[-1] == "2026-W30" and len(labels) == 4
 
 
-def test_steady_gate_excludes_interval_sessions_and_sessions_under_the_writers_floor():
-    assert _is_steady(_act(1))
-    # The writer's floor as whole-session minutes (2 x 1,200 pairs): 39 is under it, 40 on it.
-    assert not _is_steady(_act(1, duration_minutes=39))
-    assert _is_steady(_act(1, duration_minutes=40))
-    # The shortest session the writer stores a figure on today (10 min left out, then 20 paired
-    # minutes per half) passes.
-    shortest = (DECOUPLING_MIN_WARMUP_S + 2 * DECOUPLING_MIN_PAIRS_PER_HALF) // 60
-    assert _is_steady(_act(1, duration_minutes=shortest))
-    assert not _is_steady(_act(1, session_intent=_INTERVALS))
-    assert not _is_steady(_act(1, session_intent={"primary": "mixed", "structure": "stochastic"}))
-    # A titled steady session is still steady — the title is not a structure flag.
-    assert _is_steady(_act(1, interval_summary="Run: 62 min endurance @5:10/km"))
-    # No verdict at all (manual rows, volume-only) is not steady evidence.
-    assert not _is_steady(_act(1, session_intent=None))
-
-
 def test_mix_evidence_keeps_every_class_inside_the_cap():
     def rows(metric, n):
         return [
@@ -140,10 +121,10 @@ def test_mix_evidence_keeps_every_class_inside_the_cap():
             for d in range(n)
         ]
 
-    mixed = _mix_evidence([rows("rpe_delta", 6), rows("hr_pace_decoupling_pct", 2), rows("hrv_trend:concern", 1)])
+    mixed = _mix_evidence([rows("rpe_delta", 6), rows("target_delta_pct", 2), rows("hrv_trend:concern", 1)])
     assert len(mixed) == 6
     metrics = {r.metric for r in mixed}
-    assert {"rpe_delta", "hr_pace_decoupling_pct", "hrv_trend:concern"} <= metrics
+    assert {"rpe_delta", "target_delta_pct", "hrv_trend:concern"} <= metrics
 
 
 def test_headroom_flags_with_stale_anchor_and_confirmation():
@@ -224,12 +205,14 @@ def test_headroom_ignores_hr_fallback_targets():
     assert headroom.state == "confirmed" and "4 sessions beat prescribed targets" in headroom.summary
 
 
+def _under_target_rides(days: tuple[int, ...] = (6, 9, 12)) -> list[ActivityResult]:
+    """Rides rated hard for their output (RPE 9 at 0.70: only an NP ratio carries an rpe_delta, the
+    overreach rule's rating leg, E-S168), each 8 % under its power targets: the overreach fixture."""
+    return [_act(d, rpe=9, intensity_ratio=0.70, compared=_adherence(-0.08)) for d in days]
+
+
 def test_overreach_confirmation_requires_contemporaneous_hrv():
-    rows = [
-        # Rides: only an NP ratio carries an rpe_delta, the overreach rule's rating leg (E-S168).
-        _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=7.5)
-        for d in (6, 9, 12)
-    ]
+    rows = _under_target_rides()
     hrv_row = [EvidenceRow(date=datetime.date(2026, 7, 10), metric="hrv_trend:concern_candidate", value=48.0)]
 
     near = flags_from_rows(
@@ -238,6 +221,7 @@ def test_overreach_confirmation_requires_contemporaneous_hrv():
         hrv_concern_rows=hrv_row,
         wellness_coverage=True,
         completion_rate=None,
+        comparisons=_compared(rows),
     )
     over = next(f for f in near if f.flag == "overreach_candidate")
     assert over.state == "confirmed" and over.sport == "bike"
@@ -252,115 +236,94 @@ def test_overreach_confirmation_requires_contemporaneous_hrv():
         hrv_concern_rows=[far_row],
         wellness_coverage=True,
         completion_rate=None,
+        comparisons=_compared(rows),
     )
     assert next(f for f in far if f.flag == "overreach_candidate").state == "candidate"
 
 
-def test_a_block_of_rated_runs_raises_no_overreach_on_either_decoupling_formula():
-    """Item 29b (E-S160): a run written before it stored the cost ratio EF1/EF2 - 1, which
-    reads 5.2 where Friel's (EF1 - EF2) / EF1 reads 4.94, under the 5 % gate. The overreach rule
-    needs a median rpe_delta, and a run has none (E-S168), so high-RPE, high-decoupling runs raise
-    no overreach on either formula."""
-
-    def run_rows(intent: dict) -> list[ActivityResult]:
-        return [
-            _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=5.2, sport_type=SportType.RUN,
-                 session_intent={"primary": "endurance", "structure": "continuous",
-                                 "work_intensity_basis": "avg_speed/threshold_speed", **intent})
-            for d in (6, 9, 12)
-        ]
-
-    cases = (({"decoupling_basis": "speed_hr"}, 5.2), ({}, 4.94), ({"decoupling_basis": "hr_speed"}, 4.94))
-    for intent, reads in cases:
-        rows = run_rows(intent)
-        assert {decoupling_pct(row) for row in rows} == {reads}
-        assert [f for f in _clean(rows) if f.flag == "overreach_candidate"] == []
+def _overreach(rows: list[ActivityResult]) -> list:
+    return [f for f in flags_from_rows(rows, persistent_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
+                                       completion_rate=None, comparisons=_compared(rows))
+            if f.flag == "overreach_candidate"]
 
 
-@pytest.mark.parametrize("legacy_intent", [{}, {"decoupling_basis": "hr_speed"}])
-@pytest.mark.parametrize(
-    ("stored", "basis", "reads"),
-    [
-        # 100 * 5.27 / 105.27 = 5.006: on the 5 % gate.
-        (5.27, "legacy", 5.01),
-        # 100 * 5.25 / 105.25 = 4.988: under it, though the stored cost ratio is over.
-        (5.25, "legacy", 4.99),
-        (5.00, "speed_hr", 5.00),
-    ],
-)
-def test_the_5_pct_edge_is_read_on_one_formula(legacy_intent, stored, basis, reads):
-    """At the gate's own edge (`_DECOUPLING_HIGH_PCT`), an older run's figure is converted
-    before it is compared, and a new one is compared as stored. A run's block reaches no
-    overreach flag either way: it has no rpe_delta (E-S168)."""
-    intent = legacy_intent if basis == "legacy" else {"decoupling_basis": basis}
+_LONG_STEADY_RIDE = {"primary": "endurance", "structure": "continuous", "work_intensity_basis": "avg_power/ftp",
+                     "decoupling_basis": "power_hr"}
+
+
+@pytest.mark.parametrize("intent", [_LONG_STEADY_RIDE, _INTERVALS | {"work_intensity_basis": "avg_power/ftp"}])
+def test_long_rides_drifting_8_pct_beside_a_hard_rated_block_raise_no_overreach(intent):
+    """WORKLOG D239 (E-S224, E-S225): no session's HR drift is overreach evidence. Two 3 h rides
+    drifting 8 %, steady or not, beside a block rated harder than its output (a median rpe_delta at
+    or above the band) and with no under-target session, raise no flag and leave no drift row;
+    two under-target rides in their place still raise a candidate."""
+    hard = [_act(d, rpe=9, intensity_ratio=0.70) for d in (6, 9, 12)]
+    assert statistics.median(session_efficiency(a).rpe_delta for a in hard) >= RPE_DELTA_BAND
+    drifting = [_act(d, duration_minutes=180, hr_pace_decoupling=8.0, session_intent=intent) for d in (7, 10)]
+    assert _overreach(hard + drifting) == []
+    flags = flags_from_rows(hard + drifting, persistent_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
+                            completion_rate=None, comparisons=_compared(hard + drifting))
+    assert [f.flag for f in flags] == ["neutral"]
+    under = [_act(d, compared=_adherence(-0.08)) for d in (7, 10)]
+    assert [f.state for f in _overreach(hard + under)] == ["candidate"]
+
+
+@pytest.mark.parametrize(("stored", "intent"), [(5.2, {"decoupling_basis": "speed_hr"}), (5.27, {}),
+                                                 (8.0, {"decoupling_basis": "hr_speed"})])
+def test_a_rated_run_block_raises_no_overreach_whatever_its_drift(stored, intent):
+    """Runs drifting past 5 % on either stored formula (item 29b, E-S160) raise nothing: a run has
+    no rpe_delta (E-S168), and no drift is evidence (D239)."""
     rows = [
         _act(d, rpe=9, intensity_ratio=0.70, hr_pace_decoupling=stored, sport_type=SportType.RUN,
              session_intent={"primary": "endurance", "structure": "continuous",
                              "work_intensity_basis": "avg_speed/threshold_speed", **intent})
         for d in (6, 9, 12)
     ]
-    assert {decoupling_pct(row) for row in rows} == {reads}
-    assert [f for f in _clean(rows) if f.flag == "overreach_candidate"] == []
+    assert _overreach(rows) == []
 
 
-def _overreach(rows: list[ActivityResult]) -> list:
-    return [f for f in flags_from_rows(rows, persistent_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
-                                       completion_rate=None) if f.flag == "overreach_candidate"]
-
-
-def test_a_figure_from_the_older_floor_on_a_short_ride_is_no_evidence():
-    """Until the retransform, a row the 300-pair writer stored keeps its figure, a 20 min ride's
-    among them. Beside a block of rides rated harder than their output (the rating leg), two such
-    rides at 7.5 % supply no drift evidence and raise nothing; the same figures on 60 min rides
-    raise the flag."""
-    rated = [_act(d, rpe=9, intensity_ratio=0.70) for d in (6, 9, 12)]
-
-    def drifting(minutes: int) -> list[ActivityResult]:
-        return [_act(d, duration_minutes=minutes, hr_pace_decoupling=7.5) for d in (7, 10)]
-
-    assert _overreach(rated + drifting(20)) == []
-    assert [f.state for f in _overreach(rated + drifting(60))] == ["candidate"]
-
-
-def test_a_noisy_drift_figure_alone_does_not_decide():
-    """E-S187: one session's drift has a typical error near 40 % of the 5-point cut, so a figure
-    of 5.5 % is within noise of it. One such ride, even beside a block rated hard, raises
-    nothing; two with ratings at par raise nothing; two beside the hard block raise a candidate,
-    never confirmed without a contemporaneous HRV concern."""
+def test_the_under_target_leg_needs_two_sessions_beside_a_hard_rated_block():
+    """The adverse-execution leg that stays: one under-target ride beside a block rated hard raises
+    nothing; two at par raise nothing; two beside the hard block raise a candidate, never confirmed
+    without a contemporaneous HRV concern (``_MIN_ADVERSE_SESSIONS``)."""
     hard = [_act(d, rpe=9, intensity_ratio=0.70) for d in (6, 9, 12)]
     at_par = [_act(d, rpe=5, intensity_ratio=0.78) for d in (6, 9, 12)]
     assert all(abs(session_efficiency(a).rpe_delta) < RPE_DELTA_BAND for a in at_par)
 
-    def noisy(days: tuple[int, ...]) -> list[ActivityResult]:
-        return [_act(d, hr_pace_decoupling=5.5) for d in days]
+    def under(days: tuple[int, ...]) -> list[ActivityResult]:
+        return [_act(d, compared=_adherence(-0.08)) for d in days]
 
-    assert _overreach(hard + noisy((7,))) == []
-    assert _overreach(at_par + noisy((7, 10))) == []
-    assert [f.state for f in _overreach(hard + noisy((7, 10)))] == ["candidate"]
+    assert _overreach(hard + under((7,))) == []
+    assert _overreach(at_par + under((7, 10))) == []
+    assert [f.state for f in _overreach(hard + under((7, 10)))] == ["candidate"]
 
 
-def test_interval_sessions_do_not_supply_decoupling_evidence():
-    # Same drift values, but the sessions carry detected work bouts -> the
-    # decoupling leg of the overreach trigger must not fire.
-    rows = [
-        _act(
-            d,
-            rpe=9,
-            intensity_ratio=0.70,
-            hr_pace_decoupling=7.5,
-            session_intent=_INTERVALS,
-            sport_type=SportType.RUN,
-        )
-        for d in (6, 9, 12)
+def test_reps_ridden_as_one_effort_are_under_target_sessions_beside_a_hard_rated_block():
+    """A planned 4 x 10 min at tempo ridden wholly at endurance power gave four bouts, an interval
+    analysis and a delta under target before WORKLOG D239's merge; now one continuous bout, no
+    interval analysis and no delta, but rule 6b's verdict (``execution.reps_as_one_effort``). That
+    session and a second one, beside a block rated harder than its output, raise the overreach
+    candidate as before the merge, each an under-target row: no rep detected of 4 prescribed."""
+    hard = [_act(6, rpe=9, intensity_ratio=0.70)]
+    no_analysis = {"applicable": False, "reason": "no_interval_analysis"}
+    merged = [_act(d, rpe=9, intensity_ratio=0.70, compared=no_analysis) for d in (9, 12)]
+    rows = hard + merged
+    assert statistics.median(session_efficiency(a).rpe_delta for a in rows) >= RPE_DELTA_BAND
+    assert _overreach(rows) == []  # without the verdict: no under-target evidence
+
+    flags = flags_from_rows(rows, persistent_wellness_rows=[], hrv_concern_rows=[], wellness_coverage=True,
+                            completion_rate=None, comparisons=_compared(rows),
+                            one_effort={str(a.id): 4 for a in merged})
+    (over,) = [f for f in flags if f.flag == "overreach_candidate"]
+    assert (over.state, over.sport) == ("candidate", "bike")
+    assert "2 under-target sessions" in over.summary
+    assert [e.agent_view() for e in over.evidence if e.metric == "reps_detected"] == [
+        {"date": "2026-07-09", "metric": "reps_detected", "value": 0.0, "target": 4.0},
+        {"date": "2026-07-12", "metric": "reps_detected", "value": 0.0, "target": 4.0},
     ]
-    flags = flags_from_rows(
-        rows,
-        persistent_wellness_rows=[],
-        hrv_concern_rows=[],
-        wellness_coverage=True,
-        completion_rate=None,
-    )
-    assert "overreach_candidate" not in {f.flag for f in flags}
+    # Before the merge: the same rides' four endurance bouts, 20 % under their tempo targets.
+    before = [_act(d, rpe=9, intensity_ratio=0.70, compared=_adherence(-0.20)) for d in (9, 12)]
+    assert [f.state for f in _overreach(hard + before)] == ["candidate"]
 
 
 def test_neutral_when_no_pattern():
@@ -442,10 +405,10 @@ def _at(local: dtt) -> dtt:
 
 
 def _steady_hard_ride(local: dtt) -> ActivityResult:
-    """A steady hour ride at RPE 9 for an output that costs about 4, drifting 7.5 %: the
-    overreach rule's rating and decoupling evidence, dated by the session (a ride: only an NP
+    """A steady hour ride at RPE 9 for an output that costs about 4, 8 % under its power targets:
+    the overreach rule's rating and under-target evidence, dated by the session (a ride: only an NP
     ratio carries an rpe_delta, E-S168)."""
-    return _act(1, started_at=_at(local), rpe=9, intensity_ratio=0.70, hr_pace_decoupling=7.5)
+    return _act(1, started_at=_at(local), rpe=9, intensity_ratio=0.70, compared=_adherence(-0.08))
 
 
 def test_an_after_midnight_session_is_evidence_on_the_athletes_day_in_copenhagen():
