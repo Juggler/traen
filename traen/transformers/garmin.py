@@ -749,8 +749,8 @@ DECOUPLING_MIN_WARMUP_S = 600
 
 # The cool-down a decoupling figure leaves out when the detector did not strip it (WORKLOG D239):
 # the rule, why, and the sources of its heuristics are `_decoupling_tail`'s docstring. Module
-# constants, so a measurement can vary them; the sensitivity at 0.80, 0.85 and 0.90 will be recorded
-# in E-S227 from the production dry run.
+# constants, so a measurement can vary them. The production dry run of 2026-12-11 set 0.85: runs read
+# the same at 0.80, 0.85 and 0.90; on rides 0.80 left cool-down in and 0.90 cut into a main set (E-S227).
 #: The share of the work's median output under which a trailing 60 s mean is cool-down.
 DECOUPLING_TAIL_FRACTION = 0.85
 #: The trailing window, in moving seconds, each tail second's mean output is read over.

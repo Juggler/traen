@@ -2510,14 +2510,20 @@ The checked claims traen's rules rest on. The rules for this file and the source
 ### E-S227: The decoupling cool-down tail rule has no source
 - **Claim:** a trailing 60 s mean below 85 % of the work's median output, a 20 min cap and the HR condition (the
   tail's mean HR at least 3 bpm below the 10 min before it, since output falling at held HR is decoupling itself,
-  E-S160, and a late fade whose HR eases by less is kept) are product heuristics. No automatic cool-down rule exists (Friel and House exclude it by hand, E-S186); Coggan's L1
-  (< 55 % of FTP) would strip the last 20 min of a recovery ride held wholly in L1, so the line is relative to the
-  session's own median. To be measured: the dry run on the archive's continuous sessions after D239's merge, at 0.80,
-  0.85 and 0.90 (how many tails are dropped, the seconds dropped, how far the figure moves); the numbers go here and in
-  the docstring before the change ships.
+  E-S160, and a late fade whose HR eases by less is kept) are product heuristics. No automatic cool-down rule exists
+  (Friel and House exclude it by hand, E-S186); Coggan's L1 (< 55 % of FTP) would strip the last 20 min of a recovery
+  ride held wholly in L1, so the line is relative to the session's own median. Measured 2026-12-11 by a read-only dry
+  run (commit 80e42c4, before the 3 bpm margin and the climbing rule) on the owner's production history since
+  2024-01-01 (423 runs, 449 rides), at 0.80, 0.85 and 0.90: runs identical at all three (7 gain a figure, from D239's
+  merge); rides 23, 24 and 25 change. At 0.85 the six 60-min indoor recovery rides since October that stored 4.3-8.3 %
+  read 0.2-3.5 %, the 2-h rides at the same power 2.7-3.2 % read -1.3 to 2.4 %, four rides lose their figure (too
+  short once the tail goes). At 0.80 up to 2.6 points of cool-down stay in (a ride 5.8 against 3.2); at 0.90 one ride
+  moves 3.9 points more (2.4 to -1.5), the line cutting into its main set. Three winter rides whose output per beat
+  rose through the ride read -6.5 to -10.1 % at every fraction (a figure; no flag reads it, E-S224). The report counts
+  figures, not the seconds dropped.
 - **Source:** none; [Coggan nd](sources/coggan-nd-power-training-levels.md) for the alternative weighed
-- **Strength:** none (heuristic, to be measured)
-- **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre)
+- **Strength:** none (heuristic; measured on one athlete's history)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for D239 (pre); 2026-12-11, the dry run above (orchestrator)
 - **Used in:** `traen/transformers/garmin.py` (`_decoupling_tail`, `DECOUPLING_TAIL_FRACTION`,
   `DECOUPLING_TAIL_WINDOW_S`, `DECOUPLING_MAX_TAIL_S`, `DECOUPLING_TAIL_HR_LOOKBACK_S`,
   `DECOUPLING_TAIL_HR_DROP_BPM`); **Status:** current
