@@ -23,8 +23,8 @@ Scaleway Job `evening-push`). All state is in **one Postgres database**, athlete
 Out of scope on the owner's word: a workout push to the watch (D39); in-app coach buttons, an
 admin page or health forms (D5); an illness beyond the plan store's episode, so no severity,
 symptoms or inferred illness (D221); a plan item measure outside its closed list, such as ACWR, a
-ramp rate or a vendor score (D123). Garmin data comes only through each athlete's own Personal
-API key, never another person's (Garmin's terms, D219).
+ramp rate or a vendor score (D123). An athlete's Garmin Personal API key serves only that
+athlete's own data (Garmin's terms, D219).
 
 ## The MCP surface
 

@@ -3,7 +3,7 @@
 > The current state: what is in flight, what comes next, what waits for the owner, what is parked. Read it when a
 > session starts and after a compaction, then check the live state (`git log origin/main`, open PRs, worktrees)
 > before acting. How work is decided: `AGENTS.md`, "Who decides what", and `CLAUDE.md`, "How work runs here". The
-> decisions are the rows under "Decisions" below; D2 to D240, which code cites as `WORKLOG D<n>`, are in git
+> decisions are the rows under "Decisions" below; older rows, which code cites as `WORKLOG D<n>`, are in git
 > (`git show 6627d08a6:wiki/decisions.md`). History is in git: a finished item, or a decision whose work has landed
 > and that nothing open rests on, leaves this file in the PR that finishes it. The file stays within 45,000 bytes
 > (`worklog-size`).
@@ -120,4 +120,4 @@ Round 3 left, each the owner's call unless it says otherwise (the science review
 ## Decisions
 One row each: what, why, how to reverse it (`AGENTS.md`, "Who decides what"); ids continue from D240. A row leaves when its work has landed and nothing open rests on it.
 - **D240** (12-11, owner): sequential work, multi-file included, stays with the orchestrator; only sizeable independent pieces go to subagents (`CLAUDE.md`, "How work runs here"; the same in his global working agreement). Why: Claude Opus 5 and later delegate more readily, multiplying cost and latency (the claude-api skill's model-migration guide, "Migrating to Claude Opus 5", "Behavioral shifts", read 12-11). Supersedes D125's delegation wording; reviews, helpers, worktrees and model defaults unchanged. Effect unverified ("Next"). Reverse: restore the two sentences (PR 137).
-- **D241** (12-11, owner): the wiki is removed, product wiki, decision table and agent-patterns included (his word of 12-10: stale, agent-written, little value). The facts something still relies on moved beside it: runbooks to `infra/scaleway/README.md`, the advisors and tool rules to `CLAUDE.md`, standing limits to `AGENTS.md`, decisions here; the design brief to `docs/design/brief.txt`. The `product-map` and `agent-patterns-size` checks went with it. Every old page, D row and E-A entry: `git show 6627d08a6:wiki/<path>`. Reverse: `git revert` this PR.
+- **D241** (12-11, owner): the wiki is removed, product wiki, decision table and agent-patterns included (his word of 12-10: stale, agent-written, little value). The facts something still relies on moved beside it: runbooks to `infra/scaleway/README.md`, the advisors and tool rules to `CLAUDE.md`, standing limits to `AGENTS.md`, the screen rules to `DESIGN.md` (which now governs), decisions here; the design brief to `docs/design/brief.txt`. The `product-map` and `agent-patterns-size` checks went with it. Every old page, D row and E-A entry: `git show 6627d08a6:wiki/<path>`. Reverse: `git revert` this PR.
