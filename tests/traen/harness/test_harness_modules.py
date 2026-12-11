@@ -31,10 +31,10 @@ from scripts.harness import (
     data_kept,
     domain_rules,
     gate,
-    product_map,
     served_text,
     suite_checks,
     web_ui,
+    worklog,
 )
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -54,8 +54,8 @@ def _harness_modules_loaded() -> dict[str, str]:
 
 def test_the_modules_are_the_eleven_of_the_map_beside_the_entry():
     assert MODULES == [
-        "architecture", "ci_infra", "common", "data_kept", "domain_rules", "gate", "paths", "product_map",
-        "served_text", "suite_checks", "web_ui",
+        "architecture", "ci_infra", "common", "data_kept", "domain_rules", "gate", "paths",
+        "served_text", "suite_checks", "web_ui", "worklog",
     ]
 
 
@@ -304,7 +304,7 @@ PLANTS = [
      "    assert rows[0]\n", suite_checks.check_unordered_positional_reads),
     ("web_ui", "traen/pages/dashboard/_wp28_offender.py", "def f(n):\n    return f\"{n} session(s)\"\n",
      web_ui.check_ui_copy_plurals),
-    ("product_map", "wiki/product/data/notes.md", "Notes beside a page.\n", product_map.check_product_map),
+    ("worklog", "WORKLOG.md", "x" * (worklog.WORKLOG_CAP_BYTES + 1), worklog.check_worklog_size),
 ]
 
 

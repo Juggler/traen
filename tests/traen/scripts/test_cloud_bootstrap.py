@@ -313,4 +313,4 @@ def test_a_blocked_browser_download_names_the_network_setting(tmp_path):
 
     assert result.returncode == 0
     assert "chromium FAILED" in result.stdout, result.stdout
-    assert "cloud-sessions.md" in result.stdout.splitlines()[-1], result.stdout
+    assert "cdn.playwright.dev" in result.stdout.splitlines()[-1], result.stdout

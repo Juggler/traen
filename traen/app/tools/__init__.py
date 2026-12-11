@@ -12,6 +12,18 @@ One registry, two lists:
 - ``ALL_TOOLS`` is what ``iter_tools`` yields: the published surface.
 - ``OPTIONAL_TOOLS`` are implemented, tested and schema-valid, but unpublished
   (``iter_optional_tools``); enabling one means moving it into ``ALL_TOOLS``.
+
+Registering a tool: put it in one of the two lists and in exactly one of ``_READ_ONLY`` and
+``_WRITES`` (only a read runs under ``traen tool``). A write is destructive unless it is in
+``_ADDITIVE_WRITES``, idempotent only in ``_IDEMPOTENT_WRITES``, open-world only in ``_OPEN_WORLD``.
+Name it in ``tests/traen/app/tool_sets.py`` (``CORE_TOOLS`` or ``OPTIONAL_TOOLS``; a ``MERGED_AWAY``
+or ``DROPPED_TOOLS`` name never returns) and give it its four hints in ``ANNOTATIONS``
+(``tests/traen/app/test_tool_seam.py``). Publishing an optional tool moves that tool alone; the
+counts move with it (``AGENTS.md``, this file's comments, ``test_tool_seam.py``), and its text
+names only published tools (``prompt-tool-refs``) within its cap (``mcp-tool-budget``).
+
+A result is JSON text (``toolspec``'s handler serialises the return value); a read that can run
+long says how to narrow it. A result describes the numbers, never the athlete's state.
 """
 
 from __future__ import annotations

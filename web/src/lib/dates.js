@@ -1,5 +1,5 @@
 // Calendar dates and weeks as the screens write them, from "YYYY-MM-DD" strings: "Tue 14 May"
-// (wiki/ui-ux.md, Copy), "5–11 Oct", "10 Oct 2024", "W41", and the ISO-week arithmetic a week's
+// (DESIGN.md, Copy), "5–11 Oct", "10 Oct 2024", "W41", and the ISO-week arithmetic a week's
 // Monday needs. Computed in UTC on the date alone, so no zone moves a day; the viewer's own
 // calendar day is `localToday`.
 export const DOW = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];

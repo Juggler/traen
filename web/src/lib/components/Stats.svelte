@@ -1,5 +1,5 @@
 <script>
-  // Stats: the cards (ui-ux.md, "The card"): one at a time, swiped, on a phone; in a grid under their
+  // Stats: the cards (DESIGN.md, "The card"): one at a time, swiped, on a phone; in a grid under their
   // chapters on a wide screen, where the grid's size control sets the plots' height (Reel.svelte).
   //
   // A phone's card is exactly as tall as its screen has room for, so the page does not scroll. --card-h

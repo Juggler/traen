@@ -26,8 +26,12 @@ budget in `AGENTS.md`:
 
 - **A definition is the tool's whole docstring and its schema** (`toolspec.description_for`,
   `toolspec.input_model_for`). Write it for that reader: what the tool returns, when to use it,
-  what to call next. Rationale goes in a code comment above the function, which is not published
-  (the rest of the tool rules: `architecture.md`, "Tool rules").
+  what to call next, in one paragraph. History, issue numbers and rationale go in a code comment
+  above the function, which is not published. A nested model's docstring is sent again inside
+  every tool that takes it: one line. A definition says what the code does, no more (fix a
+  mismatch in the smallest edit); a result states facts and numbers, never instructions or a
+  verdict on the athlete; a read's output feeds a write exactly (stable ids, `extra="forbid"`, a
+  handle's lifetime stated). Registering a tool: the `traen/app/tools/__init__.py` docstring.
 - **The contract** (`docs/mcp/authoring-contract.md`) is product: read by path at runtime and
   copied into the image, so a rename updates every reader. Its examples pass the write gates
   (`authoring-contract-examples`); it and every definition name only published tools
@@ -43,9 +47,8 @@ budget in `AGENTS.md`:
   a definition, the contract, a skill or a check: the models handle that. An athlete's health
   records are the athlete's data and stay.
 - **Say each rule once, where it is canonical**: a tool's semantics in its docstring, the
-  authoring rules in the contract, a pipeline rule in its module's docstring (`data-pipeline.md`
-  names the decision and points to the module). Restating a rule in a second place is how the two
-  copies drift apart; point to it instead.
+  authoring rules in the contract, a pipeline rule in its module's docstring. Restating a rule in a
+  second place is how the two copies drift apart; point to it instead.
 
 ## How work runs here
 
@@ -57,14 +60,31 @@ subagents in worktrees, on Opus (Sonnet for simple tasks), their briefs carrying
 
 - **`sport-science-reviewer`**, when a change touches a rule in its scope: on the decision before
   the build, and on the diff before the PR is ready. Its claims go into `science/` in that PR.
-- **`research-scout`**, when a question about how agents are built or used here is open and
-  `wiki/agent-patterns.md` does not answer it. Its findings go into that page in the same PR.
+- **`research-scout`**, when a question about how agents are built or used here is open and no
+  decision row in `WORKLOG.md` answers it. Its sources go into the decision row the change rests on,
+  in the same PR.
 - **An independent read of the diff** for every tier 2 change (the `code-review` skill; the
-  `security-review` skill where row-level security, grants, sign-in or athlete text is touched).
+  `security-review` skill where row-level security, grants, sign-in, credentials or secrets,
+  athlete text or a new inbound channel is touched).
 
-The owner's outside advisors (Astra, Neon, Fable) advise on architecture and sports science when a
-project brief asks; they read their own clone of the repository on his PC (`wiki/workflow.md`,
-"Consulting the advisors").
+The owner's outside advisors advise on architecture and sports science when a project brief asks;
+they never write code, commit or touch production, and no other model stands in for one that
+cannot run. They run only on his Windows PC, from a Remote Control session, through his local
+`peer-agents` plugin: Astra is Codex on `gpt-6.2-astra`, Neon is `agy` on `gemini-4-neon-xhigh`
+(name both models on every run), Fable an `Explore` subagent on `fable` told to consult no advisor
+tool. They read `~\Documents\GitHub\traen-advisors`, a clone with its push URL disabled that
+nobody pulls or checks out in: each consult fetches `origin main`, adds a detached worktree of its
+own beside it (`<clone>-runs\<name>`), and removes it after. The request is a file outside the
+clone (the question, what to read first, the answer wanted, "read only inside this worktree"),
+run with `peer.mjs ask --agent both --mode review --json --cwd <worktree> --prompt-file <file>`
+plus both model flags (`--timeout` past 15 minutes). Neon cannot read git history in a worktree.
+They see this public repository and structure-only material; the owner's own training numbers
+only when a question needs them (D208): a fresh `db export-snapshot` on the read-only role,
+copied into the worktree's `.advisor-data/` (excluded in the clone). Another athlete's data never.
+
+A cloud session (claude.ai/code) has no bypass mode (pick Auto), reads one repository's settings
+and no `~/.claude`, and its `gh` gets 403 on GraphQL while REST works (`gh api`). What its
+environment holds is in `scripts/cloud_bootstrap.sh`'s header.
 
 A deploy that changes stored data or published text is read back on production, read-only.
 `WORKLOG.md` is updated in the PR that does the work.
@@ -73,11 +93,11 @@ A deploy that changes stored data or published text is read back on production, 
 
 The dashboard (`web/`, Svelte → `web/dist`) is served single-origin by the app, which stores each
 page until its data changes; **rebuild it (`npm --prefix web run build`) when `web/src` changes**,
-then `traen serve`. Screens follow `ui-ux.md`, `design-direction/` and `DESIGN.md` (the direction, hand-written;
-its rounds in `wiki/design-log.md`). Six design skills sit in
+then `traen serve`. Screens follow `DESIGN.md` and the approved design brief it rests on
+(`docs/design/brief.txt`). Six design skills sit in
 `.claude/skills/` for screen work: `frontend-design` and `impeccable` (WORKLOG D210), and Emil Kowalski's
 `emil-design-eng`, `review-animations` and `mobile-native` and Vercel's `web-design-guidelines` (D211). They work
-inside those two, which win where they differ (sentence case, not the guidelines' Title Case), so impeccable's
+inside those, which win where they differ (sentence case, not the guidelines' Title Case), so impeccable's
 `init` and `document` (a `PRODUCT.md`, a `DESIGN.md`) are not run here. The browser for a screen is the
 repository's Playwright or Chrome DevTools server (`.mcp.json`), or `scripts/ui_review/`.
 

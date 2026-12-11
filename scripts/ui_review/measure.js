@@ -1,4 +1,4 @@
-// The UI review's measurements (wiki/ui-ux.md, "Reviewing a screen"): the facts about a rendered
+// The UI review's measurements (DESIGN.md, "Reviewing a screen"): the facts about a rendered
 // screen that a reviewer's eye argues about, counted from the DOM. Evaluate it in the page as an
 // expression; it resolves to one JSON-able object. `render.py` runs it on every picture it draws, so
 // the current screen and each sketch are measured the same way.
@@ -8,7 +8,7 @@
 // - `off_scale_spacing`: padding, margin and gap values not on the token scale (tokens.css).
 // - `left_edges`: the distinct x positions text starts at; fewer means a cleaner grid.
 // - `truncated`: text cut off by an ellipsis or a line clamp, with its full text.
-// - `small_targets`: controls under 44 x 44 CSS px (ui-ux.md, "Accessibility").
+// - `small_targets`: controls under 44 x 44 CSS px (DESIGN.md, "Accessibility").
 // - `low_contrast`: text under its WCAG minimum on the background it is drawn on (photos ignored).
 // - `repeated_text`: a sentence or label of 12 or more characters shown more than once.
 // - `card_gaps`: the vertical gaps between consecutive cards, top to bottom.

@@ -125,7 +125,7 @@ def _hours_range(low: float, high: float) -> str:
     return f"{_clock(low)} h" if _clock(low) == _clock(high) else f"{_clock(low)}–{_clock(high)} h"
 
 
-#: A pace unit as the screens write it (``wiki/ui-ux.md``, Copy: "4:18 /km", "1:38 /100 m").
+#: A pace unit as the screens write it (``DESIGN.md``, Copy: "4:18 /km", "1:38 /100 m").
 PACE_UNITS = {"min/km": "/km", "min/100m": "/100 m", "min/mi": "/mi"}
 
 

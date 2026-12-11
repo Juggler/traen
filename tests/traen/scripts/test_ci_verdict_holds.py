@@ -94,7 +94,7 @@ def test_an_unmoved_main_holds(tmp_path):
 
 def test_main_moved_only_in_prose_holds(tmp_path):
     s = Scenario(tmp_path)
-    s.origin.main({"WORKLOG.md": "log 2\n", "wiki/new.md": "x\n", "science/evidence.md": "e\n"})
+    s.origin.main({"WORKLOG.md": "log 2\n", "README.md": "x\n", "science/evidence.md": "e\n"})
     _, out = _verdict(s.merged(), s.gated, s.record())
     assert out["holds"] == "true", out
     assert "only paths the suite never reads (3)" in out["why"]
@@ -121,8 +121,8 @@ def test_many_paths_are_named_five_then_counted(tmp_path):
 def test_code_moved_into_an_inert_folder_does_not_hold(tmp_path):
     """A rename shows only its new name unless renames are off, and the code it left is read."""
     s = Scenario(tmp_path)
-    (s.origin.work / "wiki").mkdir()
-    _git(s.origin.work, "mv", "traen/x.py", "wiki/x.py")
+    (s.origin.work / "science").mkdir(exist_ok=True)
+    _git(s.origin.work, "mv", "traen/x.py", "science/x.py")
     _git(s.origin.work, "commit", "-q", "-m", "move")
     _git(s.origin.work, "push", "-q", "origin", "main")
     _, out = _verdict(s.merged(), s.gated, s.record())
@@ -131,7 +131,7 @@ def test_code_moved_into_an_inert_folder_does_not_hold(tmp_path):
 
 def test_a_fast_tier_run_holds_whatever_main_did(tmp_path):
     """The PR changes nothing the suite reads, so `main`'s own run is the verdict on its code."""
-    s = Scenario(tmp_path, pr_files={"wiki/page.md": "words\n"})
+    s = Scenario(tmp_path, pr_files={"science/page.md": "words\n"})
     s.origin.main({"traen/c.py": "C = 3\n"})
     _, out = _verdict(s.merged(), s.gated, s.record(tier="fast"))
     assert out["holds"] == "true" and "fast tier" in out["why"], out

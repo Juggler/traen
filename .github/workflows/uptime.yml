@@ -8,8 +8,14 @@ name: uptime
 # a deploy's roll or a container restart does not alarm.
 #
 # Why from outside: Scaleway restarts a dead container and tells no one, and offers no container
-# alert (wiki/operations.md, "The uptime alert"); this sees what an athlete sees, DNS and TLS
-# included.
+# alert; this sees what an athlete sees, DNS and TLS included. The owner's GitHub notification
+# settings must email @-mentions.
+#
+# Reading it back (the issue links here): the open `app-down` issue and its last line; the runs
+# (`gh run list --workflow uptime.yml`); `curl -s https://traen.org/health`; then the container's
+# logs (`python scripts/ops/scw_logs.py --container --since 2h`): `health.unavailable` names the
+# failure's type and SQLSTATE, `request.server_error` the 503s. For planned downtime,
+# `gh workflow disable uptime.yml`, and `enable` after.
 #
 # Its limits:
 #   - GitHub starts a scheduled run late, or drops it, when Actions is busy (the top of the hour

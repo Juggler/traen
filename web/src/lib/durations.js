@@ -1,5 +1,5 @@
 // Durations as the screens write them. A duration read on its own carries its unit
-// (wiki/ui-ux.md, Copy; m003 UX-002): "45 min" under an hour, "1:30 h" from an hour (`fmtDuration`),
+// (DESIGN.md, Copy; m003 UX-002): "45 min" under an hour, "1:30 h" from an hour (`fmtDuration`),
 // never a bare "1:30" and never "45m", which reads as metres on a swim. A chart that names its unit
 // once may write bare h:mm (`hhmm`); a recording's clock is h:mm:ss (`hms`); a step of a session is
 // "45 s", "1:30 min", "10 min" (`stepDuration`); the hours a week aims for are "8–9:30 h" (`hoursText`).

@@ -17,8 +17,16 @@
 #   * Never fatal. It always exits 0: a failed step is reported, and the session starts
 #     either way.
 #
-# What the environment itself must allow (hosts, keys, the read-only production URL) is
-# not here: wiki/cloud-sessions.md.
+# What the cloud environment itself holds (its settings live outside git):
+#   * Network: Limited, package managers allowed, plus api.scaleway.com, the project's Cockpit
+#     logs endpoint, cdn.playwright.dev and playwright.download.prss.microsoft.com (without the
+#     two Playwright hosts every e2e test errors).
+#   * Keys: the traen-observer key (AllProductsReadOnly on project traen), SCW_COCKPIT_TOKEN
+#     (read_only_logs) and SCW_COCKPIT_LOGS_URL, as network secrets.
+#   * Never: a production database URL, GARMIN_VAULT_KEY, the deployer or operator keys, the
+#     VAPID, Google OAuth or Cloudflare secrets, or any folder holding athlete text.
+# A cloud session has no bypass mode (pick Auto), reads one repository's settings only, and
+# loads no ~/.claude (no working agreement, memory or plugins): production work is local.
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 0
@@ -82,7 +90,7 @@ chromium() {
   # The proxy's refusal comes before the installer's own error lines, so the summary's
   # three-line tail would hide it: name it last. (This step's log, written by the loop.)
   if grep -qs "request blocked" "$LOGS/chromium.log"; then
-    echo "The network blocks Playwright's download host: wiki/cloud-sessions.md, \"Network\"."
+    echo "The network blocks Playwright's download host: allow cdn.playwright.dev and playwright.download.prss.microsoft.com in the environment's network settings."
   fi
   return 1
 }

@@ -37,10 +37,11 @@ name: time-travel canary
 # its own run page. Both probes share the concurrency group below, so on Mondays the
 # later run waits for the earlier one.
 #
-# Run it locally (Linux, PG16 from apt): the recipe is in
-# wiki/testing.md — stop the cluster, start it
-# with the pg_ctl + libfaketime command below, run the pytest line with the same
-# offset in TRAEN_TEST_CLOCK_OFFSET_SECONDS, then put the normal cluster back.
+# Run it locally (Linux with postgresql-16 and faketime from apt: a cloud session, or an
+# ubuntu:24.04 container): `sudo pg_ctlcluster 16 main stop`, start it with the pg_ctl +
+# libfaketime command below, run the pytest line with the same offset in
+# TRAEN_TEST_CLOCK_OFFSET_SECONDS, then `pg_ctl -D ... stop` and `pg_ctlcluster 16 main start`.
+# A past instant is FAKETIME=-N, never +-N.
 
 on:
   schedule:

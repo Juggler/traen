@@ -118,19 +118,18 @@ jobs:
           predicate-quantifier: 'every'
           # Everything is gate-relevant unless listed here as prose nothing in the suite reads
           # (tests/traen/scripts/test_ci_gate_filter.py holds which). The guards run in both tiers,
-          # so a path only a guard reads (the product wiki, wiki/agent-patterns.md) may be listed;
+          # so a path only a guard reads may be listed;
           # a path the suite reads may not. `**` covers dotted paths (picomatch `dot: true`).
           filters: |
             gate:
               - '**'
-              - '!wiki/**'
               - '!README.md'
               - '!CLAUDE.md'
               - '!AGENTS.md'
               - '!WORKLOG.md'
               - '!science/**'
       # GATE: a dispatch and the nightly run the full gate (no diff), and so does a run that deploys:
-      # on a push `app` can reach back past this push (the `deployed` step), and a wiki-only push
+      # on a push `app` can reach back past this push (the `deployed` step), and a prose-only push
       # that ships an earlier image change must run the suite on that tree first. On one diff `app`
       # implies `gate` anyway (gate-filter-polarity: no inert path is a deploy path).
       # Full when GATE says so, except on a push to main whose tree is byte-identical to one its
@@ -323,7 +322,7 @@ jobs:
       - name: Mount the source read-only for the suite
         run: |
           python -m compileall -q traen scripts alembic tests
-          for dir in traen scripts alembic docs tests web/src .claude wiki infra cron \
+          for dir in traen scripts alembic docs tests web/src .claude infra cron \
                      plugins .claude-plugin .github .githooks; do
             sudo mount --bind "$PWD/$dir" "$PWD/$dir"
             sudo mount -o remount,bind,ro "$PWD/$dir"
@@ -397,7 +396,7 @@ jobs:
   # commit. `main health` and automerge-gate-lockstep key on the id. A dispatch main has moved past
   # rolls nothing (the `current` step). The image is built once, tagged with the SHA;
   # scripts/infra/deploy_scaleway.py migrates first, rolls the Job and the container only when
-  # that succeeded, then smoke-tests GET /me. scripts/ci/last_deployed_sha.sh reads the roll
+  # that succeeded, then smoke-tests GET /health. scripts/ci/last_deployed_sha.sh reads the roll
   # step's name.
   deploy:
     name: deploy to scaleway

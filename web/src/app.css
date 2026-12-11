@@ -55,7 +55,7 @@ body {
 .cap { font: 600 var(--fs-meta) var(--font-ui); color: var(--ink-2); }
 .serif { color: var(--ink-1); line-height: 1.5; }
 .mono { font-family: var(--font-mono); color: var(--ink-3); }
-/* The one card (wiki/ui-ux.md, non-negotiables 1 and 4): `--surface` on the page, the quiet radius and
+/* The one card (DESIGN.md, non-negotiables 1 and 4): `--surface` on the page, the quiet radius and
    the card's own shadow, never a line around it. A screen's scoped `.card` rule adds only its padding and
    layout (a scoped selector outranks this one, so a recessed state such as Inbox's folded card still
    wins). */

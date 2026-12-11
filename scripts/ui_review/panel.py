@@ -1,4 +1,4 @@
-"""Ask blind Claude reviewers the UI review's questions about screen pictures (wiki/ui-ux.md,
+"""Ask blind Claude reviewers the UI review's questions about screen pictures (DESIGN.md,
 "Reviewing a screen").
 
     python scripts/ui_review/panel.py diagnose OUT today.png [--runs 3]

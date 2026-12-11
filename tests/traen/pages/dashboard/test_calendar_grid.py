@@ -165,7 +165,7 @@ def test_each_week_has_its_state(season):
 
 
 def test_this_weeks_figures_are_what_weekly_volume_shows_for_it(season):
-    """One source per question (``ui-ux.md`` charts rule 9): planned minutes and TSS (sessions plus
+    """One source per question (``DESIGN.md`` charts rule 9): planned minutes and TSS (sessions plus
     commitments) and trained TSS and minutes are the Weekly volume card's own numbers for the week."""
     snap = snapshot()
     tss = {iso_week_of(w.start): w for w in option(snap, "load.weekly", "tss.all").plot.bars()}

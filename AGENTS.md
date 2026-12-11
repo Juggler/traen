@@ -20,6 +20,12 @@ check-in or changes the plan, and at 20:00 when a check-in on Today is still una
 Scaleway Job `evening-push`). All state is in **one Postgres database**, athlete-scoped by
 **row-level security**, its schema owned by **Alembic**. It runs on Scaleway.
 
+Out of scope on the owner's word: a workout push to the watch (D39); in-app coach buttons, an
+admin page or health forms (D5); an illness beyond the plan store's episode, so no severity,
+symptoms or inferred illness (D221); a plan item measure outside its closed list, such as ACWR, a
+ramp rate or a vendor score (D123). Garmin data comes only through each athlete's own Personal
+API key, never another person's (Garmin's terms, D219).
+
 ## The MCP surface
 
 - `/mcp` publishes exactly `ALL_TOOLS` (`traen/app/tools/__init__.py`, the core 32) and serves one
@@ -27,7 +33,7 @@ Scaleway Job `evening-push`). All state is in **one Postgres database**, athlete
   `read_authoring_contract`). The plugin is a manifest, one server URL and two skills,
   `athlete-notes` and `training-evidence` (`mcp-surface`, `plugin-skill`).
 - `OPTIONAL_TOOLS` (9) are implemented, tested and unpublished; publishing one means moving it
-  alone into `ALL_TOOLS`. Registering and classifying a tool: `architecture.md`, "Tool rules".
+  alone into `ALL_TOOLS`. Registering and classifying a tool: the `traen/app/tools/__init__.py` docstring.
 - **The definitions are a budget**, sent in every conversation the athlete's Claude holds:
   `mcp-tool-budget` holds the published set and every tool, description and parameter to the caps
   `traen/app/mcp/budget.py` states once (`python -m traen.app.mcp.budget [--optional]` prints the
@@ -39,7 +45,7 @@ Scaleway Job `evening-push`). All state is in **one Postgres database**, athlete
   read hands the next write, what a write answers); and which tools Claude actually calls, read
   from the call record (`tool_calls`; `scripts/perf/tool_call_census.py`). Everything a write asks
   for or answers points at the athlete's training dose for their goal and state, not at
-  bookkeeping (`wiki/agent-patterns.md`, E-A100 to E-A107). **Watch for priming:** what fills
+  bookkeeping (E-A100 to E-A107). **Watch for priming:** what fills
   most of what Claude reads, or comes first, draws its attention (E-A44, E-A106), so a change
   reports its text's share and position in the brief, the skill and the tool returns.
 
@@ -70,17 +76,14 @@ Scaleway Job `evening-push`). All state is in **one Postgres database**, athlete
 
 ## Start here
 
-- **`WORKLOG.md`**: the current state (now, next, what waits for the owner, parked). The
-  decisions code cites as `WORKLOG D<n>` are the rows of `wiki/decisions.md`.
-- **`wiki/`** (index `wiki/README.md`): `architecture.md`, `data-pipeline.md` (each pipeline
-  stage's rules), `operations.md` (Scaleway), `testing.md`, `security.md`, `ui-ux.md`,
-  `cloud-sessions.md`, `workflow.md` (git, PR and CI mechanics), `purpose.md`,
-  `agent-patterns.md`, `decisions.md`. Deleted pages, and every commit sha and `#n` issue or
-  PR number cited from before 2026-11-28, are in the private archive this repository was
-  cleaned from (`wiki/README.md`, "The private archive", which also decodes the labels comments
-  cite them by).
-- **`wiki/product/`**: the product wiki, traen's functions as a tree of short pages (what each
-  should do, how far it is built, what verifies it); its `GUIDE.md` says how to write a page.
+- **`WORKLOG.md`**: the current state (now, next, what waits for the owner, parked) and the
+  decisions, one row each.
+- **The removed wiki** (D241, 2026-12-11). A comment or row that cites a wiki page
+  (`wiki/<page>.md`, or a bare name such as `operations.md`), a decision `D2` to `D240` or an
+  agent-design finding `E-A<n>` reads it with `git show 6627d08a6:wiki/<path>` (`decisions.md`,
+  `agent-patterns.md`; `README.md` there decodes the other labels and short shas comments cite). Commit shas and `#n` numbers from before 2026-11-28 are in the private
+  archive this repository was cleaned from: fetch one with
+  `git fetch --depth=1 https://github.com/Juggler/TPAgentLabCC <full sha>`.
 - **`science/`**: the sports science traen's rules rest on: checked claims (`evidence.md`, cited
   as `E-S01`) and a library of source notes.
 - **`scripts/harness/`**: the single quality gate. `check_repo.py` is the entry (`--only <id>` runs
@@ -94,7 +97,10 @@ Scaleway Job `evening-push`). All state is in **one Postgres database**, athlete
   shims. Schema changes are Alembic migrations kept equal to the ORM
   (`test_migrations_match_models` runs `alembic check`). Production has run every migration on
   `main`: **never edit an existing migration in place; always stack a new one** (an edit never
-  runs in production: the 2026-07-10 outage, `alembic/versions/a3d47e9c51b0_*`). An ORM model
+  runs in production: the 2026-07-10 outage, `alembic/versions/a3d47e9c51b0_*`). The deploy
+  migrates before it rolls the container, so a column or table the running image names leaves in
+  two releases: first the code stops naming it (the ORM's `exclude_properties`), then a later
+  migration drops it (D105). An ORM model
   leaves with its migration and its `register_models` entry (`traen/db/session.py`). The RLS
   policies live in the migrations: bootstrap a database only with `traen coach upgrade`.
 - **Never delete athlete-provided data**; deactivate, close or supersede. The Garmin mirror is a
@@ -109,7 +115,7 @@ Scaleway Job `evening-push`). All state is in **one Postgres database**, athlete
   column, an enum, a guard) is said in that code's docstring.
 - **A design change needs an argument.** A change to the plugin's tools, the authoring contract,
   an analytics, threshold or load rule, or a screen's design rests on agent architecture
-  (`wiki/agent-patterns.md`) or sports science (`science/`), with verified sources: nothing changes
+  (current primary sources, cited in its decision row) or sports science (`science/`), with verified sources: nothing changes
   only because it can, and an earlier eval's verdict is evidence to weigh (the owner, 2026-09-26).
 
 ## Who decides what
@@ -138,14 +144,14 @@ never by its size; in doubt, go up a tier.
   (the scope in `.claude/agents/sport-science-reviewer.md`); behaviour on a screen the athlete will
   notice; a new model call; a new kind of stored athlete data.
 - **Tier 1, proceed and report:** everything else: fixes, tests, refactors, the harness, the
-  wiki, a screen fix, a tool's internals with unchanged output.
+  docs, a screen fix, a tool's internals with unchanged output.
 
 A tier 2 change with no real choice for the owner proceeds and is reported; it keeps its review
 and its read-back. An approved design is the alignment for its packages: they run as tier 1,
 except that a tier 3 action still asks and a tier 2 package brings its decisions only.
 
-The orchestrator decides architecture and records it as one row in `wiki/decisions.md`: what,
-why, how to reverse it.
+The orchestrator decides architecture and records it as one row in `WORKLOG.md`, "Decisions":
+what, why, how to reverse it.
 
 ## Production and athlete data
 
@@ -153,9 +159,15 @@ why, how to reverse it.
   read-only role; print counts and structure, never a connection string, a database exception's
   text, an email address or a secret's value. Never read `.env`.
 - No athlete text in git: structure, ids and counts only. Raw text stays in local folders outside
-  the repository, and a held-out evaluation set stays outside it too.
-- An agent of another vendor reads the repository itself, in its own clone (`wiki/workflow.md`,
-  "Consulting the advisors"), and gets structure-only material beside it, nothing else, except
+  the repository, and a held-out evaluation set stays outside it too. The repository is public, so
+  no personal details either: no names, local paths, production addresses, or real recorded values
+  in tests (invent values that keep the relations; D189).
+- The call record (`tool_calls`) never stores a call's arguments, results or text, and a refusal
+  only as its code; a log carries an exception's type and a refusal's code, never its message
+  (D126, D195). No athlete text goes to a model provider whose terms let it use the text: both
+  model calls run on Anthropic (D108, D199).
+- An agent of another vendor reads the repository itself, in its own clone (`CLAUDE.md`, the
+  advisors), and gets structure-only material beside it, nothing else, except
   the owner's own training numbers that `traen db export-snapshot` writes (his word, 2026-12-02).
 
 ## Tech stack and development
@@ -164,10 +176,17 @@ why, how to reverse it.
   psycopg 3, Alembic, Pydantic 2, garminconnect, fitparse, structlog, Svelte 5 on Vite; the
   model SDKs only inside `traen/llm/drivers/`. Why a pin: `pyproject.toml` and `Dockerfile` comments.
 - `uv sync --locked --extra dev`, then `bash scripts/dev_postgres.sh` (the dev and test databases;
-  re-run after a container restart; a claude.ai/code session has both, `cloud-sessions.md`). A local
-  `.env` may name a gone or remote database: override it (`testing.md`). On the owner's Windows PC
-  Smart App Control blocks the `.venv` Python at times, so the gate runs there in the Docker mirror
-  of CI (`testing.md`).
+  re-run after a container restart; a claude.ai/code session has both, `scripts/cloud_bootstrap.sh`).
+  A local `.env` may name a gone or remote database: override both `DATABASE_URL` and
+  `APP_DATABASE_URL` (the app's falls back to the first). Two agents running the suite on one
+  machine each set their own `TRAEN_TEST_DATABASE_URL`. On the owner's Windows PC Smart App
+  Control blocks the `.venv` Python at times, so the gate runs there in a Docker mirror of CI: an
+  Ubuntu 24.04 container with PostgreSQL 16 and libfaketime, one named container per session;
+  commit, clone that commit inside it, `uv sync --locked --extra dev`, `bash
+  scripts/dev_postgres.sh`, `npm --prefix web ci && npm --prefix web run build`, `python -m
+  playwright install --with-deps chromium`, then the gate, reading its own exit code (never
+  through a pipe). Under Git Bash set `PYTHONIOENCODING=utf-8`, and set `TZ` from PowerShell or in
+  Python (Git Bash drops it before `python.exe` starts).
 - **Run `python scripts/harness/check_repo.py`** (ruff, `pytest tests/traen`, the dashboard's
   vitest suite, the guards) before claiming work is complete; `--fast` is ruff and the guards.
 
@@ -187,14 +206,15 @@ Many agents work here in parallel, so every task starts from the latest `origin/
 green, and leaves no branch behind. A merged branch is finished; follow-up work is a new branch.
 
 - **Small change: straight to `main`.** Commit, run the gate, push. `.githooks/pre-push` (armed by
-  `git config core.hooksPath .githooks`) refuses a red `main`; bypass one push with
-  `git push --no-verify` only when you truly know better.
+  `git config core.hooksPath .githooks`) refuses a red `main`. Never skip it with `--no-verify`:
+  when it refuses or cannot judge your commit, push to a `claude/*` branch and open a PR, and CI
+  gates it.
 - **Larger or parallel work: a `claude/*` branch and a PR**, in a git worktree when it touches many
   files. On a green gate `auto-merge.yml` squash-merges it and deletes the branch (never a draft);
   it merges only the commit that gate ran on, so a later push waits for its own run, and when
   `main` moved under that run it merges `main` into the branch first (pull before you push again).
   A red PR stays open as the one signal to fix. A green `main` deploys itself to Scaleway when a
-  deploy-relevant path changed (`checks.yml`; `operations.md`).
+  deploy-relevant path changed (`checks.yml`; rollback and restore: `infra/scaleway/README.md`).
 - **Protect in-flight work.** Git holds code only; athlete data stays in Postgres. Commit early and
   often; never `git stash`; never `git checkout` / `restore` / `reset` files you did not change,
   since another agent may have uncommitted work there.
@@ -209,5 +229,15 @@ Beyond "Protect in-flight work" above:
   after it (a piped, conflicted rebase once force-pushed a base commit and auto-closed the PR).
 - Brief every subagent you dispatch on these rules explicitly, and say where a baseline is
   tested: in a worktree of the base commit (subagents have reached for a stash to test one).
-- The tells and recoveries behind these rules (pre-flight, regrouping, an auto-closed PR, stacked
-  PRs, pruning) are in `wiki/workflow.md`.
+- **Pre-flight**: before branching, `git rev-list --count origin/main..HEAD` and `HEAD..origin/main`
+  are both 0; `git branch --show-current` before each commit on a shared checkout; `git ls-tree
+  origin/main -- <path>` before deleting something as obsolete.
+- **Regroup** with `git reset --soft <the merge-base taken right after the rebase>`, never
+  `origin/main`. A conflicted rebase leaves HEAD at the base's tip, and pushing that closes the PR:
+  `git rebase --abort`, then `git push --force-with-lease=<branch>:<bad-sha> origin
+  <old-sha>:refs/heads/<branch>`, then `gh pr reopen <n>`.
+- **Merged or not**: a squash breaks ancestry, so ask GitHub (`gh pr list --head <branch> --state
+  all`). Before pruning a worktree read its status and diff, and `git bundle create` an unmerged
+  branch; deleting an unmerged remote branch is the owner's call.
+- **CI**: a green run wakes nobody; watch it (`gh run watch <id> --exit-status`) and take the
+  verdict from its log. A green PR stranded by a CI outage: `gh run rerun <id>`.

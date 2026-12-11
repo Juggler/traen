@@ -28,7 +28,7 @@ from traen.schemas.dashboard import (
 )
 from traen.schemas.execution import EXECUTED_STATUSES
 
-#: Sticks to CTL wherever it is printed (``ui-ux.md``'s chart rule 4).
+#: Sticks to CTL wherever it is printed (``DESIGN.md``'s chart rule 4).
 TRAJECTORY_NOTE = f"CTL, ATL and TSB describe training, not fitness. {TSB_BANDS_NOTE}"
 #: How far back the trajectory's sentence compares CTL.
 _LOOK_BACK_DAYS = 28

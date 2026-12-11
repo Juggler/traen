@@ -35,7 +35,8 @@ The decisions that live in this repository, including at least:
   (`traen/coach/audit_read.py`, `traen/coach/forecast_read.py`).
 - **What the athlete's Claude is told**: the published tool definitions (`traen/app/tools/`) and
   `docs/mcp/authoring-contract.md`, where they state a training rule.
-- **The pipeline's stated rules**: `wiki/data-pipeline.md`.
+- **The pipeline's stated rules**: each stage module's docstring (`traen/sync/`, `traen/transformers/`,
+  `traen/analytics/`).
 
 # What you read first
 

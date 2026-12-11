@@ -2,7 +2,7 @@
 //
 // The kit draws in SVG user units equal to CSS pixels (a chart measures its own
 // box), so text stays crisp and a mark keeps its size at every card width. Every
-// chart rule (ui-ux.md) that geometry can enforce lives here, once:
+// chart rule (DESIGN.md) that geometry can enforce lives here, once:
 // straight segments only (no smoothing), a gap in the data breaks the line, and
 // a point with no neighbour is reported so the chart can draw it as a dot.
 import { dayNumber } from "../dates.js";

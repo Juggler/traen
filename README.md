@@ -1,8 +1,7 @@
 # traen
 
 An endurance-training app (triathlon, running, cycling) for a small, closed circle of athletes,
-not a commercial product. This page says why traen exists and what it is built to look like; it
-summarises the [wiki](wiki/README.md), which holds the canonical text.
+not a commercial product. This page says why traen exists and what it is built to look like.
 
 ## Why traen exists
 
@@ -23,14 +22,12 @@ where it came from, and agrees with every other place that shows it.
 
 **What traen is not.** A commercial product (no billing, teams or scale programme); an in-app
 coach or a self-hosted model; self-service Garmin onboarding (the operator holds each athlete's
-credentials, encrypted); a tool with a coach role. The full statement, principles and watch
-signals: [Purpose](wiki/purpose.md).
+credentials, encrypted); a tool with a coach role.
 
 ## Target architecture
 
-The final design the owner fixed on 2026-10-28. The detailed map is
-[Architecture](wiki/architecture.md); the data's path from
-Garmin to a tool result is [Data pipeline](wiki/data-pipeline.md).
+The final design the owner fixed on 2026-10-28. Each pipeline stage's rules are in its module's
+docstring (`traen/sync/`, `traen/transformers/`, `traen/analytics/`).
 
 ```text
  Athlete's browser ──► Svelte SPA ─────────────┐  Google login
@@ -41,7 +38,7 @@ Garmin to a tool result is [Data pipeline](wiki/data-pipeline.md).
    │  /api/*  the dashboard's views          /mcp  the published tools            │
    │  TRAEN CORE: plan verbs and gates, load, zone and threshold math, analytics  │
    │  two model calls, run as server jobs: the swim-report parse, the shoe pick   │
-   │    └──► parse: `meta-relay` Worker ──► Meta; shoe pick ──► Anthropic         │
+   │    └──► both ──► Anthropic                                                    │
    └───────────────────────────────────────────┬──────────────────────────────────┘
                                                ▼
                       one Postgres database (row-level security, Alembic)
@@ -61,8 +58,9 @@ alike. Logic never lives in a route or a tool decorator.
 write tools, so validation, the past/done guard and the stale-revision check run server-side
 and fail closed, whoever calls.
 
-**Coaching lives in the athlete's Claude.** The plugin is a manifest, one server URL and one
-skill, `athlete-notes`, which says how the plan is kept in traen. `/mcp`
+**Coaching lives in the athlete's Claude.** The plugin is a manifest, one server URL and two
+skills: `athlete-notes`, which says how the plan is kept in traen, and `training-evidence`, the
+graded sports science. `/mcp`
 publishes the tool registry and one document, the Structured Authoring Contract
 ([`docs/mcp/authoring-contract.md`](docs/mcp/authoring-contract.md)). Push notifications tell
 the athlete's phone when their Claude adds a check-in or changes the plan.
@@ -82,9 +80,8 @@ and what a resync may destroy:
 scheduled sync on Scaleway, defined in Terraform ([`infra/scaleway/`](infra/scaleway/README.md)).
 `traen doctor` fails the sync Job on a dead Garmin feed, unless that athlete's alarm is muted.
 
-**Dependency direction.** Imports flow down through six layers, never back up: the layers are in
-[`wiki/architecture.md`](wiki/architecture.md#dependency-direction), and `layer-order` holds every
-module to `LAYERS` in [`scripts/harness/architecture.py`](scripts/harness/architecture.py).
+**Dependency direction.** Imports flow down through six layers, never back up: `layer-order` holds
+every module to `LAYERS` in [`scripts/harness/architecture.py`](scripts/harness/architecture.py).
 
 **The invariants every change keeps** are said once in [`AGENTS.md`](AGENTS.md) and enforced
 in the core or by [`check_repo.py`](scripts/harness/check_repo.py): thresholds only through the
@@ -93,6 +90,5 @@ the device write path, and the past/done guard on every session write.
 
 ## Read next
 
-- [`wiki/README.md`](wiki/README.md): the wiki's pages and where each rule is enforced.
 - [`AGENTS.md`](AGENTS.md) and [`CLAUDE.md`](CLAUDE.md): how to develop here.
-- [`WORKLOG.md`](WORKLOG.md): goals and open work; [`wiki/decisions.md`](wiki/decisions.md): the decisions.
+- [`WORKLOG.md`](WORKLOG.md): goals, open work and the decisions.
