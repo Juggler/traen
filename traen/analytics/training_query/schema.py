@@ -35,7 +35,7 @@ CREATE TABLE activities (
     pace_s_per_100m REAL, avg_cadence_per_min REAL, elevation_gain_m REAL, decoupling_pct REAL,
     decoupling_basis TEXT, efficiency_factor REAL, ef_basis TEXT, rpe REAL, rpe_source TEXT,
     feel INTEGER, planned_session_id TEXT, has_notes INTEGER, flags TEXT, aerobic_te REAL,
-    anaerobic_te REAL, temperature_c REAL
+    anaerobic_te REAL, temperature_c REAL, shoe_id TEXT, shoe_source TEXT
 );
 CREATE TABLE laps (
     activity_key TEXT, lap INTEGER, kind TEXT, trigger TEXT, start_offset_s INTEGER,
@@ -70,6 +70,17 @@ CREATE TABLE peak_efforts (
     activity_key TEXT, date TEXT, sport TEXT, kind TEXT, duration_s INTEGER, distance_m REAL,
     power_w REAL, time_s REAL
 );
+CREATE TABLE shoes (
+    shoe_id TEXT, name TEXT, shoe_type TEXT, counts_from TEXT, retired_on TEXT, starting_km REAL,
+    distance_km REAL, runs INTEGER
+);
+CREATE TABLE strength_sets (
+    activity_key TEXT, date TEXT, block_index INTEGER, item_index INTEGER, set_index INTEGER, exercise TEXT,
+    exercise_id TEXT, status TEXT, outcome TEXT, mode TEXT, side TEXT, reps INTEGER, time_s REAL, load REAL,
+    load_unit TEXT, load_semantics TEXT, from_plan INTEGER, effort REAL, effort_scale TEXT,
+    target_reps_min INTEGER, target_reps_max INTEGER, target_time_s REAL, target_load_min REAL,
+    target_load_max REAL
+);
 CREATE TABLE data_dictionary (
     table_name TEXT, column_name TEXT, type TEXT, unit TEXT, meaning TEXT, measured_by TEXT,
     allowed_values TEXT
@@ -101,10 +112,11 @@ CREATE INDEX ix_wellness_date ON wellness (morning_date);
 CREATE INDEX ix_fitness_date ON fitness (date);
 CREATE INDEX ix_planned_date ON planned_sessions (date);
 CREATE INDEX ix_peaks_key ON peak_efforts (activity_key);
+CREATE INDEX ix_strength_key ON strength_sets (activity_key);
 """
 
 #: The tables the builder fills (every table of ``DDL``; the view fills itself), in DDL order.
 FILLED_TABLES: tuple[str, ...] = (
     "days", "activities", "laps", "swim_lengths", "zones", "wellness", "fitness", "planned_sessions",
-    "thresholds", "peak_efforts", "data_dictionary",
+    "thresholds", "peak_efforts", "shoes", "strength_sets", "data_dictionary",
 )

@@ -251,6 +251,10 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
         "traen.analytics",
         # The heart-rate detector reads the dropout rule (`traen.analytics.validity.dropout`).
         "traen.hr_quality.detector",
+        # The shoe store (a run's derived shoe, a shoe's distance) and the table of kinds it reads: the training
+        # query and activity_detail serve them (WORKLOG D244). They import the base and the sync-health read
+        # only; the pick job and the screens' views stay with the services.
+        "traen.shoes.store", "traen.shoes.rules",
     )),
     # The writes and the jobs: the plan's write path and the draft's reads, the sync, Garmin, the shoe
     # pick, the model calls, push, the integrations, feedback, the job queue.

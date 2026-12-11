@@ -153,6 +153,9 @@ class SportRamp(BaseModel):
     #: The sport's executed weekly average over 28 days, as context. Deliberately
     #: never divided into the planned week: that ratio is the ACWR (G5, card 14).
     baseline_weekly_minutes_28d: float | None = None
+    #: On a week after today (``baseline_planned_days`` set): the executed weekly average of the 28 days ending
+    #: today, beside the projected one above, which holds the plan (E-S137; WORKLOG D243).
+    executed_weekly_minutes_28d: float | None = None
     longest_planned_minutes: float | None = None
     longest_executed_minutes_30d: float | None = None
     #: Set on a week after today, whose baseline is projected (E-S137): how many of the 28

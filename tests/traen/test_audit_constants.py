@@ -9,7 +9,6 @@ from traen.analytics.audit.constants import (
     LONG_RUN_SPIKE_SEVERE,
     LONG_RUN_SPIKE_SMALL,
     METRIC_FOR_OF,
-    MIN_BASELINE_WEEKLY_MINUTES,
     VO2_TYPES,
 )
 from traen.intensity_domains import DOMAIN_TABLE
@@ -89,5 +88,4 @@ def test_the_spike_thresholds_hold_the_numbers_their_comment_quotes():
     quotes the sentences they came from. Changing a number is a doctrine decision, made
     on purpose: change its quoted reason, and this test, with it."""
     assert (LONG_RUN_SPIKE_SMALL, LONG_RUN_SPIKE_SEVERE) == (1.10, 2.00)
-    assert MIN_BASELINE_WEEKLY_MINUTES == 30.0
     assert constants.__doc__ is not None and "D3" in constants.__doc__

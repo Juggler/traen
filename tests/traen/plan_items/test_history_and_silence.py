@@ -153,7 +153,7 @@ def test_a_rule_reviewed_on_an_event_round_trips_with_the_event_in_its_reason(en
     assert (stored["reason"], stored["review_on"], stored["lifts_when"]) == (
         content["reason"], NOT_STATED, content["lifts_when"])
     assert put(engine, ({**content, "id": rule}, token)).items[0].status == "unchanged"
-    in_full = _brief(engine).split("== rules in force and open episodes ==")[1].split("\n\n")[0]
+    in_full = _brief(engine).split("== rules in force and episodes ==")[1].split("\n\n")[0]
     assert f"why: {content['reason']}" in in_full
 
 

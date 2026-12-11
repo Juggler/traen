@@ -84,7 +84,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-11-10, by sport-science-reviewer, for WP27 D2 (full text, automated extraction)
 - **Used in:** removed (the CS / threshold pace note in `measurement.py` left with the cross-anchor consistency flags that printed it, read by nothing, 2026-11-29); **Status:** current
 
-### E-S07: A single long run more than 10 % above the 30-day longest raises running-injury rate
+### E-S07: A single long run more than 10 % above the 30-day longest raises the overuse-injury rate
 - **Claim:** vs sessions <= 10 % above the longest run of the previous 30 days: small spike HRR 1.64, moderate 1.52,
   large (> 100 %) 2.28 (distance-based); the week-to-week ratio showed no relationship. The category edges
   1.1 / 1.3 / 2.0 are the source's (full text, PMC12421110); minutes-for-distance is the repo's. 95 % CIs: small
@@ -98,7 +98,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   2026-11-13, for WP29 step 6 (full text via PMC, automated extraction: the 1.1 / 1.3 / 2.0 edges are the source's);
   2026-11-16, finish-list R1 (abstract via Europe PMC); 2026-12-09, coaching precision C1 (post): the exposure
   re-read at PMC (distance; the 30 days preceding the current running day; sessions under 15 min apart merged; HRRs
-  as above).
+  as above); 2026-12-11, injury and durability item 3 (post): the rate in absolute terms is E-S230.
 - **Used in:** `traen/analytics/audit/constants.py` (`LONG_RUN_SPIKE_SMALL`, `LONG_RUN_SPIKE_SEVERE`,
   `LONG_RUN_SPIKE_BASIS`), `ramp.py` (`_long_run_spike`: one warning tier from >10 to ≤100 %, the message naming the
   basis it compared on, `by minutes` (the repo's proxy, not supported by the source) or `by distance`, and the other
@@ -878,12 +878,12 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S92: The longest-session reference is sourced for running over 30 days only
 - **Claim:** E-S07's 30-day longest-run reference is distance-based running; the same window for cycling and
-  swimming, and the 90-day window, have no source (J).
+  swimming, and the 90-day window, have no source (J); the 90-day window is gone (WORKLOG D243).
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md) (running only)
 - **Strength:** study (running); none (other sports)
 - **Checked:** 2026-11-19, by sport-science-reviewer, for plan-store package 2
 - **Used in:** `traen/analytics/audit/baselines.py` (`compute_baselines`; `SportBaselines.longest_minutes_30d`,
-  `longest_minutes_90d`, `longest_executed_day_30d`, and `distance_30d` for the run alone, `DISTANCE_SPORTS`, WORKLOG
+  `longest_executed_day_30d`, and `distance_30d` for the run alone, `DISTANCE_SPORTS`, WORKLOG
   D229); the longest-session printer; `put_sessions`' docstring and its dose (`traen/coach/dose.py`: percentages, by
   minutes and by distance, for the run only); **Status:** current
 
@@ -1298,14 +1298,14 @@ The checked claims traen's rules rest on. The rules for this file and the source
 
 ### E-S137: A projected spike reference applies E-S07 to the plan, on the assumption it is done as written
 - **Claim:** for a future week, the 30-day reference is the executed runs through today plus the authored planned runs
-  after it. traen's extension, unsourced, labelled projected; the return-from-break note and the 52-week rank stay on
-  executed history. By distance the same: a planned run's estimate (E-S210) is the reference when farther than the
+  after it. traen's extension, unsourced, labelled projected; the executed 28-day average as of today stands beside the
+  projected one (WORKLOG D243) and the 52-week rank stays on executed history. By distance the same: a planned run's estimate (E-S210) is the reference when farther than the
   recorded runs, the recorded longest printed beside it, and the info that the check depends on a planned run names
   the basis it read.
 - **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md) (executed sessions only)
 - **Strength:** none (extension)
 - **Checked:** 2026-11-26, by sport-science-reviewer, for the projected baseline (WORKLOG D175); 2026-11-29, for item 1b
-  (post)
+  (post); 2026-12-11, injury and durability item 3 (post)
 - **Used in:** `traen/analytics/audit/baselines.py` (`_projected`, `previous_week`), `traen/analytics/audit/ramp.py`
   (`_long_run_spike`, `_depends_on_planned`: `by minutes` or `by distance`), `traen/analytics/audit/dated.py`
   (`planned_exposures`, a run's estimated km), `traen/coach/dose.py` (projected and done labelled apart: the table's
@@ -2542,6 +2542,147 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/transformers/garmin.py` (`_decoupling_tail`, `DECOUPLING_TAIL_FRACTION`,
   `DECOUPLING_TAIL_WINDOW_S`, `DECOUPLING_MAX_TAIL_S`, `DECOUPLING_TAIL_HR_LOOKBACK_S`,
   `DECOUPLING_TAIL_HR_DROP_BPM`); **Status:** current
+
+### E-S228: Previous injury is the most replicated running-injury risk factor; 12 months is the studies' convention
+- **Claim:** a previous injury in the last 12 months was the main risk factor in 5 of 8 cohorts, with no pooling
+  possible (Saragiotto 2014); strong to moderate evidence across 15 longitudinal studies (van der Worp 2015). Time
+  since the injury conflicts: one more than 12 months before raised risk in 417 women (HR 1.88, 1.03-3.45; van der
+  Worp 2016), while a cross-sectional race survey found only injuries 0-3 months old did (OR 3.95; 4-12 months
+  dropped; Leppe 2018). The often-quoted HR 2.7 (Hägglund 2006) is elite male football, any injury in the next season,
+  not running. The 365 days are the studies' convention, not a cut-off they tested.
+- **Source:** [Saragiotto 2014](sources/saragiotto-2014-running-injury-risk-factors.md),
+  [van der Worp 2015](sources/van-der-worp-2015-runner-risk-sex.md),
+  [van der Worp 2016](sources/van-der-worp-2016-marikenloop-women.md),
+  [Leppe 2018](sources/leppe-2018-recent-vs-old-injury.md),
+  [Hägglund 2006](sources/hagglund-2006-previous-injury-football.md)
+- **Strength:** systematic review (abstracts)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for injury and durability item 2 (pre); 2026-12-11, items 2 and
+  3 (post; van der Worp 2015's findings corrected)
+- **Used in:** `traen/coach/items/brief.py` (`closed_injuries`, `CLOSED_INJURY_DAYS`; WORKLOG D242); **Status:** current
+
+### E-S229: A resolved injury stays in the brief for 365 days from closed_on, with the running since derived
+- **Claim:** `closed_on` (the last day with symptoms, included) anchors the window, inclusive at both ends. The count,
+  first, longest and last run after it are derived from the recordings, by the athlete's day; a run on `closed_on`
+  is a day with symptoms, not "since". No return day is stored, so the first run after closing stands in for it:
+  in football cohorts the risk of a subsequent injury was highest on return and fell over weeks (recurrence 2-9 % in
+  the first match back, raised for 15 weeks, Orchard 2020; after acute hamstring and adductor injuries raised for
+  about 12 and 4 weeks, after an overuse calf injury peaking about 3 weeks after return, Zhang 2026). No running
+  cohort has measured that course. The runs during the injury print when its onset is a date, a count from the
+  recordings. An injury closed earlier is named on one line by site and day, with no running derived (E-S228: one
+  more than 12 months before still counted in one cohort). The construct is the repository's.
+- **Source:** [Orchard 2020](sources/orchard-2020-muscle-strain-recurrence-window.md),
+  [Zhang 2026](sources/zhang-2026-subsequent-injury-after-return.md); E-S228
+- **Strength:** study (cohorts, football, abstracts); none (the construct)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for injury and durability item 2 (pre); 2026-12-11, by
+  sport-science-reviewer, items 2 and 3 (post; the return claim re-sourced)
+- **Used in:** `traen/coach/items/brief.py` (`closed_injuries`, `_since`; WORKLOG D242); **Status:** current
+
+### E-S230: Frandsen in absolute terms: about 2 overuse injuries per 1,000 runs, roughly 3 after a 10-100 % spike, 4-5 after one over 100 %
+- **Claim:** 1,311 overuse injuries over 588,071 runs is 2.2 per 1,000; from the 30.5 % injured by 200 runs, 1.8, or
+  2.0 allowing for the competing traumatic injuries (the paper estimates incidence by Aalen-Johansen; its Figure 2
+  caption says "200 km" where the text says sessions). With the hazard ratios against runs at most 10 % above the
+  30-day longest (1.64, 1.52; 2.28 over 100 %): roughly 3 and 4-5 per 1,000. Of the 1,311, 1,117 (85 %) followed
+  runs at most 10 % above, 161 (12 %) spikes and 33 runs with no run in the 30 days before (no reference: HRR 0.80,
+  0.40-1.61). Traumatic injuries rose too (HRR 1.56, 1.63, 1.79, the last not significant). Time to first
+  injury; runners with a problem at the start excluded; sessions per category not reported. The arithmetic is the
+  repository's. Narrows E-S07.
+- **Source:** [Frandsen et al. 2025](sources/frandsen-2025-running-session-spikes.md)
+- **Strength:** study (cohort counts); none (the arithmetic)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for injury and durability item 3 (pre; PMC full text re-read);
+  2026-12-11, items 2 and 3 (post)
+- **Used in:** `traen/analytics/audit/ramp.py` (`_FRANDSEN`, `_FRANDSEN_SEVERE`, `_SOURCE`; WORKLOG D243);
+  `tests/traen/test_audit_ramp.py` (the counts pinned); **Status:** current
+
+### E-S231: No minutes floor marks a return from a break
+- **Claim:** the 30-minute weekly floor ("treat progression as return-from-break") and the 90-day note ("treat every
+  planned run as a return") had no source and were removed (WORKLOG D243). One run a week or fewer, or under 25 km in
+  the greatest week of the past 3 months, went with more injuries by 1,000 km (Abrahamson 2025, unadjusted), which
+  sets no minutes line. The 28-day average prints for every
+  sport (the ramp's `baseline_weekly_minutes_28d`, and on a week after today `executed_weekly_minutes_28d` as of
+  today); with no run in the 30 days the spike's info names the last run on record, at any age the history read holds.
+- **Source:** [Abrahamson 2025](sources/abrahamson-2025-garmin-runsafe-training.md); E-S230
+- **Strength:** none
+- **Checked:** 2026-12-10, by sport-science-reviewer, for injury and durability item 3 (pre); 2026-12-11, items 2 and
+  3 (post)
+- **Used in:** `traen/analytics/audit/ramp.py` (`_no_reference`), `traen/analytics/audit/baselines.py`
+  (`SportBaselines.last_day`); **Status:** current
+
+### E-S232: Runs per week is exposure, with no threshold
+- **Claim:** at 1,000 km, 71.8 % of runners were injured at one run a week or fewer, 66.8 % at 2 (not significant
+  against one or fewer), 59.9 % at 3, 51.4 % at 4, 48.8 % at 5, 43.3 % at 6, 24.7 % at 7 and 41.7 % at more than 7
+  (Abrahamson 2025, 7,391 Garmin runners). Frequency was self-reported for the 3 months before inclusion, and the
+  figures are unadjusted (no covariates, previous injury included). traen shows the count beside the minutes, each
+  recording one run, and no line.
+- **Source:** [Abrahamson 2025](sources/abrahamson-2025-garmin-runsafe-training.md)
+- **Strength:** study (cohort; PMC full text)
+- **Checked:** 2026-12-10, by sport-science-reviewer, for injury and durability item 3 (pre); 2026-12-11, by
+  sport-science-reviewer, items 2 and 3 (post; Table 2 re-read by the orchestrator)
+- **Used in:** `traen/coach/block.py` (the weeks' `runs` column; WORKLOG D243); **Status:** current
+
+### E-S233: In one crossover study a plated race shoe lowered heart rate at a given speed by about 5 bpm, so a run's numbers read the shoe too
+- **Claim:** 30 recreational runners on a treadmill at 10.8 and 12.6 km/h ran with HR 4.75 and 5.43 bpm lower, and
+  oxygen uptake 1.7 and 1.9 ml/kg/min lower, in a carbon-plated PEBA shoe than in two trainers (Wang 2026); across 14
+  crossover trials plated shoes lowered metabolic demand by about 2-3 % (Kobayashi 2025, moderate certainty). A run's
+  HR at pace and EF therefore carry the shoe as well as the runner (E-S36, E-S87); a within-run ratio such as
+  decoupling is not shown to. So traen serves each
+  run's shoe beside its numbers. A shoe's distance is served as a figure: no source here sets a retirement distance,
+  and the one link between plated shoes and bone stress injury is five cases (E-S52), so no rule reads it and the
+  brief carries no shoe.
+- **Source:** [Wang 2026](sources/wang-2026-aft-economy-heart-rate.md),
+  [Kobayashi 2025](sources/kobayashi-2025-carbon-plate-metabolic-meta.md); E-S45, E-S52
+- **Strength:** study (crossover; meta-analysis; abstracts); none (serving the shoe)
+- **Checked:** 2026-12-11, by the orchestrator (both PubMed records), for injury and durability item 4; by
+  sport-science-reviewer (post review: one study's 5 bpm; decoupling out of the claim)
+- **Used in:** `traen/analytics/training_query/snapshot.py` (`_shoe_rows`), `traen/analytics/activity_view.py`
+  (`_run_shoe`; WORKLOG D244); **Status:** current
+
+### E-S234: Strength keeps or fades by the load lifted over weeks, so the sets are served as rows across sessions
+- **Claim:** tendon stiffness adapts to high loads (SMD 0.90 above about 70 % of maximum against 0.04 below, 5
+  interventions; Bohm 2015, 27 studies, healthy adults aged 18-50; 12 weeks or more 0.91 against 0.81, p = 0.7); a
+  later meta-analysis found a moderate rise below 70 % too (SMD 0.74, 5 groups, not significantly under 0.86 above)
+  and a split by tendon strain, about 5 % against 3 % (Lazarczuk 2022, 61 studies). Strength gained was kept through
+  the first 13 weeks of a competition period with one maintenance session a week, after 12 weeks of heavy work twice
+  a week (Rønnestad 2010, 6 cyclists a group), and kept up to 32 weeks at one session a week while the relative load
+  held (Spiering 2021, narrative, general populations). So what matters is the load
+  and its course over weeks, which one session's view cannot show: traen serves each logged set as a row
+  (`query_training_data`'s `strength_sets`) beside its planned set, a set logged as prescribed taking the plan's
+  exact values. No rule reads it.
+- **Source:** [Bohm 2015](sources/bohm-2015-tendon-loading-meta.md),
+  [Lazarczuk 2022](sources/lazarczuk-2022-tendon-loading-meta.md), [Rønnestad 2010](sources/ronnestad-2010-in-season-strength-maintenance.md),
+  [Spiering 2021](sources/spiering-2021-minimal-maintenance-dose.md)
+- **Strength:** study (meta-analysis; controlled trial; narrative review; abstracts); none (serving the sets)
+- **Checked:** 2026-12-11, by the orchestrator (the PubMed records; Bohm's and Lazarczuk's subgroups in the PMC
+  full texts), for injury and durability item 5; by sport-science-reviewer (post review)
+- **Used in:** `traen/analytics/training_query/snapshot.py` (`_strength_rows`; WORKLOG D257); **Status:** current
+
+### E-S235: The running-problem question's words, and a man's signs of low energy availability, are flag words
+- **Claim:** the Garmin-RUNSAFE baseline asked about running-related problems as "pain, ache, stiffness, swelling,
+  instability/giving way, locking, or other complaints"; among 6,861 Garmin runners of whom 54 % said yes, runners of
+  normal weight were injured by 1,000 km in 67.4 % with a problem against 43.4 % without (Lindman 2025, unadjusted).
+  Weekly problem questions found far more overuse problems than time-loss registration (Clarsen 2013). In men, low
+  energy availability may lower libido and testosterone, and weight can stay stable (Melin 2019; Mountjoy 2023,
+  E-S27). So `list_interactions`' health flag reads "ache", "tender", a joint giving way, giving out, unstable or
+  locking, "morning stiffness" and a joint or tendon named stiff, and its energy flag lower libido and fewer morning
+  erections, in English and Danish. "Ache", "giving way", instability and locking come from the question; "tender"
+  from localized bone tenderness, the cardinal sign of bone stress injury (Hoenig 2022), and pain on palpation, the
+  most accurate Achilles test (Hutchison 2013, 21 people); "morning stiffness" from a narrative review that names it a
+  useful Achilles sign (Knapik 2020; Hutchison did not retain it); low sex drive and fewer morning erections from
+  LEAM-Q (Lundy 2022: of 310 male athletes, the sex-drive section, morning erections included, was the one that
+  separated LEA cases from controls). "Sore", "stiff" alone and an ache of the big muscles after a session stay out,
+  since training talk uses them for ordinary soreness (a vocabulary choice, no source). A flag points at the words; it
+  is no finding.
+- **Source:** [Lindman 2025](sources/lindman-2025-running-problems-bmi.md),
+  [Clarsen 2013](https://doi.org/10.1136/bjsports-2012-091524) (abstract, PMID 23038786),
+  [Melin 2019](sources/melin-2019-energy-availability-athletics.md), [Mountjoy 2023](sources/mountjoy-2023-ioc-reds.md),
+  [Hoenig 2022](sources/hoenig-2022-bone-stress-injuries.md),
+  [Hutchison 2013](sources/hutchison-2013-achilles-clinical-tests.md),
+  [Knapik 2020](sources/knapik-2020-achilles-tendinopathy.md), [Lundy 2022](sources/lundy-2022-leam-q.md)
+- **Strength:** study (cohort; questionnaire validation; reviews); none (the word choice)
+- **Checked:** 2026-12-11, by the orchestrator (PubMed records; Lindman's, Hoenig's and Lundy's PMC full texts), for
+  injury and durability item 6; by sport-science-reviewer (post review: each word's source)
+- **Used in:** `traen/interactions/health_words.py` (`INJURY_TERMS`, `ENERGY_PHRASES`),
+  `traen/interactions/athlete_input.py` (`DANISH_HEALTH_WORDS`, `HEALTH_PHRASES`, `DANISH_ENERGY_PHRASES`,
+  `TRAINING_TALK`; WORKLOG D258); **Status:** current
 
 ### E-S240: Below VT1 the acute autonomic cost is small even at 120 min; work above VT1 delays recovery alike at threshold and in intervals
 - **Claim:** In highly trained runners, HRV returned within 5-10 min after 60 or 120 min below VT1. Sessions at

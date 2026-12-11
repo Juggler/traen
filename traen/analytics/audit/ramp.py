@@ -18,8 +18,10 @@ Constants and rationale: constants.py. A rehab session is counted on its own row
 
 For a week after today the baselines are projected (``baselines.py``, E-S137): the section
 says how many of the 28 days are planned, adds an info when the spike check holds only
-because a planned run raises the reference, and reads the return-from-break note and the
-52-week rank on executed history alone.
+because a planned run raises the reference, gives each sport's executed 28-day average as of
+today beside the projected one, and reads the 52-week rank on executed history alone.
+The section states facts and no instruction: no minutes line marks a return from a break, and
+with no run in the 30 days the spike's info names the last run on record (WORKLOG D243, E-S231).
 """
 
 from __future__ import annotations
@@ -35,7 +37,6 @@ from traen.analytics.audit.constants import (
     LONG_RUN_SPIKE_BASIS,
     LONG_RUN_SPIKE_SEVERE,
     LONG_RUN_SPIKE_SMALL,
-    MIN_BASELINE_WEEKLY_MINUTES,
     SpikeBasis,
 )
 from traen.analytics.audit.models import AuditFlag, PlannedRunDistance, RampSection, SpikeDistance, SportRamp
@@ -116,16 +117,15 @@ def build_ramp_section(
     occurrences: Sequence[CommitmentOccurrence] = (),
     prev_occurrences: Sequence[CommitmentOccurrence] = (),
     executed_now: dict[str, SportBaselines] | None = None,
-    today: dt.date | None = None,
     prev_done: PreviousWeek | None = None,
     run_distances: Sequence[tuple[PlannedSession, DistanceEstimate | None]] | None = None,
     spike_basis: SpikeBasis = LONG_RUN_SPIKE_BASIS,
 ) -> tuple[RampSection, list[AuditFlag]]:
-    """The ramp section and its flags. ``executed_now`` is the executed history alone as of
-    ``today``, handed in with a projected ``baselines``: the return-from-break note reads it.
-    ``prev_done`` is the previous week as done (``baselines.previous_week``), which the session
-    write's answer reads beside the stored plan's ``prev_week_minutes``. ``run_distances`` holds
-    each authored run of the week with its estimated distance (``forecast.distance.estimate_distance``);
+    """The ramp section and its flags. ``executed_now`` is the executed history alone as of the audit's today
+    (``dated._week_audit``), handed in with a projected ``baselines``: each sport's
+    ``executed_weekly_minutes_28d``. ``prev_done`` is the previous week as done (``baselines.previous_week``),
+    which the session write's answer reads beside the stored plan's ``prev_week_minutes``. ``run_distances``
+    holds each authored run of the week with its estimated distance (``forecast.distance.estimate_distance``);
     without it the spike is read by minutes alone. ``spike_basis`` is the flag's
     (:data:`constants.LONG_RUN_SPIKE_BASIS`).
 
@@ -190,17 +190,7 @@ def build_ramp_section(
             )
 
         now = (executed_now or {}).get(sport)
-        if base is not None and base.planned_days is not None and now is not None and today is not None:
-            if planned > 0 and now.weekly_avg_minutes_28d < MIN_BASELINE_WEEKLY_MINUTES:
-                notes.append(
-                    f"as of {today.isoformat()}, {sport} 28d avg {now.weekly_avg_minutes_28d:.0f} min/wk "
-                    f"< {MIN_BASELINE_WEEKLY_MINUTES:.0f} — treat progression as return-from-break."
-                )
-        elif base is not None and planned > 0 and base.weekly_avg_minutes_28d < MIN_BASELINE_WEEKLY_MINUTES:
-            notes.append(
-                f"{sport}: little recent history (28d avg {base.weekly_avg_minutes_28d:.0f} min/wk "
-                f"< {MIN_BASELINE_WEEKLY_MINUTES:.0f}) — treat progression as return-from-break."
-            )
+        projected = base is not None and base.planned_days is not None and now is not None
 
         weeks_higher = None
         if base is not None and base.weekly_minutes_52w:
@@ -225,6 +215,7 @@ def build_ramp_section(
                     round(prev_split.commitment, 1) if prev_split is not None else None
                 ),
                 baseline_weekly_minutes_28d=base.weekly_avg_minutes_28d if base else None,
+                executed_weekly_minutes_28d=now.weekly_avg_minutes_28d if projected else None,
                 longest_planned_minutes=longest.get(sport),
                 longest_executed_minutes_30d=(
                     None if base is None
@@ -257,11 +248,6 @@ def build_ramp_section(
                 longest_run=_Run(run[0].id or None, run[1]) if run is not None else None, basis=spike_basis,
                 window_end=week_monday(week.iso_week) - dt.timedelta(days=1),
             ))
-            if longest.get("run") and not (base and base.longest_minutes_90d):
-                notes.append(
-                    "run: no run in the last 90 days, so the single-session spike check has "
-                    "no reference — treat every planned run as a return."
-                )
 
     planned_days = {b.planned_days for b in baselines.values() if b.planned_days}
     if planned_days:
@@ -325,11 +311,17 @@ def _spike_reference(base: SportBaselines | None) -> float | None:
 _PLANNED_RUN = "AUTHORED sessions only — a standing commitment is never the week's long run"
 
 #: What the source measured, said with each warning tier (E-S07, E-S210).
-_FRANDSEN = ("Frandsen 2025 measured recorded distance: runs >10-100 % above the 30-day longest had about "
-             "1.5-1.6x the injury rate of runs within 10 %")
-_FRANDSEN_SEVERE = ("Frandsen 2025 measured recorded distance: runs over 100 % above the 30-day longest had about "
-                    "2.3x the injury rate of runs within 10 %")
-_SOURCE = "(observational, recreational runners)."
+#: The size said in absolute terms beside the ratio, one significant figure per 1,000 runs: traen's arithmetic on
+#: the paper's counts (E-S230), and how many of its injuries followed runs that were no spike.
+_FRANDSEN = ("Frandsen 2025 measured recorded distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x "
+             "the overuse-injury rate of runs at most 10 % above it, roughly 3 against 2 per 1,000 runs (traen's "
+             "arithmetic on the paper's counts); 85 % of its overuse injuries (1,117 of 1,311) followed runs at most "
+             "10 % above")
+_FRANDSEN_SEVERE = ("Frandsen 2025 measured recorded distance: runs over 100 % above the 30-day longest had about 2.3x "
+                    "the overuse-injury rate of runs at most 10 % above it, roughly 4-5 against 2 per 1,000 runs "
+                    "(traen's arithmetic on the paper's counts); 85 % of its overuse injuries (1,117 of 1,311) "
+                    "followed runs at most 10 % above")
+_SOURCE = "(observational, and traumatic injuries rose too; adult runners with no problem at the start)."
 #: What stands in for the source's recorded distance, by the basis the flag compared on.
 _PROXY: dict[str, str] = {
     "minutes": "Minutes are traen's proxy for it.",
@@ -510,13 +502,18 @@ def _depends_on_planned(
         f"({base.longest_planned_minutes_30d:.0f} min) being done, by minutes."))]
 
 
-def _no_reference(longest_planned: float) -> list[AuditFlag]:
+def _no_reference(longest_planned: float, base: SportBaselines | None) -> list[AuditFlag]:
+    """The info for no run in the 30 days: the last run on record, its day and minutes, at any age the history
+    read holds (a year and more before the week), or that it holds none. A fact, no instruction (E-S231)."""
+    last = (f"the last run on record {base.last_day.isoformat()}, {base.last_minutes:.0f} min"
+            if base is not None and base.last_day is not None and base.last_minutes is not None
+            else "no run on record in the year before")
     return [AuditFlag(
         code="LONG_RUN_SPIKE",
         severity="info",
         message=(
             f"longest planned run {longest_planned:.0f} min ({_PLANNED_RUN}): no run on record in the last 30 "
-            "days, so the single-session spike check has no reference."
+            f"days, so the single-session spike check has no reference; {last}."
         ),
     )]
 
@@ -542,7 +539,7 @@ def _spike_flags(
         return []
     reference = _spike_reference(base)
     if reference is None:
-        return _no_reference(longest_planned)
+        return _no_reference(longest_planned, base)
     projected = ", projected" if base is not None and base.planned_days else ""
     shown = spike_percent(longest_planned, reference) / 100
     head = (

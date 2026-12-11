@@ -42,7 +42,6 @@
      }
     ],
     "notes": [
-     "bike: little recent history (28d avg 0 min/wk < 30) — treat progression as return-from-break.",
      "2026-W27 has no stored session, so prev_week_total_minutes is unknown rather than 0; what was run then is in each sport's 28-day baseline."
     ]
    },
@@ -190,7 +189,7 @@
     {
      "code": "LONG_RUN_SPIKE",
      "severity": "warning",
-     "message": "longest planned run 75 min (AUTHORED sessions only — a standing commitment is never the week's long run) is 1.25x the longest run in the last 30 days (60 min), by minutes. Frandsen 2025 measured recorded distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the injury rate of runs within 10 % (observational, recreational runners). Minutes are traen's proxy for it.",
+     "message": "longest planned run 75 min (AUTHORED sessions only — a standing commitment is never the week's long run) is 1.25x the longest run in the last 30 days (60 min), by minutes. Frandsen 2025 measured recorded distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the overuse-injury rate of runs at most 10 % above it, roughly 3 against 2 per 1,000 runs (traen's arithmetic on the paper's counts); 85 % of its overuse injuries (1,117 of 1,311) followed runs at most 10 % above (observational, and traumatic injuries rose too; adult runners with no problem at the start). Minutes are traen's proxy for it.",
      "session_ids": [
       "s_chrpr00004"
      ]

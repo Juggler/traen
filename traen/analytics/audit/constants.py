@@ -57,13 +57,6 @@ LONG_RUN_SPIKE_SEVERE = 2.00
 SpikeBasis = Literal["minutes", "distance"]
 LONG_RUN_SPIKE_BASIS: SpikeBasis = "minutes"
 
-# Below this 28-day weekly-average minutes for a sport, the week is a return
-# from a break; the audit says so in a note. The spike rule still runs: a
-# return is when a single long run is most likely to be a spike. AN UNSOURCED
-# HEURISTIC: no source sets the 30 minutes. For a week after today the note reads
-# the executed 28 days ending today, never a projected average (E-S137, D175).
-MIN_BASELINE_WEEKLY_MINUTES = 30.0
-
 # ─── Recovery shape ───────────────────────────────────────────────────────────
 
 # VO2-type workout_type values per sport (prescription Literals): what the recovery

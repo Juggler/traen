@@ -166,7 +166,7 @@ def _week_audit(
 
     end = monday - dt.timedelta(days=1)
     baselines = compute_baselines(activities, end_date=end, sports=ENDURANCE_SPORTS, today=today, planned=planned)
-    # The executed history alone as of today: a projected week's return-from-break note reads it.
+    # The executed history alone as of today: a projected week's executed 28-day average beside the projected one.
     executed_now = (
         compute_baselines(activities, end_date=today, sports=ENDURANCE_SPORTS) if today <= end else None
     )
@@ -180,7 +180,7 @@ def _week_audit(
     ]
     ramp, ramp_flags = build_ramp_section(
         week=week, prev_week=prev_week, baselines=baselines, estimates=estimates,
-        occurrences=in_week, prev_occurrences=in_prev, executed_now=executed_now, today=today,
+        occurrences=in_week, prev_occurrences=in_prev, executed_now=executed_now,
         prev_done=previous_week(activities, end_date=end, today=today, planned=planned, rehab_ids=rehab_ids),
         run_distances=run_distances,
     )

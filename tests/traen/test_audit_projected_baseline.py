@@ -1,10 +1,10 @@
 """A week after today has a projected baseline (E-S137, WORKLOG D175).
 
 Its 28-day and 30-day windows reach days that have not happened. Read as executed history
-they held no activity and counted as zero: the 28-day average shrank, the return-from-break
-note fired falsely and the spike's reference shrank or vanished. Days after today now read
-the plan as if done as written, a planned day before today that was not done never counts,
-and the return-from-break note and the 52-week rank stay on executed history.
+they held no activity and counted as zero: the 28-day average shrank and the spike's reference
+shrank or vanished. Days after today now read the plan as if done as written, a planned day before
+today that was not done never counts, the executed 28-day average as of today stands beside the
+projected one (D243), and the 52-week rank stays on executed history.
 """
 
 from __future__ import annotations
@@ -127,19 +127,17 @@ def test_todays_session_counts_until_an_activity_has_matched_it():
     assert (done.baseline_weekly_minutes_28d, done.baseline_planned_days) == (21.2, 4)
 
 
-def test_the_return_from_break_note_reads_the_executed_history_as_of_today():
-    """20 min/wk executed, 300 min/wk planned: the projected average of week 4 is far above 30,
-    and the note still fires, on today's executed 28 days."""
+def test_a_projected_week_keeps_the_executed_28_day_average_as_of_today_beside_the_projected_one():
+    """20 min/wk executed, 300 min/wk planned: the projected average of week 4 is far above it, and each week
+    after today still says what was done in the 28 days to today, as a figure and no instruction (D243)."""
     activities = [_run(TODAY - dt.timedelta(days=2 + 7 * i), 20) for i in range(4)]
     plan = [_week(f"2026-W{n}", {"tue": 100, "thu": 100, "sat": 100}) for n in (28, 29, 30, 31)]
     plan.insert(0, _week("2026-W27", {"sat": 100}))
     report = _audit(["2026-W28", "2026-W29", "2026-W30", "2026-W31"], plan, activities=activities)
-    note = "as of 2026-07-01, run 28d avg 20 min/wk < 30 — treat progression as return-from-break."
     for week in report.weeks:
-        assert note in week.ramp.notes, week.iso_week
-    week4 = _week_of(report, "2026-W31")
-    assert _run_row(week4).baseline_weekly_minutes_28d > 200
-    assert not any("little recent history" in n for n in week4.ramp.notes)
+        assert _run_row(week).executed_weekly_minutes_28d == 20.0, week.iso_week
+        assert not any("return" in n or "treat" in n for n in week.ramp.notes), week.iso_week
+    assert _run_row(_week_of(report, "2026-W31")).baseline_weekly_minutes_28d > 200
 
 
 def test_the_52_week_rank_counts_completed_executed_weeks_before_todays():
@@ -234,11 +232,15 @@ def test_the_dependency_holds_with_no_executed_run_in_the_window():
         ("info", "spike check depends on the planned 2026-07-25 run (95 min) being done, by minutes.")]
 
 
-def test_the_90_day_note_reads_executed_runs_only():
-    """No executed run in the 90 days to today: the note says so, planned runs or not."""
-    plan = [_week("2026-W27", {"sat": 60}), _week("2026-W28", {"sat": 60})]
-    week = _week_of(_audit(["2026-W28"], plan, activities=[_run(TODAY - dt.timedelta(days=95), 60)]), "2026-W28")
-    assert any(n.startswith("run: no run in the last 90 days") for n in week.ramp.notes)
+def test_with_no_reference_the_info_names_the_last_executed_run_at_any_age():
+    """No run executed or planned in the 30 days before the week: the info names the last run on record, 95
+    days back, and no note says what to do (D243, E-S231)."""
+    plan = [_week("2026-W28", {"sat": 60})]
+    week = _week_of(_audit(["2026-W28"], plan, activities=[_run(TODAY - dt.timedelta(days=95), 45)]), "2026-W28")
+    (spike,) = _spikes(week)
+    assert spike[0] == "info" and spike[1].endswith(
+        f"has no reference; the last run on record {(TODAY - dt.timedelta(days=95)).isoformat()}, 45 min.")
+    assert not any("90 days" in n or "treat" in n for n in week.ramp.notes)
 
 
 def test_a_session_today_leaves_the_plan_once_an_activity_of_its_sport_is_on_record():

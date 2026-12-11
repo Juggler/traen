@@ -148,7 +148,7 @@ def test_a_part_read_that_raises_leaves_the_brief_with_one_line_logged_by_type(e
     # The rest of the brief stands: the same parts, read on after the failure.
     assert [line for line in brief.text.splitlines() if line.startswith("== ")] == [
         line for line in whole.text.splitlines() if line.startswith("== ")]
-    assert "i_doserule0001" in _section(brief, "rules in force and open episodes")
+    assert "i_doserule0001" in _section(brief, "rules in force and episodes")
     assert _section(brief, "index") == _section(whole, "index")
     (logged,) = [entry for entry in logs if entry["event"] == "plan_brief part read failed"]
     assert logged["error_type"] in ("ValueError", "ProgrammingError") and logged["part"] == part

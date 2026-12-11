@@ -10,8 +10,10 @@ since the dose part shows it beside this one.
 
 **Each row** (:data:`COLUMNS`): the week item's ``role`` and ``hours`` (``min``-``max``), or ``-``;
 the hours and load planned and done; each sport's minutes, rehab on its own column beside strength;
-the longest run and ride by minutes; the farthest run recorded; and the open goals dated in the week,
-by id and priority, the A goals first, at most :data:`GOALS_SHOWN` and the rest counted.
+the runs (``runs``: each planned session, commitment occurrence or recording counted in ``run_min`` is
+one, WORKLOG D243, E-S232; traen merges no recordings, E-S210); the longest run and ride by minutes; the
+farthest run recorded; and the open goals dated in the week, by id and priority, the A goals first, at most
+:data:`GOALS_SHOWN` and the rest counted.
 
 - **Planned** is what the dated audit counts for a week (``traen.analytics.audit.ramp``): each stored
   session's minutes (``session_minutes``: an unresolved duration counts 0) and its load estimated on
@@ -73,8 +75,8 @@ GOALS_SHOWN = 2
 SPORTS = ("run", "bike", "swim", "strength", REHAB)
 #: The table's columns, in order.
 COLUMNS = [
-    "week", "role", "hours", "planned_h", "done_h", "load_planned", "load_done", "run_min", "bike_min", "swim_min",
-    "strength_min", "rehab_min", "longest_run_min", "longest_run_km", "longest_ride_min", "goal",
+    "week", "role", "hours", "planned_h", "done_h", "load_planned", "load_done", "run_min", "runs", "bike_min",
+    "swim_min", "strength_min", "rehab_min", "longest_run_min", "longest_run_km", "longest_ride_min", "goal",
 ]
 
 When = Literal["past", "this", "ahead"]
@@ -87,6 +89,8 @@ class Tally:
     minutes: float = 0.0
     load: float = 0.0
     sport_minutes: dict[str, float] = field(default_factory=dict)
+    #: The sessions or recordings, per sport: each one, a commitment's included, as its minutes are.
+    count: dict[str, int] = field(default_factory=dict)
     #: The longest session by minutes, per sport.
     longest: dict[str, float] = field(default_factory=dict)
     #: The farthest run, in kilometres (the done side alone: no planned session carries a distance).
@@ -98,6 +102,7 @@ class Tally:
         self.minutes += minutes
         self.load += load
         self.sport_minutes[sport] = self.sport_minutes.get(sport, 0.0) + minutes
+        self.count[sport] = self.count.get(sport, 0) + 1
         if not longest:
             return
         self.longest[sport] = max(self.longest.get(sport, 0.0), minutes)
@@ -173,6 +178,9 @@ def block_rows(
         for sport in SPORTS:
             row[f"{sport}_min"] = _side(when, did.sport_minutes.get(sport, 0.0) if did else None,
                                         plan.sport_minutes.get(sport, 0.0) if plan else None)
+            if sport == "run":
+                row["runs"] = _side(when, did.count.get(sport, 0) if did else None,
+                                    plan.count.get(sport, 0) if plan else None)
         row["longest_run_min"] = _side(when, did.longest.get("run") if did else None,
                                        plan.longest.get("run") if plan else None)
         row["longest_run_km"] = "-" if did is None or did.run_km is None else f"{did.run_km:.1f}"
@@ -185,9 +193,10 @@ def block_rows(
 
 def legend(today: dt.date) -> str:
     """The line above the table: which side each cell reads, and how each load is had."""
-    return (f"sport and longest cells: done before {iso_week_of(today)}, planned after, done/planned in it, planned - "
-            f"if none is stored; load_planned on today's thresholds, load_done as stored; rehab_min: strength typed "
-            f"rehab or mobility, not in strength_min; longest_run_km done; no longest is a commitment")
+    return (f"sport, runs, longest: done before {iso_week_of(today)}, planned after, done/planned in it, - if no "
+            f"plan stored; a run is a recording or session; load_planned on today's thresholds, load_done as stored; "
+            f"rehab_min: strength typed rehab/mobility, not in strength_min; longest_run_km done; no longest is a "
+            f"commitment")
 
 
 def unread_line(iso_week: str, count: int) -> str:

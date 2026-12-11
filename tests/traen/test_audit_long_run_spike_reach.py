@@ -18,6 +18,7 @@ import pytest
 
 from tests.traen.audit_yaml import endurance_session, strength_session, week_before, week_yaml
 from tests.traen.plan_rows import parse_week_text
+from traen.analytics.audit import ramp
 from traen.analytics.audit.baselines import SportBaselines
 from traen.analytics.audit.ramp import build_ramp_section
 from traen.analytics.forecast.models import SessionEstimate
@@ -31,10 +32,10 @@ def _week(iso: str, runs: list[float], *, extra: tuple[str, ...] = ()):
     return parse_week_text(week_yaml(iso, [*sessions, *extra]))
 
 
-def _base(sport: str = "run", *, avg: float = 240.0, d30: float | None = 100.0, d90: float | None = 100.0):
+def _base(sport: str = "run", *, avg: float = 240.0, d30: float | None = 100.0):
     return {sport: SportBaselines(
         sport=sport, weekly_avg_minutes_28d=avg, weekly_avg_load_28d=avg, longest_minutes_30d=d30,
-        longest_minutes_90d=d90, weekly_minutes_52w=[],
+        weekly_minutes_52w=[],
     )}
 
 
@@ -61,19 +62,9 @@ def _spike(planned: float, ratio: str, window: str, reference: float, detail: st
     )]
 
 
-_NOTE = (
-    "run: no run in the last 90 days, so the single-session spike check has no reference — "
-    "treat every planned run as a return."
-)
-_SOURCE = "(observational, recreational runners). Minutes are traen's proxy for it."
-_SPIKE = (
-    ". Frandsen 2025 measured recorded distance: runs >10-100 % above the 30-day longest had about 1.5-1.6x the "
-    f"injury rate of runs within 10 % {_SOURCE}"
-)
-_SEVERE = (
-    ": over 100 % above it. Frandsen 2025 measured recorded distance: runs over 100 % above the 30-day longest had "
-    f"about 2.3x the injury rate of runs within 10 % {_SOURCE}"
-)
+_SOURCE = f"{ramp._SOURCE} Minutes are traen's proxy for it."
+_SPIKE = f". {ramp._FRANDSEN} {_SOURCE}"
+_SEVERE = f": over 100 % above it. {ramp._FRANDSEN_SEVERE} {_SOURCE}"
 
 #: planned longest run against a 100-minute longest of the last 30 days.
 _RATIOS = [
@@ -110,7 +101,7 @@ def test_the_spike_ignores_strength_and_other_beside_the_run(prev):
     )
     week = _week("2026-W28", [131.0], extra=extra)
     baselines = {
-        **_base(), **_base("strength", avg=10.0, d30=5.0, d90=5.0), **_base("other", avg=60.0, d30=5.0, d90=5.0),
+        **_base(), **_base("strength", avg=10.0, d30=5.0), **_base("other", avg=60.0, d30=5.0),
     }
     assert _ramp(week, prev=_PREVIOUS[prev](131.0), baselines=baselines) == (
         _spike(131, "1.31", "30", 100, _SPIKE, "warning"), [])
@@ -124,26 +115,27 @@ def test_only_runs_spike():
         week = parse_week_text(week_yaml("2026-W28", [
             endurance_session(sport=sport, day="sat", minutes=400, workout_type=wt, sid="s_spkother01"),
         ]))
-        assert _ramp(week, baselines=_base(sport, d30=50.0, d90=50.0)) == ([], [])
+        assert _ramp(week, baselines=_base(sport, d30=50.0)) == ([], [])
 
 
-def test_no_run_in_the_last_30_days_is_an_info_whatever_the_90_days_hold():
+def test_no_run_in_the_last_30_days_is_an_info_and_no_note_says_what_to_do():
+    """The 90-day note ("treat every planned run as a return") had no source and is gone (D243, E-S231)."""
     week = _week("2026-W28", [150.0])
     no_reference = [(
         "LONG_RUN_SPIKE", "info",
         "longest planned run 150 min (AUTHORED sessions only — a standing commitment is never the week's long "
-        "run): no run on record in the last 30 days, so the single-session spike check has no reference.",
+        "run): no run on record in the last 30 days, so the single-session spike check has no reference; no run "
+        "on record in the year before.",
         [_RUN],
     )]
-    assert _ramp(week, baselines=_base(d30=None, d90=100.0)) == (no_reference, [])
-    assert _ramp(week, baselines=_base(d30=None, d90=None)) == (no_reference, [_NOTE])
-    assert _ramp(week, baselines={}) == (no_reference, [_NOTE])
+    assert _ramp(week, baselines=_base(d30=None)) == (no_reference, [])
+    assert _ramp(week, baselines={}) == (no_reference, [])
 
 
 def test_thin_history_still_spikes():
-    """Below the 28-day floor the week reads as a return from a break, and the spike still runs."""
+    """A 28-day average of 20 min a week: the spike still runs, and no note marks the week a return (D243)."""
     week = _week("2026-W28", [60.0])
-    assert _ramp(week, baselines=_base(avg=20.0, d30=40.0, d90=40.0)) == (
+    assert _ramp(week, baselines=_base(avg=20.0, d30=40.0)) == (
         _spike(60, "1.50", "30", 40, _SPIKE, "warning"), [])
 
 
@@ -151,4 +143,4 @@ def test_a_week_with_no_planned_run_raises_nothing():
     week = parse_week_text(week_yaml("2026-W28", [
         endurance_session(sport="bike", day="sat", minutes=90, workout_type="endurance", sid="s_spknorun01"),
     ]))
-    assert _ramp(week, prev=_week("2026-W27", [60.0]), baselines=_base(d30=None, d90=None)) == ([], [])
+    assert _ramp(week, prev=_week("2026-W27", [60.0]), baselines=_base(d30=None)) == ([], [])

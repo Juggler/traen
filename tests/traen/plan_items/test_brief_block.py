@@ -70,10 +70,11 @@ def test_a_row_reads_done_before_this_week_planned_after_it_and_both_in_it():
                       done=done)
     assert list(rows[0]) == COLUMNS
     assert [list(row.values()) for row in rows] == [
-        ["2026-W47", "step", "8-10", "3.0", "1.6", "140", "75", "55", "0", "40", "0", "0", "55", "10.0", "-", "-"],
-        ["2026-W48", "-", "-", "3.0", "1.0", "140", "55", "0/60", "61/120", "0/0", "0/0", "0/0", "-/60", "-", "61/120",
+        ["2026-W47", "step", "8-10", "3.0", "1.6", "140", "75", "55", "1", "0", "40", "0", "0", "55", "10.0", "-",
          "-"],
-        ["2026-W49", "-", "-", "3.0", "-", "140", "-", "60", "120", "0", "0", "0", "60", "-", "120",
+        ["2026-W48", "-", "-", "3.0", "1.0", "140", "55", "0/60", "0/1", "61/120", "0/0", "0/0", "0/0", "-/60", "-",
+         "61/120", "-"],
+        ["2026-W49", "-", "-", "3.0", "-", "140", "-", "60", "1", "120", "0", "0", "0", "60", "-", "120",
          "i_blockgoal001 A, i_blockgoal002 C"],
     ]
 
@@ -100,9 +101,25 @@ def test_nothing_stored_or_a_week_unread_reads_dash_on_the_planned_side():
 
 def test_the_legend_names_this_week_and_how_each_load_is_had():
     assert legend(TODAY) == (
-        "sport and longest cells: done before 2026-W48, planned after, done/planned in it, planned - if none is "
-        "stored; load_planned on today's thresholds, load_done as stored; rehab_min: strength typed rehab or "
-        "mobility, not in strength_min; longest_run_km done; no longest is a commitment")
+        "sport, runs, longest: done before 2026-W48, planned after, done/planned in it, - if no plan stored; a run is "
+        "a recording or session; load_planned on today's thresholds, load_done as stored; rehab_min: strength typed "
+        "rehab/mobility, not in strength_min; longest_run_km done; no longest is a commitment")
+
+
+def test_runs_count_each_recording_and_each_planned_session_or_commitment_occurrence_as_one():
+    """The ``runs`` column counts exactly what ``run_min`` sums (D243): a commitment's run in, never a longest;
+    a rehab session on its own row, never a run."""
+    planned = Tally()
+    planned.add("run", 40, 30)
+    planned.add("run", 20, 10, longest=False)  # a commitment occurrence
+    planned.add("rehab", 20, 10)
+    done = Tally()
+    for minutes in (30, 25, 45):
+        done.add("run", minutes, 20)
+    rows = block_rows(["2026-W47", "2026-W48"], today=TODAY, items={}, goals=[], planned={"2026-W48": planned},
+                      done={"2026-W47": done})
+    assert [(r["run_min"], r["runs"], r["longest_run_min"]) for r in rows] == [
+        ("100", "3", "45"), ("0/60", "0/2", "-/40")]
 
 
 # ── from the store ───────────────────────────────────────────────────────────

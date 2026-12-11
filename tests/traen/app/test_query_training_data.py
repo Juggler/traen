@@ -515,8 +515,11 @@ def test_the_data_dictionary_covers_exactly_the_snapshots_columns():
         for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")
         for column in conn.execute(f"PRAGMA table_info({name})")
     }
-    described = {tuple(r) for r in _rows(ALICE, "SELECT table_name, column_name FROM data_dictionary "
-                                                "WHERE table_name <> '*' AND column_name <> '*'")}
+    answer = _ask(ALICE, "SELECT table_name, column_name FROM data_dictionary "
+                         "WHERE table_name <> '*' AND column_name <> '*'", 2_000)
+    # every row, not a first page (past 200 since WORKLOG D257)
+    assert "More rows exist" not in answer["note"] and "cut at" not in answer["note"]
+    described = {tuple(r) for r in answer["rows"]}
     assert described == real
     assert {r[0] for r in _rows(ALICE, "SELECT DISTINCT measured_by FROM data_dictionary "
                                        "WHERE column_name <> '*' AND table_name <> '*'")} <= set(dictionary.MEASURED_BY)

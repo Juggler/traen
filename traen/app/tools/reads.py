@@ -702,7 +702,7 @@ def activity_detail(
     ],
 ) -> dict:
     """Everything computed for one activity: zones, intervals and adherence to its planned
-    session, load and its basis, Garmin's summary stats, the athlete's RPE and notes, laps
+    session, load and its basis, Garmin's summary stats, the athlete's RPE and notes, a run's shoe, laps
     (`splits`), pool lengths, stream channel coverage (`stream`: not_carried means no
     sensor) and efficiency (EF, decoupling, rpe_delta). An absent field was not observed
     or not derived."""

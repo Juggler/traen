@@ -33,6 +33,8 @@ from traen.coach.block import brief_block, unread_line
 from traen.coach.dose import brief_dose
 from traen.coach.items.brief import (
     CHECK_INS_CUT,
+    CLOSED_CUT,
+    CLOSED_SHOWN,
     CUT_ORDER,
     DEFAULT_CHARS,
     DOSE_MARK_CHARS,
@@ -40,6 +42,7 @@ from traen.coach.items.brief import (
     LEFT_OUT,
     LEFT_OUT_KEPT_AIMS,
     LINE_MAX,
+    STANDING_HEADING,
     WEEKS_HEADING,
     build_brief,
 )
@@ -186,7 +189,7 @@ def _brief(engine, today: dt.date, max_chars: int = DEFAULT_CHARS):
 #: A section's start: a blank line, then its heading.
 _HEADING = re.compile(r"\n\n(?=== [^\n]+ ==\n)")
 #: The never-cut sections after part 1, in the order printed (parts 2 to 4, then part 7).
-NEVER_CUT = ("training dose", WEEKS_HEADING, "due and waiting", "rules in force and open episodes")
+NEVER_CUT = ("training dose", WEEKS_HEADING, "due and waiting", STANDING_HEADING)
 
 
 def _sections(text: str) -> tuple[str, dict[str, str]]:
@@ -531,6 +534,9 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # 6,471 on the peak day (2026-12-10). Then ``quality, not hard:`` back and the key ``time_in_zone_28d`` (+23), with
 # trims inside the dose (DOSE_MARK_CHARS says how): 6,476 on the peak day (dose 5,151, weeks 1,325), the brief
 # 23,977; 6,351 on the label-heavy day, its brief 23,940 (2026-12-10).
+# With the weeks' runs column (D243) and its trims outside the dose part: 6,528 on the peak day (weeks 1,377 at
+# 5,472, 5.7 %), the brief 23,972 with goals and phase kept, 2 under the mark of 6,530; 6,403 on the label-heavy
+# day, its brief 23,945 (2026-12-11).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -593,6 +599,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # ``activities since`` in ``latest``: the peak day 22,615 (the lines at 9,461), the label-heavy day 23,983 (the line
 # at 11,270), 17 to spare (2026-12-10). With the dose's
 # trims since (DOSE_MARK_CHARS): the peak day 22,618, the label-heavy day 23,993, 7 to spare (2026-12-10).
+# With the weeks' runs column and its trims (D243): the peak day 22,623, the label-heavy day 23,998, 2 to spare
+# (2026-12-11).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:
@@ -656,13 +664,13 @@ def test_the_parts_come_in_order_and_a_rule_of_a_phase_not_current_goes_to_the_i
     # What the plan is for (the dose, the weeks around, the goals, the phase) before what limits it (D225).
     assert headings == [
         "== training dose ==", "== weeks back and ahead ==", "== due and waiting ==", "== goals ==",
-        "== current phase ==", "== rules in force and open episodes ==", "== this week and next ==",
+        "== current phase ==", "== rules in force and episodes ==", "== this week and next ==",
         "== open hypotheses ==", "== due in the next 14 days ==", "== drift ==", "== last changes ==", "== index ==",
     ]
     sections = dict(zip(headings, text.split("\n== ")[1:], strict=True))
     assert ask in sections["== due and waiting =="]
-    assert kept in sections["== rules in force and open episodes =="]
-    assert tied not in sections["== rules in force and open episodes =="] and tied in sections["== index =="]
+    assert kept in sections["== rules in force and episodes =="]
+    assert tied not in sections["== rules in force and episodes =="] and tied in sections["== index =="]
     assert "later limit" not in text  # the index line holds the title, not the rule
     assert goal in sections["== goals =="] and phase in sections["== current phase =="]
     assert f"2026-W48 this week: {week}\n" in sections["== this week and next =="]
@@ -885,7 +893,7 @@ def test_the_index_cut_to_its_counts_counts_open_items_and_the_reviews_apart(eng
     cut = _brief(engine, TODAY, max_chars=4_000)
     assert "index to its counts" in cut.cut
     assert cut.text.split("== index ==\n")[1].strip() == (
-        "60 more open items: note 60; written reviews: 1 (plan_items lists them by kind)")
+        "60 more open items: note 60; written reviews: 1 (plan_items, by kind)")
 
 
 def test_an_ask_due_soon_is_listed_once(engine):
@@ -991,3 +999,69 @@ def test_an_item_written_twice_and_a_check_never_due_are_loose_ends(engine):
     assert f"loose end: {max(first, second)} rule: the same title as {min(first, second)}" in lines
     assert not any(other_kind in line for line in lines)
     assert f"loose end: {hypothesis} hypothesis: check_on not stated, so it never comes due" in lines
+
+
+def _closed_injuries_at_their_largest(engine) -> None:
+    """Resolved injuries at their largest beside the size fixture (WORKLOG D242): four closed in the year (three
+    printed, one counted), each with a dated onset, runs during it and since; four closed before it (three named,
+    one counted); each site 26 characters, as the fixture's open episodes'."""
+    with session_scope(engine) as s:
+        for n in range(CLOSED_SHOWN + 1):
+            fact_id, episode_id = f"i_closedfct{n:03d}", f"i_closedinj{n:03d}"
+            seed_item(s, fact_id, {**MINIMAL["fact"], "quote": _text(80)})
+            closed = PEAK - dt.timedelta(days=40 + 60 * n)
+            seed_item(s, episode_id, {**MINIMAL["episode"], "status": "resolved", "site": _text(26),
+                                      "onset": (closed - dt.timedelta(days=30)).isoformat(),
+                                      "closed_on": closed.isoformat(), "rests_on": fact_id, "current_state": _text(60)})
+        for n in range(CLOSED_SHOWN + 1):
+            fact_id, episode_id = f"i_oldclofct{n:03d}", f"i_oldcloinj{n:03d}"
+            seed_item(s, fact_id, {**MINIMAL["fact"], "quote": _text(80)})
+            seed_item(s, episode_id, {**MINIMAL["episode"], "status": "resolved", "site": _text(26),
+                                      "onset": f"{2024 - n}-01-01", "closed_on": f"{2024 - n}-03-01",
+                                      "rests_on": fact_id, "current_state": _text(60)})
+        for back in range(8, 300, 9):
+            add_activity(s, dt.datetime.combine(PEAK - dt.timedelta(days=back), dt.time(7), tzinfo=dt.UTC),
+                         sport=SportType.RUN, minutes=100 + back % 7, key=f"closed-{back}")
+
+
+# Resolved injuries at their largest (D242, measured 2026-12-11): four closed in the year, each with runs during it
+# and since, and four before it, sites as long as the fixture's open episodes'. On the peak day they print whole: 743
+# characters in 5 lines after the goals and the phase (3.2 % of the brief, 22,889). At the size's largest the brief
+# needs the fallback, which prints them cut to their ids ("closed injuries to their ids": id, site, closing day; the
+# earlier ones a count), 296 characters. The goals and the phase still go there: that fixture holds 23,973 with them
+# and no injury closed, 27 characters of room, so any line in part 7 pushes them out. The cut comes before the
+# phase's method in CUT_ORDER, so below the fallback the injuries shorten before the goals and the phase do.
+@pytest.mark.parametrize("largest", [False, True], ids=["peak", "largest"])
+def test_resolved_injuries_at_their_largest_print_in_part_7_and_cut_to_their_ids(engine, largest):
+    with session_scope(engine) as s:
+        if largest:
+            seed_peak_fixture(s, phase_ends=MAX_PHASE_ENDS, phase_title=_text(120), illness_onset="2026-11-26")
+        else:
+            seed_peak_fixture(s)
+    if largest:
+        _plan_at_its_largest(engine)
+    _closed_injuries_at_their_largest(engine)
+    peak = _brief(engine, PEAK)
+    part_7 = _section(peak.text, STANDING_HEADING)
+    closed = [line for line in part_7.splitlines() if " · closed 2" in line or "closed in the year" in line
+              or "closed earlier" in line]
+    size = sum(len(line) + 1 for line in closed)
+    dose = _dose_chars(peak)
+    print(f"{'largest' if largest else 'peak'} day with resolved injuries at their largest: the brief {peak.chars:,} "
+          f"of {DEFAULT_CHARS:,}, cut {peak.cut}; fixed_chars {peak.fixed_chars:,}, less the dose and weeks "
+          f"{peak.fixed_chars - dose:,} (mark {FIXED_MARK_CHARS:,}); the closed injuries {size:,} in {len(closed)} "
+          f"lines at character {peak.text.index(closed[0]):,} ({size / peak.chars:.1%})", file=sys.stderr)
+    print(*closed, sep="\n", file=sys.stderr)
+    assert len(closed) == CLOSED_SHOWN + 2
+    assert closed[CLOSED_SHOWN] == "1 more injury closed in the year: plan_items"
+    assert peak.fixed_chars - dose <= FIXED_MARK_CHARS
+    assert peak.chars <= DEFAULT_CHARS and not peak.over_budget
+    if largest:
+        assert CLOSED_CUT in peak.cut
+        assert closed[0] == f"i_closedinj000 injury · {_text(26)} · closed {(PEAK - dt.timedelta(days=40)).isoformat()}"
+        assert closed[-1] == "4 injuries closed earlier: plan_items"
+        assert CUT_ORDER.index(CLOSED_CUT) == CUT_ORDER.index("phase method to the index") - 1
+        _fixed(peak)  # the never-cut size is the printed one: part 7 with its injuries cut
+    else:
+        assert CLOSED_CUT not in peak.cut and " runs in it · since: " in closed[0]
+        assert closed[-1].startswith("injuries closed earlier: i_oldcloinj000 ") and closed[-1].endswith(" +1")

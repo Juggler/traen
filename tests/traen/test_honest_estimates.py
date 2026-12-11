@@ -47,10 +47,9 @@ def _run_week(minutes: float, *, iso: str = "2026-W28", workout_type: str = "lon
     ]))
 
 
-def _base(avg: float, *, longest_30d=None, longest_90d=None) -> dict[str, SportBaselines]:
+def _base(avg: float, *, longest_30d=None) -> dict[str, SportBaselines]:
     return {"run": SportBaselines(
-        sport="run", weekly_avg_minutes_28d=avg, weekly_avg_load_28d=avg,
-        longest_minutes_30d=longest_30d, longest_minutes_90d=longest_90d,
+        sport="run", weekly_avg_minutes_28d=avg, weekly_avg_load_28d=avg, longest_minutes_30d=longest_30d,
     )}
 
 
@@ -290,20 +289,24 @@ def test_an_audit_entry_the_check_cannot_find_fails(scratch_tree):
 
 def test_the_spike_check_runs_on_a_return_from_a_break():
     """Thin recent history used to silence the spike rule — the one case where a
-    single long run is most likely to be a spike (Frandsen et al. 2025)."""
+    single long run is most likely to be a spike (Frandsen et al. 2025). No minutes line marks it a
+    return from a break and no note says what to do: the 28-day average is the fact (D243, E-S231)."""
     section, flags = _ramp(_run_week(60), _base(10.0, longest_30d=40.0))
     (flag,) = [f for f in flags if f.code == "LONG_RUN_SPIKE"]
     assert flag.severity == "warning" and "1.50x" in flag.message
-    assert any("return-from-break" in n for n in section.notes)
+    assert next(s for s in section.sports if s.sport == "run").baseline_weekly_minutes_28d == 10.0
+    assert not any("return" in n or "treat" in n for n in section.notes)
+    assert not any("treat" in f.message or "return-from-break" in f.message for f in flags)
 
 
 def test_a_run_with_no_reference_says_the_spike_check_had_nothing_to_compare():
     """No run in the last 30 days: an info says so instead of a comparison (science pre-review R1
-    item 9), and with none in 90 the note says so too."""
+    item 9), with the last run on record or none (D243); no note repeats it."""
     section, flags = _ramp(_run_week(60), _base(0.0))
     (flag,) = [f for f in flags if f.code == "LONG_RUN_SPIKE"]
     assert flag.severity == "info" and "no run on record in the last 30 days" in flag.message
-    assert any("spike check has no reference" in n for n in section.notes)
+    assert flag.message.endswith("; no run on record in the year before.")
+    assert not any("spike check has no reference" in n for n in section.notes)
 
 
 def test_the_spike_check_is_for_running_only():

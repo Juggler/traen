@@ -18,8 +18,10 @@
 5. **goals**, each with its measures then (its latest stamp) and now (:func:`goals`);
 6. **the current phase in full**, with its gates and their measures (:func:`current_phase`);
 7. **every rule in force, in full**, but one tied to a phase that is not current, which the index
-   names by id (:func:`rules_in_force`), and **every open episode in full** (:func:`open_episodes`):
-   after the goals and the phase, so what the plan is for is read before what limits it (D225);
+   names by id (:func:`rules_in_force`), **every open episode in full** (:func:`open_episodes`) and the
+   injuries resolved in the year with the running since, the earlier ones on one line
+   (:func:`closed_injuries`, D242): after the goals and the phase, so what the plan is for is read
+   before what limits it (D225);
 8. **this ISO week and the next** (:func:`weeks_now_and_next`): each week item's intent and the fact
    windows over them (:func:`facts_in_window`); their role, hours and numbers are parts 2's and 3's;
 9. **the rest**: open hypotheses (:func:`open_hypotheses`), what falls due in the next 14 days, the
@@ -29,22 +31,22 @@
 10. **the index**: one line per open item not shown above, and the latest reviews (:func:`index`).
 
 **Parts 1 to 4 and part 7 are never cut** (the marks on the peak day: at most 18,000 characters besides
-parts 2 and 3, WORKLOG D138, and ``DOSE_MARK_CHARS`` for those two, D200, D225), but for part 4's
-check-ins: the fallback cuts them to one line (:data:`CHECK_INS_CUT`) only when, with them whole, the
-brief passes ``max_chars`` even with the goals and the phase left out, and then keeps the goals and the
-phase where they fit (the athlete's answers before what the plan is for: part 4 comes before part 5);
-``fixed_chars`` is their size as printed. When they alone pass ``max_chars`` they print whole, the
-check-ins cut to one line, ``over_budget`` is true and part 1 says so. **Over the budget the rest is
-cut from the end inward** (:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase or a
-hypothesis cut down keeps its id. **The index cut and the fallback keep one line, id and label, for
-every rule in force, every open gate and every standing fact whose window lies over this week or the
-next** (:func:`_always_listed`), and count the rest, the reviews included, naming ``plan_items``. The
-fallback prints parts 1 to 4, the goals one line each and the current phase without its method where
-they fit (the owner's 24,000 is there so the dose does not push goals and phase out, D200), part 7,
-what falls due in the next 14 days and the index counts; part 1 then says what it left out
-(:data:`LEFT_OUT_KEPT_AIMS`, else :data:`LEFT_OUT`; the ``_UNREAD`` forms when neither the dose part
-nor the block was read, since the week items' role and hours then went too), so a cut brief never reads
-as an empty plan.
+parts 2 and 3, WORKLOG D138, and ``DOSE_MARK_CHARS`` for those two, D200, D225), but for part 7's resolved
+injuries, cut to their ids before the phase's method (:data:`CLOSED_CUT`), and part 4's check-ins: the
+fallback cuts them to one line (:data:`CHECK_INS_CUT`) only when, with them whole, the brief passes
+``max_chars`` even with the goals and the phase left out, and then keeps the goals and the phase where they
+fit (the athlete's answers before what the plan is for: part 4 comes before part 5); ``fixed_chars`` is
+their size as printed. When they alone pass ``max_chars`` they print whole, the check-ins cut to one line,
+``over_budget`` is true and part 1 says so. **Over the budget the rest is cut from the end inward**
+(:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase, a hypothesis or a resolved injury cut down
+keeps its id. **The index cut and the fallback keep one line, id and label, for every rule in force, every
+open gate and every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
+and count the rest, the reviews included, naming ``plan_items``. The fallback prints parts 1 to 4, the goals
+one line each and the current phase without its method where they fit (the owner's 24,000 is there so the
+dose does not push goals and phase out, D200), part 7 (its resolved injuries cut), what falls due in the
+next 14 days and the index counts; part 1 then says what it left out (:data:`LEFT_OUT_KEPT_AIMS`, else
+:data:`LEFT_OUT`; the ``_UNREAD`` forms when neither the dose part nor the block was read, since the week
+items' role and hours then went too), so a cut brief never reads as an empty plan.
 
 It states facts and gives no instructions. **Injected, never imported:** ``measure_reader`` is
 ``traen.analytics.plan_measures.print_measure``, ``dose_reader`` is ``traen.coach.dose.brief_dose``
@@ -139,7 +141,11 @@ FIXED_MARK_CHARS = 18_000
 #: not hard:`` back and the key ``time_in_zone_28d`` (the science post-review, +23), paid for by trims each fact
 #: kept (``equals`` for ``equal to``, ``baseline done``, ``done to yesterday``, ``flat rate only``, -18): 6,476 on
 #: the peak day (dose 5,151, weeks 1,325), the label-heavy day with three check-ins 23,993 (2026-12-10).
-DOSE_MARK_CHARS = 6_480
+#: With the weeks' ``runs`` column (D243, +52 in the weeks), the mark rises to hold it, its characters paid for
+#: outside the dose part (part 7's heading, an episode's ``check``, the rules' sports without a space, the
+#: fallback's notes): 6,528 on the peak day (dose 5,151, weeks 1,377), the brief 23,972 with goals one line each
+#: and the phase kept; 6,403 on the label-heavy day, 23,998 there with three check-ins (2026-12-11).
+DOSE_MARK_CHARS = 6_530
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.
@@ -160,12 +166,15 @@ CUT_ORDER = (
     "drift list to its first findings",
     "hypotheses to one line each",
     "weeks to their item ids",
+    "closed injuries to their ids",
     "phase method to the index",
     "goals to one line each",
 )
+#: The cut that shortens part 7's resolved injuries (:func:`closed_injuries`); the fallback makes it too.
+CLOSED_CUT = "closed injuries to their ids"
 #: The cuts the fallback keeps the goals and the current phase in.
 FALLBACK_CUTS = frozenset({"goals to one line each", "phase method to the index"})
-_LEFT_OUT_REST = ("open hypotheses, drift, last changes; the index lists rules in force, open gates and fact windows, "
+_LEFT_OUT_REST = ("open hypotheses, drift, last changes; the index lists rules in force, open gates, fact windows, "
                   "counts the rest")
 #: What part 1 says whenever the fallback ran. The week items' role and hours stay in the block and the
 #: dose part.
@@ -174,11 +183,19 @@ LEFT_OUT = f"left out to fit: goals, current phase, week items' intent, {_LEFT_O
 #: :data:`BLOCK_UNREAD`): the roles and hours went too.
 LEFT_OUT_UNREAD = f"left out to fit: goals, current phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"
 #: The same when the fallback kept the goals one line each and the current phase without its method.
-_KEPT_AIMS = "goals' detail (one line each), current phase's method"
+_KEPT_AIMS = "goals' detail (one line each), phase method"
 LEFT_OUT_KEPT_AIMS = LEFT_OUT.replace("goals, current phase", _KEPT_AIMS)
 LEFT_OUT_KEPT_AIMS_UNREAD = LEFT_OUT_UNREAD.replace("goals, current phase", _KEPT_AIMS)
 #: The dose part's one line when its read raised: the rest of the brief stands.
 DOSE_UNREAD = "the training dose could not be read here; plan_audit reads these weeks"
+#: Part 7's heading: the rules in force, the open episodes, and the injuries closed (:func:`closed_injuries`).
+STANDING_HEADING = "rules in force and episodes"
+#: How many days a resolved injury stays in part 7 line by line after ``closed_on``, its last day with symptoms
+#: (included): the year most running-injury studies ask about as "previous injury"; a convention, since no study
+#: tested the cut-off (E-S228; WORKLOG D242).
+CLOSED_INJURY_DAYS = 365
+#: The most resolved injuries part 7 names in the year, and before it; the rest are counted.
+CLOSED_SHOWN = 3
 #: Part 3's heading. Not "block", the authoring contract's word for a set of a session's structure.
 WEEKS_HEADING = "weeks back and ahead"
 #: Part 3's one line when its read raised.
@@ -320,7 +337,7 @@ def _label(entry: _Item) -> str:
 
 
 def _sports(value: object) -> str:
-    return ", ".join(value) if isinstance(value, list) else str(value)
+    return ",".join(value) if isinstance(value, list) else str(value)
 
 
 def _measure_name(ref: dict) -> str:
@@ -569,7 +586,7 @@ def current_phase(ctx: _Context, *, method: bool = True) -> list[str]:
     return lines
 
 
-# ── part 7: rules in force, open episodes ────────────────────────────────────
+# ── part 7: rules in force, episodes ──────────────────────────────────────────
 
 
 def _rule_in_full(ctx: _Context, rule) -> bool:
@@ -603,18 +620,99 @@ def rules_in_force(ctx: _Context) -> list[str]:
 
 
 def open_episodes(ctx: _Context) -> list[str]:
-    """Every open episode, whole: its ``episode_type``, site, ``onset``, next check, status and the
+    """Every open episode, whole: its ``episode_type``, site, ``onset``, next check (``check``), status and the
     fact it rests on, its ``closed_on`` when stated, then its current state."""
     lines: list[str] = []
     for entry in sorted(ctx.of_kind("episode", open_only=True), key=lambda e: e.id):
         episode = entry.item
         onset = _one_line(_day(episode.onset))
         header = (f"{entry.id} {episode.episode_type} · {_one_line(episode.site)} · onset {onset} · "
-                  f"next check {_day(episode.next_check_on)} · {entry.status} · fact {episode.rests_on}")
+                  f"check {_day(episode.next_check_on)} · {entry.status} · fact {episode.rests_on}")
         if episode.closed_on is not None:
             header += f" · closed {_stated(episode.closed_on)}"
         lines += [header, _text("state", episode.current_state)]
         ctx.shown.add(entry.id)
+    return lines
+
+
+def _closed_day(entry: _Item) -> dt.date:
+    """A resolved injury's day: its ``closed_on``, or, closed "not stated", the athlete's day it was last written
+    (a later edit to the resolved item moves that day; the revisions are not read for the one that resolved it)."""
+    closed = entry.item.closed_on
+    return closed if isinstance(closed, dt.date) else athlete_day(entry.updated_at)
+
+
+def _run_days(ctx: _Context, first: dt.date) -> list[tuple[dt.date, float]]:
+    """Each run recorded on the athlete's days ``first`` … today, its day and minutes, oldest first: every
+    recording of sport run is one run, as the weeks' ``runs`` column counts them (``coach.block``)."""
+    from traen.analytics.activity_history import activities_between
+    from traen.enums import SportType
+    from traen.timezone import athlete_zone, utc_bounds_for_local_days
+
+    zone = athlete_zone()
+    return [(athlete_day(a.started_at, zone), float(a.duration_minutes or 0)) for a in activities_between(
+        ctx.session, *utc_bounds_for_local_days(first, ctx.today, zone), sports=[SportType.RUN])]
+
+
+def _since(runs: list[tuple[dt.date, float]], closed: dt.date, today: dt.date) -> str:
+    """The running after ``closed``, a day with symptoms: from the next athlete day to today."""
+    after = [(day, minutes) for day, minutes in runs if day > closed]
+    if not after:
+        return "since: no run"
+    return (f"since: {_runs(len(after))}, first {after[0][0].isoformat()}, longest "
+            f"{max(m for _, m in after):.0f} min, last {(today - after[-1][0]).days}d ago")
+
+
+def _runs(n: int) -> str:
+    return f"{n} run{'' if n == 1 else 's'}"
+
+
+def closed_injuries(ctx: _Context, *, short: bool = False) -> list[str]:
+    """The injuries resolved in the year to today (WORKLOG D242, E-S228, E-S229), newest first: those whose
+    ``closed_on`` is within :data:`CLOSED_INJURY_DAYS` days before today, both ends included, each on one line
+    with its site, ``onset``, closing day, the runs during it when ``onset`` is a date, and the running since
+    (:func:`_since`: count, first, longest and last run after ``closed_on``, the last day with symptoms); at most
+    :data:`CLOSED_SHOWN`, the rest counted. One closed "not stated" and last written in the year says so, with
+    that day (:func:`_closed_day`), and no running (E-S106). Then the earlier resolved injuries on one line, by
+    id, site and closing day, at most :data:`CLOSED_SHOWN`, the rest counted. Cut (``short``, the cut "closed
+    injuries to their ids"), a line keeps its id, site and closing day, and the earlier ones are a count. A
+    withdrawn episode and an illness never print here."""
+    closed = sorted((e for e in ctx.of_kind("episode") if e.status == "resolved" and e.item.episode_type == "injury"),
+                    key=lambda e: (_closed_day(e), e.id), reverse=True)
+    if not closed:
+        return []
+    start = ctx.today - dt.timedelta(days=CLOSED_INJURY_DAYS)
+    recent = [e for e in closed if _closed_day(e) >= start]
+    earlier = [e for e in closed if _closed_day(e) < start]
+    shown = recent[:CLOSED_SHOWN]
+    dated = [e.item for e in shown if isinstance(e.item.closed_on, dt.date)]
+    firsts = [d for ep in dated for d in (ep.onset, ep.closed_on) if isinstance(d, dt.date)]
+    runs = _run_days(ctx, min(firsts)) if firsts and not short else []
+    lines: list[str] = []
+    for entry in shown:
+        episode = entry.item
+        head = f"{entry.id} injury · {_one_line(episode.site)}"
+        if not short:
+            head += f" · onset {_one_line(_day(episode.onset))}"
+        if not isinstance(episode.closed_on, dt.date):
+            lines.append(f"{head} · closed, date not stated, written {_closed_day(entry).isoformat()}")
+        elif short:
+            lines.append(f"{head} · closed {episode.closed_on.isoformat()}")
+        else:
+            during = (f" · {_runs(sum(episode.onset <= day <= episode.closed_on for day, _ in runs))} in it"
+                      if isinstance(episode.onset, dt.date) else "")
+            lines.append(f"{head} · closed {episode.closed_on.isoformat()}{during} · "
+                         f"{_since(runs, episode.closed_on, ctx.today)}")
+    if len(recent) > CLOSED_SHOWN:
+        more = len(recent) - CLOSED_SHOWN
+        lines.append(f"{more} more {'injury' if more == 1 else 'injuries'} closed in the year: plan_items")
+    if earlier and short:
+        lines.append(f"{len(earlier)} {'injury' if len(earlier) == 1 else 'injuries'} closed earlier: plan_items")
+    elif earlier:
+        named = ", ".join(f"{e.id} {_one_line(e.item.site)} {_stated(e.item.closed_on)}"
+                          for e in earlier[:CLOSED_SHOWN])
+        lines.append(f"injuries closed earlier: {named}"
+                     + (f" +{len(earlier) - CLOSED_SHOWN}" if len(earlier) > CLOSED_SHOWN else ""))
     return lines
 
 
@@ -965,7 +1063,7 @@ def _index_counts(ctx: _Context) -> list[str]:
         counted.append(f"{sum(kinds.values())} more open items: {per_kind}")
     if reviews:
         counted.append(f"written reviews: {reviews}")
-    return kept + ([f"{'; '.join(counted)} (plan_items lists them by kind)"] if counted else [])
+    return kept + ([f"{'; '.join(counted)} (plan_items, by kind)"] if counted else [])
 
 
 # ── the whole ────────────────────────────────────────────────────────────────
@@ -1088,7 +1186,8 @@ def build_brief(
     left_out_kept = LEFT_OUT_KEPT_AIMS_UNREAD if unread else LEFT_OUT_KEPT_AIMS
     due = due_lines(ctx)
     check_ins = check_in_lines(ctx)
-    standing = _section("rules in force and open episodes", rules_in_force(ctx) + open_episodes(ctx))
+    held = rules_in_force(ctx) + open_episodes(ctx)
+    standing = {short: _section(STANDING_HEADING, held + closed_injuries(ctx, short=short)) for short in (False, True)}
     parts_2_and_3 = _section("training dose", dose) + "\n\n" + _section(WEEKS_HEADING, block) + "\n\n"
     about = _about(ctx, built)
     shown_never_cut = set(ctx.shown)
@@ -1101,8 +1200,9 @@ def build_brief(
         lines = due + (check_ins.lines if whole else check_ins.cut)
         return "\n".join(about + ([note] if note else [])) + "\n\n" + parts_2_and_3 + _section("due and waiting", lines)
 
-    def never_cut(note: str | None, whole: bool = True) -> int:
-        return len(head(note, whole)) + 2 + len(standing)
+    def never_cut(note: str | None, whole: bool = True, short: bool = True) -> int:
+        """The never-cut part's size: part 7's resolved injuries cut (``short``) unless printed whole."""
+        return len(head(note, whole)) + 2 + len(standing[short])
 
     builders: dict[str, Callable[[set[str]], list[str]]] = {
         "goals": lambda cuts: goals(ctx, short="goals to one line each" in cuts),
@@ -1145,7 +1245,7 @@ def build_brief(
         parts = [
             _section("goals", part("goals", cuts)),
             _section("current phase", part("phase", cuts)),
-            standing,
+            standing[CLOSED_CUT in cuts],
             _section("this week and next", part("weeks", cuts)),
             _section("open hypotheses", part("hypotheses", cuts)),
             _section(f"due in the next {COMING_DAYS} days",
@@ -1168,7 +1268,7 @@ def build_brief(
                 + _section("current phase", part("phase", FALLBACK_CUTS)) + "\n\n") if aims else ""
         ctx.shown |= {e.id for e in coming_rows}
         coming = _coming_lines(coming_rows, whole=shown_never_cut, in_full=set())
-        return (top + "\n\n" + kept + standing + "\n\n"
+        return (top + "\n\n" + kept + standing[True] + "\n\n"
                 + _section(f"due in the next {COMING_DAYS} days", coming)
                 + "\n\n" + _section("index", _index_counts(ctx)))
 
@@ -1211,5 +1311,6 @@ def build_brief(
                 text = fallback(head(note, whole), aims=False)
     if not whole:
         cuts.append(CHECK_INS_CUT)
-    return Brief(text=text, chars=len(text), fixed_chars=never_cut(note, whole), over_budget=len(text) > max_chars,
+    fixed = never_cut(note, whole, short=CLOSED_CUT in cuts or "the rest to the index counts" in cuts)
+    return Brief(text=text, chars=len(text), fixed_chars=fixed, over_budget=len(text) > max_chars,
                  cut=cuts, stamp=stamp, inputs=inputs)

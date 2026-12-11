@@ -51,7 +51,6 @@ _CFG = ConfigDict(extra="forbid")
 
 _28D_DAYS = 28
 _30D_DAYS = 30
-_90D_DAYS = 90
 _SERIES_WEEKS = 52
 
 
@@ -83,7 +82,11 @@ class SportBaselines(BaseModel):
     weekly_avg_minutes_28d: float
     weekly_avg_load_28d: float
     longest_minutes_30d: float | None = None
-    longest_minutes_90d: float | None = None
+    #: The last executed session of the sport on or before the end date (``today`` on a projected baseline), at
+    #: any age within the history read, and its minutes; of sessions on one day the longest; one of 0 minutes
+    #: never. The spike check's info names it when the 30 days hold none (``ramp._no_reference``, WORKLOG D243).
+    last_day: dt.date | None = None
+    last_minutes: float | None = None
     #: The day of the longest EXECUTED session in the 30-day window (through ``today`` when the
     #: baseline is projected); of equal ones the oldest.
     longest_executed_day_30d: dt.date | None = None
@@ -156,7 +159,6 @@ def compute_baselines(
         return _projected(activities, end_date=end_date, sports=sports, zone=zone, today=today, planned=planned)
     start_28d = end_date - dt.timedelta(days=_28D_DAYS - 1)
     start_30d = end_date - dt.timedelta(days=_30D_DAYS - 1)
-    start_90d = end_date - dt.timedelta(days=_90D_DAYS - 1)
     # The audited week starts the day after end_date; series buckets are the
     # 52 ISO weeks immediately before it.
     anchor_monday = monday_of(end_date + dt.timedelta(days=1))
@@ -168,7 +170,7 @@ def compute_baselines(
         load_28d = 0.0
         longest_30d: float | None = None
         longest_day: dt.date | None = None
-        longest_90d: float | None = None
+        last: tuple[dt.date, float] | None = None
         distance = DistanceReference()
         buckets = [0.0] * _SERIES_WEEKS
         any_activity = False
@@ -187,8 +189,8 @@ def compute_baselines(
                 longest_30d, longest_day = _longer(longest_30d, longest_day, minutes, d)
                 if sport in DISTANCE_SPORTS:
                     distance = _farther(distance, recorded_km(a), d)
-            if start_90d <= d:
-                longest_90d = max(longest_90d or 0.0, minutes)
+            if minutes > 0:
+                last = max(last or (d, minutes), (d, minutes))
             # Whole weeks only: an end_date mid-week (today's) leaves its week out.
             if series_start <= d < anchor_monday:
                 buckets[(d - series_start).days // 7] += minutes
@@ -205,7 +207,8 @@ def compute_baselines(
             weekly_avg_minutes_28d=round(minutes_28d / (_28D_DAYS / 7), 1),
             weekly_avg_load_28d=round(load_28d / (_28D_DAYS / 7), 1),
             longest_minutes_30d=longest_30d,
-            longest_minutes_90d=longest_90d,
+            last_day=last[0] if last else None,
+            last_minutes=last[1] if last else None,
             longest_executed_day_30d=longest_day,
             weekly_minutes_52w=series,
             distance_30d=distance.model_copy(update={"done_km": distance.km, "done_day": distance.day}),
@@ -247,13 +250,10 @@ def _projected(
     planned: Sequence[PlannedExposure],
 ) -> dict[str, SportBaselines]:
     """The projected baseline: executed through ``today``, ``planned`` after it (:func:`_counted`).
-
-    The 90-day
-    longest (it gates only the "no run in 90 days" note) is the executed runs of the 90 days
-    ending today, so the note speaks of what the athlete has run."""
+    The last session (``last_day``) is the executed one on or before today, so the spike check's info
+    names what the athlete has done."""
     start_28d = end_date - dt.timedelta(days=_28D_DAYS - 1)
     start_30d = end_date - dt.timedelta(days=_30D_DAYS - 1)
-    start_90d_today = today - dt.timedelta(days=_90D_DAYS - 1)
     counted = _counted(activities, planned, today=today, end_date=end_date, zone=zone)
     # Every window day after today is planned, a planned rest day too; today is, per sport,
     # when a session of that sport on it is still to be done.
@@ -268,7 +268,7 @@ def _projected(
         minutes_28d = load_28d = 0.0
         longest_30d: float | None = None
         longest_day: dt.date | None = None
-        longest_90d: float | None = None
+        last: tuple[dt.date, float] | None = None
         distance = DistanceReference()
         for a in activities:
             if a.sport_type.value != sport:
@@ -284,8 +284,8 @@ def _projected(
                 longest_30d, longest_day = _longer(longest_30d, longest_day, minutes, d)
                 if sport in DISTANCE_SPORTS:
                     distance = _farther(distance, recorded_km(a), d)
-            if start_90d_today <= d:
-                longest_90d = max(longest_90d or 0.0, minutes)
+            if minutes > 0:
+                last = max(last or (d, minutes), (d, minutes))
         longest_executed = longest_30d
         distance = distance.model_copy(update={"done_km": distance.km, "done_day": distance.day})
         longest_planned: PlannedExposure | None = None
@@ -308,7 +308,8 @@ def _projected(
             weekly_avg_minutes_28d=round(minutes_28d / (_28D_DAYS / 7), 1),
             weekly_avg_load_28d=round(load_28d / (_28D_DAYS / 7), 1),
             longest_minutes_30d=longest_30d,
-            longest_minutes_90d=longest_90d,
+            last_day=last[0] if last else None,
+            last_minutes=last[1] if last else None,
             longest_executed_day_30d=longest_day,
             weekly_minutes_52w=executed[sport].weekly_minutes_52w,
             planned_days=days_after + (

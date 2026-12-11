@@ -574,6 +574,7 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
         "feel_source": effort.feel_source,
         "athlete_notes": a.athlete_notes,
         "strength_sets": a.strength_sets,
+        "shoe": _run_shoe(session, a, raw),
         # The post-session record (gap 9), and the internal load derived from
         # it. `session_rpe_load` is reported BESIDE `load_score` and is not
         # comparable with it — different scale, different construct — which is
@@ -671,6 +672,25 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
         detail["stream"] = None
         detail["grade_context"] = None
     return detail
+
+
+def _run_shoe(session: Session, a: ActivityResult, raw: RawActivity | None) -> dict | None:
+    """A run's shoe as ``traen.shoes.store.run_shoes`` derives it (WORKLOG D244): its name, kind and where it came
+    from (``athlete``, ``session_athlete``, or ``session_job``, traen's pick the athlete has not confirmed), and its
+    retirement day when retired; None for no shoe and on other sports."""
+    if a.sport_type != SportType.RUN or raw is None:
+        return None
+    from traen.db.shoe_models import Shoe
+    from traen.shoes.store import run_shoes
+
+    run = next((r for r in run_shoes(session, keys=[raw.provider_activity_id]) if r.provider == raw.provider), None)
+    if run is None or run.shoe_id is None or run.source is None:
+        return None
+    shoe = session.get(Shoe, run.shoe_id)
+    if shoe is None:
+        return None
+    return {"name": shoe.name, "type": shoe.shoe_type.value, "source": run.source.value} | (
+        {"retired_on": athlete_day(shoe.retired_at).isoformat()} if shoe.retired_at is not None else {})
 
 
 def published_detail(detail: dict) -> dict:
