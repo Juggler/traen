@@ -326,21 +326,23 @@
 
   // Writes/wakes invalidate offscreen data without computing it. The visible
   // resource refreshes first, sharing in-flight reads with startup and navigation.
-  setRefreshHandler(async (targets) => {
+  // Every trigger re-reads the plan and the state (/api/state: the check-ins), a sync too: the
+  // activity a sync matches to a planned session changes which check-ins are asked
+  // (traen/interactions/schedule.py), and a sync that re-read the plan alone left Today's
+  // check-ins stale (an outside review).
+  setRefreshHandler(async () => {
     if (!auth.email) return;
-    if (targets.includes("dashboard")) {
-      todayFresh = false;
-      snapshotFresh = false;
-      todayResource.invalidate();
-      snapshotResource.invalidate();
-      // Beside the plan: Today's recent activities and the post-session records on screen.
-      invalidateActivityIndex();
-      invalidateSessionReports();
-      // The single session/week reload signal, emitted before auxiliary work.
-      // Components must not also subscribe to the original planVersion signal.
-      refreshVersion += 1;
-    }
-    if (targets.includes("state")) stateResource.invalidate();
+    todayFresh = false;
+    snapshotFresh = false;
+    todayResource.invalidate();
+    snapshotResource.invalidate();
+    // Beside the plan: Today's recent activities and the post-session records on screen.
+    invalidateActivityIndex();
+    invalidateSessionReports();
+    // The single session/week reload signal, emitted before auxiliary work.
+    // Components must not also subscribe to the original planVersion signal.
+    refreshVersion += 1;
+    stateResource.invalidate();
     if (!(await readVisible())) throw new Error("Refresh did not finish");
   });
   $effect(() => wireAutoRefresh());
@@ -351,15 +353,15 @@
   // every signal it touches on the way to its first await would silently become
   // a trigger for it. Only the named signal above each effect should re-run it.
   //
-  // A completed header sync republished the snapshot — refetch so the new data
-  // and freshness stamp land without a reload.
+  // A completed header sync brought new data — refetch it, the freshness stamp and the
+  // check-ins it changes so they land without a reload.
   $effect(() => {
-    if (sync.completedAt) untrack(() => refreshNow("sync"));
+    if (sync.completedAt) untrack(() => refreshNow());
   });
   // A completion toggle wrote (or deleted) a real manual activity row — the
   // plan status and every load/stats view changed with it, so refetch.
   $effect(() => {
-    if (interactions.planVersion) untrack(() => refreshNow("completion"));
+    if (interactions.planVersion) untrack(() => refreshNow());
   });
 
   // The browser's midnight is only a trigger to refetch, so a dashboard left open across it rolls
@@ -382,14 +384,14 @@
         browserDay = t;
         midnightTries = 0;
         nextTryAt = now + 60_000 - 1_000;
-        refreshNow("midnight");
+        refreshNow();
         return;
       }
       const pageDay = screen === "session" ? sessionDay : todayRead?.plan?.today;
       if (midnightTries < MIDNIGHT_RETRIES && pageDay && pageDay < browserDay && now >= nextTryAt) {
         midnightTries += 1;
         nextTryAt = now + 60_000 * 2 ** midnightTries - 1_000;
-        refreshNow("midnight");
+        refreshNow();
       }
     }, 60_000);
     return () => clearInterval(id);

@@ -80,6 +80,7 @@ from traen.analytics.overview.fixed_load import moving_seconds
 from traen.analytics.sanity import SanityVerdict, check_pace
 from traen.analytics.strength_execution import build_strength_execution, valid_actuals
 from traen.analytics.strength_progression import exercise_identity
+from traen.analytics.sync_health import last_sync
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, prime_threshold_reads
 from traen.analytics.threshold_state.status import AnchorStatus, anchor_statuses
 from traen.analytics.training_query.dictionary import column_names, dictionary_rows
@@ -95,7 +96,6 @@ from traen.db.models import (
     ActivitySplit,
     PeakEffort,
     RawActivity,
-    SyncRun,
     WellnessMetric,
     WellnessStatus,
 )
@@ -152,7 +152,7 @@ class Snapshot(NamedTuple):
     zone: str
     #: When the snapshot's transaction read the data, on the athlete's clock.
     read_at: dt.datetime
-    #: The newest sync that did not fail, on the athlete's clock; None before the first.
+    #: The last sync that finished (``sync_health.last_sync``), on the athlete's clock; None before the first.
     last_sync: dt.datetime | None
     #: Each table's date span and row count, as the 0-row answer prints it.
     spans: dict[str, str]
@@ -219,7 +219,7 @@ def _build(
     # plan's weeks are read in this session (not one of their own), inside this transaction.
     with analytics_memo():
         load_all_weeks_into_memo(session)
-        tables, last_sync = _collect(session, today, zone, illness=mode == "read")
+        tables, synced = _collect(session, today, zone, illness=mode == "read")
     dropped = frozenset() if mode == "read" else frozenset({_ILLNESS_COLUMN})
     conn = sqlite3.connect(":memory:")
     try:
@@ -244,7 +244,7 @@ def _build(
     )
     return Snapshot(
         athlete_id=athlete_id, key=key, data=data, today=today, zone=key[3], read_at=read_at,
-        last_sync=athlete_local(last_sync, zone) if last_sync is not None else None, spans=spans,
+        last_sync=athlete_local(synced, zone) if synced is not None else None, spans=spans,
         build_ms=build_ms, illness=mode,
     )
 
@@ -315,10 +315,8 @@ def _collect(
         "shoes": shoes,
         "strength_sets": _strength_rows(session, activities, raws, links, day_of),
     }
-    last_sync = session.execute(
-        select(func.max(SyncRun.completed_at)).where(SyncRun.status != "failed")
-    ).scalar()
-    return tables, last_sync
+    finished = last_sync(session).finished
+    return tables, finished.completed_at if finished is not None else None
 
 
 def _calendar(day: dt.date) -> dict[str, str]:

@@ -64,7 +64,7 @@ describe("a screen whose code loads on first open", () => {
     navigate("activities");
     const before = refresh.lastAt - 1;
     refresh.lastAt = before;
-    await refreshNow("full");
+    await refreshNow();
     // The list's read failed, so the refresh did not finish: its time stays the one before it.
     expect(reads()).toContain("/api/activities");
     expect(refresh.lastAt).toBe(before);

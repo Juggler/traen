@@ -28,12 +28,12 @@ import datetime as dt
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session, load_only
 
 from traen.analytics.activity_clock import RawClock, raw_clocks
 from traen.analytics.duration_curve import DurationCurveResult, get_duration_curve
-from traen.analytics.sync_health import SyncHealth, check_sync_health
+from traen.analytics.sync_health import LastSync, SyncHealth, check_sync_health, last_sync
 from traen.analytics.threshold_state.models import AnchorId, ThresholdStateResult
 from traen.analytics.threshold_state.service import get_threshold_state
 from traen.analytics.threshold_state.status import AnchorStanding, anchor_statuses
@@ -51,7 +51,6 @@ from traen.db.models import (
     ActivityResult,
     PeakEffort,
     RawActivity,
-    SyncRun,
     WellnessObservation,
     WellnessStatus,
 )
@@ -170,8 +169,8 @@ class OverviewData(BaseModel):
     #: ``performance`` section, the one section that prints them (:func:`collect`).
     curves: dict[tuple[str, str], DurationCurveResult | None]
     sync_health: SyncHealth | None
-    last_sync_completed: dt.datetime | None
-    last_sync_window_end: dt.date | None
+    #: The last sync that finished and the newest attempt (``sync_health.last_sync``).
+    last_sync: LastSync
 
 
 def curve_windows(today: dt.date, first_day: dt.date | None) -> list[CurveWindow]:
@@ -303,10 +302,7 @@ def collect(session: Session, *, subject: str | None = None, curves: bool = True
                 session, sport=sport, lookback_weeks=None, start=window.start, end=window.end
             )
 
-    last_window_end, last_completed = session.execute(
-        select(func.max(SyncRun.window_end), func.max(SyncRun.completed_at))
-    ).one()
-
+    runs = last_sync(session)
     now_local = dt.datetime.now(dt.timezone.utc).astimezone(zone)
     stored_zone = athlete.timezone if athlete is not None and athlete.timezone else None
     offset = now_local.strftime("%z")
@@ -336,7 +332,6 @@ def collect(session: Session, *, subject: str | None = None, curves: bool = True
         anchor_status=anchor_statuses(session, as_of=normalise_as_of(None)),
         curve_windows=windows,
         curves=by_window,
-        sync_health=check_sync_health(session, as_of=today),
-        last_sync_completed=last_completed,
-        last_sync_window_end=last_window_end,
+        sync_health=check_sync_health(session, as_of=today, runs=runs),
+        last_sync=runs,
     )

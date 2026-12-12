@@ -110,7 +110,7 @@ def test_every_calendar_read_off_the_utc_clock_face_fails(tmp_path, expression):
 
 @pytest.mark.parametrize("expression", [
     # BH-38's print with the conversion dropped: the UTC clock face, called local.
-    "data.last_sync_completed.strftime('%Y-%m-%d %H:%M')",
+    "data.last_sync.finished.completed_at.strftime('%Y-%m-%d %H:%M')",
     "a.started_at.strftime('%H:%M')",
     "f'{a.started_at:%H:%M} local'",
     "format(a.started_at, '%Y-%m-%d')",
@@ -144,12 +144,12 @@ def test_a_naive_astimezone_fails_and_an_aware_one_passes(tmp_path):
         "import datetime as dt\n"
         "def line(data, run, zone):\n"
         "    now = dt.datetime.now(dt.timezone.utc).astimezone(zone)\n"
-        "    return now, run.completed_at.astimezone(zone), data.last_sync_completed.astimezone(zone)\n"
+        "    return now, run.completed_at.astimezone(zone), data.last_sync.finished.completed_at.astimezone(zone)\n"
     )})
     result = _check(root)
     assert not result.ok
     assert "`run.completed_at.astimezone(zone)`" in result.detail
-    assert "`data.last_sync_completed.astimezone(zone)`" in result.detail
+    assert "`data.last_sync.finished.completed_at.astimezone(zone)`" in result.detail
     assert "now(dt.timezone.utc).astimezone" not in result.detail
     assert "athlete_local" in result.detail
 

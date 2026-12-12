@@ -223,7 +223,7 @@ describe("mounted startup routes", () => {
       ? (++snapshots === 1 ? first.promise : second.promise) : fallback(url, options)));
     app = mount(App, { target });
     await vi.waitFor(() => expect(snapshots).toBe(1));
-    const refreshing = refreshNow("sync");
+    const refreshing = refreshNow();
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(snapshots).toBe(1);
     first.resolve(json(snapshot));
@@ -243,7 +243,7 @@ describe("mounted startup routes", () => {
     await vi.waitFor(() => expect(target.querySelector(".stats")).not.toBeNull());
     navigate("today");
     await vi.waitFor(() => expect(target.textContent).toContain("No plan yet"));
-    await refreshNow("completion");
+    await refreshNow();
     expect(requests("/api/snapshot")).toBe(1);
     const gate = defer();
     const fallback = fetch;
@@ -268,7 +268,7 @@ describe("mounted startup routes", () => {
       ? (++snapshots === 1 ? gate.promise : Promise.resolve(json(snapshot))) : fallback(url, options)));
     app = mount(App, { target });
     await vi.waitFor(() => expect(snapshots).toBe(1));
-    const refreshing = refreshNow("completion");
+    const refreshing = refreshNow();
     navigate("session/s_open");
     await vi.waitFor(() => expect(target.textContent).toContain("Full session detail"));
     gate.resolve(json(snapshot));
@@ -294,7 +294,7 @@ describe("mounted startup routes", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(target.querySelector(".skel")).not.toBeNull();
     expect(target.querySelector(".stats")).toBeNull();
-    await refreshNow("sync");
+    await refreshNow();
     await vi.waitFor(() => expect(target.querySelector(".stats")).not.toBeNull());
     window.removeEventListener("error", onError);
     expect(errors).toEqual([]);
@@ -309,7 +309,7 @@ describe("mounted startup routes", () => {
     vi.stubGlobal("fetch", vi.fn((url, options) => url === "/api/state" ? state.promise
       : url === "/api/plan/sessions/s_open" ? Promise.resolve(json({ ...full, title: "Fresh visible detail" }))
       : fallback(url, options)));
-    const refreshing = refreshNow("completion");
+    const refreshing = refreshNow();
     await vi.waitFor(() => expect(target.textContent).toContain("Fresh visible detail"));
     expect(isRunning()).toBe(true);
     expect(fetch.mock.calls.map(([url]) => url).slice(0, 2)).toEqual(["/api/plan/sessions/s_open", "/api/state"]);
@@ -334,7 +334,7 @@ describe("mounted startup routes", () => {
       ? (++reads === 1 ? first.promise : second.promise) : fallback(url, options)));
     app = mount(App, { target });
     await vi.waitFor(() => expect(reads).toBe(1));
-    const refreshing = refreshNow("completion");
+    const refreshing = refreshNow();
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(reads).toBe(1);
     first.resolve(json(payload));

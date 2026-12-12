@@ -12,6 +12,10 @@ on a New York evening too, when the UTC date is already the next day.
   which an ISO reader takes for local time.
 - BH-76: ``training_load(days=N)`` returned whole calendar periods, so ``days=7`` on a
   Monday covered one day.
+- An outside review (D265): ``last_sync_completed_at`` was the newest of every attempt, a failed
+  one included, while the query's note took the newest that finished; every surface reads
+  ``sync_health.last_sync`` now: a newer failed attempt is named beside it, and what failed in a
+  degraded one on it.
 """
 
 from __future__ import annotations
@@ -158,6 +162,127 @@ def test_no_observed_wellness_reads_as_none_at_all(athlete):
             _wellness_day(s, dt.date(2026, 10, 12) + dt.timedelta(days=i), worn=False)
         s.commit()
     assert "latest_wellness" not in _mcp("sync_status", clock)
+
+
+#: Wednesday the 14th at midday in Copenhagen (+02:00), the process zone under this clock, and two
+#: attempts before it, naive UTC as the column reads back: one that ended at 07:30Z (09:30 local)
+#: and a later one at 09:45Z (11:45 local). Each test says how each ended.
+_NOON = dt.datetime(2026, 10, 14, 12, 0, tzinfo=COPENHAGEN)
+_EARLIER = dt.datetime(2026, 10, 14, 7, 30)
+_LATER = dt.datetime(2026, 10, 14, 9, 45)
+#: The days the attempts' windows reached. The later attempt reaches a day further, so a reader
+#: that took the furthest window of every attempt, a failed one included, names the 14th.
+_TO_13TH, _TO_14TH = dt.date(2026, 10, 13), dt.date(2026, 10, 14)
+
+
+def _attempts(athlete, *runs: tuple[dt.datetime, str, dt.date, dict], zone: str | None = None) -> None:
+    with use_athlete(athlete), open_session() as s:
+        if zone is not None:
+            set_athlete_timezone(s, zone)
+        for completed, status, window_end, counts in runs:
+            s.add(SyncRun(
+                window_start=dt.date(2026, 10, 12), window_end=window_end, completed_at=completed,
+                status=status, error="GarminAuthError: invented" if status == "failed" else None, **counts,
+            ))
+        s.commit()
+
+
+def test_a_failed_attempt_is_not_the_last_sync_and_stands_beside_it(athlete):
+    """An outside review: ``last_sync_completed_at`` and ``last_sync_window_end`` were the newest
+    of every attempt, so a failed one passed for the last sync. They are the last that finished,
+    and the failed attempt is named beside it (``sync_health.last_sync``)."""
+    _attempts(athlete, (_EARLIER, "ok", _TO_13TH, {}), (_LATER, "failed", _TO_14TH, {}))
+
+    status = _mcp("sync_status", _NOON)
+    assert status["last_sync_completed_at"] == "2026-10-14T09:30:00+02:00"  # not 11:45, the failure
+    assert status["last_sync_window_end"] == "2026-10-13"  # not the failed attempt's 14th
+    assert status["last_sync_attempt"] == {"at": "2026-10-14T11:45:00+02:00", "status": "failed"}
+    assert "last_sync_degraded" not in status
+    assert "SYNC_FAILING" in {f["code"] for f in status["findings"]}
+
+
+def test_the_failed_attempt_is_on_the_athletes_clock(athlete):
+    """The process zone is Copenhagen's under this clock; the athlete's calendar is New York's,
+    and both instants are stated on it."""
+    _attempts(athlete, (_EARLIER, "ok", _TO_13TH, {}), (_LATER, "failed", _TO_14TH, {}), zone="America/New_York")
+
+    status = _mcp("sync_status", _NOON)
+    assert status["last_sync_completed_at"] == "2026-10-14T03:30:00-04:00"
+    assert status["last_sync_attempt"] == {"at": "2026-10-14T05:45:00-04:00", "status": "failed"}
+
+
+def test_no_sync_finished_when_every_attempt_failed(athlete):
+    _attempts(athlete, (_LATER, "failed", _TO_14TH, {}))
+
+    status = _mcp("sync_status", _NOON)
+    assert "last_sync_completed_at" not in status and "last_sync_window_end" not in status
+    assert status["last_sync_attempt"] == {"at": "2026-10-14T11:45:00+02:00", "status": "failed"}
+
+
+def test_a_degraded_sync_is_the_last_sync_and_says_what_failed_once(athlete):
+    """A degraded sync finished (it advances the window), with an activity's FIT file not
+    downloaded: the dashboard's header said "Up to date", and ``sync_status`` said nothing. It is
+    the last sync, and what failed in it is said on it, not again as a second attempt at the
+    same instant (a code review), here and on the overview's line."""
+    _attempts(athlete, (_EARLIER, "ok", _TO_13TH, {}),
+              (_LATER, "degraded", _TO_14TH, {"fit_failures": 1, "transform_failed": 0}))
+
+    status = _mcp("sync_status", _NOON)
+    overview = _mcp("athlete_overview", _NOON, sections=["coverage"])["text"]
+    assert status["last_sync_completed_at"] == "2026-10-14T11:45:00+02:00"
+    assert status["last_sync_window_end"] == "2026-10-14"
+    assert status["last_sync_degraded"] == {"fit_failures": 1}
+    assert "last_sync_attempt" not in status
+    assert "last sync 2026-10-14 11:45 local (window through 2026-10-14), degraded: fit_failures 1" in overview
+    assert "newest attempt" not in overview
+
+
+def test_an_ok_attempt_after_a_failed_one_needs_no_word(athlete):
+    _attempts(athlete, (_EARLIER, "failed", _TO_14TH, {}), (_LATER, "ok", _TO_13TH, {}))
+
+    status = _mcp("sync_status", _NOON)
+    assert status["last_sync_completed_at"] == "2026-10-14T11:45:00+02:00"
+    assert status["last_sync_window_end"] == "2026-10-13"
+    assert "last_sync_attempt" not in status and "last_sync_degraded" not in status
+
+
+def test_each_surface_reads_the_last_sync_once(athlete, monkeypatch):
+    """``check_sync_health`` takes the ``last_sync`` its caller read: it read the log again (a code
+    review)."""
+    import traen.analytics.overview.collect as collect
+    import traen.analytics.sync_health as sync_health
+
+    real, reads = sync_health.last_sync, []
+
+    def counted(session):
+        reads.append(session)
+        return real(session)
+
+    monkeypatch.setattr(sync_health, "last_sync", counted)
+    monkeypatch.setattr(collect, "last_sync", counted)
+    _attempts(athlete, (_EARLIER, "ok", _TO_13TH, {}))
+
+    _mcp("sync_status", _NOON)
+    assert len(reads) == 1
+    reads.clear()
+    _mcp("athlete_overview", _NOON, sections=["coverage"])
+    assert len(reads) == 1
+
+
+def test_sync_status_the_overview_and_the_query_name_one_last_sync(athlete):
+    """Three surfaces, three readings of the log: ``sync_status`` and the overview took the
+    newest attempt, failed or not, and ``query_training_data`` the newest that did not fail.
+    All three read ``sync_health.last_sync`` now, and the overview names the failed attempt
+    as ``sync_status`` does."""
+    _attempts(athlete, (_EARLIER, "ok", _TO_13TH, {}), (_LATER, "failed", _TO_14TH, {}))
+
+    status = _mcp("sync_status", _NOON)
+    overview = _mcp("athlete_overview", _NOON, sections=["coverage"])["text"]
+    note = _mcp("query_training_data", _NOON, sql="SELECT count(*) FROM days")["note"]
+    assert status["last_sync_completed_at"] == "2026-10-14T09:30:00+02:00"
+    assert ("last sync 2026-10-14 09:30 local (window through 2026-10-13); "
+            "newest attempt 2026-10-14 11:45 local failed") in overview
+    assert "last sync 2026-10-14 09:30" in note
 
 
 def _ride(s, started_utc: dt.datetime, key: str, load: float) -> None:

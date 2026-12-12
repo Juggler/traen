@@ -1168,10 +1168,6 @@ ATHLETE_CALENDAR_ATTRIBUTES: dict[str, str] = {
     "year": _UTC_CALENDAR, "month": _UTC_CALENDAR, "day": _UTC_CALENDAR,
     "hour": _UTC_CLOCK, "minute": _UTC_CLOCK,
 }
-#: Names that carry a stored instant though no column is called that: the overview's
-#: newest ``SyncRun.completed_at`` (BH-38's site).
-ATHLETE_CALENDAR_CARRIERS = frozenset({"last_sync_completed"})
-
 #: Each site allowed to keep a read of a stored instant's own calendar, keyed (file,
 #: enclosing function, the expression as ``ast.unparse`` spells it), with the reason.
 #: Explicit by design: a site is fixed or named here; an entry that no longer matches
@@ -1273,13 +1269,14 @@ def check_athlete_calendar(
     on `.astimezone()` with no zone, and on `.astimezone(zone)` of such an instant (it takes it for
     process-local time, and a test under `TZ=UTC` passes on that); a `.replace()` between is seen through,
     except one stamping a zone before `.astimezone`. Receivers are names of `UTCDateTime` columns under
-    `traen/db` or `ATHLETE_CALENDAR_CARRIERS`; a renamed variable escapes. Each `ATHLETE_CALENDAR_ALLOWLIST`
+    `traen/db` (a model that copies one keeps its name: `sync_health.SyncAttempt.completed_at`); a renamed
+    variable escapes. Each `ATHLETE_CALENDAR_ALLOWLIST`
     entry is (file, function, expression) with a reason; a stale one fails. Why: such a read is UTC's day
     or clock, not the athlete's. Fix: `athlete_day(x)`, `athlete_local(x)` or `utc_bounds_for_local_days`.
     """
     base = root if root is not None else _paths.ROOT
     allowed = ATHLETE_CALENDAR_ALLOWLIST if allowlist is None else allowlist
-    names = stored_instant_names(base / "traen" / "db") | ATHLETE_CALENDAR_CARRIERS
+    names = stored_instant_names(base / "traen" / "db")
     offences: list[str] = []
     matched: set[tuple[str, str, str]] = set()
     for path in _iter_py(base / "traen"):

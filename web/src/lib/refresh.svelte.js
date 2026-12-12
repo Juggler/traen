@@ -41,7 +41,7 @@ export const refresh = $state({
   lastAt: Date.now(),
 });
 
-let handler = null; // async () => void — set by App.svelte
+let handler = null; // async () => void — set by App.svelte; it re-reads everything on screen
 
 export function setRefreshHandler(fn) {
   handler = fn;
@@ -61,16 +61,11 @@ export function setRefreshHandler(fn) {
 // `refresh.refreshing` stays reactive because the spinner reads it; only the
 // re-entrancy test moved off it.
 let running = false;
-let queued = new Set();
+let queued = false;
 
-export function refreshTargets(trigger) {
-  if (trigger === "sync") return ["dashboard"];
-  return ["dashboard", "state"];
-}
-
-export async function refreshNow(trigger = "full") {
+export async function refreshNow() {
   if (!handler) return;
-  for (const target of refreshTargets(trigger)) queued.add(target);
+  queued = true;
   if (running) {
     return;
   }
@@ -80,30 +75,29 @@ export async function refreshNow(trigger = "full") {
   // FAILED refresh present as fresh data, or a wake inside the staleness window
   // would decline to retry it. Before-and-after stamping is about the gate
   // during the run, not about pretending the run worked. A later pass of the
-  // same run that read the failed targets again makes the data fresh after all:
-  // `failed` holds the targets no pass has read since one failed.
+  // same run re-reads everything, so one that lands makes the data fresh after all:
+  // `failed` says whether the run's last pass failed.
   const previousAt = refresh.lastAt;
-  const failed = new Set();
+  let failed = false;
   try {
     do {
-      const targets = [...queued];
-      queued.clear();
+      queued = false;
       // Stamped BEFORE the await as well as after. `lastAt` gates staleness, and
       // stamping it only on completion left it reading "stale" for the whole 10 s
       // a refresh takes — so a second return-to-app trigger arriving during the
       // first one's own fetches still passed the gate. See maybeRefresh.
       refresh.lastAt = Date.now();
       try {
-        await handler(targets);
-        for (const target of targets) failed.delete(target);
+        await handler();
+        failed = false;
       } catch {
         // A failed pass must not discard a write queued while it was running.
-        for (const target of targets) failed.add(target);
+        failed = true;
       }
-    } while (queued.size);
-    refresh.lastAt = failed.size ? previousAt : Date.now();
+    } while (queued);
+    refresh.lastAt = failed ? previousAt : Date.now();
   } finally {
-    queued.clear();
+    queued = false;
     running = false;
     refresh.refreshing = false;
   }
@@ -125,7 +119,7 @@ export async function refreshNow(trigger = "full") {
 // a wake does not.
 export function maybeRefresh() {
   if (running) return;
-  if (isStale(refresh.lastAt, Date.now())) refreshNow("wake");
+  if (isStale(refresh.lastAt, Date.now())) refreshNow();
 }
 
 /** Whether a refresh pass is running right now. Exported for the tests that pin

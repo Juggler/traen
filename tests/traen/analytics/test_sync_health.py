@@ -28,6 +28,7 @@ from traen.analytics.sync_health import (
     SILENT_WELLNESS_DAYS,
     STALE_AFTER_HOURS,
     check_sync_health,
+    last_sync,
 )
 from traen.db.models import (
     METRIC_ATTRIBUTES,
@@ -177,6 +178,53 @@ def test_failed_run_is_reported(engine):
         health = check_sync_health(session)
     finding = next(f for f in health.findings if f.code == "SYNC_FAILING")
     assert "Garmin rejected authentication" in finding.detail
+
+
+def test_the_last_sync_is_the_last_that_finished_and_the_newest_attempt_stands_beside_it(engine):
+    """The one reader of "the last sync" (an outside review: ``sync_status`` and the overview read
+    the newest of every attempt, the query and these checks the newest that did not fail). A
+    degraded sync finished; a failed attempt after it is the newest attempt, never the last sync,
+    and its window is not the last sync's, here a day further so that the furthest window of every
+    attempt would name it."""
+    today = _today()
+    finished_at = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=3)
+    yesterday = today - dt.timedelta(days=1)
+    with session_scope(engine) as session:
+        session.add(SyncRun(window_start=today - dt.timedelta(days=3), window_end=yesterday, status="degraded",
+                            fit_failures=1, transform_failed=0, completed_at=finished_at))
+        session.add(SyncRun(window_start=yesterday, window_end=today, status="failed", error="invented",
+                            completed_at=finished_at + dt.timedelta(hours=2)))
+
+    with session_scope(engine) as session:
+        runs = last_sync(session)
+    assert runs.finished is not None and runs.finished.status == "degraded"
+    assert runs.finished.completed_at == finished_at.replace(tzinfo=None)
+    assert runs.finished.failures() == {"fit_failures": 1}
+    assert runs.window_end == yesterday
+    assert runs.latest is not None and runs.latest.status == "failed"
+    assert runs.latest.completed_at == (finished_at + dt.timedelta(hours=2)).replace(tzinfo=None)
+    assert runs.failed_attempt == runs.latest
+
+
+def test_a_degraded_newest_attempt_is_the_last_sync_not_a_failed_attempt(engine):
+    with session_scope(engine) as session:
+        session.add(SyncRun(window_start=_today(), window_end=_today(), status="degraded", transform_failed=2,
+                            completed_at=dt.datetime.now(dt.timezone.utc)))
+    with session_scope(engine) as session:
+        runs = last_sync(session)
+    assert runs.finished == runs.latest and runs.failed_attempt is None
+    assert runs.finished.failures() == {"transform_failed": 2}
+
+
+def test_no_sync_finished_has_no_window_and_no_run_has_no_attempt(engine):
+    with session_scope(engine) as session:
+        assert last_sync(session).latest is None
+        session.add(SyncRun(window_start=_today(), window_end=_today(), status="failed",
+                            completed_at=dt.datetime.now(dt.timezone.utc)))
+    with session_scope(engine) as session:
+        runs = last_sync(session)
+    assert runs.finished is None and runs.window_end is None
+    assert runs.latest is not None and runs.latest.status == "failed"
 
 
 def test_late_arrivals_are_reported_as_recovered(engine):

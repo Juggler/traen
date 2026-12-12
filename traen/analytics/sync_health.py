@@ -59,7 +59,7 @@ from traen.db.models import (
 )
 from traen.enums import SportType
 from traen.sync.supersession import overlaps
-from traen.timezone import athlete_day, athlete_today, athlete_zone, utc_bounds_for_local_days
+from traen.timezone import athlete_day, athlete_today, athlete_zone, naive_utc, utc_bounds_for_local_days
 from traen.transformers.garmin import recorded_swim_minutes
 
 # Syncs are scheduled every 8h (the Scaleway Job mirror-sync, infra/scaleway/jobs.tf), so 12h without one
@@ -117,6 +117,81 @@ def watch_reading() -> ColumnElement[bool]:
 def _utc_now() -> dt.datetime:
     """Now as NAIVE UTC — the form every DB datetime is read back in (UTCDateTime)."""
     return dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
+
+
+#: The one ``SyncRun.status`` that did not finish. ``ok`` and ``degraded`` both finished.
+FAILED = "failed"
+
+
+class SyncAttempt(BaseModel):
+    """One sync attempt (a ``SyncRun`` row): when it ended, how, and what failed inside it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    completed_at: dt.datetime  # when it ended: naive UTC, as the column reads back
+    status: str  # ok | degraded | failed (``SyncRun.status``)
+    error: str | None = None
+    fit_failures: int | None = None
+    transform_failed: int | None = None
+
+    def failures(self) -> dict[str, int]:
+        """Each failure count that is not zero, by its column: what made a finished attempt ``degraded``."""
+        counts = {"fit_failures": self.fit_failures, "transform_failed": self.transform_failed}
+        return {name: n for name, n in counts.items() if n}
+
+
+class LastSync(BaseModel):
+    """What "the last sync" is, the one answer every surface states (:func:`last_sync`)."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    finished: SyncAttempt | None  # the newest attempt that finished
+    window_end: dt.date | None  # the furthest day a finished attempt reached
+    latest: SyncAttempt | None  # the newest attempt, finished or failed
+
+    @property
+    def failed_attempt(self) -> SyncAttempt | None:
+        """The newest attempt when it failed, else None: an event apart from ``finished``. A degraded
+        newest attempt is ``finished`` itself, so it is stated there, once."""
+        return self.latest if self.latest is not None and self.latest.status == FAILED else None
+
+
+def _attempt(run: SyncRun | None) -> SyncAttempt | None:
+    if run is None:
+        return None
+    return SyncAttempt(
+        completed_at=naive_utc(run.completed_at), status=run.status, error=run.error, fit_failures=run.fit_failures,
+        transform_failed=run.transform_failed,
+    )
+
+
+def last_sync(session: Session) -> LastSync:
+    """The last sync that finished and the newest attempt, from the ``SyncRun`` log — the one
+    reader of "the last sync" for every surface that states it (``sync_status``, the overview,
+    ``query_training_data``'s note, :func:`check_sync_health`) and for where the next sync
+    starts (``SyncService``).
+
+    An attempt FINISHED unless its status is ``failed``: a ``degraded`` one finished with some
+    activity's FIT file not downloaded or its transform failed, and it advances the window like
+    an ``ok`` one (``SyncService._get_last_completed_window_end`` says why). ``finished`` is the
+    newest such attempt and ``window_end`` the furthest day any of them reached, which is where
+    the next sync starts. ``latest`` is the newest attempt of any status, so a failed one stands
+    beside the last that finished instead of passing for it: an empty day after a failed attempt
+    is missing, not empty. Newest is by ``completed_at``, every attempt's end, failures included.
+    """
+    newest = select(SyncRun).order_by(SyncRun.completed_at.desc(), SyncRun.id.desc()).limit(1)
+    latest = session.execute(newest).scalar_one_or_none()
+    if latest is None:
+        return LastSync(finished=None, window_end=None, latest=None)
+    finished = (
+        latest if latest.status != FAILED
+        else session.execute(newest.where(SyncRun.status != FAILED)).scalar_one_or_none()
+    )
+    window_end = (
+        session.execute(select(func.max(SyncRun.window_end)).where(SyncRun.status != FAILED)).scalar_one()
+        if finished is not None else None
+    )
+    return LastSync(finished=_attempt(finished), window_end=window_end, latest=_attempt(latest))
 
 
 FindingCode = Literal[
@@ -194,36 +269,34 @@ class SyncHealth(BaseModel):
         return out
 
 
-def check_sync_health(session: Session, *, as_of: dt.date | None = None) -> SyncHealth:
+def check_sync_health(
+    session: Session, *, as_of: dt.date | None = None, runs: LastSync | None = None
+) -> SyncHealth:
     """Run every completeness check for the athlete in scope.
 
     ``as_of`` is a day on the athlete's calendar — the one the wellness rows and
     the plan's days are on — and defaults to ``athlete_today()``. Anchored on the
     UTC or host date instead, the newest local day of every window below sits
-    outside it for the hours the two calendars disagree.
+    outside it for the hours the two calendars disagree. ``runs`` is :func:`last_sync`
+    when the caller has read it already, so a surface that states it reads it once.
     """
     today = as_of or athlete_today()
+    runs = runs or last_sync(session)
     findings: list[SyncFinding] = []
-    findings.extend(_check_runs(session, today))
+    findings.extend(_check_runs(runs))
     findings.extend(_check_silent_wellness(session, today))
     findings.extend(_check_planned_not_recorded(session, today))
-    findings.extend(_check_transform_backlog(session, today))
+    findings.extend(_check_transform_backlog(session, runs))
     findings.extend(_check_late_arrivals(session, today))
     findings.extend(_check_kept_overlaps(session, today))
     return SyncHealth(checked_on=today, findings=findings)
 
 
-def _check_runs(session: Session, today: dt.date) -> list[SyncFinding]:
+def _check_runs(runs: LastSync) -> list[SyncFinding]:
     """The sync process itself: is it running, and is it finishing?"""
-    last_ok = session.execute(
-        select(func.max(SyncRun.completed_at)).where(SyncRun.status != "failed")
-    ).scalar_one_or_none()
-    latest = session.execute(
-        select(SyncRun).order_by(SyncRun.completed_at.desc(), SyncRun.id.desc()).limit(1)
-    ).scalar_one_or_none()
-
+    latest = runs.latest
     out: list[SyncFinding] = []
-    if last_ok is None:
+    if runs.finished is None:
         # No completed run ever. On a brand-new athlete this is simply the truth.
         if latest is not None:
             out.append(
@@ -236,7 +309,7 @@ def _check_runs(session: Session, today: dt.date) -> list[SyncFinding]:
         return out
 
     # completed_at is stored as naive UTC; compare on the same footing.
-    age_hours = (_utc_now() - last_ok.replace(tzinfo=None)).total_seconds() / 3600
+    age_hours = (_utc_now() - runs.finished.completed_at).total_seconds() / 3600
     if age_hours > STALE_AFTER_HOURS:
         out.append(
             SyncFinding(
@@ -248,7 +321,7 @@ def _check_runs(session: Session, today: dt.date) -> list[SyncFinding]:
                 ),
             )
         )
-    if latest is not None and latest.status == "failed":
+    if latest is not None and latest.status == FAILED:
         out.append(
             SyncFinding(
                 code="SYNC_FAILING",
@@ -373,7 +446,7 @@ def _check_planned_not_recorded(session: Session, today: dt.date) -> list[SyncFi
     ]
 
 
-def _check_transform_backlog(session: Session, today: dt.date) -> list[SyncFinding]:
+def _check_transform_backlog(session: Session, runs: LastSync) -> list[SyncFinding]:
     """Raw rows that arrived but never became results — invisible to every read —
     and, apart from them, the re-score queue.
 
@@ -402,16 +475,7 @@ def _check_transform_backlog(session: Session, today: dt.date) -> list[SyncFindi
             func.count(RawActivity.id).filter(has_result),
         ).where(RawActivity.processed == False)  # noqa: E712
     ).one()
-    last_failed = (
-        session.execute(
-            select(SyncRun.transform_failed)
-            .where(SyncRun.status != "failed")
-            .order_by(SyncRun.completed_at.desc(), SyncRun.id.desc())
-            .limit(1)
-        ).scalar_one_or_none()
-        if queued
-        else None
-    )
+    last_failed = runs.finished.transform_failed if runs.finished is not None else None
     out: list[SyncFinding] = []
     if stuck:
         out.append(

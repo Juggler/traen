@@ -855,6 +855,13 @@ def duration_curve(
 # value (`sync_health.watch_reading`), the readings SILENT_SYNC counts, so the two cannot
 # disagree. An empty `findings` with `ok: true` means the mirror is believed complete. `today`,
 # `iso_week` and `timezone` are the athlete's calendar, the one every read keys its days on.
+#
+# The last sync is `sync_health.last_sync`, as every surface states it, each attempt once:
+# `last_sync_completed_at` and `last_sync_window_end` are the last sync that finished, with
+# `last_sync_degraded` (its nonzero `fit_failures` / `transform_failed`) when it was degraded, and
+# `last_sync_attempt` (`at`, `status`) is a newer attempt that failed. The first two were read over
+# every attempt, failed ones included, so a failed attempt passed for the last sync, and a degraded
+# one went unsaid (an outside review, D265).
 def sync_status() -> dict:
     """The athlete's today, ISO week and timezone; the last sync; the newest activity and
     wellness days. `ok` and `findings` are sync health: SILENT_SYNC (no watch data), MIRROR_STALE
@@ -863,10 +870,10 @@ def sync_status() -> dict:
     window; sync_now pulls new data."""
     from sqlalchemy import func, select
 
-    from traen.analytics.sync_health import check_sync_health, watch_reading
+    from traen.analytics.sync_health import check_sync_health, last_sync, watch_reading
     from traen.analytics.week import current_iso_week
     from traen.coach.athlete import read_athlete_timezone
-    from traen.db.models import ActivityResult, SyncRun, WellnessObservation
+    from traen.db.models import ActivityResult, WellnessObservation
     from traen.db.session import open_session
     from traen.timezone import athlete_day, athlete_local, athlete_today
 
@@ -878,9 +885,7 @@ def sync_status() -> dict:
             "iso_week": current_iso_week(),
             "timezone": read_athlete_timezone(session).effective_zone,
         }
-        last_window_end, last_completed = session.execute(
-            select(func.max(SyncRun.window_end), func.max(SyncRun.completed_at))
-        ).one()
+        runs = last_sync(session)
         activity_count, latest_activity = session.execute(
             select(func.count(ActivityResult.id), func.max(ActivityResult.started_at))
         ).one()
@@ -899,23 +904,31 @@ def sync_status() -> dict:
         # computed out here was the defect — a host-local anchor overriding an
         # athlete-local default, so `checked_on` and every staleness window in
         # it named the server's day (issue #206).
-        health = check_sync_health(session)
+        health = check_sync_health(session, runs=runs)
         # The newest activity's day on the ATHLETE'S calendar, not the UTC
         # instant's: a 23:00-local session is "yesterday" in UTC, and this
         # figure is read beside `latest_wellness`, which is already a local
         # calendar date.
         latest_activity_day = athlete_day(latest_activity) if latest_activity else None
-        # The last sync's instant on the athlete's clock WITH its offset, inside the
+        # The last sync that finished, on the athlete's clock WITH its offset, inside the
         # scope that knows their zone. The column reads back naive UTC, and an ISO time
         # without an offset asserts local time, so every sync read 1-2 hours early
         # (BH-38). The same instant, stated whole.
-        last_completed_at = athlete_local(last_completed).isoformat() if last_completed else None
+        finished, failed = runs.finished, runs.failed_attempt
+        last_completed_at = athlete_local(finished.completed_at).isoformat() if finished else None
+        degraded = finished.failures() if finished else None
+        # A newer attempt that failed, beside the last that finished, never passing for it.
+        attempt = {"at": athlete_local(failed.completed_at).isoformat(), "status": failed.status} if failed else None
 
     payload: dict = {**calendar, "activities": activity_count}
-    if last_window_end:
-        payload["last_sync_window_end"] = last_window_end.isoformat()
+    if runs.window_end:
+        payload["last_sync_window_end"] = runs.window_end.isoformat()
     if last_completed_at:
         payload["last_sync_completed_at"] = last_completed_at
+    if degraded:
+        payload["last_sync_degraded"] = degraded
+    if attempt:
+        payload["last_sync_attempt"] = attempt
     if latest_activity_day:
         payload["latest_activity"] = latest_activity_day.isoformat()
     if wellness_latest:

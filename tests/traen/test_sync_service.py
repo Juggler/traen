@@ -11,6 +11,7 @@ import io
 import zipfile
 from datetime import date, timedelta
 
+import httpx
 import pytest
 from sqlalchemy import event, select
 
@@ -1902,6 +1903,59 @@ def test_failed_fit_download_is_retried_then_given_up_on(engine):
             .one()
         )
         assert run.window_end == today
+
+
+class _Answering(FakeGarmin):
+    """A client whose download answers ``answer``: bytes as given, or an exception raised."""
+
+    def __init__(self, activities, answer):
+        super().__init__(activities=activities)
+        self._answer = answer
+
+    def download_activity(self, activity_id, dl_fmt=None):
+        self.download_calls.append(activity_id)
+        if isinstance(self._answer, BaseException):
+            raise self._answer
+        return self._answer
+
+
+_NOT_FOUND = httpx.HTTPStatusError(
+    "404", request=httpx.Request("GET", "https://example.invalid"), response=httpx.Response(404)
+)
+
+
+@pytest.mark.parametrize(
+    ("typed_in", "answer", "failures"),
+    [
+        pytest.param(True, b"", 0, id="typed-in-no-file"),
+        pytest.param(True, _NOT_FOUND, 0, id="typed-in-404"),
+        pytest.param(True, RuntimeError("timeout"), 1, id="typed-in-download-raised"),
+        pytest.param(False, b"", 1, id="recorded-no-file"),
+    ],
+)
+def test_a_typed_in_entry_without_a_file_is_no_failure_and_is_not_asked_again(engine, typed_in, answer, failures):
+    """A session typed into Garmin Connect (the listing's ``manualActivity``) may have no file, and
+    Garmin answers its download with none. Every such answer counted as a FIT failure, retried
+    ``MAX_FIT_ATTEMPTS`` times, so a typed-in strength session made five syncs ``degraded`` and the
+    header said a file was missing (a code review). A download that raised, or a recorded activity
+    without its file, is still a failure, retried by the next sync."""
+    activity = {**_activity("typed-1"), "manualActivity": typed_in}
+    activity["startTimeGMT"] = f"{(athlete_today() - timedelta(days=2)).isoformat()} 07:00:00"
+
+    client = _Answering([activity], answer)
+    with session_scope(engine) as session:
+        stats = SyncService(session).sync(client, days=4)
+    assert client.download_calls == ["typed-1"]
+    assert stats["fit_failures"] == failures
+    with session_scope(engine) as session:
+        assert session.execute(select(SyncRun.status)).scalar_one() == ("degraded" if failures else "ok")
+        raw = session.execute(select(RawActivity)).scalars().one()
+        assert raw.processed  # summarised from the listing, as a row without a file always was
+
+    client = _Answering([activity], answer)
+    with session_scope(engine) as session:
+        assert SyncService(session).sync(client, days=4)["fit_failures"] == failures
+    assert client.download_calls == (["typed-1"] if failures else [])
 
 
 def test_degraded_run_still_advances_the_window(engine):
