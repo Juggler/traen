@@ -67,11 +67,6 @@ subagents in worktrees, on Opus (Sonnet for simple tasks), their briefs carrying
   `security-review` skill where row-level security, grants, sign-in, credentials or secrets,
   athlete text or a new inbound channel is touched).
 
-Research is separate from building. A request for a research session, open-ended or on one
-question, runs the `research` skill: this session is the principal, the `researcher` and
-`research-reviewer` agents investigate and attack, and `research/` keeps the notebook
-(`research/README.md`). A finding changes traen only through the tiers in `AGENTS.md`.
-
 The owner's outside advisors advise on architecture and sports science when a project brief asks;
 they never write code, commit or touch production, and no other model stands in for one that
 cannot run. They run only on his Windows PC, from a Remote Control session, through his local

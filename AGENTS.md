@@ -86,10 +86,8 @@ athlete's own data (Garmin's terms, D219).
   `git fetch --depth=1 https://github.com/Juggler/TPAgentLabCC <full sha>`.
 - **`science/`**: the sports science traen's rules rest on: checked claims (`evidence.md`, cited
   as `E-S01`) and a library of source notes.
-- **`research/`**: the research lab (D261): investigations, preregistrations, reviewed findings
-  and the agenda, run by the `research` skill. Its README holds the lab's data rules (athlete
-  data in a private folder outside git) and sources E-A128 to E-A140. A finding there is not
-  `science/` evidence until it is promoted through the tiers below.
+- **The removed research lab** (D278, 2026-12-12). A row or note that cites `research/<path>`
+  reads it with `git show fb8819742:research/<path>`.
 - **`scripts/harness/`**: the single quality gate. `check_repo.py` is the entry (`--only <id>` runs
   one check, `--list` names each check's module); `gate.py` registers the check modules. A check's
   docstring, in its module, says what it enforces and why: read it rather than a page about it;

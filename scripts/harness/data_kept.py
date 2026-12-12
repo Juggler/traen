@@ -1,5 +1,5 @@
-"""Checks that athlete data is never erased, written twice or committed: completions, session reports, withdrawn
-and flagged activities, flag readers, one result per raw activity, and the research lab's notebook."""
+"""Checks that athlete data is never erased or written twice: completions, session reports, withdrawn
+and flagged activities, flag readers and one result per raw activity."""
 
 from __future__ import annotations
 
@@ -772,25 +772,3 @@ def check_one_result_per_raw(models_path: Path | None = None, service_path: Path
         True,
         f"_transform_raw locks the raw row first (FOR UPDATE, re-read); {constraint_name} refuses a second result.",
     )
-
-
-def check_research_lab() -> CheckResult:
-    """The research lab's notebook keeps its rules (`research/lab/notebook.py` states each one and why).
-
-    `research/` holds text the public repository can show: no data, figures or archives (an athlete's numbers stay
-    in the lab's private folder outside git; synthetic data travel as their generator and seed), no file over the
-    cap; each investigation's README.md opens with its front matter; each frozen preregistration in
-    `research/ledger.jsonl` is unchanged, and each confirmatory run names one registered before it.
-    Why: the lab reads the owner's own training data while its notebook is public, and a plan edited after its
-    results were seen is no longer a plan.
-    Fix: move the file to the private folder (`python -m research.lab private`); restore the frozen prereg and
-    register the change as an amendment file; complete the front matter.
-    """
-    from research.lab import notebook  # the lab's own rules, standard library only
-
-    offences = notebook.check_all(_paths.ROOT)
-    if offences:
-        shown = "; ".join(offences[:8]) + (f"; and {len(offences) - 8} more" if len(offences) > 8 else "")
-        return CheckResult("research-lab", False, shown)
-    count = sum(1 for _ in notebook.iter_investigations(_paths.ROOT))
-    return CheckResult("research-lab", True, f"research/: {count} investigation(s); text only; preregs frozen.")
