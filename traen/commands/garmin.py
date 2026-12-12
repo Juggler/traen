@@ -59,27 +59,28 @@ def garmin_compare(
     days: Annotated[int, typer.Option(help="Days back to compare.", min=1, max=60)] = 14,
 ) -> None:
     """Compare Garmin's Personal API with what the unofficial sign-in stored (read-only)."""
-    from traen.commands.sync import _all_subjects
+    from traen.commands.subject import athlete_targets
     from traen.db.context import require_explicit_athlete, use_athlete
     from traen.db.errors import safe_text
-    from traen.db.tenancy import UnknownSubjectError, resolve_athlete_id
     from traen.garmin.compare import compare_recent
 
     if bool(athlete) == all_athletes:
         raise typer.BadParameter("pass exactly one of --athlete <subject> or --all")
     require_explicit_athlete()
     failed = False
-    for index, subject in enumerate(_all_subjects() if all_athletes else [athlete]):
-        try:
-            athlete_id = resolve_athlete_id(subject)
-            with use_athlete(athlete_id):
-                report = compare_recent(days=days)
-        except UnknownSubjectError:
+    for _, athlete_id in athlete_targets(None if all_athletes else athlete):
+        if athlete_id is None:
             report = {"skipped": "not a provisioned user"}
-        except Exception as exc:  # noqa: BLE001 — one athlete's failure never stops the rest
-            report = {"failed": safe_text(exc)}
-            failed = True
-        # The athlete by position, never by subject: a subject is an email, and this goes to the log.
-        typer.echo(json.dumps({"event": "garmin_personal_compare", "athlete": index, **report}, default=str))
+        else:
+            try:
+                with use_athlete(athlete_id):
+                    report = compare_recent(days=days)
+            except Exception as exc:  # noqa: BLE001 — one athlete's failure never stops the rest
+                report = {"failed": safe_text(exc)}
+                failed = True
+        # The athlete by id, never by subject: a subject is an email, and this goes to the Job's log
+        # (traen.commands.subject.athlete_targets).
+        line = {"event": "garmin_personal_compare", "athlete": athlete_id and str(athlete_id), **report}
+        typer.echo(json.dumps(line, default=str))
     if failed and athlete:
         raise typer.Exit(1)

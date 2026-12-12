@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from types import SimpleNamespace
 
 import anyio
@@ -406,7 +407,7 @@ def test_a_lone_shoe_of_any_type_goes_through_the_table_and_the_marker_picks_not
 
 def test_the_module_imports_no_shoe_store():
     """The call cannot read a shoe: its module does not import the store or the shoe tables."""
-    source = open(shoe_pick.__file__, encoding="utf-8").read()
+    source = Path(shoe_pick.__file__).read_text(encoding="utf-8")
     assert "shoes.store" not in source and "shoe_models" not in source
 
 

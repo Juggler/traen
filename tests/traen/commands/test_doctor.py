@@ -30,11 +30,16 @@ def silent_feed(monkeypatch):
     monkeypatch.setattr(sync_health, "check_sync_health", lambda session: health)
 
 
-def _provision(runner: CliRunner, *, pause: list[str]) -> None:
+def _provision(runner: CliRunner, *, pause: list[str]) -> dict[str, str]:
+    """Each subject's athlete id, which the `--all` output names them by."""
+    ids = {}
     for subject in (ACTIVE, PAUSED):
-        assert runner.invoke(app, ["users", "add", subject, "--json"]).exit_code == 0
+        added = runner.invoke(app, ["users", "add", subject, "--json"])
+        assert added.exit_code == 0
+        ids[subject] = json.loads(added.stdout)["athlete_id"]
     for subject in pause:
         assert runner.invoke(app, ["users", "pause", subject, "--json"]).exit_code == 0
+    return ids
 
 
 def test_a_paused_athletes_critical_is_reported_but_does_not_fail(silent_feed):
@@ -50,14 +55,14 @@ def test_a_paused_athletes_critical_is_reported_but_does_not_fail(silent_feed):
 
 def test_an_active_athletes_critical_still_fails_beside_a_paused_one(silent_feed):
     runner = CliRunner()
-    _provision(runner, pause=[PAUSED])
+    ids = _provision(runner, pause=[PAUSED])
 
     result = runner.invoke(app, ["doctor", "--all", "--json"])
 
     assert result.exit_code == 1, result.output
-    reports = {r["subject"]: r for r in json.loads(result.stdout)}
-    assert reports[PAUSED]["paused"] is True
-    assert reports[ACTIVE]["paused"] is False
+    reports = {r["athlete"]: r for r in json.loads(result.stdout)}
+    assert reports[ids[PAUSED]]["paused"] is True
+    assert reports[ids[ACTIVE]]["paused"] is False
 
 
 def test_one_paused_athlete_named_by_hand_does_not_fail(silent_feed):
@@ -87,22 +92,22 @@ def test_one_athletes_failing_check_never_stops_the_others(monkeypatch):
 
     monkeypatch.setattr(sync_health, "check_sync_health", check)
     runner = CliRunner()
-    _provision(runner, pause=[])
+    ids = _provision(runner, pause=[])
 
     result = runner.invoke(app, ["doctor", "--all"])
 
     assert result.exit_code == 2, result.output
     assert len(calls) == 2
-    assert f"{ACTIVE}: [FAILED  ] the check raised OperationalError — not checked" in result.output
-    assert f"{PAUSED}: OK — no gaps found" in result.output
+    assert f"athlete {ids[ACTIVE]}: [FAILED  ] the check raised OperationalError — not checked" in result.output
+    assert f"athlete {ids[PAUSED]}: OK — no gaps found" in result.output
     assert "hunter2" not in result.output and "connection lost" not in result.output
 
     calls.clear()
     as_json = runner.invoke(app, ["doctor", "--all", "--json"])
     assert as_json.exit_code == 2
-    reports = {r["subject"]: r for r in json.loads(as_json.stdout)}
-    assert reports[ACTIVE] == {"subject": ACTIVE, "paused": False, "check_failed": "OperationalError"}
-    assert "check_failed" not in reports[PAUSED] and not reports[PAUSED].get("findings")
+    reports = {r["athlete"]: r for r in json.loads(as_json.stdout)}
+    assert reports[ids[ACTIVE]] == {"athlete": ids[ACTIVE], "paused": False, "check_failed": "OperationalError"}
+    assert "check_failed" not in reports[ids[PAUSED]] and not reports[ids[PAUSED]].get("findings")
 
 
 def test_doctor_reads_the_pause_without_the_routine_package():
@@ -172,10 +177,10 @@ def test_a_grant_on_a_secret_table_between_deploys_fails_the_doctor(reader_stand
 
 def test_the_stored_pages_content_readable_fails_the_doctor_and_keeps_the_json_a_list(reader_stand_in, silent_feed):
     reader_stand_in(f"GRANT SELECT (payload) ON page_cache TO {STAND_IN}")
-    _provision(CliRunner(), pause=[ACTIVE, PAUSED])  # muted feeds: only the exposure fails it
+    ids = _provision(CliRunner(), pause=[ACTIVE, PAUSED])  # muted feeds: only the exposure fails it
 
     result = CliRunner().invoke(app, ["doctor", "--all", "--json"])
 
     assert result.exit_code == 1, result.output
-    assert [r["subject"] for r in json.loads(result.stdout)] == sorted([ACTIVE, PAUSED])
+    assert [r["athlete"] for r in json.loads(result.stdout)] == [ids[s] for s in sorted([ACTIVE, PAUSED])]
     assert "holds a privilege on page_cache.payload" in result.stderr

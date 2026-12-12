@@ -20,13 +20,13 @@ def test_sync_athlete_json_emits_per_athlete_results(monkeypatch):
     """`sync --athlete <subject> --json` emits a JSON list of per-athlete results."""
     from traen.db.tenancy import provision_user
 
-    provision_user("dev@example.com")
+    athlete = provision_user("dev@example.com")
     fake = {"new_activities": 3, "transformed": 3, "transform_failed": 0, "wellness_days": 7}
     monkeypatch.setattr("traen.garmin.service.sync_current_athlete", lambda days=None: fake)
 
     result = runner.invoke(app, ["sync", "--athlete", "dev@example.com", "--json"])
     assert result.exit_code == 0
-    assert json.loads(result.output) == [{"subject": "dev@example.com", **fake}]
+    assert json.loads(result.output) == [{"athlete": str(athlete), **fake}]
 
 
 def test_sync_skips_an_athlete_whose_pull_is_already_running(monkeypatch):
@@ -40,7 +40,7 @@ def test_sync_skips_an_athlete_whose_pull_is_already_running(monkeypatch):
     from traen.garmin import service
 
     busy = provision_user("busy@example.com")
-    provision_user("free@example.com")
+    free = provision_user("free@example.com")
     monkeypatch.setattr(service.store, "get_credentials", lambda s: {
         "token_version": 1, "token": "t", "password": None, "api_key": None,
     })
@@ -54,10 +54,10 @@ def test_sync_skips_an_athlete_whose_pull_is_already_running(monkeypatch):
     finally:
         held.release()
     assert result.exit_code == 0, result.output
-    synced = {r["subject"]: r for r in json.loads(result.stdout.strip().splitlines()[-1])}
-    assert "busy@example.com" not in synced
-    assert synced["free@example.com"] == {"subject": "free@example.com", **fake}  # the JSON keeps its shape
-    assert "busy@example.com: a pull is already running" in result.output
+    synced = {r["athlete"]: r for r in json.loads(result.stdout.strip().splitlines()[-1])}
+    assert str(busy) not in synced
+    assert synced[str(free)] == {"athlete": str(free), **fake}  # the JSON keeps its shape
+    assert f"athlete {busy}: a pull is already running" in result.output
     assert alone.exit_code == 0 and json.loads(alone.stdout.strip().splitlines()[-1]) == []
 
 
@@ -147,7 +147,7 @@ def test_sync_all_isolates_one_athletes_unexpected_failure(monkeypatch):
     from traen.db.tenancy import provision_user
 
     a_ok = provision_user("ok@example.com")
-    provision_user("boom@example.com")
+    a_boom = provision_user("boom@example.com")
 
     def fake_sync(days=None):
         if current_athlete_id() == a_ok:
@@ -157,8 +157,8 @@ def test_sync_all_isolates_one_athletes_unexpected_failure(monkeypatch):
     monkeypatch.setattr("traen.garmin.service.sync_current_athlete", fake_sync)
     result = runner.invoke(app, ["sync", "--all"])
     assert result.exit_code == 0
-    assert "ok@example.com: 1 new activities" in result.output
-    assert "boom@example.com: sync failed: connection reset mid-pull" in result.output
+    assert f"athlete {a_ok}: 1 new activities" in result.output
+    assert f"athlete {a_boom}: sync failed: connection reset mid-pull" in result.output
 
 
 def test_sync_all_every_athlete_failing_exits_nonzero(monkeypatch):

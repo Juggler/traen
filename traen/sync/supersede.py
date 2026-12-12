@@ -188,10 +188,11 @@ def _retire(
         manual_raw.superseded_by = garmin_key
         db.flush()
         delete_results_for_raw(db, manual_raw.id)
+        # Its sport, never its title: a self-report's title is the athlete's text.
         logger.info(
             "superseded manual activity %s (%s, %s) with synced activity %s",
             manual_raw.provider_activity_id,
-            manual_act.title or manual_act.sport_type.value,
+            manual_act.sport_type.value,
             athlete_day(manual_act.started_at, zone),
             garmin_key,
         )

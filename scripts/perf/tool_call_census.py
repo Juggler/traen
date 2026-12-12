@@ -518,6 +518,7 @@ def main(argv: list[str] | None = None) -> int:
     since = dt.datetime.now(dt.UTC) - dt.timedelta(days=args.days)
     families = [family for family in FAMILIES if family in args.family] if args.family else None
     published = published_tools()
+    engine = None
     try:
         engine = read_only_engine(census_dsn())
         before = dt.timedelta(minutes=args.before)
@@ -545,6 +546,9 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 - a census prints the failure's type and SQLSTATE only
         print(failure_line("tool-call census", exc), file=sys.stderr)
         return 2
+    finally:
+        if engine is not None:
+            engine.dispose()
     if args.markdown:
         sys.stdout.write(markdown_report(out))
     else:

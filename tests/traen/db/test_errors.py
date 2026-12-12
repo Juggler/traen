@@ -84,3 +84,40 @@ def test_a_cyclic_chain_ends():
     a, b = RuntimeError("a"), RuntimeError("b")
     a.__context__, b.__context__ = b, a
     assert database_error(a) is None
+
+
+def _invalid_log() -> BaseException:
+    from pydantic import BaseModel, ConfigDict, ValidationError
+
+    class StoredLog(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        sport: str
+        minutes: int
+
+    try:
+        StoredLog.model_validate({"sport": "run", "minutes": "long", "title": "felt the knee again"})
+    except ValidationError as exc:
+        return exc
+    raise AssertionError("the log validated")
+
+
+def test_a_validation_error_is_named_by_its_model_and_places_never_its_inputs():
+    from traen.db.errors import failure_text
+
+    invalid = _invalid_log()
+    assert "felt the knee" in str(invalid)  # pydantic's own text quotes the input
+    text = safe_text(invalid)
+    assert text == "StoredLog failed validation: 2 errors (int_parsing at minutes; extra_forbidden at title)"
+    assert failure_text(invalid) == f"ValidationError: {text}"
+    assert loggable_traceback(invalid) is False
+
+
+@pytest.mark.parametrize("explicit", [True, False])
+def test_a_wrapper_that_copied_a_validation_error_is_withheld_and_one_with_its_own_words_kept(explicit):
+    invalid = _invalid_log()
+    copied = _chained(RuntimeError(f"could not transform: {invalid}"), invalid, explicit=explicit)
+    assert "felt the knee" not in safe_text(copied)
+    assert safe_text(copied).startswith("StoredLog failed validation")
+    own = _chained(RuntimeError("the stored log no longer reads"), invalid, explicit=explicit)
+    assert safe_text(own) == "the stored log no longer reads"
+    assert loggable_traceback(own) is False  # the traceback would print the validation error's text

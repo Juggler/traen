@@ -18,7 +18,10 @@ the point. `critical` means the feed itself is broken and a human has to act.
 sessions, not the mirror (`sync_health.ADHERENCE_CODES`): an athlete legitimately
 skipping a session produces the first, and wiring that to a red build would make the
 alert fire constantly and therefore be ignored — it is a question for the athlete, not
-an outage. They are printed apart, under `adherence`, as `sync_status` serves them.
+an outage. They are printed apart, under `adherence`, by code, severity and days only: their
+detail names the athlete's sessions (a planned session's title) and this output is the
+mirror-sync Job's log, which carries ids, counts and days, never the athlete's text
+(`sync_status` serves the detail to the athlete's own Claude).
 
 **A paused athlete's feed alarm is muted: their findings never fail it.** Pausing an
 athlete by hand (`traen users pause`, which sets ``users.routines_paused_at``) is how
@@ -56,17 +59,22 @@ from typing import Annotated, Optional
 import typer
 
 
-def _paused_subjects() -> dict[str, bool]:
-    """Every provisioned subject, and whether it is paused (``users.routines_paused_at`` set),
-    which mutes its feed alarm."""
+def _without_detail(finding: dict) -> dict:
+    """An adherence finding as the Job's log may carry it: its code, severity and days (the module
+    docstring); its detail names the athlete's sessions."""
+    return {k: v for k, v in finding.items() if k != "detail"}
+
+
+def _paused_athletes() -> set:
+    """The athlete ids of the provisioned users who are paused (``users.routines_paused_at`` set),
+    which mutes their feed alarm."""
     from sqlalchemy import select
 
     from traen.db.identity import User
     from traen.db.session import open_session
 
     with open_session() as s:
-        rows = s.execute(select(User.subject, User.routines_paused_at).order_by(User.subject))
-        return {subject: paused_at is not None for subject, paused_at in rows}
+        return set(s.execute(select(User.athlete_id).where(User.routines_paused_at.is_not(None))).scalars())
 
 
 def _privileges_exposed(as_json: bool) -> bool:
@@ -107,28 +115,28 @@ def doctor(
 ) -> None:
     """Report gaps in the athlete's data mirror — data that never arrived."""
     from traen.analytics.sync_health import check_sync_health
+    from traen.commands.subject import athlete_targets
     from traen.db.context import require_explicit_athlete, use_athlete
     from traen.db.errors import error_fields
     from traen.db.session import open_session
-    from traen.db.tenancy import UnknownSubjectError, resolve_athlete_id
 
     if bool(athlete) == all_athletes:
         raise typer.BadParameter("pass exactly one of --athlete <subject> or --all")
     require_explicit_athlete()
 
     fail_on = {"critical", "warn"} if strict else {"critical"}
-    paused = _paused_subjects()
-    targets = list(paused) if all_athletes else [athlete]
-    reports: list[dict] = []
+    paused = _paused_athletes()
+    # Under --all (the mirror-sync Job) each athlete is named by id, never by subject: the output is the Job's log.
+    targets = athlete_targets(None if all_athletes else athlete)
+    reports: list[tuple[str, dict]] = []  # (the athlete's name in the output, their JSON report)
     should_fail = False
     not_checked = False
-    for subject in targets:
-        try:
-            athlete_id = resolve_athlete_id(subject)
-        except UnknownSubjectError:
-            typer.echo(f"{subject}: not a provisioned user — skipping", err=True)
-            raise typer.Exit(2) from None
-        is_paused = paused.get(subject, False)
+    for name, athlete_id in targets:
+        if athlete_id is None:
+            typer.echo(f"{name}: not a provisioned user — skipping", err=True)
+            raise typer.Exit(2)
+        is_paused = athlete_id in paused
+        head = {"athlete": str(athlete_id), "paused": is_paused}
         try:
             with use_athlete(athlete_id), open_session() as session:
                 health = check_sync_health(session)
@@ -136,33 +144,37 @@ def doctor(
             if not all_athletes:
                 raise
             not_checked = True
-            reports.append({"subject": subject, "paused": is_paused, "check_failed": error_fields(exc)[0]})
+            reports.append((name, {**head, "check_failed": error_fields(exc)[0]}))
             continue
-        reports.append({"subject": subject, "paused": is_paused, **health.agent_view()})
+        view = health.agent_view()
+        if "adherence" in view:
+            view["adherence"] = [_without_detail(f) for f in view["adherence"]]
+        reports.append((name, {**head, **view}))
         if not is_paused and any(f.severity in fail_on for f in health.sync_findings):
             should_fail = True
 
     if as_json:
-        sys.stdout.write(json.dumps(reports) + "\n")
+        sys.stdout.write(json.dumps([r for _, r in reports]) + "\n")
         sys.stdout.flush()
     else:
-        for r in reports:
+        for name, r in reports:
             if "check_failed" in r:
-                typer.echo(f"{r['subject']}: [FAILED  ] the check raised {r['check_failed']} — not checked")
+                typer.echo(f"{name}: [FAILED  ] the check raised {r['check_failed']} — not checked")
                 continue
             findings = r.get("findings") or []
             adherence = r.get("adherence") or []
             if not findings:
-                typer.echo(f"{r['subject']}: OK — no gaps found")
+                typer.echo(f"{name}: OK — no gaps found")
             else:
                 note = " (feed alarm muted — not failing)" if r["paused"] else ""
-                typer.echo(f"{r['subject']}:{note}")
+                typer.echo(f"{name}:{note}")
                 for f in findings:
                     typer.echo(f"  [{f['severity'].upper():8}] {f['code']}: {f['detail']}")
             if adherence:
                 typer.echo("  adherence (the athlete's sessions; never fails the check):")
                 for f in adherence:
-                    typer.echo(f"  [{f['severity'].upper():8}] {f['code']}: {f['detail']}")
+                    days = f.get("dates") or []
+                    typer.echo(f"  [{f['severity'].upper():8}] {f['code']}: {len(days)} day(s): {', '.join(days)}")
 
     if _privileges_exposed(as_json):
         should_fail = True

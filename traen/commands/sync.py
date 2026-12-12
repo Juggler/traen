@@ -12,26 +12,18 @@ import sys
 from typing import Annotated, Optional
 
 import typer
-from sqlalchemy import select
-
-
-def _all_subjects() -> list[str]:
-    from traen.db.identity import User
-    from traen.db.session import open_session
-
-    with open_session() as s:
-        return list(s.execute(select(User.subject).order_by(User.subject)).scalars())
 
 
 class _Skipped(Exception):
     """The athlete's pull did not run and did not fail: another pull for them was landing."""
 
 
-def _sync_one(subject: str, athlete_id, days: int | None) -> dict | None:
+def _sync_one(name: str, athlete_id, days: int | None) -> dict | None:
     """One athlete's pull, in their scope: its stats (what arrived, by key, is the tool's to name),
     or None after saying on stderr why it failed. Raises ``_Skipped`` while another pull for the
     athlete (the dashboard's, the ``sync_now`` tool's) holds their pull lock: that pull lands the
-    same data, so the skip is said on stderr and is not a failure."""
+    same data, so the skip is said on stderr and is not a failure. ``name`` is how the output names
+    the athlete (``traen.commands.subject.athlete_targets``)."""
     from traen.db.context import use_athlete
     from traen.db.errors import safe_text
     from traen.garmin.service import GarminNotOnboarded, PullAlreadyRunning, sync_current_athlete
@@ -43,15 +35,15 @@ def _sync_one(subject: str, athlete_id, days: int | None) -> dict | None:
         stats.pop("arrived", None)
         return stats
     except PullAlreadyRunning:
-        typer.echo(f"{subject}: a pull is already running — skipped", err=True)
+        typer.echo(f"{name}: a pull is already running — skipped", err=True)
         raise _Skipped from None
     except GarminNotOnboarded:
-        typer.echo(f"{subject}: no Garmin credentials — run `traen garmin onboard {subject}`", err=True)
+        typer.echo(f"{name}: no Garmin credentials — run `traen garmin onboard` for them", err=True)
     except GarminAuthError as exc:
-        typer.echo(f"{subject}: {exc}", err=True)
+        typer.echo(f"{name}: {safe_text(exc)}", err=True)
     except Exception as exc:  # noqa: BLE001 — one athlete must never abort the rest
         # The Job's log keeps this line: never a database error's text (traen.db.errors).
-        typer.echo(f"{subject}: sync failed: {safe_text(exc)}", err=True)
+        typer.echo(f"{name}: sync failed: {safe_text(exc)}", err=True)
     return None
 
 
@@ -66,9 +58,9 @@ def sync(
 ) -> None:
     """Pull activities and wellness from Garmin into Postgres and compute training
     metrics. Idempotent: re-running never duplicates data. Run before any analysis."""
+    from traen.commands.subject import athlete_targets
     from traen.db.context import require_explicit_athlete
     from traen.db.locks import athlete_batch
-    from traen.db.tenancy import UnknownSubjectError, resolve_athlete_id
     from traen.pages.rebuild import rebuild_pages
 
     if bool(athlete) == all_athletes:
@@ -77,8 +69,9 @@ def sync(
     # fall back to the CLI's default tenant.
     require_explicit_athlete()
 
-    targets = _all_subjects() if all_athletes else [athlete]
-    results: list[dict] = []
+    # Under --all (the mirror-sync Job) each athlete is named by id, never by subject: the output is the Job's log.
+    targets = athlete_targets(None if all_athletes else athlete)
+    results: list[tuple[str, dict]] = []  # (the athlete's name in the output, their JSON entry)
     failures = 0
     # One CLI sync at a time, machine-wide (advisory lock, see traen/db/locks.py):
     # serializes overlapping mirror-sync fires — the job the retired sync.yml's
@@ -88,11 +81,9 @@ def sync(
     from traen.db.locks import SYNC_RUN_LOCK_KEY, hold_advisory_lock
 
     with hold_advisory_lock(SYNC_RUN_LOCK_KEY, lock_timeout_s=20 * 60, what="sync"):
-        for subject in targets:
-            try:
-                athlete_id = resolve_athlete_id(subject)
-            except UnknownSubjectError:
-                typer.echo(f"{subject}: not a provisioned user — skipping", err=True)
+        for name, athlete_id in targets:
+            if athlete_id is None:
+                typer.echo(f"{name}: not a provisioned user — skipping", err=True)
                 failures += 1
                 continue
             # The athlete's batch: the pull, then their opened pages rebuilt here, on this
@@ -100,7 +91,7 @@ def sync(
             # still have written, so the rebuild runs either way; a page already current is skipped.
             with athlete_batch(athlete_id):
                 try:
-                    result = _sync_one(subject, athlete_id, days)
+                    result = _sync_one(name, athlete_id, days)
                 except _Skipped:
                     # No rebuild over a pull still writing: the web's page rebuilder takes that
                     # pull's writes once no batch holds the athlete (traen/app/page_rebuilder.py).
@@ -109,15 +100,15 @@ def sync(
             if result is None:
                 failures += 1
                 continue
-            results.append({"subject": subject, **result})
+            results.append((name, {"athlete": str(athlete_id), **result}))
 
     if as_json:
-        sys.stdout.write(json.dumps(results) + "\n")
+        sys.stdout.write(json.dumps([r for _, r in results]) + "\n")
         sys.stdout.flush()
     else:
-        for r in results:
+        for name, r in results:
             line = (
-                f"{r['subject']}: {r['new_activities']} new activities, "
+                f"{name}: {r['new_activities']} new activities, "
                 f"{r['transformed']} transformed, {r['wellness_days']} wellness days"
             )
             if r.get("transform_failed"):

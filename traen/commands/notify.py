@@ -82,14 +82,10 @@ def notify_remind(
     send nothing), 2 when an athlete's reminder raised, in the read or the push (the others still
     ran); a device that refused a push is the profile card's to show, not a failed run.
     """
-    from sqlalchemy import select
-
+    from traen.commands.subject import athlete_targets
     from traen.config import get_settings
     from traen.db.context import require_explicit_athlete, use_athlete
     from traen.db.errors import error_fields
-    from traen.db.identity import User
-    from traen.db.session import open_session
-    from traen.db.tenancy import UnknownSubjectError, resolve_athlete_id
     from traen.integrations import webpush
     from traen.notifications.evening import remind_open_check_ins
 
@@ -100,27 +96,24 @@ def notify_remind(
         typer.echo("push is not configured (VAPID_PRIVATE_KEY / VAPID_SUBJECT): nothing can be sent", err=True)
         raise typer.Exit(1)
 
-    if all_athletes:
-        with open_session() as s:
-            targets = list(s.execute(select(User.subject).order_by(User.subject)).scalars())
-    else:
-        targets = [athlete]
+    # Under --all (the evening-push Job) each athlete is named by id, never by subject: the output is the Job's log.
+    targets = athlete_targets(None if all_athletes else athlete)
     failed = with_open = reminded = 0
-    for subject in targets:
-        try:
-            with use_athlete(resolve_athlete_id(subject)):
-                outcome = remind_open_check_ins(dry_run=dry_run)
-        except UnknownSubjectError:
-            typer.echo(f"{subject}: not a provisioned user — skipping", err=True)
+    for name, athlete_id in targets:
+        if athlete_id is None:
+            typer.echo(f"{name}: not a provisioned user — skipping", err=True)
             failed += 1
             continue
+        try:
+            with use_athlete(athlete_id):
+                outcome = remind_open_check_ins(dry_run=dry_run)
         except Exception as exc:  # noqa: BLE001 - one athlete's failure, by its type only; the rest still run
             if not all_athletes:
                 raise
             failed += 1
-            typer.echo(f"{subject}: [FAILED] the read raised {error_fields(exc)[0]} — not reminded")
+            typer.echo(f"{name}: [FAILED] the read raised {error_fields(exc)[0]} — not reminded")
             continue
-        line = f"{subject}: {outcome.day} {outcome.local_time}"
+        line = f"{name}: {outcome.day} {outcome.local_time}"
         if outcome.skipped == "not evening":
             typer.echo(f"{line} · not evening there: not reminded")
             continue
@@ -131,7 +124,7 @@ def notify_remind(
             line += f" · {outcome.skipped}"
         elif push is not None and push.skipped and push.skipped.startswith("error"):
             failed += 1  # notify never raises: a crash in its read or record step comes back as this
-            line = f"{subject}: [FAILED] the push {push.skipped} — whether it reached a device is unknown"
+            line = f"{name}: [FAILED] the push {push.skipped} — whether it reached a device is unknown"
         elif push is not None and push.skipped:
             line += f" · nothing sent: {push.skipped}"
         elif push is not None:

@@ -83,7 +83,10 @@ def install_recorder(path: Path) -> None:
     """Record every sample the live model returns, or the error it ended in."""
     real = swim_parse._one_sample
     positions = _Positions()
-    out = path.open("a", encoding="utf-8")
+
+    def _append(line: str) -> None:
+        with path.open("a", encoding="utf-8") as out:  # opened per sample: no handle outlives the run
+            out.write(line + "\n")
 
     async def _one_sample(prompt: str, *, subject: str, model_ref: str, client=None):
         case, repeat = _CASE.get()
@@ -91,11 +94,9 @@ def install_recorder(path: Path) -> None:
         try:
             parsed = await real(prompt, subject=subject, model_ref=model_ref, client=client)
         except Exception as exc:
-            out.write(json.dumps({**row, "error": type(exc).__name__, "message": safe_text(exc)}) + "\n")
-            out.flush()
+            _append(json.dumps({**row, "error": type(exc).__name__, "message": safe_text(exc)}))
             raise
-        out.write(json.dumps({**row, "parsed": parsed.model_dump(mode="json")}, ensure_ascii=False) + "\n")
-        out.flush()
+        _append(json.dumps({**row, "parsed": parsed.model_dump(mode="json")}, ensure_ascii=False))
         return parsed
 
     swim_parse._one_sample = _one_sample

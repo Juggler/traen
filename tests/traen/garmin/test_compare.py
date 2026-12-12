@@ -210,7 +210,7 @@ def test_a_device_the_fit_does_not_name_is_counted(athlete):
     assert acts["listing"]["fields"] == {"deviceId (not in official)": 1}
 
 
-def test_the_command_prints_one_line_per_athlete_by_position(athlete, monkeypatch):
+def test_the_command_prints_one_line_per_athlete_by_id(athlete, monkeypatch):
     from typer.testing import CliRunner
 
     from traen.cli import app
@@ -222,5 +222,5 @@ def test_the_command_prints_one_line_per_athlete_by_position(athlete, monkeypatc
     result = CliRunner().invoke(app, ["garmin", "compare", "--all", "--days", "5"])
     assert result.exit_code == 0, result.output
     lines = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
-    assert lines == [{"event": "garmin_personal_compare", "athlete": 0, "clean": True, "days_asked": 5}]
+    assert lines == [{"event": "garmin_personal_compare", "athlete": str(athlete), "clean": True, "days_asked": 5}]
     assert "luka@example.com" not in result.output
