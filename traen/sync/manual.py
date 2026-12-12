@@ -41,6 +41,7 @@ from traen.schemas.activity_detail import is_activity_key
 from traen.schemas.manual_activity import MAX_LOGGED_LOAD, MAX_LOGGED_MINUTES, ManualActivityLog
 from traen.schemas.strength import StrengthCompletionLog, StrengthSetActual, StrengthSetComparison
 from traen.schemas.swim_report import SwimReport
+from traen.sync.plan_match import lock_plan_week, self_report_day
 from traen.sync.service import SyncService
 from traen.timezone import athlete_day, athlete_today, athlete_zone
 from traen.transformers.garmin import recorded_swim_minutes
@@ -483,8 +484,13 @@ def refreeze_strength_plan_loads(db: Session, *, write: bool) -> StrengthRefreez
             ))
             rewrites.append((raw, load))
     # Written after the memo closes: the transform's own reads must see each row as written. Only
-    # the load moves; the rest of the stored payload stays as it was.
-    for raw, load in rewrites if write else ():
+    # the load moves; the rest of the stored payload stays as it was. Each tick's week is taken
+    # before its raw is rewritten, in day order, and held to the caller's commit (the lock order,
+    # `plan_match.lock_plan_week`).
+    zone = athlete_zone()
+    days = {raw.id: self_report_day(raw, zone) for raw, _ in rewrites}
+    for raw, load in sorted(rewrites, key=lambda r: (days[r[0].id], r[0].provider_activity_id)) if write else ():
+        lock_plan_week(db, days[raw.id])
         raw.raw_data = {**raw.raw_data, "load_score": load}
         raw.processed = False
         SyncService(db, match_plan=True).transform_one(raw)
@@ -1146,6 +1152,9 @@ def materialize_completion(
         })
 
     apply_capture = with_capture if (strength is not None or swim_report is not None) else None
+    # The session's week before anything the tick holds: the self-report a capture rewrites, the
+    # detached record and the kept log below (the lock order, `plan_match.lock_plan_week`).
+    lock_plan_week(db, session_date)
     existing = _existing_completion(db, session_id, apply_capture)
     if existing is not None:
         return existing

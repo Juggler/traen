@@ -6,7 +6,7 @@ Returns the matched session's id (a ``SessionMatch``). A candidate is:
 and an activity with neither is unplanned (a different sport is never a candidate).
 
 Week-local: the candidates are the sessions of the activity's own ISO week, the
-only week the callers hand in (``traen.plan.match_source.prescribed_sessions_for_date``),
+only week the callers hand in (``traen.plan.match_source.prescribed_sessions_in``),
 so ±1 day never crosses a week boundary. A Sunday session done on the Monday after,
 or a Monday session done the Sunday before, is no candidate, and the week reader,
 which claims only its own week's activities (``traen.analytics.week``), agrees.

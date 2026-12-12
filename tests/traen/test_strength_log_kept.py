@@ -973,6 +973,9 @@ def test_two_ticks_at_once_restore_once(athlete, client, older):
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(manual, "newest_withdrawn_log", barriered)
+        # The tick's week lock queues the two before either looks (`plan_match.lock_plan_week`);
+        # lifted, so that they do race to the row.
+        patch.setattr(manual, "lock_plan_week", lambda _db, _day: True)
         threads = [_concurrently(lambda n=name: request(n)) for name in ("a", "b")]
         for thread in threads:
             thread.start()

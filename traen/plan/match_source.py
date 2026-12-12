@@ -4,7 +4,8 @@
 loads that week from the plan store (through ``traen.plan.loader``), and
 converts each :class:`PlannedSession` into the plain-dict shape that
 :func:`traen.transformers.matching.match_session` and the interval-adherence
-comparator (:mod:`traen.analytics.adherence`) consume.
+comparator (:mod:`traen.analytics.adherence`) consume; ``prescribed_sessions_in``
+is the same read in the plan match's own session, under its week lock.
 
 **The activity link is the session's own id** (``PlanSession.id``, ``s_…``):
 what ``ActivityResult.planned_session_id``, ``RawActivity.completion_claim`` and
@@ -40,7 +41,7 @@ from sqlalchemy.orm import Session
 
 from traen.db.coach_models import PlanSession
 from traen.plan.dates import WEEKDAY_INDEX, iso_week_of, week_monday
-from traen.plan.loader import load_week_file
+from traen.plan.loader import load_week_file, load_week_in
 from traen.plan.schema import PlannedSession
 
 
@@ -118,6 +119,18 @@ def planned_session_to_dict(iso_week: str, session: PlannedSession) -> dict[str,
         # general_info.test_protocol_id.
         "generated_data": dump,
     }
+
+
+def prescribed_sessions_in(db: Session, activity_date: _dt.date) -> list[dict[str, Any]]:
+    """:func:`prescribed_sessions_for_date`, read in ``db`` as it stands now (``loader.load_week_in``):
+    the plan match's read, under the week lock its transaction holds
+    (``traen.sync.plan_match.lock_plan_week``), so no plan write can change the week it reads before
+    that transaction commits."""
+    iso_week = iso_week_of(activity_date)
+    week_file = load_week_in(db, iso_week)
+    if week_file is None:
+        return []
+    return [planned_session_to_dict(iso_week, s) for s in week_file.sessions]
 
 
 def prescribed_sessions_for_date(activity_date: _dt.date) -> list[dict[str, Any]]:
