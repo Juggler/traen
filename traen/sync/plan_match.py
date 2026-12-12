@@ -72,7 +72,8 @@ def lock_plan_week(db: Session, day: date) -> bool:
       matcher's best-effort ``try``: the activity's savepoint rolls back whole, so nothing is stored
       unlinked or linked without the lock, and its raw stays unprocessed, which the next pass transforms
       and matches (it reads every unprocessed raw). A request (``log_activity``, the dashboard's tick, a
-      report write) fails and is sent again.
+      report write) writes nothing and answers busy, to be sent again: a tool ``BUSY``
+      (``app.tools.plan_gate.refused_when_busy``), the dashboard 503 (``app.interactions_api.busy_as_503``).
     - **Lock order.** Plan writes take the athlete's item lock, then week rows in sorted order, and never
       an activity's rows, so a link writer waiting for a week holds nothing a plan write waits for. Among
       link writers: a recording's raw, then its week, then the post-session records, self-reports' raws

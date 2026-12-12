@@ -5,7 +5,7 @@ loads that week from the plan store (through ``traen.plan.loader``), and
 converts each :class:`PlannedSession` into the plain-dict shape that
 :func:`traen.transformers.matching.match_session` and the interval-adherence
 comparator (:mod:`traen.analytics.adherence`) consume; ``prescribed_sessions_in``
-is the same read in the plan match's own session, under its week lock.
+is the same read in the transform's own session, under its week lock.
 
 **The activity link is the session's own id** (``PlanSession.id``, ``s_…``):
 what ``ActivityResult.planned_session_id``, ``RawActivity.completion_claim`` and
@@ -123,9 +123,9 @@ def planned_session_to_dict(iso_week: str, session: PlannedSession) -> dict[str,
 
 def prescribed_sessions_in(db: Session, activity_date: _dt.date) -> list[dict[str, Any]]:
     """:func:`prescribed_sessions_for_date`, read in ``db`` as it stands now (``loader.load_week_in``):
-    the plan match's read, under the week lock its transaction holds
-    (``traen.sync.plan_match.lock_plan_week``), so no plan write can change the week it reads before
-    that transaction commits."""
+    the transform's read (the plan match, and the pick-up of what an un-tick left), under the week lock
+    its transaction holds (``traen.sync.plan_match.lock_plan_week``), so no plan write can change the
+    week it reads before that transaction commits."""
     iso_week = iso_week_of(activity_date)
     week_file = load_week_in(db, iso_week)
     if week_file is None:

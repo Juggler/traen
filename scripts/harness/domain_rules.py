@@ -1016,14 +1016,14 @@ PLAN_LINK_CALLERS = {
     "pick_up_detached_report": {("traen/sync/service.py", "_transform_raw")},
 }
 #: (module, function, the call the week lock precedes, whether the lock must sit outside every
-#: ``try`` of the function): the match before its plan read, outside its best-effort ``try``; the
-#: supersession verdict before it judges; and the writers that hold a self-report's rows before its
-#: transform, which take its week first (the lock order).
+#: ``try`` of the function): the match and the tick before their plan read, the match's outside its
+#: best-effort ``try``; the supersession verdict before it judges; and the writers that hold a
+#: self-report's rows before its transform, which take its week first (the lock order).
 PLAN_LINK_LOCKS = (
     ("traen/sync/plan_match.py", "match_and_score_adherence", "prescribed_sessions_in", True),
     ("traen/sync/service.py", "_judge_after_pass", "supersede_overlapping_manual", False),
     ("traen/sync/service.py", "_transform_unprocessed", "_transform_raw", False),
-    ("traen/sync/manual.py", "materialize_completion", "_existing_completion", False),
+    ("traen/sync/manual.py", "materialize_completion", "find_plan_session", False),
     ("traen/sync/manual.py", "refreeze_strength_plan_loads", "transform_one", False),
     ("traen/interactions/session_report_write.py", "put_session_report", "carried_words", False),
     ("traen/sync/activity_flags.py", "_lock", "execute", False),

@@ -16,6 +16,7 @@ import threading
 
 import pytest
 import time_machine
+from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError
 
@@ -26,6 +27,8 @@ from tests.traen.plan_seed import seed_week
 from traen.analytics.executed_sessions import executed_reader
 from traen.analytics.zones_view import anchor_reader
 from traen.app import tools
+from traen.app.server import build_app
+from traen.app.surface import use_tool_caller
 from traen.coach.write import PastOrDoneRefused, put_sessions
 from traen.coach.write import put as put_module
 from traen.db import scoped
@@ -38,12 +41,16 @@ from traen.db.tenancy import athlete_context, provision_user, use_subject
 from traen.enums import SportType
 from traen.interactions.input_log import APP
 from traen.interactions.session_report_write import put_session_report
+from traen.refusal import CodedRefused
 from traen.schemas.manual_activity import ManualActivityLog
 from traen.schemas.plan_sessions import SessionPut
 from traen.schemas.session_report import SessionReportPatch
 from traen.sync.activity_flags import FlagRequest, flag_activity
-from traen.sync.manual import log_manual_activity, materialize_completion, remove_completion
+from traen.sync.manual import ManualLogError, log_manual_activity, materialize_completion, remove_completion
 from traen.sync.service import SyncService
+
+#: Production's tenancy mode: the dashboard's routes and the tools run here (``conftest.runs_fail_closed``).
+pytestmark = pytest.mark.fail_closed
 
 SUBJECT = "github|match-lock"
 UTC = dt.timezone.utc
@@ -289,6 +296,33 @@ def test_a_report_on_a_self_report_waits_for_its_week_before_it_holds_the_record
         assert s.execute(select(SessionReport.session_rpe)).scalar_one() == 7
 
 
+def test_a_report_that_waits_while_a_sync_supersedes_its_self_report_lands_on_the_recording(clock):
+    """A record write on a self-report waits for its week while a sync holds it, supersedes the self-report
+    and moves its record onto the recording. The write reads the self-report again under the lock and
+    writes the recording's record (``raw_for_key``, BH-12). Read before the wait, it put the words on a new
+    record of the superseded raw, which no read joins."""
+    key = _log_run()
+    with use_athlete(_athlete()), open_session() as s:
+        put_session_report(s, key, SessionReportPatch(session_rpe=5, notes="felt steady"), source=APP)
+    _seed_run()
+    with use_athlete(_athlete()), session_scope(get_engine()) as sync:
+        recording = sync.execute(
+            select(RawActivity).where(RawActivity.provider_activity_id == "mlock-run")
+        ).scalar_one()
+        SyncService(sync, match_plan=True).transform_one(recording)
+        thread, done, out = _in_thread(lambda: _report(key, 7))
+        waited = not done.wait(_WAIT_S)
+    thread.join(_TIMEOUT_S)
+    assert waited, "the record write did not wait for the self-report's week"
+    assert out == [None]
+    with use_athlete(_athlete()), open_session() as s:
+        records = s.execute(
+            select(RawActivity.provider_activity_id, SessionReport.session_rpe, SessionReport.notes)
+            .join(SessionReport, SessionReport.raw_activity_id == RawActivity.id)
+        ).all()
+    assert records == [("mlock-run", 7, "felt steady")]
+
+
 def test_a_tick_waits_for_its_week_before_it_holds_what_an_untick_left(clock):
     """The tick takes its session's week before the detached record it brings back: the sync holds the
     week when a recording of that session picks the same record up."""
@@ -344,3 +378,84 @@ def test_a_flag_on_a_self_report_waits_for_its_week_before_it_holds_the_raw(cloc
     assert raw_free, "the flag held the self-report's raw while it waited for the week"
     assert out == [key]
     assert _links() == {key: RUN}
+
+
+def _tick():
+    with use_athlete(_athlete()), open_session() as s:
+        return materialize_completion(s, RUN)
+
+
+@pytest.mark.parametrize("before, to, booked", [
+    ("2026-09-25", "2026-09-23", "2026-09-23"),
+    (None, "2026-09-26", None),
+], ids=["moved-to-today", "moved-past-today"])
+def test_a_tick_reads_its_session_once_it_holds_the_week(monkeypatch, clock, before, to, booked):
+    """A plan write moves the session while the tick waits for its week. The tick reads the session under the
+    lock: one moved to today is booked today, one moved past today is refused (BH-49). Read before the lock,
+    the Friday session moved to today was refused as a day ahead, and today's moved to Saturday was booked
+    today, done before its day."""
+    if before is not None:
+        assert _move(RUN, before).changed is True
+    real, calls, tick = put_module.guard_past_or_done, [], {}
+
+    def guard_then_tick(*args, **kwargs):
+        record = real(*args, **kwargs)
+        calls.append(kwargs.get("kept"))
+        if len(calls) == 2:  # the check under the week locks, inside the write's transaction
+            thread, done, out = _in_thread(_tick)
+            tick["run"] = (thread, not done.wait(_WAIT_S), out)
+        return record
+
+    monkeypatch.setattr(put_module, "guard_past_or_done", guard_then_tick)
+    assert _move(RUN, to).changed is True
+    thread, waited, out = tick["run"]
+    thread.join(_TIMEOUT_S)
+    assert waited, "the tick did not wait for the week the plan write held"
+    if booked is None:
+        assert isinstance(out[0], ManualLogError) and "after today" in str(out[0]), out
+        assert _links() == {}
+    else:
+        assert not isinstance(out[0], BaseException), out
+        assert out[0].date == booked
+        assert _links() == {out[0].activity_key: RUN}
+
+
+# ── a wait that runs out answers busy ────────────────────────────────────────
+
+
+def _records_and_raws() -> tuple[int, int]:
+    with use_athlete(_athlete()), open_session() as s:
+        return (s.execute(select(func.count()).select_from(SessionReport)).scalar_one(),
+                s.execute(select(func.count()).select_from(RawActivity)).scalar_one())
+
+
+def test_a_log_or_record_tool_that_waits_out_its_bound_answers_busy(monkeypatch, clock):
+    """``log_activity`` and ``record_session_report`` wait for a held week no longer than the bound, and answer
+    BUSY with nothing written, as a plan write does (``plan_gate.refused_when_busy``); they answered the bare
+    database error."""
+    key = _log_run()
+    monkeypatch.setattr(scoped, "LOCK_WAIT", "300ms")
+    with use_athlete(_athlete()), session_scope(get_engine()) as holder:
+        assert scoped.lock_week(holder, WEEK) is not None
+        with use_subject(SUBJECT), use_tool_caller("chat"):
+            with pytest.raises(CodedRefused, match="^BUSY: "):
+                tools.log_activity("run", "Easy run", "2026-09-23", 30, rpe=6, allow_duplicate=True)
+            with pytest.raises(CodedRefused, match="^BUSY: "):
+                tools.record_session_report(key, {"session_rpe": 6})
+        holder.rollback()
+    assert _records_and_raws() == (0, 1)
+
+
+def test_a_tick_or_report_that_waits_out_its_bound_answers_503(monkeypatch, clock):
+    """The dashboard's tick and report form answer 503 to a lock wait that ran out, with nothing written, so
+    the dashboard sends them again (``interactions_api.busy_as_503``); they answered 500."""
+    key = _log_run()
+    monkeypatch.setattr(scoped, "LOCK_WAIT", "300ms")
+    monkeypatch.setenv("DEV_SUBJECT", SUBJECT)
+    with TestClient(build_app()) as client, use_athlete(_athlete()), session_scope(get_engine()) as holder:
+        assert scoped.lock_week(holder, WEEK) is not None
+        tick = client.put(f"/api/sessions/{RUN}/completion", json={"completed": True})
+        report = client.put(f"/api/activities/{key}/report", json={"session_rpe": 6})
+        holder.rollback()
+    assert (tick.status_code, report.status_code) == (503, 503), (tick.text, report.text)
+    assert _records_and_raws() == (0, 1)

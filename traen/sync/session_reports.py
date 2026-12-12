@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from traen.db.errors import loggable_traceback, safe_text
 from traen.db.models import ActivityResult, RawActivity
-from traen.plan.match_source import prescribed_sessions_for_date
+from traen.plan.match_source import prescribed_sessions_in
 from traen.sync.strength_capture import apply_strength_capture
 from traen.sync.supersession import is_the_planned_session
 from traen.sync.transform import swim_clock
@@ -188,7 +188,7 @@ def _attach_waiting_report(db: Session, activity: ActivityResult, raw: RawActivi
     if link not in waiting:
         return
     planned = next(
-        (s for s in prescribed_sessions_for_date(athlete_day(activity.started_at, zone)) if s["id"] == link),
+        (s for s in prescribed_sessions_in(db, athlete_day(activity.started_at, zone)) if s["id"] == link),
         None,
     )
     if planned is None:

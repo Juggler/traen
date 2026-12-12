@@ -12,6 +12,7 @@ appears unbidden, and a skipped record produces no follow-up ask.
 
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from traen.db.models import RawActivity
@@ -114,7 +115,20 @@ def put_session_report(
 
     raw = raw_for_key(db, activity_key)
     if raw.provider == "manual" and raw.superseded_by is None and patch.model_fields_set & _WORD_FIELDS:
-        lock_plan_week(db, self_report_day(raw, athlete_zone()))
+        # A sync may supersede the self-report while this waits for its week, and moves its record
+        # onto the recording under that lock: so the raw is read again under it, and a superseded one
+        # hands the write to its recording (`raw_for_key`, BH-12). That path takes the recording's raw,
+        # which the sync takes before the week, so the week is taken in a savepoint and let go (rolled
+        # back) before the switch; a self-report still live keeps it to the commit.
+        with db.begin_nested() as week:
+            lock_plan_week(db, self_report_day(raw, athlete_zone()))
+            raw = db.execute(
+                select(RawActivity).where(RawActivity.id == raw.id).execution_options(populate_existing=True)
+            ).scalar_one()
+            if raw.superseded_by is not None:
+                week.rollback()
+        if raw.superseded_by is not None:
+            raw = raw_for_key(db, activity_key)
     # Asked before the record is read or written: when it finds a carried copy it takes the
     # recording raw's lock, and the sync takes that lock before the record.
     carried = carried_words(db, raw, frozenset(patch.model_fields_set) & _WORD_FIELDS)

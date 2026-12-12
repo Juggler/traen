@@ -86,8 +86,9 @@ def refused(tool: str, code: str, message: str) -> CodedRefused:
 
 @contextmanager
 def refused_when_busy(tool: str) -> Iterator[None]:
-    """A plan write whose wait for a lock ran out, as ``BUSY``. Its one transaction rolled back, so
-    nothing was written and the same call may be sent again."""
+    """A write whose wait for a lock ran out, as ``BUSY``: a plan write's, or a tool's that links an activity to
+    its session (``traen.sync.plan_match.lock_plan_week``). Its one transaction rolled back, so nothing was
+    written and the same call may be sent again."""
     try:
         yield
     except DBAPIError as exc:

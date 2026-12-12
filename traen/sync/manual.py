@@ -753,17 +753,24 @@ def _delete_rows_for_raw(db: Session, raw: RawActivity) -> dict:
 # ── dashboard completion (planned session → manual row) ─────────────────────
 
 
-def find_plan_session(db: Session, session_id: str):
+def find_plan_session(db: Session, session_id: str, *, as_it_stands: bool = False):
     """Locate a plan session by its ``s_…`` id: ``(match_dict, planned_session)`` or ``None``.
 
     Read in the caller's session, so a session it has written and not committed is found, and
     only the session's own week is loaded and validated (``plan.loader.load_weeks``, which
-    shares the per-week request memo)."""
-    from traen.plan.loader import load_weeks, session_week
+    shares the per-week request memo). ``as_it_stands`` reads the week with no memo
+    (``plan.loader.load_week_in``), for a caller that holds its lock."""
+    from traen.plan.loader import load_week_in, load_weeks, session_week
     from traen.plan.match_source import planned_session_to_dict
 
     iso_week = session_week(db, session_id)
-    for week in load_weeks(db, [iso_week]) if iso_week is not None else ():
+    if iso_week is None:
+        weeks = []
+    elif as_it_stands:
+        weeks = [week for week in (load_week_in(db, iso_week),) if week is not None]
+    else:
+        weeks = load_weeks(db, [iso_week])
+    for week in weeks:
         for s in week.sessions:
             if s.id == session_id:
                 return planned_session_to_dict(week.iso_week, s), s
@@ -1084,10 +1091,22 @@ def materialize_completion(
     future-dated activity headed every recent list. The SPA does not offer the toggle
     there (``web/src/lib/sessionView.js``); this is the refusal behind it, for the tick
     and for both captures, which are completions too."""
-    found = find_plan_session(db, session_id)
+    from traen.plan.dates import week_monday
+    from traen.plan.loader import session_week
+
+    # The session's week before the plan is read and before anything else the tick holds (the lock
+    # order, `plan_match.lock_plan_week`), then the session as it stands under it: a plan write that
+    # moved it while the tick waited has committed, and its day is the one refused or booked below.
+    # One moved to another week meanwhile is refused, to be ticked again under that week's lock.
+    iso_week = session_week(db, session_id)
+    if iso_week is not None:
+        lock_plan_week(db, week_monday(iso_week))
+    found = find_plan_session(db, session_id, as_it_stands=True)
     if found is None:
         raise NoPlanSession(f"no plan session with id {session_id!r}")
     d, session = found
+    if iso_week is None or d["week_start"] != week_monday(iso_week):
+        raise ManualLogError("this session moved to another week while it was being marked; mark it again")
     session_date = d["week_start"] + dt.timedelta(days=d["day_of_week"])
     refuse_a_day_ahead(session_date, what="this session is planned for")
     if strength is not None and d["session_type"] != SportType.STRENGTH.value:
@@ -1152,9 +1171,6 @@ def materialize_completion(
         })
 
     apply_capture = with_capture if (strength is not None or swim_report is not None) else None
-    # The session's week before anything the tick holds: the self-report a capture rewrites, the
-    # detached record and the kept log below (the lock order, `plan_match.lock_plan_week`).
-    lock_plan_week(db, session_date)
     existing = _existing_completion(db, session_id, apply_capture)
     if existing is not None:
         return existing
