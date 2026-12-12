@@ -46,7 +46,7 @@ def _logged_exception(exc_info: object) -> BaseException | None:
 
 def withhold_database_text(_logger, _method: str, event_dict: dict) -> dict:
     """structlog processor: a logged exception whose traceback ``loggable_traceback`` withholds
-    (a database error on its chain, or a message quoting a connection string) loses its traceback
+    (a database or validation error on its chain, or a message quoting a connection string) loses its traceback
     and keeps its type and SQLSTATE, as ``withheld`` (a key of its own: a line's ``error`` often
     names the type alone). Any other exception is logged as it was."""
     exc = _logged_exception(event_dict.get("exc_info"))

@@ -79,6 +79,34 @@ def test_doctor_all_names_each_athlete_by_id(monkeypatch):
     assert {r["athlete"] for r in json.loads(as_json.stdout)} == {str(one), str(two)}
 
 
+def test_doctor_all_prints_an_adherence_finding_by_its_days_never_its_sessions_titles(monkeypatch):
+    """The adherence detail names the athlete's sessions; the Job's log carries the code and days only."""
+    from traen.analytics import sync_health
+
+    one, two = _two_athletes()
+    title = "Tempo run with a friend (sore calf)"
+    skipped = sync_health.SyncFinding(
+        code="PLANNED_NOT_RECORDED", severity="warn",
+        detail=f"1 planned session(s) have no activity matched to them: 2026-10-12 {title}.",
+        dates=[dt.date(2026, 10, 12)],
+    )
+    monkeypatch.setattr(
+        sync_health, "check_sync_health",
+        lambda session: sync_health.SyncHealth(checked_on=dt.date(2026, 10, 15), findings=[skipped]),
+    )
+    runner = CliRunner()
+
+    result = runner.invoke(app, ["doctor", "--all"])
+    assert result.exit_code == 0, result.output
+    assert title not in result.output and "sore calf" not in result.output, result.output
+    assert "PLANNED_NOT_RECORDED: 1 day(s): 2026-10-12" in result.output
+
+    as_json = runner.invoke(app, ["doctor", "--all", "--json"])
+    assert "sore calf" not in as_json.output, as_json.output
+    reports = json.loads(as_json.stdout)
+    assert [f["dates"] for r in reports for f in r["adherence"]] == [["2026-10-12"], ["2026-10-12"]]
+
+
 def test_notify_remind_all_names_each_athlete_by_id(monkeypatch):
     from traen.notifications import evening
 

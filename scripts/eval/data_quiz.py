@@ -1491,6 +1491,7 @@ def main(argv: list[str] | None = None) -> int:
     if prepared is None:
         return 2
     out, subject = prepared
+    engine = None
     try:
         engine = read_only_engine(census_dsn())
         expected, meta = expected_answers(engine, subject, [t.id for t in tasks], args.today)
@@ -1500,6 +1501,9 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as exc:  # noqa: BLE001 — the type and SQLSTATE only: libpq's text quotes the DSN
         print(failure_line("data quiz expected answers", exc), file=sys.stderr)
         return 2
+    finally:
+        if engine is not None:
+            engine.dispose()  # its pool, so no connection is left for the collector
     w = meta["windows"]
     today = _day(w["today"])
     _write_json(out / "expected.json", {"meta": meta, "expected": expected})

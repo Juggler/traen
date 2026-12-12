@@ -18,7 +18,10 @@ the point. `critical` means the feed itself is broken and a human has to act.
 sessions, not the mirror (`sync_health.ADHERENCE_CODES`): an athlete legitimately
 skipping a session produces the first, and wiring that to a red build would make the
 alert fire constantly and therefore be ignored — it is a question for the athlete, not
-an outage. They are printed apart, under `adherence`, as `sync_status` serves them.
+an outage. They are printed apart, under `adherence`, by code, severity and days only: their
+detail names the athlete's sessions (a planned session's title) and this output is the
+mirror-sync Job's log, which carries ids, counts and days, never the athlete's text
+(`sync_status` serves the detail to the athlete's own Claude).
 
 **A paused athlete's feed alarm is muted: their findings never fail it.** Pausing an
 athlete by hand (`traen users pause`, which sets ``users.routines_paused_at``) is how
@@ -54,6 +57,12 @@ import sys
 from typing import Annotated, Optional
 
 import typer
+
+
+def _without_detail(finding: dict) -> dict:
+    """An adherence finding as the Job's log may carry it: its code, severity and days (the module
+    docstring); its detail names the athlete's sessions."""
+    return {k: v for k, v in finding.items() if k != "detail"}
 
 
 def _paused_athletes() -> set:
@@ -137,7 +146,10 @@ def doctor(
             not_checked = True
             reports.append((name, {**head, "check_failed": error_fields(exc)[0]}))
             continue
-        reports.append((name, {**head, **health.agent_view()}))
+        view = health.agent_view()
+        if "adherence" in view:
+            view["adherence"] = [_without_detail(f) for f in view["adherence"]]
+        reports.append((name, {**head, **view}))
         if not is_paused and any(f.severity in fail_on for f in health.sync_findings):
             should_fail = True
 
@@ -161,7 +173,8 @@ def doctor(
             if adherence:
                 typer.echo("  adherence (the athlete's sessions; never fails the check):")
                 for f in adherence:
-                    typer.echo(f"  [{f['severity'].upper():8}] {f['code']}: {f['detail']}")
+                    days = f.get("dates") or []
+                    typer.echo(f"  [{f['severity'].upper():8}] {f['code']}: {len(days)} day(s): {', '.join(days)}")
 
     if _privileges_exposed(as_json):
         should_fail = True

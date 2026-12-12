@@ -2146,13 +2146,22 @@ def check_no_db_exception_text(root: Path | None = None) -> CheckResult:
     return CheckResult(name, True, "No handler that can catch a database error prints, logs or stores its text.")
 
 
-#: The athlete's text, by the attribute names the models give it: an activity's ``title``, a planned
-#: session's ``purpose`` and ``notes``, a check-in's ``prompt``, a ``note``. A call (``x.title()``) is not a read.
-LOG_ATHLETE_TEXT_ATTRIBUTES = frozenset({"title", "purpose", "notes", "note", "prompt"})
-#: The keys a Garmin payload carries the athlete's text under, read by subscript or ``.get``.
-LOG_ATHLETE_TEXT_KEYS = frozenset({"activityName", "description"})
-#: The methods a structlog or standard-library logger logs by.
-LOG_METHODS = frozenset({"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "msg", "log"})
+#: The athlete's text and login, by the attribute names the models give them: an activity's ``title``, a
+#: planned session's ``purpose``, ``notes`` and ``description``, a check-in's ``prompt``, a ``note``, a
+#: comment's or suggestion's ``body``, a stored ``text``, a ``why``, an ``email``. A call (``x.title()``)
+#: is not a read.
+LOG_ATHLETE_TEXT_ATTRIBUTES = frozenset(
+    {"title", "purpose", "notes", "note", "prompt", "description", "body", "text", "why", "email"}
+)
+#: The keys a Garmin payload carries the athlete's text or name under, read by subscript or ``.get``.
+LOG_ATHLETE_TEXT_KEYS = frozenset(
+    {"activityName", "description", "locationName", "ownerFullName", "ownerDisplayName"}
+)
+#: The methods a structlog or standard-library logger logs by, and ``bind``, which puts a value on every
+#: later line of that logger.
+LOG_METHODS = frozenset(
+    {"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "msg", "log", "bind"}
+)
 
 
 def _athlete_text_reads(call: ast.Call) -> list[str]:
@@ -2179,16 +2188,17 @@ def check_log_no_athlete_text(root: Path | None = None) -> CheckResult:
 
     A logger call is `<receiver>.<method>(...)` with a `LOG_METHODS` method on a receiver whose source
     names a log (`logger`, `log`, `structlog.get_logger()`). Its arguments may not read an attribute in
-    `LOG_ATHLETE_TEXT_ATTRIBUTES` (an activity's title, a session's purpose or notes, a check-in's prompt)
-    or a payload key in `LOG_ATHLETE_TEXT_KEYS` (a Garmin activity's name). What it cannot see: the text
-    put in a variable first, or a field it does not name.
+    `LOG_ATHLETE_TEXT_ATTRIBUTES` (an activity's title, a session's purpose or notes, a check-in's prompt,
+    an email) or a payload key in `LOG_ATHLETE_TEXT_KEYS` (a Garmin activity's name or place). What it
+    cannot see: the text put in a variable first, a logger under a name without "log", a field it does not
+    name, and `print`/`typer.echo` (a command's output; the doctor's is held by its own test).
     Why: a log line goes to the Scaleway Jobs' and the app's logs, which carry ids, counts and an
     exception's type, never the athlete's text (AGENTS.md, "Production and athlete data"). The sync logged
     a Garmin activity's name and a superseded self-report's title until 2026-12-12.
     Fix: name the row by its id (`provider_activity_id`, a session id) and say its sport, day or counts.
-    A login (`subject`, `email`) is not judged here yet: `record_seen` (`traen/db/tenancy.py`) logs one.
-    What the scheduled commands print is held by `tests/traen/commands/test_job_log_names.py`. `root` is
-    for tests.
+    A login passed as `subject` is not judged here yet: `record_seen` (`traen/db/tenancy.py`) logs one.
+    That the scheduled commands print no email, and the doctor no adherence detail, is held by
+    `tests/traen/commands/test_job_log_names.py`. `root` is for tests.
     """
     name = "log-no-athlete-text"
     base = root if root is not None else _paths.ROOT

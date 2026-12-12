@@ -83,3 +83,19 @@ def test_ids_counts_a_title_call_and_text_outside_a_logger_pass(tmp_path):
             return f"Logged: {activity.title}"
     ''')
     assert result.ok, result.detail
+
+
+def test_a_bound_comment_body_an_email_and_a_garmin_place_fail(tmp_path):
+    result = _check(tmp_path, '''
+        import structlog
+
+        logger = structlog.get_logger(__name__)
+
+
+        def comment(row, user, payload):
+            log = logger.bind(text=row.body)
+            log.info("saved", who=user.email, where=payload.get("locationName"))
+    ''')
+    assert not result.ok
+    assert "traen/planted.py:7 reads .body" in result.detail
+    assert "traen/planted.py:8 reads .email, ['locationName']" in result.detail
