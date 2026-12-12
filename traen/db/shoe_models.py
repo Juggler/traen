@@ -215,8 +215,9 @@ class ShoePickJob(AthleteScopedMixin, Base):
 
     The queue of ``traen.shoes.pick_job``, worked like ``swim_parse_jobs``: the row is the truth and a task in
     the app process the worker; every transition is a conditional UPDATE, a ``running`` row whose heartbeat has
-    gone stale is adopted, and ``attempts`` counts claims (bounded). No page reads it
-    (``traen.pages.cache.UNREAD_TABLES``), so it carries no page-version trigger.
+    gone stale is adopted, and ``attempts`` counts claims (bounded) since the job was last queued: a re-queue
+    sets it back to 0, so one attempt number can be claimed twice (the limit ``traen.job_queue`` states). No
+    page reads it (``traen.pages.cache.UNREAD_TABLES``), so it carries no page-version trigger.
 
     **One job per session and content** (``uq_shoe_pick_job_content``): ``content_hash`` is
     ``traen.shoes.store.session_content_hash`` of the session when it was queued, so a session is asked about

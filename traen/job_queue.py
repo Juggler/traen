@@ -15,7 +15,11 @@ therefore beats, settles and hands back nothing: its next write tells it the row
 writes is an UPDATE, so it also locks the row until its transaction ends. A job that writes athlete data
 takes that lock first (:func:`hold`), writes, and settles in the same transaction: a cancel or an
 adoption that comes meanwhile waits on the row and finds it settled, and one that came first leaves
-nothing written.
+nothing written. The limit: this holds while an attempt number is never handed out twice, and the shoe
+pick sets ``attempts`` back to 0 when it queues a settled job again (``traen.shoes.pick_job``). A claimant
+stalled past ``stale_s`` while its row was adopted, settled, queued again and claimed back to its number
+would own the row again; its pick still meets the job's own re-read of the session (``pick_job._current``).
+Closing that takes a claim token on the row, a migration.
 """
 
 from __future__ import annotations

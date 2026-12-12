@@ -543,6 +543,16 @@ def _land(db: Session, job_id: str, attempt: int, job: _Job, row: RuleRow, *,
     return PICKED
 
 
+def _log_landed(job_id: str, attempt: int, outcome: str | None, row: RuleRow) -> bool:
+    """Log what :func:`_land` did with ``row``: its outcome, or that the job was adopted elsewhere (nothing
+    landed, and the adopter logs its own pick). Whether it landed."""
+    if outcome is None:
+        logger.info("shoe pick job adopted elsewhere", job_id=job_id, attempt=attempt)
+        return False
+    logger.info("shoe picked", job_id=job_id, outcome=outcome, rule_row=row.value)
+    return True
+
+
 def _land_plan_kind(db: Session, job: _Job, kind: RuleRow) -> bool:
     """When the model gave no kind: the kind the plan's workout type gives (:func:`plan_kind`), turned into a shoe
     and stored as the plan's, not confirmed (science pre-review addendum 1). Never over the athlete's choice or
@@ -780,7 +790,7 @@ class ShoePickRegistry:
                 # R7 in code: a session filed as a test is `test`, and the model is not asked.
                 outcome = await run(_scoped(
                     lambda s: _land(s, job_id, attempt, job, RuleRow.TEST, kind_source=FROM_PLAN)))
-                logger.info("shoe picked", job_id=job_id, outcome=outcome, rule_row=RuleRow.TEST.value)
+                _log_landed(job_id, attempt, outcome, RuleRow.TEST)
             else:
                 async with asyncio.timeout(ATTEMPT_CEILING_S):
                     row = await name_rule_row(planned_run, subject=job.subject, client=self._client)
@@ -788,8 +798,7 @@ class ShoePickRegistry:
                     # Words alone never make a test (R7): the answer is invalid, and the plan's kind is taken.
                     raise ShoePickError(INVALID, "test is named only by the plan's workout type")
                 outcome = await run(_scoped(lambda s: _land(s, job_id, attempt, job, row)))
-                logger.info("shoe picked", job_id=job_id, outcome=outcome, rule_row=row.value)
-                if planned_kind is not None and row is not planned_kind:
+                if _log_landed(job_id, attempt, outcome, row) and planned_kind is not None and row is not planned_kind:
                     # A run worth reading: the model and the plan's workout type disagree (in structure only:
                     # ids and codes, never the session's words).
                     logger.info("shoe pick kind differs from the plan", job_id=job_id, session_id=job.session_id,

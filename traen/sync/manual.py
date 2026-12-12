@@ -960,8 +960,9 @@ def _existing_completion(db: Session, session_id: str, apply_capture):
     An upgrade that changed the log is noted as the athlete's input
     (``traen.interactions.input_log``): this is reached only through
     :func:`materialize_completion`, whose callers are the dashboard's completion
-    route (``interactions.completion.complete_session``) and its swim-report job
-    (``interactions.swim_jobs.write_report``); no tool calls it. The same capture
+    route (``interactions.completion.complete_session``) and its swim reports
+    (``interactions.swim_jobs._record``: the job's ``write_owned`` and a draft's
+    confirm, ``write_report``); no tool calls it. The same capture
     sent again changes nothing and notes nothing.
     """
     for activity, provider, key in db.execute(completion_rows(session_id)).all():

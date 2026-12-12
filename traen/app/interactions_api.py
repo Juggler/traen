@@ -361,7 +361,9 @@ async def drop_swim_report_job(
 
     Cancelling costs whatever the model has already spent and records nothing;
     the text stays on the row and comes back into the box. Dismissing changes
-    no ledger — the row stays as it settled, the composer stops showing it.
+    no ledger — the row stays as it settled, the composer stops showing it. A
+    Cancel that waited on the parse's write finds the job settled, so it answers
+    the ``written`` job: the swim is recorded, and its read-back is the session's.
     """
     require_session_id(session_id)
     view = await swim_jobs.JOBS.cancel(athlete_id=athlete_id, session_id=session_id)

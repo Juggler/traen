@@ -578,11 +578,19 @@ export async function confirmSwimReport(id, report, answers = {}) {
 /**
  * Withdraw the session's job: cancel a running parse, or dismiss a settled
  * read-back (Discard on a draft, closing a failure). The words stay in the
- * box — the server keeps them on the row too.
+ * box — the server keeps them on the row too. A Cancel that came after the
+ * parse recorded the swim answers `written`: that is the swim recorded, as a
+ * poll would have seen it, not a cancel.
  */
 export async function dropSwimJob(id) {
   stopSwimPoll(id);
   const data = await swimRequest(id, "/job", { method: "DELETE" });
+  if (data?.job?.status === "written") {
+    setSwimJob(id, null);
+    acknowledge(mark(id, true));
+    interactions.planVersion += 1;
+    return data.job;
+  }
   // Cleared locally either way: a failed request leaves the error to read,
   // and the next mount asks the server again.
   setSwimJob(id, null);

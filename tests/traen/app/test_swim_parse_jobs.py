@@ -91,13 +91,26 @@ def _activities(client) -> list:
     return client.get("/api/activities").json()["activities"]
 
 
-def _someone_waits_on_a_lock() -> bool:
-    """Whether a connection to this test database is waiting for a lock another transaction holds."""
+def _waits_on(locktypes: tuple[str, ...], statement: str) -> bool:
+    """Whether a connection to this test database waits for a lock of one of ``locktypes`` while running
+    a statement that holds ``statement``: the one wait a test means, so no other wait releases its gate."""
     with get_engine().connect() as c:
         return c.execute(sa_text(
             "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
-            " WHERE NOT l.granted AND a.datname = current_database())"
-        )).scalar_one()
+            " WHERE NOT l.granted AND a.datname = current_database()"
+            " AND l.locktype = ANY(:locktypes) AND strpos(a.query, :statement) > 0)"
+        ), {"locktypes": list(locktypes), "statement": statement}).scalar_one()
+
+
+def _a_cancel_waits_on_the_row() -> bool:
+    """The Cancel's UPDATE waiting on the row a pump's write holds: on that transaction's id (the first
+    waiter) or on the row's tuple lock (a later one)."""
+    return _waits_on(("transactionid", "tuple"), "UPDATE swim_parse_jobs")
+
+
+def _a_press_waits_on_the_session() -> bool:
+    """A press waiting on the advisory lock another press of the same session holds (``create_job``)."""
+    return _waits_on(("advisory",), "pg_advisory_xact_lock")
 
 
 def test_a_running_parse_survives_the_request_and_is_found_on_reload(
@@ -244,7 +257,7 @@ def test_a_cancel_landing_during_the_write_waits_and_finds_it_written(client, sw
             target=lambda: answers.append(client.delete(f"/api/sessions/{SESSION}/swim-report/job"))
         )
         cancel.start()
-        _wait_until(lambda: not cancel.is_alive() or _someone_waits_on_a_lock(),
+        _wait_until(lambda: not cancel.is_alive() or _a_cancel_waits_on_the_row(),
                     what="the cancel landing, or waiting on the row")
         return real_materialize(s, session_id, **kw)
 
@@ -294,7 +307,7 @@ def test_two_presses_at_once_buy_one_parse(client, swim_athlete, monkeypatch):
     assert first_written.wait(5), "the first press never wrote its row"
     second = threading.Thread(target=_press, args=("200 easy",))
     second.start()
-    _wait_until(lambda: not second.is_alive() or _someone_waits_on_a_lock(),
+    _wait_until(lambda: not second.is_alive() or _a_press_waits_on_the_session(),
                 what="the second press waiting on the first, or done")
     let_go.set()
     first.join(10)
