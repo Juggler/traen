@@ -157,7 +157,14 @@ def flagged(db: Session, raw: RawActivity) -> bool:
 
 def _lock(db: Session, raw: RawActivity) -> None:
     """The raw's row lock, the one a transform takes (``SyncService._lock_raw``): a flag, an unflag and a
-    transform of one activity queue behind each other, so none reads the flag the other is changing."""
+    transform of one activity queue behind each other, so none reads the flag the other is changing. A live
+    self-report's plan week comes first, since its retransform takes that week (the lock order,
+    ``traen.sync.plan_match.lock_plan_week``)."""
+    if raw.provider == "manual" and raw.superseded_by is None:
+        from traen.sync.plan_match import lock_plan_week, self_report_day
+        from traen.timezone import athlete_zone
+
+        lock_plan_week(db, self_report_day(raw, athlete_zone()))
     db.execute(select(RawActivity.id).where(RawActivity.id == raw.id).with_for_update())
 
 

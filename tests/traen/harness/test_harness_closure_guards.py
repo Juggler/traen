@@ -55,6 +55,7 @@ def test_guards_are_green_on_the_real_tree():
         domain_rules.check_life_stage_boundary,
         suite_checks.check_dated_fixture_clocks,
         domain_rules.check_past_done_override,
+        domain_rules.check_plan_link_week_lock,
         domain_rules.check_authored_rpe_reading,
         domain_rules.check_audit_exposure_scope,
         suite_checks.check_test_discovery,
@@ -203,6 +204,52 @@ def test_the_override_guard_fires_on_an_unpacked_keyword(offender, body, said):
     result = domain_rules.check_past_done_override()
     assert not result.ok
     assert f"_offender_override_unpacked.py:6 {said}" in result.detail, result.detail
+
+
+# ── the plan link under its week lock ────────────────────────────────────────
+#
+# A link committed between a plan write's past/done guard and its commit let the write change a done
+# session (`sync/plan_match.py::lock_plan_week`). A new writer of the link, a new caller of a step that
+# writes it, or a match that reads the plan before its lock each fire; the real tree is green above.
+
+
+@pytest.mark.parametrize("source, said", [
+    ("def relink(activity, sid):\n    activity.planned_session_id = sid\n",
+     "_offender_link.py:2 writes an activity's planned_session_id outside"),
+    ("from sqlalchemy import update\nfrom traen.db.models import ActivityResult\n\n\n"
+     "def relink(db, sid):\n    db.execute(update(ActivityResult).values(planned_session_id=sid))\n",
+     "_offender_link.py:6 writes an activity's planned_session_id outside"),
+    ("from traen.sync.strength_capture import apply_strength_capture\n\n\n"
+     "def carry(activity, payload):\n    apply_strength_capture(activity, payload)\n",
+     "_offender_link.py:5 carry() calls apply_strength_capture(), which decides an activity's plan link"),
+], ids=["assigned", "updated", "new-caller"])
+def test_the_plan_link_guard_fires_on_a_writer_outside_the_lock(offender, source, said):
+    offender("traen/sync/_offender_link.py", source)
+    result = domain_rules.check_plan_link_week_lock()
+    assert not result.ok
+    assert said in result.detail, result.detail
+
+
+_MATCH_LOCK = "    if not lock_plan_week(db, activity_date):\n        return\n"
+_MATCH_TRY = "    try:\n        with db.begin_nested():\n"
+_LOCK_IN_TRY = (
+    "    try:\n        if not lock_plan_week(db, activity_date):\n            return\n"
+    "        with db.begin_nested():\n"
+)
+
+
+@pytest.mark.parametrize("old, new, said", [
+    (_MATCH_LOCK, "", "match_and_score_adherence() calls prescribed_sessions_in() before it takes lock_plan_week()"),
+    (_MATCH_LOCK + _MATCH_TRY, _LOCK_IN_TRY, "match_and_score_adherence() takes lock_plan_week() inside a try"),
+], ids=["no-lock", "lock-in-try"])
+def test_the_plan_link_guard_fires_on_a_match_that_reads_the_plan_unlocked(scratch_tree, old, new, said):
+    path = _planting_root() / "traen/sync/plan_match.py"
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+    result = domain_rules.check_plan_link_week_lock()
+    assert not result.ok
+    assert said in result.detail, result.detail
 
 
 def test_the_authored_rpe_guard_fires_on_a_fifth_copy(offender):

@@ -12,12 +12,14 @@ appears unbidden, and a skipped record produces no follow-up ask.
 
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from traen.db.models import RawActivity
+from traen.db.scoped import bound_lock_wait
 from traen.db.session_report_models import SessionReport
 from traen.interactions.input_log import APP, note_input
-from traen.interactions.session_report import build_view, raw_for_key, report_for_raw
+from traen.interactions.session_report import SessionReportError, build_view, raw_for_key, report_for_raw
 from traen.schemas.session_report import SessionReportPatch, SessionReportView
 
 #: The record's word fields: the three a self-report's payload also holds (and a recording's
@@ -99,7 +101,9 @@ def put_session_report(
 
     **A recording's raw is locked before its record whenever the write may race a sync** —
     a release, or a recording's first record (``traen.sync.manual.lock_recording``): the
-    sync's own order, recording raw, then record, then result.
+    sync's own order, recording raw, then record, then result. **A self-report's plan week
+    is locked before its record** whenever the mirror may retransform it, as the sync takes
+    that week before it re-points the self-report's record (``traen.sync.plan_match.lock_plan_week``).
     """
     from traen.sync.manual import (
         carried_words,
@@ -107,8 +111,29 @@ def put_session_report(
         mirror_report_into_manual_raw,
         release_carried_words,
     )
+    from traen.sync.plan_match import lock_plan_week, self_report_day
+    from traen.timezone import athlete_zone
 
     raw = raw_for_key(db, activity_key)
+    if raw.provider == "manual" and raw.superseded_by is None and patch.model_fields_set & _WORD_FIELDS:
+        # A sync may supersede the self-report while this waits for its week, and moves its record
+        # onto the recording under that lock: so the raw is read again under it, and a superseded one
+        # hands the write to its recording (`raw_for_key`, BH-12). That path takes the recording's raw,
+        # which the sync takes before the week, so the week is taken in a savepoint and let go (rolled
+        # back) before the switch; a self-report still live keeps it to the commit. The wait's bound is
+        # set before the savepoint, whose rollback would undo it; a self-report deleted meanwhile is gone.
+        bound_lock_wait(db)
+        with db.begin_nested() as week:
+            lock_plan_week(db, self_report_day(raw, athlete_zone()))
+            raw = db.execute(
+                select(RawActivity).where(RawActivity.id == raw.id).execution_options(populate_existing=True)
+            ).scalar_one_or_none()
+            if raw is None or raw.superseded_by is not None:
+                week.rollback()
+        if raw is None:
+            raise SessionReportError(f"no activity with key {activity_key!r}")
+        if raw.superseded_by is not None:
+            raw = raw_for_key(db, activity_key)
     # Asked before the record is read or written: when it finds a carried copy it takes the
     # recording raw's lock, and the sync takes that lock before the record.
     carried = carried_words(db, raw, frozenset(patch.model_fields_set) & _WORD_FIELDS)

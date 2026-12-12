@@ -37,6 +37,7 @@ from typing import Annotated
 from pydantic import BaseModel, Field, ValidationError, WithJsonSchema
 
 from traen.app.surface import write_author, write_channel
+from traen.app.tools.plan_gate import refused_when_busy
 from traen.db.tenancy import athlete_context
 from traen.enums import SportName
 from traen.refusal import Refused
@@ -161,8 +162,9 @@ def log_activity(
 
     # Inside the athlete's scope: the log freezes the zone its date and start time were
     # stated in, and a day after today is refused (BH-49) — both on the athlete's calendar,
-    # never the server's.
-    with athlete_context(), open_session() as session:
+    # never the server's. A lock wait that runs out (the plan week, `plan_match.lock_plan_week`)
+    # is BUSY, as a plan write's is.
+    with refused_when_busy("log_activity"), athlete_context(), open_session() as session:
         # The log's own checks on what the caller sent (unique set coordinates, at most 300 sets)
         # are the tool's refusal, so they leave as one (the call record counts them `refused`);
         # the caller reads the same text.
@@ -240,7 +242,7 @@ def record_session_report(
     # The tool's contract hands the patch over validated, with the fields the caller named;
     # a direct caller's dict is validated here, by the same model.
     patch = SessionReportPatch.model_validate(report)
-    with athlete_context(), open_session() as session:
+    with refused_when_busy("record_session_report"), athlete_context(), open_session() as session:
         view = put_session_report(session, activity_key, patch, source=write_channel(), updated_by=write_author())
     # An empty object is a no-op even where a record exists (the store then hands its view
     # back): `recorded` says whether this call wrote, never whether a record is on file.

@@ -7,14 +7,18 @@ from __future__ import annotations
 import datetime as dt
 import re
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 
 import anyio
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import ConfigDict, Field, StrictBool, field_validator, model_validator
+from sqlalchemy.exc import DBAPIError
 
 from traen.app.web_auth import require_athlete
 from traen.db.context import use_athlete
+from traen.db.errors import LOCK_NOT_AVAILABLE, error_fields
 from traen.db.session import open_session
 from traen.interactions import store, swim_jobs
 from traen.schemas.activity_detail import is_activity_key
@@ -23,6 +27,7 @@ from traen.schemas.session_report import SessionReportPatch
 from traen.schemas.storable import StorableBody
 from traen.schemas.strength import StrengthCompletionLog
 from traen.schemas.swim_report import SwimReport
+from traen.sync.manual import SessionMoved
 from traen.timezone import athlete_today
 
 router = APIRouter(prefix="/api", tags=["interactions"])
@@ -37,6 +42,26 @@ def require_session_id(session_id: str) -> None:
     holds each one to the plan's verdict."""
     if not is_session_id(session_id):
         raise HTTPException(status_code=400, detail="invalid session id")
+
+
+@contextmanager
+def busy_as_503() -> Iterator[None]:
+    """A write whose wait for a lock ran out (SQLSTATE 55P03, ``db.scoped.bound_lock_wait``), or a tick whose
+    session moved to another week while it waited (``sync.manual.SessionMoved``), as 503: its transaction
+    rolled back, so nothing was written, and the dashboard sends it again (``web/src/lib/api.js``,
+    ``RETRY_STATUSES``). A tool answers the same wait ``BUSY`` (``app.tools.plan_gate.refused_when_busy``)."""
+    try:
+        yield
+    except SessionMoved:
+        raise HTTPException(
+            status_code=503, detail="this session moved to another week meanwhile; nothing was written"
+        ) from None
+    except DBAPIError as exc:
+        if error_fields(exc)[1] != LOCK_NOT_AVAILABLE:
+            raise
+        raise HTTPException(
+            status_code=503, detail="another write of this athlete's is still running; nothing was written"
+        ) from None
 
 
 def _today() -> str:
@@ -166,7 +191,7 @@ def set_completion(
 
     require_session_id(session_id)
     try:
-        with use_athlete(athlete_id), open_session() as s:
+        with busy_as_503(), use_athlete(athlete_id), open_session() as s:
             if payload.completed:
                 result = complete_session(s, session_id, strength=payload.strength)
                 return {"session_id": session_id, "completed": True, "activity": result.model_dump()}
@@ -253,7 +278,7 @@ def put_activity_report(
     if not is_activity_key(activity_key):
         raise HTTPException(status_code=400, detail="invalid activity key")
     try:
-        with use_athlete(athlete_id), open_session() as s:
+        with busy_as_503(), use_athlete(athlete_id), open_session() as s:
             view = put_session_report(s, activity_key, payload, source="dashboard")
             return {"report": view.model_dump(mode="json") if view is not None else None}
     except SessionReportError as exc:
@@ -389,11 +414,13 @@ def confirm_swim_report(
     The gate runs again on the submitted structure, over the parse the draft is unfilled
     back to, with the athlete's answers applied and the fill run again
     (``swim_jobs.confirm_report``): an answer that does not apply is a 400, a blocking
-    flag a 409, a session that cannot take the report a 404 or 409.
+    flag a 409, a session that cannot take the report a 404 or 409, and a write that could
+    not wait for the session's week a 503 (:func:`busy_as_503`).
     """
     require_session_id(session_id)
     try:
-        result = swim_jobs.confirm_report(athlete_id, session_id, payload.report, payload.answers)
+        with busy_as_503():
+            result = swim_jobs.confirm_report(athlete_id, session_id, payload.report, payload.answers)
     except swim_jobs.UnreadableAnswerError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except swim_jobs.BlockingFlagError as e:

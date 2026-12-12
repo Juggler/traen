@@ -31,7 +31,9 @@ from tests.traen.swim_report_fixtures import (
     press,
     settle,
 )
+from traen.db import scoped
 from traen.db.context import use_athlete
+from traen.db.session import get_engine, session_scope
 from traen.db.tenancy import provision_user
 from traen.schemas.swim_report import ParseFlag, SwimReport, SwimSet
 from traen.swim_load import swim_load
@@ -124,6 +126,22 @@ def test_confirm_writes_a_draft_but_still_refuses_the_impossible(
     )
     assert ok.status_code == 200 and ok.json()["written"] is True
     assert ok.json()["activity"]["load_basis"] == "duration"
+
+
+def test_a_confirm_that_waits_out_its_bound_for_the_week_answers_503(client, swim_athlete, monkeypatch):
+    """The confirm's write takes the session's week, as the tick does (``sync.manual.materialize_completion``).
+    A wait for it that runs out is busy, 503 with nothing written (``interactions_api.busy_as_503``), as the
+    tick's is; it answered 500."""
+    monkeypatch.setattr(scoped, "LOCK_WAIT", "300ms")
+    with use_athlete(swim_athlete), session_scope(get_engine()) as holder:
+        assert scoped.lock_week(holder, "2026-W28") is not None
+        r = client.post(
+            f"/api/sessions/{SESSION}/swim-report/confirm",
+            json={"report": _canned_report().model_dump(mode="json")},
+        )
+        holder.rollback()
+    assert r.status_code == 503, r.text
+    assert client.get("/api/activities").json()["activities"] == []
 
 
 def test_resending_the_same_words_does_not_buy_a_second_parse(
