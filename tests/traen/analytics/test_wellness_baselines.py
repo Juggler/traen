@@ -434,10 +434,10 @@ def test_hrv_signal_schema_is_closed_and_described():
 
 
 def test_the_hrv_method_describes_the_method_and_states_no_rule():
-    """The summary's ``hrv_method`` says how ``hrv_trend`` is computed and nothing more: a result
-    states facts, never a rule (CLAUDE.md). It once ended "HRV alone never changes training", a rule
-    that E-S223 (the trials gate on HRV alone) and E-S183 (the headroom gate's one-channel veto)
-    contradict."""
+    """The summary's ``hrv_method`` says how ``hrv_trend`` is computed and what its ``noise_95_ms`` is (D279),
+    and nothing more: a result states facts, never a rule (CLAUDE.md). It once ended "HRV alone never changes
+    training", a rule that E-S223 (the trials gate on HRV alone) and E-S183 (the headroom gate's one-channel
+    veto) contradict."""
     end = date(2026, 7, 10)
     signal = compute_hrv_trend_signal(
         _hrv_series(end, low_days=4), window_start=end - timedelta(days=13), window_end=end,
@@ -448,7 +448,10 @@ def test_the_hrv_method_describes_the_method_and_states_no_rule():
     ).summary_view()
 
     method = view["hrv_method"]
-    assert method == "7d mean ln(HRV) vs non-overlapping prior 28d robust reference; streaks cap at 5d"
+    assert method == (
+        "7d mean ln(HRV) vs non-overlapping prior 28d robust reference; streaks cap at 5d; "
+        "noise_95_ms: where an unchanged athlete's 7d mean falls 95% of the time (independent nights)"
+    )
     assert not re.search(r"\b(?:never|alone|training|should|must|needs?)\b", method, re.IGNORECASE)
     assert view["hrv_trend"]["band"] == "low_outside"
 
