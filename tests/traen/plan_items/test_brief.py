@@ -39,6 +39,8 @@ from traen.coach.items.brief import (
     DEFAULT_CHARS,
     DOSE_MARK_CHARS,
     FIXED_MARK_CHARS,
+    INDEX_CUT,
+    INDEX_NEWEST,
     LEFT_OUT_KEPT_AIMS,
     LINE_MAX,
     STANDING_HEADING,
@@ -538,7 +540,9 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # day, its brief 23,945 (2026-12-11). With five labels defined where they print, swim's mid zones named and their
 # trims (D274 and its reviews; ``DOSE_MARK_CHARS`` says how): 6,570 on the peak day (dose 5,195, weeks 1,375), its
 # brief 22,932 with goals one line each and the phase kept (the phase lost its gates with D260); 6,445 on the
-# label-heavy day, its brief 23,940 (2026-12-12).
+# label-heavy day, its brief 23,940 (2026-12-12). With the index's history and its graded cut (D278), no cut moved and
+# no mark: the peak day's fallback gives back its eleven open items' lines, the four past weeks counted as history
+# (23,522, part 1 +6 for ``index to its newest lines``); the label-heavy day counts the history apart (23,967).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -590,7 +594,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     assert peak.fixed_chars - dose - weeks <= FIXED_MARK_CHARS
     assert peak.fixed_chars <= DEFAULT_CHARS and not peak.over_budget
     if not labelled:
-        assert LEFT_OUT_KEPT_AIMS in peak.text.split("\n\n")[0]
+        # The fallback's index then gives back its newest lines in the room left (D278).
+        assert LEFT_OUT_KEPT_AIMS.replace(INDEX_CUT, INDEX_NEWEST) in peak.text.split("\n\n")[0]
         assert "\n== goals ==\n" in peak.text and "\n== current phase ==\n" in peak.text
 
 
@@ -616,6 +621,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # the fallback keeps the goals one line each and the phase without its method beside the three whole lines:
 # 23,419; the label-heavy day 23,998 (2026-12-11). With D274's labels, swim's mid zones named and the trims
 # (``DOSE_MARK_CHARS``): the peak day 23,414, the label-heavy day 23,993, 7 to spare, its cuts as before (2026-12-12).
+# With the index's history and graded cut (D278): the peak day 23,918, its index ten lines given back; the label-heavy
+# day 23,998 as measured just before it, 2 to spare and so no room for the history, which stays counted among the weeks.
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:
@@ -636,9 +643,14 @@ def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine,
     if labelled:
         assert peak.cut[-1] == CHECK_INS_CUT
         assert lines == [f"3 check-ins cut to fit; no answer today: {ids['long run']}"]
+        # No room left for the history (D278): the four past weeks are counted among the weeks, as the cuts settle.
+        assert _section(peak.text, "index") == (
+            "19 more open items: fact 2, goal 3, phase 1, week 13 (plan_items, open or kind)")
         return
-    # The athlete's answers whole, and what the plan is for in its cut form beside them.
-    assert CHECK_INS_CUT not in peak.cut and LEFT_OUT_KEPT_AIMS in peak.text.split("\n\n")[0]
+    # The athlete's answers whole, and what the plan is for in its cut form beside them; the index gives back its
+    # newest lines in the room left (D278).
+    assert CHECK_INS_CUT not in peak.cut
+    assert LEFT_OUT_KEPT_AIMS.replace(INDEX_CUT, INDEX_NEWEST) in peak.text.split("\n\n")[0]
     assert len(lines) == 3 and all(len(line) == LINE_MAX for line in lines)
     assert lines[0].startswith(f"{ids['daily']} check-in · last 7 days: 11-23 8, 11-24 7, 11-25 6, 11-27 4, 11-28 3, "
                                "11-29 2 · daily made up")
@@ -912,9 +924,13 @@ def test_the_index_cut_to_its_counts_counts_open_items_and_the_reviews_apart(eng
     full = _brief(engine, TODAY, max_chars=24_000)
     assert "i_reviewxxxxx1 review" in full.text.split("== index ==")[1]
     cut = _brief(engine, TODAY, max_chars=4_000)
-    assert "index to its counts" in cut.cut
-    assert cut.text.split("== index ==\n")[1].strip() == (
-        "60 more open items: note 60; written reviews: 1 (plan_items, open or kind)")
+    assert "index to its counts" in cut.cut and cut.chars <= 4_000
+    # The newest notes given back in the room left (D278), the written last first; the rest counted, the review apart.
+    *listed, count = cut.text.split("== index ==\n")[1].strip().splitlines()
+    kept = len(listed)
+    assert kept and [line.split(" ")[0] for line in listed] == [_id(760 - kept + n) for n in range(kept)]
+    assert count == f"{60 - kept} more open items: note {60 - kept}; written reviews: 1 (plan_items, open or kind)"
+    assert "cut to fit: index to its newest lines" in cut.text.split("\n\n")[0]
 
 
 def test_an_ask_due_soon_is_listed_once(engine):

@@ -421,7 +421,7 @@ class HoursRange(_Model):
 
 class FactWindow(_Model):
     starts_on: Annotated[Day, _b("weeks_now_and_next")]
-    ends_on: Annotated[Day | None, _b("weeks_now_and_next")] = None
+    ends_on: Annotated[Day | None, _b("weeks_now_and_next"), _b("_expired")] = None
     sports_closed: Annotated[list[SportName], Field(max_length=SPORTS_MAX), _b("weeks_now_and_next")]
 
     @model_validator(mode="after")
@@ -534,7 +534,7 @@ class WeekFormat(ItemFormat):
 
     kind: Annotated[Literal["week"], _w("envelope_for")]
     status: Annotated[Literal["set", "withdrawn"], _w("envelope_for")]
-    week: Annotated[IsoWeek, _w("envelope_for"), _b("weeks_now_and_next"), _b("drift_gaps")]
+    week: Annotated[IsoWeek, _w("envelope_for"), _b("weeks_now_and_next"), _b("drift_gaps"), _b("_expired")]
     role: Annotated[WeekRole, _k("block_rows"), Reader("view:plan_week_roles"), _d("week_line")]
     hours: Annotated[HoursRange | None, _k("block_rows"), _d("week_line")] = None
     intent: Text600
@@ -578,7 +578,7 @@ class PhaseFormat(ItemFormat):
     starts_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"),
                          _r("phase_holding")]
     ends_on: Annotated[Day, _c("phase_bounds"), _b("current_phase"), _b("drift_gaps"), _d("phase_line"),
-                       _k("block_weeks"), _r("phase_holding")]
+                       _k("block_weeks"), _r("phase_holding"), _b("_expired")]
     purpose: Text600
     rhythm: Text600
     fuelling: OptionalText600 = None
@@ -783,7 +783,8 @@ STATUSES: Mapping[str, tuple[str, ...]] = MappingProxyType({
     kind: get_args(model.model_fields["status"].annotation) for kind, model in ITEM_FORMATS.items()
 })
 #: The statuses in which an item can still be current, in force or due (``plan_items.is_open``). A
-#: past week stays ``set`` and open: openness cannot follow the clock without a write.
+#: past week stays ``set`` and open: openness cannot follow the clock without a write (the brief reads one past
+#: its span as history: ``traen.coach.items.brief``, part 10).
 OPEN_STATUSES: Mapping[str, frozenset[str]] = MappingProxyType({
     "week": frozenset({"set"}),
     "goal": frozenset({"planned"}),
