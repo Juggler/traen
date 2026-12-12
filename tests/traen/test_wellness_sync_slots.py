@@ -1,6 +1,6 @@
 """The wellness sync at the cron slots, for an athlete on their own calendar (bug hunt WP5).
 
-The mirror's wellness rows come from five Garmin endpoints a day, eleven rows a day, and three
+The mirror's wellness rows come from five Garmin endpoints a day, eleven rows a day, and four
 rules hold them honest:
 
 - **Nothing observed is erased** (BH-29). A re-fetch that Garmin answers with a 429 or a timeout
@@ -13,6 +13,10 @@ rules hold them honest:
   followed by a missed day was final forever. Now the window overlaps the last one by a day, the
   edge (yesterday and today) is always fetched, and a stored day is skipped only once every row was
   written at least `WELLNESS_SETTLE_HOURS` after the day ended (the resume-skip, kept).
+- **A vendor gap is fetched again until an answer fills it** (outside review, WORKLOG D268). A gap
+  day was never final, but only the window's one-day overlap fetched it again, so once the window
+  had passed it the day stayed a hole until an explicit `days` re-pull. Now a scheduled run reaches
+  back to the oldest gap of the last `WELLNESS_GAP_RETRY_DAYS` days, on either Garmin route.
 
 Each test drives the real `SyncService.sync` at the instants the `mirror-sync` Job fires it
 (`20 */8 * * *` UTC, `infra/scaleway/jobs.tf`), travelling to them as zoned instants on the
@@ -20,7 +24,8 @@ athlete's stored calendar, against a Garmin fake that answers in the shapes the 
 production census recorded, synthesized here: user summaries carrying `includesWellnessData`,
 sleep DTOs with `sleepScores` sub-scores, HRV summaries with their `hrvReadings`, weigh-ins in
 grams, and 429s, 5xx and read timeouts from any endpoint (the HTTP errors worded as
-garminconnect raises them).
+garminconnect raises them). The Personal API route (`traen.garmin.personal_api`) answers through
+`PersonalApiGarmin`, a mock transport on its paths.
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from __future__ import annotations
 import datetime as dt
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 import time_machine
 from garminconnect import GarminConnectConnectionError, GarminConnectTooManyRequestsError
@@ -38,7 +44,9 @@ from traen.db.context import use_athlete
 from traen.db.models import WellnessMetric, WellnessObservation, WellnessStatus
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user
+from traen.garmin import personal_api
 from traen.sync.service import SyncService
+from traen.sync.wellness import WELLNESS_GAP_RETRY_DAYS
 
 D = dt.date(2026, 10, 13)  # a Tuesday, summer time on both calendars below
 
@@ -404,3 +412,160 @@ def test_an_interrupted_first_sync_resumes_without_refetching_its_settled_days(m
     assert sorted(set(resumed.fetched)) == [today - dt.timedelta(days=3), today - dt.timedelta(days=1), today]
     assert stats["wellness_days"] == 3
     assert _day(athlete, today - dt.timedelta(days=3))[WellnessMetric.RESTING_HR] == (WellnessStatus.OBSERVED, 47.0)
+
+
+# ── a vendor gap the window has passed (outside review, WORKLOG D268) ───────────
+
+
+class PersonalApiGarmin:
+    """Garmin's Personal API on a mock transport, for the route a stored key takes
+    (``traen.garmin.service._pull_with_key``): an empty activity listing, and an ordinary worn day
+    on each wellness path, except that every wellness path of a day in ``failing`` answers 503.
+    ``fetched`` records each day whose user summary was asked for. ``client()`` signs in anew."""
+
+    def __init__(self, failing: set[dt.date] = frozenset()):
+        self.failing = set(failing)
+        self.fetched: list[dt.date] = []
+
+    def _answer(self, request: httpx.Request) -> httpx.Response:
+        path, params = request.url.path, request.url.params
+        if path == personal_api.TOKEN_PATH:
+            return httpx.Response(200, text="aaa.bbb.ccc")
+        if path == "/activitylist-service/activities/search/activities":
+            return httpx.Response(200, json=[])
+        if path == "/usersummary-service/usersummary/daily":
+            day = params["calendarDate"]
+            self.fetched.append(dt.date.fromisoformat(day))
+            answer = {"calendarDate": day, "includesWellnessData": True, "restingHeartRate": 47,
+                      "averageStressLevel": 29, "bodyBatteryHighestValue": 93, "bodyBatteryLowestValue": 21}
+        elif path == "/sleep-service/sleep/dailySleep":
+            day = params["date"]
+            answer = {"calendarDate": day, "sleepTimeSeconds": 26_100, "sleepFromDevice": True,
+                      "sleepWindowConfirmed": True, "sleepStartTimestampGMT": 1_792_000_000_000,
+                      "sleepEndTimestampGMT": 1_792_027_600_000, "sleepScores": {"overall": {"value": 81}}}
+        elif path.startswith("/hrv-service/hrv/"):
+            day = path.rsplit("/", 1)[1]
+            answer = {"hrvSummary": {"lastNightAvg": 55, "weeklyAvg": 52, "status": "BALANCED"},
+                      "hrvReadings": [{"hrvValue": 55}] * 84}
+        elif path.startswith("/weight-service/weight/range/"):
+            day = path.split("/")[-2]
+            answer = {"dailyWeightSummaries": [], "totalAverage": {"weight": None}}
+        else:
+            return httpx.Response(404, json={"message": "not found"})
+        if dt.date.fromisoformat(day) in self.failing:
+            return httpx.Response(503, text="Service Unavailable")
+        return httpx.Response(200, json=answer)
+
+    def client(self) -> personal_api.PersonalApiClient:
+        http = httpx.Client(base_url=personal_api.BASE_URL, transport=httpx.MockTransport(self._answer))
+        return personal_api.PersonalApiClient("an-invented-key", http=http)
+
+
+def _unofficial(failing: set[dt.date] = frozenset()):
+    """The unofficial sign-in's route: ``(the client, the days it was asked for)``, every endpoint
+    of a day in ``failing`` rate-limited."""
+    garmin = CensusGarmin(failing={day: _rate_limited() for day in failing})
+    return garmin, garmin.fetched
+
+
+def _personal(failing: set[dt.date] = frozenset()):
+    """The Personal API's route, as :func:`_unofficial`: every wellness path of a failing day 503s."""
+    garmin = PersonalApiGarmin(failing)
+    return garmin.client(), garmin.fetched
+
+
+def _statuses(athlete, day: dt.date) -> set[WellnessStatus]:
+    return {status for status, _ in _day(athlete, day).values()}
+
+
+@pytest.mark.parametrize("route", [_unofficial, _personal], ids=["unofficial", "personal-api"])
+def test_a_vendor_gap_the_window_has_passed_is_fetched_until_an_answer_fills_it(route):
+    """Garmin fails on D at every run that reaches it, and by D+2's 10:20 run the window's one-day
+    overlap has passed D. Before the fix no scheduled run asked for D again, and it stayed a vendor
+    gap until an explicit `days` re-pull. Now every run reaches back to it, the first healthy
+    answer fills it, and the runs after that ask for yesterday and today alone."""
+    zone = "Europe/Copenhagen"
+    athlete = _athlete(f"wp5-gap-retry-{route.__name__.strip('_')}@example.invalid", zone)
+
+    garmin, _ = route({D})
+    _run(athlete, _at(zone, D + dt.timedelta(days=1), "18:20"), garmin, days=3)
+    assert WellnessStatus.MISSING_VENDOR_GAP in _statuses(athlete, D)
+
+    garmin, fetched = route({D})
+    _run(athlete, _at(zone, D + dt.timedelta(days=2), "02:20"), garmin)
+    assert D in fetched  # the overlap: the last window ended on D+1
+
+    garmin, fetched = route({D})
+    _run(athlete, _at(zone, D + dt.timedelta(days=2), "10:20"), garmin)
+    assert sorted(set(fetched)) == [D, D + dt.timedelta(days=1), D + dt.timedelta(days=2)]  # past the overlap
+    assert WellnessStatus.MISSING_VENDOR_GAP in _statuses(athlete, D)
+
+    garmin, fetched = route()
+    stats = _run(athlete, _at(zone, D + dt.timedelta(days=2), "18:20"), garmin)
+    assert sorted(set(fetched)) == [D, D + dt.timedelta(days=1), D + dt.timedelta(days=2)]
+    assert stats["wellness_days"] == 3
+    assert WellnessStatus.MISSING_VENDOR_GAP not in _statuses(athlete, D)
+    assert _day(athlete, D)[WellnessMetric.RESTING_HR] == (WellnessStatus.OBSERVED, 47.0)
+    assert _day(athlete, D)[WellnessMetric.OVERNIGHT_HRV] == (WellnessStatus.OBSERVED, 55.0)
+
+    garmin, fetched = route()
+    _run(athlete, _at(zone, D + dt.timedelta(days=3), "02:20"), garmin)
+    assert sorted(set(fetched)) == [D + dt.timedelta(days=2), D + dt.timedelta(days=3)]
+
+
+def test_the_reach_stops_at_its_bound_and_fetches_no_final_day_on_the_way():
+    """Two days Garmin failed on: one `WELLNESS_GAP_RETRY_DAYS` before today, one a day older. The
+    next run reaches back to the first and fills it; the older one is past the bound and stays a
+    gap, and no later run asks for it. The thirteen settled days between the gap and the window
+    are final, and none of them is fetched."""
+    zone = "Europe/Copenhagen"
+    athlete = _athlete("wp5-gap-bound@example.invalid", zone)
+    today = dt.date(2026, 10, 14)
+    noon = dt.datetime(2026, 10, 14, 12, 0, tzinfo=ZoneInfo(zone))
+    at_bound = today - dt.timedelta(days=WELLNESS_GAP_RETRY_DAYS)
+    beyond = at_bound - dt.timedelta(days=1)
+
+    garmin, _ = _unofficial({beyond, at_bound})
+    _run(athlete, noon, garmin, days=WELLNESS_GAP_RETRY_DAYS + 1)
+    assert _statuses(athlete, beyond) == _statuses(athlete, at_bound) == {WellnessStatus.MISSING_VENDOR_GAP}
+
+    garmin, fetched = _unofficial()
+    stats = _run(athlete, noon + dt.timedelta(minutes=30), garmin)
+    assert sorted(set(fetched)) == [at_bound, today - dt.timedelta(days=1), today]
+    assert stats["wellness_days"] == 3
+    assert WellnessStatus.MISSING_VENDOR_GAP not in _statuses(athlete, at_bound)
+    assert _statuses(athlete, beyond) == {WellnessStatus.MISSING_VENDOR_GAP}
+
+    garmin, fetched = _unofficial()
+    _run(athlete, noon + dt.timedelta(minutes=60), garmin)
+    assert sorted(set(fetched)) == [today - dt.timedelta(days=1), today]
+
+
+def test_a_day_with_a_genuine_hole_is_not_fetched_again():
+    """The watch was off the wrist on H: Garmin answered, with nothing in it, so H holds holes and no
+    vendor gap, and once settled it is final. The run that reaches back past H to an older vendor
+    gap G skips H, and once G is filled H's holes pull no run back: a missing measurement is the
+    answer, not a failure to fetch one."""
+    zone = "Europe/Copenhagen"
+    athlete = _athlete("wp5-gap-genuine-hole@example.invalid", zone)
+    today = dt.date(2026, 10, 14)
+    noon = dt.datetime(2026, 10, 14, 12, 0, tzinfo=ZoneInfo(zone))
+    gap, hole = today - dt.timedelta(days=8), today - dt.timedelta(days=5)
+    unworn = {"user_summary": {"includesWellnessData": False}, "sleep": {"dailySleepDTO": None}, "hrv": None,
+              "endurance_score": {}}
+
+    _run(athlete, noon, CensusGarmin(failing={gap: _rate_limited()}, answers={hole: unworn}), days=10)
+    held = _day(athlete, hole)
+    assert len(held) == 11 and WellnessStatus.OBSERVED not in _statuses(athlete, hole)
+    assert WellnessStatus.MISSING_VENDOR_GAP not in _statuses(athlete, hole)
+
+    garmin = CensusGarmin()
+    _run(athlete, noon + dt.timedelta(minutes=30), garmin)
+    assert sorted(set(garmin.fetched)) == [gap, today - dt.timedelta(days=1), today]
+    assert _day(athlete, gap)[WellnessMetric.RESTING_HR] == (WellnessStatus.OBSERVED, 47.0)
+    assert _day(athlete, hole) == held
+
+    garmin = CensusGarmin()
+    _run(athlete, noon + dt.timedelta(minutes=60), garmin)
+    assert sorted(set(garmin.fetched)) == [today - dt.timedelta(days=1), today]
+    assert _day(athlete, hole) == held

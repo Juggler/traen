@@ -45,7 +45,7 @@ from traen.sync.session_reports import pick_up_detached_report
 from traen.sync.strength_capture import restore_superseded_strength_capture
 from traen.sync.supersede import supersede_overlapping_manual
 from traen.sync.transform import FitParseError, delete_results_for_raw, derive_with_fit, write_result
-from traen.sync.wellness import WELLNESS_MAX_PULL_DAYS
+from traen.sync.wellness import WELLNESS_MAX_PULL_DAYS, oldest_vendor_gap
 from traen.timezone import athlete_day, athlete_today, athlete_zone
 from traen.transformers.base import TransformerResult
 from traen.transformers.garmin import GarminTransformer, parse_start_time_gmt, sport_of_type
@@ -158,7 +158,9 @@ class SyncService:
           fetched before it settled is fetched again, while a final day costs
           one read and no Garmin call (``ingest_wellness_range``). Its own
           ``today - 1`` was the only re-fetch, so yesterday froze at the first
-          run after local midnight (bug hunt BH-31).
+          run after local midnight (bug hunt BH-31). It also reaches back to the
+          oldest recent vendor gap (``WELLNESS_GAP_RETRY_DAYS`` says how far, why
+          and what it costs).
 
         If `days` is given it overrides all three — the deliberate deep-repair
         path, and for wellness a RE-PULL: every day of the window is fetched
@@ -191,10 +193,14 @@ class SyncService:
             # min(), so a first-ever 180-day pull is never NARROWED by the lookback.
             listing_start = min(start, today - timedelta(days=lookback))
             # The day before the last window's end, and never later than yesterday:
-            # the overlap that lets a day fetched before it settled be fetched again.
-            wellness_from = (
-                min(last_window_end, today) - timedelta(days=1) if last_window_end is not None else start
-            )
+            # the overlap that lets a day fetched before it settled be fetched again;
+            # and back to the oldest recent vendor gap (WELLNESS_GAP_RETRY_DAYS).
+            wellness_from = start
+            if last_window_end is not None:
+                wellness_from = min(last_window_end, today) - timedelta(days=1)
+                gap = oldest_vendor_gap(self._db, today)
+                if gap is not None:
+                    wellness_from = min(wellness_from, gap)
         # max(), so a deep repair never pulls wellness past the bound; the
         # incremental and first-ever windows (≤ 180 days) are already inside it.
         wellness_start = max(wellness_from, today - timedelta(days=WELLNESS_MAX_PULL_DAYS))

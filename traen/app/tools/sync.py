@@ -29,14 +29,14 @@ class SyncRefused(RuntimeError):
 # there), GarminAuthError (502), VaultError (503) and PullAlreadyRunning (423) each become a
 # refusal here, worded for the athlete's own Claude. Without `days` the pull is the
 # incremental one: activities listed back `sync_listing_lookback_days`, skipping what is
-# stored, and wellness since the last completed sync. With it, every window reaches `days`
-# back.
+# stored, and wellness since the last completed sync (and back to a recent day an endpoint
+# failed on, `WELLNESS_GAP_RETRY_DAYS`). With it, every window reaches `days` back.
 #
-# The pull runs while the caller waits: some 15-30 Garmin calls incremental, and five more
-# per day of `days`. A client that gives up first leaves it running here (the handler waits
-# out its thread), so a retry or a second call in the same turn meets the athlete's pull
-# lock, which `sync_current_athlete` holds, and is refused rather than started beside the
-# first.
+# The pull runs while the caller waits: some 15-30 Garmin calls incremental, five more per
+# recent failed day, and five more per day of `days`. A client that gives up first leaves it
+# running here (the handler waits out its thread), so a retry or a second call in the same
+# turn meets the athlete's pull lock, which `sync_current_athlete` holds, and is refused
+# rather than started beside the first.
 def sync_now(
     days: Annotated[
         int | None,
