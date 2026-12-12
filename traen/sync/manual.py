@@ -57,6 +57,12 @@ class NoPlanSession(ManualLogError):
     """No plan session holds the id: the REST layer's 404, where every other refusal is a 409."""
 
 
+class SessionMoved(ManualLogError):
+    """The session moved to another week while the tick waited for its week's lock: nothing was written, and
+    the REST layer answers busy (503, ``app.interactions_api.busy_as_503``), whose resend waits for the week the
+    session is in now."""
+
+
 def refuse_a_day_ahead(day: dt.date, *, what: str) -> None:
     """Refuse a self-report dated after the athlete's today. Call inside the athlete's scope.
 
@@ -1097,7 +1103,7 @@ def materialize_completion(
     # The session's week before the plan is read and before anything else the tick holds (the lock
     # order, `plan_match.lock_plan_week`), then the session as it stands under it: a plan write that
     # moved it while the tick waited has committed, and its day is the one refused or booked below.
-    # One moved to another week meanwhile is refused, to be ticked again under that week's lock.
+    # One moved to another week meanwhile is busy (`SessionMoved`), to be ticked again under that week's lock.
     iso_week = session_week(db, session_id)
     if iso_week is not None:
         lock_plan_week(db, week_monday(iso_week))
@@ -1106,7 +1112,7 @@ def materialize_completion(
         raise NoPlanSession(f"no plan session with id {session_id!r}")
     d, session = found
     if iso_week is None or d["week_start"] != week_monday(iso_week):
-        raise ManualLogError("this session moved to another week while it was being marked; mark it again")
+        raise SessionMoved("this session moved to another week while it was being marked; mark it again")
     session_date = d["week_start"] + dt.timedelta(days=d["day_of_week"])
     refuse_a_day_ahead(session_date, what="this session is planned for")
     if strength is not None and d["session_type"] != SportType.STRENGTH.value:

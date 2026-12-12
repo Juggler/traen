@@ -27,6 +27,7 @@ from traen.schemas.session_report import SessionReportPatch
 from traen.schemas.storable import StorableBody
 from traen.schemas.strength import StrengthCompletionLog
 from traen.schemas.swim_report import SwimReport
+from traen.sync.manual import SessionMoved
 from traen.timezone import athlete_today
 
 router = APIRouter(prefix="/api", tags=["interactions"])
@@ -45,12 +46,16 @@ def require_session_id(session_id: str) -> None:
 
 @contextmanager
 def busy_as_503() -> Iterator[None]:
-    """A write whose wait for a lock ran out (SQLSTATE 55P03, ``db.scoped.bound_lock_wait``) as 503: its
-    transaction rolled back, so nothing was written, and the dashboard sends it again
-    (``web/src/lib/api.js``, ``RETRY_STATUSES``). A tool answers the same wait ``BUSY``
-    (``app.tools.plan_gate.refused_when_busy``)."""
+    """A write whose wait for a lock ran out (SQLSTATE 55P03, ``db.scoped.bound_lock_wait``), or a tick whose
+    session moved to another week while it waited (``sync.manual.SessionMoved``), as 503: its transaction
+    rolled back, so nothing was written, and the dashboard sends it again (``web/src/lib/api.js``,
+    ``RETRY_STATUSES``). A tool answers the same wait ``BUSY`` (``app.tools.plan_gate.refused_when_busy``)."""
     try:
         yield
+    except SessionMoved:
+        raise HTTPException(
+            status_code=503, detail="this session moved to another week meanwhile; nothing was written"
+        ) from None
     except DBAPIError as exc:
         if error_fields(exc)[1] != LOCK_NOT_AVAILABLE:
             raise
@@ -409,11 +414,13 @@ def confirm_swim_report(
     The gate runs again on the submitted structure, over the parse the draft is unfilled
     back to, with the athlete's answers applied and the fill run again
     (``swim_jobs.confirm_report``): an answer that does not apply is a 400, a blocking
-    flag a 409, a session that cannot take the report a 404 or 409.
+    flag a 409, a session that cannot take the report a 404 or 409, and a write that could
+    not wait for the session's week a 503 (:func:`busy_as_503`).
     """
     require_session_id(session_id)
     try:
-        result = swim_jobs.confirm_report(athlete_id, session_id, payload.report, payload.answers)
+        with busy_as_503():
+            result = swim_jobs.confirm_report(athlete_id, session_id, payload.report, payload.answers)
     except swim_jobs.UnreadableAnswerError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except swim_jobs.BlockingFlagError as e:

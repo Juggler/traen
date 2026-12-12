@@ -2,8 +2,8 @@
 
 ``PUT /api/sessions/{session_id}/completion`` parses the request, calls :func:`complete_session`
 (or ``remove_completion`` for an un-tick) inside the athlete's scope and shapes the answer; a
-``ManualLogError`` is its 409, or its 404 when it is a ``NoPlanSession``. Tenancy is implicit:
-call inside ``use_athlete``.
+``ManualLogError`` is its 409, or its 404 when it is a ``NoPlanSession`` and its 503 when it is a
+``SessionMoved``. Tenancy is implicit: call inside ``use_athlete``.
 """
 
 from __future__ import annotations

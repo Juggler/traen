@@ -16,9 +16,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from traen.db.models import RawActivity
+from traen.db.scoped import bound_lock_wait
 from traen.db.session_report_models import SessionReport
 from traen.interactions.input_log import APP, note_input
-from traen.interactions.session_report import build_view, raw_for_key, report_for_raw
+from traen.interactions.session_report import SessionReportError, build_view, raw_for_key, report_for_raw
 from traen.schemas.session_report import SessionReportPatch, SessionReportView
 
 #: The record's word fields: the three a self-report's payload also holds (and a recording's
@@ -119,14 +120,18 @@ def put_session_report(
         # onto the recording under that lock: so the raw is read again under it, and a superseded one
         # hands the write to its recording (`raw_for_key`, BH-12). That path takes the recording's raw,
         # which the sync takes before the week, so the week is taken in a savepoint and let go (rolled
-        # back) before the switch; a self-report still live keeps it to the commit.
+        # back) before the switch; a self-report still live keeps it to the commit. The wait's bound is
+        # set before the savepoint, whose rollback would undo it; a self-report deleted meanwhile is gone.
+        bound_lock_wait(db)
         with db.begin_nested() as week:
             lock_plan_week(db, self_report_day(raw, athlete_zone()))
             raw = db.execute(
                 select(RawActivity).where(RawActivity.id == raw.id).execution_options(populate_existing=True)
-            ).scalar_one()
-            if raw.superseded_by is not None:
+            ).scalar_one_or_none()
+            if raw is None or raw.superseded_by is not None:
                 week.rollback()
+        if raw is None:
+            raise SessionReportError(f"no activity with key {activity_key!r}")
         if raw.superseded_by is not None:
             raw = raw_for_key(db, activity_key)
     # Asked before the record is read or written: when it finds a carried copy it takes the

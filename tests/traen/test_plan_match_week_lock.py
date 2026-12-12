@@ -40,13 +40,21 @@ from traen.db.session_report_models import SessionReport
 from traen.db.tenancy import athlete_context, provision_user, use_subject
 from traen.enums import SportType
 from traen.interactions.input_log import APP
+from traen.interactions.session_report import SessionReportError
 from traen.interactions.session_report_write import put_session_report
 from traen.refusal import CodedRefused
 from traen.schemas.manual_activity import ManualActivityLog
 from traen.schemas.plan_sessions import SessionPut
 from traen.schemas.session_report import SessionReportPatch
+from traen.sync import manual
 from traen.sync.activity_flags import FlagRequest, flag_activity
-from traen.sync.manual import ManualLogError, log_manual_activity, materialize_completion, remove_completion
+from traen.sync.manual import (
+    ManualLogError,
+    delete_manual_activity,
+    log_manual_activity,
+    materialize_completion,
+    remove_completion,
+)
 from traen.sync.service import SyncService
 
 #: Production's tenancy mode: the dashboard's routes and the tools run here (``conftest.runs_fail_closed``).
@@ -257,10 +265,10 @@ def test_the_pass_lets_go_of_a_week_once_its_activity_is_done(monkeypatch, clock
 # ── writers that hold a self-report's rows take its week first ───────────────
 
 
-def _log_run(*, rpe: int | None = None) -> str:
-    """A self-reported Wednesday run, linked to its session as the log_activity tool links it."""
+def _log_run(*, rpe: int | None = None, day: dt.date = dt.date(2026, 9, 23)) -> str:
+    """A self-reported run (Wednesday's by default), linked to its session as the log_activity tool links it."""
     with use_athlete(_athlete()), open_session() as s:
-        log = ManualActivityLog(sport=SportType.RUN, title="Easy run", date=dt.date(2026, 9, 23),
+        log = ManualActivityLog(sport=SportType.RUN, title="Easy run", date=day,
                                 duration_minutes=45, rpe=rpe, source="mcp")
         return log_manual_activity(s, log, match_plan=True).activity_key
 
@@ -321,6 +329,66 @@ def test_a_report_that_waits_while_a_sync_supersedes_its_self_report_lands_on_th
             .join(SessionReport, SessionReport.raw_activity_id == RawActivity.id)
         ).all()
     assert records == [("mlock-run", 7, "felt steady")]
+
+
+@pytest.mark.parametrize("day", ["2026-09-23", "2026-09-09"], ids=["planned-week", "week-with-no-plan"])
+def test_a_first_report_that_waits_while_a_sync_supersedes_its_self_report_lands_on_the_recording(
+    monkeypatch, clock, day,
+):
+    """The same race on a self-report with no record yet, also in a week with no plan row: there the record
+    write and the sync queue on the week's link lock (``lock_plan_week``). With the row lock alone they did not
+    wait for each other there, and the words landed on a new record of the superseded raw. The write handed to
+    the recording still waits for no lock longer than the bound, which the savepoint's rollback undid."""
+    key = _log_run(day=dt.date.fromisoformat(day))
+    _seed_run(start_gmt=f"{day} 07:00:00")
+    real, bounds = manual.carried_words, []
+
+    def bound_then_ask(db, raw, fields):
+        if threading.current_thread() is not threading.main_thread():  # the record write's, not the sync's
+            bounds.append(db.execute(text("SHOW lock_timeout")).scalar_one())
+        return real(db, raw, fields)
+
+    monkeypatch.setattr(manual, "carried_words", bound_then_ask)
+    with use_athlete(_athlete()), session_scope(get_engine()) as sync:
+        recording = sync.execute(
+            select(RawActivity).where(RawActivity.provider_activity_id == "mlock-run")
+        ).scalar_one()
+        SyncService(sync, match_plan=True).transform_one(recording)
+
+        def report():
+            with use_athlete(_athlete()), open_session() as s:
+                return put_session_report(
+                    s, key, SessionReportPatch(session_rpe=7, notes="legs heavy"), source=APP,
+                ).activity_key
+
+        thread, done, out = _in_thread(report)
+        waited = not done.wait(_WAIT_S)
+    thread.join(_TIMEOUT_S)
+    assert waited, "the record write did not wait for the self-report's week"
+    assert out == ["mlock-run"]
+    with use_athlete(_athlete()), open_session() as s:
+        records = s.execute(
+            select(RawActivity.provider_activity_id, SessionReport.session_rpe, SessionReport.notes)
+            .join(SessionReport, SessionReport.raw_activity_id == RawActivity.id)
+        ).all()
+    assert records == [("mlock-run", 7, "legs heavy")]
+    assert bounds == [scoped.LOCK_WAIT]
+
+
+def test_a_report_on_a_self_report_deleted_while_it_waits_is_an_unknown_activity(clock):
+    """A record write waits for its self-report's week while the self-report is deleted (a removal takes no
+    lock). Under the lock the write finds no raw: an unknown activity (``SessionReportError``, the
+    dashboard's 404), where it raised the database's own error."""
+    key = _log_run()
+    with use_athlete(_athlete()), session_scope(get_engine()) as holder:
+        assert scoped.lock_week(holder, WEEK) is not None
+        thread, done, out = _in_thread(lambda: _report(key, 7))
+        waited = not done.wait(_WAIT_S)
+        delete_manual_activity(holder, key)
+    thread.join(_TIMEOUT_S)
+    assert waited, "the record write did not wait for the self-report's week"
+    assert len(out) == 1 and isinstance(out[0], SessionReportError), out
+    assert _records_and_raws() == (0, 0)
 
 
 def test_a_tick_waits_for_its_week_before_it_holds_what_an_untick_left(clock):
@@ -444,6 +512,38 @@ def test_a_log_or_record_tool_that_waits_out_its_bound_answers_busy(monkeypatch,
                 tools.record_session_report(key, {"session_rpe": 6})
         holder.rollback()
     assert _records_and_raws() == (0, 1)
+
+
+def test_a_tick_whose_session_moves_to_another_week_while_it_waits_is_busy(monkeypatch, clock):
+    """A plan write moves the session to next week while the dashboard's tick waits for this week. Under the
+    lock the tick finds it gone from the week it holds and writes nothing: busy, 503, which the dashboard sends
+    again (``interactions_api.busy_as_503``); it answered 409, which the dashboard reads as a refusal that a
+    resend meets again. Sent again, the tick waits for the week the session is in now and answers for it: a
+    day ahead, refused (BH-49)."""
+    monkeypatch.setenv("DEV_SUBJECT", SUBJECT)
+    real, calls, tick = put_module.guard_past_or_done, [], {}
+    with TestClient(build_app()) as client:
+
+        def put_tick():
+            return client.put(f"/api/sessions/{RUN}/completion", json={"completed": True})
+
+        def guard_then_tick(*args, **kwargs):
+            record = real(*args, **kwargs)
+            calls.append(kwargs.get("kept"))
+            if len(calls) == 2:  # the check under the week locks, inside the write's transaction
+                thread, done, out = _in_thread(put_tick)
+                tick["run"] = (thread, not done.wait(_WAIT_S), out)
+            return record
+
+        monkeypatch.setattr(put_module, "guard_past_or_done", guard_then_tick)
+        assert _move(RUN, "2026-09-30").changed is True
+        thread, waited, out = tick["run"]
+        thread.join(_TIMEOUT_S)
+        again = put_tick()
+    assert waited, "the tick did not wait for the week the plan write held"
+    assert out[0].status_code == 503, out[0].text
+    assert _links() == {}
+    assert again.status_code == 409 and "after today" in again.text, again.text
 
 
 def test_a_tick_or_report_that_waits_out_its_bound_answers_503(monkeypatch, clock):

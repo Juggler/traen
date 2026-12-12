@@ -79,7 +79,7 @@ from traen.llm.swim_parse import (
     parse_swim_report,
 )
 from traen.schemas.swim_report import SwimReport
-from traen.sync.manual import ManualLogError, NoPlanSession, materialize_completion
+from traen.sync.manual import ManualLogError, NoPlanSession, SessionMoved, materialize_completion
 
 logger = structlog.get_logger(__name__)
 
@@ -673,9 +673,11 @@ JOBS = SwimJobRegistry()
 # `POST /api/sessions/{session_id}/swim-report` and `.../swim-report/confirm` parse the
 # request, call these and shape the answer: a SessionRefusedError is a 409, or a 404 when it is
 # a NoSwimSession, a SessionBusyError a 409, an UnreadableAnswerError a 400, a
-# BlockingFlagError a 409. Each of these is raised around exactly the calls the routes'
-# handlers once caught it around, so an error anywhere else reaches the route as it did
-# before the move (a 500). Tenancy is implicit: each enters the athlete's scope it is handed.
+# BlockingFlagError a 409, and a confirm that could not wait for the session's week (a lock
+# wait that ran out, or `sync.manual.SessionMoved`) a 503. Each of these is raised around
+# exactly the calls the routes' handlers once caught it around, so an error anywhere else
+# reaches the route as it did before the move (a 500). Tenancy is implicit: each enters the
+# athlete's scope it is handed.
 
 
 class SessionRefusedError(Exception):
@@ -821,7 +823,9 @@ def confirm_report(athlete_id: uuid.UUID, session_id: str, report: SwimReport, a
     is an ``UnreadableAnswerError``), and the fill runs again: an answer that changes a
     set changes what is left for the parts filled in around it, and a number no rule
     produced never reaches the record. A write the session cannot take is a
-    ``SessionRefusedError``; the draft job that produced the read-back is settled after it.
+    ``SessionRefusedError``; the draft job that produced the read-back is settled after it. A
+    session that moved to another week while the write waited for its week is
+    ``sync.manual.SessionMoved``, busy rather than refused.
 
     Nor with the CSS the report is checked and filled on: it is the server's (:func:`_server_css`),
     whatever the posted report carries, so a threshold enters a report only through the pipeline.
@@ -846,6 +850,8 @@ def confirm_report(athlete_id: uuid.UUID, session_id: str, report: SwimReport, a
         result = write_report(athlete_id, session_id, report, gate)
     except NoPlanSession as e:
         raise NoSwimSession(str(e)) from e
+    except SessionMoved:
+        raise  # busy, not a refusal: sent again, it waits for the week the session is in now
     except ManualLogError as e:
         raise SessionRefusedError(str(e)) from e
     # The draft job that produced this read-back is done with: settle it so a
