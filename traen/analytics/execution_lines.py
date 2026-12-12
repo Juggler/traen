@@ -23,11 +23,10 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterable
 
-from traen.analytics.strength_execution import PERFORMED
 from traen.analytics.strength_progression import counted_sets, top_set
 from traen.clock_text import clock_text
 from traen.schemas.execution import BoutView, SetView
-from traen.schemas.strength import StrengthExecutionSummary, StrengthExerciseExecution
+from traen.schemas.strength import PERFORMED, StrengthExecutionSummary, StrengthExerciseExecution
 
 #: The order outcomes are counted in, across both lines: a strength set's
 #: (``StrengthSetOutcome``) and a rep's (``BoutView.outcome``).

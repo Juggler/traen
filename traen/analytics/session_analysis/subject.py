@@ -10,10 +10,10 @@ and memoizes the result under the request memo (``traen.memo``), so
 
 Two decisions live here rather than in the readers:
 
-- **Which planned session.** The read-side claim resolution of ``week_review``
-  (``analytics.week._build_planned_summary``: by fit, not arrival, plus the
-  same-day inference) decides, exactly as ``plan_compare`` and the dashboard
-  see it — never the raw ``planned_session_id`` column alone. The week asked
+- **Which planned session.** The completion rule (``traen.plan.completion``),
+  as the week summary that ``week_review`` reads hands it the week, decides,
+  exactly as ``plan_compare`` and the dashboard see it — never the raw
+  ``planned_session_id`` column alone. The week asked
   is the one the stored link names, then the activity's own week. Matching is
   week-local (``traen.transformers.matching``), so a DATE_SHIFTED match names a
   session of the activity's own week, never of the neighbouring one.

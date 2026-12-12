@@ -45,7 +45,7 @@ never by duration, so a long one is rehab too. A recorded activity the week's ma
 authored session counts as that session does, whatever its own sport (its kind is the session's
 row, ``executed_sessions.activity_kinds``): one that completed a rehab session makes none, and a
 planned race or ride recorded as a multisport file or an e-bike ride makes one. One linked to none
-counts by its own sport, unless it is commitment-shaped (``week.commitment_shaped_activity_ids``).
+counts by its own sport, unless it is commitment-shaped (``completion.commitment_shaped_activity_ids``).
 The ``other`` sport makes no training day on either side (the repo's convention, no source): a
 recorded walk carries no intent, and a daily walk would make every day one. ``other`` is walks,
 hikes and yoga, and also rowing, elliptical, stair climbing, gym equipment, resort skiing,

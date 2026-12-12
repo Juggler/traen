@@ -40,8 +40,7 @@ planned duration wins within a match type), so a double day resolves by
 evidence rather than plan-file order. Two activities can still both claim one
 session across sync runs — sync matches each activity independently and cannot
 see the future — so the read side owns claim resolution
-(``traen.analytics.week._build_planned_summary``), picking one claimant by the
-same fit ordering.
+(``traen.plan.completion``), picking one claimant by the same fit ordering.
 """
 
 from __future__ import annotations

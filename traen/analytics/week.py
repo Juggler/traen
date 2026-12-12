@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import datetime
 import uuid
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Iterable, Mapping
 from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,7 +33,6 @@ from traen.analytics.efficiency import (
 )
 from traen.analytics.execution_flags import flag_illness
 from traen.analytics.load_basis import LoadBasisShare, load_basis_mix, load_basis_note
-from traen.analytics.strength_execution import performed_set_count
 from traen.analytics.wellness_view import (
     HRV_UNSCORED_STATES,
     METRIC_CFG,
@@ -47,6 +46,7 @@ from traen.analytics.wellness_view import (
 )
 from traen.db.models import ActivityResult, RawActivity, WellnessMetric, WellnessStatus
 from traen.memo import memoized
+from traen.plan.completion import PlannedRef, completions
 from traen.plan.dates import WEEKDAY_NAMES, iso_week_of, monday_of, week_monday, week_span
 from traen.plan.loader import PlanLoadError
 from traen.plan.match_source import prescribed_sessions_for_date
@@ -540,46 +540,6 @@ def status_on(day: datetime.date, executed: bool, today: datetime.date) -> str:
     return "missed"
 
 
-def commitment_shaped_activity_ids(
-    session: Session,
-    activities: list[ActivityResult],
-    *,
-    resolving_session_ids: set[str] | None,
-) -> set[str]:
-    """ActivityResult ids (str) that read as a standing commitment's occurrence.
-
-    ``resolving_session_ids`` is the set of plan-session links that resolve this week
-    (:func:`resolving_session_links`); only those shield an activity. None only when the week's
-    plan cannot load: then any stored link shields it.
-
-    Same attribution the execution report and the sync-side filter use, so the
-    three surfaces cannot disagree about what a commute looks like. `ambiguous`
-    counts as commitment-shaped for the same reason it does at sync time: the
-    activity is commitment-like by definition, and claiming it for a planned
-    session is strictly worse than leaving it unmatched.
-    """
-    from traen.analytics.commitment_match import attribute_activities
-    from traen.plan.commitment_read import list_commitments
-
-    commitments = [c for c in list_commitments(session) if c.match_rule is not None]
-    if not commitments or not activities:
-        return set()
-    attributions = attribute_activities(
-        activities,
-        commitments,
-        zone=athlete_zone(),
-        resolving_session_ids=resolving_session_ids,
-    )
-    out: set[str] = set()
-    for a in activities:
-        attribution = attributions.get(a.raw_activity_id)
-        if attribution is None:
-            continue
-        if attribution.commitment_id is not None or attribution.unattributed_reason == "ambiguous":
-            out.add(str(a.id))
-    return out
-
-
 def _week_links(activities: list[ActivityResult], session_dicts: list[dict]) -> set[str]:
     """The stored ``planned_session_id`` values among ``activities`` that name a session of the
     week ``session_dicts`` holds. A link is the session's ``s_`` id (``traen.plan.match_source``),
@@ -602,49 +562,6 @@ def resolving_session_links(activities: list[ActivityResult], monday: datetime.d
     return _week_links(activities, session_dicts)
 
 
-#: Sorts after every raw the lookup finds: a raw deleted since the week's activities were read
-#: (an un-tick in flight) never wins a tie.
-_RAW_GONE = (datetime.datetime.max, "", "")
-
-
-def _raw_order(session: Session, raw_ids: list[uuid.UUID]) -> dict[uuid.UUID, tuple[datetime.datetime, str, str]]:
-    """``{raw id -> (ingested_at, provider, provider_activity_id)}``: when each raw was logged, then
-    its natural key. A transform updates its raw in place, so none of the three ever changes."""
-    rows = session.execute(
-        select(RawActivity.id, RawActivity.ingested_at, RawActivity.provider, RawActivity.provider_activity_id)
-        .where(RawActivity.id.in_(raw_ids))
-    ).all()
-    return {raw_id: (ingested_at, provider, key) for raw_id, ingested_at, provider, key in rows}
-
-
-def _claim_winner(
-    session: Session,
-    contenders: list[ActivityResult],
-    fit: Callable[[ActivityResult], tuple],
-) -> ActivityResult:
-    """The one activity of ``contenders`` that claims a planned session.
-
-    ``fit`` is the claim's own keys, best first: the sync-linked claim's planned day, duration fit
-    and start; the same-day inference's duration fit and start. A tie on all of them goes by the
-    owner's rule (WORKLOG D43): to the log with more sets done (``performed_set_count``), then to
-    the one logged first (``RawActivity.ingested_at``), then to the provider's activity key
-    (``provider``, ``provider_activity_id``). Never to the order the rows arrived in: two hand logs
-    of one session can tie on every fit key (an untimed log starts at the 12:00 placeholder, and a
-    tick takes the plan's minutes), and a retransform re-inserts every result row, so they took
-    turns claiming it. Each tie key is the raw's or its set log's, which a retransform keeps.
-    """
-    if len(contenders) == 1:
-        return contenders[0]
-    keys = {id(a): (*fit(a), -performed_set_count(a.strength_sets)) for a in contenders}
-    best = min(keys.values())
-    tied = [a for a in contenders if keys[id(a)] == best]
-    if len(tied) == 1:
-        return tied[0]
-    # Only a tie on every key above reads the raws: one small query, and rare.
-    logged = _raw_order(session, [a.raw_activity_id for a in tied])
-    return min(tied, key=lambda a: logged.get(a.raw_activity_id, _RAW_GONE))
-
-
 def _build_planned_summary(
     session: Session,
     activities: list[ActivityResult],
@@ -655,16 +572,15 @@ def _build_planned_summary(
     """Link planned sessions (the plan tables) to executed activities for the week.
 
     - Each planned session is marked executed (with its matched activity) or
-      missed, via the ``planned_session_id`` the sync transform wrote onto each
-      activity, or the same-day inference below. Its adherence is the execution
-      report's (``traen.analytics.execution``), never the copy the sync stored on the
-      activity against the session it linked then.
-    - Each executed activity is marked ``matched`` (its plan id is in this
-      week's file) or ``unplanned`` (no plan id, or an id not in this file).
+      missed: which activity completes it, linked or inferred, is the completion
+      rule's (``traen.plan.completion``), handed this ISO week's sessions and
+      activities, so a link across the week's edge is not seen here. Its adherence
+      is the execution report's (``traen.analytics.execution``), never the copy the
+      sync stored on the activity against the session it linked then.
+    - Each executed activity is marked ``matched`` (it completes a session of this
+      week) or ``unplanned`` (it completes none: no link, a dangling one, or a
+      claim another activity won).
     - Planned entries are attached to their day and rolled up into counts.
-    - A commitment-shaped activity (gap 22) is never CLAIMED by the fallback
-      inference — a commute leg must not complete a planned ride — but a
-      sync-written or athlete-preset link still wins over its shape.
 
     Self-reported sessions (the dashboard tick, ``log_activity``) are real manual
     ``ActivityResult`` rows (traen/sync/manual.py), so they arrive in ``activities`` and match like any
@@ -681,96 +597,17 @@ def _build_planned_summary(
         return PlannedSummary(note=f"plan week for {week_label} failed to load: {exc}")
 
     day_by_date: dict[datetime.date, DayEntry] = {d.date: d for d in days}
-    # The plan's days are the athlete's calendar days; every activity date
-    # below is converted onto it (audit §2.14).
-    zone = athlete_zone()
-
     planned_ids = {s["id"] for s in session_dicts}
-    session_by_id = {s["id"]: s for s in session_dicts}
-    # Every stored link that names a session in THIS week: what the commitment attribution and
-    # the inference guard below compare a stored link against.
-    resolving_links = _week_links(activities, session_dicts)
 
-    # Gather every activity claiming each plan id. Sync matches each activity
-    # independently and cannot see the future, so two same-sport activities in
-    # the ±1-day window can both carry one session's id. Only RESOLVING links
-    # count: a link to a session since moved out of the week, or removed, must not
-    # hold its activity hostage (out of inference), or the week reads
-    # missed+unplanned — the exact symptom the inference pass exists to fix.
-    claims: dict[str, list[ActivityResult]] = {}
-    for act in activities:
-        if act.planned_session_id in resolving_links:
-            claims.setdefault(act.planned_session_id, []).append(act)
-
-    # One claimant per session, by FIT rather than arrival: on the planned day
-    # first, then closest duration, then earliest start, and a tie on all three
-    # by `_claim_winner`'s rule. Earliest-start-wins was the old rule, and it
-    # handed the 2026-08-19 FTP test to a Tuesday commute that had claimed it a
-    # day early (DATE_SHIFTED) — the real Wednesday test then read `unplanned`.
-    # Losing claimants stay unplanned.
-    entry_by_id: dict[str, ActivityResult] = {}
-    for sid, claimants in claims.items():
-        s = session_by_id[sid]
-        session_date = monday + datetime.timedelta(days=s["day_of_week"])
-        planned_minutes = s.get("duration_minutes")
-        entry_by_id[sid] = _claim_winner(
-            session,
-            claimants,
-            lambda a: (
-                athlete_day(a.started_at, zone) != session_date,
-                abs(a.duration_minutes - planned_minutes) if planned_minutes is not None else 0.0,
-                a.started_at,
-            ),
-        )
-
-    # Fallback inference: the sync transform is the only writer of
-    # planned_session_id, so a plan written (or edited) AFTER an activity
-    # synced can never have been linked — without this pass every executed
-    # session reads as "missed" plus an "unplanned" twin. Claim each still
-    # unmatched planned session with the best same-day, same-sport activity no
-    # session already owns: closest duration, then earliest start, and a tie on
-    # both by `_claim_winner`'s rule. Same-day only, on purpose: cross-day moves
-    # are the sync matcher's judgment call, not a read-time guess.
-    claimed_activity_ids = {str(a.id) for a in entry_by_id.values()}
-    # Commitment-shaped activities (gap 22) are excluded from inference: a
-    # commute leg on the same day as a planned ride must not be claimed as
-    # that ride. Resolved here — after `resolving_links` — so a DANGLING link
-    # (its session moved out of the week, or removed) does not shield a commute
-    # from re-attribution, while a resolving link still wins over its shape.
-    commitment_activity_ids = commitment_shaped_activity_ids(
-        session, activities, resolving_session_ids=resolving_links
-    )
-    inferred_ids: set[str] = set()
-    for s in session_dicts:
-        sid = s["id"]
-        if sid in entry_by_id:
-            continue
-        sdate = monday + datetime.timedelta(days=s["day_of_week"])
-        candidates = [
-            a
-            for a in activities
-            if str(a.id) not in claimed_activity_ids
-            and str(a.id) not in commitment_activity_ids
-            # A stored link is authoritative only while it RESOLVES: a dangling
-            # one must not block re-inference, or the week reads missed+unplanned.
-            and a.planned_session_id not in resolving_links
-            and a.sport_type.value == s["session_type"]
-            and athlete_day(a.started_at, zone) == sdate
-        ]
-        if not candidates:
-            continue
-        planned_min = s.get("duration_minutes")
-        best = _claim_winner(
-            session,
-            candidates,
-            lambda a: (
-                abs(a.duration_minutes - planned_min) if planned_min is not None else 0.0,
-                a.started_at,
-            ),
-        )
-        entry_by_id[sid] = best
-        claimed_activity_ids.add(str(best.id))
-        inferred_ids.add(sid)
+    # Which activity completes each session is the completion rule's (traen.plan.completion), handed this
+    # ISO week's sessions and activities: a link to a session outside the week claims nothing here.
+    done = completions(session, [
+        PlannedRef(s["id"], monday + datetime.timedelta(days=s["day_of_week"]), s["session_type"],
+                   s.get("duration_minutes"))
+        for s in session_dicts
+    ], activities)
+    entry_by_id: dict[str, ActivityResult] = {sid: c.activity for sid, c in done.items()}
+    inferred_ids = {sid for sid, c in done.items() if c.inferred}
 
     # Canonical claimant per activity (sync-written or inferred) — used to
     # classify each executed activity as matched vs unplanned. A second

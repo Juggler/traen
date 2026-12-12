@@ -78,7 +78,7 @@ from traen.analytics.intensity_done import primary_basis, zone_minutes
 from traen.analytics.load import compute_load_curve
 from traen.analytics.overview.fixed_load import moving_seconds
 from traen.analytics.sanity import SanityVerdict, check_pace
-from traen.analytics.strength_execution import build_strength_execution, valid_actuals
+from traen.analytics.strength_execution import build_strength_execution
 from traen.analytics.strength_progression import exercise_identity
 from traen.analytics.sync_health import last_sync
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, prime_threshold_reads
@@ -110,7 +110,7 @@ from traen.plan.loader import load_all_weeks_into_memo
 from traen.plan.match_source import planned_session_to_dict
 from traen.schemas.conditions import NOT_OUTDOOR_TYPE_KEYS, ConditionsState
 from traen.schemas.plan_vocabulary import EFFECTIVE_INTENSITY_FIELD
-from traen.schemas.strength import StrengthSetActual, StrengthSetComparison
+from traen.schemas.strength import StrengthSetActual, StrengthSetComparison, valid_actuals
 from traen.shoes.store import run_shoes, shoe_totals
 from traen.timezone import athlete_day, athlete_local, athlete_today, athlete_zone, zone_label
 from traen.transformers.base import is_length_split

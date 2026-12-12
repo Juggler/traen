@@ -392,12 +392,12 @@ def _check_planned_not_recorded(session: Session, today: dt.date) -> list[SyncFi
     turns ``ok`` false; a sync that stopped delivering shows as MIRROR_STALE or
     SYNC_FAILING, and a watch that stopped reporting as SILENT_SYNC.
 
-    "Matched" is the week summary's own matcher (``analytics.week``'s
-    ``get_planned_summary``), as the past/done guard reads it
-    (``analytics.executed_sessions``): the sync's link, a date-shifted one
-    included, else the same-day, same-sport inference, which never lets a
-    standing commitment's occurrence claim a session. So this and ``week_review``
-    cannot disagree. A private same-day, same-sport rule here reported a session
+    "Matched" is the completion rule (``traen.plan.completion``) as the week
+    summary reads it (``analytics.week``'s ``get_planned_summary``), as the
+    past/done guard does (``analytics.executed_sessions``): the sync's link, a
+    date-shifted one included, else the same-day, same-sport inference, which
+    never lets a standing commitment's occurrence claim a session. So this and
+    ``week_review`` cannot disagree. A private same-day, same-sport rule here reported a session
     done a day late as not recorded ("ask before assuming"), while ``week_review``
     counted it completed, and let a commute make a missed ride "recorded" (bug
     hunt BH-32). The plan's days and the matcher's are the athlete's calendar

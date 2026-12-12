@@ -244,6 +244,10 @@ LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
         # The supersession rule, pure (the enums, the clock, the matcher): the sync applies it and the
         # sync-health read reports it.
         "traen.sync.supersession",
+        # The commitment attribution, pure (the ORM's activity row, the commitment model, the plan's dates):
+        # the completion rule (`traen.plan.completion`) excludes a commitment's leg from inference with it,
+        # and the check-in schedule in this layer reads that rule.
+        "traen.analytics.commitment_match",
         # The model registry, which the settings check every configured ref against; it imports nothing.
         "traen.llm.models",
     )),

@@ -652,7 +652,8 @@ def print_week_volume(session: Session, ref: WeekVolumeMeasure, *, on: dt.date) 
     that resolves into the week shields an activity from it. Every recorded and self-reported
     activity counts, flagged ones too; never done of planned, never a ratio or a week-over-week
     change (E-S20, E-S100)."""
-    from traen.analytics.week import commitment_shaped_activity_ids, resolving_session_links
+    from traen.analytics.week import resolving_session_links
+    from traen.plan.completion import commitment_shaped_activity_ids
 
     monday, sunday = week_span(ref.iso_week)
     through = min(sunday, on)
