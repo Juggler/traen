@@ -364,8 +364,8 @@ Examples are invented and teach format only; their values recommend nothing.
   changed something returns a fresh one.
 - `plan_items` returns items whole, each `{item_yaml, base_revision}`. Change that
   YAML and send it with that token, never a copy from recall: an item is replaced
-  whole. By kind it answers in pages of 100: while it returns `next`, call again
-  with `after` set to it.
+  whole. By kind or open it answers in pages of 100: while it returns `next`,
+  call again with `after` set to it.
 - `put_plan_items` writes at most 50 items, all or none. A create has no `id` and
   `base_revision` "new"; a repeated create returns the item already there
   (`existing`). An id that another item of the same call would get is unknown
