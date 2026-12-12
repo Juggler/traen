@@ -123,9 +123,9 @@ def message_text(exc: BaseException) -> str:
 
 def failure_text(exc: BaseException) -> str:
     """A stored failure (``SyncRun.error``): ``safe_text`` led by the type when it is not a
-    database error, so an operator tells a Garmin login failure
-    (``GarminConnectAuthenticationError: …``) from a network one
-    (``GarminConnectConnectionError: …``) from ``database error (…)``."""
+    database error, so an operator tells a refused Garmin key
+    (``GarminAuthError: …``) from a network one (``ConnectError: …``) from
+    ``database error (…)``."""
     text = safe_text(exc)
     if database_error(exc) is not None or text.startswith(f"{type(exc).__name__} (message withheld"):
         return text

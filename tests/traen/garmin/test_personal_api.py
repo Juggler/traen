@@ -1,5 +1,5 @@
-"""Garmin's Personal API client (WORKLOG D219): the token exchange, and each method answering in the
-unofficial client's shape so the pipeline after the fetch reads both routes alike. No network: every
+"""Garmin's Personal API client (WORKLOG D219, the one route since D272): the token exchange, and each
+method answering in the unofficial client's shape, so rows stored before and since read alike. No network: every
 answer is an ``httpx.MockTransport`` shaped like Garmin's OpenAPI description."""
 
 from __future__ import annotations
@@ -14,8 +14,7 @@ import pytest
 from traen.db.models import WellnessMetric, WellnessStatus
 from traen.garmin import personal_api
 from traen.garmin.personal_api import KeyRefused, PersonalApiClient, PersonalApiError, exchange_token
-from traen.sync.fetch import _answered_not_found, _fetch_extra
-from traen.sync.garmin_client import download_fit
+from traen.sync.fetch import _answered_not_found, _fetch_extra, download_fit
 from traen.sync.wellness import GarminWellnessFetcher, extract_observations
 
 _JWT = "aaa.bbb.ccc"
@@ -123,6 +122,20 @@ def test_the_original_file_is_the_zip_download_fit_opens():
         zf.writestr("123_ACTIVITY.fit", b"FIT-BYTES")
     with _client({"/download-service/files/activity/123": httpx.Response(200, content=buf.getvalue())}) as c:
         assert download_fit(c, "123") == b"FIT-BYTES"
+
+
+@pytest.mark.parametrize("content", [b"definitely-not-a-zip", b""], ids=["not-a-zip", "empty"])
+def test_an_answer_that_is_no_zip_holds_no_file(content):
+    with _client({"/download-service/files/activity/5": httpx.Response(200, content=content)}) as c:
+        assert download_fit(c, 5) is None
+
+
+def test_a_zip_with_no_fit_holds_no_file():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("notes.txt", b"no fit here")
+    with _client({"/download-service/files/activity/6": httpx.Response(200, content=buf.getvalue())}) as c:
+        assert download_fit(c, 6) is None
 
 
 def _wellness_routes(day: str) -> dict:

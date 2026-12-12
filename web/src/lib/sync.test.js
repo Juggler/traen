@@ -78,7 +78,7 @@ describe("syncOutcome", () => {
     expect(syncOutcome(200, null).stats).toEqual({});
   });
   it("409 means Garmin was never onboarded", () => {
-    expect(syncOutcome(409, { detail: "no Garmin credentials on file" }).message).toBe(
+    expect(syncOutcome(409, { detail: "no Garmin key stored" }).message).toBe(
       "Garmin not connected",
     );
   });

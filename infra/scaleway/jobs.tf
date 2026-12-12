@@ -4,9 +4,8 @@
 # Copenhagen's wall clock, which the platform's cron keeps across daylight saving.
 #
 # THE SLOT TABLE — held by the `job-schedule-lockstep` harness check against
-# cron/run.sh's slots and the Cloudflare freshener's cron in
-# infra/garmin-token-freshener/wrangler.jsonc (a sync stays 20 minutes clear of its
-# 0 */8 UTC grants). Edit a row only together with those.
+# cron/run.sh's slots and the jobs watch (scripts/ci/jobs_watch.py). Edit a row only
+# together with those.
 #
 # Each timeout holds its WHOLE slot's worst case in cron/run.sh — every `timeout` and its
 # SIGKILL grace summed — so run.sh's own kill always lands before the platform's stop, and

@@ -19,20 +19,20 @@ def test_settings_ignore_an_on_disk_dotenv(tmp_path, monkeypatch):
     (tmp_path / ".env").write_text(
         "GOOGLE_CLIENT_ID=from-dotenv.apps.googleusercontent.com\n"
         "GOOGLE_CLIENT_SECRET=from-dotenv\n"
-        "FRESHENER_KEY=from-dotenv\n",
+        "GARMIN_VAULT_KEY=from-dotenv\n",
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)  # env_file=".env" is relative to the CWD
-    for var in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "FRESHENER_KEY"):
+    for var in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GARMIN_VAULT_KEY"):
         monkeypatch.delenv(var, raising=False)
 
     s = TraenSettings()  # the production construction path — no _env_file escape hatch
     assert s.google_client_id is None and s.google_client_secret is None
-    assert s.freshener_key is None
+    assert s.garmin_vault_key is None
 
     # …and the process environment still wins, so monkeypatch.setenv keeps working.
-    monkeypatch.setenv("FRESHENER_KEY", "from-env")
-    assert TraenSettings().freshener_key == "from-env"
+    monkeypatch.setenv("GARMIN_VAULT_KEY", "from-env")
+    assert TraenSettings().garmin_vault_key == "from-env"
 
 
 def test_every_model_setting_is_resolved_at_construction():

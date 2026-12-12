@@ -3,17 +3,32 @@ athlete's pull lock (``sync_current_athlete`` holds it for every caller)."""
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from traen.app.server import build_app
+from traen.db.session import open_session
 from traen.db.tenancy import provision_user
-from traen.garmin import service
+from traen.garmin import service, store
 
 _KEY = Fernet.generate_key().decode()
+
+
+class _FakePersonalClient:
+    def __init__(self, key):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+
+def _store_key():
+    with open_session() as s:
+        store.put_api_key(s, key="pk-test", expires_on=None)
 
 
 class _FakeSyncService:
@@ -30,30 +45,25 @@ class _FakeSyncService:
 @pytest.fixture
 def client(monkeypatch):
     monkeypatch.setenv("GARMIN_VAULT_KEY", _KEY)
-
-    def _fake_create(email, password, token_dir):
-        (Path(token_dir) / "garmin_tokens.json").write_text('{"tok": 1}', encoding="utf-8")
-        return object()
-
-    monkeypatch.setattr(service, "create_garmin_client", _fake_create)
+    monkeypatch.setattr(service.personal_api, "PersonalApiClient", _FakePersonalClient)
     monkeypatch.setattr(service, "SyncService", _FakeSyncService)
     with TestClient(build_app()) as c:
         yield c
 
 
-def test_sync_requires_onboarding_then_succeeds(client, monkeypatch):
+def test_sync_requires_a_key_then_succeeds(client, monkeypatch):
     provision_user("dev@example.com")
     monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
 
-    # not onboarded → 409
+    # no key stored → 409
     assert client.post("/api/sync").status_code == 409
 
-    # onboard (a CLI/operator step), then the refresh button works
+    # a key stored (the Profile card), then the refresh button works
     from traen.db.context import use_athlete
     from traen.db.tenancy import resolve_athlete_id
 
     with use_athlete(resolve_athlete_id("dev@example.com")):
-        service.onboard_current_athlete("g@garmin.test", "pw")
+        _store_key()
 
     r = client.post("/api/sync")
     assert r.status_code == 200 and r.json()["new_activities"] == 1
@@ -64,8 +74,8 @@ def test_sync_unauthenticated_is_refused(client, monkeypatch):
     assert client.post("/api/sync").status_code == 401
 
 
-def _onboarded(monkeypatch, subject: str = "dev@example.com"):
-    """A provisioned, Garmin-onboarded athlete the route is called as."""
+def _with_key(monkeypatch, subject: str = "dev@example.com"):
+    """A provisioned athlete with a Garmin key stored, whom the route is called as."""
     from traen.db.context import use_athlete
     from traen.db.tenancy import resolve_athlete_id
 
@@ -73,7 +83,7 @@ def _onboarded(monkeypatch, subject: str = "dev@example.com"):
     monkeypatch.setenv("DEV_SUBJECT", subject)
     athlete_id = resolve_athlete_id(subject)
     with use_athlete(athlete_id):
-        service.onboard_current_athlete("g@garmin.test", "pw")
+        _store_key()
     return athlete_id
 
 
@@ -96,10 +106,10 @@ def test_a_second_pull_is_refused_while_one_holds_the_athletes_lock(client, monk
     """WP31: the route pulled bare, so two refreshes (two tabs, or a refresh and the ``sync_now``
     tool) pulled Garmin at once from the server's one IP and raced each other's select-then-insert
     writes. The pull lock is ``sync_current_athlete``'s now: a pull that meets it is refused, as
-    ``sync_now``'s is, with 423 (409 is "not onboarded" to the dashboard)."""
+    ``sync_now``'s is, with 423 (409 is "no key stored" to the dashboard)."""
     from traen.db.locks import athlete_pull_lock_key, is_held, try_hold_advisory_lock
 
-    athlete_id = _onboarded(monkeypatch)
+    athlete_id = _with_key(monkeypatch)
     pulls = _counting_sync(monkeypatch)
     held = try_hold_advisory_lock(athlete_pull_lock_key(athlete_id), what="test")
     try:
@@ -119,7 +129,7 @@ def test_the_route_is_refused_while_the_sync_now_tool_pulls(client, monkeypatch)
     from traen.app.surface import use_tool_caller
     from traen.db.tenancy import use_subject
 
-    _onboarded(monkeypatch)
+    _with_key(monkeypatch)
     statuses: list[int] = []
     pulls = _counting_sync(monkeypatch, during=lambda: statuses.append(client.post("/api/sync").status_code))
     with use_subject("dev@example.com"), use_tool_caller("mcp"):
@@ -134,7 +144,7 @@ def test_the_sync_now_tool_is_refused_while_the_route_pulls(client, monkeypatch)
     from traen.app.tools.sync import SyncRefused
     from traen.db.tenancy import use_subject
 
-    _onboarded(monkeypatch)
+    _with_key(monkeypatch)
     refusals: list[str] = []
 
     def tool_call():
@@ -153,16 +163,17 @@ def test_the_sync_now_tool_is_refused_while_the_route_pulls(client, monkeypatch)
 
 def test_the_pull_lock_is_released_after_a_garmin_error(client, monkeypatch):
     from traen.db.locks import athlete_pull_lock_key, is_held
-    from traen.sync.garmin_client import GarminAuthError
+    from traen.garmin.personal_api import KeyRefused
 
-    athlete_id = _onboarded(monkeypatch)
+    athlete_id = _with_key(monkeypatch)
     pulls = _counting_sync(monkeypatch)
 
-    def refused(email, password, token_dir):
-        raise GarminAuthError("Garmin rejected authentication: 401")
+    def refused(key):
+        raise KeyRefused("Garmin refused the key (401)")
 
     with monkeypatch.context() as m:
-        m.setattr(service, "create_garmin_client", refused)
+        m.setattr(service.personal_api, "PersonalApiClient", refused)
+        m.setattr(service, "_record_sign_in_failure", lambda exc, days: None)
         assert client.post("/api/sync").status_code == 502
     assert not is_held(athlete_pull_lock_key(athlete_id))
     assert client.post("/api/sync").status_code == 200
@@ -188,7 +199,7 @@ def test_a_repull_is_capped_where_the_sync_now_tool_caps_it(client, monkeypatch)
     provision_user("dev@example.com")
     monkeypatch.setenv("DEV_SUBJECT", "dev@example.com")
     with use_athlete(resolve_athlete_id("dev@example.com")):
-        service.onboard_current_athlete("g@garmin.test", "pw")
+        _store_key()
 
     assert client.post(f"/api/sync?days={MAX_REPULL_DAYS + 1}").status_code == 422
     assert client.post("/api/sync?days=365").status_code == 422

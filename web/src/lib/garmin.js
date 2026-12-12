@@ -1,6 +1,6 @@
-// Profile's Garmin card (GarminCard.svelte): its two calls and its words. GET /api/garmin says which route the
-// scheduled sync reads Garmin through ("sign_in", the old unofficial sign-in; "key", the athlete's Garmin key;
-// "none") and what is known of a saved key (never the key itself). PUT /api/garmin/key sends a key the athlete
+// Profile's Garmin card (GarminCard.svelte): its two calls and its words. GET /api/garmin says whether the
+// scheduled sync reads Garmin through the athlete's Garmin key ("key") or Garmin is not connected ("none"), and
+// what is known of a saved key (never the key itself). PUT /api/garmin/key sends a key the athlete
 // pasted, once: the server checks it with Garmin and answers the same body with `check` ("accepted", or
 // "unchecked" when Garmin could not be reached), or refuses it with a 422 whose `detail` is a sentence. The key
 // goes in the request's body only, never in a URL, a log or an answer.
@@ -30,20 +30,11 @@ export function garminDay(iso, today = localToday()) {
 
 const ROUTE_LINE = {
   key: "Synced through your Garmin key",
-  sign_in: "Synced through the old Garmin sign-in",
   none: "Garmin is not connected",
 };
 
-/** Which route the scheduled sync reads Garmin through, in words. */
+/** Whether the scheduled sync reads Garmin through the athlete's key, in words. */
 export const routeLine = (route) => ROUTE_LINE[route] ?? ROUTE_LINE.none;
-
-/** What a key saved but not yet in use is waiting for: the comparison with the old sign-in, when that route runs. */
-export function waitingLine(status, today = localToday()) {
-  const saved = garminDay(status.key.saved_on, today);
-  return status.route === "sign_in"
-    ? `Your key, saved ${saved}, is being checked against the old sign-in. It takes over once both agree.`
-    : `Your key, saved ${saved}, is not in use yet.`;
-}
 
 /** The warning a key 30 days or less from its expiry carries, or null. */
 export function expiryWarning(key) {

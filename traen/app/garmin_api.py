@@ -1,9 +1,8 @@
-"""The Profile screen's Garmin card: which route the sync reads Garmin through, and the athlete's
-Personal API key (WORKLOG D219).
+"""The Profile screen's Garmin card: whether the sync reads Garmin through the athlete's Personal API
+key, and the place to store one (WORKLOG D219; the one route since D272).
 
-``GET /api/garmin`` says the route (``key`` once the sync reads through the athlete's Personal API
-key, ``sign_in`` while it uses the unofficial sign-in, ``none``) and, when a key is stored, the day
-it was saved, the expiry the athlete gave and whether the sync uses it yet. ``PUT /api/garmin/key``
+``GET /api/garmin`` says the route (``key`` while a key is stored, else ``none``) and, when a key
+is stored, the day it was saved and the expiry the athlete gave. ``PUT /api/garmin/key``
 stores a key the athlete created in Garmin Connect: it first asks Garmin to exchange it, refuses a
 key Garmin refuses (422, nothing stored), and stores one Garmin could not be asked about now
 (``check: unchecked``), since the next pull tries it again.
@@ -55,13 +54,12 @@ class GarminKeyOut(BaseModel):
     saved_on: dt.date | None
     expires_on: dt.date | None
     expires_in_days: int | None
-    in_use: bool
 
 
 class GarminStatus(BaseModel):
     """The card's read; after a save, ``check`` says whether Garmin accepted the key just now."""
 
-    route: Literal["key", "sign_in", "none"]
+    route: Literal["key", "none"]
     key: GarminKeyOut | None
     create_key_url: str
     check: Literal["accepted", "unchecked"] | None = None
@@ -69,19 +67,15 @@ class GarminStatus(BaseModel):
 
 def _status(check: Literal["accepted", "unchecked"] | None = None) -> GarminStatus:
     with open_session() as s:
-        held = store.key_status(s)
-    today = athlete_today()
-    live = personal_api.PERSONAL_API_LIVE
-    key = held["api_key"]
+        key = store.key_status(s)
     out = None
     if key is not None:
         out = GarminKeyOut(
             saved_on=athlete_day_of_stamp(key["saved_at"]),
             expires_on=key["expires_on"],
-            expires_in_days=personal_api.key_expires_in_days(key["expires_on"], today),
-            in_use=live,
+            expires_in_days=personal_api.key_expires_in_days(key["expires_on"], athlete_today()),
         )
-    route = "key" if key is not None and live else "sign_in" if held["has_sign_in"] else "none"
+    route = "none" if out is None else "key"
     return GarminStatus(route=route, key=out, create_key_url=personal_api.CREATE_KEY_URL, check=check)
 
 

@@ -324,11 +324,7 @@ def _run_sh_slot_worst_case_s(code: str, slot: str) -> int | None:
                 )
             return summed(body)
     return None
-#: How far a slot's fire must stay from a freshener grant: a sync overlapping a grant
-#: risks the two rotating-token lineages clobbering each other.
-FRESHENER_MARGIN_MINUTES = 20
-#: The slots that sync at their start, every one held clear of the grants.
-FRESHENER_CLEAR_SLOTS = frozenset({"sync"})
+
 #: The slots allowed a retry: none. A retry repeats a deterministic failure in full — a
 #: doctor CRITICAL re-pulled Garmin at once, every slot (2026-10-13) — and, while the
 #: routine slots ran, could send an athlete something twice (m002, ARCH-003).
@@ -432,26 +428,23 @@ def _jobs_watch_problems(rows: list[dict[str, str]], watch: Path) -> list[str]:
 
 
 def check_job_schedule_lockstep(
-    jobs_tf: Path | None = None, run_sh: Path | None = None, wrangler: Path | None = None,
-    watch: Path | None = None,
+    jobs_tf: Path | None = None, run_sh: Path | None = None, watch: Path | None = None,
 ) -> CheckResult:
-    """Each Scaleway Job runs a real `cron/run.sh` slot, ends in time, stays clear of the freshener, and is watched.
+    """Each Scaleway Job runs a real `cron/run.sh` slot, ends in time, and is watched.
 
     `infra/scaleway/jobs.tf`'s `scheduled_jobs` table (`mirror-sync` and `evening-push`) copies facts that live in
-    `cron/run.sh` and `infra/garmin-token-freshener/wrangler.jsonc`, and `scripts/ci/jobs_watch.py` copies its
-    names. Each Job must run a slot `run.sh` has a case for; have a timeout above that slot's worst case
-    (every `timeout` cap plus its `-k` grace, summed) and at most `SCALEWAY_JOB_MAX_S`; fit that worst case
-    inside its cron cadence; not retry (`RETRYABLE_SLOTS`); and, for `FRESHENER_CLEAR_SLOTS`, fire
-    `FRESHENER_MARGIN_MINUTES` or more from every freshener grant on a winter and a summer day. Every row is
-    read, in any key order or layout; one that is not `"name" = { ... }` with each of `_JOB_KEYS` a literal
-    fails, as does a table with none. The jobs watch's `GRACES` name exactly the table's Jobs, its `cadence`
-    reads each one's cron, and each grace is under that cadence and at or above its `START_LAG` plus the
-    daylight-saving shift of the Job's timezone (`_jobs_watch_problems`).
-    Why: the platform's stop records nothing, a long run meets the next fire, a retry repeats a deterministic
-    failure, and a sync during a grant risks clobbering the rotating Garmin token. A Job the watch does not
-    name stops starting unseen; one it names that is gone opens its issue on every run; a cron it cannot read
-    turns it red; a grace as long as the cadence lets a whole run go missing, and one under the floor alarms on
-    a late start or the autumn's longer gap.
+    `cron/run.sh`, and `scripts/ci/jobs_watch.py` copies its names. Each Job must run a slot `run.sh` has a case
+    for; have a timeout above that slot's worst case (every `timeout` cap plus its `-k` grace, summed) and at
+    most `SCALEWAY_JOB_MAX_S`; fit that worst case inside its cron cadence on a winter and a summer day; and
+    not retry (`RETRYABLE_SLOTS`). Every row is read, in any key order or layout; one that is not
+    `"name" = { ... }` with each of `_JOB_KEYS` a literal fails, as does a table with none. The jobs watch's
+    `GRACES` name exactly the table's Jobs, its `cadence` reads each one's cron, and each grace is under that
+    cadence and at or above its `START_LAG` plus the daylight-saving shift of the Job's timezone
+    (`_jobs_watch_problems`).
+    Why: the platform's stop records nothing, a long run meets the next fire, and a retry repeats a
+    deterministic failure. A Job the watch does not name stops starting unseen; one it names that is gone
+    opens its issue on every run; a cron it cannot read turns it red; a grace as long as the cadence lets a
+    whole run go missing, and one under the floor alarms on a late start or the autumn's longer gap.
     Fix: change `jobs.tf` (or `run.sh`, or the watch's `GRACES`) until the copy matches. The parameters are
     for tests.
     """
@@ -459,7 +452,6 @@ def check_job_schedule_lockstep(
 
     jobs_tf = jobs_tf or _paths.JOBS_TF
     run_sh = run_sh or _paths.ROOT / "cron" / "run.sh"
-    wrangler = wrangler or _paths.FRESHENER_WRANGLER
     watch = watch or _paths.JOBS_WATCH
     if not jobs_tf.exists():
         return CheckResult(
@@ -514,30 +506,6 @@ def check_job_schedule_lockstep(
                 f"inside {row['name']}'s {cadence_s} s cadence: a long run meets the next fire"
             )
 
-    wrangler_text = wrangler.read_text(encoding="utf-8") if wrangler.exists() else ""
-    crons_block = re.search(r'"crons"\s*:\s*\[([^\]]*)\]', wrangler_text)
-    if crons_block is None:
-        problems.append("cannot read the freshener's `crons` in infra/garmin-token-freshener/wrangler.jsonc")
-    else:
-        grants = re.findall(r'"([^"]+)"', crons_block.group(1))
-        seen: set[str] = set()
-        for day in days:
-            grant_minutes: set[int] = set()
-            for grant in grants:
-                grant_minutes |= _cron_utc_minutes(grant, "UTC", day)
-            for row in rows:
-                if row["slot"] not in FRESHENER_CLEAR_SLOTS:
-                    continue
-                for fire in sorted(_cron_utc_minutes(row["schedule"], row["timezone"], day)):
-                    gap = min(min(abs(fire - g), 1440 - abs(fire - g)) for g in grant_minutes)
-                    if gap < FRESHENER_MARGIN_MINUTES and row["name"] not in seen:
-                        seen.add(row["name"])
-                        problems.append(
-                            f"{row['name']} fires at {fire // 60:02d}:{fire % 60:02d} UTC on {day:%b %d}, {gap} min "
-                            f"from a freshener grant (wrangler.jsonc {grants}) — under the "
-                            f"{FRESHENER_MARGIN_MINUTES}-minute margin that keeps a sync off the rotating token lineage"
-                        )
-
     if table_read_whole:  # else a row it could not read would come back as a Job the watch names but jobs.tf lacks
         problems.extend(_jobs_watch_problems(rows, watch))
 
@@ -550,8 +518,7 @@ def check_job_schedule_lockstep(
     return CheckResult(
         "job-schedule-lockstep", True,
         f"{len(rows)} Scaleway Job(s) run cron/run.sh slots that end inside their timeout and cadence, retry "
-        f"nothing, stay {FRESHENER_MARGIN_MINUTES}+ min clear of the freshener where documented, and are each "
-        "watched for a missed start.",
+        "nothing, and are each watched for a missed start.",
     )
 
 
@@ -577,7 +544,6 @@ SECRET_READERS: dict[str, tuple[str, ...]] = {
     ),
     "DB_PROBE_URL": ("traen.app.db_probe.start_db_probe",),
     "SESSION_SECRET": ("traen.app.server", "traen.app.mcp.oauth", "traen.app.mcp.brief_token"),
-    "FRESHENER_KEY": ("traen.app.garmin_internal",),
     "GARMIN_VAULT_KEY": ("traen.garmin.vault",),
     "GOOGLE_CLIENT_ID": ("traen.app.web_login",),
     "GOOGLE_CLIENT_SECRET": ("traen.app.web_login",),

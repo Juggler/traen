@@ -93,6 +93,7 @@ variable "copied_secret_names" {
   type        = set(string)
   default = [
     "SESSION_SECRET",
+    # The retired Garmin token freshener's; no runtime receives it (secrets.tf, WORKLOG D272).
     "FRESHENER_KEY",
     "GARMIN_VAULT_KEY",
     "GOOGLE_CLIENT_ID",

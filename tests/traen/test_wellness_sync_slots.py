@@ -23,9 +23,9 @@ Each test drives the real `SyncService.sync` at the instants the `mirror-sync` J
 athlete's stored calendar, against a Garmin fake that answers in the shapes the read-only
 production census recorded, synthesized here: user summaries carrying `includesWellnessData`,
 sleep DTOs with `sleepScores` sub-scores, HRV summaries with their `hrvReadings`, weigh-ins in
-grams, and 429s, 5xx and read timeouts from any endpoint (the HTTP errors worded as
-garminconnect raises them). The Personal API route (`traen.garmin.personal_api`) answers through
-`PersonalApiGarmin`, a mock transport on its paths.
+grams, and 429s, 5xx and read timeouts from any endpoint (the errors httpx raises for the Personal
+API client, `traen.garmin.personal_api`). That client itself answers through `PersonalApiGarmin`, a
+mock transport on its paths.
 """
 
 from __future__ import annotations
@@ -36,7 +36,6 @@ from zoneinfo import ZoneInfo
 import httpx
 import pytest
 import time_machine
-from garminconnect import GarminConnectConnectionError, GarminConnectTooManyRequestsError
 from sqlalchemy import select
 
 from traen.coach.athlete import set_athlete_timezone
@@ -63,25 +62,20 @@ def _at(zone: str, day: dt.date, hhmm: str) -> dt.datetime:
     return dt.datetime.combine(day, dt.time(hour, minute), tzinfo=ZoneInfo(zone))
 
 
+def _http_error(status: int, reason: str) -> Exception:
+    """An HTTP error from a data endpoint as the Personal API client raises it
+    (``raise_for_status``): the status on ``.response``, the text naming the URL and status only."""
+    request = httpx.Request("GET", "https://personal.connectapi.garmin.com/usersummary-service/usersummary/daily")
+    response = httpx.Response(status, request=request)
+    return httpx.HTTPStatusError(f"{status} {reason}", request=request, response=response)
+
+
 def _rate_limited() -> Exception:
-    return GarminConnectTooManyRequestsError("Rate limit exceeded: API Error 429 - Too Many Requests")
+    return _http_error(429, "Too Many Requests")
 
 
 def _timed_out() -> Exception:
-    return GarminConnectConnectionError(
-        "Connection error: HTTPSConnectionPool(host='connectapi.garmin.com', port=443): "
-        "Read timed out. (read timeout=15)"
-    )
-
-
-def _http_error(status: int, reason: str) -> Exception:
-    """An HTTP error from a data endpoint as garminconnect 0.3.2 raises it: the native client's
-    `API Error <status>`, which the `connectapi` wrapper re-raises as an `HTTP error` (it finds no
-    status attribute to map, so even a 429 arrives as a connection error)."""
-    native = GarminConnectConnectionError(f"API Error {status} - {reason}")
-    error = GarminConnectConnectionError(f"HTTP error: {native}")
-    error.__cause__ = native
-    return error
+    return httpx.ReadTimeout("The read operation timed out")
 
 
 class CensusGarmin:
@@ -314,7 +308,7 @@ _ENDPOINTS = ("user_summary", "sleep", "hrv", "body_composition", "endurance_sco
 
 def _answers_without_a_reading() -> dict[str, dict]:
     """Every way a re-fetch can answer with no reading in it, by name: the HTTP errors and the
-    timeout as garminconnect raises them, and the partial or empty payloads Garmin sends for a
+    timeout as httpx raises them, and the partial or empty payloads Garmin sends for a
     day it holds nothing (or nothing yet) for. Built afresh per test, so no exception instance is
     raised twice."""
     return {
@@ -419,7 +413,7 @@ def test_an_interrupted_first_sync_resumes_without_refetching_its_settled_days(m
 
 class PersonalApiGarmin:
     """Garmin's Personal API on a mock transport, for the route a stored key takes
-    (``traen.garmin.service._pull_with_key``): an empty activity listing, and an ordinary worn day
+    (``traen.garmin.service._pull``): an empty activity listing, and an ordinary worn day
     on each wellness path, except that every wellness path of a day in ``failing`` answers 503.
     ``fetched`` records each day whose user summary was asked for. ``client()`` signs in anew."""
 

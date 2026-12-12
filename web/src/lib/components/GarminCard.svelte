@@ -1,5 +1,5 @@
 <script>
-  // Profile's Garmin card: which route the scheduled sync reads Garmin through, and the place to paste the athlete's
+  // Profile's Garmin card: whether the scheduled sync reads Garmin through a key, and the place to paste the athlete's
   // Garmin key (Garmin's personal key, made in Garmin Connect on the web, shown there once, valid a year at most).
   // The status is read when the card mounts and replaced by a save's answer, which carries the same body (garmin.js).
   // The key stays in its field only until Save is pressed: the field is emptied as the key is sent, and when the
@@ -12,7 +12,7 @@
   import ShoeWarning from "./ShoeWarning.svelte";
   import { localToday } from "../dates.js";
   import {
-    expiryWarning, garminDay, loadGarmin, refusalLine, routeLine, saveGarminKey, waitingLine, yearFromToday,
+    expiryWarning, garminDay, loadGarmin, refusalLine, routeLine, saveGarminKey, yearFromToday,
   } from "../garmin.js";
 
   const uid = $props.id();
@@ -110,11 +110,8 @@
     {#if status === null}
       <p class="quiet">Loading…</p>
     {:else}
-      <!-- The answer first, the route the sync reads through (DESIGN.md, principle 2), then the key's state. -->
-      <div class="state">
-        <p class="route">{routeLine(status.route)}</p>
-        {#if saved && !saved.in_use}<p class="quiet">{waitingLine(status, today)}</p>{/if}
-      </div>
+      <!-- The answer first, whether the sync reads through a key (DESIGN.md, principle 2), then the key's state. -->
+      <p class="route">{routeLine(status.route)}</p>
 
       {#if saved}
         <div class="spec">
@@ -161,7 +158,6 @@
   .wrap { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); }
   .wrap > :global(.sh) { margin-bottom: calc(-1 * var(--space-1)); }
   .quiet { margin: 0; font: 400 var(--fs-meta)/1.5 var(--font-ui); color: var(--ink-2); }
-  .state { display: flex; flex-direction: column; gap: var(--space-1); }
   /* The answer in ink at the body size, under the card's bolder title rather than a second heading beside it. */
   .route { margin: 0; font: 500 var(--fs-body)/1.4 var(--font-ui); color: var(--ink-0); }
   /* A spec row: the label and the day on one baseline (DESIGN.md, the system). */

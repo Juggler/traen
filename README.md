@@ -21,8 +21,8 @@ Claude reads and writes it reliably: every number comes from what was measured o
 where it came from, and agrees with every other place that shows it.
 
 **What traen is not.** A commercial product (no billing, teams or scale programme); an in-app
-coach or a self-hosted model; self-service Garmin onboarding (the operator holds each athlete's
-credentials, encrypted); a tool with a coach role.
+coach or a self-hosted model; a tool with a coach role. Each athlete connects their own Garmin
+account with a Garmin Personal API key they create and paste on Profile, stored encrypted.
 
 ## Target architecture
 
@@ -32,7 +32,6 @@ docstring (`traen/sync/`, `traen/transformers/`, `traen/analytics/`).
 ```text
  Athlete's browser ──► Svelte SPA ─────────────┐  Google login
  Athlete's Claude ──► traen plugin ──► /mcp ───┤  the app's own OAuth
- Garmin token freshener (Cloudflare Worker) ───┤  /internal/garmin/*
                                                ▼
    ┌────────── one FastAPI app: `traen serve`, one Scaleway container ────────────┐
    │  /api/*  the dashboard's views          /mcp  the published tools            │
@@ -46,7 +45,7 @@ docstring (`traen/sync/`, `traen/transformers/`, `traen/analytics/`).
           Job `migrate`, before each deploy: `traen coach upgrade` (Alembic to head)
           scheduled Job `mirror-sync`: `traen sync --all`, then `traen doctor --all`
                                                ▲
-                                        Garmin Connect
+                     Garmin Connect, through each athlete's Personal API key
 ```
 
 **One core, many adapters.** The plan write verbs, the validation gates, the load, zone and

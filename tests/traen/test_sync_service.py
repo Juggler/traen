@@ -42,7 +42,7 @@ from traen.transformers.garmin import GarminTransformer
 
 
 class FakeGarmin:
-    """Mimics the garminconnect surface SyncService touches."""
+    """Mimics the client surface SyncService touches (``traen.garmin.personal_api.PersonalApiClient``)."""
 
     def __init__(self, activities=None, user_summary=None, fit_bytes=None):
         self._activities = activities or []
@@ -58,8 +58,8 @@ class FakeGarmin:
         self.activity_calls.append((startdate, enddate))
         return self._activities
 
-    def download_activity(self, activity_id, dl_fmt=None):
-        # garminconnect ORIGINAL returns a zip wrapping the .fit; mirror that so
+    def download_activity(self, activity_id):
+        # Garmin's original file is a zip wrapping the .fit; mirror that so
         # the download_fit() helper's extraction path is exercised.
         self.download_calls.append(activity_id)
         if self._fit_bytes is None:
@@ -395,16 +395,11 @@ def test_a_fruitless_detail_or_weather_fetch_is_marked_and_never_asked_again(eng
 
 
 def _http_error(status: int, reason: str) -> Exception:
-    """An HTTP error from a data endpoint as garminconnect 0.3.2 raises it: the native client's
-    `API Error <status>`, re-raised by the `connectapi` wrapper as a connection error with the
-    status only in its text (the wrapper finds no status attribute, so a 429 arrives this way too;
-    `test_garminconnects_own_http_errors_are_read_by_their_status` pins the wording)."""
-    from garminconnect import GarminConnectConnectionError
-
-    native = GarminConnectConnectionError(f"API Error {status} - {reason}")
-    error = GarminConnectConnectionError(f"HTTP error: {native}")
-    error.__cause__ = native
-    return error
+    """An HTTP error from a data endpoint as the Personal API client raises it (``raise_for_status``):
+    the status on ``.response``, the text naming the URL and status only."""
+    request = httpx.Request("GET", "https://personal.connectapi.garmin.com/activity-service/activity/4242")
+    response = httpx.Response(status, request=request)
+    return httpx.HTTPStatusError(f"{status} {reason}", request=request, response=response)
 
 
 def _not_found() -> Exception:
@@ -416,11 +411,7 @@ def _rate_limited() -> Exception:
 
 
 def _timed_out() -> Exception:
-    from garminconnect import GarminConnectConnectionError
-
-    return GarminConnectConnectionError(
-        "Connection error: HTTPSConnectionPool(host='connectapi.garmin.com', port=443): Read timed out."
-    )
+    return httpx.ReadTimeout("The read operation timed out")
 
 
 def test_a_404_is_a_definite_empty_answer_and_is_never_asked_again(engine):
@@ -434,76 +425,25 @@ def test_a_404_is_a_definite_empty_answer_and_is_never_asked_again(engine):
     assert _raw_extras(engine, "old") == ({}, {})
 
 
-def test_garminconnects_own_http_errors_are_read_by_their_status(monkeypatch):
-    """The 404 test reads garminconnect's wording, because its errors carry no status attribute. This
-    pins that wording on Garmin's own client: its HTTP layer stubbed (no request leaves the process),
-    the detail and weather calls answered 404, 429 and 503. An upgrade that rewords the errors fails
-    here, instead of quietly turning every 404 into `DETAIL_RETRY_DAYS` of retries."""
-    import requests
-    from garminconnect import Garmin
-
-    from traen.sync.fetch import _fetch_extra
-
-    status: dict[str, int] = {}
-
-    class _Answer:
-        text = '{"message": "Garmin says no"}'
-
-        def __init__(self, code: int):
-            self.status_code = code
-
-        def json(self):
-            return {"message": "Garmin says no"}
-
-    def _request(self, method, url, **kwargs):
-        assert url.startswith("https://connectapi.garmin.com/activity-service/activity/4242")
-        return _Answer(status["code"])
-
-    monkeypatch.setattr(requests.Session, "request", _request)
-    # garminconnect's own backoff between its retries of a 503: recorded, not waited. The target is
-    # `time.sleep` itself (`_common` reaches it through its `time` import), which a single-threaded
-    # test may patch for the whole process.
-    slept: list[float] = []
-    monkeypatch.setattr("garminconnect.api._common.time.sleep", slept.append)
-    client = Garmin()
-    client.client.di_token = "unsigned"  # the client counts itself signed in; nothing is sent anywhere
-    for method in ("get_activity", "get_activity_weather"):
-        status["code"] = 404
-        assert _fetch_extra(client, method, 4242, retry_spent=False) == {}
-        for code in (429, 503):
-            status["code"] = code
-            assert _fetch_extra(client, method, 4242, retry_spent=False) is None
-            assert _fetch_extra(client, method, 4242, retry_spent=True) == {}
-    assert slept, "the 503s went through garminconnect's own retries"
-
-
 def test_only_a_404_garmin_answered_is_read_as_not_found():
-    """A 404 is read where garminconnect leaves its status: in the error's text or its explicit
-    cause's, or on a requests `HTTPError`'s response. A 429, a 503, a timeout whose URL holds a 404,
-    and a failure raised while a 404 was being handled are no answer about the activity: imagined, a
-    404 stores `{}` and an old activity is never asked again."""
-    import requests
-    from garminconnect import GarminConnectConnectionError
-
+    """A 404 is read from the status on the error's response, its own or an explicit cause's. A 429, a
+    503, a timeout whose message holds a 404, and a failure raised while a 404 was being handled are no
+    answer about the activity: imagined, a 404 stores `{}` and an old activity is never asked again."""
     from traen.sync.fetch import _answered_not_found
 
-    response = requests.Response()
-    response.status_code = 404
+    wrapped = RuntimeError("the call failed")
+    wrapped.__cause__ = _not_found()
     assert _answered_not_found(_not_found())
-    assert _answered_not_found(_not_found().__cause__)
-    assert _answered_not_found(requests.HTTPError(response=response))
-    url_404 = GarminConnectConnectionError(
-        "Connection error: HTTPSConnectionPool(host='connectapi.garmin.com', port=443): Max retries exceeded "
-        "with url: /activity-service/activity/404/weather"
-    )
+    assert _answered_not_found(wrapped)
+    url_404 = httpx.ConnectError("could not reach /activity-service/activity/404/weather")
     for other in (_rate_limited(), _http_error(503, "Service Unavailable"), _timed_out(), url_404):
         assert not _answered_not_found(other), other
     try:
         try:
             raise _not_found()
-        except GarminConnectConnectionError:
+        except httpx.HTTPStatusError:
             raise _timed_out()  # no `from`: the implicit context is the point
-    except GarminConnectConnectionError as later:
+    except httpx.ReadTimeout as later:
         assert later.__context__ is not None and later.__cause__ is None
         assert not _answered_not_found(later)
 
@@ -1245,14 +1185,14 @@ def test_a_failed_sync_tells_login_from_network_from_database(engine, monkeypatc
     SYNC_FAILING detail, and must still tell a Garmin login failure from a network failure
     from a database failure: a non-database error keeps its type and its message."""
     import psycopg
-    from garminconnect import GarminConnectAuthenticationError, GarminConnectConnectionError
 
     from traen.analytics.sync_health import check_sync_health
+    from traen.garmin.personal_api import KeyRefused
 
     details = {}
     for kind, exc in (
-        ("login", GarminConnectAuthenticationError("Authentication failed: 401")),
-        ("network", GarminConnectConnectionError("Connection error: read timed out")),
+        ("login", KeyRefused("Garmin refused the key (401)")),
+        ("network", httpx.ConnectError("Connection error: read timed out")),
         ("database", psycopg.errors.ConnectionFailure(f"server closed the connection: {_LEAKED_DSN}")),
     ):
         _failed_run_error(engine, monkeypatch, exc)
@@ -1262,8 +1202,8 @@ def test_a_failed_sync_tells_login_from_network_from_database(engine, monkeypatc
             details[kind] = finding.detail
             session.execute(SyncRun.__table__.delete())
 
-    assert details["login"].endswith("GarminConnectAuthenticationError: Authentication failed: 401")
-    assert details["network"].endswith("GarminConnectConnectionError: Connection error: read timed out")
+    assert details["login"].endswith("KeyRefused: Garmin refused the key (401)")
+    assert details["network"].endswith("ConnectError: Connection error: read timed out")
     assert details["database"].endswith("database error (ConnectionFailure, SQLSTATE 08006)")
     assert all("s3cret-pw" not in d for d in details.values())
 
@@ -1787,7 +1727,7 @@ def test_sync_stores_detail_weather_and_stream(tmp_path):
         def get_activities_by_date(self, start, end):
             return [summary]
 
-        def download_activity(self, activity_id, dl_fmt=None):
+        def download_activity(self, activity_id):
             return b""  # no FIT -> summary-only path
 
         def get_activity(self, activity_id):
@@ -1912,7 +1852,7 @@ class _Answering(FakeGarmin):
         super().__init__(activities=activities)
         self._answer = answer
 
-    def download_activity(self, activity_id, dl_fmt=None):
+    def download_activity(self, activity_id):
         self.download_calls.append(activity_id)
         if isinstance(self._answer, BaseException):
             raise self._answer

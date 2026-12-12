@@ -5,13 +5,13 @@ import { addDays, localToday } from "../dates.js";
 import { garminDay, yearFromToday } from "../garmin.js";
 import { json } from "../testing.js";
 
-// What GET /api/garmin serves: the route the scheduled sync reads Garmin through, what is known of a saved key
+// What GET /api/garmin serves: whether the scheduled sync reads Garmin through a key, what is known of a saved key
 // (never the key), and Garmin's page that makes one. Days count from today, so no answer ages on the wall clock.
 const PAGE = "https://connect.garmin.com/app/settings/personalApiToken";
 const KEY = "gk-made-up-4f1c9a72e0b35d68";
 const today = localToday();
 const savedKey = (over = {}) => ({
-  saved_on: addDays(today, -3), expires_on: addDays(today, 200), expires_in_days: 200, in_use: true, ...over,
+  saved_on: addDays(today, -3), expires_on: addDays(today, 200), expires_in_days: 200, ...over,
 });
 const status = (route, key = null) => ({ route, key, create_key_url: PAGE });
 
@@ -58,16 +58,15 @@ function expectNoKey() {
 describe("Profile's Garmin card", () => {
   it.each([
     ["key", "Synced through your Garmin key"],
-    ["sign_in", "Synced through the old Garmin sign-in"],
     ["none", "Garmin is not connected"],
-  ])("says which route the sync reads Garmin through (%s)", async (route, line) => {
+  ])("says whether the sync reads Garmin through a key (%s)", async (route, line) => {
     await open(() => status(route));
     expect(target.querySelector("section.card > .sh h2").textContent).toBe("Garmin");
     expect(text(target.querySelector(".route"))).toBe(line);
   });
 
   it("with no key yet, holds the form open: the how-to, Garmin's page in a new tab, the key's field and a year's expiry", async () => {
-    await open(() => status("sign_in"));
+    await open(() => status("none"));
     expect(form().hidden).toBe(false);
     expect(button("Replace key")).toBeUndefined();
     expect(text(target.querySelector(".how"))).toBe(
@@ -82,16 +81,9 @@ describe("Profile's Garmin card", () => {
     expect(target.querySelector(".spec")).toBeNull();
   });
 
-  it("says a key saved but not in use is being checked against the old sign-in", async () => {
-    await open(() => status("sign_in", savedKey({ in_use: false })));
-    expect(text(target.querySelector(".state"))).toBe(
-      `Synced through the old Garmin sign-in Your key, saved ${garminDay(addDays(today, -3), today)}, `
-      + "is being checked against the old sign-in. It takes over once both agree.");
-  });
-
-  it("says nothing of the check once the key is in use, and shows the day it expires", async () => {
+  it("with a key, shows the day it expires", async () => {
     await open(() => status("key", savedKey()));
-    expect(text(target.querySelector(".state"))).toBe("Synced through your Garmin key");
+    expect(text(target.querySelector(".route"))).toBe("Synced through your Garmin key");
     expect(text(target.querySelector(".spec"))).toBe(`Key expires ${garminDay(addDays(today, 200), today)}`);
     expect(target.querySelector(".warn")).toBeNull();
     // A key far from its end keeps the form folded behind Replace key.
@@ -126,9 +118,9 @@ describe("Profile's Garmin card", () => {
   });
 
   it("sends the key once, empties the field, says Garmin accepted it and shows the status it answers", async () => {
-    let current = status("sign_in");
+    let current = status("none");
     await open(() => current, (body) => {
-      current = status("sign_in", savedKey({ saved_on: today, expires_on: body.expires_on, expires_in_days: 365, in_use: false }));
+      current = status("key", savedKey({ saved_on: today, expires_on: body.expires_on, expires_in_days: 365 }));
       return json({ ...current, check: "accepted" });
     });
     type(keyField(), KEY);
@@ -138,7 +130,7 @@ describe("Profile's Garmin card", () => {
     expect([url, init.method]).toEqual(["/api/garmin/key", "PUT"]);
     expect(JSON.parse(init.body)).toEqual({ key: KEY, expires_on: yearFromToday(today) });
     expect(keyField().value).toBe("");
-    expect(text(target.querySelector(".state"))).toContain(`Your key, saved ${garminDay(today, today)}, is being checked`);
+    expect(text(target.querySelector(".route"))).toBe("Synced through your Garmin key");
     expect(text(target.querySelector(".spec"))).toBe(`Key expires ${garminDay(yearFromToday(today), today)}`);
     // The key now saved, the form folds behind Replace key, which keeps the keyboard's place.
     expect([form().hidden, document.activeElement]).toEqual([true, button("Replace key")]);
@@ -146,7 +138,7 @@ describe("Profile's Garmin card", () => {
   });
 
   it("says a key stored but not yet checked will be checked at the next sync", async () => {
-    await open(() => status("sign_in"), () => json({ ...status("sign_in", savedKey({ in_use: false })), check: "unchecked" }));
+    await open(() => status("none"), () => json({ ...status("key", savedKey()), check: "unchecked" }));
     type(keyField(), KEY);
     target.querySelector("form button[type=submit]").click();
     await vi.waitFor(() => expect(target.querySelector(".ok")).not.toBeNull());
@@ -167,7 +159,7 @@ describe("Profile's Garmin card", () => {
 
   it("shows Garmin's refusal as the server words it, empties the field and keeps the form open", async () => {
     const refusal = "Garmin refused this key. Create a new one and paste it here.";
-    await open(() => status("sign_in"), () => json({ detail: refusal }, 422));
+    await open(() => status("none"), () => json({ detail: refusal }, 422));
     type(keyField(), KEY);
     target.querySelector("form button[type=submit]").click();
     await vi.waitFor(() => expect(target.querySelector(".err")).not.toBeNull());
@@ -175,12 +167,12 @@ describe("Profile's Garmin card", () => {
     expect(target.querySelector(".ok")).toBeNull();
     expect([keyField().value, form().hidden, document.activeElement]).toEqual(["", false, keyField()]);
     expect(keyField().getAttribute("aria-describedby")).toBe(target.querySelector(".err").id);
-    expect(text(target.querySelector(".route"))).toBe("Synced through the old Garmin sign-in");
+    expect(text(target.querySelector(".route"))).toBe("Garmin is not connected");
     expectNoKey();
   });
 
   it("never shows a refusal that repeats the key; a key the body check refuses reads as a paste slip", async () => {
-    await open(() => status("sign_in"), () => json({ detail: `Garmin refused ${KEY}.` }, 422));
+    await open(() => status("none"), () => json({ detail: `Garmin refused ${KEY}.` }, 422));
     type(keyField(), KEY);
     target.querySelector("form button[type=submit]").click();
     await vi.waitFor(() => expect(target.querySelector(".err")).not.toBeNull());
@@ -189,7 +181,7 @@ describe("Profile's Garmin card", () => {
 
     await unmount(app);
     app = null;
-    await open(() => status("sign_in"), () => json({ detail: [{ loc: ["body", "key"], msg: "too short", type: "value_error" }] }, 422));
+    await open(() => status("none"), () => json({ detail: [{ loc: ["body", "key"], msg: "too short", type: "value_error" }] }, 422));
     type(keyField(), KEY);
     target.querySelector("form button[type=submit]").click();
     await vi.waitFor(() => expect(target.querySelector(".err")).not.toBeNull());
@@ -198,7 +190,7 @@ describe("Profile's Garmin card", () => {
   });
 
   it("pressed with an empty field, says what it needs and sends nothing", async () => {
-    await open(() => status("sign_in"));
+    await open(() => status("none"));
     type(keyField(), "   ");
     target.querySelector("form button[type=submit]").click();
     await vi.waitFor(() => expect(target.querySelector(".err")).not.toBeNull());

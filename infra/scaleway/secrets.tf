@@ -27,10 +27,12 @@ locals {
   # A variable's secret is the one of its name, but for the app's APP_DATABASE_URL and
   # DB_PROBE_URL, which var.app_database_endpoint places (below). CLAUDE_READONLY_URL is for
   # agents, never a runtime; OPENAI_API_KEY reaches none while no model ref names OpenAI, and
-  # MODEL_API_KEY (Meta's) none while no model ref names Meta (WORKLOG D199).
+  # MODEL_API_KEY (Meta's) none while no model ref names Meta (WORKLOG D199). FRESHENER_KEY reaches
+  # none since the Garmin token freshener went (WORKLOG D272): the secret is protected, so it stays
+  # until it is deleted in the console.
   runtime_secrets = {
     app = [
-      "APP_DATABASE_URL", "DB_PROBE_URL", "SESSION_SECRET", "FRESHENER_KEY", "GARMIN_VAULT_KEY",
+      "APP_DATABASE_URL", "DB_PROBE_URL", "SESSION_SECRET", "GARMIN_VAULT_KEY",
       "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ANTHROPIC_API_KEY",
       "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY",
     ]

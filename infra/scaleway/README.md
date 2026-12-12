@@ -1,8 +1,8 @@
 # infra/scaleway — traen on Scaleway
 
 Everything traen runs on Scaleway lives in project **`traen`**
-(`8bbfed42-eb37-41d2-af07-db1b19f73542`), region `fr-par`; the two Cloudflare Workers beside it
-(`infra/garmin-token-freshener/`, `infra/meta-relay/`) are not Terraform's. The organisation is
+(`8bbfed42-eb37-41d2-af07-db1b19f73542`), region `fr-par`; the Cloudflare Worker beside it
+(`infra/meta-relay/`) is not Terraform's. The organisation is
 shared with other projects. The deploy is `scripts/infra/deploy_scaleway.py` and `checks.yml`; the
 Jobs, `jobs.tf`; the runbooks below. The migration that brought traen here (milestone m002, cutover 2026-10-04/06) is in git at
 `b5ff3d60`.

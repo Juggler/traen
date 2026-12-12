@@ -1,7 +1,7 @@
 """What the scheduled slots print names each athlete by id, never by subject (``cron/run.sh``).
 
-A subject is the login, an email in production, and what ``sync --all``, ``doctor --all``,
-``garmin compare --all`` and ``notify remind --all`` print is the Job run's log. Each test runs one
+A subject is the login, an email in production, and what ``sync --all``, ``doctor --all`` and
+``notify remind --all`` print is the Job run's log. Each test runs one
 command's ``--all`` over two invented athletes, one of them failing, and holds its output (stdout and
 stderr) to no email and to each athlete's id (``traen.commands.subject.athlete_targets``).
 """
@@ -33,7 +33,7 @@ def _named_by_id(output: str, *athletes) -> None:
 
 
 def test_sync_all_names_each_athlete_by_id(monkeypatch):
-    from traen.sync.garmin_client import GarminAuthError
+    from traen.garmin.service import GarminAuthError
 
     one, two = _two_athletes()
 
@@ -126,22 +126,3 @@ def test_notify_remind_all_names_each_athlete_by_id(monkeypatch):
     assert result.exit_code == 2, result.output
     _named_by_id(result.output, one, two)
     assert f"athlete {one}: [FAILED] the read raised RuntimeError" in result.output
-
-
-def test_garmin_compare_all_names_each_athlete_by_id(monkeypatch):
-    from traen.garmin import compare
-
-    one, two = _two_athletes()
-
-    def fake(days):
-        if current_athlete_id() == one:
-            raise RuntimeError("the exchange failed")
-        return {"clean": True}
-
-    monkeypatch.setattr(compare, "compare_recent", fake)
-
-    result = CliRunner().invoke(app, ["garmin", "compare", "--all"])
-    assert result.exit_code == 0, result.output
-    assert "@example.test" not in result.output, result.output
-    lines = {line["athlete"]: line for line in map(json.loads, result.stdout.splitlines())}
-    assert set(lines) == {str(one), str(two)} and lines[str(one)]["failed"] == "the exchange failed"

@@ -39,13 +39,10 @@ class TraenSettings(BaseSettings):
     # A second runtime URL the app times against its own once per boot and never queries
     # otherwise (traen/app/db_probe.py). Unset → no probe.
     db_probe_url: str | None = None
-    # Fernet key (urlsafe-base64, 32 bytes) encrypting per-user Garmin credentials
-    # at rest in `garmin_credentials` (step 6). Required to onboard/sync; set a real
+    # Fernet key (urlsafe-base64, 32 bytes) encrypting each athlete's Garmin key
+    # at rest in `garmin_credentials`. Required to store a key or sync; set a real
     # secret in production. None → the vault refuses to encrypt/decrypt.
     garmin_vault_key: str | None = None
-    # Shared Bearer secret the token-freshener Worker presents to the internal
-    # /internal/garmin/refresh-set endpoints (step 6c). None → those endpoints 404.
-    freshener_key: str | None = None
     # How far back every sync RE-LISTS activities, independent of the incremental
     # window. Garmin's listing filters on activity START DATE while data arrives by
     # UPLOAD time, so a session uploaded days late lands behind an incremental window

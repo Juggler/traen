@@ -139,7 +139,7 @@ def test_a_plant_in_the_scratch_tree_is_where_the_guards_look_and_nowhere_else(s
     assert not (ROOT / "traen" / "_scratch_tree_probe.py").exists()
 
 
-@pytest.mark.parametrize("name", ["ROOT", "TRAEN", "JOBS_TF", "FRESHENER_WRANGLER"])
+@pytest.mark.parametrize("name", ["ROOT", "TRAEN", "JOBS_TF", "JOBS_WATCH"])
 def test_the_real_tree_is_back_after_the_fixture(name):
     """No `scratch_tree` here: the redirect ends with the test that asked for it."""
     assert getattr(_paths, name).is_relative_to(ROOT)

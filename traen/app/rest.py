@@ -148,8 +148,7 @@ def sync_now(
 ) -> dict:
     """The dashboard refresh button — pull *this* athlete's Garmin data now.
 
-    Uses the athlete's stored token (kept fresh by the freshener), so the pull runs
-    from the app host fine. 409 if they haven't been onboarded; 423 while another pull
+    Uses the athlete's stored Garmin key. 409 if they have stored none; 423 while another pull
     for the athlete (a second tab, the ``sync_now`` tool) holds their pull lock, which
     ``sync_current_athlete`` takes; 502 on a Garmin error; 503 if the credential vault is
     unusable (missing/rotated key). The answer is the sync's stats, as before; what
@@ -160,9 +159,8 @@ def sync_now(
     while the request waits. It took up to a year, some 1 830 calls in one request; a
     deeper repair is the operator's (``traen sync --days``).
     """
-    from traen.garmin.service import GarminNotOnboarded, PullAlreadyRunning, sync_current_athlete
+    from traen.garmin.service import GarminAuthError, GarminNotOnboarded, PullAlreadyRunning, sync_current_athlete
     from traen.garmin.vault import VaultError
-    from traen.sync.garmin_client import GarminAuthError
 
     with use_athlete(athlete_id):
         try:

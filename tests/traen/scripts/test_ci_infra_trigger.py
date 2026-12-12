@@ -31,7 +31,7 @@ def test_a_change_the_plan_reads_applies(path):
 
 
 @pytest.mark.parametrize("path", [
-    "infra/scaleway/README.md", "infra/scaleway/tf.sh", "infra/garmin-token-freshener/x.ts",
+    "infra/scaleway/README.md", "infra/scaleway/tf.sh", "infra/meta-relay/x.ts",
 ])
 def test_a_change_the_plan_does_not_read_does_not_apply(path):
     assert not _applies(path)

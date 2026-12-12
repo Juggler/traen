@@ -278,15 +278,14 @@ def _swim_parse_heartbeat(client, monkeypatch):
         assert swim_jobs.beat(s, job.id, attempt, done=1, total=2)
 
 
-def _garmin_token(client, monkeypatch):
+def _garmin_key(client, monkeypatch):
     from cryptography.fernet import Fernet
 
     from traen.garmin import store as garmin_store
 
     monkeypatch.setenv("GARMIN_VAULT_KEY", Fernet.generate_key().decode())
     with use_athlete(provision_user(EMAIL)), open_session() as s:
-        garmin_store.put_credentials(s, email="a@example.com", password="pw")
-        garmin_store.update_token(s, '{"oauth": "token"}')
+        garmin_store.put_api_key(s, key="pk-test", expires_on=None)
 
 
 def _last_seen(client, monkeypatch):
@@ -337,7 +336,7 @@ def _suggestion(client, monkeypatch):
 UNREAD_WRITES = {
     "push-subscription": _push_subscription,
     "swim-parse-heartbeat": _swim_parse_heartbeat,
-    "garmin-token": _garmin_token,
+    "garmin-key": _garmin_key,
     "last-seen": _last_seen,
     "timers": _timers,
     "comment": _comment,

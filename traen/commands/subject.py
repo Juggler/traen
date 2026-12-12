@@ -67,7 +67,7 @@ def athlete_targets(athlete: str | None) -> list[Target]:
     provisioned user's, in subject order, each with the name the command's output gives them.
 
     Under ``--all`` that name is ``athlete <id>`` (``athletes.id``), never the subject. ``--all`` is what
-    the scheduled Jobs run (``cron/run.sh``: ``sync``, ``doctor``, ``garmin compare``, ``notify remind``),
+    the scheduled Jobs run (``cron/run.sh``: ``sync``, ``doctor``, ``notify remind``),
     what they print is the Job run's log, and a subject is the login, an email in production, which a
     log never carries. The id rather than a position ("athlete #2"): it is one user's
     (``users.athlete_id`` is unique), names the same athlete in every step of a slot and in every run

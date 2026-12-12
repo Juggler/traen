@@ -29,9 +29,8 @@ from traen.db.context import use_athlete
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user, use_subject
 from traen.garmin import service as garmin_service
-from traen.garmin.service import NAMED_FAILURES
+from traen.garmin.service import NAMED_FAILURES, GarminAuthError
 from traen.garmin.vault import VaultError
-from traen.sync.garmin_client import GarminAuthError
 
 SUBJECT = "sync-now@example.invalid"
 
@@ -68,11 +67,11 @@ def _names_its_surface():
 
 def _pull(monkeypatch, effect, *, stats=None) -> list:
     """Replace the Garmin side of the pull with ``effect`` (rows it writes, inside the athlete's
-    scope): the stored credentials and ``_pull``, so ``sync_current_athlete`` itself still runs,
+    scope): the stored key and ``_pull``, so ``sync_current_athlete`` itself still runs,
     with the pull lock and the arrivals diff it holds."""
     calls: list = []
 
-    def fake(creds, days):
+    def fake(key, days):
         calls.append(days)
         if isinstance(effect, Exception):
             raise effect
@@ -80,9 +79,7 @@ def _pull(monkeypatch, effect, *, stats=None) -> list:
             effect(s)
         return stats or _stats()
 
-    monkeypatch.setattr(garmin_service.store, "get_credentials", lambda s: {
-        "token_version": 1, "token": "t", "password": None, "api_key": None,
-    })
+    monkeypatch.setattr(garmin_service.store, "get_api_key", lambda s: "pk-test")
     monkeypatch.setattr(garmin_service, "_pull", fake)
     return calls
 
@@ -189,7 +186,7 @@ def test_days_reaches_the_pull_and_is_bounded(athlete, monkeypatch):
 @pytest.mark.parametrize(
     "error, said",
     [
-        (garmin_service.GarminNotOnboarded("no Garmin credentials on file"), "Garmin is not connected"),
+        (garmin_service.GarminNotOnboarded("no Garmin key stored"), "Garmin is not connected"),
         (GarminAuthError("Garmin rejected authentication: 401"), "Garmin sync failed: Garmin rejected"),
         (VaultError("could not decrypt Garmin secret"), "credential vault unavailable"),
     ],
@@ -208,8 +205,8 @@ def test_each_failure_the_route_maps_is_a_refusal(athlete, monkeypatch, error, s
 @pytest.mark.parametrize(
     "error, text",
     [
-        (garmin_service.GarminNotOnboarded("no Garmin credentials on file"),
-         "sync refused: Garmin is not connected for this athlete (no Garmin credentials on file)"),
+        (garmin_service.GarminNotOnboarded("no Garmin key stored"),
+         "sync refused: Garmin is not connected for this athlete (no Garmin key stored)"),
         (GarminAuthError("Garmin rejected authentication: 401"),
          "sync refused: Garmin sync failed: Garmin rejected authentication: 401"),
         (VaultError("could not decrypt Garmin secret"),

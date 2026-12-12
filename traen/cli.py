@@ -19,7 +19,6 @@ from traen.commands.db import db_app
 from traen.commands.doctor import doctor
 from traen.commands.findings import findings_app
 from traen.commands.flag import flag, flags, unflag
-from traen.commands.garmin import garmin_app
 from traen.commands.import_activities import import_activities
 from traen.commands.notify import notify_app
 from traen.commands.serve import serve
@@ -132,10 +131,6 @@ def configure_logging() -> None:
     root = logging.getLogger()
     if not any(isinstance(handler, _StderrHandler) for handler in root.handlers):
         root.addHandler(_StderrHandler())
-    # Garth/garminconnect log the raw 401 + a chained traceback to stderr on a failed
-    # login; we surface our own clean GarminAuthError instead, so silence theirs.
-    for _noisy in ("garth", "garminconnect", "urllib3"):
-        logging.getLogger(_noisy).setLevel(logging.CRITICAL)
 
 
 def configure_output_encoding() -> None:
@@ -225,9 +220,6 @@ app.add_typer(
     athlete_app,
     name="athlete",
     help="The athlete's own settings: `athlete timezone` / `athlete set-timezone <IANA>` (the calendar zone).",
-)
-app.add_typer(
-    garmin_app, name="garmin", help="Per-user Garmin onboarding (`garmin onboard`), key check (`garmin compare`)."
 )
 app.add_typer(notify_app, name="notify", help="Mobile push notifications (`notify keygen`, `notify test`).")
 app.add_typer(

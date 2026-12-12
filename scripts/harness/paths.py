@@ -28,9 +28,5 @@ JOBS_WATCH = ROOT / "scripts" / "ci" / "jobs_watch.py"
 SECRETS_TF = SCALEWAY / "secrets.tf"
 
 
-#: The Cloudflare Worker that rotates every athlete's Garmin token, on UTC crons.
-FRESHENER_WRANGLER = ROOT / "infra" / "garmin-token-freshener" / "wrangler.jsonc"
-
-
 #: The working document every session reads at start (`AGENTS.md`, "Start here").
 WORKLOG = ROOT / "WORKLOG.md"

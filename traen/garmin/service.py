@@ -1,19 +1,12 @@
-"""Per-user Garmin mint + pull (step 6b), scoped to the current athlete.
-
-``onboard_current_athlete`` does the interactive SSO mint (MFA) once and stores the
-encrypted credentials + token. ``sync_current_athlete`` pulls into Postgres via the
-existing ``SyncService`` through one of two routes: Garmin's official Personal API, with
-the key the athlete stored, once ``personal_api.PERSONAL_API_LIVE`` is on (WORKLOG D219);
-otherwise the unofficial sign-in, which materializes the stored token and writes the
-(possibly refreshed) token back — Garmin rotates the refresh token on every grant, so the
-freshest one must always be re-persisted. Both assume the caller has already entered the
-athlete's scope (``use_athlete`` / ``athlete_context``).
+"""The current athlete's Garmin pull, through Garmin's Personal API with the key they stored on the
+Profile screen (``traen.garmin.personal_api``; the one route since WORKLOG D272, when the unofficial
+sign-in and its token freshener went). ``sync_current_athlete`` pulls into Postgres via
+``SyncService``; it assumes the caller has already entered the athlete's scope (``use_athlete`` /
+``athlete_context``). Nothing is written back: the key does not rotate, and each pull exchanges it
+for a fresh 24-hour token.
 """
 
 from __future__ import annotations
-
-import tempfile
-from pathlib import Path
 
 import structlog
 from sqlalchemy import func, select
@@ -23,8 +16,7 @@ from traen.db.errors import error_fields
 from traen.db.locks import athlete_batch, athlete_pull_lock_key, try_hold_advisory_lock
 from traen.db.models import ActivityResult, RawActivity
 from traen.db.session import open_session
-from traen.garmin import personal_api, store, tokens
-from traen.sync.garmin_client import GarminAuthError, create_garmin_client
+from traen.garmin import personal_api, store
 from traen.sync.service import SyncService
 from traen.timezone import athlete_day
 
@@ -42,19 +34,12 @@ NAMED_FAILURES = 10
 
 
 class GarminNotOnboarded(RuntimeError):
-    """The athlete has no Garmin credentials on file — onboard first."""
+    """The athlete has stored no Garmin key: Garmin is not connected for them."""
 
 
-def onboard_current_athlete(email: str, password: str) -> dict:
-    """Mint a Garmin token interactively (MFA if prompted) and store creds + token."""
-    with tempfile.TemporaryDirectory() as td:
-        token_dir = Path(td)
-        create_garmin_client(email, password, token_dir)  # SSO login; writes token files
-        blob = tokens.dump_token_dir(token_dir)
-    with open_session() as s:
-        store.put_credentials(s, email=email, password=password)
-        store.update_token(s, blob)
-    return {"onboarded": True, "email": email}
+class GarminAuthError(RuntimeError):
+    """Garmin did not let the pull sign in: it refused the stored key, or its token endpoint could
+    not be reached. The message is the athlete's to read, and never holds the key."""
 
 
 class PullAlreadyRunning(RuntimeError):
@@ -62,7 +47,7 @@ class PullAlreadyRunning(RuntimeError):
 
 
 def sync_current_athlete(*, days: int | None = None) -> dict:
-    """Pull the current athlete's Garmin data using stored creds; persist the rotated token.
+    """Pull the current athlete's Garmin data through their stored key.
 
     Returns the sync's stats (``SyncService.sync``) and,
     under ``arrived``, what the pull added (``_arrivals``). Every caller (the ``sync_now``
@@ -76,15 +61,6 @@ def sync_current_athlete(*, days: int | None = None) -> dict:
     a try-lock, as the athlete's batch key inside it is, so no two holders ever wait on each
     other: the Job takes the batch key first (``traen/commands/sync.py``), the app the pull
     key first, and a nested batch runs unheld under the outer holder's (``athlete_batch``).
-
-    Token safety (Garmin rotates the refresh token on every grant, so a lost or
-    clobbered rotation bricks the athlete until a manual re-onboard):
-
-    - any rotation the *login* triggered is persisted BEFORE the (long) pull —
-      a pull failure must not destroy the only copy of the fresh lineage;
-    - every persist is a compare-and-swap on ``token_version`` — if the
-      freshener (or a parallel sync) rotated in between, its lineage is the
-      live one and our stale blob is discarded instead of overwriting it.
     """
     athlete_id = current_athlete_id()
     held = try_hold_advisory_lock(athlete_pull_lock_key(athlete_id), what="garmin-pull")
@@ -92,15 +68,14 @@ def sync_current_athlete(*, days: int | None = None) -> dict:
         raise PullAlreadyRunning("a Garmin pull for this athlete is already running")
     try:
         with open_session() as s:
-            creds = store.get_credentials(s)
+            key = store.get_api_key(s)
             before = _garmin_raw_ids(s)
-        keyed = creds is not None and creds["api_key"] is not None and personal_api.PERSONAL_API_LIVE
-        if creds is None or not (keyed or creds["password"] is not None or creds["token"] is not None):
-            raise GarminNotOnboarded("no Garmin credentials on file — run `traen garmin onboard` first")
+        if key is None:
+            raise GarminNotOnboarded("no Garmin key stored")
         # One batch of the athlete's writes: the web's page rebuilder waits for it to end rather
         # than rebuild pages mid-pull (traen.db.locks.athlete_batch).
         with athlete_batch(athlete_id):
-            result = _pull_with_key(creds["api_key"], days) if keyed else _pull(creds, days)
+            result = _pull(key, days)
         with open_session() as s:
             result["arrived"] = _arrivals(s, before)
         return result
@@ -165,11 +140,10 @@ def _record_sign_in_failure(exc: Exception, days: int | None) -> None:
         logger.warning("could not record the failed sign-in", error_type=error, sqlstate=sqlstate)
 
 
-def _pull_with_key(api_key: str, days: int | None) -> dict:
+def _pull(api_key: str, days: int | None) -> dict:
     """The pull through Garmin's Personal API with the athlete's stored key
-    (``sync_current_athlete``). Nothing to write back: the key does not rotate, and each pull
-    exchanges it for a fresh 24-hour token. A refused or unreachable exchange is a failed
-    sign-in, recorded so the feed alarm raises, and surfaced as Garmin refusing."""
+    (``sync_current_athlete``). A refused or unreachable exchange is a failed sign-in, recorded
+    so the feed alarm raises, and surfaced as Garmin refusing."""
     try:
         client = personal_api.PersonalApiClient(api_key)
     except personal_api.KeyRefused as exc:
@@ -183,34 +157,3 @@ def _pull_with_key(api_key: str, days: int | None) -> dict:
         raise GarminAuthError(f"Garmin's Personal API could not be signed in to: {exc}") from None
     with client, open_session() as s:
         return SyncService(s, match_plan=True).sync(garmin_client=client, days=days)
-
-
-def _pull(creds: dict, days: int | None) -> dict:
-    """The pull through the unofficial sign-in, from the stored credentials (``sync_current_athlete``)."""
-    baseline = creds["token_version"]
-
-    with tempfile.TemporaryDirectory() as td:
-        token_dir = Path(td)
-        try:
-            if creds["token"] is not None:
-                tokens.load_token_dir(creds["token"], token_dir)
-            client = create_garmin_client(creds["email"], creds["password"], token_dir)
-        except Exception as exc:
-            _record_sign_in_failure(exc, days)
-            raise
-
-        minted = tokens.dump_token_dir(token_dir)  # capture any refresh the login triggered
-        if minted != creds["token"]:
-            with open_session() as s:
-                written = store.update_token_if_current(s, minted, expected_version=baseline)
-            if written is not None:
-                baseline = written["token_version"]
-
-        with open_session() as s:
-            result = SyncService(s, match_plan=True).sync(garmin_client=client, days=days)
-
-        rotated = tokens.dump_token_dir(token_dir)  # capture any refresh the pull triggered
-        if rotated != minted:
-            with open_session() as s:
-                store.update_token_if_current(s, rotated, expected_version=baseline)
-    return result

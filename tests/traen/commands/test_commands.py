@@ -1,5 +1,4 @@
 import json
-import logging
 import sys
 
 import structlog
@@ -41,11 +40,9 @@ def test_sync_skips_an_athlete_whose_pull_is_already_running(monkeypatch):
 
     busy = provision_user("busy@example.com")
     free = provision_user("free@example.com")
-    monkeypatch.setattr(service.store, "get_credentials", lambda s: {
-        "token_version": 1, "token": "t", "password": None, "api_key": None,
-    })
+    monkeypatch.setattr(service.store, "get_api_key", lambda s: "pk-test")
     fake = {"new_activities": 1, "transformed": 1, "transform_failed": 0, "wellness_days": 2}
-    monkeypatch.setattr(service, "_pull", lambda creds, days: dict(fake))
+    monkeypatch.setattr(service, "_pull", lambda key, days: dict(fake))
 
     held = try_hold_advisory_lock(athlete_pull_lock_key(busy), what="test")
     try:
@@ -81,15 +78,6 @@ def test_sync_partial_transform_failure_warns(monkeypatch):
     result = runner.invoke(app, ["sync", "--athlete", "dev@example.com"])
     assert result.exit_code == 0
     assert "WARNING" in result.output and "failed to transform" in result.output
-
-
-def test_noisy_garmin_loggers_are_silenced():
-    from traen.cli import configure_logging
-
-    configure_logging()
-    for name in ("garth", "garminconnect", "urllib3"):
-        assert logging.getLogger(name).level >= logging.CRITICAL, \
-            f"{name} logger should be silenced to avoid traceback noise"
 
 
 def test_a_logged_exception_prints_without_its_frames_locals(capsys):

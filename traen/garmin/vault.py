@@ -1,10 +1,9 @@
-"""Fernet encryption for per-user Garmin secrets (step 6).
+"""Fernet encryption for each athlete's Garmin key.
 
-The single place plaintext Garmin credentials/tokens exist in the app. The key is
-``settings.garmin_vault_key`` (a urlsafe-base64 32-byte Fernet key) — kept in the
-app's secret store and nowhere else (the freshener Worker never holds it; it gets
-already-decrypted refresh material over the internal endpoint). No key → the vault
-refuses, fail-closed, rather than storing plaintext.
+The single place a plaintext Garmin key exists in the app. The vault's own key is
+``settings.garmin_vault_key`` (a urlsafe-base64 32-byte Fernet key), kept in the app's
+secret store and nowhere else. No vault key → the vault refuses, fail-closed, rather
+than storing plaintext.
 """
 
 from __future__ import annotations
