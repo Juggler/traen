@@ -22,6 +22,7 @@ from traen.analytics.overview.prepare import (
     quarter_of,
     sport_of,
 )
+from traen.analytics.swim_pace import SWIM_PACE_BASIS, swim_pace_s_per_100m
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.analytics.threshold_state.config import STALENESS_BANDS
 from traen.analytics.threshold_state.status import LOAD_USE, SYNC_USE, AnchorStatus
@@ -424,8 +425,8 @@ def test_session_lines(data: OverviewData, prep: Prepared) -> list[str]:
         pace = None
         if not flagged and sport == "run" and a.distance_km:
             pace = mmss((moving_seconds(a) or 0) / a.distance_km)
-        elif not flagged and sport == "swim" and a.distance_km:
-            pace = mmss((moving_seconds(a) or 0) / (a.distance_km * 10))
+        elif not flagged and sport == "swim":
+            pace = mmss(swim_pace_s_per_100m(a))
         rows.append((
             prep.day_of[a.id].isoformat(), sport, clip(title, 44) + (f" {FLAGGED_MARK}" if flagged else ""),
             a.duration_minutes, round(a.distance_km, 2) if a.distance_km else None,
@@ -439,8 +440,8 @@ def test_session_lines(data: OverviewData, prep: Prepared) -> list[str]:
     legend = (
         "sessions titled as tests (title says test or Cooper), all history, as whole recorded sessions (a test "
         "inside a longer session is not isolated) — avg_w/np_w/p1/p5/p20 = average, normalized and best 1-/5-/"
-        "20-min power of a ride; pace = run or swim average over the moving time; activity_key = the handle "
-        "test_review takes"
+        f"20-min power of a ride; pace = a run's average over the moving time, a swim's {SWIM_PACE_BASIS}; "
+        "activity_key = the handle test_review takes"
     )
     if marked:
         legend += "; " + flagged_row_legend(

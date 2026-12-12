@@ -32,6 +32,18 @@ RICH_FIELDS: tuple[str, ...] = (
 )
 
 
+#: ``ActivityResult.data_tier``, what a session's numbers were read from: the one vocabulary, each tier with
+#: its meaning. Every transformer writes one of these (``TransformerResult`` refuses any other: the Garmin
+#: transform ``full`` from a FIT, ``partial`` or ``volume_only`` from a summary; the manual one ``manual``),
+#: and the training query's dictionary states them from here.
+DATA_TIERS: dict[str, str] = {
+    "full": "a second-by-second recording",
+    "partial": "a summary with heart rate",
+    "volume_only": "duration and distance only",
+    "manual": "logged by the athlete (a self-report or an import), no recording",
+}
+
+
 #: The `split_type` values a POOL LENGTH row carries (#319). `length` is a
 #: traversal of the pool (FIT `length_type` active), `length_idle` a rest at the
 #: wall (idle). Both are stored as `ActivitySplit` rows after the laps, with
@@ -133,7 +145,7 @@ class TransformerResult:
     interval_analysis: dict | None = None
     interval_summary: str | None = None
     peak_efforts: list[dict] = field(default_factory=list)
-    data_tier: str = "full"
+    data_tier: str = "full"  # one of DATA_TIERS (__post_init__)
     # Which model produced load_score (LoadBasis); None only when no load was
     # derived at all. Every load branch of a transformer sets the member it took.
     load_basis: LoadBasis | None = None
@@ -194,6 +206,10 @@ class TransformerResult:
     # Downsampled stream captured while the FIT is in hand (stream_builder).
     stream_payload: "StreamPayload | None" = None
     stream_start: datetime | None = None
+
+    def __post_init__(self) -> None:
+        if self.data_tier not in DATA_TIERS:
+            raise ValueError(f"data_tier {self.data_tier!r} is none of DATA_TIERS ({', '.join(DATA_TIERS)})")
 
 
 class BaseTransformer(ABC):

@@ -20,10 +20,10 @@ The rules every table of it keeps (``dictionary`` says what each column means):
   (``sqlite_run``); nothing touches disk.
 - **The same numbers as the athlete's other reads.** Days are the athlete's local days
   (``athlete_day``); the effort and feel resolve through ``efficiency.resolve_effort``, EF and
-  decoupling through ``efficiency``, the fitness curve is ``load.compute_load_curve`` over the whole
-  history (what ``training_load`` reads), wellness rows come through
-  ``wellness_view.fetch_wellness_observations`` (a negative sentinel is no reading; today's
-  whole-day aggregates are the day so far and are left out), plan status through the week's
+  decoupling through ``efficiency``, a swim's pace through ``swim_pace`` (the stored one), the fitness
+  curve is ``load.compute_load_curve`` over the whole history (what ``training_load`` reads), wellness
+  rows come through ``wellness_view.fetch_wellness_observations`` (a negative sentinel is no reading;
+  today's whole-day aggregates are the day so far and are left out), plan status through the week's
   matching (``week.get_planned_summary``), whose link is the one ``activities.planned_session_id``
   carries. Thresholds come only from the selection pipeline, as its one status per anchor
   (``anchor_statuses``, what ``thresholds`` states), sampled at each month start over the last
@@ -80,6 +80,7 @@ from traen.analytics.overview.fixed_load import moving_seconds
 from traen.analytics.sanity import SanityVerdict, check_pace
 from traen.analytics.strength_execution import build_strength_execution
 from traen.analytics.strength_progression import exercise_identity
+from traen.analytics.swim_pace import swim_pace_s_per_100m
 from traen.analytics.sync_health import last_sync
 from traen.analytics.threshold_state.candidates import BLOCKING_ANOMALIES, prime_threshold_reads
 from traen.analytics.threshold_state.status import AnchorStatus, anchor_statuses
@@ -119,7 +120,7 @@ logger = structlog.get_logger(__name__)
 
 #: Raise when a table, a column or a rule of the snapshot changes: a cached snapshot of another
 #: build is never served.
-SNAPSHOT_BUILD = 5
+SNAPSHOT_BUILD = 6
 TITLE_CHARS = 60
 #: A clock time's format: the athlete's local date and minute.
 _CLOCK = "%Y-%m-%d %H:%M"
@@ -416,7 +417,7 @@ def _activity_rows(
             "normalized_power_w": a.weighted_power,
             "max_power_w": a.max_power_activity,
             "pace_s_per_km": _r(seconds / km) if sport == "run" and km and seconds else None,
-            "pace_s_per_100m": _r(seconds / (km * 10.0)) if sport == "swim" and km and seconds else None,
+            "pace_s_per_100m": _r(swim_pace_s_per_100m(a)),
             "avg_cadence_per_min": a.avg_cadence,
             "elevation_gain_m": a.elevation_gain_m,
             "decoupling_pct": decoupling_pct(a),
