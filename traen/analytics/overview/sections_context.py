@@ -45,8 +45,8 @@ _PLAN_FINDINGS = {"PLANNED_NOT_RECORDED"}
 
 
 def _sync_text(data: OverviewData) -> str:
-    """The last sync that finished and, when the newest attempt failed or was degraded, that
-    attempt: what ``sync_status`` states (``sync_health.last_sync``).
+    """The last sync that finished, with what failed inside it when it was degraded, and a newer
+    attempt that failed: what ``sync_status`` states, each attempt once (``sync_health.last_sync``).
 
     ``completed_at`` reads back naive UTC: a bare ``.astimezone`` took it for process-local time,
     an identity under the deployment's Copenhagen zone, so the line printed the UTC clock face as
@@ -54,21 +54,16 @@ def _sync_text(data: OverviewData) -> str:
     runs, zone = data.last_sync, data.now_local.tzinfo
     if runs.latest is None:
         return "no sync recorded"
-    text = (
-        f"last sync {athlete_local(runs.finished.completed_at, zone):%Y-%m-%d %H:%M} local "
-        f"(window through {runs.window_end})"
-        if runs.finished is not None else "no sync has finished"
-    )
-    attempt = runs.latest_not_ok
-    if attempt is not None:
-        counts = ", ".join(
-            f"{name} {n}" for name, n in (("fit_failures", attempt.fit_failures),
-                                          ("transform_failed", attempt.transform_failed)) if n
-        )
-        text += (
-            f"; newest attempt {athlete_local(attempt.completed_at, zone):%Y-%m-%d %H:%M} local {attempt.status}"
-            + (f" ({counts})" if counts else "")
-        )
+    finished, failed = runs.finished, runs.failed_attempt
+    if finished is None:
+        text = "no sync has finished"
+    else:
+        text = (f"last sync {athlete_local(finished.completed_at, zone):%Y-%m-%d %H:%M} local "
+                f"(window through {runs.window_end})")
+        if failures := finished.failures():
+            text += ", degraded: " + ", ".join(f"{name} {n}" for name, n in failures.items())
+    if failed is not None:
+        text += f"; newest attempt {athlete_local(failed.completed_at, zone):%Y-%m-%d %H:%M} local failed"
     return text
 
 

@@ -59,7 +59,7 @@ from traen.db.models import (
 )
 from traen.enums import SportType
 from traen.sync.supersession import overlaps
-from traen.timezone import athlete_day, athlete_local, athlete_today, athlete_zone, naive_utc, utc_bounds_for_local_days
+from traen.timezone import athlete_day, athlete_today, athlete_zone, naive_utc, utc_bounds_for_local_days
 from traen.transformers.garmin import recorded_swim_minutes
 
 # Syncs are scheduled every 8h (the Scaleway Job mirror-sync, infra/scaleway/jobs.tf), so 12h without one
@@ -134,15 +134,10 @@ class SyncAttempt(BaseModel):
     fit_failures: int | None = None
     transform_failed: int | None = None
 
-    def agent_view(self) -> dict:
-        """``at``, when it ended on the athlete's clock with its offset, ``status``, and each
-        failure count that is not zero. Call it inside the athlete's scope, where their zone is known."""
-        return {
-            "at": athlete_local(self.completed_at).isoformat(),
-            "status": self.status,
-            **({"fit_failures": self.fit_failures} if self.fit_failures else {}),
-            **({"transform_failed": self.transform_failed} if self.transform_failed else {}),
-        }
+    def failures(self) -> dict[str, int]:
+        """Each failure count that is not zero, by its column: what made a finished attempt ``degraded``."""
+        counts = {"fit_failures": self.fit_failures, "transform_failed": self.transform_failed}
+        return {name: n for name, n in counts.items() if n}
 
 
 class LastSync(BaseModel):
@@ -155,9 +150,10 @@ class LastSync(BaseModel):
     latest: SyncAttempt | None  # the newest attempt, finished or failed
 
     @property
-    def latest_not_ok(self) -> SyncAttempt | None:
-        """The newest attempt when it failed or was degraded, else None."""
-        return self.latest if self.latest is not None and self.latest.status != "ok" else None
+    def failed_attempt(self) -> SyncAttempt | None:
+        """The newest attempt when it failed, else None: an event apart from ``finished``. A degraded
+        newest attempt is ``finished`` itself, so it is stated there, once."""
+        return self.latest if self.latest is not None and self.latest.status == FAILED else None
 
 
 def _attempt(run: SyncRun | None) -> SyncAttempt | None:
@@ -273,16 +269,19 @@ class SyncHealth(BaseModel):
         return out
 
 
-def check_sync_health(session: Session, *, as_of: dt.date | None = None) -> SyncHealth:
+def check_sync_health(
+    session: Session, *, as_of: dt.date | None = None, runs: LastSync | None = None
+) -> SyncHealth:
     """Run every completeness check for the athlete in scope.
 
     ``as_of`` is a day on the athlete's calendar — the one the wellness rows and
     the plan's days are on — and defaults to ``athlete_today()``. Anchored on the
     UTC or host date instead, the newest local day of every window below sits
-    outside it for the hours the two calendars disagree.
+    outside it for the hours the two calendars disagree. ``runs`` is :func:`last_sync`
+    when the caller has read it already, so a surface that states it reads it once.
     """
     today = as_of or athlete_today()
-    runs = last_sync(session)
+    runs = runs or last_sync(session)
     findings: list[SyncFinding] = []
     findings.extend(_check_runs(runs))
     findings.extend(_check_silent_wellness(session, today))

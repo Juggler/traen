@@ -302,6 +302,7 @@ def collect(session: Session, *, subject: str | None = None, curves: bool = True
                 session, sport=sport, lookback_weeks=None, start=window.start, end=window.end
             )
 
+    runs = last_sync(session)
     now_local = dt.datetime.now(dt.timezone.utc).astimezone(zone)
     stored_zone = athlete.timezone if athlete is not None and athlete.timezone else None
     offset = now_local.strftime("%z")
@@ -331,6 +332,6 @@ def collect(session: Session, *, subject: str | None = None, curves: bool = True
         anchor_status=anchor_statuses(session, as_of=normalise_as_of(None)),
         curve_windows=windows,
         curves=by_window,
-        sync_health=check_sync_health(session, as_of=today),
-        last_sync=last_sync(session),
+        sync_health=check_sync_health(session, as_of=today, runs=runs),
+        last_sync=runs,
     )
