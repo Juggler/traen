@@ -1083,7 +1083,7 @@ def _index_counts(ctx: _Context) -> list[str]:
         counted.append(f"{sum(kinds.values())} more open items: {per_kind}")
     if reviews:
         counted.append(f"written reviews: {reviews}")
-    return kept + ([f"{'; '.join(counted)} (plan_items, by kind)"] if counted else [])
+    return kept + ([f"{'; '.join(counted)} (plan_items, open or kind)"] if counted else [])
 
 
 # ── the whole ────────────────────────────────────────────────────────────────

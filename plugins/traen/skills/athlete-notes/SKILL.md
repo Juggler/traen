@@ -1,6 +1,6 @@
 ---
 name: athlete-notes
-description: "How an endurance athlete's plan is kept in traen: read plan_brief, athlete_overview and list_interactions before planning, reviewing or recording training (a log alone needs none); the plan asks what each session should achieve for their goal and what dose serves it, changed one item at a time."
+description: "How an endurance athlete's plan is kept in traen: read plan_brief, athlete_overview and list_interactions before planning, reviewing or recording training (a log alone needs none); the plan asks what each session should achieve for their goal and what dose serves it, changed items in one write."
 ---
 
 The plan answers one question: given this athlete's goal, recent training and constraints, what should each
@@ -15,9 +15,10 @@ limits set on their training; the plan answers that question within them.
    plan_audit(draft=...). After a session write, read its dose: `changed` is what this write did to each week;
    correct what you did not mean.
 3. Everything above a session is a plan item; read_authoring_contract holds each kind's format and how one is
-   read, changed and closed. Change only the items that change, each from plan_items' full read. Keep no second
-   copy in a document or in memory. A rule keeps its own limit values, and a quote its numbers, as written. A
-   training item in your memory that is not in the plan: raise it, then record or end it.
+   read, changed and closed. Change only the items that change, several in one put_plan_items call, each
+   from plan_items' full read. Keep no second copy in a document or in memory. A rule keeps its own limit
+   values, and a quote its numbers, as written. A training item in your memory that is not in the plan: raise
+   it, then record or end it.
 4. Never mix a fact, a hypothesis and a rule. A fact is what the athlete or a clinician said, word for word or
    marked relayed, with the day it was said ("not stated" for undated history). A hypothesis is your reading,
    with what would change it and a check date; a concern you raise from data is a hypothesis, and an episode is
