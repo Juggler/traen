@@ -13,6 +13,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import sys
+from pathlib import Path
 
 import typer
 import yaml
@@ -93,7 +94,7 @@ def commitments_add(
                    distance_km_min: 10, distance_km_max: 18}
     """
     require_subject("traen commitments add writes one athlete's data")
-    text = open(file, encoding="utf-8").read() if file else sys.stdin.read()
+    text = Path(file).read_text(encoding="utf-8") if file else sys.stdin.read()
     try:
         model = StandingCommitment.model_validate(yaml.safe_load(text) or {})
     except (ValidationError, yaml.YAMLError) as exc:

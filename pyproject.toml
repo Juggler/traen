@@ -88,6 +88,31 @@ testpaths = ["tests/traen"]
 # Run it with `-m gallery`. `ui_review` captures the screens a UI review asks for into .ui-review/
 # (DESIGN.md, "Reviewing a screen"), likewise evidence: run it with `-m ui_review`.
 addopts = "-m 'not live and not gallery and not ui_review'"
+# Every warning fails the test that raised it, ResourceWarning included (Python hides it by default):
+# an unclosed file or connection fails too, reported in the test during which it is freed, often
+# the next one. Each known warning is ignored below, narrowly, with why and when it goes. A CI run of
+# 2026-12-12 printed 311,279 warnings, nearly all the first, and a new one in that volume went
+# unread. A new warning gets fixed, or earns its own line here.
+filterwarnings = [
+    "error",
+    # fitparse 1.2.0 (unmaintained, the FIT reader) calls `datetime.utcfromtimestamp()` for every
+    # timestamp field, deprecated since Python 3.12. Remove with fitparse; when Python removes the
+    # call, fitparse breaks: traen/transformers/fit_parser.py then needs another reader.
+    '''ignore:datetime\.datetime\.utcfromtimestamp\(\) is deprecated:DeprecationWarning:fitparse\.processors''',
+    # starlette's TestClient (fastapi.testclient) prefers httpx2 and warns on httpx. Remove when
+    # traen moves to httpx2, the move authlib asks for below.
+    '''ignore:Using `httpx` with `starlette\.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning''',
+    # authlib's httpx integration (the sign-in) falls back to httpx without httpx2. Remove when traen
+    # moves to httpx2 (WORKLOG, "Dependency majors": authlib).
+    '''ignore:The httpx module is deprecated; please use httpx2 instead:authlib.deprecate.AuthlibDeprecationWarning''',
+    # SQLAlchemy 2.0's Postgres reflection returns a CHECK created NOT VALID with a `dialect_options`
+    # entry, which `Inspector._reflect_check_constraints` passes to `CheckConstraint` as a keyword;
+    # `alembic check` reflects one, `ck_plan_rev_justification_kind` (plan_revisions, migration
+    # 5989e65f68e5). The reflected constraint keeps its name and text, and `alembic check` does not
+    # compare CHECKs: noise, not a schema difference. Remove when SQLAlchemy unpacks the entry, or the
+    # constraint is validated.
+    '''ignore:Can't validate argument 'dialect_options'; can't locate any SQLAlchemy dialect named 'dialect':sqlalchemy.exc.SAWarning''',
+]
 markers = [
     "live: hits a real model endpoint — costs money, needs ANTHROPIC_API_KEY",
     "gallery: captures every screen x width x state into .gallery/ — run with -m gallery",

@@ -139,8 +139,12 @@ def test_no_engine_sends_json_that_is_not_json(build):
     """The backstop: Postgres refuses it by quoting the text beside it into its log, so the driver's
     serializer refuses it first, on this side (before, the server's ``DataError``)."""
     engine = getattr(db_session, build)()
-    with pytest.raises((StatementError, ValueError), match="not JSON compliant"), engine.connect() as connection:
-        connection.execute(select(bindparam("value", {"words": MARKER, "n": float("nan")}, type_=JSONB)))
+    try:
+        with pytest.raises((StatementError, ValueError), match="not JSON compliant"), engine.connect() as connection:
+            connection.execute(select(bindparam("value", {"words": MARKER, "n": float("nan")}, type_=JSONB)))
+    finally:
+        if build == "create_read_only_engine":  # its own engine: left open, the GC closes it in a later test
+            engine.dispose()
 
 
 # ── 2. every string at the tool boundary ─────────────────────────────────────
