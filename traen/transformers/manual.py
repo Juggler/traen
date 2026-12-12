@@ -43,7 +43,7 @@ from traen.rpe import manual_session_if
 from traen.schemas.manual_activity import ManualActivityLog, ManualLoadRung
 from traen.swim_load import swim_load
 from traen.transformers.base import TransformerResult
-from traen.transformers.swim_report import resolve_report, scored_seconds
+from traen.transformers.swim_report import ResolvedSet, resolve_report, scored_seconds, timed_swim
 from traen.tss import DURATION_FALLBACK_TSS_PER_HOUR, tss
 
 #: The manual ladder's rungs (the vocabulary frozen in stored payloads) mapped onto the
@@ -128,18 +128,20 @@ def _run_pace(log: ManualActivityLog) -> str | None:
     return clock_text((log.duration_minutes * 60) / log.distance_km)
 
 
-def _swim_pace(log: ManualActivityLog, work_seconds: float, distance_m: float) -> str | None:
+def _swim_pace(resolved: list[ResolvedSet]) -> str | None:
     """min:sec per KM — ``ActivityResult.avg_pace``'s one unit, for a swim as for a run
     (BH-13: this wrote per 100 m into the column a Garmin swim fills per km; the
     dashboard shows a swim per 100 m, from either).
 
-    Computed over time actually SWUM: not elapsed (which carries the minutes the
-    coach spent explaining the set) and not the in-water envelope either (which
-    carries rest at the wall). Both would report a pace the athlete never swam.
+    Computed over the reps the athlete timed (``swim_report.timed_swim``): not elapsed
+    (which carries the minutes the coach spent explaining the set), not the in-water
+    envelope (which carries rest at the wall), and not a time the parse estimated. None
+    when no rep was timed.
     """
-    if distance_m <= 0 or work_seconds <= 0:
+    seconds, metres = timed_swim(resolved)
+    if metres <= 0 or seconds <= 0:
         return None
-    return clock_text(work_seconds * 1000.0 / distance_m)
+    return clock_text(seconds * 1000.0 / metres)
 
 
 class ManualTransformer:
@@ -160,7 +162,7 @@ class ManualTransformer:
         distance_km = log.distance_km
         avg_pace = _run_pace(log)
         if log.swim_report is not None:
-            from traen.transformers.swim_report import build_interval_analysis, build_splits, work_seconds
+            from traen.transformers.swim_report import build_interval_analysis, build_splits
 
             resolved = resolve_report(log.swim_report)
             splits = build_splits(resolved)
@@ -168,7 +170,7 @@ class ManualTransformer:
             distance_m = log.swim_report.distance_m
             if distance_km is None and distance_m:
                 distance_km = round(distance_m / 1000.0, 3)
-            avg_pace = _swim_pace(log, work_seconds(resolved), distance_m)
+            avg_pace = _swim_pace(resolved)
 
         return TransformerResult(
             sport_type=log.sport,

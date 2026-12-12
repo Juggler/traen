@@ -167,8 +167,8 @@ def key_sessions(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Ov
     legend = (
         f"from {since} to the start of section 12: every session whose own measurements make it more than "
         f"routine — {'; '.join(rule)}. avg_w/np_w/p5/p20 = average, normalized, best 5- and 20-min power of a "
-        "ride; best1k = fastest 1 km inside a run (from its speed stream); pace = whole-session average; load = "
-        "stored, fx_load = on the fixed yardstick (section 4); other columns as in section 12."
+        "ride; best1k = fastest 1 km inside a run (from its speed stream); load = stored, fx_load = on the fixed "
+        "yardstick (section 4); pace and other columns as in section 12."
     )
     if marked:
         legend += " " + flagged_row_legend("key on its length or title only; its p5, p20 and best1k are blank")
@@ -315,7 +315,8 @@ def recent_activities(data: OverviewData, prep: Prepared, depth: OverviewDepth) 
     legend = (
         "every recorded activity, oldest first; start blank where a log gave no clock time. kind = the source's "
         "activity type (virtual = trainer ride, its km virtual; hand-logged = dashboard log); pace: run min/km "
-        f"over the moving (else recorded) time, swim min/100 m = {SWIM_PACE_BASIS}; runs' avg_w/np_w = Garmin "
+        f"over the moving (else recorded) time, swim min/100 m = {SWIM_PACE_BASIS}, blank for a log with no "
+        "timed rep; runs' avg_w/np_w = Garmin "
         "running power (wrist-based, not comparable "
         "with bike power); cad = rpm (bike) or steps/min (run); elev = metres climbed; load = as stored; basis = "
         "what scored it (planned/rpe/duration = estimates); "

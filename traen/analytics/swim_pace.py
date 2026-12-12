@@ -3,12 +3,15 @@
 It is the stored ``ActivityResult.avg_pace`` (min:sec per km, the column's one unit), which each
 transformer writes over the time the swim was swum: a pool swim's moving time when shorter than its
 timer (``garmin._swum_seconds``, ``swim_report.recorded_swum_seconds``, E-S175), a parsed swim report's
-work time, rests at the wall left out (``manual._swim_pace``), any other recorded swim's timer (an
-open-water swim's moving time is GPS's, unchecked). A self-report or import with no swim report stores
-none: no swum time is known, so it has no pace. The overview, the training query and the activity
-screen read it here rather than dividing the distance by a moving or recorded time of their own,
-which read a report's rests and an open-water swim's GPS stops into its pace. A swim's load reads its
-clock, never this (``traen/swim_load.py``).
+rep times over the same reps' distance, only the reps the athlete timed and rests at the wall left out
+(``swim_report.timed_swim``), any other recorded swim's timer (an open-water swim's GPS moving time
+leaves out its stops but also drops on strokes, and is unchecked). A log with no swum time has no
+pace: a self-report or import stores none without a timed rep in a swim report. The one exception is a
+swim typed into Garmin Connect by hand (``manualActivity``): it keeps the pace of its one typed
+duration, a timer with the rest in, and :data:`SWIM_PACE_BASIS` names that clock. The overview, the
+training query and the activity screen read it here rather than dividing the distance by a moving or
+recorded time of their own, which put a report's rests into its pace and took an open-water swim's
+over its GPS moving time. A swim's load reads its clock, never this (``traen/swim_load.py``).
 """
 
 from __future__ import annotations
@@ -20,7 +23,10 @@ from traen.enums import SportType
 
 #: What :func:`swim_pace_s_per_100m` holds, in the words a served table states it in (the overview's
 #: legends, the training query's dictionary).
-SWIM_PACE_BASIS = "swum time over distance, rest excluded (pool: moving time; parsed report: work time; else timer)"
+SWIM_PACE_BASIS = (
+    "distance over swum time: a pool recording's moving time or a parsed report's rep times (wall rest out; "
+    "only reps the athlete timed), else the recorded timer, rest and stops in (open water, typed-in)"
+)
 
 
 def per_100m_seconds(pace: str | None) -> float | None:

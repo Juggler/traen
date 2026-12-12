@@ -278,7 +278,7 @@ def swum_seconds(resolved: list[ResolvedSet]) -> float:
 
     This is the ENVELOPE the session occupies, and it is what the dead-time
     residual is measured against. It is *not* the numerator for a pace: see
-    :func:`work_seconds`.
+    :func:`timed_swim`.
     """
     return sum(r.block_seconds for r in resolved)
 
@@ -296,14 +296,19 @@ def scored_seconds(logged_minutes: float, report: SwimReport, resolved: list[Res
     return max(logged, swum) if swum <= MAX_LOGGED_MINUTES * 60 else logged
 
 
-def work_seconds(resolved: list[ResolvedSet]) -> float:
-    """Time spent actually swimming, excluding rest at the wall.
+def timed_swim(resolved: list[ResolvedSet]) -> tuple[float, float]:
+    """The seconds and metres of the reps the athlete timed: those whose time was stated
+    (``ResolvedRep.pace_is_stated``) and that have a distance. What a parsed swim's average pace
+    is taken over (``manual._swim_pace``), time and distance from the same reps.
 
-    The only honest numerator for an average pace: counting rest would report a
-    pace the athlete never swam (2x100 @1:40 off 20 s rest is 1:40/100, not
-    1:50/100).
+    A rep's time is its swim alone: the rest at the wall after it, a send-off's remainder
+    included, is never counted (2x100 @1:40 off 20 s rest is 1:40/100, not 1:50/100). A rep the
+    parse or the CSS fallback timed (:func:`resolve_set`'s rungs 3-4, the gate's
+    ``PACE_NOT_STATED``) is an estimate, and a rep with no distance has no pace: both stay out of
+    either sum, so an untimed 400 easy never halves the pace of a timed 4x100.
     """
-    return sum(r.work_seconds for r in resolved)
+    reps = [rep for rs in resolved for rep in rs.reps if rep.pace_is_stated and rep.distance_m]
+    return sum(rep.duration_s for rep in reps), sum(rep.distance_m or 0.0 for rep in reps)
 
 
 # ── artifacts ────────────────────────────────────────────────────────────────

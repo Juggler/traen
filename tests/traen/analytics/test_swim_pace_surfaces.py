@@ -6,7 +6,7 @@ The overview's recent table, its test rows and its yearly swim table, and the tr
 showed the stored one: a parsed report's rests read into its pace there, and an open-water swim's unchecked GPS
 moving time. Four swims through their write paths: a pool swim and an open-water swim of 2 000 m with a 2 400 s
 timer and 2 000 s moving time (Garmin listings through the sync), a parsed report of 2 x 100 m at 1:40 off 20 s
-(the example in ``swim_report.work_seconds``) and a log of 2 km with no report (both ``log_manual_activity``).
+(the example in ``swim_report.timed_swim``) and a log of 2 km with no report (both ``log_manual_activity``).
 A swim's load is its flat rate on its clock and is read nowhere here: each surface serves it unchanged.
 Made-up swims, Copenhagen midday.
 """
@@ -37,17 +37,17 @@ from traen.db.tenancy import provision_user
 from traen.pages.dashboard.activity_detail import build_activity_detail_payload
 from traen.schemas.manual_activity import ManualActivityLog
 from traen.schemas.swim_report import SwimReport, SwimSet
-from traen.swim_load import swim_load
 from traen.sync.manual import log_manual_activity
 
 pytestmark = pytest.mark.usefixtures("copenhagen_midday")
 
 POOL, OPEN_WATER, REPORT, PLAIN = "Pool test", "Lake test", "Club test", "Logged test"
 
-#: Each swim's pace per 100 m on every surface, None where it has none, and the clock seconds its flat load is
-#: on: the longer of a recording's timer and elapsed time, a log's minutes.
+#: Each swim's pace per 100 m on every surface, None where it has none, and its load at the published 50 an hour
+#: on its clock, the longer of a recording's timer and elapsed time or a log's minutes: 2 460 s is 34.2, 2 400 s
+#: 33.3 and 240 s 3.3.
 PACE = {POOL: 100.0, OPEN_WATER: 120.0, REPORT: 100.0, PLAIN: None}
-LOAD_SECONDS = {POOL: 2460.0, OPEN_WATER: 2460.0, REPORT: 240.0, PLAIN: 2400.0}
+LOAD = {POOL: 34.2, OPEN_WATER: 34.2, REPORT: 3.3, PLAIN: 33.3}
 
 
 def _listing(activity_id: int, start_gmt: str, type_key: str, name: str) -> dict:
@@ -133,9 +133,7 @@ def test_every_overview_table_prints_the_stored_pace_and_the_stored_load(swims):
     assert f"swim min/100 m = {SWIM_PACE_BASIS}" in recent_lines[0]
     rows = {row["title"]: row for row in _table(recent_lines[1:])}
     assert {title: rows[title]["pace"] for title in PACE} == {title: _clock(p) for title, p in PACE.items()}
-    assert {title: rows[title]["load"] for title in PACE} == {
-        title: str(round(swim_load(seconds))) for title, seconds in LOAD_SECONDS.items()
-    }
+    assert {title: rows[title]["load"] for title in PACE} == {title: str(round(load)) for title, load in LOAD.items()}
 
     legend, table = tests
     assert f"a swim's {SWIM_PACE_BASIS}" in legend
@@ -164,9 +162,7 @@ def test_the_query_serves_the_stored_pace_and_the_stored_load(swims):
         "SELECT activity_key, pace_s_per_100m, load FROM activities WHERE sport = 'swim'"
     )}
     assert {title: served[key][0] for title, key in keys.items()} == PACE
-    assert {title: served[key][1] for title, key in keys.items()} == {
-        title: swim_load(seconds) for title, seconds in LOAD_SECONDS.items()
-    }
+    assert {title: served[key][1] for title, key in keys.items()} == LOAD
     # The dictionary says what the column holds, and its recipe for a pace over many swims is their swum time
     # over their distance: 2 000 + 2 400 + 200 s over 4 200 m.
     (column,) = [c for c in table("activities").columns if c.name == "pace_s_per_100m"]
@@ -191,6 +187,43 @@ def test_the_activity_screen_shows_the_same_pace_and_load(swims):
     assert {title: h.avg_pace for title, h in headlines.items()} == {
         title: _clock(p) or None for title, p in PACE.items()
     }
-    assert {title: h.load_score for title, h in headlines.items()} == {
-        title: swim_load(seconds) for title, seconds in LOAD_SECONDS.items()
-    }
+    assert {title: h.load_score for title, h in headlines.items()} == LOAD
+
+
+def test_the_yearly_legend_and_the_dictionary_both_say_a_timer_keeps_its_rest(swims):
+    """The served text names the clock by kind (E-S175): a basis that said "rest excluded" sat beside the yearly
+    legend's typed-in entry, wall rest included, on the timer it describes."""
+    athlete, _keys = swims
+    _recent, _tests, performance_body = _overview(athlete)
+    yearly = next(line for line in performance_body.splitlines() if line.startswith("swims per year and source"))
+    (column,) = [c for c in table("activities").columns if c.name == "pace_s_per_100m"]
+    timer = "else the recorded timer, rest and stops in (open water, typed-in)"
+    assert timer in yearly and timer in column.meaning
+    assert "one duration (wall rest included)" in yearly
+    assert "rest excluded" not in yearly and "rest excluded" not in column.meaning
+
+
+@pytest.mark.parametrize(
+    "moving", [{"movingDuration": 2400.0}, {"movingDuration": 0.0}, {}],
+    ids=["moving equals timer", "moving zero", "no moving time"],
+)
+def test_a_pool_swim_with_no_shorter_moving_time_serves_its_timer_pace(moving):
+    """The E-S175 boundary where it is served: a pool recording whose moving time is not between zero and its
+    timer reads 2 000 m over its 2 400 s timer, 2:00 per 100 m, on the overview, the query and the screen."""
+    athlete = provision_user(f"swim-timer-{uuid.uuid4().hex[:8]}@example.invalid")
+    listing = _listing(21500000321, "2026-10-12 05:30:00", "lap_swimming", POOL)
+    del listing["movingDuration"]
+    key = sync_listing(athlete, listing | moving)
+
+    recent, _tests, _performance = _overview(athlete)
+    (row,) = _table(recent.splitlines()[1:])
+    assert row["pace"] == "2:00"
+    with use_athlete(athlete), open_session() as s:
+        conn = sqlite3.connect(":memory:")
+        conn.deserialize(snapshot.current_snapshot(s).data)
+        activity = s.execute(
+            select(ActivityResult).join(RawActivity, RawActivity.id == ActivityResult.raw_activity_id)
+        ).scalar_one()
+        headline = build_activity_detail_payload(activity, key=key, stream_row=None, peaks=[], report=None).headline
+    assert conn.execute("SELECT pace_s_per_100m FROM activities").fetchall() == [(120.0,)]
+    assert headline.avg_pace == "2:00"
