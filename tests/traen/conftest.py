@@ -77,7 +77,7 @@ from traen.timezone import athlete_today  # noqa: E402
 # defaults, and it reads that file itself — it never exports into ``os.environ``. So
 # ``monkeypatch.setenv`` still wins (which is why most tests are unaffected), but
 # ``monkeypatch.delenv`` CANNOT clear a value a populated repo ``.env`` supplies.
-# Every test asserting on an ABSENT setting — no Google credentials, no FRESHENER_KEY,
+# Every test asserting on an ABSENT setting — no Google credentials, no FRESHENER_KEY (retired),
 # no GARMIN_VAULT_KEY — therefore passed in CI, which has no ``.env``, and failed on
 # any developer machine that had one. Ignoring the file outright is what makes a local
 # run mean the same thing as a CI run. (The forced DATABASE_URL/APP_DATABASE_URL above

@@ -84,7 +84,7 @@ DATA_VERSION_CHANNEL = "athlete_data_version"
 UNREAD_TABLES = {
     "answers": "check-in answers (/api/state)",
     "answer_history": "what a check-in answer was before it was changed",
-    "garmin_credentials": "the Garmin login and token",
+    "garmin_credentials": "the Garmin key",
     "llm_cost_events": "the model-spend ledger",
     "notification_log": "the push-notification log",
     "notification_preferences": "which pushes the athlete wants",

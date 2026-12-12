@@ -177,7 +177,7 @@ what, why, how to reverse it.
 ## Tech stack and development
 
 - **Stack:** Python 3.12, Typer, FastAPI with the MCP SDK, SQLAlchemy 2.0 (**synchronous**) over
-  psycopg 3, Alembic, Pydantic 2, garminconnect, fitparse, structlog, Svelte 5 on Vite; the
+  psycopg 3, Alembic, Pydantic 2, httpx (Garmin's Personal API), fitparse, structlog, Svelte 5 on Vite; the
   model SDKs only inside `traen/llm/drivers/`. Why a pin: `pyproject.toml` and `Dockerfile` comments.
 - `uv sync --locked --extra dev`, then `bash scripts/dev_postgres.sh` (the dev and test databases;
   re-run after a container restart; a claude.ai/code session has both, `scripts/cloud_bootstrap.sh`).

@@ -85,7 +85,7 @@ def _blob(key: str) -> bytes:
 
 
 class _Garmin:
-    """The garminconnect surface a sync touches, listing the runs it is given."""
+    """The client surface a sync touches, listing the runs it is given."""
 
     def __init__(self, listings: list[dict]):
         self._listings = listings
@@ -93,7 +93,7 @@ class _Garmin:
     def get_activities_by_date(self, startdate, enddate=None, activitytype=None, sortorder=None):
         return self._listings
 
-    def download_activity(self, activity_id, dl_fmt=None):
+    def download_activity(self, activity_id):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as zf:
             zf.writestr(f"{activity_id}.fit", _blob(str(activity_id)))

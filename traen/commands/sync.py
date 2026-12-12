@@ -1,8 +1,8 @@
 """`traen sync` — pull Garmin data into Postgres, per athlete (step 6).
 
-Each athlete syncs from their own stored, encrypted Garmin credentials (set via
-`traen garmin onboard`); the token is refreshed-and-persisted each run. Target one
-athlete with `--athlete <subject>` or every provisioned athlete with `--all`. After each
+Each athlete syncs through their own stored, encrypted Garmin Personal API key (pasted on the
+Profile screen; WORKLOG D272). Target one athlete with `--athlete <subject>` or every provisioned
+athlete with `--all`. After each
 athlete's pull, the pages they open are rebuilt here, so the next view is a hit
 (`traen.pages.rebuild`; nothing while the page cache is off).
 """
@@ -26,8 +26,7 @@ def _sync_one(name: str, athlete_id, days: int | None) -> dict | None:
     the athlete (``traen.commands.subject.athlete_targets``)."""
     from traen.db.context import use_athlete
     from traen.db.errors import safe_text
-    from traen.garmin.service import GarminNotOnboarded, PullAlreadyRunning, sync_current_athlete
-    from traen.sync.garmin_client import GarminAuthError
+    from traen.garmin.service import GarminAuthError, GarminNotOnboarded, PullAlreadyRunning, sync_current_athlete
 
     try:
         with use_athlete(athlete_id):
@@ -38,7 +37,7 @@ def _sync_one(name: str, athlete_id, days: int | None) -> dict | None:
         typer.echo(f"{name}: a pull is already running — skipped", err=True)
         raise _Skipped from None
     except GarminNotOnboarded:
-        typer.echo(f"{name}: no Garmin credentials — run `traen garmin onboard` for them", err=True)
+        typer.echo(f"{name}: no Garmin key stored — Garmin is not connected for them", err=True)
     except GarminAuthError as exc:
         typer.echo(f"{name}: {safe_text(exc)}", err=True)
     except Exception as exc:  # noqa: BLE001 — one athlete must never abort the rest

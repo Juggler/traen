@@ -1,4 +1,4 @@
-"""The Profile card's Garmin surface (WORKLOG D219): GET /api/garmin says the route and the key's
+"""The Profile card's Garmin surface (WORKLOG D219, D272): GET /api/garmin says the route and the key's
 dates, PUT /api/garmin/key stores a key Garmin takes, refuses one Garmin refuses, and never hands
 the key back."""
 
@@ -9,6 +9,7 @@ import datetime as dt
 import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from traen.app.server import build_app
 from traen.db.context import use_athlete
@@ -45,31 +46,29 @@ def test_no_garmin_at_all(client):
     assert body == {"route": "none", "key": None, "create_key_url": personal_api.CREATE_KEY_URL, "check": None}
 
 
-def test_the_sign_in_is_the_route_until_a_key_is_live(client, monkeypatch):
-    monkeypatch.setattr(personal_api, "PERSONAL_API_LIVE", False)  # the state before the switch (D233)
-    with use_athlete(client.athlete_id), open_session() as s:
-        store.put_credentials(s, email="g@garmin.test", password="pw")
-    assert client.get("/api/garmin").json()["route"] == "sign_in"
-
+def test_a_stored_key_is_the_route_and_is_never_handed_back(client, monkeypatch):
     _check(monkeypatch, None)
     expires = athlete_today() + dt.timedelta(days=365)
     r = client.put("/api/garmin/key", json={"key": _SECRET, "expires_on": expires.isoformat()})
     assert r.status_code == 200
     body = r.json()
-    assert body["check"] == "accepted" and body["route"] == "sign_in"
+    assert body["check"] == "accepted" and body["route"] == "key"
     assert body["key"] == {
         "saved_on": athlete_today().isoformat(),
         "expires_on": expires.isoformat(),
         "expires_in_days": 365,
-        "in_use": False,
     }
     assert _SECRET not in r.text
-
-    monkeypatch.setattr(personal_api, "PERSONAL_API_LIVE", True)
     body = client.get("/api/garmin").json()
-    assert body["route"] == "key" and body["key"]["in_use"] is True
+    assert body["route"] == "key" and body["check"] is None
     with use_athlete(client.athlete_id), open_session() as s:
-        assert store.get_credentials(s)["api_key"] == _SECRET
+        assert store.get_api_key(s) == _SECRET
+
+
+def test_a_row_holding_only_the_retired_sign_in_reads_as_not_connected(client):
+    with use_athlete(client.athlete_id), open_session() as s:
+        s.execute(text("INSERT INTO garmin_credentials (email_enc, password_enc, updated_at) VALUES ('e', 'p', 'x')"))
+    assert client.get("/api/garmin").json()["route"] == "none"
 
 
 def test_a_refused_key_is_not_stored(client, monkeypatch):
@@ -78,7 +77,7 @@ def test_a_refused_key_is_not_stored(client, monkeypatch):
     assert r.status_code == 422
     assert "did not accept" in r.json()["detail"] and _SECRET not in r.text
     with use_athlete(client.athlete_id), open_session() as s:
-        assert store.get_credentials(s) is None
+        assert store.get_api_key(s) is None
 
 
 def test_a_key_garmin_could_not_be_asked_about_is_stored_unchecked(client, monkeypatch):

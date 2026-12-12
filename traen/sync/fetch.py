@@ -6,9 +6,9 @@ three) and calls :func:`sync_activities` with the listing window and :func:`sync
 the wellness window. Nothing here transforms: a raw row whose payload changed in a way the transform
 can see is left ``processed = False`` for the service's transform loop.
 
-Through Garmin's Personal API (WORKLOG D233) the listing and the summary lack fields the unofficial
-client's carry: Garmin's bookkeeping flags, which nothing here reads, and the listing's ``deviceId``,
-which a retest's device condition and the data access read. A client that names them
+Through Garmin's Personal API (WORKLOG D233, the one route since D272) the listing and the summary
+lack fields the unofficial client's carried: Garmin's bookkeeping flags, which nothing here reads,
+and the listing's ``deviceId``, which a retest's device condition and the data access read. A client that names them
 (``listing_lacks``, ``summary_lacks``) has each stored row keep its value at exactly those paths
 (:func:`keep_stored`), so a stored row loses nothing and an unchanged one is not rewritten, while a
 key the answer leaves out anywhere else is gone at Garmin too and stays gone. A row with no
@@ -20,8 +20,8 @@ maker wrote (an app, a platform) names its own serial, so such a row keeps no de
 from __future__ import annotations
 
 import io
-import re
 import sys
+import zipfile
 from datetime import date, timedelta, tzinfo
 
 import fitparse
@@ -30,7 +30,6 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from traen.db.models import RawActivity
-from traen.sync.garmin_client import download_fit
 from traen.sync.wellness import GarminWellnessFetcher, ingest_wellness_range
 from traen.timezone import athlete_day
 from traen.transformers.garmin import parse_start_time_gmt
@@ -103,17 +102,10 @@ MAX_FIT_ATTEMPTS = 5
 # the activity stops being asked about, as a 404 does at once.
 DETAIL_RETRY_DAYS = 14
 
-#: How garminconnect words a 404. Its native client raises `API Error 404 - ...`, and
-#: the `connectapi` wrapper re-raises that as a connection error whose text keeps the
-#: status (the status is not an attribute there); a requests `HTTPError` carries it on
-#: `.response` instead.
-_NOT_FOUND = re.compile(r"\bAPI (?:client )?error \(?404\b", re.IGNORECASE)
-
-
 def _answered_not_found(exc: BaseException) -> bool:
     """True when Garmin answered 404: a definite "nothing there", where a 429, a 5xx or a
-    timeout says nothing about the activity. Walks the exception's explicit causes, since the
-    wrapper raises from the native error; never an implicit ``__context__``, which would let a
+    timeout says nothing about the activity. Walks the exception's explicit causes, since a
+    wrapper may raise from the HTTP error; never an implicit ``__context__``, which would let a
     404 handled on the way read as the answer to a different failure. The two mistakes are not
     equal: a 404 missed is retried until ``DETAIL_RETRY_DAYS``, a 404 imagined stores ``{}`` and
     an old activity is never asked again."""
@@ -123,10 +115,25 @@ def _answered_not_found(exc: BaseException) -> bool:
         seen.add(id(current))
         if getattr(getattr(current, "response", None), "status_code", None) == 404:
             return True
-        if _NOT_FOUND.search(str(current)):
-            return True
         current = current.__cause__
     return False
+
+
+def download_fit(client, activity_id: str | int) -> bytes | None:
+    """An activity's original ``.fit`` bytes, or None when Garmin holds no file for it.
+
+    Garmin serves the original upload as a zip (``PersonalApiClient.download_activity``), so the
+    first ``.fit`` member is the file. An answer that is no zip, or a zip with no ``.fit`` (an entry
+    typed into Garmin Connect), is None, which the caller reads as "no stream data"."""
+    raw = client.download_activity(str(activity_id))
+    if not raw:
+        return None
+    buf = io.BytesIO(raw)
+    if not zipfile.is_zipfile(buf):
+        return None
+    with zipfile.ZipFile(buf) as zf:
+        fit_names = [n for n in zf.namelist() if n.lower().endswith(".fit")]
+        return zf.read(fit_names[0]) if fit_names else None
 
 
 def keep_stored(new: dict, stored: dict | None, paths: frozenset[str]) -> dict:

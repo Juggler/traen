@@ -2,8 +2,8 @@
 
 ``job-schedule-lockstep`` holds infra/scaleway/jobs.tf's slot table to cron/run.sh — a case
 for every Job's slot, a timeout above that slot's whole worst case and under the platform's
-maximum, the slot inside its cron cadence — to no retries, to the freshener's grants, and to the
-jobs watch's graces (scripts/ci/jobs_watch.py);
+maximum, the slot inside its cron cadence — to no retries, and to the jobs watch's graces
+(scripts/ci/jobs_watch.py);
 ``terraform-valid`` refuses to pass by not running in CI. Green on the shipped tree, red on
 each planted drift; the check takes file parameters for exactly this — a test never edits a
 shipped file.
@@ -103,14 +103,6 @@ def test_a_slot_run_sh_does_not_know_fails(tmp_path):
     assert "slot 'daily', which cron/run.sh has no case for" in result.detail
 
 
-def test_a_sync_slot_on_top_of_a_freshener_grant_fails(tmp_path):
-    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"20 */8 * * *"', '"5 */8 * * *"'))
-    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
-    assert not result.ok
-    assert "mirror-sync fires at 00:05 UTC" in result.detail
-    assert "rotating token lineage" in result.detail
-
-
 def test_a_retry_on_the_sync_slot_fails(tmp_path):
     """A retry repeats a doctor CRITICAL — a fresh Garmin pull — in full."""
     planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace("retries = 0", "retries = 1"))
@@ -197,8 +189,8 @@ def test_a_missing_watch_fails(tmp_path):
 
 def test_the_sync_slot_worst_case_counts_every_timeout_and_its_grace():
     code = _code(RUN_SH)
-    # the pull 900 + 60, the doctor 300 + 30, the Garmin key check 600 + 30 (D219)
-    assert ci_infra._run_sh_slot_worst_case_s(code, "sync") == 1_920
+    # the pull 900 + 60, the doctor 300 + 30
+    assert ci_infra._run_sh_slot_worst_case_s(code, "sync") == 1_290
     assert ci_infra._run_sh_slot_worst_case_s(code, "nonesuch") is None
 
 
@@ -209,11 +201,11 @@ def test_go_durations_parse():
 
 
 def test_a_job_that_cannot_hold_its_whole_slot_fails(tmp_path):
-    # 20 minutes hold the pull alone (960 s) but not the doctor and the key check after it (1,920 s).
+    # 20 minutes hold the pull alone (960 s) but not the doctor after it (1,290 s).
     planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"7h30m"', '"20m"'))
     result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
     assert not result.ok
-    assert "gives mirror-sync 20m (1200 s), not above its cron/run.sh slot's worst case (1920 s" in result.detail
+    assert "gives mirror-sync 20m (1200 s), not above its cron/run.sh slot's worst case (1290 s" in result.detail
 
 
 def test_a_job_over_the_platform_ceiling_fails(tmp_path):
@@ -229,7 +221,7 @@ def test_a_slot_that_can_outrun_its_cadence_fails(tmp_path):
     planted = _planted(tmp_path, RUN_SH, DOCTOR, "timeout -k 30 28000 traen doctor --all")
     result = ci_infra.check_job_schedule_lockstep(run_sh=planted)
     assert not result.ok
-    assert "sync slot can run 29620 s" in result.detail  # 960 + 28030 + the key check's 630
+    assert "sync slot can run 28990 s" in result.detail  # 960 + 28030
     assert "not inside mirror-sync's 28800 s cadence" in result.detail
 
     # ...and the same slot fired more often than it can run is refused too.

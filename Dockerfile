@@ -1,9 +1,8 @@
 # syntax=docker/dockerfile:1
 #
 # The traen app image: the FastAPI host (`traen serve`) that serves the dashboard
-# SPA, the REST `/api`, Google login, `/mcp`, and the `/internal/garmin` freshener
-# endpoints — all single-origin. It runs as the Scaleway Serverless Container in
-# infra/scaleway/app.tf.
+# SPA, the REST `/api`, Google login and `/mcp`, all single-origin. It runs as the
+# Scaleway Serverless Container in infra/scaleway/app.tf.
 #
 # Two stages: build the Svelte/Vite dashboard, then assemble the Python app.
 

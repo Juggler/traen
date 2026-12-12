@@ -8,25 +8,25 @@ refresh token, so each pull asks for a new one. Garmin's terms make it personal:
 owner, in tools they build or run for themselves, never shared. It is read-only and pull-only.
 
 :class:`PersonalApiClient` answers the methods :class:`traen.sync.service.SyncService` and
-:class:`traen.sync.wellness.GarminWellnessFetcher` call on the unofficial ``garminconnect`` client,
-in that client's shapes, so the pipeline after the fetch does not know which route it came from.
-Most of the Personal API is the same Garmin services at the same paths (the activity listing, an
-activity, its original file, the user summary, HRV); where a path differs the answer is reshaped
-here (sleep, weight). Two things the unofficial route reads are not in the Personal API: an
-activity's weather (:meth:`get_activity_weather` answers "nothing there", which the fetch stores as
-its definite-empty marker) and the Endurance Score (:meth:`get_endurance_score` answers an empty
-payload, which the extractor records as ``not_available_in_source``).
+:class:`traen.sync.wellness.GarminWellnessFetcher` call, in the shapes of the unofficial
+``garminconnect`` client traen read Garmin through until WORKLOG D272, so every raw row stored
+before and since reads the same to the pipeline after the fetch. Most of the Personal API is the
+same Garmin services at the same paths (the activity listing, an activity, its original file, the
+user summary, HRV); where a path differs the answer is reshaped here (sleep, weight). Two things the
+unofficial route read are not in the Personal API: an activity's weather (:meth:`get_activity_weather`
+answers "nothing there", which the fetch stores as its definite-empty marker) and the Endurance Score
+(:meth:`get_endurance_score` answers an empty payload, which the extractor records as
+``not_available_in_source``).
 
 The endpoint list and shapes are Garmin's OpenAPI description, "Garmin Connect Personal API" 1.0.0
 (``developer.garmin.com/gc-developer-program/personal/swagger-docs/``, read 2026-12-09) and its
 official client, ``garmin/connect-personal-api-python``. Garmin publishes no rate limit and may
 throttle without notice: a 429, like any failure, raises, and the fetch treats it as a vendor gap.
 
-``PERSONAL_API_LIVE`` decides whether a pull reads through the key. It went on (WORKLOG D233) after
-the side-by-side check (:mod:`traen.garmin.compare`) found, over two weeks of real data in three
-runs, the same activities, every FIT byte for byte and every settled wellness reading equal, with
-nothing differing but fields the Personal API leaves out (:attr:`PersonalApiClient.listing_lacks`).
-An athlete with no key keeps the unofficial sign-in.
+The key is every athlete's one route since WORKLOG D272: the unofficial sign-in, its token
+freshener and the side-by-side check that proved this route (the same activities, every FIT byte
+for byte and every settled wellness reading equal, over two weeks of real data, D233) are gone. An
+athlete with no key stored is not connected.
 """
 
 from __future__ import annotations
@@ -40,10 +40,6 @@ BASE_URL = "https://personal.connectapi.garmin.com"
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 #: Where the athlete creates a key (Garmin's Personal API page names it).
 CREATE_KEY_URL = "https://connect.garmin.com/app/settings/personalApiToken"
-
-#: Whether pulls read through the athlete's Personal API key when one is stored (WORKLOG D233).
-#: Turning it off sends every pull back to the unofficial sign-in, which stays until it is retired.
-PERSONAL_API_LIVE = True
 
 #: Per-request timeout. Garmin's official client uses 30 s.
 TIMEOUT_S = 30.0
@@ -93,12 +89,12 @@ def check_key(key: str) -> None:
 
 
 class PersonalApiClient:
-    """A signed-in Personal API client for one athlete's key, answering the unofficial client's
-    methods (the module docstring). Exchanges the key on construction, like the unofficial
-    client's login; close it (or use it as a context manager) when the pull ends."""
+    """A signed-in Personal API client for one athlete's key, answering the pipeline's client
+    methods (the module docstring). Exchanges the key on construction; close it (or use it as a
+    context manager) when the pull ends."""
 
-    #: The fields its listing and summary lack that the unofficial client's carry, as dotted paths:
-    #: every difference three runs of ``traen garmin compare`` found on production (2026-12-09/10),
+    #: The fields its listing and summary lack that the unofficial client's carried, as dotted paths:
+    #: every difference three runs of the side-by-side check found on production (2026-12-09/10),
     #: none of them a value. The fetch keeps a stored row's value at exactly these paths, and takes
     #: ``deviceId`` from a Garmin FIT (``traen.sync.fetch``'s docstring); any other key an answer
     #: leaves out is gone at Garmin too (a cleared RPE), so it is not brought back.
@@ -164,7 +160,7 @@ class PersonalApiClient:
 
     def get_activities_by_date(self, startdate: str, enddate: str | None = None) -> list[dict]:
         """Every activity whose local start date is in ``[startdate, enddate]``, newest first, as
-        the listing rows (``SummarizedActivityDTO``) the unofficial client returns."""
+        the listing rows (``SummarizedActivityDTO``) the unofficial client returned."""
         params: dict[str, Any] = {"startDate": startdate, "limit": LIST_PAGE}
         if enddate:
             params["endDate"] = enddate
@@ -187,11 +183,10 @@ class PersonalApiClient:
         (``traen.sync.fetch._fetch_extra``), so the conditions read as unknown."""
         return None
 
-    def download_activity(self, activity_id: str | int, dl_fmt: object = None) -> bytes:
-        """The activity's original file as Garmin stores it, a zip (``download_fit`` extracts the
-        FIT). ``dl_fmt`` is the unofficial client's; the Personal API serves the original only. The
-        one call that follows a redirect, in case Garmin hands the file over from storage: httpx
-        drops the ``Authorization`` header when a redirect leaves Garmin's host."""
+    def download_activity(self, activity_id: str | int) -> bytes:
+        """The activity's original file as Garmin stores it, a zip (``traen.sync.fetch.download_fit``
+        extracts the FIT). The one call that follows a redirect, in case Garmin hands the file over
+        from storage: httpx drops the ``Authorization`` header when a redirect leaves Garmin's host."""
         return self._response(
             f"/download-service/files/activity/{int(activity_id)}",
             accept="application/zip, application/x-zip-compressed, application/octet-stream",
@@ -202,7 +197,7 @@ class PersonalApiClient:
 
     def get_user_summary(self, cdate: str) -> dict:
         """The day's user summary (``UserDailySummaryDto``): resting HR, stress, Body Battery,
-        ``includesWellnessData``. An empty answer raises, as the unofficial client's does, so the
+        ``includesWellnessData``. An empty answer raises, as the unofficial client's did, so the
         day reads as a vendor gap rather than an unworn watch."""
         payload = self._get("/usersummary-service/usersummary/daily", {"calendarDate": cdate})
         if not payload:
@@ -210,18 +205,18 @@ class PersonalApiClient:
         return payload
 
     def get_sleep_data(self, cdate: str) -> dict:
-        """The night's sleep, wrapped as the unofficial client's ``{"dailySleepDTO": ...}``: the
+        """The night's sleep, wrapped as the unofficial client wrapped it, ``{"dailySleepDTO": ...}``: the
         Personal API answers the ``DailySleepDTO`` itself."""
         payload = self._get("/sleep-service/sleep/dailySleep", {"date": cdate})
         return {"dailySleepDTO": payload} if payload else {}
 
     def get_hrv_data(self, cdate: str) -> dict | None:
         """The night's HRV (``HrvChartDTO``), None when Garmin has none (204), as the unofficial
-        client answers."""
+        client answered."""
         return self._get(f"/hrv-service/hrv/{cdate}")
 
     def get_body_composition(self, startdate: str, enddate: str | None = None) -> dict:
-        """Weight over ``[startdate, enddate]`` as the unofficial client's ``{dateWeightList,
+        """Weight over ``[startdate, enddate]`` in the unofficial client's shape, ``{dateWeightList,
         totalAverage}``: the Personal API's range answer holds each day's entries under
         ``dailyWeightSummaries[].allWeightMetrics`` and the same ``totalAverage``."""
         end = enddate or startdate

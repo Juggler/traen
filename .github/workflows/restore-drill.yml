@@ -6,8 +6,8 @@ name: restore drill
 # every table's count with the live database, each through a rolled-back NO FORCE transaction,
 # then deletes restore_drill. The log carries table names and counts, never rows.
 #
-# 04:40 UTC on the 3rd: clear of the freshener's grants (0 */8) and the syncs (20 */8), so
-# the drill's locks (one table at a time, each while it is counted) meet neither.
+# 04:40 UTC on the 3rd: clear of the syncs (20 */8), so the drill's locks (one table at a
+# time, each while it is counted) never meet one.
 
 on:
   schedule:

@@ -51,9 +51,8 @@ def sync_now(
     each new activity by activity_key, the wellness days fetched and any activity whose
     transform failed. Use it when a session the athlete just did is missing; it can take a
     minute. A refusal says why nothing could be pulled."""
-    from traen.garmin.service import GarminNotOnboarded, PullAlreadyRunning, sync_current_athlete
+    from traen.garmin.service import GarminAuthError, GarminNotOnboarded, PullAlreadyRunning, sync_current_athlete
     from traen.garmin.vault import VaultError
-    from traen.sync.garmin_client import GarminAuthError
 
     with athlete_context():
         try:

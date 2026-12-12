@@ -1,5 +1,5 @@
-"""The fetch through Garmin's Personal API (WORKLOG D233): its listing and summary lack fields the
-unofficial client's carry (``traen garmin compare`` on production, 2026-12-09/10), so a stored row
+"""The fetch through Garmin's Personal API (WORKLOG D233, D272): its listing and summary lack fields the
+unofficial client's carried (the side-by-side check on production, 2026-12-09/10), so a stored row
 keeps its value at exactly those paths, an unchanged activity is neither rewritten nor re-transformed,
 any other key the answer leaves out stays gone, and a row takes its ``deviceId`` from a Garmin-made
 FIT's serial number."""
@@ -58,7 +58,7 @@ class _Official:
     def get_activity_weather(self, activity_id):
         return None
 
-    def download_activity(self, activity_id, dl_fmt=None):
+    def download_activity(self, activity_id):
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w") as zf:
             zf.writestr(f"{activity_id}_ACTIVITY.fit", _fit(self.serial, self.manufacturer))
@@ -73,7 +73,7 @@ def _sync(client):
 
 
 def test_a_stored_row_keeps_what_the_official_answer_lacks_and_is_not_reprocessed():
-    with use_athlete(provision_user("luka@example.com")):
+    with use_athlete(provision_user("athlete@example.com")):
         with open_session() as s:
             s.add(RawActivity(provider="garmin", provider_activity_id="101", raw_data=STORED,
                               detail_data=DETAIL_STORED, weather_data={"temp": 4}, fit_data=_fit(SERIAL),
@@ -84,7 +84,7 @@ def test_a_stored_row_keeps_what_the_official_answer_lacks_and_is_not_reprocesse
 
 
 def test_a_new_value_in_the_official_answer_still_lands():
-    with use_athlete(provision_user("luka@example.com")):
+    with use_athlete(provision_user("athlete@example.com")):
         with open_session() as s:
             s.add(RawActivity(provider="garmin", provider_activity_id="101", raw_data=STORED,
                               detail_data=DETAIL_STORED, fit_data=_fit(SERIAL), generated_by="sync", processed=True))
@@ -99,7 +99,7 @@ def test_a_key_the_answer_drops_elsewhere_stays_gone():
     # A cleared RPE, or a re-typed activity's old parent type, is gone at Garmin too.
     stored_detail = {**DETAIL_STORED, "summaryDTO": {"directWorkoutRpe": 30, "directWorkoutFeel": 50}}
     stored_raw = {**STORED, "activityType": {**STORED["activityType"], "parentTypeId": 17}}
-    with use_athlete(provision_user("luka@example.com")):
+    with use_athlete(provision_user("athlete@example.com")):
         with open_session() as s:
             s.add(RawActivity(provider="garmin", provider_activity_id="101", raw_data=stored_raw,
                               detail_data=stored_detail, fit_data=_fit(SERIAL), generated_by="sync", processed=True))
@@ -109,25 +109,13 @@ def test_a_key_the_answer_drops_elsewhere_stays_gone():
 
 
 def test_a_new_activity_takes_its_device_from_a_garmin_fit_only():
-    with use_athlete(provision_user("luka@example.com")):
+    with use_athlete(provision_user("athlete@example.com")):
         raw, _, _ = _sync(_Official())
     assert raw["deviceId"] == SERIAL
     for email, client in (("a@example.com", _Official(serial=None)), ("b@example.com", _Official(manufacturer=260))):
         with use_athlete(provision_user(email)):
             raw, _, _ = _sync(client)  # no serial, or another maker's: no device
         assert "deviceId" not in raw
-
-
-def test_the_unofficial_route_still_stores_garmins_latest_payload():
-    class _Unofficial(_Official):
-        listing_lacks = summary_lacks = frozenset()
-
-    with use_athlete(provision_user("luka@example.com")):
-        with open_session() as s:
-            s.add(RawActivity(provider="garmin", provider_activity_id="101", raw_data=STORED,
-                              fit_data=_fit(SERIAL), generated_by="sync", processed=True))
-        raw, _, _ = _sync(_Unofficial())
-    assert raw == OFFICIAL
 
 
 def test_keep_stored_copies_only_the_named_paths_and_never_overrides_a_value():

@@ -29,7 +29,7 @@ on:
       - "infra/scaleway/.terraform.lock.hcl"
       - "scripts/infra/plan_guard.py"
       - ".github/workflows/infra.yml"
-  # 05:50 UTC: clear of the freshener's grants (0 */8) and the syncs (20 */8).
+  # 05:50 UTC: clear of the syncs (20 */8).
   schedule:
     - cron: "50 5 * * *"
   workflow_dispatch:

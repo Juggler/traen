@@ -60,7 +60,7 @@ def test_the_table_reads_every_row():
     assert problems == []
     assert rows == {
         "app": [
-            "APP_DATABASE_URL", "DB_PROBE_URL", "SESSION_SECRET", "FRESHENER_KEY", "GARMIN_VAULT_KEY",
+            "APP_DATABASE_URL", "DB_PROBE_URL", "SESSION_SECRET", "GARMIN_VAULT_KEY",
             "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ANTHROPIC_API_KEY",
             "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY",
         ],
@@ -102,7 +102,7 @@ def test_app_secrets_on_the_mirror_sync_fail(tmp_path):
                        '"mirror-sync"  = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY", "SESSION_SECRET", "OPENAI_API_KEY"]')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
-    assert "mirror-sync receives SESSION_SECRET, which its code (traen sync, traen doctor, traen garmin) never reads" \
+    assert "mirror-sync receives SESSION_SECRET, which its code (traen sync, traen doctor) never reads" \
         in result.detail
     assert "mirror-sync receives OPENAI_API_KEY, which no code reads" in result.detail
 
@@ -175,10 +175,8 @@ def test_an_image_that_does_not_run_traen_fails(tmp_path):
 
 
 def test_the_slot_runs_what_run_sh_says(tmp_path):
-    """mirror-sync's code is cron/run.sh's sync slot: without `traen sync` and the Garmin key check
-    (`traen garmin compare`, WORKLOG D219) nothing there reads the vault key."""
+    """mirror-sync's code is cron/run.sh's sync slot: without `traen sync` nothing there reads the vault key."""
     planted = _planted(tmp_path, RUN_SH, "timeout -k 60 900 traen sync --all", "timeout -k 60 900 true")
-    planted = _planted(tmp_path, planted, "traen garmin compare --all", "true")
     result = ci_infra.check_runtime_secrets(run_sh=planted)
     assert not result.ok
     assert "mirror-sync receives GARMIN_VAULT_KEY, which its code (traen doctor) never reads" in result.detail
@@ -397,9 +395,9 @@ def test_a_setting_that_is_no_terraform_secret_fails(tmp_path):
 
 
 def test_a_copied_secret_dropped_from_terraform_fails(tmp_path):
-    result = _check_planted(tmp_path, "variables.tf", '    "FRESHENER_KEY",\n', "")
+    result = _check_planted(tmp_path, "variables.tf", '    "SESSION_SECRET",\n', "")
     assert not result.ok
-    assert "app receives ['FRESHENER_KEY'], which Terraform defines no secret for" in result.detail
+    assert "app receives ['SESSION_SECRET'], which Terraform defines no secret for" in result.detail
 
 
 # ── the rest of the table's shape ──────────────────────────────────────────────────────────────────
