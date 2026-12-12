@@ -40,10 +40,10 @@ pytestmark = pytest.mark.usefixtures("copenhagen_midday")
 
 
 def _report() -> SwimReport:
-    """10 x 100 m at 2:00 straight through, then 4 x 50 m at 2:00/100 m with 15 s at the wall:
-    1 200 m in 1 440 s of swimming, so 2:00 per 100 m and 20:00 per km."""
+    """10 x 100 m at 2:00 straight through, then 4 x 50 m at 2:00/100 m with 15 s at the wall, every rep
+    timed: 1 200 m in 1 440 s of swimming, so 2:00 per 100 m and 20:00 per km."""
     return SwimReport(
-        text="10x100 steady 2:00\n4x50 15 sec rest",
+        text="10x100 steady 2:00\n4x50 @1:00 15 sec rest",
         total_minutes=26,
         pool_length_m=25,
         css_seconds_per_100m=100.0,
@@ -51,8 +51,8 @@ def _report() -> SwimReport:
         sets=[
             SwimSet(order=1, label="10x100 steady 2:00", intent="work", reps=10, rep_distance_m=100,
                     rep_seconds=120, stated=["rep_distance_m", "rep_seconds"]),
-            SwimSet(order=2, label="4x50 15 sec rest", intent="work", reps=4, rep_distance_m=50,
-                    rep_seconds=60, rest_seconds=15, stated=["rep_distance_m", "rest_seconds"]),
+            SwimSet(order=2, label="4x50 @1:00 15 sec rest", intent="work", reps=4, rep_distance_m=50,
+                    rep_seconds=60, rest_seconds=15, stated=["rep_distance_m", "rep_seconds", "rest_seconds"]),
         ],
     )
 

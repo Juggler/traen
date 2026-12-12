@@ -454,10 +454,10 @@ def performance(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Ove
                          mmss(paces[0]) if paces else None, mmss(paces[len(paces) // 2]) if paces else None,
                          r1(mean(a.distance_km for a, _ in items))])
         legend = (
-            f"swims per year and source — pace per 100 m = {SWIM_PACE_BASIS}; a log with no timed rep has none "
-            "and counts in n and km only. typed-in = typed into Garmin Connect by hand: one duration (wall rest "
-            "included) and one distance, nothing else exists for them; hand-logged = dashboard log; imported = the "
-            "athlete's own pre-device log (a duration and a distance); pool/open water = device "
+            f"swims per year and source — pace per 100 m = {SWIM_PACE_BASIS}; a log with no report or an untimed "
+            "rep has none and counts in n and km only. typed-in = typed into Garmin Connect by hand: one duration "
+            "(wall rest included) and one distance, nothing else exists for them; hand-logged = dashboard log; "
+            "imported = the athlete's own pre-device log (a duration and a distance); pool/open water = device "
             "recordings (open water = GPS distance). Averages outside 1:00-4:00/100 m are left out as recording "
             "errors"
         )

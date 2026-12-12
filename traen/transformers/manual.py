@@ -41,6 +41,7 @@ from traen.clock_text import clock_text
 from traen.enums import LoadBasis, SportType
 from traen.rpe import manual_session_if
 from traen.schemas.manual_activity import ManualActivityLog, ManualLoadRung
+from traen.schemas.swim_report import SwimReport
 from traen.swim_load import swim_load
 from traen.transformers.base import TransformerResult
 from traen.transformers.swim_report import ResolvedSet, resolve_report, scored_seconds, timed_swim
@@ -128,19 +129,20 @@ def _run_pace(log: ManualActivityLog) -> str | None:
     return clock_text((log.duration_minutes * 60) / log.distance_km)
 
 
-def _swim_pace(resolved: list[ResolvedSet]) -> str | None:
+def _swim_pace(report: SwimReport, resolved: list[ResolvedSet]) -> str | None:
     """min:sec per KM — ``ActivityResult.avg_pace``'s one unit, for a swim as for a run
     (BH-13: this wrote per 100 m into the column a Garmin swim fills per km; the
     dashboard shows a swim per 100 m, from either).
 
-    Computed over the reps the athlete timed (``swim_report.timed_swim``): not elapsed
-    (which carries the minutes the coach spent explaining the set), not the in-water
-    envelope (which carries rest at the wall), and not a time the parse estimated. None
-    when no rep was timed.
+    Computed over the reps' own times (``swim_report.timed_swim``): not elapsed (which
+    carries the minutes the coach spent explaining the set), not the in-water envelope
+    (which carries rest at the wall), and not a time the parse estimated. None unless the
+    athlete timed every rep.
     """
-    seconds, metres = timed_swim(resolved)
-    if metres <= 0 or seconds <= 0:
+    timed = timed_swim(report, resolved)
+    if timed is None:
         return None
+    seconds, metres = timed
     return clock_text(seconds * 1000.0 / metres)
 
 
@@ -170,7 +172,7 @@ class ManualTransformer:
             distance_m = log.swim_report.distance_m
             if distance_km is None and distance_m:
                 distance_km = round(distance_m / 1000.0, 3)
-            avg_pace = _swim_pace(resolved)
+            avg_pace = _swim_pace(log.swim_report, resolved)
 
         return TransformerResult(
             sport_type=log.sport,

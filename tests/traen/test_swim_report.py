@@ -260,15 +260,19 @@ _TIMED_HUNDREDS = SwimSet(
 )
 
 
-def _stored_pace(*sets: SwimSet, css: float | None = None) -> str | None:
+def _stored_pace(*sets: SwimSet, css: float | None = None, total_m: int | None = None) -> str | None:
     """The ``avg_pace`` a 20-minute self-report of these sets stores."""
     from traen.transformers.manual import ManualTransformer
 
-    report = SwimReport(text="made-up swim", css_seconds_per_100m=css, sets=list(sets))
+    report = SwimReport(text="made-up swim", css_seconds_per_100m=css, total_distance_m=total_m, sets=list(sets))
     return ManualTransformer().transform({
         "sport": "swim", "title": "Pool", "date": "2026-07-28", "duration_minutes": 20, "source": "chat",
         "swim_report": report.model_dump(mode="json"),
     }).avg_pace
+
+
+def test_a_report_the_athlete_timed_rep_by_rep_stores_their_pace():
+    assert _stored_pace(_TIMED_HUNDREDS.model_copy(update={"order": 1})) == "16:40"  # 1:40 per 100 m
 
 
 @pytest.mark.parametrize(
@@ -277,17 +281,33 @@ def _stored_pace(*sets: SwimSet, css: float | None = None) -> str | None:
         # No CSS: the 400 has no time at all, yet its metres divided the 4x100's 400 s (0:50/100 m).
         (SwimSet(order=1, label="400 easy", intent="warmup", rep_distance_m=400, stated=_stated("rep_distance_m")),
          None),
-        # With a CSS the parse's estimate times it: an estimate, not a measurement, so it stays out.
+        # With a CSS the parse's estimate times it: an estimate, not a measurement.
         (SwimSet(order=1, label="400 easy", intent="warmup", rep_distance_m=400, rep_seconds=480,
                  stated=_stated("rep_distance_m")), CSS_1_20),
-        # A timed part with no distance has no pace to add.
+        # A timed part with no distance holds metres nobody knows.
         (SwimSet(order=1, label="10 min easy", intent="warmup", rep_seconds=600, stated=_stated("rep_seconds")),
          CSS_1_20),
     ],
     ids=["untimed 400, no CSS", "estimated 400", "10 min, no distance"],
 )
-def test_a_reports_pace_is_its_timed_reps_time_over_their_distance(first, css):
-    assert _stored_pace(first, _TIMED_HUNDREDS, css=css) == "16:40"  # 1:40 per 100 m
+def test_a_report_with_an_untimed_part_stores_no_pace(first, css):
+    """The 4x100's 1:40 is that set's pace, not the swim's: stored as its average it would be weighted by the
+    whole distance (the query's ``weighted_pace``), so a report with any metre untimed has no pace."""
+    assert _stored_pace(first, _TIMED_HUNDREDS, css=css) is None
+
+
+def test_a_rep_time_over_a_distance_nobody_stated_is_no_pace():
+    """``timed_swim`` reads the stated distance too, not only a stated time: a 4x100 whose 100 the fill gave."""
+    filled = _TIMED_HUNDREDS.model_copy(
+        update={"order": 1, "stated": _stated("rep_seconds"), "estimated": ["rep_distance_m"]}
+    )
+    assert _stored_pace(filled) is None
+
+
+def test_a_stated_total_beyond_the_timed_reps_leaves_no_pace():
+    """The athlete's 2 km is the swim; the timed 4x100 is 400 m of it."""
+    only = _TIMED_HUNDREDS.model_copy(update={"order": 1})
+    assert (_stored_pace(only, total_m=400), _stored_pace(only, total_m=2000)) == ("16:40", None)
 
 
 def test_a_report_with_no_timed_rep_stores_no_pace():

@@ -204,12 +204,13 @@ def test_the_yearly_legend_and_the_dictionary_both_say_a_timer_keeps_its_rest(sw
 
 
 @pytest.mark.parametrize(
-    "moving", [{"movingDuration": 2400.0}, {"movingDuration": 0.0}, {}],
-    ids=["moving equals timer", "moving zero", "no moving time"],
+    "moving", [{"movingDuration": 2500.0}, {"movingDuration": 0.0}, {}],
+    ids=["moving above timer", "moving zero", "no moving time"],
 )
 def test_a_pool_swim_with_no_shorter_moving_time_serves_its_timer_pace(moving):
     """The E-S175 boundary where it is served: a pool recording whose moving time is not between zero and its
-    timer reads 2 000 m over its 2 400 s timer, 2:00 per 100 m, on the overview, the query and the screen."""
+    timer reads its 2 400 s timer over 2 000 m, 2:00 per 100 m, on the overview, the query and the screen (a
+    2 500 s moving time would read 2:05)."""
     athlete = provision_user(f"swim-timer-{uuid.uuid4().hex[:8]}@example.invalid")
     listing = _listing(21500000321, "2026-10-12 05:30:00", "lap_swimming", POOL)
     del listing["movingDuration"]

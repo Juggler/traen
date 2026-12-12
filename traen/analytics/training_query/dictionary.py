@@ -141,7 +141,7 @@ TABLES: tuple[Table, ...] = (
             _c("max_power_w", "INTEGER", "W", "Highest power.", DEVICE),
             _c("pace_s_per_km", "REAL", "s/km", "Runs only: moving time over distance.", TRAEN),
             _c("pace_s_per_100m", "REAL", "s/100m", f"Swims only: {SWIM_PACE_BASIS}; NULL with no distance, or "
-               "for a self-report with no timed rep in a swim report.", TRAEN),
+               "for a self-report with no swim report or an untimed rep in it.", TRAEN),
             _c("avg_cadence_per_min", "REAL", "1/min", "Average cadence: rpm on the bike, steps a minute "
                "running.", DEVICE),
             _c("elevation_gain_m", "REAL", "m", "Total ascent.", DEVICE),

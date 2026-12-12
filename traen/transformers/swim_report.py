@@ -296,19 +296,26 @@ def scored_seconds(logged_minutes: float, report: SwimReport, resolved: list[Res
     return max(logged, swum) if swum <= MAX_LOGGED_MINUTES * 60 else logged
 
 
-def timed_swim(resolved: list[ResolvedSet]) -> tuple[float, float]:
-    """The seconds and metres of the reps the athlete timed: those whose time was stated
-    (``ResolvedRep.pace_is_stated``) and that have a distance. What a parsed swim's average pace
-    is taken over (``manual._swim_pace``), time and distance from the same reps.
+def timed_swim(report: SwimReport, resolved: list[ResolvedSet]) -> tuple[float, float] | None:
+    """The seconds and metres a parsed swim's average pace is taken over (``manual._swim_pace``):
+    every rep of the report, and only when the athlete stated each one's time and distance
+    (``ResolvedRep.pace_is_stated``, ``SwimSet.stated``); None when any metre is untimed.
 
     A rep's time is its swim alone: the rest at the wall after it, a send-off's remainder
-    included, is never counted (2x100 @1:40 off 20 s rest is 1:40/100, not 1:50/100). A rep the
-    parse or the CSS fallback timed (:func:`resolve_set`'s rungs 3-4, the gate's
-    ``PACE_NOT_STATED``) is an estimate, and a rep with no distance has no pace: both stay out of
-    either sum, so an untimed 400 easy never halves the pace of a timed 4x100.
+    included, is never counted (2x100 @1:40 off 20 s rest is 1:40/100, not 1:50/100). A time the
+    parse or the CSS fallback gave (:func:`resolve_set`'s rungs 3-4, the gate's
+    ``PACE_NOT_STATED``) or a distance the athlete did not state is an estimate, and a part with no distance
+    has metres nobody knows. A pace over the timed part alone would be that part's (a 16x25
+    sprint beside an untimed 1,400 m easy), stored as the whole swim's and weighted by its whole
+    distance, so the timed reps must be every metre of the sets and of a stated total.
     """
-    reps = [rep for rs in resolved for rep in rs.reps if rep.pace_is_stated and rep.distance_m]
-    return sum(rep.duration_s for rep in reps), sum(rep.distance_m or 0.0 for rep in reps)
+    measured = {s.order for s in report.sets if s.rep_distance_m and s.is_stated("rep_distance_m")}
+    reps = [rep for rs in resolved for rep in rs.reps if rep.pace_is_stated and rep.set_order in measured]
+    seconds, metres = sum(rep.duration_s for rep in reps), sum(rep.distance_m or 0.0 for rep in reps)
+    whole = (report.distance_m, report.total_distance_m or report.distance_m)
+    if len(measured) < len(report.sets) or seconds <= 0 or any(abs(metres - m) >= 0.5 for m in whole):
+        return None
+    return seconds, metres
 
 
 # ── artifacts ────────────────────────────────────────────────────────────────

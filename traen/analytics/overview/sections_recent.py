@@ -316,7 +316,7 @@ def recent_activities(data: OverviewData, prep: Prepared, depth: OverviewDepth) 
         "every recorded activity, oldest first; start blank where a log gave no clock time. kind = the source's "
         "activity type (virtual = trainer ride, its km virtual; hand-logged = dashboard log); pace: run min/km "
         f"over the moving (else recorded) time, swim min/100 m = {SWIM_PACE_BASIS}, blank for a log with no "
-        "timed rep; runs' avg_w/np_w = Garmin "
+        "report or an untimed rep; runs' avg_w/np_w = Garmin "
         "running power (wrist-based, not comparable "
         "with bike power); cad = rpm (bike) or steps/min (run); elev = metres climbed; load = as stored; basis = "
         "what scored it (planned/rpe/duration = estimates); "

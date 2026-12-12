@@ -104,14 +104,15 @@
     return { duration: dur ? fmtDuration(dur.planned) || dur.planned_label : null, distance: dist?.planned_label ?? null };
   });
   // The key figures, in a row: duration (the session card's word), distance, pace (speed on a ride) and heart
-  // rate; an empty one drops.
+  // rate; an empty one drops. A swim's pace is the stored one alone (traen/analytics/swim_pace.py), as on the
+  // overview and in the query: its distance over the logged minutes would put the wall rest in.
   const figures = $derived.by(() => {
     if (!payload) return [];
     const sport = payload.sport;
     const secs = h.moving_duration_s || h.duration_s;
     const speed = secs && h.distance_km != null ? (h.distance_km * 1000) / secs : null;
     const swim = sport === "swim";
-    const paced = h.avg_pace ?? (speed ? pace(speed, sport).split(" ")[0] : null);
+    const paced = h.avg_pace ?? (speed && !swim ? pace(speed, sport).split(" ")[0] : null);
     return [
       { metric: "duration", caption: "Duration", value: h.duration_s != null ? hms(h.duration_s) : null },
       { metric: "distance", caption: "Distance", value: h.distance_km == null ? null : swim ? whole(h.distance_km * 1000) : fmtNum(h.distance_km, 2),
