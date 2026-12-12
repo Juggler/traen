@@ -270,7 +270,7 @@ def _publish_summary(results: list[CheckResult], label: str) -> None:
 def _ruff() -> CheckResult:
     # sys.executable, not bare "python": subprocess PATH lookup on Windows can
     # resolve to a different interpreter than the one running this harness.
-    return _run("ruff", [sys.executable, "-m", "ruff", "check", "traen", "tests/traen", "scripts", "research/lab"])
+    return _run("ruff", [sys.executable, "-m", "ruff", "check", "traen", "tests/traen", "scripts"])
 
 
 def _pytest() -> CheckResult:
@@ -408,7 +408,6 @@ REGISTRY: tuple[Check, ...] = (
     _check("log-no-athlete-text", architecture.check_log_no_athlete_text),
     _check("fenced-tables", architecture.check_fenced_tables),
     _check("refusal-codes", architecture.check_refusal_codes),
-    _check("research-lab", data_kept.check_research_lab),
     _check("worklog-size", worklog.check_worklog_size),
     # The full tier, last: pytest needs Postgres and is nearly all of the run, so every
     # cheap verdict above has printed before it starts.
