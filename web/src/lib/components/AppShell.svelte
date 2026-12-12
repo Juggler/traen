@@ -51,6 +51,9 @@
      right (read back on the owner's PC, 12-11). */
   .columned .content { scrollbar-gutter: stable both-edges; }
   @media (min-width: 721px) {
+    /* The scroller holds what is absolute inside it (a screen-reader label, `.sr`, with no positioned
+       ancestor), so nothing in the content stretches the window into a second scrollbar (12-12). */
+    .content { position: relative; }
     .content:not(.immersive) { scrollbar-gutter: stable; }
     .bar { overflow: hidden; scrollbar-gutter: stable; }
     .columned .content, .columned .bar { scrollbar-gutter: stable both-edges; }

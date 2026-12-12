@@ -10,7 +10,7 @@ screen's content at every width. Two ways it parted, both measured with a deskto
   kept one gutter there (`AppShell`).
 
 Headless Chromium hides scrollbars, which hid the second: this module's browser draws them, 15 px wide as
-on the owner's Windows PC.
+on the owner's Windows PC. And only the content scrolls: the window beside it never does.
 """
 
 from __future__ import annotations
@@ -71,3 +71,8 @@ def test_the_top_bar_keeps_to_the_content_s_edges(page_factory, dashboard_url, s
     assert box["scrollbar"] > 0, f"no scrollbar was drawn, so the edges were not measured with one: {box}"
     assert abs(box["barLeft"] - box["left"]) <= 0.5 and abs(box["barRight"] - box["right"]) <= 0.5, (
         f"the top bar and {route} part at {viewport['width']} px: {box}")
+    # Only the content scrolls on a desktop: a screen-reader-only label (`.sr`, absolute) with no positioned
+    # ancestor sat at its place in the content's scroll and stretched the window, which drew a second
+    # scrollbar beside the content's (the Calendar's week column, read back 12-12).
+    window_scroll = page.evaluate("document.documentElement.scrollHeight - innerHeight")
+    assert window_scroll <= 0, f"the window scrolls {window_scroll} px beside the content at {route}"
