@@ -1,9 +1,9 @@
-"""The HRV trend's 95 % noise range (``traen.analytics.hrv_noise``, E-S253, WORKLOG D279), checked through the
+"""The HRV trend's 95 % noise range (``traen.analytics.hrv_noise``, E-S253, WORKLOG D281), checked through the
 real ``compute_hrv_trend_signal`` on invented nights: independent and Gaussian in ln (mean 4.1, SD 0.17, so the
 0.05 ln spread floor does not bind, except in the test that sets SD 0.03 to make it bind), seeded, never an
 athlete's values. Each rate is pinned to its seed with a tolerance of about four standard errors or more. The band,
 the streaks and the gates are pinned unchanged beside it (the sport-science pre review's tests, in
-``research/investigations/2026-12-11-shown-numbers-noise/science-review.md``)."""
+``git show fb8819742:research/investigations/2026-12-11-shown-numbers-noise/science-review.md``)."""
 
 from __future__ import annotations
 

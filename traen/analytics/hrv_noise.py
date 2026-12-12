@@ -1,4 +1,4 @@
-"""How far noise alone moves the HRV trend's 7-day mean from its reference (E-S253, WORKLOG D279).
+"""How far noise alone moves the HRV trend's 7-day mean from its reference (E-S253, WORKLOG D281).
 
 :data:`NOISE_95_MULTIPLIER` holds, for every pair of night counts the trend is scored on (5 to 7 nights in the
 week, 14 to 28 in the reference: ``wellness_view._compute_hrv_endpoint``), the half-width of the central 95 % of

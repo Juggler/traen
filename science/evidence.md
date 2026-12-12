@@ -2919,12 +2919,12 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Source:** none (arithmetic and simulation: the sport-science reviewer's, 2026-12-12, on independent Gaussian
   nights; reproduced by the HRV-word build with an independent simulation of 200,000 draws: 0.286, 0.345, 0.317,
   0.373; the trials' rule 0.246; a known band 0.185; AR(1) 0.2, 0.362; the low sides below 7 / 28 are the build's;
-  the four intervals reproduced by the noise-range build (D279) with traen's own estimator, 200,000 draws a cell:
+  the four intervals reproduced by the noise-range build (D281) with traen's own estimator, 200,000 draws a cell:
   ±0.99, ±1.12, ±1.08, ±1.21 (covering 0.950-0.951 of 15,000 endpoints each through `compute_hrv_trend_signal`),
   and through it the −1.0 shift 0.870 (5,000 endpoints) and the concern streak 0.071 (10,000 rolling days); the
   normal interval's coverage 0.923, 0.925, 0.912, 0.914 (100,000 draws a cell); the correlated-night coverage and the
-  shifts inside the range: sport-science-reviewer, D279 post, independent simulation, 200,000 draws a cell,
-  independent and AR(1) Gaussian nights (0.82 and 0.47 at its ±0.98), reproduced by the D279 review fixes through
+  shifts inside the range: sport-science-reviewer, D281 post, independent simulation, 200,000 draws a cell,
+  independent and AR(1) Gaussian nights (0.82 and 0.47 at its ±0.98), reproduced by the D281 review fixes through
   `compute_hrv_trend_signal` with the printed multipliers (±0.99 at 7 / 28): the shifts 0.828 and 0.472 (200,000
   endpoints each); AR(1) 0.2 and 0.4 with the missing nights at each window's old end 0.913-0.918 and 0.853-0.867
   (5 and 7 by 14 and 28 nights), and scattered at random 0.917-0.930 and 0.859-0.897 (5 and 7 by 14, 21 and 28), the
@@ -2933,12 +2933,12 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none (arithmetic on independent nights)
 - **Checked:** 2026-12-12, by sport-science-reviewer, pre review of
   `research/investigations/2026-12-11-shown-numbers-noise`; 2026-12-12, by the HRV-word build (D273), the band rates
-  reproduced (not the intervals, shifts or 3-night figures); 2026-12-12, by the noise-range build (D279), the
+  reproduced (not the intervals, shifts or 3-night figures); 2026-12-12, by the noise-range build (D281), the
   intervals, the −1.0 shift and the concern streak reproduced (not the 3-night figures); 2026-12-12, by
-  sport-science-reviewer, D279 post, the correlated-night coverage and the shifts inside the range; 2026-12-12, by
-  the D279 review fixes, both reproduced through `compute_hrv_trend_signal`
+  sport-science-reviewer, D281 post, the correlated-night coverage and the shifts inside the range; 2026-12-12, by
+  the D281 review fixes, both reproduced through `compute_hrv_trend_signal`
 - **Used in:** `traen/analytics/wellness_view.py` (`HRV_REFERENCE_BAND_SIGMA`'s comment; `HrvTrendSignal.noise_95_ms`
-  and `HRV_METHOD`, the `wellness` tool's `hrv_trend` and `hrv_method`, WORKLOG D279); `traen/analytics/hrv_noise.py`
+  and `HRV_METHOD`, the `wellness` tool's `hrv_trend` and `hrv_method`, WORKLOG D281); `traen/analytics/hrv_noise.py`
   (`NOISE_95_MULTIPLIER`, the 95 % intervals simulated for every pair of night counts, 5-7 by 14-28, and their
   generator); `plugins/traen/skills/training-evidence/references/recovery-readiness.md` (the arithmetic paragraph: a
   quarter to a third of days, 19 % for a known band); `tests/traen/analytics/test_wellness_baselines.py` (the seeded
@@ -2966,7 +2966,7 @@ The checked claims traen's rules rest on. The rules for this file and the source
   PubMed; 2026-12-12, sport-science-reviewer, D273 post: the verdict by each source's criteria
 - **Used in:** E-S253; `traen/analytics/wellness_view.py` (`HrvTrendSignal.noise_95_ms`: the 95 % noise range of
   (7-day mean − reference median), centred on the reference median (Hopkins 2017's unusual-change zone, smallest
-  change zero); the word stays the trials' ±0.5 (WORKLOG D279)); **Status:** current
+  change zero); the word stays the trials' ±0.5 (WORKLOG D281)); **Status:** current
 
 ### E-S255: traen's three domains group zones by number; the mid/high edge sits at 1.05 FTP on power, 1.01 threshold speed, 1.00 LTHR, 1.02 CSS
 - **Claim:** Z1-2 low, Z3-4 mid, Z5+ high in every served zone system (Coggan's power, Friel's pace and HR); swim's

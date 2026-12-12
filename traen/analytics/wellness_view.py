@@ -313,7 +313,7 @@ HRV_CONCERN_STREAK_DAYS = 3
 HRV_ALARM_STREAK_DAYS = 5
 HRV_ALARM_SIGMA = 2.0
 #: The ``wellness`` summary's ``hrv_method``: how ``hrv_trend`` is computed and what its ``noise_95_ms`` is
-#: (``traen.analytics.hrv_noise``, WORKLOG D279): its centre, its coverage and the direction correlated nights
+#: (``traen.analytics.hrv_noise``, WORKLOG D281): its centre, its coverage and the direction correlated nights
 #: move it, and how often a true 0.5-sigma week shift still lands inside it at 7 and 28 nights (E-S253), and no
 #: rule on what it may change. A result states facts, and the rule it once ended with ("HRV alone never changes
 #: training") contradicted E-S223 and E-S183.

@@ -434,7 +434,7 @@ def test_hrv_signal_schema_is_closed_and_described():
 
 
 def test_the_hrv_method_describes_the_method_and_states_no_rule():
-    """The summary's ``hrv_method`` says how ``hrv_trend`` is computed and what its ``noise_95_ms`` is (D279:
+    """The summary's ``hrv_method`` says how ``hrv_trend`` is computed and what its ``noise_95_ms`` is (D281:
     its centre, a field the summary carries, its coverage and the shift it still holds), and nothing more: a result
     states facts, never a rule (CLAUDE.md). It once ended "HRV alone never changes training", a rule that E-S223
     (the trials gate on HRV alone) and E-S183 (the headroom gate's one-channel veto) contradict."""
