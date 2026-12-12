@@ -15,7 +15,7 @@ athlete has not chosen themselves:
   is asked about once per content and prompt revision, whatever the answer, so a refused or invalid answer
   costs one call, not one a sweep; a changed session, or a changed prompt, is asked again.
 
-**The job.** A worker in the same sweep claims each queued job (a conditional UPDATE, as the swim job's), reads
+**The job.** A worker in the same sweep claims each queued job (``traen.job_queue``, as the swim job's), reads
 the session again (gone, changed, or chosen by the athlete meanwhile: ``skipped``), sends the planned run to the
 model (``traen.llm.shoe_pick.name_rule_row``: the run and the table, nothing about the shoes) and, from the row it
 names, takes the shoe with ``traen.shoes.rules.pick_shoe`` over the athlete's active shoes (the ``test`` row: the
@@ -78,7 +78,7 @@ but no longer applies (``traen.shoes.store.shown_session_picks``): the session r
 job has picked again.
 
 Single process, like the swim job: one uvicorn worker, one sweeper; a second process would cost a duplicate call
-at worst, since every claim is exactly-once.
+at worst, since every claim is exactly-once and a worker whose job another adopted stores no pick (:func:`_land`).
 """
 
 from __future__ import annotations
@@ -106,7 +106,7 @@ from traen.db.session import open_session
 from traen.db.shoe_models import SessionShoe, Shoe, ShoePickJob, ShoePin
 from traen.detach import detached_context
 from traen.enums import ShoeType
-from traen.job_queue import QUEUED, RUNNING
+from traen.job_queue import QUEUED
 from traen.llm.shoe_pick import (
     INVALID,
     PROMPT_REVISION,
@@ -475,26 +475,21 @@ def claim(db: Session, job_id: str) -> int | None:
     return job_queue.claim(db, ShoePickJob, job_id, stale_s=STALE_S)
 
 
-def finish(db: Session, job_id: str, *, status: str, outcome: str, rule_row: RuleRow | None = None) -> bool:
-    """Settle a job we still own, at the present prompt revision unless it never reached the model
-    (``UNREACHED``: those keep the revision they had, and are retried on their own clock)."""
-    values = {"status": status, "outcome": outcome, "rule_row": rule_row.value if rule_row else None,
-              "finished_at": func.now()}
+def finish(db: Session, job_id: str, attempt: int, *, status: str, outcome: str,
+           rule_row: RuleRow | None = None) -> bool:
+    """Settle a job this attempt still owns (``job_queue.settle``), at the present prompt revision unless it never
+    reached the model (``UNREACHED``: those keep the revision they had, and are retried on their own clock)."""
+    values = {"status": status, "outcome": outcome, "rule_row": rule_row.value if rule_row else None}
     if rule_row is None and outcome == SKIPPED:
         del values["rule_row"]  # a job skipped before its call keeps the kind the model read for this content
     if outcome not in UNREACHED:
         values["prompt_revision"] = PROMPT_REVISION
-    row = db.execute(
-        update(ShoePickJob).where(ShoePickJob.id == job_id, ShoePickJob.status == RUNNING)
-        .values(**values)
-        .returning(ShoePickJob.id)
-    ).first()
-    return row is not None
+    return job_queue.settle(db, ShoePickJob, job_id, attempt, **values)
 
 
-def requeue(db: Session, job_id: str) -> bool:
+def requeue(db: Session, job_id: str, attempt: int) -> bool:
     """Hand a running job back for another try."""
-    return job_queue.requeue(db, ShoePickJob, job_id)
+    return job_queue.requeue(db, ShoePickJob, job_id, attempt)
 
 
 class _Job(BaseModel):
@@ -527,20 +522,24 @@ def _login_of(db: Session, athlete_id: uuid.UUID) -> str:
     return job_queue.login_of(db, athlete_id) or str(athlete_id)
 
 
-def _land(db: Session, job_id: str, job: _Job, row: RuleRow, *, kind_source: str = FROM_MODEL) -> str:
-    """The row named (by the model, or ``test`` by the plan's workout type), turned into a shoe and stored; the
-    outcome."""
+def _land(db: Session, job_id: str, attempt: int, job: _Job, row: RuleRow, *,
+          kind_source: str = FROM_MODEL) -> str | None:
+    """The row named (by the model, or ``test`` by the plan's workout type), turned into a shoe and stored, and the
+    job settled, in ``db``'s one transaction under the row's lock (``job_queue.hold``); the outcome, or None with
+    nothing stored when the job is no longer this attempt's."""
+    if not job_queue.hold(db, ShoePickJob, job_id, attempt):
+        return None
     session = _current(db, job.session_id, job.content_hash)
     if session is None:
-        finish(db, job_id, status=DONE, outcome=SKIPPED, rule_row=row)
+        finish(db, job_id, attempt, status=DONE, outcome=SKIPPED, rule_row=row)
         return SKIPPED
     picked = _pick_for(db, session, row, active_candidates(db), open_pins(read_pins(db)))
     if picked is None:
-        finish(db, job_id, status=DONE, outcome=NO_SHOE, rule_row=row)
+        finish(db, job_id, attempt, status=DONE, outcome=NO_SHOE, rule_row=row)
         return NO_SHOE
     store_job_pick(db, job.session_id, picked.id, row, job.content_hash, shoes_hash=shoes_fingerprint(db),
                    kind_source=kind_source)
-    finish(db, job_id, status=DONE, outcome=PICKED, rule_row=row)
+    finish(db, job_id, attempt, status=DONE, outcome=PICKED, rule_row=row)
     return PICKED
 
 
@@ -779,7 +778,8 @@ class ShoePickRegistry:
                 settle = (DONE, SKIPPED)
             elif planned_kind is RuleRow.TEST:
                 # R7 in code: a session filed as a test is `test`, and the model is not asked.
-                outcome = await run(_scoped(lambda s: _land(s, job_id, job, RuleRow.TEST, kind_source=FROM_PLAN)))
+                outcome = await run(_scoped(
+                    lambda s: _land(s, job_id, attempt, job, RuleRow.TEST, kind_source=FROM_PLAN)))
                 logger.info("shoe picked", job_id=job_id, outcome=outcome, rule_row=RuleRow.TEST.value)
             else:
                 async with asyncio.timeout(ATTEMPT_CEILING_S):
@@ -787,7 +787,7 @@ class ShoePickRegistry:
                 if not model_may_name(row, planned_kind):
                     # Words alone never make a test (R7): the answer is invalid, and the plan's kind is taken.
                     raise ShoePickError(INVALID, "test is named only by the plan's workout type")
-                outcome = await run(_scoped(lambda s: _land(s, job_id, job, row)))
+                outcome = await run(_scoped(lambda s: _land(s, job_id, attempt, job, row)))
                 logger.info("shoe picked", job_id=job_id, outcome=outcome, rule_row=row.value)
                 if planned_kind is not None and row is not planned_kind:
                     # A run worth reading: the model and the plan's workout type disagree (in structure only:
@@ -818,10 +818,11 @@ class ShoePickRegistry:
             with anyio.CancelScope(shield=True):
                 try:
                     if hand_back:
-                        await run(_scoped(lambda s: requeue(s, job_id)))
+                        await run(_scoped(lambda s: requeue(s, job_id, attempt)))
                     elif settle is not None:
                         status, outcome = settle
-                        settled = await run(_scoped(lambda s: finish(s, job_id, status=status, outcome=outcome)))
+                        settled = await run(_scoped(
+                            lambda s: finish(s, job_id, attempt, status=status, outcome=outcome)))
                         if settled and outcome in NO_KIND and job is not None and planned_kind is not None:
                             # The model gave no kind: the plan's workout type gives it (the module docstring).
                             landed = await run(_scoped(lambda s: _land_plan_kind(s, job, planned_kind)))

@@ -273,8 +273,9 @@ def _swim_parse_heartbeat(client, monkeypatch):
     with use_athlete(provision_user(EMAIL)), open_session() as s:
         job = swim_jobs.create_job(s, session_id=TICKED, text="400 easy", css_seconds_per_100m=None)
         s.flush()
-        assert swim_jobs.claim(s, job.id) is not None
-        assert swim_jobs.beat(s, job.id, done=1, total=2)
+        attempt = swim_jobs.claim(s, job.id)
+        assert attempt is not None
+        assert swim_jobs.beat(s, job.id, attempt, done=1, total=2)
 
 
 def _garmin_token(client, monkeypatch):
