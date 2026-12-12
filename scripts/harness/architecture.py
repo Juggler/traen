@@ -1,6 +1,6 @@
 """Checks on the dependency direction and the chokepoints of `traen/`: thresholds, streams, effort,
-model calls, paths from requests, the page cache, the athlete's calendar, the ISO week, database
-error text and the athlete's text in a log."""
+model calls and their jobs' claims, paths from requests, the page cache, the athlete's calendar, the ISO
+week, database error text and the athlete's text in a log."""
 
 from __future__ import annotations
 
@@ -1995,6 +1995,112 @@ def check_page_cache_not_in_model_jobs() -> CheckResult:
         "page-cache-not-in-model-jobs", packages=(PAGES_IMPORT,), models=PAGE_CACHE_MODELS,
         symbols=PAGE_CACHE_SYMBOLS, sql_tables=PAGE_CACHE_TABLES, named_tables=PAGE_CACHE_TABLES,
         said="the stored pages, whose payloads hold the plan store's text", kept="the stored pages",
+    )
+
+
+#: The model jobs' queues: each module, its job model and that model's table (``job-claim-writes``).
+JOB_QUEUES = {
+    "traen/interactions/swim_jobs.py": ("SwimParseJob", "swim_parse_jobs"),
+    "traen/shoes/pick_job.py": ("ShoePickJob", "shoe_pick_jobs"),
+}
+#: A job row's ownership: what ``traen.job_queue``'s claim, beat, settle and hand-back write.
+JOB_OWNERSHIP_FIELDS = frozenset({"status", "attempts", "heartbeat_at"})
+#: The writes of a job row that no claimant makes, each named by its function (a definition, not a word),
+#: with why it cannot overwrite a claim.
+JOB_WRITES_OUTSIDE_A_CLAIM = frozenset({
+    # The athlete's Cancel: conditional on an active row, so a claimant's next attempt-bound write finds it gone.
+    ("traen/interactions/swim_jobs.py", "cancel_active"),
+    # A confirm marks the session's drafts written: a draft is settled, and no claim holds it.
+    ("traen/interactions/swim_jobs.py", "settle_drafts"),
+    # The sweep queues settled jobs again (a rested ``unavailable``, an older prompt revision).
+    ("traen/shoes/pick_job.py", "enqueue"),
+    # The athlete took their kind off a run: its settled job is asked again.
+    ("traen/shoes/pick_job.py", "set_session_kind"),
+})
+
+
+def _job_row_writes(tree: ast.Module, model: str, table: str) -> list[tuple[str, str]]:
+    """Each write of a ``model`` row's ownership in ``tree``, with the qualname of the function it sits in
+    (``<module>`` at the top): an ``update(model)``, an assignment to a ``JOB_OWNERSHIP_FIELDS`` attribute
+    (in a tuple too), or SQL that updates ``table`` in a string that is not a docstring."""
+    prose = docstring_nodes(tree)
+    sql = re.compile(r"\bupdate\s+\"?" + re.escape(table) + r"\b", re.IGNORECASE)
+    found: list[tuple[str, str]] = []
+
+    def targets(node: ast.AST):
+        if isinstance(node, (ast.Tuple, ast.List)):
+            for element in node.elts:
+                yield from targets(element)
+        else:
+            yield node
+
+    def visit(node: ast.AST, where: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                visit(child, child.name if where == "<module>" else f"{where}.{child.name}")
+                continue
+            if (isinstance(child, ast.Call) and child.args and isinstance(child.args[0], ast.Name)
+                    and child.args[0].id == model
+                    and ((isinstance(child.func, ast.Name) and child.func.id == "update")
+                         or (isinstance(child.func, ast.Attribute) and child.func.attr == "update"))):
+                found.append((where, f"update({model})"))
+            elif isinstance(child, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+                for target in (child.targets if isinstance(child, ast.Assign) else [child.target]):
+                    found.extend((where, f".{t.attr} =") for t in targets(target)
+                                 if isinstance(t, ast.Attribute) and t.attr in JOB_OWNERSHIP_FIELDS)
+            elif (isinstance(child, ast.Constant) and isinstance(child.value, str) and id(child) not in prose
+                  and sql.search(child.value)):
+                found.append((where, f"SQL updating {table}"))
+            visit(child, where)
+
+    visit(tree, "<module>")
+    return found
+
+
+def check_job_claim_writes(root: Path | None = None) -> CheckResult:
+    """A model job's row is written by its claimant only through ``traen.job_queue``, bound to the claim's
+    attempt (WORKLOG D267).
+
+    Scans the queues in ``JOB_QUEUES`` (the swim parse, the shoe pick) and fails a write of a job row's
+    ownership (``status``, ``attempts``, ``heartbeat_at``) outside ``job_queue``'s helpers: an
+    ``update(<job model>)``, an assignment to one of those attributes, or SQL updating the job's table.
+    The writes no claimant makes are named one by one in ``JOB_WRITES_OUTSIDE_A_CLAIM``, each with why
+    it cannot overwrite a claim; an entry that names no write fails too (stale), and so does a queue
+    module that is gone ("teach the check"). Limit: by function and syntax, so a write inside an allowed
+    function, or one assembled at run time, passes; ``tests/traen/app/test_swim_parse_jobs.py`` and
+    ``tests/traen/test_shoe_pick_job.py`` hold the behaviour.
+    Why: a slow worker whose job another adopted as stale used to land its outcome, or hand the row
+    back, under the adopter: every write matched ``running`` alone. ``job_queue.owned`` matches the
+    claim's attempt, and a write that skips it brings that back.
+    Fix: write through ``job_queue.hold``, ``settle`` or ``requeue`` (or the queue's wrappers of them);
+    a write no claimant makes joins ``JOB_WRITES_OUTSIDE_A_CLAIM`` with its reason.
+    ``root`` points the check at a scratch ``traen/`` tree for its test.
+    """
+    name = "job-claim-writes"
+    base = root if root is not None else _paths.TRAEN
+    offenders: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    for rel, (model, table) in JOB_QUEUES.items():
+        path = base / rel.removeprefix("traen/")
+        if not path.is_file():
+            return CheckResult(name, False, f"JOB_QUEUES: {rel} is gone; teach the check")
+        for where, what in _job_row_writes(parsed(path), model, table):
+            if (rel, where) in JOB_WRITES_OUTSIDE_A_CLAIM:
+                seen.add((rel, where))
+            else:
+                offenders.append(f"{rel}:{where} writes {what}")
+    offenders += [f"JOB_WRITES_OUTSIDE_A_CLAIM names {rel}:{where}, which writes no job row: remove it"
+                  for rel, where in sorted(JOB_WRITES_OUTSIDE_A_CLAIM - seen)]
+    if offenders:
+        return CheckResult(
+            name, False,
+            "A job row's ownership is written through traen.job_queue (hold, settle, requeue), bound to the "
+            "claim's attempt:\n" + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
+        )
+    return CheckResult(
+        name, True,
+        f"The {len(JOB_QUEUES)} model-job queues write a job's ownership only through traen.job_queue, "
+        f"besides the {len(JOB_WRITES_OUTSIDE_A_CLAIM)} writes no claimant makes.",
     )
 
 

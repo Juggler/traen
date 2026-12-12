@@ -174,6 +174,18 @@ describe("dropSwimJob", () => {
     expect(fetchJson.mock.calls.filter(isPoll)).toHaveLength(0);
   });
 
+  it("reads a Cancel that came after the write as the swim recorded, not cancelled", async () => {
+    // The parse recorded the swim while the Cancel was on its way: the server answers the written job.
+    fetchJson.mockResolvedValueOnce({ job: job("running") });
+    await submitSwimReport("s1", "x");
+    fetchJson.mockResolvedValueOnce({ job: job("written", { report: { confirmed: true } }) });
+    const dropped = await dropSwimJob("s1");
+    expect(dropped.status).toBe("written");
+    expect(interactions.swimJobs.s1).toBeUndefined();
+    expect(interactions.completions.s1).toBe(true);
+    expect(interactions.planVersion).toBe(1); // the session is read again, and reads done
+  });
+
   it("dismisses a settled read-back even when the request fails", async () => {
     interactions.swimJobs = { s1: job("draft") };
     fetchJson.mockRejectedValueOnce(new Error("502"));

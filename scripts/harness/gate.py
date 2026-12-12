@@ -398,6 +398,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("page-cache-reads", architecture.check_page_cache_reads),
     _check("store-not-in-model-jobs", architecture.check_store_not_in_model_jobs),
     _check("page-cache-not-in-model-jobs", architecture.check_page_cache_not_in_model_jobs),
+    _check("job-claim-writes", architecture.check_job_claim_writes),
     _check("typed-field-readers", domain_rules.check_typed_field_readers),
     _check("subject-scope-callers", architecture.check_subject_scope_callers),
     _check("checkin-schedule", architecture.check_checkin_schedule),

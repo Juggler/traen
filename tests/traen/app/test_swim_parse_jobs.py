@@ -15,11 +15,14 @@ on that loop the way the lifespan would.
 
 from __future__ import annotations
 
+import asyncio
 import datetime as dt
 import threading
 import time
+from functools import partial
 
 import pytest
+from sqlalchemy import select
 from sqlalchemy import text as sa_text
 
 from tests.traen.swim_report_fixtures import (
@@ -86,6 +89,28 @@ def _wait_until(predicate, timeout: float = 5.0, what: str = "condition"):
 
 def _activities(client) -> list:
     return client.get("/api/activities").json()["activities"]
+
+
+def _waits_on(locktypes: tuple[str, ...], statement: str) -> bool:
+    """Whether a connection to this test database waits for a lock of one of ``locktypes`` while running
+    a statement that holds ``statement``: the one wait a test means, so no other wait releases its gate."""
+    with get_engine().connect() as c:
+        return c.execute(sa_text(
+            "SELECT EXISTS (SELECT 1 FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
+            " WHERE NOT l.granted AND a.datname = current_database()"
+            " AND l.locktype = ANY(:locktypes) AND strpos(a.query, :statement) > 0)"
+        ), {"locktypes": list(locktypes), "statement": statement}).scalar_one()
+
+
+def _a_cancel_waits_on_the_row() -> bool:
+    """The Cancel's UPDATE waiting on the row a pump's write holds: on that transaction's id (the first
+    waiter) or on the row's tuple lock (a later one)."""
+    return _waits_on(("transactionid", "tuple"), "UPDATE swim_parse_jobs")
+
+
+def _a_press_waits_on_the_session() -> bool:
+    """A press waiting on the advisory lock another press of the same session holds (``create_job``)."""
+    return _waits_on(("advisory",), "pg_advisory_xact_lock")
 
 
 def test_a_running_parse_survives_the_request_and_is_found_on_reload(
@@ -174,6 +199,126 @@ def test_a_cancelled_row_is_never_resurrected_by_its_own_pump(client, swim_athle
         assert row.status == "cancelled"
         assert row.result is None
     assert _activities(client) == []
+
+
+@pytest.mark.parametrize("ending", ["written", "unreadable", "unreachable"])
+def test_a_pump_whose_row_another_adopted_lands_nothing(client, swim_athlete, monkeypatch, ending):
+    """A pump that was only slow, whose row another process adopted as stale (attempt 2), used to
+    write and settle over the adopter's row, or hand it back to the queue under it: every write after
+    the claim matched ``running`` alone. They are bound to the claim's attempt now (``job_queue``)."""
+    gate = threading.Event()
+
+    async def _fake(text, *, subject, css_seconds_per_100m=None, progress=None, **kw):
+        await progress(1, 3)
+        while not gate.is_set():
+            await asyncio.sleep(0.01)
+        if ending == "unreadable":
+            raise SwimParseError("nothing schema-valid")
+        if ending == "unreachable":
+            raise SwimParseUnavailableError("provider down")
+        return _canned_report().model_copy(update={"text": text})
+
+    monkeypatch.setattr(swim_jobs, "parse_swim_report", _fake)
+    assert client.post(f"/api/sessions/{SESSION}/swim-report", json={"text": SWIM_TEXT}).status_code == 202
+    running = _wait_until(
+        lambda: (j := _job(client)) and j["status"] == "running" and j["progress"]["done"] == 1 and j,
+        what="the job running with one sample done",
+    )
+    with use_athlete(swim_athlete), open_session() as s:  # another process adopts it as stale
+        s.execute(
+            sa_text("UPDATE swim_parse_jobs SET heartbeat_at = now() - interval '10 minutes' WHERE id = :id"),
+            {"id": running["id"]},
+        )
+        assert swim_jobs.claim(s, running["id"]) == 2
+    gate.set()  # the first pump's parse now ends
+    _wait_until(lambda: not swim_jobs.JOBS.is_running(running["id"]), what="the first pump ending")
+
+    with use_athlete(swim_athlete), open_session() as s:
+        row = swim_jobs.get_job(s, running["id"])
+        assert (row.status, row.attempts, row.result, row.error) == ("running", 2, None, None)
+    assert _activities(client) == []
+
+
+def test_a_cancel_landing_during_the_write_waits_and_finds_it_written(client, swim_athlete, monkeypatch):
+    """The pump's last look, the activity and the settle used to be three transactions: a Cancel
+    landing after the look and before the write left the activity recorded under a job that read
+    ``cancelled``. They are one now (``write_owned``), so that Cancel waits on the row and finds it
+    written, and the job and the log agree."""
+
+    async def _fake(text, *, subject, css_seconds_per_100m=None, progress=None, **kw):
+        return _canned_report().model_copy(update={"text": text})
+
+    monkeypatch.setattr(swim_jobs, "parse_swim_report", _fake)
+    real_materialize = swim_jobs.materialize_completion
+    answers: list = []
+
+    def _cancel_lands_first(s, session_id, **kw):
+        cancel = threading.Thread(
+            target=lambda: answers.append(client.delete(f"/api/sessions/{SESSION}/swim-report/job"))
+        )
+        cancel.start()
+        _wait_until(lambda: not cancel.is_alive() or _a_cancel_waits_on_the_row(),
+                    what="the cancel landing, or waiting on the row")
+        return real_materialize(s, session_id, **kw)
+
+    monkeypatch.setattr(swim_jobs, "materialize_completion", _cancel_lands_first)
+    r = client.post(f"/api/sessions/{SESSION}/swim-report", json={"text": SWIM_TEXT})
+    assert r.status_code == 202
+    job_id = r.json()["job"]["id"]
+    _wait_until(lambda: answers, what="the cancel's answer")
+    _wait_until(lambda: not swim_jobs.JOBS.is_running(job_id), what="the pump ending")
+
+    with use_athlete(swim_athlete), open_session() as s:
+        status = swim_jobs.get_job(s, job_id).status
+    recorded = len(_activities(client))
+    assert (status, recorded) in {("cancelled", 0), ("written", 1)}, f"the job reads {status} over {recorded}"
+    assert status == "written"
+    assert answers[0].json()["job"]["status"] == "written"  # the Cancel closed the read-back, nothing more
+
+
+def test_two_presses_at_once_buy_one_parse(client, swim_athlete, monkeypatch):
+    """A press looked for an active job, then wrote one: two presses at once each looked before the
+    other had committed, both wrote, and the session bought two parses. They wait on one lock now
+    (``create_job``), so the second finds the first's row."""
+    calls = _raising_parse(monkeypatch, lambda: SwimParseError("nothing schema-valid"))
+    real_create = swim_jobs.create_job
+    first_written, let_go = threading.Event(), threading.Event()
+
+    def _first_holds_its_transaction(s, **kw):
+        job = real_create(s, **kw)
+        if not first_written.is_set():
+            first_written.set()
+            assert let_go.wait(10), "the test never let the first press commit"
+        return job
+
+    monkeypatch.setattr(swim_jobs, "create_job", _first_holds_its_transaction)
+    outcomes: list = []
+
+    def _press(text: str) -> None:
+        submit = partial(swim_jobs.JOBS.submit, athlete_id=swim_athlete, session_id=SESSION, text=text,
+                         css_seconds_per_100m=None)
+        try:
+            outcomes.append(client.portal.call(submit))
+        except swim_jobs.SessionBusyError as exc:
+            outcomes.append(exc)
+
+    first = threading.Thread(target=_press, args=(SWIM_TEXT,))
+    first.start()
+    assert first_written.wait(5), "the first press never wrote its row"
+    second = threading.Thread(target=_press, args=("200 easy",))
+    second.start()
+    _wait_until(lambda: not second.is_alive() or _a_press_waits_on_the_session(),
+                what="the second press waiting on the first, or done")
+    let_go.set()
+    first.join(10)
+    second.join(10)
+
+    assert [type(o).__name__ for o in outcomes].count("SessionBusyError") == 1, outcomes
+    settle(client)
+    with use_athlete(swim_athlete), open_session() as s:
+        jobs = s.execute(select(SwimParseJob.id).where(SwimParseJob.session_id == SESSION)).all()
+    assert len(jobs) == 1
+    assert len(calls) == 1
 
 
 def test_a_failed_parse_keeps_the_text_and_says_why(client, swim_athlete, monkeypatch):
@@ -385,11 +530,16 @@ def test_a_stale_running_job_is_adopted_but_a_live_one_is_not(client, swim_athle
         # A second claim on the live row is refused; on the stale one it is an adoption.
         assert swim_jobs.claim(s, live.id) is None
         assert swim_jobs.claim(s, stale.id) == 2
+        # The adopted row is attempt 2's: the first claimant beats, settles and hands back nothing.
+        assert swim_jobs.beat(s, stale.id, 1) is False
+        assert swim_jobs.finish(s, stale.id, 1, status="written", result={}) is False
+        assert swim_jobs.requeue(s, stale.id, 1) is False
+        assert swim_jobs.beat(s, stale.id, 2) is True
         # A beat on a row that stopped running says so — the pump's cue to stop.
-        assert swim_jobs.beat(s, live.id) is True
+        assert swim_jobs.beat(s, live.id, 1) is True
         assert swim_jobs.cancel_active(s, "s_aaaaaa0001") is not None
-        assert swim_jobs.beat(s, live.id) is False
-        assert swim_jobs.finish(s, live.id, status="written", result={}) is False
+        assert swim_jobs.beat(s, live.id, 1) is False
+        assert swim_jobs.finish(s, live.id, 1, status="written", result={}) is False
 
 
 def test_confirm_settles_the_draft_job(client, swim_athlete, monkeypatch):
@@ -518,7 +668,7 @@ def test_dismiss_is_refused_for_an_active_job_and_idempotent_after(client, swim_
         job = swim_jobs.create_job(s, session_id=SESSION, text="x", css_seconds_per_100m=None)
         assert swim_jobs.dismiss_settled(s, SESSION) is None, "a queued job is withdrawn, not dismissed"
         assert swim_jobs.claim(s, job.id) == 1
-        assert swim_jobs.finish(s, job.id, status=status, error="e" if status == "failed" else None)
+        assert swim_jobs.finish(s, job.id, 1, status=status, error="e" if status == "failed" else None)
         assert swim_jobs.dismiss_settled(s, SESSION) is not None
         assert swim_jobs.dismiss_settled(s, SESSION) is None
 

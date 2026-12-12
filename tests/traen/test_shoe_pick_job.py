@@ -1072,6 +1072,41 @@ def test_a_running_job_whose_worker_died_is_adopted(athlete):
     assert _picks(athlete)["s_today00042"][0] == cushion
 
 
+@pytest.mark.parametrize("answer", ["easy", "long", "test", "unreachable"])
+def test_a_worker_whose_job_another_adopted_lands_nothing(athlete, answer):
+    """A worker that was only slow, whose job another process adopted as stale (attempt 2), used to store
+    its pick and settle the adopter's row (the model's kind, or the plan's after an invalid answer), or
+    hand the row back to the queue under it: every write after the claim matched ``running`` alone. They
+    are bound to the claim's attempt now (``job_queue``), and a pick is stored under the row's lock. Its
+    log says so, and logs no pick (it logged "shoe picked" with no outcome, and a kind that differs from
+    the plan's, ``long``, as if it had landed)."""
+    import structlog
+    from sqlalchemy import text
+
+    _seed(athlete, W42)
+    _shoe(athlete, "Grey pair", ShoeType.DAILY)
+    _shoe(athlete, "Soft pair", ShoeType.MAX_CUSHION)
+    anyio.run(ShoePickRegistry(client=_Client(_never)).enqueue_all)
+    (job,) = _jobs(athlete)
+
+    def _adopted_while_asking(request):
+        with use_athlete(athlete), open_session() as s:  # another process adopts the job as stale
+            s.execute(text("UPDATE shoe_pick_jobs SET heartbeat_at = now() - make_interval(secs => :s)"),
+                      {"s": pick_job.STALE_S + 60})
+            assert pick_job.claim(s, job.id) == 2
+        return ConnectionError("no route") if answer == "unreachable" else answer
+
+    with structlog.testing.capture_logs() as logs:
+        anyio.run(ShoePickRegistry(client=_Client(_adopted_while_asking)).work_all)
+    (after,) = _jobs(athlete)
+    assert (after.status, after.attempts, after.outcome) == ("running", 2, None)
+    assert _picks(athlete) == {}
+    events = [e["event"] for e in logs]
+    assert not [e for e in events if e.startswith("shoe picked") or e == "shoe pick kind differs from the plan"]
+    landed = answer in ("easy", "long")  # the answers that reach the store; the others settle or hand back
+    assert events.count("shoe pick job adopted elsewhere") == (1 if landed else 0), events
+
+
 # ── a run that got no shoe is picked when a shoe is added (WP45 fix) ─────────
 
 
