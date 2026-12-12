@@ -7,7 +7,8 @@ it (its own word came later); a row holding only a key is left as it was; run ag
 two rows holding a key and the sign-in stop it, and both keep their sign-in.
 
 ``faa863afeb58`` then drops the sign-in's columns: at head they are gone and a stored key is untouched;
-down below it they come back empty. Made-up values only.
+down below it they come back empty; two rows still holding a sign-in stop it, and both keep it. Made-up
+values only.
 """
 
 from __future__ import annotations
@@ -107,3 +108,21 @@ def test_the_drop_takes_the_sign_in_columns_and_leaves_the_key():
         _migrate(command.upgrade, "head")
     assert _table_columns().isdisjoint(_SIGN_IN)
     assert _row(DEFAULT_ATHLETE_ID, "api_key_enc, updated_at") == ("k", "2026-12-09")
+
+
+def test_two_rows_holding_a_sign_in_stop_the_drop_and_change_nothing():
+    second = provision_user("test|garmin-second-sign-in")
+    try:
+        _migrate(command.downgrade, _below(DROP))
+        _put(DEFAULT_ATHLETE_ID, "'e', 'p', NULL, NULL, 0, NULL, '2026-11-01'")
+        _put(second, "NULL, NULL, 't2', '2026-12-01', 2, NULL, '2026-12-01'")
+        with pytest.raises(RuntimeError, match="the owner's word covers one"):
+            _migrate(command.upgrade, DROP)
+        assert set(_SIGN_IN) <= _table_columns()
+        assert _row(DEFAULT_ATHLETE_ID) == ("e", "p", None, None, 0, None, "2026-11-01")
+        assert _row(second) == (None, None, "t2", "2026-12-01", 2, None, "2026-12-01")
+    finally:
+        with use_athlete(second), open_session() as s:
+            s.execute(text("DELETE FROM garmin_credentials"))
+        _migrate(command.upgrade, "head")
+    assert _table_columns().isdisjoint(_SIGN_IN)
