@@ -28,10 +28,11 @@ import sys
 from datetime import date, datetime, time, timedelta, tzinfo
 
 import structlog
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, undefer
 
 from traen.analytics.commitment_match import attribute_activities
+from traen.analytics.sync_health import last_sync
 from traen.analytics.wellness_view import observed_resting_hr
 from traen.analytics.zones_view import build_threshold_dict, get_current_training_zones, scoring_horizon
 from traen.config import get_settings
@@ -781,12 +782,11 @@ class SyncService:
         return list(get_current_training_zones(self._db, as_of=scoring_horizon(as_of)).values())
 
     def _get_last_completed_window_end(self) -> date | None:
-        """Latest window_end across sync runs that finished (local dates, see sync()).
+        """Latest window_end across sync runs that finished (local dates, see sync()), as
+        every surface states it (``sync_health.last_sync``).
 
         ``failed`` runs are excluded so a crashed sync never advances the window.
         ``degraded`` runs DO advance it: their problems are per-activity, retried by
         the wide listing window and ``fit_attempts``, and pinning the window open on
         them would re-fetch the expensive wellness range indefinitely."""
-        return self._db.execute(
-            select(func.max(SyncRun.window_end)).where(SyncRun.status != "failed")
-        ).scalar_one_or_none()
+        return last_sync(self._db).window_end

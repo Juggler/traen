@@ -93,6 +93,14 @@ describe("doneLabel", () => {
   it("flags transform failures", () => {
     expect(doneLabel({ new_activities: 2, transform_failed: 1 })).toBe("Synced (check logs)");
   });
+  // A FIT file that did not download is a degraded sync, never "Up to date" (an outside review).
+  it("flags a file that did not download, counted", () => {
+    expect(doneLabel({ new_activities: 0, fit_failures: 1 })).toBe("Synced (1 file missing)");
+    expect(doneLabel({ new_activities: 3, fit_failures: 2, transform_failed: 0 })).toBe("Synced (2 files missing)");
+  });
+  it("names a failed transform first: that activity is left out altogether", () => {
+    expect(doneLabel({ fit_failures: 1, transform_failed: 1 })).toBe("Synced (check logs)");
+  });
   it("tolerates a missing body", () => {
     expect(doneLabel(null)).toBe("Up to date");
   });

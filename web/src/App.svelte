@@ -351,8 +351,8 @@
   // every signal it touches on the way to its first await would silently become
   // a trigger for it. Only the named signal above each effect should re-run it.
   //
-  // A completed header sync republished the snapshot — refetch so the new data
-  // and freshness stamp land without a reload.
+  // A completed header sync brought new data — refetch it, the freshness stamp and the
+  // check-ins it changes (refreshTargets) so they land without a reload.
   $effect(() => {
     if (sync.completedAt) untrack(() => refreshNow("sync"));
   });

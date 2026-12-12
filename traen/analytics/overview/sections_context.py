@@ -43,6 +43,35 @@ from traen.transformers.domain_classifier import (
 #: plan compliance, which the overview leaves out; the rest are data quality.
 _PLAN_FINDINGS = {"PLANNED_NOT_RECORDED"}
 
+
+def _sync_text(data: OverviewData) -> str:
+    """The last sync that finished and, when the newest attempt failed or was degraded, that
+    attempt: what ``sync_status`` states (``sync_health.last_sync``).
+
+    ``completed_at`` reads back naive UTC: a bare ``.astimezone`` took it for process-local time,
+    an identity under the deployment's Copenhagen zone, so the line printed the UTC clock face as
+    "local" (BH-38). ``athlete_local`` stamps it UTC first."""
+    runs, zone = data.last_sync, data.now_local.tzinfo
+    if runs.latest is None:
+        return "no sync recorded"
+    text = (
+        f"last sync {athlete_local(runs.finished.completed_at, zone):%Y-%m-%d %H:%M} local "
+        f"(window through {runs.window_end})"
+        if runs.finished is not None else "no sync has finished"
+    )
+    attempt = runs.latest_not_ok
+    if attempt is not None:
+        counts = ", ".join(
+            f"{name} {n}" for name, n in (("fit_failures", attempt.fit_failures),
+                                          ("transform_failed", attempt.transform_failed)) if n
+        )
+        text += (
+            f"; newest attempt {athlete_local(attempt.completed_at, zone):%Y-%m-%d %H:%M} local {attempt.status}"
+            + (f" ({counts})" if counts else "")
+        )
+    return text
+
+
 def _ranked(counter: Counter) -> list[tuple[Any, int]]:
     """A counter's items, most first, a tie in name order. ``most_common`` breaks a tie by
     first insertion, which follows the activities' start time and then their random row id, so
@@ -127,16 +156,7 @@ def coverage(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Overvi
         lines.append("activities: none recorded")
 
     latest_wellness = max((d for d, _, _ in data.wellness), default=None)
-    # `completed_at` reads back naive UTC: a bare `.astimezone` took it for process-local
-    # time, an identity under the deployment's Copenhagen zone, so the line printed the
-    # UTC clock face as "local" (BH-38). `athlete_local` stamps it UTC first.
-    sync = (
-        f"last sync {athlete_local(data.last_sync_completed, data.now_local.tzinfo).strftime('%Y-%m-%d %H:%M')} local"
-        f" (window through {data.last_sync_window_end})"
-        if data.last_sync_completed is not None
-        else "no sync recorded"
-    )
-    lines.append(f"latest activity {prep.last_day}; latest wellness {latest_wellness}; {sync}")
+    lines.append(f"latest activity {prep.last_day}; latest wellness {latest_wellness}; {_sync_text(data)}")
     late = [f for f in (data.sync_health.findings if data.sync_health else []) if f.code == "LATE_ARRIVAL"]
     if prep.last_day is not None and prep.last_day < data.today:
         gap = (data.today - prep.last_day).days

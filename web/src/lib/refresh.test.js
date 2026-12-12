@@ -87,20 +87,16 @@ describe("maybeRefresh — the return-to-app gate", () => {
 });
 
 describe("refreshNow — an explicit trigger still queues", () => {
-  it.each([
-    ["sync", ["dashboard"]],
-    ["completion", ["dashboard", "state"]],
-    ["midnight", ["dashboard", "state"]],
-    ["wake", ["dashboard", "state"]],
-    ["full", ["dashboard", "state"]],
-  ])("%s refreshes only its affected data", async (trigger, targets) => {
+  // A sync re-read the dashboard alone, so the check-ins an activity it matched now asks stayed
+  // stale on Today (an outside review): every trigger reads the state too.
+  it.each(["sync", "completion", "midnight", "wake", "full"])("%s reads the dashboard and the state", async (trigger) => {
     const handler = vi.fn(async () => {});
     setRefreshHandler(handler);
     await refreshNow(trigger);
-    expect(handler.mock.calls).toEqual([[targets]]);
+    expect(handler.mock.calls).toEqual([[["dashboard", "state"]]]);
   });
 
-  it("preserves the union of overlapping write and explicit refresh targets", async () => {
+  it("queues one trailing pass for every trigger that lands mid-refresh", async () => {
     const { handler, release } = slowHandler();
     setRefreshHandler(handler);
     const run = refreshNow("sync");
@@ -110,7 +106,7 @@ describe("refreshNow — an explicit trigger still queues", () => {
     release();
     await run;
     expect(handler.mock.calls).toEqual([
-      [["dashboard"]],
+      [["dashboard", "state"]],
       [["dashboard", "state"]],
     ]);
   });
@@ -141,27 +137,24 @@ describe("refreshNow — an explicit trigger still queues", () => {
     fail(new Error("HTTP 500"));
     await run;
     expect(handler.mock.calls).toEqual([
-      [["dashboard"]], [["dashboard", "state"]],
+      [["dashboard", "state"]], [["dashboard", "state"]],
     ]);
     // The trailing pass read the failed pass's targets again, and landed: the data is fresh.
     expect(refresh.lastAt).toBeGreaterThan(previous);
   });
 
-  it("stays stale when the passes after a failed one did not read all its targets again", async () => {
-    let fail;
-    const gate = new Promise((_, reject) => { fail = reject; });
-    const handler = vi.fn().mockImplementationOnce(() => gate).mockResolvedValue(undefined);
+  it("stays stale when the run's last pass fails", async () => {
+    const { handler: first, release } = slowHandler();
+    const handler = vi.fn().mockImplementationOnce(first).mockRejectedValue(new Error("HTTP 500"));
     setRefreshHandler(handler);
     makeStale();
     const previous = refresh.lastAt;
     const run = refreshNow("completion");
     refreshNow("sync");
-    fail(new Error("HTTP 500"));
+    release();
     await run;
-    expect(handler.mock.calls).toEqual([
-      [["dashboard", "state"]], [["dashboard"]],
-    ]);
-    expect(refresh.lastAt).toBe(previous); // the state was never read again
+    expect(handler).toHaveBeenCalledTimes(2);
+    expect(refresh.lastAt).toBe(previous); // the trailing pass brought nothing
   });
 
   it("a failed pass does not present as fresh — the next wake still retries", async () => {

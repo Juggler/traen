@@ -17,10 +17,13 @@ export function syncOutcome(httpStatus, body) {
   return { kind: "error", message: `HTTP ${httpStatus}` };
 }
 
-// Header label after a successful sync, from the stats dict the app returns
-// ({new_activities, wellness_days, transformed, transform_failed}).
+// Header label after a successful sync, from the stats dict the app returns (SyncService.sync:
+// {new_activities, wellness_days, transformed, transform_failed, fit_failures, ...}). A degraded
+// sync says so, never "Up to date": a failed transform leaves an activity out, and a FIT file
+// that did not download leaves one without its recording until a later sync fetches it.
 export function doneLabel(stats) {
   if (stats?.transform_failed) return "Synced (check logs)";
+  if (stats?.fit_failures) return `Synced (${count(stats.fit_failures, "file")} missing)`;
   const n = stats?.new_activities ?? 0;
   if (!n) return "Up to date";
   return count(n, "new activity", "new activities");

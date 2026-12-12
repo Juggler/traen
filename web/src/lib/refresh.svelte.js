@@ -63,8 +63,12 @@ export function setRefreshHandler(fn) {
 let running = false;
 let queued = new Set();
 
-export function refreshTargets(trigger) {
-  if (trigger === "sync") return ["dashboard"];
+// What a trigger re-reads, as App.svelte's handler takes it: the dashboard (the plan, the snapshot,
+// the activities and session records beside them) and the state (/api/state: the check-ins). Every
+// trigger reads both, a sync too: the activity a sync matches to a planned session changes which
+// check-ins are asked (traen/interactions/schedule.py), and a sync that re-read the dashboard alone
+// left Today's check-ins stale (an outside review).
+export function refreshTargets(_trigger) {
   return ["dashboard", "state"];
 }
 
