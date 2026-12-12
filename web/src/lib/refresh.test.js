@@ -87,28 +87,16 @@ describe("maybeRefresh — the return-to-app gate", () => {
 });
 
 describe("refreshNow — an explicit trigger still queues", () => {
-  // A sync re-read the dashboard alone, so the check-ins an activity it matched now asks stayed
-  // stale on Today (an outside review): every trigger reads the state too.
-  it.each(["sync", "completion", "midnight", "wake", "full"])("%s reads the dashboard and the state", async (trigger) => {
-    const handler = vi.fn(async () => {});
-    setRefreshHandler(handler);
-    await refreshNow(trigger);
-    expect(handler.mock.calls).toEqual([[["dashboard", "state"]]]);
-  });
-
-  it("queues one trailing pass for every trigger that lands mid-refresh", async () => {
+  it("queues one trailing pass, however many refreshes land mid-refresh", async () => {
     const { handler, release } = slowHandler();
     setRefreshHandler(handler);
-    const run = refreshNow("sync");
-    refreshNow("completion");
-    refreshNow("full");
-    refreshNow("sync");
+    const run = refreshNow();
+    refreshNow();
+    refreshNow();
+    refreshNow();
     release();
     await run;
-    expect(handler.mock.calls).toEqual([
-      [["dashboard", "state"]],
-      [["dashboard", "state"]],
-    ]);
+    expect(handler).toHaveBeenCalledTimes(2);
   });
 
   it("runs a trailing pass for a write that landed mid-refresh", async () => {
@@ -132,14 +120,12 @@ describe("refreshNow — an explicit trigger still queues", () => {
     setRefreshHandler(handler);
     makeStale();
     const previous = refresh.lastAt;
-    const run = refreshNow("sync");
-    refreshNow("completion");
+    const run = refreshNow();
+    refreshNow();
     fail(new Error("HTTP 500"));
     await run;
-    expect(handler.mock.calls).toEqual([
-      [["dashboard", "state"]], [["dashboard", "state"]],
-    ]);
-    // The trailing pass read the failed pass's targets again, and landed: the data is fresh.
+    expect(handler).toHaveBeenCalledTimes(2);
+    // The trailing pass read everything again, and landed: the data is fresh.
     expect(refresh.lastAt).toBeGreaterThan(previous);
   });
 
@@ -149,8 +135,8 @@ describe("refreshNow — an explicit trigger still queues", () => {
     setRefreshHandler(handler);
     makeStale();
     const previous = refresh.lastAt;
-    const run = refreshNow("completion");
-    refreshNow("sync");
+    const run = refreshNow();
+    refreshNow();
     release();
     await run;
     expect(handler).toHaveBeenCalledTimes(2);

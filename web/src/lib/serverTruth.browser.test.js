@@ -119,7 +119,7 @@ describe("a mark gives way to the server's page once that page holds the write",
     expect(box().getAttribute("aria-checked")).toBe("true");
 
     server.done = false;  // the other tab
-    await refreshNow("full");
+    await refreshNow();
     expect(requests("/api/today")).toBe(3);
     await vi.waitFor(() => expect(box().getAttribute("aria-checked")).toBe("false"));
   });
@@ -137,7 +137,7 @@ describe("a mark gives way to the server's page once that page holds the write",
     expect(target.querySelector(".hero .state").textContent).toBe("Done");
 
     server.done = false;  // the other tab
-    await refreshNow("full");
+    await refreshNow();
     await vi.waitFor(() => expect(target.querySelector(".hero .state")).toBeNull());
     expect([...target.querySelectorAll("button")].some((b) => b.textContent.includes("Mark completed"))).toBe(true);
     expect(target.textContent).not.toContain("Marked completed");
@@ -185,13 +185,13 @@ describe("a refresh re-reads what Today and the activity page hold beside the pl
     await vi.waitFor(() => expect(rows()).toBe(1));
 
     server.activities = [row("a2", "Tempo run"), row("a1", "Easy run")];
-    await refreshNow("sync");
+    await refreshNow();
     await vi.waitFor(() => expect(rows()).toBe(2));
 
     navigate("calendar");
     await vi.waitFor(() => expect(target.querySelector(".list .row")).toBeNull());
     server.activities = [row("a3", "Long run"), ...server.activities];
-    await refreshNow("sync");
+    await refreshNow();
     navigate("today");
     await vi.waitFor(() => expect(rows()).toBe(3));
   });
@@ -224,7 +224,7 @@ describe("a refresh re-reads what Today and the activity page hold beside the pl
     expect(notes().value).toBe("");
 
     server.report = { session_rpe: 6, feel: 4, notes: "Legs heavy after the long ride" };
-    await refreshNow("full");
+    await refreshNow();
     await vi.waitFor(() => expect(notes().value).toBe("Legs heavy after the long ride"));
   });
 
@@ -237,7 +237,7 @@ describe("a refresh re-reads what Today and the activity page hold beside the pl
     notes().dispatchEvent(new Event("input", { bubbles: true }));
 
     server.report = { session_rpe: 6, feel: 4, notes: "Something else" };
-    await refreshNow("full");
+    await refreshNow();
     await vi.waitFor(() => expect(requests("/api/activities/a_rep/report")).toBe(2));
     expect(notes().value).toBe("Felt strong");
   });
