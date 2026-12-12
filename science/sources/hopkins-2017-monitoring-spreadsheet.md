@@ -17,6 +17,8 @@
 - An "unusual" change sets the smallest important change to zero (by default beyond about 2 typical errors); a true
   change of zero then still shows unusual changes 10 % of the time each way. Simulation shows how often a conclusion
   is wrong for known true values.
+- The trend plot's dashed zone (trivial changes plus uncertainty in predicted scores) sits around the predicted value
+  (read through a summariser, 2026-12-12).
 
 ## Limits
 The web version is revised after publication; magnitude-based inference, which the spreadsheet uses, is contested.
