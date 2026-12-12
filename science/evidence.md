@@ -2946,3 +2946,19 @@ The checked claims traen's rules rest on. The rules for this file and the source
   PubMed; 2026-12-12, sport-science-reviewer, D273 post: the verdict by each source's criteria
 - **Used in:** E-S253; no rule in code: a noise interval beside the HRV word (`research/agenda.md`, "Handed to the
   owner") would rest on it; **Status:** current
+
+### E-S255: traen's three domains group zones by number; the mid/high edge sits at 1.05 FTP on power, 1.01 threshold speed, 1.00 LTHR, 1.02 CSS
+- **Claim:** Z1-2 low, Z3-4 mid, Z5+ high in every served zone system (Coggan's power, Friel's pace and HR); swim's
+  named zones by rank: Recovery-Endurance low, Tempo-Threshold mid, VO2max-Sprint high. The mid/high edge is a zone
+  number's, not a measured threshold's. MLSS sat at 93.1 ± 5.1 % of FTP95 (n = 18); the 95 % factor over-read MLSS by
+  12 ± 7 W (n = 11); FTP against MLSS, bias 1.4 % with wide 95 % limits of agreement, ± 9.2 % (n = 15, whose authors
+  still read FTP as a practical estimate). So bike mid, Coggan's Z4 up to 1.05 of FTP, holds severe-domain minutes,
+  and swim Threshold above 0.98 of CS, the lactate turn point (E-S250), does too. On heart rate the low/mid edge sits
+  near VT1 at group level (E-S205).
+- **Source:** [Inglis 2020](sources/inglis-2020-mlss-vs-ftp20.md), [Lillo-Beviá 2022](sources/lillo-bevia-2022-ftp-mlss.md),
+  [Klitzke Borszcz 2019](sources/klitzke-borszcz-2019-ftp-mlss.md); E-S205, E-S249, E-S250
+- **Strength:** studies (small n; abstracts); none for Coggan's Z4 as mid (a heuristic)
+- **Checked:** 2026-12-12, by sport-science-reviewer, D274 post (abstracts, Europe PMC); PMIDs, titles and numbers
+  checked against PubMed by the build agent the same day
+- **Used in:** `traen/coach/dose.py` (`DOMAINS`, said at the head of `time_in_zone_28d`), `traen/intensity_domains.py`
+  (`DOMAIN_TABLE`), WORKLOG D274; **Status:** current

@@ -157,11 +157,11 @@ def test_the_answer_opens_with_the_dose_of_the_week_it_wrote(pushes):
     # The time in zone done sits after the 28 days done against planned (WORKLOG D224), the anchors after it
     # (D230): the run and the ride carry no zone minutes.
     assert list(state) == ["goal", "phase", "absorbed_28d", "time_in_zone_28d", "anchors", "deviations_28d", "latest"]
-    # The domains head it, for its minutes and the week's planned_intensity, which names what it counts (D274).
+    # The domains head it, for its minutes and the week's planned_time_in_zone, which names what it counts (D274).
     assert state["time_in_zone_28d"] == (
-        "low Z1-2, mid Z3-4, high Z5+; one basis per activity; HR lags short reps, drifts up on long work: run 80 min "
-        "unzoned; bike 60 min unzoned")
-    assert "planned_intensity" in week and "intensity" not in week
+        "low Z1-2, mid Z3-4 (swim Tempo-Threshold), high Z5+; one basis per activity; HR lags short reps, drifts up "
+        "on long work: run 80 min unzoned; bike 60 min unzoned")
+    assert "planned_time_in_zone" in week and "intensity" not in week and "planned_intensity" not in week
     absorbed = _rows(state["absorbed_28d"])
     assert (absorbed["run"]["unplanned_min"], absorbed["bike"]["unplanned_min"]) == ("80", "60")
     assert len(pushes) == 1

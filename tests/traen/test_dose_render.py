@@ -294,7 +294,7 @@ def test_three_sweet_spot_rides_list_no_hard_session_and_three_quality_ones():
         "none · quality, not hard: bike 2026-06-30 sweet_spot, bike 2026-07-02 sweet_spot, bike 2026-07-04 sweet_spot "
         "· seam: no session planned the week before"
     )
-    assert shown.planned_intensity.startswith("bike mid 225 min")
+    assert shown.planned_time_in_zone.startswith("bike mid 225 min")
 
 
 def test_the_minutes_by_rpe_or_open_default_and_unresolved_are_left_out_at_zero():
@@ -362,6 +362,22 @@ def test_the_brief_says_what_the_flat_rate_swims_and_the_days_in_a_row_count_on_
     assert [dose.STREAK_SCOPE in d for d in days] == [True, False, False]
     assert all(dose.STREAK_SCOPE in w.days[0] for w in weeks)
     assert all(dose.FLAT_RATE_APART in w.week for w in weeks[1:])
+
+
+def test_the_brief_says_the_day_lines_unit_on_the_first_week_with_a_total():
+    """A week with nothing planned prints no day's total, so no unit: the next week's first total says it, and a
+    later week's are left without it (D274's review). A write's answer keeps each week whole."""
+    plan = [_week("2026-W28", {"sat": ("run", 70, "long"), "sun": ("bike", 60, "endurance")}),
+            _week("2026-W29", {"sat": ("run", 70, "long")})]
+    audit = _audit(["2026-W27", "2026-W28", "2026-W29"], plan)
+    weeks = [dose.render_week(w, item=None, today=TODAY) for w in audit.weeks]
+    assert [sum(dose.DAY_UNIT + ", load " in day for day in w.days) for w in weeks] == [0, 1, 1]
+    state = dose.DoseState(goal="no open goal", phase="no phase holds today", absorbed_28d="none",
+                           time_in_zone_28d="none", anchors="none", deviations_28d="none", latest="none")
+    lines = dose.dose_lines(dose.Dose(state=state, weeks=weeks))
+    totals = [line for line in lines if " = " in line and ", load " in line]
+    assert totals == ["Sat 2026-07-11 run 70 easy long = 70 min, load 57", "Sun 2026-07-12 bike 60 easy = 60, load 49",
+                      "Sat 2026-07-18 run 70 easy long = 70, load 57"]
 
 
 def test_the_seam_is_the_previous_weeks_last_hard_session():

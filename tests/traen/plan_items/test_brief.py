@@ -535,9 +535,10 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # 23,977; 6,351 on the label-heavy day, its brief 23,940 (2026-12-10).
 # With the weeks' runs column (D243) and its trims outside the dose part: 6,528 on the peak day (weeks 1,377 at
 # 5,472, 5.7 %), the brief 23,972 with goals and phase kept, 2 under the mark of 6,530; 6,403 on the label-heavy
-# day, its brief 23,945 (2026-12-11). With five labels defined where they print and their trims (D274;
-# ``DOSE_MARK_CHARS`` says how): 6,541 on the peak day (dose 5,166, weeks 1,375), its brief 22,945 with goals one line
-# each and the phase kept, as before; 6,416 on the label-heavy day, its brief 23,945 (2026-12-12).
+# day, its brief 23,945 (2026-12-11). With five labels defined where they print, swim's mid zones named and their
+# trims (D274 and its reviews; ``DOSE_MARK_CHARS`` says how): 6,570 on the peak day (dose 5,195, weeks 1,375), its
+# brief 22,932 with goals one line each and the phase kept (the phase lost its gates with D260); 6,445 on the
+# label-heavy day, its brief 23,940 (2026-12-12).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -567,8 +568,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     assert anchors == ("anchors: threshold_pace 4:16/km 2026-04-15 stale very_stale, lt1 5:12/km talk, lthr_run 171 "
                        "bpm 2026-05-01 current aging, ftp 251 W 2026-11-10 current, lt1 186 W talk, lthr_bike 158 bpm "
                        "2026-10-01 current, css 1:23/100m 2026-10-01 current aging")
-    assert intensity.startswith("time_in_zone_28d: low Z1-2, mid Z3-4, high Z5+; one basis per activity; HR lags "
-                                "short reps, drifts up on long work: ")
+    assert intensity.startswith("time_in_zone_28d: low Z1-2, mid Z3-4 (swim Tempo-Threshold), high Z5+; one basis per "
+                                "activity; HR lags short reps, drifts up on long work: ")
     assert "· easy runs HR at pace +3 bpm, 21d (6) vs 56d before (6); RPE/feel 3.5/4 vs 3.5/3.5; pace 0.79" in latest
     calibration = "\ncalibration: recorded run load median 1.10 of planned, 60d (n 6,"
     assert calibration in _section(peak.text, "training dose")
@@ -580,7 +581,7 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     dose_text = _section(peak.text, "training dose")
     assert "\ndeviations_28d: no review written\n" in dose_text
     assert " · baseline projected: 1 of its 28d planned · " in dose_text
-    assert dose_text.count("\nplanned_intensity: run low 200; bike low 285; swim low 50 min\n") == 2
+    assert dose_text.count("\nplanned_time_in_zone: run low 200; bike low 285; swim low 50 min\n") == 2
     assert "\nintensity: " not in dose_text
     assert dose_text.count(" min, load ") == 1
     assert "\nMon 2026-11-23 run 45 easy missed · bike 30 commitment = 75 min, load 57\n" in dose_text
@@ -613,8 +614,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # With the weeks' runs column and its trims (D243): the peak day 22,623, the label-heavy day 23,998, 2 to spare
 # (2026-12-11). With the gate kind retired (D260) the phase no longer prints gates under it, so on the peak day
 # the fallback keeps the goals one line each and the phase without its method beside the three whole lines:
-# 23,419; the label-heavy day 23,998 (2026-12-11). With D274's labels and trims: the peak day 23,427, the
-# label-heavy day 23,998, 2 to spare, its cuts as before (2026-12-12).
+# 23,419; the label-heavy day 23,998 (2026-12-11). With D274's labels, swim's mid zones named and the trims
+# (``DOSE_MARK_CHARS``): the peak day 23,414, the label-heavy day 23,993, 7 to spare, its cuts as before (2026-12-12).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:
@@ -889,11 +890,14 @@ def test_the_drift_list_cut_down_keeps_its_first_findings_in_words_and_counts_th
     assert whole[-1] == f"+{16 - DRIFT_SHOWN} more: gap {16 - DRIFT_SHOWN}"
     # A budget the brief fits with its cuts made, short of the fallback: 4,140 on 2026-12-09, with room for
     # the dose and the weeks back and ahead to grow (the phase's method, 3,900, is cut after the drift list);
-    # 4,660 once part 1 names the eight cuts (D274, 247 characters).
-    cut = _brief(engine, TODAY, max_chars=4_800)
+    # 4,554 once part 1 names the cuts that changed it (D274 and its review, 120 characters).
+    cut = _brief(engine, TODAY, max_chars=4_700)
     assert "drift list to its first findings" in cut.cut and "the rest to the index counts" not in cut.cut
-    # Part 1 names the cuts (D274), and the never-cut part's size counts that line.
-    assert f"\ncut to fit: {', '.join(cut.cut)}; plan_items reads each item whole\n" in _fixed(cut)
+    # Part 1 names the cuts that changed the text (D274), and the never-cut part's size counts that line. Here the
+    # ten findings shown whole fit DRIFT_CUT_CHARS, so the drift list's cut leaves it as it was and is not named;
+    # nor are the index's, the hypotheses', the weeks' and the resolved injuries', which have nothing to shorten.
+    assert ("\ncut to fit: changes to one line, phase method to the index, goals to one line each; plan_items reads "
+            "each cut item whole\n") in _fixed(cut)
     pointer, *lines = _drift(cut)
     assert pointer == DRIFT_POINTER and lines[0] == whole[1]
     assert sum(len(line) + 1 for line in lines[:-1]) <= DRIFT_CUT_CHARS
