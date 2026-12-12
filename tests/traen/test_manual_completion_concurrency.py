@@ -258,11 +258,14 @@ def test_two_athletes_completing_at_once_do_not_collide(seed_coach_db, racing_co
 
 
 def test_a_second_request_cannot_complete_a_session_an_open_one_holds(engine, seed_coach_db):
-    """The mechanism itself, with two real database sessions and no barrier.
+    """Two real database sessions and no barrier.
 
     Request A materialises and does NOT commit. Request B, on its own
     connection, completes the same session: it must block on A rather than write
-    a second row, and once A commits it must answer with A's row.
+    a second row, and once A commits it must answer with A's row. B waits at the
+    session's week lock, which A holds (``plan_match.lock_plan_week``), then finds
+    A's row and never reaches the claim's insert: the claim's own wait is the
+    racing tests' above (``racing_completion`` lifts the week lock).
     """
     seed_coach_db(weeks={_ISO_WEEK: _STRENGTH_WEEK_YAML})
     out: dict = {}
@@ -276,7 +279,7 @@ def test_a_second_request_cannot_complete_a_session_an_open_one_holds(engine, se
         out["a"] = materialize_completion(session, _SESSION_ID)
         worker = threading.Thread(target=contextvars.copy_context().run, args=(_b,), daemon=True)
         worker.start()
-        # B is blocked on A's uncommitted claim until this block commits.
+        # B is blocked on A's week lock until this block commits.
         assert not b_done.wait(timeout=0.5), "the second request did not wait for the first"
     worker.join(timeout=_TIMEOUT_S)
 

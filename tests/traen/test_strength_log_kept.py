@@ -995,8 +995,10 @@ def test_two_ticks_at_once_restore_once(athlete, client, older):
 
 
 def test_a_recording_arriving_while_a_tick_holds_the_row_leaves_it_to_the_tick(athlete, client):
-    """The claim serializes two ticks; the row's own lock is what serializes a tick and a recording. Without it
-    the sync's write lands second, and both hold the log."""
+    """The claim serializes two ticks, and the session's week lock a tick and a recording
+    (``plan_match.lock_plan_week``): the tick takes it first, and the recording's match before it looks for the
+    log, so the recording waits and then finds the log taken rather than both holding it. The kept row's own
+    lock stands behind the week's."""
     _logged_and_taken_back(client)
     outcome: list = []
 
@@ -1008,10 +1010,10 @@ def test_a_recording_arriving_while_a_tick_holds_the_row_leaves_it_to_the_tick(a
 
     recording = _concurrently(sync)
     with use_athlete(athlete), open_session() as s:
-        tick = materialize_completion(s, STRENGTH)  # holds the row until this transaction commits
+        tick = materialize_completion(s, STRENGTH)  # holds the week and the row until this transaction commits
         recording.start()
         recording.join(timeout=2)
-        assert recording.is_alive(), "the recording did not wait for the row"
+        assert recording.is_alive(), "the recording did not wait for the tick"
     recording.join(timeout=60)
 
     assert not recording.is_alive() and not isinstance(outcome[0], BaseException), outcome
