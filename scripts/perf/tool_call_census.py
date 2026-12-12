@@ -23,7 +23,9 @@ lock or invalid arguments. A row stored before the code was kept (migration ``a7
 **Where Claude struggles** (``confusion``): read from the athlete's plugin calls (caller ``mcp``) of
 the client families ``--family`` names (all by default; a row with no family reads ``unknown``), and
 the section says per family what it counted. The record keeps per call only the tool, the time, the
-outcome, the refusal code and the client: no argument, no result, no text. So a retry with changed
+outcome, the refusal code and the client: no argument, no result, no text. A development session reading
+through the athlete's own connector has his client family and reference, so it counts as his Claude (D271:
+the 2026-12-11 store audit is one visit of 368 ``plan_history`` calls). So a retry with changed
 inputs shows only as a failed call followed by another call of the same tool, and a call to the wrong
 tool does not show at all (another eval covers which tool Claude picks). Its parts:
 

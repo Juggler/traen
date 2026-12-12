@@ -17,7 +17,7 @@ swallowed.
 from __future__ import annotations
 
 import re
-from typing import Literal
+from typing import Literal, NamedTuple
 
 import psycopg
 import structlog
@@ -84,6 +84,45 @@ def client_family(user_agent: str | None) -> ClientFamily:
         if marker in agent:
             return family
     return "other"
+
+
+#: A product name in a User-Agent: the word before its ``/version``. Nothing else of the header leaves
+#: :func:`client_fingerprint`: no version, no comment in parentheses, no free text.
+_UA_PRODUCT = re.compile(r"([A-Za-z][A-Za-z0-9._-]{0,39})/")
+#: A header name or a ``_meta`` key, kept only in this shape (lower case, at most 60 characters).
+_FINGERPRINT_NAME = re.compile(r"[a-z0-9][a-z0-9._/-]{0,59}")
+#: The most names of each kind a fingerprint keeps.
+_FINGERPRINT_MAX = 40
+
+
+class ClientFingerprint(NamedTuple):
+    """What a ``/mcp`` request says about the program that sent it, reduced to names: the family it
+    maps to, its User-Agent's product names, its header names and its ``_meta`` keys. Never a
+    value: no version, no token, no address, no argument.
+
+    Why it exists (WORKLOG D271): a development session that reads through the athlete's claude.ai
+    connector arrives with the same client family and the same client reference as the athlete's
+    own Claude (measured on production, 2026-12-12: the 2026-12-11 store audit's calls are
+    ``claude-ai`` under the connector's one reference), so the call record counted it as the
+    athlete's. ``/mcp`` logs each fingerprint it has not seen in the process
+    (``traen.app.mcp.server``); a name only one of them carries is what ``_FAMILY_MARKERS`` or a
+    marker beside it can then map, in a change of its own."""
+
+    family: ClientFamily
+    ua_products: tuple[str, ...]
+    header_names: tuple[str, ...]
+    meta_keys: tuple[str, ...]
+
+
+def _names(values) -> tuple[str, ...]:
+    kept = {value.lower() for value in values if isinstance(value, str)}
+    return tuple(sorted(name for name in kept if _FINGERPRINT_NAME.fullmatch(name)))[:_FINGERPRINT_MAX]
+
+
+def client_fingerprint(user_agent: str | None, header_names, meta_keys) -> ClientFingerprint:
+    """A request's :class:`ClientFingerprint`: names only, each in a closed shape, sorted."""
+    products = _names(_UA_PRODUCT.findall(user_agent or ""))
+    return ClientFingerprint(client_family(user_agent), products, _names(header_names), _names(meta_keys))
 
 
 def mcp_client(client_ref: str | None, user_agent: str | None) -> CallClient:
