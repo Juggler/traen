@@ -93,8 +93,9 @@ def activity_date(raw: dict, zone: tzinfo) -> date | None:
 
 # Give up re-downloading an activity's FIT after this many failed attempts. Needed
 # because the listing window is now WIDE: an activity Garmin simply has no FIT for
-# (a manual Connect entry, a third-party push) stays in view of every future sync,
-# and without a ceiling it would be re-requested three times a day forever.
+# (a third-party push) stays in view of every future sync, and without a ceiling it
+# would be re-requested three times a day forever. A typed-in Connect entry answered
+# with no file is put at the ceiling at once (`sync_activities`).
 MAX_FIT_ATTEMPTS = 5
 # How long after an activity's ingest a FAILED detail or weather fetch is retried
 # (see `sync_activities`). Two weeks of syncs is some forty attempts, past any
@@ -179,7 +180,11 @@ def sync_activities(db: Session, garmin_client, start: date, end: date, *, zone:
     interrupted sync resumes without re-downloading everything — and so a
     WIDE listing window (see :meth:`SyncService.sync`) costs no extra downloads at all.
 
-    Returns ``(listed, new_count, fit_failures)``."""
+    Returns ``(listed, new_count, fit_failures)``. ``fit_failures`` counts the activities whose file
+    should have arrived and did not: a download that raised, or an answer with no file. A session
+    typed into Garmin Connect (the listing's ``manualActivity``) may have no file at all, so an
+    answer with none (empty, or a 404) is no failure there, and its ``fit_attempts`` goes to the
+    ceiling at once: it is asked once, never again."""
     lacks = (
         getattr(garmin_client, "listing_lacks", frozenset()),
         getattr(garmin_client, "summary_lacks", frozenset()),
@@ -221,7 +226,7 @@ def sync_activities(db: Session, garmin_client, start: date, end: date, *, zone:
         activity_day = activity_date(raw, zone)
         mutable = activity_day is not None and activity_day >= end - timedelta(days=2)
         fit_bytes = None
-        fit_attempted = False
+        fit_attempted = fit_settled = False
         detail_data = None
         weather_data = None
         if activity_id:
@@ -229,11 +234,16 @@ def sync_activities(db: Session, garmin_client, start: date, end: date, *, zone:
             if (stored is None or not stored.has_fit) and not exhausted:
                 print(f"     Downloading FIT {i}/{total} ...\r", end="", flush=True, file=sys.stderr)
                 fit_attempted = True
+                typed_in = raw.get("manualActivity") is True
+                answered = True  # Garmin answered: with a file, or with none
                 try:
                     fit_bytes = download_fit(garmin_client, activity_id)
-                except Exception:
-                    logger.warning("Failed to download FIT for activity %s", activity_id, exc_info=True)
-                if fit_bytes is None:
+                except Exception as exc:
+                    answered = _answered_not_found(exc)
+                    if not (typed_in and answered):
+                        logger.warning("Failed to download FIT for activity %s", activity_id, exc_info=True)
+                fit_settled = typed_in and answered and fit_bytes is None
+                if fit_bytes is None and not fit_settled:
                     fit_failures += 1
             else:
                 skipped += 1
@@ -260,7 +270,8 @@ def sync_activities(db: Session, garmin_client, start: date, end: date, *, zone:
                 weather_data = _fetch_extra(garmin_client, "get_activity_weather", activity_id, retry_spent)
 
         created = _upsert_raw_activity(
-            db, raw, fit_bytes, detail_data, weather_data, fit_attempted=fit_attempted, lacks=lacks
+            db, raw, fit_bytes, detail_data, weather_data, fit_attempted=fit_attempted, fit_settled=fit_settled,
+            lacks=lacks,
         )
         if created:
             count += 1
@@ -278,6 +289,7 @@ def _upsert_raw_activity(
     weather_data: dict | None = None,
     *,
     fit_attempted: bool = False,
+    fit_settled: bool = False,
     lacks: tuple[frozenset[str], frozenset[str]] = (frozenset(), frozenset()),
 ) -> bool:
     """Insert a RawActivity if it doesn't exist. Returns True if created.
@@ -293,7 +305,8 @@ def _upsert_raw_activity(
 
     ``fit_attempted`` records that a FIT download was tried for this row, so
     a fruitless attempt increments ``fit_attempts`` and eventually stops
-    being retried (see MAX_FIT_ATTEMPTS).
+    being retried (see MAX_FIT_ATTEMPTS); ``fit_settled``, that it was a typed-in
+    entry Garmin holds no file for, takes ``fit_attempts`` to the ceiling at once.
 
     ``lacks`` names the paths the listing and the summary lack (the module
     docstring): the stored row keeps them, and a ``deviceId`` comes from the FIT.
@@ -354,7 +367,7 @@ def _upsert_raw_activity(
                 values["weather_data"] = weather_data
                 material = material or bool(weather_data)
         if fit_attempted and fit_bytes is None:
-            values["fit_attempts"] = (existing.fit_attempts or 0) + 1
+            values["fit_attempts"] = MAX_FIT_ATTEMPTS if fit_settled else (existing.fit_attempts or 0) + 1
         if values:
             if material:
                 values["processed"] = False
@@ -370,7 +383,7 @@ def _upsert_raw_activity(
         detail_data=detail_data,
         weather_data=weather_data,
         generated_by="sync",
-        fit_attempts=1 if (fit_attempted and fit_bytes is None) else 0,
+        fit_attempts=(MAX_FIT_ATTEMPTS if fit_settled else 1) if (fit_attempted and fit_bytes is None) else 0,
     )
     db.add(raw)
     db.commit()
