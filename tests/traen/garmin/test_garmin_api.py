@@ -65,9 +65,9 @@ def test_a_stored_key_is_the_route_and_is_never_handed_back(client, monkeypatch)
         assert store.get_api_key(s) == _SECRET
 
 
-def test_a_row_holding_only_the_retired_sign_in_reads_as_not_connected(client):
+def test_a_row_without_a_key_reads_as_not_connected(client):
     with use_athlete(client.athlete_id), open_session() as s:
-        s.execute(text("INSERT INTO garmin_credentials (email_enc, password_enc, updated_at) VALUES ('e', 'p', 'x')"))
+        s.execute(text("INSERT INTO garmin_credentials (updated_at) VALUES ('x')"))
     assert client.get("/api/garmin").json()["route"] == "none"
 
 

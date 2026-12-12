@@ -78,16 +78,13 @@ def test_no_key_is_not_connected():
     assert _FakePersonalClient.made == []
 
 
-def test_a_row_holding_only_the_retired_sign_in_is_not_a_route():
-    """The second athlete's row after D272: an email, a password and a token, no key. The pull reads
-    none of them and says Garmin is not connected."""
+def test_a_row_without_a_key_is_not_a_route():
+    """The second athlete's row after D272: the sign-in gone, no key. The pull says Garmin is not
+    connected."""
     aid = provision_user("athlete@example.com")
     with use_athlete(aid):
         with open_session() as s:
-            s.execute(text(
-                "INSERT INTO garmin_credentials (email_enc, password_enc, token_enc, token_version, updated_at) "
-                "VALUES ('e', 'p', 't', 3, '2026-12-01T00:00:00Z')"
-            ))
+            s.execute(text("INSERT INTO garmin_credentials (updated_at) VALUES ('2026-12-01T00:00:00Z')"))
         with pytest.raises(service.GarminNotOnboarded):
             service.sync_current_athlete()
     assert _FakePersonalClient.made == []
