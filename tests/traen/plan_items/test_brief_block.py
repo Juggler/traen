@@ -101,8 +101,8 @@ def test_nothing_stored_or_a_week_unread_reads_dash_on_the_planned_side():
 
 def test_the_legend_names_this_week_and_how_each_load_is_had():
     assert legend(TODAY) == (
-        "sport, runs, longest: done before 2026-W48, planned after, done/planned in it, - if no plan stored; a run is "
-        "a recording or session; load_planned on today's thresholds, load_done as stored; rehab_min: strength typed "
+        "sport, runs, longest: done before 2026-W48, planned after, done/planned in it, - if no plan stored; a run: a "
+        "recording or session; load_planned on today's thresholds, load_done as stored; rehab_min: strength typed "
         "rehab/mobility, not in strength_min; longest_run_km done; no longest is a commitment")
 
 

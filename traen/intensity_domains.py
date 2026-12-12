@@ -101,7 +101,8 @@ _FRIEL_SEVEN: Mapping[str, ZoneClass] = {
 #: The table: served zone system -> zone name -> domain and label.
 DOMAIN_TABLE: Mapping[ZoneSchemaKey, Mapping[str, ZoneClass]] = MappingProxyType({
     # Coggan 6-zone, % of FTP. Sweet spot straddles Z3/Z4 and is not a zone; Z4 stays
-    # mid (90 % FTP is not above-threshold time, #227). Z6 is vo2max by label.
+    # mid (90 % FTP is not above-threshold time, #227), though its top, to 1.05 of FTP, lies
+    # above most riders' MLSS (E-S255: the domains go by zone number). Z6 is vo2max by label.
     ("bike", "power"): MappingProxyType({
         "Z1": _z("low", "endurance"),
         "Z2": _z("low", "endurance"),

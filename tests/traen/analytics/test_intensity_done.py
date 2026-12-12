@@ -19,7 +19,7 @@ from traen.analytics.intensity_done import (
     tally,
 )
 from traen.analytics.threshold_state.vocabulary import anchor_name
-from traen.coach.dose import INTENSITY_DONE_HEAD, intensity_done_line
+from traen.coach.dose import DOMAINS, INTENSITY_DONE_HEAD, intensity_done_line
 from traen.db.models import ActivityResult, AnchorId, AnchorSport
 from traen.enums import LoadBasis, SportType
 from traen.transformers.zones import compute_zone_distribution
@@ -123,8 +123,7 @@ def test_an_ftp_change_inside_the_window_names_both_anchors(db_session):
         ("lthr_run", 175.0, "aging", "fresh")]
     line = intensity_done_line(list(rows.values()), today=dt.date(2026, 12, 9))
     assert line == (
-        "one basis per activity; HR lags short reps, drifts up on long work: "
-        "run hr low 38 · mid 2 min (zoned on lthr_run "
+        f"{INTENSITY_DONE_HEAD}run hr low 38 · mid 2 min (zoned on lthr_run "
         "175 bpm 2026-04-15 aging); bike power low 60 · high 5 min (zoned on ftp 246 W 2026-11-25 fresh, ftp 240 W "
         "2026-10-20 fresh)")
     # Beside the anchors line (WORKLOG D230): the anchor it names today by name alone, its value, date and
@@ -136,8 +135,9 @@ def test_an_ftp_change_inside_the_window_names_both_anchors(db_session):
         "high 5 min (zoned on ftp, ftp 240 W 2026-10-20 fresh)")
 
 
-def test_no_run_ride_or_swim_says_so():
-    assert intensity_done_line([], today=DAY) == "no run, ride or swim in the 28 days to 2026-11-20"
+def test_no_run_ride_or_swim_says_so_after_the_domains():
+    """The domains head the line either way: a week's ``planned_time_in_zone`` reads them too (WORKLOG D274)."""
+    assert intensity_done_line([], today=DAY) == f"{DOMAINS}; no run, ride or swim in the 28 days to 2026-11-20"
 
 
 def test_the_line_prints_summary_minutes_apart_and_a_stale_anchor_s_admission():
@@ -147,8 +147,7 @@ def test_the_line_prints_summary_minutes_apart_and_a_stale_anchor_s_admission():
                                                              status="stale_admitted")])
     swim = SportIntensity(sport="swim", unzoned=50)
     assert intensity_done_line([run, swim], today=DAY) == (
-        "one basis per activity; HR lags short reps, drifts up on long work: "
-        "run hr low 30 min, 45 min by avg HR only, "
+        f"{INTENSITY_DONE_HEAD}run hr low 30 min, 45 min by avg HR only, "
         "13 min unzoned (zoned on lthr_run 171 bpm 2025-09-01 stale stale_admitted); swim 50 min unzoned")
 
 
@@ -162,9 +161,37 @@ def test_a_sport_with_nothing_else_to_print_keeps_its_unzoned_count_under_half_a
 
 
 def test_the_line_says_where_it_is_read_that_hr_lags_short_reps():
-    """E-S206, the science post-review: HR lags short work (E-S63), so the line carries it, not a docstring."""
-    assert INTENSITY_DONE_HEAD == "one basis per activity; HR lags short reps, drifts up on long work: "
+    """E-S206, the science post-review: HR lags short work (E-S63), so the line carries it, not a docstring; the
+    domains before it, by zone (WORKLOG D274: ``mid`` read as Z3 alone would miss Z4's threshold minutes)."""
+    assert INTENSITY_DONE_HEAD == ("low Z1-2, mid Z3-4 (swim Tempo-Threshold), high Z5+; one basis per activity; HR "
+                                   "lags short reps, drifts up on long work: ")
     assert intensity_done_line([SportIntensity(sport="swim", unzoned=5)], today=DAY).startswith(INTENSITY_DONE_HEAD)
+
+
+def test_the_domains_said_are_the_one_tables_by_zone_number():
+    """``DOMAINS`` says what the one table holds (WORKLOG D274, E-S255): in every served zone system, ordered low to
+    high, the first two zones low, the third and fourth mid, the rest high (Friel's Z5a with them, a CSS set's zones
+    by their place). A swim zone has a name and no number, so the legend names swim's mid zones, and each swim zone's
+    domain is the one the legend gives it: below the first it names low, from the first to the last mid, above high
+    (D274's science review)."""
+    import re
+
+    from traen.intensity_domains import DOMAIN_TABLE, domain_bands, zone_class
+    from traen.zone_defaults import SWIM_PACE_DEFAULTS
+
+    assert DOMAINS == "low Z1-2, mid Z3-4 (swim Tempo-Threshold), high Z5+"
+    for key in DOMAIN_TABLE:
+        domains = [band.domain for band in domain_bands(key)]
+        assert domains == ["low", "low", "mid", "mid", *["high"] * (len(domains) - 4)], key
+        named = [band.name for band in domain_bands(key)]
+        if key != ("swim", "pace"):
+            assert all(name.startswith(f"Z{n}") for n, name in zip((1, 2, 3, 4, 5), named, strict=False)), named
+    first, last = re.search(r"mid [^,(]*\(swim (\w+)-(\w+)\)", DOMAINS).groups()
+    names = [zone["name"] for zone in SWIM_PACE_DEFAULTS]
+    said = {name: "low" if n < names.index(first) else "mid" if n <= names.index(last) else "high"
+            for n, name in enumerate(names)}
+    assert said == {name: zone_class(("swim", "pace"), name).domain for name in names}
+    assert set(said.values()) == {"low", "mid", "high"}
 
 
 def test_minutes_whose_day_no_longer_holds_their_anchor_are_counted_and_said():

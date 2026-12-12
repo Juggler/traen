@@ -255,12 +255,12 @@ def test_each_day_prints_its_sessions_by_their_own_types_and_the_commitments_apa
     assert days == [
         _first("4 (1 with an other session, 1 with a commitment)", "1"),
         "Mon 2026-07-06 rehab 20 · swim 60 easy = 80 min, load 60",
-        "Tue 2026-07-07 rest · bike 25 commitment = 25 min, load 10",
-        "Wed 2026-07-08 mobility 15 · strength full_body 28 d6 · swim 90 hard = 133 min, load 96",
-        "Thu 2026-07-09 rest · other 30 = 30 min, load 8",
+        "Tue 2026-07-07 rest · bike 25 commitment = 25, load 10",
+        "Wed 2026-07-08 mobility 15 · strength full_body 28 d6 · swim 90 hard = 133, load 96",
+        "Thu 2026-07-09 rest · other 30 = 30, load 8",
         "Fri 2026-07-10 rest",
         "Sat 2026-07-11 rest",
-        "Sun 2026-07-12 run 60 easy long · strength lower 22 d7 = 82 min, load 60",
+        "Sun 2026-07-12 run 60 easy long · strength lower 22 d7 = 82, load 60",
     ]
     text = " ".join(days).lower()
     for word in ("heavy", "warning", "too ", "should", "risk", "ratio", "consider"):
@@ -273,8 +273,8 @@ def test_a_past_day_names_each_session_done_or_missed_and_a_planned_one_nothing(
     days = _days("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 29))],
                  done={"s_tdpast0001": dt.date(2026, 6, 29)})
     assert days[1:5] == ["Mon 2026-06-29 run 40 easy done = 40 min, load 33",
-                         "Tue 2026-06-30 run 40 easy missed = 40 min, load 33", "Wed 2026-07-01 rest",
-                         "Thu 2026-07-02 run 40 easy = 40 min, load 33"]
+                         "Tue 2026-06-30 run 40 easy missed = 40, load 33", "Wed 2026-07-01 rest",
+                         "Thu 2026-07-02 run 40 easy = 40, load 33"]
 
 
 def test_a_day_with_a_session_of_unresolved_duration_prints_its_figures_as_lower_bounds():
@@ -291,7 +291,7 @@ def test_a_day_with_a_session_of_unresolved_duration_prints_its_figures_as_lower
                   unresolved("tue", "s_tdunres003"))]
     days = _days("2026-W28", plan)
     assert days[1] == "Mon 2026-07-06 swim ? easy · rehab 20 = ≥20 min, load ≥10"
-    assert days[2] == "Tue 2026-07-07 swim ? easy = ? min, load ?"
+    assert days[2] == "Tue 2026-07-07 swim ? easy = ?, load ?"
 
 
 # ── rehab on its own row, the totals unchanged (A2) ──────────────────────────

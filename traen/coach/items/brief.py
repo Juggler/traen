@@ -38,9 +38,10 @@ fallback cuts them to one line (:data:`CHECK_INS_CUT`) only when, with them whol
 fit (the athlete's answers before what the plan is for: part 4 comes before part 5); ``fixed_chars`` is
 their size as printed. When they alone pass ``max_chars`` they print whole, the check-ins cut to one line,
 ``over_budget`` is true and part 1 says so. **Over the budget the rest is cut from the end inward**
-(:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase, a hypothesis or a resolved injury cut down
-keeps its id. **The index cut and the fallback keep one line, id and label, for every rule in force and
-every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
+(:data:`CUT_ORDER`), each cut named in ``cut``, and in part 1 where it changed the text (:func:`cut_note`), so a
+shortened goal, hypothesis or index never reads as the whole of it. A goal, a phase, a hypothesis or a resolved
+injury cut down keeps its id. **The index cut and the fallback keep one line, id and label, for every rule in
+force and every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
 and count the rest, the reviews included, naming ``plan_items``. The fallback prints parts 1 to 4, the goals
 one line each and the current phase without its method where they fit (the owner's 24,000 is there so the
 dose does not push goals and phase out, D200), part 7 (its resolved injuries cut), what falls due in the
@@ -146,7 +147,18 @@ FIXED_MARK_CHARS = 18_000
 #: outside the dose part (part 7's heading, an episode's ``check``, the rules' sports without a space, the
 #: fallback's notes): 6,528 on the peak day (dose 5,151, weeks 1,377), the brief 23,972 with goals one line each
 #: and the phase kept; 6,403 on the label-heavy day, 23,998 there with three check-ins (2026-12-11).
-DOSE_MARK_CHARS = 6_530
+#: With five labels defined where they print (D274: the domains by zone, ``no review written``, the projected
+#: baseline's ``its 28d``, the weeks' planned minutes by domain under a name, ``habitual onset``; +67), paid for by
+#: trims each fact kept (a day line's ``min`` said on the week's first total alone, and on the brief's first week
+#: to print one; ``a run:`` in the weeks' legend; -54): 6,541 on the peak day (dose 5,166, weeks 1,375). D274's
+#: reviews then named the weeks' field ``planned_time_in_zone`` (+3 a week, +6) and swim's mid zones in the domains
+#: (`` (swim Tempo-Threshold)``, +23): 6,541 + 6 + 23 = 6,570 on the peak day (dose 5,195, weeks 1,375), the mark;
+#: 6,445 on the label-heavy day. For the brief's total the fallback's note says ``index to its counts`` for what its
+#: index holds (-42) and ``current phase`` again (+8), the part by its heading, since the dose part prints a
+#: ``phase`` line: the label-heavy day with three check-ins 23,993 of 24,000, from 23,998; no fixture's cuts moved,
+#: and the drift test's brief fits its cuts from 4,554, the cut note naming only the cuts that changed the text
+#: (2026-12-12).
+DOSE_MARK_CHARS = 6_570
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.
@@ -173,12 +185,31 @@ CUT_ORDER = (
 )
 #: The cut that shortens part 7's resolved injuries (:func:`closed_injuries`); the fallback makes it too.
 CLOSED_CUT = "closed injuries to their ids"
+#: The cuts that shorten plan items (a hypothesis, a week item, a resolved injury, the phase, a goal), each read
+#: whole by ``plan_items``. Not the index's, whose count line names ``plan_items`` itself, nor the last changes'
+#: or the drift list's: neither is an item, and no other read lists them (``plan_history`` reads one item's).
+ITEM_CUTS = frozenset({"hypotheses to one line each", "weeks to their item ids", CLOSED_CUT,
+                       "phase method to the index", "goals to one line each"})
+#: Where an item a cut shortened is read whole, said after the cuts in part 1 when one of :data:`ITEM_CUTS` is named
+#: (:func:`cut_note`).
+CUT_READ = "plan_items reads each cut item whole"
+
+
+def cut_note(cuts: list[str]) -> str | None:
+    """Part 1's line for the cuts on the :data:`CUT_ORDER` path that changed the text (``build_brief`` passes
+    those alone): each by its name, then :data:`CUT_READ` when one shortened items; None with none. The fallback
+    says what it left out instead (:data:`LEFT_OUT`)."""
+    if not cuts:
+        return None
+    return f"cut to fit: {', '.join(cuts)}" + (f"; {CUT_READ}" if ITEM_CUTS.intersection(cuts) else "")
+
+
 #: The cuts the fallback keeps the goals and the current phase in.
 FALLBACK_CUTS = frozenset({"goals to one line each", "phase method to the index"})
-_LEFT_OUT_REST = ("open hypotheses, drift, last changes; the index lists rules in force, fact windows, "
-                  "counts the rest")
-#: What part 1 says whenever the fallback ran. The week items' role and hours stay in the block and the
-#: dose part.
+#: The rest the fallback leaves out, then its index (:func:`_index_counts`) by the name of the cut that prints it so.
+_LEFT_OUT_REST = "hypotheses, drift, last changes; index to its counts"
+#: What part 1 says whenever the fallback ran, each part by its heading: ``current phase``, since the dose part
+#: still prints its ``phase`` line. The week items' role and hours stay in the block and the dose part.
 LEFT_OUT = f"left out to fit: goals, current phase, week items' intent, {_LEFT_OUT_REST}"
 #: The same when neither the dose part nor the block could be read (:data:`DOSE_UNREAD`,
 #: :data:`BLOCK_UNREAD`): the roles and hours went too.
@@ -218,8 +249,9 @@ class PartReader(Protocol):
 
 class Brief(BaseModel):
     """The brief as plain text. ``fixed_chars`` is the never-cut part's size as printed (parts 1 to 4
-    and 7, with the blank line between); ``cut`` names each cut made to fit ``max_chars``; ``stamp`` is the
-    athlete's item revision count and ``inputs`` their input mark
+    and 7, with the blank line between); ``cut`` names each cut made to fit ``max_chars``, in order, one with
+    nothing to shorten too, where part 1 names those that changed the text (:func:`cut_note`) or what the fallback
+    left out (:data:`LEFT_OUT`); ``stamp`` is the athlete's item revision count and ``inputs`` their input mark
     (``traen.interactions.input_log.input_mark``), both read in the same transaction before any part:
     what the brief token signs."""
 
@@ -1225,7 +1257,8 @@ def build_brief(
             out |= {e.id for e in ctx.of_kind("hypothesis", open_only=True)}
         return out
 
-    def render(top: str, cuts: set[str]) -> str:
+    def body(cuts: set[str]) -> str:
+        """Parts 5 to 10 under ``cuts``, part 7 among them: what follows the never-cut head."""
         ctx.shown = set(shown_fixed)
         parts = [
             _section("goals", part("goals", cuts)),
@@ -1241,7 +1274,16 @@ def build_brief(
         ]
         rest = _index_counts(ctx) if "index to its counts" in cuts else index(ctx)
         parts.append(_section("index", rest))
-        return top + "\n\n" + "\n\n".join(parts)
+        return "\n\n".join(parts)
+
+    def render(top: str, cuts: set[str]) -> str:
+        return top + "\n\n" + body(cuts)
+
+    def changed(cuts: list[str]) -> list[str]:
+        """The cuts made that the text shows, in order: each one whose absence would print another body. A cut
+        with nothing to shorten (no resolved injury, a phase with no method) is made but not named."""
+        made = body(set(cuts))
+        return [step for step in cuts if body(set(cuts) - {step}) != made]
 
     def fallback(top: str, *, aims: bool) -> str:
         # Every cut made, or the never-cut part alone over the budget: the never-cut parts, the goals and
@@ -1279,7 +1321,8 @@ def build_brief(
             if len(text) <= max_chars:
                 break
             cuts.append(step)
-            text = render(head(None), set(cuts))
+            note = cut_note(changed(cuts))
+            text = render(head(note), set(cuts))
         if len(text) > max_chars:
             # The goals one line each and the phase without its method stay where they fit (D200, D225); the
             # check-ins are cut to one line only when neither fits with them whole.

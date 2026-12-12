@@ -98,7 +98,8 @@ def test_a_week_after_today_labels_its_longest_projected_and_dates_the_executed_
     # Planned minus the average shown beside it, whose cell says projected; the difference says it no more.
     average = int(run["avg_week_min_28d"].split()[0])
     assert run["vs_avg_28d_min"] == f"{110 - average:+d}"
-    assert " · baseline projected, 11 of 28d planned · " in shown.week
+    # The days of the week's own baseline read from the plan, never the sessions planned ahead (D274).
+    assert " · baseline projected: 11 of its 28d planned · " in shown.week
     # The projected reference holds a run still only planned, so the longest done stands beside it; the
     # reference's minutes and days are the run row's, said there once.
     assert shown.run_spike == "by minutes: 10 % over the 30d longest, projected; 38 % over the longest done"
@@ -293,7 +294,7 @@ def test_three_sweet_spot_rides_list_no_hard_session_and_three_quality_ones():
         "none · quality, not hard: bike 2026-06-30 sweet_spot, bike 2026-07-02 sweet_spot, bike 2026-07-04 sweet_spot "
         "· seam: no session planned the week before"
     )
-    assert shown.intensity.startswith("bike mid 225 min")
+    assert shown.planned_time_in_zone.startswith("bike mid 225 min")
 
 
 def test_the_minutes_by_rpe_or_open_default_and_unresolved_are_left_out_at_zero():
@@ -361,6 +362,22 @@ def test_the_brief_says_what_the_flat_rate_swims_and_the_days_in_a_row_count_on_
     assert [dose.STREAK_SCOPE in d for d in days] == [True, False, False]
     assert all(dose.STREAK_SCOPE in w.days[0] for w in weeks)
     assert all(dose.FLAT_RATE_APART in w.week for w in weeks[1:])
+
+
+def test_the_brief_says_the_day_lines_unit_on_the_first_week_with_a_total():
+    """A week with nothing planned prints no day's total, so no unit: the next week's first total says it, and a
+    later week's are left without it (D274's review). A write's answer keeps each week whole."""
+    plan = [_week("2026-W28", {"sat": ("run", 70, "long"), "sun": ("bike", 60, "endurance")}),
+            _week("2026-W29", {"sat": ("run", 70, "long")})]
+    audit = _audit(["2026-W27", "2026-W28", "2026-W29"], plan)
+    weeks = [dose.render_week(w, item=None, today=TODAY) for w in audit.weeks]
+    assert [sum(dose.DAY_UNIT + ", load " in day for day in w.days) for w in weeks] == [0, 1, 1]
+    state = dose.DoseState(goal="no open goal", phase="no phase holds today", absorbed_28d="none",
+                           time_in_zone_28d="none", anchors="none", deviations_28d="none", latest="none")
+    lines = dose.dose_lines(dose.Dose(state=state, weeks=weeks))
+    totals = [line for line in lines if " = " in line and ", load " in line]
+    assert totals == ["Sat 2026-07-11 run 70 easy long = 70 min, load 57", "Sun 2026-07-12 bike 60 easy = 60, load 49",
+                      "Sat 2026-07-18 run 70 easy long = 70, load 57"]
 
 
 def test_the_seam_is_the_previous_weeks_last_hard_session():
@@ -629,11 +646,12 @@ def test_the_week_is_numbers_and_names_never_a_verdict():
     _, shown = _rendered("2026-W27", plan, activities=[_activity("run", dt.date(2026, 6, 20), 80)], item=item)
     assert shown.week == ("i_doseweek0001 step · 4-5 h · planned 2.4 h · baseline done · load at low "
                           "confidence: 2 of 2 sessions (anchor_unusable 2)")
-    # Tuesday's run was not recorded: missed, and no training day (D223).
+    # Tuesday's run was not recorded: missed, and no training day (D223). The minutes' unit is said on the
+    # week's first day with a total alone (D274).
     assert shown.days == [
         "planned rest days 5 · training days in a row (done to yesterday, then planned): 1",
         "Mon 2026-06-29 rest", "Tue 2026-06-30 run 50 easy missed = 50 min, load 41", "Wed 2026-07-01 rest",
-        "Thu 2026-07-02 rest", "Fri 2026-07-03 rest", "Sat 2026-07-04 run 95 easy long = 95 min, load 78",
+        "Thu 2026-07-02 rest", "Fri 2026-07-03 rest", "Sat 2026-07-04 run 95 easy long = 95, load 78",
         "Sun 2026-07-05 rest"]
     text = " ".join(str(v) for v in shown.model_dump().values()).lower()
     for word in ("warning", "too ", "should", "risk", "ratio", "consider", "safe", "spike check", "x the"):
@@ -666,7 +684,8 @@ def test_the_state_counts_the_reviews_deviations_by_every_cause():
                              {"cause": "life", "note": "made-up"}]})
     assert dose.deviations_line([review]) == (
         "1 review: illness 0 · injury 0 · fatigue 1 · life 2 · choice 0 · plan_changed 0")
-    assert dose.deviations_line([]) == "no review"
+    # No review item written in the 28 days: the deviations are not known, never none (D274).
+    assert dose.deviations_line([]) == "no review written"
 
 
 def test_the_state_names_the_phase_holding_today():
@@ -770,12 +789,12 @@ def test_latest_names_a_closed_illnesss_days_and_activities_since_and_a_late_eve
                        "i_doseill0004 2026-06-10 to not stated, i_doseill0002 open since 2026-06-27")
     assert readings == (f"to 2026-06-30, {dose.READINGS_HEAD}: HRV none in 28d; resting HR none in 28d; "
                         "sleep (watch estimate) 432 min (7) vs 450 (28) normal, 410; "
-                        "after swim aerobic_endurance 70 min to 00:20+1, onset 23:40")
+                        "after swim aerobic_endurance 70 min to 00:20+1, habitual onset 23:40")
     unlinked = Finish(activity_key="k2", day=night, sport="bike", workout_type=None, minutes=150,
                       ended=dt.datetime(2026, 6, 30, 21, 0))
     with use_athlete_zone(dt.UTC):
         evening = Evening(finish=unlinked, habitual_onset=dt.datetime(2026, 7, 1, 0, 10), late=True)
-        assert dose.evening_text(evening) == "after bike 150 min to 21:00, onset 00:10"
+        assert dose.evening_text(evening) == "after bike 150 min to 21:00, habitual onset 00:10"
 
 
 def test_a_reference_that_left_ill_nights_out_says_so_on_its_reading_alone():

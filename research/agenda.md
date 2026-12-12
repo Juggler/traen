@@ -62,8 +62,8 @@ the normal process (his decision, a WORKLOG row, the sport-science reviewer, the
 - **Sleep's 7-day word** compares a 7-day mean with a 28-night median, which tilts the word toward the side the
   nights skew to; compare like with like.
 - **The order of the overnight readings:** nothing supports printing HRV first (E-S215 favours nocturnal HR).
-- **Five dose labels** defined where the coach reads them: `mid`, `no review`, `1 of 28d planned`, a week's
-  `intensity:`, and `onset` (now only in `session_context`'s result).
+- **Five dose labels** defined where the coach reads them: done (D274); item 7's quiz was written against the undefined
+  labels.
 - **The brief's index** (expired items as history, a graded or recency-filled cut): only once thread 5's count shows
   the real store near its cut.
 

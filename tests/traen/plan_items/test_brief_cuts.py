@@ -20,7 +20,15 @@ from traen.app.tools import plan_brief
 from traen.coach.block import brief_block
 from traen.coach.dose import brief_dose
 from traen.coach.items import brief as brief_module
-from traen.coach.items.brief import CUT_ORDER, DEFAULT_CHARS, build_brief
+from traen.coach.items.brief import (
+    CLOSED_CUT,
+    CUT_ORDER,
+    CUT_READ,
+    DEFAULT_CHARS,
+    ITEM_CUTS,
+    build_brief,
+    cut_note,
+)
 from traen.db.session import session_scope
 
 #: Wednesday 2026-11-25 (2026-W48).
@@ -124,12 +132,52 @@ def test_the_fallback_says_in_part_1_what_it_left_out(engine, monkeypatch):
         assert (LEFT_OUT in part_1) is fell_back, brief.cut
         if fell_back:
             fallbacks += 1
-            for part in ("goals", "phase", "week items' intent", "open hypotheses", "drift", "last changes"):
+            for part in ("goals", "phase", "week items' intent", "hypotheses", "drift", "last changes"):
                 assert part in part_1, part
         if brief.cut == ["the rest to the index counts"]:
             break
         size = _tighter(size, brief)
     assert fallbacks >= 2
+
+
+def test_part_1_names_the_cuts_that_changed_the_text_and_where_an_item_cut_down_reads_whole(engine, monkeypatch):
+    """A cut on the way to the fallback says so in part 1, by its name and in the order made, when it changed the
+    text (D274): a shortened item never reads as the whole of it. One with nothing to shorten is made but not named:
+    here no injury is resolved. Where an item cut down reads whole follows only once a cut shortened items (a
+    hypothesis, a week item, the phase, a goal): the index's count names ``plan_items`` itself, and the last changes
+    and the drift list are no items (D274's review). An uncut brief prints no such line; the fallback says what it
+    left out instead."""
+    monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
+    _seed(engine)
+    size, seen, notes = 24_000, [], []
+    while True:
+        brief = _brief(engine, size)
+        seen.append(brief)
+        part_1 = brief.text.split("\n\n")[0].splitlines()
+        noted = [line for line in part_1 if line.startswith("cut to fit: ")]
+        if not brief.cut or "the rest to the index counts" in brief.cut:
+            assert noted == [], brief.cut
+        else:
+            (note,) = noted
+            named = note.removeprefix("cut to fit: ").split("; ")[0].split(", ")
+            assert named == [step for step in brief.cut if step in named], (named, brief.cut)
+            assert note == cut_note(named) and CLOSED_CUT not in named
+            assert note.endswith(f"; {CUT_READ}") is bool(ITEM_CUTS.intersection(named)), note
+            assert LEFT_OUT not in brief.text.split("\n\n")[0]
+            notes.append((note, brief.cut))
+        if brief.cut == ["the rest to the index counts"]:
+            break
+        size = _tighter(size, brief)
+    assert not seen[0].cut, "the first brief is whole"
+    assert any(1 <= len(b.cut) < len(CUT_ORDER) for b in seen) and any(b.cut == list(CUT_ORDER) for b in seen)
+    assert any(CLOSED_CUT in cut for _, cut in notes), "made, never named"
+    assert ("cut to fit: index to its counts", ["index to its counts"]) in notes
+    assert any(note.endswith(CUT_READ) for note, _ in notes)
+    assert cut_note([]) is None
+    assert cut_note(["changes to one line", "drift list to its first findings"]) == (
+        "cut to fit: changes to one line, drift list to its first findings")
+    assert cut_note(["index to its counts", "goals to one line each"]) == (
+        "cut to fit: index to its counts, goals to one line each; plan_items reads each cut item whole")
 
 
 def test_at_the_default_budget_a_fallback_is_not_an_empty_plan(engine):
