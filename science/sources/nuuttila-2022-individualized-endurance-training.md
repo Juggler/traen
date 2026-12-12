@@ -21,4 +21,4 @@
 Small n, field conditions, no taper in the adjusted arm, HRV band given as SD in Methods and as CV in a caption.
 
 ## Used by
-E-S79
+E-S79, E-S252

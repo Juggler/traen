@@ -55,10 +55,10 @@ Candidate changes to traen from the session on the tools and the memory system. 
 the normal process (his decision, a WORKLOG row, the sport-science reviewer, the tiers in `AGENTS.md`).
 
 - **The HRV word with its noise** (`science-review.md`, option a): a calibrated 95 % interval of the 7-day mean
-  against its reference printed beside the word, after `science/` sources the 0.5 (proposed E-S251), records the
-  noise-alone rate (E-S252) and the skill's "about 19 %" is corrected; the tests it needs are listed there.
-- **A rule in a tool result:** the wellness summary's `hrv_method` says "HRV alone never changes training", which
-  contradicts E-S223 and E-S183 (`traen/analytics/wellness_view.py`).
+  against its reference printed beside the word; the tests it needs are listed there. Its groundwork landed with
+  D273: the 0.5 is sourced (E-S252), the noise-alone rate recorded (E-S253) and the skill's "about 19 %" corrected.
+- **A rule in a tool result:** done (D273, `hrv_method` states the method only). The `wellness` definition's "a
+  candidate needs a second signal" and the result's `corroboration_required` sit in the same tension with E-S183.
 - **Sleep's 7-day word** compares a 7-day mean with a 28-night median, which tilts the word toward the side the
   nights skew to; compare like with like.
 - **The order of the overnight readings:** nothing supports printing HRV first (E-S215 favours nocturnal HR).

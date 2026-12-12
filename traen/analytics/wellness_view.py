@@ -304,10 +304,17 @@ HRV_TREND_MIN_SAMPLES = 5
 HRV_REFERENCE_DAYS = 28
 HRV_REFERENCE_PROVISIONAL_MIN_SAMPLES = 14
 HRV_REFERENCE_COACHING_MIN_SAMPLES = 21
+#: The HRV-guided trials' band: a 7-day mean against its reference ± 0.5 × the athlete's day-to-day
+#: spread, a multiple not derived from outcomes (E-S252). Noise alone puts an unchanged athlete's 7-day
+#: mean outside it on about 0.29 of days at 7 and 28 nights (E-S253).
 HRV_REFERENCE_BAND_SIGMA = 0.5
 HRV_CONCERN_STREAK_DAYS = 3
 HRV_ALARM_STREAK_DAYS = 5
 HRV_ALARM_SIGMA = 2.0
+#: The ``wellness`` summary's ``hrv_method``: how ``hrv_trend`` is computed, and no rule on what it may
+#: change. A result states facts, and the rule it once ended with ("HRV alone never changes training")
+#: contradicted E-S223 and E-S183.
+HRV_METHOD = "7d mean ln(HRV) vs non-overlapping prior 28d robust reference; streaks cap at 5d"
 # Earliest data needed to prove the five-day persistence gate at the start of
 # a requested window: 28 reference + 7 trend + 4 prior endpoints - one shared day.
 HRV_CONTEXT_DAYS = HRV_REFERENCE_DAYS + HRV_TREND_DAYS + HRV_ALARM_STREAK_DAYS - 2
@@ -1091,7 +1098,7 @@ class HrvTrendSignal(BaseModel):
         description="Trend minus reference center, divided by reference_robust_sigma_ln."
     )
     band: HrvBand | None = Field(
-        description="Position relative to the engineering reference band of plus/minus 0.5 robust sigma."
+        description="Position relative to the HRV-guided trials' band of plus/minus 0.5 robust sigma (E-S252)."
     )
     low_streak_days: int = Field(
         description="Consecutive low-band endpoints, counted up to the five-day policy gate."
@@ -1487,10 +1494,7 @@ class WellnessResult(BaseModel):
         payload: dict = {}
         if self.hrv_trend is not None:
             payload["hrv_trend"] = self.hrv_trend.compact_view()
-            payload["hrv_method"] = (
-                "7d mean ln(HRV) vs non-overlapping prior 28d robust reference; "
-                "streaks cap at 5d; HRV alone never changes training"
-            )
+            payload["hrv_method"] = HRV_METHOD
         payload.update({
             "metrics": tsv_table(rows, columns=columns),
             "flags": flags,

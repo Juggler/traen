@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import statistics
 from datetime import date, timedelta
 
@@ -23,6 +24,8 @@ from traen.analytics.wellness_view import (
     DeviationLevel,
     HistoryPoint,
     HrvTrendSignal,
+    UnobservedReport,
+    WellnessResult,
     compute_hrv_trend_signal,
     compute_one_baseline,
 )
@@ -426,6 +429,26 @@ def test_hrv_signal_schema_is_closed_and_described():
     schema = HrvTrendSignal.model_json_schema()
     assert schema["additionalProperties"] is False
     assert all("description" in field for field in schema["properties"].values())
+
+
+def test_the_hrv_method_describes_the_method_and_states_no_rule():
+    """The summary's ``hrv_method`` says how ``hrv_trend`` is computed and nothing more: a result
+    states facts, never a rule (CLAUDE.md). It once ended "HRV alone never changes training", a rule
+    that E-S223 (the trials gate on HRV alone) and E-S183 (the headroom gate's one-channel veto)
+    contradict."""
+    end = date(2026, 7, 10)
+    signal = compute_hrv_trend_signal(
+        _hrv_series(end, low_days=4), window_start=end - timedelta(days=13), window_end=end,
+    )
+    clean = UnobservedReport(days_unobserved=0, spans=[], statement="every day observed")
+    view = WellnessResult(
+        days=[], coverage="14/14 days", summary={}, unobserved=clean, hrv_trend=signal,
+    ).summary_view()
+
+    method = view["hrv_method"]
+    assert method == "7d mean ln(HRV) vs non-overlapping prior 28d robust reference; streaks cap at 5d"
+    assert not re.search(r"\b(?:never|alone|training|should|must|needs?)\b", method, re.IGNORECASE)
+    assert view["hrv_trend"]["band"] == "low_outside"
 
 
 # ---------------------------------------------------------------------------

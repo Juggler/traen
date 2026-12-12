@@ -20,4 +20,4 @@ Running only, 8 weeks, morning chest strap, raw RMSSD; the between-group effect 
 against 0.06).
 
 ## Used by
-E-S223
+E-S223, E-S252

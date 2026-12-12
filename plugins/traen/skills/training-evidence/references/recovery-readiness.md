@@ -192,11 +192,12 @@ tested and not shown to work; untested; where the evidence stops.
 
 Arithmetic, with nights taken as independent (correlated nights make each worse). At a within-person CV of 4.2 %, one
 SD of ln rMSSD is about 0.17 (about 19 % in ms), so a change of a few ms in a 7-day mean is usually noise. An
-unchanged person's 7-day mean sits outside a ±0.5 SD band about 19 % of the time, for days at a stretch. The true
-spread lies within about 0.79 to 1.36 times one estimated from 28 nights (14 nights: 0.72 to 1.61). One-sided flags at
-−1 SD fire on 16 % of days per channel; with five channels at least one fires on 58 % of days and two or more on 18 %.
-An extreme reading is usually followed by a less extreme one whatever is done, so a reading that recovers after an
-easy day does not show that the easy day helped.
+unchanged person's 7-day mean sits outside a ±0.5 SD band on about 19 % of days if the band's centre and SD are known,
+and on a quarter to a third when both are estimated from four weeks of nights, as in the trials, for days at a
+stretch. The true spread lies within about 0.79 to 1.36 times one estimated from 28 nights (14 nights: 0.72 to 1.61).
+One-sided flags at −1 SD fire on 16 % of days per channel; with five channels at least one fires on 58 % of days and
+two or more on 18 %. An extreme reading is usually followed by a less extreme one whatever is done, so a reading that
+recovers after an easy day does not show that the easy day helped.
 
 ## Tested and not shown to work
 
