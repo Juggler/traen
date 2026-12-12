@@ -10,7 +10,7 @@
   class:err={sync.phase === "error"}
   onclick={() => startSync()}
   disabled={busy}
-  title="Pull the latest Garmin data and refresh the dashboard"
+  title={sync.title || "Pull the latest Garmin data and refresh the dashboard"}
   aria-label="Sync now"
 >
   <svg class="icon" class:spin={busy} viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">

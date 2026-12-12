@@ -6,7 +6,8 @@ screen"): what layout and navigation do, which the component tests cannot see.
   session's own Back does the same (the code review of 12-02: it closed the session onto a new entry,
   and Today opened at its top).
 - Sync stands in the same place on Today and on a session opened straight from a link, which has no freshness
-  stamp: the stamp after it moved it about 95 px.
+  stamp: the stamp after it moved it about 95 px. Its label after a sync with recordings to come fits the 34vw
+  SyncButton gives it on a 360 px phone: "Synced (2 files missing)" ran past it into an ellipsis (a code review).
 - The day's session cards are one height, the tallest's, and the check-in sits under them at the page's gap.
 - The week's head holds its title, role and meter on one line on a 375 px phone.
 - The 0 to 10 check-in is two rows of answers at least 44 x 44 px (owner, 2026-12-02); an answer keeps the
@@ -105,6 +106,25 @@ def test_sync_stands_in_one_place_on_today_and_on_a_session_opened_from_a_link(
     on_session = session.locator("button.sync").evaluate(_BOX)
     assert abs(on_today["x"] - on_session["x"]) < 0.5 and abs(on_today["y"] - on_session["y"]) < 0.5, \
         f"Sync moved between Today {on_today} and a session opened from a link {on_session}"
+
+
+@pytest.mark.parametrize("width", [360, 375])
+@pytest.mark.parametrize("failures", [1, 9])
+def test_the_sync_label_with_recordings_to_come_fits_a_phone(page_factory, dashboard_url, shared_seed, width,
+                                                            failures):
+    """The sync's answer is routed in the browser, so no Garmin is reached: a degraded sync's counts."""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
+    page = _phone(page_factory, {"width": width, "height": 844})
+    _today(page, dashboard_url)
+    stats = {"new_activities": 0, "transform_failed": 0, "fit_failures": failures}
+    page.route("**/api/sync", lambda route: route.fulfill(json=stats))
+    page.evaluate("document.fonts.ready")
+    page.locator("button.sync").click()
+    label = page.locator("button.sync .lbl")
+    expect(label).to_have_text(re.compile(rf"^{failures} recordings? to come$"), timeout=TIMEOUT)
+    widths = label.evaluate("(el) => ({ text: el.scrollWidth, shown: el.clientWidth })")
+    assert widths["text"] <= widths["shown"], f"the label is cut at {width} px: {widths}"
+    expect(page.locator("button.sync")).to_have_attribute("title", re.compile("the next sync asks Garmin again"))
 
 
 def test_the_days_cards_are_one_height_and_the_check_in_sits_at_the_pages_gap(page_factory, dashboard_url, shared_seed):

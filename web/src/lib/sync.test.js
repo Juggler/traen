@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { doneLabel, startSync, sync, syncOutcome } from "./sync.svelte.js";
+import { doneLabel, doneTitle, startSync, sync, syncOutcome } from "./sync.svelte.js";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -26,6 +26,18 @@ describe("the header sync", () => {
     expect(sync.phase).toBe("done");
     expect(sync.label).toBe("Synced");
     expect(sync.completedAt).toBeGreaterThan(before);
+  });
+
+  it("a sync with a recording to come says so, and its title says what that means until the label clears", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({ new_activities: 1, fit_failures: 1, transform_failed: 0 }), { status: 200 })));
+    await startSync();
+    expect(sync.label).toBe("1 recording to come");
+    expect(sync.title).toBe(doneTitle({ fit_failures: 1 }));
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(sync.label).toBe("");
+    expect(sync.title).toBe("");
   });
 
   it("a 2xx whose body is cut off is a sync done, its counts unclaimed", async () => {
@@ -93,10 +105,20 @@ describe("doneLabel", () => {
   it("flags transform failures", () => {
     expect(doneLabel({ new_activities: 2, transform_failed: 1 })).toBe("Synced (check logs)");
   });
-  // A FIT file that did not download is a degraded sync, never "Up to date" (an outside review).
-  it("flags a file that did not download, counted", () => {
-    expect(doneLabel({ new_activities: 0, fit_failures: 1 })).toBe("Synced (1 file missing)");
-    expect(doneLabel({ new_activities: 3, fit_failures: 2, transform_failed: 0 })).toBe("Synced (2 files missing)");
+  // A FIT file that did not download is a degraded sync, never "Up to date" (an outside review), said
+  // in the athlete's words and short enough for a phone's header (a code review: "Synced (2 files
+  // missing)" ran past SyncButton's 34vw on a 360 px phone; the e2e test measures it).
+  it("flags a recording that did not download, counted", () => {
+    expect(doneLabel({ new_activities: 0, fit_failures: 1 })).toBe("1 recording to come");
+    expect(doneLabel({ new_activities: 3, fit_failures: 2, transform_failed: 0 })).toBe("2 recordings to come");
+  });
+  it("titles what the label has no room to say, and nothing else", () => {
+    expect(doneTitle({ fit_failures: 1 })).toBe(
+      "1 activity is in from its summary only: its recording did not download, and the next sync asks Garmin again");
+    expect(doneTitle({ fit_failures: 3 })).toMatch(/^3 activities are in from their summaries only: their recordings/);
+    expect(doneTitle({ fit_failures: 1, transform_failed: 1 })).toBe("");
+    expect(doneTitle({ new_activities: 2 })).toBe("");
+    expect(doneTitle(null)).toBe("");
   });
   it("names a failed transform first: that activity is left out altogether", () => {
     expect(doneLabel({ fit_failures: 1, transform_failed: 1 })).toBe("Synced (check logs)");
