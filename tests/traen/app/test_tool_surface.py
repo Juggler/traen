@@ -94,7 +94,7 @@ def test_analytics_reads_degrade_gracefully_on_empty_store():
         # a sensor-mix sentence over zero sessions would be noise (gap 8).
         assert tools.recent_activities() == {
             "activities": (
-                "activity_key\tdate\tsport\ttitle\tduration_min\tdistance_km\tload_score\t"
+                "activity_key\tdate\tstart\tsport\ttitle\tsession_id\tduration_min\tdistance_km\tload_score\t"
                 "data_tier\tintervals\trpe\trpe_source\thas_notes\tmay_double_count\thr_sensor"
             )
         }

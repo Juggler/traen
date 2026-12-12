@@ -44,6 +44,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import String, cast, select
 from sqlalchemy.orm import Session
 
+from traen.analytics.activity_clock import untimed
 from traen.analytics.efficiency import (
     EffortSource,
     decoupling_basis,
@@ -59,12 +60,13 @@ from traen.db.models import ATHLETE_FLAGGED, ActivityResult, ActivitySplit, Acti
 from traen.enums import HrSource, LoadBasis, SportType
 from traen.schemas.activity_detail import is_activity_key
 from traen.swim_load import SWIM_TSS_PER_HOUR, swim_load
-from traen.timezone import athlete_day, utc_bounds_for_local_days
+from traen.timezone import athlete_day, athlete_local, utc_bounds_for_local_days
 from traen.transformers.base import RICH_FIELDS, lap_splits, length_splits
 from traen.transformers.garmin import is_trail_run
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from traen.db.session_report_models import SessionReport
+    from traen.schemas.execution import SessionExecutionReport
 
 # Per-lap fields worth an agent's tokens. Deliberately not the whole row: the
 # rich per-lap running-dynamics columns (GCT, vertical oscillation, stride
@@ -209,8 +211,14 @@ class ActivityListRow(BaseModel):
     # activity it is is the defect this field exists to close.
     activity_key: str
     date: str
+    # The start on the athlete's clock, HH:MM; None for a self-report given no clock time,
+    # stored at a noon placeholder (``activity_clock.untimed``).
+    start: str | None = None
     sport: str
     title: str | None = None
+    # The planned session this activity completes, by the completion rule (D263): a stored link
+    # or the same-day inference, as week_review reads it; None when it completes none.
+    session_id: str | None = None
     minutes: int | None = None
     km: float | None = None
     load: float | None = None
@@ -269,13 +277,16 @@ def list_recent_activities(
     The page's post-session records come in ONE more query, whatever the page size:
     a read per row is the launch slowness of #154 again. So do the pairs that may be one
     session counted twice (:func:`_double_count_partners`): one read, two when the page's
-    days hold a self-report.
+    days hold a self-report; and the session each row completes (:func:`_completed_sessions`):
+    one plan read and one activity read. Each row's clock time comes off the raw row in the
+    page's own query.
     """
     from traen.interactions.session_report import reports_by_raw_id
 
-    query = select(ActivityResult, RawActivity.provider_activity_id).join(
-        RawActivity, ActivityResult.raw_activity_id == RawActivity.id
-    )
+    query = select(
+        ActivityResult, RawActivity.provider_activity_id, RawActivity.provider,
+        RawActivity.raw_data["start_time"].as_string(),
+    ).join(RawActivity, ActivityResult.raw_activity_id == RawActivity.id)
     if since is not None:
         query = query.where(ActivityResult.started_at >= utc_bounds_for_local_days(since, since)[0])
     if until is not None:
@@ -287,14 +298,33 @@ def list_recent_activities(
     rows = session.execute(
         query.order_by(ActivityResult.started_at.desc(), ActivityResult.id.desc()).limit(limit)
     ).all()
-    reports = reports_by_raw_id(session, [a.raw_activity_id for a, _key in rows]) if rows else {}
-    partners = _double_count_partners(session, [a.started_at for a, _key in rows])
+    activities = [row[0] for row in rows]
+    reports = reports_by_raw_id(session, [a.raw_activity_id for a in activities]) if rows else {}
+    partners = _double_count_partners(session, [a.started_at for a in activities])
+    completed = _completed_sessions(session, activities)
     return [
         ActivityListRow(
             **_row_dict(a, reports.get(a.raw_activity_id)), activity_key=key, may_double_count=partners.get(key),
+            start=None if untimed(provider, start_time) else athlete_local(a.started_at).strftime("%H:%M"),
+            session_id=completed.get(a.id),
         )
-        for a, key in rows
+        for a, key, provider, start_time in rows
     ]
+
+
+def _completed_sessions(session: Session, activities: list[ActivityResult]) -> dict:
+    """``{analytics id -> the s_ id of the planned session it completes}`` over a page of activities, by
+    the completion rule (``traen.plan.completion.completions_between``, D263): one plan read and one
+    activity read over the page's days widened by the rule's reach, so a session any row completes is in
+    the answer. The rule reads the range at once where week_review hands it one ISO week, so the two
+    differ only on a stale link across a week's edge (``traen.plan.completion``)."""
+    from traen.plan.completion import OFF_DAY_REACH, completions_between
+
+    if not activities:
+        return {}
+    days = [athlete_day(a.started_at) for a in activities]
+    done = completions_between(session, min(days) - OFF_DAY_REACH, max(days) + OFF_DAY_REACH)
+    return {completion.activity.id: session_id for session_id, completion in done.items()}
 
 
 def _double_count_partners(session: Session, started: list) -> dict[str, str]:
@@ -456,23 +486,50 @@ def load_basis_note(a: ActivityResult) -> str | None:
     return None
 
 
-def _matched_comparison(session: Session, a: ActivityResult) -> dict | None:
-    """The activity's adherence to the planned session its week's matching gives it, recomputed
-    against the current plan on that day's anchors: the comparison its session report carries
-    (``execution.build_activity_execution_report``), as the activity page and ``week_review`` show
-    it. None when no session matched it. Never the column the sync stored, which compared it with
-    whichever session it linked then: an inferred match has none, and a replaced session's lingers.
-    None too where the sync stored none and the live comparison does not apply (a self-report, a
-    steady plan matched on read): the detail serves what the stored copy would have held, and a
-    live ``no_interval_analysis`` says nothing the absence does not."""
+def _matched_report(session: Session, a: ActivityResult) -> SessionExecutionReport | None:
+    """The summary report of the planned session its week's matching gives the activity
+    (``execution.build_activity_execution_report``: the completion rule, D263, as ``week_review``
+    reads it), on that day's anchors and no clock; None when no session matched it."""
     from traen.analytics.execution import build_activity_execution_report
 
-    # As of the activity's own day: the comparison reads that day's anchors, and no clock.
-    report = build_activity_execution_report(session, a, as_of=athlete_day(a.started_at), summary_only=True)
+    return build_activity_execution_report(session, a, as_of=athlete_day(a.started_at), summary_only=True)
+
+
+def _matched_comparison(a: ActivityResult, report: SessionExecutionReport | None) -> dict | None:
+    """The activity's adherence to its matched session (``report``, :func:`_matched_report`),
+    recomputed against the current plan on that day's anchors: the comparison its session report
+    carries, as the activity page and ``week_review`` show it. None when no session matched it.
+    Never the column the sync stored, which compared it with whichever session it linked then: an
+    inferred match has none, and a replaced session's lingers. None too where the sync stored none
+    and the live comparison does not apply (a self-report, a steady plan matched on read): the
+    detail serves what the stored copy would have held, and a live ``no_interval_analysis`` says
+    nothing the absence does not."""
     comparison = report.comparison if report is not None else None
     if a.interval_adherence is None and not (comparison or {}).get("applicable"):
         return None
     return comparison
+
+
+def _planned_session(report: SessionExecutionReport | None) -> dict | None:
+    """The planned session the activity completed, from its summary report (:func:`_matched_report`,
+    WORKLOG D276): the session's id, day, title and purpose, its ``status`` (the status ladder's own
+    word: completed, partial or modified), the planned-vs-done ``deltas`` and ``flags`` the report
+    computed, and the comparator's ``adherence_score`` and ``adherence_verdict`` where it applied.
+    Facts the report holds, no word of its own; None when no session matched."""
+    if report is None:
+        return None
+    view = {
+        "session_id": report.session_id,
+        "date": report.date.isoformat(),
+        "title": report.title,
+        "purpose": report.purpose,
+        "status": report.status.value,
+        "deltas": [d.model_dump(mode="json", exclude_none=True) for d in report.deltas],
+        "flags": report.flags,
+        "adherence_score": report.adherence_score,
+        "adherence_verdict": report.adherence_verdict,
+    }
+    return {key: value for key, value in view.items() if value not in (None, [])}
 
 
 def activity_detail_view(a: ActivityResult, session: Session) -> dict:
@@ -502,11 +559,14 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
     # all). The FK is non-nullable, so this is a hit unless the row was deleted
     # under the read.
     raw = _raw_of(session, a)
+    matched = _matched_report(session, a)
     # The durable handle leads, ahead of the shared list keys, and is
     # unconditional. `record_session_report` and `delete_logged_activity` both
     # take exactly this value; `id` below is the analytics row, which no write
-    # verb accepts and the tool never publishes (`published_detail`).
+    # verb accepts and the tool never publishes (`published_detail`). The planned
+    # session it completed follows the identity, ahead of the device facts (D276).
     detail = {"activity_key": raw.provider_activity_id if raw is not None else None} | _row_dict(a, report) | {
+        "planned_session": _planned_session(matched),
         "id": str(a.id),
         "avg_hr": a.avg_hr,
         "max_hr": a.max_hr,
@@ -551,7 +611,7 @@ def activity_detail_view(a: ActivityResult, session: Session) -> dict:
         "zone_distribution": a.zone_distribution,
         "power_zone_distribution": a.power_zone_distribution,
         "interval_analysis": a.interval_analysis,
-        "interval_adherence": interval_adherence_view(_matched_comparison(session, a)),
+        "interval_adherence": interval_adherence_view(_matched_comparison(a, matched)),
         "anomalies": a.anomalies,
         # Bidirectional efficiency signals: stored decoupling, sport-specific
         # EF, and RPE-vs-output. The decoupling column holds speed-per-beat drift

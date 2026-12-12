@@ -92,7 +92,7 @@ from traen.analytics.adherence import (
     stage_evidence,
 )
 from traen.analytics.commitment_match import attribute_activities
-from traen.analytics.efficiency import resolve_effort
+from traen.analytics.efficiency import effort_beyond_record, resolve_effort
 from traen.analytics.execution_lines import reps_line, strength_line
 from traen.analytics.forecast.estimator import bout_duration_hours, bout_if, estimate_session_tss
 from traen.analytics.forecast.models import SWIM_FLAT_RATE
@@ -1980,13 +1980,9 @@ def athlete_words(db: Session, report: WeekExecutionReport) -> dict[str, dict]:
     fuelling (``fuelling.recorded``) and a strength session's words (``strength``); this is
     the rest.
 
-    The post-session record's own ``session_rpe``, ``feel`` and ``notes``, as written. Where
-    the record carries no rating, or there is no record, the rating resolves from the next
-    source (:func:`traen.analytics.efficiency.resolve_effort`) and names it: ``rpe`` with
-    ``rpe_source``, ``feel`` with ``feel_source`` (``athlete_log`` for a self-report's own
-    log, ``watch`` for the watch's prompt). Read off the record alone, a run the athlete
-    rated on the watch reported no rating (bug hunt BH-09). ``watch_rpe`` is the watch's own
-    figure when it differs from the rating that wins (OD-1)."""
+    The post-session record's own ``session_rpe``, ``feel`` and ``notes``, as written, and the
+    ratings the record does not hold, each with its source
+    (:func:`traen.analytics.efficiency.effort_beyond_record`)."""
     import uuid
 
     from sqlalchemy.orm import load_only
@@ -2013,13 +2009,7 @@ def athlete_words(db: Session, report: WeekExecutionReport) -> dict[str, dict]:
             k: v for k, v in (("session_rpe", record.session_rpe), ("feel", record.feel), ("notes", record.notes))
             if v is not None
         }
-        effort = resolve_effort(row, record)
-        if "session_rpe" not in said and effort.rpe is not None:
-            said |= {"rpe": effort.rpe, "rpe_source": effort.rpe_source}
-        if effort.watch_rpe is not None:
-            said["watch_rpe"] = effort.watch_rpe
-        if "feel" not in said and effort.feel is not None:
-            said |= {"feel": effort.feel, "feel_source": effort.feel_source}
+        said |= effort_beyond_record(row, record)
         if said:
             words[str(row.id)] = said
     return words

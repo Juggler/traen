@@ -44,6 +44,15 @@ says illness was not read and the onset counts every night (WORKLOG D237). Facts
 A self-report or import given no clock time is stored at a noon placeholder
 (``activity_clock.untimed``): its ``started_at``, the activity's or another of the day's,
 is left out (WORKLOG D237).
+
+What was planned sits beside what was done (WORKLOG D275): the matched session's whole
+prescription, verbatim (a strength session's blocks and program, an ``other`` session's
+activity type, effort and minutes, every sport's description and fuelling dose); where it
+prescribes fuelling and the post-session record holds an intake, the dose is that record's
+fuelling block's first entry, ``prescribed``, as ``week_review(detail)`` lays it beside
+``recorded``, the record's duration band kept as it is there; and the ratings the record does
+not hold, each with its source (``efficiency.effort_beyond_record``, week_review(detail)'s
+``report`` rule).
 """
 
 from __future__ import annotations
@@ -56,6 +65,7 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.activity_clock import has_clock_time, raw_clocks, untimed
 from traen.analytics.activity_history import activities_between, activities_on_days
+from traen.analytics.efficiency import effort_beyond_record
 from traen.analytics.evening_finish import evening_before
 from traen.analytics.flagged_recording import flagged_count_sentence
 from traen.analytics.session_analysis.history import CONTEXT_COMPARABLES, HISTORY_MONTHS, build_history, conditions_of
@@ -111,6 +121,8 @@ PRIOR_LOAD_HOURS = 72
 #: worse than none.
 NOT_CARRIED: tuple[str, ...] = (
     "the segment map and the plan's alignment to the reps (session_structure)",
+    "the execution report: a status of partial or modified, planned-vs-done deltas and zones, each rep planned "
+    "beside done; read with detail=true (week_review)",
     "the stream's statistics per segment (session_stats); only the coverage block is here",
     "the device facts: HR, power, zones, laps, intervals, efficiency, sensor and RPE (activity_detail)",
     "CTL/ATL/TSB and the longer load history (training_load); prior_load here is a sum of stored load scores",
@@ -134,6 +146,7 @@ def _activity_section(subject: SessionSubject, as_of: dt.date) -> ContextActivit
         sport=a.sport_type.value,
         title=a.title,
         minutes=int(a.duration_minutes),
+        distance_km=round(a.distance_km, 2) if a.distance_km is not None else None,
         load=a.load_score,
         load_basis=a.load_basis.value if a.load_basis else None,
         conditions=conditions_of(a, subject.raw),
@@ -187,8 +200,7 @@ def _planned_section(
         key=is_key_session(planned.sport, info),
         estimated_minutes=entry.duration_minutes,
         match_inferred=entry.match_inferred,
-        general_info=info,
-        session_structure=dump.get("session_structure") or [],
+        prescription=dump,
         provenance=[prov],
     ), None, prov
 
@@ -390,6 +402,13 @@ def _words_section(session: Session, subject: SessionSubject, as_of: dt.date) ->
     raw = subject.raw
     report = reports_by_raw_id(session, [raw.id]).get(raw.id)
     report_view = build_view(session, raw, report).agent_view() if report is not None else None
+    # The plan's dose beside the intake, first, as week_review(detail) sets `fuelling.prescribed` beside
+    # `recorded` (`execution._session_report`): the record's duration band is a consensus reference, never
+    # the plan, and it stays as it does there.
+    dose = getattr(subject.planned.prescription, "fuelling", None) if subject.planned is not None else None
+    if report_view is not None and dose is not None and "fuelling" in report_view:
+        report_view["fuelling"] = {"prescribed": dose.model_dump(mode="json", exclude_none=True),
+                                   **report_view["fuelling"]}
     comments: list[ContextComment] = []
     planned_id = subject.planned.id if subject.planned is not None else None
     if planned_id:
@@ -409,6 +428,7 @@ def _words_section(session: Session, subject: SessionSubject, as_of: dt.date) ->
     ]
     return ContextAthleteWords(
         session_report=report_view,
+        **effort_beyond_record(subject.activity, report),
         athlete_notes=subject.activity.athlete_notes,
         comments=comments,
         provenance=provenance,

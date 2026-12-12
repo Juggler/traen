@@ -868,6 +868,7 @@ class ContextActivity(BaseModel):
     sport: str
     title: str | None = None
     minutes: int
+    distance_km: float | None = None
     load: float | None = None
     load_basis: str | None = None
     # Kept beside the identity (a recorded deviation from the pivot's trim): the
@@ -883,7 +884,7 @@ class ContextActivity(BaseModel):
 
 
 class ContextPlanned(BaseModel):
-    """The matched planned session with its purpose, prescription and targets."""
+    """The matched planned session with its purpose and its whole prescription."""
 
     model_config = _CFG
 
@@ -902,8 +903,13 @@ class ContextPlanned(BaseModel):
     key: bool = Field(description=f"A key session: {KEY_SESSION_RULE}.")
     estimated_minutes: float | None = None
     match_inferred: bool
-    general_info: dict[str, Any] = Field(description="The prescription's general_info block, verbatim.")
-    session_structure: list[Any] = Field(description="The prescription tree (segments / repeats / blocks), verbatim.")
+    # The whole sport-specific prescription (D275): it carried only general_info and
+    # session_structure, so a strength session lost its blocks, an `other` session all of
+    # it, and every sport its description and fuelling dose.
+    prescription: dict[str, Any] = Field(
+        description="The session's whole prescription, verbatim: description, general_info, session_structure or "
+        "a strength session's blocks, fuelling; an other session's activity_type, effort and duration_minutes.",
+    )
     provenance: list[BriefProvenance]
 
 
@@ -1056,12 +1062,28 @@ class ContextComment(BaseModel):
     body: str
 
 
+#: Where a rating the record does not hold came from (``efficiency.EffortSource`` without the record's own).
+_EFFORT_SOURCE = "athlete_log (a self-report's own log) or watch (the watch's prompt)."
+
+
 class ContextAthleteWords(BaseModel):
     """What the athlete said about this session, verbatim, from every channel that holds it."""
 
     model_config = _CFG
 
-    session_report: dict[str, Any] | None = Field(default=None, description="The post-session record, as shown.")
+    session_report: dict[str, Any] | None = Field(
+        default=None,
+        description="The post-session record, as shown; its fuelling block carries the matched session's "
+        "prescribed dose first, as `prescribed`, when the session prescribes one.",
+    )
+    # The ratings the record does not hold, as week_review(detail)'s `report` serves them
+    # (`efficiency.effort_beyond_record`, D275): the watch's or a self-report's log.
+    rpe: float | None = Field(default=None, description="1-10, where the record holds no session_rpe.")
+    rpe_source: str | None = Field(default=None, description=_EFFORT_SOURCE)
+    watch_rpe: float | None = Field(default=None, description="The watch's 1-10 rating, where it differs from the "
+                                    "rating that wins.")
+    feel: int | None = Field(default=None, description="1-5, where the record holds no feel.")
+    feel_source: str | None = Field(default=None, description=_EFFORT_SOURCE)
     athlete_notes: str | None = Field(default=None, description="Notes stored on the activity row itself.")
     comments: list[ContextComment] = Field(description="Comments on the matched planned session, oldest first.")
     provenance: list[BriefProvenance]

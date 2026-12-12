@@ -52,18 +52,19 @@ _SEGMENTS_DESC = "From session_structure (rep:2, rest:2, …), or t:START-END in
 _CHANNELS_DESC = "hr, power, speed, cadence, altitude, gct, …"
 
 
-# session_context composes, in one read: the activity's identity and load (its
+# session_context composes, in one read: the activity's identity, distance and load (its
 # device facts are activity_detail's) and its conditions (the environment resolver's,
 # as each comparable's: the weather, or the named reason there is none); the planned
 # session it resolved to through week_review's claim resolution (by fit, plus the
-# same-day inference), with its purpose, general_info and full prescription tree, or
+# same-day inference), with its purpose and whole prescription (D275), or
 # a note saying why there is none; the day's other planned sessions and executed
 # activities; the executed load per sport over the 72 h before the start (a sum of
 # stored load scores, unscored sessions counted apart); the morning-of and
 # morning-after wellness (the overnight HRV, resting HR and sleep duration, D234), each
 # metric against its chronic median, or not_observed; the athlete's words
-# verbatim (the post-session record, the row's notes, the comments on the planned
-# session); and the newest three comparable sessions by
+# verbatim (the post-session record, its fuelling with the prescribed dose beside the
+# intake, the ratings it does not hold from the watch or a log, the row's notes, the
+# comments on the planned session); and the newest three comparable sessions by
 # structure signature (session_history's read — an empty list under status
 # "carried" means none in the window, never "not looked"). Each section carries its
 # provenance; `not_carried` names what it leaves to other reads; an unknown or
