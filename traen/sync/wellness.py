@@ -18,7 +18,7 @@ from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from typing import Any, Literal
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from traen.db.errors import loggable_traceback
@@ -75,6 +75,20 @@ HRV_ABSENT_LOOKBACK_DAYS = 42
 #: local midnight, and a mid-day partial followed by a missed day was final forever
 #: (bug hunt BH-31).
 WELLNESS_SETTLE_HOURS = 12
+
+#: How far back the incremental wellness window reaches for a VENDOR GAP (an endpoint that
+#: raised: a 429, a 5xx, a timeout, the Personal API's empty user summary). A gap day is never
+#: final (`_final_days`), but it was fetched again only while the window still held it, which is
+#: a day or two; after that it stayed a hole until an explicit `days` re-pull. Now the window opens
+#: at the oldest day of the athlete's last this-many days that holds a gap
+#: (:func:`oldest_vendor_gap`, read by ``SyncService.sync``), so every scheduled run fetches the
+#: day again until an answer fills it. Fourteen: three runs a day give a gap some forty tries, which
+#: rides out a Garmin outage or throttling of several days, and a day an endpoint fails on for good
+#: is given up after two weeks. The reach costs only its days that are not final, five calls each,
+#: in practice the gap days; a final day costs one read and no call. At most the thirteen days
+#: before the window's own start, 65 calls on top of a run's usual ten. The explicit `days`
+#: re-pull and the first-ever window do not use it: they already fetch everything they span.
+WELLNESS_GAP_RETRY_DAYS = 14
 
 
 Outcome = Literal["ok", "exception", "empty"]
@@ -641,7 +655,8 @@ def _final_days(db: Session, start: date, last: date, zone: tzinfo) -> set[date]
     A vendor gap is never final: the endpoint raised, and the day was not fetched. Before
     this any stored day was skipped, whatever its rows said, so a day Garmin rate-limited
     stayed eleven holes for good, and an explicit re-pull fetched two days of the window it
-    was asked for (bug hunt BH-30). One read over the window; ``updated_at`` comes back as
+    was asked for (bug hunt BH-30). How long a scheduled run keeps reaching back for one:
+    `WELLNESS_GAP_RETRY_DAYS`. One read over the window; ``updated_at`` comes back as
     naive UTC, the form :func:`_settles_at` returns.
     """
     if last < start:
@@ -661,6 +676,18 @@ def _final_days(db: Session, start: date, last: date, zone: tzinfo) -> set[date]
         and all(status != WellnessStatus.MISSING_VENDOR_GAP for status, _ in day_rows)
         and min(written for _, written in day_rows) >= _settles_at(day, zone)
     }
+
+
+def oldest_vendor_gap(db: Session, today: date) -> date | None:
+    """The oldest day at most `WELLNESS_GAP_RETRY_DAYS` before ``today`` (the athlete's) that
+    holds a vendor gap, or None: where the incremental wellness window opens when it is older
+    than the window's own start (the constant says why). One read."""
+    return db.execute(
+        select(func.min(WellnessObservation.date)).where(
+            WellnessObservation.date >= today - timedelta(days=WELLNESS_GAP_RETRY_DAYS),
+            WellnessObservation.status == WellnessStatus.MISSING_VENDOR_GAP,
+        )
+    ).scalar_one()
 
 
 _HRV_ENDPOINT_METRICS = (WellnessMetric.OVERNIGHT_HRV, WellnessMetric.HRV_7DAY_AVG)
