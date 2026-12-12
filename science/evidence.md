@@ -1691,15 +1691,23 @@ The checked claims traen's rules rest on. The rules for this file and the source
   0 < moving < timer, else over its timer; never elapsed. Load and `duration_minutes` stay as they were (E-S107).
   Checked on pool swims with FIT lengths on the real-data copy: 9 of 9 within 3 % of active-length pace. On open
   water the moving time comes from GPS speed, which drops on every stroke, and is unchecked, so an open-water or
-  untyped swim keeps the timer. No field says which clock a pace used: the label the pre-build review asked for
-  ("rest excluded") would be a new served field, left for the owner.
+  untyped swim keeps the timer. No per-row field says which clock a pace used. The served text names the clock by
+  kind (`SWIM_PACE_BASIS`, D264): rest is left out only where the record separates it (a pool recording's moving
+  time, a parsed report's rep times when the athlete stated every rep's time and distance), and a timer keeps it.
+  A pace over part of a report would be that part's, stored as the whole swim's, so a report with any metre
+  untimed has none.
 - **Source:** [Fitzgerald 2011](sources/fitzgerald-2011-swim-tss.md), [Garmin nd](sources/garmin-nd-swim2-data-fields.md),
   [Maker 2021](sources/maker-2021-openwater-gps-accuracy.md)
 - **Strength:** method definition; practitioner
-- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 G(a) (pre and post)
-- **Used in:** `traen/transformers/swim_report.py` (`recorded_swum_seconds`, read by `summary_pace_reading`),
-  `traen/transformers/garmin.py` (`POOL_SWIM_TYPE_KEY`, `_swum_seconds`: `normalize`'s swim `avg_pace` and the
-  speed bound's clock); **Status:** current
+- **Checked:** 2026-11-28, by sport-science-reviewer, for round 3 G(a) (pre and post); 2026-12-12, by
+  sport-science-reviewer, D264 post review
+- **Used in:** `traen/transformers/swim_report.py` (`recorded_swum_seconds`, read by `summary_pace_reading`;
+  `timed_swim`), `traen/transformers/garmin.py` (`POOL_SWIM_TYPE_KEY`, `_swum_seconds`: `normalize`'s swim
+  `avg_pace` and the speed bound's clock), `traen/transformers/manual.py` (`_swim_pace`: a parsed report's rep
+  times over its distance when every rep's time and distance is stated; else no pace), `traen/analytics/swim_pace.py`
+  (`swim_pace_s_per_100m`, `SWIM_PACE_BASIS`: the stored `avg_pace` as the one swim pace served by the overview's
+  tables, the training query's `pace_s_per_100m` and its `weighted_pace` rule, and the activity screen's headline,
+  WORKLOG D264); **Status:** current
 
 ### E-S176: No swim of 400 m or more has averaged above 1.89 m/s
 - **Claim:** Men's freestyle world records: 400 m long course 3:39.96 (2025, 1.82 m/s), short course 3:32.25

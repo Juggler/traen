@@ -10,13 +10,14 @@ from typing import TYPE_CHECKING
 
 from traen.analytics.efficiency import decoupling_basis, decoupling_pct, served_session_intent
 from traen.analytics.streams import read_stream
+from traen.analytics.swim_pace import per_100m_seconds
 from traen.analytics.validity import (
     grade_context,
     hr_dropout,
     hr_provenance,
     technical_read_context,
 )
-from traen.clock_text import clock_seconds, clock_text
+from traen.clock_text import clock_text
 from traen.enums import LoadBasis, SportType
 from traen.pages.dashboard.plan_view import delta_views
 from traen.schemas.activity_detail import (
@@ -131,12 +132,13 @@ def shown_pace(pace: str | None, sport: SportType) -> str | None:
     The payload used to pass the stored string through, so every watch swim (stored per
     km, like every swim pace now) printed ten times slow under that label: "20:00 /100m"
     for a 2:00 swim (the pipeline bug hunt's BH-13). Converted with the shared rounding
-    (``clock_text``), so 19:56 per km shows 2:00, never 1:60.
+    (``clock_text``), so 19:56 per km shows 2:00, never 1:60. The headline's is a swim's one average
+    pace (``traen.analytics.swim_pace``), as the overview and the training query serve it.
     """
     if pace is None or sport != SportType.SWIM:
         return pace
-    seconds = clock_seconds(pace)
-    return clock_text(seconds / 10.0) if seconds else None
+    seconds = per_100m_seconds(pace)
+    return clock_text(seconds) if seconds else None
 
 
 def _laps(a: "ActivityResult") -> list[ActivityLap]:

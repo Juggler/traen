@@ -111,8 +111,8 @@ def day(still_clock) -> dt.date:
         s.add(PeakEffort(activity_result_id=run.id, sport_type=SportType.RUN, effort_type="pace",
                          distance_meters=1000.0, value=150.0, recorded_at=at(12)))
         _add(s, "honestrun", SportType.RUN, at(14), 45, distance_km=9.0, avg_hr=145, max_hr=165, title="Run")
-        _add(s, "glitchswim", SportType.SWIM, at(15), 22, distance_km=2.0, title="Swim")
-        _add(s, "honestswim", SportType.SWIM, at(16), 40, distance_km=2.0, title="Swim")
+        _add(s, "glitchswim", SportType.SWIM, at(15), 22, distance_km=2.0, avg_pace="11:00", title="Swim")
+        _add(s, "honestswim", SportType.SWIM, at(16), 40, distance_km=2.0, avg_pace="20:00", title="Swim")
         s.commit()
     return d
 

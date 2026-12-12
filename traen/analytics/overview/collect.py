@@ -71,6 +71,8 @@ ACTIVITY_COLUMNS = (
     ActivityResult.duration_minutes,
     ActivityResult.moving_duration_s,
     ActivityResult.distance_km,
+    # A swim's average pace (``swim_pace``), what every table's swim pace reads.
+    ActivityResult.avg_pace,
     ActivityResult.avg_hr,
     ActivityResult.max_hr,
     ActivityResult.hr_source,

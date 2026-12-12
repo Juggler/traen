@@ -28,7 +28,6 @@ from traen.analytics.overview.prepare import (
     imported_note,
     indoor_run,
     kind_of,
-    moving_seconds,
     period_totals,
     quarter_of,
     recent_months,
@@ -37,6 +36,7 @@ from traen.analytics.overview.prepare import (
 )
 from traen.analytics.overview.sections_context import anchor_status_of, leading_int
 from traen.analytics.period_volume import calendar_years
+from traen.analytics.swim_pace import SWIM_PACE_BASIS, swim_pace_s_per_100m
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.transformers.histogram import bin_value
 
@@ -434,18 +434,18 @@ def performance(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Ove
         lines.append(flagged_count_sentence(len(keys), "left out of the bike and run curves above", keys=keys))
 
     swims: dict[tuple[int, str], list[tuple[Any, float | None]]] = defaultdict(list)
+    swim_flags: list[Any] = []
     for a in data.activities:
         if sport_of(a) != "swim" or not a.distance_km:
             continue
-        seconds = moving_seconds(a)
-        if not seconds:
+        pace = swim_pace_s_per_100m(a)
+        if pace is not None and not _SWIM_PACE_RANGE_S[0] <= pace <= _SWIM_PACE_RANGE_S[1]:
             continue
-        pace = seconds / (a.distance_km * 10)
-        if _SWIM_PACE_RANGE_S[0] <= pace <= _SWIM_PACE_RANGE_S[1]:
-            # A flagged swim counts in n and km but sets no pace (census ruling 7).
-            swims[(prep.day_of[a.id].year, kind_of(data, a) or "unknown")].append(
-                (a, None if athlete_flagged(a.anomalies) else pace)
-            )
+        # A flagged swim counts in n and km but sets no pace (census ruling 7), as does a log with none.
+        flagged = athlete_flagged(a.anomalies)
+        if flagged:
+            swim_flags.append(a)
+        swims[(prep.day_of[a.id].year, kind_of(data, a) or "unknown")].append((a, None if flagged else pace))
     if swims:
         rows = []
         for (year, kind), items in sorted(swims.items()):
@@ -454,14 +454,13 @@ def performance(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Ove
                          mmss(paces[0]) if paces else None, mmss(paces[len(paces) // 2]) if paces else None,
                          r1(mean(a.distance_km for a, _ in items))])
         legend = (
-            "swims per year and source — pace per 100 m over the recorded duration (whole minutes for typed-in "
-            "entries). typed-in = typed into Garmin Connect by hand: one duration (wall rest included) and one "
-            "distance, nothing else exists for them; hand-logged = dashboard log; imported = the athlete's own "
-            "pre-device log (a duration and a distance); pool/open water = device "
+            f"swims per year and source — pace per 100 m = {SWIM_PACE_BASIS}; a log with no report or an untimed "
+            "rep has none and counts in n and km only. typed-in = typed into Garmin Connect by hand: one duration "
+            "(wall rest included) and one distance, nothing else exists for them; hand-logged = dashboard log; "
+            "imported = the athlete's own pre-device log (a duration and a distance); pool/open water = device "
             "recordings (open water = GPS distance). Averages outside 1:00-4:00/100 m are left out as recording "
             "errors"
         )
-        swim_flags = [a for items in swims.values() for a, pace in items if pace is None]
         if swim_flags:
             keys = [data.activity_keys.get(a.raw_activity_id, str(a.id)) for a in swim_flags]
             legend += "; " + flagged_count_sentence(

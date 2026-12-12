@@ -25,6 +25,7 @@ from traen.analytics import (
     plan_measures,
     strength_execution,
     strength_progression,
+    swim_pace,
     swim_report_gate,
     week,
     zones_view,
@@ -116,7 +117,7 @@ def test_every_former_reader_uses_the_one_definition():
         assert module.activities_on_days is activity_history.activities_on_days
     assert distribution.compute_window is periods.compute_window
     assert distribution.period_label is periods.period_label
-    for module in (title_generator, interval_detector, benchmarks, adherence, swim_report_gate, activity_detail,
+    for module in (title_generator, interval_detector, benchmarks, adherence, swim_report_gate, swim_pace,
                    progress, checks):
         assert module.clock_seconds is clock_text.clock_seconds
     for module in (view, formatters, swim_report, manual, benchmarks, swim_report_gate, activity_detail,

@@ -16,6 +16,9 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from traen.analytics.swim_pace import SWIM_PACE_BASIS
+from traen.transformers.base import DATA_TIERS
+
 DEVICE = "device"
 GARMIN = "Garmin estimate"
 TRAEN = "traen calculation"
@@ -127,8 +130,8 @@ TABLES: tuple[Table, ...] = (
                "without HR, a lactate threshold HR or a resting HR.", TRAEN),
             _c("intensity_ratio", "REAL", None, "Intensity relative to the threshold the load used (IF for "
                "power).", TRAEN),
-            _c("data_tier", "TEXT", None, "full: a second-by-second recording; partial: a summary with heart "
-               "rate; volume_only: duration and distance only.", TRAEN, "full, partial, volume_only"),
+            _c("data_tier", "TEXT", None, "; ".join(f"{tier}: {meaning}" for tier, meaning in DATA_TIERS.items())
+               + ".", TRAEN, ", ".join(DATA_TIERS)),
             _c("avg_hr_bpm", "INTEGER", "bpm", "Average heart rate.", DEVICE),
             _c("max_hr_bpm", "INTEGER", "bpm", "Highest heart rate.", DEVICE),
             _c("hr_source", "TEXT", None, "Where the heart rate came from.", DEVICE,
@@ -137,7 +140,8 @@ TABLES: tuple[Table, ...] = (
             _c("normalized_power_w", "INTEGER", "W", "Normalized (weighted) power.", TRAEN),
             _c("max_power_w", "INTEGER", "W", "Highest power.", DEVICE),
             _c("pace_s_per_km", "REAL", "s/km", "Runs only: moving time over distance.", TRAEN),
-            _c("pace_s_per_100m", "REAL", "s/100m", "Swims only: moving time over distance.", TRAEN),
+            _c("pace_s_per_100m", "REAL", "s/100m", f"Swims only: {SWIM_PACE_BASIS}; NULL with no distance, or "
+               "for a self-report with no swim report or an untimed rep in it.", TRAEN),
             _c("avg_cadence_per_min", "REAL", "1/min", "Average cadence: rpm on the bike, steps a minute "
                "running.", DEVICE),
             _c("elevation_gain_m", "REAL", "m", "Total ascent.", DEVICE),
@@ -459,7 +463,9 @@ RULES: tuple[tuple[str, str], ...] = (
     ("units", "A unit ends its column's name: "
               + ", ".join(f"{suffix} ({unit})" for unit, suffix in UNIT_SUFFIXES.items()) + "."),
     ("weighted_pace", "A pace over several sessions or laps is total time over total distance: runs "
-                      "sum(moving_min * 60) / sum(distance_km); laps sum(duration_s) / sum(distance_m) * 1000. "
+                      "sum(moving_min * 60) / sum(distance_km); swims sum(pace_s_per_100m * distance_km) / "
+                      "sum(distance_km) over the rows with a pace, though rows on different clocks (pool recording, "
+                      "report, timer) are not one swum pace; laps sum(duration_s) / sum(distance_m) * 1000. "
                       "avg(pace_s_per_km) weights a short lap like a long one."),
     ("one_zone_basis", "zones holds a ride's hr and power zones as separate rows: sum time_min over one basis "
                        "(basis = 'hr', or is_primary = 1), never over both."),

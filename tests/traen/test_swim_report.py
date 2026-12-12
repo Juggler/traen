@@ -254,6 +254,72 @@ def test_summary_pace_counts_swimming_only():
     assert result.avg_pace == "16:40"  # 1:40 per 100 m, stored per km like every other swim pace
 
 
+_TIMED_HUNDREDS = SwimSet(
+    order=2, label="4x100 @1:40", intent="work", reps=4, rep_distance_m=100, rep_seconds=100,
+    stated=_stated("rep_distance_m", "rep_seconds"),
+)
+
+
+def _stored_pace(*sets: SwimSet, css: float | None = None, total_m: int | None = None) -> str | None:
+    """The ``avg_pace`` a 20-minute self-report of these sets stores."""
+    from traen.transformers.manual import ManualTransformer
+
+    report = SwimReport(text="made-up swim", css_seconds_per_100m=css, total_distance_m=total_m, sets=list(sets))
+    return ManualTransformer().transform({
+        "sport": "swim", "title": "Pool", "date": "2026-07-28", "duration_minutes": 20, "source": "chat",
+        "swim_report": report.model_dump(mode="json"),
+    }).avg_pace
+
+
+def test_a_report_the_athlete_timed_rep_by_rep_stores_their_pace():
+    assert _stored_pace(_TIMED_HUNDREDS.model_copy(update={"order": 1})) == "16:40"  # 1:40 per 100 m
+
+
+@pytest.mark.parametrize(
+    "first, css",
+    [
+        # No CSS: the 400 has no time at all, yet its metres divided the 4x100's 400 s (0:50/100 m).
+        (SwimSet(order=1, label="400 easy", intent="warmup", rep_distance_m=400, stated=_stated("rep_distance_m")),
+         None),
+        # With a CSS the parse's estimate times it: an estimate, not a measurement.
+        (SwimSet(order=1, label="400 easy", intent="warmup", rep_distance_m=400, rep_seconds=480,
+                 stated=_stated("rep_distance_m")), CSS_1_20),
+        # A timed part with no distance holds metres nobody knows.
+        (SwimSet(order=1, label="10 min easy", intent="warmup", rep_seconds=600, stated=_stated("rep_seconds")),
+         CSS_1_20),
+    ],
+    ids=["untimed 400, no CSS", "estimated 400", "10 min, no distance"],
+)
+def test_a_report_with_an_untimed_part_stores_no_pace(first, css):
+    """The 4x100's 1:40 is that set's pace, not the swim's: stored as its average it would be weighted by the
+    whole distance (the query's ``weighted_pace``), so a report with any metre untimed has no pace."""
+    assert _stored_pace(first, _TIMED_HUNDREDS, css=css) is None
+
+
+def test_a_rep_time_over_a_distance_nobody_stated_is_no_pace():
+    """``timed_swim`` reads the stated distance too, not only a stated time: a 4x100 whose 100 the fill gave."""
+    filled = _TIMED_HUNDREDS.model_copy(
+        update={"order": 1, "stated": _stated("rep_seconds"), "estimated": ["rep_distance_m"]}
+    )
+    assert _stored_pace(filled) is None
+
+
+def test_a_stated_total_beyond_the_timed_reps_leaves_no_pace():
+    """The athlete's 2 km is the swim; the timed 4x100 is 400 m of it."""
+    only = _TIMED_HUNDREDS.model_copy(update={"order": 1})
+    assert (_stored_pace(only, total_m=400), _stored_pace(only, total_m=2000)) == ("16:40", None)
+
+
+def test_a_report_with_no_timed_rep_stores_no_pace():
+    """A send-off is the clock the reps leave on, not a rep time: the 1:40 inside a stated 1:50 send-off is
+    the parse's estimate, as is the warm-up's time, so nothing the athlete timed is left to divide."""
+    estimated = SwimSet(order=1, label="400 easy", intent="warmup", rep_distance_m=400, rep_seconds=480,
+                        stated=_stated("rep_distance_m"))
+    on_send_off = SwimSet(order=2, label="4x100 on 1:50", intent="work", reps=4, rep_distance_m=100,
+                          rep_seconds=100, send_off_seconds=110, stated=_stated("rep_distance_m", "send_off_seconds"))
+    assert _stored_pace(estimated, on_send_off, css=CSS_1_20) is None
+
+
 def test_single_rep_work_sets_are_bouts():
     """A time trial is one rep, and it is the whole session.
 

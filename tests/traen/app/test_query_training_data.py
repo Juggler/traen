@@ -88,7 +88,7 @@ def _seed_alice() -> uuid.UUID:
         swim = add_activity(
             s, _noon(2), sport=SportType.SWIM, minutes=40, key="a-swim-1",
             raw_data={"activityType": {"typeKey": "lap_swimming"}}, distance_km=2.0, moving_duration_s=2400.0,
-            load_score=40.0,
+            avg_pace="20:00", load_score=40.0,
         )
         _split(s, swim, 1, duration_seconds=2400, distance_meters=2000.0, avg_pace="20:00")
         _split(s, swim, 2, duration_seconds=40, distance_meters=50.0, split_type="length", stroke_count=18,

@@ -16,10 +16,11 @@ from traen.analytics.flagged_recording import (
     flagged_row_legend,
 )
 from traen.analytics.overview.collect import OverviewData
-from traen.analytics.overview.fmt import SPORT_CODE, clip, mmss, pace_per_100m, pace_per_km, r0, r1, r2, tsv
+from traen.analytics.overview.fmt import SPORT_CODE, clip, mmss, pace_per_km, r0, r1, r2, tsv
 from traen.analytics.overview.models import OverviewDepth, OverviewSection
 from traen.analytics.overview.prepare import TEST_TITLE, Prepared, kind_of, moving_seconds, speed_artefact, sport_of
 from traen.analytics.overview.sections_training import wellness_value
+from traen.analytics.swim_pace import SWIM_PACE_BASIS, swim_pace_s_per_100m
 from traen.analytics.threshold_state.candidates import athlete_flagged
 from traen.timezone import athlete_local
 
@@ -62,11 +63,13 @@ def training_effect(value: float | None) -> str:
 
 
 def _pace(a: Any) -> str | None:
+    """A run's pace per km over its moving (else recorded) time; a swim's per 100 m, its one reading
+    (``swim_pace``)."""
     sport = sport_of(a)
     if sport == "run":
         return pace_per_km(a.distance_km, moving_seconds(a))
     if sport == "swim":
-        return pace_per_100m(a.distance_km, moving_seconds(a))
+        return mmss(swim_pace_s_per_100m(a))
     return None
 
 
@@ -164,8 +167,8 @@ def key_sessions(data: OverviewData, prep: Prepared, depth: OverviewDepth) -> Ov
     legend = (
         f"from {since} to the start of section 12: every session whose own measurements make it more than "
         f"routine — {'; '.join(rule)}. avg_w/np_w/p5/p20 = average, normalized, best 5- and 20-min power of a "
-        "ride; best1k = fastest 1 km inside a run (from its speed stream); pace = whole-session average; load = "
-        "stored, fx_load = on the fixed yardstick (section 4); other columns as in section 12."
+        "ride; best1k = fastest 1 km inside a run (from its speed stream); load = stored, fx_load = on the fixed "
+        "yardstick (section 4); pace and other columns as in section 12."
     )
     if marked:
         legend += " " + flagged_row_legend("key on its length or title only; its p5, p20 and best1k are blank")
@@ -311,9 +314,10 @@ def recent_activities(data: OverviewData, prep: Prepared, depth: OverviewDepth) 
         ])
     legend = (
         "every recorded activity, oldest first; start blank where a log gave no clock time. kind = the source's "
-        "activity type (virtual = trainer ride, its km virtual; hand-logged = dashboard log); pace: run min/km, "
-        "swim min/100 m over the "
-        "moving (else recorded) time; runs' avg_w/np_w = Garmin running power (wrist-based, not comparable "
+        "activity type (virtual = trainer ride, its km virtual; hand-logged = dashboard log); pace: run min/km "
+        f"over the moving (else recorded) time, swim min/100 m = {SWIM_PACE_BASIS}, blank for a log with no "
+        "report or an untimed rep; runs' avg_w/np_w = Garmin "
+        "running power (wrist-based, not comparable "
         "with bike power); cad = rpm (bike) or steps/min (run); elev = metres climbed; load = as stored; basis = "
         "what scored it (planned/rpe/duration = estimates); "
         "te = Garmin aerobic/anaerobic training effect (0-5, needs HR; – = not reported); "

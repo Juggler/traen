@@ -67,12 +67,6 @@ def pace_per_km(distance_km: float | None, seconds: float | None) -> str | None:
     return mmss(seconds / distance_km)
 
 
-def pace_per_100m(distance_km: float | None, seconds: float | None) -> str | None:
-    if not distance_km or not seconds or distance_km <= 0:
-        return None
-    return mmss(seconds / (distance_km * 10.0))
-
-
 def clip(text: str | None, limit: int) -> str | None:
     """One line of at most ``limit`` characters, marked with an ellipsis when cut."""
     if text is None:
