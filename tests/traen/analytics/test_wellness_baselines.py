@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import statistics
 from datetime import date, timedelta
 
@@ -15,6 +16,8 @@ import pytest
 
 from traen.analytics.wellness_view import (
     BAND_CFG,
+    HRV_REFERENCE_DAYS,
+    HRV_TREND_DAYS,
     ILL_REACH_DAYS,
     MAD_TO_SIGMA,
     ROLLING_7D_REFERENCE_OFFSET,
@@ -23,6 +26,8 @@ from traen.analytics.wellness_view import (
     DeviationLevel,
     HistoryPoint,
     HrvTrendSignal,
+    UnobservedReport,
+    WellnessResult,
     compute_hrv_trend_signal,
     compute_one_baseline,
 )
@@ -426,6 +431,47 @@ def test_hrv_signal_schema_is_closed_and_described():
     schema = HrvTrendSignal.model_json_schema()
     assert schema["additionalProperties"] is False
     assert all("description" in field for field in schema["properties"].values())
+
+
+def test_the_hrv_method_describes_the_method_and_states_no_rule():
+    """The summary's ``hrv_method`` says how ``hrv_trend`` is computed and nothing more: a result
+    states facts, never a rule (CLAUDE.md). It once ended "HRV alone never changes training", a rule
+    that E-S223 (the trials gate on HRV alone) and E-S183 (the headroom gate's one-channel veto)
+    contradict."""
+    end = date(2026, 7, 10)
+    signal = compute_hrv_trend_signal(
+        _hrv_series(end, low_days=4), window_start=end - timedelta(days=13), window_end=end,
+    )
+    clean = UnobservedReport(days_unobserved=0, spans=[], statement="every day observed")
+    view = WellnessResult(
+        days=[], coverage="14/14 days", summary={}, unobserved=clean, hrv_trend=signal,
+    ).summary_view()
+
+    method = view["hrv_method"]
+    assert method == "7d mean ln(HRV) vs non-overlapping prior 28d robust reference; streaks cap at 5d"
+    assert not re.search(r"\b(?:never|alone|training|should|must|needs?)\b", method, re.IGNORECASE)
+    assert view["hrv_trend"]["band"] == "low_outside"
+
+
+def test_noise_alone_puts_an_unchanged_week_outside_the_band_on_a_quarter_to_a_third_of_days():
+    """E-S253: nightly ln HRV drawn independent and Gaussian, with no real change, puts the 7-day
+    mean outside the ±0.5 band of the 28 nights before it on about 0.29 of days (a band whose centre
+    and spread were known: 0.19). Seeded, 3,000 series of 35 invented nights, each scored at its
+    last night by ``compute_hrv_trend_signal``; a nightly SD of 0.17 ln keeps the 0.05 ln floor from
+    binding."""
+    rng = random.Random(253)
+    end = date(2026, 7, 10)
+    nights = HRV_REFERENCE_DAYS + HRV_TREND_DAYS
+    bands: list[str | None] = []
+    for _ in range(3000):
+        values = {end - timedelta(days=i): math.exp(rng.gauss(4.1, 0.17)) for i in range(nights)}
+        signal = compute_hrv_trend_signal(values, window_start=end, window_end=end)
+        assert signal is not None and signal.trend_7d_n == 7 and signal.reference_n == 28
+        bands.append(signal.band)
+
+    assert set(bands) == {"low_outside", "typical", "high_outside"}
+    outside = sum(band != "typical" for band in bands) / len(bands)
+    assert 0.25 <= outside <= 0.33
 
 
 # ---------------------------------------------------------------------------

@@ -11,9 +11,12 @@
 - Endurance performance SMD 0.20 (−0.09 to 0.48), k = 5, p = 0.18; maximal aerobic capacity 0.20 (−0.07 to 0.47),
   k = 8; VO2max 0.13 (−0.12 to 0.39), k = 9; healthy adults aged 22–39.
 - The RMSSD subgroup favours HRV guidance at 0.50 (0.09 to 0.91).
+- The trials' daily rules differ: 3 of 8 judged a mean against ±0.5 SD, 3 a single day against mean − 1 SD, and which
+  is superior is unclear (2026-12-12 pre review, through a summariser); the abstract: approaches for baseline
+  reference values and daily changes (fixed or rolling averages) "require further study" (PubMed, 2026-12-12).
 
 ## Limits
 Small k, no moderator analysis for performance.
 
 ## Used by
-E-S80
+E-S80, E-S252
