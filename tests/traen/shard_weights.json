@@ -44,7 +44,7 @@
 "tests/traen/analytics/test_execution_report.py": 3.0,
 "tests/traen/analytics/test_execution_report_run_load.py": 0.2,
 "tests/traen/analytics/test_graded_test_adherence.py": 0.0,
-"tests/traen/analytics/test_hrv_noise.py": 22.0,
+"tests/traen/analytics/test_hrv_noise.py": 14.0,
 "tests/traen/analytics/test_intensity_bands.py": 0.0,
 "tests/traen/analytics/test_load_athlete_day.py": 0.0,
 "tests/traen/analytics/test_load_basis_mix.py": 0.4,

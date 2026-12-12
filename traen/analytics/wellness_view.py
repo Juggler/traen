@@ -313,11 +313,14 @@ HRV_CONCERN_STREAK_DAYS = 3
 HRV_ALARM_STREAK_DAYS = 5
 HRV_ALARM_SIGMA = 2.0
 #: The ``wellness`` summary's ``hrv_method``: how ``hrv_trend`` is computed and what its ``noise_95_ms`` is
-#: (``traen.analytics.hrv_noise``, WORKLOG D279), and no rule on what it may change. A result states facts, and
-#: the rule it once ended with ("HRV alone never changes training") contradicted E-S223 and E-S183.
+#: (``traen.analytics.hrv_noise``, WORKLOG D279): its centre, its coverage and the direction correlated nights
+#: move it, and how often a true 0.5-sigma week shift still lands inside it at 7 and 28 nights (E-S253), and no
+#: rule on what it may change. A result states facts, and the rule it once ended with ("HRV alone never changes
+#: training") contradicted E-S223 and E-S183.
 HRV_METHOD = (
     "7d mean ln(HRV) vs non-overlapping prior 28d robust reference; streaks cap at 5d; "
-    "noise_95_ms: where an unchanged athlete's 7d mean falls 95% of the time (independent nights)"
+    "noise_95_ms: range around reference_median_ms holding 95% of unchanged 7d means for independent nights "
+    "(fewer if correlated); 83% of true 0.5-sigma week shifts land inside"
 )
 # Earliest data needed to prove the five-day persistence gate at the start of
 # a requested window: 28 reference + 7 trend + 4 prior endpoints - one shared day.
@@ -1103,9 +1106,10 @@ class HrvTrendSignal(BaseModel):
     )
     noise_95_ms: tuple[float, float] | None = Field(
         description=(
-            "Where an unchanged athlete's 7-day mean falls 95 % of the time, nights independent, in milliseconds: "
-            "the reference median -/+ a multiplier simulated for these night counts times reference_robust_sigma_ln "
-            "(traen.analytics.hrv_noise, E-S253); None without a trend and a reference."
+            "Range in milliseconds around reference_median_ms that holds an unchanged athlete's 7-day mean at least "
+            "95 % of the time if nights are independent (more where the spread floor binds, less if nights "
+            "correlate): the reference median -/+ a multiplier simulated for these night counts times "
+            "reference_robust_sigma_ln (traen.analytics.hrv_noise, E-S253); None without a trend and a reference."
         )
     )
     band: HrvBand | None = Field(

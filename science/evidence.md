@@ -2907,10 +2907,12 @@ The checked claims traen's rules rest on. The rules for this file and the source
   Correlated nights raise each rate (AR(1) 0.2: 0.363 at 7 / 28). The trials' own rule (a fixed 28-night mean ± 0.5
   SD) gives 0.249, and a band whose centre and width are known 0.186 (a 7-day mean's SD is 0.38 of a night's, so
   P(|Z| > 1.32)): every band in use is estimated. The comparison (7-day mean − reference median) has a 95 % noise interval
-  of about ±0.98 robust nightly spreads at 7 / 28 (±1.12 at 5 / 28, ±1.08 at 7 / 21, ±1.21 at 5 / 21), so the band's
+  of about ±0.98-0.99 robust nightly spreads at 7 / 28 (±1.12 at 5 / 28, ±1.08 at 7 / 21, ±1.21 at 5 / 21), so the band's
   half-width is about one standard error of the comparison; the normal interval ±1.96 × s × √(1/n7 + π/(2·n28)) covers
   only 0.91-0.92 of such weeks, because s is itself estimated from the reference. A whole-week true shift of −0.5 and −1.0 spreads reads low
-  on 0.51 and 0.87 of days. A trailing 3-night mean's 95 % noise interval against the reference median is ±1.38
+  on 0.51 and 0.87 of days. The printed range's coverage falls with correlated nights: AR(1) 0.2 gives 0.91-0.92, 0.4
+  gives 0.85-0.88 (5-7 / 14-28 nights). A whole-week true shift of −0.5 and −1.0 spreads lands inside the 7 / 28 range
+  on 0.82-0.83 and 0.47 of weeks. A trailing 3-night mean's 95 % noise interval against the reference median is ±1.38
   spreads (beyond ±0.5 on 0.44 of days). One athlete's held-out year gave 0.29-0.31 under three nulls
   (`research/investigations/2026-12-11-shown-numbers-noise`, reviewed). The HRV concern streak's noise-only rate
   (E-S183, 6.9 %) follows from the same arithmetic.
@@ -2920,20 +2922,29 @@ The checked claims traen's rules rest on. The rules for this file and the source
   the four intervals reproduced by the noise-range build (D279) with traen's own estimator, 200,000 draws a cell:
   ±0.99, ±1.12, ±1.08, ±1.21 (covering 0.950-0.951 of 15,000 endpoints each through `compute_hrv_trend_signal`),
   and through it the −1.0 shift 0.870 (5,000 endpoints) and the concern streak 0.071 (10,000 rolling days); the
-  normal interval's coverage 0.923, 0.925, 0.912, 0.914 (100,000 draws a cell));
+  normal interval's coverage 0.923, 0.925, 0.912, 0.914 (100,000 draws a cell); the correlated-night coverage and the
+  shifts inside the range: sport-science-reviewer, D279 post, independent simulation, 200,000 draws a cell,
+  independent and AR(1) Gaussian nights (0.82 and 0.47 at its ±0.98), reproduced by the D279 review fixes through
+  `compute_hrv_trend_signal` with the printed multipliers (±0.99 at 7 / 28): the shifts 0.828 and 0.472 (200,000
+  endpoints each); AR(1) 0.2 and 0.4 with the missing nights at each window's old end 0.913-0.918 and 0.853-0.867
+  (5 and 7 by 14 and 28 nights), and scattered at random 0.917-0.930 and 0.859-0.897 (5 and 7 by 14, 21 and 28), the
+  scattered 5-night cells above the claim's ranges (20,000 endpoints a cell));
   E-S183, E-S252, E-S254
 - **Strength:** none (arithmetic on independent nights)
 - **Checked:** 2026-12-12, by sport-science-reviewer, pre review of
   `research/investigations/2026-12-11-shown-numbers-noise`; 2026-12-12, by the HRV-word build (D273), the band rates
   reproduced (not the intervals, shifts or 3-night figures); 2026-12-12, by the noise-range build (D279), the
-  intervals, the −1.0 shift and the concern streak reproduced (not the 3-night figures)
+  intervals, the −1.0 shift and the concern streak reproduced (not the 3-night figures); 2026-12-12, by
+  sport-science-reviewer, D279 post, the correlated-night coverage and the shifts inside the range; 2026-12-12, by
+  the D279 review fixes, both reproduced through `compute_hrv_trend_signal`
 - **Used in:** `traen/analytics/wellness_view.py` (`HRV_REFERENCE_BAND_SIGMA`'s comment; `HrvTrendSignal.noise_95_ms`
   and `HRV_METHOD`, the `wellness` tool's `hrv_trend` and `hrv_method`, WORKLOG D279); `traen/analytics/hrv_noise.py`
   (`NOISE_95_MULTIPLIER`, the 95 % intervals simulated for every pair of night counts, 5-7 by 14-28, and their
   generator); `plugins/traen/skills/training-evidence/references/recovery-readiness.md` (the arithmetic paragraph: a
   quarter to a third of days, 19 % for a known band); `tests/traen/analytics/test_wellness_baselines.py` (the seeded
-  noise test, 7 / 28 within 0.25-0.33); `tests/traen/analytics/test_hrv_noise.py` (coverage 0.95 ± 0.01 at the four
-  counts, the −1.0 shift, the concern streak, the band's ±0.5 boundary); **Status:** current
+  noise test, 7 / 28 within 0.25-0.33); `tests/traen/analytics/test_hrv_noise.py` (coverage 0.95 ± 0.012 at the four
+  counts, above 0.97 where the floor binds, the −0.5 and −1.0 shifts inside the range and low, the concern streak,
+  the band's ±0.5 boundary); **Status:** current
 
 ### E-S254: An individual's change is read against the smallest worthwhile change and its own noise together
 - **Claim:** Buchheit 2014: a measure is ideal when its typical error is under half the SWC, so that a change beyond the
@@ -2953,8 +2964,9 @@ The checked claims traen's rules rest on. The rules for this file and the source
   `research/investigations/2026-12-11-shown-numbers-noise` (through a summariser); 2026-12-12, by the HRV-word build
   (D273): Buchheit 2014 and Swinton 2018 at PMC, Hopkins 2017 at sportsci.org (through a summariser), the PMIDs on
   PubMed; 2026-12-12, sport-science-reviewer, D273 post: the verdict by each source's criteria
-- **Used in:** E-S253; `traen/analytics/wellness_view.py` (`HrvTrendSignal.noise_95_ms`: the 7-day mean's own 95 %
-  noise interval printed beside the band's word, which stays the trials' ±0.5, WORKLOG D279); **Status:** current
+- **Used in:** E-S253; `traen/analytics/wellness_view.py` (`HrvTrendSignal.noise_95_ms`: the 95 % noise range of
+  (7-day mean − reference median), centred on the reference median (Hopkins 2017's unusual-change zone, smallest
+  change zero); the word stays the trials' ±0.5 (WORKLOG D279)); **Status:** current
 
 ### E-S255: traen's three domains group zones by number; the mid/high edge sits at 1.05 FTP on power, 1.01 threshold speed, 1.00 LTHR, 1.02 CSS
 - **Claim:** Z1-2 low, Z3-4 mid, Z5+ high in every served zone system (Coggan's power, Friel's pace and HR); swim's

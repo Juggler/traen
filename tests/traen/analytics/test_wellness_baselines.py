@@ -434,10 +434,10 @@ def test_hrv_signal_schema_is_closed_and_described():
 
 
 def test_the_hrv_method_describes_the_method_and_states_no_rule():
-    """The summary's ``hrv_method`` says how ``hrv_trend`` is computed and what its ``noise_95_ms`` is (D279),
-    and nothing more: a result states facts, never a rule (CLAUDE.md). It once ended "HRV alone never changes
-    training", a rule that E-S223 (the trials gate on HRV alone) and E-S183 (the headroom gate's one-channel
-    veto) contradict."""
+    """The summary's ``hrv_method`` says how ``hrv_trend`` is computed and what its ``noise_95_ms`` is (D279:
+    its centre, a field the summary carries, its coverage and the shift it still holds), and nothing more: a result
+    states facts, never a rule (CLAUDE.md). It once ended "HRV alone never changes training", a rule that E-S223
+    (the trials gate on HRV alone) and E-S183 (the headroom gate's one-channel veto) contradict."""
     end = date(2026, 7, 10)
     signal = compute_hrv_trend_signal(
         _hrv_series(end, low_days=4), window_start=end - timedelta(days=13), window_end=end,
@@ -450,10 +450,12 @@ def test_the_hrv_method_describes_the_method_and_states_no_rule():
     method = view["hrv_method"]
     assert method == (
         "7d mean ln(HRV) vs non-overlapping prior 28d robust reference; streaks cap at 5d; "
-        "noise_95_ms: where an unchanged athlete's 7d mean falls 95% of the time (independent nights)"
+        "noise_95_ms: range around reference_median_ms holding 95% of unchanged 7d means for independent nights "
+        "(fewer if correlated); 83% of true 0.5-sigma week shifts land inside"
     )
     assert not re.search(r"\b(?:never|alone|training|should|must|needs?)\b", method, re.IGNORECASE)
     assert view["hrv_trend"]["band"] == "low_outside"
+    assert {"reference_median_ms", "noise_95_ms"} <= set(view["hrv_trend"])
 
 
 def test_noise_alone_puts_an_unchanged_week_outside_the_band_on_a_quarter_to_a_third_of_days():
