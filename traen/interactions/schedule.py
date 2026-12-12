@@ -24,15 +24,21 @@ exposure is read first, and a missing answer's mechanism is stated, E-S26):
 
 - ``answered``;
 - ``missing``: asked, no answer — for a daily check-in, and for a session check-in whose
-  session was done (an activity matched to it);
-- ``not_done``: a session check-in whose planned session has no matched activity and no answer.
+  session was done;
+- ``not_done``: a session check-in whose planned session was not done and has no answer.
 
-A session done on another day than planned follows its activity: an answer on the activity's
-day answers the planned day too (a long run planned Sunday and run and answered Saturday is one
-answered day, not an answer and a gap), and a session planned on an earlier day and done today is
-asked today (:func:`asked_today`), so its planned day is not missing while today's card can still
-take the answer. An answer on any day of the window is kept and listed by
-the read whatever this rule says: the athlete's words are never dropped.
+Whether a session was done, and by which activity, is the completion rule's, the week summary's own
+(``traen.plan.completion``, WORKLOG D263): this module only reads it (:func:`_done_on`, which
+:func:`schedule` and :func:`asked_today` both call), over the plan and the activities within the
+rule's reach of the days asked, so a session done across an ISO week's edge is followed here where the
+week summary, which reads one ISO week, does not see it. A session done on another day than planned
+follows its activity: an answer on the activity's day answers the planned day too (a long run planned
+Sunday and run and answered Saturday is one answered day, not an answer and a gap), and a session
+planned on an earlier day and done today is asked today (:func:`asked_today`), so its planned day is
+not missing while today's card can still take the answer. An answer on any day of the window is kept
+and listed by the read whatever this rule says: the athlete's words are never dropped. So when a later
+activity wins the session (a closer fit), the check-in follows it and is asked on its day again, the
+earlier answer still listed (E-S125: an answer belongs to the exposure that completes the session).
 
 No answer is ever read as a zero or as "no symptoms"; this module counts days, it rates nothing.
 """
@@ -43,10 +49,11 @@ import datetime as dt
 from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from traen.db.interactions_models import Answer, Question
+from traen.plan.completion import OFF_DAY_REACH
 
 AskedOn = Literal["daily", "sessions", "not_asked"]
 DayState = Literal["answered", "missing", "not_done"]
@@ -194,31 +201,18 @@ def _matching_sessions(s: Session, question: Question, lo: dt.date, hi: dt.date)
     ]
 
 
-def _done_days(s: Session, sessions: list[object], lo: dt.date, hi: dt.date) -> dict[str, dt.date]:
-    """Each session id among ``sessions`` that an activity is matched to, with the athlete-local day
-    of the earliest such activity. Read over the range widened by a week each side: a session can
-    be done a few days off its planned day."""
-    from traen.db.models import ActivityResult, RawActivity
-    from traen.timezone import athlete_day, utc_bounds_for_local_days
+def _done_on(s: Session, lo: dt.date, hi: dt.date) -> dict[str, dt.date]:
+    """Each planned session dated ``lo`` … ``hi`` that an activity completes, with that activity's day on
+    the athlete's calendar: the completion rule (``traen.plan.completion.completions_between``), the one
+    :func:`schedule` and :func:`asked_today` read. A plan read and an activity read, over the range
+    widened by the rule's reach."""
+    from traen.plan.completion import completions_between
+    from traen.timezone import athlete_day, athlete_zone
 
-    if not sessions:
+    if hi < lo:
         return {}
-    wanted = {row.id for row in sessions}
-    first, last = utc_bounds_for_local_days(lo - dt.timedelta(days=7), hi + dt.timedelta(days=7))
-    rows = s.execute(
-        select(ActivityResult.planned_session_id, RawActivity.completion_claim, ActivityResult.started_at)
-        .join(RawActivity, RawActivity.id == ActivityResult.raw_activity_id)
-        .where(ActivityResult.started_at >= first, ActivityResult.started_at <= last,
-               RawActivity.superseded_by.is_(None),
-               or_(ActivityResult.planned_session_id.is_not(None), RawActivity.completion_claim.is_not(None)))
-    ).all()
-    done: dict[str, dt.date] = {}
-    for row in rows:
-        # A link is the session's own id (traen.plan.match_source).
-        for link in {row.planned_session_id, row.completion_claim} & wanted:
-            day = athlete_day(row.started_at)
-            done[link] = min(done.get(link, day), day)
-    return done
+    zone = athlete_zone()
+    return {sid: athlete_day(done.activity.started_at, zone) for sid, done in completions_between(s, lo, hi).items()}
 
 
 _RANK = {"answered": 2, "missing": 1, "not_done": 0}
@@ -235,7 +229,7 @@ def _session_schedule(
         return Schedule(asked_on="sessions", past=[], next_asked=None)
     matching = _matching_sessions(s, question, lo, last)
     past_sessions = [(day, row) for day, row in matching if day < today]
-    done = _done_days(s, [row for _day, row in past_sessions], lo, min(last, today))
+    done = _done_on(s, lo, min(last, today - dt.timedelta(days=1))) if past_sessions else {}
     by_day: dict[dt.date, AskedDay] = {}
     asked_today_for: set[dt.date] = set()
     for day, row in past_sessions:
@@ -263,17 +257,14 @@ def _session_schedule(
     )
 
 
-#: How far from its planned day a session is looked for when it is run on another day.
-OFF_DAY_REACH = dt.timedelta(days=7)
-
-
 def asked_today(s: Session, question: Question, *, today: dt.date) -> bool:
     """Whether ``today`` is an asked day: what Today shows, and what decides a push.
 
     A session check-in is asked today when a matching session is planned today and was not already
     done on an earlier day, or when a matching session planned on another day of its window was
-    done today (its activity is matched to it): the card follows a session run off its day, as the
-    past days' states do. Reads the plan and the activities within :data:`OFF_DAY_REACH` of today."""
+    done today (:func:`_done_on`): the card follows a session run off its day, as the past days'
+    states do. Only a session within the completion rule's reach of today
+    (``traen.plan.completion.OFF_DAY_REACH``) can be done today, so only those are read."""
     if not question.active_from <= today.isoformat() <= question.active_to:
         return False
     kind = asked_on(question)
@@ -286,7 +277,7 @@ def asked_today(s: Session, question: Question, *, today: dt.date) -> bool:
     matching = _matching_sessions(s, question, lo, hi)
     if not matching:
         return False
-    done = _done_days(s, [row for _day, row in matching], lo, hi)
+    done = _done_on(s, lo, hi)
     for day, row in matching:
         done_on = done.get(row.id)
         if day == today and (done_on is None or done_on >= today):

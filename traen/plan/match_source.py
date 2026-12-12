@@ -41,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from traen.db.coach_models import PlanSession
 from traen.plan.dates import WEEKDAY_INDEX, iso_week_of, week_monday
+from traen.plan.drift import content_minutes
 from traen.plan.loader import load_week_file, load_week_in
 from traen.plan.schema import PlannedSession
 
@@ -90,17 +91,6 @@ def day_of_week(day: str) -> int:
     return _dt.date.fromisoformat(day).weekday()
 
 
-def _duration_minutes(dump: dict[str, Any]) -> float | None:
-    """Best-effort planned duration: general_info first, then OtherSession."""
-    gi = dump.get("general_info") or {}
-    minutes = gi.get("estimated_duration_minutes")
-    if minutes is not None:
-        return float(minutes)
-    if dump.get("duration_minutes") is not None:
-        return float(dump["duration_minutes"])
-    return None
-
-
 def planned_session_to_dict(iso_week: str, session: PlannedSession) -> dict[str, Any]:
     """Convert one stored PlannedSession to the match/comparator dict shape."""
     if not session.id:
@@ -113,7 +103,7 @@ def planned_session_to_dict(iso_week: str, session: PlannedSession) -> dict[str,
         "week_start": week_monday(iso_week),
         "title": session.title,
         "purpose": session.purpose,
-        "duration_minutes": _duration_minutes(dump),
+        "duration_minutes": content_minutes({"prescription": dump}),
         # Full snake_case prescription dump; the comparator reads
         # session_structure, the matcher reads general_info.workout_type and
         # general_info.test_protocol_id.

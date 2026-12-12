@@ -28,7 +28,7 @@ farthest run recorded; and the open goals dated in the week, by id and priority,
 - **Done** is the activities on the athlete's days through today, each sport's minutes and stored
   load summed as the audit's baselines sum them (``traen.analytics.audit.baselines``); the longest
   by its minutes, the farthest run by its recorded distance. A commitment-shaped recording (the
-  week reader's attribution, ``week.commitment_shaped_activity_ids``) counts in the minutes and
+  week reader's attribution, ``completion.commitment_shaped_activity_ids``) counts in the minutes and
   load but is never a longest, as a commitment never is on the planned side.
 - **Rehab** is counted by the dose's one rule (WORKLOG D223, E-S207): a planned strength session
   typed ``rehab`` or ``mobility`` on ``rehab_min`` (``audit.common.row_sport``), and on the done side
@@ -279,7 +279,8 @@ def _kinds(
     ``executed_sessions.activity_kinds`` in a week that holds a rehab session (``rehab``), else the
     commitment-shaped alone, read only when a commitment has a match rule (``matching``)."""
     from traen.analytics.executed_sessions import activity_kinds
-    from traen.analytics.week import commitment_shaped_activity_ids, resolving_session_links
+    from traen.analytics.week import resolving_session_links
+    from traen.plan.completion import commitment_shaped_activity_ids
 
     if rehab:
         return dict(activity_kinds(session, iso_week))

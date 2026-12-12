@@ -7,17 +7,13 @@ import pytest
 from pydantic import ValidationError
 
 from traen.analytics.execution import _session_report
-from traen.analytics.strength_execution import (
-    build_planned_strength_rows,
-    build_strength_execution,
-    performed_set_count,
-)
+from traen.analytics.strength_execution import build_planned_strength_rows, build_strength_execution
 from traen.analytics.week import PlannedSessionEntry
 from traen.db.models import ActivityResult
 from traen.enums import SportType
 from traen.plan.schema import PlannedSession
 from traen.schemas.execution import ExecutionStatus
-from traen.schemas.strength import StrengthCompletionLog, StrengthSetActual
+from traen.schemas.strength import StrengthCompletionLog, StrengthSetActual, performed_set_count
 
 
 def _session() -> PlannedSession:
@@ -344,7 +340,7 @@ def _as_prescribed(set_index: int) -> dict:
     (None, 0),
 ])
 def test_the_sets_done_are_counted_once(log, done):
-    """The week's claim ranks two hand logs by ``performed_set_count`` (WP17, WORKLOG D43): the
+    """The completion rule ranks two hand logs by ``performed_set_count`` (WP17, WORKLOG D43): the
     count the status ladder reads, ``logged_set_count``, on a log of the plan's sets."""
     assert performed_set_count(log) == done
     summary = build_strength_execution(_session(), log)

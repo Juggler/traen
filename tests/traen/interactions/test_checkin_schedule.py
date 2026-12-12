@@ -25,6 +25,7 @@ from traen.db.context import use_athlete
 from traen.db.interactions_models import Answer, Question
 from traen.db.session import open_session
 from traen.db.tenancy import provision_user, use_subject
+from traen.enums import SportType
 from traen.interactions import schedule, store
 from traen.interactions.athlete_input import list_interactions
 from traen.refusal import Refused
@@ -56,22 +57,32 @@ def _week(day: dt.date) -> str:
     return f"{year}-W{week:02d}"
 
 
-def _planned(s, sid: str, day: dt.date, *, sport="run", workout_type="long") -> None:
+def _plan_week(s, day: dt.date) -> str:
     week = _week(day)
     if not s.query(PlanWeek).filter(PlanWeek.iso_week == week).count():
         s.add(PlanWeek(iso_week=week, revision=1))
         s.flush()
+    return week
+
+
+def _planned(s, sid: str, day: dt.date, *, sport="run", workout_type="long", minutes: float | None = None) -> None:
+    week = _plan_week(s, day)
     ordinal = s.query(PlanSession).filter(PlanSession.iso_week == week).count()
+    general_info = {"workout_type": workout_type} | ({"estimated_duration_minutes": minutes} if minutes else {})
     s.add(PlanSession(id=sid, iso_week=week, ordinal=ordinal, day=day.isoformat(), sport=sport,
-                      title=f"{sport} {workout_type}", revision=1,
-                      prescription={"general_info": {"workout_type": workout_type}}))
+                      title=f"{sport} {workout_type}", revision=1, prescription={"general_info": general_info}))
     s.flush()
 
 
-def _done(s, sid: str, day: dt.date) -> None:
+def _done(s, sid: str, day: dt.date, *, minutes: float = 60) -> None:
     """An activity on ``day`` matched to planned session ``sid``."""
-    add_activity(s, dt.datetime.combine(day, dt.time(7), tzinfo=dt.UTC), minutes=60, key=f"g-{sid}-{day}",
+    add_activity(s, dt.datetime.combine(day, dt.time(7), tzinfo=dt.UTC), minutes=minutes, key=f"g-{sid}-{day}",
                  raw_data={"activityType": {"typeKey": "running"}}, title="Long run", planned_session_id=sid)
+
+
+def _ran(s, day: dt.date, *, sport: SportType = SportType.RUN, minutes: float = 60, key: str) -> None:
+    """An activity on ``day`` that no stored link names: the plan was written after it synced."""
+    add_activity(s, dt.datetime.combine(day, dt.time(7), tzinfo=dt.UTC), sport=sport, minutes=minutes, key=key)
 
 
 def _answer(s, qid: str, day: dt.date, value: str = "1") -> None:
@@ -387,13 +398,14 @@ def test_a_session_planned_yesterday_and_run_today_is_asked_today_and_not_yet_mi
     assert (missed.day, missed.state) == (_d(-1), "missing")  # tomorrow, unanswered, it is missed
 
 
-@pytest.mark.parametrize("planned,done,window,today", [
+@pytest.mark.parametrize("planned,done,window,today,done_on", [
     # The window ended on the planned day, and the session was run the day after.
-    (TODAY, _d(1), (_d(-3), TODAY), _d(1)),
-    # Planned further back than asked_today looks (OFF_DAY_REACH), and run today.
-    (_d(-9), TODAY, (_d(-12), _d(5)), TODAY),
-], ids=["window-ended-on-the-planned-day", "planned-beyond-the-reach"])
-def test_a_day_run_today_is_hidden_only_when_asked_today_says_so(aid, planned, done, window, today):
+    (TODAY, _d(1), (_d(-3), TODAY), _d(1), _d(1)),
+    # Planned further back than OFF_DAY_REACH, its link run today: beyond the reach a link completes
+    # nothing (traen.plan.completion), so the day is not done, and nothing hides it.
+    (_d(-9), TODAY, (_d(-12), _d(5)), TODAY, None),
+], ids=["window-ended-on-the-planned-day", "linked-beyond-the-reach"])
+def test_a_day_run_today_is_hidden_only_when_asked_today_says_so(aid, planned, done, window, today, done_on):
     """I-2: the schedule hid a past day whose session was run today by its own test, so a day nothing asked
     today vanished from past and missing_days; it now hides one only when asked_today() asks the check-in."""
     with use_athlete(aid), open_session() as s:
@@ -406,9 +418,10 @@ def test_a_day_run_today_is_hidden_only_when_asked_today_says_so(aid, planned, d
         q = _question(s, qid)
         assert not schedule.asked_today(s, q, today=today)
         (day,) = schedule.schedule(s, q, None, today=today).past
-        assert (day.day, day.state, day.done_on) == (planned, "missing", done)
+        state = "missing" if done_on is not None else "not_done"
+        assert (day.day, day.state, day.done_on) == (planned, state, done_on)
         (check_in,) = list_interactions(s, window[0], today=today).check_ins
-        assert check_in.missing_days == [planned.isoformat()]
+        assert check_in.missing_days == ([planned.isoformat()] if done_on is not None else [])
 
 
 def test_an_ended_session_check_in_carries_no_planning_note(aid):
@@ -417,3 +430,148 @@ def test_an_ended_session_check_in_carries_no_planning_note(aid):
                                     active_to=_d(10).isoformat(), on_session="run/long")["id"]
         ended = tools.update_check_in(qid, end=True)
     assert ended["status"] == "ended" and "note" not in ended
+
+
+# ── which activity completes a session: the week summary's rule (traen.plan.completion, WORKLOG D263) ──
+
+
+@pytest.mark.parametrize("answered", [True, False], ids=["answered-on-the-saturday", "unanswered"])
+def test_a_session_done_across_the_iso_week_edge_follows_its_activity(aid, answered):
+    """Planned Monday 7 September (W37), run and linked the Saturday before (5 September, W36): a stale or
+    legacy link, since no current writer links across the edge. The week summary reads one ISO week, but the
+    check-in follows the link within OFF_DAY_REACH of the session: an answer on the Saturday answers the
+    Monday, and without one the day is missing, never not done."""
+    qid = _long_run_check_in(aid)
+    monday, saturday = dt.date(2026, 9, 7), dt.date(2026, 9, 5)
+    with use_athlete(aid), open_session() as s:
+        _planned(s, "s_long_mon", monday)
+        _done(s, "s_long_mon", saturday)
+        if answered:
+            _answer(s, qid, saturday)
+    with use_athlete(aid), open_session() as s:
+        (day,) = schedule.schedule(s, _question(s, qid), None, today=TODAY).past
+    assert (day.day, day.state, day.done_on) == (monday, "answered" if answered else "missing", saturday)
+
+
+def _commute_rule(s) -> None:
+    """A standing bike commute: any 20-45 minute ride on a weekday is one of its legs."""
+    from traen.coach.commitments import put_commitment
+    from traen.plan.commitments import StandingCommitment
+
+    put_commitment(s, StandingCommitment.model_validate({
+        "label": "Bike commute", "sport": "bike", "active_from": dt.date(2026, 1, 1),
+        "recurrence": {"days": ["mon", "tue", "wed", "thu", "fri"], "times_per_day": 2},
+        "expected": {"duration_minutes": 30.0, "estimated_load": 18.0}, "load_basis": "device",
+        "consumes_availability": False, "match_rule": {"duration_minutes_min": 20, "duration_minutes_max": 45},
+    }))
+
+
+@pytest.mark.parametrize(("sport", "minutes", "state"), [
+    ("run", 55, "missing"),
+    ("bike", 32, "not_done"),
+], ids=["a-same-day-run", "a-commute-ride"])
+def test_a_session_no_link_names_is_done_by_a_same_day_same_sport_activity(aid, sport, minutes, state):
+    """The plan was written after the activity synced, so no stored link names the session: the week summary
+    infers it done by a same-day activity of its sport, and so does the check-in (a missing answer, not a
+    session not done). A commitment-shaped activity, a commute ride, never completes a planned session."""
+    wednesday = dt.date(2026, 9, 9)
+    with use_athlete(aid), open_session() as s:
+        _commute_rule(s)
+        _planned(s, f"s_{sport}_wed", wednesday, sport=sport, workout_type="easy" if sport == "run" else "endurance")
+        _ran(s, wednesday, sport=SportType(sport), minutes=minutes, key=f"g-{sport}-wed")
+    with use_subject(EMAIL):
+        qid = tools.create_check_in(f"Legs after the {sport}, 0-10?", "scale_0_10", active_from="2026-09-07",
+                                    active_to="2026-09-30", on_session=sport)["id"]
+    with use_athlete(aid), open_session() as s:
+        (day,) = schedule.schedule(s, _question(s, qid), None, today=TODAY).past
+    assert (day.day, day.state, day.done_on) == (wednesday, state, None)
+
+
+def test_two_activities_linked_to_one_session_the_planned_day_wins(aid):
+    """The sync can link two runs to one session (the day before, date-shifted, and the planned day): the
+    planned day's claims it, as in the week summary, so the session was done on its day."""
+    qid = _long_run_check_in(aid)
+    wednesday = dt.date(2026, 9, 9)
+    with use_athlete(aid), open_session() as s:
+        _planned(s, "s_long_wed", wednesday)
+        _done(s, "s_long_wed", wednesday - dt.timedelta(days=1))
+        _done(s, "s_long_wed", wednesday)
+    with use_athlete(aid), open_session() as s:
+        (day,) = schedule.schedule(s, _question(s, qid), None, today=TODAY).past
+    assert (day.day, day.state, day.done_on) == (wednesday, "missing", None)
+
+
+def test_today_is_asked_when_the_planned_day_claimant_of_todays_session_is_today(aid):
+    """Today's session, linked by yesterday's run and by today's: today's claims it, so it was not done
+    before its day and Today asks the check-in."""
+    qid = _long_run_check_in(aid)
+    with use_athlete(aid), open_session() as s:
+        _planned(s, "s_long_today", TODAY)
+        _done(s, "s_long_today", _d(-1))
+        _done(s, "s_long_today", TODAY)
+    with use_athlete(aid), open_session() as s:
+        assert schedule.asked_today(s, _question(s, qid), today=TODAY)
+        assert [q["id"] for q in store.get_state(s, TODAY.isoformat())["due_questions"]] == [qid]
+
+
+@pytest.mark.parametrize(("off", "state"), [(7, "missing"), (8, "not_done")], ids=["7-days-off", "8-days-off"])
+def test_a_link_completes_its_session_within_seven_days_of_its_day(aid, off, state):
+    """OFF_DAY_REACH (E-S251): a link 7 days from its session's day completes it, so the unanswered day is
+    missing; 8 days off the link dangles, and the day reads not done."""
+    qid = _long_run_check_in(aid)
+    ran = _d(-1)
+    planned = ran - dt.timedelta(days=off)
+    with use_athlete(aid), open_session() as s:
+        _planned(s, "s_long_off", planned)
+        _done(s, "s_long_off", ran)
+    with use_athlete(aid), open_session() as s:
+        (day,) = schedule.schedule(s, _question(s, qid), None, today=TODAY).past
+    assert (day.day, day.state, day.done_on) == (planned, state, ran if state == "missing" else None)
+
+
+def test_a_session_moved_beyond_the_reach_of_its_linked_activity_reads_not_done(aid):
+    """A stale link: the long run planned on Sunday 30 August was run and linked that day, and the session
+    was then moved to Wednesday 9 September, 10 days on (a row edit here: the past/done guard refuses it).
+    Beyond OFF_DAY_REACH the link completes nothing: the Wednesday reads not done, the Sunday is not asked."""
+    qid = _long_run_check_in(aid)
+    sunday, wednesday = dt.date(2026, 8, 30), dt.date(2026, 9, 9)
+    with use_athlete(aid), open_session() as s:
+        _planned(s, "s_long_moved", sunday)
+        _done(s, "s_long_moved", sunday)
+    with use_athlete(aid), open_session() as s:
+        (day,) = schedule.schedule(s, _question(s, qid), None, today=TODAY).past
+        assert (day.day, day.state) == (sunday, "missing")
+        row = s.query(PlanSession).filter(PlanSession.id == "s_long_moved").one()
+        row.iso_week, row.day, row.ordinal = _plan_week(s, wednesday), wednesday.isoformat(), 0
+        s.flush()
+    with use_athlete(aid), open_session() as s:
+        (day,) = schedule.schedule(s, _question(s, qid), None, today=TODAY).past
+    assert (day.day, day.state, day.done_on) == (wednesday, "not_done", None)
+
+
+def test_a_later_closer_fit_takes_the_session_and_the_check_in_asks_again_keeping_the_answer(aid):
+    """WORKLOG D263, E-S125: a 60-minute run planned Wednesday; a 40-minute run on Tuesday linked to it and
+    answered on Tuesday; then a 60-minute run today, Thursday, linked to it. Both are off the day, so the
+    closer duration wins: today's run completes the session, the check-in is asked again today, and the
+    Tuesday answer stays stored and listed."""
+    qid = _long_run_check_in(aid)
+    tuesday, wednesday = _d(-2), _d(-1)
+    with use_athlete(aid), open_session() as s:
+        _planned(s, "s_long_wed", wednesday, minutes=60)
+        _done(s, "s_long_wed", tuesday, minutes=40)
+        _answer(s, qid, tuesday)
+    with use_athlete(aid), open_session() as s:
+        q = _question(s, qid)
+        (day,) = schedule.schedule(s, q, None, today=TODAY).past
+        assert (day.day, day.state, day.done_on) == (wednesday, "answered", tuesday)
+        assert not schedule.asked_today(s, q, today=TODAY)
+        _done(s, "s_long_wed", TODAY, minutes=60)
+    with use_athlete(aid), open_session() as s:
+        q = _question(s, qid)
+        assert schedule.asked_today(s, q, today=TODAY)
+        assert [due["id"] for due in store.get_state(s, TODAY.isoformat())["due_questions"]] == [qid]
+        assert schedule.schedule(s, q, None, today=TODAY).past == []  # Wednesday waits on today's answer
+        view = list_interactions(s, _d(-7), today=TODAY)
+    (check_in,) = view.check_ins
+    assert (check_in.missing_days, check_in.not_done_days) == ([], [])
+    assert [(a.question_id, a.date) for a in view.answers] == [(qid, tuesday.isoformat())]

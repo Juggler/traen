@@ -7,9 +7,9 @@ coordinates and stable exercise identity needed for an exact comparison.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 StrengthSetStatus = Literal["as_prescribed", "done", "skipped"]
 StrengthLoadUnit = Literal["kg", "lb", "bodyweight", "assisted"]
@@ -168,6 +168,34 @@ def validate_unique_strength_set_coordinates(values: list[StrengthSetActual]) ->
     keys = [(value.block_index, value.item_index, value.set_index) for value in values]
     if len(keys) != len(set(keys)):
         raise ValueError("strength set coordinates must be unique")
+
+
+#: A set the athlete did: performed, or done as prescribed. A skipped set is not done (WORKLOG D40).
+#: Every count of the sets done reads this: the strength summary's ``logged_set_count``, which the
+#: status ladder judges a session by (``traen.analytics.strength_execution``), and
+#: :func:`performed_set_count`, which the completion rule ranks two hand logs of one session by
+#: (``traen.plan.completion``).
+PERFORMED: frozenset[StrengthSetStatus] = frozenset({"done", "as_prescribed"})
+
+
+def valid_actuals(raw_actuals: list[dict[str, Any]] | None) -> list[StrengthSetActual]:
+    """A stored set log's entries that still validate, in order; the query snapshot's ``strength_sets`` reads
+    an unplanned log through it (WORKLOG D257)."""
+    actuals: list[StrengthSetActual] = []
+    for value in raw_actuals or []:
+        try:
+            actuals.append(StrengthSetActual.model_validate(value))
+        except ValidationError:
+            # Stored JSON can outlive a boundary revision. Keep the plan/read
+            # surface available and ignore only the malformed historical row.
+            continue
+    return actuals
+
+
+def performed_set_count(raw_actuals: list[dict[str, Any]] | None) -> int:
+    """How many of a stored set log's entries were done (:data:`PERFORMED`); a malformed entry
+    counts for nothing, as ``strength_execution.build_strength_execution`` reads it."""
+    return sum(actual.status in PERFORMED for actual in valid_actuals(raw_actuals))
 
 
 class StrengthCompletionLog(BaseModel):

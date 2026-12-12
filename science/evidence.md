@@ -987,8 +987,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Strength:** none
 - **Checked:** 2026-11-21, by sport-science-reviewer, for plan-store package 2 (week_volume)
 - **Used in:** the week-volume printer (`traen/analytics/plan_measures.py`: `print_week_volume`, with
-  `week.commitment_shaped_activity_ids`); the session write's dose, planned load by basis and no cross-sport total
-  (`estimator.load_basis`, `SportRamp.planned_load_by_basis`, `traen/coach/dose.py`); `week_review`'s planned
+  `completion.commitment_shaped_activity_ids`); the session write's dose, planned load by basis and no cross-sport
+  total (`estimator.load_basis`, `SportRamp.planned_load_by_basis`, `traen/coach/dose.py`); `week_review`'s planned
   load per sport (`traen/coach/week_sports.py`, WORKLOG D232); **Status:** current
 
 ### E-S101: A training best effort is not a maximal test; the 84-day window has no source
@@ -1201,8 +1201,13 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Claim:** the OSTRC-O2/H2 questionnaires ask about participation first. Under gatekeeper logic "could not participate" is its own answer (severity 100), distinct from no answer, so symptom data are read against exposure. Daily monitoring "will also increase the demand on the athletes, and response rates and accuracy may decline over time"; missing data is listed first among the challenges of longitudinal analysis. A session check-in therefore reports a planned session that was not done apart from a done session with no answer.
 - **Source:** [Clarsen et al. 2020](sources/clarsen-2020-ostrc-update.md)
 - **Strength:** consensus (expert panel update of a validated instrument; weekly elite-sport registries)
-- **Checked:** 2026-11-23, by sport-science-reviewer, for the check-in schedule pre review (full text)
-- **Used in:** `traen/interactions/schedule.py` (`missing` vs `not_done`), `list_interactions` (`not_done_days`); **Status:** current
+- **Checked:** 2026-11-23, by sport-science-reviewer, for the check-in schedule pre review (full text); 2026-12-12,
+  by sport-science-reviewer, D263 post review (source note re-used, not re-read)
+- **Used in:** `traen/interactions/schedule.py` (`missing` vs `not_done`; whether and on which day a session was done
+  is the completion rule's, `traen/plan/completion.py` `completions_between`, the week summary's rule followed within
+  `OFF_DAY_REACH` (E-S251), read by `_done_on` for `schedule` and `asked_today`, WORKLOG D263), `list_interactions`
+  (`not_done_days`); **Status:** current
+
 ### E-S126: Self-reported body weight tends to read low
 - **Claim:** across populations, self-reports understate weight and overstate height against measurement. No pooled size was read. A declared weight is labelled as declared and is never the measured mean.
 - **Source:** [Connor Gorber 2007](sources/connor-gorber-2007-self-report-vs-measured.md)
@@ -2823,3 +2828,17 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/zone_defaults.py` (`SWIM_PACE_DEFAULTS`: Endurance/Tempo at 0.90),
   `traen/analytics/prescription/analysis.py` (`_effective`: a swim aerobic_endurance reading tempo is quality), WORKLOG
   D256; **Status:** current; refines E-S249
+
+### E-S251: A stored link completes a planned session within 7 days of its day, a named heuristic
+- **Claim:** an activity's stored link completes the session it names when the activity's athlete day is within 7 days
+  of the session's day; further off, the link dangles and the activity is read as unlinked. No source defines a day
+  window for when a planned session counts as done: adherence studies count sessions completed per period. The writers
+  link at most a day off and inside the ISO week (the sync's DATE_SHIFTED; a tick on the session's own day;
+  `log_activity` names none), so the reach only stops a stale link (a session moved after its activity linked) from
+  completing it. Seven days is one microcycle and OSTRC's participation window (E-S125), the nearest anchor.
+- **Source:** [Clarsen 2020](sources/clarsen-2020-ostrc-update.md) (the 7-day window only)
+- **Strength:** none (product heuristic)
+- **Checked:** 2026-12-12, by sport-science-reviewer, for the D263 post review (search snippets only; no day-window
+  source found)
+- **Used in:** `traen/plan/completion.py` (`OFF_DAY_REACH`, `completions`, `completions_between`),
+  `traen/interactions/schedule.py` (`asked_today`'s reach); **Status:** current

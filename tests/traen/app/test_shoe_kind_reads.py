@@ -37,9 +37,11 @@ from traen.db.tenancy import provision_user
 #: the card draws (42 to 43; none with no run or ride, as with no shoes). Two more on Today and the
 #: snapshot since D221: the Overnight panel and the body cards read the role's grant on the plan store,
 #: then the recorded illnesses (today 25 to 27, snapshot 43 to 45; with no shoes 21 to 23, 28 to 30).
-WITH_SHOES = {"today": 27, "session": 21, "snapshot": 45, "shoes": 15}
+#: One fewer on a session since one completion rule (D263), measured
+#: (session 21 to 20; with no shoes 18 to 17).
+WITH_SHOES = {"today": 27, "session": 20, "snapshot": 45, "shoes": 15}
 #: The same pages for an athlete with no shoes.
-NO_SHOES = {"today": 23, "session": 18, "snapshot": 30, "shoes": 5}
+NO_SHOES = {"today": 23, "session": 17, "snapshot": 30, "shoes": 5}
 
 PAGES = {"today": "/api/today", "session": "/api/plan/sessions/s_fri0000042", "snapshot": "/api/snapshot",
          "shoes": "/api/shoes"}
