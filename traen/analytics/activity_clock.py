@@ -10,11 +10,13 @@
   (``ManualActivityLog.start_time`` None) is stored at local noon, a placeholder that keeps it on its day
   (``ManualActivityLog.started_at_utc``), not a time it happened. It has neither a start nor an end on the
   clock, and every reader of a clock time leaves it out: the overview's daily ``end`` and its sessions'
-  ``start``, the evening's last finish (``evening_finish``), ``session_context``'s ``started_at`` and the query
-  snapshot's ``start_local`` and ``end_local``. Every Garmin row, a session typed into Garmin Connect included,
-  has its clock time.
+  ``start``, the evening's last finish (``evening_finish``), ``session_context``'s ``started_at``, the query
+  snapshot's ``start_local`` and ``end_local`` and ``recent_activities``' ``start``. Every Garmin row, a session
+  typed into Garmin Connect included, has its clock time.
 - **One read** (:func:`raw_clocks`): what the raw rows say of both, two light columns each; the overview, the
-  query snapshot, the evening's last finish and ``session_context`` read it, and nothing else.
+  query snapshot, the evening's last finish and ``session_context`` read it. ``recent_activities`` needs no end,
+  so it reads the stated start time and the provider in its page's own query
+  (``activity_view.list_recent_activities``) and judges them by :func:`untimed`, the one rule.
 - **On the athlete's clock** (:func:`clock_text`): ``HH:MM``, with ``+1`` when it ended on a day after the one
   given (a swim from 23:10 to 00:20 ends ``00:20+1``).
 """

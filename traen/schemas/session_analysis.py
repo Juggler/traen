@@ -1071,11 +1071,7 @@ class ContextAthleteWords(BaseModel):
 
     model_config = _CFG
 
-    session_report: dict[str, Any] | None = Field(
-        default=None,
-        description="The post-session record, as shown; its fuelling block carries the matched session's "
-        "prescribed dose first, as `prescribed`, when the session prescribes one.",
-    )
+    session_report: dict[str, Any] | None = Field(default=None, description="The post-session record, as shown.")
     # The ratings the record does not hold, as week_review(detail)'s `report` serves them
     # (`efficiency.effort_beyond_record`, D275): the watch's or a self-report's log.
     rpe: float | None = Field(default=None, description="1-10, where the record holds no session_rpe.")

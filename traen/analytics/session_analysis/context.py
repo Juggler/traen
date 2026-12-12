@@ -46,13 +46,12 @@ A self-report or import given no clock time is stored at a noon placeholder
 is left out (WORKLOG D237).
 
 What was planned sits beside what was done (WORKLOG D275): the matched session's whole
-prescription, verbatim (a strength session's blocks and program, an ``other`` session's
-activity type, effort and minutes, every sport's description and fuelling dose); where it
-prescribes fuelling and the post-session record holds an intake, the dose is that record's
-fuelling block's first entry, ``prescribed``, as ``week_review(detail)`` lays it beside
-``recorded``, the record's duration band kept as it is there; and the ratings the record does
-not hold, each with its source (``efficiency.effort_beyond_record``, week_review(detail)'s
-``report`` rule).
+prescription, verbatim, in ``planned`` (a strength session's blocks and program, an ``other``
+session's activity type, effort and minutes, every sport's description and fuelling dose),
+and in ``athlete_words`` only what the athlete and their devices said: the post-session
+record as written (its fuelling the intake alone, the dose staying the plan's) and the
+ratings the record does not hold, each with its source (``efficiency.effort_beyond_record``,
+week_review(detail)'s ``report`` rule).
 """
 
 from __future__ import annotations
@@ -402,13 +401,6 @@ def _words_section(session: Session, subject: SessionSubject, as_of: dt.date) ->
     raw = subject.raw
     report = reports_by_raw_id(session, [raw.id]).get(raw.id)
     report_view = build_view(session, raw, report).agent_view() if report is not None else None
-    # The plan's dose beside the intake, first, as week_review(detail) sets `fuelling.prescribed` beside
-    # `recorded` (`execution._session_report`): the record's duration band is a consensus reference, never
-    # the plan, and it stays as it does there.
-    dose = getattr(subject.planned.prescription, "fuelling", None) if subject.planned is not None else None
-    if report_view is not None and dose is not None and "fuelling" in report_view:
-        report_view["fuelling"] = {"prescribed": dose.model_dump(mode="json", exclude_none=True),
-                                   **report_view["fuelling"]}
     comments: list[ContextComment] = []
     planned_id = subject.planned.id if subject.planned is not None else None
     if planned_id:

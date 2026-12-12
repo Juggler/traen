@@ -62,9 +62,9 @@ _CHANNELS_DESC = "hr, power, speed, cadence, altitude, gct, …"
 # stored load scores, unscored sessions counted apart); the morning-of and
 # morning-after wellness (the overnight HRV, resting HR and sleep duration, D234), each
 # metric against its chronic median, or not_observed; the athlete's words
-# verbatim (the post-session record, its fuelling with the prescribed dose beside the
-# intake, the ratings it does not hold from the watch or a log, the row's notes, the
-# comments on the planned session); and the newest three comparable sessions by
+# verbatim (the post-session record, the ratings it does not hold from the watch or a
+# log, the row's notes, the comments on the planned session; the prescribed fuelling
+# dose is the planned prescription's alone); and the newest three comparable sessions by
 # structure signature (session_history's read — an empty list under status
 # "carried" means none in the window, never "not looked"). Each section carries its
 # provenance; `not_carried` names what it leaves to other reads; an unknown or

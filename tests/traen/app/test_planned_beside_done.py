@@ -10,12 +10,14 @@ session's report and kept only its comparison. Every test drives the handler ``/
 invented values (D189):
 
 - ``session_context`` on a strength session, an ``other`` session and a ride with a fuelling plan
-  and a session report: the whole prescription, the prescribed dose beside the intake, the
-  distance, and the watch's effort and feel where the record holds none.
+  and a session report: the whole prescription (the fuelling dose there alone, never copied into
+  the athlete's words), the distance, and the watch's effort and feel where the record holds none.
 - ``activity_detail`` on a matched and an unmatched activity: the planned session's id, purpose,
-  status and the adherence facts its report computed, and nothing for the unmatched one.
+  status and the deltas and flags its report computed, the comparator's score and verdict left to
+  ``interval_adherence``, and nothing for the unmatched one.
 - ``recent_activities`` on a double day (two runs, one planned): the local start time and the
-  session each completes, by the completion rule week_review reads (D263).
+  session each completes, by the completion rule week_review applies one ISO week at a time
+  (D263), a stale link across a week's edge included.
 """
 
 from __future__ import annotations
@@ -52,6 +54,7 @@ OTHER_KEY = "21900000702"
 RIDE_KEY = "21900000703"
 MORNING_RUN_KEY = "21900000704"
 EVENING_RUN_KEY = "21900000705"
+STALE_LINK_KEY = "21900000706"
 
 _W41 = """\
 iso_week: "2026-W41"
@@ -219,7 +222,7 @@ def test_an_other_session_carries_its_activity_type_effort_and_minutes(athlete):
     assert planned["estimated_minutes"] == 30.0
 
 
-def test_a_ride_shows_its_prescribed_fuelling_beside_the_intake(athlete):
+def test_a_rides_fuelling_dose_is_the_prescriptions_and_the_record_holds_the_intake(athlete):
     context = _mcp("session_context", activity_key=RIDE_KEY)
 
     planned = context["planned"]
@@ -228,17 +231,16 @@ def test_a_ride_shows_its_prescribed_fuelling_beside_the_intake(athlete):
     dose = {"carbs_g_per_h": {"min": 60.0, "max": 80.0}, "fluid_ml_per_h": {"min": 500.0, "max": 750.0}}
     assert planned["prescription"]["fuelling"] == dose
 
+    # The athlete's words hold what was said: the record's intake and its duration band, never the plan's
+    # dose, which is said once, in the prescription.
     fuelling = context["athlete_words"]["session_report"]["fuelling"]
-    # The plan's dose first, beside the intake and ahead of the duration band, as week_review(detail) sets
-    # `fuelling.prescribed` beside `recorded`; the band stays, as it does there.
-    assert list(fuelling)[0] == "prescribed" and fuelling["prescribed"] == dose
+    assert "prescribed" not in fuelling
     assert (fuelling["carbs_g"], fuelling["carbs_g_per_h"], fuelling["fluid_ml_per_h"]) == (120.0, 48.0, 600.0)
     band, reference = fuelling_band(150 * 60)
     assert (fuelling["band"], fuelling["band_reference"]) == (band.value, reference)
     review = _mcp("week_review", iso_week="2026-W42", detail=True)
     [ride] = [s for s in review["planned"]["sessions"] if s["session_id"] == RIDE]
-    assert ride["fuelling"]["prescribed"] == fuelling["prescribed"]
-    assert ride["fuelling"]["recorded"] == {k: v for k, v in fuelling.items() if k != "prescribed"}
+    assert (ride["fuelling"]["prescribed"], ride["fuelling"]["recorded"]) == (dose, fuelling)
 
 
 def test_the_activity_carries_its_distance_and_the_watchs_effort_where_the_record_holds_none(athlete):
@@ -302,9 +304,10 @@ def test_a_matched_activity_names_its_planned_session_status_and_adherence(athle
         "activity_key", "date", "sport", "title", "minutes", "km", "load", "tier", "intervals", "rpe", "rpe_source"}
 
 
-def test_where_the_comparator_applied_its_score_and_verdict_stand_beside_the_status():
-    """The 5 x 5 threshold ride (``session_analysis_fixtures``): the reps were compared, and the
-    planned session carries the comparator's own headline, the same as interval_adherence holds."""
+def test_where_the_comparator_applied_its_score_and_verdict_are_said_once_in_interval_adherence():
+    """The 5 x 5 threshold ride (``session_analysis_fixtures``): the reps were compared. The planned
+    session carries the status week_review prints, and the comparator's headline stays in
+    interval_adherence alone, the same score and verdict week_review(detail) prints."""
     with time_machine.travel(fx.CLOCK, tick=False):
         fx.seed_five_by_five()
     detail = mcp_call(fx.SUBJECT, "activity_detail", {"activity_key": fx.KEY}, clock=fx.CLOCK)
@@ -312,13 +315,12 @@ def test_where_the_comparator_applied_its_score_and_verdict_stand_beside_the_sta
     planned = detail["planned_session"]
     assert (planned["session_id"], planned["title"], planned["date"]) == (
         fx.PLANNED_SESSION_ID, "5x5 threshold", fx.DAY.isoformat())
+    assert not {"adherence_score", "adherence_verdict"} & set(planned)
     adherence = detail["interval_adherence"]
     assert adherence["applicable"] is True
-    assert (planned["adherence_score"], planned["adherence_verdict"]) == (
-        adherence["adherence_score"], adherence["verdict"])
     review = mcp_call(fx.SUBJECT, "week_review", {"iso_week": fx.ISO_WEEK, "detail": True}, clock=fx.CLOCK)
     [ride] = [s for s in review["planned"]["sessions"] if s["session_id"] == fx.PLANNED_SESSION_ID]
-    assert (planned["status"], planned["adherence_score"], planned["adherence_verdict"]) == (
+    assert (planned["status"], adherence["adherence_score"], adherence["verdict"]) == (
         ride["status"], ride["adherence_score"], ride["adherence_verdict"])
 
 
@@ -353,6 +355,28 @@ def test_each_rows_session_is_the_one_week_review_counts(athlete):
             for activity in day["activities"]:
                 reviewed[activity["activity_key"]] = activity.get("session_id")
     assert listed == reviewed and len(listed) == 5
+
+
+def test_a_stale_link_across_a_weeks_edge_completes_what_week_review_says(athlete):
+    """A Monday run whose stored link names the Sunday session of the week before (a link left
+    stale): week_review hands the rule one ISO week, so the link claims nothing in the Monday's week
+    and the Sunday session is completed by the run of its own day. recent_activities, activity_detail
+    and week_review name the same session on every activity, by construction."""
+    with use_athlete(athlete), open_session() as s:
+        add_activity(s, _local(12, 6, 45), key=STALE_LINK_KEY, sport=SportType.RUN, minutes=45,
+                     distance_km=9.1, load_score=50.0, planned_session_id=RUN, title="Monday run")
+
+    listed = {row["activity_key"]: row["session_id"] or None for row in _rows(_mcp("recent_activities", limit=10))}
+    reviewed: dict[str, str | None] = {}
+    for week in ("2026-W41", "2026-W42"):
+        for day in _mcp("week_review", iso_week=week)["days"]:
+            for activity in day["activities"]:
+                reviewed[activity["activity_key"]] = activity.get("session_id")
+    detailed = {key: (_mcp("activity_detail", activity_key=key).get("planned_session") or {}).get("session_id")
+                for key in listed}
+
+    assert (listed[STALE_LINK_KEY], listed[MORNING_RUN_KEY]) == (None, RUN)
+    assert listed == reviewed == detailed and len(listed) == 6
 
 
 def test_a_self_report_given_no_clock_time_lists_no_start(athlete):

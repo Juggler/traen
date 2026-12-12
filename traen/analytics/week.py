@@ -46,7 +46,7 @@ from traen.analytics.wellness_view import (
 )
 from traen.db.models import ActivityResult, RawActivity, WellnessMetric, WellnessStatus
 from traen.memo import memoized
-from traen.plan.completion import PlannedRef, completions
+from traen.plan.completion import Completion, PlannedRef, completions
 from traen.plan.dates import WEEKDAY_NAMES, iso_week_of, monday_of, week_monday, week_span
 from traen.plan.loader import PlanLoadError
 from traen.plan.match_source import prescribed_sessions_for_date
@@ -562,6 +562,21 @@ def resolving_session_links(activities: list[ActivityResult], monday: datetime.d
     return _week_links(activities, session_dicts)
 
 
+def week_completions(
+    session: Session, session_dicts: list[dict], monday: datetime.date, activities: list[ActivityResult],
+) -> dict[str, Completion]:
+    """Which activity completes each session of one ISO week: the completion rule
+    (``traen.plan.completion``) handed that week's sessions (``prescribed_sessions_for_date``'s dicts, the
+    week starting ``monday``) and its activities, so a link to a session outside the week claims nothing.
+    The week summary reads it, and so does ``recent_activities``' session column
+    (``activity_view._completed_sessions``), one week at a time, so the two agree on every activity."""
+    return completions(session, [
+        PlannedRef(s["id"], monday + datetime.timedelta(days=s["day_of_week"]), s["session_type"],
+                   s.get("duration_minutes"))
+        for s in session_dicts
+    ], activities)
+
+
 def _build_planned_summary(
     session: Session,
     activities: list[ActivityResult],
@@ -599,13 +614,7 @@ def _build_planned_summary(
     day_by_date: dict[datetime.date, DayEntry] = {d.date: d for d in days}
     planned_ids = {s["id"] for s in session_dicts}
 
-    # Which activity completes each session is the completion rule's (traen.plan.completion), handed this
-    # ISO week's sessions and activities: a link to a session outside the week claims nothing here.
-    done = completions(session, [
-        PlannedRef(s["id"], monday + datetime.timedelta(days=s["day_of_week"]), s["session_type"],
-                   s.get("duration_minutes"))
-        for s in session_dicts
-    ], activities)
+    done = week_completions(session, session_dicts, monday, activities)
     entry_by_id: dict[str, ActivityResult] = {sid: c.activity for sid, c in done.items()}
     inferred_ids = {sid for sid, c in done.items() if c.inferred}
 

@@ -60,7 +60,7 @@ from traen.db.models import ATHLETE_FLAGGED, ActivityResult, ActivitySplit, Acti
 from traen.enums import HrSource, LoadBasis, SportType
 from traen.schemas.activity_detail import is_activity_key
 from traen.swim_load import SWIM_TSS_PER_HOUR, swim_load
-from traen.timezone import athlete_day, athlete_local, utc_bounds_for_local_days
+from traen.timezone import athlete_day, athlete_local, athlete_zone, utc_bounds_for_local_days
 from traen.transformers.base import RICH_FIELDS, lap_splits, length_splits
 from traen.transformers.garmin import is_trail_run
 
@@ -278,8 +278,9 @@ def list_recent_activities(
     a read per row is the launch slowness of #154 again. So do the pairs that may be one
     session counted twice (:func:`_double_count_partners`): one read, two when the page's
     days hold a self-report; and the session each row completes (:func:`_completed_sessions`):
-    one plan read and one activity read. Each row's clock time comes off the raw row in the
-    page's own query.
+    one plan read and one activity read over the ISO weeks the page touches. Each row's start
+    comes off the raw row in the page's own query: ``raw_data.start_time`` and the provider,
+    which ``activity_clock.untimed`` reads as no clock time.
     """
     from traen.interactions.session_report import reports_by_raw_id
 
@@ -313,18 +314,42 @@ def list_recent_activities(
 
 
 def _completed_sessions(session: Session, activities: list[ActivityResult]) -> dict:
-    """``{analytics id -> the s_ id of the planned session it completes}`` over a page of activities, by
-    the completion rule (``traen.plan.completion.completions_between``, D263): one plan read and one
-    activity read over the page's days widened by the rule's reach, so a session any row completes is in
-    the answer. The rule reads the range at once where week_review hands it one ISO week, so the two
-    differ only on a stale link across a week's edge (``traen.plan.completion``)."""
-    from traen.plan.completion import OFF_DAY_REACH, completions_between
+    """``{analytics id -> the s_ id of the planned session it completes}`` over a page of activities: the
+    completion rule (D263) handed one ISO week at a time, as the week summary hands it
+    (``week.week_completions``), so a row names the session ``week_review`` and ``activity_detail`` name, a
+    stale link across a week's edge included. Reads the plan of the ISO weeks the page touches in one read
+    (``match_source.prescribed_sessions_of_weeks``) and every activity of the weeks that hold a session in
+    one more, the rule's columns only, so the cost follows the page and not the span it covers; the rule
+    then reads the standing commitments for a week with an activity left to infer, and the raw rows on a
+    full tie (``traen.plan.completion``)."""
+    from sqlalchemy import or_
+    from sqlalchemy.orm import load_only
 
-    if not activities:
+    from traen.analytics.week import week_completions
+    from traen.plan.completion import RULE_COLUMNS
+    from traen.plan.dates import iso_week_of, week_span
+    from traen.plan.match_source import prescribed_sessions_of_weeks
+
+    zone = athlete_zone()
+    touched = {iso_week_of(athlete_day(a.started_at, zone)) for a in activities}
+    planned = {week: dicts for week, dicts in prescribed_sessions_of_weeks(session, touched).items() if dicts}
+    if not planned:
         return {}
-    days = [athlete_day(a.started_at) for a in activities]
-    done = completions_between(session, min(days) - OFF_DAY_REACH, max(days) + OFF_DAY_REACH)
-    return {completion.activity.id: session_id for session_id, completion in done.items()}
+    spans = {week: week_span(week) for week in planned}
+    windows = [utc_bounds_for_local_days(monday, sunday, zone) for monday, sunday in spans.values()]
+    week_rows: dict[str, list[ActivityResult]] = {}
+    for a in session.execute(
+        select(ActivityResult)
+        .where(or_(*(ActivityResult.started_at.between(lo, hi) for lo, hi in windows)))
+        .options(load_only(*RULE_COLUMNS))
+        .order_by(ActivityResult.started_at)
+    ).scalars():
+        week_rows.setdefault(iso_week_of(athlete_day(a.started_at, zone)), []).append(a)
+    return {
+        completion.activity.id: session_id
+        for week, dicts in planned.items()
+        for session_id, completion in week_completions(session, dicts, spans[week][0], week_rows.get(week, [])).items()
+    }
 
 
 def _double_count_partners(session: Session, started: list) -> dict[str, str]:
@@ -513,9 +538,9 @@ def _matched_comparison(a: ActivityResult, report: SessionExecutionReport | None
 def _planned_session(report: SessionExecutionReport | None) -> dict | None:
     """The planned session the activity completed, from its summary report (:func:`_matched_report`,
     WORKLOG D276): the session's id, day, title and purpose, its ``status`` (the status ladder's own
-    word: completed, partial or modified), the planned-vs-done ``deltas`` and ``flags`` the report
-    computed, and the comparator's ``adherence_score`` and ``adherence_verdict`` where it applied.
-    Facts the report holds, no word of its own; None when no session matched."""
+    word: completed, partial or modified), and the planned-vs-done ``deltas`` and ``flags`` the report
+    computed. The comparator's score and verdict are the detail's ``interval_adherence``, said once
+    there. Facts the report holds, no word of its own; None when no session matched."""
     if report is None:
         return None
     view = {
@@ -526,8 +551,6 @@ def _planned_session(report: SessionExecutionReport | None) -> dict | None:
         "status": report.status.value,
         "deltas": [d.model_dump(mode="json", exclude_none=True) for d in report.deltas],
         "flags": report.flags,
-        "adherence_score": report.adherence_score,
-        "adherence_verdict": report.adherence_verdict,
     }
     return {key: value for key, value in view.items() if value not in (None, [])}
 
