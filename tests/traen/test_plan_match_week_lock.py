@@ -41,6 +41,7 @@ from traen.interactions.session_report_write import put_session_report
 from traen.schemas.manual_activity import ManualActivityLog
 from traen.schemas.plan_sessions import SessionPut
 from traen.schemas.session_report import SessionReportPatch
+from traen.sync.activity_flags import FlagRequest, flag_activity
 from traen.sync.manual import log_manual_activity, materialize_completion, remove_completion
 from traen.sync.service import SyncService
 
@@ -316,3 +317,30 @@ def test_a_tick_waits_for_its_week_before_it_holds_what_an_untick_left(clock):
     assert waited, "the tick did not wait for its session's week"
     assert detached_free, "the tick held the detached record while it waited for the week"
     assert out == [True]
+
+
+def test_a_flag_on_a_self_report_waits_for_its_week_before_it_holds_the_raw(clock):
+    """The operator's flag retransforms the activity it names, which for a self-report takes its week. It
+    takes the week before the raw's lock: a tick or a record write holds that week when it rewrites the same
+    raw, so a flag holding the raw while it waited for the week could deadlock with it."""
+    key = _log_run()
+    with use_athlete(_athlete()), session_scope(get_engine()) as holder:
+        assert scoped.lock_week(holder, WEEK) is not None
+
+        def flag():
+            with use_athlete(_athlete()), open_session() as s:
+                return flag_activity(s, FlagRequest(activity=key, reason="typed the wrong distance")).flag.activity_key
+
+        thread, done, out = _in_thread(flag)
+        try:
+            waited = not done.wait(_WAIT_S)
+            raw_free = _try_lock(
+                text("SELECT id FROM raw_activities WHERE provider_activity_id = :key FOR UPDATE"), {"key": key},
+            )
+        finally:
+            holder.rollback()
+            thread.join(_TIMEOUT_S)
+    assert waited, "the flag did not wait for the self-report's week"
+    assert raw_free, "the flag held the self-report's raw while it waited for the week"
+    assert out == [key]
+    assert _links() == {key: RUN}

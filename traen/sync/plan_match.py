@@ -79,8 +79,9 @@ def lock_plan_week(db: Session, day: date) -> bool:
       and kept set logs; a self-report's week before its raw and its record. So a writer that holds a
       self-report's rows before it transforms the self-report takes its week first: the pass for a
       self-report it meets, the tick (``sync.manual.materialize_completion``), the record write
-      (``interactions.session_report_write.put_session_report``) and the strength refreeze
-      (``sync.manual.refreeze_strength_plan_loads``, in day order).
+      (``interactions.session_report_write.put_session_report``), the strength refreeze
+      (``sync.manual.refreeze_strength_plan_loads``, in day order) and the operator's flag and unflag
+      (``sync.activity_flags``).
     - **A removal takes no lock**: an un-tick or ``delete_manual_activity`` only takes a match away, so a
       guard that read the session done refused or kept the record, and never let a write change a done
       session. A transform built without ``match_plan`` (the operator's import of a pre-device log, unit

@@ -1026,6 +1026,7 @@ PLAN_LINK_LOCKS = (
     ("traen/sync/manual.py", "materialize_completion", "_existing_completion", False),
     ("traen/sync/manual.py", "refreeze_strength_plan_loads", "transform_one", False),
     ("traen/interactions/session_report_write.py", "put_session_report", "carried_words", False),
+    ("traen/sync/activity_flags.py", "_lock", "execute", False),
 )
 #: In the transform, the match (which takes the lock) comes before every later step that carries a link.
 PLAN_LINK_MATCH_FIRST = (
