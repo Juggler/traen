@@ -33,7 +33,7 @@ Dict shape produced per session:
 from __future__ import annotations
 
 import datetime as _dt
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 from typing import Any
 
 from sqlalchemy import select
@@ -41,6 +41,7 @@ from sqlalchemy.orm import Session
 
 from traen.db.coach_models import PlanSession
 from traen.plan.dates import WEEKDAY_INDEX, iso_week_of, week_monday
+from traen.plan.drift import content_minutes
 from traen.plan.loader import load_week_file, load_week_in
 from traen.plan.schema import PlannedSession
 
@@ -90,19 +91,6 @@ def day_of_week(day: str) -> int:
     return _dt.date.fromisoformat(day).weekday()
 
 
-def planned_minutes(prescription: Mapping[str, Any]) -> float | None:
-    """A session's planned minutes, best effort: ``general_info.estimated_duration_minutes`` (derived and
-    stored at write time), else an ``other`` session's ``duration_minutes``; None when neither reads as a
-    number. The same from a prescription's model dump (:func:`planned_session_to_dict`) and from its stored
-    JSON (``traen.plan.completion``, which reads the rows), since the stored tree is what the model dumped."""
-    gi = prescription.get("general_info")
-    for value in ((gi if isinstance(gi, Mapping) else {}).get("estimated_duration_minutes"),
-                  prescription.get("duration_minutes")):
-        if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return float(value)
-    return None
-
-
 def planned_session_to_dict(iso_week: str, session: PlannedSession) -> dict[str, Any]:
     """Convert one stored PlannedSession to the match/comparator dict shape."""
     if not session.id:
@@ -115,7 +103,7 @@ def planned_session_to_dict(iso_week: str, session: PlannedSession) -> dict[str,
         "week_start": week_monday(iso_week),
         "title": session.title,
         "purpose": session.purpose,
-        "duration_minutes": planned_minutes(dump),
+        "duration_minutes": content_minutes({"prescription": dump}),
         # Full snake_case prescription dump; the comparator reads
         # session_structure, the matcher reads general_info.workout_type and
         # general_info.test_protocol_id.

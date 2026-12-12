@@ -1,4 +1,4 @@
-"""Which activity completes each planned session — the ONE rule every reader of it calls (WORKLOG D263).
+"""Which activity completes each planned session — the ONE rule the week summary and the check-ins read (D263).
 
 A planned session is done when an activity completes it, and :func:`completions` names that activity,
 for every session it is handed:
@@ -22,19 +22,28 @@ for every session it is handed:
    planned ride; a link that claims still wins over its shape.
 
 The answer for a session is exact when the caller hands in the plan and the activities within the reach
-of its day. Two readers do, and every other reader of "was this session done, and by which activity"
-goes through the first:
+of its day. Two readers call the rule:
 
-- **The week summary** (``traen.analytics.week``) hands in one ISO week's sessions and activities, so it
-  never sees a link across the week's edge: there, a Monday session run and linked the Saturday before
-  reads missed, and the Saturday run unplanned. Through it read the screens, ``week_review``, the
-  execution report and its adherence, sync health's ``PLANNED_NOT_RECORDED`` and the past/done guard's
-  executed read (``traen.analytics.executed_sessions``).
+- **The week summary** (``traen.analytics.week``) hands in one ISO week's sessions and activities, so a
+  link across the week's edge claims nothing there: the session it names reads missed, and its activity
+  is read as unlinked (unplanned, or inferred for a same-day session of its own week). Through it read
+  the screens, ``week_review``, the execution report and its adherence, sync health's
+  ``PLANNED_NOT_RECORDED`` and the past/done guard's executed read (``traen.analytics.executed_sessions``).
 - **The check-in schedule** (``traen.interactions.schedule``) reads :func:`completions_between`, which
   reads the plan and the activities within the reach of its range, so a check-in follows a session done
   across the edge. It reads the plan's rows as stored, where the week summary reads the weeks its schema
   loads: a stored week that fails to load matches nothing there (its note says so), and here its sessions
   are still read.
+
+No current writer links across an ISO week's edge (:data:`OFF_DAY_REACH`'s note), so the two disagree
+only on a stale or legacy link: there the week summary reads the named session missed, and may infer the
+activity for a same-day session of its own week, while the check-in credits it to the session it names.
+
+Some readers pair an activity with the session its stored link names directly, outside this rule: the
+load calibration (``traen.analytics.load_calibration``), the spike agreement
+(``traen.analytics.spike_agreement``), the threshold candidates
+(``traen.analytics.threshold_state.candidates``) and a linked session's workout type
+(``traen.plan.match_source.linked_workout_types``).
 
 Pure but for its reads: no write, and the activity's day is the athlete's (``traen.timezone.athlete_day``).
 """
@@ -53,14 +62,17 @@ from traen.db.models import ActivityResult, RawActivity
 from traen.schemas.strength import performed_set_count
 from traen.timezone import athlete_day, athlete_zone, utc_bounds_for_local_days
 
-#: How far from its planned day an activity can complete a session through its stored link: the sync
-#: links a day off at most, and a self-report names its session on any day near it.
+#: How far from its planned day an activity can complete a session through its stored link. A named
+#: heuristic (E-S251): no source defines how far off its day a session can be done. The writers link at most
+#: a day off and inside the ISO week (the sync's DATE_SHIFTED; a tick on the session's own day), so the reach
+#: only stops a stale link (a session moved after its activity linked) from completing it. Seven days is one
+#: microcycle, and OSTRC's participation window (E-S125).
 OFF_DAY_REACH = dt.timedelta(days=7)
 
 
 class PlannedRef(NamedTuple):
     """One planned session as the rule reads it: its ``s_`` id, its day on the athlete's calendar, its
-    sport and its planned minutes (``traen.plan.match_source.planned_minutes``; None when unknown)."""
+    sport and its planned minutes (``traen.plan.drift.content_minutes``; None when unknown)."""
 
     id: str
     day: dt.date
@@ -138,14 +150,15 @@ def completions_between(db: Session, start: dt.date, end: dt.date) -> dict[str, 
     """:func:`completions` of the plan's sessions dated ``start`` … ``end`` (athlete days), read over the
     plan's rows and the activities within :data:`OFF_DAY_REACH` of the range: one plan read and one
     activity read, whatever the range, so each session's answer is exact, across an ISO week's edge too."""
-    from traen.plan.match_source import planned_minutes
+    from traen.plan.drift import content_minutes
     from traen.plan.session_read import dated_rows
 
     if end < start:
         return {}
     lo, hi = start - OFF_DAY_REACH, end + OFF_DAY_REACH
     _weeks, _rows, dated = dated_rows(db, lo, hi)
-    sessions = [PlannedRef(row.id, day, row.sport, planned_minutes(row.prescription or {})) for day, row in dated]
+    sessions = [PlannedRef(row.id, day, row.sport, content_minutes({"prescription": row.prescription}))
+                for day, row in dated]
     first, last = utc_bounds_for_local_days(lo, hi)
     activities = list(db.execute(
         select(ActivityResult)

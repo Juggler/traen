@@ -51,7 +51,11 @@ class CheckIn(BaseModel):
     )
     not_done_days: list[str] | None = Field(
         default=None,
-        description="A session check-in's asked days whose planned session has no matched activity (yet), no answer.",
+        description=(
+            "A session check-in's unanswered asked days whose planned session no activity completes "
+            "(traen.plan.completion): a stored link within 7 days of its day, or an unlinked same-day activity "
+            "of its sport."
+        ),
     )
     next_asked: str | None = Field(
         default=None,

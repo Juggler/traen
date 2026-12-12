@@ -36,7 +36,9 @@ follows its activity: an answer on the activity's day answers the planned day to
 Sunday and run and answered Saturday is one answered day, not an answer and a gap), and a session
 planned on an earlier day and done today is asked today (:func:`asked_today`), so its planned day is
 not missing while today's card can still take the answer. An answer on any day of the window is kept
-and listed by the read whatever this rule says: the athlete's words are never dropped.
+and listed by the read whatever this rule says: the athlete's words are never dropped. So when a later
+activity wins the session (a closer fit), the check-in follows it and is asked on its day again, the
+earlier answer still listed (E-S125: an answer belongs to the exposure that completes the session).
 
 No answer is ever read as a zero or as "no symptoms"; this module counts days, it rates nothing.
 """

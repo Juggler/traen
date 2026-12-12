@@ -6,7 +6,8 @@ activities to the completion rule (``traen.plan.completion``: the stored link, e
 same-sport inference, which never lets a standing commitment's occurrence claim a planned session),
 so "done" means exactly what ``week_review`` reads as executed and the two cannot disagree. One ISO
 week at a time, as the week summary reads it: a session completed only by an activity across the
-week's edge reads not done here, where the check-in schedule follows it.
+week's edge reads not done here, where the check-in schedule follows it (only a stale or legacy link
+reaches across it: ``traen.plan.completion``).
 
 The plan write path may not import this (its closure would reach the commitment expander:
 ``commitment-authorship``), so each caller of a session verb hands it in, the way it hands
