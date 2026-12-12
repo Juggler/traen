@@ -48,11 +48,14 @@ shortened goal, hypothesis or index never reads as the whole of it. A goal, a ph
 injury cut down keeps its id. **The index cut and the fallback keep one line, id and label, for every rule in
 force and every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
 and count the rest on one line, the reviews included, naming ``plan_items``; the cuts are settled with the
-history counted among the rest (:func:`_index_counts`). **The last step then spends the room left under
-``max_chars`` on the index** (WORKLOG D278): the history counted apart, then the counted items' lines back,
-newest first (``updated_at``, then id: :func:`_counted`), each while the brief still fits, printed in the
-index's order, the older ones still counted; part 1 then names the cut :data:`INDEX_NEWEST`, and the brief
-never passes ``max_chars`` for it. The fallback prints parts 1 to 4, the goals
+history counted among the rest (:func:`_index_counts`). A cut index is never longer than the whole index, which
+prints in its place where it is no longer (:func:`_index_cut`), and the index's cut is made only where it shortens
+the brief, its name in part 1 counted. **The last step then spends the room left under ``max_chars`` on the index**
+(WORKLOG D278): the history counted apart, then the counted items' lines back, newest first (``updated_at``, then
+id), each while the brief still fits, printed in the index's order, the older ones still counted; the brief never
+passes ``max_chars`` for it. Part 1 names the index's cut by what the index printed: :data:`INDEX_NEWEST` once a
+line came back, not at all once it printed whole (the cut note without it, none when no other cut is named; the
+fallback's note without its index clause, :func:`_left_out_said`). The fallback prints parts 1 to 4, the goals
 one line each and the current phase without its method where they fit (the owner's 24,000 is there so the
 dose does not push goals and phase out, D200), part 7 (its resolved injuries cut), what falls due in the
 next 14 days and the index counts; part 1 then says what it left out (:data:`LEFT_OUT_KEPT_AIMS`, else
@@ -211,9 +214,9 @@ CUT_READ = "plan_items reads each cut item whole"
 
 def cut_note(cuts: list[str]) -> str | None:
     """Part 1's line for the cuts on the :data:`CUT_ORDER` path that changed the text (``build_brief`` passes
-    those alone): each by its name, then :data:`CUT_READ` when one shortened items; None with none. The fallback
-    says what it left out instead (:data:`LEFT_OUT`). Either names the index's cut :data:`INDEX_NEWEST` once the
-    last step gave lines back (``build_brief``)."""
+    those alone, the index's by what the index printed: the module docstring): each by its name, then
+    :data:`CUT_READ` when one shortened items; None with none. The fallback says what it left out instead
+    (:data:`LEFT_OUT`)."""
     if not cuts:
         return None
     return f"cut to fit: {', '.join(cuts)}" + (f"; {CUT_READ}" if ITEM_CUTS.intersection(cuts) else "")
@@ -223,7 +226,8 @@ def cut_note(cuts: list[str]) -> str | None:
 FALLBACK = "the rest to the index counts"
 #: The cuts the fallback keeps the goals and the current phase in.
 FALLBACK_CUTS = frozenset({"goals to one line each", "phase method to the index"})
-#: The rest the fallback leaves out, then its index (:func:`_index_counts`) by the name of the cut that prints it so.
+#: The rest the fallback leaves out, then its index (:func:`_index_counts`) by the name of the cut that prints it so,
+#: last, so part 1 names it by what the index printed (:func:`_left_out_said`).
 _LEFT_OUT_REST = f"hypotheses, drift, last changes; {INDEX_CUT}"
 #: What part 1 says whenever the fallback ran, each part by its heading: ``current phase``, since the dose part
 #: still prints its ``phase`` line. The week items' role and hours stay in the block and the dose part.
@@ -1056,9 +1060,8 @@ def last_changes(ctx: _Context) -> list[str]:
 
 
 def _expired(ctx: _Context, entry: _Item) -> bool:
-    """Whether an open item is past its span, so history (the module docstring, part 10): a week item whose
-    ``week`` ended before this ISO week's Monday, a phase whose ``ends_on`` is before today, a fact whose
-    window's ``ends_on`` is before this ISO week's Monday. Read at the brief only: nothing is closed."""
+    """Whether an open item is past its span, so history (each kind's span: the module docstring, part 10). Read
+    at the brief only: nothing is closed."""
     item = entry.item
     if entry.kind == "week":
         return week_monday(item.week) < monday_of(ctx.today)
@@ -1126,24 +1129,19 @@ def _always_listed(ctx: _Context, entry: _Item) -> bool:
 
 
 def _counted(ctx: _Context) -> list[_Item]:
-    """The open items the index cut can give a line back to: those of :func:`_index_open` that
-    :func:`_always_listed` does not keep, newest first (by ``updated_at``, then by id, the later first)."""
+    """The open items the last step can give a line back to (the module docstring), in its order: those of
+    :func:`_index_open` that :func:`_always_listed` does not keep."""
     return sorted((e for e in _index_open(ctx) if not _always_listed(ctx, e)), key=lambda e: (e.updated_at, e.id),
                   reverse=True)
 
 
-def _index_counts(ctx: _Context, newest: int | None = None) -> list[str]:
-    """The index cut to its counts: a line for each item :func:`_always_listed` keeps, then, on one line, the
-    other open items not shown counted per kind and the written reviews (never open, so counted apart). As the
-    cuts are settled (``newest`` None) the items past their span are counted among them; the last step
-    (:func:`build_brief`) counts those apart, as the history (:func:`_history`), and lists the ``newest`` of
-    :func:`_counted` too, in the index's order."""
-    history = None if newest is None else _history(ctx)
-    listed = {e.id for e in _counted(ctx)[:newest or 0]}
-    rest = _unshown(ctx) if newest is None else _index_open(ctx)
-    kept = [_index_line(entry) for entry in rest if entry.id in listed or _always_listed(ctx, entry)]
-    kinds = Counter(entry.kind for entry in rest if entry.id not in listed and not _always_listed(ctx, entry))
-    reviews = sum(1 for entry in ctx.of_kind("review") if entry.status == "written")
+def _written_reviews(ctx: _Context) -> int:
+    return sum(1 for entry in ctx.of_kind("review") if entry.status == "written")
+
+
+def _count_line(kinds: Counter[str], reviews: int, history: str | None) -> str | None:
+    """The cut index's last line: the open items it counts, per kind, the written reviews (never open, so counted
+    apart) and the history; None with none of them."""
     counted = []
     if kinds:
         total = sum(kinds.values())
@@ -1153,7 +1151,58 @@ def _index_counts(ctx: _Context, newest: int | None = None) -> list[str]:
         counted.append(f"written reviews: {reviews}")
     if history:
         counted.append(history)
-    return kept + ([f"{'; '.join(counted)} {INDEX_READ}"] if counted else [])
+    return f"{'; '.join(counted)} {INDEX_READ}" if counted else None
+
+
+def _index_counts(ctx: _Context, newest: int | None = None) -> list[str]:
+    """The index cut to its counts: a line for each item :func:`_always_listed` keeps, then the rest on one line
+    (:func:`_count_line`). ``newest`` None, as the cuts settle: the items past their span counted among the rest; a
+    number, the last step's grade (the module docstring): the history apart, and that many of :func:`_counted`
+    keep their lines."""
+    history = None if newest is None else _history(ctx)
+    listed = {e.id for e in _counted(ctx)[:newest or 0]}
+    rest = _unshown(ctx) if newest is None else _index_open(ctx)
+    kept = [_index_line(entry) for entry in rest if entry.id in listed or _always_listed(ctx, entry)]
+    kinds = Counter(entry.kind for entry in rest if entry.id not in listed and not _always_listed(ctx, entry))
+    line = _count_line(kinds, _written_reviews(ctx), history)
+    return kept + ([line] if line else [])
+
+
+def _index_cut(ctx: _Context, newest: int | None = None) -> tuple[list[str], bool]:
+    """The index under its cut (:func:`_index_counts`), but the whole index (:func:`index`) where that is no longer,
+    so a cut index never lengthens the brief; True with the whole index."""
+    counts, whole = _index_counts(ctx, newest), index(ctx)
+    if len(_section("index", whole)) <= len(_section("index", counts)):
+        return whole, True
+    return counts, False
+
+
+def _line_chars(line: str | None) -> int:
+    """A line's length with the line break that joins it to the text before it; 0 for none."""
+    return len(line) + 1 if line else 0
+
+
+def _grade_sizes(ctx: _Context) -> list[int]:
+    """The cut index's printed length with 0, 1, … all of :func:`_counted` keeping their lines (:func:`_index_counts`
+    with that ``newest``), from one sort and one line each: each grade one line more than the one before, its count
+    line as it then reads."""
+    counted, reviews, history = _counted(ctx), _written_reviews(ctx), _history(ctx)
+    kinds = Counter(entry.kind for entry in counted)
+    line = _count_line(kinds, reviews, history)
+    sizes = [len(_section("index", _index_counts(ctx, 0)))]
+    for entry in counted:
+        kinds -= Counter((entry.kind,))
+        then = _count_line(kinds, reviews, history)
+        sizes.append(sizes[-1] + _line_chars(_index_line(entry)) + _line_chars(then) - _line_chars(line))
+        line = then
+    return sizes
+
+
+def _left_out_said(note: str, *, uncut: bool, newest: int | None) -> str:
+    """The fallback's part 1 ``note``, which ends with the index's cut (:data:`_LEFT_OUT_REST`), by what its index
+    printed: without that clause when the index is whole (``uncut``), :data:`INDEX_NEWEST` once lines came back."""
+    rest = note.removesuffix(f"; {INDEX_CUT}")
+    return rest if uncut else f"{rest}; {INDEX_NEWEST if newest else INDEX_CUT}"
 
 
 # ── the whole ────────────────────────────────────────────────────────────────
@@ -1328,8 +1377,8 @@ def build_brief(
         return out
 
     def body(cuts: set[str], newest: int | None = None) -> str:
-        """Parts 5 to 10 under ``cuts``, part 7 among them: what follows the never-cut head; the index cut
-        lists its ``newest`` counted items (:func:`_index_counts`)."""
+        """Parts 5 to 10 under ``cuts``, part 7 among them: what follows the never-cut head; the index under its
+        cut at grade ``newest`` (:func:`_index_cut`)."""
         ctx.shown = set(shown_fixed)
         parts = [
             _section("goals", part("goals", cuts)),
@@ -1343,12 +1392,12 @@ def build_brief(
             _section("last changes", [f"{len(changes)} changes, newest {changes[0].split(' ')[1]}"] if changes and
                      "changes to one line" in cuts else changes),
         ]
-        rest = _index_counts(ctx, newest) if INDEX_CUT in cuts else index(ctx)
+        rest = _index_cut(ctx, newest)[0] if INDEX_CUT in cuts else index(ctx)
         parts.append(_section("index", rest))
         return "\n\n".join(parts)
 
-    def render(top: str, cuts: set[str], newest: int | None = None) -> str:
-        return top + "\n\n" + body(cuts, newest)
+    def render(top: str, cuts: set[str]) -> str:
+        return top + "\n\n" + body(cuts)
 
     def changed(cuts: list[str]) -> list[str]:
         """The cuts made that the text shows, in order: each one whose absence would print another body. A cut
@@ -1356,38 +1405,51 @@ def build_brief(
         made = body(set(cuts))
         return [step for step in cuts if body(set(cuts) - {step}) != made]
 
-    def fallback(top: str, *, aims: bool, newest: int | None = None) -> str:
+    def fallback(note: str, *, whole: bool, aims: bool, newest: int | None = None) -> tuple[str, str]:
         # Every cut made, or the never-cut part alone over the budget: the never-cut parts, the goals and
         # the phase in their cut forms (what the plan is for stays in view, D200, D225), what is due
         # in the next days with its lines (each with its id), what holds now its index line, and the
-        # rest counted.
+        # rest counted. Returns the brief and part 1's ``note`` as printed, the index named by what it printed.
         ctx.shown = set(shown_never_cut)
         kept = (_section("goals", part("goals", FALLBACK_CUTS)) + "\n\n"
                 + _section("current phase", part("phase", FALLBACK_CUTS)) + "\n\n") if aims else ""
         ctx.shown |= {e.id for e in coming_rows}
         coming = _coming_lines(coming_rows, whole=shown_never_cut, in_full=set())
-        return (top + "\n\n" + kept + standing[True] + "\n\n"
+        rest, uncut = _index_cut(ctx, newest)
+        said = _left_out_said(note, uncut=uncut, newest=newest)
+        return (head(said, whole) + "\n\n" + kept + standing[True] + "\n\n"
                 + _section(f"due in the next {COMING_DAYS} days", coming)
-                + "\n\n" + _section("index", _index_counts(ctx, newest)))
+                + "\n\n" + _section("index", rest)), said
 
     cuts: list[str] = []
+    named: list[str] = []  # the cuts part 1 names as they settle on the CUT_ORDER path (:func:`cut_note`)
     note: str | None = None
     whole, aims = True, False
 
-    def relisted(said: str | None, newest: int | None) -> str:
-        """The brief as settled, with part 1's ``said`` and the index cut's ``newest`` (:func:`_index_counts`)."""
+    def told(uncut: bool, newest: int | None) -> str | None:
+        """Part 1's note as the cuts settled (``settled``), the index's cut named by what the index printed (the
+        module docstring)."""
         if FALLBACK in cuts:
-            return fallback(head(said, whole), aims=aims, newest=newest)
-        return render(head(said), set(cuts), newest)
+            return _left_out_said(settled, uncut=uncut, newest=newest)
+        return cut_note([INDEX_NEWEST if step == INDEX_CUT and newest else step
+                         for step in named if not (uncut and step == INDEX_CUT)])
+
+    def draft(newest: int | None) -> tuple[str, str | None]:
+        """The brief as the cuts settled, its index at grade ``newest`` (:func:`_index_cut`), and part 1's note as
+        printed (:func:`told`)."""
+        if FALLBACK in cuts:
+            return fallback(settled, whole=whole, aims=aims, newest=newest)
+        rest = body(set(cuts), newest)
+        said = told(_index_cut(ctx, newest)[1], newest)
+        return head(said) + "\n\n" + rest, said
 
     # The check-ins' smaller form: one line, unless their whole lines are shorter still.
     least = never_cut(None) <= never_cut(None, whole=False)
     if never_cut(None, least) > max_chars:  # the never-cut part alone is over: straight to the fallback
         whole = least
         cuts = [FALLBACK]
-        note = (f"over budget: the never-cut part alone is {never_cut(None, whole):,} characters, above "
-                f"max_chars {max_chars:,}; printed whole\n{left_out}")
-        text = fallback(head(note, whole), aims=False)
+        text, note = fallback(f"over budget: the never-cut part alone is {never_cut(None, whole):,} characters, above "
+                              f"max_chars {max_chars:,}; printed whole\n{left_out}", whole=whole, aims=False)
     else:
         drift = ([("gap", line) for line in drift_gaps(ctx)]
                  + [("written before its parent changed", line) for line in _written_before_parent(ctx)]
@@ -1399,44 +1461,46 @@ def build_brief(
             if len(text) <= max_chars:
                 break
             cuts.append(step)
-            note = cut_note(changed(cuts))
-            text = render(head(note), set(cuts))
+            noted = changed(cuts)
+            trial = render(head(cut_note(noted)), set(cuts))
+            if step == INDEX_CUT and len(trial) >= len(text):  # no shorter with its name in part 1: not made
+                cuts.pop()
+                continue
+            named, note, text = noted, cut_note(noted), trial
         if len(text) > max_chars:
             # The goals one line each and the phase without its method stay where they fit (D200, D225); the
             # check-ins are cut to one line only when neither fits with them whole.
             cuts.append(FALLBACK)
             tries = [(True, True), (True, False)] + ([(False, True), (False, False)] if check_ins.lines else [])
             for whole, aims in tries:
-                note = left_out_kept if aims else left_out
-                text = fallback(head(note, whole), aims=aims)
+                text, note = fallback(left_out_kept if aims else left_out, whole=whole, aims=aims)
                 if len(text) <= max_chars:
                     break
             if len(text) > max_chars:  # said from the length as rendered
-                note = f"over budget: with every cut made the brief is above max_chars {max_chars:,}\n{left_out}"
                 whole, aims = least, False
-                text = fallback(head(note, whole), aims=aims)
+                text, note = fallback(f"over budget: with every cut made the brief is above max_chars {max_chars:,}"
+                                      f"\n{left_out}", whole=whole, aims=aims)
     if (INDEX_CUT in cuts or FALLBACK in cuts) and len(text) <= max_chars:
-        # The last step, once the cuts are settled (the module docstring): the history counted apart, then the
-        # counted items' lines back, newest first, while the brief fits. Part 1 names the index's cut whenever an
-        # item is counted, so it is renamed by what the index prints. Each grade is sized, not rendered: the
-        # index is the last section and part 1 the only other text that changes; the one chosen is rendered
-        # and kept only if it fits.
-        relisted(note, None)  # the brief as settled, so ``ctx.shown`` is its render's
+        # The last step (the module docstring). Only the index and part 1's note change, so each grade is sized
+        # from the settled text (:func:`_grade_sizes`), the whole index in its place where it is no longer
+        # (:func:`_index_cut`); the one chosen is rendered, and a grade lower taken while it does not fit.
         settled = note
-        renamed = settled.replace(INDEX_CUT, INDEX_NEWEST) if settled else settled
-        outside = len(text) - len(_section("index", _index_counts(ctx)))
-        chosen = None
-        for newest in range(len(_counted(ctx)) + 1):
-            said = renamed if newest else settled
-            size = outside + len(_section("index", _index_counts(ctx, newest))) + len(said or "") - len(settled or "")
-            if size > max_chars:
-                break
-            chosen = newest
-        if chosen is not None:
-            said = renamed if chosen else settled
-            trial = relisted(said, chosen)
-            if len(trial) <= max_chars:
-                text, note = trial, said
+        draft(None)  # the brief as settled, so ``ctx.shown`` is its render's
+        printed, uncut = _index_cut(ctx)
+        if not uncut:
+            whole_index = len(_section("index", index(ctx)))
+            outside = len(text) - len(_section("index", printed)) - _line_chars(settled)
+            chosen = None
+            for newest, size in enumerate(_grade_sizes(ctx)):
+                if outside + min(size, whole_index) + _line_chars(told(whole_index <= size, newest)) > max_chars:
+                    break
+                chosen = newest
+            while chosen is not None:
+                trial, said = draft(chosen)
+                if len(trial) <= max_chars:
+                    text, note = trial, said
+                    break
+                chosen = chosen - 1 if chosen else None
     if not whole:
         cuts.append(CHECK_INS_CUT)
     fixed = never_cut(note, whole, short=CLOSED_CUT in cuts or FALLBACK in cuts)

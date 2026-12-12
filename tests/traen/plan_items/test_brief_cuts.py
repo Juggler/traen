@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
 import time_machine
 from sqlalchemy import select
 
@@ -33,6 +34,7 @@ from traen.coach.items.brief import (
     INDEX_NEWEST,
     INDEX_READ,
     ITEM_CUTS,
+    LEFT_OUT_KEPT_AIMS,
     build_brief,
     cut_note,
 )
@@ -251,6 +253,11 @@ def test_at_the_default_budget_a_fallback_is_not_an_empty_plan(engine):
     index = brief.text.split("== index ==")[1]
     listed = sum(item_id in index for item_id in _ids("goal", 6))
     assert listed and (listed == 6 or f"goal {6 - listed}" in index)
+    # Here every line came back, the phase's too, and no review is counted: the index is whole, so part 1 names no
+    # index cut (D278's review).
+    assert listed == 6 and NOW in index and INDEX_READ not in index
+    left_out = next(line for line in brief.text.split("\n\n")[0].splitlines() if line.startswith(LEFT_OUT))
+    assert left_out == "left out to fit: goals, current phase, week items' intent, hypotheses, drift, last changes"
 
 
 def test_the_tool_says_which_rules_are_in_full():
@@ -386,6 +393,130 @@ def test_the_cut_index_keeps_the_newest_lines_that_fit_and_counts_the_rest(engin
         if unnamed:
             assert index[-1].startswith(f"{len(unnamed)} more open item") and index[-1].endswith(INDEX_READ), size
         part_1 = brief.text.split("\n\n")[0]
-        assert (INDEX_NEWEST in part_1) is bool(listed), (size, part_1)
+        # Named by what it printed: no reviews and no history here, so with nothing counted the index is whole.
+        assert (INDEX_NEWEST in part_1) is bool(listed and unnamed), (size, part_1)
+        assert (INDEX_CUT in part_1) is bool(unnamed and not listed), (size, part_1)
         given_back.add(len(listed))
     assert {0, 1} <= given_back and len(given_back) > 10, sorted(given_back)
+
+
+# ── part 1 names the index by what it printed (D278's review) ────────────────
+
+
+def _part_1(brief) -> list[str]:
+    return brief.text.split("\n\n")[0].splitlines()
+
+
+def _seed_changes(engine) -> None:
+    """Twelve goals in no phase, each written with a long reason: ten long lines of last changes, which their cut
+    takes to one."""
+    with session_scope(engine) as s:
+        for n, item_id in enumerate(_ids("chgoal", 12)):
+            seed_item(s, item_id, {**MINIMAL["goal"], "title": f"Goal {n}"}, reason=_words(150, f"reason {n}"))
+
+
+def test_an_index_given_back_whole_names_no_index_cut(engine, monkeypatch):
+    """Case 1: the index cut made, then a later cut leaves room for every counted line, and no review is written:
+    the index prints whole, so part 1 names only the other cut."""
+    monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
+    _seed_changes(engine)
+    with session_scope(engine) as s:
+        for n, item_id in enumerate(_ids("wbnote", 3)):
+            seed_item(s, item_id, {**MINIMAL["note"], "title": _words(110, f"note {n}")})
+    whole = _brief_on(engine, TODAY, stub=True)
+    index = whole.text.split("== index ==")[1]
+    assert not whole.cut and INDEX_READ not in index
+    # The size the index cut alone cannot reach: the whole index's length below the whole brief.
+    brief = _brief_on(engine, TODAY, whole.chars - len(index), stub=True)
+    assert brief.cut == [INDEX_CUT, "changes to one line"] and brief.chars <= whole.chars - len(index)
+    assert brief.text.split("== index ==")[1] == index
+    assert "cut to fit: changes to one line" in _part_1(brief)
+    assert not any(INDEX_CUT in line or INDEX_NEWEST in line for line in _part_1(brief))
+
+
+def test_the_index_cut_is_not_made_where_it_would_lengthen_the_brief(engine, monkeypatch):
+    """Case 2 and the cut's length: an index of history alone counts it shorter as history (``past weeks``) than
+    among the kinds, or so near it that the cut's name in part 1 costs more than it saves (``ended fact windows``);
+    the index cut is then not made, the index prints whole and part 1 names only the cut that was."""
+    monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
+    _seed_changes(engine)
+    with session_scope(engine) as s:
+        for item_id, week in ((PAST_WEEKS[0], "2026-W46"), (PAST_WEEKS[1], "2026-W47")):
+            seed_item(s, item_id, {**MINIMAL["week"], "week": week})
+    whole = _brief_on(engine, TODAY, stub=True)
+    index = whole.text.split("== index ==")[1]
+    assert index == "\nhistory: 2 past weeks (plan_items, open or kind)"
+    brief = _brief_on(engine, TODAY, whole.chars - 1, stub=True)
+    assert brief.cut == ["changes to one line"] and brief.chars < whole.chars
+    assert brief.text.split("== index ==")[1] == index and "cut to fit: changes to one line" in _part_1(brief)
+
+    with session_scope(engine) as s:
+        for item_id, window in ((ENDED_WINDOWS[0], {"starts_on": "2026-11-01", "ends_on": "2026-11-22"}),
+                                (ENDED_WINDOWS[1], {"starts_on": "2026-06-01", "ends_on": "2026-06-30"})):
+            seed_item(s, item_id, {**MINIMAL["fact"], "window": {**window, "sports_closed": ["run"]}})
+    whole = _brief_on(engine, TODAY, stub=True)
+    index = whole.text.split("== index ==")[1]
+    # Counted among the kinds the line is shorter (``4 more open items: fact 2, week 2``), but not by its name's length.
+    assert index == "\nhistory: 2 past weeks, 2 ended fact windows (plan_items, open or kind)"
+    brief = _brief_on(engine, TODAY, whole.chars - 1, stub=True)
+    assert brief.cut == ["changes to one line"] and brief.chars < whole.chars
+    assert brief.text.split("== index ==")[1] == index and "cut to fit: changes to one line" in _part_1(brief)
+
+
+def _seed_fallback(engine, *, windows: bool) -> None:
+    """Long rules (part 7, never cut), two goals and a phase with a long method, no week item, and an index of history
+    alone: two past weeks and, with ``windows``, two ended fact windows."""
+    with session_scope(engine) as s:
+        seed_item(s, NOW, {**MINIMAL["phase"], "method": {"run": _words(1_500, "method")}})
+        for n, item_id in enumerate(_ids("fbrule", 4)):
+            seed_item(s, item_id, {**MINIMAL["rule"], "title": f"Rule {n}", "review_on": "standing",
+                                   "limit": _words(555, f"limit {n}"), "reason": _words(555, f"why {n}")})
+        for n, item_id in enumerate(_ids("fbgoal", 2)):
+            seed_item(s, item_id, {**MINIMAL["goal"], "title": f"Goal {n}", "on": "2026-12-18",
+                                   "target": _words(400, f"target {n}")})
+        for item_id, week in ((PAST_WEEKS[0], "2026-W46"), (PAST_WEEKS[1], "2026-W47")):
+            seed_item(s, item_id, {**MINIMAL["week"], "week": week})
+        if windows:
+            for item_id, ends_on in ((ENDED_WINDOWS[0], "2026-11-22"), (ENDED_WINDOWS[1], "2026-06-30")):
+                seed_item(s, item_id, {**MINIMAL["fact"], "window": {"starts_on": "2026-06-01", "ends_on": ends_on,
+                                                                     "sports_closed": ["swim"]}})
+
+
+@pytest.mark.parametrize("windows", [False, True], ids=["history shorter", "counts shorter"])
+def test_a_fallback_whose_index_prints_whole_leaves_out_its_index_clause(engine, monkeypatch, windows):
+    """Case 2 in the fallback: what it keeps (the goals, the phase) shown, its index holds history alone. Where the
+    history is the shorter line it prints at once (:func:`_index_cut`); where the counts are, the last step gives the
+    history back. Either way the index is whole and part 1's note ends before its index clause."""
+    monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
+    _seed_fallback(engine, windows=windows)
+    history = "history: 2 past weeks" + (", 2 ended fact windows" if windows else "") + f" {INDEX_READ}"
+    size = _brief_on(engine, TODAY, stub=True).chars
+    while True:
+        size -= 40
+        brief = _brief_on(engine, TODAY, size, stub=True)
+        assert brief.chars <= size, (size, brief.cut)
+        if FALLBACK in brief.cut:
+            break
+    assert "\n== goals ==\n" in brief.text, "the fallback keeps the goals"
+    assert brief.text.split("== index ==\n")[1] == history
+    assert LEFT_OUT_KEPT_AIMS.removesuffix(f"; {INDEX_CUT}") in _part_1(brief)
+
+
+@pytest.mark.parametrize("bare", [False, True], ids=["reviews and history", "nothing beside"])
+def test_each_grade_is_sized_as_it_prints(engine, bare):
+    """The last step's sizes (:func:`_grade_sizes`) are the cut index's printed lengths, grade by grade: the line
+    given back, the count line as it then reads (per kind, plural), beside a review and the history or, ``bare``,
+    gone once the last item is listed."""
+    _seed_history(engine)
+    with session_scope(engine) as s:
+        for n, item_id in enumerate(_ids("szgoal", 2)):
+            seed_item(s, item_id, {**MINIMAL["goal"], "title": f"Goal {n}"})
+        if not bare:
+            seed_item(s, "i_szreview0001", MINIMAL["review"])
+    with time_machine.travel(CLOCK, tick=False), session_scope(engine) as s:
+        ctx = brief_module._Context(s, TODAY, pm.print_measure)
+        ctx.shown = {"i_histweek0048", *(EXPIRED if bare else ())}
+        sizes = brief_module._grade_sizes(ctx)
+        assert len(sizes) == len(brief_module._counted(ctx)) + 1 >= 4
+        for newest, size in enumerate(sizes):
+            assert size == len(brief_module._section("index", brief_module._index_counts(ctx, newest))), newest

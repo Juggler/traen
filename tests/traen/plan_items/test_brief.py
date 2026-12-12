@@ -40,7 +40,6 @@ from traen.coach.items.brief import (
     DOSE_MARK_CHARS,
     FIXED_MARK_CHARS,
     INDEX_CUT,
-    INDEX_NEWEST,
     LEFT_OUT_KEPT_AIMS,
     LINE_MAX,
     STANDING_HEADING,
@@ -542,7 +541,9 @@ def _check_ins_at_their_largest(engine) -> dict[str, str]:
 # brief 22,932 with goals one line each and the phase kept (the phase lost its gates with D260); 6,445 on the
 # label-heavy day, its brief 23,940 (2026-12-12). With the index's history and its graded cut (D278), no cut moved and
 # no mark: the peak day's fallback gives back its eleven open items' lines, the four past weeks counted as history
-# (23,522, part 1 +6 for ``index to its newest lines``); the label-heavy day counts the history apart (23,967).
+# (23,522, part 1 +6 for ``index to its newest lines``); the label-heavy day counts the history apart (23,967). With
+# D278's review part 1 names no index cut once the index printed whole: the peak day 23,495, the label-heavy day as
+# before (2026-12-12).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(engine, labelled):
     with session_scope(engine) as s:
@@ -594,8 +595,10 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
     assert peak.fixed_chars - dose - weeks <= FIXED_MARK_CHARS
     assert peak.fixed_chars <= DEFAULT_CHARS and not peak.over_budget
     if not labelled:
-        # The fallback's index then gives back its newest lines in the room left (D278).
-        assert LEFT_OUT_KEPT_AIMS.replace(INDEX_CUT, INDEX_NEWEST) in peak.text.split("\n\n")[0]
+        # The fallback's index then gives back every line in the room left (D278), so it is whole and part 1 says no
+        # index cut (D278's review).
+        assert _section(peak.text, "index").splitlines()[-1] == "history: 4 past weeks (plan_items, open or kind)"
+        assert LEFT_OUT_KEPT_AIMS.removesuffix(f"; {INDEX_CUT}") in peak.text.split("\n\n")[0].splitlines()
         assert "\n== goals ==\n" in peak.text and "\n== current phase ==\n" in peak.text
 
 
@@ -623,6 +626,8 @@ def test_the_dose_and_the_weeks_back_and_ahead_fit_their_mark_at_their_largest(e
 # (``DOSE_MARK_CHARS``): the peak day 23,414, the label-heavy day 23,993, 7 to spare, its cuts as before (2026-12-12).
 # With the index's history and graded cut (D278): the peak day 23,918, its index ten lines given back; the label-heavy
 # day 23,998 as measured just before it, 2 to spare and so no room for the history, which stays counted among the weeks.
+# With D278's review part 1 names no index cut once the index printed whole: the peak day gives back all eleven lines,
+# 23,977; the label-heavy day 23,998 as before (2026-12-12).
 @pytest.mark.parametrize("labelled", [False, True], ids=["peak", "label-heavy"])
 def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine, labelled):
     with session_scope(engine) as s:
@@ -647,10 +652,11 @@ def test_the_check_ins_at_their_largest_keep_the_brief_within_its_budget(engine,
         assert _section(peak.text, "index") == (
             "19 more open items: fact 2, goal 3, phase 1, week 13 (plan_items, open or kind)")
         return
-    # The athlete's answers whole, and what the plan is for in its cut form beside them; the index gives back its
-    # newest lines in the room left (D278).
+    # The athlete's answers whole, and what the plan is for in its cut form beside them; the index gives back every
+    # line in the room left (D278), so it is whole and part 1 says no index cut (D278's review).
     assert CHECK_INS_CUT not in peak.cut
-    assert LEFT_OUT_KEPT_AIMS.replace(INDEX_CUT, INDEX_NEWEST) in peak.text.split("\n\n")[0]
+    assert _section(peak.text, "index").splitlines()[-1] == "history: 4 past weeks (plan_items, open or kind)"
+    assert LEFT_OUT_KEPT_AIMS.removesuffix(f"; {INDEX_CUT}") in peak.text.split("\n\n")[0].splitlines()
     assert len(lines) == 3 and all(len(line) == LINE_MAX for line in lines)
     assert lines[0].startswith(f"{ids['daily']} check-in · last 7 days: 11-23 8, 11-24 7, 11-25 6, 11-27 4, 11-28 3, "
                                "11-29 2 · daily made up")
