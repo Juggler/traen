@@ -8,18 +8,20 @@
 - **Population:** 2 elite triathletes (one man, 22 y; one woman, 20 y), 23 ± 2 h a week, 77 days, daily recordings
 - **Access:** paywalled; the thesis at AUT's open repository; **File:** none
 - **Read:** 2026-12-12, sport-science-reviewer, the thesis's chapter 3 through a summariser (pre review of
-  research/investigations/2026-12-11-shown-numbers-noise); 2026-12-12, the HRV-word build (D273), abstract on PubMed
+  research/investigations/2026-12-11-shown-numbers-noise); 2026-12-12, the HRV-word build (D273), abstract on PubMed;
+  2026-12-12, sport-science-reviewer, the methods in the thesis's chapters 3 and 8 (D273 post review)
 
 ## Key findings
 - Abstract: the 7-day rolling average of Ln rMSSD fell toward a key race in the athlete later diagnosed
   non-functionally overreached (slope −0.17 a week) and stayed level in the other; the CV of the 7-day rolling Ln
   rMSSD also fell in the overreached athlete.
-- Thesis chapter (pre review's reading): the smallest worthwhile change was the athlete's CV of Ln rMSSD over the
-  first two weeks, a change beyond 0.5 of it read as worthwhile, applied to the 7-day rolling average.
+- Methods (the thesis's chapters 3 and 8, the sport-science reviewer's reading): the smallest worthwhile change was
+  the athlete's CV of Ln rMSSD over the first two weeks, a change beyond 0.5 of it read as worthwhile, applied to the
+  7-day rolling average; the 0.5 cites Hopkins 2009.
 
 ## Limits
-Two athletes; the 0.5 is stated, not derived. Buchheit 2014 attributes a 1 × CV band to this paper, against the
-chapter's 0.5; the methods were not re-read by the build.
+Two athletes; the 0.5 is stated (citing Hopkins 2009), not derived. Buchheit 2014 attributes a 1 × CV band to this
+paper, against the thesis's 0.5. The methods were read in the thesis, not the paywalled paper.
 
 ## Used by
 E-S252

@@ -14,6 +14,8 @@
 - No consensus on how to establish, update and interpret individual reference values; the main limitation named is
   the lack of transparent decision frameworks, not the data.
 - No false-positive or chance rate is reported.
+- Calls HRV alone "an incomplete basis": no single marker suffices (the sport-science reviewer's reading, D273 post
+  review, 2026-12-12). The counterweight to D273's rationale, that the trials gate on HRV alone (E-S223).
 
 ## Limits
 Narrative review; read through a summariser.

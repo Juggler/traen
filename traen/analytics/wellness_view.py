@@ -304,9 +304,9 @@ HRV_TREND_MIN_SAMPLES = 5
 HRV_REFERENCE_DAYS = 28
 HRV_REFERENCE_PROVISIONAL_MIN_SAMPLES = 14
 HRV_REFERENCE_COACHING_MIN_SAMPLES = 21
-#: The HRV-guided trials' band: a 7-day mean against its reference ± 0.5 × the athlete's day-to-day
-#: spread, a multiple not derived from outcomes (E-S252). Noise alone puts an unchanged athlete's 7-day
-#: mean outside it on about 0.29 of days at 7 and 28 nights (E-S253).
+#: A ±0.5 robust-sigma band, the HRV-guided trials' multiple (E-S252): a 7-day mean against its reference
+#: ± 0.5 × the athlete's day-to-day spread, a multiple not derived from outcomes. Noise alone puts an
+#: unchanged athlete's 7-day mean outside it on about 0.29 of days at 7 and 28 nights (E-S253).
 HRV_REFERENCE_BAND_SIGMA = 0.5
 HRV_CONCERN_STREAK_DAYS = 3
 HRV_ALARM_STREAK_DAYS = 5
@@ -1098,7 +1098,7 @@ class HrvTrendSignal(BaseModel):
         description="Trend minus reference center, divided by reference_robust_sigma_ln."
     )
     band: HrvBand | None = Field(
-        description="Position relative to the HRV-guided trials' band of plus/minus 0.5 robust sigma (E-S252)."
+        description="Position relative to a plus/minus 0.5 robust-sigma band, the HRV-guided trials' multiple (E-S252)."
     )
     low_streak_days: int = Field(
         description="Consecutive low-band endpoints, counted up to the five-day policy gate."

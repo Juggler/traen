@@ -2852,21 +2852,24 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Used in:** `traen/plan/completion.py` (`OFF_DAY_REACH`, `completions`, `completions_between`),
   `traen/interactions/schedule.py` (`asked_today`'s reach); **Status:** current
 
-### E-S252: HRV-guided protocols judge a 7-day mean against ±0.5 × the athlete's day-to-day spread; the 0.5 has no outcome derivation
-- **Claim:** the HRV-guided trials and guidance read a 7-day (rolling or weekly) mean of rMSSD, mostly ln, against a
-  band of 0.5 × the athlete's day-to-day SD or CV around a baseline of daily values. Plews 2012 (2 elite triathletes):
-  0.5 × the CV of Ln rMSSD over the first two weeks, on the 7-day rolling mean. Plews 2017 (4 world-champion rowers):
-  0.5 × the CV of the first, light week, on Monday-Sunday means. Vesterinen 2016 (E-S223): mean ± 0.5 SD of four
-  weeks' raw RMSSD, fixed, updated once. Javaloyes 2019 (17 well-trained cyclists): mean ± 0.5 SD of ln rMSSD over 4
-  baseline weeks, updated after four weeks. Nuuttila 2022 (E-S79): nocturnal HRV, a rolling 4-week mean ± 0.5 SD.
-  Casanova-Lizón 2025 (70 sedentary adults, morning smartphone PPG): the 7-day rolling Ln rMSSD against mean ± 0.5 SD
-  after a 2-week baseline. AIS 2023 (practitioner guideline): SWC = within-athlete CV × 0.5 around a rolling 60-day
-  mean, with 7-day rolling averages assessed against it. 0.5 × SD of ln equals Plews's 0.5 × CV of ln rMSSD. The
-  multiple is a convention: AIS 2023 takes it because an SWC "cannot" be quantified for HR or HRV as for performance;
-  Buchheit 2014 lists 0.5 and 1 × CV in use; Manresa-Rocamora 2021 found 3 of 8 trials on ±0.5 SD and 3 on a single
-  day against mean − 1 SD, which is superior unclear; Schaffarczyk & Sperlich 2026 find no consensus on reference
-  values; no trial compared band widths. traen's band differs in three ways: median and 1.4826 × MAD for mean and
-  SD; a reference that rolls and ends 7 nights back (E-S217); overnight wrist HRV, which only Nuuttila 2022 used.
+### E-S252: One of the two commonest HRV-guided rules (3 of 8 trials each in Manresa-Rocamora 2021) judges a 7-day mean against ±0.5 × the athlete's day-to-day spread; the 0.5 has no outcome derivation
+- **Claim:** the HRV-guided trials and guidance that use the 0.5 read a mean of rMSSD, mostly ln and over 7 days
+  (rolling or weekly), against a band of 0.5 × the athlete's day-to-day SD or CV around a baseline of daily values.
+  Plews 2012 (2 elite triathletes): 0.5 × the CV of Ln rMSSD over the first two weeks, on the 7-day rolling mean. Plews
+  2017 (4 world-champion rowers): 0.5 × the CV of the first, light week, on Monday-Sunday means. Vesterinen 2016
+  (E-S223): mean ± 0.5 SD of four weeks' raw RMSSD, fixed, updated once. Javaloyes 2019 (17 well-trained cyclists): mean
+  ± 0.5 SD of ln rMSSD over 4 baseline weeks, updated after four weeks. Casanova-Lizón 2025 (70 sedentary adults,
+  morning smartphone PPG): the 7-day rolling Ln rMSSD against mean ± 0.5 SD after a 2-week baseline. AIS 2023
+  (practitioner guideline): SWC = within-athlete CV × 0.5 around a rolling 60-day mean, with 7-day rolling averages
+  assessed against it. Nuuttila 2022 (E-S79) reads no 7-day mean: a 3-night nocturnal wrist mean ("3-d HRV"), judged
+  Monday and Thursday against a rolling 4-week mean ± 0.5 SD (Methods; 0.5 × CV in the Fig. 5 caption). 0.5 × SD of ln
+  equals Plews's 0.5 × CV of ln rMSSD. The multiple is a convention: AIS 2023 takes it because, unlike for performance,
+  "the same accuracy cannot occur" for HR and HRV; Plews cites Hopkins 2009 for the 0.5; Hopkins sets 0.3 × CV for
+  performance (Buchheit 2014). Buchheit 2014 lists 0.5 and 1 × CV in use; Manresa-Rocamora 2021 found 3 of 8 trials on
+  ±0.5 SD and 3 on a single day against mean − 1 SD, which is superior unclear; Schaffarczyk & Sperlich 2026 find no
+  consensus on reference values; no trial compared band widths. traen's band differs in three ways: median and 1.4826 ×
+  MAD for mean and SD; a reference that rolls and ends 7 nights back (E-S217); overnight wrist HRV, which only Nuuttila
+  2022 used.
 - **Source:** [Plews 2012](sources/plews-2012-hrv-elite-triathletes-case.md),
   [Plews 2017](sources/plews-2017-hrv-world-champion-rowers.md),
   [Vesterinen 2016](sources/vesterinen-2016-hrv-guided-training.md),
@@ -2883,7 +2886,8 @@ The checked claims traen's rules rest on. The rules for this file and the source
   `research/investigations/2026-12-11-shown-numbers-noise` (through a summariser; Plews 2012 through the thesis
   chapter); 2026-12-12, by the HRV-word build (D273): every PMID on PubMed, AIS 2023 in full, Casanova-Lizón 2025 and
   Schaffarczyk 2026 at PMC, Buchheit 2014's multiples at PMC; the methods of Plews 2012, Plews 2017 and Javaloyes
-  2019 not re-read (abstracts only)
+  2019 not re-read (abstracts only); 2026-12-12, sport-science-reviewer, D273 post: Plews 2012 methods (AUT thesis
+  ch. 3 and 8), Javaloyes 2019 methods (UMH thesis), Nuuttila 2022 at PMC
 - **Used in:** `traen/analytics/wellness_view.py` (`HRV_REFERENCE_BAND_SIGMA`, `_compute_hrv_endpoint`'s band,
   `HrvTrendSignal.band`); `plugins/traen/skills/training-evidence/references/recovery-readiness.md` (the commonest
   7-day rule); **Status:** current
@@ -2919,17 +2923,19 @@ The checked claims traen's rules rest on. The rules for this file and the source
   reproduced (not the intervals, shifts or 3-night figures)
 - **Used in:** `traen/analytics/wellness_view.py` (`HRV_REFERENCE_BAND_SIGMA`'s comment);
   `plugins/traen/skills/training-evidence/references/recovery-readiness.md` (the arithmetic paragraph: a quarter to a
-  third of days, 19 % for a known band); **Status:** current
+  third of days, 19 % for a known band); `tests/traen/analytics/test_wellness_baselines.py` (the seeded noise test,
+  7 / 28 within 0.25-0.33); **Status:** current
 
 ### E-S254: An individual's change is read against the smallest worthwhile change and its own noise together
-- **Claim:** Buchheit 2014: a measure is ideal when its typical error is under half the SWC, so that a change beyond
-  the SWC is almost certainly substantial; a change whose error overlaps both zero and the SWC is unclear. Hopkins
-  2017: the error of a mean of n measurements is the typical error / √n; when the error exceeds half the smallest
-  important change, trivial and some small changes are unclear; an "unusual" change sets that change to zero (beyond
-  about 2 typical errors by default). Swinton 2018: an individual's change is meaningful when its interval from the
-  typical error lies beyond the SWC. A 7-day mean of independent nights has an error of about 0.38 nightly SD
-  (1/√7), three quarters of a 0.5 SWC (arithmetic), so by these criteria a 7-day mean just beyond the band is an
-  unclear change (E-S253). No HRV-guided trial used the noise interval or the unusual-change rule.
+- **Claim:** Buchheit 2014: a measure is ideal when its typical error is under half the SWC, so that a change beyond the
+  SWC is almost certainly substantial; a change whose error overlaps both zero and the SWC is unclear. Hopkins 2017: the
+  error of a mean of n measurements is the typical error / √n; when the error exceeds half the smallest important
+  change, some trivial changes are unclear (with more noise, all trivial and some small ones); an "unusual" change sets
+  that change to zero (beyond about 2 typical errors by default). Swinton 2018: an individual's change is meaningful
+  when its interval from the typical error lies beyond the SWC. A 7-day mean of independent nights has an error of about
+  0.38 nightly SD (1/√7), three quarters of a 0.5 SWC (arithmetic), so a 7-day mean just beyond the band is an unclear
+  change by Buchheit's reading and not a meaningful one by Swinton's, while by Hopkins's criteria it is possibly
+  substantial (E-S253). No HRV-guided trial used the noise interval or the unusual-change rule.
 - **Source:** [Buchheit 2014](sources/buchheit-2014-hr-monitoring-rome.md),
   [Hopkins 2017](sources/hopkins-2017-monitoring-spreadsheet.md),
   [Swinton 2018](sources/swinton-2018-individual-response-framework.md)
@@ -2937,6 +2943,6 @@ The checked claims traen's rules rest on. The rules for this file and the source
 - **Checked:** 2026-12-12, by sport-science-reviewer, pre review of
   `research/investigations/2026-12-11-shown-numbers-noise` (through a summariser); 2026-12-12, by the HRV-word build
   (D273): Buchheit 2014 and Swinton 2018 at PMC, Hopkins 2017 at sportsci.org (through a summariser), the PMIDs on
-  PubMed
+  PubMed; 2026-12-12, sport-science-reviewer, D273 post: the verdict by each source's criteria
 - **Used in:** E-S253; no rule in code: a noise interval beside the HRV word (`research/agenda.md`, "Handed to the
   owner") would rest on it; **Status:** current
