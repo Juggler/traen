@@ -401,7 +401,7 @@ def test_the_context_composes_every_section_with_provenance(ride):
     assert context.activity.conditions == {"state": "unlocated"}
     assert context.planned is not None and context.planned.session_id == fx.PLANNED_SESSION_ID
     assert context.planned.workout_type == "threshold" and context.planned.key is True
-    main_set = context.planned.session_structure[1]
+    main_set = context.planned.prescription["session_structure"][1]
     assert main_set["type"] == "repeat" and main_set["repeat"]["count"] == 5
     # The planned session carries its OWN revision, and the provenance names it (the MCP pivot).
     assert context.planned.session_revision == 1
@@ -509,7 +509,7 @@ def test_the_context_carries_nothing_from_a_dropped_store_and_points_only_at_pub
                            "wellness", "athlete_words", "comparables", "coverage", "reads", "not_carried"}
     assert "block" not in served and "assessments" not in served
     assert set(served["activity"]) == {"activity_key", "flagged", "date", "started_at", "sport", "title", "minutes",
-                                       "load", "load_basis", "conditions", "provenance"}
+                                       "distance_km", "load", "load_basis", "conditions", "provenance"}
     assert "commitments" not in served["day"] and "answers" not in served["athlete_words"]
     assert "week_revision" not in served["planned"]
     kinds = {p["kind"] for p in served["reads"]}

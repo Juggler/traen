@@ -98,8 +98,10 @@ _ACTIVITY_TSV_COLUMNS = [
     # toolkit evaluation's #1); only the CLI prints it.
     "activity_key",
     "date",
+    "start",
     "sport",
     "title",
+    "session_id",
     "duration_min",
     "distance_km",
     "load_score",
@@ -584,20 +586,24 @@ def benchmarks(
     return payload
 
 
-# `activity_key` is a Garmin activity id or a `man_…` key: the handle every activity read
-# and write takes, and the one that survives a retransform. `date` is the session's day on
-# the ATHLETE'S calendar (the one week_review, the load days and plan matching use), not
-# the UTC date of its start. `rpe` is 1-10, from the first of the athlete's post-session
-# record (`rpe_source` athlete), a self-reported activity's own log, also as carried onto
-# the recording that superseded it while no record exists (athlete_log), and the watch's
-# prompt (watch) — `efficiency.resolve_effort`; `has_notes` is set by notes on the row or
-# in the record. `may_double_count` is the activity_key of the row this one may count twice
-# with: a self-report and a watch recording of its sport that both stand, because nothing said
-# they were one session (WP8's supersession rule); both rows name each other, and
-# sync_status's MANUAL_OVERLAP_KEPT lists the recent pairs to ask the athlete about. Blank on
-# every other row. `hr_sensor` is paired_sensor / wrist_optical / unknown /
-# unclassified, blank only without heart rate; `hr_sensor_note` appears when more than one
-# sensor is listed, because their HR readings are not interchangeable (gap 8).
+# `activity_key` is a Garmin activity id or a `man_…` key: the handle every activity read and
+# write takes, and the one that survives a retransform. `date` is the session's day on the
+# ATHLETE'S calendar (the one week_review, the load days and plan matching use), not the UTC
+# date of its start, and `start` its start on that clock (HH:MM), blank for a self-report
+# given no clock time. `session_id` is the planned session the row completes, by the
+# completion rule as week_review applies it, one ISO week at a time (D263: the stored link,
+# else the same-day inference; D276), blank when it completes none. `rpe` is 1-10, from the
+# first of the athlete's post-session record (`rpe_source` athlete), a self-reported
+# activity's own log, also as carried onto the recording that superseded it while no record
+# exists (athlete_log), and the watch's prompt (watch) — `efficiency.resolve_effort`;
+# `has_notes` is set by notes on the row or in the record. `may_double_count` is the
+# activity_key of the row this one may count twice with: a self-report and a watch recording
+# of its sport that both stand, because nothing said they were one session (WP8's
+# supersession rule); both rows name each other, and sync_status's MANUAL_OVERLAP_KEPT lists
+# the recent pairs to ask the athlete about. Blank on every other row. `hr_sensor` is
+# paired_sensor / wrist_optical / unknown / unclassified, blank only without heart rate;
+# `hr_sensor_note` appears when more than one sensor is listed, because their HR readings are
+# not interchangeable (gap 8).
 #
 # The filters (the toolkit evaluation's gap: finding a 19 August FTP test took 130 rows) run in
 # the query, before `limit`, and combine: `since` / `until` are days on the athlete's calendar,
@@ -614,22 +620,28 @@ def recent_activities(
     title: Annotated[str | None, _filter({"type": "string"}, "Part of the title, any case.")] = None,
 ) -> dict:
     """The athlete's activities as a table, newest first: activity_key (the handle the other
-    activity tools take; activity_detail reads one), local date, sport, title, minutes, km, load,
-    rpe, has_notes and may_double_count. since and until are the athlete's days, inclusive.
-    `hr_sensor_note` appears when rows used HR sensors that are not comparable."""
+    activity tools take; activity_detail reads one), local date and start, sport, title, session_id
+    (the planned session it completed), minutes, km, load, rpe, has_notes and may_double_count.
+    since and until are the athlete's days, inclusive. `hr_sensor_note` appears when rows used HR
+    sensors that are not comparable."""
     from traen.analytics.activity_view import hr_sensor_note, list_recent_activities
     from traen.db.session import open_session
+    from traen.memo import analytics_memo, bounded_reads
 
     if since is not None and until is not None and since > until:
         raise Refused(f"since {since.isoformat()} is after until {until.isoformat()}: no day is in between")
-    with athlete_context(), open_session() as session:
+    # Under one memo, its reads bounded: the session column hands the completion rule one ISO week at a
+    # time, and each week with an activity left to infer reads the standing commitments, once here.
+    with athlete_context(), analytics_memo(), bounded_reads(), open_session() as session:
         rows = list_recent_activities(session, limit, since=since, until=until, sport=sport, title=title)
     table_rows = [
         {
             "activity_key": row.activity_key,
             "date": row.date,
+            "start": row.start,
             "sport": row.sport,
             "title": row.title,
+            "session_id": row.session_id,
             "duration_min": row.minutes,
             "distance_km": row.km,
             "load_score": row.load,
@@ -676,6 +688,10 @@ def recent_activities(
 #   minus expected effort, positive overreach-side, negative headroom-side, and present only
 #   on an NP ratio (`efficiency.intensity_ratio_basis`, E-S168): not on average power, HR, a
 #   run's speed ratio or an unknown basis.
+# - `planned_session`: the planned session the activity completed (`activity_view._planned_session`,
+#   D276), by the matching week_review reads: its id, day, title and purpose, the status ladder's
+#   word (completed, partial or modified), and the duration delta and flags of its report; the
+#   comparator's score and verdict are `interval_adherence`'s. Absent when it completed none.
 # - Interval adherence compares each bout on the anchor its prescription names, and only
 #   where the plan prescribed repetitions to count (two or more work steps, a repeat, or a
 #   declared test); its `_pct` deltas are percents (5.0 is 5 % over). One continuous
@@ -702,10 +718,10 @@ def activity_detail(
     ],
 ) -> dict:
     """Everything computed for one activity: zones, intervals and adherence to its planned
-    session, load and its basis, Garmin's summary stats, the athlete's RPE and notes, a run's shoe, laps
-    (`splits`), pool lengths, stream channel coverage (`stream`: not_carried means no
-    sensor) and efficiency (EF, decoupling, rpe_delta). An absent field was not observed
-    or not derived."""
+    session (`planned_session`), load and its basis, Garmin's summary stats, the athlete's RPE
+    and notes, a run's shoe, laps (`splits`), pool lengths, stream channel coverage (`stream`:
+    not_carried means no sensor) and efficiency (EF, decoupling, rpe_delta). An absent field was
+    not observed or not derived."""
     from traen.analytics.session_analysis.builtin_reads import activity_detail as read_detail
     from traen.db.session import open_session
     from traen.memo import analytics_memo, bounded_reads

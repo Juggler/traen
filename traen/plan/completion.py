@@ -24,11 +24,13 @@ for every session it is handed:
 The answer for a session is exact when the caller hands in the plan and the activities within the reach
 of its day. Two readers call the rule:
 
-- **The week summary** (``traen.analytics.week``) hands in one ISO week's sessions and activities, so a
-  link across the week's edge claims nothing there: the session it names reads missed, and its activity
-  is read as unlinked (unplanned, or inferred for a same-day session of its own week). Through it read
-  the screens, ``week_review``, the execution report and its adherence, sync health's
-  ``PLANNED_NOT_RECORDED`` and the past/done guard's executed read (``traen.analytics.executed_sessions``).
+- **The week summary** (``traen.analytics.week.week_completions``) hands in one ISO week's sessions and
+  activities, so a link across the week's edge claims nothing there: the session it names reads missed,
+  and its activity is read as unlinked (unplanned, or inferred for a same-day session of its own week).
+  Through it read the screens, ``week_review``, the execution report and its adherence (``activity_detail``'s
+  planned session), sync health's ``PLANNED_NOT_RECORDED`` and the past/done guard's executed read
+  (``traen.analytics.executed_sessions``); ``recent_activities``' session column calls it for each ISO week
+  its page touches (``traen.analytics.activity_view``), so it names the session these name.
 - **The check-in schedule** (``traen.interactions.schedule``) reads :func:`completions_between`, which
   reads the plan and the activities within the reach of its range, so a check-in follows a session done
   across the edge. It reads the plan's rows as stored, where the week summary reads the weeks its schema
@@ -138,8 +140,9 @@ def _misfit(activity: ActivityResult, planned: PlannedRef) -> float:
 
 
 #: The columns the rule reads of an activity: its day, sport, minutes, distance and link (the claim, the
-#: inference and the commitment attribution), its set log and raw (the tie rule). Others load on access.
-_RULE_COLUMNS = (
+#: inference and the commitment attribution), its set log and raw (the tie rule). Others load on access, so a
+#: reader that loads activities for the rule alone loads these (``load_only``).
+RULE_COLUMNS = (
     ActivityResult.id, ActivityResult.raw_activity_id, ActivityResult.started_at, ActivityResult.sport_type,
     ActivityResult.duration_minutes, ActivityResult.distance_km, ActivityResult.planned_session_id,
     ActivityResult.strength_sets,
@@ -163,7 +166,7 @@ def completions_between(db: Session, start: dt.date, end: dt.date) -> dict[str, 
     activities = list(db.execute(
         select(ActivityResult)
         .where(ActivityResult.started_at >= first, ActivityResult.started_at <= last)
-        .options(load_only(*_RULE_COLUMNS))
+        .options(load_only(*RULE_COLUMNS))
         .order_by(ActivityResult.started_at)
     ).scalars())
     wanted = {p.id for p in sessions if start <= p.day <= end}

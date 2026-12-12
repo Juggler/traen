@@ -71,7 +71,7 @@ from __future__ import annotations
 
 import datetime
 import statistics
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -455,6 +455,25 @@ def resolve_effort(a: ActivityResult, report: SessionReport | None = None) -> Re
         feel=feel,
         feel_source=feel_source,
     )
+
+
+def effort_beyond_record(a: ActivityResult, report: SessionReport | None) -> dict[str, Any]:
+    """The ratings :func:`resolve_effort` finds that the post-session record (``report``) does not
+    hold, each named with its source: ``rpe`` and ``rpe_source`` where the record has no
+    ``session_rpe`` (or there is no record), ``watch_rpe`` where the watch's figure differs from the
+    rating that wins, and ``feel`` and ``feel_source`` where the record has no ``feel``. Empty when
+    the record holds them all. What a read serves beside the record's own words:
+    ``week_review(detail)``'s ``report`` (``execution.athlete_words``) and ``session_context``'s
+    ``athlete_words``, so a run rated on the watch never reads as unrated (bug hunt BH-09)."""
+    effort = resolve_effort(a, report)
+    out: dict[str, Any] = {}
+    if (report is None or report.session_rpe is None) and effort.rpe is not None:
+        out |= {"rpe": effort.rpe, "rpe_source": effort.rpe_source}
+    if effort.watch_rpe is not None:
+        out["watch_rpe"] = effort.watch_rpe
+    if (report is None or report.feel is None) and effort.feel is not None:
+        out |= {"feel": effort.feel, "feel_source": effort.feel_source}
+    return out
 
 
 def watch_effort(a: ActivityResult, report: SessionReport | None) -> tuple[int | None, int | None]:
