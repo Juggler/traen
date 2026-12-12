@@ -300,7 +300,8 @@ def _upsert_raw_activity(
     """
     raw_id = raw_data.get("activityId")
     if not raw_id:
-        logger.warning("Skipping activity with missing activityId: %s", raw_data.get("activityName"))
+        # Its start, never its name: an activity's name is the athlete's text.
+        logger.warning("Skipping activity with missing activityId (started %s)", raw_data.get("startTimeGMT"))
         return False
     provider_id = str(raw_id)
     # Query only lightweight columns — fit_data is deferred.

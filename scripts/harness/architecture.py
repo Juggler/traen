@@ -1,6 +1,6 @@
 """Checks on the dependency direction and the chokepoints of `traen/`: thresholds, streams, effort,
-model calls, paths from requests, the page cache, the athlete's calendar, the ISO week and database
-error text."""
+model calls, paths from requests, the page cache, the athlete's calendar, the ISO week, database
+error text and the athlete's text in a log."""
 
 from __future__ import annotations
 
@@ -2144,6 +2144,74 @@ def check_no_db_exception_text(root: Path | None = None) -> CheckResult:
             + "\n".join(f"  - {o}" for o in offenders),
         )
     return CheckResult(name, True, "No handler that can catch a database error prints, logs or stores its text.")
+
+
+#: The athlete's text, by the attribute names the models give it: an activity's ``title``, a planned
+#: session's ``purpose`` and ``notes``, a check-in's ``prompt``, a ``note``. A call (``x.title()``) is not a read.
+LOG_ATHLETE_TEXT_ATTRIBUTES = frozenset({"title", "purpose", "notes", "note", "prompt"})
+#: The keys a Garmin payload carries the athlete's text under, read by subscript or ``.get``.
+LOG_ATHLETE_TEXT_KEYS = frozenset({"activityName", "description"})
+#: The methods a structlog or standard-library logger logs by.
+LOG_METHODS = frozenset({"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "msg", "log"})
+
+
+def _athlete_text_reads(call: ast.Call) -> list[str]:
+    """The reads of the athlete's text among ``call``'s arguments (``check_log_no_athlete_text``)."""
+    called = {id(n.func) for n in ast.walk(call) if isinstance(n, ast.Call)}
+    found: list[str] = []
+    for value in [*call.args, *(k.value for k in call.keywords)]:
+        for node in ast.walk(value):
+            if isinstance(node, ast.Attribute) and node.attr in LOG_ATHLETE_TEXT_ATTRIBUTES and id(node) not in called:
+                found.append(f".{node.attr}")
+            key = None
+            if isinstance(node, ast.Subscript):
+                key = node.slice
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" \
+                    and node.args:
+                key = node.args[0]
+            if isinstance(key, ast.Constant) and key.value in LOG_ATHLETE_TEXT_KEYS:
+                found.append(f"[{key.value!r}]")
+    return found
+
+
+def check_log_no_athlete_text(root: Path | None = None) -> CheckResult:
+    """No logger call under `traen/` or `scripts/` passes the athlete's text.
+
+    A logger call is `<receiver>.<method>(...)` with a `LOG_METHODS` method on a receiver whose source
+    names a log (`logger`, `log`, `structlog.get_logger()`). Its arguments may not read an attribute in
+    `LOG_ATHLETE_TEXT_ATTRIBUTES` (an activity's title, a session's purpose or notes, a check-in's prompt)
+    or a payload key in `LOG_ATHLETE_TEXT_KEYS` (a Garmin activity's name). What it cannot see: the text
+    put in a variable first, or a field it does not name.
+    Why: a log line goes to the Scaleway Jobs' and the app's logs, which carry ids, counts and an
+    exception's type, never the athlete's text (AGENTS.md, "Production and athlete data"). The sync logged
+    a Garmin activity's name and a superseded self-report's title until 2026-12-12.
+    Fix: name the row by its id (`provider_activity_id`, a session id) and say its sport, day or counts.
+    A login (`subject`, `email`) is not judged here yet: `record_seen` (`traen/db/tenancy.py`) logs one.
+    What the scheduled commands print is held by `tests/traen/commands/test_job_log_names.py`. `root` is
+    for tests.
+    """
+    name = "log-no-athlete-text"
+    base = root if root is not None else _paths.ROOT
+    offenders: list[str] = []
+    for top in ("traen", "scripts"):
+        if not (base / top).is_dir():
+            continue
+        for path in _iter_py(base / top):
+            rel = path.relative_to(base).as_posix()
+            for node in walked(parsed(path)):
+                if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr in LOG_METHODS and "log" in ast.unparse(node.func.value).lower()):
+                    continue
+                reads = _athlete_text_reads(node)
+                if reads:
+                    offenders.append(f"{rel}:{node.lineno} reads {', '.join(dict.fromkeys(reads))}")
+    if offenders:
+        return CheckResult(
+            name, False,
+            "A logger call passes the athlete's text; a log carries ids, counts and types only. Name the row "
+            "by its id and say its sport, day or counts:\n" + "\n".join(f"  - {o}" for o in offenders),
+        )
+    return CheckResult(name, True, "No logger call passes an activity's title or name or other athlete text.")
 
 
 #: The module that holds the literal list of fenced tables, and the list's name.

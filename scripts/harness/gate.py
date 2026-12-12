@@ -403,6 +403,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("checkin-schedule", architecture.check_checkin_schedule),
     _check("illness-days", architecture.check_illness_days),
     _check("no-db-exception-text", architecture.check_no_db_exception_text),
+    _check("log-no-athlete-text", architecture.check_log_no_athlete_text),
     _check("fenced-tables", architecture.check_fenced_tables),
     _check("refusal-codes", architecture.check_refusal_codes),
     _check("research-lab", data_kept.check_research_lab),
