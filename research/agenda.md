@@ -6,7 +6,8 @@ were abandoned and why, and what the next session should do first. Updated at th
 
 ## Open threads
 
-Ordered by consequence for an athlete's training and the cost of the next test.
+Each session's threads are ordered by consequence for an athlete's training and the cost of the next test (1-4 from
+the pilot, 5-7 from the session on the tools and the memory system); "Next session" says which comes first.
 
 1. **The run load gap and run duration** (`2026-12-11-load-model-assumptions`, its review). traen tells the coach
    that a run's HR-load to pace-load ratio outside 0.8-1.25 is a signal to corroborate (fitness, fatigue, illness,
@@ -28,10 +29,65 @@ Ordered by consequence for an athlete's training and the cost of the next test.
    a claim). The HR-at-pace figure's noise band at typical run counts (about ±5 bpm in 2026) and the run EF trend's
    ±5 % band (2.3 noise SDs, a true 3 % change read outside it about one time in six): if they hold, traen shows a
    number whose usual movement is noise, which deserves a reviewed answer before any design change.
+5. **The brief's index cut on the real store** (`2026-12-11-memory-handoff`, its review). On synthetic two-year
+   histories through traen's own code, expired items (past week items, ended phases, ended fact windows) stay
+   listed, bring the index's all-or-nothing cut forward and then leave standing facts only counted, while the cut
+   leaves a median 29-57 % of the brief unused; reading expired items as history delays the cut, it does not remove
+   it. Whether the owner's store is near its cut decides whether this matters now: count its open items by kind,
+   status and age on the read-only role (structure only; the lab does not read the store's text), which places the
+   real store on the replay's grid. A further test sweeps the ended-window rate, counts the loss side (expired lines
+   hidden) and, under a cap, asks whether a printed line changes a decision.
+6. **The HRV word's false-word share** (`2026-12-11-shown-numbers-noise`, its review and `science-review.md`).
+   Preregister the review's own test (the word computed from two disjoint sets of nights, and the false-word share of
+   a signal-plus-noise model matched to it) on nights after this session: at or above 0.5 the "about half noise"
+   reading survives; clearly below 0.4 it is refuted. Replicate in the same run the persistence the HRV and
+   resting-HR 3-night means showed. Needs months of new nights; another athlete needs data the lab lacks.
+7. **The dose labels, tested** (`2026-12-11-opening-reads`, its review). The frozen quiz decides only after an
+   amendment (a `prereg-amendment-1.md`, as the review lists it): re-key or drop a16, equalise option lengths, add each label's natural
+   misreading as a distractor, replace c16, freeze the prompt, the framing and how "not stated" scores, state how the
+   controls were drawn, power it for repeated answers. Then the owner's cap (a few USD). The frozen items are outside
+   git, in the claude.ai project's files (`research-lab-private/2026-12-11-opening-reads/`). Defining the five labels
+   costs a few characters each, so the owner may prefer the change without the test (below).
+
+## Handed to the owner
+
+Candidate changes to traen from the session on the tools and the memory system. None is lab work: each goes through
+the normal process (his decision, a WORKLOG row, the sport-science reviewer, the tiers in `AGENTS.md`).
+
+- **The HRV word with its noise** (`science-review.md`, option a): a calibrated 95 % interval of the 7-day mean
+  against its reference printed beside the word, after `science/` sources the 0.5 (proposed E-S251), records the
+  noise-alone rate (E-S252) and the skill's "about 19 %" is corrected; the tests it needs are listed there.
+- **A rule in a tool result:** the wellness summary's `hrv_method` says "HRV alone never changes training", which
+  contradicts E-S223 and E-S183 (`traen/analytics/wellness_view.py`).
+- **Sleep's 7-day word** compares a 7-day mean with a 28-night median, which tilts the word toward the side the
+  nights skew to; compare like with like.
+- **The order of the overnight readings:** nothing supports printing HRV first (E-S215 favours nocturnal HR).
+- **Five dose labels** defined where the coach reads them: `mid`, `no review`, `1 of 28d planned`, a week's
+  `intensity:`, and `onset` (now only in `session_context`'s result).
+- **The brief's index** (expired items as history, a graded or recency-filled cut): only once thread 5's count shows
+  the real store near its cut.
 
 ## Questions set aside
 
-From the pilot (2026-12-11); each investigation's log says more.
+Each investigation's log says more.
+
+From the session on the tools and the memory system (2026-12-11):
+
+- The brief never prints reviews' lessons or closed hypotheses' outcomes (code reading): what they would cost is
+  measurable, what they are worth needs a model as subject.
+- If-then plans held in the store, a one-word state at the top of the brief, and read-back by the receiving
+  conversation (I-PASS's contingency, illness severity and synthesis): each needs the store's text or a model as
+  subject.
+- The share and position of the never-cut rules part (priming): 52-57 % of the fixtures' peak-day brief, but the
+  fixture has the store's shape before D259; needs the live store's shape (structure only).
+- Whether skipping `athlete_overview` before a write costs anything; why `plan_items` and `put_plan_items` repeat
+  in one visit (up to 10 and 6; the record holds no arguments); whether a write's answer should be checked against
+  the rules in force (a model as subject).
+- A week's run-load noise from two load bases disagreeing on one run (after thread 1); session RPE's retest noise
+  (too sparse); time in zone's sensitivity to its anchor's error (needs per-second streams); CTL, ATL and TSB
+  differences against the load model's error.
+
+From the pilot (2026-12-11):
 
 - Decoupling's pacing artefact (the ratio moves with output changes between halves): only 40 runs and 30 rides
   with a figure; better on many public athletes' streams.
@@ -54,14 +110,33 @@ From the pilot (2026-12-11); each investigation's log says more.
 
 ## Abandoned directions
 
+- Widening the HRV band to the 7-day mean's noise (`2026-12-11-shown-numbers-noise`, `science-review.md`, option b):
+  the trials set the smallest worthwhile change on daily values, not on a 7-day mean's noise, so its premise is
+  wrong; it would miss real drops (a whole-week fall of one spread read low on 0.53 of days against 0.87 now) and
+  move gates (the concern streaks, Today's lines, the headroom veto). Only as an unusual-change threshold with no
+  trial behind it, its miss rates shown to the owner.
+- A ratio of word rates (NOR) as the share of a word that is noise (`2026-12-11-shown-numbers-noise`, its review):
+  it ran above the false-word share in 80-100 % of simulated years; measure the false-word share.
+- Counting label strings as undefined meanings (`2026-12-11-opening-reads`, its review): count meanings, in every
+  text the coach reads, with a second rater.
 - Adjusting EF and HR at pace for temperature and duration (`2026-12-11-hr-output-signals`, exploration): they
   explained under 1 % of the differences between runs at most 14 days apart, as `traen/analytics/efficiency.py`
   already assumes.
 
 ## Next session
 
-1. **Data before questions.** Two of the pilot's three investigations ended unable to decide on one athlete's
+1. **The cheapest decisive read first:** thread 5's count of the owner's open plan items by kind, status and age, on
+   a session that reaches production's read-only role (structure only). It decides whether the memory thread
+   matters now.
+2. **Data before questions.** Two of the pilot's three investigations ended unable to decide on one athlete's
    held-out year. Ask the owner to allow the OSF host (GoldenCheetah OpenData's full set, thousands of athletes) or
    to run a session on his PC, then take thread 2 across athletes.
-2. Thread 1 once enough runs have accrued since 2026-12-11 for the power its prereg states.
-3. Every prereg states its power (the template's "Power"), and a brief states only data facts the principal checked.
+3. Thread 1 once enough runs have accrued since 2026-12-11 for the power its prereg states; thread 6 once months of
+   new nights have.
+4. Ask the owner for a model-spend cap if he wants threads 5 or 7 tested on a model; without one, both stop at
+   their premise.
+5. Every prereg states its power (the template's "Power"), and a brief states only data facts the principal checked.
+   A quiz's design is checked for cues that decide it without reading (option length, a key the text contradicts)
+   before it is frozen.
+6. A lab fix before the next freeze: `register` pins the scripts a prereg names (their sha256 in the ledger), not
+   only the prereg; two of this session's three preregs named code the ledger could not show as it was at the freeze.
