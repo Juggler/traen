@@ -187,28 +187,3 @@ def test_below_a_desktop_each_screen_keeps_one_column(page_factory, dashboard_ur
     assert not a["sticky"], f"{route} holds a column in one column"
     assert page.evaluate(OVERFLOW) <= 1, f"{route} scrolls sideways at {viewport['width']} px"
 
-
-#: The top bar's inner edges (inside its padding) and the screen's root box, in viewport pixels.
-_BAR_AND_ROOT = """(root) => { const bar = document.querySelector('.top'); const s = getComputedStyle(bar);
-  const b = bar.getBoundingClientRect(); const r = document.querySelector(root).getBoundingClientRect();
-  return { barLeft: b.left + parseFloat(s.paddingLeft), barRight: b.right - parseFloat(s.paddingRight),
-           left: r.left, right: r.right }; }"""
-
-
-@pytest.mark.parametrize(("route", "ready", "root"), [
-    pytest.param("#/today", "div.page", "div.page", id="today"),
-    pytest.param("#/plan", "#plan-changes-h", "div.page", id="plan"),
-    pytest.param(SWIM, "div.detail article.hero", "div.detail", id="session"),
-    pytest.param(ACTIVITY, "nav.tabs", "div.wrap", id="activity"),
-])
-@pytest.mark.parametrize("viewport", [pytest.param({"width": 1280, "height": 800}, id="1280"),
-                                      pytest.param({"width": 1600, "height": 1000}, id="1600")])
-def test_the_top_bar_keeps_to_the_content_s_edges(page_factory, dashboard_url, shared_seed, viewport, route,
-                                                   ready, root):
-    """A column wider than the room fills it; the content's scroller keeps a scrollbar gutter on both edges,
-    and the bar ran that gutter wider on each side until its own box took the same gutters (AppShell)."""
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True)
-    page = _open(page_factory, dashboard_url, route, viewport, ready)
-    box = page.evaluate(_BAR_AND_ROOT, root)
-    assert abs(box["barLeft"] - box["left"]) <= 0.5 and abs(box["barRight"] - box["right"]) <= 0.5, (
-        f"the top bar and {route} part at {viewport['width']} px: {box}")

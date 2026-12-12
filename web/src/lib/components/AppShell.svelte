@@ -45,9 +45,16 @@
   /* A gutter on both edges keeps a centred column where the top bar centres its own, scrollbar or not.
      The bar's box takes the same gutters (a stable gutter needs overflow other than visible), so when a
      column is wider than the room both shrink alike and Back, the title, Sync and the hairline keep to
-     the content's edges; without it the bar ran a scrollbar's width wider on each side (12-11). */
+     the content's edges; without it the bar ran a scrollbar's width wider on each side (12-11). A
+     screen that takes the whole width (Stats, the Calendar's grid) keeps one gutter, at the scrollbar's
+     edge, in both boxes: its content scrolls, and the bar ran past it by the scrollbar's width on the
+     right (read back on the owner's PC, 12-11). */
   .columned .content { scrollbar-gutter: stable both-edges; }
-  @media (min-width: 721px) { .columned .bar { overflow: hidden; scrollbar-gutter: stable both-edges; } }
+  @media (min-width: 721px) {
+    .content:not(.immersive) { scrollbar-gutter: stable; }
+    .bar { overflow: hidden; scrollbar-gutter: stable; }
+    .columned .content, .columned .bar { scrollbar-gutter: stable both-edges; }
+  }
   .shell.immersive { height: 100dvh; }
   .content.immersive { padding: 0; overflow: hidden; }
   @media (max-width: 720px) {
