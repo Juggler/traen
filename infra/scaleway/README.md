@@ -18,7 +18,7 @@ Jobs, `jobs.tf`; the runbooks below. The migration that brought traen here (mile
 | `app.tf` | The always-warm app container (one instance) on the `traen-app` network, and its custom domain `traen.org` |
 | `jobs.tf` | **The slot table**: one Job per `cron/run.sh` slot (`mirror-sync` every 8 hours, `evening-push` at 20:00), plus `migrate`, the deploy's migration gate and the vehicle for the one-off commands its secrets cover |
 | `meta_relay.tf` | The generated gate key between the app and the meta-relay Worker (`infra/meta-relay/`) |
-| `cockpit.tf` | Preconfigured alerts emailed to the owner |
+| `cockpit.tf` | Preconfigured alerts emailed to the owner, a failed Job run among them; a Job that stops starting fails nothing, so `.github/workflows/jobs-watch.yml` watches its runs from outside |
 | `outputs.tf` | The ids the deploy pipeline and operators need (`job_definition_ids`, the endpoints) |
 | `moved.tf` | The infra tidy's state moves (2026-11-27), applied 2026-11-28; it goes in a later change whose plan is read |
 | `tests/` | `terraform test` runs, planned on a mock provider by `terraform-valid`: what each runtime receives |
