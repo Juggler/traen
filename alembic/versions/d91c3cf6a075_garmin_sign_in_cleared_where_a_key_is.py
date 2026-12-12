@@ -8,6 +8,12 @@ deleting another athlete's stored sign-in waits for its own word, and the column
 a later migration (WORKLOG D105: the image deployed with this one no longer maps them,
 ``traen.db.garmin_models.RETIRED_SIGN_IN_COLUMNS``).
 
+**One row at most.** On 2026-12-12 the owner's row is the only one holding both a key and the sign-in
+(the other athlete's sync answers "no Garmin key stored"), and his word covers his row alone. So the
+migration refuses, rolling everything back, when more than one row would be cleared: that is a store
+this migration was not approved for. ``updated_at`` is left as it was: it dates the athlete's own last
+write (the key's save), and no reader dates the sign-in by it.
+
 Tenancy: the table is under FORCED row-level security and CI runs migrations as a NOBYPASSRLS role,
 so the migration walks ``athletes``, enters each tenant's scope with ``set_config`` and names the
 athlete in its predicate (the shape of ``d65e554ba82c``). One transaction: a failure leaves every row
@@ -63,6 +69,10 @@ def upgrade() -> None:
     for athlete_id in athlete_ids:
         bind.execute(sa.text("SELECT set_config('app.athlete_id', :aid, true)"), {"aid": str(athlete_id)})
         cleared += bind.execute(_CLEAR, {"aid": athlete_id}).rowcount
+    if cleared > 1:
+        raise RuntimeError(
+            f"d91c3cf6a075: {cleared} rows hold a key and the sign-in; the owner's word covers one (module docstring)"
+        )
     # Leave the transaction-local setting unset, not on the last athlete: a later migration in the same
     # run must not inherit a tenant's scope.
     bind.execute(sa.text("SELECT set_config('app.athlete_id', '', true)"))

@@ -413,7 +413,7 @@ def test_an_interrupted_first_sync_resumes_without_refetching_its_settled_days(m
 
 class PersonalApiGarmin:
     """Garmin's Personal API on a mock transport, for the route a stored key takes
-    (``traen.garmin.service._pull_with_key``): an empty activity listing, and an ordinary worn day
+    (``traen.garmin.service._pull``): an empty activity listing, and an ordinary worn day
     on each wellness path, except that every wellness path of a day in ``failing`` answers 503.
     ``fetched`` records each day whose user summary was asked for. ``client()`` signs in anew."""
 

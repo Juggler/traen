@@ -186,7 +186,7 @@ def test_days_reaches_the_pull_and_is_bounded(athlete, monkeypatch):
 @pytest.mark.parametrize(
     "error, said",
     [
-        (garmin_service.GarminNotOnboarded("no Garmin credentials on file"), "Garmin is not connected"),
+        (garmin_service.GarminNotOnboarded("no Garmin key stored"), "Garmin is not connected"),
         (GarminAuthError("Garmin rejected authentication: 401"), "Garmin sync failed: Garmin rejected"),
         (VaultError("could not decrypt Garmin secret"), "credential vault unavailable"),
     ],
@@ -205,8 +205,8 @@ def test_each_failure_the_route_maps_is_a_refusal(athlete, monkeypatch, error, s
 @pytest.mark.parametrize(
     "error, text",
     [
-        (garmin_service.GarminNotOnboarded("no Garmin credentials on file"),
-         "sync refused: Garmin is not connected for this athlete (no Garmin credentials on file)"),
+        (garmin_service.GarminNotOnboarded("no Garmin key stored"),
+         "sync refused: Garmin is not connected for this athlete (no Garmin key stored)"),
         (GarminAuthError("Garmin rejected authentication: 401"),
          "sync refused: Garmin sync failed: Garmin rejected authentication: 401"),
         (VaultError("could not decrypt Garmin secret"),

@@ -73,7 +73,7 @@ def test_a_stored_key_pulls_and_the_client_is_closed():
 def test_no_key_is_not_connected():
     aid = provision_user("athlete@example.com")
     with use_athlete(aid):
-        with pytest.raises(service.GarminNotOnboarded, match="Profile screen"):
+        with pytest.raises(service.GarminNotOnboarded, match="^no Garmin key stored$"):
             service.sync_current_athlete()
     assert _FakePersonalClient.made == []
 

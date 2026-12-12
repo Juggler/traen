@@ -71,7 +71,7 @@ def sync_current_athlete(*, days: int | None = None) -> dict:
             key = store.get_api_key(s)
             before = _garmin_raw_ids(s)
         if key is None:
-            raise GarminNotOnboarded("no Garmin key stored: the athlete pastes one on the Profile screen")
+            raise GarminNotOnboarded("no Garmin key stored")
         # One batch of the athlete's writes: the web's page rebuilder waits for it to end rather
         # than rebuild pages mid-pull (traen.db.locks.athlete_batch).
         with athlete_batch(athlete_id):
