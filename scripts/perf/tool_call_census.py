@@ -201,7 +201,8 @@ EXPECTED_READS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("list_interactions", WRITE_TOOLS),
     # The skill, step 2: "Before a write that moves a week's dose, check the draft with plan_audit(draft=...)".
     ("plan_audit", ("put_sessions",)),
-    # The skill, step 3: "Change only the items that change, each from plan_items' full read"; and
+    # The skill, step 3: "Change only the items that change, several in one put_plan_items call, each from
+    # plan_items' full read"; and
     # put_plan_items' definition: each item's "YAML and base_revision from plan_items".
     ("plan_items", ("put_plan_items",)),
     # read_authoring_contract's definition: the session YAML put_sessions takes and each item kind's YAML

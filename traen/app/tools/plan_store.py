@@ -37,7 +37,10 @@ from traen.schemas.plan_items import (
     ECHO_MAX_CHARS,
     ITEM_YAML_MAX_CHARS,
     ITEMS_MAX,
+    OPEN_STATUSES,
     REASON_MAX_CHARS,
+    RETIRED_KINDS,
+    STATUSES,
     ItemKind,
     ItemPut,
 )
@@ -46,9 +49,14 @@ from traen.schemas.yaml_keys import dump_yaml
 
 #: The most ids one ``plan_items`` call reads.
 IDS_MAX = 50
-#: The items one page of ``plan_items`` by kind holds: an import's 78 rules in one call, with room
-#: (WORKLOG D156).
+#: The items one page of ``plan_items`` by kind or open holds: an import's 78 rules in one call, with
+#: room (WORKLOG D156).
 PAGE_ITEMS = 100
+#: The open statuses as ``plan_items``' ``open`` names them: every kind's (``OPEN_STATUSES``), in the
+#: kinds' order, each once. One list serves every kind because no kind has a closed status another
+#: kind holds open (``test_plan_item_tools`` holds that).
+OPEN_STATUSES_SAID = ", ".join(dict.fromkeys(
+    status for kind, statuses in STATUSES.items() for status in statuses if status in OPEN_STATUSES[kind]))
 
 #: The item outcomes that changed the plan; ``unchanged`` and ``existing`` changed nothing.
 _ITEM_CHANGES = frozenset({"created", "updated"})
@@ -153,13 +161,17 @@ def plan_brief(
                            chars=brief.chars, over_budget=brief.over_budget).model_dump()
 
 
+# Rationale (unpublished): `open` reads what is open in one call, across kinds whose open statuses
+# differ (an episode has two), where by kind and status it took a call per kind and status (WORKLOG
+# D277, the call record's busiest path). Open is the brief's: the row's `is_open`.
 def plan_items(
     ids: Annotated[list[PlanId] | None, Field(max_length=IDS_MAX, description="Item ids (i_…) to read.")] = None,
     kind: Annotated[ItemKind | None, Field(description="Items of this kind.")] = None,
+    open: Annotated[bool, Field(description=f"Only open items: {OPEN_STATUSES_SAID}.")] = False,
     status: Annotated[str | None, Field(max_length=24, description="With kind: only this status.")] = None,
     after: Annotated[PlanId | None, Field(description="next of the page before.")] = None,
 ) -> dict:
-    """Plan items whole, by ids or by kind (one is required): {items: [{id, kind, item_yaml,
+    """Plan items whole, by ids, by kind or all open (one is required): {items: [{id, kind, item_yaml,
     base_revision}], next}; an unknown id is left out. 100 a page: while next is returned, call
     again with after=next. Edit item_yaml and send it with its base_revision to put_plan_items."""
     from sqlalchemy import select
@@ -168,8 +180,8 @@ def plan_items(
     from traen.db.session import open_session
     from traen.plan.revision import item_token
 
-    if not ids and kind is None:
-        raise refused("plan_items", "FORMAT", "name ids or a kind. Nothing was read.")
+    if not ids and kind is None and not open:
+        raise refused("plan_items", "FORMAT", "name ids, a kind or open. Nothing was read.")
     if status is not None and not storable(status):
         raise refused("plan_items", "FORMAT", f"status holds {CANNOT_BE_STORED}. Nothing was read.")
     # One more than the page tells whether another follows.
@@ -182,6 +194,10 @@ def plan_items(
         query = query.where(PlanItem.kind == kind)
     if status is not None:
         query = query.where(PlanItem.status == status)
+    if open:
+        # The brief's open items: the row's is_open, the write's OPEN_STATUSES rule, of a kind the
+        # readers read (a retired kind's rows are history, RETIRED_KINDS).
+        query = query.where(PlanItem.is_open.is_(True), PlanItem.kind.not_in(list(RETIRED_KINDS)))
     with athlete_context(), open_session() as session:
         rows = session.execute(query).scalars().all()
         items = [ItemRead(id=row.id, kind=row.kind, item_yaml=_item_yaml(row.id, row.kind, row.status, row.content),

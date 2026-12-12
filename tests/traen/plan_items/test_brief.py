@@ -914,7 +914,7 @@ def test_the_index_cut_to_its_counts_counts_open_items_and_the_reviews_apart(eng
     cut = _brief(engine, TODAY, max_chars=4_000)
     assert "index to its counts" in cut.cut
     assert cut.text.split("== index ==\n")[1].strip() == (
-        "60 more open items: note 60; written reviews: 1 (plan_items, by kind)")
+        "60 more open items: note 60; written reviews: 1 (plan_items, open or kind)")
 
 
 def test_an_ask_due_soon_is_listed_once(engine):

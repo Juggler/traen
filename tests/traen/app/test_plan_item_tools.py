@@ -1,9 +1,10 @@
 """The plan store's tools as the athlete's Claude calls them (P2 §8.1).
 
 ``plan_items`` hands each item out as YAML with its token; written back as it came, every kind is
-``unchanged`` (no revision): the read and the write speak one form. ``plan_items`` reads by ids or by
-kind, never neither. A refused write is logged by its code alone, never its message, which may quote
-what the caller sent. A write returns a fresh brief token that lets the next write through.
+``unchanged`` (no revision): the read and the write speak one form. ``plan_items`` reads by ids, by
+kind or what is open, never by none of them. A refused write is logged by its code alone, never its
+message, which may quote what the caller sent. A write returns a fresh brief token that lets the next
+write through.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from traen.app.tools import plan_store as tools
 from traen.db.session import open_session
 from traen.db.tenancy import athlete_context, provision_user, use_subject
 from traen.refusal import CodedRefused
+from traen.schemas.plan_items import OPEN_STATUSES, STATUSES
 
 CLOCK = dt.datetime(2026, 11, 25, 12, 0, tzinfo=dt.UTC)
 _SEQ = itertools.count()
@@ -101,6 +103,49 @@ def test_plan_items_reads_by_ids_or_by_kind_and_leaves_out_ids_it_does_not_know(
     assert [i["id"] for i in out["items"]] == [closed["id"]] and set(out) == {"items"}
 
 
+def test_open_reads_what_is_open_of_every_kind_in_one_call_and_pages_on(subject, monkeypatch):
+    """``open`` reads the brief's open items (the row's ``is_open``) of every kind in one call, both of
+    an episode's open statuses included, or one kind's with ``kind``; a closed item and a retired
+    kind's stored row stay out; a page ends with ``next``, and ``after`` reads on (WORKLOG D277)."""
+    fact = _put(subject, (MINIMAL["fact"], "new"))["items"][0]["id"]
+    out = _put(
+        subject,
+        (MINIMAL["note"], "new"),
+        ({**MINIMAL["note"], "title": "Closed", "status": "closed"}, "new"),
+        (MINIMAL["hypothesis"], "new"),
+        ({**MINIMAL["episode"], "rests_on": fact}, "new"),
+        ({**MINIMAL["episode"], "rests_on": fact, "site": "right shin", "status": "monitoring"}, "new"),
+        (MINIMAL["ask"], "new"),
+        ({**MINIMAL["ask"], "question": "made-up answered?", "status": "answered", "answer": "made up"}, "new"),
+    )
+    note, _, hypothesis, active, monitoring, ask, _ = (o["id"] for o in out["items"])
+    with as_caller(subject), athlete_context(), open_session() as session:
+        seed_gate(session, "i_storedgate01", STORED_GATE)
+    with as_caller(subject):
+        whole = tools.plan_items(open=True)
+        episodes = tools.plan_items(kind="episode", open=True)["items"]
+        monkeypatch.setattr(tools, "PAGE_ITEMS", 2)
+        pages, after = [], None
+        while True:
+            page = tools.plan_items(open=True, after=after)
+            pages.append([item["id"] for item in page["items"]])
+            if (after := page.get("next")) is None:
+                break
+    found = [item["id"] for item in whole["items"]]
+    assert sorted(found) == sorted([fact, note, hypothesis, active, monitoring, ask]) and "next" not in whole
+    assert sorted(item["id"] for item in episodes) == sorted([active, monitoring])
+    assert pages == [found[0:2], found[2:4], found[4:6]]
+
+
+def test_open_names_every_open_status_and_one_list_serves_every_kind():
+    """The parameter lists the open statuses once for all kinds, which holds only while no kind has a
+    closed status that another kind holds open."""
+    said = tools.OPEN_STATUSES_SAID.split(", ")
+    assert sorted(said) == sorted(set().union(*OPEN_STATUSES.values()))
+    assert [(kind, status) for kind, statuses in STATUSES.items() for status in statuses
+            if (status in said) != (status in OPEN_STATUSES[kind])] == []
+
+
 def test_a_refusal_is_logged_by_its_code_never_its_message(subject):
     secret_text = "made-up words that must not reach a log"
     with capture_logs() as logs, pytest.raises(CodedRefused) as caught:
@@ -156,10 +201,11 @@ def test_another_athletes_items_revisions_calls_and_check_ins_stay_out_of_the_br
     with as_caller(subject):
         brief = tools.plan_brief()["brief"]
         notes = tools.plan_items(kind="note")["items"]
+        opened = tools.plan_items(open=True)["items"]
         by_id = tools.plan_items(ids=theirs)["items"]
     assert mine in brief and "plan writes since: 0" in brief
     for absent in [*theirs, question.id, "their made-up", "Theirs"]:
         assert absent not in brief, absent
-    assert [n["id"] for n in notes] == [mine] and by_id == []
+    assert [n["id"] for n in notes] == [n["id"] for n in opened] == [mine] and by_id == []
     with as_caller(other):
         assert "plan writes since: 1" in tools.plan_brief()["brief"]

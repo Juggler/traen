@@ -110,7 +110,7 @@ def test_every_cut_and_the_fallback_still_name_each_rule_and_window(engine, monk
             *kept, count = index
             assert all(line.startswith(tuple(KEPT)) for line in kept), kept
             assert "more open items" in count and "written reviews: 2" in count
-            assert count.endswith("(plan_items, by kind)")
+            assert count.endswith("(plan_items, open or kind)")
             for item_id in COUNTED:
                 assert item_id not in brief.text.split("== index ==")[1], item_id
         if brief.cut == ["the rest to the index counts"]:
