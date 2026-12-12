@@ -1,8 +1,7 @@
 # infra/scaleway — traen on Scaleway
 
 Everything traen runs on Scaleway lives in project **`traen`**
-(`8bbfed42-eb37-41d2-af07-db1b19f73542`), region `fr-par`; the Cloudflare Worker beside it
-(`infra/meta-relay/`) is not Terraform's. The organisation is
+(`8bbfed42-eb37-41d2-af07-db1b19f73542`), region `fr-par`. The organisation is
 shared with other projects. The deploy is `scripts/infra/deploy_scaleway.py` and `checks.yml`; the
 Jobs, `jobs.tf`; the runbooks below. The migration that brought traen here (milestone m002, cutover 2026-10-04/06) is in git at
 `b5ff3d60`.
@@ -17,10 +16,9 @@ Jobs, `jobs.tf`; the runbooks below. The migration that brought traen here (mile
 | `database.tf` | Managed PostgreSQL 17, its two endpoints (public and private), its ACL, generated passwords, the database-URL secrets |
 | `app.tf` | The always-warm app container (one instance) on the `traen-app` network, and its custom domain `traen.org` |
 | `jobs.tf` | **The slot table**: one Job per `cron/run.sh` slot (`mirror-sync` every 8 hours, `evening-push` at 20:00), plus `migrate`, the deploy's migration gate and the vehicle for the one-off commands its secrets cover |
-| `meta_relay.tf` | The generated gate key between the app and the meta-relay Worker (`infra/meta-relay/`) |
 | `cockpit.tf` | Preconfigured alerts emailed to the owner, a failed Job run among them; a Job that stops starting fails nothing, so `.github/workflows/jobs-watch.yml` watches its runs from outside |
 | `outputs.tf` | The ids the deploy pipeline and operators need (`job_definition_ids`, the endpoints) |
-| `moved.tf` | The infra tidy's state moves (2026-11-27), applied 2026-11-28; it goes in a later change whose plan is read |
+| `moved.tf` | State moves and forgets: the infra tidy's (2026-11-27, applied 2026-11-28) and Meta's two secrets (D279); it goes in a later change whose plan is read |
 | `tests/` | `terraform test` runs, planned on a mock provider by `terraform-valid`: what each runtime receives |
 | `tf.sh` | Runs Terraform with credentials from the environment or the `scw` profile, never printed |
 

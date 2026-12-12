@@ -55,6 +55,32 @@ moved {
   to   = scaleway_secret.unread["GITHUB_TOKEN"]
 }
 
+# Meta's two secrets, read by nothing since its model calls went (WORKLOG D199, D279): its API key
+# (MODEL_API_KEY, copied) and the meta-relay Worker's gate key, which Terraform generated. They join
+# the forgotten secrets; the generator goes with its key.
+moved {
+  from = scaleway_secret.copied["MODEL_API_KEY"]
+  to   = scaleway_secret.unread["MODEL_API_KEY"]
+}
+
+moved {
+  from = scaleway_secret.meta_relay
+  to   = scaleway_secret.unread["META_RELAY_KEY"]
+}
+
+moved {
+  from = scaleway_secret_version.meta_relay
+  to   = scaleway_secret_version.unread["META_RELAY_KEY"]
+}
+
+removed {
+  from = random_password.meta_relay
+
+  lifecycle {
+    destroy = false
+  }
+}
+
 removed {
   from = scaleway_secret.unread
 

@@ -86,13 +86,6 @@ class StructuredDriver(Protocol):
     async def parse(self, spec: StructuredSpec, *, client: Any = None) -> StructuredResult: ...
 
 
-# Which DIALECT serves each vendor. Not one-to-one: Meta bills as Meta and speaks
-# OpenAI's Responses dialect, so both resolve to the same driver module, which reads the
-# host and the credential off the ModelSpec. Adding a vendor that speaks an existing
-# dialect is an entry here; only a genuinely new wire format is a new driver file.
-RESPONSES_DIALECT = frozenset({Provider.OPENAI, Provider.META})
-
-
 def get_structured_driver(provider: Provider) -> StructuredDriver:
     """The driver for ``provider``. Imported lazily so one vendor's SDK is never a hard
     import cost (or a hard failure) for a deployment that only uses the other."""
@@ -100,7 +93,7 @@ def get_structured_driver(provider: Provider) -> StructuredDriver:
         from traen.llm.drivers.anthropic import AnthropicStructuredDriver
 
         return AnthropicStructuredDriver()
-    if provider in RESPONSES_DIALECT:
+    if provider == Provider.OPENAI:
         from traen.llm.drivers.openai import OpenAIStructuredDriver
 
         return OpenAIStructuredDriver()

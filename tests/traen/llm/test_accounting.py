@@ -33,7 +33,7 @@ def _rows(athlete_id) -> list[LLMCostEvent]:
 
 def test_no_usage_yields_no_events():
     assert accounting.cost_events_from_usage(
-        consumer="swim:parse", provider="meta", model="muse-spark-1.3-contributor", usage=None,
+        consumer="swim:parse", provider="anthropic", model="claude-sonnet-5-5", usage=None,
     ) == []
 
 
@@ -89,7 +89,7 @@ def test_ledger_rows_are_athlete_scoped():
     accounting.record_cost_events(
         subject="alice@example.com",
         events=accounting.cost_events_from_usage(
-            consumer="swim:parse", provider="meta", model="muse-spark-1.3-contributor",
+            consumer="swim:parse", provider="anthropic", model="claude-sonnet-5-5",
             usage=TokenUsage(input_tokens=10, output_tokens=5),
         ),
     )
@@ -202,8 +202,8 @@ class _EchoNormalisingClient:
     """A Responses-dialect client whose reply echoes a DIFFERENT model id than asked.
 
     Not hypothetical: providers routinely normalise an alias to a canonical id, and
-    Meta's two Muse tiers are one model behind two data licences whose ids are prefixes
-    of one another.
+    Meta's two Muse tiers (served until D199) were one model behind two data licences
+    whose ids were prefixes of one another.
     """
 
     def __init__(self, echoed: str):
@@ -217,9 +217,9 @@ class _EchoNormalisingClient:
             status="completed",
             output=[],
             usage=SimpleNamespace(
-                input_tokens=5_540_000,
+                input_tokens=200_000,
                 output_tokens=2_000,
-                input_tokens_details=SimpleNamespace(cached_tokens=4_800_000),
+                input_tokens_details=SimpleNamespace(cached_tokens=150_000),
                 output_tokens_details=SimpleNamespace(reasoning_tokens=0),
                 model_dump=lambda mode=None: {"echoed": self._echoed},
             ),
@@ -229,16 +229,13 @@ class _EchoNormalisingClient:
 def test_the_bounded_path_prices_the_ref_it_asked_for_not_the_one_echoed_back(monkeypatch):
     """A response's echoed model id must not choose the rate card.
 
-    The concrete defect: `meta:muse-spark-1.3` is a strict PREFIX of
-    `meta:muse-spark-1.3-contributor`, and the two are the same model behind two data
-    licences priced 12.5x/21.25x/75x apart. So a contributor request whose response
-    echoes the base id — an ordinary normalisation — used to select the STANDARD card
-    and bill 19.7x high, stamped `cost_source="computed"` as though it were authoritative.
-
-    That went unnoticed for as long as it did because it was harmless while no two
-    registered refs could be confused: an unrecognised echo prices to
-    `cost_source="unknown"`, which is a VISIBLE gap. Meta turned a visible gap into a
-    confident wrong number, which is the failure this whole module is written against.
+    The defect this pins: Meta's `muse-spark-1.3` was a strict PREFIX of
+    `muse-spark-1.3-contributor`, the same model behind two data licences priced far
+    apart, so a contributor request whose response echoed the base id selected the
+    STANDARD card and billed 19.7x high, stamped `cost_source="computed"` as though it
+    were authoritative. An unrecognised echo prices to `cost_source="unknown"`, a VISIBLE
+    gap; an echo that names another registered model is a confident wrong number. Here a
+    request for GPT-5.6 Luna is echoed back as Sol, a card 25x dearer.
     """
     recorded: list = []
     monkeypatch.setattr(
@@ -248,25 +245,25 @@ def test_the_bounded_path_prices_the_ref_it_asked_for_not_the_one_echoed_back(mo
     async def _call():
         return await accounting.tracked_message(
             consumer="swim:parse", subject="luka@example.com",
-            model_ref="meta:muse-spark-1.3-contributor", effort="minimal",
+            model_ref="openai:gpt-5.6-luna", effort="none",
             system="s", prompt="p", output_format=_Out, max_tokens=100,
-            client=_EchoNormalisingClient(echoed="muse-spark-1.3"),
+            client=_EchoNormalisingClient(echoed="gpt-5.6-sol"),
         )
 
     result = anyio.run(_call)
 
     # The echo is still surfaced to the caller — it is real information about what served.
-    assert result.model == "muse-spark-1.3"
+    assert result.model == "gpt-5.6-sol"
 
     assert len(recorded) == 1
     event = recorded[0]
     # ...but the LEDGER records, and prices, the tier we actually asked for.
-    assert event.model == "muse-spark-1.3-contributor"
+    assert event.model == "gpt-5.6-luna"
     assert event.cost_source == "computed"
-    # 740k uncached * 0.10 + 4.8M read * 0.002 + 2k out * 0.20, all per million.
-    assert event.cost_usd == pytest.approx(0.0840, abs=1e-4)
-    # The standard card would have said $1.6535 — the 19.7x this test exists to prevent.
-    assert event.cost_usd < 0.5
+    # 50k uncached * 0.20 + 150k read * 0.02 + 2k out * 1.20, all per million.
+    assert event.cost_usd == pytest.approx(0.0154, abs=1e-4)
+    # Sol's card would have said $0.385.
+    assert event.cost_usd < 0.1
 
 
 # ── the prompt-cache key ─────────────────────────────────────────────────────
@@ -282,7 +279,7 @@ class _ResponsesClient:
     async def _parse(self, **kwargs):
         self.calls.append(kwargs)
         return SimpleNamespace(
-            output_parsed=_Out(value="ok"), model="muse-spark-1.3-contributor",
+            output_parsed=_Out(value="ok"), model="gpt-5.6-terra",
             status="completed", output=[], usage=None,
         )
 
@@ -295,7 +292,7 @@ def test_every_bounded_call_is_cache_grouped_by_its_consumer(monkeypatch):
     async def _call():
         return await accounting.tracked_message(
             consumer="swim:parse", subject="luka@example.com",
-            model_ref="meta:muse-spark-1.3-contributor", effort="xhigh", system="s", prompt="p",
+            model_ref="openai:gpt-5.6-terra", effort="xhigh", system="s", prompt="p",
             output_format=_Out, max_tokens=100, client=client,
         )
 

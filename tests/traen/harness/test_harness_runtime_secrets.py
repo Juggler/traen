@@ -27,7 +27,7 @@ RUN_SH = ROOT / "cron" / "run.sh"
 
 MIRROR_SYNC_ROW = '"mirror-sync"  = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"]'
 MIGRATE_START = 'startup_command        = ["sh", "-c", "traen db wait-idle --max-minutes 50 && traen coach upgrade"]'
-APP_ROW_END = '"VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY",\n    ]'
+APP_ROW_END = '"VAPID_PRIVATE_KEY", "VAPID_SUBJECT",\n    ]'
 
 
 def _planted(tmp_path: Path, source: Path, old: str, new: str) -> Path:
@@ -62,7 +62,7 @@ def test_the_table_reads_every_row():
         "app": [
             "APP_DATABASE_URL", "DB_PROBE_URL", "SESSION_SECRET", "GARMIN_VAULT_KEY",
             "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ANTHROPIC_API_KEY",
-            "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY",
+            "VAPID_PRIVATE_KEY", "VAPID_SUBJECT",
         ],
         "mirror-sync": ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"],
         "evening-push": ["APP_DATABASE_URL", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"],
@@ -110,7 +110,7 @@ def test_app_secrets_on_the_mirror_sync_fail(tmp_path):
 def test_a_key_no_configured_model_needs_fails_on_the_app(tmp_path):
     """OPENAI_API_KEY is defined (WORKLOG D24), but no configured ref names OpenAI."""
     planted = _planted(tmp_path, SECRETS_TF, APP_ROW_END,
-                       '"VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY", "OPENAI_API_KEY",\n    ]')
+                       '"VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "OPENAI_API_KEY",\n    ]')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
     assert "app receives OPENAI_API_KEY, which no code reads: not in SECRET_READERS, and no configured model ref " \
@@ -244,32 +244,16 @@ def test_the_container_wired_past_the_apps_sources_fails(tmp_path):
     assert "scaleway_container.app's secret_environment_variables is not" in result.detail
 
 
-def test_a_secret_id_shadowed_by_another_secret_fails(tmp_path):
-    """merge's last part wins: the Jobs would receive the relay key as GARMIN_VAULT_KEY."""
-    planted = _planted(tmp_path, SECRETS_TF, "{ META_RELAY_KEY = scaleway_secret.meta_relay.id },",
-                       "{ META_RELAY_KEY = scaleway_secret.meta_relay.id, "
-                       "GARMIN_VAULT_KEY = scaleway_secret.meta_relay.id },")
+def test_a_secret_id_beside_the_loops_fails(tmp_path):
+    """merge's last part wins: a literal entry after the loops would hand the Jobs the database URL as
+    GARMIN_VAULT_KEY. Each part of secret_ids is a loop over the secrets whose names the check reads."""
+    planted = _planted(tmp_path, SECRETS_TF, "    { for name, s in scaleway_secret.db_url : name => s.id },\n",
+                       "    { for name, s in scaleway_secret.db_url : name => s.id },\n"
+                       '    { GARMIN_VAULT_KEY = scaleway_secret.db_url["DATABASE_URL"].id },\n')
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
-    assert "secret_ids maps GARMIN_VAULT_KEY to scaleway_secret.meta_relay.id, not to the scaleway_secret named " \
-           "GARMIN_VAULT_KEY" in result.detail
-
-
-def test_a_secret_id_not_of_a_secret_fails(tmp_path):
-    planted = _planted(tmp_path, SECRETS_TF, "{ META_RELAY_KEY = scaleway_secret.meta_relay.id },",
-                       '{ META_RELAY_KEY = scaleway_secret.db_url["DATABASE_URL"].id },')
-    result = ci_infra.check_runtime_secrets(secrets_tf=planted)
-    assert not result.ok
-    assert "secret_ids maps META_RELAY_KEY to scaleway_secret.db_url" in result.detail
-
-
-def test_a_renamed_secret_fails(tmp_path):
-    """secret_ids names META_RELAY_KEY, but the secret it points at is now called something else."""
-    result = _check_planted(tmp_path, "meta_relay.tf", 'name        = "META_RELAY_KEY"',
-                            'name        = "META_RELAY_GATE"')
-    assert not result.ok
-    assert "secret_ids maps META_RELAY_KEY to scaleway_secret.meta_relay.id, not to the scaleway_secret named " \
-           "META_RELAY_KEY" in result.detail
+    assert "secret_ids holds `{ GARMIN_VAULT_KEY = scaleway_secret.db_url[\"DATABASE_URL\"].id }`, a part this " \
+           "check cannot read" in result.detail
 
 
 def test_secret_ids_over_secrets_whose_names_it_cannot_read_fails(tmp_path):
@@ -353,31 +337,31 @@ def test_a_job_env_beside_the_plain_env_fails(tmp_path):
 
 
 def test_a_secret_name_in_the_plain_env_fails(tmp_path):
-    result = _check_planted(tmp_path, "app.tf", "      APP_BASE_URL = var.app_base_url\n",
-                            '      APP_BASE_URL = var.app_base_url\n      SESSION_SECRET = "x"\n')
+    result = _check_planted(tmp_path, "app.tf", "    APP_BASE_URL = var.app_base_url\n",
+                            '    APP_BASE_URL = var.app_base_url\n    SESSION_SECRET = "x"\n')
     assert not result.ok
     assert "plain_env sets SESSION_SECRET, a secret's name" in result.detail
 
 
 def test_a_secret_value_in_the_plain_env_fails(tmp_path):
-    result = _check_planted(tmp_path, "app.tf", "      APP_BASE_URL = var.app_base_url\n",
-                            "      APP_BASE_URL = var.app_base_url\n"
-                            "      PROBE        = base64decode(data.scaleway_secret_version.runtime[0].data)\n")
+    result = _check_planted(tmp_path, "app.tf", "    APP_BASE_URL = var.app_base_url\n",
+                            "    APP_BASE_URL = var.app_base_url\n"
+                            "    PROBE        = base64decode(data.scaleway_secret_version.runtime[0].data)\n")
     assert not result.ok
     assert "plain_env reads `data.scaleway_secret_version`" in result.detail
 
 
 def test_a_sensitive_variable_in_the_plain_env_fails(tmp_path):
-    result = _check_planted(tmp_path, "app.tf", "      APP_BASE_URL = var.app_base_url\n",
-                            "      APP_BASE_URL = var.app_base_url\n      ALERTS       = var.alert_email\n")
+    result = _check_planted(tmp_path, "app.tf", "    APP_BASE_URL = var.app_base_url\n",
+                            "    APP_BASE_URL = var.app_base_url\n    ALERTS       = var.alert_email\n")
     assert not result.ok
     assert "plain_env reads `var.alert_email`" in result.detail
 
 
 def test_a_model_ref_in_the_plain_env_fails(tmp_path):
     """The check reads the refs' defaults; a ref Terraform set would need a key no rule holds."""
-    result = _check_planted(tmp_path, "app.tf", "      APP_BASE_URL = var.app_base_url\n",
-                            '      APP_BASE_URL = var.app_base_url\n      SHOE_PICK_MODEL = "openai:x"\n')
+    result = _check_planted(tmp_path, "app.tf", "    APP_BASE_URL = var.app_base_url\n",
+                            '    APP_BASE_URL = var.app_base_url\n    SHOE_PICK_MODEL = "openai:x"\n')
     assert not result.ok
     assert "plain_env sets SHOE_PICK_MODEL: this check reads the refs' defaults" in result.detail
 
@@ -433,14 +417,6 @@ def test_an_app_without_its_models_key_fails(tmp_path):
     result = ci_infra.check_runtime_secrets(secrets_tf=planted)
     assert not result.ok
     assert "app does not receive ANTHROPIC_API_KEY" in result.detail
-
-
-def test_a_model_key_no_configured_ref_needs_fails(tmp_path):
-    """Meta's key once the swim parse left Meta (WORKLOG D199): held for nothing, so the app is not given it."""
-    planted = _planted(tmp_path, SECRETS_TF, ' "ANTHROPIC_API_KEY",', ' "MODEL_API_KEY", "ANTHROPIC_API_KEY",')
-    result = ci_infra.check_runtime_secrets(secrets_tf=planted)
-    assert not result.ok
-    assert "app receives MODEL_API_KEY, which no code reads" in result.detail
 
 
 def test_a_runtime_without_a_row_fails(tmp_path):

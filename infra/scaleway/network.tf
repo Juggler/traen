@@ -13,7 +13,7 @@
 # `enable_routing` cannot be turned off once on.
 #
 # No Public Gateway and no default route: the container's internet traffic (Garmin, Google
-# sign-in, Web Push, the meta-relay) keeps its public path, and only traffic to this VPC's
+# sign-in, Web Push, Anthropic) keeps its public path, and only traffic to this VPC's
 # subnets leaves through the private interface. The Jobs stay on the public endpoint:
 # Serverless Jobs cannot join a Private Network.
 

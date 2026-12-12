@@ -326,7 +326,7 @@ def _notification_log(client, monkeypatch):
 def _cost_log(client, monkeypatch):
     from traen.llm.accounting import CostEvent, record_cost_events
 
-    record_cost_events(subject=EMAIL, events=[CostEvent(consumer="swim:parse", provider="meta", model="m")])
+    record_cost_events(subject=EMAIL, events=[CostEvent(consumer="swim:parse", provider="anthropic", model="m")])
 
 
 def _suggestion(client, monkeypatch):

@@ -91,15 +91,6 @@ class TraenSettings(BaseSettings):
     # Unset in a checkout, where `git rev-parse HEAD` answers instead.
     build_commit: str | None = None
 
-    # --- Meta's Model API route (m002 D-014) ------------------------------------
-    # Unset, Meta calls go straight to https://api.meta.ai/v1. Production sets them: from
-    # Scaleway's network Meta withholds Muse Spark for hours at a time (404
-    # `model_not_found` on every request), so its Meta calls go through the `meta-relay`
-    # Cloudflare Worker (infra/meta-relay/), which places them from North America.
-    # `meta_relay_key` is the Worker's gate key, sent as `x-relay-key` on Meta calls only.
-    meta_base_url: str | None = None
-    meta_relay_key: str | None = None
-
     # --- Model refs ------------------------------------------------------------
     # Every model setting below is a PROVIDER-QUALIFIED ref ("<provider>:<model>")
     # resolved through traen/llm/models.py. There is no bare-id form and no default

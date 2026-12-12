@@ -85,8 +85,6 @@ class AnthropicStructuredDriver:
     malformed shape is not something the model can emit."""
 
     async def parse(self, spec: StructuredSpec, *, client: Any = None) -> StructuredResult:
-        if spec.effort is Effort.MINIMAL:  # pragma: no cover — ModelSpec forbids it upstream
-            raise ValueError(f"the Anthropic structured driver has no {spec.effort!r} rung")
         # Injected in tests so the whole path is exercised without a key or a token. A client made
         # here is this call's own, closed when it ends: each one opens an HTTP connection pool, and
         # the calls run on event loops of their own, so one per process could not be shared safely.
@@ -177,8 +175,6 @@ class AnthropicTurnDriver:
     which calls the model makes on its own."""
 
     async def turn(self, spec: TurnSpec, *, client: Any = None) -> TurnResult:
-        if spec.effort is Effort.MINIMAL:  # pragma: no cover — ModelSpec forbids it upstream
-            raise ValueError(f"the Anthropic turn driver has no {spec.effort!r} rung")
         # Injected in tests; a client made here is this call's own and closed when it ends (``parse``).
         if client is None:
             async with AsyncAnthropic() as owned:

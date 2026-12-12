@@ -148,39 +148,6 @@ def _anthropic(
     )
 
 
-# Meta, read from developer.meta.com and OpenRouter's Muse Spark pages on 2026-09-03.
-#
-# Two things make this card shape differ from both of the above, and both are recorded
-# because getting either wrong misprices silently rather than loudly:
-#
-# 1. **No cache-write premium.** Meta's caching is fully automatic — no `cache_control`,
-#    no breakpoints, no separate write bucket, and nothing in the docs charges for
-#    populating a prefix. So `cache_write` is set to the INPUT rate: a written token was
-#    billed once, as ordinary input. It is not zero — zero would say the tokens were
-#    free — and traen's disjoint-bucket convention needs a rate for a bucket the driver
-#    can still populate if Meta ever reports one.
-#
-# 2. **No long-context tier.** GPT-5.6 doubles input above 272k; Anthropic serves its 1M
-#    window flat. Meta documents no threshold either way, so this card is single-tier —
-#    an ASSUMPTION, and the one most likely to be wrong on a provider whose window is
-#    1,048,576 tokens. It is recorded here rather than hidden because `pricing_revision`
-#    on every row is what lets it be corrected later without losing the tokens it priced.
-META_REVISION = "meta-2026-09-03"
-
-
-def _muse(wire_id: str, *, inp: float, cached: float, out: float) -> RateCard:
-    return RateCard(
-        model_ref=f"meta:{wire_id}",
-        revision=META_REVISION,
-        effective_from="2026-09-03",
-        tiers=(
-            RateTier(
-                min_input_tokens=0, input=inp, cached_input=cached, cache_write=inp, output=out
-            ),
-        ),
-    )
-
-
 CARDS: dict[str, RateCard] = {
     card.model_ref: card
     for card in (
@@ -195,10 +162,6 @@ CARDS: dict[str, RateCard] = {
                    revision=ANTHROPIC_HAIKU_5_5_REVISION, effective_from="2026-11-16"),
         _anthropic("claude-sonnet-5-5", inp=2.00, out=10.00, cache_read=0.05,
                    revision=ANTHROPIC_5_5_REVISION, effective_from="2026-11-17"),
-        # The tiers differ ONLY in price — same model, same window, same ladder. The
-        # ~15x gap between them is the price of the training licence, nothing else.
-        _muse("muse-spark-1.3", inp=1.25, cached=0.15, out=4.25),
-        _muse("muse-spark-1.3-contributor", inp=0.10, cached=0.002, out=0.20),
     )
 }
 

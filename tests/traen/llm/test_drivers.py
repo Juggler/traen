@@ -6,11 +6,9 @@ normalisation, refusal handling — is exercised without a key and without spend
 
 from __future__ import annotations
 
-import json
 from types import SimpleNamespace
 
 import anyio
-import httpx
 import pytest
 from pydantic import BaseModel
 
@@ -120,13 +118,13 @@ def test_openai_never_stores_the_request():
     assert client.calls[0]["store"] is False
 
 
-@pytest.mark.parametrize("ref", ["openai:gpt-5.6-terra", "meta:muse-spark-1.3-contributor"])
-def test_a_reply_cut_off_by_the_output_ceiling_is_reported_as_such(ref):
+def test_a_reply_cut_off_by_the_output_ceiling_is_reported_as_such():
     """A reasoning model pays for its hidden reasoning out of the SAME ceiling as the
-    answer. Muse Spark at xhigh spent all 8 000 tokens reasoning and came back
-    `status="incomplete"` with nothing visible — every swim parse in production on
-    2026-09-14. A bare `parsed=None` with `stop_reason="incomplete"` could not say why,
-    so the athlete was told to reword a session nothing was wrong with."""
+    answer. Meta's Muse Spark (on this dialect until D199) at xhigh spent all 8 000 tokens
+    reasoning and came back `status="incomplete"` with nothing visible — every swim parse
+    in production on 2026-09-14. A bare `parsed=None` with `stop_reason="incomplete"` could
+    not say why, so the athlete was told to reword a session nothing was wrong with."""
+    ref = "openai:gpt-5.6-terra"
     resp = _openai_response(parsed=None, status="incomplete")
     resp.incomplete_details = SimpleNamespace(reason="max_output_tokens")
     driver = get_structured_driver(resolve(ref).provider)
@@ -244,238 +242,6 @@ def test_unknown_provider_has_no_driver():
         get_structured_driver("gemini")
 
 
-# ── Meta's transient 404 model_not_found (m002 D-013) ─────────────────────────
-
-
-def _model_not_found() -> httpx.Response:
-    return httpx.Response(404, json={"error": {
-        "code": "model_not_found", "message": "The requested model was not found.",
-        "param": None, "type": "invalid_request_error",
-    }})
-
-
-async def _no_sleep(_seconds: float) -> None:
-    return None
-
-
-def _post_through(transport: httpx.AsyncBaseTransport, body: dict | None = None) -> httpx.Response:
-    async def main():
-        async with httpx.AsyncClient(transport=transport, base_url="https://api.meta.ai/v1") as client:
-            response = await client.post(
-                "/responses", json=body or {"model": "muse-spark-1.3-contributor", "input": "hi"},
-            )
-            await response.aread()
-            return response
-
-    return anyio.run(main)
-
-
-def test_meta_model_not_found_is_sent_again_until_a_server_has_the_model():
-    """From Scaleway on 2026-10-05, Meta refused a share of identical requests with
-    404 model_not_found, at random, and the same request sent again succeeded. The
-    retry re-sends the very same body, backing off a little longer each time."""
-    from traen.llm.drivers.openai import _RetryModelNotFound
-
-    answers = [_model_not_found(), _model_not_found(), httpx.Response(200, json={"id": "resp_1"})]
-    bodies: list[bytes] = []
-    slept: list[float] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        bodies.append(request.content)
-        return answers.pop(0)
-
-    async def record_sleep(seconds: float) -> None:
-        slept.append(seconds)
-
-    response = _post_through(_RetryModelNotFound(httpx.MockTransport(handler), sleep=record_sleep))
-
-    assert response.status_code == 200 and response.json() == {"id": "resp_1"}
-    assert len(bodies) == 3 and len(set(bodies)) == 1
-    assert slept == [0.5, 1.0]
-
-
-def test_a_keyed_request_is_sent_again_under_a_key_of_its_own():
-    """The prompt-cache key places a request: Meta routes a key to the server holding its
-    prefix, so the very same body sent again would go back to the server that just refused
-    it, six times over, and a whole surface would fail where an unkeyed call fails one time
-    in hundreds. Each retry asks under `<key>:retry<n>` instead, placed afresh, and stable
-    per attempt so a run's retries still share a warm prefix. Nothing else in the body
-    changes, and its length is declared anew."""
-    from traen.llm.drivers.openai import _RetryModelNotFound
-
-    answers = [_model_not_found(), _model_not_found(), httpx.Response(200, json={"id": "resp_1"})]
-    sent: list[httpx.Request] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        sent.append(request)
-        return answers.pop(0)
-
-    body = {"model": "muse-spark-1.3-contributor", "input": "hej, ø", "prompt_cache_key": "traen:routine:daily"}
-    response = _post_through(_RetryModelNotFound(httpx.MockTransport(handler), sleep=_no_sleep), body)
-
-    assert response.status_code == 200
-    payloads = [json.loads(r.content) for r in sent]
-    assert [p.pop("prompt_cache_key") for p in payloads] == [
-        "traen:routine:daily", "traen:routine:daily:retry1", "traen:routine:daily:retry2",
-    ]
-    assert payloads == [{"model": "muse-spark-1.3-contributor", "input": "hej, ø"}] * 3
-    assert [int(r.headers["content-length"]) for r in sent] == [len(r.content) for r in sent]
-
-
-def test_a_keyed_call_refused_on_every_attempt_asks_under_a_new_key_each_time():
-    """The same through openai-python's own request, which is what the drivers send: every
-    attempt after the first asks under a key of its own, and a spent retry still surfaces
-    the NotFoundError an unretried refusal did."""
-    from openai import AsyncOpenAI, NotFoundError
-
-    from traen.llm.drivers.openai import META_MODEL_NOT_FOUND_ATTEMPTS, _RetryModelNotFound
-
-    keys: list[str] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        keys.append(json.loads(request.content)["prompt_cache_key"])
-        return _model_not_found()
-
-    async def main():
-        transport = _RetryModelNotFound(httpx.MockTransport(handler), sleep=_no_sleep)
-        client = AsyncOpenAI(
-            api_key="k", base_url="https://api.meta.ai/v1", max_retries=0,
-            http_client=httpx.AsyncClient(transport=transport),
-        )
-        await client.responses.create(
-            model="muse-spark-1.3-contributor", input="hi", prompt_cache_key="traen:chat:plan",
-        )
-
-    with pytest.raises(NotFoundError, match="model_not_found"):
-        anyio.run(main)
-    assert keys == ["traen:chat:plan"] + [
-        f"traen:chat:plan:retry{n}" for n in range(1, META_MODEL_NOT_FOUND_ATTEMPTS)
-    ]
-
-
-def test_another_404_is_not_retried_and_arrives_intact():
-    """Only `model_not_found` is Meta's transient refusal; any other 404 is a real
-    answer, passed through after one attempt with its body readable."""
-    from traen.llm.drivers.openai import _RetryModelNotFound
-
-    calls: list[int] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(1)
-        return httpx.Response(404, json={"error": {"code": "not_found", "message": "No such thing."}})
-
-    response = _post_through(_RetryModelNotFound(httpx.MockTransport(handler), sleep=_no_sleep))
-
-    assert response.status_code == 404 and len(calls) == 1
-    assert response.json()["error"]["code"] == "not_found"
-
-
-def test_model_not_found_surfaces_unchanged_once_the_attempts_are_spent():
-    """An exhausted retry ends exactly as an unretried refusal did: openai-python's
-    NotFoundError carrying Meta's own message, after the configured attempts."""
-    from openai import AsyncOpenAI, NotFoundError
-
-    from traen.llm.drivers.openai import META_MODEL_NOT_FOUND_ATTEMPTS, _RetryModelNotFound
-
-    calls: list[int] = []
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        calls.append(1)
-        return _model_not_found()
-
-    async def main():
-        transport = _RetryModelNotFound(httpx.MockTransport(handler), sleep=_no_sleep)
-        client = AsyncOpenAI(
-            api_key="k", base_url="https://api.meta.ai/v1", max_retries=0,
-            http_client=httpx.AsyncClient(transport=transport),
-        )
-        await client.responses.create(model="muse-spark-1.3-contributor", input="hi")
-
-    with pytest.raises(NotFoundError, match="model_not_found"):
-        anyio.run(main)
-    assert len(calls) == META_MODEL_NOT_FOUND_ATTEMPTS
-
-
-def test_only_a_meta_client_carries_the_model_not_found_retry(monkeypatch):
-    """The retry answers a Meta behaviour; an OpenAI client keeps openai-python's own
-    transport, where a 404 is never transient."""
-    from traen.llm.drivers import openai as mod
-
-    monkeypatch.setenv("MODEL_API_KEY", "meta-key")
-    monkeypatch.setenv("OPENAI_API_KEY", "openai-key")
-
-    meta = mod._client(resolve("meta:muse-spark-1.3-contributor"), max_retries=10)
-    other = mod._client(resolve("openai:gpt-5.6-terra"))
-
-    assert isinstance(meta._client._transport, mod._RetryModelNotFound)
-    assert meta.max_retries == 10
-    assert not isinstance(other._client._transport, mod._RetryModelNotFound)
-
-
-# ── Meta's route through the meta-relay Worker (m002 D-014) ───────────────────
-
-_RELAY = "https://meta-relay.example.workers.dev/v1"
-
-
-def test_a_meta_call_takes_the_relay_route_on_the_wire(monkeypatch):
-    """Production sends its Meta calls through the meta-relay Worker: the request goes to
-    the relay, carries the relay's gate key, and keeps Meta's own key in Authorization."""
-    from openai import NotFoundError
-
-    from traen.llm.drivers import openai as mod
-
-    monkeypatch.setenv("MODEL_API_KEY", "meta-key")
-    monkeypatch.setenv("META_BASE_URL", _RELAY)
-    monkeypatch.setenv("META_RELAY_KEY", "gate")
-    seen: dict[str, str | None] = {}
-
-    def handler(request: httpx.Request) -> httpx.Response:
-        seen["url"] = str(request.url)
-        seen["gate"] = request.headers.get("x-relay-key")
-        seen["auth"] = request.headers.get("authorization")
-        return httpx.Response(404, json={"error": {"code": "not_found", "message": "stop here"}})
-
-    async def main():
-        client = mod._client(
-            resolve("meta:muse-spark-1.3-contributor"), max_retries=0,
-            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
-        )
-        with pytest.raises(NotFoundError):
-            await client.responses.create(model="muse-spark-1.3-contributor", input="hi")
-
-    anyio.run(main)
-
-    assert seen == {"url": f"{_RELAY}/responses", "gate": "gate", "auth": "Bearer meta-key"}
-
-
-def test_without_a_route_a_meta_client_goes_straight_to_meta(monkeypatch):
-    from traen.llm.drivers import openai as mod
-
-    monkeypatch.setenv("MODEL_API_KEY", "meta-key")
-    monkeypatch.delenv("META_BASE_URL", raising=False)
-    monkeypatch.delenv("META_RELAY_KEY", raising=False)
-
-    meta = mod._client(resolve("meta:muse-spark-1.3-contributor"))
-
-    assert str(meta.base_url) == "https://api.meta.ai/v1/"
-    assert "x-relay-key" not in meta.default_headers
-
-
-def test_the_relay_route_is_meta_only(monkeypatch):
-    """The route and its gate key belong to Meta's calls: an OpenAI client keeps its own host
-    and never carries the gate key."""
-    from traen.llm.drivers import openai as mod
-
-    monkeypatch.setenv("OPENAI_API_KEY", "openai-key")
-    monkeypatch.setenv("META_BASE_URL", _RELAY)
-    monkeypatch.setenv("META_RELAY_KEY", "gate")
-
-    other = mod._client(resolve("openai:gpt-5.6-terra"))
-
-    assert "meta-relay" not in str(other.base_url)
-    assert "x-relay-key" not in other.default_headers
-
-
 def test_structured_anthropic_sends_a_cache_breakpoint_on_the_system_prefix():
     """The bounded path samples k times over an IDENTICAL prompt, so the stable system
     prefix must carry a `cache_control` breakpoint or every sample pays full input rate
@@ -505,65 +271,40 @@ def test_structured_anthropic_sends_a_cache_breakpoint_on_the_system_prefix():
     assert client.calls[0]["messages"] == [{"role": "user", "content": "p"}]
 
 
-# ── Meta rides the Responses dialect ─────────────────────────────────────────
+# ── the Responses-dialect client ─────────────────────────────────────────────
 
 
-def test_meta_resolves_to_the_responses_dialect_driver():
-    """One driver, two vendors. Meta is not a third driver module — it cannot be: the
-    accounting chokepoint forbids a driver importing a sibling's vendor-bound names,
-    so a delegating `meta.py` fails the harness and a copied one duplicates the dialect.
-    The factory must route META to the same place OPENAI goes."""
-    from traen.llm.drivers import get_structured_driver
-
-    assert type(get_structured_driver(Provider.META)) is type(
-        get_structured_driver(Provider.OPENAI)
-    )
-
-
-def test_the_client_takes_its_host_and_key_from_the_model_not_the_environment(monkeypatch):
-    """The credential must follow the ref, not the ambient environment.
-
-    This is THE bug the spec-carried host exists to prevent: `AsyncOpenAI()` resolves
-    its key from OPENAI_API_KEY and its host from OpenAI's default, so a Meta ref built
-    that way would send an OpenAI credential to api.meta.ai. A key sent to the wrong
-    vendor is not a failed request — it is a disclosed secret.
-    """
+def test_the_client_takes_its_key_from_the_model_spec(monkeypatch):
+    """The credential follows the ref: the key is read by the name the spec gives, not left to
+    the SDK's own lookup."""
     from traen.llm.drivers import openai as mod
 
     monkeypatch.setenv("OPENAI_API_KEY", "sk-openai-secret")
-    monkeypatch.setenv("MODEL_API_KEY", "meta-key")
 
-    meta = mod._client(resolve("meta:muse-spark-1.3-contributor"))
-    assert str(meta.base_url).rstrip("/") == "https://api.meta.ai/v1"
-    assert meta.api_key == "meta-key"
-    assert "sk-openai-secret" not in str(meta.api_key)
-
-    openai_client = mod._client(resolve("openai:gpt-5.6-sol"))
-    assert openai_client.api_key == "sk-openai-secret"
-    assert "meta.ai" not in str(openai_client.base_url)
+    client = mod._client(resolve("openai:gpt-5.6-sol"))
+    assert client.api_key == "sk-openai-secret"
+    assert str(client.base_url).rstrip("/") == "https://api.openai.com/v1"
 
 
 def test_a_missing_key_names_the_variable_the_operator_has_to_set(monkeypatch):
     """The boot preflight is the first line of defence; this is the backstop for a path
-    that reached spend anyway (a CLI run, a surface the preflight does not cover). It
-    has to name the RIGHT variable — the SDK's own error would say OPENAI_API_KEY even
-    for a Meta ref, sending the operator to the wrong secret."""
+    that reached spend anyway (a CLI run, a surface the preflight does not cover)."""
     from traen.llm.drivers import openai as mod
 
-    monkeypatch.delenv("MODEL_API_KEY", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     with pytest.raises(RuntimeError) as exc:
-        mod._client(resolve("meta:muse-spark-1.3"))
-    assert "MODEL_API_KEY" in str(exc.value)
-    assert "meta:muse-spark-1.3" in str(exc.value)
+        mod._client(resolve("openai:gpt-5.6-terra"))
+    assert "OPENAI_API_KEY" in str(exc.value)
+    assert "openai:gpt-5.6-terra" in str(exc.value)
 
 
-def test_spark_xhigh_reaches_structured_requests():
+def test_xhigh_reaches_structured_requests():
     """The selected effort reaches the request without a driver downgrade."""
     client = _OpenAIClient(_openai_response(parsed=_Out()))
-    driver = get_structured_driver(Provider.META)
-    parse_spec = _spec("meta:muse-spark-1.3-contributor", Effort.XHIGH)
+    driver = get_structured_driver(Provider.OPENAI)
+    parse_spec = _spec("openai:gpt-5.6-terra", Effort.XHIGH)
     anyio.run(lambda: driver.parse(parse_spec, client=client))
-    assert client.calls[0]["model"] == "muse-spark-1.3-contributor"
+    assert client.calls[0]["model"] == "gpt-5.6-terra"
     assert client.calls[0]["reasoning"] == {"effort": "xhigh"}
 
 
@@ -574,15 +315,15 @@ def test_a_bounded_call_names_its_cache_group():
     """The bounded path sends the same system prompt call after call (a swim parse and its
     retry). Without a key the retry went wherever it was sent: on 2026-09-28 two parses
     five seconds apart came back 97 % and 0 % cached."""
-    driver = get_structured_driver(Provider.META)
-    spark = _spec("meta:muse-spark-1.3-contributor", Effort.XHIGH)
+    driver = get_structured_driver(Provider.OPENAI)
+    spec = _spec("openai:gpt-5.6-terra", Effort.XHIGH)
 
     client = _OpenAIClient(_openai_response(parsed=_Out()))
-    anyio.run(lambda: driver.parse(spark.model_copy(update={"cache_group": "swim:parse"}), client=client))
+    anyio.run(lambda: driver.parse(spec.model_copy(update={"cache_group": "swim:parse"}), client=client))
     assert client.calls[0]["prompt_cache_key"] == "traen:swim:parse"
 
     client = _OpenAIClient(_openai_response(parsed=_Out()))
-    anyio.run(lambda: driver.parse(spark, client=client))
+    anyio.run(lambda: driver.parse(spec, client=client))
     assert "prompt_cache_key" not in client.calls[0]
 
 
