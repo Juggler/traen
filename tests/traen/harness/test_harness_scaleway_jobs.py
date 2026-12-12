@@ -154,6 +154,30 @@ def test_a_grace_as_long_as_the_cadence_fails(tmp_path):
     assert "gives mirror-sync a grace of 8:00:00, not under its 8:00:00 cadence" in result.detail
 
 
+def test_a_grace_under_the_start_lag_and_daylight_saving_fails(tmp_path):
+    """2 h for the Copenhagen-clock push: its 25 h autumn gap and a 1.5 h late start would alarm."""
+    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace("hours=3", "hours=2"))
+    result = ci_infra.check_job_schedule_lockstep(watch=planted)
+    assert not result.ok
+    assert ("gives evening-push a grace of 2:00:00, under its 2:30:00 floor (START_LAG, plus 1:00:00 of "
+            "daylight saving in Europe/Copenhagen)") in result.detail
+    assert "mirror-sync a grace" not in result.detail
+
+
+def test_a_job_moved_onto_a_daylight_saving_clock_needs_the_larger_grace(tmp_path):
+    """The UTC sync's 2 h is enough on UTC, not on a clock that shifts by an hour."""
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"UTC"', '"Europe/Copenhagen"'))
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert "gives mirror-sync a grace of 2:00:00, under its 2:30:00 floor" in result.detail
+
+
+def test_a_grace_under_the_start_lag_fails_on_utc_too(tmp_path):
+    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace("hours=2", "hours=1"))
+    result = ci_infra.check_job_schedule_lockstep(watch=planted)
+    assert not result.ok
+    assert "gives mirror-sync a grace of 1:00:00, under its 1:30:00 floor (START_LAG, plus 0:00:00" in result.detail
+
+
 def test_a_cron_the_watch_cannot_read_fails(tmp_path):
     """A weekday-only sync: the watch reads only daily lines, and would turn red on every run."""
     planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"20 */8 * * *"', '"20 */8 * * 1-5"'))

@@ -11,8 +11,9 @@
 
 A Job's cadence is the longest wait between two fires of its own cron, as Scaleway holds it; its
 grace is GRACES below. Its last start is the newest `started_at` among its RUNS_READ newest runs, or,
-when none of them started, the Job's creation, so a new Job is not overdue before its first fire.
-A run created but never started counts for nothing: a queue that never drains is overdue too.
+when none of them started, the Job's creation, so a new Job is not overdue before its first fire; a
+time later than now plus CLOCK_SKEW counts for nothing. A run created but never started counts for
+nothing: a queue that never drains is overdue too.
 
 Environment: SCW_SECRET_KEY (a key that can read project traen's Jobs; never printed) and
 SCW_DEFAULT_PROJECT_ID; unless --report, also GH_TOKEN (issues: write, read by `gh`), REPO
@@ -33,8 +34,10 @@ import datetime as dt
 import http.client
 import json
 import os
+import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -45,19 +48,30 @@ API = "https://api.scaleway.com/serverless-jobs/v1alpha1/regions/fr-par"
 
 # Each watched Job, by name, and how far past its cadence its newest start may lag before it is
 # overdue. The names are infra/scaleway/jobs.tf's slot table: `job-schedule-lockstep` holds them
-# equal, each cron readable by cadence() and each grace under its cadence, so one missed run alarms.
+# equal, each cron readable by cadence(), and each grace under its cadence, so one missed run alarms,
+# and at or above START_LAG plus the hours the Job's timezone moves its UTC offset by in the year:
+# cadence() reads a cron on the Job's own clock, so across the autumn change two 20:00 Copenhagen
+# fires are 25 h apart.
 # Observed in December 2026 (WORKLOG D269): Scaleway created a run 0-25 min after its cron time,
 # and started it up to 21 min after that; on 12-10/11 one sat queued for about an hour. A start
-# can so lag its fire by some 1.5 h, and the start before it, from which it is measured, by none.
+# can so lag its fire by some 1.5 h (START_LAG), and the start before it, from which it is measured,
+# by none.
 #   mirror-sync    8 h + 2 h: that 1.5 h and half an hour more; a fire that never ran is overdue
 #                  2 h after its time, and alarmed before the next fire is missed too
 #   evening-push  24 h + 3 h: the same, plus the hour daylight saving adds to the autumn gap
-#                  between two 20:00 Copenhagen fires (25 h)
 # The workflow asks every 2 hours, so the alarm comes up to 2 hours (and GitHub's own delay) later.
 GRACES = {
     "mirror-sync": dt.timedelta(hours=2),
     "evening-push": dt.timedelta(hours=3),
 }
+#: The longest a start was seen to lag its cron time (above); no grace is shorter.
+START_LAG = dt.timedelta(minutes=90)
+#: A start or creation later than now by more than this is a clock or API fault, not a start.
+CLOCK_SKEW = dt.timedelta(minutes=5)
+#: A 5xx, a URLError or a timeout is asked once more, this many seconds later.
+RETRY_AFTER_S = 30
+#: A run's state as the issue and the log may show it: Scaleway's are lowercase words (`queued`).
+STATE = re.compile(r"[a-z_]{1,32}")
 #: How many of a Job's newest runs are read: enough that a run of queued ones never hides an older start
 #: that is still within its cadence (10 is 80 hours of the 8-hourly sync).
 RUNS_READ = 10
@@ -85,22 +99,45 @@ Fetch = Callable[[str, dict[str, str]], dict]
 Gh = Callable[..., str]
 
 
-def scaleway_fetch(key: str) -> Fetch:
-    """A Fetch that GETs the Scaleway Jobs API with ``key``. A failure names the status or the
-    exception's type, never the key, a header or the answer's body."""
+class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
+    """A 3xx is an HTTPError: urllib's own handler resends every header, the key's, to wherever it points."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, msg, headers, fp)
+
+
+def scaleway_fetch(key: str, pause: Callable[[float], object] = time.sleep) -> Fetch:
+    """A Fetch that GETs the Scaleway Jobs API with ``key``, follows no redirect, and asks once more,
+    RETRY_AFTER_S later (``pause``), after a 5xx, a URLError or a timeout. A failure names the status or
+    the exception's type, never the key, a header or the answer's body."""
+    opener = urllib.request.build_opener(_RefuseRedirect)
 
     def fetch(path: str, query: dict[str, str]) -> dict:
         url = f"{API}/{path}?{urllib.parse.urlencode(query)}"
         request = urllib.request.Request(
             url, headers={"X-Auth-Token": key, "Accept": "application/json"}, method="GET",
         )
+        for last in (False, True):
+            try:
+                with opener.open(request, timeout=30) as response:
+                    answer = response.read()
+                break
+            except urllib.error.HTTPError as exc:  # before URLError, its base
+                said, again = f"the Scaleway Jobs API answered HTTP {exc.code} to GET {path}", exc.code >= 500
+                if 300 <= exc.code < 400:
+                    said += ", a redirect it does not follow"
+            except (urllib.error.URLError, TimeoutError) as exc:
+                said, again = f"the Scaleway Jobs API did not answer GET {path} ({type(exc).__name__})", True
+            except (OSError, http.client.HTTPException) as exc:
+                said, again = f"the Scaleway Jobs API did not answer GET {path} ({type(exc).__name__})", False
+            except ValueError:  # http.client refuses, before sending, a header value with a line break
+                said, again = (f"could not send GET {path}: http.client refused a header (ValueError), as it "
+                               "does a SCW_SECRET_KEY that ends in a line break"), False
+            if last or not again:
+                raise WatchError(said) from None
+            pause(RETRY_AFTER_S)
         try:
-            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310 (a fixed https URL)
-                return json.load(response)
-        except urllib.error.HTTPError as exc:
-            raise WatchError(f"the Scaleway Jobs API answered HTTP {exc.code} to GET {path}") from None
-        except (OSError, http.client.HTTPException) as exc:  # URLError and timeouts are OSErrors
-            raise WatchError(f"the Scaleway Jobs API did not answer GET {path} ({type(exc).__name__})") from None
+            return json.loads(answer)
         except ValueError:
             raise WatchError(f"the Scaleway Jobs API's answer to GET {path} is not JSON") from None
 
@@ -123,6 +160,19 @@ def _when(value: object) -> dt.datetime | None:
     except ValueError:
         raise WatchError(f"cannot read the time {str(value)[:40]!r} in the Jobs API's answer") from None
     return when if when.tzinfo else when.replace(tzinfo=dt.timezone.utc)
+
+
+def _past(value: object, now: dt.datetime) -> dt.datetime | None:
+    """_when, and None for a time later than ``now`` plus CLOCK_SKEW."""
+    when = _when(value)
+    return when if when is not None and when <= now + CLOCK_SKEW else None
+
+
+def _state(run: dict) -> str:
+    """A run's state, or "in an unknown state" for one that is not a short lowercase word: API text
+    reaches the log and the public issue."""
+    state = run.get("state")
+    return state if isinstance(state, str) and STATE.fullmatch(state) else "in an unknown state"
 
 
 def _stamp(when: dt.datetime) -> str:
@@ -186,12 +236,12 @@ def judge(name: str, definition: dict, runs: Sequence[dict], now: dt.datetime) -
     if not cron.get("schedule"):
         return Verdict(name, True, f"{name} has no cron schedule, so it never fires")
     every, grace = cadence(str(cron["schedule"])), GRACES[name]
-    starts = [when for run in runs if (when := _when(run.get("started_at")))]
+    starts = [when for run in runs if (when := _past(run.get("started_at"), now))]
     if starts:
         last = max(starts)
         said = f"{name} last started {_stamp(last)}, {_span(now - last)} ago"
     else:
-        last = _when(definition.get("created_at"))
+        last = _past(definition.get("created_at"), now)
         said = f"{name}: none of its {len(runs)} newest runs started" if runs else f"{name} has no run"
         if last is not None:
             said += f"; the Job was created {_stamp(last)}, {_span(now - last)} ago"
@@ -201,7 +251,7 @@ def judge(name: str, definition: dict, runs: Sequence[dict], now: dt.datetime) -
     if created:
         newest_at, newest = max(created, key=lambda pair: pair[0])
         if not newest.get("started_at"):
-            said += f" (its newest run, created {_stamp(newest_at)}, is {newest.get('state') or 'in no state'})"
+            said += f" (its newest run, created {_stamp(newest_at)}, is {_state(newest)})"
     return Verdict(name, overdue, said)
 
 
@@ -222,13 +272,22 @@ def read_verdicts(fetch: Fetch, project: str, now: dt.datetime) -> list[Verdict]
             query = {"job_definition_id": str(definition.get("id")), "order_by": "created_at_desc",
                      "page_size": str(RUNS_READ)}
             runs = _items(fetch("job-runs", query), "job_runs")
+            if any(run.get("job_definition_id") != query["job_definition_id"] for run in runs):
+                raise WatchError(f"the Scaleway Jobs API listed a run of another Job among {name}'s newest runs: "
+                                 "not judging from them")
         verdicts.append(judge(name, definition, runs, now))
     return verdicts
 
 
 def run_gh(args: list[str], stdin: str | None = None) -> str:
-    """`gh` itself: its stdout, or WatchError naming the command and its error's first line."""
-    done = subprocess.run(["gh", *args], input=stdin, capture_output=True, text=True, check=False)
+    """`gh` itself, without the SCW_ variables and with no stdin but ``stdin``: its stdout, or WatchError
+    naming the command and its error's first line."""
+    env = {name: value for name, value in os.environ.items() if not name.startswith("SCW_")}
+    feed = {"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}
+    try:
+        done = subprocess.run(["gh", *args], **feed, env=env, capture_output=True, text=True, check=False)
+    except OSError as exc:
+        raise WatchError(f"could not run `gh {' '.join(args[:2])}` ({type(exc).__name__})") from None
     if done.returncode != 0:
         first = (done.stderr.strip().splitlines() or [""])[0][:160]
         raise WatchError(f"`gh {' '.join(args[:2])}` failed (exit {done.returncode}): {first}")
@@ -237,30 +296,35 @@ def run_gh(args: list[str], stdin: str | None = None) -> str:
 
 def keep_issue(gh: Gh, verdicts: Sequence[Verdict], *, repo: str, run_url: str, notify: str,
                now: dt.datetime) -> str:
-    """Open, rewrite the last line of, or close the one open `job-overdue` issue; says what it did.
+    """Open the `job-overdue` issue, or rewrite the last line of, or close, each one open; says what it did.
 
-    The open issue is listed first, and a listing that fails stops everything: read as "none open",
-    it would open a duplicate on every overdue run and never close the real one.
+    The open issues are listed first, and a listing that fails stops everything: read as "none open",
+    it would open a duplicate on every overdue run and never close the real one. One is open, unless
+    someone opened another by hand: each is then kept alike, and all close together.
     """
     try:
         listed = json.loads(gh(["issue", "list", "--repo", repo, "--label", LABEL, "--state", "open",
-                                "--limit", "1", "--json", "number"]))
-        open_issue = str(listed[0]["number"]) if listed else ""
-    except (ValueError, KeyError, IndexError, TypeError, WatchError) as exc:
+                                "--limit", "100", "--json", "number"]))
+        if not isinstance(listed, list):
+            raise TypeError(type(listed).__name__)
+        open_issues = [str(int(issue["number"])) for issue in listed]
+    except (ValueError, KeyError, TypeError, WatchError) as exc:
         raise WatchError(f"could not list the open '{LABEL}' issues in {repo} ({exc}): "
                          "not guessing whether one exists") from None
+    numbers = ", ".join(f"#{number}" for number in open_issues)
     overdue = [verdict for verdict in verdicts if verdict.overdue]
     stamp = _stamp(now)
     if not overdue:
-        if not open_issue:
+        if not open_issues:
             return f"No '{LABEL}' issue is open; nothing to write."
         on_time = "; ".join(verdict.detail for verdict in verdicts)
-        gh(["issue", "close", open_issue, "--repo", repo, "--comment",
-            f"Back on time at {stamp}: {on_time}. {run_url}"])
-        return f"Closed the '{LABEL}' issue #{open_issue}."
+        for number in open_issues:
+            gh(["issue", "close", number, "--repo", repo, "--comment",
+                f"Back on time at {stamp}: {on_time}. {run_url}"])
+        return f"Closed the '{LABEL}' issue {numbers}."
     late = "; ".join(verdict.detail for verdict in overdue)
     last = f"Last checked {stamp}: still overdue: {late}. {run_url} {MARK}"
-    if not open_issue:
+    if not open_issues:
         gh(["label", "create", LABEL, "--repo", repo, "--force", "--color", "B60205",
             "--description", "Opened and closed by the jobs watch (scripts/ci/jobs_watch.py)"])
         # One paragraph per line: GitHub shows each line break in an issue.
@@ -275,13 +339,16 @@ def keep_issue(gh: Gh, verdicts: Sequence[Verdict], *, repo: str, run_url: str, 
         ]) + "\n"
         gh(["issue", "create", "--repo", repo, "--title", TITLE, "--label", LABEL, "--body-file", "-"], stdin=body)
         return f"Opened a '{LABEL}' issue."
-    try:
-        body = str(json.loads(gh(["issue", "view", open_issue, "--repo", repo, "--json", "body"]))["body"])
-    except (ValueError, KeyError, TypeError):
-        raise WatchError(f"could not read the body of the '{LABEL}' issue #{open_issue}") from None
-    kept = "\n".join(line for line in body.splitlines() if MARK not in line).rstrip()
-    gh(["issue", "edit", open_issue, "--repo", repo, "--body-file", "-"], stdin=f"{kept}\n\n{last}\n")
-    return f"Updated the last line of the open '{LABEL}' issue #{open_issue}."
+    for number in open_issues:
+        try:
+            body = json.loads(gh(["issue", "view", number, "--repo", repo, "--json", "body"]))["body"]
+            if not isinstance(body, str):
+                raise TypeError(type(body).__name__)
+        except (ValueError, KeyError, TypeError):
+            raise WatchError(f"could not read the body of the '{LABEL}' issue #{number}") from None
+        kept = "\n".join(line for line in body.splitlines() if MARK not in line).rstrip()
+        gh(["issue", "edit", number, "--repo", repo, "--body-file", "-"], stdin=f"{kept}\n\n{last}\n")
+    return f"Updated the last line of the open '{LABEL}' issue {numbers}."
 
 
 def _env(name: str) -> str:
