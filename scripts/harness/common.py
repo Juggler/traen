@@ -104,13 +104,15 @@ def _rel(path: Path) -> str:
 
 
 def _exception_text(exc: BaseException) -> str:
-    """``traen.db.errors.safe_text(exc)`` (``no-db-exception-text``), or the type alone when
-    ``traen`` itself does not import."""
+    """``traen.db.errors.safe_text(exc)`` for a database error (``no-db-exception-text``), else
+    ``message_text(exc)``: a check validates the repository's own text, so a validation error
+    keeps the words that name the field (``safe_text`` withholds them, for the athlete's text).
+    The type alone when ``traen`` itself does not import."""
     try:
-        from traen.db.errors import safe_text
+        from traen.db.errors import database_error, message_text, safe_text
     except ImportError:
         return type(exc).__name__
-    return safe_text(exc)
+    return safe_text(exc) if database_error(exc) is not None else message_text(exc)
 
 
 def _package_of(path: Path, root: Path | None = None) -> list[str]:
