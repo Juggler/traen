@@ -139,7 +139,11 @@ never by its size; in doubt, go up a tier.
   structure and counts only.
 - **The connected traen plugin** (his word, 2026-11-22): a read tool whenever it is relevant; a
   write tool only with a really good reason, such as a test or migration work, and then tell him
-  what was written. Never to coach: no real coaching happens in this project.
+  what was written. Never to coach: no real coaching happens in this project. The call record
+  cannot tell this project's plugin calls from his Claude's (one client family and reference,
+  D271), so a read of more than a few calls (an audit, research, a census) goes through `traen
+  tool` or `traen db export-snapshot` on the read-only role from his PC, which record nothing; the
+  plugin stays for what only it shows: the plan's text, and what his Claude reads after a release.
 - **Tier 2, the owner's decisions first, an independent review, a read-back on production:**
   `alembic/versions/` and the ORM models; row-level security, grants and sign-in
   (`traen/db/readonly_grants.py`, `traen/db/tenancy.py`, `traen/app/mcp/oauth.py`); what the
