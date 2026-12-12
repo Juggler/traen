@@ -63,8 +63,9 @@ this module reads it and renders it, nothing more:
 - **executed and projected kept apart** (E-S137): only executed values are called ``done``; for a
   week after today the average and the longest are labelled projected, the planned days counted on
   the week line's ``baseline``, and the executed longest through today shown beside them, dated;
-- **intensity counted two ways** (E-S188, E-S149): minutes low/mid/high per sport with the
-  effort-fallback and unresolved minutes where there are any, and the sessions: hard ones and the
+- **intensity counted two ways** (E-S188, E-S149): planned minutes low/mid/high per sport
+  (``planned_intensity``, the domains said once, :data:`DOMAINS`) with the effort-fallback and unresolved
+  minutes where there are any, and the sessions: hard ones and the
   quality that is not hard, dated, and the seam, the previous week's last hard session;
 - **specificity as facts side by side** (E-S190): the week item's role and hours, the goal and
   the phase in ``state``, each sport's minutes and longest; no score; rehab on its own row, beside
@@ -76,8 +77,9 @@ this module reads it and renders it, nothing more:
   its sport, planned minutes and effective class (``long`` where its own workout type says so), a
   strength session by its own workout type and authored difficulty (E-S209: no source sets a
   cut-off for "heavy"), rehab by its type alone, a past one ``done`` or ``missed``, the commitments
-  named apart, then the day's minutes and estimated load, ``≥`` where a session's duration is
-  unresolved (``?`` for that session). About the plan, not the recording; no class is invented
+  named apart, then the day's minutes (their unit said on the week's first such line alone) and estimated
+  load, ``≥`` where a session's duration is unresolved (``?`` for that session). About the plan, not the
+  recording; no class is invented
   from minutes;
 - **the estimate**: how many sessions' load is estimated at low confidence, by reason, on the week
   line;
@@ -90,7 +92,7 @@ this module reads it and renders it, nothing more:
 **State, once per answer** (E-S189), through the athlete's today: the 28 days to today done against
 planned per sport (``plan_measures.done_of_planned_between``, light), the time in zone done in them
 per sport by domain, with the anchors that zoned it (``traen.analytics.intensity_done``, E-S206: the
-executed side beside the planned ``intensity``, never added to it), named alone where ``anchors``
+executed side beside the ``planned_intensity``, never added to it), named alone where ``anchors``
 holds them; ``anchors`` (D230): each sport's load anchors with value, own date, the pipeline's
 status and its staleness band where not fresh (``audit.anchors.target_anchor_statuses``, never a
 candidate read); in the brief alone, ``calibration``: recorded ÷ planned load over the runs done as
@@ -224,7 +226,8 @@ class DoseWeek(BaseModel):
     #: (:func:`dose_lines`). Not in the write's answer, whose cells say it.
     prev_week_basis: str | None = Field(default=None, exclude=True)
     run_spike: str | None = None
-    intensity: str
+    #: Planned minutes per sport by domain (:func:`_intensity_text`), done or not: the stored plan's.
+    planned_intensity: str
     hard: str
     #: The rest days and the training days in a row, then a line per day (:func:`day_lines`).
     days: list[str]
@@ -462,11 +465,11 @@ def _hard_text(week: WeekAudit) -> str:
 
 
 def _baseline(week: WeekAudit, today: dt.date) -> str:
-    """``done`` (the 28 days are executed), or ``projected, N of 28d planned`` for a week after today
-    (E-S137)."""
+    """``done`` (the 28 days are executed), or ``projected: N of its 28d planned`` for a week after today: of the
+    28 days before the week, those read from the plan as if done as written (``baseline_planned_days``, E-S137)."""
     if week_monday(week.iso_week) > today:
         days = [r.baseline_planned_days for r in week.ramp.sports if r.baseline_planned_days]
-        return f"projected, {max(days)} of 28d planned" if days else "done"
+        return f"projected: {max(days)} of its 28d planned" if days else "done"
     return "done"
 
 
@@ -492,7 +495,7 @@ def render_week(week: WeekAudit, *, item: WeekFormat | None, today: dt.date) -> 
         sports=tsv_table([_sport_row(r, prev_basis=ramp.prev_week_basis) for r in ramp.sports], columns=SPORT_COLUMNS),
         prev_week_basis=ramp.prev_week_basis,
         run_spike=_run_spike(ramp.sports),
-        intensity=_intensity_text(week),
+        planned_intensity=_intensity_text(week),
         hard=_hard_text(week),
         days=day_lines(week.recovery),
         audit_flags=audit_flags_line(week),
@@ -557,28 +560,48 @@ def _at_least(value: float, lower_bound: bool) -> str:
     return f"≥{_n(value)}" if round(value) else "?"
 
 
-def _day_line(day: PlannedDay) -> str:
-    """``Mon 2026-12-07 swim 60 easy · rehab 20 = 80 min, load 52``; a rest day opens with ``rest``; a
-    session whose duration is unresolved prints ``?`` and the day's figures ``≥`` (:func:`_at_least`)."""
+#: The unit of a day line's minutes, said on the week's first line with a total alone (:func:`day_lines`), as a
+#: session's minutes carry none; the brief says it on its first week alone (:func:`dose_lines`).
+DAY_UNIT = " min"
+#: What follows a day line's minutes: its load.
+_DAY_LOAD = ", load "
+
+
+def _day_line(day: PlannedDay, *, unit: bool = True) -> str:
+    """``Mon 2026-12-07 swim 60 easy · rehab 20 = 80 min, load 52``, the unit left out unless ``unit``
+    (``= 80, load 52``); a rest day opens with ``rest``; a session whose duration is unresolved prints ``?`` and
+    the day's figures ``≥`` (:func:`_at_least`)."""
     held = [*(_session_words(s) for s in day.sessions),
             *(f"{c.sport} {_n(c.minutes)} commitment" for c in day.commitments)]
-    total = (f" = {_at_least(day.minutes, day.lower_bound)} min, load {_at_least(day.load, day.lower_bound)}"
-             if held else "")
+    total = (f" = {_at_least(day.minutes, day.lower_bound)}{DAY_UNIT if unit else ''}{_DAY_LOAD}"
+             f"{_at_least(day.load, day.lower_bound)}" if held else "")
     return f"{weekday_abbr(day.date)} {day.date.isoformat()} " + " · ".join(["rest"] * day.rest + held) + total
 
 
 def day_lines(recovery: RecoverySection) -> list[str]:
     """The planned rest days, what they held (each count left out at 0) and the training days in a row
     into the week, by its scope (``RecoverySection.max_consecutive_training_days_scope``); then a line a
-    day (:func:`_day_line`)."""
+    day (:func:`_day_line`), the minutes' unit (:data:`DAY_UNIT`) on the first with a total alone."""
     held = ", ".join(f"{n} {words}" for n, words in (
         (recovery.rest_days_rehab_only, "with rehab only"), (recovery.rest_days_other, "with an other session"),
         (recovery.rest_days_with_commitments, "with a commitment")) if n)
-    return [
-        f"planned rest days {recovery.rest_days}" + (f" ({held})" if held else "")
-        + f" · training days in a row{STREAK_SCOPE}: " + _streak(recovery.max_consecutive_training_days),
-        *(_day_line(day) for day in recovery.days),
-    ]
+    lines = [f"planned rest days {recovery.rest_days}" + (f" ({held})" if held else "")
+             + f" · training days in a row{STREAK_SCOPE}: " + _streak(recovery.max_consecutive_training_days)]
+    said = False
+    for day in recovery.days:
+        lines.append(_day_line(day, unit=not said))
+        said = said or bool(day.sessions or day.commitments)
+    return lines
+
+
+def _unit_unsaid(days: Sequence[str]) -> list[str]:
+    """A week's day lines with :data:`DAY_UNIT` taken off the one line that says it (:func:`day_lines`)."""
+    said = f"{DAY_UNIT}{_DAY_LOAD}"
+    at = next((n for n, line in enumerate(days) if said in line), None)
+    if at is None:
+        return list(days)
+    head, _, load = days[at].rpartition(said)
+    return [*days[:at], f"{head}{_DAY_LOAD}{load}", *days[at + 1:]]
 
 
 # ── what the write changed ───────────────────────────────────────────────────
@@ -803,11 +826,15 @@ def absorbed_table(by_sport: dict[str, DoneOfPlannedSport], *, today: dt.date) -
     ], columns=ABSORBED_COLUMNS)
 
 
+#: ``deviations_28d`` when no review item was written in the 28 days: nothing is known of the deviations then.
+NO_REVIEW = "no review written"
+
+
 def deviations_line(reviews: Sequence[ReviewFormat]) -> str:
-    """The deviations the reviews of the 28 days recorded, counted by cause, every cause named; ``no review``, the
-    key naming the days (``deviations_28d``)."""
+    """The deviations the reviews of the 28 days recorded, counted by cause, every cause named; :data:`NO_REVIEW`,
+    the key naming the days (``deviations_28d``)."""
     if not reviews:
-        return "no review"
+        return NO_REVIEW
     counts = {cause: 0 for cause in get_args(DeviationCause)}
     for review in reviews:
         for deviation in review.deviations:
@@ -867,8 +894,12 @@ def sport_intensity(row: SportIntensity, held: Mapping[str, AnchorStanding] | No
 #: (``week_sports.LEGEND``): heart rate lags short work and drifts up on long work, one basis per activity (the
 #: one statement, with its sources, is ``traen.analytics.intensity_done``'s docstring; WORKLOG D250).
 INTENSITY_DONE_RULE = "one basis per activity; HR lags short reps, drifts up on long work"
+#: The three domains by zone of the served zone system (``traen.intensity_domains``' one table): Coggan's and Friel's
+#: Z1-Z2 low, Z3-Z4 mid, Z5 and above high (Friel's Z5a too), a CSS set's zones in the same places. Said once, at the
+#: head of ``time_in_zone_28d``, for its minutes and each week's ``planned_intensity``.
+DOMAINS = "low Z1-2, mid Z3-4, high Z5+"
 #: What ``time_in_zone_28d`` opens with.
-INTENSITY_DONE_HEAD = f"{INTENSITY_DONE_RULE}: "
+INTENSITY_DONE_HEAD = f"{DOMAINS}; {INTENSITY_DONE_RULE}: "
 #: The anchor that zoned minutes the day's set no longer holds (``intensity_done.name_anchors``).
 ANCHOR_GONE = "an anchor no longer selected"
 
@@ -877,10 +908,10 @@ def intensity_done_line(
     rows: Sequence[SportIntensity], *, today: dt.date, anchors: Mapping[str, AnchorStanding] | None = None,
 ) -> str:
     """``time_in_zone_28d``: the time in zone of the 28 days to today per sport (``intensity_done``), or that no
-    run, ride or swim was done. ``anchors``: today's standings by published name, as :func:`anchors_line`
-    prints them; a zoning anchor one of them holds is named alone."""
+    run, ride or swim was done, after :data:`DOMAINS` either way. ``anchors``: today's standings by published name,
+    as :func:`anchors_line` prints them; a zoning anchor one of them holds is named alone."""
     if not rows:
-        return f"no run, ride or swim in the {STATE_DAYS} days to {today.isoformat()}"
+        return f"{DOMAINS}; no run, ride or swim in the {STATE_DAYS} days to {today.isoformat()}"
     return INTENSITY_DONE_HEAD + "; ".join(sport_intensity(row, anchors) for row in rows)
 
 
@@ -1016,15 +1047,15 @@ def _reading(reading: Reading | None, metric: str, newest: dt.date, *, ill_in_he
 
 
 def evening_text(evening: Evening) -> str:
-    """``after bike endurance 150 min to 22:40, onset 23:40``: the evening's last finish, its sport, the linked
-    session's workout type, its minutes and its end on the athlete's clock, then the night's habitual onset
-    (``evening_finish``, WORKLOG D237)."""
+    """``after bike endurance 150 min to 22:40, habitual onset 23:40``: the evening's last finish, its sport, the
+    linked session's workout type, its minutes and its end on the athlete's clock, then the night's habitual onset,
+    the median sleep start of the 28 nights before it, never that night's own (``evening_finish``, WORKLOG D237)."""
     finish = evening.finish
     if finish is None:
         return ""
     onset = evening.onset_clock()
     return " ".join(w for w in ("after", finish.sport, finish.workout_type, f"{finish.minutes} min",
-                                f"to {finish.clock()}") if w) + (f", onset {onset}" if onset else "")
+                                f"to {finish.clock()}") if w) + (f", habitual onset {onset}" if onset else "")
 
 
 def _readings_text(readings: dict[str, Reading | None], evening: Evening | None = None) -> str:
@@ -1273,7 +1304,8 @@ def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
     ``sports (columns above)``; each week's ``prev_week_min`` basis is said once, on its label
     (:func:`_basis_once`, WORKLOG D237); and what the flat-rate swims and the training days in a row count
     (:data:`FLAT_RATE_APART`, :data:`STREAK_SCOPE`) is said on the first week that prints it alone (WORKLOG
-    D235). No ``changed`` and no ``audit_flags``: the brief reads no write (WORKLOG D231)."""
+    D235), as the day lines' unit is on the first week (:data:`DAY_UNIT`). No ``changed`` and no ``audit_flags``:
+    the brief reads no write (WORKLOG D231)."""
     names = names or {}
     state = dose.state
     lines = [f"goal: {state.goal}", f"phase: {state.phase}", *_labelled("absorbed_28d", state.absorbed_28d),
@@ -1296,7 +1328,8 @@ def dose_lines(dose: Dose, *, names: dict[str, str] | None = None) -> list[str]:
             headed = True
         if week.run_spike is not None:
             lines.append(f"run_spike: {week.run_spike}")
-        lines += [f"intensity: {week.intensity}", f"hard: {week.hard}", f"days: {days}", *week.days[1:]]
+        lines += [f"planned_intensity: {week.planned_intensity}", f"hard: {week.hard}", f"days: {days}",
+                  *(_unit_unsaid(week.days[1:]) if index else week.days[1:])]
     if dose.more is not None:
         lines.append(dose.more)
     return lines

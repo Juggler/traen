@@ -20,7 +20,7 @@ from traen.app.tools import plan_brief
 from traen.coach.block import brief_block
 from traen.coach.dose import brief_dose
 from traen.coach.items import brief as brief_module
-from traen.coach.items.brief import CUT_ORDER, DEFAULT_CHARS, build_brief
+from traen.coach.items.brief import CUT_ORDER, CUT_READ, DEFAULT_CHARS, build_brief, cut_note
 from traen.db.session import session_scope
 
 #: Wednesday 2026-11-25 (2026-W48).
@@ -124,12 +124,39 @@ def test_the_fallback_says_in_part_1_what_it_left_out(engine, monkeypatch):
         assert (LEFT_OUT in part_1) is fell_back, brief.cut
         if fell_back:
             fallbacks += 1
-            for part in ("goals", "phase", "week items' intent", "open hypotheses", "drift", "last changes"):
+            for part in ("goals", "phase", "week items' intent", "hypotheses", "drift", "last changes"):
                 assert part in part_1, part
         if brief.cut == ["the rest to the index counts"]:
             break
         size = _tighter(size, brief)
     assert fallbacks >= 2
+
+
+def test_part_1_names_the_cuts_made_and_where_an_item_cut_down_reads_whole(engine, monkeypatch):
+    """A cut on the way to the fallback says so in part 1, each by its name and in the order made, with where a
+    goal, hypothesis or week item cut down reads whole (D274): a shortened item never reads as the whole of it.
+    An uncut brief prints no such line; the fallback says what it left out instead."""
+    monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
+    _seed(engine)
+    size, seen = 24_000, []
+    while True:
+        brief = _brief(engine, size)
+        seen.append(brief)
+        part_1 = brief.text.split("\n\n")[0].splitlines()
+        noted = [line for line in part_1 if line.startswith("cut to fit: ")]
+        if not brief.cut or "the rest to the index counts" in brief.cut:
+            assert noted == [], brief.cut
+        else:
+            assert noted == [f"cut to fit: {', '.join(brief.cut)}; {CUT_READ}"] == [cut_note(brief.cut)]
+            assert LEFT_OUT not in brief.text.split("\n\n")[0]
+        if brief.cut == ["the rest to the index counts"]:
+            break
+        size = _tighter(size, brief)
+    assert not seen[0].cut, "the first brief is whole"
+    assert any(1 <= len(b.cut) < len(CUT_ORDER) for b in seen) and any(b.cut == list(CUT_ORDER) for b in seen)
+    assert cut_note([]) is None
+    assert cut_note(["index to its counts", "goals to one line each"]) == (
+        "cut to fit: index to its counts, goals to one line each; plan_items reads each item whole")
 
 
 def test_at_the_default_budget_a_fallback_is_not_an_empty_plan(engine):

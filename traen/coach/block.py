@@ -194,7 +194,7 @@ def block_rows(
 def legend(today: dt.date) -> str:
     """The line above the table: which side each cell reads, and how each load is had."""
     return (f"sport, runs, longest: done before {iso_week_of(today)}, planned after, done/planned in it, - if no "
-            f"plan stored; a run is a recording or session; load_planned on today's thresholds, load_done as stored; "
+            f"plan stored; a run: a recording or session; load_planned on today's thresholds, load_done as stored; "
             f"rehab_min: strength typed rehab/mobility, not in strength_min; longest_run_km done; no longest is a "
             f"commitment")
 

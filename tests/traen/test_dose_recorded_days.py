@@ -91,7 +91,7 @@ def test_the_run_into_the_week_stops_at_a_commute_and_a_rehab_recording(db_sessi
     (week,) = dose.weeks
     assert week.days[0] == _first("0", "12")
     assert week.days[1] == "Mon 2026-11-23 run 40 easy done = 40 min, load 33"
-    assert week.days[6] == "Sat 2026-11-28 run 40 easy · rehab 25 = 65 min, load 45"
+    assert week.days[6] == "Sat 2026-11-28 run 40 easy · rehab 25 = 65, load 45"
     rows = {line.split("\t")[0]: line.split("\t") for line in week.sports.splitlines()[1:]}
     # Last week's rehab recording is the rehab row's; the strength row has nothing this week.
     assert rows["rehab"][1:5] == ["1", "25", "12 (flat)", "20 done"] and "strength" not in rows
@@ -127,7 +127,7 @@ def test_a_recording_counts_on_its_own_day_as_the_session_it_completed(db_sessio
     with analytics_memo(), bounded_reads():
         (week,) = read_dose(db_session, ["2026-W48"], today=TODAY).weeks
     assert week.days[0] == _first("4", "1")
-    assert week.days[3] == "Wed 2026-11-25 run 40 easy done = 40 min, load 33"
+    assert week.days[3] == "Wed 2026-11-25 run 40 easy done = 40, load 33"
     hand = add_activity(db_session, _at(dt.date(2026, 11, 23)), sport=SportType.OTHER, minutes=40, key="td-hand",
                         provider="manual", planned_session_id="s_tdlinkmon1")
     db_session.commit()

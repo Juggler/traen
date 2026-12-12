@@ -38,7 +38,8 @@ fallback cuts them to one line (:data:`CHECK_INS_CUT`) only when, with them whol
 fit (the athlete's answers before what the plan is for: part 4 comes before part 5); ``fixed_chars`` is
 their size as printed. When they alone pass ``max_chars`` they print whole, the check-ins cut to one line,
 ``over_budget`` is true and part 1 says so. **Over the budget the rest is cut from the end inward**
-(:data:`CUT_ORDER`), each cut named in ``cut``. A goal, a phase, a hypothesis or a resolved injury cut down
+(:data:`CUT_ORDER`), each cut named in ``cut`` and in part 1 (:func:`cut_note`), so a shortened goal,
+hypothesis or index never reads as the whole of it. A goal, a phase, a hypothesis or a resolved injury cut down
 keeps its id. **The index cut and the fallback keep one line, id and label, for every rule in force and
 every standing fact whose window lies over this week or the next** (:func:`_always_listed`),
 and count the rest, the reviews included, naming ``plan_items``. The fallback prints parts 1 to 4, the goals
@@ -146,7 +147,13 @@ FIXED_MARK_CHARS = 18_000
 #: outside the dose part (part 7's heading, an episode's ``check``, the rules' sports without a space, the
 #: fallback's notes): 6,528 on the peak day (dose 5,151, weeks 1,377), the brief 23,972 with goals one line each
 #: and the phase kept; 6,403 on the label-heavy day, 23,998 there with three check-ins (2026-12-11).
-DOSE_MARK_CHARS = 6_530
+#: With five labels defined where they print (D274: the domains by zone, ``no review written``, the projected
+#: baseline's ``its 28d``, ``planned_intensity``, ``habitual onset``; +67), paid for by trims each fact kept (a day
+#: line's ``min`` said on the week's first total alone, and on the brief's first week; ``a run:`` in the weeks'
+#: legend; -54) and, for the brief's total, the fallback's notes (``phase``, ``hypotheses``, -13): 6,541 on the peak
+#: day (dose 5,166, weeks 1,375), no fixture's cuts moved; 6,416 on the label-heavy day, 23,998 there with three
+#: check-ins, as before (2026-12-12).
+DOSE_MARK_CHARS = 6_545
 #: A one-line entry (a due line, an index line) is cut to this length; its id comes first.
 LINE_MAX = 160
 #: What falls due within these days after today is listed in part 9.
@@ -171,22 +178,31 @@ CUT_ORDER = (
     "phase method to the index",
     "goals to one line each",
 )
+#: Where an item a cut shortened is read whole, said after the cuts in part 1 (:func:`cut_note`).
+CUT_READ = "plan_items reads each item whole"
+
+
+def cut_note(cuts: list[str]) -> str | None:
+    """Part 1's line for the cuts made on the :data:`CUT_ORDER` path: each by its name, then :data:`CUT_READ`;
+    None with none made. The fallback says what it left out instead (:data:`LEFT_OUT`)."""
+    return f"cut to fit: {', '.join(cuts)}; {CUT_READ}" if cuts else None
+
+
 #: The cut that shortens part 7's resolved injuries (:func:`closed_injuries`); the fallback makes it too.
 CLOSED_CUT = "closed injuries to their ids"
 #: The cuts the fallback keeps the goals and the current phase in.
 FALLBACK_CUTS = frozenset({"goals to one line each", "phase method to the index"})
-_LEFT_OUT_REST = ("open hypotheses, drift, last changes; the index lists rules in force, fact windows, "
-                  "counts the rest")
+_LEFT_OUT_REST = "hypotheses, drift, last changes; the index lists rules in force, fact windows, counts the rest"
 #: What part 1 says whenever the fallback ran. The week items' role and hours stay in the block and the
 #: dose part.
-LEFT_OUT = f"left out to fit: goals, current phase, week items' intent, {_LEFT_OUT_REST}"
+LEFT_OUT = f"left out to fit: goals, phase, week items' intent, {_LEFT_OUT_REST}"
 #: The same when neither the dose part nor the block could be read (:data:`DOSE_UNREAD`,
 #: :data:`BLOCK_UNREAD`): the roles and hours went too.
-LEFT_OUT_UNREAD = f"left out to fit: goals, current phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"
+LEFT_OUT_UNREAD = f"left out to fit: goals, phase, the week items (role, hours, intent), {_LEFT_OUT_REST}"
 #: The same when the fallback kept the goals one line each and the current phase without its method.
 _KEPT_AIMS = "goals' detail (one line each), phase method"
-LEFT_OUT_KEPT_AIMS = LEFT_OUT.replace("goals, current phase", _KEPT_AIMS)
-LEFT_OUT_KEPT_AIMS_UNREAD = LEFT_OUT_UNREAD.replace("goals, current phase", _KEPT_AIMS)
+LEFT_OUT_KEPT_AIMS = LEFT_OUT.replace("goals, phase", _KEPT_AIMS)
+LEFT_OUT_KEPT_AIMS_UNREAD = LEFT_OUT_UNREAD.replace("goals, phase", _KEPT_AIMS)
 #: The dose part's one line when its read raised: the rest of the brief stands.
 DOSE_UNREAD = "the training dose could not be read here; plan_audit reads these weeks"
 #: Part 7's heading: the rules in force, the open episodes, and the injuries closed (:func:`closed_injuries`).
@@ -218,7 +234,8 @@ class PartReader(Protocol):
 
 class Brief(BaseModel):
     """The brief as plain text. ``fixed_chars`` is the never-cut part's size as printed (parts 1 to 4
-    and 7, with the blank line between); ``cut`` names each cut made to fit ``max_chars``; ``stamp`` is the
+    and 7, with the blank line between); ``cut`` names each cut made to fit ``max_chars``, as part 1 does
+    (:func:`cut_note`, or the fallback's :data:`LEFT_OUT`); ``stamp`` is the
     athlete's item revision count and ``inputs`` their input mark
     (``traen.interactions.input_log.input_mark``), both read in the same transaction before any part:
     what the brief token signs."""
@@ -1279,7 +1296,8 @@ def build_brief(
             if len(text) <= max_chars:
                 break
             cuts.append(step)
-            text = render(head(None), set(cuts))
+            note = cut_note(cuts)
+            text = render(head(note), set(cuts))
         if len(text) > max_chars:
             # The goals one line each and the phase without its method stay where they fit (D200, D225); the
             # check-ins are cut to one line only when neither fits with them whole.
