@@ -170,6 +170,7 @@ jobs:
             --deselect tests/traen/test_plan_match_week_lock.py::test_a_match_that_waits_out_its_bound_leaves_the_activity_to_the_next_pass \
             --deselect tests/traen/test_plan_match_week_lock.py::test_a_log_or_record_tool_that_waits_out_its_bound_answers_busy \
             --deselect tests/traen/test_plan_match_week_lock.py::test_a_tick_or_report_that_waits_out_its_bound_answers_503 \
+            --deselect tests/traen/app/test_rest_swim_report.py::test_a_confirm_that_waits_out_its_bound_for_the_week_answers_503 \
             -n auto --timeout=300 \
             2>&1 | tee pytest.log
 
