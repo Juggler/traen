@@ -2,7 +2,8 @@
 
 ``job-schedule-lockstep`` holds infra/scaleway/jobs.tf's slot table to cron/run.sh — a case
 for every Job's slot, a timeout above that slot's whole worst case and under the platform's
-maximum, the slot inside its cron cadence — to no retries, and to the freshener's grants;
+maximum, the slot inside its cron cadence — to no retries, to the freshener's grants, and to the
+jobs watch's graces (scripts/ci/jobs_watch.py);
 ``terraform-valid`` refuses to pass by not running in CI. Green on the shipped tree, red on
 each planted drift; the check takes file parameters for exactly this — a test never edits a
 shipped file.
@@ -21,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 JOBS_TF = ROOT / "infra" / "scaleway" / "jobs.tf"
 RUN_SH = ROOT / "cron" / "run.sh"
+JOBS_WATCH = ROOT / "scripts" / "ci" / "jobs_watch.py"
 
 SYNC_ROW = (
     '"mirror-sync"  = { slot = "sync", schedule = "20 */8 * * *", timezone = "UTC", timeout = "7h30m", retries = 0 }'
@@ -115,6 +117,79 @@ def test_a_retry_on_the_sync_slot_fails(tmp_path):
     result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
     assert not result.ok
     assert "mirror-sync retries 1 time(s)" in result.detail
+
+
+# ── the jobs watch ───────────────────────────────────────────────────────────
+
+GRACES = 'GRACES = {\n    "mirror-sync": dt.timedelta(hours=2),\n    "evening-push": dt.timedelta(hours=3),\n}'
+
+
+def test_the_watch_names_every_job_of_the_slot_table():
+    assert GRACES in JOBS_WATCH.read_text(encoding="utf-8"), "fixture drifted: the GRACES table moved"
+    assert ci_infra._jobs_watch_problems(ci_infra._scaleway_jobs(JOBS_TF)[0], JOBS_WATCH) == []
+
+
+def test_a_job_the_watch_does_not_name_fails(tmp_path):
+    """Added to jobs.tf alone, a Job would stop starting and nothing outside Scaleway would say so."""
+    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace('    "evening-push": dt.timedelta(hours=3),\n', ""))
+    result = ci_infra.check_job_schedule_lockstep(watch=planted)
+    assert not result.ok
+    assert "evening-push is not in jobs_watch.py's GRACES" in result.detail
+
+
+def test_a_job_the_watch_names_that_jobs_tf_does_not_hold_fails(tmp_path):
+    """Removed from jobs.tf alone, the watch would open its issue on every run."""
+    extra = '\n    "routine-daily": dt.timedelta(hours=3),\n}'
+    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace("\n}", extra))
+    result = ci_infra.check_job_schedule_lockstep(watch=planted)
+    assert not result.ok
+    assert "jobs_watch.py's GRACES watches routine-daily, which jobs.tf's slot table does not hold" in result.detail
+
+
+def test_a_grace_as_long_as_the_cadence_fails(tmp_path):
+    """8 h of grace on the 8-hourly sync: a whole missed run would pass unseen."""
+    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace("hours=2", "hours=8"))
+    result = ci_infra.check_job_schedule_lockstep(watch=planted)
+    assert not result.ok
+    assert "gives mirror-sync a grace of 8:00:00, not under its 8:00:00 cadence" in result.detail
+
+
+def test_a_grace_under_the_start_lag_and_daylight_saving_fails(tmp_path):
+    """2 h for the Copenhagen-clock push: its 25 h autumn gap and a 1.5 h late start would alarm."""
+    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace("hours=3", "hours=2"))
+    result = ci_infra.check_job_schedule_lockstep(watch=planted)
+    assert not result.ok
+    assert ("gives evening-push a grace of 2:00:00, under its 2:30:00 floor (START_LAG, plus 1:00:00 of "
+            "daylight saving in Europe/Copenhagen)") in result.detail
+    assert "mirror-sync a grace" not in result.detail
+
+
+def test_a_job_moved_onto_a_daylight_saving_clock_needs_the_larger_grace(tmp_path):
+    """The UTC sync's 2 h is enough on UTC, not on a clock that shifts by an hour."""
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"UTC"', '"Europe/Copenhagen"'))
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert "gives mirror-sync a grace of 2:00:00, under its 2:30:00 floor" in result.detail
+
+
+def test_a_grace_under_the_start_lag_fails_on_utc_too(tmp_path):
+    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace("hours=2", "hours=1"))
+    result = ci_infra.check_job_schedule_lockstep(watch=planted)
+    assert not result.ok
+    assert "gives mirror-sync a grace of 1:00:00, under its 1:30:00 floor (START_LAG, plus 0:00:00" in result.detail
+
+
+def test_a_cron_the_watch_cannot_read_fails(tmp_path):
+    """A weekday-only sync: the watch reads only daily lines, and would turn red on every run."""
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"20 */8 * * *"', '"20 */8 * * 1-5"'))
+    result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
+    assert not result.ok
+    assert "cannot judge mirror-sync: cannot read the cadence of the cron '20 */8 * * 1-5'" in result.detail
+
+
+def test_a_missing_watch_fails(tmp_path):
+    result = ci_infra.check_job_schedule_lockstep(watch=tmp_path / "jobs_watch.py")
+    assert not result.ok
+    assert "jobs_watch.py is missing: nothing outside Scaleway sees a Job that stops starting" in result.detail
 
 
 # ── the Job timeout and the cadence ──────────────────────────────────────────

@@ -1,0 +1,76 @@
+name: jobs watch
+
+# Did traen's scheduled Scaleway Jobs start on time? Every 2 hours, read each Job's cron and newest
+# runs from the Scaleway Jobs API (mirror-sync, the 8-hourly Garmin pull and doctor; evening-push,
+# the 20:00 check-in reminder) and keep ONE open `job-overdue` issue while one has not started within
+# its cadence plus a grace (scripts/ci/jobs_watch.py, whose GRACES say why each grace): opened by the
+# first run that finds a Job overdue, mentioning the owner once so GitHub emails him; left without
+# comments while it stays overdue; closed with a comment once every Job has started on time again.
+#
+# Why from outside: Cockpit emails the owner when a run FAILS (infra/scaleway/cockpit.tf), but a run
+# that never starts fails nothing: a scheduler that stops creating runs, or a queue that never
+# drains, alerts nobody. The doctor, which fails on a dead feed, runs inside the sync Job, so it
+# stops with it; the uptime check (uptime.yml) asks only whether the app answers.
+#
+# Reading it back (the issue links here): the open `job-overdue` issue and its last line; the runs
+# (`gh run list --workflow jobs-watch.yml`), whose log prints one line per Job;
+# `python3 scripts/ci/jobs_watch.py --report` with SCW_SECRET_KEY and SCW_DEFAULT_PROJECT_ID of a key
+# that can read the Jobs (the observer key in a cloud session); then the Job's own logs
+# (`python scripts/ops/scw_logs.py --job mirror-sync --since 1d`). For a Job stopped on purpose,
+# `gh workflow disable jobs-watch.yml`, and `enable` after.
+#
+# Its limits:
+#   - It sees starts, not outcomes: a run that fails or is stopped at its timeout is Cockpit's alert.
+#   - Any run of a Job counts as its start, an operator's contextual run too, so one can hide a missed
+#     fire for one cadence.
+#   - GitHub starts a scheduled run late, or drops it, when Actions is busy (the top of the hour
+#     most), so the minute below avoids :00 and "every 2 hours" is a best effort.
+#   - GitHub disables the schedules of a public repository after 60 days without activity in it.
+#     Re-enable this workflow by hand then (the Actions tab, or `gh workflow enable jobs-watch.yml`).
+#   - When GitHub Actions stops (an outage, or a billing freeze, as on 2026-08-20), the watch stops
+#     with it and says nothing.
+#   - The key is the `production` environment's, which only `main` may use, as the nightly drift plan
+#     (infra.yml): a dispatch from a branch cannot read it, and each run records a `production`
+#     deployment in GitHub's environment history. The script sends Scaleway only GETs.
+#
+# The run stays green while a Job is overdue and the issue says so: a red scheduled run emails the
+# cron's last editor, which would be every 2 hours. It goes red only when the Jobs API or the issue
+# could not be read or written (an expired or rotated key among them). A dispatch runs the same
+# check, issue included.
+
+on:
+  schedule:
+    - cron: "47 */2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+# One watch at a time; a late run waits for the one in progress instead of cancelling it.
+concurrency:
+  group: jobs-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    name: the scheduled Jobs started on time
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts/ci
+          persist-credentials: false
+      - name: Read the Jobs' newest runs; open, update or close the job-overdue issue
+        env:
+          # Read by this step alone, and never printed.
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          SCW_DEFAULT_PROJECT_ID: ${{ secrets.SCW_DEFAULT_PROJECT_ID }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # The owner's GitHub login: the issue mentions him once, and GitHub emails him for it.
+          NOTIFY: Juggler
+        run: python3 scripts/ci/jobs_watch.py

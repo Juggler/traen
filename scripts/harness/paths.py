@@ -20,6 +20,9 @@ SCALEWAY = ROOT / "infra" / "scaleway"
 #: The Scaleway Jobs that run cron/run.sh's slots (m002, ARCH-003): the slot table lives in
 #: the ``scheduled_jobs`` local, one row per Job, each key a literal (``job-schedule-lockstep``).
 JOBS_TF = SCALEWAY / "jobs.tf"
+#: The outside watch that each scheduled Job starts on time: its ``GRACES`` name every Job of the slot
+#: table (``job-schedule-lockstep``).
+JOBS_WATCH = ROOT / "scripts" / "ci" / "jobs_watch.py"
 #: Which runtime receives which Secret Manager secret: the ``runtime_secrets`` local, one row
 #: per runtime, in a shape the `runtime-secrets` check reads.
 SECRETS_TF = SCALEWAY / "secrets.tf"
