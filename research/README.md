@@ -24,7 +24,7 @@ In a Claude Code session in this repository (local or claude.ai/code), say:
 Add limits in plain words when the defaults ("Budget") do not suit: "two researchers", "no second round", "a
 model-API cap of 5 USD", "synthetic and public data only". The session ends with a report in the chat and a pull
 request holding the notebook it wrote. A local session on the owner's PC can read a full snapshot of his data
-(`traen db export-snapshot`); a cloud session reaches it only through the plugin's read tools, and most public
+(`traen db export-snapshot`); a cloud session takes the same snapshot from his PC (below), and most public
 datasets only once their hosts are allowed in the environment's network settings.
 
 ## How it is built
@@ -129,9 +129,11 @@ production write, the plan store's text, anything that changes an athlete's plan
 advisors of other vendors see the repository and structure-only material, and the owner's numbers only when a
 question needs them (`CLAUDE.md`, D208).
 
-**In a cloud session**, the owner's data come through `query_training_data` (one SQLite query over his
-snapshot: at most 2,000 rows and 40,000 characters an answer, so page by date and select columns; titles are
-free text and are left out). Save what is fetched to the private folder and analyse it there.
+**In a cloud session**, the owner's data come as a fresh `traen db export-snapshot`, made by a Remote Control
+session on his PC (read-only role) and copied into the private folder; analyse it there. Paging
+`query_training_data` through the plugin instead puts the lab's calls in his Claude's call record, which cannot
+tell them apart (D271: the 2026-12-11 session's 216 queries), so it is the fallback only when his PC is off: at
+most 2,000 rows and 40,000 characters an answer, page by date and select columns; titles are left out.
 
 **Public data reachable today.** GoldenCheetah OpenData's example athlete, in the project's GitHub repository (`git
 clone --depth 1 https://github.com/GoldenCheetah/OpenData`, `examples/*.zip`): one anonymised male cyclist, 731

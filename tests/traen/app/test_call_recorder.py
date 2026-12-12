@@ -766,3 +766,37 @@ def test_spec_for_records_the_cli_caller_without_a_client():
         anyio.run(spec.handler, {"session_id": RUN})
     row = _only_row()
     assert (row.caller, row.client_ref, row.client_family) == ("cli", None, None)
+
+
+# The client fingerprint (WORKLOG D271): names only, logged once per process.
+
+
+def test_a_fingerprint_keeps_names_and_drops_every_value():
+    from traen.app.mcp.calls import client_fingerprint
+
+    fingerprint = client_fingerprint(
+        f"claude-code/2.0.31 (cli; {MARKER}) node/22.1",
+        ["Authorization", "User-Agent", "X-Odd Header!", "mcp-protocol-version"],
+        ["claudecode/toolUseId", "progressToken", f"{MARKER} value"],
+    )
+    assert fingerprint.family == "claude-code"
+    assert fingerprint.ua_products == ("claude-code", "node")
+    assert fingerprint.header_names == ("authorization", "mcp-protocol-version", "user-agent")
+    assert fingerprint.meta_keys == ("claudecode/tooluseid", "progresstoken")
+    assert MARKER.lower() not in repr(fingerprint).lower() and "2.0.31" not in repr(fingerprint)
+
+
+def test_through_mcp_a_new_fingerprint_is_logged_once_with_names_only(client, monkeypatch):
+    from traen.app.mcp import server
+
+    monkeypatch.setattr(server, "_SEEN_FINGERPRINTS", set())
+    _, token = signed_in_tokens(client)
+    params = {"name": "read_authoring_contract", "arguments": {}, "_meta": {"claudecode/toolUseId": MARKER}}
+    with capture_logs() as logs:
+        for _ in range(2):
+            assert _rpc(client, token["access_token"], params, f"claude-code/2.0.31 {MARKER}")["isError"] is False
+    seen = [entry for entry in logs if entry["event"] == "mcp.client_seen"]
+    assert len(seen) == 1
+    assert seen[0]["family"] == "claude-code" and seen[0]["ua_products"] == ["claude-code"]
+    assert "claudecode/tooluseid" in seen[0]["meta_keys"] and "user-agent" in seen[0]["header_names"]
+    assert MARKER not in json.dumps(seen[0]) and token["access_token"] not in json.dumps(seen[0])
