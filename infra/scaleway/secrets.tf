@@ -26,15 +26,14 @@ locals {
   #                `traen notify test` it runs as a contextual run (operations.md).
   # A variable's secret is the one of its name, but for the app's APP_DATABASE_URL and
   # DB_PROBE_URL, which var.app_database_endpoint places (below). CLAUDE_READONLY_URL is for
-  # agents, never a runtime; OPENAI_API_KEY reaches none while no model ref names OpenAI, and
-  # MODEL_API_KEY (Meta's) none while no model ref names Meta (WORKLOG D199). FRESHENER_KEY reaches
-  # none since the Garmin token freshener went (WORKLOG D272): the secret is protected, so it stays
-  # until it is deleted in the console.
+  # agents, never a runtime; OPENAI_API_KEY reaches none while no model ref names OpenAI.
+  # FRESHENER_KEY reaches none since the Garmin token freshener went (WORKLOG D272): the secret is
+  # protected, so it stays until it is deleted in the console.
   runtime_secrets = {
     app = [
       "APP_DATABASE_URL", "DB_PROBE_URL", "SESSION_SECRET", "GARMIN_VAULT_KEY",
       "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "ANTHROPIC_API_KEY",
-      "VAPID_PRIVATE_KEY", "VAPID_SUBJECT", "META_RELAY_KEY",
+      "VAPID_PRIVATE_KEY", "VAPID_SUBJECT",
     ]
     "mirror-sync"  = ["APP_DATABASE_URL", "GARMIN_VAULT_KEY"]
     "evening-push" = ["APP_DATABASE_URL", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"]
@@ -51,13 +50,9 @@ locals {
     private = "PRIVATE_APP_DATABASE_URL"
   }
 
-  # What the app container receives, as environment variable => source secret. The
-  # meta-relay Worker's gate key only while Meta's calls take that route (meta_relay.tf).
+  # What the app container receives, as environment variable => source secret.
   app_secret_sources = merge(
-    {
-      for name in local.runtime_secrets.app : name => name
-      if name != "META_RELAY_KEY" || var.meta_base_url != ""
-    },
+    { for name in local.runtime_secrets.app : name => name },
     {
       APP_DATABASE_URL = local.app_db_url_sources[var.app_database_endpoint]
       DB_PROBE_URL     = local.app_db_url_sources[var.app_database_endpoint == "public" ? "private" : "public"]
@@ -67,7 +62,6 @@ locals {
   secret_ids = merge(
     { for name, s in scaleway_secret.copied : name => s.id },
     { for name, s in scaleway_secret.db_url : name => s.id },
-    { META_RELAY_KEY = scaleway_secret.meta_relay.id },
   )
 }
 
@@ -108,5 +102,5 @@ data "scaleway_secret_version" "runtime" {
 
   secret_id  = local.secret_ids[each.key]
   revision   = "latest_enabled"
-  depends_on = [scaleway_secret_version.db_url, scaleway_secret_version.meta_relay]
+  depends_on = [scaleway_secret_version.db_url]
 }

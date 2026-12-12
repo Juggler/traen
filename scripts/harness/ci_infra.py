@@ -549,13 +549,11 @@ SECRET_READERS: dict[str, tuple[str, ...]] = {
     "GOOGLE_CLIENT_SECRET": ("traen.app.web_login",),
     "VAPID_PRIVATE_KEY": ("traen.integrations.webpush",),
     "VAPID_SUBJECT": ("traen.integrations.webpush",),
-    "META_RELAY_KEY": ("traen.llm.drivers.openai",),
 }
 #: The driver module that serves each model provider, and so reads its key.
 MODEL_DRIVERS: dict[str, str] = {
     "anthropic": "traen.llm.drivers.anthropic",
     "openai": "traen.llm.drivers.openai",
-    "meta": "traen.llm.drivers.openai",
 }
 #: The one-off operator commands a Job runs as a contextual run with its own startup command
 #: (operations.md, "Scheduled work"), on the secrets of that Job's row.
@@ -772,15 +770,7 @@ def _defined_secrets(tf: _Scaleway, problems: list[str]) -> tuple[set[str], dict
                 problems.append(f"secret_ids reads scaleway_secret.{loop[3]}, whose names this check cannot read")
             defined |= names or set()
             continue
-        entries = _hcl_map(part)
-        for key, value in entries.items():
-            ref = re.fullmatch(r"scaleway_secret\.(\w+)\.id", value)
-            if not ref or tf.attr(resources.get(ref[1], ""), "name") != f'"{key}"':
-                problems.append(f"secret_ids maps {key} to {value}, not to the scaleway_secret named {key}")
-            else:
-                defined.add(key)
-        if not entries:
-            problems.append(f"secret_ids holds `{_flat(part)}`, a part this check cannot read")
+        problems.append(f"secret_ids holds `{_flat(part)}`, a part this check cannot read")
     return defined, targets
 
 
@@ -1027,7 +1017,7 @@ def check_runtime_secrets(
       attribute that sets a runtime's environment or command line; a secret handed to Terraform as a
       non-sensitive variable's value is beyond this check.
     - **Defined**: every name (an override's sources in its place) is a secret `local.secret_ids` can look
-      up: `copied_secret_names`, `db_url_targets`, or a `scaleway_secret` of that literal name.
+      up: `copied_secret_names` or `db_url_targets`, each part of it a loop over one of those.
     - **Owner URL**: `DATABASE_URL` in each of `OWNER_URL_RUNTIMES`' rows, and in no other.
     - **Read**: every name is read by the code its runtime runs. A runtime's commands are the image's CMD
       (the app), cron/run.sh's slot (the slot table) or the startup command, plus `CONTEXTUAL_COMMANDS`;

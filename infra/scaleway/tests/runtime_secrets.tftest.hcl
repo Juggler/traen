@@ -14,11 +14,6 @@ variables {
 run "each_runtime_receives_its_row" {
   command = plan
 
-  # The relay set, whatever the default: the app's whole row then reaches it.
-  variables {
-    meta_base_url = "https://meta-relay.example.invalid/v1"
-  }
-
   assert {
     condition     = sort(keys(scaleway_container.app.secret_environment_variables)) == sort(local.runtime_secrets.app)
     error_message = "The app container's secret variables are not its row of runtime_secrets."
@@ -39,19 +34,6 @@ run "each_runtime_receives_its_row" {
   assert {
     condition     = toset(keys(data.scaleway_secret_version.runtime)) == setsubtract(setunion(local.runtime_secrets.app, ["PRIVATE_APP_DATABASE_URL"]), ["DB_PROBE_URL"])
     error_message = "The app reads other secrets than its row, its database URLs on the endpoint the setting names."
-  }
-}
-
-run "the_relay_key_goes_with_the_relay" {
-  command = plan
-
-  variables {
-    meta_base_url = ""
-  }
-
-  assert {
-    condition     = !contains(keys(scaleway_container.app.secret_environment_variables), "META_RELAY_KEY")
-    error_message = "The app receives META_RELAY_KEY with no relay to call."
   }
 }
 

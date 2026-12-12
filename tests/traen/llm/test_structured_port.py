@@ -99,17 +99,17 @@ PAYLOAD = {
 }
 
 
-class Responses:
-    # A Responses-dialect stand-in: the shipped swim-parse model is a meta: ref.
+class Messages:
+    # A Messages API stand-in: the shipped swim-parse model is an anthropic: ref.
     async def parse(self, **kwargs):
         return SimpleNamespace(
-            output_parsed=ParsedSwimReport.model_validate(PAYLOAD), model=kwargs["model"],
-            status="completed", incomplete_details=None, usage=None, output=[],
+            parsed_output=ParsedSwimReport.model_validate(PAYLOAD), model=kwargs["model"],
+            stop_reason="end_turn", usage=None,
         )
 
 
 report = asyncio.run(parse_swim_report(
-    "8x100 st. 2:00", subject="probe", client=SimpleNamespace(responses=Responses()),
+    "8x100 st. 2:00", subject="probe", client=SimpleNamespace(messages=Messages()),
 ))
 assert [s.reps for s in report.sets] == [8], report
 
@@ -129,10 +129,10 @@ def test_the_swim_parse_and_its_jobs_load_no_agent_code():
         **os.environ,
         "PYTHONIOENCODING": "utf-8",
         # The shipped pair, pinned so a developer's .env cannot point the probe's
-        # Responses-dialect client at another vendor's driver.
-        "SWIM_PARSE_MODEL": "meta:muse-spark-1.3-contributor",
-        "SWIM_PARSE_ESCALATION_MODEL": "meta:muse-spark-1.3-contributor",
-        "SWIM_PARSE_EFFORT": "xhigh",
+        # Messages API client at another vendor's driver.
+        "SWIM_PARSE_MODEL": "anthropic:claude-sonnet-5-5",
+        "SWIM_PARSE_ESCALATION_MODEL": "anthropic:claude-sonnet-5-5",
+        "SWIM_PARSE_EFFORT": "high",
         "SWIM_PARSE_SAMPLES": "1",
     }
     completed = subprocess.run(

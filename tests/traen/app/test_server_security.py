@@ -84,8 +84,6 @@ def _clear_agent_auth(monkeypatch):
         "CLAUDE_CODE_USE_BEDROCK",
         "CLAUDE_CODE_USE_VERTEX",
         "OPENAI_API_KEY",
-        # Meta's credential, required by the shipped Spark defaults.
-        "MODEL_API_KEY",
     ):
         monkeypatch.delenv(var, raising=False)
 

@@ -874,7 +874,7 @@ def test_llm_guard_keeps_the_driver_factories_inside_the_ledger(offender):
     assert _reaches(
         "from traen.llm.models import Provider\n"
         "from traen.app._offender_structured_factory import get_structured_driver\n"
-        "print(callable(get_structured_driver(Provider.META).parse))"
+        "print(callable(get_structured_driver(Provider.OPENAI).parse))"
     ) == "True"
     result = architecture.check_llm_accounting_chokepoint()
     assert not result.ok
@@ -938,9 +938,7 @@ def test_llm_guard_port_rules_are_derived_from_definitions_not_hand_lists():
     anthropic_bound = architecture._vendor_bound_names(ROOT / "traen/llm/drivers/anthropic.py")
     assert "AsyncAnthropic" in anthropic_bound
     assert "AnthropicStructuredDriver" not in anthropic_bound
-    assert {"AsyncOpenAI", "DefaultAsyncHttpxClient"} <= architecture._vendor_bound_names(
-        ROOT / "traen/llm/drivers/openai.py"
-    )
+    assert "AsyncOpenAI" in architecture._vendor_bound_names(ROOT / "traen/llm/drivers/openai.py")
     assert architecture._driver_factories(ROOT / "traen/llm/drivers/__init__.py") == {
         "get_structured_driver", "get_turn_driver",
     }
@@ -1011,7 +1009,7 @@ def test_llm_guard_refuses_a_factory_laundered_through_another_module_of_the_pac
     assert _reaches(
         "from traen.llm.models import Provider\n"
         "from traen.app._offender_launder_helper import get_structured_driver\n"
-        "print(callable(get_structured_driver(Provider.META).parse))"
+        "print(callable(get_structured_driver(Provider.OPENAI).parse))"
     ) == "True"
     result = architecture.check_llm_accounting_chokepoint()
     assert not result.ok

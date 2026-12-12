@@ -153,8 +153,8 @@ def configured_providers(settings) -> set[str]:
 def _assert_model_runtime() -> None:
     """Fail fast when a configured server-side model surface cannot work.
 
-    Provider-aware: only what the CONFIGURED models actually need is required, so a
-    Meta-only deployment is not asked for an Anthropic key, and a mixed one is asked for
+    Provider-aware: only what the CONFIGURED models actually need is required, so an
+    Anthropic-only deployment is not asked for an OpenAI key, and a mixed one is asked for
     both. Checking at boot turns a missing secret into a visible deploy failure instead
     of an error on the first swim report an athlete logs.
     """
@@ -180,13 +180,6 @@ def _assert_model_runtime() -> None:
 
     if "openai" in providers and not os.environ.get("OPENAI_API_KEY"):
         raise RuntimeError("an OpenAI model is configured but OPENAI_API_KEY is not set.")
-
-    # Meta rides the same Responses dialect as OpenAI but is a separate vendor with a
-    # separate key, so a deployment can need both. `MODEL_API_KEY` is Meta's own name
-    # for it (dev.meta.ai), kept verbatim rather than renamed to something tidier: the
-    # operator setting this secret is reading Meta's docs, not ours.
-    if "meta" in providers and not os.environ.get("MODEL_API_KEY"):
-        raise RuntimeError("a Meta model is configured but MODEL_API_KEY is not set.")
 
 
 def _assert_rls_enforcing_role() -> None:

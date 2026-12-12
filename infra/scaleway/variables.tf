@@ -42,17 +42,6 @@ variable "app_hostname" {
   default     = "traen.org"
 }
 
-variable "meta_base_url" {
-  description = <<-EOT
-    META_BASE_URL for the app and the Jobs: the meta-relay Cloudflare Worker in front of
-    Meta's Model API (infra/meta-relay/, m002 D-014). From Scaleway's network Meta withholds
-    Muse Spark for hours at a time; the Worker places the calls from North America. Empty
-    sends Meta calls straight to api.meta.ai and withholds the gate key.
-  EOT
-  type        = string
-  default     = "https://meta-relay.luka-dalum.workers.dev/v1"
-}
-
 variable "container_cpu_mvcpu" {
   description = "ARCH-002: 1 vCPU."
   type        = number
@@ -98,8 +87,6 @@ variable "copied_secret_names" {
     "GARMIN_VAULT_KEY",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
-    # Meta's; no runtime receives it while no model ref names Meta (secrets.tf).
-    "MODEL_API_KEY",
     "ANTHROPIC_API_KEY",
     # Kept on the owner's word (WORKLOG D24); no runtime receives it while no model ref
     # names OpenAI (secrets.tf).

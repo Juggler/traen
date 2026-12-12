@@ -14,15 +14,11 @@ resource "scaleway_container_namespace" "traen" {
 
 locals {
   # Plain settings, given to the app AND every Job (ARCH-005).
-  plain_env = merge(
-    {
-      AUTH_MODE    = "oauth"
-      TZ           = "Europe/Copenhagen"
-      APP_BASE_URL = var.app_base_url
-    },
-    # Meta's route: the meta-relay Worker (meta_relay.tf, m002 D-014), when one is set.
-    { for name, value in { META_BASE_URL = var.meta_base_url } : name => value if value != "" },
-  )
+  plain_env = {
+    AUTH_MODE    = "oauth"
+    TZ           = "Europe/Copenhagen"
+    APP_BASE_URL = var.app_base_url
+  }
 }
 
 resource "scaleway_container" "app" {

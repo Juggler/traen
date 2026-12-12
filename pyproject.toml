@@ -20,8 +20,8 @@ dependencies = [
     # The Messages API, for BOUNDED one-shot model calls (schema-constrained
     # extraction, the swim parse). Driven only through llm/accounting.tracked_message.
     "anthropic>=0.69",
-    # The Responses API (the twin of Anthropic's messages.parse), which also serves Meta's
-    # Muse Spark. Reachable only from traen/llm/drivers/openai.py — the harness fails any
+    # The Responses API (the twin of Anthropic's messages.parse), for an openai: model ref.
+    # Reachable only from traen/llm/drivers/openai.py — the harness fails any
     # other importer, so a call cannot originate outside the cost ledger.
     # Upper-bounded to the major the driver is verified against: the one dispatch that
     # ran a floating resolve (2026-08-30, openai 3.6.0) showed the retry client's tested
