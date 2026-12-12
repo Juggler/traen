@@ -1,5 +1,5 @@
 """What a cut brief still names (package 4, fix round 1: ruling 1, D154 as amended), and the index's history and
-graded cut (D278).
+graded cut (D280).
 
 A rule in force and a standing fact whose window lies over this week or the next keep a line with
 their id through every cut and the fallback; the rest, reviews included, is counted and the count names
@@ -104,7 +104,7 @@ def _index(brief) -> list[str]:
 
 
 def _given_back(brief) -> list[str]:
-    """The index lines the last step gave back (D278): every line of a cut index but those kept through the cut
+    """The index lines the last step gave back (D280): every line of a cut index but those kept through the cut
     (``KEPT``) and its count line."""
     if INDEX_CUT not in brief.cut and FALLBACK not in brief.cut:
         return []
@@ -138,7 +138,7 @@ def _newest_kept(brief, updated: dict[str, object]) -> None:
 
 def test_every_cut_and_the_fallback_still_name_each_rule_and_window(engine, monkeypatch):
     """Through every cut and the fallback each rule and window keeps its line, and what the cut index lists beside
-    them is the newest of what it counts (D278); every size in the sweep fits its budget."""
+    them is the newest of what it counts (D280); every size in the sweep fits its budget."""
     monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
     _seed(engine)
     updated = _updated(engine)
@@ -209,7 +209,7 @@ def test_part_1_names_the_cuts_that_changed_the_text_and_where_an_item_cut_down_
         else:
             (note,) = noted
             printed = note.removeprefix("cut to fit: ").split("; ")[0].split(", ")
-            # The index's cut by what it printed (D278): its newest lines when the last step gave one back.
+            # The index's cut by what it printed (D280): its newest lines when the last step gave one back.
             assert (INDEX_NEWEST in printed) is bool(_given_back(brief)), (printed, _given_back(brief))
             named = [INDEX_CUT if step == INDEX_NEWEST else step for step in printed]
             assert named == [step for step in brief.cut if step in named], (named, brief.cut)
@@ -249,12 +249,12 @@ def test_at_the_default_budget_a_fallback_is_not_an_empty_plan(engine):
     brief = _brief(engine, DEFAULT_CHARS)
     assert "the rest to the index counts" in brief.cut and not brief.over_budget
     assert LEFT_OUT in brief.text.split("\n\n")[0]
-    # Each goal the fallback left out is in its index: by a line given back, the newest first (D278), or counted.
+    # Each goal the fallback left out is in its index: by a line given back, the newest first (D280), or counted.
     index = brief.text.split("== index ==")[1]
     listed = sum(item_id in index for item_id in _ids("goal", 6))
     assert listed and (listed == 6 or f"goal {6 - listed}" in index)
     # Here every line came back, the phase's too, and no review is counted: the index is whole, so part 1 names no
-    # index cut (D278's review).
+    # index cut (D280's review).
     assert listed == 6 and NOW in index and INDEX_READ not in index
     left_out = next(line for line in brief.text.split("\n\n")[0].splitlines() if line.startswith(LEFT_OUT))
     assert left_out == "left out to fit: goals, current phase, week items' intent, hypotheses, drift, last changes"
@@ -265,7 +265,7 @@ def test_the_tool_says_which_rules_are_in_full():
     assert "rules in force (another phase's by id) and open episodes in full" in said
 
 
-# ── the index's history and its graded cut (D278) ────────────────────────────
+# ── the index's history and its graded cut (D280) ────────────────────────────
 
 
 def _brief_on(engine, day: dt.date, max_chars: int = DEFAULT_CHARS, *, stub: bool = False):
@@ -308,7 +308,7 @@ def _seed_history(engine) -> None:
 
 
 def test_a_past_week_an_ended_phase_and_an_ended_window_leave_the_index_for_its_history(engine, monkeypatch):
-    """An open item past its span is history, not current (D278): no index line, one count by kind naming
+    """An open item past its span is history, not current (D280): no index line, one count by kind naming
     plan_items, in the whole index and, while it fits, in the cut one. A week ends on its Sunday, a phase on its
     ``ends_on``, a window on its ``ends_on`` before this week's Monday; nothing is closed in the store."""
     monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
@@ -365,7 +365,7 @@ def _seed_graded(engine) -> None:
 
 
 def test_the_cut_index_keeps_the_newest_lines_that_fit_and_counts_the_rest(engine, monkeypatch):
-    """The graded cut (D278), swept over sizes: never over ``max_chars`` while the never-cut part fits; what holds
+    """The graded cut (D280), swept over sizes: never over ``max_chars`` while the never-cut part fits; what holds
     now always listed; beside it the newest counted items by ``updated_at`` (never by id), the rest counted; the
     fact with no window, written last, listed whenever any line is given back; part 1 names the cut by what the
     index printed."""
@@ -400,7 +400,7 @@ def test_the_cut_index_keeps_the_newest_lines_that_fit_and_counts_the_rest(engin
     assert {0, 1} <= given_back and len(given_back) > 10, sorted(given_back)
 
 
-# ── part 1 names the index by what it printed (D278's review) ────────────────
+# ── part 1 names the index by what it printed (D280's review) ────────────────
 
 
 def _part_1(brief) -> list[str]:

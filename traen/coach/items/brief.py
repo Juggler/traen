@@ -30,7 +30,7 @@
    and the last ten changes (:func:`last_changes`);
 10. **the index**: one line per open item not shown above, the latest reviews, then the history
     (:func:`index`). **An open item past its span is history, not current** (:func:`_expired`, WORKLOG
-    D278): a week item whose ISO week ended before this week's Monday, a phase whose ``ends_on`` is before
+    D280): a week item whose ISO week ended before this week's Monday, a phase whose ``ends_on`` is before
     today, a standing fact whose window's ``ends_on`` is before this week's Monday. Each stays open in the
     store (``OPEN_STATUSES``); the index gives them no line and counts them by kind (:func:`_history`), on
     no line when there is none; the weeks back are part 3's.
@@ -51,7 +51,7 @@ and count the rest on one line, the reviews included, naming ``plan_items``; the
 history counted among the rest (:func:`_index_counts`). A cut index is never longer than the whole index, which
 prints in its place where it is no longer (:func:`_index_cut`), and the index's cut is made only where it shortens
 the brief, its name in part 1 counted. **The last step then spends the room left under ``max_chars`` on the index**
-(WORKLOG D278): the history counted apart, then the counted items' lines back, newest first (``updated_at``, then
+(WORKLOG D280): the history counted apart, then the counted items' lines back, newest first (``updated_at``, then
 id), each while the brief still fits, printed in the index's order, the older ones still counted; the brief never
 passes ``max_chars`` for it. Part 1 names the index's cut by what the index printed: :data:`INDEX_NEWEST` once a
 line came back, not at all once it printed whole (the cut note without it, none when no other cut is named; the
