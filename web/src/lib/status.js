@@ -73,16 +73,15 @@ export function effectiveStatus(session, completions, todayIso) {
 // (App.svelte's midnight check), which brings that week.
 export function mergePlanCompletions(plan, completions, todayIso) {
   if (!plan) return plan;
+  // Every session the payload carries: the week's, and Today's sessions after today (`upcoming`, the next
+  // session among them), so a session ticked ahead of its day leaves Coming up at once.
+  const merged = (s) => ({ ...s, status: effectiveStatus(s, completions, todayIso) });
   const out = {
     ...plan,
-    weeks: (plan.weeks ?? []).map((w) => ({
-      ...w,
-      sessions: (w.sessions ?? []).map((s) => ({
-        ...s,
-        status: effectiveStatus(s, completions, todayIso),
-      })),
-    })),
+    weeks: (plan.weeks ?? []).map((w) => ({ ...w, sessions: (w.sessions ?? []).map(merged) })),
   };
+  if (plan.upcoming) out.upcoming = plan.upcoming.map(merged);
+  if (plan.next_session) out.next_session = merged(plan.next_session);
   if (!todayIso) return out;
   out.today = todayIso;
   return out;

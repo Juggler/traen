@@ -1,8 +1,8 @@
 """A session, an activity, the Plan and the activity list on a desktop (DESIGN.md, "Desktop").
 
 From 1280 px wide each screen reads at its column in the shell (`web/src/lib/desk.js`: a session and an
-activity 1280 px, the Plan 1440, the activity list 960), in a layout keyed on the page's own width (a
-container query), measured on the gallery's synthetic athlete:
+activity 1280 px, the Plan the window's width up to 3600, the activity list 960), in a layout keyed on the
+page's own width (a container query), measured on the gallery's synthetic athlete:
 
 - a session and an activity: the card on the left and the sheet on the right, their tops level and 24 px
   apart, the card held in view (sticky) while the sheet scrolls past it; in a window too short for the
@@ -11,7 +11,8 @@ container query), measured on the gallery's synthetic athlete:
 - the Calendar's side sheet keeps the session in one column at 1600 px: the layout keys on the page's
   width, not the window's;
 - the Plan: two stacks, what is due, the season and its weeks, then what is in force, the open
-  hypotheses and the changes, their tops level;
+  hypotheses and the changes; three from a 1500 px page (what is in force alone), four from 2100 (the
+  weeks alone), their tops level, equally wide and 24 px apart;
 - the activity list: its 960 px column;
 - at 1024 px each keeps the one 640 px column, and on a phone nothing is held.
 
@@ -143,19 +144,38 @@ def test_an_activity_s_card_is_held_beside_its_sheet(page_factory, dashboard_url
     assert page.evaluate(OVERFLOW) <= 1, "the activity scrolls sideways"
 
 
-@pytest.mark.parametrize("viewport", [pytest.param({"width": 1440, "height": 900}, id="1440"),
-                                      pytest.param({"width": 1920, "height": 1080}, id="1920")])
-def test_the_plan_is_two_stacks(page_factory, dashboard_url, shared_seed, viewport):
+#: The Plan's cards by the column they stand in, left to right: each card's heading and box.
+_PLAN_CARDS = """() => [...document.querySelectorAll('.page section.card')].map((c) => {
+  const r = c.getBoundingClientRect();
+  return { title: c.querySelector('h2').textContent.trim(), left: r.left, right: r.right, top: r.top };
+})"""
+_LEADS = ["Due and open", "Season", "Weeks of Base 2"]
+_HOLDS = ["In force", "Open hypotheses", "Changes"]
+
+
+@pytest.mark.parametrize(("viewport", "stacks"), [
+    pytest.param({"width": 1440, "height": 900}, [_LEADS, _HOLDS], id="1440"),
+    pytest.param({"width": 1920, "height": 1080}, [_LEADS, ["In force"], ["Open hypotheses", "Changes"]], id="1920"),
+    pytest.param({"width": 2560, "height": 1080}, [["Due and open", "Season"], ["Weeks of Base 2"], ["In force"],
+                                                   ["Open hypotheses", "Changes"]], id="2560"),
+    pytest.param({"width": 3440, "height": 1440}, [["Due and open", "Season"], ["Weeks of Base 2"], ["In force"],
+                                                   ["Open hypotheses", "Changes"]], id="3440"),
+])
+def test_the_plan_stands_in_stacks_across_the_width(page_factory, dashboard_url, shared_seed, viewport, stacks):
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True)
     page = _open(page_factory, dashboard_url, "#/plan", viewport, "#plan-changes-h")
-    stacks = page.locator(".page .col")
-    expect(stacks).to_have_count(2)
-    assert stacks.nth(0).locator("h2").all_inner_texts() == ["Due and open", "Season", "Weeks of Base 2"]
-    assert stacks.nth(1).locator("h2").all_inner_texts() == ["In force", "Open hypotheses", "Changes"]
-    lead, held, plan = page.evaluate(_BOXES, [".page .col:first-child", ".page .col + .col", ".page"])
-    assert abs(plan["width"] - min(1440, page.evaluate(_ROOM))) <= 1, f"the Plan is not its column: {plan}"
-    assert abs(lead["top"] - held["top"]) <= 0.5, f"the stacks start at different heights: {lead} {held}"
-    assert abs(held["left"] - lead["right"] - GAP_PX) <= 0.5 and abs(lead["width"] - held["width"]) <= 1, (lead, held)
+    cards = page.evaluate(_PLAN_CARDS)
+    lefts = sorted({round(c["left"]) for c in cards})
+    columns = [[c["title"] for c in cards if round(c["left"]) == left] for left in lefts]
+    assert columns == stacks, f"the Plan's stacks at {viewport['width']} px: {columns}"
+    firsts = [next(c for c in cards if round(c["left"]) == left) for left in lefts]
+    assert max(c["top"] for c in firsts) - min(c["top"] for c in firsts) <= 0.5, f"the stacks start apart: {firsts}"
+    widths = [c["right"] - c["left"] for c in firsts]
+    assert max(widths) - min(widths) <= 1, f"the stacks are not one width: {widths}"
+    for a, b in zip(firsts, firsts[1:]):
+        assert abs(b["left"] - a["right"] - GAP_PX) <= 0.5, f"the stacks are not {GAP_PX} px apart: {a} {b}"
+    plan = page.evaluate(_BOXES, [".page"])[0]
+    assert abs(plan["width"] - min(3600, page.evaluate(_ROOM))) <= 1, f"the Plan is not its column: {plan}"
     assert page.evaluate(OVERFLOW) <= 1, "the Plan scrolls sideways"
 
 

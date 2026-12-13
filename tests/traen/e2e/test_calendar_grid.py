@@ -6,7 +6,8 @@ synthetic athlete with a nine-session week (`nine_sessions=True`) and the two fi
 progressed one holding every state a tile takes:
 
 - at 1360, 1440, 1920 and 3440 px wide the grid shows its four rows, the page never scrolls sideways,
-  the grid stops at 1840 px, the week's column takes 17 % of it between 208 and 300 px, and every
+  the grid takes the whole width (the owner, 12-13), the week's column takes 17 % of it between 208 and
+  300 px, and every
   figure on a tile and in a week's column is whole: no item runs past the line it sits on (an item that
   does not fit goes whole to the next line), and the week's figures stay inside their column;
 - the steps say where they go ("Previous 4 weeks", "Next 4 weeks"), "This week" comes before them when
@@ -33,8 +34,8 @@ from tests.traen.e2e.conftest import SMOKE_EMAIL
 from tests.traen.e2e.page_checks import OVERFLOW, UNNAMED
 
 TIMEOUT = 30_000
-#: The grid's own cap (CalendarGrid.svelte), so an ultrawide window keeps readable cells.
-GRID_MAX_PX = 1840
+#: The content's own padding (AppShell.svelte): the grid takes the whole width inside it.
+PAD_PX = 26
 
 WIDE = [
     pytest.param({"width": 1360, "height": 900}, id="1360"),
@@ -118,8 +119,7 @@ def test_the_grid_fits_every_wide_screen_with_its_figures_whole(page_factory, da
     overflow = page.evaluate(OVERFLOW)
     assert overflow <= 1, f"the Calendar scrolls sideways by {overflow}px at {viewport['width']} px"
     box = page.evaluate(_GRID_BOX)
-    assert box["width"] <= GRID_MAX_PX + 0.5, f"the grid is {box['width']:.0f}px wide, past its {GRID_MAX_PX}"
-    assert abs(box["left"] - box["right"]) <= 2, f"the grid is not centred: {box}"
+    assert abs(box["left"] - PAD_PX) <= 1 and abs(box["right"] - PAD_PX) <= 1, f"the grid is not the whole width: {box}"
     week = min(max(208, 0.17 * box["sheet"]), 300)
     assert abs(box["week"] - week) <= 1, f"the week's column is {box['week']:.0f}px of a {box['sheet']:.0f}px sheet"
     cut = page.evaluate(_CUT)

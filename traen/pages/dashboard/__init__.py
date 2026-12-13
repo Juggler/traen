@@ -85,16 +85,19 @@ def build_dashboard_snapshot(
 
 
 def build_today_payload(session: Session, *, as_of: dt.date, generated_at: dt.datetime) -> TodayPayload:
-    """Only the displayed week and the next session, plus complete readiness inputs.
+    """Only the displayed week and the sessions coming up, plus complete readiness inputs.
 
     The displayed week is the athlete's present ISO week, with or without a stored row: Today
-    never moves on to a later week (``build_plan_payload`` under ``summary_only``)."""
+    never moves on to a later week (``build_plan_payload`` under ``summary_only``). The weeks read
+    besides it are the next ISO week and the next session's, so what comes up after today holds the
+    next week's sessions on the present week's last days, and the next session however far it is."""
     from traen.plan.dates import iso_week_of
 
     with bounded_reads():
         current = iso_week_of(as_of)
         upcoming = next_session_week(session, as_of)
-        weeks = sorted({iso for iso in (current, upcoming) if iso})
+        following = iso_week_of(as_of + dt.timedelta(days=7))
+        weeks = sorted({iso for iso in (current, following, upcoming) if iso})
         plan = build_plan_payload(session, as_of=as_of, requested_weeks=weeks, summary_only=True)
         return TodayPayload(generated_at=generated_at, plan=plan, readiness=build_readiness(session, as_of=as_of),
                             has_plan=has_plan_items(session))

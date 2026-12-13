@@ -188,6 +188,15 @@ describe("mergePlanCompletions", () => {
     expect(out.weeks[0].sessions[1].status).toBe("planned");
   });
 
+  test("folds it into Today's sessions after today too, so one ticked ahead of its day reads done there", () => {
+    // The review of D284: Coming up read `upcoming`, which kept the server's status after a tick.
+    const ahead = { id: "s_sat", date: "2026-06-27", status: "planned" };
+    const out = mergePlanCompletions({ ...plan, upcoming: [ahead], next_session: ahead }, { s_sat: true }, "2026-06-26");
+    expect(out.upcoming[0].status).toBe("completed");
+    expect(out.next_session.status).toBe("completed");
+    expect(ahead.status).toBe("planned");
+  });
+
   test("does not mutate the input plan", () => {
     mergePlanCompletions(plan, { s_1: true });
     expect(plan.weeks[0].sessions[0].status).toBe("missed");

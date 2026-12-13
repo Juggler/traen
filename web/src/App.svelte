@@ -34,6 +34,9 @@
   import { mergePlanCompletions } from "./lib/status.js";
   import { planTab, setPlanTab } from "./lib/planTab.svelte.js";
   import { createScrollMemory } from "./lib/scrollMemory.js";
+  import { MediaQuery } from "svelte/reactivity";
+  import { TODAY_QUERIES } from "./lib/desk.js";
+  import { CHARTS_FROM } from "./lib/todayView.js";
 
   // The screens nothing of Today needs load the first time they open, so the opening chunk is Today's:
   // Stats (the reel and its cards, the index; m003 TASK-013, ARCH-017), the Plan, the Profile and an
@@ -191,6 +194,9 @@
       onError: (e) => { if (current() && !todayRead) todayError = e; },
     });
   }, () => screen === "today" || !auth.checked);
+  // A Today wide enough for Stats' cards (its `CHARTS_FROM` columns, todayView.js) reads Stats' snapshot too,
+  // after its own read and again on each refresh, so its cards and Stats share one read.
+  const todayCharts = new MediaQuery(TODAY_QUERIES[CHARTS_FROM - 2]);
   const snapshotResource = readResource(async (current) => {
     if (!auth.email) return false;
     const version = auth.version;
@@ -207,11 +213,24 @@
       if (version === auth.version && current() && !snap) error = e;
       return false;
     }
-  }, () => ["stats", "profile"].includes(screen));
+  }, () => ["stats", "profile"].includes(screen) || (screen === "today" && todayCharts.current));
   const stateResource = readResource((current) => auth.email ? loadInteractions(current) : false,
     () => ["today", "session", "calendar", "plan"].includes(screen));
   const readToday = () => todayResource.ensure();
   const readSnapshot = () => snapshotResource.ensure();
+  // A wide Today's read that failed leaves Today's charts out (`chartsFailed`), never Stats' own: it is read
+  // again on the next refresh, and on the next visit to Stats or Profile, which shows its error only if that
+  // read fails too.
+  let chartsFailed = $state(false);
+  $effect(() => {
+    void refreshVersion;
+    if (screen !== "today" || !todayCharts.current || !auth.email || !todayRead?.plan) return;
+    untrack(async () => {
+      const ok = await readSnapshot();
+      chartsFailed = !ok && !snap;
+      if (!ok && screen === "today") { snapshotResource.invalidate(); error = null; }
+    });
+  });
   async function readVisible(wanted = visibleRoute) {
     const version = auth.version;
     const current = () => version === auth.version && !!auth.email && wanted === visibleRoute;
@@ -456,7 +475,8 @@
       {:else if !todayRead}
         <Skeleton kind="today" />
       {:else}
-        <Today plan={mergedPlan} readiness={todayRead.readiness} fresh={todayFresh} />
+        <Today plan={mergedPlan} readiness={todayRead.readiness} fresh={todayFresh} {snap} snapFailed={chartsFailed}
+               hasPlan={!!todayRead.has_plan} {refreshVersion} />
       {/if}
     {:else if mode === "calendar"}
       <CalendarPage {refreshVersion} onread={trackForeground} />

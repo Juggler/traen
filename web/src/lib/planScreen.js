@@ -137,3 +137,41 @@ export function timelineLabel(season, today) {
   return `Season from ${MON[from[1] - 1]} ${from[0]} to ${MON[to[1] - 1]} ${to[0]}: `
     + `${count(season.phases.length, "phase")}, ${count(season.goals.length, "goal")}; ${now}.`;
 }
+
+// ── the season at a glance (a wide Today's Season card) ─────────────────────
+
+/** How long until `on` from `today`, as a figure and its unit: days under two weeks, else whole weeks
+ *  ("26 weeks" for 26 weeks and 3 days); null for a day already past. */
+export function untilParts(today, on) {
+  const days = dayNumber(on) - dayNumber(today);
+  if (days < 0) return null;
+  if (days < 14) return { value: String(days), unit: days === 1 ? "day" : "days" };
+  const weeks = Math.floor(days / 7);
+  return { value: String(weeks), unit: "weeks" };
+}
+
+/** The most goals the card lists under its figure. */
+const GLANCE_GOALS = 3;
+
+/**
+ * The season as a wide Today shows it (SeasonCard.svelte): the race it counts down to (the nearest A goal
+ * ahead, else the nearest goal ahead), the phase today is in with its week ("Week 7 of 7"), the phase after
+ * it, and the other goals ahead, nearest first, at most three. Each part is null or empty where the plan
+ * has none. Goals and phases come as the Plan page serves them (`PlanSeasonView`), in date order.
+ */
+export function seasonGlance(season, today) {
+  const ahead = (season?.goals ?? []).filter((g) => g.on >= today)
+    .sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0));
+  const race = ahead.find((g) => g.priority === "A") ?? ahead[0] ?? null;
+  const phases = season?.phases ?? [];
+  const at = phases.findIndex((p) => p.current);
+  const now = at >= 0 ? phases[at] : null;
+  const week = now ? Math.min(now.weeks, Math.floor((dayNumber(today) - dayNumber(now.starts_on)) / 7) + 1) : null;
+  const next = (at >= 0 ? phases[at + 1] : phases.find((p) => p.starts_on > today)) ?? null;
+  return {
+    race: race ? { ...race, until: untilParts(today, race.on) } : null,
+    phase: now ? { ...now, week } : null,
+    next,
+    goals: ahead.filter((g) => g !== race).slice(0, GLANCE_GOALS).map((g) => ({ ...g, until: untilParts(today, g.on) })),
+  };
+}

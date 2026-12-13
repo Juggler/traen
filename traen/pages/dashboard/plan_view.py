@@ -1193,6 +1193,11 @@ def build_session_detail(session: Session, *, as_of: dt.date, iso_week: str, ses
     return view
 
 
+#: How many sessions after today Today's payload carries (``TodayPlan.upcoming``): the desktop's "Coming
+#: up" lists five, and a few more leave room for the ones the screen drops (done ahead of their day).
+UPCOMING = 8
+
+
 def build_plan_payload(
     session: Session, *, as_of: dt.date, requested_weeks: list[str], summary_only: bool = False,
     week_items: dict[str, WeekFormat] | None = None,
@@ -1231,7 +1236,7 @@ def build_plan_payload(
         return TodayPlan(
             today=as_of, current_week=current_week, available_weeks=labels or [],
             weeks=[w for w in weeks_out if w.iso_week == current_week],
-            next_session=future[0] if future else None,
+            next_session=future[0] if future else None, upcoming=future[:UPCOMING],
         )
     return PlanPayload(today=as_of, current_week=current_week, weeks=weeks_out)
 

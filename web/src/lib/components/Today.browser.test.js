@@ -6,9 +6,11 @@ import { activityStore } from "../activity.svelte.js";
 import { resetShoeWrites, shoeWrites } from "../shoes.svelte.js";
 import { grey, planned, soft } from "../fixtures/shoes.js";
 import { json } from "../testing.js";
-import { DESK_QUERY, WIDE_QUERY } from "../desk.js";
+import { TODAY_QUERIES } from "../desk.js";
+import { liveProps } from "../testing.svelte.js";
 import { sessionNav } from "../sessionNav.svelte.js";
 import { inbox } from "../inbox.svelte.js";
+import { auth } from "../auth.svelte.js";
 
 // Today's week states, mounted (plan-store package 3): the present ISO week as itself, its role
 // and intent from the plan, and the quiet day's words. Invented payloads in TodayPlan's shape.
@@ -201,50 +203,149 @@ describe("a run's shoe line", () => {
 describe("Today on a desktop (DESIGN.md, Desktop)", () => {
   // A window as wide as `queries` say (desk.js's), as matchMedia answers them; jsdom draws no layout, so where
   // the columns stand and that they are top-aligned is the e2e test's (test_today_screen.py).
-  const windowFor = (...queries) => vi.stubGlobal("matchMedia", vi.fn((query) => ({
-    matches: queries.includes(query), media: query, addEventListener() {}, removeEventListener() {},
+  const windowFor = (columns) => vi.stubGlobal("matchMedia", vi.fn((query) => ({
+    matches: TODAY_QUERIES.slice(0, columns - 1).includes(query), media: query, addEventListener() {}, removeEventListener() {},
   })));
   const readiness = { as_of: "2026-11-19", read_day: "2026-11-19", summary: "HRV, resting HR and sleep are within your usual range.",
                       metrics: [{ key: "hrv", label: "HRV", value: "60 ms" }] };
   const mobility = run("s_mob0000001", "2026-11-19", { title: "Hip mobility", duration_min: 10 });
-  const thursday = () => ({ today: "2026-11-19", current_week: "2026-W47", available_weeks: ["2026-W47"],
-    next_session: run("s_fri0000001", "2026-11-20"),
-    weeks: [week("2026-W47", "2026-11-16", "2026-11-22", { sessions: [
+  const thursday = () => {
+    const sessions = [
       run("s_thu0000001", "2026-11-19", { status: "today", title: "Tempo run" }), mobility,
       run("s_fri0000001", "2026-11-20", { title: "Sweet-spot ride", sport: "bike", duration_min: 90, key: true }),
       run("s_sat0000001", "2026-11-21", { title: "Long run", duration_min: 100 }),
       run("s_sat0000002", "2026-11-21", { title: "Ankle routine", duration_min: 10 }),
-    ] })] });
+    ];
+    const upcoming = sessions.filter((x) => x.date > "2026-11-19");
+    return { today: "2026-11-19", current_week: "2026-W47", available_weeks: ["2026-W47"], next_session: upcoming[0], upcoming,
+             weeks: [week("2026-W47", "2026-11-16", "2026-11-22", { sessions })] };
+  };
   // Two recorded activities, so the recent activities' card is drawn.
   const recorded = [1, 2].map((i) => ({ key: `70${i}`, sport: "run", title: `Run ${i}`, date: "2026-11-18",
                                         duration_min: 40, distance_km: 8 }));
+  // The Plan's page as `/api/plan` serves it, for the season card a wide Today reads (PlanSeasonView).
+  const season = {
+    starts_on: "2026-10-01", ends_on: "2027-06-30",
+    phases: [
+      { id: "i_base", title: "Base", starts_on: "2026-11-02", ends_on: "2026-12-20", weeks: 7, current: true, purpose: null },
+      { id: "i_camp", title: "Winter camp", starts_on: "2026-12-21", ends_on: "2027-01-03", weeks: 2, current: false, purpose: null },
+    ],
+    goals: [
+      { id: "i_b", title: "Spring sprint", on: "2027-05-02", priority: "B", target: "not stated", measures: [] },
+      { id: "i_a", title: "Summer middle distance", on: "2027-06-13", priority: "A", target: "fast", measures: [] },
+    ],
+  };
+  let planPage;
   beforeEach(() => {
-    fetch.mockImplementation(async () => json({ activities: recorded }));
+    auth.email = "athlete@example.test"; auth.checked = true;  // the season's read is a signed-in account's
+    planPage = { today: "2026-11-19", has_plan: true, season, due: [], weeks: [], rules: [], hypotheses: [], changes: [] };
+    fetch.mockImplementation(async (url) => (String(url).includes("/api/plan") ? json(planPage) : json({ activities: recorded })));
     Object.assign(activityStore, { index: [], indexLimit: 0, indexError: null });
   });
-  afterEach(() => { inbox.items = []; sessionNav.openId = null; });
-  const mounted = async (plan, ready = readiness) => {
-    app = mount(Today, { target, props: { plan, readiness: ready } });
+  afterEach(() => { inbox.items = []; sessionNav.openId = null; auth.email = null; auth.checked = false; });
+  // Stats' cards as the snapshot carries them, each one option with its number and sentence and no plot.
+  const card = (value) => ({ options: [{ key: "all", chips: {}, value, unit: null, caption: null, takeaway: `Reads ${value}.`, plot: null }] });
+  const CHARTS = ["load.trajectory", "load.weekly", "int.weekly", "vol.longest", "plan.completion", "perf.threshold_history"];
+  const snap = { views: Object.fromEntries(CHARTS.map((id, i) => [id, card(String(i))])) };
+  const mounted = async (plan, ready = readiness, extra = {}) => {
+    app = mount(Today, { target, props: { plan, readiness: ready, hasPlan: true, ...extra } });
     flushSync();
     await vi.waitFor(() => expect(target.querySelectorAll("div.list > .row")).toHaveLength(2));
   };
-  // Each column's parts, by what heads them (the day's cards are its list, `days`).
+  // Each column's parts, by what heads them (the day's cards are its list, `days`; a Stats card its title; a
+  // place held for a card still to come, `hold`).
   const columns = () => [...target.querySelectorAll(".page > .col")].map((col) => [...col.children].map((el) =>
-    el.classList.contains("checkins") ? "check-ins" : el.querySelector("h2")?.textContent.trim() ?? el.classList[0]));
-
-  it("from 1600 px: the day, the week, then the body and what comes next, each in the phone's order", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY);
-    await mounted(thursday());
-    expect(target.querySelector(".page").classList.contains("wide")).toBe(true);
-    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work"], ["This week", "Recent activities"],
-                               ["Overnight", "Coming up"]]);
-  });
+    el.classList.contains("checkins") ? "check-ins" : el.classList.contains("hold") ? "hold"
+    : el.querySelector("h2, h3")?.textContent.trim() ?? el.classList[0]));
+  const DAY = ["Thu 19 Nov", "days", "check-ins", "Daily work", "Overnight"];
 
   it("from 1280 px: the day and Overnight, then the week, coming up and recent", async () => {
-    windowFor(DESK_QUERY);
+    windowFor(2);
+    await mounted(thursday(), readiness, { snap });
+    expect(columns()).toEqual([DAY, ["This week", "Coming up", "Recent activities"]]);
+  });
+
+  it("from 1600 px: the day and Overnight, the week, then what comes next and the season", async () => {
+    windowFor(3);
+    await mounted(thursday(), readiness, { snap });
+    await vi.waitFor(() => expect(columns()).toEqual([DAY, ["This week", "Recent activities"], ["Coming up", "Season"]]));
+  });
+
+  it("from 2080 px a fourth column: the load's curve and the weekly volume", async () => {
+    windowFor(4);
+    await mounted(thursday(), readiness, { snap });
+    await vi.waitFor(() => expect(columns()).toEqual([DAY, ["This week", "Recent activities"], ["Coming up", "Season"],
+                                                      ["CTL, ATL, TSB", "Weekly volume"]]));
+  });
+
+  it("from 2560 px a fifth, the intensity and the long sessions; from 3040 px a sixth, the plan's completion and the thresholds", async () => {
+    windowFor(5);
+    await mounted(thursday(), readiness, { snap });
+    await vi.waitFor(() => expect(columns().slice(3)).toEqual([["CTL, ATL, TSB", "Weekly volume"], ["Intensity", "Long sessions"]]));
+    await unmount(app);
+    windowFor(6);
+    await mounted(thursday(), readiness, { snap });
+    await vi.waitFor(() => expect(columns().slice(3)).toEqual([["CTL, ATL, TSB", "Weekly volume"], ["Intensity", "Long sessions"],
+                                                               ["Plan completion", "Thresholds"]]));
+  });
+
+  it("a chart here is a glance: no chips, and Open in Stats goes to that card", async () => {
+    windowFor(4);
+    const chipped = { ...card("7"), rows: [{ key: "sport", label: "Sport" }],
+                      options: [{ ...card("7").options[0], chips: { sport: "all" } }] };
+    await mounted(thursday(), readiness, { snap: { views: { ...snap.views, "load.weekly": chipped } } });
+    await vi.waitFor(() => expect(target.querySelector("[data-view='load.weekly']")).toBeTruthy());
+    const weekly = target.querySelector("[data-view='load.weekly']");
+    expect(weekly.querySelector("[role=radiogroup], .chips")).toBeNull();
+    const open = [...weekly.querySelectorAll("button")].find((b) => b.textContent === "Open in Stats");
+    open.click();
+    expect(window.location.hash).toBe("#/stats/load.weekly");
+    window.location.hash = "";
+  });
+
+  it("the season: how long to the A race, the phase today is in and its week, the next phase, the other goals", async () => {
+    windowFor(3);
+    await mounted(thursday(), readiness, { snap });
+    await vi.waitFor(() => expect(target.querySelector("#season-h")).toBeTruthy());
+    const card = target.querySelector("[aria-labelledby=season-h]");
+    expect([...card.querySelectorAll(".fig .nv, .fig .unit")].map((el) => el.textContent)).toEqual(["29", "weeks"]);
+    expect(card.querySelector(".fig .cap").textContent).toContain("to Summer middle distance");
+    expect([...card.querySelectorAll(".rows > li")].map((li) => li.textContent.replace(/\s+/g, " ").trim())).toEqual([
+      "Base Week 3 of 7", "Winter camp Next · 21 Dec – 3 Jan", "Spring sprint B race · Sun 2 May · 23 weeks"]);
+    expect(card.querySelector(".tl").getAttribute("role")).toBe("img");
+  });
+
+  it("charts hold their place until Stats' read lands, then draw; a failed read leaves them out", async () => {
+    windowFor(4);
     await mounted(thursday());
-    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work", "Overnight"],
-                               ["This week", "Coming up", "Recent activities"]]);
+    await vi.waitFor(() => expect(columns()[3]).toEqual(["hold", "hold"]));
+    await unmount(app);
+    await mounted(thursday(), readiness, { snapFailed: true });
+    await vi.waitFor(() => expect(columns()).toEqual([DAY, ["This week", "Recent activities"], ["Coming up", "Season"]]));
+  });
+
+  it("a plan with no season, or no plan items, draws no season card", async () => {
+    windowFor(3);
+    planPage.season = null;
+    await mounted(thursday(), readiness, { snap });
+    await vi.waitFor(() => expect(columns()[2]).toEqual(["Coming up"]));
+    await unmount(app);
+    await mounted(thursday(), readiness, { snap, hasPlan: false });
+    await vi.waitFor(() => expect(columns()[2]).toEqual(["Coming up"]));
+  });
+
+  it("a season read that failed is asked again on the next refresh, and the card comes back", async () => {
+    windowFor(3);
+    let fail = true;
+    fetch.mockImplementation(async (url) => (String(url).includes("/api/plan")
+      ? (fail ? json({ detail: "down" }, 503) : json(planPage)) : json({ activities: recorded })));
+    const props = liveProps({ plan: thursday(), readiness, hasPlan: true, snap, refreshVersion: 0 });
+    app = mount(Today, { target, props });
+    await vi.waitFor(() => expect(columns()[2]).toEqual(["Coming up"]));
+    fail = false;
+    props.refreshVersion = 1;
+    flushSync();
+    await vi.waitFor(() => expect(columns()[2]).toEqual(["Coming up", "Season"]));
   });
 
   it("below 1280 px: the phone's one column, and nothing coming up", async () => {
@@ -255,8 +356,8 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
   });
 
   it("coming up lists the sessions after today, their day, time, distance and key, each opening its session", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY);
-    await mounted(thursday());
+    windowFor(3);
+    await mounted(thursday(), readiness, { snap });
     const rows = [...target.querySelectorAll("[aria-labelledby=coming-h] .crow")];
     expect(rows.map((r) => r.querySelector(".cttl").textContent))
       .toEqual(["Sweet-spot ride, Bike", "Long run, Run", "Ankle routine, Run"]);
@@ -266,29 +367,32 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
     expect(sessionNav.openId).toBe("s_sat0000001");
   });
 
-  it("a day with nothing after it in the payload draws no coming up", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY);
+  it("on the week's last day coming up runs on into the next week", async () => {
+    windowFor(2);
+    const plan = thursday();
+    plan.today = "2026-11-22";
+    plan.upcoming = [run("s_mon0000001", "2026-11-23", { title: "Easy run" }), run("s_tue0000001", "2026-11-24", { title: "Intervals" })];
+    await mounted(plan, readiness, { snap });
+    expect([...target.querySelectorAll("[aria-labelledby=coming-h] .cttl")].map((el) => el.textContent))
+      .toEqual(["Easy run, Run", "Intervals, Run"]);
+  });
+
+  it("a column left with no card is not drawn: no coming up, season or Stats cards at 2080 px gives two", async () => {
+    windowFor(4);
+    planPage.season = null;
     const plan = thursday();
     plan.next_session = null;
+    plan.upcoming = [];
     plan.weeks[0].sessions = plan.weeks[0].sessions.slice(0, 2);
-    await mounted(plan);
+    await mounted(plan, null, { snapFailed: true });
     expect(target.querySelector("#coming-h")).toBeNull();
-    expect(columns()[2]).toEqual(["Overnight"]);
+    await vi.waitFor(() => expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work"], ["This week", "Recent activities"]]));
+    expect(target.querySelector(".page").style.getPropertyValue("--cols")).toBe("2");
   });
 
-  it("from 1600 px with no Overnight and nothing coming up: two columns, never an empty third", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY);
-    const plan = thursday();
-    plan.next_session = null;
-    plan.weeks[0].sessions = plan.weeks[0].sessions.slice(0, 2);
-    await mounted(plan, null);
-    expect(target.querySelector(".page").classList.contains("wide")).toBe(false);
-    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work"], ["This week", "Recent activities"]]);
-  });
-
-  it("a window resized across 1280 and 1600 px moves the cards, never the day's check-ins", async () => {
+  it("a window resized across the steps moves the cards, never the day's check-ins", async () => {
     // A window whose width the test sets: matchMedia answers from it, and tells its listeners when it changes.
-    let width = 1700;
+    let width = 3100;
     const listeners = new Set();
     const minOf = (query) => Number(query.match(/min-width: (\d+)px/)[1]);
     vi.stubGlobal("matchMedia", vi.fn((query) => ({
@@ -297,22 +401,26 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
     })));
     const resize = (w) => { width = w; for (const f of [...listeners]) f(new Event("change")); flushSync(); };
     inbox.items = [{ id: "q_knee", kind: "scale_0_10", title: "Left knee pain 0-10?", body: null, answer: null, answered: false }];
-    await mounted(thursday());
+    await mounted(thursday(), readiness, { snap });
     const checkIn = target.querySelector("[data-inbox-item=q_knee]");
+    await vi.waitFor(() => expect(columns()).toHaveLength(6));
+    resize(2600);
+    expect(columns()).toHaveLength(5);
+    resize(1700);
     expect(columns()).toHaveLength(3);
     resize(1400);
-    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work", "Overnight"],
-                               ["This week", "Coming up", "Recent activities"]]);
+    expect(columns()).toEqual([DAY, ["This week", "Coming up", "Recent activities"]]);
     resize(1000);
     expect(columns()).toHaveLength(1);
     expect(target.querySelector("#coming-h")).toBeNull();
     expect(target.querySelector("[data-inbox-item=q_knee]")).toBe(checkIn);
   });
 
-  it("before the first plan: the day's column alone, its check-ins under it", () => {
-    windowFor(DESK_QUERY, WIDE_QUERY);
+  it("before the first plan: the day's column alone, its check-ins under it, as wide as a phone's", () => {
+    windowFor(6);
     app = mount(Today, { target, props: { plan: null } });
     flushSync();
     expect(columns()).toEqual([["No plan yet", "check-ins"]]);
+    expect(target.querySelector(".page").classList.contains("desk")).toBe(false);
   });
 });

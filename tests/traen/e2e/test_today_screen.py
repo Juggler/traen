@@ -12,10 +12,14 @@ screen"): what layout and navigation do, which the component tests cannot see.
 - The week's head holds its title, role and meter on one line on a 375 px phone.
 - The 0 to 10 check-in is two rows of answers at least 44 x 44 px (owner, 2026-12-02); an answer keeps the
   card where it was tapped, and the next visit folds it over an answer that is not clipped.
-- On a desktop (DESIGN.md, "Desktop") the cards stand in columns: three from 1600 px (the day; the week; Overnight
-  and Coming up), two from 1280 (the day and Overnight; the week, Coming up and recent), each a stack 16 px apart,
-  24 px between columns, top-aligned and as tall as its own cards; below 1280 px the phone's one 640 px column.
-  Coming up's rows open their sessions.
+- On a desktop (DESIGN.md, "Desktop") the cards stand in columns across the window's width, one more at each
+  step (`todayLayout`, todayView.js): two from 1280 px (the day and Overnight; the week, Coming up and recent),
+  three from 1600 (the day and Overnight; the week and recent; Coming up and the season), four from 2080
+  (Stats' CTL, ATL and TSB and the weekly volume), five from 2560 (the intensity and the long sessions), six
+  from 3040 (the plan's completion and the thresholds), each a stack 16 px apart, 24 px between columns,
+  top-aligned and as tall as its own cards, no
+  column narrower than 400 px; below 1280 px the phone's one 640 px column. Coming up's rows open their
+  sessions.
 
 The athlete is the gallery's on a busy day (`gallery_seed`, as the UI review's capture seeds it), every value
 invented.
@@ -186,10 +190,17 @@ def test_an_answer_keeps_the_check_in_where_it_was_tapped_and_the_next_visit_fol
 
 
 #: What each desktop column holds, top to bottom, by a selector for each card (DESIGN.md, "Desktop").
-_DAY = ["ul.days", "article[data-inbox-item]"]
+_DAY = ["ul.days", "article[data-inbox-item]", "#overnight-h"]
+_WEEK = ["section.week", ":has(> .caprow)"]
+_LOAD = ["[data-view='load.trajectory']", "[data-view='load.weekly']"]
+_NEXT = ["#coming-h", "#season-h"]
 _COLUMNS = {
-    1600: [_DAY, ["section.week", ":has(> .caprow)"], ["#overnight-h", "#coming-h"]],
-    1280: [_DAY + ["#overnight-h"], ["section.week", "#coming-h", ":has(> .caprow)"]],
+    1280: [_DAY, ["section.week", "#coming-h", ":has(> .caprow)"]],
+    1600: [_DAY, _WEEK, _NEXT],
+    2080: [_DAY, _WEEK, _NEXT, _LOAD],
+    2560: [_DAY, _WEEK, _NEXT, _LOAD, ["[data-view='int.weekly']", "[data-view='vol.longest']"]],
+    3040: [_DAY, _WEEK, _NEXT, _LOAD, ["[data-view='int.weekly']", "[data-view='vol.longest']"],
+           ["[data-view='plan.completion']", "[data-view='perf.threshold_history']"]],
 }
 
 _COLUMN_BOXES = """(cols) => cols.map((col) => {
@@ -202,18 +213,18 @@ def _desk(page_factory, width: int):
     return page_factory(viewport={"width": width, "height": 1000}, reduced_motion="reduce")
 
 
-@pytest.mark.parametrize("width", [1280, 1600, 1920])
+@pytest.mark.parametrize("width", [1280, 1600, 1920, 2080, 2560, 3040, 3440])
 def test_a_desktop_stands_todays_cards_in_columns_of_stacks(page_factory, dashboard_url, shared_seed, width):
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
     page = _desk(page_factory, width)
     _today(page, dashboard_url)
     expect(page.locator("#coming-h")).to_be_visible(timeout=TIMEOUT)
     columns = page.locator(".page > .col")
-    want = _COLUMNS[1600 if width >= 1600 else 1280]
+    want = _COLUMNS[max(step for step in _COLUMNS if step <= width)]
     expect(columns).to_have_count(len(want))
     for i, cards in enumerate(want):
         for card in cards:
-            expect(columns.nth(i).locator(card).first).to_be_visible()
+            expect(columns.nth(i).locator(card).first).to_be_visible(timeout=TIMEOUT)
     # Each column's order is the phone's: the cards' tops rise down the column as listed.
     for i, cards in enumerate(want):
         tops = [columns.nth(i).locator(card).first.evaluate(_BOX)["y"] for card in cards]
@@ -225,6 +236,11 @@ def test_a_desktop_stands_todays_cards_in_columns_of_stacks(page_factory, dashbo
     for left, right in zip(boxes, boxes[1:]):
         gap = right["box"]["x"] - (left["box"]["x"] + left["box"]["w"])
         assert abs(gap - 24) < 0.5, f"{gap} px between columns at {width} px, not 24"
+    assert min(c["box"]["w"] for c in boxes) >= 400, f"a column narrower than 400 px at {width} px: {boxes}"
+    # The columns take the window's width (the owner, 12-13), up to Today's 3600 px.
+    page_box = page.locator(".page").evaluate(_BOX)
+    content = page.locator("main.content").evaluate("(el) => el.clientWidth - 52")
+    assert page_box["w"] >= min(content, 3600) - 1, f"Today is {page_box['w']} px wide in {content} px at {width} px"
     for i, c in enumerate(boxes):
         cards = c["cards"]
         # A column is as tall as its own cards: never stretched to its neighbour's height.

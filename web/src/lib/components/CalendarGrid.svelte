@@ -188,10 +188,11 @@
 </SideSheet>
 
 <style>
-  /* The grid stops at 1840 px, centred, so an ultrawide window keeps readable cells (D1). The week's
+  /* The grid takes the window's whole width, as Stats does (the owner, 12-13: "use the full width"; it
+     stopped at 1840 px before, D220's D1), so an ultrawide window gives its days the room. The week's
      column takes 17 % of the sheet, as the mockup's does, between 208 px, where the days need the room
      (a 1360 px window), and 300 px. */
-  .cgrid { --week-col: clamp(208px, 17%, 300px); width: 100%; max-width: 1840px; margin: 0 auto; min-width: 0;
+  .cgrid { --week-col: clamp(208px, 17%, 300px); width: 100%; min-width: 0;
            display: flex; flex-direction: column; gap: var(--space-3); }
 
   /* The month and its range on one line, quiet under the screen's title; the steps at the right. */

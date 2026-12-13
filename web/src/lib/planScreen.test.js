@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { checkDay, dueState, fieldValue, measureLine, sportsText, timeline, weekFacts } from "./planScreen.js";
+import { checkDay, dueState, fieldValue, measureLine, seasonGlance, sportsText, timeline, untilParts, weekFacts } from "./planScreen.js";
 
 describe("the Plan screen's words", () => {
   test("a stamped value with no plain figure is said, not dashed", () => {
@@ -68,5 +68,46 @@ describe("the season's line", () => {
     // Nov 26 to Mar 28, every fourth month: the first label of each new year carries it, whole ("Mar 27"
     // read as a day).
     expect(ticks.filter((t) => / \d{4}$/.test(t.label)).map((t) => t.label)).toEqual(["Mar 2027", "Mar 2028"]);
+  });
+});
+
+describe("the season at a glance (a wide Today's Season card)", () => {
+  const phase = (id, starts_on, ends_on, weeks, current = false) => ({ id, title: id, starts_on, ends_on, weeks, current });
+  const goal = (id, on, priority) => ({ id, title: id, on, priority, target: "not stated", measures: [] });
+
+  test("how long until a day: days under two weeks, whole weeks after, nothing for a day gone", () => {
+    expect(untilParts("2026-12-13", "2026-12-13")).toEqual({ value: "0", unit: "days" });
+    expect(untilParts("2026-12-13", "2026-12-14")).toEqual({ value: "1", unit: "day" });
+    expect(untilParts("2026-12-13", "2026-12-26")).toEqual({ value: "13", unit: "days" });
+    expect(untilParts("2026-12-13", "2026-12-27")).toEqual({ value: "2", unit: "weeks" });
+    expect(untilParts("2026-12-13", "2027-06-13")).toEqual({ value: "26", unit: "weeks" });
+    expect(untilParts("2026-12-13", "2026-12-12")).toBeNull();
+  });
+
+  test("the A race ahead leads, the phase today is in with its week, the next phase, the other goals ahead", () => {
+    const season = { starts_on: "2026-10-01", ends_on: "2027-07-31",
+      phases: [phase("Base", "2026-11-02", "2026-12-20", 7, true), phase("Camp", "2026-12-21", "2027-01-03", 2),
+               phase("Build", "2027-01-04", "2027-02-21", 7)],
+      goals: [goal("Autumn test", "2026-11-01", "C"), goal("Sprint", "2027-05-02", "B"), goal("Middle", "2027-06-13", "A"),
+              goal("Club race", "2027-07-04", "C")] };
+    const glance = seasonGlance(season, "2026-12-13");
+    expect(glance.race.title).toBe("Middle");
+    expect(glance.race.until).toEqual({ value: "26", unit: "weeks" });
+    expect([glance.phase.title, glance.phase.week, glance.phase.weeks]).toEqual(["Base", 6, 7]);
+    expect(glance.next.title).toBe("Camp");
+    expect(glance.goals.map((g) => g.title)).toEqual(["Sprint", "Club race"]);
+  });
+
+  test("with no A race the nearest goal leads; a phase's week never passes its count; no phase, none", () => {
+    const season = { starts_on: "2026-10-01", ends_on: "2027-07-31",
+      phases: [phase("Base", "2026-11-02", "2026-12-20", 6, true)], goals: [goal("Sprint", "2027-05-02", "B")] };
+    const glance = seasonGlance(season, "2026-12-20");
+    expect(glance.race.title).toBe("Sprint");
+    expect(glance.phase.week).toBe(6);
+    expect(glance.next).toBeNull();
+    expect(glance.goals).toEqual([]);
+    const between = seasonGlance({ ...season, phases: [{ ...season.phases[0], current: false }] }, "2026-10-10");
+    expect(between.phase).toBeNull();
+    expect(between.next.title).toBe("Base");
   });
 });
