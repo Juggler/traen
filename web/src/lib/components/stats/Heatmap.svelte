@@ -1,10 +1,10 @@
 <script module>
-  import { inkRamp } from "../../stats/scale.js";
+  import { rampShade } from "../../stats/scale.js";
   import { count } from "../../words.js";
 
   /**
    * The day kinds with a colour of their own (traen/pages/dashboard/consistency.py, D282), in the key's
-   * order: each a swatch and its word there, and its word in the readout. A training day takes the ink
+   * order: each a swatch and its word there, and its word in the readout. A training day takes the
    * ramp's shade instead, and a day with no plan and nothing done (no kind), or today with its sessions
    * still to do, the empty well.
    */
@@ -18,7 +18,7 @@
   export function dayColor(cell, vmax) {
     if (cell?.kind in KINDS) return KINDS[cell.kind].tone;
     if (!cell || cell.value == null) return "var(--surface-2)";
-    return inkRamp(Math.min(1, cell.value / (vmax || 1)));
+    return rampShade(Math.min(1, cell.value / (vmax || 1)));
   }
 
   /**
@@ -44,8 +44,8 @@
   // Consistency calendar (GitHub-contributions style), plain HTML and CSS. The year is cut into 1 to 4
   // strips stacked one above the other, whichever count gives the largest square cell that fits the
   // card in BOTH directions (a wide card takes two, a narrow one more), so the calendar fills its card
-  // and never runs under the title or the sentence. A training day takes one ink ramp by daily load,
-  // mixed from the ink token; a planned rest day, a missed day and a day ill each take a colour of
+  // and never runs under the title or the sentence. A training day takes one ramp by daily load,
+  // mixed from the ramp token (--ramp); a planned rest day, a missed day and a day ill each take a colour of
   // their own (KINDS), named in the key and in the readout, never by colour alone. None is the accent,
   // which marks the one highlight, today's cell, outlined. A tap or a hover on a cell reads its day.
   import { heatmapLayout, monthRow } from "../../stats/layout.js";
@@ -114,7 +114,7 @@
     {#if layout}
       <div class="stack" style="--cell:{layout.cell}px">
         <div class="legend" aria-hidden="true" bind:clientHeight={keyH}>
-          <span class="ramp">Daily load: less{#each [0, 0.25, 0.5, 0.75, 1] as t}<i style:background={inkRamp(t)}></i>{/each}more</span>
+          <span class="ramp">Daily load: less{#each [0, 0.25, 0.5, 0.75, 1] as t}<i style:background={rampShade(t)}></i>{/each}more</span>
           {#each keyed as kind}<span class="key"><i style:background={KINDS[kind].tone}></i>{KINDS[kind].label}</span>{/each}
           <span class="key"><i class="todaykey"></i>Today</span>
         </div>

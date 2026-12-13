@@ -1,6 +1,6 @@
 <script>
   // Year over year. A cumulative total through the calendar year (hours, kilometres or TSS, the card's
-  // measure chip), one line per year: this year in ink,
+  // measure chip), one line per year: this year in the chart's line colour (--chart-line),
   // stopping today with today's total as the chart's one highlight, and continuing dashed through the
   // drafted weeks; earlier years in grey, each named at its line's end. The chips show each sport on
   // its own chart, never a rainbow stack.
@@ -135,7 +135,7 @@
   .today { stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 2 3; }
   .prior { fill: none; stroke: var(--ink-2); stroke-linejoin: round; }
   .prior-dot { fill: var(--ink-2); }
-  .now { fill: none; stroke: var(--ink-0); stroke-width: 2.5; stroke-linejoin: round; }
+  .now { fill: none; stroke: var(--chart-line); stroke-width: 2.5; stroke-linejoin: round; }
   .drafted { fill: none; stroke: var(--ink-1); stroke-width: 2; stroke-dasharray: 4 3; }
   .drafted-dot { fill: var(--surface); stroke: var(--ink-1); stroke-width: 1.6; }
   .end { font: 600 var(--fs-caption) var(--font-ui); font-variant-numeric: tabular-nums; fill: var(--ink-2); paint-order: stroke;

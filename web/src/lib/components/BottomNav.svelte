@@ -32,8 +32,9 @@
          background: none; border: none; padding: var(--space-2) 0; color: var(--ink-3); cursor: pointer; }
   .tab svg { width: 22px; height: 22px; }
   .tab .lbl { font: 600 var(--fs-caption) var(--font-ui); letter-spacing: 0.01em; }
-  /* Selected: ink and bold, and a short bar of the accent above it, so colour is never the only sign (UX-001, UX-014). */
-  .tab.on { color: var(--ink-0); }
+  /* Selected: the current page's ink and bold, and a short bar of the accent above it, so colour is never the
+     only sign (UX-001, UX-014). */
+  .tab.on { color: var(--nav-current-ink); }
   .tab.on .lbl { font-weight: 700; }
   .tab.on::before { content: ""; position: absolute; top: 0; left: 50%; width: 28px; height: 3px; margin-left: -14px;
                     border-radius: 0 0 3px 3px; background: var(--accent); }

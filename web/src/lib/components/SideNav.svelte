@@ -1,7 +1,7 @@
 <script>
   // The desktop's navigation (DESIGN.md, "Desktop"): the wordmark, then each page as its glyph and its
-  // name, the phone tab bar's glyphs (navIcons.js). The page you are on is a raised row in bold, its glyph
-  // given over to the accent's dot, so the mark never rests on colour alone. Plan between Calendar and
+  // name, the phone tab bar's glyphs (navIcons.js). The page you are on is a pill in bold, its glyph in the
+  // accent, so the mark never rests on colour alone. Plan between Calendar and
   // Stats, shown only with a plan above the sessions (`withPlan`). `footer` holds what stays at the foot.
   import { NAV_ICON } from "../navIcons.js";
   import { PAGES } from "../routes.js";
@@ -16,10 +16,8 @@
     {@const on = m.id === active}
     <button class="mode" class:active={on} aria-current={on ? "page" : undefined} onclick={() => onselect(m.id)}>
       <span class="glyph" aria-hidden="true">
-        {#if on}<span class="dot"></span>{:else}
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
-               stroke-linejoin="round"><path d={NAV_ICON[m.id]} /></svg>
-        {/if}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
+             stroke-linejoin="round"><path d={NAV_ICON[m.id]} /></svg>
       </span>
       <span>{m.label}</span>
     </button>
@@ -39,9 +37,9 @@
           font: 500 var(--fs-ui) var(--font-ui); color: var(--ink-2); cursor: pointer; }
   .glyph { flex: 0 0 auto; width: 20px; height: 20px; display: grid; place-items: center; }
   .glyph svg { width: 20px; height: 20px; }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
-  .mode:hover { background: var(--surface-2); color: var(--ink-0); }
-  .mode.active { background: var(--surface-2); color: var(--ink-0); font-weight: 700; }
+  .mode:hover { background: var(--nav-hover-bg); color: var(--ink-0); }
+  .mode.active { background: var(--nav-current-bg); color: var(--nav-current-ink); font-weight: 700; }
+  .mode.active .glyph { color: var(--accent); }
   .mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); }
   @media (max-width: 720px) { .side { display: none; } }

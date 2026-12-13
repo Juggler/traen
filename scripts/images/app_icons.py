@@ -8,7 +8,10 @@ circle cuts a notch into the crossbar, parted from the ink by a hairline, and ha
 the mark is more than a T. Its geometry is defined here once, on the
 owner's drawing's proportions, and drawn two ways: as SVG for the favicon (inline in
 `web/index.html`) and as PNG for the home-screen icons (`web/public/icon-192.png`,
-`icon-512.png`, `apple-touch-icon.png`). The colours are the tokens' ink, accent and page.
+`icon-512.png`, `apple-touch-icon.png`). The colours are the default palette's ink, accent and page,
+read from `web/src/lib/tokens.css` (D283); the same run writes that page colour as `web/index.html`'s
+theme-color and the web manifest's background and theme colours, so the page's own colours follow the
+default palette (the `ui-page-colours` check holds them to it).
 
 The PNGs are drawn with Pillow at eight times their size and scaled down, which is how they get
 smooth edges; Pillow is the dev extra's (see `renditions.py`).
@@ -19,15 +22,30 @@ from __future__ import annotations
 import argparse
 import math
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PUBLIC = ROOT / "web" / "public"
 INDEX = ROOT / "web" / "index.html"
+MANIFEST = PUBLIC / "manifest.webmanifest"
 
-INK = "#131518"
-ACCENT = "#F24E0D"
-PAGE = "#F5F6F7"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))  # the checkout: `scripts` is a package
+
+from scripts.harness.web_ui import UI_TOKENS_FILE, token_palettes  # noqa: E402
+
+
+def default_colours() -> tuple[str, str, str]:
+    """The default palette's ink, accent and page colours (`--ink-0`, `--accent`, `--app-bg`), as written."""
+    scopes = token_palettes((ROOT / UI_TOKENS_FILE).read_text(encoding="utf-8"))
+    if scopes.problems:
+        raise SystemExit(f"{UI_TOKENS_FILE} cannot be read by palette: {scopes.problems[0]}")
+    default = scopes.values(next(iter(scopes.palettes)))
+    return default["--ink-0"], default["--accent"], default["--app-bg"]
+
+
+INK, ACCENT, PAGE = default_colours()
 
 #: The mark in its own units, measured from the owner's drawing: the T is 138 wide and 141 tall,
 #: its crossbar 31 deep, its stem 33 wide and centred. The accent is a quarter circle centred on
@@ -115,11 +133,22 @@ def write() -> None:
         draw_png(size, MASKABLE_SHARE).save(PUBLIC / name, optimize=True)
         print(f"wrote web/public/{name}")
     html = INDEX.read_text(encoding="utf-8")
-    new, n = re.subn(r'<link rel="icon" href="[^"]*" />', f'<link rel="icon" href="{favicon_data_uri()}" />', html)
+    html, n = re.subn(r'<link rel="icon" href="[^"]*" />', f'<link rel="icon" href="{favicon_data_uri()}" />', html)
     if n != 1:
         raise SystemExit("web/index.html: expected exactly one <link rel=\"icon\" … />")
-    INDEX.write_text(new, encoding="utf-8")
-    print("wrote the favicon into web/index.html")
+    theme = f'<meta name="theme-color" content="{PAGE}" />'
+    html, n = re.subn(r'<meta name="theme-color" content="[^"]*" />', theme, html)
+    if n != 1:
+        raise SystemExit("web/index.html: expected exactly one <meta name=\"theme-color\" … />")
+    INDEX.write_text(html, encoding="utf-8")
+    print("wrote the favicon and the theme-color into web/index.html")
+    # Each colour in place, so the manifest keeps its own layout.
+    manifest = MANIFEST.read_text(encoding="utf-8")
+    manifest, n = re.subn(r'"(background_color|theme_color)": "[^"]*"', rf'"\1": "{PAGE}"', manifest)
+    if n != 2:
+        raise SystemExit("web/public/manifest.webmanifest: expected one background_color and one theme_color")
+    MANIFEST.write_text(manifest, encoding="utf-8")
+    print("wrote the page colour into web/public/manifest.webmanifest")
 
 
 def preview(out: Path) -> None:

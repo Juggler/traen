@@ -7,7 +7,9 @@ import ast
 import json
 import math
 import re
+import zlib
 from pathlib import Path
+from typing import NamedTuple
 
 from scripts.harness import paths as _paths
 from scripts.harness.common import CheckResult, _numbered, _tracked_files, parsed
@@ -388,6 +390,11 @@ UI_CONTRAST_MINIMUMS = {"text": 4.5, "large": 3.0, "ui": 3.0}
 UI_PAIR_KEYS = frozenset({"fg", "bg", "role", "over", "where"})
 _TOKEN_DECLARATION = re.compile(r"(?<![\w-])(--[\w-]+)\s*:\s*([^;{}]*)")
 _TOKEN_HEX = re.compile(r"#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?")
+#: A block of the tokens file: its selectors, then its declarations between braces.
+_TOKEN_BLOCK = re.compile(r"([^{}]*)\{([^{}]*)\}")
+#: A selector the tokens file's blocks name: the root, or the root in one palette, spelled with double
+#: quotes (``palette.js`` and its test read the same spelling).
+_TOKEN_SELECTOR = re.compile(r':root(?:\[data-palette="([a-z][a-z0-9-]*)"\])?')
 
 
 def _relative_luminance(rgb: tuple[float, float, float]) -> float:
@@ -420,16 +427,112 @@ def _composite(top: tuple[float, ...], under: tuple[float, ...]) -> tuple[float,
     )
 
 
-def _colour_tokens(css: str) -> tuple[dict[str, tuple[float, ...]], dict[str, str], set[str]]:
-    """The tokens file's custom properties: (colours as RGBA, each value as written, names declared twice)."""
+class TokenPalettes(NamedTuple):
+    """``tokens.css`` read by scope (``token_palettes``): what every palette shares, each palette's own
+    declarations with the default first, and what in the file cannot be read that way. A file with no
+    palette block is one palette, named "", with nothing of its own."""
+
+    shared: dict[str, str]
+    palettes: dict[str, dict[str, str]]
+    problems: list[str]
+
+    def values(self, palette: str) -> dict[str, str]:
+        """Every token the screens see in ``palette``, each value as written."""
+        return {**self.shared, **self.palettes[palette]}
+
+
+def _holds_colour(value: str) -> bool:
+    """Whether a declared value names a colour: a hex colour, a colour function or a named colour."""
+    bare = _blanked(value, [m.span() for m in _CSS_COMMENT_OR_STRING.finditer(value)])
+    return bool(
+        _HEX_COLOUR.search(bare)
+        or _CSS_COLOUR_FUNCTION.search(bare)
+        or any(word.group().lower() in CSS_NAMED_COLOURS for word in _CSS_WORD.finditer(bare))
+    )
+
+
+def token_palettes(css: str) -> TokenPalettes:
+    """Read ``tokens.css`` by scope, each colour palette apart (D283).
+
+    The file is flat blocks of custom properties, comments aside. A bare ``:root`` block holds what every
+    palette shares (type, sizes, radii, spaces, motion). Each palette is one block,
+    ``:root[data-palette="<name>"]``, declaring every colour token, the same names as the others; the
+    default's block also names bare ``:root``, so the screens wear it before a script sets the attribute.
+    A token is declared once in its scope, never both shared and in a palette, and once palettes exist no
+    colour is shared: one colour in every palette is a colour no palette can change. An at-rule (a theme
+    under ``@media``), a nested block or another selector is refused, since this reader would miss it.
+    ``scripts/images/app_icons.py`` reads the default palette here for the page's own colours.
+    """
     code = _blanked(css, [m.span() for m in _CSS_COMMENT_OR_STRING.finditer(css) if m.group().startswith("/*")])
-    values: dict[str, str] = {}
-    repeated: set[str] = set()
-    for declaration in _TOKEN_DECLARATION.finditer(code):
-        name = declaration.group(1)
-        if name in values:
-            repeated.add(name)
-        values[name] = declaration.group(2).strip()
+    blocks = list(_TOKEN_BLOCK.finditer(code))
+    problems: list[str] = []
+    if stray := " ".join(_blanked(code, [block.span() for block in blocks]).split()):
+        problems.append(
+            f"{stray[:60]!r} lies outside the blocks this guard reads: tokens.css is flat `:root` blocks, so an "
+            "at-rule (such as @media) or a nested block is never checked. Make a palette a block of its own."
+        )
+    shared: dict[str, str] = {}
+    palettes: dict[str, dict[str, str]] = {}
+    defaults: list[str] = []
+    for block in blocks:
+        selectors = [selector.strip() for selector in block.group(1).split(",")]
+        matched = [_TOKEN_SELECTOR.fullmatch(selector) for selector in selectors]
+        named = [match.group(1) for match in matched if match is not None and match.group(1)]
+        if not all(matched) or len(named) > 1:
+            problems.append(
+                f"the block {' '.join(block.group(1).split())!r} is not one this guard reads: `:root` for what "
+                'every palette shares, `:root[data-palette="<name>"]` for one palette, or both for the default.'
+            )
+            continue
+        if named and named[0] in palettes:
+            problems.append(f"the {named[0]} palette has two blocks; a palette is declared in one.")
+            continue
+        if named:
+            palettes[named[0]] = {}
+            if len(selectors) > 1:
+                defaults.append(named[0])
+        scope = palettes[named[0]] if named else shared
+        where = f"the {named[0]} palette" if named else "the shared :root block"
+        for declaration in _TOKEN_DECLARATION.finditer(block.group(2)):
+            token = declaration.group(1)
+            if token in scope:
+                problems.append(f"{token} is declared more than once in {where}; a token is declared once in a scope.")
+            scope[token] = declaration.group(2).strip()
+    if not palettes:
+        return TokenPalettes(shared, {"": {}}, problems)
+    if len(defaults) != 1:
+        problems.append(
+            f"{' and '.join(defaults)} each name bare `:root`; one palette is the default." if defaults else
+            'no palette is the default: its block also names bare `:root` (`:root, :root[data-palette="<name>"]`), '
+            "so the screens wear it before a script sets the attribute."
+        )
+    first = defaults[0] if defaults else next(iter(palettes))
+    palettes = {first: palettes[first], **{name: own for name, own in palettes.items() if name != first}}
+    for token, value in shared.items():
+        if overlap := [name for name, own in palettes.items() if token in own]:
+            problems.append(
+                f"{token} is declared in the shared :root block and in {', '.join(overlap)}; a token is shared or "
+                "every palette's, never both."
+            )
+        elif _holds_colour(value):
+            problems.append(
+                f"{token} is a colour in the shared :root block. With palettes, a colour is declared in every "
+                "palette, so each can change it."
+            )
+    expected = palettes[first].keys()
+    for name, own in palettes.items():
+        if missing := sorted(expected - own.keys()):
+            problems.append(
+                f"the {name} palette has no {', '.join(missing)}, which {first} declares: a palette declares every "
+                f"colour token, or switching to it leaves {first}'s colour showing."
+            )
+        if extra := sorted(own.keys() - expected):
+            problems.append(f"the {name} palette declares {', '.join(extra)}, which the default, {first}, does not.")
+    return TokenPalettes(shared, palettes, problems)
+
+
+def _hex_colours(values: dict[str, str]) -> dict[str, tuple[float, ...]]:
+    """The tokens written ``#RRGGBB`` or ``#RRGGBBAA``, as RGBA with alpha 0–1."""
     colours: dict[str, tuple[float, ...]] = {}
     for name, value in values.items():
         if (written := _TOKEN_HEX.fullmatch(value)) is not None:
@@ -437,7 +540,7 @@ def _colour_tokens(css: str) -> tuple[dict[str, tuple[float, ...]], dict[str, st
             colours[name] = (
                 int(rgb[0:2], 16), int(rgb[2:4], 16), int(rgb[4:6], 16), int(alpha, 16) / 255 if alpha else 1.0,
             )
-    return colours, values, repeated
+    return colours
 
 
 def _pair_label(pair: dict) -> str:
@@ -445,47 +548,11 @@ def _pair_label(pair: dict) -> str:
     return f"{pair['fg']} on {pair['bg']}{over} ({pair['role']})"
 
 
-def check_ui_token_contrast(root: Path | None = None) -> CheckResult:
-    """Every colour pair the screens use meets its WCAG 2.x contrast minimum
-    (milestone m003, ARCH-002, ARCH-008(c) and UX-014).
-
-    `web/src/lib/tokens.pairs.json` declares the pairs (`fg`, `bg`, `role`, optional `over` and `where`).
-    `fg`, `bg` and `over` name `tokens.css` properties written `#RRGGBB` or `#RRGGBBAA`; any other form, or a
-    token declared twice, is refused. `role` sets the minimum (`UI_CONTRAST_MINIMUMS`: `text` 4.5:1, `large`
-    and `ui` 3:1), compared unrounded. A translucent `fg` is composited over `bg`; a translucent `bg` needs
-    `over`, the opaque token beneath it.
-    Why: a palette makes a contrast failure once and ships it on every screen, so pairs are checked at the
-    token level. No pair is exempt: 16 of the old palette's 49 failed on 2026-10-03, and the foundation's
-    tokens (TASK-007) fixed them all. `root` is for tests.
-    Fix: change the token's value (never exempt the pair), or declare the pair the screen actually uses.
-    """
-    name = "ui-token-contrast"
-    base = root if root is not None else _paths.ROOT
-    for rel in (UI_TOKENS_FILE, UI_PAIRS_FILE):
-        if not (base / rel).is_file():
-            return CheckResult(
-                name, False,
-                f"{rel} is missing: this guard checks the pairs it declares against the tokens' values "
-                "(ARCH-002). Restore it, or teach the guard where the tokens and pairs live now.",
-            )
-    colours, values, repeated = _colour_tokens((base / UI_TOKENS_FILE).read_text(encoding="utf-8"))
-    try:
-        declared = json.loads((base / UI_PAIRS_FILE).read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        return CheckResult(name, False, f"{UI_PAIRS_FILE} is not valid JSON: {exc}")
-    pairs = declared.get("pairs") if isinstance(declared, dict) else None
-    if not isinstance(pairs, list) or not pairs:
-        return CheckResult(
-            name, False,
-            f'{UI_PAIRS_FILE} must be an object whose "pairs" is a non-empty list of '
-            '{"fg", "bg", "role"} pairs (see check_ui_token_contrast).',
-        )
+def _valid_pairs(pairs: list) -> tuple[list[tuple[str, dict]], list[str]]:
+    """The declared pairs this guard can check, each with its label, and why it cannot check the others."""
     problems: list[str] = []
-    if extra := sorted(set(declared) - {"about", "pairs"}):
-        problems.append(f'  - {UI_PAIRS_FILE} has unknown top-level keys {extra}; it holds only "about" and "pairs".')
     labels: set[str] = set()
-    passing: set[str] = set()
-    failing: dict[str, str] = {}
+    valid: list[tuple[str, dict]] = []
     for index, pair in enumerate(pairs, start=1):
         if not isinstance(pair, dict):
             problems.append(f"  - pair {index} is not an object.")
@@ -505,64 +572,223 @@ def check_ui_token_contrast(root: Path | None = None) -> CheckResult:
             problems.append(f"  - {label} is declared twice.")
             continue
         labels.add(label)
-        resolved: dict[str, tuple[float, ...]] = {}
-        for key in ("fg", "bg", "over"):
-            if key not in pair:  # only "over" is optional; fg and bg were required above
-                continue
-            token = pair[key]
-            if not isinstance(token, str) or token not in values:
-                problems.append(f"  - {label}: {key} {token!r} is not a custom property declared in {UI_TOKENS_FILE}.")
-            elif token in repeated:
-                problems.append(
-                    f"  - {label}: {token} is declared more than once in {UI_TOKENS_FILE}; this guard reads one "
-                    "value per token. Teach it the themes before it can check them."
-                )
-            elif token not in colours:
-                problems.append(
-                    f"  - {label}: {token} is written {values[token]!r}. ARCH-001 writes a colour token "
-                    "#RRGGBB or #RRGGBBAA, and that is all this guard reads."
-                )
-            else:
-                resolved[key] = colours[token]
-        if len(resolved) != len({"fg", "bg", "over"} & pair.keys()):
+        valid.append((label, pair))
+    return valid, problems
+
+
+def _pair_verdict(pair: dict, values: dict[str, str], colours: dict[str, tuple[float, ...]], label: str) -> str | None:
+    """Why ``pair`` cannot be checked in one palette (``"problem: …"``), how it fails, or None when it passes."""
+    resolved: dict[str, tuple[float, ...]] = {}
+    for key in ("fg", "bg", "over"):
+        if key not in pair:  # only "over" is optional; fg and bg were required
             continue
-        background = resolved["bg"]
-        if background[3] < 1:
-            beneath = resolved.get("over")
-            if beneath is None:
-                problems.append(
-                    f"  - {label}: {pair['bg']} is translucent and has no contrast of its own. Add \"over\", the "
-                    "opaque token it is painted on."
-                )
-                continue
-            if beneath[3] < 1:
-                problems.append(f"  - {label}: \"over\" {pair['over']} must be opaque.")
-                continue
-            background = _composite(background, beneath)
-        elif "over" in pair:
-            problems.append(f"  - {label}: \"over\" applies only under a translucent bg, and {pair['bg']} is opaque.")
-            continue
-        foreground = resolved["fg"]
-        foreground = _composite(foreground, background) if foreground[3] < 1 else foreground[:3]
-        ratio = contrast_ratio(foreground, background[:3])
-        minimum = UI_CONTRAST_MINIMUMS[pair["role"]]
-        if ratio < minimum:
-            # Floored, never rounded up: a printed 4.50 must not hide a 4.499 that failed.
-            shown = math.floor(ratio * 100) / 100
-            failing[label] = f"{shown:.2f}:1, under the {minimum:g}:1 a {pair['role']} pair needs"
-        else:
-            passing.add(label)
-    offences = [f"  - {label}: {verdict}" for label, verdict in sorted(failing.items())]
-    if problems or offences:
-        detail = []
-        if problems:
-            detail.append(f"{UI_PAIRS_FILE} declares pairs this guard cannot check:\n" + "\n".join(problems))
-        if offences:
-            detail.append(
-                "A colour pair misses its WCAG 2.x minimum (ARCH-002, ARCH-008(c), UX-014):\n" + "\n".join(offences)
+        token = pair[key]
+        if not isinstance(token, str) or token not in values:
+            return f"problem: {label}: {key} {token!r} is not a custom property declared in {UI_TOKENS_FILE}."
+        if token not in colours:
+            return (
+                f"problem: {label}: {token} is written {values[token]!r}. ARCH-001 writes a colour token "
+                "#RRGGBB or #RRGGBBAA, and that is all this guard reads."
             )
+        resolved[key] = colours[token]
+    background = resolved["bg"]
+    if background[3] < 1:
+        beneath = resolved.get("over")
+        if beneath is None:
+            return (
+                f"problem: {label}: {pair['bg']} is translucent and has no contrast of its own. Add \"over\", the "
+                "opaque token it is painted on."
+            )
+        if beneath[3] < 1:
+            return f"problem: {label}: \"over\" {pair['over']} must be opaque."
+        background = _composite(background, beneath)
+    elif "over" in pair:
+        return f"problem: {label}: \"over\" applies only under a translucent bg, and {pair['bg']} is opaque."
+    foreground = resolved["fg"]
+    foreground = _composite(foreground, background) if foreground[3] < 1 else foreground[:3]
+    ratio = contrast_ratio(foreground, background[:3])
+    minimum = UI_CONTRAST_MINIMUMS[pair["role"]]
+    if ratio >= minimum:
+        return None
+    # Floored, never rounded up: a printed 4.50 must not hide a 4.499 that failed.
+    shown = math.floor(ratio * 100) / 100
+    return f"{shown:.2f}:1, under the {minimum:g}:1 a {pair['role']} pair needs"
+
+
+def check_ui_token_contrast(root: Path | None = None) -> CheckResult:
+    """Every colour pair the screens use meets its WCAG 2.x contrast minimum in every colour palette
+    (milestone m003, ARCH-002, ARCH-008(c) and UX-014; the palettes, D283).
+
+    `web/src/lib/tokens.pairs.json` declares the pairs (`fg`, `bg`, `role`, optional `over` and `where`).
+    `fg`, `bg` and `over` name `tokens.css` properties written `#RRGGBB` or `#RRGGBBAA`; any other form is
+    refused. `role` sets the minimum (`UI_CONTRAST_MINIMUMS`: `text` 4.5:1, `large` and `ui` 3:1), compared
+    unrounded. A translucent `fg` is composited over `bg`; a translucent `bg` needs `over`, the opaque token
+    beneath it. Every pair is checked in every palette `token_palettes` reads, and a tokens file it cannot
+    read palette by palette fails (a theme under an at-rule, a palette short of a colour, a shared colour).
+    Why: a palette makes a contrast failure once and ships it on every screen, so pairs are checked at the
+    token level, and a palette anyone can switch to clears every pair the default does. No pair is exempt:
+    16 of the old palette's 49 failed on 2026-10-03, and the foundation's tokens (TASK-007) fixed them all.
+    `root` is for tests.
+    Fix: change the token's value in the palette named (never exempt the pair), or declare the pair the
+    screen actually uses.
+    """
+    name = "ui-token-contrast"
+    base = root if root is not None else _paths.ROOT
+    for rel in (UI_TOKENS_FILE, UI_PAIRS_FILE):
+        if not (base / rel).is_file():
+            return CheckResult(
+                name, False,
+                f"{rel} is missing: this guard checks the pairs it declares against the tokens' values "
+                "(ARCH-002). Restore it, or teach the guard where the tokens and pairs live now.",
+            )
+    scopes = token_palettes((base / UI_TOKENS_FILE).read_text(encoding="utf-8"))
+    try:
+        declared = json.loads((base / UI_PAIRS_FILE).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return CheckResult(name, False, f"{UI_PAIRS_FILE} is not valid JSON: {exc}")
+    pairs = declared.get("pairs") if isinstance(declared, dict) else None
+    if not isinstance(pairs, list) or not pairs:
+        return CheckResult(
+            name, False,
+            f'{UI_PAIRS_FILE} must be an object whose "pairs" is a non-empty list of '
+            '{"fg", "bg", "role"} pairs (see check_ui_token_contrast).',
+        )
+    checked, problems = _valid_pairs(pairs)
+    if extra := sorted(set(declared) - {"about", "pairs"}):
+        problems.insert(0, f'  - {UI_PAIRS_FILE} has unknown top-level keys {extra}; it holds "about" and "pairs".')
+    unchecked: dict[str, list[str]] = {}  # each problem once, in order, with the palettes it holds in
+    failing: dict[str, str] = {}
+    held: set[str] = set()
+    for palette in scopes.palettes:
+        values = scopes.values(palette)
+        colours = _hex_colours(values)
+        for label, pair in checked:
+            verdict = _pair_verdict(pair, values, colours, label)
+            if verdict is None:
+                continue
+            held.add(label)
+            if verdict.startswith("problem: "):
+                unchecked.setdefault(verdict.removeprefix("problem: "), []).append(palette)
+            else:
+                failing[f"{label} in {palette}" if palette else label] = verdict
+    named = [palette for palette in scopes.palettes if palette]
+    for problem, where in unchecked.items():
+        only = f" (in {', '.join(where)} only)" if named and len(where) < len(named) else ""
+        problems.append(f"  - {problem}{only}")
+    offences = [f"  - {label}: {verdict}" for label, verdict in sorted(failing.items())]
+    detail = []
+    if scopes.problems:
+        detail.append(
+            f"{UI_TOKENS_FILE} cannot be read palette by palette:\n" + "\n".join(f"  - {p}" for p in scopes.problems)
+        )
+    if problems:
+        detail.append(f"{UI_PAIRS_FILE} declares pairs this guard cannot check:\n" + "\n".join(problems))
+    if offences:
+        detail.append(
+            "A colour pair misses its WCAG 2.x minimum (ARCH-002, ARCH-008(c), UX-014):\n" + "\n".join(offences)
+        )
+    if detail:
         return CheckResult(name, False, "\n".join(detail))
-    return CheckResult(name, True, f"{len(passing)} declared colour pairs meet their WCAG 2.x minimum.")
+    where = f" in each of the {len(named)} palettes ({', '.join(named)})" if named else ""
+    passing = len([label for label, _ in checked if label not in held])
+    return CheckResult(name, True, f"{passing} declared colour pairs meet their WCAG 2.x minimum{where}.")
+
+
+#: The page's own colours (``check_ui_page_colours``): what paints before the dashboard's stylesheet,
+#: or outside it, and so cannot read a token.
+UI_INDEX_FILE = "web/index.html"
+UI_MANIFEST_FILE = "web/public/manifest.webmanifest"
+#: The home-screen icons `app_icons.py` draws on the page colour, which fills each one's corner.
+UI_ICON_FILES = ("web/public/icon-192.png", "web/public/icon-512.png", "web/public/apple-touch-icon.png")
+_THEME_COLOUR = re.compile(r'<meta name="theme-color" content="([^"]*)"')
+_FAVICON = re.compile(r'<link rel="icon" href="([^"]*)"')
+_FAVICON_FILL = re.compile(r"fill='%23([0-9A-Fa-f]{6})'")
+
+
+def _png_corner(data: bytes) -> str | None:
+    """The top-left pixel of an 8-bit RGB or RGBA PNG as ``#RRGGBB``; None for any other image.
+
+    Every PNG filter stores a scanline's first pixel as it is on the first scanline (its left, upper
+    and upper-left neighbours count as zero), so the corner is read without unfiltering the image.
+    """
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    at, header, image = 8, b"", b""
+    while at + 8 <= len(data) and data[at + 4:at + 8] != b"IEND":
+        length = int.from_bytes(data[at:at + 4], "big")
+        kind, body = data[at + 4:at + 8], data[at + 8:at + 8 + length]
+        header = body if kind == b"IHDR" else header
+        image += body if kind == b"IDAT" else b""
+        at += 12 + length
+    if len(header) != 13 or header[8] != 8 or header[9] not in (2, 6) or header[12] != 0:
+        return None
+    try:
+        first = zlib.decompressobj().decompress(image, 4)
+    except zlib.error:
+        return None
+    return "#" + first[1:4].hex().upper() if len(first) == 4 else None
+
+
+def check_ui_page_colours(root: Path | None = None) -> CheckResult:
+    """The page's own colours are the default palette's (milestone m003, ARCH-001 and ARCH-008(a); D283).
+
+    What paints before the dashboard's stylesheet loads, or outside the page, cannot read a token:
+    `web/index.html`'s theme-color (a phone's status bar) and favicon, the web manifest's background and
+    theme colours (an installed app's splash and title bar), and the home-screen icons, read by the page
+    colour in their corner. `scripts/images/app_icons.py` writes them all from the default palette's
+    `--app-bg`, `--ink-0` and `--accent` (`token_palettes`); `palette.js` moves theme-color to another
+    palette at run time.
+    Why: palettes are swapped by editing tokens.css alone, and a new default would otherwise leave the
+    status bar, the splash, the icons and the favicon in the old one's colours, which no screen review
+    shows.
+    `root` is for tests.
+    Fix: run `python scripts/images/app_icons.py`, which writes them all.
+    """
+    name = "ui-page-colours"
+    base = root if root is not None else _paths.ROOT
+    for rel in (UI_TOKENS_FILE, UI_INDEX_FILE, UI_MANIFEST_FILE, *UI_ICON_FILES):
+        if not (base / rel).is_file():
+            return CheckResult(name, False, f"{rel} is missing: this guard reads the page's colours from it.")
+    scopes = token_palettes((base / UI_TOKENS_FILE).read_text(encoding="utf-8"))
+    default = scopes.values(next(iter(scopes.palettes)))
+    expected = {token: default.get(token, "").upper() for token in ("--app-bg", "--ink-0", "--accent")}
+    if not all(_TOKEN_HEX.fullmatch(value) for value in expected.values()):
+        return CheckResult(
+            name, False,
+            f"{UI_TOKENS_FILE}'s default palette writes --app-bg, --ink-0 and --accent as {expected}; the page's "
+            "own colours need each as #RRGGBB.",
+        )
+    page = expected["--app-bg"]
+    html = (base / UI_INDEX_FILE).read_text(encoding="utf-8")
+    problems: list[str] = []
+    theme = _THEME_COLOUR.search(html)
+    if theme is None or theme.group(1).upper() != page:
+        problems.append(f"{UI_INDEX_FILE}'s theme-color is {theme.group(1) if theme else 'missing'}, not {page}.")
+    favicon = _FAVICON.search(html)
+    fills = {"#" + fill.upper() for fill in _FAVICON_FILL.findall(favicon.group(1))} if favicon else set()
+    if fills != set(expected.values()):
+        problems.append(f"{UI_INDEX_FILE}'s favicon is filled {sorted(fills)}, not {sorted(set(expected.values()))}.")
+    try:
+        manifest = json.loads((base / UI_MANIFEST_FILE).read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return CheckResult(name, False, f"{UI_MANIFEST_FILE} is not valid JSON: {exc}")
+    for key in ("background_color", "theme_color"):
+        if str(manifest.get(key, "")).upper() != page:
+            problems.append(f"{UI_MANIFEST_FILE}'s {key} is {manifest.get(key)!r}, not {page}.")
+    for rel in UI_ICON_FILES:
+        corner = _png_corner((base / rel).read_bytes())
+        if corner != page:
+            seen = corner or "unreadable (app_icons.py writes an 8-bit RGB PNG)"
+            problems.append(f"{rel}'s corner is {seen}, not {page}.")
+    if problems:
+        return CheckResult(
+            name, False,
+            "The page's own colours are not the default palette's (run python scripts/images/app_icons.py):\n"
+            + "\n".join(f"  - {problem}" for problem in problems),
+        )
+    return CheckResult(
+        name, True, f"theme-color, the favicon, the manifest and the icons wear the default palette's {page}."
+    )
 
 
 #: Byte ceilings (1 KB = 1000 bytes, the stricter reading). The plan lowers them after

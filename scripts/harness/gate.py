@@ -363,6 +363,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("season-row-dormant", domain_rules.check_season_row_dormant),
     _check("ui-colour-literals", web_ui.check_ui_colour_literals),
     _check("ui-token-contrast", web_ui.check_ui_token_contrast),
+    _check("ui-page-colours", web_ui.check_ui_page_colours),
     _check("ui-image-budget", web_ui.check_ui_image_budget),
     _check("deploy-filter-lockstep", ci_infra.check_deploy_filter_lockstep),
     _check("gate-filter-polarity", ci_infra.check_gate_filter_polarity),
