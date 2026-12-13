@@ -21,11 +21,11 @@ deepest range, so a gap around that start, or readings before it, never decide i
 The number is the newest figure at every range; the sentences that count over a window count over
 the range.
 
-The recorded illnesses are read once here (the role's grant on the plan store, then the episodes,
-``traen.plan.items_read``): the baselines leave their days out (WORKLOG D221), HRV, resting heart
-rate and sleep draw each as a band behind the readings, and the Illness card (``well.illness``,
-``illness``) counts and lists them. A role that cannot read the store has no bands and no Illness
-card, and nothing fails.
+The recorded illnesses come from the snapshot's one read (``build_dashboard_snapshot``: the role's
+grant on the plan store, then the episodes, ``traen.plan.items_read``): the baselines leave their
+days out (WORKLOG D221), HRV, resting heart rate and sleep draw each as a band behind the readings,
+and the Illness card (``well.illness``, ``illness``) counts and lists them. A role that cannot read
+the store hands None: no bands and no Illness card, and nothing fails.
 """
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ from traen.pages.dashboard._text import day_label, duration_parts, duration_text
 from traen.pages.dashboard.illness import illness_bands, illness_card
 from traen.pages.dashboard.plan_view import fmt_count
 from traen.plan.dates import monday_of
-from traen.plan.items_read import IllnessSpan, ill_days, illness_spans, items_readable
+from traen.plan.items_read import IllnessSpan, ill_days
 from traen.schemas.dashboard import CardOption, OptionText, TrendPlot, ViewPayload, WeekSeries
 
 _NIGHT_DEFAULT = "3m"
@@ -181,7 +181,9 @@ def _weight_card(
     )
 
 
-def build_wellness_views(session: Session, *, as_of: dt.date) -> dict[str, ViewPayload]:
+def build_wellness_views(
+    session: Session, *, as_of: dt.date, illnesses: list[IllnessSpan] | None,
+) -> dict[str, ViewPayload]:
     starts = day_starts(as_of)
     observed: dict[WellnessMetric, _ByDay] = {}
     for row in fetch_wellness_observations(
@@ -213,14 +215,13 @@ def build_wellness_views(session: Session, *, as_of: dt.date) -> dict[str, ViewP
 
     # The one baseline read: only the charts' own three metrics, so no coaching baseline is
     # computed for nothing. Its references leave a recorded illness's days out, as every
-    # baseline read does (`wellness_view`, WORKLOG D221). The illnesses are read whole, once: the
-    # bands and the Illness card take every one (the module docstring).
+    # baseline read does (`wellness_view`, WORKLOG D221). The illnesses are every one recorded: the
+    # bands and the Illness card take them all (the module docstring).
     names = [metric.value for metric in night_metrics]
-    spans = illness_spans(session, today=as_of) if items_readable(session) else None
     result = get_wellness_view(
         session, days=(as_of - since).days + 1, end_date=as_of, metrics=names,
-        ill_days=ill_days(spans, since - dt.timedelta(days=context_days(names, ill=True)), as_of, today=as_of)
-        if spans is not None else None,
+        ill_days=ill_days(illnesses, since - dt.timedelta(days=context_days(names, ill=True)), as_of, today=as_of)
+        if illnesses is not None else None,
     )
 
     def medians(metric: WellnessMetric) -> _ByDay:
@@ -251,14 +252,14 @@ def build_wellness_views(session: Session, *, as_of: dt.date) -> dict[str, ViewP
             nights=nights(WellnessMetric.OVERNIGHT_HRV),
             average=in_window(nights(WellnessMetric.HRV_7DAY_AVG)), baseline=medians(WellnessMetric.OVERNIGHT_HRV),
             unit="ms", average_name="7-day average", missing="HRV",
-            parts=whole("ms"), said=lambda value: f"{value:.0f} ms", illnesses=spans,
+            parts=whole("ms"), said=lambda value: f"{value:.0f} ms", illnesses=illnesses,
         ),
         "well.rhr": _night_card(
             today=as_of, starts=starts, keys=keys[WellnessMetric.RESTING_HR],
             nights=nights(WellnessMetric.RESTING_HR),
             average=rolling(WellnessMetric.RESTING_HR), baseline=medians(WellnessMetric.RESTING_HR),
             unit="bpm", average_name="7-day mean", missing="resting HR",
-            parts=whole("bpm"), said=lambda value: f"{value:.0f} bpm", illnesses=spans,
+            parts=whole("bpm"), said=lambda value: f"{value:.0f} bpm", illnesses=illnesses,
         ),
         "well.sleep": _night_card(
             today=as_of, starts=starts, keys=keys[WellnessMetric.SLEEP_DURATION],
@@ -267,10 +268,10 @@ def build_wellness_views(session: Session, *, as_of: dt.date) -> dict[str, ViewP
             baseline=in_hours(medians(WellnessMetric.SLEEP_DURATION)),
             unit="h", average_name="7-day mean", missing="sleep",
             parts=lambda hours: duration_parts(hours * 60), said=lambda hours: duration_text(hours * 60),
-            illnesses=spans,
+            illnesses=illnesses,
         ),
         "well.weight": _weight_card(observed.get(WellnessMetric.WEIGHT, {}), today=as_of, starts=starts,
                                     first=first(WellnessMetric.WEIGHT)),
         # Left out where the role cannot read the plan store: no card rather than a wrong "none".
-        **({"well.illness": illness_card(spans, today=as_of)} if spans is not None else {}),
+        **({"well.illness": illness_card(illnesses, today=as_of)} if illnesses is not None else {}),
     }

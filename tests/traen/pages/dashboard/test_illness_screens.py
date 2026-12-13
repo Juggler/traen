@@ -18,7 +18,7 @@ from tests.traen.pages.dashboard.test_readiness import AS_OF, _read, _seed_flat
 from tests.traen.plan_items.seed import seed_item
 from traen.db.models import WellnessMetric
 from traen.db.session import open_session
-from traen.pages.dashboard import wellness
+from traen.pages import dashboard
 from traen.pages.dashboard._text import day_span
 from traen.pages.dashboard.illness import NO_ILLNESS
 from traen.pages.dashboard.profile import build_profile_payload
@@ -49,9 +49,9 @@ def _store(**items: dict) -> None:
 
 def _fenced(monkeypatch) -> None:
     """The connection's role cannot read the plan store, as the read-only role cannot
-    (``items_read.items_readable``): each reader of the screens asks it."""
+    (``items_read.items_readable``): each reader of the screens asks it, Stats once for its snapshot."""
     monkeypatch.setattr(items_read, "items_readable", lambda session: False)
-    monkeypatch.setattr(wellness, "items_readable", lambda session: False)
+    monkeypatch.setattr(dashboard, "items_readable", lambda session: False)
 
 
 def _back(n: int, today: dt.date = AS_OF) -> dt.date:

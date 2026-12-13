@@ -26,9 +26,11 @@ from tests.traen.pages.dashboard.stats_seed import (
     snapshot,
     week,
 )
+from tests.traen.plan_items.seed import seed_item
 from traen.coach.commitments import put_commitment
 from traen.db.session import open_session
 from traen.enums import SportType
+from traen.pages import dashboard
 from traen.pages.dashboard._text import no_data
 from traen.plan.commitments import StandingCommitment
 from traen.plan.dates import iso_week_of
@@ -365,6 +367,66 @@ def test_one_training_day_agrees_with_its_noun():
 def test_a_heatmap_with_no_training_says_so_in_the_plots_place():
     card = option(snapshot(), "cons.heatmap")
     assert card.plot is None and card.takeaway == no_data("training load")
+
+
+@pytest.fixture
+def kinds(seed_coach_db):
+    """A plan in 2026-W36 from Mon 31 Aug, none in W37, then again from Sat 19 Sep (W38) through today, Tue
+    29 Sep. Ill on Fri 25 and Sat 26; Wednesday's run done on Thursday, through its link (D282)."""
+    seed_coach_db(weeks={
+        "2026-W36": week("2026-W36", run_session("s_con0000007", "mon", "Run", 45.0)),
+        "2026-W38": week("2026-W38", run_session("s_con0000000", "sat", "Run", 45.0)),
+        "2026-W39": week("2026-W39", run_session("s_con0000001", "mon", "Run", 45.0),
+                         run_session("s_con0000002", "tue", "Run", 45.0),
+                         run_session("s_con0000003", "wed", "Run", 45.0),
+                         ride_session("s_con0000004", "thu", "Ride", 60.0),
+                         run_session("s_con0000005", "fri", "Run", 45.0)),
+        "2026-W40": week("2026-W40", run_session("s_con0000006", "tue", "Run", 45.0)),
+    })
+    with open_session() as s:
+        add_activity(s, dt.date(2026, 9, 16), load=40.0)
+        add_activity(s, dt.date(2026, 9, 21), load=50.0)
+        add_activity(s, dt.date(2026, 9, 24), load=45.0, planned_session_id="s_con0000003")
+        add_activity(s, dt.date(2026, 9, 26), load=30.0)
+        seed_item(s, "i_conill000001", {
+            "kind": "episode", "episode_type": "illness", "site": "nose and throat", "status": "resolved",
+            "onset": "2026-09-25", "closed_on": "2026-09-26", "next_check_on": "not stated",
+            "rests_on": "i_confact00001", "current_state": "not stated",
+        })
+
+
+def _days(snap) -> dict[str, tuple[str | None, float | None, int]]:
+    return {c.date: (c.kind, c.value, c.undone) for c in option(snap, "cons.heatmap").plot.cells}
+
+
+def test_each_day_of_the_heatmap_says_what_it_was(kinds):
+    days = _days(snapshot())
+    assert days["2026-08-30"] == (None, None, 0)  # no plan reaches its week: not planned
+    assert days["2026-08-31"] == ("missed", None, 1)
+    assert days["2026-09-01"] == ("rest", None, 0)
+    assert days["2026-09-12"] == (None, None, 0)  # nor this one's
+    assert days["2026-09-16"] == ("training", 40.0, 0)
+    assert days["2026-09-18"] == (None, None, 0)  # the plan resumes the day after, its week's first session
+    assert days["2026-09-19"] == ("missed", None, 1)
+    assert days["2026-09-20"] == ("rest", None, 0)
+    assert days["2026-09-21"] == ("training", 50.0, 0)  # its run done
+    assert days["2026-09-22"] == ("missed", None, 1)
+    assert days["2026-09-23"] == ("rest", None, 0)  # its run done on Thursday: nothing missed
+    assert days["2026-09-24"] == ("training", 45.0, 1)  # trained, its ride left undone
+    assert days["2026-09-25"] == ("ill", None, 1)  # ill wins over the run it missed
+    assert days["2026-09-26"] == ("ill", 30.0, 0)  # and over the run it did
+    assert days["2026-09-27"] == ("rest", None, 0)
+    assert days["2026-09-28"] == ("rest", None, 0)
+    assert days["2026-09-29"] == ("planned", None, 1)  # today, its run still to do
+    card = option(snapshot(), "cons.heatmap")  # the count and the sentence are the training days' alone
+    assert (card.value, card.takeaway) == ("4", "That is 1% of days, at a mean of 41 TSS on those days.")
+
+
+def test_a_role_that_cannot_read_the_plan_store_marks_no_day_ill(kinds, monkeypatch):
+    monkeypatch.setattr(dashboard, "items_readable", lambda session: False)
+    days = _days(snapshot())
+    assert days["2026-09-25"] == ("missed", None, 1)
+    assert days["2026-09-26"] == ("training", 30.0, 0)
 
 
 # ── vol.year_over_year ───────────────────────────────────────────────────────

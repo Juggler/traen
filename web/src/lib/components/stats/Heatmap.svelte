@@ -1,12 +1,54 @@
+<script module>
+  import { inkRamp } from "../../stats/scale.js";
+  import { count } from "../../words.js";
+
+  /**
+   * The day kinds with a colour of their own (traen/pages/dashboard/consistency.py, D282), in the key's
+   * order: each a swatch and its word there, and its word in the readout. A training day takes the ink
+   * ramp's shade instead, and a day with no plan and nothing done (no kind), or today with its sessions
+   * still to do, the empty well.
+   */
+  export const KINDS = {
+    rest: { label: "Rest", tone: "var(--day-rest)" },
+    missed: { label: "Missed", tone: "var(--missed)" },
+    ill: { label: "Ill", tone: "var(--day-ill)" },
+  };
+
+  /** A day's fill: its kind's colour, a training day's shade by its share of `vmax`, or the empty well. */
+  export function dayColor(cell, vmax) {
+    if (cell?.kind in KINDS) return KINDS[cell.kind].tone;
+    if (!cell || cell.value == null) return "var(--surface-2)";
+    return inkRamp(Math.min(1, cell.value / (vmax || 1)));
+  }
+
+  /**
+   * The readout's rows for a day, `today` the calendar's last: its kind in words, its load where it
+   * trained, and on a training day the sessions it left undone (missed, or today still planned).
+   */
+  export function dayRows(cell, today) {
+    const load = cell.value == null ? [] : [["Daily load", `${Math.round(cell.value)} TSS`]];
+    const sessions = count(cell.undone ?? 0, "session");
+    switch (cell.kind) {
+      case "ill": return [["Ill", ""], ...load];
+      case "missed": return [["Missed", sessions]];
+      case "planned": return [["Planned", sessions]];
+      case "rest": return [["Rest day", ""]];
+      default:
+        if (!load.length) return [["Not planned", ""]];
+        return cell.undone ? [...load, [cell.date < today ? "Missed" : "Planned", sessions]] : load;
+    }
+  }
+</script>
+
 <script>
   // Consistency calendar (GitHub-contributions style), plain HTML and CSS. The year is cut into 1 to 4
   // strips stacked one above the other, whichever count gives the largest square cell that fits the
   // card in BOTH directions (a wide card takes two, a narrow one more), so the calendar fills its card
-  // and never runs under the title or the sentence. One ink ramp by daily load, mixed from the ink
-  // token: not the accent, which marks the one highlight, today's cell, outlined. A tap or a hover on a
-  // cell reads its day.
+  // and never runs under the title or the sentence. A training day takes one ink ramp by daily load,
+  // mixed from the ink token; a planned rest day, a missed day and a day ill each take a colour of
+  // their own (KINDS), named in the key and in the readout, never by colour alone. None is the accent,
+  // which marks the one highlight, today's cell, outlined. A tap or a hover on a cell reads its day.
   import { heatmapLayout, monthRow } from "../../stats/layout.js";
-  import { inkRamp } from "../../stats/scale.js";
   import { shortDate } from "../../dates.js";
   import { leave } from "../../stats/pointer.js";
   import Tip from "./Tip.svelte";
@@ -15,6 +57,9 @@
   let w = $state(0);
   let h = $state(0);
   let tip = $state(null);
+  // The key's measured height: on a narrow card it wraps to a second line, and the cells shrink to make
+  // room for it rather than run out of the card.
+  let keyH = $state(0);
 
   const WEEKDAYS = ["Mon", "", "Wed", "", "Fri", "", ""];
   const ROWS = [0, 1, 2, 3, 4, 5, 6]; // weekday rows, rendered row-major
@@ -39,11 +84,13 @@
     return { weeks, vmax };
   });
   const byDate = $derived(new Map((data?.cells ?? []).map((c) => [c.date, c])));
+  // The kinds the year holds: only those are keyed.
+  const keyed = $derived(Object.keys(KINDS).filter((kind) => (data?.cells ?? []).some((c) => c.kind === kind)));
 
   // The strip count whose cell is largest while the whole calendar fits the card. Its geometry
-  // (3px gaps, 34px weekday column, 18px month row, 12px between strips, 24px legend row) is the
-  // geometry of the styles below.
-  const layout = $derived(heatmapLayout(grid.weeks.length, w, h));
+  // (3px gaps, 34px weekday column, 18px month row, 12px between strips, the key's height and the 12px
+  // under it) is the geometry of the styles below.
+  const layout = $derived(heatmapLayout(grid.weeks.length, w, h, { legendH: Math.max(keyH, 12) + 12 }));
   const strips = $derived.by(() => {
     if (!layout) return [];
     const out = [];
@@ -51,13 +98,6 @@
     return out;
   });
   const months = (weeks) => monthRow(weeks.map((wk) => wk.find((c) => c)?.date ?? null));
-
-  // The ink ramp (stats/scale.js), by the day's share of the scale's top.
-  const ramp = inkRamp;
-  function color(cell) {
-    if (!cell || cell.value == null) return "var(--surface-2)";
-    return ramp(Math.min(1, cell.value / (grid.vmax || 1)));
-  }
   const lastDate = $derived((data?.cells ?? []).at(-1)?.date ?? null);
 
   function show(event) {
@@ -65,10 +105,7 @@
     const cell = date ? byDate.get(date) : null;
     if (!cell) return;
     const box = event.currentTarget.closest(".wrap").getBoundingClientRect();
-    tip = {
-      x: event.clientX - box.left, y: event.clientY - box.top, title: shortDate(cell.date),
-      rows: [cell.value == null ? ["Rest", ""] : ["Daily load", `${Math.round(cell.value)} TSS`]],
-    };
+    tip = { x: event.clientX - box.left, y: event.clientY - box.top, title: shortDate(cell.date), rows: dayRows(cell, lastDate) };
   }
 </script>
 
@@ -76,11 +113,10 @@
   <div class="wrap" bind:clientWidth={w} bind:clientHeight={h}>
     {#if layout}
       <div class="stack" style="--cell:{layout.cell}px">
-        <div class="legend" aria-hidden="true">
-          <span>Daily load: less</span>
-          {#each [0, 0.25, 0.5, 0.75, 1] as t}<i style:background={ramp(t)}></i>{/each}
-          <span>more</span>
-          <span class="tkey"><i class="todaykey"></i>Today</span>
+        <div class="legend" aria-hidden="true" bind:clientHeight={keyH}>
+          <span class="ramp">Daily load: less{#each [0, 0.25, 0.5, 0.75, 1] as t}<i style:background={inkRamp(t)}></i>{/each}more</span>
+          {#each keyed as kind}<span class="key"><i style:background={KINDS[kind].tone}></i>{KINDS[kind].label}</span>{/each}
+          <span class="key"><i class="todaykey"></i>Today</span>
         </div>
         {#each strips as weeks}
           <div class="heat" style="--weeks:{weeks.length}">
@@ -91,7 +127,7 @@
                  onpointercancel={() => (tip = null)}>
               {#each ROWS as r}
                 {#each weeks as wk}
-                  <div class="cell" class:today={wk[r]?.date === lastDate} style:background={color(wk[r])} data-date={wk[r]?.date}></div>
+                  <div class="cell" class:today={wk[r]?.date === lastDate} style:background={dayColor(wk[r], grid.vmax)} data-date={wk[r]?.date}></div>
                 {/each}
               {/each}
             </div>
@@ -135,9 +171,13 @@
   .cell { border-radius: 2px; }
   /* Today: the calendar's one highlight. */
   .cell.today { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin-left: 34px; min-height: 12px;
-            font: 500 var(--fs-caption) var(--font-ui); color: var(--ink-1); }
+  /* The key: the load's shades as one group, then a swatch and its word for each kind the year holds, then
+     Today. No group breaks across a line; on a narrow card the groups wrap. */
+  .legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin-left: 34px;
+            min-height: 12px; font: 500 var(--fs-caption) var(--font-ui); color: var(--ink-1); }
+  .ramp, .key { display: inline-flex; align-items: center; white-space: nowrap; }
+  .ramp { gap: 3px; }
+  .key { gap: var(--space-1); }
   .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; }
-  .tkey { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: var(--space-3); }
   .legend i.todaykey { width: 10px; height: 10px; background: var(--surface-2); outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>
