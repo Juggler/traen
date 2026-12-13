@@ -1,7 +1,7 @@
-"""The redesign's three UI guards (milestone m003, ARCH-008, TEST-007).
+"""The redesign's UI guards (milestone m003, ARCH-008, TEST-007).
 
-``ui-colour-literals``, ``ui-token-contrast`` and ``ui-image-budget`` each fail on a violation
-planted in a scratch tree and pass on the real tree.
+``ui-colour-literals``, ``ui-token-contrast``, ``ui-page-colours`` and ``ui-image-budget`` each fail on a
+violation planted in a scratch tree and pass on the real tree.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import pytest
 from scripts.harness import gate, web_ui
 from scripts.harness import paths as _paths
 
-GUARDS = ("check_ui_colour_literals", "check_ui_token_contrast", "check_ui_image_budget")
+GUARDS = ("check_ui_colour_literals", "check_ui_token_contrast", "check_ui_page_colours", "check_ui_image_budget")
 
 
 def _tree(tmp_path: Path, files: dict[str, str | bytes]) -> Path:
@@ -66,7 +66,7 @@ def test_the_checkout_is_read_from_its_git_index(tmp_path, monkeypatch, guard, r
     assert not result.ok and Path(rel).name in result.detail, result.detail
 
 
-def test_the_three_guards_run_in_both_tiers():
+def test_the_guards_run_in_both_tiers():
     """Registered in ``gate.REGISTRY`` with tier ``both``, so ``--fast`` runs them too."""
     tiers = {check.run.__name__: check.tier for check in gate.REGISTRY}
     for guard in GUARDS:
@@ -298,10 +298,58 @@ def test_a_malformed_pairs_file_fails(tmp_path, document, complaint):
     assert not result.ok and complaint in result.detail
 
 
-def test_a_token_declared_twice_is_not_read_once(tmp_path):
-    themed = TOKENS + "@media (prefers-color-scheme: dark) { :root { --surface: #000000; } }\n"
-    result = _contrast_check(tmp_path, themed, [{"fg": "--ink", "bg": "--surface", "role": "text"}])
-    assert not result.ok and "--surface is declared more than once" in result.detail
+def test_a_token_declared_twice_in_one_scope_is_refused(tmp_path):
+    twice = TOKENS + ":root { --surface: #000000; }\n"
+    result = _contrast_check(tmp_path, twice, [{"fg": "--ink", "bg": "--surface", "role": "text"}])
+    assert not result.ok and "--surface is declared more than once in the shared :root block" in result.detail
+
+
+#: Two palettes (D283): what they share in a bare `:root` block, the default's block also naming `:root`.
+PALETTES = """:root { --font-ui: "Some Face", sans-serif; --r-card: 20px; }
+:root, :root[data-palette="day"] { --surface: #FFFFFF; --ink: #111111; --mark: #767676; }
+:root[data-palette="dusk"] { --surface: #FFFFFF; --ink: #111111; --mark: #777777; }
+"""
+
+
+def test_each_palette_is_checked_and_named(tmp_path):
+    pair = {"fg": "--mark", "bg": "--surface", "role": "text"}
+    result = _contrast_check(tmp_path, PALETTES, [pair])
+    assert not result.ok
+    assert "--mark on --surface (text) in dusk: 4.47:1, under the 4.5:1 a text pair needs" in result.detail
+    assert " in day" not in result.detail
+    result = _contrast_check(tmp_path, PALETTES, [dict(pair, role="ui")])
+    assert result.ok and "in each of the 2 palettes (day, dusk)" in result.detail
+
+
+def test_the_default_palette_is_read_first_with_what_all_share():
+    dusk = ':root[data-palette="dusk"]'
+    scopes = web_ui.token_palettes(PALETTES.replace(":root, :root[", ":root[").replace(dusk, f":root, {dusk}"))
+    assert list(scopes.palettes) == ["dusk", "day"] and not scopes.problems
+    assert scopes.values("day")["--r-card"] == "20px" and scopes.values("day")["--mark"] == "#767676"
+    assert list(web_ui.token_palettes(TOKENS).palettes) == [""]
+
+
+@pytest.mark.parametrize(("tokens", "complaint"), [
+    (PALETTES.replace(" --mark: #777777;", ""), "the dusk palette has no --mark, which day declares"),
+    (PALETTES.replace("#777777;", "#777777; --extra: #000000;"), "dusk palette declares --extra, which the default"),
+    (PALETTES.replace("20px;", "20px; --line: #E4E7EB;"), "--line is a colour in the shared :root block"),
+    (PALETTES.replace("20px;", "20px; --ink: #111111;"), "--ink is declared in the shared :root block and in day"),
+    (PALETTES.replace(":root, :root", ":root"), "no palette is the default"),
+    (PALETTES.replace(':root[data-palette="dusk"]', ':root, :root[data-palette="dusk"]'), "day and dusk each name"),
+    (PALETTES + ':root[data-palette="dusk"] { --ink: #000000; }\n', "the dusk palette has two blocks"),
+    (PALETTES + ".dark { --ink: #000000; }\n", "the block '.dark' is not one this guard reads"),
+    (PALETTES + "@media (prefers-color-scheme: dark) { :root { --ink: #000000; } }\n", "lies outside the blocks"),
+    (PALETTES.replace("#111111; --mark: #777777;", "#111111; --ink: #000; --mark: #777777;"), "--ink is declared more"),
+])
+def test_a_tokens_file_not_read_palette_by_palette_fails(tmp_path, tokens, complaint):
+    result = _contrast_check(tmp_path, tokens, [{"fg": "--ink", "bg": "--surface", "role": "text"}])
+    assert not result.ok and complaint in result.detail, result.detail
+
+
+def test_a_pair_one_palette_cannot_check_names_that_palette(tmp_path):
+    tokens = PALETTES.replace("--mark: #777777;", "--mark: rgba(0, 0, 0, 0.5);")
+    result = _contrast_check(tmp_path, tokens, [{"fg": "--mark", "bg": "--surface", "role": "ui"}])
+    assert not result.ok and "ARCH-001 writes a colour token" in result.detail and "(in dusk only)" in result.detail
 
 
 def test_a_commented_out_token_is_not_a_declaration(tmp_path):
@@ -313,6 +361,45 @@ def test_a_missing_pairs_file_fails(tmp_path):
     root = _tree(tmp_path, {"web/src/lib/tokens.css": TOKENS})
     result = web_ui.check_ui_token_contrast(root)
     assert not result.ok and "web/src/lib/tokens.pairs.json is missing" in result.detail
+
+
+# ── ui-page-colours ──────────────────────────────────────────────────────────────
+
+
+PAGE_TOKENS = """:root { --r-card: 20px; }
+:root, :root[data-palette="day"] { --app-bg: #FAF6F0; --ink-0: #1E1915; --accent: #E85319; }
+:root[data-palette="dusk"] { --app-bg: #F5F6F7; --ink-0: #131518; --accent: #F24E0D; }
+"""
+FAVICON = (
+    '<link rel="icon" href="data:image/svg+xml,%3Csvg%3E%3Crect fill=\'%23FAF6F0\'/%3E'
+    "%3Cpath fill='%231E1915'/%3E%3Cpath fill='%23E85319'/%3E%3C/svg%3E\" />"
+)
+
+
+def _page_check(tmp_path: Path, *, theme: str = "#faf6f0", favicon: str = FAVICON, manifest: dict | None = None):
+    manifest = manifest if manifest is not None else {"background_color": "#FAF6F0", "theme_color": "#FAF6F0"}
+    root = _tree(tmp_path, {
+        "web/src/lib/tokens.css": PAGE_TOKENS,
+        "web/index.html": f'<head>{favicon}\n<meta name="theme-color" content="{theme}" /></head>\n',
+        "web/public/manifest.webmanifest": json.dumps(manifest),
+    })
+    return web_ui.check_ui_page_colours(root)
+
+
+def test_the_pages_own_colours_are_the_default_palettes(tmp_path):
+    result = _page_check(tmp_path)
+    assert result.ok and "#FAF6F0" in result.detail, result.detail
+
+
+@pytest.mark.parametrize(("change", "complaint"), [
+    ({"theme": "#F5F6F7"}, "theme-color is #F5F6F7, not #FAF6F0"),
+    ({"favicon": FAVICON.replace("E85319", "F24E0D")}, "favicon is filled"),
+    ({"manifest": {"background_color": "#FAF6F0", "theme_color": "#F5F6F7"}}, "theme_color is '#F5F6F7', not #FAF6F0"),
+    ({"manifest": {"theme_color": "#FAF6F0"}}, "background_color is None"),
+])
+def test_a_page_colour_the_default_palette_does_not_wear_fails(tmp_path, change, complaint):
+    result = _page_check(tmp_path, **change)
+    assert not result.ok and complaint in result.detail and "app_icons.py" in result.detail, result.detail
 
 
 # ── ui-image-budget ──────────────────────────────────────────────────────────────

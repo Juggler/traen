@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dayNumber } from "../dates.js";
 import {
   barPath,
-  inkRamp,
+  rampShade,
   isoFromDay,
   linear,
   log10,
@@ -146,12 +146,12 @@ describe("paths", () => {
   });
 });
 
-describe("the ink ramp", () => {
-  it("mixes the ink into the card from 14 % to 90 % of the scale's top, and holds out of range", () => {
-    expect(inkRamp(0)).toBe("color-mix(in srgb, var(--ink-0) 14%, var(--surface))");
-    expect(inkRamp(0.5)).toBe("color-mix(in srgb, var(--ink-0) 52%, var(--surface))");
-    expect(inkRamp(1)).toBe("color-mix(in srgb, var(--ink-0) 90%, var(--surface))");
-    expect(inkRamp(3)).toBe(inkRamp(1));
-    expect(inkRamp(Number.NaN)).toBe(inkRamp(0));
+describe("the ramp", () => {
+  it("mixes the ramp token into the card from 14 % to 90 % of the scale's top, and holds out of range", () => {
+    expect(rampShade(0)).toBe("color-mix(in srgb, var(--ramp) 14%, var(--surface))");
+    expect(rampShade(0.5)).toBe("color-mix(in srgb, var(--ramp) 52%, var(--surface))");
+    expect(rampShade(1)).toBe("color-mix(in srgb, var(--ramp) 90%, var(--surface))");
+    expect(rampShade(3)).toBe(rampShade(1));
+    expect(rampShade(Number.NaN)).toBe(rampShade(0));
   });
 });

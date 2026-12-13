@@ -51,7 +51,7 @@
     const seen = new Set(pieces.map((p) => p.status));
     if (seen.size < 2) return [];
     return [
-      { label: STATUS.authoritative, swatch: "line", tone: "var(--ink-0)" },
+      { label: STATUS.authoritative, swatch: "line", tone: "var(--chart-line)" },
       { label: STATUS.provisional, swatch: "dash", tone: "var(--ink-1)" },
     ];
   });
@@ -99,10 +99,10 @@
 </Frame>
 
 <style>
-  .step { stroke: var(--ink-0); stroke-width: 2.5; stroke-linecap: round; }
+  .step { stroke: var(--chart-line); stroke-width: 2.5; stroke-linecap: round; }
   .step.provisional { stroke: var(--ink-1); stroke-width: 2; stroke-dasharray: 5 4; stroke-linecap: butt; }
   .riser { stroke: var(--ink-3); stroke-width: 1; }
-  .start { fill: var(--ink-0); stroke: var(--surface); stroke-width: 1.5; }
+  .start { fill: var(--chart-line); stroke: var(--surface); stroke-width: 1.5; }
   .start.provisional { fill: var(--surface); stroke: var(--ink-1); stroke-width: 1.6; }
   .hit { cursor: crosshair; }
 </style>

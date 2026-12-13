@@ -2,10 +2,10 @@
   // A row of legend entries, at most three on a card. Each item: { label, swatch } where swatch is one
   // of line · thin · dash · box · outline · hatch · ramp, plus an optional `tone` (a CSS colour; ink by
   // default). Identity is never colour alone: every swatch has its own shape. A hatch is a box striped
-  // with the card's own colour, what a chart draws as estimated; a ramp reads "Less", the ink ramp's
+  // with the card's own colour, what a chart draws as estimated; a ramp reads "Less", the ramp's
   // shades (stats/scale.js), then its label.
   import Hatch from "./Hatch.svelte";
-  import { inkRamp } from "../../stats/scale.js";
+  import { rampShade } from "../../stats/scale.js";
 
   let { items = [] } = $props();
   const uid = $props.id();
@@ -17,7 +17,7 @@
       {#if item.swatch === "ramp"}
         Less
         <svg width="38" height="10" viewBox="0 0 38 10">
-          {#each [0, 1 / 3, 2 / 3, 1] as t, k}<rect x={k * 9.5 + 0.5} y="1" width="8" height="8" rx="1.5" fill={inkRamp(t)} />{/each}
+          {#each [0, 1 / 3, 2 / 3, 1] as t, k}<rect x={k * 9.5 + 0.5} y="1" width="8" height="8" rx="1.5" fill={rampShade(t)} />{/each}
         </svg>
       {:else}
         <svg width="18" height="10" viewBox="0 0 18 10">

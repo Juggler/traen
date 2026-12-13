@@ -1,72 +1,14 @@
 /* traen's design tokens: the one place a colour, typeface, size, radius, space or motion value
-   is named (m003 ARCH-001). Chosen by the owner at gate 1a on 2026-10-03 ("C tuned") from the
-   brief in docs/design/brief.txt:
-   cool white and soft silver, deep black ink, a small orange accent, one grotesque family at two
-   widths. tokens.pairs.json declares every colour pair the screens use, and the
-   ui-token-contrast guard holds each to its WCAG minimum. */
+   is named (m003 ARCH-001). The type, sizes, radii, spaces and motion were chosen by the owner at
+   gate 1a on 2026-10-03 ("C tuned") from the brief in docs/design/brief.txt: one grotesque family
+   at two widths. The colours come in palettes (D283), so a look can be swapped and tried without
+   touching a screen. The first block holds what every palette shares, and never a colour. Each
+   palette is one block, :root[data-palette="<name>"], and declares every colour token, the same
+   names in each; the default's block also names bare :root, so the screens wear it before any
+   script runs. palette.js lists the palettes in this order and sets the attribute
+   (?palette=<name> tries one in this browser). tokens.pairs.json declares every colour pair the
+   screens use, and the ui-token-contrast guard holds each to its WCAG minimum in every palette. */
 :root {
-  /* surfaces */
-  --app-bg:#F5F6F7; --sidebar:#FFFFFF; --surface:#FFFFFF; --surface-2:#F0F2F4;
-  /* ink */
-  --ink-0:#131518; --ink-1:#24272D; --ink-2:#4D535D; --ink-3:#626974;
-  /* lines: border-1, divider and border-2 only decorate; a control's edge is border-control (3:1) */
-  --border-1:#E4E7EB; --divider:#E9ECEF; --border-2:#C9CED5; --border-control:#7F8691;
-  /* accent: the fill marks the primary action, a selected state and one chart mark. White on the
-     fill only for bold labels of 18.66 px or more (3.58:1). The text accent is orange text on any
-     surface or tint, and the fill behind a small white label (6.24:1). */
-  --accent:#F24E0D; --accent-press:#C9420B; --on-accent:#FFFFFF;
-  --accent-text:#AD390B; --accent-text-press:#8F2F09;
-  --accent-area:#F24E0D12; --accent-chip-bg:#F24E0D1F;
-  /* training zones, in the colours watches and training apps draw them in (grey, blue, green,
-     amber, red, as Garmin and Polar do), always beside the zone's name or figure. Z4 is a light
-     amber, so a red-green colour-blind reader tells it from the accent's red-orange (deutan ΔE 9.4,
-     where a darker ochre read the same); under 3:1 on the card, it relies on the name beside it.
-     Z3's green is deep, so it stays apart from Z4 in any vision. Validated as a set (dataviz
-     validator, 2026-12-05): every adjacent pair clears ΔE 12 under protan and deutan. The sixth rank
-     (Coggan's Z6, Friel's Z5c, the swim's Sprint, Garmin's Z7) is a deeper plum-red. */
-  --z1:#8A919B; --z2:#2E7CD3; --z3:#17763A; --z4:#D6A600; --z5:#C62F38; --z6:#7E1D3A;
-  /* the load chart: CTL, the longer average, a deep blue; ATL, the last days' load, a deep red; and
-     the TSB bars between them on one diverging scale (estimate_labels.TSB_BANDS, E-S195): blue where
-     the last days' load runs below the longer average, red above it, a pale grey near it, each arm
-     darker the further out, so the usual build sits in a light step and only the far ones are loud.
-     Never a traffic light: no green, and no zone, status or accent token. The three middle steps
-     sit under 3:1, so the band is also its height on the axis, the key's place and the tooltip's
-     words. Validated (dataviz validator, 2026-12-05): lightness falls from the grey middle out to
-     each end, and adjacent bands clear ΔE 11 under protan and deutan, 14 in normal vision. */
-  --load-ctl:#1F5FAE; --load-atl:#B8323A;
-  --tsb-far-below:#1F5FAE; --tsb-below:#7AA8E2; --tsb-near:#C3C7CC; --tsb-above:#E8877F; --tsb-far-above:#B8323A;
-  /* an activity's streams: heart rate red, power violet, pace or speed blue (the rest are ink) */
-  --stream-hr:#C62F38; --stream-power:#A1399E; --stream-speed:#2E7CD3;
-  /* status: never colour alone, always with a word or an icon */
-  --done:#2E7D5B; --done-soft:#2E7D5B26; --done-ink:#236047;
-  /* a finished session's card on Today */
-  --done-surface:#E2F0E7;
-  --partial:#A35F0A; --partial-soft:#A35F0A26;
-  --missed:#B03A2E; --missed-soft:#B03A2E24;
-  --pending-bar:#8A919B;
-  --warn:#8F530A; --warn-soft:#8F530A26;  /* "keep an eye on it": darker than partial, so it reads on the amber tints */
-  /* the strength series in charts; sport glyphs are drawn in ink */
-  --sport-strength:#6A619A;
-  /* charts and the intensity profile: secondary marks, and the faint contour lines */
-  --chart-2:#848B95; --contour:#1315180E;
-  /* a recorded illness's days behind a body chart (D221): a quiet ink tint, light enough that a night's
-     faint line keeps 3:1 over it; the band is named by its key and its readout, never by colour alone */
-  --ill-band:#13151810;
-  /* the Consistency calendar's day kinds (D282), each beside the ink ramp's shades of a training day: a
-     planned rest day a light blue, a day ill a violet; a missed day takes the missed state's red. Checked
-     against every shade of the ramp (dataviz validator's measures, 2026-12-13): in normal vision each kind
-     is OKLab ΔE 10 or more from every shade, and the kinds 20 or more from each other under protan and deutan
-     too; under protan the missed red comes within 6.2 of a middle shade. So each kind is named in the key
-     and the readout, never by colour alone. The rest blue sits under 3:1 on the card, as the light shades do. */
-  --day-rest:#7FB2F0; --day-ill:#7E5BBF;
-  /* elevation */
-  --shadow-card:0 1px 2px #1315180D, 0 10px 28px -6px #1315181A;
-  /* a switch's knob, lifted off its track */
-  --shadow-knob:0 1px 2px #00000040;
-  /* a bottom sheet over the screen: an upward shadow, and a light scrim that keeps the screen
-     above it readable (a chart's title and plot stay legible behind it) */
-  --shadow-sheet:0 -1px 2px #1315180D, 0 -12px 32px -8px #1315181F;
-  --scrim:#13151829;
   /* type: Archivo, one family; display at 62% width for screen titles, session titles and figures */
   --font-ui:"Archivo",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
   --font-display:"Archivo","Arial Narrow",sans-serif; --display-stretch:62%;
@@ -89,4 +31,126 @@
   /* a sheet sliding in over the screen, the one longer move (DESIGN.md, principle 8: 300 to 400 ms on
      the sheet's curve, which slows into its place); the Calendar's side sheet */
   --dur-sheet:340ms; --ease-sheet:cubic-bezier(0.32,0.72,0,1);
+}
+
+/* Mediterranean track, the default (the owner's pick, 2026-12-13; D283): warm white and soft apricot,
+   deep warm ink, a clay orange that marks the one action, and cerulean for the data. Each token's job
+   is said here once; the classic palette below fills the same jobs. Its sets were checked with the
+   dataviz validator's measures (WCAG contrast; OKLab ΔE in normal vision and under protan and deutan,
+   Machado 2009) on 2026-12-13, as the notes below give them. */
+:root, :root[data-palette="mediterranean"] {
+  /* surfaces: the page, the side and bottom navigation, cards, and a well inside a card */
+  --app-bg:#FAF6F0; --sidebar:#FFF3E6; --surface:#FFFFFF; --surface-2:#F5EEE5;
+  /* the navigation's current page: the side navigation's pill and its label, the bottom navigation's
+     tab label (each glyph takes the accent there); and a row under the pointer in the side navigation.
+     The owner's pill was #FFE0C2: a shade lighter, so the accent's glyph keeps 3:1 on it (3.03:1). */
+  --nav-current-bg:#FFE4CA; --nav-current-ink:#B23C0B; --nav-hover-bg:#FFFFFF;
+  /* ink: warm near-black to warm grey, each 5.2:1 or more on every surface above */
+  --ink-0:#1E1915; --ink-1:#2E2722; --ink-2:#5E544B; --ink-3:#6B6157;
+  /* lines: border-1, divider and border-2 only decorate; a control's edge is border-control (3:1) */
+  --border-1:#EDE4D8; --divider:#F0E8DD; --border-2:#DCCFBF; --border-control:#8A7E72;
+  /* accent, track clay: the fill marks the primary action, a selected state and one chart mark. White on
+     the fill only for bold labels of 18.66 px or more (3.70:1). The text accent is orange text on any
+     surface or tint, and the fill behind a small white label (5.93:1). */
+  --accent:#E85319; --accent-press:#C9440F; --on-accent:#FFFFFF;
+  --accent-text:#B23C0B; --accent-text-press:#93300A;
+  --accent-area:#E8531912; --accent-chip-bg:#E853191F;
+  /* training zones, in the colours watches and training apps draw them in (grey, blue, green, amber,
+     red, as Garmin and Polar do), always beside the zone's name or figure; the sixth rank (Coggan's Z6,
+     Friel's Z5c, the swim's Sprint, Garmin's Z7) a deep plum. The owner's pool blue and sunburst yellow,
+     deepened: Z2 a pool blue at 3.16:1 on the card. Z4 an amber under 3:1, which relies on the name
+     beside it: one at 3:1 reads as the clay accent to a red-green colour-blind reader (deutan ΔE 1 to 4),
+     this one ΔE 10.6 from it. Hard is a deep terracotta, not the accent itself, so a zone never reads as
+     "act here" (ΔE 14 from the accent in every vision). Adjacent zones ΔE 14 or more apart under protan
+     and deutan, 16 in normal vision. */
+  --z1:#8F857B; --z2:#0C9AD9; --z3:#3F7D20; --z4:#D9A404; --z5:#B42318; --z6:#6D1F4F;
+  /* the load chart: CTL, the longer average, a deep cerulean; ATL, the last days' load, a deep red; and
+     the TSB bars between them on one diverging scale (estimate_labels.TSB_BANDS, E-S195): blue where
+     the last days' load runs below the longer average, red above it, a pale warm grey near it, each arm
+     darker the further out, so the usual build sits in a light step and only the far ones are loud.
+     Never a traffic light: no green, and no zone, status or accent token. The three middle steps sit
+     under 3:1, so the band is also its height on the axis, the key's place and the tooltip's words.
+     Lightness falls from the grey middle out to each end (OKLab L 87, 71 and 70, 50 and 51), and
+     adjacent bands are ΔE 16 or more apart under protan and deutan, 20 in normal vision. */
+  --load-ctl:#0369A1; --load-atl:#B91C1C;
+  --tsb-far-below:#0369A1; --tsb-below:#5BA9E0; --tsb-near:#D8D2CA; --tsb-above:#E3806A; --tsb-far-above:#B91C1C;
+  /* an activity's streams: heart rate red, power violet, pace or speed blue (the rest are ink) */
+  --stream-hr:#B42318; --stream-power:#8E3B9E; --stream-speed:#0C9AD9;
+  /* status: never colour alone, always with a word or an icon */
+  --done:#2E7D5B; --done-soft:#2E7D5B26; --done-ink:#236047;
+  /* a finished session's card on Today */
+  --done-surface:#E2F0E7;
+  --partial:#A35F0A; --partial-soft:#A35F0A26;
+  --missed:#B03A2E; --missed-soft:#B03A2E24;
+  --pending-bar:#8C8279;
+  --warn:#8F530A; --warn-soft:#8F530A26;  /* "keep an eye on it": darker than partial, so it reads on the amber tints */
+  /* the strength and cross-training series in charts, the owner's teal; sport glyphs are drawn in ink */
+  --sport-strength:#0D9488;
+  /* charts: one series' bars and its line (the volume bars; a body figure's trend, this year, the
+     recent best efforts and the threshold's steps), secondary marks, the faint contour lines, and the
+     ramp a calendar of days or months shades into the card, from 14 % for the least to 90 % for the
+     most (stats/scale.js). The ramp is cerulean, not the owner's orange: an orange ramp read as the
+     accent on every cell, and today's ring in the accent stands out of a blue one. */
+  --chart-bar:#0284C7; --chart-line:#0284C7; --chart-2:#8C8279; --contour:#1E19150E; --ramp:#0369A1;
+  /* a recorded illness's days behind a body chart (D221): a quiet ink tint, light enough that a night's
+     faint line keeps 3:1 over it; the band is named by its key and its readout, never by colour alone */
+  --ill-band:#1E191510;
+  /* the Consistency calendar's day kinds (D282), each beside the ramp's shades of a training day: a
+     planned rest day sun yellow, a day ill a deep violet, a missed day the missed state's red. Each kind
+     is ΔE 17 or more from every shade of the ramp in normal vision and 11.8 or more under protan and
+     deutan, and the kinds 22 or more from each other in every vision; each is named in the key and the
+     readout too. The rest yellow sits under 3:1 on the card, as the light shades do. */
+  --day-rest:#FCD34D; --day-ill:#6B21A8;
+  /* elevation, in a warm shadow */
+  --shadow-card:0 1px 2px #3A22100D, 0 10px 28px -6px #3A221017;
+  /* a switch's knob, lifted off its track */
+  --shadow-knob:0 1px 2px #00000040;
+  /* a bottom sheet over the screen: an upward shadow, and a light scrim that keeps the screen
+     above it readable (a chart's title and plot stay legible behind it) */
+  --shadow-sheet:0 -1px 2px #3A22100D, 0 -12px 32px -8px #3A22101F;
+  --scrim:#1E191529;
+}
+
+/* Classic, the first palette ("C tuned", 2026-10-03): cool white and soft silver, deep black ink, a
+   small orange accent, and the data in ink and grey. The same tokens for the same jobs as above; the
+   notes here are what is particular to these values. */
+:root[data-palette="classic"] {
+  --app-bg:#F5F6F7; --sidebar:#FFFFFF; --surface:#FFFFFF; --surface-2:#F0F2F4;
+  /* the current page a raised grey row in ink */
+  --nav-current-bg:#F0F2F4; --nav-current-ink:#131518; --nav-hover-bg:#F0F2F4;
+  --ink-0:#131518; --ink-1:#24272D; --ink-2:#4D535D; --ink-3:#626974;
+  --border-1:#E4E7EB; --divider:#E9ECEF; --border-2:#C9CED5; --border-control:#7F8691;
+  /* white on the fill 3.58:1, on the text accent 6.24:1 */
+  --accent:#F24E0D; --accent-press:#C9420B; --on-accent:#FFFFFF;
+  --accent-text:#AD390B; --accent-text-press:#8F2F09;
+  --accent-area:#F24E0D12; --accent-chip-bg:#F24E0D1F;
+  /* Z4 a light amber, so a red-green colour-blind reader tells it from the accent's red-orange (deutan
+     ΔE 9.4, where a darker ochre read the same); Z3's green deep, so it stays apart from Z4 in any
+     vision. Validated as a set (dataviz validator, 2026-12-05): every adjacent pair clears ΔE 12 under
+     protan and deutan. */
+  --z1:#8A919B; --z2:#2E7CD3; --z3:#17763A; --z4:#D6A600; --z5:#C62F38; --z6:#7E1D3A;
+  /* validated (dataviz validator, 2026-12-05): lightness falls from the grey middle out to each end,
+     and adjacent bands clear ΔE 11 under protan and deutan, 14 in normal vision */
+  --load-ctl:#1F5FAE; --load-atl:#B8323A;
+  --tsb-far-below:#1F5FAE; --tsb-below:#7AA8E2; --tsb-near:#C3C7CC; --tsb-above:#E8877F; --tsb-far-above:#B8323A;
+  --stream-hr:#C62F38; --stream-power:#A1399E; --stream-speed:#2E7CD3;
+  --done:#2E7D5B; --done-soft:#2E7D5B26; --done-ink:#236047;
+  --done-surface:#E2F0E7;
+  --partial:#A35F0A; --partial-soft:#A35F0A26;
+  --missed:#B03A2E; --missed-soft:#B03A2E24;
+  --pending-bar:#8A919B;
+  --warn:#8F530A; --warn-soft:#8F530A26;
+  --sport-strength:#6A619A;
+  /* the data in ink and grey: the volume bars grey, one series' line and the ramp in ink */
+  --chart-bar:#8A919B; --chart-line:#131518; --chart-2:#848B95; --contour:#1315180E; --ramp:#131518;
+  --ill-band:#13151810;
+  /* a planned rest day a light blue, a day ill a violet. Checked against every shade of the ink ramp
+     (2026-12-13): in normal vision each kind is ΔE 10 or more from every shade, and the kinds 20 or
+     more from each other under protan and deutan too; under protan the missed red comes within 6.2 of
+     a middle shade. The rest blue sits under 3:1 on the card, as the light shades do. */
+  --day-rest:#7FB2F0; --day-ill:#7E5BBF;
+  --shadow-card:0 1px 2px #1315180D, 0 10px 28px -6px #1315181A;
+  --shadow-knob:0 1px 2px #00000040;
+  --shadow-sheet:0 -1px 2px #1315180D, 0 -12px 32px -8px #1315181F;
+  --scrim:#13151829;
 }

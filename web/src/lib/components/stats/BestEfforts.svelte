@@ -75,7 +75,7 @@
 </script>
 
 <Frame bind:w bind:h legend={[
-  { label: recent?.label ?? "Recent", swatch: "line", tone: "var(--ink-0)" },
+  { label: recent?.label ?? "Recent", swatch: "line", tone: "var(--chart-line)" },
   { label: "All time", swatch: "thin", tone: "var(--ink-2)" },
 ]}>
   <svg width={w} height={h} role="presentation">
@@ -112,10 +112,10 @@
   a:focus-visible .pt { stroke: var(--ink-0); stroke-width: 2.5; }
   a:focus-visible { outline: none; }
   .curve { fill: none; stroke-linejoin: round; }
-  .curve.recent { stroke: var(--ink-0); stroke-width: 2.5; }
+  .curve.recent { stroke: var(--chart-line); stroke-width: 2.5; }
   .curve.all { stroke: var(--ink-2); stroke-width: 1.2; }
   .pt { cursor: pointer; }
-  .pt.recent { fill: var(--ink-0); stroke: var(--surface); stroke-width: 1.5; }
+  .pt.recent { fill: var(--chart-line); stroke: var(--surface); stroke-width: 1.5; }
   .pt.all { fill: var(--surface); stroke: var(--ink-2); stroke-width: 1.2; }
   /* The effort the card's number speaks for: the chart's one highlight. */
   .pt.lead { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }

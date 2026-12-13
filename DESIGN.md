@@ -3,7 +3,8 @@
 The visual direction and the rules for every screen of the dashboard (`web/`). It rests on the
 approved [design brief](docs/design/brief.txt) ("the precision of a training instrument with the
 photographic character of an endurance field guide") and the values in
-[`tokens.css`](web/src/lib/tokens.css), chosen by the owner on 2026-10-03 ("C tuned"). The brief
+[`tokens.css`](web/src/lib/tokens.css), chosen by the owner on 2026-10-03 ("C tuned"), its colours
+since 2026-12-13 in palettes (Colour, below). The brief
 predates the final design: where it puts a coach in the interface, read the plan's own words and
 the athlete's check-ins beside what they are about; there is no in-app coach and no chat. The
 rules code cites by number (the non-negotiables, the chart rules, the accessibility floor) are at
@@ -23,9 +24,11 @@ pool. Calm, dense where density helps, never decorated.
 
 - **Archivo at two widths.** The 62 % display width for screen titles, session titles and key
   figures; full width for text. The figures are the loudest thing on a screen.
-- **Cool white and silver, deep ink, one orange.** The accent marks the one action, a selection and
-  one chart mark. Among the states, green is done. Colour beyond that carries a meaning the athlete
-  already reads on a watch (zones, load), never decoration: see Colour below.
+- **A light page, deep ink, one orange.** The default palette, Mediterranean track (the owner,
+  12-13), is warm white and soft apricot with a clay orange; classic, the first, cool white and
+  silver with a red-orange. The accent marks the one action, a selection and one chart mark. Among
+  the states, green is done. Colour beyond that carries a meaning the athlete already reads on a
+  watch (zones, load) or marks the data, never decoration: see Colour below.
 - **Black-and-white photos with one orange item**, cut by a curve, on the session card and Today's
   cards only.
 - **The intensity profile**, the week's bars and the 0 to 10 check-in in two rows of 44 px buttons
@@ -94,10 +97,14 @@ pool. Calm, dense where density helps, never decorated.
   kind) takes the accent's thicker edge and tint and a bold label, so it never rests on colour alone; a
   view of the same figures (a range, a sport, an axis) is the segmented control, a white pill on a
   grey track; a part of a screen is a tab, in ink over an underline as wide as its word; the screen
-  you are on is the navigation's orange mark. Never a chip filled in ink.
-- **Colour** (the owner, 12-04: "a few more colours... where it makes sense"). Five jobs, each with
+  you are on is the navigation's current page, in its own ink and bold, its glyph or bar in the
+  accent. Never a chip filled in ink.
+- **Colour** (the owner, 12-04: "a few more colours... where it makes sense"). Six jobs, each with
   its own tokens, and everything else ink and grey:
   - *Act here*: the orange accent, as above.
+  - *Data*: one series' bars (`--chart-bar`) and line (`--chart-line`), and the ramp a calendar of
+    days or months shades by its total (`--ramp`): cerulean in Mediterranean, grey bars and ink in
+    classic. Never the accent, which keeps the one highlight, and never a meaning of its own.
   - *State*: done green, partial amber, missed red, "keep an eye on it" brown; always with a word or
     a mark.
   - *Intensity*: the zone colours watches and training apps use, grey, blue, green, amber, red, and a
@@ -117,11 +124,19 @@ pool. Calm, dense where density helps, never decorated.
     green); a drafted day has no band, its TSB a dashed line like the CTL and ATL above it.
   - *Streams*: an activity's heart rate red, power violet, pace or speed blue; cadence, elevation
     and the running dynamics ink.
-  Volumes, counts, the plan and every single-series chart stay ink and grey. The photographs stay
-  black and white with their one orange item: they are pictures, not data. Every set is checked
-  with the dataviz validator (adjacent colours apart under red-green colour blindness) and every
-  mark a reader needs clears 3:1, or carries its words beside it. The strongest colour goes to what
-  needs attention, never to the expected bulk.
+  Counts, the plan and a chart's secondary marks stay ink and grey. The photographs stay black and
+  white with their one orange item: they are pictures, not data. Every set is checked with the
+  dataviz validator (adjacent colours apart under red-green colour blindness) and every mark a
+  reader needs clears 3:1, or carries its words beside it. The strongest colour goes to what needs
+  attention, never to the expected bulk.
+- **Palettes** (the owner, 12-13: "no color is hardcoded, so we can easily switch and test
+  different colors later"; D283). Every colour is a token, and every colour token is declared in
+  each palette, one block of `tokens.css` each: Mediterranean track, the default, and classic.
+  `?palette=<name>` in the address tries a palette in that browser until `?palette=` clears it
+  (`palette.js`). A palette fills every job above, so a new one is a block of values, never a
+  screen change; `ui-token-contrast` holds every declared pair to its minimum in every palette, and
+  the page's own colours (theme-color, favicon, manifest, home-screen icons) follow the default
+  (`scripts/images/app_icons.py`, held by `ui-page-colours`).
 - **Charts and state.** The plan is drawn under what was done, in the quiet grey, with the minutes
   or the figures beside the marks; a state is a word or a shape as well as a colour; a week's
   count runs only to today; a body figure (HRV, resting HR, sleep) is read against the athlete's
@@ -136,8 +151,8 @@ nothing the app does not have is drawn (no search, "log workout", export, month 
 A phone is unchanged, and below 1280 px every screen keeps its one column.
 
 - **The frame.** From 721 px the side navigation replaces the tab bar: the wordmark, then each page as
-  its glyph (the tab bar's) and its name; the page you are on a raised row in bold, its glyph given to
-  the accent's dot. The header band holds the screen title (or Back), the freshness stamp and Sync, an
+  its glyph (the tab bar's) and its name; the page you are on a pill in bold, its glyph in the
+  accent. The header band holds the screen title (or Back), the freshness stamp and Sync, an
   outlined button, over a hairline as wide as the content (`TopBar`); the band takes the content's
   scrollbar gutters, so its edges are the content's at every width (`AppShell`).
 - **Widths** (`desk.js`): from 1280 px Today reads at 1840 px, the Plan at 1440, a session and an
@@ -194,8 +209,9 @@ a chat persona.
 
 ### The non-negotiables
 
-1. **Cool white and soft silver, deep black ink.** The page is `--app-bg`, cards `--surface`, a
-   well inside them `--surface-2`. Photographs are black and white with one small muted-orange
+1. **A light page and deep ink, in the palette's tones.** The page is `--app-bg`, cards
+   `--surface`, a well inside them `--surface-2`: Mediterranean's warm white and apricot by default,
+   classic's cool white and silver. Photographs are black and white with one small muted-orange
    item, so they add no colour beyond the accent.
 2. **The orange accent is selective** (Colour, above). White text sits on it only as a bold label
    of 18.66 px or more; orange text, and a fill behind a small white label, use `--accent-text`.
@@ -220,8 +236,8 @@ Stats draws with a small SVG kit (`web/src/lib/components/stats/`). Every chart 
    season plan is on the Plan screen, on no chart.
 4. **No verdicts the data cannot carry.** CTL/ATL/TSB keep their "description of training, not
    fitness" label; nothing reads "on track"; ACWR and ramp have no safe zones.
-5. **One highlight per chart**, in the orange accent; colour beyond it only where it carries a
-   meaning (Colour, above). A load figure never wears a traffic light.
+5. **One highlight per chart**, in the orange accent; colour beyond it only for the data's own
+   marks or where it carries a meaning (Colour, above). A load figure never wears a traffic light.
 6. **Sports are told apart by glyph, label and position**, never by a rainbow.
 7. **One y-axis per chart.** Different units get their own panels.
 8. **No invented data**: no smoothing on daily data, no line bridging sparse readings, isolated
@@ -264,7 +280,7 @@ It applies to new and changed UI, and a screen you touch comes up to it.
 1. **Keyboard-operable**, focus visible.
 2. **Labelled**: icon-only controls carry an accessible name; inputs have labels.
 3. **Contrast**: text 4.5:1, large text and non-text UI 3:1 (`ui-token-contrast` checks each pair
-   in `tokens.pairs.json`; declare a new pair when a component composes one).
+   in `tokens.pairs.json` in every palette; declare a new pair when a component composes one).
 4. **Colour is never the sole carrier of meaning.**
 5. **Reduced motion respected** (principle 8; `app.css` stops it all under
    `prefers-reduced-motion`).

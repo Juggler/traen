@@ -61,9 +61,9 @@
   // shorter ranges the same card draws each night under a 7-day line.
   const legend = $derived(average ? [
     { label: "Each night", swatch: "thin", tone: "var(--chart-2)" },
-    { label: "7-day", swatch: "line", tone: "var(--ink-0)" },
+    { label: "7-day", swatch: "line", tone: "var(--chart-line)" },
     ...(baseline ? [{ label: "Baseline", swatch: "dash", tone: "var(--ink-2)" }] : []),
-  ] : data.weeklyMeans ? [{ label: "Weekly mean", swatch: "line", tone: "var(--ink-0)" }] : []);
+  ] : data.weeklyMeans ? [{ label: "Weekly mean", swatch: "line", tone: "var(--chart-line)" }] : []);
 
   const shown = (value) => {
     if (value == null) return "—";
@@ -138,8 +138,8 @@
 <style>
   .faint { fill: none; stroke: var(--chart-2); stroke-width: 1; stroke-linejoin: round; }
   .faint-dot { fill: var(--chart-2); }
-  .bold { fill: none; stroke: var(--ink-0); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
-  .bold-dot { fill: var(--ink-0); }
+  .bold { fill: none; stroke: var(--chart-line); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+  .bold-dot { fill: var(--chart-line); }
   .baseline { fill: none; stroke: var(--ink-2); stroke-width: 1.4; stroke-dasharray: 5 4; }
   .reading { fill: var(--ink-1); }
   /* Behind every mark, never over one: the band only shades the days, as quiet as a well. */

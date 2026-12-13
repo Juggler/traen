@@ -36,7 +36,7 @@
   ], { left: PAD.l, right: w }));
 
   const legend = $derived([
-    ...(weeks.some((wk) => wk.state === "past" && wk.done > 0) ? [{ label: "Done", swatch: "box", tone: "var(--pending-bar)" }] : []),
+    ...(weeks.some((wk) => wk.state === "past" && wk.done > 0) ? [{ label: "Done", swatch: "box", tone: "var(--chart-bar)" }] : []),
     ...(weeks.some((wk) => wk.planned > 0) ? [{ label: "Planned", swatch: "outline" }] : []),
     ...(weeks.some((wk) => wk.state === "current" && wk.done > 0) ? [{ label: "This week", swatch: "box", tone: "var(--accent)" }] : []),
   ]);
@@ -110,7 +110,7 @@
 </Frame>
 
 <style>
-  .done { fill: var(--pending-bar); }
+  .done { fill: var(--chart-bar); }
   /* The current week: the chart's one highlight. */
   .done.now { fill: var(--accent); }
   .planned { fill: none; stroke: var(--ink-1); stroke-width: 1.2; }

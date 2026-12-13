@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { KINDS, dayColor, dayRows } from "./Heatmap.svelte";
-import { inkRamp } from "../../stats/scale.js";
+import { rampShade } from "../../stats/scale.js";
 
 // A day as /api/stats serves it (traen/pages/dashboard/consistency.py, D282). Synthetic days.
 const day = (fields) => ({ date: "2026-09-22", value: null, kind: null, undone: 0, ...fields });
@@ -13,9 +13,9 @@ describe("a day's fill", () => {
     expect(dayColor(day({ kind: "rest" }), 100)).toBe("var(--day-rest)");
   });
 
-  it("is a training day's shade on the ink ramp, by its share of the scale's top", () => {
-    expect(dayColor(day({ kind: "training", value: 50 }), 100)).toBe(inkRamp(0.5));
-    expect(dayColor(day({ kind: "training", value: 250 }), 100)).toBe(inkRamp(1));
+  it("is a training day's shade on the ramp, by its share of the scale's top", () => {
+    expect(dayColor(day({ kind: "training", value: 50 }), 100)).toBe(rampShade(0.5));
+    expect(dayColor(day({ kind: "training", value: 250 }), 100)).toBe(rampShade(1));
   });
 
   it("is the empty well for a day not planned, today's sessions still to do and the padding", () => {

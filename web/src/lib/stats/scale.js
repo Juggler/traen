@@ -10,12 +10,13 @@ import { dayNumber } from "../dates.js";
 const DAY_MS = 86_400_000;
 
 /**
- * The shade of a share `t` (0 to 1) of a scale's top: the ink token mixed into the card from 14 % to
- * 90 %, Consistency's and Months by year's one ramp. Not the accent, which marks a chart's one highlight.
+ * The shade of a share `t` (0 to 1) of a scale's top: the ramp token (--ramp, each palette's own) mixed
+ * into the card from 14 % to 90 %, Consistency's and Months by year's one ramp. Not the accent, which
+ * marks a chart's one highlight.
  */
-export function inkRamp(t) {
+export function rampShade(t) {
   const share = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
-  return `color-mix(in srgb, var(--ink-0) ${Math.round(14 + 76 * share)}%, var(--surface))`;
+  return `color-mix(in srgb, var(--ramp) ${Math.round(14 + 76 * share)}%, var(--surface))`;
 }
 
 /** The ISO date for a `dayNumber` (dates.js). */

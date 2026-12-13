@@ -42,8 +42,8 @@
   const estimated = $derived(years.some((yr) => yr.estimated > 0));
   const legend = $derived([
     ...(years.some((yr) => !yr.partial && measured(yr) > 0)
-      ? [{ label: estimated ? "Measured" : "Done", swatch: "box", tone: "var(--pending-bar)" }] : []),
-    ...(estimated ? [{ label: "Estimated", swatch: "hatch", tone: "var(--pending-bar)" }] : []),
+      ? [{ label: estimated ? "Measured" : "Done", swatch: "box", tone: "var(--chart-bar)" }] : []),
+    ...(estimated ? [{ label: "Estimated", swatch: "hatch", tone: "var(--chart-bar)" }] : []),
     ...(years.some((yr) => yr.planned > 0) ? [{ label: "Planned", swatch: "outline" }] : []),
     ...(years.some((yr) => yr.partial && measured(yr) > 0) ? [{ label: "This year", swatch: "box", tone: "var(--accent)" }] : []),
   ].slice(0, 3));
@@ -104,9 +104,9 @@
 </Frame>
 
 <style>
-  .done { fill: var(--pending-bar); }
+  .done { fill: var(--chart-bar); }
   /* This year, so far: the chart's one highlight. */
   .done.now { fill: var(--accent); }
-  .estimated { fill: var(--pending-bar); }
+  .estimated { fill: var(--chart-bar); }
   .planned { fill: none; stroke: var(--ink-1); stroke-width: 1.2; }
 </style>

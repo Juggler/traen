@@ -1,6 +1,6 @@
 <script>
   // Months by year: a row per calendar year, this year at the top, January to December across, each
-  // month shaded by its total in the card's sport and measure on Consistency's ink ramp (not the
+  // month shaded by its total in the card's sport and measure on Consistency's ramp (not the
   // accent, which marks the one highlight: this month, so far, outlined). A month not yet begun is
   // empty; a month with nothing is the panel's grey. A month whose load is mostly on a flat per-hour
   // rate (load_basis duration, every swim) is striped, as Year by year stripes it. A tap or a hover reads the
@@ -8,7 +8,7 @@
   import Frame from "./Frame.svelte";
   import Hatch from "./Hatch.svelte";
   import Tip from "./Tip.svelte";
-  import { inkRamp } from "../../stats/scale.js";
+  import { rampShade } from "../../stats/scale.js";
   import { total } from "../../units.js";
   import { MON } from "../../dates.js";
   import { leave } from "../../stats/pointer.js";
@@ -32,12 +32,12 @@
   // A month's name where the cells have room for three letters, else its initial.
   const monthName = (m) => (cellW >= 24 ? MON[m] : MON[m][0]);
   const mostlyEstimated = (row, m) => (row.estimated?.[m] ?? 0) > 0 && row.estimated[m] >= 0.5 * row.months[m];
-  const shade = (value) => (value > 0 ? inkRamp(value / (top || 1)) : "var(--surface-2)");
+  const shade = (value) => (value > 0 ? rampShade(value / (top || 1)) : "var(--surface-2)");
 
   const legend = $derived([
     { label: "More", swatch: "ramp" },
     ...(rows.some((row) => row.months.some((_v, m) => mostlyEstimated(row, m)))
-      ? [{ label: "Mostly estimated", swatch: "hatch", tone: inkRamp(0.5) }] : []),
+      ? [{ label: "Mostly estimated", swatch: "hatch", tone: rampShade(0.5) }] : []),
     { label: "This month", swatch: "outline", tone: "var(--accent)" },
   ]);
 
