@@ -14,7 +14,9 @@
   // accessibility tree), so Tab cannot wander into a neighbour and scroll the reel. `immersive` strips
   // the card to its plot: a phone held sideways, where `detail` shows the sentence over it. `grid` is a
   // card in the wide screen's grid: one wide enough sets its chips beside its title and figure (DESIGN.md,
-  // "Desktop"), so it is shorter by their lines; the reel's cards keep them under, whatever the phone.
+  // "Desktop"), so it is shorter by their lines; the reel's cards keep them under, whatever the phone. `open`
+  // makes it a glance (a wide Today's): no chips, the choice Stats last kept, and "Open in Stats", which `open`
+  // answers, where the chips would stand.
   import { untrack } from "svelte";
   import ChartRenderer from "./ChartRenderer.svelte";
   import FigureBlock from "./FigureBlock.svelte";
@@ -23,7 +25,7 @@
     chipLines, chipRows, chosenOption, chosenRange, optionText, rememberChoice, rememberedChoice,
   } from "../stats/card.js";
 
-  let { meta, view, mounted = false, immersive = false, focal = true, detail = false, grid = false } = $props();
+  let { meta, view, mounted = false, immersive = false, focal = true, detail = false, grid = false, open = null } = $props();
   const uid = $props.id();
 
   let choice = $state(untrack(() => rememberedChoice(meta.id)));
@@ -57,7 +59,9 @@
           </div>
         {/if}
       </header>
-      {#if lines.length && !immersive}
+      {#if open}
+        <button type="button" class="open" onclick={open}>Open in Stats</button>
+      {:else if lines.length && !immersive}
         <!-- The rows wrap where the card is narrow, the ranges at the right end of their line; on a wide
              card they stand beside the title in the lines `chipLines` makes, else under it. -->
         <div class="chips">
@@ -143,6 +147,12 @@
   .line { display: contents; }
   .row { min-width: 0; max-width: 100%; }
   .ranges { margin-left: auto; }
+  /* A glance's way to Stats: the Season card's "Open plan", at the top right whatever the card's width. */
+  .top:has(> .open) { flex-direction: row; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
+  .open { flex: none; min-height: 44px; margin-top: calc(-1 * var(--space-2)); padding: 0 var(--space-1);
+          background: none; border: none; cursor: pointer; font: 600 var(--fs-ui) var(--font-ui); color: var(--ink-0);
+          text-decoration: underline; text-underline-offset: 3px; }
+  .open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* A card of the wide screen's grid is its own container, so the chips follow the card's width, never the
      window's: a card in a narrow column keeps them under, as the phone does. */

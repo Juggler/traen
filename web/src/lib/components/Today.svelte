@@ -33,7 +33,7 @@
   import { completionLocked, doneAsPlanned, isExecuted, weekCompletion } from "../status.js";
   import { comingUp, todayLayout } from "../todayView.js";
   import { isCard } from "../stats/card.js";
-  import { DESK_QUERY, WIDE_QUERY, WIDER_QUERY, WIDEST_QUERY, todayColumns } from "../desk.js";
+  import { TODAY_QUERIES, todayColumns } from "../desk.js";
 
   // `snap`: App's Stats read, asked for while a window is wide enough for Stats' cards here (`snapFailed`:
   // it failed, with nothing to show); `hasPlan`: the plan has items, so it may have a season; `refreshVersion`:
@@ -96,10 +96,10 @@
   // announced); on a quiet day their empty slot gives back the page's gap.
   const quiet = $derived(!(inbox.items ?? []).length && !inbox.error);
 
-  // A desktop's columns, by the window's width (desk.js: two from 1280 px, then up to five), each a stack of
+  // A desktop's columns, by the window's width (desk.js: two from 1280 px, then up to six), each a stack of
   // the cards `todayLayout` gives it (todayView.js). Below 1280 px, the phone's one column. The markup follows
   // them, not only the style, so the order a keyboard and a screen reader walk is the order on screen.
-  const queries = new Map([DESK_QUERY, WIDE_QUERY, WIDER_QUERY, WIDEST_QUERY].map((q) => [q, new MediaQuery(q)]));
+  const queries = new Map(TODAY_QUERIES.map((q) => [q, new MediaQuery(q)]));
   const count = $derived(todayColumns((q) => queries.get(q).current));
   const desk = $derived(count > 1);
   // What comes next, where a desktop has the room for it (a phone has the week's strip and the Calendar).
@@ -366,8 +366,8 @@
   .page.desk { max-width: var(--column, 100%); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
                align-items: start; gap: var(--space-5); }
   /* A card a wider window adds, its place held as tall as it will be while its code and read arrive. */
-  .hold.chart { height: 404px; }
-  .hold.season { height: 330px; }
+  .hold.chart { height: 416px; }
+  .hold.season { height: 344px; }
   /* No gap of its own: the check-ins' live region is mounted even when empty, and a gap after it put
      12 px more above the first card than between any other two (Inbox spaces its error from its cards). */
   .checkins { display: flex; flex-direction: column; min-width: 0; }

@@ -1138,8 +1138,11 @@ class WeekSummaryView(BaseModel):
 
 
 class TodayPlan(BaseModel):
-    """Today's week and the next session. ``current_week`` is the athlete's present ISO week, with
-    or without a stored row, and ``weeks`` holds that one week (no sessions where it has no row)."""
+    """Today's week and the sessions after today. ``current_week`` is the athlete's present ISO week,
+    with or without a stored row, and ``weeks`` holds that one week (no sessions where it has no row).
+    ``upcoming`` is the sessions dated after today in the weeks Today reads (the present one, the next
+    and the next session's), in date order, at most ``UPCOMING`` (plan_view.py); ``next_session`` is its
+    first, however far ahead."""
 
     model_config = ConfigDict(extra="forbid")
     today: date
@@ -1147,6 +1150,7 @@ class TodayPlan(BaseModel):
     available_weeks: list[str] = Field(default_factory=list)
     weeks: list[WeekSummaryView] = Field(default_factory=list)
     next_session: SessionSummary | None = None
+    upcoming: list[SessionSummary] = Field(default_factory=list)
 
 
 class CalendarPayload(BaseModel):

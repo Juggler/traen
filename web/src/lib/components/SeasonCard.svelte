@@ -59,7 +59,7 @@
 
 <style>
   .card { padding: var(--space-4) var(--space-5) var(--space-3); }
-  .hold { height: 330px; }
+  .hold { height: 344px; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: 44px;
           margin-top: calc(-1 * var(--space-2)); }
   .h { margin: 0; font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }

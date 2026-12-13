@@ -170,17 +170,20 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   px, each step adding the cards its column holds, in this order of worth (`todayLayout`, todayView.js).
   The day's column always leads: its sessions or its rest card, the check-ins, the daily work and
   Overnight (the phone's order). From 1280 px two columns, the second the week, Coming up and recent
-  activities. From 1600 three: the week and recent; then Coming up and the load's curve (Stats' CTL, ATL
-  and TSB card). From 2080 four: the season under Coming up, the weekly volume under the load. From 2560
-  five: the intensity and the HRV. Coming up is the desktop's own card: up to five planned sessions after
-  today, from this week and the plan's next session (what Today already loads), daily work included, none
-  done or missed. The season is the Plan's, at a glance: how long until the A race (else the next goal),
-  the season's line, the phase today is in and its week, the next phase, the other goals ahead, and "Open
-  plan". A chart is Stats' own card from Stats' own read, its chips shared with Stats; it and the season
-  load only on a window wide enough for them, and a card with nothing to show leaves its column, and a
-  column with none is not drawn. The load comes first because the dose is what the plan and its Claude
-  steer by (AGENTS.md, "Give Claude the right data"), the season next because it says what the dose is
-  for, then the volume behind the load, the intensity and the body's answer.
+  activities. From 1600 three: the week and recent; then Coming up and the season. From 2080 four: the
+  load's curve (Stats' CTL, ATL and TSB card) and the weekly volume. From 2560 five: the intensity and the
+  long sessions. From 3040 six: the plan's completion and the thresholds. Coming up is the desktop's own
+  card: up to five planned sessions after today, on into the next week (the payload's `upcoming`), daily
+  work included, none done or missed. The season is the Plan's, at a glance: how long until the A race
+  (else the next goal), the season's line, the phase today is in and its week, the next phase, the other
+  goals ahead, and "Open plan". A chart is Stats' own card from Stats' own read, as a glance: no chips, the
+  choice Stats last kept for it, and "Open in Stats" to that card. It and the season load only on a window
+  wide enough for them; a card with nothing to show leaves its column, and a column with none is not
+  drawn. What the day needs leads, then what comes next and what it is for (the season), then the dose the
+  plan and its Claude steer by (AGENTS.md, "Give Claude the right data"), the volume behind it, the
+  intensity and the long sessions, the plan kept and the thresholds. Overnight says the HRV, so no chart
+  repeats it. A blind panel of three reviewers (12-13) agreed on that order, on a sixth column at 3440 px
+  rather than five stretched, and on glance cards.
 - **The Plan**: two columns from an 880 px page: what is due and the season with its weeks; what is in
   force, the open hypotheses and the changes. From 1500 px three (what is in force stands alone), from
   2100 four (the weeks stand alone), so no column is narrower than about 480 px. A plan with only one of

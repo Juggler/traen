@@ -14,9 +14,10 @@ screen"): what layout and navigation do, which the component tests cannot see.
   card where it was tapped, and the next visit folds it over an answer that is not clipped.
 - On a desktop (DESIGN.md, "Desktop") the cards stand in columns across the window's width, one more at each
   step (`todayLayout`, todayView.js): two from 1280 px (the day and Overnight; the week, Coming up and recent),
-  three from 1600 (the day and Overnight; the week and recent; Coming up and Stats' CTL, ATL and TSB), four
-  from 2080 (the season under Coming up, the weekly volume under the load), five from 2560 (the intensity and
-  the HRV), each a stack 16 px apart, 24 px between columns, top-aligned and as tall as its own cards, no
+  three from 1600 (the day and Overnight; the week and recent; Coming up and the season), four from 2080
+  (Stats' CTL, ATL and TSB and the weekly volume), five from 2560 (the intensity and the long sessions), six
+  from 3040 (the plan's completion and the thresholds), each a stack 16 px apart, 24 px between columns,
+  top-aligned and as tall as its own cards, no
   column narrower than 400 px; below 1280 px the phone's one 640 px column. Coming up's rows open their
   sessions.
 
@@ -192,11 +193,14 @@ def test_an_answer_keeps_the_check_in_where_it_was_tapped_and_the_next_visit_fol
 _DAY = ["ul.days", "article[data-inbox-item]", "#overnight-h"]
 _WEEK = ["section.week", ":has(> .caprow)"]
 _LOAD = ["[data-view='load.trajectory']", "[data-view='load.weekly']"]
+_NEXT = ["#coming-h", "#season-h"]
 _COLUMNS = {
     1280: [_DAY, ["section.week", "#coming-h", ":has(> .caprow)"]],
-    1600: [_DAY, _WEEK, ["#coming-h", "[data-view='load.trajectory']"]],
-    2080: [_DAY, _WEEK, ["#coming-h", "#season-h"], _LOAD],
-    2560: [_DAY, _WEEK, ["#coming-h", "#season-h"], _LOAD, ["[data-view='int.weekly']", "[data-view='well.hrv']"]],
+    1600: [_DAY, _WEEK, _NEXT],
+    2080: [_DAY, _WEEK, _NEXT, _LOAD],
+    2560: [_DAY, _WEEK, _NEXT, _LOAD, ["[data-view='int.weekly']", "[data-view='vol.longest']"]],
+    3040: [_DAY, _WEEK, _NEXT, _LOAD, ["[data-view='int.weekly']", "[data-view='vol.longest']"],
+           ["[data-view='plan.completion']", "[data-view='perf.threshold_history']"]],
 }
 
 _COLUMN_BOXES = """(cols) => cols.map((col) => {
@@ -209,7 +213,7 @@ def _desk(page_factory, width: int):
     return page_factory(viewport={"width": width, "height": 1000}, reduced_motion="reduce")
 
 
-@pytest.mark.parametrize("width", [1280, 1600, 1920, 2080, 2560, 3440])
+@pytest.mark.parametrize("width", [1280, 1600, 1920, 2080, 2560, 3040, 3440])
 def test_a_desktop_stands_todays_cards_in_columns_of_stacks(page_factory, dashboard_url, shared_seed, width):
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
     page = _desk(page_factory, width)

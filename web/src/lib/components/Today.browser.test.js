@@ -6,7 +6,7 @@ import { activityStore } from "../activity.svelte.js";
 import { resetShoeWrites, shoeWrites } from "../shoes.svelte.js";
 import { grey, planned, soft } from "../fixtures/shoes.js";
 import { json } from "../testing.js";
-import { DESK_QUERY, WIDE_QUERY, WIDER_QUERY, WIDEST_QUERY } from "../desk.js";
+import { TODAY_QUERIES } from "../desk.js";
 import { sessionNav } from "../sessionNav.svelte.js";
 import { inbox } from "../inbox.svelte.js";
 import { auth } from "../auth.svelte.js";
@@ -202,20 +202,23 @@ describe("a run's shoe line", () => {
 describe("Today on a desktop (DESIGN.md, Desktop)", () => {
   // A window as wide as `queries` say (desk.js's), as matchMedia answers them; jsdom draws no layout, so where
   // the columns stand and that they are top-aligned is the e2e test's (test_today_screen.py).
-  const windowFor = (...queries) => vi.stubGlobal("matchMedia", vi.fn((query) => ({
-    matches: queries.includes(query), media: query, addEventListener() {}, removeEventListener() {},
+  const windowFor = (columns) => vi.stubGlobal("matchMedia", vi.fn((query) => ({
+    matches: TODAY_QUERIES.slice(0, columns - 1).includes(query), media: query, addEventListener() {}, removeEventListener() {},
   })));
   const readiness = { as_of: "2026-11-19", read_day: "2026-11-19", summary: "HRV, resting HR and sleep are within your usual range.",
                       metrics: [{ key: "hrv", label: "HRV", value: "60 ms" }] };
   const mobility = run("s_mob0000001", "2026-11-19", { title: "Hip mobility", duration_min: 10 });
-  const thursday = () => ({ today: "2026-11-19", current_week: "2026-W47", available_weeks: ["2026-W47"],
-    next_session: run("s_fri0000001", "2026-11-20"),
-    weeks: [week("2026-W47", "2026-11-16", "2026-11-22", { sessions: [
+  const thursday = () => {
+    const sessions = [
       run("s_thu0000001", "2026-11-19", { status: "today", title: "Tempo run" }), mobility,
       run("s_fri0000001", "2026-11-20", { title: "Sweet-spot ride", sport: "bike", duration_min: 90, key: true }),
       run("s_sat0000001", "2026-11-21", { title: "Long run", duration_min: 100 }),
       run("s_sat0000002", "2026-11-21", { title: "Ankle routine", duration_min: 10 }),
-    ] })] });
+    ];
+    const upcoming = sessions.filter((x) => x.date > "2026-11-19");
+    return { today: "2026-11-19", current_week: "2026-W47", available_weeks: ["2026-W47"], next_session: upcoming[0], upcoming,
+             weeks: [week("2026-W47", "2026-11-16", "2026-11-22", { sessions })] };
+  };
   // Two recorded activities, so the recent activities' card is drawn.
   const recorded = [1, 2].map((i) => ({ key: `70${i}`, sport: "run", title: `Run ${i}`, date: "2026-11-18",
                                         duration_min: 40, distance_km: 8 }));
@@ -241,7 +244,8 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
   afterEach(() => { inbox.items = []; sessionNav.openId = null; auth.email = null; auth.checked = false; });
   // Stats' cards as the snapshot carries them, each one option with its number and sentence and no plot.
   const card = (value) => ({ options: [{ key: "all", chips: {}, value, unit: null, caption: null, takeaway: `Reads ${value}.`, plot: null }] });
-  const snap = { views: Object.fromEntries(["load.trajectory", "load.weekly", "int.weekly", "well.hrv"].map((id, i) => [id, card(String(i))])) };
+  const CHARTS = ["load.trajectory", "load.weekly", "int.weekly", "vol.longest", "plan.completion", "perf.threshold_history"];
+  const snap = { views: Object.fromEntries(CHARTS.map((id, i) => [id, card(String(i))])) };
   const mounted = async (plan, ready = readiness, extra = {}) => {
     app = mount(Today, { target, props: { plan, readiness: ready, hasPlan: true, ...extra } });
     flushSync();
@@ -255,33 +259,51 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
   const DAY = ["Thu 19 Nov", "days", "check-ins", "Daily work", "Overnight"];
 
   it("from 1280 px: the day and Overnight, then the week, coming up and recent", async () => {
-    windowFor(DESK_QUERY);
+    windowFor(2);
     await mounted(thursday(), readiness, { snap });
     expect(columns()).toEqual([DAY, ["This week", "Coming up", "Recent activities"]]);
   });
 
-  it("from 1600 px: the day and Overnight, the week, then what comes next and the load's curve", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY);
+  it("from 1600 px: the day and Overnight, the week, then what comes next and the season", async () => {
+    windowFor(3);
     await mounted(thursday(), readiness, { snap });
-    await vi.waitFor(() => expect(columns()).toEqual([DAY, ["This week", "Recent activities"], ["Coming up", "CTL, ATL, TSB"]]));
+    await vi.waitFor(() => expect(columns()).toEqual([DAY, ["This week", "Recent activities"], ["Coming up", "Season"]]));
   });
 
-  it("from 2080 px a fourth column: the season under coming up, the weekly volume under the load", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY, WIDER_QUERY);
+  it("from 2080 px a fourth column: the load's curve and the weekly volume", async () => {
+    windowFor(4);
     await mounted(thursday(), readiness, { snap });
     await vi.waitFor(() => expect(columns()).toEqual([DAY, ["This week", "Recent activities"], ["Coming up", "Season"],
                                                       ["CTL, ATL, TSB", "Weekly volume"]]));
   });
 
-  it("from 2560 px a fifth: the intensity and the HRV", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY, WIDER_QUERY, WIDEST_QUERY);
+  it("from 2560 px a fifth, the intensity and the long sessions; from 3040 px a sixth, the plan's completion and the thresholds", async () => {
+    windowFor(5);
     await mounted(thursday(), readiness, { snap });
-    await vi.waitFor(() => expect(columns()).toEqual([DAY, ["This week", "Recent activities"], ["Coming up", "Season"],
-                                                      ["CTL, ATL, TSB", "Weekly volume"], ["Intensity", "HRV"]]));
+    await vi.waitFor(() => expect(columns().slice(3)).toEqual([["CTL, ATL, TSB", "Weekly volume"], ["Intensity", "Long sessions"]]));
+    await unmount(app);
+    windowFor(6);
+    await mounted(thursday(), readiness, { snap });
+    await vi.waitFor(() => expect(columns().slice(3)).toEqual([["CTL, ATL, TSB", "Weekly volume"], ["Intensity", "Long sessions"],
+                                                               ["Plan completion", "Thresholds"]]));
+  });
+
+  it("a chart here is a glance: no chips, and Open in Stats goes to that card", async () => {
+    windowFor(4);
+    const chipped = { ...card("7"), rows: [{ key: "sport", label: "Sport" }],
+                      options: [{ ...card("7").options[0], chips: { sport: "all" } }] };
+    await mounted(thursday(), readiness, { snap: { views: { ...snap.views, "load.weekly": chipped } } });
+    await vi.waitFor(() => expect(target.querySelector("[data-view='load.weekly']")).toBeTruthy());
+    const weekly = target.querySelector("[data-view='load.weekly']");
+    expect(weekly.querySelector("[role=radiogroup], .chips")).toBeNull();
+    const open = [...weekly.querySelectorAll("button")].find((b) => b.textContent === "Open in Stats");
+    open.click();
+    expect(window.location.hash).toBe("#/stats/load.weekly");
+    window.location.hash = "";
   });
 
   it("the season: how long to the A race, the phase today is in and its week, the next phase, the other goals", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY, WIDER_QUERY);
+    windowFor(3);
     await mounted(thursday(), readiness, { snap });
     await vi.waitFor(() => expect(target.querySelector("#season-h")).toBeTruthy());
     const card = target.querySelector("[aria-labelledby=season-h]");
@@ -293,16 +315,16 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
   });
 
   it("charts hold their place until Stats' read lands, then draw; a failed read leaves them out", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY);
+    windowFor(4);
     await mounted(thursday());
-    await vi.waitFor(() => expect(columns()[2]).toEqual(["Coming up", "hold"]));
+    await vi.waitFor(() => expect(columns()[3]).toEqual(["hold", "hold"]));
     await unmount(app);
     await mounted(thursday(), readiness, { snapFailed: true });
-    expect(columns()).toEqual([DAY, ["This week", "Recent activities"], ["Coming up"]]);
+    await vi.waitFor(() => expect(columns()).toEqual([DAY, ["This week", "Recent activities"], ["Coming up", "Season"]]));
   });
 
   it("a plan with no season, or no plan items, draws no season card", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY, WIDER_QUERY);
+    windowFor(3);
     planPage.season = null;
     await mounted(thursday(), readiness, { snap });
     await vi.waitFor(() => expect(columns()[2]).toEqual(["Coming up"]));
@@ -319,7 +341,7 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
   });
 
   it("coming up lists the sessions after today, their day, time, distance and key, each opening its session", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY);
+    windowFor(3);
     await mounted(thursday(), readiness, { snap });
     const rows = [...target.querySelectorAll("[aria-labelledby=coming-h] .crow")];
     expect(rows.map((r) => r.querySelector(".cttl").textContent))
@@ -330,20 +352,32 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
     expect(sessionNav.openId).toBe("s_sat0000001");
   });
 
-  it("a column left with no card is not drawn: no coming up and no Stats cards at 1600 px gives two", async () => {
-    windowFor(DESK_QUERY, WIDE_QUERY);
+  it("on the week's last day coming up runs on into the next week", async () => {
+    windowFor(2);
+    const plan = thursday();
+    plan.today = "2026-11-22";
+    plan.upcoming = [run("s_mon0000001", "2026-11-23", { title: "Easy run" }), run("s_tue0000001", "2026-11-24", { title: "Intervals" })];
+    await mounted(plan, readiness, { snap });
+    expect([...target.querySelectorAll("[aria-labelledby=coming-h] .cttl")].map((el) => el.textContent))
+      .toEqual(["Easy run, Run", "Intervals, Run"]);
+  });
+
+  it("a column left with no card is not drawn: no coming up, season or Stats cards at 2080 px gives two", async () => {
+    windowFor(4);
+    planPage.season = null;
     const plan = thursday();
     plan.next_session = null;
+    plan.upcoming = [];
     plan.weeks[0].sessions = plan.weeks[0].sessions.slice(0, 2);
     await mounted(plan, null, { snapFailed: true });
     expect(target.querySelector("#coming-h")).toBeNull();
-    expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work"], ["This week", "Recent activities"]]);
+    await vi.waitFor(() => expect(columns()).toEqual([["Thu 19 Nov", "days", "check-ins", "Daily work"], ["This week", "Recent activities"]]));
     expect(target.querySelector(".page").style.getPropertyValue("--cols")).toBe("2");
   });
 
   it("a window resized across the steps moves the cards, never the day's check-ins", async () => {
     // A window whose width the test sets: matchMedia answers from it, and tells its listeners when it changes.
-    let width = 2600;
+    let width = 3100;
     const listeners = new Set();
     const minOf = (query) => Number(query.match(/min-width: (\d+)px/)[1]);
     vi.stubGlobal("matchMedia", vi.fn((query) => ({
@@ -354,7 +388,9 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
     inbox.items = [{ id: "q_knee", kind: "scale_0_10", title: "Left knee pain 0-10?", body: null, answer: null, answered: false }];
     await mounted(thursday(), readiness, { snap });
     const checkIn = target.querySelector("[data-inbox-item=q_knee]");
-    await vi.waitFor(() => expect(columns()).toHaveLength(5));
+    await vi.waitFor(() => expect(columns()).toHaveLength(6));
+    resize(2600);
+    expect(columns()).toHaveLength(5);
     resize(1700);
     expect(columns()).toHaveLength(3);
     resize(1400);
@@ -366,7 +402,7 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
   });
 
   it("before the first plan: the day's column alone, its check-ins under it, as wide as a phone's", () => {
-    windowFor(DESK_QUERY, WIDE_QUERY, WIDER_QUERY, WIDEST_QUERY);
+    windowFor(6);
     app = mount(Today, { target, props: { plan: null } });
     flushSync();
     expect(columns()).toEqual([["No plan yet", "check-ins"]]);

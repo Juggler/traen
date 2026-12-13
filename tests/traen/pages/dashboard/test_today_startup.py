@@ -105,6 +105,23 @@ def test_today_stays_on_the_present_week_before_and_after_the_plan(seed_coach_db
     assert TodayPayload.model_validate_json(read.model_dump_json()) == read
 
 
+def test_upcoming_runs_on_into_the_next_week(seed_coach_db):
+    """The desktop's "Coming up" read only the present week and the next session, so on a week's last
+    days it held one row (the blind panel of 2026-12-13). ``upcoming`` holds the sessions after today
+    in the present week and the next, in date order, and the next session however far it is; never a
+    third week's."""
+    weeks = ("2026-W27", "2026-W28", "2026-W29")
+    seed_coach_db(weeks={iso: run_week(iso, f"s_{iso[-3:].lower()}0000001") for iso in weeks})
+    with open_session() as db, analytics_memo():
+        monday = build_today_payload(db, as_of=date(2026, 6, 29), generated_at=NOW).plan
+        saturday = build_today_payload(db, as_of=date(2026, 7, 4), generated_at=NOW).plan
+    assert [s.id for s in monday.upcoming] == ["s_w270000001", "s_w280000001"]
+    assert monday.next_session.id == "s_w270000001"
+    assert [w.iso_week for w in monday.weeks] == ["2026-W27"]
+    assert [s.id for s in saturday.upcoming] == ["s_w280000001"]
+    assert saturday.next_session.id == "s_w280000001"
+
+
 def test_the_present_week_without_a_row_and_no_later_session_is_a_valid_today_payload(seed_coach_db):
     """The opening read's latent failure: with the present week rowless and nothing later, the plan
     build returned the full ``PlanPayload`` even under ``summary_only``, which ``TodayPayload``

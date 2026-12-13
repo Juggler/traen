@@ -35,7 +35,8 @@
   import { planTab, setPlanTab } from "./lib/planTab.svelte.js";
   import { createScrollMemory } from "./lib/scrollMemory.js";
   import { MediaQuery } from "svelte/reactivity";
-  import { WIDE_QUERY } from "./lib/desk.js";
+  import { TODAY_QUERIES } from "./lib/desk.js";
+  import { CHARTS_FROM } from "./lib/todayView.js";
 
   // The screens nothing of Today needs load the first time they open, so the opening chunk is Today's:
   // Stats (the reel and its cards, the index; m003 TASK-013, ARCH-017), the Plan, the Profile and an
@@ -193,9 +194,9 @@
       onError: (e) => { if (current() && !todayRead) todayError = e; },
     });
   }, () => screen === "today" || !auth.checked);
-  // A Today wide enough for Stats' cards (desk.js, Today.svelte) reads Stats' snapshot too, after its own read
-  // and again on each refresh, so its cards and Stats share one read.
-  const todayCharts = new MediaQuery(WIDE_QUERY);
+  // A Today wide enough for Stats' cards (its `CHARTS_FROM` columns, todayView.js) reads Stats' snapshot too,
+  // after its own read and again on each refresh, so its cards and Stats share one read.
+  const todayCharts = new MediaQuery(TODAY_QUERIES[CHARTS_FROM - 2]);
   const snapshotResource = readResource(async (current) => {
     if (!auth.email) return false;
     const version = auth.version;
