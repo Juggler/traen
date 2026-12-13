@@ -357,19 +357,20 @@
          border-radius: var(--r-tag); background: var(--surface-2); font: 500 var(--fs-meta) var(--font-ui); color: var(--ink-1); }
   .why[hidden] { display: none; }
 
-  /* A wide screen: the same cards in a grid, the chapters as headings. The size control sets the
-     columns and the plots' height: Small at most three (three from 1600 px, two at 1280, DESIGN.md
-     "Desktop"), Medium at most two and Large one, so a narrower window may give a size the columns of
-     the one below it. A track is at least 416 px, which three take at 1600 px beside the side navigation
-     with a scrollbar, and for Small more than a quarter of the row (so a fourth never fits) or for Medium
-     at least half of it (less a pixel, so two always fit). The grid takes the whole width, as the top bar
-     does (desk.js), so its edges are the title's and Sync's on any screen. A card wide enough sets its
-     chips beside its title (ReelCard.svelte). Text and marks keep their size: a plot draws in CSS px
-     (Frame.svelte). */
-  .chapters { --grid-track: max(min(416px, 100%), calc((100% - 3 * var(--space-4)) / 4 + 1px)); --plot-h: 260px;
+  /* A wide screen: the same cards in a grid, the chapters as headings. The size control sets a card's least
+     width and its plot's height, and the grid fits as many across as the width holds (the owner, 12-13: use
+     the full width): Small at least 416 px and at most six across, the most cards a chapter holds (three
+     from 1600 px, two at 1280, DESIGN.md "Desktop"; six at 3440), Medium half the row up to 640 px (two up
+     to about 1600 px of grid, four at 3440), Large the whole row up to 1200 px (one, two from about 2400 px
+     of grid). A track never asks more than the row, so a card never runs past a narrow window; the extra
+     pixel keeps one more from fitting where the count is a cap. The grid takes the whole width, as the top bar does (desk.js), so its
+     edges are the title's and Sync's on any screen. A card wide enough sets its chips beside its title
+     (ReelCard.svelte). Text and marks keep their size: a plot draws in CSS px (Frame.svelte). */
+  .chapters { --grid-track: max(min(416px, 100%), calc((100% - 6 * var(--space-4)) / 7 + 1px)); --plot-h: 260px;
               display: flex; flex-direction: column; gap: var(--space-5); width: 100%; }
-  .chapters[data-size="medium"] { --grid-track: max(min(416px, 100%), calc(50% - var(--space-4) / 2 - 1px)); --plot-h: 360px; }
-  .chapters[data-size="large"] { --grid-track: 100%; --plot-h: 480px; }
+  .chapters[data-size="medium"] { --grid-track: max(min(416px, 100%), min(calc(50% - var(--space-4) / 2 - 1px), 640px));
+                                  --plot-h: 360px; }
+  .chapters[data-size="large"] { --grid-track: min(100%, 1200px); --plot-h: 480px; }
   .chapter-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
                   min-height: 44px; margin-bottom: var(--space-2); }
   .chapter-title { margin: 0; font: 700 var(--fs-lead)/1.2 var(--font-ui); color: var(--ink-0); }

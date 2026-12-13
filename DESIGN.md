@@ -146,7 +146,7 @@ pool. Calm, dense where density helps, never decorated.
 
 The owner's mockups of 2026-12-11 (Today, Calendar and Stats on a PC) set the desktop's direction: a
 quiet side navigation, a header band over a hairline, and each screen's cards in columns that use the
-width. They are a template, not a specification: the screens keep their own data, words and rules, and
+width; on 12-13 he asked for the whole width, and for a Today that shows more the bigger the screen. They are a template, not a specification: the screens keep their own data, words and rules, and
 nothing the app does not have is drawn (no search, "log workout", export, month view or photo panel).
 A phone is unchanged, and below 1280 px every screen keeps its one column.
 
@@ -155,9 +155,10 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   accent. The header band holds the screen title (or Back), the freshness stamp and Sync, an
   outlined button, over a hairline as wide as the content (`TopBar`); the band takes the content's
   scrollbar gutters, so its edges are the content's at every width (`AppShell`).
-- **Widths** (`desk.js`): from 1280 px Today reads at 1840 px, the Plan at 1440, a session and an
-  activity at 1280, the activity list at 960, Profile at 1040; the Calendar is the grid from 1360 px
-  (four weeks, a column for each week's figures, at most 1840 px; D220); Stats uses the whole width.
+- **Widths** (`desk.js`): from 1280 px Today and the Plan take the window's width, up to 3600 px; a
+  session and an activity read at 1280, the activity list at 960, Profile at 1040 (text keeps a reading
+  width); the Calendar is the grid from 1360 px (four weeks, a column for each week's figures; D220) and,
+  like Stats, takes the whole width.
 - **Columns are stacks.** A desktop screen is two or three columns, each a stack of cards 16 px apart
   (24 px between columns), top-aligned, never a grid of rows whose cards stretch to each other's height.
   What a screen leads with on the phone leads the first column; the order down a column is the phone's
@@ -165,13 +166,25 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   window's, so the same page in a narrow panel (the Calendar's side sheet) stays one column. Today is the
   exception: never shown in a panel, it moves its cards between columns in the markup (so a keyboard
   walks them in the screen's order), which only the window's width (`desk.js`) can decide.
-- **Today**: from 1600 px three columns: the day (its sessions or its rest card, the check-ins, the
-  daily work, the phone's order); the week (This week, recent activities); the body and what comes next
-  (Overnight, then Coming up). From 1280 px two: the day and Overnight; the week, coming up and recent.
-  Coming up is the desktop's own card: up to five planned sessions after today, from this week and the
-  plan's next session (what Today already loads), daily work included, none done or missed.
-- **The Plan**: two columns: what is due and the season with its weeks; what is in force, the open
-  hypotheses and the changes. A plan with only one of the two halves keeps the phone's centred column.
+- **Today** shows more the wider the window: a column more at each step, never narrower than about 410
+  px, each step adding the cards its column holds, in this order of worth (`todayLayout`, todayView.js).
+  The day's column always leads: its sessions or its rest card, the check-ins, the daily work and
+  Overnight (the phone's order). From 1280 px two columns, the second the week, Coming up and recent
+  activities. From 1600 three: the week and recent; then Coming up and the load's curve (Stats' CTL, ATL
+  and TSB card). From 2080 four: the season under Coming up, the weekly volume under the load. From 2560
+  five: the intensity and the HRV. Coming up is the desktop's own card: up to five planned sessions after
+  today, from this week and the plan's next session (what Today already loads), daily work included, none
+  done or missed. The season is the Plan's, at a glance: how long until the A race (else the next goal),
+  the season's line, the phase today is in and its week, the next phase, the other goals ahead, and "Open
+  plan". A chart is Stats' own card from Stats' own read, its chips shared with Stats; it and the season
+  load only on a window wide enough for them, and a card with nothing to show leaves its column, and a
+  column with none is not drawn. The load comes first because the dose is what the plan and its Claude
+  steer by (AGENTS.md, "Give Claude the right data"), the season next because it says what the dose is
+  for, then the volume behind the load, the intensity and the body's answer.
+- **The Plan**: two columns from an 880 px page: what is due and the season with its weeks; what is in
+  force, the open hypotheses and the changes. From 1500 px three (what is in force stands alone), from
+  2100 four (the weeks stand alone), so no column is narrower than about 480 px. A plan with only one of
+  the two halves keeps the phone's centred column.
 - **A session**: its card (title, figures, the intensity profile) on the left, held in view while the
   sheet on the right (the action, structure, kit, purpose, notes, changes) scrolls. **An activity**
   likewise: what it was on the left, its charts, laps and zones on the right. A card is held only while
@@ -183,8 +196,9 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   like Today's cards. The week column reads name and role, count and standing, Trained and Planned as
   figures, the week's TSS ("72 of ≈ 531 TSS"), CTL, ATL and TSB with their bands, then the intent.
 - **Stats**: the grid takes the whole width. A card wide enough sets its chips beside its title and
-  figure, in at most two lines, rather than under them, so a desktop's cards are shorter; at the small
-  size three fit across from 1600 px, and never more than three.
+  figure, in at most two lines, rather than under them, so a desktop's cards are shorter. The size sets a
+  card's least width, so a wider screen fits more across: Small 416 px (three from 1600 px, at most six,
+  the most cards a chapter holds), Medium half the row up to 640 px, Large the row up to 1200 px.
 
 ## Inspiration, and what we take from it
 

@@ -34,6 +34,8 @@
   import { mergePlanCompletions } from "./lib/status.js";
   import { planTab, setPlanTab } from "./lib/planTab.svelte.js";
   import { createScrollMemory } from "./lib/scrollMemory.js";
+  import { MediaQuery } from "svelte/reactivity";
+  import { WIDE_QUERY } from "./lib/desk.js";
 
   // The screens nothing of Today needs load the first time they open, so the opening chunk is Today's:
   // Stats (the reel and its cards, the index; m003 TASK-013, ARCH-017), the Plan, the Profile and an
@@ -191,6 +193,9 @@
       onError: (e) => { if (current() && !todayRead) todayError = e; },
     });
   }, () => screen === "today" || !auth.checked);
+  // A Today wide enough for Stats' cards (desk.js, Today.svelte) reads Stats' snapshot too, after its own read
+  // and again on each refresh, so its cards and Stats share one read.
+  const todayCharts = new MediaQuery(WIDE_QUERY);
   const snapshotResource = readResource(async (current) => {
     if (!auth.email) return false;
     const version = auth.version;
@@ -207,11 +212,15 @@
       if (version === auth.version && current() && !snap) error = e;
       return false;
     }
-  }, () => ["stats", "profile"].includes(screen));
+  }, () => ["stats", "profile"].includes(screen) || (screen === "today" && todayCharts.current));
   const stateResource = readResource((current) => auth.email ? loadInteractions(current) : false,
     () => ["today", "session", "calendar", "plan"].includes(screen));
   const readToday = () => todayResource.ensure();
   const readSnapshot = () => snapshotResource.ensure();
+  $effect(() => {
+    void refreshVersion;
+    if (screen === "today" && todayCharts.current && auth.email && todayRead) untrack(readSnapshot);
+  });
   async function readVisible(wanted = visibleRoute) {
     const version = auth.version;
     const current = () => version === auth.version && !!auth.email && wanted === visibleRoute;
@@ -456,7 +465,8 @@
       {:else if !todayRead}
         <Skeleton kind="today" />
       {:else}
-        <Today plan={mergedPlan} readiness={todayRead.readiness} fresh={todayFresh} />
+        <Today plan={mergedPlan} readiness={todayRead.readiness} fresh={todayFresh} {snap} snapFailed={!!error && !snap}
+               hasPlan={!!todayRead.has_plan} {refreshVersion} />
       {/if}
     {:else if mode === "calendar"}
       <CalendarPage {refreshVersion} onread={trackForeground} />

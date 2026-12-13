@@ -12,7 +12,8 @@
   // fields it changed, and opens to its whole reason and before and after. A rule's or a
   // hypothesis's due line takes the athlete to it. A shut row is one control from edge to edge; text
   // is cut only where the row opens to it.
-  import { changeWhen, checkDay, dueState, dueText, fieldValue, measureLine, ruleTag, reviewText, setByLabel, sportsText, timeline, timelineLabel, weekFacts } from "../planScreen.js";
+  import { changeWhen, checkDay, dueState, dueText, fieldValue, measureLine, ruleTag, reviewText, setByLabel, sportsText, weekFacts } from "../planScreen.js";
+  import SeasonLine from "./SeasonLine.svelte";
   import { weekTitle } from "../weekView.js";
   import { dayRange, fmtDate, weekDates } from "../dates.js";
   import { count, inSentence, roleLabel } from "../words.js";
@@ -30,7 +31,6 @@
   let openChange = $state({});
 
   const season = $derived(plan.season);
-  const line = $derived(season ? timeline(season, plan.today) : null);
   const current = $derived(season?.phases.find((p) => p.current) ?? null);
   const changes = $derived(allChanges ? plan.changes : plan.changes.slice(0, SHOWN));
   const hidden = $derived(plan.changes.length - SHOWN);
@@ -66,9 +66,10 @@
 <div class="page">
   <div class="cols">
     <!-- What is due and the season with its weeks; then what is in force, the open hypotheses and the
-         changes: the phone's order, two columns side by side on a desktop. -->
+         changes: the phone's order, in two to four columns on a desktop (the groups, `.grp`, see the style). -->
     {#if leads}
       <div class="col">
+        {#if empty || plan.due.length || waiting || season}<div class="grp">
         {#if empty}
           <section class="card" aria-labelledby="plan-empty-h">
             <h2 id="plan-empty-h">No plan above the sessions yet</h2>
@@ -117,25 +118,7 @@
         {#if season}
           <section class="card" aria-labelledby="plan-season-h">
             <h2 id="plan-season-h">Season</h2>
-            <div class="tl" role="img" aria-label={timelineLabel(season, plan.today)}>
-              <div class="months" aria-hidden="true">
-                {#each line.ticks as t (t.key)}<span style:left="{t.left}%">{t.label}</span>{/each}
-              </div>
-              <div class="track" aria-hidden="true">
-                {#each line.phases as p (p.id)}<span class="bar" class:cur={p.current} style:left="{p.left}%" style:width="{p.width}%"></span>{/each}
-              </div>
-              <div class="goals" aria-hidden="true">
-                {#each line.goals as g (g.id)}
-                  <svg class="mark" class:a={g.priority === "A"} style:left="{g.left}%" viewBox="0 0 12 10"><path d="M6 1 11 9H1z" /></svg>
-                {/each}
-              </div>
-              <!-- Today is a line from the phases down to its word, the word centred under it, so it never reads
-                   as the label of a goal's mark beside it (the design audit of 2026-12-03). -->
-              <span class="todayline" aria-hidden="true" style:left="{line.today}%"></span>
-              <div class="todayrow" aria-hidden="true">
-                <span class="nowlabel" style:left="{line.today}%" class:start={line.today < 8} class:end={line.today > 92}>Today</span>
-              </div>
-            </div>
+            <SeasonLine {season} today={plan.today} />
             {#if season.phases.length}
               <ul class="rows">
                 {#each season.phases as p (p.id)}
@@ -172,8 +155,9 @@
             {/if}
           </section>
         {/if}
+        </div>{/if}
 
-        {#if plan.weeks.length}
+        {#if plan.weeks.length}<div class="grp">
           <section class="card" aria-labelledby="plan-weeks-h">
             <h2 id="plan-weeks-h">Weeks of {plan.current_phase}</h2>
             <ul class="rows">
@@ -196,12 +180,12 @@
             </ul>
             <p class="cap">Planned and done time for each week are on the Calendar.</p>
           </section>
-        {/if}
+        </div>{/if}
       </div>
     {/if}
     {#if holds}
       <div class="col">
-        {#if plan.rules.length}
+        {#if plan.rules.length}<div class="grp">
           <section class="card" aria-labelledby="plan-force-h">
             <h2 id="plan-force-h">In force</h2>
             <ul class="rows">
@@ -219,8 +203,9 @@
               {/each}
             </ul>
           </section>
-        {/if}
+        </div>{/if}
 
+        {#if plan.hypotheses.length || plan.changes.length}<div class="grp">
         {#if plan.hypotheses.length}
           <section class="card" aria-labelledby="plan-hyp-h">
             <h2 id="plan-hyp-h">Open hypotheses</h2>
@@ -284,6 +269,7 @@
             {/if}
           </section>
         {/if}
+        </div>{/if}
       </div>
     {/if}
   </div>
@@ -298,12 +284,23 @@
      this width, not the window's (UX-016). */
   .page { width: 100%; max-width: var(--column, 640px); margin: 0 auto; display: flex; flex-direction: column;
           gap: var(--space-4); min-width: 0; overflow-x: clip; container-type: inline-size; }
-  .cols, .col { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
-  /* A desktop's two stacks, each from the top and as long as its own cards; a plan with only one of them
-     keeps the phone's column. */
+  .cols, .col, .grp { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
+  /* A desktop's stacks, each from the top and as long as its own cards; a plan with only one of the two
+     halves keeps the phone's column. Two from 880 px, the leads and the holds; from 1500 px the holds part
+     into what is in force and the hypotheses with the changes, and from 2100 px the leads into what is due
+     with the season and the weeks, so a column keeps about 480 px or more (DESIGN.md, "Desktop"). A half
+     that parts gives up its box (`display: contents`), so its groups stand as columns of their own in the
+     phone's order, one each (the grid flows by column). */
   @container (min-width: 880px) {
     .cols { display: grid; grid-template-columns: minmax(0, 640px); justify-content: center; gap: var(--space-5); align-items: start; }
-    .cols:has(> .col + .col) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cols:has(> .col + .col) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+                               justify-content: stretch; }
+  }
+  @container (min-width: 1500px) {
+    .cols:has(> .col + .col) > .col + .col { display: contents; }
+  }
+  @container (min-width: 2100px) {
+    .cols:has(> .col + .col) > .col { display: contents; }
   }
   .card { padding: var(--space-4) var(--space-5) var(--space-3); }
   h2 { margin: 0 0 var(--space-2); font: 700 var(--fs-lead)/1.25 var(--font-ui); color: var(--ink-0); }
@@ -359,23 +356,9 @@
              color: var(--ink-1); }
   .go:focus-visible, .more:focus-visible, .wk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-  /* The season's line: months, the phases as bars (the current one orange), today, the goals. */
-  .tl { position: relative; margin: var(--space-2) 0 var(--space-3); }
-  .months, .todayrow { position: relative; height: 18px; }
-  .goals { position: relative; height: 14px; }
-  .months span { position: absolute; top: 0; font: 500 var(--fs-caption) var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-  .track { position: relative; height: 16px; margin: var(--space-1) 0; }
-  .bar { position: absolute; top: 0; height: 16px; border-radius: var(--r-bar); background: var(--ink-3);
-         box-shadow: inset 0 0 0 1px var(--surface); }
-  .bar.cur { background: var(--accent); }
-  /* From 6 px over the phases (months 18 + gap 4) to the top of its word (track 16, gap 4, goals 14). */
-  .todayline { position: absolute; top: 16px; height: 42px; width: 2px; margin-left: -1px; background: var(--ink-0); border-radius: 1px; }
-  .mark { position: absolute; top: 2px; width: 12px; height: 10px; margin-left: -6px; fill: none; stroke: var(--ink-0); stroke-width: 1.5; }
-  .mark.a, .gmark.a { fill: var(--ink-0); }
-  .nowlabel { position: absolute; top: 2px; transform: translateX(-50%); font: 600 var(--fs-caption) var(--font-ui); color: var(--ink-0); white-space: nowrap; }
-  .nowlabel.start { transform: none; margin-left: -1px; }
-  .nowlabel.end { transform: translateX(-100%); margin-left: 1px; }
+  /* The season: its line is SeasonLine's; the goals' marks beside their names. */
   .gmark { width: 12px; height: 10px; margin-right: var(--space-2); fill: none; stroke: var(--ink-0); stroke-width: 1.5; vertical-align: 0; }
+  .gmark.a { fill: var(--ink-0); }
   .ph.cur { background: var(--surface-2); border-radius: var(--r-inner); padding: var(--space-3); margin: var(--space-1) calc(-1 * var(--space-3)); }
   .ph.cur + li { border-top: none; }
   .subh { margin: var(--space-3) 0 0; padding-top: var(--space-3); border-top: 1px solid var(--divider);

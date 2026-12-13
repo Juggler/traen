@@ -125,7 +125,7 @@
   .wday { display: flex; align-items: center; gap: var(--space-4); height: 46px; }
   .wcol { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
   /* The Calendar's grid, as CalendarGrid lays it out: the sheet's four rows of seven days and a column. */
-  .skel.grid { max-width: 1840px; gap: var(--space-3); }
+  .skel.grid { max-width: none; gap: var(--space-3); }
   .gbar { align-items: center; }
   .gbar .bar { margin-right: auto; }
   .ctl.step2 { width: 112px; }

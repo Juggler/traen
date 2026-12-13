@@ -31,10 +31,15 @@
   import { fmtDate, localToday } from "../dates.js";
   import { durationParts, fmtDuration } from "../durations.js";
   import { completionLocked, doneAsPlanned, isExecuted, weekCompletion } from "../status.js";
-  import { comingUp } from "../todayView.js";
-  import { DESK_QUERY, WIDE_QUERY } from "../desk.js";
+  import { comingUp, todayLayout } from "../todayView.js";
+  import { isCard } from "../stats/card.js";
+  import { DESK_QUERY, WIDE_QUERY, WIDER_QUERY, WIDEST_QUERY, todayColumns } from "../desk.js";
 
-  let { plan, readiness = null, fresh = true } = $props();
+  // `snap`: App's Stats read, asked for while a window is wide enough for Stats' cards here (`snapFailed`:
+  // it failed, with nothing to show); `hasPlan`: the plan has items, so it may have a season; `refreshVersion`:
+  // App's refresh signal, which the season's own read follows.
+  let { plan, readiness = null, fresh = true, snap = null, snapFailed = false, hasPlan = false,
+        refreshVersion = 0 } = $props();
 
   $effect(() => {
     let live = true;
@@ -91,16 +96,38 @@
   // announced); on a quiet day their empty slot gives back the page's gap.
   const quiet = $derived(!(inbox.items ?? []).length && !inbox.error);
 
-  // A desktop's columns, at desk.js's widths, the shell's own (the column it gives Today is 1840 px from
-  // DESK_QUERY): two from 1280 px, three from 1600. Below, the phone's one column. The markup follows
+  // A desktop's columns, by the window's width (desk.js: two from 1280 px, then up to five), each a stack of
+  // the cards `todayLayout` gives it (todayView.js). Below 1280 px, the phone's one column. The markup follows
   // them, not only the style, so the order a keyboard and a screen reader walk is the order on screen.
-  const desk = new MediaQuery(DESK_QUERY);
-  const wide = new MediaQuery(WIDE_QUERY);
+  const queries = new Map([DESK_QUERY, WIDE_QUERY, WIDER_QUERY, WIDEST_QUERY].map((q) => [q, new MediaQuery(q)]));
+  const count = $derived(todayColumns((q) => queries.get(q).current));
+  const desk = $derived(count > 1);
   // What comes next, where a desktop has the room for it (a phone has the week's strip and the Calendar).
-  const upcoming = $derived(desk.current ? comingUp(plan) : []);
-  // Three columns only when the third has a card: with no Overnight and nothing coming up, two (code
-  // review 12-11: an empty third track squeezed the day and the week into two thirds of the width).
-  const three = $derived(wide.current && (!!readiness || upcoming.length > 0));
+  const upcoming = $derived(desk ? comingUp(plan) : []);
+  // The cards a wider window adds (todayMore.js), loaded once a window is wide enough for them; a load that
+  // failed leaves them out. Until it lands, and until their reads do, each holds its place.
+  let more = $state(null);
+  let moreFailed = $state(false);
+  $effect(() => {
+    if (count < 3 || more || moreFailed) return;
+    import("./todayMore.js").then((m) => { if (m?.TodayChart) more = m; else moreFailed = true; }, () => { moreFailed = true; });
+  });
+  // Whether the plan has a season, once its read has answered (SeasonCard); unknown until then.
+  let seasonShown = $state(null);
+  // Whether a card has something to show: a column left with none is not drawn (an empty track squeezed
+  // the other columns, the code review of 12-11).
+  const shown = (key) => {
+    switch (key) {
+      case "day": case "checkins": case "recent": case "empty": return true;
+      case "week": return !!week;
+      case "daily": return micro.length > 0;
+      case "overnight": return !!readiness;
+      case "ahead": return upcoming.length > 0;
+      case "season": return hasPlan && !moreFailed && seasonShown !== false;
+      default: return !moreFailed && !snapFailed && (!snap || isCard(snap.views?.[key]));
+    }
+  };
+  const columns = $derived(!plan || weeks.length === 0 ? [["empty", "checkins"]] : todayLayout(count, shown));
 
   // The week's planned time from the same minutes its bars draw, so the two always agree; done is the
   // same timed sessions once executed, so the two compare like with like. A session without minutes
@@ -291,41 +318,38 @@
   {#if upcoming.length}<ComingUp sessions={upcoming} />{/if}
 {/snippet}
 
-<!-- The page: on a phone and up to 1280 px one column, the day, its check-ins, the week, the daily work,
-     recent activities and Overnight. A desktop's columns are stacks of those cards (DESIGN.md, "Desktop"),
-     each in the phone's order: the day (its sessions or rest card, check-ins, daily work), then the week
-     (This week, recent activities), then the body and what comes next (Overnight, Coming up); with two
-     columns Overnight closes the day's and Coming up joins the week's. The day and its check-ins never
-     move between layouts, so an answer being written there survives a window resized across one. -->
-<div class="page" class:desk={desk.current} class:wide={three}>
-  {#if !plan || weeks.length === 0}
-    <div class="col">
-      <!-- No plan yet: the server sends no plan when the athlete has neither a stored week nor a
-           week's role, and else always the present week. The check-ins still show: Claude may ask
-           before it writes the first plan. -->
-      <section class="card rest-card" aria-labelledby="empty-h">
-        {@render dayFrame("No plan yet", "No training weeks are planned yet.", "empty-h", "empty")}
-      </section>
-      {@render checkIns()}
-    </div>
-  {:else}
-    <div class="col">
-      {@render theDay()}
-      {@render checkIns()}
-      {#if !desk.current}{@render theWeek()}{/if}
-      {@render dailyWork()}
-      {#if !desk.current}<RecentActivities limit={5} />{/if}
-      {#if !three}{@render overnight()}{/if}
-    </div>
-    {#if desk.current}
-      <div class="col">
-        {@render theWeek()}
-        {#if !three}{@render ahead()}{/if}
-        <RecentActivities limit={5} />
-      </div>
-      {#if three}<div class="col">{@render overnight()}{@render ahead()}</div>{/if}
-    {/if}
+{#snippet card(key)}
+  {#if key === "day"}{@render theDay()}
+  {:else if key === "empty"}
+    <!-- No plan yet: the server sends no plan when the athlete has neither a stored week nor a week's role,
+         and else always the present week. The check-ins still show: Claude may ask before it writes the
+         first plan. -->
+    <section class="card rest-card" aria-labelledby="empty-h">
+      {@render dayFrame("No plan yet", "No training weeks are planned yet.", "empty-h", "empty")}
+    </section>
+  {:else if key === "checkins"}{@render checkIns()}
+  {:else if key === "week"}{@render theWeek()}
+  {:else if key === "daily"}{@render dailyWork()}
+  {:else if key === "recent"}<RecentActivities limit={5} />
+  {:else if key === "overnight"}{@render overnight()}
+  {:else if key === "ahead"}{@render ahead()}
+  {:else if key === "season"}
+    {#if more}<more.SeasonCard {refreshVersion} onseason={(has) => (seasonShown = has)} />
+    {:else}<div class="card hold season" aria-hidden="true"></div>{/if}
+  {:else if more}<more.TodayChart id={key} {snap} />
+  {:else}<div class="card hold chart" aria-hidden="true"></div>
   {/if}
+{/snippet}
+
+<!-- The page: the columns `todayLayout` gives the window (todayView.js), each a stack of its cards in the
+     phone's order: on a phone and up to 1280 px one column, the day, its check-ins, the week, the daily work,
+     recent activities and Overnight; a desktop's stacks (DESIGN.md, "Desktop") from two columns to five. -->
+<div class="page" class:desk={desk && columns.length > 1} style:--cols={columns.length}>
+  {#each columns as col, i (i)}
+    <div class="col">
+      {#each col as key (key)}{@render card(key)}{/each}
+    </div>
+  {/each}
 </div>
 
 <style>
@@ -339,9 +363,11 @@
   /* A desktop: the columns side by side, 24 px apart, as wide as the shell's column for Today (`--column`,
      so the cards' edges are the top bar's), each as tall as its own cards (top-aligned, never stretched to
      its neighbour's height: DESIGN.md, "Desktop"). */
-  .page.desk { max-width: var(--column, 100%); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  .page.desk { max-width: var(--column, 100%); display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
                align-items: start; gap: var(--space-5); }
-  .page.wide { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* A card a wider window adds, its place held as tall as it will be while its code and read arrive. */
+  .hold.chart { height: 404px; }
+  .hold.season { height: 330px; }
   /* No gap of its own: the check-ins' live region is mounted even when empty, and a gap after it put
      12 px more above the first card than between any other two (Inbox spaces its error from its cards). */
   .checkins { display: flex; flex-direction: column; min-width: 0; }

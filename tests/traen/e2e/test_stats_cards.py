@@ -5,8 +5,8 @@ The owner reads Stats on a phone, one card at a time: every card, every chip and
 screen down to the bottom navigation, with no tiles above it. A card has at most two rows of chips (a
 sport, a measure) and a row of ranges; a chip the others rule out is drawn disabled where it always is,
 so no row moves. A wide screen has the same 19 cards in a grid of two or more columns under four
-chapters (three at the Small size from 1600 px), and a size control (Small, Medium, Large) that sets the
-columns and the plots' height, kept by the browser; a card wide enough sets its chips beside its title
+chapters (three at the Small size from 1600 px, six at 3440), and a size control (Small, Medium, Large) that
+sets the columns and the plots' height, kept by the browser; a card wide enough sets its chips beside its title
 and figure, in at most two lines, so it is shorter (DESIGN.md, "Desktop"). Each measure is taken on the
 gallery's synthetic athlete with `stats=True` (ten years, two of them week by week), so every card, chip
 and range draws a plot: an empty card proves nothing, and each pass asserts the plot is there. The
@@ -74,6 +74,8 @@ WIDE = {"viewport": {"width": 1280, "height": 800}, "reduced_motion": "reduce", 
 LAPTOP = {"viewport": {"width": 1600, "height": 1000}, "reduced_motion": "reduce", "service_workers": "block"}
 #: The owner's PC, where the three sizes give three, two and one columns (WP24, D50).
 DESKTOP = {"viewport": {"width": 1920, "height": 1080}, "reduced_motion": "reduce", "service_workers": "block"}
+#: The owner's ultrawide (12-13: use the full width): six, four and two columns.
+ULTRAWIDE = {"viewport": {"width": 3440, "height": 1440}, "reduced_motion": "reduce", "service_workers": "block"}
 
 #: One card's audit, in the browser: `card` is the card's root, and everything measured is in viewport px.
 _AUDIT = """(card) => {
@@ -340,6 +342,7 @@ SIZES = {
     "1280": (WIDE, {"Small": (2, 260), "Medium": (2, 360), "Large": (1, 480)}),
     "1600": (LAPTOP, {"Small": (3, 260), "Medium": (2, 360), "Large": (1, 480)}),
     "1920": (DESKTOP, {"Small": (3, 260), "Medium": (2, 360), "Large": (1, 480)}),
+    "3440": (ULTRAWIDE, {"Small": (6, 260), "Medium": (4, 360), "Large": (2, 480)}),
 }
 
 _GRID = """() => {
@@ -377,7 +380,8 @@ def _each_card_draws_and_reads(page, where: str) -> None:
 @pytest.mark.parametrize("width", list(SIZES))
 def test_the_size_control_sets_the_columns_and_the_plots_and_the_browser_keeps_it(page_factory, dashboard_url,
                                                                                   shared_seed, width):
-    """1280 x 800 and the owner's PC at 1920 x 1080 (WP24): Small, Medium and Large give their columns, the
+    """1280 x 800, the owner's PC at 1920 x 1080 (WP24) and his ultrawide at 3440 x 1440: Small, Medium and
+    Large give their columns, the
     plots taller at each size with their labels the same size, and every card still drawing and reading.
     The choice survives a reload and leaves the chapters as they were; narrowed to a phone, the reel is the
     phone's, with no control."""
@@ -409,7 +413,7 @@ def test_the_size_control_sets_the_columns_and_the_plots_and_the_browser_keeps_i
     expect(page.locator("[data-view]")).to_have_count(len(CARDS), timeout=TIMEOUT)
     expect(sizes.get_by_role("radio", name="Large", exact=True)).to_be_checked()
     expect(page.locator(".chapter-title")).to_have_text(CHAPTERS)
-    assert page.evaluate(_GRID)["columns"] == 1, "the size chosen did not outlive the reload"
+    assert page.evaluate(_GRID)["columns"] == sizes_at["Large"][0], "the size chosen did not outlive the reload"
 
     page.set_viewport_size(PHONE["viewport"])
     focal = page.locator('[data-view="load.weekly"][data-focal]')

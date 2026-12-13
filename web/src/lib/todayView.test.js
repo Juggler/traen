@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { COMING_UP, comingUp } from "./todayView.js";
+import { COMING_UP, TODAY_LAYOUTS, comingUp, todayLayout } from "./todayView.js";
+import { DESK_QUERY, WIDE_QUERY, WIDER_QUERY, WIDEST_QUERY, todayColumns } from "./desk.js";
 
 // Invented payloads in TodayPlan's shape (traen/schemas/dashboard.py): the present week and the next session.
 const s = (id, date, extra = {}) => ({ id, date, sport: "run", title: id, status: "planned", duration_min: 45, ...extra });
@@ -53,5 +54,32 @@ describe("coming up", () => {
     const p = plan([s("thu", "2026-11-19")]);
     p.weeks.push({ iso_week: "2026-W48", sessions: [s("later", "2026-11-24")] });
     expect(ids(comingUp(p))).toEqual(["thu"]);
+  });
+});
+
+describe("Today's columns by the window's width", () => {
+  test("two from 1280 px, then one more at 1600, 2080 and 2560, each at least about 410 px beside the navigation", () => {
+    const at = (width) => todayColumns((q) => width >= Number(q.match(/(\d+)px/)[1]));
+    expect([1000, 1280, 1599, 1600, 2080, 2560, 3440].map(at)).toEqual([1, 2, 2, 3, 4, 5, 5]);
+    // The content beside the 232 px navigation, its 26 px padding each side and a scrollbar's gutter each side.
+    for (const [query, n] of [[DESK_QUERY, 2], [WIDE_QUERY, 3], [WIDER_QUERY, 4], [WIDEST_QUERY, 5]]) {
+      const content = Number(query.match(/(\d+)px/)[1]) - 232 - 52 - 34;
+      expect((content - (n - 1) * 24) / n).toBeGreaterThan(405);
+    }
+  });
+
+  test("each step keeps every card of the step before it, and the day leads with its check-ins", () => {
+    const cards = (n) => TODAY_LAYOUTS[n].flat();
+    for (const n of [2, 3, 4, 5]) {
+      expect(cards(n)).toEqual(expect.arrayContaining(cards(n - 1)));
+      expect(TODAY_LAYOUTS[n][0].slice(0, 2)).toEqual(["day", "checkins"]);
+      expect(TODAY_LAYOUTS[n]).toHaveLength(n);
+    }
+  });
+
+  test("a card with nothing to show is left out, and a column left empty is not drawn", () => {
+    expect(todayLayout(3, (k) => !["ahead", "load.trajectory"].includes(k)))
+      .toEqual([["day", "checkins", "daily", "overnight"], ["week", "recent"]]);
+    expect(todayLayout(9, () => true)).toEqual(TODAY_LAYOUTS[1]);
   });
 });
