@@ -27,7 +27,7 @@ from traen.pages.dashboard.stats_plan import build_stats_plan
 from traen.pages.dashboard.volume import build_volume_views
 from traen.pages.dashboard.wellness import build_wellness_views
 from traen.pages.dashboard.years import build_years_views
-from traen.plan.items_read import has_plan_items, set_weeks
+from traen.plan.items_read import has_plan_items, illness_spans, items_readable, set_weeks
 from traen.plan.loader import next_session_week, stored_week_labels
 from traen.schemas.dashboard import CalendarPayload, DashboardSnapshot, SessionView, TodayPayload
 
@@ -48,7 +48,10 @@ def build_dashboard_snapshot(
     volume = build_volume_views(session, acts, ctx)
     progress = build_progress_views(session, ctx)
     performance = build_performance_views(session, acts, ctx)
-    wellness = build_wellness_views(session, as_of=as_of)
+    # The recorded illnesses, read once for the body cards and Consistency; None where this role
+    # cannot read the plan store (`items_readable`), so neither shows illness and nothing fails.
+    illnesses = illness_spans(session, today=as_of) if items_readable(session) else None
+    wellness = build_wellness_views(session, as_of=as_of, illnesses=illnesses)
     years = build_years_views(acts, ctx)
     return DashboardSnapshot(
         generated_at=generated_at,
@@ -59,7 +62,7 @@ def build_dashboard_snapshot(
             "plan.completion": load["plan.completion"],
             "int.weekly": build_intensity_view(acts, ctx),
             "vol.longest": volume["vol.longest"],
-            "cons.heatmap": build_consistency_view(acts, ctx),
+            "cons.heatmap": build_consistency_view(session, acts, ctx, illnesses=illnesses),
             # Progress
             "perf.threshold_history": progress["perf.threshold_history"],
             "perf.best_efforts": progress["perf.best_efforts"],

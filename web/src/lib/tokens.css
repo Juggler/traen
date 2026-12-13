@@ -52,6 +52,13 @@
   /* a recorded illness's days behind a body chart (D221): a quiet ink tint, light enough that a night's
      faint line keeps 3:1 over it; the band is named by its key and its readout, never by colour alone */
   --ill-band:#13151810;
+  /* the Consistency calendar's day kinds (D282), each beside the ink ramp's shades of a training day: a
+     planned rest day a light blue, a day ill a violet; a missed day takes the missed state's red. Checked
+     against every shade of the ramp (dataviz validator's measures, 2026-12-13): in normal vision each kind
+     is OKLab ΔE 10 or more from every shade, and the kinds 20 or more from each other under protan and deutan
+     too; under protan the missed red comes within 6.2 of a middle shade. So each kind is named in the key
+     and the readout, never by colour alone. The rest blue sits under 3:1 on the card, as the light shades do. */
+  --day-rest:#7FB2F0; --day-ill:#7E5BBF;
   /* elevation */
   --shadow-card:0 1px 2px #1315180D, 0 10px 28px -6px #1315181A;
   /* a switch's knob, lifted off its track */

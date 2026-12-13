@@ -1,7 +1,8 @@
 """Stats' Illness card (``well.illness``) and the illness bands behind the night charts (WORKLOG D221).
 
-Both read the recorded illnesses the body cards already hold (``wellness.build_wellness_views`` reads
-them once) and count by the one rule, ``traen.plan.items_read.illness_spans``' docstring.
+Both read the recorded illnesses the body cards already hold (the snapshot reads them once and hands
+them to ``wellness.build_wellness_views``) and count by the one rule, ``traen.plan.items_read.illness_spans``'
+docstring.
 
 The card answers how often and when the athlete is ill. Its number is the illnesses whose first day
 falls this year, its caption the days ill this year. Its list holds each year with an illness or a day

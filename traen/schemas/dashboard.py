@@ -201,12 +201,21 @@ class IntensityWeeksPlot(BaseModel):
     unread: list[float] = Field(default_factory=list)
 
 
+#: What a day on the consistency calendar was, by the rule in ``traen.pages.dashboard.consistency``.
+DayKind = Literal["training", "ill", "missed", "planned", "rest"]
+
+
 class HeatmapCell(BaseModel):
     """One calendar day in a consistency heatmap."""
 
     model_config = ConfigDict(extra="forbid")
     date: str  # ISO date string e.g. "2026-06-15"
-    value: float | None = None  # summed load_score that day; None on rest days
+    value: float | None = None  # summed load_score that day; None when no activity started on it
+    #: The day's kind; None when nothing was done and no plan reaches the day, or its week's plan
+    #: could not be summed up (not planned).
+    kind: DayKind | None = None
+    #: The day's planned sessions no activity completed: missed before today, still to do today.
+    undone: int = 0
 
 
 class HeatmapPlot(BaseModel):
