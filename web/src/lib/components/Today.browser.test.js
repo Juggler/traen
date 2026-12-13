@@ -7,6 +7,7 @@ import { resetShoeWrites, shoeWrites } from "../shoes.svelte.js";
 import { grey, planned, soft } from "../fixtures/shoes.js";
 import { json } from "../testing.js";
 import { TODAY_QUERIES } from "../desk.js";
+import { liveProps } from "../testing.svelte.js";
 import { sessionNav } from "../sessionNav.svelte.js";
 import { inbox } from "../inbox.svelte.js";
 import { auth } from "../auth.svelte.js";
@@ -331,6 +332,20 @@ describe("Today on a desktop (DESIGN.md, Desktop)", () => {
     await unmount(app);
     await mounted(thursday(), readiness, { snap, hasPlan: false });
     await vi.waitFor(() => expect(columns()[2]).toEqual(["Coming up"]));
+  });
+
+  it("a season read that failed is asked again on the next refresh, and the card comes back", async () => {
+    windowFor(3);
+    let fail = true;
+    fetch.mockImplementation(async (url) => (String(url).includes("/api/plan")
+      ? (fail ? json({ detail: "down" }, 503) : json(planPage)) : json({ activities: recorded })));
+    const props = liveProps({ plan: thursday(), readiness, hasPlan: true, snap, refreshVersion: 0 });
+    app = mount(Today, { target, props });
+    await vi.waitFor(() => expect(columns()[2]).toEqual(["Coming up"]));
+    fail = false;
+    props.refreshVersion = 1;
+    flushSync();
+    await vi.waitFor(() => expect(columns()[2]).toEqual(["Coming up", "Season"]));
   });
 
   it("below 1280 px: the phone's one column, and nothing coming up", async () => {

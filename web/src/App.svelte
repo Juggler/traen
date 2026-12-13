@@ -218,9 +218,18 @@
     () => ["today", "session", "calendar", "plan"].includes(screen));
   const readToday = () => todayResource.ensure();
   const readSnapshot = () => snapshotResource.ensure();
+  // A wide Today's read that failed leaves Today's charts out (`chartsFailed`), never Stats' own: it is read
+  // again on the next refresh, and on the next visit to Stats or Profile, which shows its error only if that
+  // read fails too.
+  let chartsFailed = $state(false);
   $effect(() => {
     void refreshVersion;
-    if (screen === "today" && todayCharts.current && auth.email && todayRead) untrack(readSnapshot);
+    if (screen !== "today" || !todayCharts.current || !auth.email || !todayRead?.plan) return;
+    untrack(async () => {
+      const ok = await readSnapshot();
+      chartsFailed = !ok && !snap;
+      if (!ok && screen === "today") { snapshotResource.invalidate(); error = null; }
+    });
   });
   async function readVisible(wanted = visibleRoute) {
     const version = auth.version;
@@ -466,7 +475,7 @@
       {:else if !todayRead}
         <Skeleton kind="today" />
       {:else}
-        <Today plan={mergedPlan} readiness={todayRead.readiness} fresh={todayFresh} {snap} snapFailed={!!error && !snap}
+        <Today plan={mergedPlan} readiness={todayRead.readiness} fresh={todayFresh} {snap} snapFailed={chartsFailed}
                hasPlan={!!todayRead.has_plan} {refreshVersion} />
       {/if}
     {:else if mode === "calendar"}

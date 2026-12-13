@@ -159,7 +159,7 @@ A phone is unchanged, and below 1280 px every screen keeps its one column.
   session and an activity read at 1280, the activity list at 960, Profile at 1040 (text keeps a reading
   width); the Calendar is the grid from 1360 px (four weeks, a column for each week's figures; D220) and,
   like Stats, takes the whole width.
-- **Columns are stacks.** A desktop screen is two or three columns, each a stack of cards 16 px apart
+- **Columns are stacks.** A desktop screen is two or more columns, each a stack of cards 16 px apart
   (24 px between columns), top-aligned, never a grid of rows whose cards stretch to each other's height.
   What a screen leads with on the phone leads the first column; the order down a column is the phone's
   order, so the two read alike. A layout keys on the page's own width (a container query), not the

@@ -84,3 +84,33 @@ describe("a screen whose code loads on first open", () => {
     expect(profileCode.landed).toBe(true);
   });
 });
+
+describe("a wide Today's read of Stats' snapshot", () => {
+  // A window wide enough for Today's Stats cards (desk.js), with a plan to show them beside.
+  const wide = () => vi.stubGlobal("matchMedia", vi.fn((query) => ({
+    matches: query.includes("min-width"), media: query, addEventListener() {}, removeEventListener() {},
+  })));
+  const week = { iso_week: "2026-W43", start_date: "2026-10-19", end_date: "2026-10-25", notes: null, role: null,
+                 commitments: [], unplanned: [], sessions: [], rollup: { session_count: 0, key_count: 0 } };
+  const today = { identity, generated_at: "2026-10-19T09:00:00Z", readiness: null, has_plan: false,
+                  plan: { today: "2026-10-19", current_week: "2026-W43", available_weeks: ["2026-W43"], weeks: [week] } };
+
+  it("that failed is read again when Stats opens, not shown as Stats' own error", async () => {
+    // The review of D284: the failed read was kept as settled, and Stats showed its error with no read.
+    wide();
+    let failing = true;
+    answer = (url) => (url === "/api/today" ? json(today)
+      : url === "/api/snapshot" && failing ? json({ detail: "down" }, 503) : json(PAGES[url] ?? { activities: [] }));
+    const snapshots = () => reads().filter((u) => u === "/api/snapshot").length;
+    app = mount(App, { target });
+    // The read and its one retry (api.js) both fail; then Today leaves its charts out.
+    await vi.waitFor(() => expect(snapshots()).toBe(2), { timeout: 4000 });
+    await vi.waitFor(() => expect(target.querySelector(".page.desk")).toBeTruthy());
+    await new Promise((r) => setTimeout(r, 50));
+    failing = false;
+    refresh.lastAt = Date.now();  // a refresh just ran, so opening Stats asks none
+    navigate("stats");
+    await vi.waitFor(() => expect(snapshots()).toBe(3), { timeout: 2000 });
+    await vi.waitFor(() => expect(target.textContent).not.toContain("Try again"));
+  });
+});

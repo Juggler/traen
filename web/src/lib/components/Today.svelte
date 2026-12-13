@@ -113,7 +113,10 @@
     import("./todayMore.js").then((m) => { if (m?.TodayChart) more = m; else moreFailed = true; }, () => { moreFailed = true; });
   });
   // Whether the plan has a season, once its read has answered (SeasonCard); unknown until then.
-  let seasonShown = $state(null);
+  // Kept per refresh: a refresh asks again, so a read that failed, or a season the plan gained since, brings the
+  // card back (the review of D284).
+  let seasonAnswer = $state({ version: -1, has: null });
+  const seasonShown = $derived(seasonAnswer.version === refreshVersion ? seasonAnswer.has : null);
   // Whether a card has something to show: a column left with none is not drawn (an empty track squeezed
   // the other columns, the code review of 12-11).
   const shown = (key) => {
@@ -334,7 +337,7 @@
   {:else if key === "overnight"}{@render overnight()}
   {:else if key === "ahead"}{@render ahead()}
   {:else if key === "season"}
-    {#if more}<more.SeasonCard {refreshVersion} onseason={(has) => (seasonShown = has)} />
+    {#if more}<more.SeasonCard {refreshVersion} onseason={(has) => (seasonAnswer = { version: refreshVersion, has })} />
     {:else}<div class="card hold season" aria-hidden="true"></div>{/if}
   {:else if more}<more.TodayChart id={key} {snap} />
   {:else}<div class="card hold chart" aria-hidden="true"></div>
