@@ -206,8 +206,9 @@ def test_each_protocol_test_stream_is_read_once_per_request(seed_coach_db, page)
 #: sessions reads the provider keys of the activities its bars open (one statement). Today 28 and Stats
 #: 42 since D221: the Overnight panel and the body cards read the recorded illnesses, two statements
 #: (the role's grant on the plan store, so a role fenced from it leaves illness out rather than abort
-#: the transaction, then the illness episodes).
-CEILINGS = {"today": 28, "week": 28, "session_run_test": 24, "session_w26": 24,
+#: the transaction, then the illness episodes). Today 29 since D284: Coming up reads the next ISO week
+#: too, and each week's activities are one read (``_week_views``).
+CEILINGS = {"today": 29, "week": 28, "session_run_test": 24, "session_w26": 24,
             "activity_run_test": 26, "activity_ftp": 26, "stats": 42}
 
 
