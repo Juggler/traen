@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PALETTES, choosePalette } from "./palette.js";
+import { PALETTES, addressQuery, choosePalette } from "./palette.js";
 
 const css = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -38,6 +38,13 @@ describe("the colour palettes", () => {
     expect(choosePalette("?palette=neon", storage)).toBe(PALETTES[0]);
     expect(storage.getItem("traen.palette")).toBeNull();
     expect(choosePalette("", memory({ "traen.palette": "neon" }))).toBe(PALETTES[0]);
+  });
+
+  it("are asked for before the # or after the route, where a link to a screen ends", () => {
+    expect(addressQuery({ search: "", hash: "#/stats?palette=classic" })).toBe("palette=classic");
+    expect(addressQuery({ search: "?palette=classic", hash: "#/today" })).toBe("palette=classic");
+    expect(addressQuery({ search: "", hash: "#/today" })).toBe("");
+    expect(choosePalette(addressQuery({ search: "", hash: "#/stats/cons.heatmap?palette=classic" }), memory())).toBe("classic");
   });
 
   it("still wear one asked for when the browser refuses storage", () => {

@@ -7,6 +7,7 @@ import ast
 import json
 import math
 import re
+import zlib
 from pathlib import Path
 from typing import NamedTuple
 
@@ -697,27 +698,55 @@ def check_ui_token_contrast(root: Path | None = None) -> CheckResult:
 #: or outside it, and so cannot read a token.
 UI_INDEX_FILE = "web/index.html"
 UI_MANIFEST_FILE = "web/public/manifest.webmanifest"
+#: The home-screen icons `app_icons.py` draws on the page colour, which fills each one's corner.
+UI_ICON_FILES = ("web/public/icon-192.png", "web/public/icon-512.png", "web/public/apple-touch-icon.png")
 _THEME_COLOUR = re.compile(r'<meta name="theme-color" content="([^"]*)"')
 _FAVICON = re.compile(r'<link rel="icon" href="([^"]*)"')
 _FAVICON_FILL = re.compile(r"fill='%23([0-9A-Fa-f]{6})'")
+
+
+def _png_corner(data: bytes) -> str | None:
+    """The top-left pixel of an 8-bit RGB or RGBA PNG as ``#RRGGBB``; None for any other image.
+
+    Every PNG filter stores a scanline's first pixel as it is on the first scanline (its left, upper
+    and upper-left neighbours count as zero), so the corner is read without unfiltering the image.
+    """
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return None
+    at, header, image = 8, b"", b""
+    while at + 8 <= len(data) and data[at + 4:at + 8] != b"IEND":
+        length = int.from_bytes(data[at:at + 4], "big")
+        kind, body = data[at + 4:at + 8], data[at + 8:at + 8 + length]
+        header = body if kind == b"IHDR" else header
+        image += body if kind == b"IDAT" else b""
+        at += 12 + length
+    if len(header) != 13 or header[8] != 8 or header[9] not in (2, 6) or header[12] != 0:
+        return None
+    try:
+        first = zlib.decompressobj().decompress(image, 4)
+    except zlib.error:
+        return None
+    return "#" + first[1:4].hex().upper() if len(first) == 4 else None
 
 
 def check_ui_page_colours(root: Path | None = None) -> CheckResult:
     """The page's own colours are the default palette's (milestone m003, ARCH-001 and ARCH-008(a); D283).
 
     What paints before the dashboard's stylesheet loads, or outside the page, cannot read a token:
-    `web/index.html`'s theme-color (a phone's status bar) and favicon, and the web manifest's
-    background and theme colours (an installed app's splash and title bar). `scripts/images/app_icons.py`
-    writes them, and the home-screen icons, from the default palette's `--app-bg`, `--ink-0` and `--accent`
-    (`token_palettes`); `palette.js` moves theme-color to another palette at run time.
+    `web/index.html`'s theme-color (a phone's status bar) and favicon, the web manifest's background and
+    theme colours (an installed app's splash and title bar), and the home-screen icons, read by the page
+    colour in their corner. `scripts/images/app_icons.py` writes them all from the default palette's
+    `--app-bg`, `--ink-0` and `--accent` (`token_palettes`); `palette.js` moves theme-color to another
+    palette at run time.
     Why: palettes are swapped by editing tokens.css alone, and a new default would otherwise leave the
-    status bar, the splash and the favicon in the old one's colours, which no screen review shows.
+    status bar, the splash, the icons and the favicon in the old one's colours, which no screen review
+    shows.
     `root` is for tests.
     Fix: run `python scripts/images/app_icons.py`, which writes them all.
     """
     name = "ui-page-colours"
     base = root if root is not None else _paths.ROOT
-    for rel in (UI_TOKENS_FILE, UI_INDEX_FILE, UI_MANIFEST_FILE):
+    for rel in (UI_TOKENS_FILE, UI_INDEX_FILE, UI_MANIFEST_FILE, *UI_ICON_FILES):
         if not (base / rel).is_file():
             return CheckResult(name, False, f"{rel} is missing: this guard reads the page's colours from it.")
     scopes = token_palettes((base / UI_TOKENS_FILE).read_text(encoding="utf-8"))
@@ -736,10 +765,9 @@ def check_ui_page_colours(root: Path | None = None) -> CheckResult:
     if theme is None or theme.group(1).upper() != page:
         problems.append(f"{UI_INDEX_FILE}'s theme-color is {theme.group(1) if theme else 'missing'}, not {page}.")
     favicon = _FAVICON.search(html)
-    fills = sorted({fill.upper() for fill in _FAVICON_FILL.findall(favicon.group(1))}) if favicon else []
-    if fills != sorted(value.removeprefix("#") for value in expected.values()):
-        shown = ["#" + fill for fill in fills]
-        problems.append(f"{UI_INDEX_FILE}'s favicon is filled {shown}, not {sorted(expected.values())}.")
+    fills = {"#" + fill.upper() for fill in _FAVICON_FILL.findall(favicon.group(1))} if favicon else set()
+    if fills != set(expected.values()):
+        problems.append(f"{UI_INDEX_FILE}'s favicon is filled {sorted(fills)}, not {sorted(set(expected.values()))}.")
     try:
         manifest = json.loads((base / UI_MANIFEST_FILE).read_text(encoding="utf-8"))
     except json.JSONDecodeError as exc:
@@ -747,13 +775,20 @@ def check_ui_page_colours(root: Path | None = None) -> CheckResult:
     for key in ("background_color", "theme_color"):
         if str(manifest.get(key, "")).upper() != page:
             problems.append(f"{UI_MANIFEST_FILE}'s {key} is {manifest.get(key)!r}, not {page}.")
+    for rel in UI_ICON_FILES:
+        corner = _png_corner((base / rel).read_bytes())
+        if corner != page:
+            seen = corner or "unreadable (app_icons.py writes an 8-bit RGB PNG)"
+            problems.append(f"{rel}'s corner is {seen}, not {page}.")
     if problems:
         return CheckResult(
             name, False,
             "The page's own colours are not the default palette's (run python scripts/images/app_icons.py):\n"
             + "\n".join(f"  - {problem}" for problem in problems),
         )
-    return CheckResult(name, True, f"theme-color, the favicon and the manifest wear the default palette's {page}.")
+    return CheckResult(
+        name, True, f"theme-color, the favicon, the manifest and the icons wear the default palette's {page}."
+    )
 
 
 #: Byte ceilings (1 KB = 1000 bytes, the stricter reading). The plan lowers them after

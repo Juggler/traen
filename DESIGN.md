@@ -212,7 +212,9 @@ a chat persona.
 1. **A light page and deep ink, in the palette's tones.** The page is `--app-bg`, cards
    `--surface`, a well inside them `--surface-2`: Mediterranean's warm white and apricot by default,
    classic's cool white and silver. Photographs are black and white with one small muted-orange
-   item, so they add no colour beyond the accent.
+   item, so they add no colour beyond the accent; the item is toned to classic's orange, which
+   Mediterranean's clay matches within OKLab ΔE 2 (a picture holds no token, so a palette whose
+   accent moves further re-tones the photos).
 2. **The orange accent is selective** (Colour, above). White text sits on it only as a bold label
    of 18.66 px or more; orange text, and a fill behind a small white label, use `--accent-text`.
 3. **One typeface, two widths.** A display title adds `--display-word-space` (without it "Easy

@@ -41,9 +41,10 @@
 :root, :root[data-palette="mediterranean"] {
   /* surfaces: the page, the side and bottom navigation, cards, and a well inside a card */
   --app-bg:#FAF6F0; --sidebar:#FFF3E6; --surface:#FFFFFF; --surface-2:#F5EEE5;
-  /* the navigation's current page: the side navigation's pill and its label, the bottom navigation's
-     tab label (each glyph takes the accent there); and a row under the pointer in the side navigation.
-     The owner's pill was #FFE0C2: a shade lighter, so the accent's glyph keeps 3:1 on it (3.03:1). */
+  /* the navigation's current page: the side navigation's pill and its label (its glyph takes the
+     accent), the bottom navigation's tab label and glyph (the bar above it takes the accent); and a row
+     under the pointer in the side navigation. The owner's pill was #FFE0C2: a shade lighter, so the
+     accent's glyph keeps 3:1 on it (3.03:1). */
   --nav-current-bg:#FFE4CA; --nav-current-ink:#B23C0B; --nav-hover-bg:#FFFFFF;
   /* ink: warm near-black to warm grey, each 5.2:1 or more on every surface above */
   --ink-0:#1E1915; --ink-1:#2E2722; --ink-2:#5E544B; --ink-3:#6B6157;

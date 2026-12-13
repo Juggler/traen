@@ -7,7 +7,9 @@ violation planted in a scratch tree and pass on the real tree.
 from __future__ import annotations
 
 import json
+import struct
 import subprocess
+import zlib
 from pathlib import Path
 
 import pytest
@@ -376,12 +378,33 @@ FAVICON = (
 )
 
 
-def _page_check(tmp_path: Path, *, theme: str = "#faf6f0", favicon: str = FAVICON, manifest: dict | None = None):
+def _png(colour: str, size: int = 4, first_filter: int = 0) -> bytes:
+    """A size × size 8-bit RGB PNG of one colour, its first scanline stored under PNG filter
+    ``first_filter`` (0 none, 1 sub: the pixels after the first are differences, so zero)."""
+    rgb = bytes.fromhex(colour.removeprefix("#"))
+    first = bytes([first_filter]) + rgb + (b"\x00" * 3 if first_filter == 1 else rgb) * (size - 1)
+    raw = first + b"".join(b"\x00" + rgb * size for _ in range(size - 1))
+
+    def chunk(kind: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+
+    header = struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+
+
+def _page_check(
+    tmp_path: Path, *, theme: str = "#faf6f0", favicon: str = FAVICON, manifest: dict | None = None,
+    icon: bytes | None = None, tokens: str = PAGE_TOKENS,
+):
     manifest = manifest if manifest is not None else {"background_color": "#FAF6F0", "theme_color": "#FAF6F0"}
+    icons = {rel: _png("#FAF6F0", first_filter=1) for rel in web_ui.UI_ICON_FILES}
+    if icon is not None:
+        icons["web/public/icon-192.png"] = icon
     root = _tree(tmp_path, {
-        "web/src/lib/tokens.css": PAGE_TOKENS,
+        "web/src/lib/tokens.css": tokens,
         "web/index.html": f'<head>{favicon}\n<meta name="theme-color" content="{theme}" /></head>\n',
         "web/public/manifest.webmanifest": json.dumps(manifest),
+        **icons,
     })
     return web_ui.check_ui_page_colours(root)
 
@@ -396,10 +419,18 @@ def test_the_pages_own_colours_are_the_default_palettes(tmp_path):
     ({"favicon": FAVICON.replace("E85319", "F24E0D")}, "favicon is filled"),
     ({"manifest": {"background_color": "#FAF6F0", "theme_color": "#F5F6F7"}}, "theme_color is '#F5F6F7', not #FAF6F0"),
     ({"manifest": {"theme_color": "#FAF6F0"}}, "background_color is None"),
+    ({"icon": _png("#F5F6F7")}, "web/public/icon-192.png's corner is #F5F6F7, not #FAF6F0"),
+    ({"icon": b"GIF89a"}, "web/public/icon-192.png's corner is unreadable"),
 ])
 def test_a_page_colour_the_default_palette_does_not_wear_fails(tmp_path, change, complaint):
     result = _page_check(tmp_path, **change)
     assert not result.ok and complaint in result.detail and "app_icons.py" in result.detail, result.detail
+
+
+def test_a_favicon_holds_each_colour_once_however_many_tokens_share_it(tmp_path):
+    shared = PAGE_TOKENS.replace("--accent: #E85319;", "--accent: #1E1915;", 1)
+    favicon = FAVICON.replace("%23E85319", "%231E1915")
+    assert _page_check(tmp_path, tokens=shared, favicon=favicon).ok
 
 
 # ── ui-image-budget ──────────────────────────────────────────────────────────────
