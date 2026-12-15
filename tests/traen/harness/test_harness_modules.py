@@ -300,8 +300,8 @@ PLANTS = [
      served_text.check_write_authors),
     ("ci_infra", "alembic/versions/_wp28_offender.py", "import numpy\n", ci_infra.check_migration_module_imports),
     ("suite_checks", "tests/traen/test_wp28_offender.py",
-     "from sqlalchemy import select\n\n\ndef test_x(s, T):\n    rows = s.execute(select(T)).all()\n"
-     "    assert rows[0]\n", suite_checks.check_unordered_positional_reads),
+     "from traen.app.rest import router\n\n\ndef test_x():\n    assert router\n",
+     suite_checks.check_fail_closed_tests),
     ("web_ui", "traen/pages/dashboard/_wp28_offender.py", "def f(n):\n    return f\"{n} session(s)\"\n",
      web_ui.check_ui_copy_plurals),
     ("worklog", "WORKLOG.md", "x" * (worklog.WORKLOG_CAP_BYTES + 1), worklog.check_worklog_size),
