@@ -438,6 +438,26 @@ def test_a_session_that_moved_weeks_during_the_write_is_handed_back_not_failed(c
     assert len(calls) == 2
 
 
+def test_a_session_still_moving_on_the_last_attempt_says_so_never_reword(client, swim_athlete, monkeypatch):
+    """On the last attempt a moved session fails the job with its own sentence: the athlete's wording
+    did not fail, so the answer never asks them to reword it."""
+    async def _fake(text, *, subject, css_seconds_per_100m=None, progress=None, **kw):
+        return _canned_report().model_copy(update={"text": text})
+
+    def _moved(s, session_id, **kw):
+        raise SessionMoved("this session moved to another week while it was being marked; mark it again")
+
+    monkeypatch.setattr(swim_jobs, "parse_swim_report", _fake)
+    monkeypatch.setattr(swim_jobs, "materialize_completion", _moved)
+    monkeypatch.setattr(swim_jobs, "MAX_ATTEMPTS", 1)
+    assert client.post(f"/api/sessions/{SESSION}/swim-report", json={"text": SWIM_TEXT}).status_code == 202
+    job = settle(client)
+    assert job["status"] == "failed"
+    assert job["error"] == "this session moved to another week while it was being marked; mark it again"
+    assert "reword" not in job["error"]
+    assert _activities(client) == []
+
+
 def test_the_parse_is_accounted_to_the_athletes_own_login(client, swim_athlete, monkeypatch):
     """The cost ledger resolves the subject it is handed against `users.subject`.
     The job used to hand it the athlete's UUID, which resolves to nobody, so no swim

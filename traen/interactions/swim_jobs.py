@@ -594,12 +594,13 @@ class SwimJobRegistry:
         except SessionMoved as exc:
             # The session moved to another week while the write waited for its week: busy, as the
             # confirm and the tick answer it, not a refusal. Handed back, the next attempt writes
-            # under the week it is in now, bounded like a transport failure.
+            # under the week it is in now, bounded like a transport failure. The last attempt says the
+            # moved session's own sentence: nothing in the athlete's wording failed.
             if attempt < MAX_ATTEMPTS:
                 hand_back = True
                 logger.warning("swim report write met a moved session; re-queued", job_id=job_id, attempt=attempt)
             else:
-                status, error, detail = FAILED, MSG_GAVE_UP, f"write refused: {exc}"
+                status, error, detail = FAILED, str(exc), f"write refused: {exc}"
         except ManualLogError as exc:
             status, error, detail = FAILED, str(exc), f"write refused: {exc}"
         except Exception as exc:  # noqa: BLE001 — a bug around the parse, not in it
