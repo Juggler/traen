@@ -2,7 +2,8 @@
 
 "Done when": the audit has no ACWR, the running spike check runs, and CTL, ATL,
 TSB and FTP carry their labels. One section per clause here, but the spike's, which is
-``test_audit_ramp.py``'s; the week before as context, never a ratio, is there too.
+``test_audit_ramp.py``'s; the week before as context, never a ratio, is there too, and the
+guard that keeps a ratio out of the code is ``harness/test_harness_audit_no_acwr.py``'s.
 """
 
 from __future__ import annotations
@@ -14,7 +15,6 @@ from typing import get_args
 
 import pytest
 
-from scripts.harness import domain_rules
 from tests.traen.activity_fixtures import add_activity
 from tests.traen.analytics.threshold_state.test_measurement_surfaces import _four_path_result
 from tests.traen.audit_yaml import endurance_session, week_before, week_yaml
@@ -74,207 +74,6 @@ def test_a_week_far_above_the_28_day_average_draws_no_ratio_flag_and_keeps_the_a
     assert flags == []
     run = next(s for s in section.sports if s.sport == "run")
     assert run.baseline_weekly_minutes_28d == 240.0
-
-
-def test_the_harness_check_passes_on_the_audit_and_fails_on_a_planted_ratio(tmp_path):
-    assert domain_rules.check_audit_has_no_acwr().ok
-    (tmp_path / "ramp.py").write_text(
-        "def build(planned, base):\n"
-        "    chronic_ratio = planned / base.weekly_avg_minutes_28d\n"
-        "    return chronic_ratio\n",
-        encoding="utf-8",
-    )
-    result = domain_rules.check_audit_has_no_acwr(tmp_path)
-    assert not result.ok and "chronic_ratio" in result.detail
-    (tmp_path / "ramp.py").write_text("from traen.analytics.load import compute_load_curve\n", encoding="utf-8")
-    result = domain_rules.check_audit_has_no_acwr(tmp_path)
-    assert not result.ok and "traen.analytics.load" in result.detail
-
-
-AUDIT_ENTRY = "traen/coach/audit_read.py"
-
-
-@pytest.mark.parametrize("plant, finding", [
-    ("\nacwr = 1.3\n", "traen/coach/audit_read.py:"),
-    ("\nfrom traen.analytics.load import seed_state\n", "traen/coach/audit_read.py:"),
-    ("\nimport traen.analytics.load\n", "imports traen.analytics.load"),
-    # the package-level and the relative from-import, and a ratio named by an async def (round 2's
-    # survey, K-10)
-    ("\nfrom traen.analytics import load\n", "imports traen.analytics.load"),
-    ("\nfrom ..analytics import load\n", "imports traen.analytics.load"),
-    ("\nasync def chronic_ramp_of(week):\n    return None\n", "chronic_ramp_of"),
-])
-def test_the_audits_db_entry_is_the_audits_code(scratch_tree, plant, finding):
-    """The entry left `traen/analytics/audit/` for `traen/coach/` (code-quality piece 13): the
-    guard follows it, by the assembler it calls, so a ratio or the load model there fails too."""
-    assert domain_rules.check_audit_has_no_acwr().ok
-    path = scratch_tree / AUDIT_ENTRY
-    path.write_text(path.read_text(encoding="utf-8") + plant, encoding="utf-8")
-    result = domain_rules.check_audit_has_no_acwr()
-    assert not result.ok and finding in result.detail, result.detail
-
-
-@pytest.mark.parametrize("source", [
-    "from traen.analytics.audit.dated import assemble_dated_audit\n",
-    "from traen.analytics.audit import dated\n\nCALL = dated.assemble_dated_audit\n",
-], ids=["by-name", "off-the-module"])
-def test_any_module_calling_the_audits_assembler_is_held_to_the_rule(scratch_tree, source):
-    (scratch_tree / "traen/pages/_probe_audit.py").write_text(
-        "from traen.analytics.load import seed_state\n" + source, encoding="utf-8",
-    )
-    result = domain_rules.check_audit_has_no_acwr()
-    assert not result.ok and "traen/pages/_probe_audit.py:1: imports traen.analytics.load" in result.detail
-
-
-DOSE_RENDERER = "traen/coach/dose.py"
-
-
-@pytest.mark.parametrize("plant, finding", [
-    # planned ÷ the 28-day average, the acute:chronic ratio (E-S35), however it is spelled
-    ("\ndef _x(row):\n    return row.planned_minutes / row.baseline_weekly_minutes_28d\n",
-     "divides row.planned_minutes by row.baseline_weekly_minutes_28d"),
-    ("\ndef _x(row, v):\n    v /= row.weekly_avg_minutes_28d\n    return v\n",
-     "divides v by row.weekly_avg_minutes_28d"),
-    # a difference column turned back into a percentage (item 1b, D201; E-S193), by its dividend or its divisor
-    ("\ndef _x(vs_avg_28d, avg):\n    return vs_avg_28d / avg\n", "divides vs_avg_28d by avg"),
-    ("\ndef _x(diff, baseline_weekly_minutes_28d):\n    return diff * 100 / baseline_weekly_minutes_28d\n",
-     "divides diff * 100 by baseline_weekly_minutes_28d"),
-    ("\ndef _x(vs_prev_week, v):\n    vs_prev_week //= v\n    return vs_prev_week\n", "divides vs_prev_week by v"),
-    # a week-over-week ratio, read off the audit or computed (E-S20)
-    ("\ndef _x(row):\n    return row.wow_ratio\n", "wow_ratio"),
-    ("\ndef _x(row):\n    return getattr(row, 'wow_ratio')\n", "wow_ratio"),
-    ("\ndef _x(row):\n    return row.planned_minutes / row.prev_week_done_minutes\n",
-     "divides row.planned_minutes by row.prev_week_done_minutes"),
-    # and the audit's own rules
-    ("\nacwr = 1.3\n", "traen/coach/dose.py:"),
-])
-def test_the_session_writes_dose_renderer_shows_no_ratio_against_a_baseline(scratch_tree, plant, finding):
-    """The write's answer shows the audit's figures to the model after every write (WORKLOG D198): the
-    guard reads its renderer, which may divide only by the 30-day longest (the run spike)."""
-    assert domain_rules.check_audit_has_no_acwr().ok
-    path = scratch_tree / DOSE_RENDERER
-    path.write_text(path.read_text(encoding="utf-8") + plant, encoding="utf-8")
-    result = domain_rules.check_audit_has_no_acwr()
-    assert not result.ok and finding in result.detail, result.detail
-
-
-@pytest.mark.parametrize("old, new", [
-    # the post-review's plants (D201): a percentage under neutral names, in the difference functions
-    ("    return _signed(round(planned) - round(other))\n",
-     "    return _signed(round((planned - other) * 100 / other))\n"),
-    ("    endurance = row.baseline_weekly_minutes_28d is not None\n",
-     "    endurance = row.baseline_weekly_minutes_28d is not None\n"
-     "    share = row.planned_minutes / row.session_count\n"),
-    ("    was, now = _ramp_row(before, sport), _ramp_row(after, sport)\n",
-     "    was, now = _ramp_row(before, sport), _ramp_row(after, sport)\n    half = 1\n    half //= 2\n"),
-])
-def test_a_division_in_a_difference_function_fails_whatever_its_operands_are_named(scratch_tree, old, new):
-    path = scratch_tree / DOSE_RENDERER
-    text = path.read_text(encoding="utf-8")
-    assert text.count(old) == 1, old
-    path.write_text(text.replace(old, new), encoding="utf-8")
-    result = domain_rules.check_audit_has_no_acwr()
-    assert not result.ok and "divides" in result.detail and "a difference function" in result.detail, result.detail
-
-
-def test_a_difference_function_gone_missing_fails(scratch_tree):
-    path = scratch_tree / DOSE_RENDERER
-    path.write_text(path.read_text(encoding="utf-8").replace("def _less(", "def _minus("), encoding="utf-8")
-    result = domain_rules.check_audit_has_no_acwr()
-    assert not result.ok and "no function _less" in result.detail, result.detail
-
-
-@pytest.mark.parametrize("plant", [
-    "\ndef _x(row):\n    return row.planned_minutes - row.baseline_weekly_minutes_28d\n",
-    "\ndef _x(vs_avg_28d, avg, row):\n    return vs_avg_28d - avg, row.planned_minutes - row.prev_week_done_minutes\n",
-    "\ndef _x(row):\n    return row.total_planned_minutes / 60\n",
-])
-def test_the_dose_renderer_may_subtract_a_baseline(scratch_tree, plant):
-    """The difference columns are planned minus a baseline (D201): a subtraction passes, as does an hour
-    conversion of a figure that is no baseline."""
-    path = scratch_tree / DOSE_RENDERER
-    path.write_text(path.read_text(encoding="utf-8") + plant, encoding="utf-8")
-    result = domain_rules.check_audit_has_no_acwr()
-    assert result.ok, result.detail
-
-
-def test_the_dose_renderer_may_say_why_the_ratio_is_absent_and_must_exist(scratch_tree):
-    path = scratch_tree / DOSE_RENDERER
-    differences = "".join(f"\n\ndef {name}(planned, other):\n    return planned - other\n"
-                          for name in domain_rules.DOSE_DIFFERENCE_FUNCTIONS)
-    path.write_text('"""Never a wow_ratio here."""\n\n\ndef spike(run):\n'
-                    '    return run.longest_planned_minutes / run.longest_minutes_30d\n' + differences,
-                    encoding="utf-8")
-    assert domain_rules.check_audit_has_no_acwr().ok
-    path.unlink()
-    result = domain_rules.check_audit_has_no_acwr()
-    assert not result.ok and "teach this check" in result.detail, result.detail
-
-
-@pytest.mark.parametrize("target, plant, finding", [
-    ("traen/analytics/forecast/models.py", "\n\nclass _Week:\n    acwr: float | None = None\n", "acwr"),
-    ("traen/analytics/forecast/projection.py", "\n_KEY = 'ramp_pct'\n", "ramp_pct"),
-    ("traen/analytics/load.py", '\n_COLUMNS = ["load_change_pct"]\n', "load_change_pct"),
-    ("traen/app/tools/reads.py", '\n_SHOWN = [("acwr", "acwr")]\n', "acwr"),
-    ("traen/coach/forecast_read.py", "\n\ndef _x(week):\n    return week.ramp_pct\n", "ramp_pct"),
-    ("traen/analytics/audit/models.py", "\n\nclass _Ramp:\n    wow_ratio: float | None = None\n", "wow_ratio"),
-    ("traen/analytics/audit/ramp.py", "\n\ndef _x(row):\n    return getattr(row, 'wow_ratio')\n", "wow_ratio"),
-    ("traen/analytics/load.py", "\n\ndef _x(load_change_pct=None):\n    return load_change_pct\n", "load_change_pct"),
-    # the acute:chronic ratio's other names, the incident's own rename (#425) among them, in a load tool
-    ("traen/analytics/load.py", "\n_ROW = {'chronic_ratio': None}\n", "chronic_ratio"),
-    ("traen/app/tools/reads.py", '\n_ROW = {"acute_chronic": None, "chronic_ramp": None}\n', "acute_chronic"),
-    # the ratio under a name no list holds: a CTL or an ATL divided, or divided by
-    ("traen/analytics/forecast/projection.py", "\n\ndef _x(atl, ctl):\n    return atl / ctl\n",
-     "divides atl by ctl"),
-    ("traen/analytics/load.py", "\n\ndef _x(point):\n    return round(point.atl / point.ctl, 2)\n",
-     "divides point.atl by point.ctl"),
-    ("traen/coach/forecast_read.py", "\n\ndef _x(row, form):\n    form //= row['fx_ctl']\n    return form\n",
-     "divides form by row['fx_ctl']"),
-    # a subpackage a package grows is read with it
-    ("traen/analytics/forecast/per_sport/__init__.py", "\nacwr = None\n", "acwr"),
-])
-def test_no_load_tool_or_audit_spells_a_ratio_field(scratch_tree, target, plant, finding):
-    """WORKLOG D227: `training_forecast`'s `acwr` and `ramp_pct`, `training_load`'s `acwr` and
-    `load_change_pct` and the audit's `wow_ratio` left the tools (E-S20, E-S35); the guard fails each
-    coming back, as a name or as a string a dump's key or a `getattr` would take, and the ratio itself
-    under a new name, a CTL or an ATL divided in a load tool."""
-    assert domain_rules.check_audit_has_no_acwr().ok
-    path = scratch_tree / target
-    path.parent.mkdir(exist_ok=True)
-    path.write_text((path.read_text(encoding="utf-8") if path.exists() else "") + plant, encoding="utf-8")
-    result = domain_rules.check_audit_has_no_acwr()
-    assert not result.ok and f"{target}:" in result.detail and finding in result.detail, result.detail
-
-
-@pytest.mark.parametrize("plant", [
-    # a division beside a CTL, not of one: the 28-day minutes per week, as `per_sport_state` gives them
-    "\n\ndef _x(ctl, minutes_28d):\n    return ctl - minutes_28d / 4.0\n",
-    # a word that holds the letters, not the name
-    "\n\ndef _x(exactly, atlas):\n    return exactly / atlas\n",
-])
-def test_a_load_tool_may_divide_beside_a_ctl(scratch_tree, plant):
-    path = scratch_tree / "traen/analytics/load.py"
-    path.write_text(path.read_text(encoding="utf-8") + plant, encoding="utf-8")
-    result = domain_rules.check_audit_has_no_acwr()
-    assert result.ok, result.detail
-
-
-def test_a_load_tools_docstring_may_say_why_a_ratio_is_absent_and_its_module_must_exist(scratch_tree):
-    path = scratch_tree / "traen/coach/forecast_read.py"
-    text = path.read_text(encoding="utf-8")
-    assert text.startswith('"""')
-    path.write_text('"""No acwr and no ramp_pct here (E-S20). ' + text[3:], encoding="utf-8")
-    assert domain_rules.check_audit_has_no_acwr().ok
-    path.unlink()
-    result = domain_rules.check_audit_has_no_acwr()
-    assert not result.ok and "traen/coach/forecast_read.py is missing" in result.detail, result.detail
-
-
-def test_an_audit_entry_the_check_cannot_find_fails(scratch_tree):
-    """Renamed or moved without the assembler, the entry would leave the guard silently."""
-    (scratch_tree / AUDIT_ENTRY).write_text("def build_dated_audit():\n    return None\n", encoding="utf-8")
-    result = domain_rules.check_audit_has_no_acwr()
-    assert not result.ok and "teach this check" in result.detail, result.detail
 
 
 # ── CTL, ATL, TSB and FTP carry their labels ─────────────────────────────────
