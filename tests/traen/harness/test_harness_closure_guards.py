@@ -54,64 +54,9 @@ def test_guards_are_green_on_the_real_tree():
         domain_rules.check_plan_link_week_lock,
         domain_rules.check_audit_exposure_scope,
         suite_checks.check_test_discovery,
-        architecture.check_schemas_at_the_bottom,
     ):
         result = check()
         assert result.ok, f"{result.name}: {result.detail}"
-
-
-# ── schemas at the bottom (issue #386) ───────────────────────────────────────
-#
-# architecture.md puts `schemas` at the bottom of the dependency direction, and by
-# #386 two schemas had already imported upward with nothing to stop them. Both
-# polarities, and both of the spellings a direct-import blacklist misses.
-
-_SCHEMA_PROBE = "traen/schemas/_probe_direction.py"
-
-
-def test_the_schemas_guard_fires_on_an_upward_import(offender):
-    offender(_SCHEMA_PROBE, "from traen.analytics.validity import grade_context\n")
-    result = architecture.check_schemas_at_the_bottom()
-    assert not result.ok
-    assert f"{_SCHEMA_PROBE} imports `traen.analytics.validity`" in result.detail
-
-
-def test_the_schemas_guard_reads_deferred_and_relative_imports(offender):
-    """A function-local import is still a dependency, and `from ..plan import schema`
-    names nothing a blacklist of dotted paths would match until it is resolved."""
-    offender(_SCHEMA_PROBE, textwrap.dedent("""\
-        def later():
-            from ..plan import schema
-            return schema
-    """))
-    result = architecture.check_schemas_at_the_bottom()
-    assert not result.ok
-    assert f"{_SCHEMA_PROBE} imports `traen.plan.schema`" in result.detail
-
-
-def test_the_schemas_guard_allows_the_bottom_of_the_stack(offender):
-    offender(_SCHEMA_PROBE, textwrap.dedent("""\
-        from traen.db.models import AnchorSport
-        from traen.enums import HrSource
-        from traen.timezone import athlete_zone
-        from . import validity
-        from .plan_vocabulary import BlockFocus
-    """))
-    result = architecture.check_schemas_at_the_bottom()
-    assert result.ok, result.detail
-
-
-def test_the_schemas_guard_holds_an_admitted_leaf_to_its_imports(offender, monkeypatch):
-    """Phase 2 review, P2-07: `traen.intensity_domains` and `traen.zone_defaults` are admitted
-    because they are leaves. A leaf that starts importing upward takes `schemas` with it, and
-    the direct-import rule alone would not see it."""
-    probe = "traen/_probe_leaf.py"
-    offender(probe, "from traen.zone_defaults import get_defaults\nimport traen.analytics.load\n")
-    monkeypatch.setitem(architecture.SCHEMA_LEAVES, probe, ("traen.zone_defaults",))
-    result = architecture.check_schemas_at_the_bottom()
-    assert not result.ok
-    assert f"{probe} imports `traen.analytics.load`, but schemas may import it only as a leaf" in result.detail
-    assert "traen.zone_defaults`" not in result.detail
 
 
 # ── the past/done override (WP29 step 6c) ────────────────────────────────────

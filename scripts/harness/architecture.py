@@ -13,7 +13,6 @@ from typing import NamedTuple
 from scripts.harness import data_kept
 from scripts.harness import paths as _paths
 from scripts.harness.common import (
-    EXCLUDED_DIRS,
     CheckResult,
     _import_edges,
     _imported_modules,
@@ -118,14 +117,12 @@ CORE_DIRS = ("traen/analytics", "traen/pages/dashboard", "traen/plan", "traen/co
 # Gap 8's validity models and the plan's block/week vocabularies moved down out of
 # `traen/analytics` and `traen/plan` (#386); every schema passes this already.
 # The app adapter (traen.app: FastAPI/MCP host) sits ABOVE the core — imports flow
-# down, so the core must never reach up into it (every module's import of it: `layer-order`).
+# down, so the core must never reach up into it; that is `layer-order`'s, for every module.
 CORE_FORBIDDEN_PATTERNS = (
     "get_settings(",
     "open_session(",
     "import typer",
     "from typer",
-    "from traen.app",
-    "import traen.app",
 )
 
 
@@ -164,82 +161,26 @@ def _names_in_code(tree: ast.AST) -> set[str]:
     return names
 
 
-#: What a module under `traen/schemas/` may import from `traen`: the bottom of the base
-#: layer (`LAYERS`), `schemas`, `db`, `transformers` and `config`, plus two leaf modules
-#: that import nothing from `traen` at all, so cannot carry a dependency upward:
-#: `traen.enums` and `traen.timezone` (the athlete-zone clock, standard library only,
-#: which a manual-activity schema needs to validate a local time). Two more leaves since session stimulus W4a:
-#: `traen.zone_defaults` (the served zone sets' bounds, which imports nothing from
-#: `traen`) and `traen.intensity_domains` (the one intensity table per sport, which
-#: imports only `traen.zone_defaults`), so the plan vocabulary's workout-type map
-#: reads the same table the band reader and the audit read. And `traen.plan.dates`, the
-#: one home of ISO-week math (`iso-week-home`; standard library only, in a package whose
-#: `__init__` imports nothing), so a plan item's week is checked by the rule every reader uses.
-SCHEMAS_MAY_IMPORT = (
-    "traen.schemas", "traen.db", "traen.transformers", "traen.config", "traen.enums", "traen.timezone",
-    "traen.zone_defaults", "traen.intensity_domains", "traen.plan.dates",
-)
-
-#: The leaves above, each with the only `traen` modules it may import. They are admitted
-#: because they carry no dependency upward, and `check_schemas_at_the_bottom` reads direct
-#: imports only, so a leaf that began importing upward would take `schemas` with it
-#: unseen; the check holds each leaf to this list (the phase 2 review, P2-07).
-SCHEMA_LEAVES: dict[str, tuple[str, ...]] = {
-    "traen/enums.py": (),
-    "traen/timezone.py": (),
-    "traen/zone_defaults.py": (),
-    "traen/intensity_domains.py": ("traen.zone_defaults",),
-    "traen/plan/__init__.py": (),
-    "traen/plan/dates.py": (),
-}
-
-
-def check_schemas_at_the_bottom() -> CheckResult:
-    """A module under `traen/schemas/` imports only from the bottom of the stack.
-
-    Every `traen` import in `traen/schemas/`, function-local and relative ones included (resolved by
-    `_imported_modules`), must fall under `SCHEMAS_MAY_IMPORT`: direct imports only, a finer
-    order inside `layer-order`'s base layer. The leaves that list admits
-    (`SCHEMA_LEAVES`) may each import only the `traen` modules their entry names, since an upward
-    import in a leaf would carry `schemas` with it unseen.
-    Why: a schema that imports a service cannot be imported by a tool module without that service,
-    and the documented direction would otherwise claim an enforcement it lacks.
-    Fix: move the model a schema needs DOWN into `traen/schemas/`, leaving no re-export behind.
-    """
-    offenders: list[str] = []
-    for path in _iter_py(_paths.TRAEN / "schemas"):
-        for module in _imported_modules(path):
-            if not module.startswith("traen."):
-                continue  # third-party, the standard library, or the bare `traen` package
-            if not any(module == allowed or module.startswith(allowed + ".") for allowed in SCHEMAS_MAY_IMPORT):
-                offenders.append(f"{_rel(path)} imports `{module}`")
-    for leaf, may_import in SCHEMA_LEAVES.items():
-        for module in _imported_modules(_paths.ROOT / leaf):
-            if module.startswith("traen.") and module not in may_import:
-                offenders.append(f"{leaf} imports `{module}`, but schemas may import it only as a leaf")
-    if offenders:
-        return CheckResult(
-            "schemas-at-the-bottom",
-            False,
-            "traen/schemas/ sits at the bottom of the dependency direction; move what it needs down "
-            f"rather than importing up (allowed: {', '.join(SCHEMAS_MAY_IMPORT)}):\n"
-            + "\n".join(f"  - {o}" for o in sorted(set(offenders))),
-        )
-    return CheckResult(
-        "schemas-at-the-bottom", True, "traen/schemas/ imports only from the bottom of the dependency direction."
-    )
-
-
 #: traen's layers, bottom first, each with the module prefixes it holds. A module is in the layer of the
-#: longest prefix that names it, and a leaf module directly under `traen/` that no prefix names is in the
-#: bottom one. The entries that name a module rather than a package place that module apart from its
+#: longest prefix that names it, and a leaf module directly under `traen/` that no prefix names is in
+#: `base`. The entries that name a module rather than a package place that module apart from its
 #: package: they are the check's allowlist, each with its reason.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    # The vocabulary and the stores with their reads: the schemas, the ORM and its sessions, the
-    # transform, the plan's model and the reads of its sessions, items, commitments, revisions and
-    # drift, the athlete's own input, the settings and the leaf helpers.
+    # The boundary schemas, at the bottom so any module can import one without carrying a dependency
+    # upward (#386: two schemas had already imported upward), and the leaves they read, which import
+    # nothing from `traen` but each other: the enums, the athlete-zone clock (a manual activity's local
+    # time), the served zone sets' bounds and the one intensity table per sport (the plan vocabulary's
+    # workout-type map), and the one home of ISO-week math (`iso-week-home`), whose package's `__init__`
+    # imports nothing. A schema that needs a model moves the model down into `traen/schemas/`.
+    ("schemas", (
+        "traen.schemas", "traen.enums", "traen.timezone", "traen.zone_defaults", "traen.intensity_domains",
+        "traen.plan.dates",
+    )),
+    # The stores with their reads: the ORM and its sessions, the transform, the plan's model and the
+    # reads of its sessions, items, commitments, revisions and drift, the athlete's own input, the
+    # settings and the leaf helpers.
     ("base", (
-        "traen.schemas", "traen.db", "traen.transformers", "traen.plan", "traen.interactions",
+        "traen.db", "traen.transformers", "traen.plan", "traen.interactions",
         # The heart-rate detector's quantities and the recording's series it reads. The detector and the
         # findings' store are placed above.
         "traen.hr_quality",
@@ -288,16 +229,17 @@ def _layer_places() -> dict[str, tuple[int, str]]:
 
 def _layer_of(module: str, places: Mapping[str, tuple[int, str]]) -> tuple[int, str] | None:
     """The layer of a dotted ``traen`` module: its longest prefix's, the bottom one for the bare package
-    and a leaf module directly under ``traen/`` that no prefix names, and None for a module in a
-    package no prefix names."""
+    (whose ``__init__.py`` imports nothing), ``base`` for a leaf module directly under ``traen/`` that no
+    prefix names, and None for a module in a package no prefix names."""
     parts = module.split(".")
     for end in range(len(parts), 1, -1):
         prefix = ".".join(parts[:end])
         if prefix in places:
             return places[prefix]
-    leaf = _paths.TRAEN / f"{parts[1]}.py" if len(parts) == 2 else None
-    if len(parts) == 1 or (leaf is not None and leaf.is_file()):
-        return 0, LAYERS[0][0]
+    if len(parts) == 1:
+        return 0, LAYERS[0][0]  # `traen/__init__.py` imports nothing
+    if len(parts) == 2 and (_paths.TRAEN / f"{parts[1]}.py").is_file():
+        return next((rank, name) for rank, (name, _) in enumerate(LAYERS) if name == "base")
     return None
 
 
@@ -322,8 +264,9 @@ def _running_parents(module: str, runs: dict[str, bool]) -> list[str]:
 def check_layer_order() -> CheckResult:
     """A module under `traen/` imports only from its own layer or a layer below it.
 
-    The layers, bottom first (`LAYERS`): base (the schemas, the ORM, the transform, the plan's model and
-    its stores, the athlete's input, the settings, the leaf helpers), analytics, services (the plan's
+    The layers, bottom first (`LAYERS`): schemas (the boundary schemas and the leaves they read), base
+    (the ORM, the transform, the plan's model and its stores, the athlete's input, the settings, the
+    leaf helpers), analytics, services (the plan's
     write path, the sync and the jobs), pages (the dashboard's payloads), host (`traen.app`) and entry
     (the CLI). A module is in the layer of its longest prefix there; a leaf module directly under
     `traen/` no prefix names is in base. Every `traen` import counts, function-local and relative ones
@@ -1005,38 +948,30 @@ def check_llm_accounting_chokepoint() -> CheckResult:
     )
 
 
-def check_core_purity() -> CheckResult:
-    """The domain core takes its session, engine and settings from its caller and never reaches up.
+def check_core_purity(root: Path | None = None) -> CheckResult:
+    """The domain core takes its session, engine and settings from its caller.
 
     Scans every `.py` under `CORE_DIRS` (`traen/analytics`, the dashboard builders
     `traen/pages/dashboard`, `traen/plan`, `traen/coach`, `traen/schemas`) for a plain-text match
-    of `CORE_FORBIDDEN_PATTERNS`: `get_settings(`, `open_session(`, an import of `typer` or of
-    `traen.app`; a comment counts too. There is no per-file exemption. That nothing below the app
-    host imports it, read from every module's import statements, is `layer-order`'s.
-    Why: a core that acquires its own session or settings cannot be handed another, and an import of
-    the CLI framework or the app host inverts the layers (imports flow down; tenancy is
-    `traen/db/tenancy.py`). Fix: take the session or settings as a parameter; move CLI or app code
-    into the adapter.
+    of `CORE_FORBIDDEN_PATTERNS`: `get_settings(`, `open_session(`, an import of `typer`; a comment
+    counts too. There is no per-file exemption. That nothing below the app host imports it is
+    `layer-order`'s. Why: a core that acquires its own session or settings cannot be handed another,
+    and the CLI framework belongs to the adapter. Fix: take the session or settings as a parameter;
+    move CLI code into the adapter. `root` is for the check's own tests.
     """
-    offenders: list[str] = []
-    for core_dir in CORE_DIRS:
-        base = _paths.ROOT / core_dir
-        if not base.exists():
-            continue
-        for path in sorted(base.rglob("*.py")):
-            if any(part in EXCLUDED_DIRS for part in path.parts):
-                continue
-            text = path.read_text(encoding="utf-8", errors="ignore")
-            for pattern in CORE_FORBIDDEN_PATTERNS:
-                if pattern in text:
-                    offenders.append(f"{_rel(path)} uses {pattern!r}")
+    base = root if root is not None else _paths.ROOT
+    offenders = [
+        f"{path.relative_to(base).as_posix()} uses {pattern!r}"
+        for core_dir in CORE_DIRS if (base / core_dir).exists()
+        for path in _iter_py(base / core_dir)
+        for pattern in CORE_FORBIDDEN_PATTERNS if pattern in path.read_text(encoding="utf-8", errors="ignore")
+    ]
     if offenders:
         return CheckResult(
             "core-purity",
             False,
             "The domain core must take its session/engine and settings from the adapter "
-            "(not get_settings()/open_session()), and must not import typer or the app "
-            "adapter (traen.app):\n"
+            "(not get_settings()/open_session()), and must not import typer:\n"
             + "\n".join(f"  - {o}" for o in offenders),
         )
     return CheckResult("core-purity", True, "Core takes injected handles; no hidden settings/session/typer use.")

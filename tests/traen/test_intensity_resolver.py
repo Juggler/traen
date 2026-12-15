@@ -439,7 +439,7 @@ def test_the_resolver_is_a_leaf_over_the_zone_defaults_and_the_domain_table():
     because the plan's target check, the analytics, the overview and the exporters all read
     it. The ``traen`` modules it may import are ``traen.zone_defaults`` and
     ``traen.intensity_domains`` (the sub-zone suffixes' home, itself a leaf that imports only
-    the zone defaults, ``schemas-at-the-bottom``): so it reads no plan, no store and no
+    the zone defaults, in ``layer-order``'s schemas layer): so it reads no plan, no store and no
     expected response (what a device is sent stays the authored target), and every reader
     can import it without taking a layer above along."""
     import ast

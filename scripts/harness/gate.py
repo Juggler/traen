@@ -334,7 +334,6 @@ REGISTRY: tuple[Check, ...] = (
     _check("migration-no-definer", ci_infra.check_migration_no_definer),
     # The cheap AST/text guards always run: they are what protect the architecture.
     _check("test-discovery", suite_checks.check_test_discovery),
-    _check("schemas-at-the-bottom", architecture.check_schemas_at_the_bottom),
     _check("layer-order", architecture.check_layer_order),
     _check("threshold-pipeline", architecture.check_threshold_pipeline),
     _check("confined-names", architecture.check_confined_names),
