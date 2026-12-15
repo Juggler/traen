@@ -31,11 +31,9 @@ redesign round 22), and its rows' lines line up: every first figure starts at on
 word ends at one place, and no row drops its time or distance. The week's height must not depend on
 the day the suite runs, so the measure is taken on the seed's fixed weeks (`fixed_weeks=True`): a
 fresh week, nothing done yet, and a progressed week, every session past and in every state a row
-takes; and the days' place on the states seed's commitment week, which no other week's days reach
+takes, each with nine sessions (the board week's six and three more, so the six-session week fits if
+these do); and the days' place on the states seed's commitment week, which no other week's days reach
 (`test_gallery_seed.py` checks all seven weekdays). This week is measured too, as it stands on the day.
-
-Stats shows no photo at all (WP24, the owner's 2026-11-08 call): no card has one, on a phone or in
-the wide grid, the HRV and resting heart rate cards that had one included.
 
 The activity page and the Profile's two pages meet the floor too, though no m003 task redesigned
 them: the smoke flows that held them to it left with the features they drove, in the final-design
@@ -597,11 +595,11 @@ _ALL_SMALL_TARGETS = """() => [...document.querySelectorAll(
   .filter((t) => t.w < 44 - 0.5 || t.h < 44 - 0.5)"""
 
 
-@pytest.mark.parametrize("width", [375, 390, 430])
-def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_seed, width):
-    """The Plan screen (P3-SPEC PR B) on a phone: its tab between Calendar and Stats once there is a
-    plan, no horizontal scroll, every control named and at least 44 px, its sections in order, a week
-    that opens in the Calendar by keyboard, and only same-origin requests."""
+def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_seed):
+    """The Plan screen (P3-SPEC PR B) on a 375 px phone, the narrowest the floor holds: its tab between
+    Calendar and Stats once there is a plan, no horizontal scroll, every control named and at least 44 px,
+    its sections in order, a week that opens in the Calendar by keyboard, and only same-origin requests."""
+    width = 375
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, plan_items=True)
     page = page_factory(viewport={"width": width, "height": 812})
     requests: list[str] = []
@@ -678,9 +676,10 @@ _DAYS = """() => ({
 #: change that spends the room fails here first.
 SPARE_PX = 12
 
-#: The weeks Week is measured on: the seed's two fixed weeks, whose progress does not depend on the
-#: day the suite runs.
-WEEKS = [pytest.param("fresh", id="fresh"), pytest.param("progressed", id="progressed")]
+#: The weeks Week's nine sessions are measured on: the seed's two fixed weeks, whose progress does not
+#: depend on the day the suite runs, and this week as it stands.
+WEEKS = [pytest.param("fresh", id="fresh"), pytest.param("progressed", id="progressed"),
+         pytest.param("this", id="this-week")]
 
 
 def _week_route(which: str) -> str:
@@ -735,20 +734,16 @@ def _row_lines_line_up(page) -> None:
         f"{r['row']}: {r['dropped']}" for r in dropped)
 
 
-@pytest.mark.parametrize("week", [*WEEKS, pytest.param("commitment", id="commitment")])
-def test_the_week_s_days_are_whole_on_a_phone(page_factory, dashboard_url, shared_seed, week):
-    """UX-009: the seven days all sit above the bottom navigation at 375 x 812 on first view: in the
-    board's week (six sessions, a rest day and a note), fresh and progressed, and in the states
-    seed's commitment week (two sessions and a standing commitment's row).
-    A nine-session week keeps them too, with room to spare: the test below. (This test also held the
-    week's action above the navigation until "Ask coach about this week" went with the in-app coach.)"""
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, week_states=week == "commitment",
-                fixed_weeks=week != "commitment")
+def test_the_commitment_week_s_days_are_whole_on_a_phone(page_factory, dashboard_url, shared_seed):
+    """UX-009: the seven days all sit above the bottom navigation at 375 x 812 on first view in the states
+    seed's commitment week (two sessions and a standing commitment's row), and its rows line up. The board's
+    week, fresh and progressed, is held by the nine-session test below, which holds the same rows and more.
+    (This test also held the week's action above the navigation until "Ask coach about this week" went with
+    the in-app coach.)"""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, week_states=True)
     page = page_factory(viewport={"width": 375, "height": 812})
     _sign_in(page, dashboard_url)
-    route = (f"#/calendar/{seed.week_monday(SMOKE_EMAIL, seed.COMMITMENT_WEEKS)}" if week == "commitment"
-             else _week_route(week))
-    page.goto(f"{dashboard_url}/{route}")
+    page.goto(f"{dashboard_url}/#/calendar/{seed.week_monday(SMOKE_EMAIL, seed.COMMITMENT_WEEKS)}")
     expect(page.locator("ol.days > li.day")).to_have_count(7, timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
     measured = page.evaluate(_DAYS)
@@ -758,7 +753,7 @@ def test_the_week_s_days_are_whole_on_a_phone(page_factory, dashboard_url, share
     _row_lines_line_up(page)
 
 
-@pytest.mark.parametrize("week", [*WEEKS, pytest.param("this", id="this-week")])
+@pytest.mark.parametrize("week", WEEKS)
 def test_a_nine_session_week_fits_a_phone(page_factory, dashboard_url, shared_seed, week):
     """UX-009: a week of nine sessions shows all seven days at 375 x 812, without scrolling and with
     `SPARE_PX` to spare above the navigation: fresh, progressed, and this week as it stands."""
@@ -789,25 +784,3 @@ def test_a_nine_session_week_fits_a_phone(page_factory, dashboard_url, shared_se
     _row_lines_line_up(page)
 
 
-#: Every picture a mounted Stats card holds: a photo is an `img` (PhotoFrame's), wherever it sits in the card.
-_STATS_PICTURES = """() => [...document.querySelectorAll('[data-reel-card] img, [data-reel-card] picture')]
-  .map((el) => `${el.closest('[data-reel-card]').dataset.view}: ${el.outerHTML.slice(0, 80)}`)"""
-
-
-@pytest.mark.parametrize(("viewport", "route"), [
-    pytest.param({"width": 390, "height": 844}, "#/stats/well.hrv", id="phone"),
-    pytest.param({"width": 1280, "height": 900}, "#/stats", id="grid"),
-])
-def test_no_stats_card_shows_a_photo(page_factory, dashboard_url, shared_seed, viewport, route):
-    """WP24: Stats has no photo. On a phone the reel mounts HRV and the cards around it, resting heart
-    rate among them, the two that had one; the wide grid mounts every card."""
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
-    page = page_factory(viewport=viewport)
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/{route}")
-    expect(page.locator(READY["stats"]).first).to_be_visible(timeout=TIMEOUT)
-    page.wait_for_load_state("networkidle")
-    expect(page.locator('[data-view="well.rhr"] [data-plot]')).to_be_attached()  # mounted, so a photo would show
-
-    pictures = page.evaluate(_STATS_PICTURES)
-    assert not pictures, f"a Stats card shows a photo: {pictures}"

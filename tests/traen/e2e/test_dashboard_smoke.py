@@ -7,7 +7,8 @@ would have noticed the SPA failing to mount, a route that renders nothing, a
 fetch the shell never fires, or a click that opens no session — the four ways the
 dashboard is broken for an athlete while every unit test in the repo stays green.
 This is the thin end-to-end that closes that gap, and it is deliberately thin:
-one real browser, one real app, one real Postgres, three tests.
+one real browser, one real app, one real Postgres. Each screen's UI floor (no sideways scroll, named
+controls, the primary action by keyboard) is `test_screen_floor.py`'s.
 
 **What the synthetic auth proves, and what it does not.** The flow below hits the
 app's own `/auth/callback`, which stamps the signed session cookie and refuses an
@@ -121,64 +122,6 @@ def test_login_to_today_to_calendar_to_a_session(page_factory, dashboard_url):
     structure = detail.locator(".structure")
     expect(structure).to_be_visible(timeout=TIMEOUT)
     expect(structure).to_contain_text("Warm-up", timeout=TIMEOUT)
-
-
-def test_today_on_a_phone_is_operable_by_keyboard(page_factory, dashboard_url):
-    """The UI/UX floor, on the one screen this smoke changes the risk profile of.
-
-    Three of the adopted floor's checks, at the smallest supported viewport
-    (375 px, `DESIGN.md`):
-
-    - **responsive** — the mobile chrome is the one that renders (`BottomNav`,
-      not `SideNav`), and the page does not scroll horizontally, which the floor
-      calls a defect at every supported width;
-    - **keyboard/focus** — the session's card takes focus and ENTER opens the session. That
-      proves the control is in the tab order and keyboard-operable; it does not
-      prove the tab ORDER is sensible, which needs a human;
-    - **labelled** — every visible control on the screen has an accessible name,
-      so an icon-only tab cannot ship unnamed.
-    """
-    _seed_athlete_with_todays_session()
-    page = page_factory(viewport={"width": 375, "height": 812})
-    _sign_in(page, dashboard_url)
-
-    hero = page.locator(f'button.tile[data-session="{SESSION_ID}"]')
-    expect(hero).to_be_visible(timeout=TIMEOUT)
-    expect(page.locator("nav.bnav")).to_be_visible(timeout=TIMEOUT)
-    expect(page.locator("nav.side")).to_be_hidden(timeout=TIMEOUT)
-
-    # The shell itself is `overflow: hidden`, so measuring the document alone would
-    # be vacuous — the scrolling box is `main.content`, and that is where a too-wide
-    # card actually shows up.
-    overflow = page.evaluate(
-        """() => {
-              const main = document.querySelector('main.content');
-              return Math.max(
-                document.documentElement.scrollWidth - window.innerWidth,
-                main ? main.scrollWidth - main.clientWidth : 0,
-              );
-           }"""
-    )
-    assert overflow <= 1, f"Today scrolls horizontally at 375 px by {overflow}px — a defect at every supported width"
-
-    # `getClientRects()`, not `offsetParent`: the bottom nav is position:fixed, so
-    # an offsetParent test would silently exempt the one icon-led control on the
-    # screen — exactly the thing floor item 2 is about.
-    unnamed = page.evaluate(
-        """() => [...document.querySelectorAll('button, a[href]')]
-              .filter((el) => el.getClientRects().length > 0)
-              .filter((el) => !(el.innerText || '').trim()
-                           && !el.getAttribute('aria-label')
-                           && !el.getAttribute('title'))
-              .map((el) => el.outerHTML.slice(0, 120))"""
-    )
-    assert not unnamed, "controls on Today with no accessible name (UI/UX floor 2):\n" + "\n".join(unnamed)
-
-    hero.focus()
-    expect(hero, "the session's card did not take focus — it is not keyboard-reachable").to_be_focused()
-    page.keyboard.press("Enter")
-    expect(page).to_have_url(re.compile(rf"#/session/{SESSION_ID}$"), timeout=TIMEOUT)
-    expect(page.locator("div.detail")).to_contain_text(SESSION_TITLE, timeout=TIMEOUT)
 
 
 def test_the_signed_out_and_empty_states_are_the_documented_ones(page_factory, dashboard_url):

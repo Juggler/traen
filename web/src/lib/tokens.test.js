@@ -124,3 +124,15 @@ describe("a selected control", () => {
     expect(fills).toEqual([]);
   });
 });
+
+// DESIGN.md: photos stand only on the session card and Today's cards. Stats has none (WP24, the owner's
+// call of 2026-11-08, its HRV and resting heart rate cards included), and Week's slim one went in redesign
+// round 22. Every photo is PhotoFrame's (the only `<img>`), so where it is drawn is where photos stand.
+describe("a photo", () => {
+  it("is drawn by the session card and Today alone", () => {
+    const drawers = files(SRC).filter((path) => path.endsWith(".svelte") && !path.endsWith("PhotoFrame.svelte"))
+      .filter((path) => /<PhotoFrame\b|<img\b|<picture\b/.test(readFileSync(path, "utf8")))
+      .map((path) => relative(SRC, path));
+    expect(drawers.sort()).toEqual(["lib/components/SessionHero.svelte", "lib/components/Today.svelte"]);
+  });
+});
