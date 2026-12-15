@@ -26,7 +26,7 @@ from tests.traen.analytics.prescription.builders import (
     warmup,
     week_text,
 )
-from tests.traen.analytics.prescription.test_doctrine_examples import EXAMPLES, PROFILE
+from tests.traen.analytics.prescription.doctrine_examples import EXAMPLES, PROFILE
 from tests.traen.dated_audit import audited_week, dated_audit
 from tests.traen.plan_rows import parse_week_text
 from traen.analytics.prescription import analyse_session

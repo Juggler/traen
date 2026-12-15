@@ -16,7 +16,7 @@ from typing import get_args
 import pytest
 
 from tests.traen.activity_fixtures import add_activity
-from tests.traen.analytics.threshold_state.test_measurement_surfaces import _four_path_result
+from tests.traen.analytics.threshold_state.four_path_state import four_path_result
 from tests.traen.audit_yaml import endurance_session, week_before, week_yaml
 from tests.traen.plan_rows import parse_week_text
 from traen.analytics.audit.baselines import SportBaselines
@@ -157,7 +157,7 @@ def test_the_forecast_labels_its_load_model_and_the_ftp_it_used():
 
 
 def test_the_threshold_read_labels_ftp_once():
-    view = agent_view(_four_path_result())
+    view = agent_view(four_path_result())
     assert view["labels"] == {"ftp": FTP_LABEL}
 
 
