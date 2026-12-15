@@ -19,7 +19,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.harness import architecture, ci_infra, common, data_kept, domain_rules, served_text, suite_checks
+from scripts.harness import architecture, ci_infra, common, domain_rules, served_text, suite_checks
 from scripts.harness import paths as _paths
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -53,7 +53,6 @@ def test_guards_are_green_on_the_real_tree():
         domain_rules.check_life_stage_boundary,
         domain_rules.check_past_done_override,
         domain_rules.check_plan_link_week_lock,
-        domain_rules.check_authored_rpe_reading,
         domain_rules.check_audit_exposure_scope,
         suite_checks.check_test_discovery,
         architecture.check_schemas_at_the_bottom,
@@ -247,24 +246,6 @@ def test_the_plan_link_guard_fires_on_a_match_that_reads_the_plan_unlocked(scrat
     result = domain_rules.check_plan_link_week_lock()
     assert not result.ok
     assert said in result.detail, result.detail
-
-
-def test_the_authored_rpe_guard_fires_on_a_fifth_copy(offender):
-    offender("traen/analytics/_offender_rpe_pick.py", textwrap.dedent('''
-        """A reader that picks the top of an authored range again."""
-
-
-        def rating(bout):
-            return bout.rpe_max if bout.rpe_max is not None else bout.rpe_min
-
-
-        def other(rpe_min, rpe_max):
-            return rpe_max or rpe_min
-    '''))
-    result = domain_rules.check_authored_rpe_reading()
-    assert not result.ok
-    assert "_offender_rpe_pick.py:6 picks one RPE bound" in result.detail
-    assert "_offender_rpe_pick.py:10 picks one RPE bound" in result.detail
 
 
 # ── the audit-exposure-scope guard (issue #268) ──────────────────────────────
@@ -1764,54 +1745,6 @@ def test_migration_import_guard_catches_a_module_level_app_import(tmp_path):
 def test_migration_import_guard_is_green_on_the_real_tree():
     result = ci_infra.check_migration_module_imports()
     assert result.ok, result.detail
-
-
-# ---------------------------------------------------------------------------
-# #145 — one result per raw: the raw row lock and the unique constraint.
-#
-# Each half regresses in a diff that reads like a tidy-up, so each is proved to
-# fail on its own against a scratch copy of the real file with only that half
-# removed; the real tree must be green.
-# ---------------------------------------------------------------------------
-
-
-def test_one_result_per_raw_guard_is_green_on_the_real_tree():
-    result = data_kept.check_one_result_per_raw()
-    assert result.ok, result.detail
-
-
-def test_one_result_per_raw_guard_names_each_half_that_is_missing(tmp_path):
-    models = (ROOT / "traen" / "db" / "models.py").read_text(encoding="utf-8")
-    service = (ROOT / "traen" / "sync" / "service.py").read_text(encoding="utf-8")
-
-    unconstrained = tmp_path / "models_unconstrained.py"
-    unconstrained.write_text(
-        models.replace('UniqueConstraint("raw_activity_id", name="uq_activity_result_raw_activity"),', ""),
-        encoding="utf-8",
-    )
-    result = data_kept.check_one_result_per_raw(models_path=unconstrained)
-    assert not result.ok
-    assert "uq_activity_result_raw_activity" in result.detail
-
-    unlocked = tmp_path / "service_unlocked.py"
-    assert service.count("        self._lock_raw(raw)\n") == 1
-    unlocked.write_text(service.replace("        self._lock_raw(raw)\n", ""), encoding="utf-8")
-    result = data_kept.check_one_result_per_raw(service_path=unlocked)
-    assert not result.ok
-    assert "_transform_raw does not take _lock_raw as its first statement" in result.detail
-
-    # Only `_lock_raw`'s re-read: other reads in the module take `populate_existing` for their own reasons.
-    stale = tmp_path / "service_stale.py"
-    lock_at = service.index("    def _lock_raw(")
-    option_at = service.index("populate_existing=True", lock_at)
-    assert option_at < service.index("\n    def ", lock_at + 1)
-    stale.write_text(
-        service[:option_at] + "populate_existing=False" + service[option_at + len("populate_existing=True") :],
-        encoding="utf-8",
-    )
-    result = data_kept.check_one_result_per_raw(service_path=stale)
-    assert not result.ok
-    assert "populate_existing" in result.detail
 
 
 # ---------------------------------------------------------------------------

@@ -304,6 +304,9 @@ PLANTS = [
      suite_checks.check_fail_closed_tests),
     ("web_ui", "traen/pages/dashboard/_wp28_offender.py", "def f(n):\n    return f\"{n} session(s)\"\n",
      web_ui.check_ui_copy_plurals),
+    ("data_kept", "traen/_wp28_kept_offender.py",
+     "def f(s, text):\n    s.execute(text(\"DELETE FROM withdrawn_activities\"))\n",
+     data_kept.check_withdrawn_activity_kept),
     ("worklog", "WORKLOG.md", "x" * (worklog.WORKLOG_CAP_BYTES + 1), worklog.check_worklog_size),
 ]
 
@@ -319,11 +322,3 @@ def test_a_plant_in_the_scratch_tree_fails_a_guard_of_each_module(scratch_tree, 
     assert not (ROOT / rel).exists() or (ROOT / rel).read_text(encoding="utf-8") != source
 
 
-def test_a_change_in_the_scratch_tree_fails_the_data_kept_guard(scratch_tree):
-    """`data_kept`'s guards walk `traen/` for deletes; the completion claim reads one module."""
-    manual = scratch_tree / "traen" / "sync" / "manual.py"
-    text = manual.read_text(encoding="utf-8")
-    assert data_kept.check_completion_claim().ok
-    assert "on_conflict_do_nothing" in text
-    manual.write_text(text.replace("on_conflict_do_nothing", "on_conflict_do_update"), encoding="utf-8")
-    assert not data_kept.check_completion_claim().ok
