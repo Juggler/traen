@@ -471,8 +471,19 @@ def _grid() -> list[SwimReport]:
 GRID = _grid()
 
 
-@pytest.mark.parametrize("report", GRID)
-def test_the_stated_numbers_never_move(report):
+def _failures(check) -> list[tuple[str, str]]:
+    """``check`` run on every swim of the grid: each one it fails on, by its totals, and why."""
+    failed = []
+    for report in GRID:
+        try:
+            check(report)
+        except AssertionError as exc:
+            minutes, metres, word = report.total_minutes, report.total_distance_m, report.sets[1].count_word
+            failed.append((f"{minutes} min, {metres} m, breaks {report.breaks}, {word}", str(exc)))
+    return failed
+
+
+def _the_stated_numbers_never_move(report):
     filled = fill_report(report)
     assert (filled.total_minutes, filled.total_distance_m, filled.pool_length_m) == (
         report.total_minutes, report.total_distance_m, report.pool_length_m,
@@ -487,8 +498,11 @@ def test_the_stated_numbers_never_move(report):
             assert after.reps == before.reps
 
 
-@pytest.mark.parametrize("report", GRID)
-def test_what_changed_is_exactly_what_is_marked(report):
+def test_the_stated_numbers_never_move():
+    assert _failures(_the_stated_numbers_never_move) == []
+
+
+def _what_changed_is_exactly_what_is_marked(report):
     filled = fill_report(report)
     for before, after in zip(report.sets, filled.sets, strict=True):
         changed = {f for f in FILLABLE if getattr(after, f) != getattr(before, f)}
@@ -496,8 +510,11 @@ def test_what_changed_is_exactly_what_is_marked(report):
     assert (filled.fill_version is not None) == any(s.estimated for s in filled.sets)
 
 
-@pytest.mark.parametrize("report", GRID)
-def test_the_totals_are_met_wherever_the_rules_can_meet_them(report):
+def test_what_changed_is_exactly_what_is_marked():
+    assert _failures(_what_changed_is_exactly_what_is_marked) == []
+
+
+def _the_totals_are_met_wherever_the_rules_can_meet_them(report):
     filled = fill_report(report)
     gate = run_gate(filled)
     if report.total_distance_m is not None:
@@ -510,8 +527,11 @@ def test_the_totals_are_met_wherever_the_rules_can_meet_them(report):
             assert gate.dead_time_seconds <= 1
 
 
-@pytest.mark.parametrize("report", GRID)
-def test_every_filled_pace_sits_inside_its_band(report):
+def test_the_totals_are_met_wherever_the_rules_can_meet_them():
+    assert _failures(_the_totals_are_met_wherever_the_rules_can_meet_them) == []
+
+
+def _every_filled_pace_sits_inside_its_band(report):
     filled = fill_report(report)
     low, high = INFERRED_SPEED_BAND
     for s in filled.sets:
@@ -524,8 +544,11 @@ def test_every_filled_pace_sits_inside_its_band(report):
     assert "PACE_IMPLAUSIBLE" not in {f.code for f in run_gate(filled).flags}
 
 
-@pytest.mark.parametrize("report", GRID)
-def test_the_same_input_always_gives_the_same_sets(report):
+def test_every_filled_pace_sits_inside_its_band():
+    assert _failures(_every_filled_pace_sits_inside_its_band) == []
+
+
+def _the_same_input_always_gives_the_same_sets(report):
     once = fill_report(report).model_dump(mode="json")
     assert fill_report(report).model_dump(mode="json") == once
     refilled = fill_report(SwimReport.model_validate(once))
@@ -533,6 +556,10 @@ def test_the_same_input_always_gives_the_same_sets(report):
     parse = unfill_report(SwimReport.model_validate(once))
     assert parse.model_dump(mode="json") == report.model_dump(mode="json")  # the parse is recoverable
     assert fill_report(parse).model_dump(mode="json") == once
+
+
+def test_the_same_input_always_gives_the_same_sets():
+    assert _failures(_the_same_input_always_gives_the_same_sets) == []
 
 
 # ── a written-out swim is never touched ──────────────────────────────────────
