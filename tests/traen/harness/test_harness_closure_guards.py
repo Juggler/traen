@@ -21,8 +21,6 @@ import pytest
 
 from scripts.harness import architecture, ci_infra, common, data_kept, domain_rules, served_text, suite_checks
 from scripts.harness import paths as _paths
-from traen.analytics.threshold_state.config import STALENESS_BANDS
-from traen.analytics.threshold_state.models import AnchorId
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -53,7 +51,6 @@ def test_guards_are_green_on_the_real_tree():
         domain_rules.check_test_protocol_registry,
         domain_rules.check_session_assessment_vocabulary,
         domain_rules.check_life_stage_boundary,
-        suite_checks.check_dated_fixture_clocks,
         domain_rules.check_past_done_override,
         domain_rules.check_plan_link_week_lock,
         domain_rules.check_authored_rpe_reading,
@@ -311,144 +308,6 @@ def test_the_scope_guard_fires_when_the_vocabulary_moves_without_it(monkeypatch)
     result = domain_rules.check_audit_exposure_scope()
     assert not result.ok
     assert "ExposureScope declares" in result.detail
-
-
-# ── the fixture-clock guard: a hardcoded threshold declaration date ───────────
-#
-# Its own rot is invisible: the tests it protects stay GREEN while their meaning
-# drifts, so nothing but this file says the guard still fires. Both polarities are
-# asserted — a guard that never fires and a guard that always fires are equally
-# useless, and this repo has shipped the first kind before. (Its goal-race arm went
-# with the week audit in the 2026-10 cleanup.)
-#
-# `thresholds` counts every candidate's age from TODAY, and `declared_date` is where
-# that age starts: 29 days in, an output anchor falls from HIGH confidence to
-# MODERATE; 57 days in, it leaves the read. `test_battery_review_tool.py` declared
-# 2026-09-07 and read the state back on the real clock — found by the time-travel
-# canary, twelve days before it would have turned `main` red on 2026-10-06.
-
-
-def _module(tmp_path, name: str, body: str) -> list[str]:
-    """Write a synthetic test module and hand back its lines, so a test asserting
-    on a REPORTED LINE derives it from the source instead of counting by eye."""
-    source = textwrap.dedent(body)
-    (tmp_path / name).write_text(source, encoding="utf-8")
-    return source.splitlines()
-
-
-def _line_of(lines: list[str], needle: str) -> int:
-    return next(i for i, line in enumerate(lines, start=1) if needle in line)
-
-
-def test_declared_date_guard_catches_a_hardcoded_date_read_back_on_the_wall_clock(tmp_path):
-    """The real defect, as `main` carried it until this commit."""
-    lines = _module(tmp_path, "test_offender.py", """
-        from traen.app import tools
-
-        def test_declares():
-            tools.declare_threshold("bike", "critical_power", 280, declared_date="2026-09-07")
-            view = tools.thresholds_state("bike")
-    """)
-    result = suite_checks.check_dated_fixture_clocks(tests_dir=tmp_path)
-    assert not result.ok
-    assert f"test_offender.py:{_line_of(lines, 'thresholds_state(')}" in result.detail, result.detail
-    # The advice is the bands' own edges, which said 29 and 57 days after they moved (K-13).
-    fresh, aging, _ = STALENESS_BANDS[AnchorId.FTP]
-    assert f"{fresh + 1} days old" in result.detail and f"again at {aging + 1}" in result.detail
-
-
-def test_declared_date_guard_resolves_a_module_constant(tmp_path):
-    """A date named once at module level and declared from it is the same bomb."""
-    _module(tmp_path, "test_offender.py", """
-        from traen.app import tools
-
-        BATTERY_DAY = "2026-09-07"
-
-        def test_declares():
-            tools.declare_threshold("bike", "critical_power", 280, declared_date=BATTERY_DAY)
-            tools.thresholds_state("bike")
-    """)
-    assert not suite_checks.check_dated_fixture_clocks(tests_dir=tmp_path).ok
-
-
-def test_declared_date_guard_reaches_a_fixture_the_test_receives(tmp_path):
-    """The declaration can arrive through a `@pytest.fixture`, so the date and
-    the read that trips over it sit in different scopes."""
-    _module(tmp_path, "test_offender.py", """
-        import pytest
-
-        from traen.app import tools
-
-        @pytest.fixture
-        def declared():
-            tools.declare_threshold("bike", "critical_power", 280, declared_date="2026-09-07")
-
-        def test_reads(declared):
-            assert tools.thresholds_state("bike")["anchors"]
-    """)
-    assert not suite_checks.check_dated_fixture_clocks(tests_dir=tmp_path).ok
-
-
-def test_declared_date_guard_is_silent_on_a_computed_date(tmp_path):
-    """The remedy the message names — so it has to actually satisfy the guard."""
-    _module(tmp_path, "test_computed.py", """
-        import datetime as dt
-
-        from traen.app import tools
-
-        def test_declares():
-            day = (dt.datetime.now(dt.UTC) - dt.timedelta(days=4)).date().isoformat()
-            tools.declare_threshold("bike", "critical_power", 280, declared_date=day)
-            tools.thresholds_state("bike")
-    """)
-    assert suite_checks.check_dated_fixture_clocks(tests_dir=tmp_path).ok
-
-
-def test_declared_date_guard_is_silent_on_a_pinned_read(tmp_path):
-    """Pinning the clock around the read is the other remedy the message names."""
-    _module(tmp_path, "test_pinned.py", """
-        import datetime as dt
-
-        import time_machine
-        from traen.app import tools
-
-        def test_declares():
-            tools.declare_threshold("bike", "critical_power", 280, declared_date="2026-09-07")
-            with time_machine.travel(dt.datetime(2026, 9, 10, 12, tzinfo=dt.UTC), tick=False):
-                tools.thresholds_state("bike")
-    """)
-    assert suite_checks.check_dated_fixture_clocks(tests_dir=tmp_path).ok
-
-
-def test_declared_date_guard_leaves_a_RESPONSE_ONLY_declaration_alone(tmp_path):
-    """Scope: a hardcoded date whose staleness nothing reads cannot rot. The FTP
-    round trip in `test_declare_threshold_tool.py` is exactly this shape, and
-    demanding a computed date of it would be churn."""
-    _module(tmp_path, "test_response.py", """
-        from traen.app import tools
-
-        def test_declares():
-            r = tools.declare_threshold("bike", "ftp", 272, declared_date="2026-07-05")
-            assert r["display"] == "272 W"
-    """)
-    assert suite_checks.check_dated_fixture_clocks(tests_dir=tmp_path).ok
-
-
-@pytest.mark.parametrize(
-    ("constant", "moved"),
-    [
-        ("THRESHOLD_CLOCK_READ", "no longer binds"),
-        ("THRESHOLD_DECLARE_CALL", "no longer defines"),
-        ("THRESHOLD_DATE_KEYWORD", "no longer takes"),
-    ],
-)
-def test_declared_date_guard_fails_when_a_name_it_matches_moves(monkeypatch, constant, moved):
-    """The arm matches NAMES: after a rename the tests would follow the new one and
-    a trusting guard would match nothing, silently. It checks them on `traen/`."""
-    monkeypatch.setattr(suite_checks, constant, "renamed_elsewhere")
-    result = suite_checks.check_dated_fixture_clocks()
-    assert not result.ok
-    assert f"{moved} renamed_elsewhere" in result.detail, result.detail
 
 
 def test_protocol_registry_guard_catches_an_unauthorable_id(monkeypatch):

@@ -86,7 +86,7 @@ reads relative (FEAT-004's "no threshold" state). Four options shape the Week sc
   only. (It held two sessions under an open health report until the dashboard stopped showing holds,
   in the final-design cleanup.) `week_monday(email, COMMITMENT_WEEKS)` names its Monday for its route.
 
-Everything is dated relative to today (the `dated-fixture-clocks` lesson). Not a test
+Everything is dated relative to today, so no fixture date rots. Not a test
 module: it defines no `test_*` function.
 """
 

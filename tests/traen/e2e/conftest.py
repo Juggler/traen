@@ -264,7 +264,7 @@ def week_yaml_for(day: dt.date, *, title: str, session_id: str) -> str:
     Written against the date the DASHBOARD will resolve rather than a literal,
     because the assertion is "today's session is on the Today screen" — a frozen
     date would stop meaning that the moment the week turned, and this repo has
-    already paid for hardcoded fixture dates twice (`dated-fixture-clocks`).
+    already paid for hardcoded fixture dates twice.
     """
     from traen.plan.dates import iso_week_of
 

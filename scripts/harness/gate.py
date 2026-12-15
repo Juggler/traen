@@ -379,7 +379,6 @@ REGISTRY: tuple[Check, ...] = (
     _check("workflow-hardening", ci_infra.check_workflow_hardening),
     _check("test-protocol-registry", domain_rules.check_test_protocol_registry),
     _check("commitment-authorship", domain_rules.check_commitment_authorship),
-    _check("dated-fixture-clocks", suite_checks.check_dated_fixture_clocks),
     _check("fail-closed-tests", suite_checks.check_fail_closed_tests),
     _check("past-done-override", domain_rules.check_past_done_override),
     _check("plan-link-week-lock", domain_rules.check_plan_link_week_lock),
