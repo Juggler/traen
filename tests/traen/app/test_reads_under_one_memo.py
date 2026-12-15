@@ -31,8 +31,9 @@ EMAIL = "memo-reads@example.invalid"
 
 
 @pytest.fixture
-def athlete():
-    gallery_seed.seed_gallery_athlete(EMAIL, plan_items=True, week_states=True, fixed_weeks=True)
+def athlete(shared_seed):
+    """The gallery athlete, seeded once for every test here until one writes (the item write)."""
+    shared_seed(gallery_seed.seed_gallery_athlete, EMAIL, plan_items=True, week_states=True, fixed_weeks=True)
     with time_machine.travel(dt.datetime.now(dt.UTC), tick=False), use_subject(EMAIL), use_tool_caller("mcp"):
         yield
 
