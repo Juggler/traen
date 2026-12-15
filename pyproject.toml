@@ -21,7 +21,9 @@ dependencies = [
     "structlog>=24.1.0",
     # The Messages API, for BOUNDED one-shot model calls (schema-constrained
     # extraction, the swim parse). Driven only through llm/accounting.tracked_message.
-    "anthropic>=0.69",
+    # 2.x sends API version 2026-10-21 over `httpx2`; upper-bounded to the major the driver is
+    # written for (D285; its live check, the text quiz on `main`), as `openai` below.
+    "anthropic>=2.18,<3",
     # The Responses API (the twin of Anthropic's messages.parse), for an openai: model ref.
     # Reachable only from traen/llm/drivers/openai.py — the harness fails any
     # other importer, so a call cannot originate outside the cost ledger.
@@ -100,12 +102,6 @@ filterwarnings = [
     # timestamp field, deprecated since Python 3.12. Remove with fitparse; when Python removes the
     # call, fitparse breaks: traen/transformers/fit_parser.py then needs another reader.
     '''ignore:datetime\.datetime\.utcfromtimestamp\(\) is deprecated:DeprecationWarning:fitparse\.processors''',
-    # starlette's TestClient (fastapi.testclient) prefers httpx2 and warns on httpx. Remove when
-    # traen moves to httpx2, the move authlib asks for below.
-    '''ignore:Using `httpx` with `starlette\.testclient` is deprecated:starlette.exceptions.StarletteDeprecationWarning''',
-    # authlib's httpx integration (the sign-in) falls back to httpx without httpx2. Remove when traen
-    # moves to httpx2 (WORKLOG, "Dependency majors": authlib).
-    '''ignore:The httpx module is deprecated; please use httpx2 instead:authlib.deprecate.AuthlibDeprecationWarning''',
     # SQLAlchemy 2.0's Postgres reflection returns a CHECK created NOT VALID with a `dialect_options`
     # entry, which `Inspector._reflect_check_constraints` passes to `CheckConstraint` as a keyword;
     # `alembic check` reflects one, `ck_plan_rev_justification_kind` (plan_revisions, migration

@@ -24,7 +24,8 @@ E-A68): ``thinking={"type": "adaptive", "display": "omitted"}`` and
 thinking is never read (no reasoning field, no summary kept), so it is not displayed. A
 model takes only the rungs its registration lists (``ModelSpec.structured_efforts``):
 Sonnet 5.5 refuses thinking off, the older models take nothing but. A reply cut off at
-``max_tokens`` is reported as truncated, and every caller treats it as a failure.
+``max_tokens`` or at the context window (:data:`_CUT_OFF`) is reported as truncated, and every
+caller treats it as a failure.
 
 **The turn** (:class:`AnthropicTurnDriver`, the port's second verb) is one ``messages.create`` with
 tools attached, for the data-quiz eval's tool loop. Thinking is rendered as ``parse`` renders it
@@ -47,6 +48,10 @@ from anthropic import AsyncAnthropic
 from traen.llm.drivers import StructuredResult, StructuredSpec, TurnResult, TurnSpec
 from traen.llm.events import TokenUsage
 from traen.llm.models import Effort
+
+# The stop reasons that leave a reply unfinished: the output cap, and the context window
+# (`model_context_window_exceeded`, a value of the SDK's `StopReason`).
+_CUT_OFF = frozenset({"max_tokens", "model_context_window_exceeded"})
 
 
 def _thinking(effort: Effort) -> dict[str, Any]:
@@ -129,7 +134,7 @@ class AnthropicStructuredDriver:
             model=getattr(response, "model", spec.model.wire_id),
             usage=_usage(getattr(response, "usage", None)),
             stop_reason=stop_reason,
-            truncated=stop_reason == "max_tokens",
+            truncated=stop_reason in _CUT_OFF,
             refusal="refused" if refused else None,
         )
 
@@ -194,5 +199,5 @@ class AnthropicTurnDriver:
             stop_reason=stop_reason,
             model=getattr(response, "model", None) or spec.model.wire_id,
             usage=_usage(getattr(response, "usage", None)),
-            truncated=stop_reason == "max_tokens",
+            truncated=stop_reason in _CUT_OFF,
         )

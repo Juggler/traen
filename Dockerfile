@@ -26,8 +26,10 @@ WORKDIR /app
 # midnight and 02:00. The athlete's OWN calendar is `athletes.timezone`
 # (`traen athlete set-timezone`, audit §2.14), resolved per scope by
 # use_athlete(); tzdata is what makes both resolve on this image.
+# ca-certificates: `httpx2` (the SDK for Claude, authlib's Google sign-in) trusts the system's
+# CA store, not certifi (D285); the base image has it today, and this keeps it.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends tzdata \
+    && apt-get install -y --no-install-recommends tzdata ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 ENV TZ=Europe/Copenhagen \
