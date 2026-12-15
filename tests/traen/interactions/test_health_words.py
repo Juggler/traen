@@ -59,6 +59,7 @@ def test_every_energy_phrase_is_matched_whole_and_in_any_case():
     ("without a fever", "fever", True),  # within the reach of three words
     ("pain-free run", "pain", True),
     ("pain free run", "pain", True),
+    ("shoulder pain freestyle sets", "pain", False),  # "free" only as a word of its own
     ("no, I really have pain", "pain", False),  # four words back: out of reach
     ("knee pain again", "pain", False),
     ("not dizzy", "dizzy", True),

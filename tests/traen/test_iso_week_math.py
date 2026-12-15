@@ -15,7 +15,6 @@ import datetime as dt
 import pytest
 
 from traen.analytics.week import _checked_iso_week, last_complete_iso_week
-from traen.interactions.athlete_input import _planned_date
 from traen.plan.dates import (
     WEEKDAY_ABBRS,
     WEEKDAY_CODES,
@@ -31,6 +30,7 @@ from traen.plan.dates import (
     weekday_code,
     weekday_name,
 )
+from traen.plan.session_read import date_or_none
 
 DAYS = [dt.date(2023, 12, 1) + dt.timedelta(days=n) for n in range((dt.date(2029, 1, 31) - dt.date(2023, 12, 1)).days)]
 WEEKS = sorted({iso_week_of(day) for day in DAYS})
@@ -98,7 +98,7 @@ def _last_complete_copy(today):  # week._last_complete_week, as last_complete_is
     return f"{iso.year}-W{iso.week:02d}"
 
 
-def _planned_date_copy(iso_week, day):  # interactions.athlete_input._planned_date
+def _planned_date_copy(iso_week, day):  # interactions.athlete_input._planned_date, now plan.session_read.date_or_none
     try:
         if day in WEEKDAY_CODES:
             year, week = iso_week.split("-W")
@@ -148,6 +148,11 @@ def test_the_weeks_a_span_holds_are_what_every_copy_said():
             if end >= start:
                 assert weeks == _monday_walk_copy(start, end)
             assert (monday_of(end) - monday_of(start)).days // 7 + 1 == _periods_covering_copy(end, start)
+
+
+def _planned_date(iso_week, day):
+    found = date_or_none(iso_week, day)
+    return found.isoformat() if found is not None else None
 
 
 def test_a_planned_sessions_date_is_what_the_input_read_said():

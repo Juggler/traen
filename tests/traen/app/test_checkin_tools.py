@@ -266,6 +266,7 @@ FLAGGED = [
     ("can't shake the flu", "health", ["flu"]),  # a modal's "n't" negates nothing here
     ("both knees? the left one hurts", "health", ["hurts"]),
     ("no improvement in the pain", "health", ["pain"]),  # a negation of the change, not the pain
+    ("shoulder pain freestyle, fine on backstroke", "health", ["pain"]),  # "freestyle" is no "pain free"
     ("starving after every session lately", "energy", ["starving"]),
     ("missed my period again this month", "energy", ["missed my period"]),
     # The running-problem words and a man's energy signs (WORKLOG D258).
@@ -321,6 +322,7 @@ FLAGGED = [
 NOT_FLAGGED = [
     # Negations, in the word's own clause.
     "no chest pain", "my knee doesn't hurt anymore", "knee doesn’t hurt", "didn't have a fever",
+    "no sign of chest pain",  # the phrase is negated, so the word inside it is too
     "neither fever nor pain", "free of pain since Monday", "wasn't dizzy at all", "knee pain 0/10 today",
     "tested negative for covid", "ingen smerter i dag", "ikke syg længere", "knæet gør ikke ondt",
     "hverken feber eller smerter", "fri for smerter", "smerter 0/10", "ikke svimmel",
