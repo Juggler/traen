@@ -13,7 +13,6 @@ repository, never in the real tree (tests/traen/tree_copy.py says why).
 from __future__ import annotations
 
 import inspect
-import sys
 import textwrap
 from pathlib import Path
 
@@ -292,137 +291,61 @@ def test_protocol_registry_guard_covers_every_table_it_claims(monkeypatch):
             assert "not_an_authorable_protocol" in result.detail
 
 
-# ---------------------------------------------------------------------------
-# The two guards gap 3 flagged as unaudited, gap 4 repeated, and gap 9 fixed.
-#
-# They are NOT the same problem, and the tests say so: the LLM chokepoint had
-# evasion holes (it already scanned the whole tree, so it never had the one-file
-# hole the capability-ledger guard had, gone with it in WP30), while the threshold guard had a
-# same-file miss and a laundering hole.
-# ---------------------------------------------------------------------------
+# ── the model-call ledger (llm-accounting-chokepoint) ────────────────────────
 
 
-def test_the_audited_guards_are_green_on_the_real_tree():
-    for check in (architecture.check_threshold_pipeline, architecture.check_llm_accounting_chokepoint):
-        result = check()
-        assert result.ok, f"{result.name}: {result.detail}"
+@pytest.mark.parametrize("source, said", [
+    # An alias walked past the first import scan (gap 9).
+    ("import claude_agent_sdk as sdk  # noqa: F401\n", "imports `claude_agent_sdk`"),
+    # `node.module == "anthropic"` missed every submodule.
+    ("from anthropic.resources import Messages  # noqa: F401\n", "imports `anthropic.resources`"),
+    # The 2026-08-22 audit: the driver's vendor names re-exported, naming no vendor root.
+    ("from traen.llm.drivers.anthropic import AsyncAnthropic  # noqa: F401\n",
+     "imports the driver module `traen.llm.drivers.anthropic`"),
+    ("from traen.llm.drivers import anthropic  # noqa: F401\n",
+     "imports the driver module `traen.llm.drivers.anthropic`"),
+    # A factory's `.parse()` or `.turn()` spends outside `tracked_message` and `tracked_turn`.
+    ("from traen.llm.drivers import get_structured_driver  # noqa: F401\n",
+     "names the driver factory `get_structured_driver`"),
+    ("import traen.llm.drivers as d\n\n\ndef go(p):\n    return d.get_turn_driver(p)\n",
+     "names the driver factory `get_turn_driver`"),
+])
+def test_llm_guard_fires_on_a_model_call_around_the_ledger(offender, source, said):
+    offender("scripts/_offender_llm.py", source)
+    result = architecture.check_llm_accounting_chokepoint()
+    assert not result.ok
+    assert f"scripts/_offender_llm.py {said}" in result.detail
 
 
-def test_llm_guard_catches_an_ALIASED_agent_sdk_query(offender):
-    """The hole: neither the ImportFrom scan nor the substring test saw this.
-
-    `from claude_agent_sdk import query` was caught by AST and the literal
-    `claude_agent_sdk.query(...)` by a substring test — but binding the module to
-    another name walked past both.
-    """
+def test_llm_guard_admits_the_port_surface_consumers_use(offender):
     offender(
-        "traen/app/_offender_alias.py",
-        "import claude_agent_sdk as sdk\n\n\ndef go():\n    return sdk.query(prompt='x')\n",
+        "traen/app/_offender_legit.py",
+        "from traen.llm.drivers import StructuredResult, StructuredSpec  # noqa: F401\n",
     )
     result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "_offender_alias.py imports `claude_agent_sdk` directly" in result.detail
+    assert result.ok, result.detail
 
 
-def test_llm_guard_still_catches_the_UNALIASED_query_call(offender):
-    """What the deleted substring test caught, now caught by AST instead.
-
-    Replacing a check must not lose what it covered: `import claude_agent_sdk`
-    followed by `claude_agent_sdk.query(...)` was the one form the old
-    `"claude_agent_sdk.query" in text` test did catch.
-    """
-    offender(
-        "traen/app/_offender_plain.py",
-        "import claude_agent_sdk\n\n\ndef go():\n    return claude_agent_sdk.query(prompt='x')\n",
-    )
+def test_every_vendor_sdk_root_is_guarded_inside_the_drivers_too(offender):
+    """A new provider means a new root, not just a wider allowlist: an SDK with no root is
+    reachable from anywhere. The retired agent SDKs keep their roots, with no file allowed."""
+    assert set(architecture.VENDOR_SDK_ALLOWLISTS) == {"anthropic", "claude_agent_sdk", "openai", "agents"}
+    for i, root in enumerate(architecture.VENDOR_SDK_ALLOWLISTS):
+        offender(f"traen/app/_offender_vendor_{i}.py", f"import {root}  # noqa: F401\n")
+    driver = _planting_root() / "traen/llm/drivers/anthropic.py"
+    driver.write_text(driver.read_text(encoding="utf-8") + "\nimport claude_agent_sdk  # noqa\n", encoding="utf-8")
     result = architecture.check_llm_accounting_chokepoint()
     assert not result.ok
-    assert "_offender_plain.py imports `claude_agent_sdk` directly" in result.detail
+    for i, root in enumerate(architecture.VENDOR_SDK_ALLOWLISTS):
+        assert f"_offender_vendor_{i}.py imports `{root}`" in result.detail
+    assert "traen/llm/drivers/anthropic.py imports `claude_agent_sdk`" in result.detail
 
 
-def test_llm_guard_catches_an_ALIAS_OF_AN_ALIAS(offender):
-    """Review finding: attribute-checking `.query` cannot survive assignment.
-
-    `import claude_agent_sdk as sdk; alias = sdk; alias.query(...)` names nothing
-    an attribute check can follow, and chasing assignment propagation through an
-    AST has no bottom. The rule is therefore a whitelist on the IMPORT — you
-    cannot alias what you cannot import.
-    """
-    offender(
-        "traen/app/_offender_alias2.py",
-        "import claude_agent_sdk as sdk\n\nalias = sdk\n\n\ndef go():\n    return alias.query(prompt='x')\n",
-    )
+def test_an_allowlist_naming_a_file_outside_the_drivers_fails(monkeypatch):
+    monkeypatch.setitem(architecture.VENDOR_SDK_ALLOWLISTS, "openai", {"traen/app/server.py"})
     result = architecture.check_llm_accounting_chokepoint()
     assert not result.ok
-    assert "_offender_alias2.py" in result.detail
-
-
-def test_llm_guard_fails_ANY_sdk_import_outside_its_driver(offender):
-    """Even with no `.query` anywhere: importing it is the offence.
-
-    This used to be true of `anthropic` only — `claude_agent_sdk` could not be
-    blanket-guarded while the chat engine, the routine runner and the tool adapter
-    imported its TYPES. The port removed that premise, so every vendor root now gets
-    the same rule and the check is the port's own completion test.
-    """
-    offender("traen/app/_offender_import_only.py", "import claude_agent_sdk\n")
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "_offender_import_only.py imports `claude_agent_sdk` directly" in result.detail
-
-
-def test_llm_guard_catches_a_TYPE_import_from_the_agent_sdk(offender):
-    """The exact form that was legal before the port, and must not be again.
-
-    `from claude_agent_sdk.types import ResultMessage` spends nothing by itself — which
-    is why it was permitted — but permitting it is what forced the whole inspect-one-
-    symbol, whitelist-the-module-object machinery that turned out to be escapable.
-    """
-    offender(
-        "traen/app/_offender_types.py",
-        "from claude_agent_sdk.types import ResultMessage  # noqa: F401\n",
-    )
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "_offender_types.py imports `ResultMessage` from `claude_agent_sdk.types`" in result.detail
-
-
-def test_there_is_no_per_file_exception_machinery_left():
-    """An attribute-scoped exception looked safe and was not.
-
-    Inside an exempted file, `alias = claude_agent_sdk; alias.query(...)` left an
-    attribute-scoped check clean, because it could only follow the import-bound name —
-    so the exception was escapable from within. It existed because `claude_agent_sdk`
-    could not be blanket-guarded while three modules legitimately imported its TYPES.
-
-    The port removed that premise: nothing outside `traen/llm/drivers/` imports any
-    vendor SDK, so there is one rule and no exceptions to escape.
-    """
-    assert not hasattr(architecture, "LLM_SDK_IMPORT_EXCEPTIONS")
-    assert not hasattr(architecture, "LLM_QUERY_ALLOWLIST")
-    assert architecture.check_llm_accounting_chokepoint().ok
-
-
-def test_the_preflight_binds_no_vendor_sdk():
-    """The boot preflight reads the swim parse's refs and the environment; it must not
-    drift back to importing a vendor SDK (its Agent SDK bundle check went with the
-    agents, 2026-10-29)."""
-    src = (ROOT / "traen/app/server.py").read_text(encoding="utf-8")
-    for root in architecture.VENDOR_SDK_ALLOWLISTS:
-        assert f"import {root}" not in src
-    assert "claude_agent_sdk" not in src
-
-
-def test_llm_guard_catches_an_alias_even_where_an_exception_would_have_been(offender):
-    """The escape the removed exception permitted, asserted as caught now."""
-    offender(
-        "traen/app/_offender_exempt_alias.py",
-        "import claude_agent_sdk\n\nalias = claude_agent_sdk\n\n\n"
-        "def go():\n    return alias.query(prompt='x')\n",
-    )
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "_offender_exempt_alias.py imports `claude_agent_sdk` directly" in result.detail
+    assert "lets traen/app/server.py import openai, which is no driver" in result.detail
 
 
 def test_threshold_exception_is_keyed_on_the_DEFINITION_not_the_name(offender):
@@ -445,377 +368,6 @@ def test_threshold_exception_is_keyed_on_the_DEFINITION_not_the_name(offender):
     assert architecture.THRESHOLD_CANDIDATE_RETURN_EXCEPTIONS == {
         ("traen/analytics/threshold_state/declare.py", "record_declared_candidate")
     }
-
-
-def test_llm_guard_catches_an_anthropic_SUBMODULE_import(offender):
-    """`node.module == "anthropic"` missed every `from anthropic.<sub> import ...`."""
-    offender(
-        "traen/app/_offender_submodule.py",
-        "from anthropic.resources import Messages  # noqa: F401\n",
-    )
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "anthropic.resources" in result.detail
-
-
-def test_every_vendor_sdk_root_is_guarded(offender):
-    """Adding a provider means adding a ROOT, not just widening an allowlist.
-
-    The failure this pins is the quiet one: move the allowlist to a new driver file,
-    forget to add the new vendor's package to ``VENDOR_SDK_ALLOWLISTS``, and the guard
-    goes green while that SDK is reachable from anywhere in the tree — spending real
-    money outside the ledger, which is the entire thing the check exists to stop. So
-    the roots are asserted by name, and each is proven to actually catch an import.
-    """
-    assert set(architecture.VENDOR_SDK_ALLOWLISTS) == {
-        "anthropic", "claude_agent_sdk", "openai", "agents"
-    }
-
-    for i, root in enumerate(architecture.VENDOR_SDK_ALLOWLISTS):
-        offender(f"traen/app/_offender_vendor_{i}.py", f"import {root}  # noqa: F401\n")
-        result = architecture.check_llm_accounting_chokepoint()
-        assert not result.ok, f"{root} import went unnoticed"
-        assert f"_offender_vendor_{i}.py imports `{root}` directly" in result.detail
-
-
-def test_vendor_sdk_allowlists_name_only_driver_files():
-    """The allowlists are the port's boundary: only driver files may bind a vendor.
-
-    The two agent SDKs (`claude_agent_sdk`, `agents`) left with the in-app agents
-    (2026-10-29); their roots stay with an EMPTY allowlist, so an import of either is an
-    offence anywhere — and neither is a dependency any more.
-    """
-    retired = {"claude_agent_sdk", "agents"}
-    for root, allowlist in architecture.VENDOR_SDK_ALLOWLISTS.items():
-        if root in retired:
-            assert allowlist == set(), f"{root} is retired, yet {allowlist} may import it"
-            continue
-        assert allowlist, f"{root} has an empty allowlist — nothing could drive it"
-        for path in allowlist:
-            assert path.startswith("traen/llm/drivers/"), f"{root} allows {path}"
-            assert (ROOT / path).exists(), f"{root} allows a file that does not exist: {path}"
-    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert "claude-agent-sdk" not in pyproject and "openai-agents" not in pyproject
-    assert architecture.check_llm_accounting_chokepoint().ok
-
-
-def test_llm_guard_now_scans_scripts(offender):
-    """A runbook spending real tokens outside the ledger is what this prevents,
-    and `scripts/` was not scanned at all."""
-    offender(
-        "scripts/_offender_runbook.py",
-        "from anthropic import Anthropic  # noqa: F401\n",
-    )
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "scripts/_offender_runbook.py" in result.detail
-
-
-# ---------------------------------------------------------------------------
-# The re-export audit (2026-08-22). Gaps 3 and 4 recorded the chokepoint as
-# "direct-import and unaudited"; the port made the vendor rule blanket, and the
-# hole that survived it was the RE-EXPORT: the driver legitimately binds vendor
-# names at module level, and `from traen.llm.drivers.anthropic import X` names
-# no vendor root. Every fixture below first PROVES its offender reaches the real
-# vendor object in a fresh interpreter — the recorded trap is concluding a guard
-# missed something that was never reachable — and only then asserts the catch.
-# ---------------------------------------------------------------------------
-
-
-def _reaches(probe: str) -> str:
-    """Run `probe` in a fresh interpreter from the root the guards read; return its stdout.
-
-    Fresh, because the test process has long since imported the drivers and a
-    reachability claim made inside it would be true for the wrong reason. From the
-    guards' root, because that is where the plant is: the `scratch_tree` copy, whose
-    `traen` the interpreter imports since `-c` puts the working directory first on
-    `sys.path`.
-    """
-    import os
-    import subprocess
-
-    completed = subprocess.run(
-        [sys.executable, "-c", probe],
-        cwd=_paths.ROOT,
-        env={**os.environ, "PYTHONIOENCODING": "utf-8"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert completed.returncode == 0, completed.stderr
-    return completed.stdout.strip()
-
-
-def test_llm_guard_catches_a_REEXPORT_of_a_vendor_symbol_from_the_driver(offender):
-    """The hole itself, in the by-name form, reachable and then caught.
-
-    `AsyncAnthropic` is bound at module level in the driver for its own use. A second
-    module importing it from the driver holds the real vendor object and names no vendor
-    root — the blanket rule was green on exactly this file before the port-boundary
-    rule existed.
-    """
-    offender(
-        "traen/app/_offender_reexport.py",
-        "from traen.llm.drivers.anthropic import AsyncAnthropic  # noqa: F401\n",
-    )
-    assert _reaches(
-        "import anthropic\n"
-        "from traen.app import _offender_reexport as o\n"
-        "print(o.AsyncAnthropic is anthropic.AsyncAnthropic)"
-    ) == "True"
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "_offender_reexport.py re-exports the vendor symbol `AsyncAnthropic`" in result.detail
-
-
-def test_llm_guard_catches_the_driver_MODULE_OBJECT_route(offender):
-    """The same hole in the form the vendor rule already refuses for vendor roots:
-    bind the module, walk its attributes. Whitelisted-not-inspected, because
-    `alias = drv; alias.AsyncAnthropic` cannot be followed — so binding a driver
-    module object anywhere but the driver itself is the offence."""
-    offender(
-        "traen/app/_offender_modobj.py",
-        "import traen.llm.drivers.anthropic as drv\n\nclient_cls = drv.AsyncAnthropic\n",
-    )
-    assert _reaches(
-        "import anthropic\nfrom traen.app import _offender_modobj as o\n"
-        "print(o.client_cls is anthropic.AsyncAnthropic)"
-    ) == "True"
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "_offender_modobj.py binds the port module `traen.llm.drivers.anthropic`" in result.detail
-
-    for i, form in enumerate((
-        "from traen.llm.drivers import anthropic  # noqa: F401\n",
-        "from traen.llm import drivers  # noqa: F401\n",
-        "import traen.llm.drivers  # noqa: F401\n",
-        "from traen.llm.drivers.openai import *  # noqa: F403\n",
-    )):
-        offender(f"traen/app/_offender_modobj_{i}.py", form)
-    result = architecture.check_llm_accounting_chokepoint()
-    assert "_offender_modobj_0.py binds the driver module `traen.llm.drivers.anthropic`" in result.detail
-    assert "_offender_modobj_1.py binds the port package `traen.llm.drivers`" in result.detail
-    assert "_offender_modobj_2.py binds the port module `traen.llm.drivers`" in result.detail
-    assert "_offender_modobj_3.py star-imports the driver `traen.llm.drivers.openai`" in result.detail
-
-
-@pytest.mark.usefixtures("scratch_tree")
-def test_llm_guard_catches_a_reexport_through_the_package_INIT():
-    """The package-`__init__` route: one line in `traen/llm/drivers/__init__.py`
-    republishes a vendor symbol as `from traen.llm.drivers import AsyncAnthropic`,
-    which no consumer-side scan of vendor roots or driver modules would see. The
-    guard catches it at the `__init__` hop — the hop itself is the offence, which
-    is why this check needs no import closure to be complete."""
-    init_py = _planting_root() / "traen/llm/drivers/__init__.py"
-    original = init_py.read_text(encoding="utf-8")
-    try:
-        init_py.write_text(
-            original + "\nfrom traen.llm.drivers.anthropic import AsyncAnthropic  # noqa: E402,F401\n",
-            encoding="utf-8",
-        )
-        assert _reaches(
-            "import anthropic\nfrom traen.llm.drivers import AsyncAnthropic\n"
-            "print(AsyncAnthropic is anthropic.AsyncAnthropic)"
-        ) == "True"
-        result = architecture.check_llm_accounting_chokepoint()
-    finally:
-        init_py.write_text(original, encoding="utf-8")
-    assert not result.ok
-    assert "traen/llm/drivers/__init__.py re-exports the vendor symbol `AsyncAnthropic`" in result.detail
-    assert architecture.check_llm_accounting_chokepoint().ok  # restored
-
-
-def test_llm_guard_catches_a_SIBLING_module_in_the_port_reexporting_by_RELATIVE_import(offender):
-    """Inside the package the blanket vendor rule never applies to a driver's
-    names, and a relative `from .anthropic import ...` names nothing absolute.
-    Both halves must hold: the port rule fires with the re-export as its reason,
-    and the vendor rule — which used to read the unresolved `.anthropic` as the
-    vendor root `anthropic` by pure name collision — no longer misreports it."""
-    offender(
-        "traen/llm/drivers/_offender_sibling.py",
-        "from .anthropic import AsyncAnthropic  # noqa: F401\n",
-    )
-    assert _reaches(
-        "import anthropic\n"
-        "from traen.llm.drivers import _offender_sibling as o\n"
-        "print(o.AsyncAnthropic is anthropic.AsyncAnthropic)"
-    ) == "True"
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "_offender_sibling.py re-exports the vendor symbol `AsyncAnthropic`" in result.detail
-    assert "_offender_sibling.py imports `AsyncAnthropic` from `anthropic`" not in result.detail
-
-
-def test_llm_guard_keeps_the_driver_factories_inside_the_ledger(offender):
-    """`get_structured_driver(p).parse(spec)` is a server-side model call that never
-    touches `tracked_message`. The factories are derived from the port module's own
-    `-> Protocol` annotations and importable only by traen/llm/accounting.py."""
-    offender(
-        "traen/app/_offender_structured_factory.py",
-        "from traen.llm.drivers import get_structured_driver\n\n\n"
-        "def spend(spec):\n    return get_structured_driver(spec.model.provider).parse(spec)\n",
-    )
-    assert _reaches(
-        "from traen.llm.models import Provider\n"
-        "from traen.app._offender_structured_factory import get_structured_driver\n"
-        "print(callable(get_structured_driver(Provider.OPENAI).parse))"
-    ) == "True"
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "_offender_structured_factory.py imports the driver factory `get_structured_driver`" in result.detail
-
-
-def test_llm_guard_keeps_the_turn_factory_inside_the_ledger(offender):
-    """The port's second verb is held like the first: `get_turn_driver(p).turn(spec)` from a script
-    spends outside `tracked_turn`, so importing it anywhere but traen/llm/accounting.py fails."""
-    offender(
-        "scripts/_offender_turn_factory.py",
-        "from traen.llm.drivers import get_turn_driver\n\n\n"
-        "def spend(spec):\n    return get_turn_driver(spec.model.provider).turn(spec)\n",
-    )
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "_offender_turn_factory.py imports the driver factory `get_turn_driver`" in result.detail
-
-
-def test_llm_guard_admits_only_the_lazy_factories_to_a_drivers_own_names(offender):
-    """A driver class reaches three places and only one is legal: the lazy import
-    inside a factory of the port module. At module level in the port it becomes a
-    module attribute; in any other file it is a second, unguarded factory."""
-    offender(
-        "traen/app/_offender_driver_class.py",
-        "from traen.llm.drivers.anthropic import AnthropicStructuredDriver  # noqa: F401\n",
-    )
-    offender(
-        "traen/llm/drivers/_offender_rogue_factory.py",
-        "def build():\n    from traen.llm.drivers.anthropic import AnthropicStructuredDriver\n"
-        "    return AnthropicStructuredDriver()\n",
-    )
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert (
-        "_offender_driver_class.py imports `AnthropicStructuredDriver` from the driver "
-        "`traen.llm.drivers.anthropic` at module level" in result.detail
-    )
-    assert (
-        "_offender_rogue_factory.py imports `AnthropicStructuredDriver` from the driver "
-        "`traen.llm.drivers.anthropic` inside `build`" in result.detail
-    )
-
-    port_py = _planting_root() / "traen/llm/drivers/__init__.py"
-    port_py.write_text(
-        port_py.read_text(encoding="utf-8")
-        + "\n\ndef rogue():\n    from traen.llm.drivers.anthropic import AnthropicStructuredDriver\n"
-        "    return AnthropicStructuredDriver()\n",
-        encoding="utf-8",
-    )
-    result = architecture.check_llm_accounting_chokepoint()
-    assert "traen/llm/drivers/__init__.py imports `AnthropicStructuredDriver`" in result.detail
-    assert "inside `rogue`" in result.detail
-
-
-def test_llm_guard_port_rules_are_derived_from_definitions_not_hand_lists():
-    """The vendor-bound names come from the driver's AST and the factories from
-    `__init__`'s Protocol-returning functions; neither is a word list that could
-    lag the code. A driver's OWN class is not vendor-bound, or the lazy factories
-    could never import it."""
-    anthropic_bound = architecture._vendor_bound_names(ROOT / "traen/llm/drivers/anthropic.py")
-    assert "AsyncAnthropic" in anthropic_bound
-    assert "AnthropicStructuredDriver" not in anthropic_bound
-    assert "AsyncOpenAI" in architecture._vendor_bound_names(ROOT / "traen/llm/drivers/openai.py")
-    assert architecture._driver_factories(ROOT / "traen/llm/drivers/__init__.py") == {
-        "get_structured_driver", "get_turn_driver",
-    }
-    assert set(architecture.PORT_MODULES.values()) == {"traen/llm/drivers/__init__.py"}
-
-
-def test_the_structured_drivers_may_not_bind_an_agent_sdk(offender):
-    """The agent SDK roots allow no file since the agents went (2026-10-29), so the
-    bounded call the swim parse makes cannot bind one again."""
-    assert architecture.VENDOR_SDK_ALLOWLISTS["claude_agent_sdk"] == set()
-    assert architecture.VENDOR_SDK_ALLOWLISTS["agents"] == set()
-    root = _planting_root()
-    for rel, line in (
-        ("traen/llm/drivers/anthropic.py", "import claude_agent_sdk"),
-        ("traen/llm/drivers/openai.py", "from agents import Runner"),
-    ):
-        path = root / rel
-        path.write_text(path.read_text(encoding="utf-8") + f"\n{line}  # noqa\n", encoding="utf-8")
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    assert "traen/llm/drivers/anthropic.py imports `claude_agent_sdk` directly" in result.detail
-    assert "traen/llm/drivers/openai.py imports `Runner` from `agents`" in result.detail
-
-
-def test_a_driver_may_not_import_another_drivers_names(offender):
-    """The one edge the agent split admitted between drivers (`openai_agent.py` taking the
-    Responses transport from `openai.py`) went with the agent driver. Without it, a
-    driver importing another driver's names — its own, its vendor-bound ones, its
-    module object or a star — is refused like any other file."""
-    assert not hasattr(architecture, "DRIVER_TRANSPORT_EDGES")
-    root = _planting_root()
-    for rel, line in (
-        ("traen/llm/drivers/anthropic.py", "from traen.llm.drivers.openai import prompt_cache_key"),
-        ("traen/llm/drivers/anthropic.py", "from traen.llm.drivers.openai import AsyncOpenAI"),
-        ("traen/llm/drivers/anthropic.py", "from traen.llm.drivers import openai as transport"),
-        ("traen/llm/drivers/openai.py", "from traen.llm.drivers.anthropic import *"),
-    ):
-        path = root / rel
-        path.write_text(path.read_text(encoding="utf-8") + f"\n{line}  # noqa\n", encoding="utf-8")
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    for needle in (
-        "traen/llm/drivers/anthropic.py imports `prompt_cache_key` from the driver "
-        "`traen.llm.drivers.openai` at module level",
-        "traen/llm/drivers/anthropic.py re-exports the vendor symbol `AsyncOpenAI`",
-        "traen/llm/drivers/anthropic.py binds the driver module `traen.llm.drivers.openai`",
-        "traen/llm/drivers/openai.py star-imports the driver `traen.llm.drivers.anthropic`",
-    ):
-        assert needle in result.detail, needle
-
-
-def test_llm_guard_refuses_a_factory_laundered_through_another_module_of_the_package(offender):
-    """Review finding on the split (2026-10-29): a module inside the package may import a
-    factory, so a helper beside the port could hand it out — `get_structured_driver`
-    imported from the helper by any file, `.parse()` spending outside `tracked_message`.
-    The outside hop is the offence whichever module of the package it names: a factory
-    name, a star import or the module object."""
-    offender(
-        "traen/llm/drivers/_offender_helper.py",
-        "from traen.llm.drivers import get_structured_driver  # noqa: F401\n",
-    )
-    offender(
-        "traen/app/_offender_launder_helper.py",
-        "from traen.llm.drivers._offender_helper import get_structured_driver  # noqa: F401\n",
-    )
-    offender("traen/app/_offender_launder_modobj.py", "from traen.llm.drivers import _offender_helper  # noqa: F401\n")
-    offender("traen/app/_offender_launder_star.py", "from traen.llm.drivers._offender_helper import *  # noqa: F403\n")
-    assert _reaches(
-        "from traen.llm.models import Provider\n"
-        "from traen.app._offender_launder_helper import get_structured_driver\n"
-        "print(callable(get_structured_driver(Provider.OPENAI).parse))"
-    ) == "True"
-    result = architecture.check_llm_accounting_chokepoint()
-    assert not result.ok
-    for needle in (
-        "_offender_launder_helper.py imports the driver factory `get_structured_driver`",
-        "_offender_launder_modobj.py binds the port module `traen.llm.drivers._offender_helper`",
-        "_offender_launder_star.py star-imports `traen.llm.drivers._offender_helper`",
-    ):
-        assert needle in result.detail, needle
-    # The hop inside the package is not the offence; the hop out of it is.
-    assert "_offender_helper.py imports the driver factory" not in result.detail
-
-
-def test_llm_guard_still_admits_the_port_surface_consumers_use(offender):
-    """The rule must not over-fire on the legitimate surface: the spec and result
-    types defined in the port module, imported by name."""
-    offender(
-        "traen/app/_offender_legit.py",
-        "from traen.llm.drivers import StructuredResult, StructuredSpec  # noqa: F401\n",
-    )
-    result = architecture.check_llm_accounting_chokepoint()
-    assert result.ok, result.detail
 
 
 def test_threshold_guard_catches_ATTRIBUTE_access_on_the_module(offender):

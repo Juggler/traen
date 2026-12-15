@@ -23,7 +23,6 @@ from scripts.harness.common import (
     bindings,
     docstring_nodes,
     dotted,
-    imports_in_scope,
     parsed,
     resolve_from,
     walked,
@@ -84,24 +83,11 @@ VENDOR_SDK_ALLOWLISTS: dict[str, set[str]] = {
     "agents": set(),
 }
 
-# The port's own boundary — the second half of the chokepoint (see the check's
-# docstring for the re-export audit that made it necessary). The driver files above
-# are the only places a vendor symbol is bound; this is the package they live in, the
-# port modules that define its Protocols and the lazy factories building a driver, and
-# the one module allowed to call a factory and drive what it builds. Every other rule is
-# derived from definitions at check time (the names a driver binds from a vendor root,
-# the factory functions whose return annotation names a port Protocol), never
-# hand-listed.
+# The driver package (its `__init__` is the port: the Protocols and the lazy factories that build a
+# driver) and the one module allowed to call a factory and drive what it builds. The factories are
+# derived from the port's definitions at check time, never hand-listed.
 DRIVER_PACKAGE = "traen/llm/drivers"
 DRIVER_PACKAGE_MODULE = "traen.llm.drivers"
-# The port (the package `__init__`): its two verbs' factories, `get_structured_driver` (the
-# swim parse's and the shoe pick's) and `get_turn_driver` (the data-quiz eval's tool loop),
-# each derived as a factory from its Protocol return. A port module's factories are
-# importable by the ledger alone, its module object is bound nowhere outside the package,
-# and only its factories may import a driver's own names.
-PORT_MODULES: dict[str, str] = {
-    "traen.llm.drivers": "traen/llm/drivers/__init__.py",
-}
 LLM_LEDGER = "traen/llm/accounting.py"
 
 # Core-purity guard: the domain core must receive its data-access
@@ -737,214 +723,69 @@ def check_rpe_resolution(root: Path | None = None) -> CheckResult:
     )
 
 
-def _module_of(rel: str) -> str:
-    """`traen/llm/drivers/anthropic.py` → `traen.llm.drivers.anthropic` (`__init__` is its package)."""
-    parts = rel[: -len(".py")].split("/")
-    if parts[-1] == "__init__":
-        parts = parts[:-1]
-    return ".".join(parts)
-
-
-def _is_vendor_module(module: str) -> bool:
-    return any(module == root or module.startswith(root + ".") for root in VENDOR_SDK_ALLOWLISTS)
-
-
-def _vendor_bound_names(driver: Path) -> set[str]:
-    """The module-level names a driver binds from a vendor root — what a re-export launders.
-
-    Read from the driver's own AST (`from anthropic import AsyncAnthropic`,
-    `from claude_agent_sdk import query as _sdk_query`, `import openai as oa` → the
-    name actually bound), so the set follows the definition and can never lag a hand
-    list. Function-local imports bind nothing importable and are not counted.
-    """
-    names: set[str] = set()
-    for node, enclosing in imports_in_scope(parsed(driver)):
-        if enclosing is not None:
-            continue
-        if isinstance(node, ast.ImportFrom) and node.module and _is_vendor_module(node.module):
-            names.update(a.asname or a.name for a in node.names)
-        elif isinstance(node, ast.Import):
-            names.update(
-                a.asname or a.name.split(".")[0] for a in node.names if _is_vendor_module(a.name)
-            )
-    return names
-
-
 def _driver_factories(port_py: Path) -> set[str]:
-    """A port module's factory functions (`PORT_MODULES`): those whose return
-    annotation names one of the `Protocol`s the same file defines. Keyed on the
-    definition, not on a `get_*` naming convention."""
+    """The port's factory functions: those whose return annotation names one of the `Protocol`s the
+    same file defines. Keyed on the definition, not on a `get_*` naming convention."""
     tree = parsed(port_py)
     protocols = {
-        node.name
-        for node in tree.body
-        if isinstance(node, ast.ClassDef)
-        and any(
+        node.name for node in tree.body
+        if isinstance(node, ast.ClassDef) and any(
             (isinstance(base, ast.Name) and base.id == "Protocol")
-            or (isinstance(base, ast.Attribute) and base.attr == "Protocol")
-            for base in node.bases
-        )
+            or (isinstance(base, ast.Attribute) and base.attr == "Protocol") for base in node.bases)
     }
     return {
-        node.name
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and node.returns is not None
+        node.name for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.returns is not None
         and any(proto in ast.unparse(node.returns) for proto in protocols)
     }
-
-
-def _port_boundary_offences(
-    rel: str,
-    tree: ast.AST,
-    *,
-    driver_modules: dict[str, str],
-    vendor_bound: dict[str, set[str]],
-    factories: dict[str, set[str]],
-    package_modules: set[str],
-) -> list[str]:
-    """The port-boundary half of `check_llm_accounting_chokepoint` for one file.
-
-    A driver file is scanned like any other — the sibling driver is "any other file"
-    for the purpose of re-exporting ITS vendor names — and is exempt only from rules
-    about itself (a module never imports from itself). ``factories`` is each port module's
-    own (`PORT_MODULES`), keyed by the module's name; ``package_modules`` every module of
-    the package.
-    """
-    in_package = rel.startswith(DRIVER_PACKAGE + "/")
-    # The lazy factories THIS file defines, when it is a port module — the only places a
-    # driver's own names may be imported.
-    own_factories = factories.get(_module_of(rel), set())
-    # Every port's factories, for the import rule. A module inside the package may import
-    # a factory, so outside it a factory is refused whichever module of the package it is
-    # imported from — or one port module (or any other) would launder another's.
-    all_factories = set().union(*factories.values())
-    package = _package_of(_paths.ROOT / rel)
-    out: list[str] = []
-    for node, enclosing in imports_in_scope(tree):
-        if isinstance(node, ast.Import):
-            for a in node.names:
-                if a.name == DRIVER_PACKAGE_MODULE or a.name.startswith(DRIVER_PACKAGE_MODULE + "."):
-                    out.append(
-                        f"{rel} binds the port module `{a.name}` — a module object carries every "
-                        "vendor symbol its driver bound, and `alias = mod; alias.X` cannot be followed"
-                    )
-            continue
-        module = resolve_from(node, package)
-        if module is None:
-            continue
-        names = [a.name for a in node.names]
-        if module == "traen.llm" and "drivers" in names and not in_package:
-            out.append(f"{rel} binds the port package `{DRIVER_PACKAGE_MODULE}` via `from traen.llm import drivers`")
-        elif module in driver_modules:
-            owner = driver_modules[module]
-            if owner == rel:
-                continue  # a module never imports from itself
-            for name in names:
-                if name == "*":
-                    out.append(f"{rel} star-imports the driver `{module}` (its vendor-bound names come with it)")
-                elif name in vendor_bound[owner]:
-                    out.append(
-                        f"{rel} re-exports the vendor symbol `{name}` bound in {owner} "
-                        f"(`from {module} import {name}`)"
-                    )
-                elif enclosing not in own_factories:
-                    where = f"inside `{enclosing}`" if enclosing else "at module level"
-                    out.append(
-                        f"{rel} imports `{name}` from the driver `{module}` {where} — a driver's own "
-                        f"names reach only the lazy factories of the port modules ({', '.join(PORT_MODULES.values())})"
-                    )
-        elif module == DRIVER_PACKAGE_MODULE or module.startswith(DRIVER_PACKAGE_MODULE + "."):
-            # A port module (the package `__init__`) or any other module of the package:
-            # what it hands out beyond its own types.
-            for name in names:
-                if name == "*" and not in_package:
-                    out.append(f"{rel} star-imports `{module}`")
-                elif f"{module}.{name}" in driver_modules:
-                    out.append(
-                        f"{rel} binds the driver module `{module}.{name}` — it carries the vendor "
-                        "symbols its driver bound, and a module object cannot be followed"
-                    )
-                elif f"{module}.{name}" in package_modules and not in_package:
-                    out.append(
-                        f"{rel} binds the port module `{module}.{name}` — what it imported comes "
-                        "with it, and a module object cannot be followed"
-                    )
-                elif name in all_factories and rel != LLM_LEDGER and not in_package:
-                    out.append(
-                        f"{rel} imports the driver factory `{name}` — a driver built outside "
-                        f"{LLM_LEDGER} spends outside the llm_cost_events ledger"
-                    )
-    return out
 
 
 def check_llm_accounting_chokepoint() -> CheckResult:
     """Every server-side model call goes through the cost-accounting wrapper.
 
-    Scans every module under `traen/`, `scripts/` and `alembic/`, and fails when a vendor SDK root
-    (`VENDOR_SDK_ALLOWLISTS`) is imported outside the one driver allowed it under `traen/llm/drivers/`
-    (`claude_agent_sdk` and `agents` have none), or when the port's boundary leaks: any other file imports
-    a driver's vendor-bound names or binds a driver module; `import traen.llm.drivers[.x]` fails in
-    every file; outside the package a file may not bind a port module with `from ... import` or
-    star-import one, nor import a factory unless it is `traen/llm/accounting.py`; and a driver's own
-    names are imported anywhere but the port's factories (`PORT_MODULES`). Why: a call made
-    around that wrapper spends outside `llm_cost_events`. Fix: call the model through
-    `traen.llm.accounting.tracked_message` (a bounded call) or `tracked_turn` (one turn of a tool
-    loop). Not followed, by design: `importlib`, `sys.modules`, `getattr`.
+    Scans every module under `traen/`, `scripts/` and `alembic/` and fails when: (1) a vendor SDK root
+    (`VENDOR_SDK_ALLOWLISTS`) is imported outside the one driver its allowlist names (`claude_agent_sdk`
+    and `agents` have none, and an allowlist naming a file outside `traen/llm/drivers/` fails too); (2) a
+    driver module (`traen.llm.drivers.<driver>`, a module of the package other than the port) is imported
+    from outside the package, by any spelling `_imported_modules` resolves (`from traen.llm.drivers
+    import anthropic` included); (3) a factory of the port (`_driver_factories`) is named in code outside
+    the package and `traen/llm/accounting.py`. Why: a call made around that wrapper spends outside
+    `llm_cost_events`. Fix: call the model through `traen.llm.accounting.tracked_message` (a bounded call)
+    or `tracked_turn` (one turn of a tool loop). Not followed, by design: `importlib`, `sys.modules`,
+    `getattr`, and what the driver package's own modules import from each other.
     Incident: 2026-08-22 audit — `from traen.llm.drivers.anthropic import AsyncAnthropic` passed green.
     """
-    offenders: list[str] = []
-    driver_files = sorted({f for files in VENDOR_SDK_ALLOWLISTS.values() for f in files})
-    driver_modules = {_module_of(f): f for f in driver_files}
-    vendor_bound = {f: _vendor_bound_names(_paths.ROOT / f) for f in driver_files}
-    factories = {module: _driver_factories(_paths.ROOT / path) for module, path in PORT_MODULES.items()}
-    package_modules = {_module_of(_rel(path)) for path in (_paths.ROOT / DRIVER_PACKAGE).rglob("*.py")}
-
-    bases = [_paths.TRAEN, _paths.ROOT / "scripts", _paths.ROOT / "alembic"]
-    for base in bases:
-        if not base.exists():
-            continue
-        for path in _iter_py(base):
+    offenders = [f"VENDOR_SDK_ALLOWLISTS lets {f} import {root}, which is no driver"
+                 for root, files in VENDOR_SDK_ALLOWLISTS.items() for f in sorted(files)
+                 if not f.startswith(DRIVER_PACKAGE + "/")]
+    factories = _driver_factories(_paths.ROOT / DRIVER_PACKAGE / "__init__.py")
+    for base in (_paths.TRAEN, _paths.ROOT / "scripts", _paths.ROOT / "alembic"):
+        for path in _iter_py(base) if base.exists() else ():
             rel = _rel(path)
-            tree = parsed(path)
-            package = _package_of(path)
-            for root, allowlist in VENDOR_SDK_ALLOWLISTS.items():
-                if rel in allowlist:
-                    continue
-                for node in walked(tree):
-                    if isinstance(node, ast.ImportFrom):
-                        # Resolve the relative level first: `from .anthropic import X`
-                        # inside the port names the DRIVER, not the vendor — the port
-                        # rule below judges that one, with the right reason.
-                        module = resolve_from(node, package)
-                        if module and (module == root or module.startswith(root + ".")):
-                            names = ", ".join(a.name for a in node.names)
-                            offenders.append(f"{rel} imports `{names}` from `{module}`")
-                    elif isinstance(node, ast.Import) and any(
-                        a.name == root or a.name.startswith(root + ".") for a in node.names
-                    ):
-                        offenders.append(f"{rel} imports `{root}` directly")
-            offenders.extend(
-                _port_boundary_offences(
-                    rel,
-                    tree,
-                    driver_modules=driver_modules,
-                    vendor_bound=vendor_bound,
-                    factories=factories,
-                    package_modules=package_modules,
-                )
-            )
+            if rel.startswith(DRIVER_PACKAGE + "/"):
+                offenders += [f"{rel} imports `{module}`" for module in _imported_modules(path)
+                              for root, files in VENDOR_SDK_ALLOWLISTS.items()
+                              if (module == root or module.startswith(root + ".")) and rel not in files]
+                continue
+            for module in dict.fromkeys(_imported_modules(path)):
+                if any(module == root or module.startswith(root + ".") for root in VENDOR_SDK_ALLOWLISTS):
+                    offenders.append(f"{rel} imports `{module}`")
+                elif module.startswith(DRIVER_PACKAGE_MODULE + "."):
+                    offenders.append(f"{rel} imports the driver module `{module}`")
+            if rel != LLM_LEDGER:
+                offenders += [f"{rel} names the driver factory `{name}`"
+                              for name in sorted(factories & _names_in_code(parsed(path)))]
     if offenders:
         return CheckResult(
             "llm-accounting-chokepoint",
             False,
-            "Every server-side model call goes through traen/llm/accounting (the "
-            "llm_cost_events ledger chokepoint), and every vendor SDK is reachable only "
-            "from its own driver under traen/llm/drivers/:\n"
-            + "\n".join(f"  - {o}" for o in offenders),
+            "Every server-side model call goes through traen/llm/accounting (the llm_cost_events ledger), "
+            "and every vendor SDK is reachable only from its own driver under traen/llm/drivers/:\n"
+            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
         )
     return CheckResult(
-        "llm-accounting-chokepoint", True, "Every model call goes through the cost-accounting wrapper."
+        "llm-accounting-chokepoint", True,
+        f"Every model call goes through the cost-accounting wrapper ({len(factories)} driver factories).",
     )
 
 
