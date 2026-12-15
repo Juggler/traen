@@ -16,11 +16,6 @@ on:
         description: "m002 TEST-006: the migration forced to fail (the job must go red before any roll)"
         type: boolean
         default: false
-  # Nightly full suite on main, never a deploy. 23:15 UTC on purpose: from 23:00 to 24:00 UTC the
-  # UTC and Copenhagen dates differ all year, where a test pairing a UTC clock with the athlete's
-  # calendar goes red (two of September's false reds). `main health` files a red night.
-  schedule:
-    - cron: "15 23 * * *"
 
 # Each job asks for what it needs; everything else reads.
 permissions:
@@ -48,8 +43,8 @@ jobs:
       pull-requests: read
       actions: read
     outputs:
-      # A dispatch always deploys (no diff to filter); the nightly never does (its merge shipped).
-      app: ${{ github.event_name == 'workflow_dispatch' && 'true' || github.event_name == 'schedule' && 'false' || steps.filter.outputs.app }}
+      # A dispatch always deploys (no diff to filter).
+      app: ${{ github.event_name == 'workflow_dispatch' && 'true' || steps.filter.outputs.app }}
       full: ${{ steps.tier.outputs.full }}
       tree: ${{ steps.tier.outputs.tree }}
     steps:
@@ -428,9 +423,9 @@ jobs:
 
   # A red main has to be said where a person looks: on 2026-09-20 a date time-bomb kept main red
   # for 86 hours (#376). Two alarms, ONE open issue each, opened or commented on by every red main
-  # run (a merge, a dispatch, the nightly) and closed by the next green one: `main-red` for the
-  # gate, `deploy-red` for production, which only a deploy that rolled closes (a nightly never
-  # deploys). scripts/ci/main_health.sh says which result moves which.
+  # run (a merge or a dispatch) and closed by the next green one: `main-red` for the gate,
+  # `deploy-red` for production, which only a deploy that rolled closes (a prose-only merge
+  # deploys nothing). scripts/ci/main_health.sh says which result moves which.
   main-health:
     name: main health
     needs: [repo-harness, deploy]

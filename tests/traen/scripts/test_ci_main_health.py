@@ -1,8 +1,9 @@
 """`main health` keeps two alarms apart: `main-red` for the gate, `deploy-red` for production.
 
 One `main-red` label once covered both "the gate is red" and "production did not get main". A
-nightly never deploys and goes green whenever the harness passes, so it closed the issue a
-failed deploy had opened that afternoon while production stayed on the old image. Now each
+run that deploys nothing (then a nightly suite; now a prose-only merge) goes green whenever the
+harness passes, so it closed the issue a failed deploy had opened that afternoon while production
+stayed on the old image. Now each
 label hears only its own job (scripts/ci/main_health.sh): the gate's result opens and closes
 `main-red`; a failed deploy opens `deploy-red` and only a deploy that rolled closes it; the
 TEST-006 dispatch, whose deploy fails by design, says nothing about production.
@@ -69,9 +70,9 @@ def _moves(calls: list[dict]) -> dict[str, list[str]]:
     return moves
 
 
-def test_the_nightly_does_not_close_the_deploy_alarm(tmp_path):
-    """The incident: a green nightly (deploy skipped) closed what a failed deploy opened."""
-    done, calls = _health(tmp_path, harness="success", deploy="skipped", event="schedule")
+def test_a_run_that_deploys_nothing_does_not_close_the_deploy_alarm(tmp_path):
+    """The incident: a green run whose deploy was skipped closed what a failed deploy opened."""
+    done, calls = _health(tmp_path, harness="success", deploy="skipped")
     assert done.returncode == 0, done.stderr
     assert _moves(calls) == {"main-red": ["close"]}
 
