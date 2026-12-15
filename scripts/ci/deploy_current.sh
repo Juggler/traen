@@ -13,9 +13,8 @@
 #
 # A push run's older image can still roll after a newer one: a push run that waited behind
 # another while a dispatch of the newer commit rolled, or an old push run re-run. That is not
-# hidden from the next push: last_deployed_sha.sh takes the commit whose roll step completed
-# last as its base, so the next push deploys main again. A dispatch that rolls nothing is no
-# deploy there: it counts a run only when its roll step succeeded.
+# hidden from the next push: its deploy filter compares with the commit production reports it
+# runs (checks.yml, the `deployed` step), so the next push deploys main again.
 #
 # Exits 1 (the job goes red, nothing rolled) when main's head cannot be read, or the answer is
 # not a commit SHA: rolling on a doubt could put an older image back.

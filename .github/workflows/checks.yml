@@ -41,8 +41,8 @@ jobs:
   changes:
     name: detect deploy-relevant changes
     runs-on: ubuntu-latest
-    # paths-filter lists a PR's files through the API (pull-requests: read); the `deployed` and
-    # `tier` steps read runs and artifacts (actions: read, a private repo).
+    # paths-filter lists a PR's files through the API (pull-requests: read); the `tier` step reads
+    # runs and artifacts (actions: read).
     permissions:
       contents: read
       pull-requests: read
@@ -62,22 +62,25 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           filter: blob:none
-      # On a push, `app` asks about everything since the commit production runs (the one whose roll
-      # completed last), not only this push: main's group keeps one pending run and a newer push replaces it, so on
-      # 2026-11-10 #646's image change was replaced, pending, by #648's wiki-only run. The script
-      # prints `base=<sha>` or, on any doubt, `base=` (paths-filter's default, the push's `before`);
-      # it never fails the run. `gate` keeps this push's own diff.
-      - name: Find the last commit that was deployed
+      # On a push, `app` asks about everything since the commit production runs, not only this push:
+      # main's group keeps one pending run and a newer push replaces it, so on 2026-11-10 #646's image
+      # change was replaced, pending, by #648's wiki-only run. Production names its commit (`commit` in
+      # GET /health, traen/app/health.py, also in a 503). Any doubt (no answer, no commit SHA, one this
+      # clone lacks) gives `base=`, paths-filter's default, the push's `before`; the step never fails
+      # the run. So a re-run of a run that rolled deploys nothing again: a dispatch does.
+      - name: Ask production which commit it runs
         id: deployed
         if: github.event_name == 'push'
         continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ github.run_id }}
         run: |
-          out=$(bash scripts/ci/last_deployed_sha.sh) || out=base=
-          echo "$out" >> "$GITHUB_OUTPUT"
+          sha=$(curl --silent --max-time 10 https://traen.org/health | jq -r .commit 2>/dev/null) || sha=
+          if [[ "$sha" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$sha^{commit}" 2>/dev/null; then
+            echo "Production runs $sha: the deploy filter compares with it."
+          else
+            echo "Production's commit could not be read (${sha:0:60}): the deploy filter compares with this push alone."
+            sha=
+          fi
+          echo "base=$sha" >> "$GITHUB_OUTPUT"
       # Only a push or a PR has a diff; a trigger added later needs its own line in the outputs
       # above, or its `gate` renders empty and the run takes the fast tier.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
@@ -356,10 +359,10 @@ jobs:
   # Auto-deploy to Scaleway (m002 ARCH-007), the app's only deploy: a push to main or a dispatch on
   # it, after `repo harness` is green, when a deploy-relevant path changed since the last deployed
   # commit. `main health` and automerge-gate-lockstep key on the id. A dispatch main has moved past
-  # rolls nothing (the `current` step). The image is built once, tagged with the SHA;
-  # scripts/infra/deploy_scaleway.py migrates first, rolls the Job and the container only when
-  # that succeeded, then smoke-tests GET /health. scripts/ci/last_deployed_sha.sh reads the roll
-  # step's name.
+  # rolls nothing (the `current` step). The image is built once, tagged with the SHA (BUILD_COMMIT,
+  # which GET /health reports and the `deployed` step reads); scripts/infra/deploy_scaleway.py
+  # migrates first, rolls the Job and the container only when that succeeded, then smoke-tests
+  # GET /health.
   deploy:
     name: deploy to scaleway
     needs: [changes, repo-harness]
