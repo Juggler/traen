@@ -35,8 +35,8 @@ from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import SMOKE_EMAIL
+from tests.traen.e2e.page_checks import TIMEOUT, sign_in
 
-TIMEOUT = 30_000
 PHONE = {"width": 390, "height": 844}
 #: The UI review's athlete: a busy day with a done strength session, a long run title and a shoe.
 BUSY = {"busy_day": True, "long_text": True, "shoes": True, "plan_items": True}
@@ -48,14 +48,8 @@ def _phone(page_factory, viewport=PHONE):
     return page_factory(viewport=viewport, has_touch=True, is_mobile=True, reduced_motion="reduce")
 
 
-def _sign_in(page, base: str, route: str = "#/today") -> None:
-    page.goto(f"{base}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-    page.goto(f"{base}/{route}")
-
-
 def _today(page, base: str) -> None:
-    _sign_in(page, base)
+    sign_in(page, base, "#/today")
     expect(page.locator(f'button.tile[data-session="{seed.TODAY_RUN}"]')).to_be_visible(timeout=TIMEOUT)
     expect(page.locator(".list .row").first).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
@@ -105,7 +99,7 @@ def test_sync_stands_in_one_place_on_today_and_on_a_session_opened_from_a_link(
     on_today = today.locator("button.sync").evaluate(_BOX)
 
     session = _phone(page_factory)
-    _sign_in(session, dashboard_url, f"#/session/{seed.TODAY_RUN}")
+    sign_in(session, dashboard_url, f"#/session/{seed.TODAY_RUN}")
     expect(session.locator("h1")).to_have_text("Session", timeout=TIMEOUT)
     session.wait_for_load_state("networkidle")
     on_session = session.locator("button.sync").evaluate(_BOX)

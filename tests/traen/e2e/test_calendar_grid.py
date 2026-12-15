@@ -32,9 +32,8 @@ from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import SMOKE_EMAIL
-from tests.traen.e2e.page_checks import OVERFLOW, UNNAMED
+from tests.traen.e2e.page_checks import TIMEOUT, assert_floor, sign_in
 
-TIMEOUT = 30_000
 #: The content's own padding (AppShell.svelte): the grid takes the whole width inside it.
 PAD_PX = 26
 
@@ -46,18 +45,12 @@ WIDE = [
 FOCUS = [pytest.param("this", id="this-week"), pytest.param("progressed", id="progressed")]
 
 
-def _sign_in(page, base: str) -> None:
-    page.goto(f"{base}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-
-
 def _route(which: str) -> str:
     return "#/calendar" if which == "this" else f"#/calendar/{seed.fixed_monday(SMOKE_EMAIL, which)}"
 
 
 def _open_grid(page, base: str, route: str = "#/calendar") -> None:
-    _sign_in(page, base)
-    page.goto(f"{base}/{route}")
+    sign_in(page, base, route)
     expect(page.locator("section.wrow")).to_have_count(4, timeout=TIMEOUT)
     expect(page.locator("section.wrow .tile").first).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
@@ -115,16 +108,13 @@ def test_the_grid_fits_every_wide_screen_with_its_figures_whole(page_factory, da
     page = page_factory(viewport=viewport)
     _open_grid(page, dashboard_url, _route(focus))
 
-    overflow = page.evaluate(OVERFLOW)
-    assert overflow <= 1, f"the Calendar scrolls sideways by {overflow}px at {viewport['width']} px"
+    assert_floor(page, f"the Calendar at {viewport['width']} px")
     box = page.evaluate(_GRID_BOX)
     assert abs(box["left"] - PAD_PX) <= 1 and abs(box["right"] - PAD_PX) <= 1, f"the grid is not the whole width: {box}"
     week = min(max(208, 0.17 * box["sheet"]), 300)
     assert abs(box["week"] - week) <= 1, f"the week's column is {box['week']:.0f}px of a {box['sheet']:.0f}px sheet"
     cut = page.evaluate(_CUT)
     assert not cut, f"figures cut at {viewport['width']} px:\n" + "\n".join(cut)
-    unnamed = page.evaluate(UNNAMED)
-    assert not unnamed, "controls with no accessible name:\n" + "\n".join(unnamed)
     # The steps are 44 px targets.
     for step in page.locator("[data-step]").all():
         size = step.bounding_box()
@@ -247,12 +237,10 @@ def test_below_1360_the_calendar_is_one_column_and_a_row_opens_its_page(page_fac
     viewport = {"width": 1280, "height": 900}
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, nine_sessions=True, fixed_weeks=True)
     page = page_factory(viewport=viewport)
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/#/calendar")
+    sign_in(page, dashboard_url, "#/calendar")
     expect(page.locator("ol.days > li.day")).to_have_count(7, timeout=TIMEOUT)
     expect(page.locator("section.wrow")).to_have_count(0)
-    overflow = page.evaluate(OVERFLOW)
-    assert overflow <= 1, f"the Calendar scrolls sideways by {overflow}px at {viewport['width']} px"
+    assert_floor(page, f"the Calendar at {viewport['width']} px")
     page.locator(f'ol.days [data-session="{seed.TODAY_RUN}"]').click()
     expect(page).to_have_url(re.compile(rf"#/session/{seed.TODAY_RUN}$"), timeout=TIMEOUT)
     expect(page.locator("div.detail")).to_be_visible(timeout=TIMEOUT)

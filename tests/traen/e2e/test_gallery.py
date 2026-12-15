@@ -37,6 +37,7 @@ from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import ROOT, SMOKE_EMAIL
+from tests.traen.e2e.page_checks import TIMEOUT, sign_in
 from traen.db.tenancy import provision_user
 
 pytestmark = pytest.mark.gallery
@@ -44,7 +45,6 @@ pytestmark = pytest.mark.gallery
 VIEWPORTS: tuple[tuple[int, int], ...] = ((375, 812), (390, 844), (430, 932), (768, 1024), (1280, 900))
 #: The width the byte budgets are measured at (ARCH-017): each screen loads in a fresh context.
 BUDGET_VIEWPORT = (390, 844)
-TIMEOUT = 30_000
 #: After the network goes quiet, a moment for fonts, images and charts to paint.
 SETTLE_MS = 800
 
@@ -124,11 +124,6 @@ SESSION_STATE_SCREENS = [
     ("session-ride", f"#/session/{seed.PLANNED_RIDE}"),
     ("session-swim", f"#/session/{seed.PLANNED_SWIM}"),
 ]
-
-
-def _sign_in(page, base: str) -> None:
-    page.goto(f"{base}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
 
 
 def _settle(page) -> None:
@@ -263,7 +258,7 @@ def _capture(chromium, base: str, state: str, screens: list[tuple[str, str]], *,
             if not photos:
                 _without_photos(page, edits)
             if sign_in:
-                _sign_in(page, base)
+                sign_in(page, base)
             for name, route in screens:
                 _shoot(page, base, route, OUT / state / f"{name}__{width}x{height}", fail_snapshot=fail_snapshot,
                        hold_snapshot=hold_snapshot)
@@ -279,7 +274,7 @@ def _capture(chromium, base: str, state: str, screens: list[tuple[str, str]], *,
             if not photos:
                 _without_photos(page, edits)
             if sign_in:
-                _sign_in(page, base)
+                sign_in(page, base)
             # A cold load for every screen: sign-in already fetched the bundle, and a cached
             # response reports no size. Chromium only, which the gallery is.
             context.new_cdp_session(page).send("Network.setCacheDisabled", {"cacheDisabled": True})
@@ -422,7 +417,7 @@ def test_gallery_calendar_grid(chromium, dashboard_url):
                                        service_workers="block")
         try:
             page = context.new_page()
-            _sign_in(page, dashboard_url)
+            sign_in(page, dashboard_url)
             for name, route in (("grid", "#/calendar"), ("grid-states", f"#/calendar/{states}")):
                 _shoot(page, dashboard_url, route, OUT / "calendar-grid" / f"{name}__{width}x{height}")
             if width == 1440:
@@ -469,7 +464,7 @@ def _stats_page(chromium, base: str, viewport: tuple[int, int], *, touch: bool =
     context = chromium.new_context(viewport={"width": viewport[0], "height": viewport[1]}, reduced_motion="reduce",
                                    service_workers="block", has_touch=touch, is_mobile=touch)
     page = context.new_page()
-    _sign_in(page, base)
+    sign_in(page, base)
     return context, page
 
 
@@ -552,8 +547,7 @@ def _shoe_shots(chromium, base: str, name: str, route: str, act=None, before=Non
                                        service_workers="block")
         try:
             page = context.new_page()
-            _sign_in(page, base)
-            page.goto(f"{base}/{route}")
+            sign_in(page, base, route)
             _settle(page)
             if act is not None:
                 act(page)

@@ -30,11 +30,10 @@ from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import ROOT, SMOKE_EMAIL
+from tests.traen.e2e.page_checks import TIMEOUT, sign_in
 from tests.traen.pages.dashboard.stats_card_rows import LABELS, RANGES
 from tests.traen.pages.dashboard.stats_card_rows import ROWS as KEY_ROWS
 from traen.db.tenancy import provision_user
-
-TIMEOUT = 30_000
 
 #: The registry's cards, in reading order, with each one's title.
 CARDS = re.findall(r'\{ id: "([^"]+)", cat: "[^"]+", title: "([^"]+)" \}',
@@ -135,17 +134,12 @@ _AUDIT = """(card) => {
 }"""
 
 
-def _sign_in(page, base: str) -> None:
-    page.goto(f"{base}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-
-
 def _open(page_factory, base: str, route: str, context: dict):
     """A signed-in page on `route`, recording what it throws."""
     page = page_factory(**context)
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    _sign_in(page, base)
+    sign_in(page, base)
     page.goto("about:blank")
     page.goto(f"{base}/{route}")
     return page, errors
@@ -638,7 +632,7 @@ def test_a_chip_with_no_number_or_no_plot_keeps_the_chips_still(page_factory, da
     page = page_factory(**PHONE)
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    _sign_in(page, dashboard_url)
+    sign_in(page, dashboard_url)
 
     def thinned(route) -> None:
         snapshot = route.fetch().json()
@@ -809,7 +803,7 @@ def test_the_running_week_is_named_so_far_only_once_it_has_any_time(page_factory
     page = page_factory(**PHONE)
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    _sign_in(page, dashboard_url)
+    sign_in(page, dashboard_url)
 
     def this_week(route) -> None:
         snapshot = route.fetch().json()

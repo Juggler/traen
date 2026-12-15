@@ -15,15 +15,12 @@ on the owner's Windows PC. And only the content scrolls: the window beside it ne
 
 from __future__ import annotations
 
-import re
-
 import pytest
 from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import SMOKE_EMAIL
-
-TIMEOUT = 30_000
+from tests.traen.e2e.page_checks import TIMEOUT, sign_in
 
 
 @pytest.fixture(scope="module")
@@ -62,9 +59,7 @@ def test_the_top_bar_keeps_to_the_content_s_edges(page_factory, dashboard_url, s
                                                    ready, root):
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, busy_day=True, plan_items=True)
     page = page_factory(viewport=viewport)
-    page.goto(f"{dashboard_url}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-    page.goto(f"{dashboard_url}/{route}")
+    sign_in(page, dashboard_url, route)
     expect(page.locator(ready).first).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
     box = page.evaluate(_BAR_AND_ROOT, root)

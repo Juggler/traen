@@ -16,12 +16,11 @@ reads what it stored, and each screen is read again after a reload.
 
 from __future__ import annotations
 
-import re
-
 from playwright.sync_api import expect
 from sqlalchemy import select
 
 from tests.traen.e2e.conftest import SMOKE_EMAIL
+from tests.traen.e2e.page_checks import TIMEOUT, sign_in
 from tests.traen.plan_seed import seed_week
 from traen.db.context import use_athlete
 from traen.db.models import ActivityResult, WithdrawnActivity
@@ -31,7 +30,6 @@ from traen.plan.dates import iso_week_of
 from traen.timezone import athlete_today
 
 #: See ``test_dashboard_smoke.py``: the first paint waits on a real snapshot computed from Postgres.
-TIMEOUT = 20_000
 STRENGTH_ID = "s_5c0ffee004"
 TITLE = "Lower strength"
 #: Exactly what the first save logs, set by set.
@@ -102,9 +100,7 @@ def _kept_row(athlete) -> WithdrawnActivity:
 
 
 def _open_session(page, base_url: str):
-    page.goto(f"{base_url}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-    page.goto(f"{base_url}/#/session/{STRENGTH_ID}")
+    sign_in(page, base_url, f"#/session/{STRENGTH_ID}")
     detail = page.locator("div.detail")
     expect(detail).to_be_visible(timeout=TIMEOUT)
     return detail
