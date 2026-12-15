@@ -517,6 +517,20 @@ def test_a_threshold_whose_evidence_falls_on_a_sample_day_starts_on_it():
     ]
 
 
+def test_a_state_the_previous_sample_stated_keeps_its_period_when_the_next_starts_on_that_day():
+    # The Dec 1 sample states a stale value first seen there; a test dated Dec 1 is first seen on Dec 15.
+    # Back-dating the test to Dec 1 would end the stale state before it began, and the stated row vanished.
+    days = [dt.date(2026, 10, 1), dt.date(2026, 11, 1), dt.date(2026, 12, 1), dt.date(2026, 12, 15)]
+    current = (250.0, "W", None, "selected", "declared", dt.date(2026, 9, 1))
+    stale = (250.0, "W", None, "stale", "declared", dt.date(2026, 9, 1))
+    tested = (270.0, "W", None, "selected", "declared", dt.date(2026, 12, 1))
+    assert snapshot._periods(days, {0: current, 1: current, 2: stale, 3: tested}) == [
+        (current, dt.date(2026, 10, 1), dt.date(2026, 11, 30)),
+        (stale, dt.date(2026, 12, 1), dt.date(2026, 12, 14)),
+        (tested, dt.date(2026, 12, 15), None),
+    ]
+
+
 def test_the_note_names_the_last_sync_that_did_not_fail():
     alice = _seed_alice()
     now = dt.datetime.now(dt.UTC)

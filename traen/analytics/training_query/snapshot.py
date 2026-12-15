@@ -689,8 +689,9 @@ def _periods(days: list[dt.date], states: dict[int, tuple]) -> list[tuple[tuple,
     """``(state, valid_from, valid_to)`` for each run of one state across the sample ``days`` (the
     state at sample ``i`` is ``states[i]``, absent when none was selected). A period starts at its
     evidence date when that falls on or after the previous sample's day (which read the state as the
-    day before it ended, so never saw that day's evidence), else at its sample's day, and ends the
-    day before the next one starts. A state the next one replaced on its own first day (the
+    day before it ended, so never saw that day's evidence) and after the start of the period it
+    closes, else at its sample's day, and ends the day before the next one starts. So a state the
+    previous sample stated keeps its period. A state the next one replaced on its own first day (the
     month-start and today samples share the 1st) never held for a day: it gets no period, so no
     date reads two values."""
     out: list[tuple[tuple, dt.date, dt.date | None]] = []
@@ -702,7 +703,8 @@ def _periods(days: list[dt.date], states: dict[int, tuple]) -> list[tuple[tuple,
         start = None
         if state is not None:
             evidence = state[5]
-            start = evidence if index and evidence and days[index - 1] <= evidence <= day else day
+            seen_late = bool(index and evidence and days[index - 1] <= evidence <= day)
+            start = evidence if seen_late and (period is None or evidence > period[1]) else day
         if period is not None:
             end = (start or day) - dt.timedelta(days=1)
             if end >= period[1]:

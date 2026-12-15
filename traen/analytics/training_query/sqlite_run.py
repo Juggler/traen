@@ -361,8 +361,9 @@ def _failure(exc: sqlite3.Error, denied: list[str], overflow: list[str], late: l
 def run_isolated(snapshot: bytes, sql: str, max_rows: int, max_chars: int | None = None) -> QueryRows:
     """:func:`run_query` in a process of its own (the module docstring): the same rows or the same
     :class:`QueryFailure`; ``SQL_TIMEOUT`` when the process was killed at ``PROCESS_SECONDS`` or ran
-    out of CPU, ``SQL_MEMORY`` when the kernel killed it (its out-of-memory killer's ``SIGKILL``), and
-    ``SQL_ERROR`` when it died otherwise. A death is logged with the exit status alone."""
+    out of CPU (the soft limit's ``SIGXCPU``), ``SQL_MEMORY`` when the kernel killed it (``SIGKILL``:
+    the out-of-memory killer, the CPU limit having already ended a runaway query), and ``SQL_ERROR``
+    when it died otherwise. A death is logged with the exit status alone."""
     header = json.dumps({"sql": sql, "max_rows": max_rows, "max_chars": max_chars}).encode() + b"\n"
     env = {name: os.environ[name] for name in _CHILD_ENV if name in os.environ}
     try:
@@ -405,7 +406,9 @@ def _child() -> None:
     if resource is not None:
         resource.setrlimit(resource.RLIMIT_AS, (PROCESS_MEMORY_BYTES, PROCESS_MEMORY_BYTES))
         cpu = math.ceil(PROCESS_SECONDS)
-        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+        # Soft below hard: the soft limit sends SIGXCPU (read as a timeout); a soft limit equal to the hard one
+        # would be a SIGKILL, read as the kernel's memory kill.
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu + 1))
     try:
         header = json.loads(sys.stdin.buffer.readline())
         rows = run_query(sys.stdin.buffer.read(), header["sql"], header["max_rows"], header["max_chars"])
