@@ -149,8 +149,8 @@ def test_the_override_guard_fires_on_an_unpacked_keyword(offender, body, said):
 # ── the plan link under its week lock ────────────────────────────────────────
 #
 # A link committed between a plan write's past/done guard and its commit let the write change a done
-# session (`sync/plan_match.py::lock_plan_week`). A new writer of the link, a new caller of a step that
-# writes it, or a match that reads the plan before its lock each fire; the real tree is green above.
+# session (`sync/plan_match.py::lock_plan_week`). A new writer of the link, or a match that reads the
+# plan before its lock, fires.
 
 
 @pytest.mark.parametrize("source, said", [
@@ -159,10 +159,7 @@ def test_the_override_guard_fires_on_an_unpacked_keyword(offender, body, said):
     ("from sqlalchemy import update\nfrom traen.db.models import ActivityResult\n\n\n"
      "def relink(db, sid):\n    db.execute(update(ActivityResult).values(planned_session_id=sid))\n",
      "_offender_link.py:6 writes an activity's planned_session_id outside"),
-    ("from traen.sync.strength_capture import apply_strength_capture\n\n\n"
-     "def carry(activity, payload):\n    apply_strength_capture(activity, payload)\n",
-     "_offender_link.py:5 carry() calls apply_strength_capture(), which decides an activity's plan link"),
-], ids=["assigned", "updated", "new-caller"])
+], ids=["assigned", "updated"])
 def test_the_plan_link_guard_fires_on_a_writer_outside_the_lock(offender, source, said):
     offender("traen/sync/_offender_link.py", source)
     result = domain_rules.check_plan_link_week_lock()

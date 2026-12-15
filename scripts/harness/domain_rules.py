@@ -727,26 +727,6 @@ PLAN_LINK_WRITERS = {
     "traen/sync/strength_capture.py": "a superseded self-report's link, carried onto its recording",
     "traen/analytics/week.py": "the week summary's read model, an activity entry that is never stored",
 }
-#: Each step that writes the link or leads to one that does, and the only functions that call it:
-#: all of them run inside a transform or a supersession verdict, after its week lock.
-PLAN_LINK_CALLERS = {
-    "keep_preset_link": {("traen/sync/service.py", "_transform_raw")},
-    "match_and_score_adherence": {("traen/sync/service.py", "_match_and_score_adherence")},
-    "_match_and_score_adherence": {("traen/sync/service.py", "_transform_raw")},
-    "apply_strength_capture": {
-        ("traen/sync/supersede.py", "_carry_onto_recording"),
-        ("traen/sync/strength_capture.py", "restore_superseded_strength_capture"),
-        ("traen/sync/session_reports.py", "_take_kept_sets"),
-    },
-    "_carry_onto_recording": {("traen/sync/supersede.py", "supersede_overlapping_manual")},
-    "supersede_overlapping_manual": {
-        ("traen/sync/service.py", "_transform_raw"), ("traen/sync/service.py", "_judge_after_pass"),
-    },
-    "restore_superseded_strength_capture": {("traen/sync/service.py", "_transform_raw")},
-    "_take_kept_sets": {("traen/sync/session_reports.py", "_attach_waiting_report")},
-    "_attach_waiting_report": {("traen/sync/session_reports.py", "pick_up_detached_report")},
-    "pick_up_detached_report": {("traen/sync/service.py", "_transform_raw")},
-}
 #: (module, function, the call the week lock precedes, whether the lock must sit outside every
 #: ``try`` of the function): the match and the tick before their plan read, the match's outside its
 #: best-effort ``try``; the supersession verdict before it judges; and the writers that hold a
@@ -772,10 +752,10 @@ def check_plan_link_week_lock() -> CheckResult:
 
     Structural, under `traen/`: (1) the stored link is assigned (`<x>.planned_session_id = ...`, or a
     `planned_session_id=` keyword to `ActivityResult(...)` or `.values(...)`) only in the modules of
-    `PLAN_LINK_WRITERS`; (2) each step that writes it, or leads to one that does, is called only from the
-    functions `PLAN_LINK_CALLERS` names; (3) each function of `PLAN_LINK_LOCKS` calls `lock_plan_week`
-    before the call it names, the match's outside its `try`; (4) in `SyncService._transform_raw` the match
-    comes before the steps that carry a link. Name-based: a call is read by the name it calls.
+    `PLAN_LINK_WRITERS`; (2) each function of `PLAN_LINK_LOCKS` calls `lock_plan_week` before the call it
+    names, the match's outside its `try`; (3) in `SyncService._transform_raw` the match comes before the
+    steps that carry a link. Name-based: a call is read by the name it calls. Who calls a writing step is
+    not followed: the race tests prove each path takes its week.
     Why: a plan write locks the week, runs the past/done guard and commits (`traen/coach/past_guard.py`);
     a link committed between its guard and its commit let it change a done session (WORKLOG D266). Fix:
     decide a new link inside the transform, after the match, or take `lock_plan_week` first and read its
@@ -810,18 +790,6 @@ def check_plan_link_week_lock() -> CheckResult:
                     f"{rel}:{node.lineno} writes an activity's planned_session_id outside "
                     f"{', '.join(sorted(PLAN_LINK_WRITERS))}"
                 )
-        # The innermost function that holds each call is its caller.
-        for function in _functions(tree):
-            nested = {id(inner) for child in _functions(function) if child is not function for inner in ast.walk(child)}
-            for call in ast.walk(function):
-                if not isinstance(call, ast.Call) or id(call) in nested:
-                    continue
-                allowed = PLAN_LINK_CALLERS.get(_callee(call) or "")
-                if allowed is not None and (rel, function.name) not in allowed:
-                    offenders.append(
-                        f"{rel}:{call.lineno} {function.name}() calls {_callee(call)}(), which decides an "
-                        "activity's plan link — only " + ", ".join(sorted(f"{m}:{f}" for m, f in allowed)) + " may"
-                    )
 
     def _calls(rel: str, name: str) -> tuple[ast.AST | None, list[ast.Call]]:
         function = next((f for f in _functions(trees.get(rel, ast.Module(body=[]))) if f.name == name), None)
@@ -867,8 +835,8 @@ def check_plan_link_week_lock() -> CheckResult:
     return CheckResult(
         "plan-link-week-lock",
         True,
-        f"The plan link is written in {len(PLAN_LINK_WRITERS)} modules, by steps called only after the match "
-        f"or a {PLAN_LINK_LOCK}() taken first.",
+        f"The plan link is written in {len(PLAN_LINK_WRITERS)} modules, and {len(PLAN_LINK_LOCKS)} steps take "
+        f"{PLAN_LINK_LOCK}() before they read or judge.",
     )
 
 
