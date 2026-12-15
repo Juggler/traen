@@ -14,8 +14,6 @@ each day named below is one unambiguous day.
 from __future__ import annotations
 
 import datetime as dt
-import json
-import re
 import threading
 import time
 
@@ -28,8 +26,7 @@ from sqlalchemy.orm import Session as SASession
 
 from tests.traen.activity_fixtures import add_activity
 from traen.app import tools
-from traen.app.mcp.budget import tool_cap
-from traen.app.mcp.toolspec import build_specs, description_for, schema_for
+from traen.app.mcp.toolspec import build_specs
 from traen.app.surface import use_tool_caller
 from traen.db.coach_models import PlanSession, PlanWeek
 from traen.db.context import use_athlete
@@ -856,50 +853,3 @@ def test_the_attended_surfaces_record_the_athletes_answer(aid, caller):
     result = _answer_through_a_handler(check_in["id"], caller=caller)
     assert not result.is_error, result.output
     assert [(a.value, a.source) for a in _answers(aid, check_in["id"])] == [("3", caller)]
-
-
-# ── the registry ────────────────────────────────────────────────────────────
-
-CHECK_IN_VERBS = ("create_check_in", "update_check_in", "answer_check_in")
-WP5_TOOLS = ("list_interactions", *CHECK_IN_VERBS)
-
-
-def test_the_check_in_verbs_are_published_and_the_question_verbs_are_not():
-    published = dict(tools.iter_tools())
-    optional = dict(tools.iter_optional_tools())
-    assert set(WP5_TOOLS) <= set(published)
-    assert not {"list_questions", "create_question", "reschedule_question", "end_question"} & set(published)
-    assert not {"checkin_load_history", "rehab_load_history"} & (set(optional) | set(published))
-    hints = {name: tools.tool_annotations(published[name]) for name in WP5_TOOLS}
-    assert hints["list_interactions"]["readOnlyHint"] is True
-    assert hints["create_check_in"] | {} == {
-        "readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False,
-    }
-    for name in ("update_check_in", "answer_check_in"):  # each can replace what is there
-        assert (hints[name]["destructiveHint"], hints[name]["idempotentHint"]) == (True, True), name
-
-
-def test_each_definition_fits_its_cap_and_names_only_published_tools():
-    published = dict(tools.iter_tools())
-    named = [(name, published[name]) for name in WP5_TOOLS]
-    # Every adapter a registry module holds, published or not, and every tool name the
-    # registry has ever held: a description naming an unpublished one sends the caller to a
-    # tool it does not have.
-    from tests.traen.app.tool_sets import DROPPED_TOOLS, MERGED_AWAY
-
-    adapters = {
-        obj.__name__ for obj in vars(tools).values()
-        if callable(obj) and getattr(obj, "__module__", "").startswith("traen.app.tools.")
-    } | DROPPED_TOOLS | MERGED_AWAY
-    unpublished = adapters - set(published)
-    assert {"create_question", "list_questions", "rehab_load_history", "checkin_load_history"} <= unpublished
-    for name, fn in named:
-        description, schema = description_for(fn), schema_for(fn)
-        size = len(description) + len(json.dumps(schema, ensure_ascii=False))
-        assert size <= tool_cap(name), (name, size)
-        assert len(description) <= 400, (name, len(description))  # one tight paragraph (the runbook's §2)
-        texts = [description] + [p.get("description", "") for p in schema["properties"].values()]
-        for text in texts:
-            assert not set(re.findall(r"\b[a-z]+(?:_[a-z0-9]+)+\b", text)) & unpublished, (name, text)
-        for param, spec in schema["properties"].items():
-            assert len(spec.get("description", "")) <= 100, (name, param)

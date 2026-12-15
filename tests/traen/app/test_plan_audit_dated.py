@@ -99,18 +99,13 @@ def _rows():
 # ── the published definition ──────────────────────────────────────────────────
 
 
-def test_the_published_definition_is_dates_and_a_draft_within_its_budget():
+def test_the_published_definition_is_dates_and_a_draft():
     schema = schema_for(tools.plan_audit)
     assert set(schema["properties"]) == {"start", "end", "draft"}
     assert "required" not in schema
     assert set(schema["properties"]["draft"]["properties"]) == {"items", "remove"}
     description = description_for(tools.plan_audit)
-    assert len(description) <= 400
     assert "exposure_scope" in description and "submission_blockers" in description
-    for prop in schema["properties"].values():
-        assert len(prop["description"]) <= 100
-    size = len(description) + len(json.dumps(schema, ensure_ascii=False))
-    assert size <= 1_500, size
     # It names no tool /mcp does not publish.
     published = {name for name, _ in tools.iter_tools()}
     assert {"put_sessions"} <= published

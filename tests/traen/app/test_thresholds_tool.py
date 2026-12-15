@@ -3,13 +3,12 @@
 `thresholds` serves the zones a session target names — the served zone system
 `TARGET_ZONE_UNKNOWN` validates against, with absolute bounds where an anchor is
 usable — and the pipeline's action flags, which it always computed and used to
-drop. The definitions of the four tools stay inside the per-tool description cap.
+drop.
 """
 
 from __future__ import annotations
 
 import datetime as dt
-import json
 import typing
 
 import pytest
@@ -245,23 +244,10 @@ def test_a_quiet_read_publishes_no_actions():
     assert "actions" not in view
 
 
-def test_the_three_definitions_fit_the_per_tool_cap_and_say_what_they_must():
-    """MCP pivot §2: each published definition (description + schema) within its cap — 1 000
-    characters, 2 000 for declare_threshold since its anchor and protocol became enums (the
-    toolkit evaluation's item 3); a description of at most ~400, a parameter description of at
-    most 100."""
-    from traen.app.mcp.budget import tool_cap
-    from traen.app.mcp.toolspec import description_for, schema_for
-    from traen.app.tools import reads, thresholds
+def test_the_three_definitions_say_what_they_must():
+    """What the threshold tools' definitions must say; their caps are the ``mcp-tool-budget`` check's."""
+    from traen.app.mcp.toolspec import description_for
+    from traen.app.tools import thresholds
 
-    for tool, fn in (("thresholds", reads.thresholds), ("test_review", thresholds.test_review),
-                     ("declare_threshold", thresholds.declare_threshold)):
-        description = description_for(fn)
-        schema = schema_for(fn)
-        assert len(description) + len(json.dumps(schema, ensure_ascii=False)) <= tool_cap(tool), tool
-        assert len(description) <= 400, tool
-        for name, prop in schema["properties"].items():
-            assert len(prop.get("description", "")) <= 100, (tool, name)
-    assert tool_cap("declare_threshold") == 2_000 and tool_cap("thresholds") == 1_000
     declare = " ".join(description_for(thresholds.declare_threshold).split())
     assert "A bare number without a protocol never sets zones or load" in declare

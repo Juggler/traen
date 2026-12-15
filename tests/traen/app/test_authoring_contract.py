@@ -3,8 +3,8 @@
 ``read_authoring_contract`` serves the one document traen still serves: the session
 contract ``put_sessions`` enforces, the plan items' formats (``test_plan_items_contract.py``), the
 draft ``plan_audit`` and ``training_forecast`` read, the strength-set format ``log_activity``
-takes. It carries no coaching doctrine (the safety and referral line was removed on 2026-10-18),
-and names no tool ``/mcp`` does not publish, in any form.
+takes. It carries no coaching doctrine (the safety and referral line was removed on 2026-10-18).
+That it names no tool ``/mcp`` does not publish is the ``prompt-tool-refs`` check's.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ import pytest
 
 from scripts.harness import served_text
 from traen.app import tools
-from traen.app.mcp.toolspec import description_for, schema_for
+from traen.app.mcp.toolspec import description_for
 from traen.db.tenancy import provision_user, use_subject
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -37,10 +37,8 @@ def test_the_tool_serves_the_contract_and_says_what_it_carries():
         served = tools.read_authoring_contract()["text"]
     assert served == CONTRACT.read_text(encoding="utf-8")
     description = description_for(tools.read_authoring_contract)
-    assert len(description) <= 400
     for carried in ("put_sessions", "put_plan_items", "plan_audit", "log_activity"):
         assert carried in description
-    assert len(description) + len(str(schema_for(tools.read_authoring_contract))) <= 1_000
 
 
 def test_the_contract_carries_no_coaching_doctrine():
@@ -52,25 +50,6 @@ def test_the_contract_carries_no_coaching_doctrine():
         "STRUCTURE_IN_PROSE", "structured field",
     ]
     assert served_text.check_prompt_phrases().ok
-
-
-def test_the_contract_names_no_tool_mcp_does_not_publish():
-    """The WP0 review found twelve unpublished tools named in plain text; the call form was
-    guarded, the bare name was not. Every tool name traen has ever registered — published,
-    optional, dropped or merged away — is checked as a whole word."""
-    from tests.traen.app.tool_sets import DROPPED_TOOLS, MERGED_AWAY
-
-    published = {name for name, _ in tools.iter_tools()}
-    known = {
-        name for name, value in vars(tools).items()
-        if callable(value) and getattr(value, "__module__", "").startswith("traen.app.tools.")
-    } | {name for name, _ in tools.iter_optional_tools()} | DROPPED_TOOLS | MERGED_AWAY
-    text = CONTRACT.read_text(encoding="utf-8")
-    named = {name for name in known if re.search(rf"(?<![\w.]){re.escape(name)}(?![\w])", text)}
-    assert named <= published, sorted(named - published)
-    for gone in ("set_macro", "put_week", "put_session", "plan_validate", "put_wiki_page", "record_injury",
-                 "plan_macro", "session_brief", "plan_compare", "open_decision", "standing_commitments"):
-        assert not re.search(rf"\b{gone}\b", text), gone
 
 
 @pytest.mark.parametrize("left", [
