@@ -25,7 +25,7 @@ RUN_SH = ROOT / "cron" / "run.sh"
 JOBS_WATCH = ROOT / "scripts" / "ci" / "jobs_watch.py"
 
 SYNC_ROW = (
-    '"mirror-sync"  = { slot = "sync", schedule = "20 */8 * * *", timezone = "UTC", timeout = "7h30m", retries = 0 }'
+    '"mirror-sync"  = { slot = "sync", schedule = "20 * * * *", timezone = "UTC", timeout = "7h30m", retries = 0 }'
 )
 DOCTOR = "timeout -k 30 300 traen doctor --all"
 
@@ -53,10 +53,11 @@ def test_the_shipped_slot_table_holds():
 
 
 def test_the_slot_table_reads_every_row():
-    """Since 2026-10-28 the routine Jobs are gone: the mirror sync, and since 12-05 the evening push (D216)."""
+    """Since 2026-10-28 the routine Jobs are gone: the mirror sync, hourly since 12-15 (D286), and since
+    12-05 the evening push (D216)."""
     rows, problems = ci_infra._scaleway_jobs(JOBS_TF)
     assert rows == [{
-        "name": "mirror-sync", "slot": "sync", "schedule": "20 */8 * * *", "timezone": "UTC",
+        "name": "mirror-sync", "slot": "sync", "schedule": "20 * * * *", "timezone": "UTC",
         "timeout": "7h30m", "retries": "0",
     }, {
         "name": "evening-push", "slot": "evening", "schedule": "0 20 * * *", "timezone": "Europe/Copenhagen",
@@ -113,7 +114,10 @@ def test_a_retry_on_the_sync_slot_fails(tmp_path):
 
 # ── the jobs watch ───────────────────────────────────────────────────────────
 
-GRACES = 'GRACES = {\n    "mirror-sync": dt.timedelta(hours=2),\n    "evening-push": dt.timedelta(hours=3),\n}'
+GRACES = (
+    'GRACES = {\n    "mirror-sync": dt.timedelta(hours=1, minutes=45),\n    "evening-push": dt.timedelta(hours=3),\n}'
+)
+SYNC_GRACE = "hours=1, minutes=45"
 
 
 def test_the_watch_names_every_job_of_the_slot_table():
@@ -138,12 +142,23 @@ def test_a_job_the_watch_names_that_jobs_tf_does_not_hold_fails(tmp_path):
     assert "jobs_watch.py's GRACES watches routine-daily, which jobs.tf's slot table does not hold" in result.detail
 
 
-def test_a_grace_as_long_as_the_cadence_fails(tmp_path):
-    """8 h of grace on the 8-hourly sync: a whole missed run would pass unseen."""
-    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace("hours=2", "hours=8"))
+def test_a_grace_at_its_limit_fails(tmp_path):
+    """2 h of grace on the hourly sync: past the fire Scaleway's 1.5 h lateness can hide, the next one
+    would go missing unseen too (D286)."""
+    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace(SYNC_GRACE, "hours=2"))
     result = ci_infra.check_job_schedule_lockstep(watch=planted)
     assert not result.ok
-    assert "gives mirror-sync a grace of 8:00:00, not under its 8:00:00 cadence" in result.detail
+    assert ("gives mirror-sync a grace of 2:00:00, not under its 2:00:00 limit (1:00:00 cadence, past its "
+            "1:30:00 floor)") in result.detail
+
+
+def test_a_grace_as_long_as_a_daily_cadence_fails(tmp_path):
+    """A Job that fires less often than a run can start late has its cadence for a limit: 24 h of grace
+    on the daily push would let a whole missed evening pass unseen."""
+    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace("hours=3", "hours=24"))
+    result = ci_infra.check_job_schedule_lockstep(watch=planted)
+    assert not result.ok
+    assert "gives evening-push a grace of 1 day, 0:00:00, not under its 1 day, 0:00:00 limit" in result.detail
 
 
 def test_a_grace_under_the_start_lag_and_daylight_saving_fails(tmp_path):
@@ -157,14 +172,14 @@ def test_a_grace_under_the_start_lag_and_daylight_saving_fails(tmp_path):
 
 
 def test_a_job_moved_onto_a_daylight_saving_clock_needs_the_larger_grace(tmp_path):
-    """The UTC sync's 2 h is enough on UTC, not on a clock that shifts by an hour."""
+    """The UTC sync's 1 h 45 m is enough on UTC, not on a clock that shifts by an hour."""
     planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"UTC"', '"Europe/Copenhagen"'))
     result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
-    assert "gives mirror-sync a grace of 2:00:00, under its 2:30:00 floor" in result.detail
+    assert "gives mirror-sync a grace of 1:45:00, under its 2:30:00 floor" in result.detail
 
 
 def test_a_grace_under_the_start_lag_fails_on_utc_too(tmp_path):
-    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace("hours=2", "hours=1"))
+    planted = _planted(tmp_path, JOBS_WATCH, GRACES, GRACES.replace(SYNC_GRACE, "hours=1"))
     result = ci_infra.check_job_schedule_lockstep(watch=planted)
     assert not result.ok
     assert "gives mirror-sync a grace of 1:00:00, under its 1:30:00 floor (START_LAG, plus 0:00:00" in result.detail
@@ -172,10 +187,10 @@ def test_a_grace_under_the_start_lag_fails_on_utc_too(tmp_path):
 
 def test_a_cron_the_watch_cannot_read_fails(tmp_path):
     """A weekday-only sync: the watch reads only daily lines, and would turn red on every run."""
-    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"20 */8 * * *"', '"20 */8 * * 1-5"'))
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"20 * * * *"', '"20 * * * 1-5"'))
     result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
     assert not result.ok
-    assert "cannot judge mirror-sync: cannot read the cadence of the cron '20 */8 * * 1-5'" in result.detail
+    assert "cannot judge mirror-sync: cannot read the cadence of the cron '20 * * * 1-5'" in result.detail
 
 
 def test_a_missing_watch_fails(tmp_path):
@@ -218,14 +233,14 @@ def test_a_job_over_the_platform_ceiling_fails(tmp_path):
 def test_a_slot_that_can_outrun_its_cadence_fails(tmp_path):
     """A slot still running at its next fire meets that fire — and a skipped fire is a
     skipped Garmin sync."""
-    planted = _planted(tmp_path, RUN_SH, DOCTOR, "timeout -k 30 28000 traen doctor --all")
+    planted = _planted(tmp_path, RUN_SH, DOCTOR, "timeout -k 30 3000 traen doctor --all")
     result = ci_infra.check_job_schedule_lockstep(run_sh=planted)
     assert not result.ok
-    assert "sync slot can run 28990 s" in result.detail  # 960 + 28030
-    assert "not inside mirror-sync's 28800 s cadence" in result.detail
+    assert "sync slot can run 3990 s" in result.detail  # 960 + 3030
+    assert "not inside mirror-sync's 3600 s cadence" in result.detail
 
     # ...and the same slot fired more often than it can run is refused too.
-    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"20 */8 * * *"', '"20,40 * * * *"'))
+    planted = _planted(tmp_path, JOBS_TF, SYNC_ROW, SYNC_ROW.replace('"20 * * * *"', '"20,40 * * * *"'))
     result = ci_infra.check_job_schedule_lockstep(jobs_tf=planted)
     assert not result.ok
     assert "not inside mirror-sync's 1200 s cadence" in result.detail

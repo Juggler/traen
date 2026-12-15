@@ -429,10 +429,10 @@ def test_a_runtime_without_a_row_fails(tmp_path):
 def test_a_job_row_in_another_key_order_needs_its_secrets_row_too(tmp_path):
     """A scheduled Job written in another key order was not read at all, so it needed no row
     (round 2's survey, K-4)."""
-    row = '"mirror-sync"  = { slot = "sync", schedule = "20 */8 * * *", timezone = "UTC", timeout = "7h30m", ' \
+    row = '"mirror-sync"  = { slot = "sync", schedule = "20 * * * *", timezone = "UTC", timeout = "7h30m", ' \
           'retries = 0 }'
     second = ('\n    "mirror-sync-2" = '
-              '{ slot = "sync", timezone = "UTC", schedule = "20 */8 * * *", retries = 0, timeout = "7h30m" }')
+              '{ slot = "sync", timezone = "UTC", schedule = "20 * * * *", retries = 0, timeout = "7h30m" }')
     result = _check_planted(tmp_path, "jobs.tf", row, row + second)
     assert not result.ok
     assert "mirror-sync-2 has no row" in result.detail

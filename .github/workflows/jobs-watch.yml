@@ -1,7 +1,7 @@
 name: jobs watch
 
 # Did traen's scheduled Scaleway Jobs start on time? Every 2 hours, read each Job's cron and newest
-# runs from the Scaleway Jobs API (mirror-sync, the 8-hourly Garmin pull and doctor; evening-push,
+# runs from the Scaleway Jobs API (mirror-sync, the hourly Garmin pull and doctor; evening-push,
 # the 20:00 check-in reminder) and keep ONE open `job-overdue` issue while one has not started within
 # its cadence plus a grace (scripts/ci/jobs_watch.py, whose GRACES say why each grace): opened by the
 # first run that finds a Job overdue, mentioning the owner once so GitHub emails him; left without

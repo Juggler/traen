@@ -6,12 +6,12 @@ name: restore drill
 # every table's count with the live database, each through a rolled-back NO FORCE transaction,
 # then deletes restore_drill. The log carries table names and counts, never rows.
 #
-# 04:40 UTC on the 3rd: clear of the syncs (20 */8), so the drill's locks (one table at a
-# time, each while it is counted) never meet one.
+# 04:50 UTC on the 3rd: between the hourly syncs (20 * * * *), which start by about :45 and take
+# a minute, so the drill's locks (one table at a time, each while it is counted) seldom meet one.
 
 on:
   schedule:
-    - cron: "40 4 3 * *"
+    - cron: "50 4 3 * *"
   workflow_dispatch:
     inputs:
       database:

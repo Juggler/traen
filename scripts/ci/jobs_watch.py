@@ -48,20 +48,22 @@ API = "https://api.scaleway.com/serverless-jobs/v1alpha1/regions/fr-par"
 
 # Each watched Job, by name, and how far past its cadence its newest start may lag before it is
 # overdue. The names are infra/scaleway/jobs.tf's slot table: `job-schedule-lockstep` holds them
-# equal, each cron readable by cadence(), and each grace under its cadence, so one missed run alarms,
-# and at or above START_LAG plus the hours the Job's timezone moves its UTC offset by in the year:
-# cadence() reads a cron on the Job's own clock, so across the autumn change two 20:00 Copenhagen
-# fires are 25 h apart.
+# equal, each cron readable by cadence(), and each grace at or above START_LAG plus the hours the
+# Job's timezone moves its UTC offset by in the year (cadence() reads a cron on the Job's own clock,
+# so across the autumn change two 20:00 Copenhagen fires are 25 h apart), and under the first whole
+# number of cadences past that floor, so a missed run alarms before the first fire after its latest
+# possible start.
 # Observed in December 2026 (WORKLOG D269): Scaleway created a run 0-25 min after its cron time,
 # and started it up to 21 min after that; on 12-10/11 one sat queued for about an hour. A start
 # can so lag its fire by some 1.5 h (START_LAG), and the start before it, from which it is measured,
 # by none.
-#   mirror-sync    8 h + 2 h: that 1.5 h and half an hour more; a fire that never ran is overdue
-#                  2 h after its time, and alarmed before the next fire is missed too
-#   evening-push  24 h + 3 h: the same, plus the hour daylight saving adds to the autumn gap
+#   mirror-sync    1 h + 1 h 45 m: that 1.5 h and a quarter hour more, under the two cadences that
+#                  reach past it (D286); a fire that never ran is overdue 1 h 45 m after its time
+#   evening-push  24 h + 3 h: that 1.5 h and half an hour more, plus the hour daylight saving adds
+#                  to the autumn gap; alarmed before the next fire is missed too
 # The workflow asks every 2 hours, so the alarm comes up to 2 hours (and GitHub's own delay) later.
 GRACES = {
-    "mirror-sync": dt.timedelta(hours=2),
+    "mirror-sync": dt.timedelta(hours=1, minutes=45),
     "evening-push": dt.timedelta(hours=3),
 }
 #: The longest a start was seen to lag its cron time (above); no grace is shorter.
@@ -73,7 +75,7 @@ RETRY_AFTER_S = 30
 #: A run's state as the issue and the log may show it: Scaleway's are lowercase words (`queued`).
 STATE = re.compile(r"[a-z_]{1,32}")
 #: How many of a Job's newest runs are read: enough that a run of queued ones never hides an older start
-#: that is still within its cadence (10 is 80 hours of the 8-hourly sync).
+#: that is still within its cadence (10 is 10 hours of the hourly sync, past its 2 h 45 m).
 RUNS_READ = 10
 LABEL = "job-overdue"
 TITLE = "A scheduled Scaleway Job has not started on time"

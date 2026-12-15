@@ -383,9 +383,13 @@ def _cron_cadence_s(schedule: str, timezone_name: str, day) -> int:
 
 def _jobs_watch_problems(rows: list[dict[str, str]], watch: Path) -> list[str]:
     """Where `scripts/ci/jobs_watch.py`'s ``GRACES`` differ from the slot table's rows: a Job it does not
-    watch, or watches that is not there; a cron its ``cadence`` cannot read; a grace not under its cadence,
-    or under its ``START_LAG`` plus the hours the Job's timezone moves its UTC offset by in the year
-    (``cadence`` reads the cron on that clock, so a daylight-saving change lengthens one gap)."""
+    watch, or watches that is not there; a cron its ``cadence`` cannot read; a grace under its floor, its
+    ``START_LAG`` plus the hours the Job's timezone moves its UTC offset by in the year (``cadence`` reads
+    the cron on that clock, so a daylight-saving change lengthens one gap); or a grace not under its
+    limit, the first whole number of cadences past that floor, so a missed run alarms before the first
+    fire after its latest possible start. The limit is one cadence for a Job that fires less often than
+    a run can start late (the daily push), and two for the hourly sync, whose run can start 1.5 h
+    after its fire."""
     import datetime as dt
     import importlib.util
     from zoneinfo import ZoneInfo
@@ -414,12 +418,14 @@ def _jobs_watch_problems(rows: list[dict[str, str]], watch: Path) -> list[str]:
         except module.WatchError as exc:
             problems.append(f"{rel} cannot judge {row['name']}: {exc}")
             continue
-        if not graces[row["name"]] < every:
-            problems.append(f"{rel} gives {row['name']} a grace of {graces[row['name']]}, not under its "
-                            f"{every} cadence: a whole missed run would pass unseen")
         zone, year = ZoneInfo(row["timezone"]), dt.date.today().year
         offsets = [dt.datetime(year, month, 15, 12, tzinfo=zone).utcoffset() for month in (1, 7)]
         floor = lag + max(offsets) - min(offsets)
+        limit = every * (floor // every + 1)
+        if not graces[row["name"]] < limit:
+            problems.append(f"{rel} gives {row['name']} a grace of {graces[row['name']]}, not under its "
+                            f"{limit} limit ({every} cadence, past its {floor} floor): a whole missed run "
+                            "would pass unseen")
         if graces[row["name"]] < floor:
             problems.append(f"{rel} gives {row['name']} a grace of {graces[row['name']]}, under its {floor} floor "
                             f"(START_LAG, plus {max(offsets) - min(offsets)} of daylight saving in "
@@ -438,13 +444,13 @@ def check_job_schedule_lockstep(
     most `SCALEWAY_JOB_MAX_S`; fit that worst case inside its cron cadence on a winter and a summer day; and
     not retry (`RETRYABLE_SLOTS`). Every row is read, in any key order or layout; one that is not
     `"name" = { ... }` with each of `_JOB_KEYS` a literal fails, as does a table with none. The jobs watch's
-    `GRACES` name exactly the table's Jobs, its `cadence` reads each one's cron, and each grace is under that
-    cadence and at or above its `START_LAG` plus the daylight-saving shift of the Job's timezone
-    (`_jobs_watch_problems`).
+    `GRACES` name exactly the table's Jobs, its `cadence` reads each one's cron, and each grace is at or above
+    its `START_LAG` plus the daylight-saving shift of the Job's timezone and under the first whole number of
+    cadences past that floor (`_jobs_watch_problems`).
     Why: the platform's stop records nothing, a long run meets the next fire, and a retry repeats a
     deterministic failure. A Job the watch does not name stops starting unseen; one it names that is gone
-    opens its issue on every run; a cron it cannot read turns it red; a grace as long as the cadence lets a
-    whole run go missing, and one under the floor alarms on a late start or the autumn's longer gap.
+    opens its issue on every run; a cron it cannot read turns it red; a grace at its limit lets a whole run
+    go missing unseen, and one under the floor alarms on a late start or the autumn's longer gap.
     Fix: change `jobs.tf` (or `run.sh`, or the watch's `GRACES`) until the copy matches. The parameters are
     for tests.
     """

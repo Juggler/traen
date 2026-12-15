@@ -1,6 +1,6 @@
 # traen's scheduled work: one Serverless Job per cron/run.sh slot (ARCH-003). Since the
-# routine Jobs went (2026-10-28) two slots: `sync`, the 8-hourly Garmin mirror pull, then
-# `traen doctor`; and `evening`, the 20:00 push for an unanswered check-in (WORKLOG D216), on
+# routine Jobs went (2026-10-28) two slots: `sync`, the hourly Garmin mirror pull (WORKLOG D286),
+# then `traen doctor`; and `evening`, the 20:00 push for an unanswered check-in (WORKLOG D216), on
 # Copenhagen's wall clock, which the platform's cron keeps across daylight saving.
 #
 # THE SLOT TABLE — held by the `job-schedule-lockstep` harness check against
@@ -10,15 +10,18 @@
 # Each timeout holds its WHOLE slot's worst case in cron/run.sh — every `timeout` and its
 # SIGKILL grace summed — so run.sh's own kill always lands before the platform's stop, and
 # that worst case ends inside the slot's cron cadence. The check recomputes both:
-#   sync     7h30m  > 1,290 s  (pull 960 + doctor 330), under its 8 h cadence
+#   sync     7h30m  > 1,290 s  (pull 960 + doctor 330), under its 1 h cadence
 #   evening  10m    >   330 s  (remind 330), under its 24 h cadence
+# The sync's timeout stays far above its slot: an operator's one-off command runs in-region as a
+# contextual run of mirror-sync, on this timeout (one ran 2 h 13 min on 2026-12-11), while a
+# scheduled run ends at run.sh's own caps.
 #
 # Retries are 0: a retry repeats a deterministic failure (a doctor CRITICAL) in full, and
-# the next fire, 8 hours on, pulls whatever a failed one missed; a missed evening is one
+# the next fire, an hour on, pulls whatever a failed one missed; a missed evening is one
 # reminder the athlete does not get.
 locals {
   scheduled_jobs = {
-    "mirror-sync"  = { slot = "sync", schedule = "20 */8 * * *", timezone = "UTC", timeout = "7h30m", retries = 0 }
+    "mirror-sync"  = { slot = "sync", schedule = "20 * * * *", timezone = "UTC", timeout = "7h30m", retries = 0 }
     "evening-push" = { slot = "evening", schedule = "0 20 * * *", timezone = "Europe/Copenhagen", timeout = "10m", retries = 0 }
   }
 

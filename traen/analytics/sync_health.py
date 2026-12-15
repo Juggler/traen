@@ -62,8 +62,9 @@ from traen.sync.supersession import overlaps
 from traen.timezone import athlete_day, athlete_today, athlete_zone, naive_utc, utc_bounds_for_local_days
 from traen.transformers.garmin import recorded_swim_minutes
 
-# Syncs are scheduled every 8h (the Scaleway Job mirror-sync, infra/scaleway/jobs.tf), so 12h without one
-# that finished means the runner itself is down — not that a run was skipped.
+# Syncs are scheduled hourly (the Scaleway Job mirror-sync, infra/scaleway/jobs.tf), so 12h without one
+# that finished means the runner or the feed has been down for half a day — not that a run was skipped
+# or Garmin had a short outage (a failed run alone is SYNC_FAILING, a warning).
 STALE_AFTER_HOURS = 12
 # Consecutive all-missing wellness days before the feed is called dead. Three is
 # past any single travel day or forgotten charge.
@@ -317,7 +318,7 @@ def _check_runs(runs: LastSync) -> list[SyncFinding]:
                 severity="critical",
                 detail=(
                     f"last completed sync was {age_hours:.0f}h ago "
-                    f"(expected every {STALE_AFTER_HOURS}h) — recent days are missing, not empty"
+                    f"(stale after {STALE_AFTER_HOURS}h) — recent days are missing, not empty"
                 ),
             )
         )
