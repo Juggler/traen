@@ -7,7 +7,9 @@ description = "traen — a multi-user endurance-training app: Garmin sync, load/
 requires-python = ">=3.12"
 dependencies = [
     "typer>=0.15",
-    "sqlalchemy>=2.0.36",
+    # Upper-bounded below 2.1, which removes and changes APIs 2.0 only deprecated; 2.0 still gets
+    # its fixes (2.0.59 shipped beside 2.1.10). Moving to 2.1 is its own package (WORKLOG, "Dependency majors").
+    "sqlalchemy>=2.0.36,<2.1",
     "psycopg[binary]>=3.2",
     "alembic>=1.13",
     "pydantic>=2.10.0",
