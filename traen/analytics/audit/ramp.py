@@ -63,8 +63,8 @@ class _Split:
 
     authored: float = 0.0
     commitment: float = 0.0
-    #: The part of `commitment` the athlete declared CONSUMES training time.
-    #: Availability charges the day for exactly this and no more.
+    #: The part of `commitment` the athlete declared inside the training-time budget
+    #: (``CommitmentOccurrence.consumes_availability``).
     commitment_on_budget: float = 0.0
 
     @property
@@ -138,6 +138,7 @@ def build_ramp_section(
     prev_planned = bool(prev_week.sessions)
     prev_minutes = _minutes_by_sport(prev_week, prev_occurrences) if prev_planned else {}
     longest = _longest_by_sport(week)
+    run = longest_run(week)
     tss_by_sport: dict[str, float] = {}
     by_basis: dict[str, dict[str, float]] = {}
     authored_count: dict[str, int] = {}
@@ -235,14 +236,13 @@ def build_ramp_section(
                     basis: round(load, 1) for basis, load in sorted(by_basis.get(sport, {}).items())
                 },
                 spike_distance=(
-                    _spike_distance(week, run_distances, base) if sport == "run" and run_distances is not None
+                    _spike_distance(week, run, run_distances, base) if sport == "run" and run_distances is not None
                     else None
                 ),
             )
         )
 
         if sport == "run":
-            run = longest_run(week)
             flags.extend(_long_run_spike(
                 longest.get("run"), base, sports[-1].spike_distance,
                 longest_run=_Run(run[0].id or None, run[1]) if run is not None else None, basis=spike_basis,
@@ -350,7 +350,7 @@ def longest_run(week: WeekFile) -> tuple[PlannedSession, dt.date] | None:
     with its date: the run the spike by minutes is about. The session itself, so a reader matches it by
     identity: two drafted runs on one date have no id to tell them apart."""
     runs = [(session_minutes(s), session_date(week.iso_week, s.day), s) for s in week.sessions
-            if row_sport(s) == "run" and session_minutes(s) > 0]
+            if s.sport == "run" and session_minutes(s) > 0]
     if not runs:
         return None
     _, day, session = max(runs, key=lambda r: (r[0], -r[1].toordinal()))
@@ -358,15 +358,15 @@ def longest_run(week: WeekFile) -> tuple[PlannedSession, dt.date] | None:
 
 
 def _spike_distance(
-    week: WeekFile, run_distances: Sequence[tuple[PlannedSession, DistanceEstimate | None]],
-    base: SportBaselines | None,
+    week: WeekFile, longest: tuple[PlannedSession, dt.date] | None,
+    run_distances: Sequence[tuple[PlannedSession, DistanceEstimate | None]], base: SportBaselines | None,
 ) -> SpikeDistance:
     """The spike's distance basis (:class:`SpikeDistance`): the farthest estimate among the week's runs,
-    of equal ones the earliest, when the run with the most minutes has one (a farther run than it is
-    then read); else which run has none and why (E-S210, the pre-review's must 6). Each estimate is the
-    run's own, matched by the session itself (``run_distances`` holds ``week.sessions``' objects)."""
+    of equal ones the earliest, when the run with the most minutes (``longest``, :func:`longest_run`) has
+    one (a farther run than it is then read); else which run has none and why (E-S210, the pre-review's
+    must 6). Each estimate is the run's own, matched by the session itself (``run_distances`` holds
+    ``week.sessions``' objects)."""
     reference = base.distance_30d if base is not None else DistanceReference()
-    longest = longest_run(week)
     if longest is None:
         return SpikeDistance(reference=reference)
     session, day = longest
