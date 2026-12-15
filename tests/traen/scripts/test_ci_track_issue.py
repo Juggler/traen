@@ -1,8 +1,8 @@
 """scripts/ci/track_issue.sh keeps ONE open issue per label, and never guesses.
 
 It is the alarm behind checks.yml's `main health` job (label ``main-red``) and the
-time-travel canary's two probes (labels ``time-bomb-7d`` and ``time-bomb``): opened
-or commented on by a red run, closed by the next green one. A fake ``gh`` on PATH
+time-travel canary (label ``time-bomb``): opened or commented on by a red run, closed
+by the next green one. A fake ``gh`` on PATH
 records every call, so the four transitions are pinned without touching GitHub.
 
 The listing test matters most. A failed ``gh issue list`` read as "no open issue"
