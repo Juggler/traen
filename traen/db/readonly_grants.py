@@ -10,7 +10,7 @@ except what is fenced off from it:
 - :data:`SECRET_TABLES`: tables that hold a secret (Garmin keys and the retired sign-in, push-device keys);
 - :data:`FENCED_TABLES`: tables that hold athlete text the operator must not read. A LITERAL list, the one
   source: an ORM model is marked fenced with a class attribute ``__fenced__ = True`` beside its
-  ``__tablename__``, and the harness check ``fenced-tables`` holds the marked models equal to this list, never
+  ``__tablename__``, and ``tests/traen/test_readonly_grants.py`` holds the marked models equal to this list, never
   the other way round (dropping a mark would otherwise shrink both sides and pass). Every table named here
   must exist: a missing one fails the step, so a rename cannot walk a table out of the fence;
 - :data:`COLUMN_FENCED_TABLES`: a table the role reads only by the columns listed as readable. Any other
@@ -102,7 +102,7 @@ APP_ROLE = "traen_app"
 #: Every table that holds a secret: Garmin keys and the retired sign-in (Fernet ciphertext) and push-device keys.
 SECRET_TABLES = ("garmin_credentials", "push_subscriptions")
 #: Every table that holds athlete text the read-only role must not read. A literal: models marked
-#: ``__fenced__ = True`` must equal it (`fenced-tables`). The item store (migration ``9d27b4e0a6c1``).
+#: ``__fenced__ = True`` must equal it (`test_readonly_grants.py`). The item store (migration ``9d27b4e0a6c1``).
 FENCED_TABLES: tuple[str, ...] = ("plan_items", "plan_item_revisions")
 
 

@@ -2331,13 +2331,6 @@ def check_log_no_athlete_text(root: Path | None = None) -> CheckResult:
     return CheckResult(name, True, "No logger call passes an activity's title or name or other athlete text.")
 
 
-#: The module that holds the literal list of fenced tables, and the list's name.
-FENCED_LIST_MODULE = "traen/db/readonly_grants.py"
-FENCED_LIST_NAME = "FENCED_TABLES"
-#: The class attribute that marks an ORM model fenced (``__fenced__ = True``).
-FENCED_MARK = "__fenced__"
-
-
 def _assigned(node: ast.stmt, name: str) -> ast.expr | None:
     """The value ``node`` assigns to ``name`` (plain or annotated assignment), else None."""
     if isinstance(node, ast.Assign):
@@ -2349,74 +2342,6 @@ def _assigned(node: ast.stmt, name: str) -> ast.expr | None:
     if any(isinstance(t, ast.Name) and t.id == name for t in targets):
         return node.value
     return None
-
-
-def _class_constant(cls: ast.ClassDef, name: str) -> object:
-    for node in cls.body:
-        value = _assigned(node, name)
-        if isinstance(value, ast.Constant):
-            return value.value
-    return None
-
-
-def check_fenced_tables(root: Path | None = None) -> CheckResult:
-    """The ORM models marked fenced (``__fenced__ = True``) are exactly the literal ``FENCED_TABLES``.
-
-    Reads ``FENCED_TABLES`` in ``traen/db/readonly_grants.py`` as a literal (a tuple or list of table
-    names; anything computed fails), and every class under ``traen/`` whose body sets ``__fenced__ =
-    True`` beside a literal ``__tablename__``. Fails on a marked model whose table is not listed, a
-    listed table no model marks, a class that sets the mark without a literal ``__tablename__`` (a
-    mixin or base: the mark is never inherited, because a scan of class bodies cannot follow it), a
-    mark that is not a literal ``True``, or a list that is not a literal. ``test_readonly_grants``
-    also compares the list with the mark as Python resolves it, inheritance included.
-    Why: ``FENCED_TABLES`` is what the grant step revokes from the read-only role and checks for row-
-    level security; a table holding athlete text that is left off it is readable by the operator's
-    role after the next deploy. The list is the source and the marks are checked against it, never
-    derived from them: a derived list shrinks with a dropped mark and passes (p2-security-read S1). The
-    dependent-view and definer-function rules are checked on the database by the grant step itself.
-    Fix: list the table in ``FENCED_TABLES`` and mark its model in the same PR (the test pinning the
-    list changes with them); to unfence a table, remove both. ``root`` is for tests.
-    """
-    name = "fenced-tables"
-    base = root if root is not None else _paths.ROOT
-    tree = parsed(base / FENCED_LIST_MODULE)
-    values = [v for v in (_assigned(node, FENCED_LIST_NAME) for node in tree.body) if v is not None]
-    try:
-        listed = ast.literal_eval(values[-1]) if values else None
-    except ValueError:
-        listed = None
-    if not isinstance(listed, (tuple, list)) or not all(isinstance(t, str) for t in listed):
-        return CheckResult(name, False, f"{FENCED_LIST_MODULE}: {FENCED_LIST_NAME} is not a literal tuple of names")
-    offences: list[str] = []
-    marked: dict[str, str] = {}
-    for path in _iter_py(base / "traen"):
-        rel = path.relative_to(base).as_posix()
-        for node in walked(parsed(path)):
-            if not isinstance(node, ast.ClassDef):
-                continue
-            values = [v for v in (_assigned(stmt, FENCED_MARK) for stmt in node.body) if v is not None]
-            if not values:
-                continue
-            table = _class_constant(node, "__tablename__")
-            if not all(isinstance(v, ast.Constant) and v.value is True for v in values):
-                offences.append(f"{rel}: {node.name} sets {FENCED_MARK} to something other than a literal True")
-            elif not isinstance(table, str):
-                # A mixin or base carrying the mark would fence whatever inherits it, unseen here.
-                offences.append(f"{rel}: {node.name} is marked fenced without a literal __tablename__ "
-                                "(the mark is never inherited: set it on the model itself)")
-            else:
-                marked[table] = f"{rel}: {node.name}"
-    offences += [f"{where} is marked fenced; {table} is not in {FENCED_LIST_NAME}"
-                 for table, where in sorted(marked.items()) if table not in listed]
-    offences += [f"{table} is in {FENCED_LIST_NAME}; no model marks it {FENCED_MARK} = True"
-                 for table in sorted(set(listed) - set(marked))]
-    if offences:
-        return CheckResult(
-            name, False,
-            "The fenced models and FENCED_TABLES disagree (list the table and mark its model together):\n"
-            + "\n".join(f"  - {o}" for o in offences),
-        )
-    return CheckResult(name, True, f"{len(listed)} fenced tables, each listed and marked.")
 
 
 #: Where the refusal code's pattern is stated, once, and its name there.

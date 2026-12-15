@@ -1,6 +1,6 @@
-"""The harness checks behind the grant step (plan-store package 2): no migration names a role, every
-SECURITY DEFINER function a migration creates revokes PUBLIC, and the fenced models equal the literal
-``FENCED_TABLES``. Each is shown red on a planted offender."""
+"""The harness checks behind the grant step (plan-store package 2): no migration names a role, and every
+SECURITY DEFINER function a migration creates revokes PUBLIC. Each is shown red on a planted offender.
+``tests/traen/test_readonly_grants.py`` holds the fenced models equal to the literal ``FENCED_TABLES``."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.harness import architecture, ci_infra
+from scripts.harness import ci_infra
 
 ROOT = Path(__file__).resolve().parents[3]
 VERSIONS = ROOT / "alembic" / "versions"
@@ -259,86 +259,6 @@ def test_an_invoker_function_is_allowed(tmp_path):
             op.execute("CREATE FUNCTION g() RETURNS int LANGUAGE sql SECURITY INVOKER AS $$ SELECT 1 $$")
     '''
     assert ci_infra.check_migration_no_definer(_versions(tmp_path, bbbb00000011_invoker=invoker)).ok
-
-
-# ── fenced-tables ────────────────────────────────────────────────────────────────
-
-
-def _fenced_tree(tmp_path: Path, listed: str, models: str) -> Path:
-    """A scratch root holding ``traen/db/readonly_grants.py`` and one models module."""
-    db = tmp_path / "traen" / "db"
-    db.mkdir(parents=True)
-    (db / "readonly_grants.py").write_text(f"FENCED_TABLES: tuple[str, ...] = {listed}\n", encoding="utf-8")
-    (db / "item_models.py").write_text(textwrap.dedent(models), encoding="utf-8")
-    return tmp_path
-
-
-MARKED = '''
-    class PlanItem(Base):
-        __tablename__ = "plan_items"
-        __fenced__ = True
-
-
-    class Other(Base):
-        __tablename__ = "other"
-'''
-
-
-def test_the_real_tree_marks_exactly_the_listed_tables():
-    result = architecture.check_fenced_tables()
-    assert result.ok, result.detail
-
-
-def test_a_marked_model_and_its_listed_table_pass(tmp_path):
-    assert architecture.check_fenced_tables(_fenced_tree(tmp_path, '("plan_items",)', MARKED)).ok
-
-
-def test_a_listed_table_whose_model_lost_its_mark_fails(tmp_path):
-    root = _fenced_tree(tmp_path, '("plan_items",)', MARKED.replace("__fenced__ = True", "pass"))
-    result = architecture.check_fenced_tables(root)
-    assert not result.ok and "plan_items is in FENCED_TABLES; no model marks it" in result.detail
-
-
-def test_a_marked_model_whose_table_is_not_listed_fails(tmp_path):
-    result = architecture.check_fenced_tables(_fenced_tree(tmp_path, "()", MARKED))
-    assert not result.ok and "PlanItem is marked fenced; plan_items is not in FENCED_TABLES" in result.detail
-
-
-def test_a_mark_on_a_mixin_fails(tmp_path):
-    # The model inherits the mark; the scan of class bodies would not see it, so the mixin itself fails.
-    mixin = '''
-        class Fenced:
-            __fenced__ = True
-
-
-        class PlanItem(Fenced, Base):
-            __tablename__ = "plan_items"
-    '''
-    result = architecture.check_fenced_tables(_fenced_tree(tmp_path, '("plan_items",)', mixin))
-    assert not result.ok
-    assert "Fenced is marked fenced without a literal __tablename__" in result.detail
-    assert "the mark is never inherited" in result.detail
-
-
-def test_a_mark_that_is_not_a_literal_true_fails(tmp_path):
-    computed = MARKED.replace("__fenced__ = True", "__fenced__ = FENCED")
-    result = architecture.check_fenced_tables(_fenced_tree(tmp_path, '("plan_items",)', computed))
-    assert not result.ok and "PlanItem sets __fenced__ to something other than a literal True" in result.detail
-
-
-def test_a_computed_list_fails(tmp_path):
-    result = architecture.check_fenced_tables(_fenced_tree(tmp_path, "tuple(sorted(MARKED))", MARKED))
-    assert not result.ok and "not a literal" in result.detail
-
-
-def test_a_plant_in_the_scratch_tree_fails_the_real_check(scratch_tree):
-    """Called with no argument, the check reads the scratch copy (``paths.ROOT``). The plant marks a
-    table the real list does not name (``plan_items`` is listed since the item store's migration)."""
-    assert architecture.check_fenced_tables().ok
-    planted = MARKED.replace('"plan_items"', '"zz_unlisted_items"')
-    (scratch_tree / "traen" / "db" / "zz_fenced_models.py").write_text(textwrap.dedent(planted), encoding="utf-8")
-    result = architecture.check_fenced_tables()
-    assert not result.ok and "zz_fenced_models.py" in result.detail
 
 
 def test_a_role_planted_in_a_scratch_migration_fails_the_real_check(scratch_tree):

@@ -405,7 +405,6 @@ REGISTRY: tuple[Check, ...] = (
     _check("illness-days", architecture.check_illness_days),
     _check("no-db-exception-text", architecture.check_no_db_exception_text),
     _check("log-no-athlete-text", architecture.check_log_no_athlete_text),
-    _check("fenced-tables", architecture.check_fenced_tables),
     _check("refusal-codes", architecture.check_refusal_codes),
     _check("worklog-size", worklog.check_worklog_size),
     # The full tier, last: pytest needs Postgres and is nearly all of the run, so every
