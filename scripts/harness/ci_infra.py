@@ -1174,89 +1174,62 @@ def check_terraform_valid() -> CheckResult:
 
 
 def check_automerge_gate_lockstep() -> CheckResult:
-    """`auto-merge.yml` demands exactly the gate jobs `checks.yml` makes `deploy` need.
+    """A green `checks` run means `repo harness` ran and passed, and auto-merge and the deploy wait on it.
 
-    The gate set is `checks.yml`'s `deploy` job `needs:` minus `changes`. Their job `name:` fields must equal
-    the names the `gates` step of `auto-merge.yml`'s `merge` job requires (`.name == "…"`), and a gate job or a
-    job it needs, at any depth, must run `scripts/harness/check_repo.py`, the only place the suite and ruff run.
-    Why: a `checks` run concludes `success` even when its gate jobs were skipped, so auto-merge names the
-    jobs it needs green, and those names are copies. A name no run produces stalls every green PR; a gate
-    job left out lets a PR merge without the evidence its deploy waits for.
-    Fix: rename or add the job in both files together.
-    Incident: #124 — a draft PR's run concluded `success` with its gate jobs skipped; it sat unmerged.
+    `auto-merge.yml`'s `merge` job merges on the run's conclusion (its `if:` asks for `success`), and a run
+    concludes `success` with a job skipped. So in `checks.yml` the verdict job `repo-harness` runs on
+    `if: ${{ !cancelled() }}` alone, never a draft's or a tier's condition, and needs `changes`, `guards` and
+    `pytest`; `guards` needs `changes`; `deploy` needs `repo-harness`.
+    Why: a skipped verdict reads as green, and a `guards` job without `changes` renders its tier empty and
+    runs only the fast one.
+    Fix: restore that shape in checks.yml.
+    Incident: #124 — a draft PR's run concluded `success` with every gate job skipped.
     """
     import yaml
 
     wf_dir = _paths.ROOT / ".github" / "workflows"
-    checks = yaml.safe_load((wf_dir / "checks.yml").read_text(encoding="utf-8"))
-    automerge = yaml.safe_load((wf_dir / "auto-merge.yml").read_text(encoding="utf-8"))
+    jobs = yaml.safe_load((wf_dir / "checks.yml").read_text(encoding="utf-8")).get("jobs") or {}
+    merge = (yaml.safe_load((wf_dir / "auto-merge.yml").read_text(encoding="utf-8")).get("jobs") or {}).get(
+        "merge"
+    ) or {}
 
-    jobs = checks.get("jobs") or {}
-    needs = (jobs.get("deploy") or {}).get("needs") or []
-    if isinstance(needs, str):
-        needs = [needs]
-    gate_ids = [job_id for job_id in needs if job_id != "changes"]
+    def needs(job_id: str) -> list[str]:
+        found = (jobs.get(job_id) or {}).get("needs") or []
+        return [found] if isinstance(found, str) else list(found)
+
+    def condition(job: dict) -> str:
+        text = "".join(str(job.get("if") or "").split())
+        return text.removeprefix("${{").removesuffix("}}")
 
     problems: list[str] = []
-    gate_names: set[str] = set()
-    for job_id in gate_ids:
+    if "github.event.workflow_run.conclusion=='success'" not in condition(merge):
+        problems.append("auto-merge.yml's `merge` job does not wait on the `checks` run's `success`")
+    for job_id in ("repo-harness", "guards", "pytest", "deploy"):
         if job_id not in jobs:
-            problems.append(f"deploy `needs:` {job_id!r}, which checks.yml does not define")
-        else:
-            gate_names.add(jobs[job_id].get("name", job_id))
-    if not gate_ids:
-        problems.append("checks.yml's deploy job needs no gate jobs beyond `changes`")
-
-    upstream, queue = set(), list(gate_ids)
-    while queue:
-        job_id = queue.pop()
-        if job_id in upstream or job_id not in jobs:
-            continue
-        upstream.add(job_id)
-        more = jobs[job_id].get("needs") or []
-        queue += [more] if isinstance(more, str) else more
-    if not any(
-        "scripts/harness/check_repo.py" in str(step.get("run") or "")
-        for job_id in upstream
-        for step in jobs[job_id].get("steps") or []
-    ):
+            problems.append(f"checks.yml has no `{job_id}` job")
+    if condition(jobs.get("repo-harness") or {}) != "!cancelled()":
         problems.append(
-            "no gate job runs scripts/harness/check_repo.py — the suite and ruff run only "
-            "inside the harness, so this gate set gates nothing"
+            "checks.yml's `repo-harness` `if:` is not `${{ !cancelled() }}` alone: a run that skips it "
+            "concludes `success` with nothing tested, and auto-merge merges on that"
         )
-
-    steps = ((automerge.get("jobs") or {}).get("merge") or {}).get("steps") or []
-    gates_step = next((s for s in steps if s.get("id") == "gates"), None)
-    required: set[str] = set()
-    if gates_step is None:
-        problems.append("auto-merge.yml has no step with id `gates` — the evidence step is gone")
-    else:
-        required = set(re.findall(r'\.name == "([^"]+)"', str(gates_step.get("run") or "")))
-        if not required:
-            problems.append('auto-merge.yml\'s `gates` step requires no job by name (no `.name == "…"`)')
-
-    for name in sorted(required - gate_names):
-        problems.append(
-            f"auto-merge.yml requires job {name!r}, which is not a deploy-gate job in checks.yml — "
-            "no run can produce that evidence, so every green PR would stall open"
-        )
-    for name in sorted(gate_names - required):
-        problems.append(
-            f"checks.yml gate job {name!r} is not required by auto-merge.yml's evidence step — "
-            "a PR could merge without the evidence a deploy waits for"
-        )
+    for missing in sorted({"changes", "guards", "pytest"} - set(needs("repo-harness"))):
+        problems.append(f"checks.yml's `repo-harness` does not need `{missing}`: its verdict cannot see that job")
+    if "changes" not in needs("guards"):
+        problems.append("checks.yml's `guards` does not need `changes`: its tier renders empty, the fast one")
+    if "repo-harness" not in needs("deploy"):
+        problems.append("checks.yml's `deploy` does not need `repo-harness`: it could ship a red tree")
 
     if problems:
         return CheckResult(
             "automerge-gate-lockstep",
             False,
-            "auto-merge.yml's gate evidence has drifted from checks.yml's gate jobs "
-            "(rename there, rename here):\n" + "\n".join(f"  - {p}" for p in problems),
+            "The gate auto-merge and the deploy wait on has lost its shape (checks.yml, auto-merge.yml):\n"
+            + "\n".join(f"  - {p}" for p in problems),
         )
     return CheckResult(
         "automerge-gate-lockstep",
         True,
-        f"auto-merge demands exactly the deploy-gate job(s): {', '.join(sorted(gate_names))}.",
+        "`repo harness` runs on every run not cancelled and needs every gate job; auto-merge and deploy wait on it.",
     )
 
 
@@ -1382,7 +1355,7 @@ def check_workflow_hardening(root: Path | None = None) -> CheckResult:
     comment, and each action is pinned to the same commit everywhere. A job that runs
     `dorny/paths-filter` checks out the whole history (`fetch-depth: 0`). `root` is for tests.
     Why: without `permissions:` a job gets the repository's default token; a persisted token sits in
-    `.git/config` for every later step (auto-merge runs a PR's migrations); a tag is the publisher's
+    `.git/config` for every later step, which may run a PR's code; a tag is the publisher's
     to move, and the deploy job runs third-party code beside the production keys. paths-filter
     fetches a compare base the clone lacks, which fails once the token is gone: the first push to
     `main` after the tokens left (2026-11-27) failed `changes`, so the run went red and nothing deployed.
@@ -1447,9 +1420,8 @@ def check_alembic_single_head() -> CheckResult:
     """The migration graph must have exactly ONE head.
 
     Reads ``alembic/versions`` through Alembic's own ``ScriptDirectory`` (``alembic.ini``) and opens
-    no database, so it runs in ``--fast``: the ``.githooks/pre-push`` hook, every PR run (which checks
-    out the PR merged into the current base, where a second head appears) and the ``push: main`` run;
-    ``auto-merge.yml`` runs it alone before it merges.
+    no database, so it runs in ``--fast``: every PR run (which checks out the PR merged into the current
+    base, where a second head appears) and the ``push: main`` run.
     Why: two heads make ``alembic upgrade head`` ambiguous, so every test errors at schema setup.
     Fix: add a **merge revision** (``down_revision = (head_a, head_b)``, empty upgrade/downgrade).
     Never repoint an existing migration's ``down_revision``: AGENTS.md forbids editing a migration
@@ -1485,16 +1457,15 @@ def check_alembic_single_head() -> CheckResult:
     )
 
 
-#: What a migration module may import AT MODULE LEVEL. The auto-merge gate imports
-#: every `alembic/versions/*.py` in an environment holding only `alembic` (and its
-#: dependency `sqlalchemy`) — `auto-merge.yml` installs nothing else on purpose, so
-#: the single-head check stays a one-second pre-merge gate. A module-level import of
-#: anything heavier fails that gate with a `ModuleNotFoundError`, which the gate
-#: reports as "most likely two Alembic heads": #130's data migration imported a
-#: Pydantic planner at module level on 2026-08-22, its CI was green, and auto-merge
-#: refused it. `traen.db.base` is the one precedent (many migrations import it for
-#: the `UTCDateTime` column type) and reaches nothing beyond sqlalchemy. Anything
-#: else is imported INSIDE `upgrade()` / `downgrade()`, which the gate never runs.
+#: What a migration module may import AT MODULE LEVEL. Every `alembic` command, and
+#: `alembic-single-head`, imports every `alembic/versions/*.py`, so a module-level import
+#: makes all of them depend on what it reaches; inside `upgrade()` / `downgrade()` it runs
+#: only when that revision does. The rule came from auto-merge's old pre-merge head check,
+#: which ran with only `alembic` (and `sqlalchemy`) installed: #130's data migration
+#: imported a Pydantic planner at module level on 2026-08-22, its CI was green, and the
+#: check refused it as "most likely two Alembic heads". `traen.db.base` is the one
+#: precedent (many migrations import it for the `UTCDateTime` column type) and reaches
+#: nothing beyond sqlalchemy.
 MIGRATION_IMPORT_ALLOWED_ROOTS: frozenset[str] = frozenset({"alembic", "sqlalchemy"})
 MIGRATION_IMPORT_ALLOWED_MODULES: frozenset[str] = frozenset({"traen.db.base"})
 
@@ -1507,10 +1478,11 @@ def check_migration_module_imports(versions_dir: Path | None = None) -> CheckRes
     ``MIGRATION_IMPORT_ALLOWED_ROOTS`` (``alembic``, ``sqlalchemy``) and that is not exactly
     ``traen.db.base`` (``MIGRATION_IMPORT_ALLOWED_MODULES``); ``from __future__`` is always fine.
     Syntactic: it does not prove the allowed modules stay light. Runs in ``--fast``.
-    Why: ``auto-merge.yml`` loads every migration with only ``alembic`` installed, and a heavier
-    module-level import fails that step, which reads as "two Alembic heads".
-    Fix: import it inside ``upgrade()`` / ``downgrade()``, which the gate never runs. A module-level
-    ``if`` or ``try`` is not inspected but still runs in the gate, so it is no fix. ``versions_dir`` is for tests.
+    Why: every ``alembic`` command loads every migration module, so one heavier module-level import ties
+    them all, and the single-head check, to what that import reaches (#130, 2026-08-22).
+    Fix: import it inside ``upgrade()`` / ``downgrade()``, which runs only with that revision. A module-level
+    ``if`` or ``try`` is not inspected but still runs on every load, so it is no fix. ``versions_dir`` is for
+    tests.
     """
     directory = versions_dir if versions_dir is not None else _paths.ROOT / "alembic" / "versions"
     stdlib = set(sys.stdlib_module_names) | {"__future__"}
@@ -1537,9 +1509,9 @@ def check_migration_module_imports(versions_dir: Path | None = None) -> CheckRes
         return CheckResult(
             "migration-imports",
             False,
-            "Migration modules import, at MODULE level, something the auto-merge gate's "
-            "alembic-only environment cannot resolve (it would refuse the merge as a "
-            "misread second head). Import it inside upgrade()/downgrade() instead:" + chr(10)
+            "Migration modules import, at MODULE level, something beyond alembic and "
+            "sqlalchemy, which every alembic command would then load. Import it inside "
+            "upgrade()/downgrade() instead:" + chr(10)
             + chr(10).join(offences),
         )
     return CheckResult(

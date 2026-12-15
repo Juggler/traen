@@ -4,9 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
-    # The default three plus ready_for_review: the gate skips drafts, so a PR opened as a draft
-    # and later marked ready needs a run of its own, or it sits with only skipped checks and
-    # auto-merge never sees a green one (#124).
+    # The default three plus ready_for_review: auto-merge never merges a draft, so a PR opened as a
+    # draft whose green run finished before it was marked ready needs a run that finishes after (#124).
     types: [opened, synchronize, reopened, ready_for_review]
   # Manual deploy lever: the full gate and a deploy of main's tip, no nudge commit needed (a merge
   # made with the default GITHUB_TOKEN starts no run). `force_failed_migration` proves the deploy
@@ -28,16 +27,11 @@ permissions:
   contents: read
 
 # A newer push to a PR cancels its older run; main never cancels, so a run that can deploy
-# finishes (the deploy keeps its own `scaleway-deploy` group). The nightly and a dispatch get
-# groups of their own: a group keeps one pending run and a newer one replaces it, which twice
-# cancelled m002's first deploy on 2026-10-03. A draft's run gets its own group too, or a late
-# draft-payload run cancels the PR's ready run and then skips its own jobs
-# (tests/traen/scripts/test_ci_concurrency.py renders every group).
+# finishes (the deploy keeps its own `scaleway-deploy` group). A dispatch gets a group of its own:
+# a group keeps one pending run and a newer one replaces it, which twice cancelled m002's first
+# deploy on 2026-10-03.
 concurrency:
-  group: >-
-    ${{ github.workflow }}-${{ github.event_name == 'schedule' && 'nightly' ||
-    github.event_name == 'workflow_dispatch' && 'dispatch' || github.ref }}${{
-    github.event_name == 'pull_request' && github.event.pull_request.draft && '-draft' || '' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && 'dispatch' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -58,8 +52,6 @@ jobs:
       app: ${{ github.event_name == 'workflow_dispatch' && 'true' || github.event_name == 'schedule' && 'false' || steps.filter.outputs.app }}
       full: ${{ steps.tier.outputs.full }}
       tree: ${{ steps.tier.outputs.tree }}
-      base: ${{ steps.tier.outputs.base }}
-      head: ${{ steps.tier.outputs.head }}
     steps:
       # The whole history, without file contents: the token leaves with the checkout, so no later
       # step can fetch, and both filters compare with a commit before this one (the last deployed,
@@ -157,21 +149,12 @@ jobs:
           fi
           echo "full=$full" >> "$GITHUB_OUTPUT"
           echo "tree=$tree" >> "$GITHUB_OUTPUT"
-          # A PR run tests GitHub's merge of the PR into `main`: HEAD's first parent is the `main` it
-          # tests against, its second the PR head. `repo-harness` records both for auto-merge.
-          if [ "$EVENT" = "pull_request" ]; then
-            echo "base=$(git rev-parse --verify --quiet 'HEAD^1')" >> "$GITHUB_OUTPUT"
-            echo "head=$(git rev-parse --verify --quiet 'HEAD^2')" >> "$GITHUB_OUTPUT"
-          fi
 
   # ruff and the guards in both tiers; in the full tier also the dashboard's vitest suite
   # (`web-tests`) and `terraform-valid`. Everything check_repo.py runs but pytest.
   guards:
     name: harness guards
     needs: changes
-    # Drafts are skipped (agents push to them repeatedly). A push or dispatch has no PR payload, so
-    # `draft == false` alone would read null == false and skip them.
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -234,9 +217,7 @@ jobs:
   pytest:
     name: pytest ${{ matrix.shard }}/${{ strategy.job-total }}
     needs: changes
-    if: >-
-      needs.changes.outputs.full == 'true' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    if: needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     # A shard takes minutes; anything past this is a hang, and pytest-timeout fails a single stuck
     # test after five minutes long before it.
@@ -337,16 +318,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The one verdict, under the name auto-merge.yml requires and `deploy` needs: green only when
-  # the guards passed and, in the full tier, every shard did. It always runs (unless the run was
-  # cancelled or is a draft's), because a skipped job concludes `skipped` and auto-merge would
-  # leave the PR green but unmerged (#124); so its `if:` never reads the tier (gate-filter-polarity).
+  # The one verdict, which `deploy` needs and whose result is the run's conclusion auto-merge.yml
+  # merges on: green only when the guards passed and, in the full tier, every shard did. It runs on
+  # every run that is not cancelled, a draft's included, and never reads the tier: a skipped job
+  # leaves the run `success` with nothing tested (#124: a draft's run, every gate skipped, read as
+  # green). automerge-gate-lockstep holds this shape.
   repo-harness:
     name: repo harness
     needs: [changes, guards, pytest]
-    if: >-
-      !cancelled() &&
-      (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -371,24 +351,6 @@ jobs:
         with:
           name: tested-tree
           path: tested-tree.txt
-          retention-days: 7
-      # What a green PR run tested, in either tier, for auto-merge's question whether `main` has
-      # since moved under it in a way the suite can see (scripts/ci/verdict_holds.sh reads it).
-      - name: Record the merge this run tested
-        if: github.event_name == 'pull_request'
-        env:
-          FULL: ${{ needs.changes.outputs.full }}
-          BASE: ${{ needs.changes.outputs.base }}
-          PR_HEAD: ${{ needs.changes.outputs.head }}
-          TREE: ${{ needs.changes.outputs.tree }}
-        run: |
-          case "$FULL" in true) tier=full ;; false) tier=fast ;; *) tier= ;; esac
-          printf 'tier=%s\nbase=%s\nhead=%s\ntree=%s\n' "$tier" "$BASE" "$PR_HEAD" "$TREE" > tested-merge.txt
-      - uses: actions/upload-artifact@v7
-        if: github.event_name == 'pull_request'
-        with:
-          name: tested-merge
-          path: tested-merge.txt
           retention-days: 7
 
   # Auto-deploy to Scaleway (m002 ARCH-007), the app's only deploy: a push to main or a dispatch on

@@ -324,10 +324,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("ruff", _ruff),
     # Before pytest deliberately: two heads make every test error at setup, so this
     # one line is the answer to a run that would otherwise take ten minutes to
-    # report 3 498 errors that are nobody's fault. The merge gate in
-    # .github/workflows/auto-merge.yml also runs it alone (`--only alembic-single-head`)
-    # against the PR's CURRENT merge ref seconds before merging, the one window
-    # `checks` cannot cover: its green was computed against whatever `main` was then.
+    # report 3 498 errors that are nobody's fault.
     _check("alembic-single-head", ci_infra.check_alembic_single_head),
     _check("migration-imports", ci_infra.check_migration_module_imports),
     _check("migration-role-names", ci_infra.check_migration_role_names),

@@ -38,12 +38,16 @@ def test_gate_filter_polarity_fails_when_the_gate_step_loses_every(scratch_tree)
     )
 
 
-def test_automerge_gate_lockstep_fails_when_the_gate_job_is_renamed(scratch_tree):
-    """A rename on one side only: auto-merge would wait for a job no run produces."""
+def test_automerge_gate_lockstep_fails_when_the_verdict_skips_drafts(scratch_tree):
+    """#124's shape: a draft's run skips the verdict, concludes `success`, and auto-merge merges on it."""
     assert ci_infra.check_automerge_gate_lockstep().ok
-    _replace(scratch_tree / ".github/workflows/checks.yml", "    name: repo harness\n", "    name: repo gate\n")
+    _replace(
+        scratch_tree / ".github/workflows/checks.yml",
+        "    if: ${{ !cancelled() }}\n",
+        "    if: ${{ !cancelled() && !github.event.pull_request.draft }}\n",
+    )
     result = ci_infra.check_automerge_gate_lockstep()
-    assert not result.ok and "checks.yml" in result.detail and "'repo gate'" in result.detail, result.detail
+    assert not result.ok and "checks.yml" in result.detail and "`repo-harness` `if:`" in result.detail, result.detail
 
 
 def test_deploy_filter_lockstep_fails_on_a_copy_source_the_filter_misses(scratch_tree):

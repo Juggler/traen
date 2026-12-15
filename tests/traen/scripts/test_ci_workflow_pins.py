@@ -1,8 +1,7 @@
 """The workflows run what the lock and their pins name, with a scoped token kept out of checkouts.
 
 The `workflow-hardening` guard holds every third-party action to one reviewed commit
-(it replaced a test that held `setup-uv` to one release after the restore drill drifted); the
-auto-merge re-check installs the locked Alembic and ruff, not a bare `pip install alembic`; and every
+(it replaced a test that held `setup-uv` to one release after the restore drill drifted), and every
 `setup-uv` installs the uv the image builds with (a pinned action still installed the newest uv,
 so a uv release could change CI's `uv sync --locked` with no commit here).
 """
@@ -10,18 +9,12 @@ so a uv release could change CI's `uv sync --locked` with no commit here).
 from __future__ import annotations
 
 import re
-import tomllib
 from pathlib import Path
 
 from scripts.harness import ci_infra
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOWS = ROOT / ".github" / "workflows"
-
-
-def _locked_version(name: str) -> str:
-    lock = tomllib.loads((ROOT / "uv.lock").read_text(encoding="utf-8"))
-    return next(package["version"] for package in lock["package"] if package["name"] == name)
 
 
 def _hardening(tmp_path: Path, **files: str):
@@ -104,15 +97,6 @@ def test_github_s_own_and_local_actions_and_a_pinned_one_pass(tmp_path):
         infra=SCOPED + f"      - uses: hashicorp/setup-terraform@{SHA_A} # v3.1.2\n",
     )
     assert result.ok, result.detail
-
-
-def test_the_merge_gate_installs_the_locked_alembic_and_ruff():
-    text = (WORKFLOWS / "auto-merge.yml").read_text(encoding="utf-8")
-    installs = re.findall(r"pip install[^\n]*", text)
-    assert installs, "auto-merge.yml no longer installs anything: drop this test with the step"
-    for line in installs:
-        assert f"alembic=={_locked_version('alembic')}" in line, line
-        assert f"ruff=={_locked_version('ruff')}" in line, line
 
 
 def test_every_setup_uv_installs_the_image_s_uv():
