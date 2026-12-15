@@ -1,7 +1,7 @@
 """Un-ticking keeps the strength set log, in a real browser (WP9, WORKLOG D23).
 
 ``tests/traen/test_strength_log_kept.py`` proves the server, and
-``web/src/lib/components/StrengthSetTable.browser.test.js`` the mounted form: each way a kept log comes back into it,
+``web/src/lib/components/StrengthSetTable.test.js`` the mounted form: each way a kept log comes back into it,
 what each save then says, and "Log all sets" on every shape of log (whole, partial, none, one that no longer fits the
 plan, a failed first save, a session already done). Neither would notice what only the real screen and server together
 can: **the log saves itself whole, on every set**, so a form opened after the un-tick (blank, it never saw the sets)

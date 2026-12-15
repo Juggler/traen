@@ -1,16 +1,16 @@
-// The generic bottom sheet's markup (m003 TASK-009), server-rendered: what it renders open and
+// The generic bottom sheet's markup (m003 TASK-009): what it renders open and
 // closed, and where each snippet lands. Focus containment is focusTrap.test.js's.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 import { createRawSnippet } from "svelte";
-import { render } from "svelte/server";
+import { markup } from "../testing.js";
 import Sheet from "./Sheet.svelte";
 
 const snippet = (html) => createRawSnippet(() => ({ render: () => html }));
 const sheet = (props) =>
-  new JSDOM(render(Sheet, { props: { title: "Why this session", children: snippet("<p>The body</p>"), ...props } }).body)
+  new JSDOM(markup(Sheet, { title: "Why this session", children: snippet("<p>The body</p>"), ...props }))
     .window.document;
 
 describe("the sheet", () => {

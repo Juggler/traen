@@ -42,7 +42,7 @@
   // staggered over two, so every one keeps its name; past that, the names give way and the amounts
   // stay ("tight"). Staggered, the main label drops its target line (the main-set row above states
   // it), so the second row sits directly under the first.
-  // Server-rendered, they keep their anchors.
+  // Until they are measured, they keep their anchors.
   let rowWidth = $state(0);
   let labelEls = $state([]);
   let positions = $state(null);

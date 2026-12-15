@@ -3,7 +3,7 @@
 From 1360 px the Calendar route is four weeks as rows (`web/src/lib/components/CalendarGrid.svelte`);
 below it, the phone's one week, whose row opens its session on its own page. What the grid draws (its
 rows, the steps' words and order, each state's word, the sheet's focus and its closing) is
-`CalendarGrid.browser.test.js`'s; this module measures what only a real layout and server show, on the
+`CalendarGrid.test.js`'s; this module measures what only a real layout and server show, on the
 gallery's synthetic athlete with a nine-session week (`nine_sessions=True`) and the two fixed weeks, the
 progressed one holding every state a tile takes:
 

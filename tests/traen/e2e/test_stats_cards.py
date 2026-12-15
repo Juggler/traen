@@ -16,7 +16,7 @@ that measures under 44 px, and a plot squeezed to nothing by the text around it.
 Around that sweep, what can only go wrong at the seams: a deep link on both screens, a link to a card
 that no longer exists, the index, a range the data does not reach, and a phone turned sideways and back.
 An order saved against an older reel is `web/src/lib/statsPrefs.test.js`'s, and a snapshot of the old
-shape or of a newer schema `web/src/lib/startup.browser.test.js`'s.
+shape or of a newer schema `web/src/lib/startup.test.js`'s.
 """
 
 from __future__ import annotations

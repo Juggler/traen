@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { render } from "svelte/server";
 import ReadinessPanel, { figureParts, illnessLine, summaryLines } from "./ReadinessPanel.svelte";
-import { bare } from "../testing.js";
+import { bare, markup } from "../testing.js";
 
 // Today's Overnight panel lays out the server's words (traen/pages/dashboard/readiness.py): three
 // figures in one row, each with its label under it and no mark on any (D234), the summary as served
@@ -17,7 +16,7 @@ const ADVERSE = {
   ],
 };
 
-const html = (readiness) => bare(render(ReadinessPanel, { props: { readiness } }).body);
+const html = (readiness) => bare(markup(ReadinessPanel, { readiness }));
 const items = (body) => [...body.matchAll(/<li class="m[^"]*">(.*?)<\/li>/gs)].map((m) => m[1]);
 // The summary's lines, as read.
 const said = (body) => [...(body.match(/<ul class="sum[^"]*">(.*?)<\/ul>/s)?.[1] ?? "").matchAll(/<li[^>]*>(.*?)<\/li>/gs)]

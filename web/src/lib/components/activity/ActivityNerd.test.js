@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render } from "svelte/server";
+import { markup } from "../../testing.js";
 import ActivityNerd from "./ActivityNerd.svelte";
 
 // Three headline fields are objects (traen/schemas/activity_detail.py: hr_provenance,
@@ -15,7 +15,7 @@ const PAYLOAD = {
 
 describe("the Nerd view", () => {
   it("an object headline field renders as JSON, never [object Object]", () => {
-    const html = render(ActivityNerd, { props: { payload: PAYLOAD } }).body;
+    const html = markup(ActivityNerd, { payload: PAYLOAD });
     expect(html).not.toContain("[object Object]");
     expect(html.replaceAll("&quot;", '"')).toContain('{"source":"chest_strap","trusted":true}');
     expect(html).toContain(">151<");

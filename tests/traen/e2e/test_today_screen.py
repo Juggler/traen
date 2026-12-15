@@ -19,7 +19,7 @@ screen"): what layout and navigation do, which the component tests cannot see.
   from 3040 (the plan's completion and the thresholds), each a stack 16 px apart, 24 px between columns,
   top-aligned and as tall as its own cards, no
   column narrower than 400 px; below 1280 px the phone's one 640 px column. That geometry is measured at the
-  first step and the last; which card stands where at each step is `Today.browser.test.js`'s. Coming up's rows
+  first step and the last; which card stands where at each step is `Today.test.js`'s. Coming up's rows
   open their sessions.
 
 The athlete is the gallery's on a busy day (`gallery_seed`, as the UI review's capture seeds it), every value
@@ -216,7 +216,7 @@ def _desk(page_factory, width: int):
 @pytest.mark.parametrize("width", [1280, 3440])
 def test_a_desktop_stands_todays_cards_in_columns_of_stacks(page_factory, dashboard_url, shared_seed, width):
     """The first desktop step and the owner's ultrawide, the last: the geometry every step shares. Which card
-    stands in which column at each step is `web/src/lib/components/Today.browser.test.js`'s."""
+    stands in which column at each step is `web/src/lib/components/Today.test.js`'s."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, **BUSY)
     page = _desk(page_factory, width)
     _today(page, dashboard_url)
