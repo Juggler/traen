@@ -36,10 +36,8 @@ def _workflow_files(root: Path) -> list[Path]:
 def _filter_block(workflow_text: str, name: str) -> str:
     """The lines of one named block inside checks.yml's `filters:` literal scalar.
 
-    `filters:` is a block scalar, so its contents are a STRING to YAML and the
-    named sub-blocks (`app:`, `gate:`) only exist once dorny/paths-filter parses
-    it. Both readers below want one block at a time; slicing on indentation is
-    enough and keeps them independent of each other's patterns.
+    `filters:` is a block scalar, so its contents are a STRING to YAML and the named sub-block
+    (`app:`) only exists once dorny/paths-filter parses it; slicing on indentation is enough.
     """
     match = re.search(
         rf"^(?P<indent>[ ]*){re.escape(name)}:[ ]*\n(?P<body>(?:(?P=indent)[ ].*\n|[ ]*\n)*)",
@@ -61,10 +59,7 @@ def check_deploy_filter_lockstep() -> CheckResult:
     dockerfile = (_paths.ROOT / "Dockerfile").read_text(encoding="utf-8")
     workflow = (_paths.ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
 
-    # The filter entries: lines like `- 'traen/**'` inside the `app:` block —
-    # sliced out first, because the same `filters:` scalar now also carries the
-    # `gate:` block (the harness tier filter), whose patterns are exclusions and
-    # would only muddy this check if a whole-file scan swallowed them too.
+    # The filter entries: lines like `- 'traen/**'` inside the `app:` block.
     entries = re.findall(r"^\s+-\s+'([^']+)'\s*$", _filter_block(workflow, "app"), flags=re.MULTILINE)
     prefixes = {e.removesuffix("/**").rstrip("/") for e in entries}
 
@@ -89,136 +84,6 @@ def check_deploy_filter_lockstep() -> CheckResult:
             "(edits there would never redeploy):\n" + "\n".join(f"  - {m}" for m in missing),
         )
     return CheckResult("deploy-filter-lockstep", True, "Deploy paths-filter covers every COPY source.")
-
-
-def check_gate_filter_polarity() -> CheckResult:
-    """`checks.yml`'s `gate` filter is default-deny, in its own `every` step, and spares every deploy path.
-
-    `gate` picks the tier (`changes.outputs.full`): the whole gate, or ruff plus the guards (`--fast`). In the
-    `changes` job, the step declaring `gate` sets `predicate-quantifier: every` and the step declaring `app`
-    keeps the default `some` (two steps: the quantifier is step-wide); `gate` opens with `'**'` and every later
-    pattern is a `!` exclusion; no exclusion overlaps an `app` (deploy) path. `guards` and `repo-harness`
-    (the verdict auto-merge reads) `needs: changes` and never read the tier in their `if:`.
-    Why: each slip fails quietly. Without `every` the exclusions never subtract; an allow-list tiers new paths
-    down untested; an excluded deploy path ships untested; a skipped verdict job strands PRs in auto-merge.
-    Fix: restore that shape; an exclusion claims nothing the suite reads.
-    Incident: #170 — `gate` shipped without `every` and stayed always true until a whitespace-only probe PR.
-    """
-    import yaml
-
-    workflow_text = (_paths.ROOT / ".github" / "workflows" / "checks.yml").read_text(encoding="utf-8")
-    workflow = yaml.safe_load(workflow_text)
-    jobs = workflow.get("jobs") or {}
-    problems: list[str] = []
-
-    steps = ((jobs.get("changes") or {}).get("steps")) or []
-
-    def owning_step(name: str) -> tuple[dict | None, str]:
-        """The paths-filter step whose `filters:` scalar declares this filter."""
-        for step in steps:
-            text = str((step.get("with") or {}).get("filters") or "")
-            if _filter_block(text, name):
-                return step, text
-        return None, ""
-
-    def patterns(text: str, name: str) -> list[str]:
-        return [
-            line.strip().removeprefix("-").strip().strip("'\"")
-            for line in _filter_block(text, name).splitlines()
-            if line.strip().startswith("-")
-        ]
-
-    app_step, app_text = owning_step("app")
-    gate_step, gate_text = owning_step("gate")
-    app, gate = patterns(app_text, "app"), patterns(gate_text, "gate")
-
-    def quantifier(step: dict | None) -> str:
-        return str((step or {}).get("with", {}).get("predicate-quantifier") or "some")
-
-    if not app:
-        problems.append("no `app:` paths-filter block found in checks.yml")
-    if not gate:
-        problems.append("no `gate:` paths-filter block found in checks.yml")
-    else:
-        # THE bug this check exists for, shipped in #170 and caught by a
-        # whitespace-only probe PR: paths-filter ORs a filter's patterns
-        # (`patterns.some(...)`), so `'**'` matches every file and the `!`
-        # exclusions can never subtract. `gate` was constantly true and the
-        # tiering was inert.
-        if quantifier(gate_step) != "every":
-            problems.append(
-                "the step declaring `gate` does not set `predicate-quantifier: every` — its "
-                "patterns are then OR'd, `'**'` matches everything, the `!` exclusions never "
-                "subtract, and the tiering is silently inert (gate always true)"
-            )
-        # The mirror, and the dangerous direction: `app` is an OR allow-list. Under
-        # `every` a file would have to be in traen/ AND web/ AND alembic/ at once,
-        # so nothing would ever match and deploys would stop without a red build.
-        if quantifier(app_step) != "some":
-            problems.append(
-                f"the step declaring `app` sets `predicate-quantifier: {quantifier(app_step)}` — "
-                "`app` is an allow-list, so requiring every pattern makes it match nothing and "
-                "runtime changes would silently stop deploying"
-            )
-        if app_step is not None and app_step is gate_step:
-            problems.append(
-                "`app` and `gate` share one paths-filter step — `predicate-quantifier` is "
-                "step-wide and they need opposite values, so one of them must be wrong"
-            )
-        if gate[0] != "**":
-            problems.append(
-                f"the `gate` filter opens with {gate[0]!r}, not '**' — an allow-list tiers "
-                "unlisted paths DOWN to the guards, so new code would stop being tested"
-            )
-        for pattern in gate[1:]:
-            if not pattern.startswith("!"):
-                problems.append(
-                    f"`gate` pattern {pattern!r} is an inclusion — after the opening '**' every "
-                    "entry must be a `!` exclusion stating what the harness does not read"
-                )
-
-    def prefix(pattern: str) -> str:
-        return pattern.lstrip("!").removesuffix("/**").removesuffix("/*").rstrip("/")
-
-    for excluded in (p for p in gate if p.startswith("!")):
-        for shipped in app:
-            a, b = prefix(excluded), prefix(shipped)
-            if a == b or a.startswith(b + "/") or b.startswith(a + "/"):
-                problems.append(
-                    f"`gate` excludes {excluded!r}, which overlaps the deploy path {shipped!r} — "
-                    "that content would reach production without the suite ever running on it"
-                )
-
-    for job_id in ("guards", "repo-harness"):
-        job = jobs.get(job_id) or {}
-        needs = job.get("needs") or []
-        if isinstance(needs, str):
-            needs = [needs]
-        if not job:
-            problems.append(f"checks.yml has no `{job_id}` job")
-        elif "changes" not in needs:
-            problems.append(
-                f"the {job_id} job does not `needs: changes` — `needs.changes.outputs.full` would "
-                "render empty and EVERY run would silently take the fast tier"
-            )
-        if re.search(r"outputs\.(full|gate)\b", str(job.get("if") or "")):
-            problems.append(
-                f"the {job_id} job's `if:` reads the tier — skipping it strands every PR the filter "
-                "tiers down (auto-merge needs the verdict green). Branch inside the step."
-            )
-
-    if problems:
-        return CheckResult(
-            "gate-filter-polarity",
-            False,
-            "checks.yml's harness tiering is unsafe:\n" + "\n".join(f"  - {p}" for p in problems),
-        )
-    return CheckResult(
-        "gate-filter-polarity",
-        True,
-        f"gate filter is default-deny with {len(gate) - 1} verified-inert exclusion(s); "
-        "every deploy path still runs the full suite.",
-    )
 
 
 def check_workflows_parse() -> CheckResult:

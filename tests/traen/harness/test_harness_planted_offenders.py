@@ -1,8 +1,8 @@
 """Guards seen to fail: one planted offender each, in the scratch tree (WP41, O7; #829).
 
-A guard that has never failed on a planted offender may not be able to fail at all, and these six
-fail quietly when they are wrong: `gate-filter-polarity` (#170 shipped the bug it guards),
-`automerge-gate-lockstep` (#124: PRs stall), `deploy-filter-lockstep` (a change never deploys),
+A guard that has never failed on a planted offender may not be able to fail at all, and these five
+fail quietly when they are wrong: `automerge-gate-lockstep` (#124: a draft's skipped gate read as
+green), `deploy-filter-lockstep` (a change never deploys),
 `alembic-single-head` (#79: main red for 19 hours), `commitment-authorship` (it follows imports
 transitively) and `strength-duration-doctrine` (a regex over the contract's worked example, where
 a non-match must fail rather than pass). #829 added the six that had none: `lockfile-covers-deps`,
@@ -26,16 +26,6 @@ def _replace(path: Path, old: str, new: str) -> None:
     text = path.read_text(encoding="utf-8")
     assert text.count(old) == 1, f"{path.name} no longer holds exactly one {old!r} to plant over"
     path.write_text(text.replace(old, new), encoding="utf-8")
-
-
-def test_gate_filter_polarity_fails_when_the_gate_step_loses_every(scratch_tree):
-    """#170's own bug: without `every` the `gate` filter's exclusions never subtract."""
-    assert ci_infra.check_gate_filter_polarity().ok
-    _replace(scratch_tree / ".github/workflows/checks.yml", "          predicate-quantifier: 'every'\n", "")
-    result = ci_infra.check_gate_filter_polarity()
-    assert not result.ok and "checks.yml" in result.detail and "predicate-quantifier: every" in result.detail, (
-        result.detail
-    )
 
 
 def test_automerge_gate_lockstep_fails_when_the_verdict_skips_drafts(scratch_tree):

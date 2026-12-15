@@ -359,7 +359,6 @@ REGISTRY: tuple[Check, ...] = (
     _check("ui-page-colours", web_ui.check_ui_page_colours),
     _check("ui-image-budget", web_ui.check_ui_image_budget),
     _check("deploy-filter-lockstep", ci_infra.check_deploy_filter_lockstep),
-    _check("gate-filter-polarity", ci_infra.check_gate_filter_polarity),
     _check("workflows-parse", ci_infra.check_workflows_parse),
     _check("job-schedule-lockstep", ci_infra.check_job_schedule_lockstep),
     _check("runtime-secrets", ci_infra.check_runtime_secrets),

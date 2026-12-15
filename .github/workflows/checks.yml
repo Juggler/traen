@@ -54,9 +54,9 @@ jobs:
       tree: ${{ steps.tier.outputs.tree }}
     steps:
       # The whole history, without file contents: the token leaves with the checkout, so no later
-      # step can fetch, and both filters compare with a commit before this one (the last deployed,
-      # or the push's `before`). paths-filter fetches a base it lacks and fails without a token
-      # (2026-11-27, the first push after #900); a tree diff needs commits and trees only.
+      # step can fetch, and the deploy filter and the tier compare with a commit before this one (the
+      # deployed one, `main`, or the push's `before`). paths-filter fetches a base it lacks and fails
+      # without a token (2026-11-27, the first push after #900); a tree diff needs commits and trees only.
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
@@ -81,8 +81,7 @@ jobs:
             sha=
           fi
           echo "base=$sha" >> "$GITHUB_OUTPUT"
-      # Only a push or a PR has a diff; a trigger added later needs its own line in the outputs
-      # above, or its `gate` renders empty and the run takes the fast tier.
+      # Only a push or a PR has a diff; a trigger added later needs its own clause in `app` above.
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         id: filter
         if: github.event_name == 'push' || github.event_name == 'pull_request'
@@ -102,48 +101,40 @@ jobs:
               - 'cron/**'
               - 'Dockerfile'
               - '.dockerignore'
-      # `gate` is default-deny and needs its own step: a filter ORs its patterns by default, so
-      # `'**'` plus `!` exclusions matches every file unless `predicate-quantifier: every` makes a
-      # file match ALL of them (#170 shipped without it and `gate` was always true). The quantifier
-      # is step-wide and `app` must stay OR, hence two steps (gate-filter-polarity holds both).
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
-        id: gatefilter
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
-        with:
-          predicate-quantifier: 'every'
-          # Everything is gate-relevant unless listed here as prose nothing in the suite reads
-          # (tests/traen/scripts/test_ci_gate_filter.py holds which). The guards run in both tiers,
-          # so a path only a guard reads may be listed;
-          # a path the suite reads may not. `**` covers dotted paths (picomatch `dot: true`).
-          filters: |
-            gate:
-              - '**'
-              - '!README.md'
-              - '!CLAUDE.md'
-              - '!AGENTS.md'
-              - '!WORKLOG.md'
-              - '!science/**'
-      # GATE: a dispatch and the nightly run the full gate (no diff), and so does a run that deploys:
-      # on a push `app` can reach back past this push (the `deployed` step), and a prose-only push
-      # that ships an earlier image change must run the suite on that tree first. On one diff `app`
-      # implies `gate` anyway (gate-filter-polarity: no inert path is a deploy path).
-      # Full when GATE says so, except on a push to main whose tree is byte-identical to one its
-      # PR's green run already tested (scripts/ci/pr_tested_tree.sh; `repo-harness` uploads the
-      # tree a PR run tested). In September 2026 the push runs re-tested a just-passed PR on every
-      # merge, 42% of all CI minutes. Two green PRs that conflict once squashed make a tree neither
-      # tested, so that case always runs the full suite. Any doubt in the lookup means full.
+      # The whole gate, unless every file this PR or push changes is prose the suite never reads
+      # (PROSE: a path only a guard reads may be listed, since the guards run in both tiers; a path
+      # the suite or the image reads may not). The diff is the PR merged into `main` (HEAD^1..HEAD),
+      # or the push's own (`before`). A run that deploys is always full: on a push `app` reaches back
+      # past this push (the `deployed` step), and a prose-only push that ships an earlier image change
+      # must run the suite on that tree first. A dispatch has no diff, and any doubt means full.
+      # Then, on a push to main whose tree is byte-identical to one its PR's green run already tested
+      # (scripts/ci/pr_tested_tree.sh; `repo-harness` uploads the tree a PR run tested), the fast
+      # tier. In September 2026 the push runs re-tested a just-passed PR on every merge, 42% of all
+      # CI minutes. Any doubt in that lookup means full.
       - name: Choose the tier (the whole gate, or ruff and the guards)
         id: tier
         env:
-          GATE: ${{ (github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && 'true' || steps.filter.outputs.app == 'true' && 'true' || steps.gatefilter.outputs.gate }}
+          APP: ${{ steps.filter.outputs.app }}
           EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
         run: |
           set -uo pipefail
-          full="$GATE"
+          PROSE='^(README\.md|CLAUDE\.md|AGENTS\.md|WORKLOG\.md|science/.+)$'
           tree=$(git rev-parse 'HEAD^{tree}')
+          case "$EVENT" in
+            pull_request) base='HEAD^1' ;;
+            push) base=$BEFORE ;;
+            *) base= ;;
+          esac
+          full=true
+          if [ "$APP" != true ] && [ -n "$base" ] && changed=$(git diff --no-renames --name-only "$base" HEAD) \
+             && [ -n "$changed" ] && ! grep -qvE "$PROSE" <<< "$changed"; then
+            full=false
+            echo "Only prose the suite never reads changed: this run takes ruff and the guards."
+          fi
           if [ "$full" = "true" ] && [ "$EVENT" = "push" ]; then
             if tested_in=$(bash scripts/ci/pr_tested_tree.sh "$tree"); then
               full=false
