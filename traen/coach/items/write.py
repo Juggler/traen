@@ -64,7 +64,7 @@ from traen.db.scoped import bound_lock_wait
 from traen.db.session import session_scope
 from traen.interactions.input_log import InputMoved, input_mark, input_news
 from traen.plan.dates import iso_week_of, session_date, week_span
-from traen.plan.items_read import StoredItems, revision_count
+from traen.plan.items_read import StoredItems, revision_count, set_phases
 from traen.plan.revision import NEW, item_token, normalize, stale_reason
 from traen.schemas.anchor_names import AnchorName
 from traen.schemas.plan_items import (
@@ -82,10 +82,12 @@ from traen.schemas.plan_items import (
     ThresholdMeasure,
     canonical,
     clip,
+    is_item_id,
     item_texts,
     load_item_yaml,
     parse_item,
 )
+from traen.schemas.plan_vocabulary import is_session_id
 from traen.schemas.storable import CANNOT_BE_STORED, storable
 from traen.timezone import athlete_today
 
@@ -181,14 +183,10 @@ REPAIRS: dict[str, str] = {
 }
 
 
-#: An item's and a session's id shape (a write id's is ``coach_models.WRITE_ID``).
-_ID_SHAPES = re.compile(r"i_[a-z0-9]{12}|s_[a-z0-9]{10}")
-
-
 def shown_id(value: object) -> str:
     """An id as a refusal may echo it: as sent when it has the shape of an item, write or session id,
     else "the id" (the caller's text is never quoted at length)."""
-    shaped = isinstance(value, str) and (_ID_SHAPES.fullmatch(value) or WRITE_ID.fullmatch(value))
+    shaped = is_item_id(value) or is_session_id(value) or (isinstance(value, str) and WRITE_ID.fullmatch(value))
     return value if shaped else "the id"
 
 
@@ -306,13 +304,19 @@ def parsed_row(row: PlanItem) -> ItemFormat:
         raise refuse(Fault(code="FORMAT", message=no_longer_reads("the stored item", exc)), item_id=row.id) from None
 
 
-def stored_content(row: PlanItem) -> dict:
-    """A stored item's canonical content, read again through its format so a field the format gained
-    since compares as its default; as stored when it no longer parses."""
+def canonical_of(content: dict) -> dict:
+    """Stored content (an item's or a revision's) in its canonical form, read again through its format so a
+    field the format gained since compares as its default; as stored when it no longer parses. The form
+    every comparison of stored content takes, the undo's too."""
     try:
-        return canonical(parse_item({**row.content, "kind": row.kind, "status": row.status}))
+        return canonical(parse_item(content))
     except ValidationError:
-        return dict(row.content)
+        return dict(content)
+
+
+def stored_content(row: PlanItem) -> dict:
+    """A stored item's canonical content (:func:`canonical_of`), its kind and status read off its row."""
+    return canonical_of({**row.content, "kind": row.kind, "status": row.status})
 
 
 def reason_links(session: Session, reason: str) -> list[dict] | None:
@@ -388,18 +392,6 @@ def week_holders(session: Session) -> dict[str, str]:
         select(PlanItem.week_key, PlanItem.id).where(PlanItem.week_key.is_not(None))).all())
 
 
-def set_phases(session: Session) -> dict[str, checks.PhaseSpan]:
-    """The athlete's stored phases with status ``set``, by id."""
-    out: dict[str, checks.PhaseSpan] = {}
-    for row in session.execute(select(PlanItem).where(PlanItem.kind == "phase", PlanItem.status == "set")).scalars():
-        try:
-            phase = parse_item({**row.content, "kind": row.kind, "status": row.status})
-        except ValidationError:
-            continue
-        out[row.id] = checks.PhaseSpan(id=row.id, starts_on=phase.starts_on, ends_on=phase.ends_on)
-    return out
-
-
 class Placed(BaseModel):
     """One item as a write (or an undo) will leave it: its index in the call (None for an undo's),
     its id, its content."""
@@ -435,7 +427,8 @@ def after_call_fault(session: Session, placed: Sequence[Placed]) -> tuple[Fault,
                 f"week {p.item.week} is already item {holder}; read it with plan_items(ids=[\"{holder}\"]) and "
                 "write that item with its base_revision")), p
         weeks[p.item.week] = p.item_id
-    phases = set_phases(session)
+    phases = {phase.id: checks.PhaseSpan(id=phase.id, starts_on=phase.starts_on, ends_on=phase.ends_on)
+              for phase in set_phases(session)}
     for p in placed:
         if p.item.kind == "phase":
             phases.pop(p.item_id, None)
@@ -463,7 +456,6 @@ class _Prepared(BaseModel):
     item_id: str | None = None
     before: dict | None = None
     state: ItemState | None = None
-    existing: str | None = None
 
 
 #: At most this many of a format error's lines are named, and a line is cut at this length: a refusal
@@ -557,43 +549,49 @@ def _span(content: dict, kind: str) -> tuple[date, date]:
 
 def _dependants(session: Session, prepared: Sequence[_Prepared], today: date) -> list[Dependant]:
     """For each goal whose ``on`` and each phase whose ``starts_on`` or ``ends_on`` this write
-    changes: the week items in the old and new spans, and for a phase the sessions in either span
-    from today on. Nothing is stored for the mark (the brief derives it)."""
-    out: list[Dependant] = []
+    changes: the open week items in the old and new spans (a withdrawn week only keeps its key), and
+    for a phase the sessions in either span from today on. Nothing is stored for the mark (the brief
+    derives it)."""
+    moved: list[tuple[_Prepared, list[tuple[date, date]]]] = []
     for p in prepared:
         if p.before is None or p.state != "updated" or p.item.kind not in ("goal", "phase"):
             continue
         after = canonical(p.item)
         fields = ("on",) if p.item.kind == "goal" else ("starts_on", "ends_on")
-        if all(p.before.get(name) == after.get(name) for name in fields):
-            continue
-        spans = [_span(p.before, p.item.kind), _span(after, p.item.kind)]
-        for week_key, week_id in sorted(week_holders(session).items()):
-            monday, sunday = week_span(week_key)
-            if any(monday <= end and start <= sunday for start, end in spans):
-                out.append(Dependant(parent=p.item_id, kind="week", id=week_id))
+        if any(p.before.get(name) != after.get(name) for name in fields):
+            moved.append((p, [_span(p.before, p.item.kind), _span(after, p.item.kind)]))
+    if not moved:
+        return []
+    weeks = [(week_id, *week_span(week_key)) for week_key, week_id in session.execute(
+        select(PlanItem.week_key, PlanItem.id).where(PlanItem.week_key.is_not(None), PlanItem.is_open.is_(True))
+        .order_by(PlanItem.week_key)).all()]
+    sessions = _sessions_from(session, today) if any(p.item.kind == "phase" for p, _ in moved) else {}
+    out: list[Dependant] = []
+    for p, spans in moved:
+        out += [Dependant(parent=p.item_id, kind="week", id=week_id) for week_id, monday, sunday in weeks
+                if any(monday <= end and start <= sunday for start, end in spans)]
         if p.item.kind == "phase":
-            out += _sessions_in(session, p.item_id, spans, today)
+            out += [Dependant(parent=p.item_id, kind="session", id=session_id, on=day)
+                    for session_id, day in sessions.items() if any(start <= day <= end for start, end in spans)]
     return out
 
 
-def _sessions_in(session: Session, parent: str, spans: Sequence[tuple[date, date]],
-                 today: date) -> list[Dependant]:
-    """The stored sessions dated in any of ``spans`` from ``today`` on, read from today's week on.
+def _sessions_from(session: Session, today: date) -> dict[str, date]:
+    """The stored sessions dated from ``today`` on, by id, each with its day, read from today's week on.
 
     ``day`` is free text in storage, so a row no date can be read from is left out with a warning:
     it can name no span, and one such row must never refuse the athlete's edit of a phase."""
     rows = session.execute(select(PlanSession.id, PlanSession.iso_week, PlanSession.day).where(
         PlanSession.iso_week >= iso_week_of(today), PlanSession.day.is_not(None)).order_by(PlanSession.id)).all()
-    out: list[Dependant] = []
+    out: dict[str, date] = {}
     for row in rows:
         try:
             day = session_date(row.iso_week, row.day)
         except ValueError:
             logger.warning("plan_items.session_day_unreadable", session_id=row.id)
             continue
-        if day >= today and any(start <= day <= end for start, end in spans):
-            out.append(Dependant(parent=parent, kind="session", id=row.id, on=day))
+        if day >= today:
+            out[row.id] = day
     return out
 
 
@@ -627,6 +625,8 @@ def _open_texts(session: Session, skip: set[str]) -> dict[str, str]:
 
 def _warnings(session: Session, written: Sequence[_Prepared], print_measure: MeasurePrint,
               today: date) -> list[ItemWarning]:
+    if not written:
+        return []
     texts = [text for p in written for _path, text in item_texts(p.item)]
     anchors = _anchors_shown(session, print_measure, today) if any(
         ch.isdigit() for text in texts for ch in text) else []
@@ -689,8 +689,10 @@ def put_items(
     repeated = sorted({item_id for item_id in ids if ids.count(item_id) > 1})
     if repeated:
         raise refuse(Fault(code="FORMAT", message=f"{', '.join(repeated)} appears more than once in the call"))
-    new_weeks = [p.item.week for p in prepared if p.item.kind == "week" and p.item.id is None]
-    twice = sorted({week for week in new_weeks if new_weeks.count(week) > 1})
+    # Every week item of the call, created or moved, so a clash inside the call is never answered as a stored
+    # week's (after_call_fault's STALE_ITEM names a committed holder only).
+    weeks = [p.item.week for p in prepared if p.item.kind == "week"]
+    twice = sorted({week for week in weeks if weeks.count(week) > 1})
     if twice:
         raise refuse(Fault(code="FORMAT", message=(
             f"two week items for {', '.join(twice)} in one call; one week item per ISO week")))
@@ -725,13 +727,14 @@ def put_items(
                 if item.kind not in stored_by_kind:
                     stored_by_kind[item.kind] = {
                         _canonical_key(stored_content(row)): row.id
-                        for row in s.execute(select(PlanItem).where(PlanItem.kind == item.kind)).scalars()
+                        for row in s.execute(
+                            select(PlanItem).where(PlanItem.kind == item.kind).order_by(PlanItem.id)).scalars()
                         if row.id not in updating  # matched against what is stored, not what this call replaces
                     }
                 key = _canonical_key(canonical(item))
                 match = stored_by_kind[item.kind].get(key) or created_keys.get((item.kind, key))
                 if match is not None:
-                    p.item_id, p.state, p.existing = match, "existing", match
+                    p.item_id, p.state = match, "existing"
                     continue
                 p.item_id, p.state = new_item_id(), "created"
                 created_keys[(item.kind, key)] = p.item_id
@@ -785,7 +788,9 @@ def put_items(
 
         # ── the call: confirm, reason ──
         confirmed = list(dict.fromkeys(confirm))
-        unknown = sorted(set(confirmed) - set(checks.known_items(s, confirmed)))
+        confirm_rows = {row.id: row for row in s.execute(
+            select(PlanItem).where(PlanItem.id.in_(confirmed))).scalars()} if confirmed else {}
+        unknown = sorted(set(confirmed) - confirm_rows.keys())
         if unknown:
             raise refuse(Fault(code="UNKNOWN_ID", message=(
                 f"confirm names {', '.join(shown_id(i) for i in unknown)}, no item of this plan")))
@@ -795,9 +800,8 @@ def put_items(
         warnings = _warnings(s, writing, print_measure, today)
         confirming = [item_id for item_id in confirmed if item_id not in {p.item_id for p in writing}]
         landings = [Landing(item_id=p.item_id, item=p.item, exists=p.state == "updated") for p in writing]
-        for item_id in confirming:
-            row = s.execute(select(PlanItem).where(PlanItem.id == item_id)).scalar_one()
-            landings.append(Landing(item_id=item_id, exists=True, item=parsed_row(row)))
+        landings += [Landing(item_id=item_id, exists=True, item=parsed_row(confirm_rows[item_id]))
+                     for item_id in confirming]
         write_id: str | None = None
         stamped: dict[str, tuple[int, dict | None]] = {}
         if landings:

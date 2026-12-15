@@ -52,12 +52,12 @@ history counted among the rest (:func:`_index_counts`). A cut index is never lon
 prints in its place where it is no longer (:func:`_index_cut`), and the index's cut is made only where it shortens
 the brief, its name in part 1 counted. **The last step then spends the room left under ``max_chars`` on the index**
 (WORKLOG D280): the history counted apart, then the counted items' lines back, newest first (``updated_at``, then
-id), each while the brief still fits, printed in the index's order, the older ones still counted; the brief never
-passes ``max_chars`` for it. Part 1 names the index's cut by what the index printed: :data:`INDEX_NEWEST` once a
-line came back, not at all once it printed whole (the cut note without it, none when no other cut is named; the
-fallback's note without its index clause, :func:`_left_out_said`). The fallback prints parts 1 to 4, the goals
-one line each and the current phase without its method where they fit (the owner's 24,000 is there so the
-dose does not push goals and phase out, D200), part 7 (its resolved injuries cut), what falls due in the
+id), as many as the brief fits (each number of them weighed), printed in the index's order, the older ones still
+counted; the brief never passes ``max_chars`` for it. Part 1 names the index's cut by what the index printed:
+:data:`INDEX_NEWEST` once a line came back, not at all once it printed whole (the cut note without it, none when no
+other cut is named; the fallback's note without its index clause, :func:`_left_out_said`). The fallback prints
+parts 1 to 4, the goals one line each and the current phase without its method where they fit (the owner's 24,000
+is there so the dose does not push goals and phase out, D200), part 7 (its resolved injuries cut), what falls due in the
 next 14 days and the index counts; part 1 then says what it left out (:data:`LEFT_OUT_KEPT_AIMS`, else
 :data:`LEFT_OUT`; the ``_UNREAD`` forms when neither the dose part nor the block was read, since the week
 items' role and hours then went too), so a cut brief never reads as an empty plan.
@@ -88,8 +88,8 @@ from traen.db.coach_models import PlanRevision, PlanSession
 from traen.db.plan_item_models import PlanItem, PlanItemRevision
 from traen.db.tool_call_models import ToolCall
 from traen.interactions.input_log import INPUT_SLACK, input_mark, inputs_since
-from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday
-from traen.plan.items_read import StoredItems, phase_holding, revision_count
+from traen.plan.dates import iso_week_of, monday_of, session_date, week_monday, week_span
+from traen.plan.items_read import StoredItems, latest_stamps, phase_holding, revision_count
 from traen.schemas.plan_items import (
     NOT_STATED,
     RETIRED_KINDS,
@@ -325,13 +325,8 @@ class _Context:
                     self.unreadable_closed += 1
                 continue
             self.items[row.id] = _Item(row, item)
-        stamped = session.execute(
-            select(PlanItemRevision.item_id, PlanItemRevision.measures)
-            .where(PlanItemRevision.measures.is_not(None))
-            .distinct(PlanItemRevision.item_id)
-            .order_by(PlanItemRevision.item_id, PlanItemRevision.revision.desc())
-        ).all()
-        self.stamps: dict[str, dict] = {item_id: measures for item_id, measures in stamped}
+        #: The open items' latest stamps: only an open item's measures print (the goals, the hypotheses, the drift).
+        self.stamps = latest_stamps(session, [i.id for i in self.items.values() if i.is_open])
         self.shown: set[str] = set()
         self._printed: dict[str, dict] = {}
         phase = phase_holding((i.item for i in self.of_kind("phase", open_only=True)), today)
@@ -442,8 +437,10 @@ def _value_words(value: dict | None) -> str:
     if value.get("measure") == "w_per_kg":
         weight = value.get("weight") or {}
         ratio = w_per_kg_text(value["w_per_kg"]) if value.get("w_per_kg") is not None else "no ratio"
-        return (f"{ratio} · {value.get('anchor')} {_threshold_text(value.get('threshold') or {})} · weight "
-                f"{weight.get('mean_kg')} kg n {weight.get('n', 0)}")
+        # With no mean weight the printer says what is missing (``print_w_per_kg``).
+        weighed = (f"weight {weight['mean_kg']} kg n {weight.get('n', 0)}" if weight.get("mean_kg") is not None
+                   else value.get("missing") or "no weight")
+        return f"{ratio} · {value.get('anchor')} {_threshold_text(value.get('threshold') or {})} · {weighed}"
     return _clip("; ".join(_flat(value)), 240)
 
 
@@ -891,17 +888,24 @@ def drift_gaps(ctx: _Context) -> list[str]:
     return out
 
 
-def _changed_at(ctx: _Context, entry: _Item) -> dt.datetime | None:
-    """When a goal's day or a phase's dates last changed: the ts of the latest revision whose dates
-    differ from the revision before it; None when they never changed."""
-    fields = ("on",) if entry.kind == "goal" else ("starts_on", "ends_on")
+#: A parent's dates: what a goal's day or a phase's span is read from.
+_PARENT_DATES = {"goal": ("on",), "phase": ("starts_on", "ends_on")}
+
+
+def _dates_changed_at(ctx: _Context, parents: list[_Item]) -> dict[str, dt.datetime]:
+    """When each goal's day or phase's dates last changed, by id: the ts of the latest revision whose
+    dates differ from the revision before it; a parent whose dates never changed is absent."""
+    kinds = {entry.id: entry.kind for entry in parents}
+    if not kinds:
+        return {}
     revisions = ctx.session.execute(
-        select(PlanItemRevision.content, PlanItemRevision.ts).where(PlanItemRevision.item_id == entry.id)
-        .order_by(PlanItemRevision.revision)).all()
-    changed: dt.datetime | None = None
-    for (before, _), (after, ts) in zip(revisions, revisions[1:], strict=False):
-        if any(before.get(name) != after.get(name) for name in fields):
-            changed = ts
+        select(PlanItemRevision.item_id, PlanItemRevision.content, PlanItemRevision.ts)
+        .where(PlanItemRevision.item_id.in_(sorted(kinds)))
+        .order_by(PlanItemRevision.item_id, PlanItemRevision.revision)).all()
+    changed: dict[str, dt.datetime] = {}
+    for (item_id, before, _), (next_id, after, ts) in zip(revisions, revisions[1:], strict=False):
+        if item_id == next_id and any(before.get(name) != after.get(name) for name in _PARENT_DATES[kinds[item_id]]):
+            changed[item_id] = ts
     return changed
 
 
@@ -915,20 +919,22 @@ def _written_before_parent(ctx: _Context) -> list[str]:
     """Week items in a parent's span and a phase's sessions from today on, last written before the
     parent's dates changed (a ``confirm`` clears the mark)."""
     out: list[str] = []
-    parents = ctx.of_kind("goal", open_only=True) + ctx.of_kind("phase", open_only=True)
-    for parent in sorted(parents, key=lambda e: e.id):
-        changed = _changed_at(ctx, parent)
+    parents = sorted(ctx.of_kind("goal", open_only=True) + ctx.of_kind("phase", open_only=True), key=lambda e: e.id)
+    changed_at = _dates_changed_at(ctx, parents)
+    weeks = sorted(((e, *week_span(e.item.week)) for e in ctx.of_kind("week", open_only=True)), key=lambda w: w[0].id)
+    moved_phase = any(parent.kind == "phase" for parent in parents if parent.id in changed_at)
+    sessions = _sessions_from_today(ctx) if moved_phase else {}
+    for parent in parents:
+        changed = changed_at.get(parent.id)
         if changed is None:
             continue
         start, end = _span_of(parent)
-        stale = [e for e in ctx.of_kind("week", open_only=True)
-                 if week_monday(e.item.week) <= end and start <= week_monday(e.item.week) + dt.timedelta(days=6)
-                 and e.updated_at < changed]
         on = athlete_day(changed).isoformat()
-        for e in sorted(stale, key=lambda e: e.id):
-            out.append(f"{e.id} {e.kind} was last written before {parent.id}'s dates changed ({on})")
+        for e, monday, sunday in weeks:
+            if monday <= end and start <= sunday and e.updated_at < changed:
+                out.append(f"{e.id} {e.kind} was last written before {parent.id}'s dates changed ({on})")
         if parent.kind == "phase":
-            out += _sessions_before(ctx, parent, start, end, changed)
+            out += _sessions_before(ctx, parent, sessions, start, end, changed)
     return out
 
 
@@ -938,7 +944,8 @@ def _instant(text: str) -> dt.datetime:
     return naive_utc(dt.datetime.fromisoformat(text))
 
 
-def _sessions_before(ctx: _Context, parent: _Item, start: dt.date, end: dt.date, changed: dt.datetime) -> list[str]:
+def _sessions_from_today(ctx: _Context) -> dict[str, dt.date]:
+    """The stored sessions of today's week on, by id, each with its day."""
     sessions: dict[str, dt.date] = {}
     for row in ctx.session.execute(select(PlanSession.id, PlanSession.iso_week, PlanSession.day).where(
             PlanSession.iso_week >= iso_week_of(ctx.today), PlanSession.day.is_not(None))).all():
@@ -946,6 +953,11 @@ def _sessions_before(ctx: _Context, parent: _Item, start: dt.date, end: dt.date,
             sessions[row.id] = session_date(row.iso_week, row.day)
         except ValueError:  # a stored day no date can be read from names no span (the write logs it)
             continue
+    return sessions
+
+
+def _sessions_before(ctx: _Context, parent: _Item, sessions: dict[str, dt.date], start: dt.date, end: dt.date,
+                     changed: dt.datetime) -> list[str]:
     inside = sorted(sid for sid, day in sessions.items() if day >= ctx.today and start <= day <= end)
     if not inside:
         return []
@@ -1047,7 +1059,8 @@ def last_changes(ctx: _Context) -> list[str]:
         select(PlanItemRevision.write_id, PlanItemRevision.item_id, PlanItemRevision.reason, PlanItemRevision.ts,
                PlanItem.kind)
         .join(PlanItem, PlanItem.id == PlanItemRevision.item_id)
-        .order_by(PlanItemRevision.ts.desc(), PlanItemRevision.item_id).limit(CHANGES_SHOWN)).all()
+        .order_by(PlanItemRevision.ts.desc(), PlanItemRevision.item_id, PlanItemRevision.revision.desc())
+        .limit(CHANGES_SHOWN)).all()
     out: list[str] = []
     for write_id, item_id, reason, ts, kind in rows:
         entry = ctx.items.get(item_id)
@@ -1490,11 +1503,12 @@ def build_brief(
         if not uncut:
             whole_index = len(_section("index", index(ctx)))
             outside = len(text) - len(_section("index", printed)) - _line_chars(settled)
+            # Every grade is weighed: the length is not monotonic in the grade (the last drops the count line,
+            # and an index printed whole drops part 1's index clause), so the largest that fits is kept.
             chosen = None
             for newest, size in enumerate(_grade_sizes(ctx)):
-                if outside + min(size, whole_index) + _line_chars(told(whole_index <= size, newest)) > max_chars:
-                    break
-                chosen = newest
+                if outside + min(size, whole_index) + _line_chars(told(whole_index <= size, newest)) <= max_chars:
+                    chosen = newest
             while chosen is not None:
                 trial, said = draft(chosen)
                 if len(trial) <= max_chars:

@@ -44,6 +44,7 @@ from traen.db.plan_item_models import PlanItem
 from traen.plan.dates import monday_of
 from traen.plan.validation import interval_pattern
 from traen.schemas.plan_items import (
+    ITEM_ID_PATTERN,
     MEASURE_NAMES,
     NOT_STATED,
     PHASE_MAX_DAYS,
@@ -51,6 +52,7 @@ from traen.schemas.plan_items import (
     VERDICT_STATUSES,
     VERDICT_TEXTS,
     ItemFormat,
+    is_item_id,
     item_texts,
     measure_faults,
     missing_texts,
@@ -66,8 +68,8 @@ Code = Literal[
 ]
 WarningCode = Literal["RESTATES_THRESHOLD", "INTERVAL_PATTERN", "DUPLICATE_TEXT"]
 
-_ITEM_ID = re.compile(r"^i_[a-z0-9]{12}$")
-_ITEM_ID_TOKEN = re.compile(r"(?<!\w)i_[a-z0-9]{12}(?!\w)")
+#: An item id standing as its own token in a text (as ``plan_vocabulary``'s session id token).
+_ITEM_ID_TOKEN = re.compile(rf"(?<!\w){ITEM_ID_PATTERN.strip('^$')}(?!\w)")
 
 
 class Fault(BaseModel):
@@ -203,7 +205,7 @@ def _refs(model: BaseModel, fields: tuple[str, ...]) -> Iterator[str]:
 def ref_ids(item: ItemFormat, fields: tuple[str, ...]) -> tuple[list[str], list[str]]:
     """The item ids and session ids ``item`` names in ``fields``, each once, in order."""
     refs = list(dict.fromkeys(_refs(item, fields)))
-    return [ref for ref in refs if _ITEM_ID.match(ref)], [ref for ref in refs if is_session_id(ref)]
+    return [ref for ref in refs if is_item_id(ref)], [ref for ref in refs if is_session_id(ref)]
 
 
 def known_sessions(session: Session, ids: Iterable[str]) -> set[str]:
@@ -246,7 +248,8 @@ def reason_refs(session: Session, reason: str, *, creating: Iterable[str] = ()) 
         return ReasonRefs()
     known = known_sessions(session, sessions) | (set(creating) & set(sessions))
     known_ids = known_items(session, items)
-    named = sorted([*sessions, *items], key=reason.find)
+    # By where each id stands as a word: ``reason.find`` would also find it inside a longer word.
+    named = sorted([*sessions, *items], key=lambda token: re.search(rf"(?<!\w){token}(?!\w)", reason).start())
     return ReasonRefs(
         links=[{"kind": "item" if token in items else "session", "id": token} for token in named],
         unknown_sessions=[token for token in sessions if token not in known],
@@ -337,7 +340,7 @@ def closing_dated(before: dict, after: dict, *, kind: str) -> Fault | None:
 def verdict_rewritten(before: dict, after: dict, *, kind: str) -> Fault | None:
     """``VERDICT_REWRITTEN`` when a concluded hypothesis has its status or outcome changed. (An undo of
     the write that closed it may reopen it: the undo's own exemption.)"""
-    if kind not in VERDICT_TEXTS or before.get("status") == "open":
+    if before.get("status") not in VERDICT_STATUSES.get(kind, ()):  # open or withdrawn: no verdict
         return None
     changed = [name for name in ("status", VERDICT_TEXTS[kind]) if before.get(name) != after.get(name)]
     if changed:
@@ -416,7 +419,7 @@ def restates_threshold(item: ItemFormat, anchors: Iterable[AnchorShown]) -> list
         for anchor in anchors:
             target = _number(anchor.display_value)
             pattern = _UNIT_PATTERNS.get(
-                anchor.display_unit, rf"(?<![\d.]){_NUMBER}\s*{re.escape(anchor.display_unit)}")
+                anchor.display_unit, rf"(?<![\d.]){_NUMBER}\s*{re.escape(anchor.display_unit)}(?!\w)")
             if not target:
                 continue
             for match in re.finditer(pattern, text, re.IGNORECASE):
