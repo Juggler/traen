@@ -30,7 +30,7 @@ record froze that as the planned load (2026-10-04's first-Sunday audit).
 
 from __future__ import annotations
 
-from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT, METRIC_FOR_OF
+from traen.analytics.audit.constants import DEFAULT_REFERENCE_FOR_SPORT
 from traen.analytics.forecast.models import (
     AUTHORED_DURATION,
     NO_DURATION,
@@ -43,6 +43,7 @@ from traen.enums import SportType
 from traen.intensity_resolver import (
     IntensityTarget,
     anchor_value,
+    anchor_zone_key,
     intensity_fraction,
     offset_resolvable,
 )
@@ -451,7 +452,10 @@ def load_basis(bout: PlannedBout, reason: str | None) -> str:
         return "rpe" if authored_rpe(bout.rpe_min, bout.rpe_max) is not None else "open"
     if "open_fallback" in reasons:
         return "open"
-    metric = METRIC_FOR_OF.get(bout.intensity_of or "", ("", "open"))[1]
+    try:
+        metric = anchor_zone_key(bout.intensity_of or "")[1]
+    except KeyError:
+        return "open"
     return "hr" if metric == "heart_rate" else metric
 
 

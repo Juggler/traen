@@ -5,8 +5,11 @@ from __future__ import annotations
 import datetime as dt
 from collections.abc import Callable
 
+from traen.enums import SportType
 from traen.plan.dates import session_date
 from traen.plan.schema import PlannedSession, WeekFile
+from traen.schemas.interval_adherence import PlannedBout
+from traen.transformers.plan_flattener import flatten_plan
 
 #: The ``(profile, zone_sets)`` one session is read on: the dated audit's, by the session's date
 #: (``prediction.snapshot.DayInputs``). A builder handed none reads every session on its own
@@ -35,18 +38,16 @@ def session_minutes(session: PlannedSession) -> float:
     so such a session reaches the store).
 
     Without the guard this raised `TypeError` and took the WHOLE audit report
-    down — availability, ramp, recovery and spacing all call this, and
-    `distribution.py` was the only caller that guarded. One live session
-    (2026-W30) had an unresolved duration, so `plan_audit` for that week
-    returned nothing at all.
+    down: the ramp, recovery, distribution and the projected baseline's exposures all
+    call this. One live session (2026-W30) had an unresolved duration, so `plan_audit`
+    for that week returned nothing at all.
 
     Zero is not a claim that the session is free, so a total built on it says it is a
     lower bound: the week's ``DURATION_UNRESOLVED`` note (``dated._week_audit``) names
     the sessions it counts as 0.
 
     The ``other`` sport has no ``general_info`` at all — its prescription carries
-    a flat ``duration_minutes`` (the plan validator's own rule,
-    ``_session_duration_minutes``). Reading ``general_info`` unguarded raised
+    a flat ``duration_minutes`` (:func:`planned_minutes`). Reading ``general_info`` unguarded raised
     ``AttributeError`` from every audit section and, through the week writer's
     availability fit (gone since WP29 step 6c), refused to author ANY week holding a yoga
     or mobility session into a plan with a declared budget (found by #307's fixture).
@@ -76,6 +77,13 @@ def unresolved_duration(session: PlannedSession) -> bool:
     "this day holds nothing" from "this day holds something of unknown size".
     """
     return planned_minutes(session) is None
+
+
+def session_bouts(session: PlannedSession) -> list[PlannedBout]:
+    """The session's flattened bouts (``plan_flattener.flatten_plan``); none without a
+    ``session_structure`` (strength, ``other``, a structureless endurance session)."""
+    structure = session.prescription.model_dump().get("session_structure")
+    return flatten_plan(SportType(session.sport), structure) if structure else []
 
 
 def workout_type(session: PlannedSession) -> str | None:

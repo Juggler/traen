@@ -924,7 +924,7 @@ def intensity_done_line(
 
 
 #: The load anchors ``anchors`` names, in order: ``audit.anchors.OF_TO_ANCHOR``'s five, run, bike and swim.
-LOAD_ANCHORS: tuple[AnchorId, ...] = tuple(anchor for _, anchor in OF_TO_ANCHOR.values())
+LOAD_ANCHORS: tuple[AnchorId, ...] = tuple(OF_TO_ANCHOR.values())
 #: The recorded and the planned bases :func:`calibration_text` names on each side, the rest counted together.
 SHOWN_BASES = 2
 

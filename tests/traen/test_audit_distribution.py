@@ -327,6 +327,48 @@ def test_an_offset_0_90_to_0_95_of_css_reads_tempo_and_mid():
     assert swim.mid_minutes == pytest.approx(2000 / (1.3 * (100 / 1.3) / (100 / 1.3 + 5)) / 60, abs=0.1)
 
 
+#: "8 x 200 on 3:25": the send-off is the clock of each rep, its swim and the rest the clock leaves.
+_SEND_OFF_STRUCTURE = (
+    "        - type: repeat\n"
+    "          name: main set\n"
+    "          repeat: {count: 8, send_off_seconds: 205}\n"
+    "          children:\n"
+    "            - type: segment\n"
+    "              intent: work\n"
+    "              name: '200'\n"
+    "              prescription: {mode: distance, distance_meters: 200}\n"
+    "              targets: {intensity: {zone: Threshold, of: css}}\n"
+)
+
+
+@pytest.mark.parametrize("profile", [{"css": 100 / 90}, {}], ids=["css", "no-css"])
+def test_a_send_off_set_counts_the_minutes_the_write_stored(profile):
+    """The distribution times a send-off set as the write does (WORKLOG D178): with a CSS each
+    rep's swim at its pace and the rest the clock leaves in the lowest band, as the same set with
+    explicit rest steps reads; without one the whole send-off in the rep's zone. It ignored the
+    send-off, so the rest (or, with no CSS, the whole set) read as unresolved minutes."""
+    from traen.analytics.forecast.estimator import minutes_to_store
+
+    def session(minutes: float) -> str:
+        return endurance_session(sport="swim", day="wed", minutes=minutes, workout_type="threshold_css",
+                                 sid="s_dist000017", structure_yaml=_SEND_OFF_STRUCTURE)
+
+    (planned,) = parse_week_text(week_yaml(_ISO, [session(40)])).sessions
+    stored = minutes_to_store(planned, profile, {})
+    assert stored == pytest.approx(8 * 205 / 60, abs=0.05)
+    section = _build([session(stored)], profile=profile)
+    (swim,) = section.sports
+    assert swim.unresolved_minutes == 0.0 and swim.fallback_minutes == 0.0
+    assert swim.low_minutes + swim.mid_minutes == pytest.approx(stored, abs=0.1)
+    if profile:
+        # 200 m at Threshold's 0.985 of CSS (1:30/100 m) is 182.7 s a rep; 22.3 s of rest to the send-off.
+        assert swim.mid_minutes == pytest.approx(8 * 200 / (0.985 * 100 / 90) / 60, abs=0.1)
+        assert swim.low_minutes == pytest.approx(stored - swim.mid_minutes, abs=0.1)
+    else:
+        assert [(z.zone, z.minutes) for z in swim.zones] == [("Threshold", pytest.approx(stored, abs=0.1))]
+    assert section.confidence == "ok"
+
+
 def test_an_offset_swim_without_css_is_unresolved_not_guessed():
     """Without CSS the offset has no fraction and the distance no speed: the
     session's minutes stay unresolved and the section says it is approximate."""

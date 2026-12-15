@@ -23,24 +23,20 @@ import datetime as dt
 
 from sqlalchemy.orm import Session
 
+from traen.analytics.audit.common import session_bouts
 from traen.analytics.audit.constants import ENDURANCE_SPORTS
 from traen.analytics.audit.models import AuditFlag
-from traen.analytics.threshold_state.models import AnchorId, AnchorSport
+from traen.analytics.threshold_state.models import AnchorId
 from traen.analytics.threshold_state.status import AnchorStanding, AnchorStatus, anchor_statuses
+from traen.analytics.threshold_state.vocabulary import anchor_for
 from traen.analytics.zones_view import normalise_as_of
-from traen.enums import SportType
 from traen.plan.dates import session_date
 from traen.plan.schema import PlannedSession, WeekFile
-from traen.transformers.plan_flattener import flatten_plan
 
 # The prescriptions' ``of:`` vocabulary -> the pipeline anchor behind it, run, bike and swim in order: the
 # session write's dose names them in this order (``traen.coach.dose.LOAD_ANCHORS``).
-OF_TO_ANCHOR: dict[str, tuple[AnchorSport, AnchorId]] = {
-    "threshold_pace": (AnchorSport.RUNNING, AnchorId.THRESHOLD_PACE),
-    "lthr_run": (AnchorSport.RUNNING, AnchorId.LTHR_RUNNING),
-    "ftp": (AnchorSport.CYCLING, AnchorId.FTP),
-    "lthr_bike": (AnchorSport.CYCLING, AnchorId.LTHR_CYCLING),
-    "css": (AnchorSport.SWIMMING, AnchorId.CSS),
+OF_TO_ANCHOR: dict[str, AnchorId] = {
+    of: anchor_for(of) for of in ("threshold_pace", "lthr_run", "ftp", "lthr_bike", "css")
 }
 #: The LT1s read beside the five: the session write's dose names a current one beside its upper anchor
 #: (``traen.coach.dose.anchors_line``, WORKLOG D250).
@@ -52,7 +48,7 @@ def stale_bands(statuses: dict[AnchorId, AnchorStanding]) -> dict[str, str]:
     ("stale"/"very_stale"). Pure: the map ``build_anchor_flags`` takes, from statuses a
     caller already holds."""
     out: dict[str, str] = {}
-    for of_key, (_, anchor_id) in OF_TO_ANCHOR.items():
+    for of_key, anchor_id in OF_TO_ANCHOR.items():
         standing = statuses.get(anchor_id)
         if standing is not None and standing.status is AnchorStatus.STALE and standing.anchor is not None:
             out[of_key] = standing.anchor.staleness_band.value
@@ -68,7 +64,7 @@ def target_anchor_statuses(session: Session, *, evidence_date: dt.date) -> dict[
     return anchor_statuses(
         session,
         as_of=normalise_as_of(evidence_date),
-        anchor_ids=[*(anchor_id for _, anchor_id in OF_TO_ANCHOR.values()), *LT1_ANCHORS],
+        anchor_ids=[*OF_TO_ANCHOR.values(), *LT1_ANCHORS],
     )
 
 
@@ -85,14 +81,7 @@ def build_anchor_flags(*, week: WeekFile, anchor_staleness: dict[str, str]) -> l
     for s in week.sessions:
         if s.sport not in ENDURANCE_SPORTS:
             continue
-        structure = s.prescription.model_dump().get("session_structure")
-        if not structure:
-            continue
-        refs = {
-            bout.intensity_of
-            for bout in flatten_plan(SportType(s.sport), structure)
-            if bout.intensity_of in anchor_staleness
-        }
+        refs = {bout.intensity_of for bout in session_bouts(s) if bout.intensity_of in anchor_staleness}
         for of_key in refs:
             hits.setdefault((s.sport, of_key), []).append(s)
 
