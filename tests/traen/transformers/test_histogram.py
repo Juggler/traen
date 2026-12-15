@@ -1,7 +1,9 @@
 """Tests for intensity histogram computation."""
 
 
-from traen.transformers.histogram import compute_intensity_histogram
+import pytest
+
+from traen.transformers.histogram import bin_value, compute_intensity_histogram
 
 
 class TestPowerHistogram:
@@ -104,3 +106,13 @@ class TestSpeedHistogram:
         result = compute_intensity_histogram(stream, metric="speed")
 
         assert result["bins"] == {"6.5": 1}
+
+
+def test_a_bin_key_reads_back_as_the_value_it_stands_for():
+    """A bin's middle; the open top bin one width past its edge, the open bottom bin half its edge."""
+    assert bin_value("200", 5) == 202.5
+    assert bin_value("3.5", 0.1) == pytest.approx(3.55)
+    assert bin_value(">600", 5) == 605.0
+    assert bin_value(">6.5", 0.1) == pytest.approx(6.6)
+    assert bin_value("<50", 5) == 25.0
+    assert bin_value("n/a", 5) is None
