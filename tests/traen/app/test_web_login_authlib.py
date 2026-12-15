@@ -12,8 +12,8 @@ from __future__ import annotations
 import time
 from urllib.parse import parse_qs, urlparse
 
-import httpx
 import pytest
+from authlib.integrations.httpx_client._compat import httpx2 as httpx
 from fastapi.testclient import TestClient
 from joserfc import jwt
 from joserfc.errors import JoseError
@@ -74,7 +74,9 @@ def google(monkeypatch):
     monkeypatch.delenv("DEV_SUBJECT", raising=False)
     real_init = httpx.AsyncClient.__init__
 
-    def _init(self, *args, **kwargs):  # authlib's client is an httpx.AsyncClient
+    # authlib's client is an `httpx2.AsyncClient`, or `httpx`'s when httpx2 is absent (the SDK for
+    # Claude brought httpx2 in, D285): `httpx` above is the module authlib itself resolved.
+    def _init(self, *args, **kwargs):
         kwargs["transport"] = httpx.MockTransport(fake.handle)
         real_init(self, *args, **kwargs)
 
