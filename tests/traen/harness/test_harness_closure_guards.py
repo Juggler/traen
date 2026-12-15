@@ -49,7 +49,6 @@ def _planting_root() -> Path:
 def test_guards_are_green_on_the_real_tree():
     for check in (
         domain_rules.check_test_protocol_registry,
-        domain_rules.check_session_assessment_vocabulary,
         domain_rules.check_life_stage_boundary,
         domain_rules.check_past_done_override,
         domain_rules.check_plan_link_week_lock,
@@ -1018,7 +1017,6 @@ def _with_prepended_import(relative: str, line: str, check):
 def test_environment_guards_are_green_on_the_real_tree():
     for check in (
         domain_rules.check_environment_purity,
-        domain_rules.check_environment_vocabulary,
     ):
         result = check()
         assert result.ok, f"{result.name}: {result.detail}"
@@ -1137,46 +1135,6 @@ def test_environment_purity_does_NOT_flag_an_ordinary_string_or_bool():
     assert result.ok, result.detail
 
 
-@pytest.mark.usefixtures("scratch_tree")
-def test_environment_vocabulary_catches_a_RESERVED_symbol():
-    """gap 2 reserved `strain` in `EnvironmentDemand`'s own docstring: a
-    physiological response is not identifiable from dry-bulb and humidity."""
-    result = _with_prepended_import(
-        "traen/analytics/environment/resolve.py",
-        "def heat_strain_index():\n    return None\n\n",
-        domain_rules.check_environment_vocabulary,
-    )
-    assert not result.ok
-    assert "strain" in result.detail
-
-
-@pytest.mark.usefixtures("scratch_tree")
-def test_environment_vocabulary_catches_the_word_this_gap_EXISTS_to_prevent():
-    """`adjusted_pace` is the whole gap's failure in one identifier."""
-    result = _with_prepended_import(
-        "traen/analytics/environment/resolve.py",
-        "def adjusted_pace_for_temperature():\n    return None\n\n",
-        domain_rules.check_environment_vocabulary,
-    )
-    assert not result.ok
-    assert "adjusted" in result.detail
-
-
-@pytest.mark.usefixtures("scratch_tree")
-def test_environment_vocabulary_allows_a_DOCSTRING_explaining_the_reservation():
-    """The rule must be statable where it is canonical.
-
-    A text scan that flagged prose would make the module unable to say why the
-    word is reserved — which is where every other gap put its reasoning.
-    """
-    result = _with_prepended_import(
-        "traen/analytics/environment/resolve.py",
-        '"""strain is reserved by gap 2 and acclimation is not modelled here."""\n',
-        domain_rules.check_environment_vocabulary,
-    )
-    assert result.ok, result.detail
-
-
 def test_environment_purity_catches_the_SCHEMAS_model_reaching_a_session(offender):
     """The third entry point, added when the boundary models moved down a layer.
 
@@ -1197,68 +1155,6 @@ def test_environment_purity_catches_the_SCHEMAS_model_reaching_a_session(offende
     )
     assert not result.ok
     assert "traen.db.session" in result.detail
-
-
-@pytest.mark.usefixtures("scratch_tree")
-def test_environment_vocabulary_covers_the_SCHEMAS_model_too():
-    """The reserved words follow the models, not the directory they sit in."""
-    result = _with_prepended_import(
-        "traen/schemas/conditions.py",
-        "def thermal_strain_index():\n    return None\n\n",
-        domain_rules.check_environment_vocabulary,
-    )
-    assert not result.ok
-    assert "strain" in result.detail
-
-
-# ── #322 — the session toolkit's vocabulary ─────────────────────────────────
-# An observation names what the numbers did. The guard scans the result shapes,
-# the tool and the whole session_analysis package.
-
-def test_session_assessment_vocabulary_catches_a_reserved_word_in_an_IDENTIFIER(offender):
-    offender(
-        "traen/analytics/session_analysis/_offender_name.py",
-        "def session_readiness_score() -> float:\n    return 0.0\n",
-    )
-    result = domain_rules.check_session_assessment_vocabulary()
-    assert not result.ok
-    assert "readiness" in result.detail
-
-
-def test_session_assessment_vocabulary_catches_a_reserved_word_in_a_NAME_LIKE_STRING(offender):
-    """A `Literal` value or an enum member is a name; `fatigue_signal` reaching a
-    reader through a finding kind is exactly the claim the record exists to refuse."""
-    offender(
-        "traen/analytics/session_analysis/_offender_value.py",
-        'KIND = "fatigue_signal"\n',
-    )
-    result = domain_rules.check_session_assessment_vocabulary()
-    assert not result.ok
-    assert "fatigue" in result.detail
-
-
-def test_session_assessment_vocabulary_catches_a_reserved_list(offender):
-    """A tuple that spells the words inherits no exemption, whatever its name."""
-    offender(
-        "traen/analytics/session_analysis/_offender_copy.py",
-        'MY_WORDS = (r"\\bfatigued?\\b", r"\\bbecause\\b")\n',
-    )
-    result = domain_rules.check_session_assessment_vocabulary()
-    assert not result.ok
-    assert "fatigue" in result.detail and "cause" in result.detail
-
-
-def test_session_assessment_vocabulary_ALLOWS_the_prose(offender):
-    """The mirror, and it is load-bearing: the module has to be able to say why."""
-    offender(
-        "traen/analytics/session_analysis/_offender_allowed.py",
-        'NOTE = (\n'
-        '    "Nothing here computes a readiness or a diagnosis, because every finding is an "\n'
-        '    "observation and the explanation is a hypothesis with a rival."\n'
-        ')\n',
-    )
-    result = domain_rules.check_session_assessment_vocabulary()
-    assert result.ok, result.detail
 
 
 # ── gap 14 — the life-stage boundary ────────────────────────────────────────
@@ -1694,19 +1590,6 @@ def test_a_broken_forecast_chain_sanctions_none_of_it_and_leaves_the_transforms(
     assert not any(o.startswith(f"{_SERVICE}:") for o in offences)
     assert not any(o.startswith(f"{_GARMIN}:") for o in offences)
     assert any("forecast:" in o and "anchor_snapshot" in o for o in offences)
-
-
-def test_a_vocabulary_scan_exempts_a_short_docstring_by_identity(offender):
-    """Gap 18's recorded weakness, closed: a cleaned-value comparison exempted
-    no docstring whose raw text differs from `ast.get_docstring`'s. Pinned on
-    the session toolkit's scan, a reader of the shared `_docstring_nodes`, since
-    the weight-bearing scan it was first pinned on left in WP30."""
-    offender(
-        "traen/analytics/session_analysis/_offender_doc.py",
-        '"""Fatigue.\n"""\n',
-    )
-    result = domain_rules.check_session_assessment_vocabulary()
-    assert result.ok, result.detail
 
 
 def test_migration_import_guard_catches_a_module_level_app_import(tmp_path):

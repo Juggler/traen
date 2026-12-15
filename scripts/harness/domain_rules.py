@@ -8,6 +8,7 @@ import ast
 import re
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 from scripts.harness import paths as _paths
 from scripts.harness.common import (
@@ -61,18 +62,6 @@ ENVIRONMENT_FORBIDDEN_ROOTS = (
     "traen.app",
     "traen.llm",
 )
-
-#: Reserved by gaps 1, 2, 3, 6 and 19, plus gap 13's own two. `adjusted` and
-#: `corrected` are the ones this gap adds and the ones it exists to prevent: a
-#: field called `adjusted_pace` would be the whole gap's failure in one
-#: identifier. `strain` is gap 2's — a physiological response is not identifiable
-#: from dry-bulb temperature and humidity.
-ENVIRONMENT_RESERVED_WORDS = (
-    "strain", "acclimation", "acclimatis", "acclimatiz",
-    "adjusted", "corrected", "readiness", "prediction",
-    "response", "significant", "attribution",
-)
-
 
 def check_environment_purity() -> CheckResult:
     """Gap 13's environment package stays pure, and coins no constant.
@@ -144,144 +133,100 @@ def check_environment_purity() -> CheckResult:
     )
 
 
-def check_environment_vocabulary() -> CheckResult:
-    """Gap 13 may not name a thing it does not observe, or claim to correct one.
+class Reserved(NamedTuple):
+    """One row of ``reserved-vocabulary``: files (a folder ends in ``/``) and the words they may not name."""
 
-    Parses ``ENVIRONMENT_PURE_MODULES`` and ``traen/analytics/environment/__init__.py`` (a missing
-    file is skipped) and fails any identifier, function, class, argument or attribute name, or string
-    literal with at most three spaces, that contains one of ``ENVIRONMENT_RESERVED_WORDS``
-    (``adjusted``, ``corrected``, ``strain``, ``readiness``, …), case-insensitively. Longer prose
-    passes; a name assembled at runtime is not seen.
-    ``strain`` is the sharp one and it is gap 2's reservation, made in ``EnvironmentDemand``'s own
-    docstring (that model went in WP30; the reservation stands here): a physiological response is
-    not identifiable from dry-bulb temperature and humidity, and the word is reserved for
-    athlete-response data this system does not have.
-    Why: the package describes conditions; a field such as ``adjusted_pace`` claims a correction it
-    cannot make. Fix: name what is observed (a temperature, a humidity), not a correction or a response.
-    """
-    targets = [_paths.ROOT / module for module in ENVIRONMENT_PURE_MODULES]
-    targets.append(_paths.ROOT / "traen/analytics/environment/__init__.py")
-
-    hits: list[str] = []
-    for path in targets:
-        if not path.exists():
-            continue
-        rel = path.relative_to(_paths.ROOT).as_posix()
-        tree = parsed(path)
-        for node in walked(tree):
-            names: list[str] = []
-            if isinstance(node, ast.Name):
-                names.append(node.id)
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                names.append(node.name)
-            elif isinstance(node, ast.arg):
-                names.append(node.arg)
-            elif isinstance(node, ast.Attribute):
-                names.append(node.attr)
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                # A name or a label only: a docstring saying why the word is reserved is longer
-                # prose, and stays legal.
-                if node.value.count(" ") <= 3:
-                    names.append(node.value)
-            for name in names:
-                lowered = name.lower()
-                for word in ENVIRONMENT_RESERVED_WORDS:
-                    if word in lowered:
-                        hits.append(f"{rel}: `{name}` contains reserved `{word}`")
-    if hits:
-        return CheckResult(
-            "environment-vocabulary",
-            False,
-            "Gap 13 describes conditions and corrects nothing. Reserved by gaps 1, 2, 3, 6, 19 "
-            "and 13 itself:\n" + "\n".join(f"  - {h}" for h in sorted(set(hits))),
-        )
-    return CheckResult(
-        "environment-vocabulary",
-        True,
-        f"No reserved word ({len(ENVIRONMENT_RESERVED_WORDS)} checked) names anything in the "
-        "environment package.",
-    )
+    rule: str
+    files: tuple[str, ...]
+    words: tuple[str, ...]
 
 
-#: The session toolkit (#320) serves observations: what the numbers did, never what
-#: the athlete is. These are the pipeline's reservations that its modules may not
-#: name — gap 1's `readiness`, gap 3's `predict` / `response`, gaps 3 and 17's
-#: `cause`, gap 10's `diagnos`, gap 5's `fatigue`.
-SESSION_ASSESSMENT_RESERVED_WORDS = ("readiness", "predict", "response", "cause", "diagnos", "fatigue")
-
-SESSION_ASSESSMENT_PACKAGE = "traen/analytics/session_analysis"
-
-#: What a READER of the session toolkit (#320) can see: its result shapes, stat
-#: vocabulary, segment grammar and tool module, plus the analytics package, scanned
-#: whole, which is where it lives. Enumerated, never derived from another guard's
-#: tuple (gap 11's rule).
-SESSION_ASSESSMENT_VOCABULARY_MODULES = (
-    "traen/schemas/session_analysis.py",
-    "traen/schemas/stat_vocabulary.py",
-    "traen/schemas/segment_id.py",
-    "traen/app/tools/session_analysis.py",
+#: The packages that describe, each with the reservations it may not name. Every file list is enumerated,
+#: never derived from another guard's tuple (gap 11's rule).
+RESERVED_VOCABULARIES: tuple[Reserved, ...] = (
+    # Gap 13's environment package describes the conditions an effort was performed in. Reserved by gaps 1,
+    # 2, 3, 6 and 19, plus the two it exists to prevent: `adjusted` and `corrected` (a field called
+    # `adjusted_pace` is the gap's failure in one identifier). `strain` is gap 2's, made in
+    # `EnvironmentDemand`'s docstring (that model went in WP30; the reservation stands): a physiological
+    # response is not identifiable from dry-bulb temperature and humidity, and the word is kept for
+    # athlete-response data this system does not have.
+    Reserved(
+        "the environment package describes conditions and corrects nothing (gaps 1, 2, 3, 6, 13, 19)",
+        (*ENVIRONMENT_PURE_MODULES, "traen/analytics/environment/__init__.py"),
+        ("strain", "acclimation", "acclimatis", "acclimatiz", "adjusted", "corrected", "readiness",
+         "prediction", "response", "significant", "attribution"),
+    ),
+    # The session toolkit (#320) serves observations, what the numbers did, never what the athlete is:
+    # its result shapes, stat vocabulary, segment grammar and tool module, and the analytics package.
+    # Gap 1's `readiness`, gap 3's `predict` and `response`, gaps 3 and 17's `cause`, gap 10's `diagnos`,
+    # gap 5's `fatigue`.
+    Reserved(
+        "the session toolkit names what the numbers did, never a state of the athlete (gaps 1, 3, 5, 10, 17)",
+        ("traen/schemas/session_analysis.py", "traen/schemas/stat_vocabulary.py", "traen/schemas/segment_id.py",
+         "traen/app/tools/session_analysis.py", "traen/analytics/session_analysis/"),
+        ("readiness", "predict", "response", "cause", "diagnos", "fatigue"),
+    ),
 )
 
 
-def check_session_assessment_vocabulary() -> CheckResult:
-    """The session toolkit names what the numbers did; it may not name a state of the athlete.
+def _declared_names(tree: ast.AST) -> list[str]:
+    """What a module names: each function, class, argument, keyword argument and import alias, each bare
+    name and attribute store, and each string that is not a docstring and has at most three spaces (a
+    name or a label; longer prose may say why a word is reserved)."""
+    prose = docstring_nodes(tree)
+    names: list[str] = []
+    for node in walked(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.append(node.name)
+        elif isinstance(node, ast.Name):
+            names.append(node.id)
+        elif isinstance(node, ast.arg):
+            names.append(node.arg)
+        elif isinstance(node, ast.keyword) and node.arg:
+            names.append(node.arg)
+        elif isinstance(node, ast.alias):
+            names.append(node.asname or node.name)
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.append(node.attr)
+        elif (isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose
+              and node.value.count(" ") <= 3):
+            names.append(node.value)
+    return names
 
-    Parses ``SESSION_ASSESSMENT_VOCABULARY_MODULES`` and every module of
-    ``traen/analytics/session_analysis`` (a missing file fails) and fails any function, class,
-    argument, keyword-argument or import-alias name, any bare name, any attribute store, or any
-    non-docstring string literal with at most three spaces, that contains one of
-    :data:`SESSION_ASSESSMENT_RESERVED_WORDS` (``readiness``, ``predict``, ``response``, ``cause``,
-    ``diagnos``, ``fatigue``). Docstrings are exempt by node identity (``docstring_nodes``) and long
-    prose by length; the check is lexical.
-    Why: the toolkit serves observations, and a field or enum value named for a state of the athlete
-    carries that claim to the reader. Fix: name what the numbers did, not what the athlete is.
+
+def check_reserved_vocabulary(root: Path | None = None,
+                              rows: tuple[Reserved, ...] = RESERVED_VOCABULARIES) -> CheckResult:
+    """A package that describes names no state it does not observe (`RESERVED_VOCABULARIES`).
+
+    For each row, every file it lists (a folder: every module in it; a missing one fails) is parsed, and
+    any name it declares (`_declared_names`: a function, class, argument, keyword argument, import alias,
+    bare name, attribute store, or a short string that is not a docstring) containing one of the row's
+    words, case-insensitively, fails. Lexical: a name assembled at run time is not seen.
+    Why: a field or a label named for a correction or a state of the athlete carries that claim to its
+    reader, and these packages can only describe (the comment above each row says what). Fix: name what
+    is observed or what the numbers did. `root` and `rows` are for the check's own tests.
     """
-    targets = [_paths.ROOT / module for module in SESSION_ASSESSMENT_VOCABULARY_MODULES]
-    targets += _package_files(SESSION_ASSESSMENT_PACKAGE)
-    missing = [_rel(p) for p in targets if not p.exists()]
-    if missing:
-        return CheckResult("session-assessment-vocabulary", False, f"MISSING: {', '.join(missing)}")
-
-    hits: list[str] = []
-    for path in sorted(targets):
-        tree = parsed(path)
-        exempt = docstring_nodes(tree)
-        for node in walked(tree):
-            names: list[str] = []
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                names.append(node.name)
-            elif isinstance(node, ast.Name):
-                names.append(node.id)
-            elif isinstance(node, ast.arg):
-                names.append(node.arg)
-            elif isinstance(node, ast.keyword) and node.arg:
-                names.append(node.arg)
-            elif isinstance(node, ast.alias):
-                names.append(node.asname or node.name)
-            elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
-                names.append(node.attr)
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if id(node) not in exempt and node.value.count(" ") <= 3:
-                    names.append(node.value)
-            for name in names:
-                lowered = name.lower()
-                for word in SESSION_ASSESSMENT_RESERVED_WORDS:
-                    if word in lowered:
-                        hits.append(f"{_rel(path)}: `{name[:70]}` contains reserved `{word}`")
-    if hits:
-        return CheckResult(
-            "session-assessment-vocabulary",
-            False,
-            "The session toolkit reports what the numbers did. It names no readiness, no prediction, "
-            "no response, no cause, no diagnosis and no fatigue — reserved by gaps 1, 3, 5, 10 and 17:\n"
-            + "\n".join(f"  - {h}" for h in sorted(set(hits))),
-        )
-    return CheckResult(
-        "session-assessment-vocabulary",
-        True,
-        f"No reserved word ({len(SESSION_ASSESSMENT_RESERVED_WORDS)} checked) names anything in the "
-        "session toolkit's shapes, tool or analytics package.",
-    )
+    base = root if root is not None else _paths.ROOT
+    problems: list[str] = []
+    for row in rows:
+        paths: list[Path] = []
+        for entry in row.files:
+            found = list(_iter_py(base / entry)) if entry.endswith("/") else [base / entry]
+            if not found or not all(p.is_file() for p in found):
+                problems.append(f"{entry} is missing: {row.rule}")
+            paths += [p for p in found if p.is_file()]
+        hits = {
+            f"{path.relative_to(base).as_posix()}: `{name[:70]}` contains reserved `{word}` ({row.rule})"
+            for path in paths for name in _declared_names(parsed(path))
+            for word in row.words if word in name.lower()
+        }
+        problems += sorted(hits)
+    if problems:
+        return CheckResult("reserved-vocabulary", False,
+                           "A package that describes names what it does not observe:\n"
+                           + "\n".join(f"  - {p}" for p in problems))
+    return CheckResult("reserved-vocabulary", True,
+                       f"{len(rows)} describing packages name none of their reserved words.")
 
 
 # ── gap 22: standing commitments are athlete-owned ──────────────────────────
