@@ -22,8 +22,12 @@ class _Out(BaseModel):
 
 def _spec(ref: str, effort: Effort = Effort.NONE) -> StructuredSpec:
     return StructuredSpec(
-        model=resolve(ref), effort=effort, system="sys", prompt="p",
-        output_format=_Out, max_tokens=999,
+        model=resolve(ref),
+        effort=effort,
+        system="sys",
+        prompt="p",
+        output_format=_Out,
+        max_tokens=999,
     )
 
 
@@ -47,10 +51,14 @@ def test_anthropic_disables_thinking_and_sends_the_wire_id():
     two of them. Effort.NONE renders as the explicit disable."""
     client = _AnthropicClient(
         SimpleNamespace(
-            parsed_output=_Out(value="ok"), model="claude-sonnet-5", stop_reason="end_turn",
+            parsed_output=_Out(value="ok"),
+            model="claude-sonnet-5",
+            stop_reason="end_turn",
             usage=SimpleNamespace(
-                input_tokens=100, output_tokens=20,
-                cache_read_input_tokens=5, cache_creation_input_tokens=7,
+                input_tokens=100,
+                output_tokens=20,
+                cache_read_input_tokens=5,
+                cache_creation_input_tokens=7,
             ),
         )
     )
@@ -82,7 +90,10 @@ class _OpenAIClient:
 
 def _openai_response(*, parsed=None, usage=None, output=None, status="completed"):
     resp = SimpleNamespace(
-        model="gpt-5.6-terra", usage=usage, status=status, output=output or [],
+        model="gpt-5.6-terra",
+        usage=usage,
+        status=status,
+        output=output or [],
     )
     resp.output_parsed = parsed
     return resp
@@ -156,16 +167,17 @@ def test_a_completed_reply_is_not_truncated():
     assert result.stop_reason == "completed"
 
 
-def test_anthropic_reports_a_reply_cut_off_by_max_tokens():
+@pytest.mark.parametrize("stop_reason", ["max_tokens", "model_context_window_exceeded"])
+def test_anthropic_reports_a_reply_cut_off_by_max_tokens_or_the_context_window(stop_reason):
     client = _AnthropicClient(
-        SimpleNamespace(parsed_output=None, model="claude-sonnet-5", stop_reason="max_tokens", usage=None)
+        SimpleNamespace(parsed_output=None, model="claude-sonnet-5", stop_reason=stop_reason, usage=None)
     )
     driver = get_structured_driver(Provider.ANTHROPIC)
     result = anyio.run(lambda: driver.parse(_spec("anthropic:claude-sonnet-5"), client=client))
 
     assert result.parsed is None
     assert result.truncated is True
-    assert result.stop_reason == "max_tokens"
+    assert result.stop_reason == stop_reason
 
 
 def test_anthropic_reports_a_refusal_as_one_and_keeps_no_object_it_left_behind():
@@ -224,9 +236,7 @@ def test_openai_surfaces_a_refusal_distinctly():
     """A refusal is not an error — the call succeeded and the model said no. Keeping it
     distinct is what stops the swim parse escalating to a stronger model just to be
     declined again, more expensively."""
-    refusal_item = SimpleNamespace(
-        content=[SimpleNamespace(type="refusal", refusal="I can't help with that")]
-    )
+    refusal_item = SimpleNamespace(content=[SimpleNamespace(type="refusal", refusal="I can't help with that")])
     client = _OpenAIClient(_openai_response(parsed=None, output=[refusal_item]))
     driver = get_structured_driver(Provider.OPENAI)
     result = anyio.run(lambda: driver.parse(_spec("openai:gpt-5.6-terra"), client=client))
@@ -254,8 +264,10 @@ def test_structured_anthropic_sends_a_cache_breakpoint_on_the_system_prefix():
     """
     client = _AnthropicClient(
         SimpleNamespace(
-            parsed_output=_Out(value="ok"), model="claude-sonnet-5",
-            stop_reason="end_turn", usage=None,
+            parsed_output=_Out(value="ok"),
+            model="claude-sonnet-5",
+            stop_reason="end_turn",
+            usage=None,
         )
     )
     driver = get_structured_driver(Provider.ANTHROPIC)
@@ -327,16 +339,17 @@ def test_a_bounded_call_names_its_cache_group():
     assert "prompt_cache_key" not in client.calls[0]
 
 
-
-
 # ── adaptive thinking with an effort (WP46 tuning round 3; E-A68) ────────────
 
 
 def _haiku_reply(**usage):
     return SimpleNamespace(
-        parsed_output=_Out(value="ok"), model="claude-haiku-5-5", stop_reason="end_turn",
-        usage=SimpleNamespace(input_tokens=100, output_tokens=40, cache_read_input_tokens=0,
-                              cache_creation_input_tokens=0, **usage),
+        parsed_output=_Out(value="ok"),
+        model="claude-haiku-5-5",
+        stop_reason="end_turn",
+        usage=SimpleNamespace(
+            input_tokens=100, output_tokens=40, cache_read_input_tokens=0, cache_creation_input_tokens=0, **usage
+        ),
     )
 
 
@@ -417,13 +430,15 @@ def test_a_client_the_driver_makes_is_closed_when_the_call_ends(monkeypatch, ref
 @pytest.mark.parametrize("ref", ["anthropic:claude-sonnet-5", "openai:gpt-5.6-terra"])
 def test_an_injected_client_is_the_callers_and_stays_open(ref):
     """The seam the tests and any caller use: a client handed in is never closed by the driver."""
+
     class _Injected(_AnthropicClient if ref.startswith("anthropic") else _OpenAIClient):
         async def close(self):  # pragma: no cover - the assertion is that it never runs
             raise AssertionError("the driver closed a client it did not make")
 
     reply = (
         SimpleNamespace(parsed_output=_Out(value="ok"), model="m", stop_reason="end_turn", usage=None)
-        if ref.startswith("anthropic") else _openai_response(parsed=_Out(value="ok"))
+        if ref.startswith("anthropic")
+        else _openai_response(parsed=_Out(value="ok"))
     )
     spec = _spec(ref)
     result = anyio.run(lambda: get_structured_driver(spec.model.provider).parse(spec, client=_Injected(reply)))

@@ -25,10 +25,15 @@ TOOLS = [
 
 def _message(*blocks, stop_reason: str = "tool_use", usage: Usage | None = None) -> Message:
     return Message(
-        id="msg_1", type="message", role="assistant", model="claude-sonnet-5-5", content=list(blocks),
-        stop_reason=stop_reason, stop_sequence=None,
-        usage=usage or Usage(input_tokens=120, output_tokens=40, cache_read_input_tokens=900,
-                             cache_creation_input_tokens=300),
+        id="msg_1",
+        type="message",
+        role="assistant",
+        model="claude-sonnet-5-5",
+        content=list(blocks),
+        stop_reason=stop_reason,
+        stop_sequence=None,
+        usage=usage
+        or Usage(input_tokens=120, output_tokens=40, cache_read_input_tokens=900, cache_creation_input_tokens=300),
     )
 
 
@@ -52,8 +57,7 @@ class _Client:
 
 
 def _spec(messages: list[dict], effort: Effort = Effort.MEDIUM, ref: str = "anthropic:claude-sonnet-5-5") -> TurnSpec:
-    return TurnSpec(model=resolve(ref), effort=effort, system="sys", messages=messages, tools=TOOLS,
-                    max_tokens=8000)
+    return TurnSpec(model=resolve(ref), effort=effort, system="sys", messages=messages, tools=TOOLS, max_tokens=8000)
 
 
 def _turn(spec: TurnSpec, client: _Client):
@@ -73,8 +77,10 @@ def test_a_turn_sends_three_breakpoints_system_last_tool_and_last_message():
     assert call["system"] == [{"type": "text", "text": "sys", "cache_control": {"type": "ephemeral"}}]
     assert [t.get("cache_control") for t in call["tools"]] == [None, {"type": "ephemeral"}]
     assert call["messages"] == [
-        {"role": "user", "content": [{"type": "text", "text": "How was last week?",
-                                      "cache_control": {"type": "ephemeral"}}]},
+        {
+            "role": "user",
+            "content": [{"type": "text", "text": "How was last week?", "cache_control": {"type": "ephemeral"}}],
+        },
     ]
     assert call["model"] == "claude-sonnet-5-5" and call["max_tokens"] == 8000
     assert "tool_choice" not in call  # auto: Sonnet 5.5 refuses a forced choice
@@ -84,8 +90,13 @@ def test_only_the_newest_message_carries_a_breakpoint_and_the_callers_list_is_un
     """The API takes four breakpoints at most: an earlier turn's must not stay behind in the history."""
     history = [
         {"role": "user", "content": "q"},
-        {"role": "assistant", "content": [THINKING.model_dump(mode="json", exclude_none=True),
-                                          CALL.model_dump(mode="json", exclude_none=True)]},
+        {
+            "role": "assistant",
+            "content": [
+                THINKING.model_dump(mode="json", exclude_none=True),
+                CALL.model_dump(mode="json", exclude_none=True),
+            ],
+        },
         {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "{}"}]},
     ]
     before = copy.deepcopy(history)
@@ -136,10 +147,11 @@ def test_every_block_comes_back_as_the_api_sent_it_thinking_included():
     assert (result.usage.cache_read_tokens, result.usage.cache_write_tokens) == (900, 300)
 
 
-def test_a_turn_cut_off_at_max_tokens_is_truncated():
-    client = _Client(_message(THINKING, stop_reason="max_tokens"))
+@pytest.mark.parametrize("stop_reason", ["max_tokens", "model_context_window_exceeded"])
+def test_a_turn_cut_off_at_max_tokens_or_the_context_window_is_truncated(stop_reason):
+    client = _Client(_message(THINKING, stop_reason=stop_reason))
     result = _turn(_spec([{"role": "user", "content": "q"}]), client)
-    assert result.truncated is True and result.stop_reason == "max_tokens"
+    assert result.truncated is True and result.stop_reason == stop_reason
 
 
 def test_only_anthropic_serves_a_turn():
@@ -174,9 +186,16 @@ def test_a_client_the_turn_driver_makes_is_closed(monkeypatch):
 
 def _tracked(client, *, ledger_writer, **overrides):
     kwargs = dict(
-        consumer="eval:data-quiz", subject="luka@example.com", model_ref="anthropic:claude-sonnet-5-5",
-        effort="medium", system="sys", messages=[{"role": "user", "content": "q"}], tools=TOOLS,
-        max_tokens=8000, client=client, ledger_writer=ledger_writer,
+        consumer="eval:data-quiz",
+        subject="luka@example.com",
+        model_ref="anthropic:claude-sonnet-5-5",
+        effort="medium",
+        system="sys",
+        messages=[{"role": "user", "content": "q"}],
+        tools=TOOLS,
+        max_tokens=8000,
+        client=client,
+        ledger_writer=ledger_writer,
     )
     kwargs.update(overrides)
     return anyio.run(lambda: accounting.tracked_turn(**kwargs))
@@ -185,8 +204,9 @@ def _tracked(client, *, ledger_writer, **overrides):
 def test_tracked_turn_hands_its_priced_event_to_the_injected_writer():
     """The eval runs on production's read-only role, which cannot insert a ledger row: its writer collects."""
     written: list = []
-    result = _tracked(_Client(_message(THINKING, CALL)),
-                      ledger_writer=lambda *, subject, events: written.append((subject, events)))
+    result = _tracked(
+        _Client(_message(THINKING, CALL)), ledger_writer=lambda *, subject, events: written.append((subject, events))
+    )
 
     assert result.content[-1]["name"] == "week_review"
     ((subject, events),) = written
@@ -194,7 +214,11 @@ def test_tracked_turn_hands_its_priced_event_to_the_injected_writer():
     (event,) = events
     assert (event.consumer, event.provider, event.model) == ("eval:data-quiz", "anthropic", "claude-sonnet-5-5")
     assert (event.input_tokens, event.output_tokens, event.cache_read_tokens, event.cache_write_tokens) == (
-        120, 40, 900, 300)
+        120,
+        40,
+        900,
+        300,
+    )
     assert event.cost_source == "computed" and event.cost_usd > 0
 
 

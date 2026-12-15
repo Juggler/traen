@@ -22,7 +22,7 @@ dependencies = [
     # The Messages API, for BOUNDED one-shot model calls (schema-constrained
     # extraction, the swim parse). Driven only through llm/accounting.tracked_message.
     # 2.x sends API version 2026-10-21 over `httpx2`; upper-bounded to the major the driver is
-    # verified against (D285), as `openai` below.
+    # written for (D285; its live check, the text quiz on `main`), as `openai` below.
     "anthropic>=2.18,<3",
     # The Responses API (the twin of Anthropic's messages.parse), for an openai: model ref.
     # Reachable only from traen/llm/drivers/openai.py — the harness fails any

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import httpx
+import httpx2
 
 from traen.db.tenancy import provision_user
 
@@ -87,9 +88,16 @@ def test_submit_calls_nothing_outside_the_app_and_stores_the_row(client, monkeyp
 
     def _record(self, request):
         sent.append(f"{request.method} {request.url}")
-        raise httpx.ConnectError("no network in this test", request=request)
+        raise ConnectionError("no network in this test")
 
-    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", _record)
+    async def _record_async(self, request):
+        _record(self, request)
+
+    # Both HTTP clients in the environment: traen's own `httpx`, and the `httpx2` the SDK for
+    # Claude brings and authlib takes (D285).
+    for module in (httpx, httpx2):
+        monkeypatch.setattr(module.HTTPTransport, "handle_request", _record)
+        monkeypatch.setattr(module.AsyncHTTPTransport, "handle_async_request", _record_async)
 
     r = client.post("/api/suggestions", json={"body": "add week totals", "kind": "bug"})
     assert r.status_code == 201

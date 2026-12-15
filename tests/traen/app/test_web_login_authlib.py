@@ -12,8 +12,8 @@ from __future__ import annotations
 import time
 from urllib.parse import parse_qs, urlparse
 
+import httpx2
 import pytest
-from authlib.integrations.httpx_client._compat import httpx2 as httpx
 from fastapi.testclient import TestClient
 from joserfc import jwt
 from joserfc.errors import JoseError
@@ -39,31 +39,46 @@ class FakeGoogle:
         #: The token endpoint's refusal (``invalid_client``), when set.
         self.token_error: str | None = None
 
-    def handle(self, request: httpx.Request) -> httpx.Response:
+    def handle(self, request: httpx2.Request) -> httpx2.Response:
         url = str(request.url)
         if url.endswith("/.well-known/openid-configuration"):
-            return httpx.Response(200, json={
-                "issuer": ISSUER,
-                "authorization_endpoint": f"{ISSUER}/o/oauth2/v2/auth",
-                "token_endpoint": "https://oauth2.googleapis.com/token",
-                "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
-                "id_token_signing_alg_values_supported": ["RS256"],
-            })
+            return httpx2.Response(
+                200,
+                json={
+                    "issuer": ISSUER,
+                    "authorization_endpoint": f"{ISSUER}/o/oauth2/v2/auth",
+                    "token_endpoint": "https://oauth2.googleapis.com/token",
+                    "jwks_uri": "https://www.googleapis.com/oauth2/v3/certs",
+                    "id_token_signing_alg_values_supported": ["RS256"],
+                },
+            )
         if url == "https://www.googleapis.com/oauth2/v3/certs":
-            return httpx.Response(200, json={"keys": [GOOGLE_KEY.as_dict(private=False)]})
+            return httpx2.Response(200, json={"keys": [GOOGLE_KEY.as_dict(private=False)]})
         if url == "https://oauth2.googleapis.com/token":
             if self.token_error:
-                return httpx.Response(401, json={"error": self.token_error, "error_description": "refused"})
+                return httpx2.Response(401, json={"error": self.token_error, "error_description": "refused"})
             now = int(time.time())
             claims = {
-                "iss": ISSUER, "aud": self.aud, "sub": "1234", "iat": now, "exp": now + 600,
-                "nonce": self.nonce, "email": self.email, "email_verified": True,
+                "iss": ISSUER,
+                "aud": self.aud,
+                "sub": "1234",
+                "iat": now,
+                "exp": now + 600,
+                "nonce": self.nonce,
+                "email": self.email,
+                "email_verified": True,
             }
             id_token = jwt.encode({"alg": "RS256", "kid": "google-1"}, claims, self.sign_with)
-            return httpx.Response(200, json={
-                "access_token": "at", "token_type": "Bearer", "expires_in": 600, "id_token": id_token,
-            })
-        return httpx.Response(404)
+            return httpx2.Response(
+                200,
+                json={
+                    "access_token": "at",
+                    "token_type": "Bearer",
+                    "expires_in": 600,
+                    "id_token": id_token,
+                },
+            )
+        return httpx2.Response(404)
 
 
 @pytest.fixture
@@ -72,19 +87,19 @@ def google(monkeypatch):
     monkeypatch.setenv("GOOGLE_CLIENT_ID", CLIENT_ID)
     monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "secret")
     monkeypatch.delenv("DEV_SUBJECT", raising=False)
-    real_init = httpx.AsyncClient.__init__
+    real_init = httpx2.AsyncClient.__init__
 
-    # authlib's client is an `httpx2.AsyncClient`, or `httpx`'s when httpx2 is absent (the SDK for
-    # Claude brought httpx2 in, D285): `httpx` above is the module authlib itself resolved.
+    # authlib's sign-in client is an `httpx2.AsyncClient` (authlib prefers httpx2, which the SDK for
+    # Claude brings in, D285).
     def _init(self, *args, **kwargs):
-        kwargs["transport"] = httpx.MockTransport(fake.handle)
+        kwargs["transport"] = httpx2.MockTransport(fake.handle)
         real_init(self, *args, **kwargs)
 
-    monkeypatch.setattr(httpx.AsyncClient, "__init__", _init)
+    monkeypatch.setattr(httpx2.AsyncClient, "__init__", _init)
     return fake
 
 
-def _sign_in(google: FakeGoogle) -> tuple[TestClient, httpx.Response]:
+def _sign_in(google: FakeGoogle) -> tuple[TestClient, httpx2.Response]:
     client = TestClient(build_app())
     login = client.get("/login", follow_redirects=False)
     assert login.status_code in (302, 307), login.text
@@ -92,7 +107,9 @@ def _sign_in(google: FakeGoogle) -> tuple[TestClient, httpx.Response]:
     assert query["client_id"] == [CLIENT_ID] and "openid" in query["scope"][0]
     google.nonce = query["nonce"][0]
     callback = client.get(
-        "/auth/callback", params={"code": "c0de", "state": query["state"][0]}, follow_redirects=False,
+        "/auth/callback",
+        params={"code": "c0de", "state": query["state"][0]},
+        follow_redirects=False,
     )
     return client, callback
 
@@ -163,8 +180,7 @@ def test_a_token_endpoint_that_refuses_the_exchange_is_the_servers_error_not_a_c
     login = client.get("/login", follow_redirects=False)
     query = parse_qs(urlparse(login.headers["location"]).query)
     google.nonce = query["nonce"][0]
-    callback = client.get("/auth/callback", params={"code": "c0de", "state": query["state"][0]},
-                          follow_redirects=False)
+    callback = client.get("/auth/callback", params={"code": "c0de", "state": query["state"][0]}, follow_redirects=False)
     assert callback.status_code == 500 and "did not finish" not in callback.text
     assert client.get("/me").json() == {"email": None}
     # Nor is an ?error= other than the athlete's own Cancel.
