@@ -407,6 +407,22 @@ def test_an_empty_patch_returns_an_EXISTING_record_untouched(engine):
         assert len(s.execute(select(SessionReport)).scalars().all()) == 1
 
 
+def test_a_write_that_changes_nothing_leaves_the_record_as_it_was(engine):
+    """The same values again, from another writer, stamped that writer the latest one: the UPDATE
+    moved ``updated_at`` and listed the record as written again (``list_interactions``' window, and
+    the word flags over it). A write that changes nothing writes nothing."""
+    with session_scope(engine) as s:
+        key = _garmin(s)
+        put_session_report(s, key, SessionReportPatch(session_rpe=7, notes="calf tight"), source=APP)
+    with session_scope(engine) as s:
+        before = s.execute(select(SessionReport.updated_at, SessionReport.updated_by)).one()
+    with session_scope(engine) as s:
+        view = put_session_report(s, key, SessionReportPatch(session_rpe=7, notes="calf tight"), source="mcp")
+        assert view.updated_by == APP
+    with session_scope(engine) as s:
+        assert s.execute(select(SessionReport.updated_at, SessionReport.updated_by)).one() == before
+
+
 def test_zero_intake_keeps_its_rate(engine):
     """0 is a real answer — "I took nothing on a four-hour ride" is the single
     most informative fuelling record there is. Truthiness checks turned it into

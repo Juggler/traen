@@ -8,14 +8,17 @@ un-marking deletes it again.
 from __future__ import annotations
 
 import datetime as dt
+import threading
+import time
 from zoneinfo import ZoneInfo
 
 import pytest
 import time_machine
+from sqlalchemy import text as sa_text
 
 from tests.traen.plan_seed import seed_week
 from traen.db.context import use_athlete
-from traen.db.session import open_session
+from traen.db.session import get_engine, open_session
 from traen.db.tenancy import provision_user
 from traen.interactions import store
 
@@ -499,6 +502,51 @@ def test_session_timer_start_stop_and_restore(client, monkeypatch):
     # Starting a finished session again is a fresh clock.
     restarted = client.post("/api/sessions/s_1123abcd45/timer/start").json()
     assert restarted["running"] is True and restarted["started_at"] != body["started_at"]
+
+
+def test_two_first_starts_at_once_return_the_one_running_timer():
+    """Two first presses overlapping: both looked, found no timer and inserted, and the second failed
+    on the timer's key once the first committed. The second's insert now waits on the first's, lands
+    nothing, and returns the timer the first started."""
+    aid = provision_user("dev@example.com")
+    holding, release = threading.Event(), threading.Event()
+    timers: list[dict] = []
+    errors: list[BaseException] = []
+
+    def _press(hold: bool) -> None:
+        try:
+            with use_athlete(aid), open_session() as s:
+                timers.append(store.start_timer(s, "s_1123abcd45"))
+                if hold:
+                    holding.set()
+                    release.wait(timeout=20)
+        except BaseException as exc:  # noqa: BLE001 - surfaced by the assertion below
+            errors.append(exc)
+            holding.set()
+
+    def _second_waits() -> bool:
+        with get_engine().connect() as c:
+            return bool(c.execute(sa_text(
+                "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
+                " WHERE NOT l.granted AND a.datname = current_database()"
+            )).scalar_one())
+
+    first, second = threading.Thread(target=_press, args=(True,)), threading.Thread(target=_press, args=(False,))
+    first.start()
+    try:
+        assert holding.wait(timeout=10)
+        second.start()
+        for _ in range(100):
+            if not second.is_alive() or _second_waits():
+                break
+            time.sleep(0.05)
+    finally:
+        release.set()
+        first.join(timeout=20)
+        if second.ident is not None:
+            second.join(timeout=20)
+    assert not errors, errors
+    assert [(t["started_at"], t["running"]) for t in timers] == [(timers[0]["started_at"], True)] * 2
 
 
 def test_session_timer_discard_and_missing(client, monkeypatch):

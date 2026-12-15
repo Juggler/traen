@@ -225,8 +225,6 @@ def _session_schedule(
     states, and the first asked day after today. A day whose session was done today and is not
     answered yet is left out while :func:`asked_today` asks the check-in (the one rule): today's
     answer is that day's answer, so it is not missing yet."""
-    if last < lo:
-        return Schedule(asked_on="sessions", past=[], next_asked=None)
     matching = _matching_sessions(s, question, lo, last)
     past_sessions = [(day, row) for day, row in matching if day < today]
     done = _done_on(s, lo, min(last, today - dt.timedelta(days=1))) if past_sessions else {}

@@ -422,6 +422,21 @@ def test_the_same_question_again_returns_the_one_already_scheduled(aid):
     assert anew["id"] != first["id"] and not anew["existing"]
 
 
+def test_the_same_question_twice_at_once_is_scheduled_once(aid):
+    """A retried call overlapping the first: the second waits on the athlete's check-in lock
+    (``store.create_check_in``) until the first commits, then finds its row and returns it."""
+
+    def _create(s) -> bool:
+        _row, created = store.create_check_in(
+            s, prompt="Left knee pain 0-10?", kind="scale_0_10", active_from=_day(0), active_to=_day(13), why=None,
+            source="mcp", today=TODAY,
+        )
+        return created
+
+    assert _overlapping(aid, _create, _create) is False
+    assert _count(aid, Question) == 1
+
+
 @pytest.mark.parametrize(("kwargs", "match"), [
     ({"active_to": _day(3), "active_from": _day(5)}, "before active_from"),
     ({"active_to": _day(-1), "active_from": _day(-5)}, "has passed"),
@@ -710,19 +725,18 @@ def test_another_athlete_sees_none_of_the_answer_history(aid):
     assert _count(other, AnswerHistory) == 0
 
 
-def _overlapping_changes(aid, question_id: str, first: str, second: str) -> dict:
-    """Two real, overlapping transactions on one answer: the first changes it to ``first`` and
-    holds its transaction open; the second, sending ``second``, must wait on the answer's row lock
-    until the first commits (seen in ``pg_locks`` as an ungranted lock), then proceed. Returns the
-    second request's result."""
+def _overlapping(aid, first, second):
+    """Two real, overlapping transactions: ``first(s)`` runs and holds its transaction open;
+    ``second(s)`` must wait on a lock the first holds (seen in ``pg_locks`` as an ungranted lock in
+    this database) until the first commits, then proceed. Returns what ``second`` returned."""
     holding, release = threading.Event(), threading.Event()
     errors: list[BaseException] = []
-    second_out: dict = {}
+    second_out: list = []
 
     def _first() -> None:
         try:
             with use_athlete(aid), open_session() as s:
-                store.record_check_in_answer(s, question_id, first, _day(-1), source="dashboard", today=TODAY)
+                first(s)
                 holding.set()
                 release.wait(timeout=20)
         except BaseException as exc:  # noqa: BLE001 - surfaced by the assertion below
@@ -732,8 +746,7 @@ def _overlapping_changes(aid, question_id: str, first: str, second: str) -> dict
     def _second() -> None:
         try:
             with use_athlete(aid), open_session() as s:
-                second_out.update(
-                    store.record_check_in_answer(s, question_id, second, _day(-1), source="mcp", today=TODAY))
+                second_out.append(second(s))
         except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
 
@@ -745,7 +758,10 @@ def _overlapping_changes(aid, question_id: str, first: str, second: str) -> dict
         waited = False
         for _ in range(100):
             with get_engine().connect() as c:
-                if c.execute(sa_text("SELECT count(*) FROM pg_locks WHERE NOT granted")).scalar_one():
+                if c.execute(sa_text(
+                    "SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid"
+                    " WHERE NOT l.granted AND a.datname = current_database()"
+                )).scalar_one():
                     waited = True
                     break
             time.sleep(0.05)
@@ -757,7 +773,17 @@ def _overlapping_changes(aid, question_id: str, first: str, second: str) -> dict
         if two.ident is not None:
             two.join(timeout=20)
     assert not errors, errors
-    return second_out
+    return second_out[0]
+
+
+def _overlapping_changes(aid, question_id: str, first: str, second: str) -> dict:
+    """Two overlapping answers for one day (:func:`_overlapping`): the first changes it to ``first``,
+    the second, sending ``second``, waits on the answer's row lock. Returns the second's result."""
+    return _overlapping(
+        aid,
+        lambda s: store.record_check_in_answer(s, question_id, first, _day(-1), source="dashboard", today=TODAY),
+        lambda s: store.record_check_in_answer(s, question_id, second, _day(-1), source="mcp", today=TODAY),
+    )
 
 
 def test_two_overlapping_changes_keep_each_replaced_answer_once(aid):
