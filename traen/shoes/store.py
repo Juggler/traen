@@ -358,19 +358,22 @@ def run_shoes(
     return runs
 
 
-def shoe_totals(db: Session, *, shoe_ids: Iterable[uuid.UUID] | None = None) -> ShoeTotals:
+def shoe_totals(
+    db: Session, *, shoes: Iterable[Shoe] | None = None, runs: Iterable[RunShoe] | None = None,
+) -> ShoeTotals:
     """How far each shoe has run, and the kilometres in runs with no shoe (the module docstring). Only the runs
-    from the earliest ``counts_from`` on are read, the only ones that count. With ``shoe_ids``, only those shoes
-    are summed, from their own earliest day: their distances are whole, the kilometres with no shoe are not."""
-    query = select(Shoe)
-    if shoe_ids is not None:
-        query = query.where(Shoe.id.in_(set(shoe_ids)))
-    shoes = list(db.execute(query).scalars())
+    from the earliest ``counts_from`` on are read, the only ones that count. With ``shoes``, only those shoes
+    are summed, from their own earliest day: their distances are whole, the kilometres with no shoe are not.
+    ``runs`` are every run as :func:`run_shoes` read them, for a caller that reads them anyway."""
+    shoes = list(db.execute(select(Shoe)).scalars()) if shoes is None else list(shoes)
     totals = {shoe.id: ShoeDistance(km=shoe.starting_km, runs=0, no_distance_runs=0) for shoe in shoes}
     counts_from = {shoe.id: shoe.counts_from for shoe in shoes}
     earliest = min(counts_from.values(), default=None)
     unassigned_km, unassigned_runs, unassigned_blank = 0.0, 0, 0
-    runs = run_shoes(db, since=earliest) if earliest is not None else []
+    if earliest is None:
+        runs = []
+    else:
+        runs = run_shoes(db, since=earliest) if runs is None else [run for run in runs if run.day >= earliest]
     # A self-report kept beside a recording of its sport adds nothing: the recording counts (module docstring).
     kept: set[str] = set()
     if earliest is not None and runs:

@@ -1,8 +1,9 @@
 """The snapshot's SQLite tables, view and indexes, as DDL.
 
-Written out rather than generated from ``dictionary.TABLES``, so the dictionary is checked against
-something: the harness's ``query-dictionary`` runs ``DDL`` in an empty in-memory database and holds
-every table's and view's columns (and a table column's type) equal to the dictionary's, both ways.
+Written out rather than generated from ``dictionary.TABLES`` (only the sports are ``dictionary.SPORTS``,
+``SportType``'s), so the dictionary is checked against something: the harness's ``query-dictionary``
+runs ``DDL`` in an empty in-memory database and holds every table's and view's columns (and a table
+column's type) equal to the dictionary's, both ways.
 The builder inserts by these column lists (``snapshot``), so a row that names a column not here, or
 leaves one out, fails the build.
 
@@ -15,9 +16,11 @@ week with no session of a sport is a row of zeros rather than a missing row.
 
 from __future__ import annotations
 
+from traen.analytics.training_query.dictionary import SPORTS
+
 _LOAD = ", ".join(
     f"{prefix}{measure} REAL"
-    for prefix in ("", "run_", "bike_", "swim_", "strength_", "other_")
+    for prefix in ("", *(f"{sport}_" for sport in SPORTS))
     for measure in ("load", "ctl", "atl", "tsb")
 )
 
@@ -87,7 +90,7 @@ CREATE TABLE data_dictionary (
 );
 CREATE VIEW weekly_by_sport AS
 WITH weeks AS (SELECT DISTINCT week_start, iso_week FROM days WHERE is_future = 0),
-     sports (sport) AS (VALUES ('run'), ('bike'), ('swim'), ('strength'), ('other'))
+     sports (sport) AS (VALUES {", ".join(f"('{sport}')" for sport in SPORTS)})
 SELECT w.week_start AS week_start,
        w.iso_week AS iso_week,
        s.sport AS sport,
@@ -114,9 +117,3 @@ CREATE INDEX ix_planned_date ON planned_sessions (date);
 CREATE INDEX ix_peaks_key ON peak_efforts (activity_key);
 CREATE INDEX ix_strength_key ON strength_sets (activity_key);
 """
-
-#: The tables the builder fills (every table of ``DDL``; the view fills itself), in DDL order.
-FILLED_TABLES: tuple[str, ...] = (
-    "days", "activities", "laps", "swim_lengths", "zones", "wellness", "fitness", "planned_sessions",
-    "thresholds", "peak_efforts", "shoes", "strength_sets", "data_dictionary",
-)

@@ -7,14 +7,16 @@ up to seconds, so a module lock serializes calls; a call that cannot take it wit
 **The answer** is ``{"note", "columns", "rows"}``, rows as lists in the column order. The note
 opens with the athlete's today and zone, when the snapshot read the data and the last sync, and
 how many rows came back; when one more row existed past ``max_rows`` it says more exist (it never
-counts them). The whole answer, as ``/mcp`` serves it (JSON, characters as written), is at most
-``MAX_ANSWER_CHARS``: past that the rows are cut at a row boundary and the note says so (rows past
-the limit are never fetched). An answer with no rows adds every table's date span (``spans``) and
-the columns of the tables whose columns it read (``QueryRows.read``; ``tables``).
+counts them) and, below ``MAX_ROWS``, that max_rows may be raised. The whole answer, as ``/mcp``
+serves it (JSON, characters as written), is at most ``MAX_ANSWER_CHARS``: past that the rows are cut
+at a row boundary and the note says so (rows past the limit are never fetched). An answer with no
+rows adds every table's date span (``spans``) and the columns of the tables whose columns it read
+(``QueryRows.read``; ``tables``).
 
 **A refusal** (``CodedRefused``) is ``SQL_REFUSED`` (an operation the lockdown denies),
-``SQL_ERROR`` (SQLite's own message), ``SQL_TIMEOUT``, ``SQL_MEMORY`` or ``BUSY``; the first four
-carry the columns of the tables the query named, or the table list when it named none.
+``SQL_ERROR`` (SQLite's own message, or the query's process dying without one), ``SQL_TIMEOUT``,
+``SQL_MEMORY`` or ``BUSY``; the first four carry the columns of the tables the query named outside
+its string literals and comments, or the table list when it named none.
 
 **Logging**: one ``training_query`` line per call, with the tables whose columns it read, rows, characters,
 milliseconds and the refusal code; on a failure the SQL's length and the first 12 hex digits of
@@ -34,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.training_query.dictionary import TABLES, column_names
 from traen.analytics.training_query.snapshot import ILLNESS_NOT_READ_NOTE, Snapshot, current_snapshot
-from traen.analytics.training_query.sqlite_run import QueryFailure, run_isolated
+from traen.analytics.training_query.sqlite_run import MAX_ROWS, QueryFailure, row_chars, run_isolated
 from traen.refusal import CodedRefused
 
 logger = structlog.get_logger(__name__)
@@ -44,13 +46,16 @@ LOCK_WAIT_SECONDS = 3.0
 
 _LOCK = threading.Lock()
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+#: A string literal (``''`` escapes a quote) or a comment, which name no table.
+_NOT_A_NAME = re.compile(r"'(?:[^']|'')*'|--[^\n]*|/\*.*?(?:\*/|\Z)", re.DOTALL)
 #: What the cut sentence costs the note at most, kept free when rows are cut.
 _CUT_NOTE_ROOM = 160
 
 
 def named_tables(sql: str) -> list[str]:
-    """The snapshot tables the query's text names, in the dictionary's order."""
-    words = {word.lower() for word in _WORD.findall(sql)}
+    """The snapshot tables the query's text names outside its string literals and comments, in the
+    dictionary's order."""
+    words = {word.lower() for word in _WORD.findall(_NOT_A_NAME.sub(" ", sql))}
     return [t.name for t in TABLES if t.name in words]
 
 
@@ -109,7 +114,8 @@ def _answer(snapshot: Snapshot, read: frozenset[str], columns: list[str], rows: 
         return answer
     tail = ""
     if more:
-        tail = f" More rows exist: aggregate in SQL, or raise max_rows (at most 2,000; it is {max_rows:,})."
+        raised = f", or raise max_rows (at most {MAX_ROWS:,}; it is {max_rows:,})" if max_rows < MAX_ROWS else ""
+        tail = f" More rows exist: aggregate in SQL{raised}."
     answer["note"] = f"{head}; {len(rows):,} rows.{tail}"
     if _served_chars(answer) <= MAX_ANSWER_CHARS:
         return answer
@@ -117,7 +123,7 @@ def _answer(snapshot: Snapshot, read: frozenset[str], columns: list[str], rows: 
     budget = MAX_ANSWER_CHARS - _served_chars({**answer, "rows": []}) - _CUT_NOTE_ROOM
     kept = 0
     for row in rows:
-        budget -= len(json.dumps(row, ensure_ascii=False)) + 2
+        budget -= row_chars(row)
         if budget < 0:
             break
         kept += 1
@@ -135,6 +141,8 @@ def _log(started: float, *, code: str | None, sql: str | None, tables: list[str]
     if tables is not None:
         fields |= {"tables": tables, "rows": rows, "chars": chars}
     if sql is not None:
-        fields |= {"sql_chars": len(sql), "sql_sha": hashlib.sha256(sql.encode()).hexdigest()[:12]}
+        # surrogatepass: a statement holding a lone surrogate is refused, and still logged by its digest.
+        digest = hashlib.sha256(sql.encode("utf-8", "surrogatepass")).hexdigest()[:12]
+        fields |= {"sql_chars": len(sql), "sql_sha": digest}
     logger.info("training_query", **fields)
 

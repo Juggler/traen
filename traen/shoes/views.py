@@ -91,7 +91,7 @@ def _shoes(db: Session) -> list[Shoe]:
 
 class _Warnings:
     """Each shown shoe's warning, its distance summed only when it has a limit, from its own first day
-    (``store.shoe_totals`` with ``shoe_ids``): a page never reads the runs before it."""
+    (``store.shoe_totals`` with ``shoes``): a page never reads the runs before it."""
 
     def __init__(self, db: Session) -> None:
         self._db = db
@@ -101,7 +101,7 @@ class _Warnings:
         if shoe is None or shoe.warn_at_km is None:
             return None
         if shoe.id not in self._of:
-            km = store.shoe_totals(self._db, shoe_ids=[shoe.id]).shoes[shoe.id].km
+            km = store.shoe_totals(self._db, shoes=[shoe]).shoes[shoe.id].km
             self._of[shoe.id] = warning_sentence(shoe.name, warn_at_km=shoe.warn_at_km, km=km)
         return self._of[shoe.id]
 

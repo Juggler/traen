@@ -44,9 +44,9 @@ def builds(monkeypatch) -> list[str]:
     seen: list[str] = []
     real = snapshot._build
 
-    def counted(session, athlete_id, key, today, zone, mode):
+    def counted(session, key, today, zone, mode):
         seen.append(mode)
-        return real(session, athlete_id, key, today, zone, mode)
+        return real(session, key, today, zone, mode)
 
     monkeypatch.setattr(snapshot, "_build", counted)
     return seen
