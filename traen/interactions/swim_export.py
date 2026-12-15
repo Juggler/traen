@@ -38,8 +38,9 @@ from sqlalchemy.orm import Session
 
 from traen.analytics.swim_fill import fill_report, planned_pool_m, unfill_report
 from traen.analytics.swim_report_gate import run_gate, to_agreement_form
-from traen.db.coach_models import PlanSession
 from traen.db.models import RawActivity
+from traen.db.scoped import get_plan_session
+from traen.plan.session_read import general_info
 from traen.schemas.manual_activity import ManualActivityLog
 
 #: The tables the export reads: the self-reports and their planned sessions.
@@ -80,11 +81,8 @@ class RecordedCases(BaseModel):
 
 
 def _pool_length(db: Session, session_id: str | None) -> str | None:
-    if session_id is None:
-        return None
-    prescription = db.execute(select(PlanSession.prescription).where(PlanSession.id == session_id)).scalar()
-    general = (prescription or {}).get("general_info") if isinstance(prescription, dict) else None
-    value = general.get("pool_length") if isinstance(general, dict) else None
+    row = get_plan_session(db, session_id) if session_id is not None else None
+    value = general_info(row).get("pool_length") if row is not None else None
     return value if value in _POOLS else None
 
 

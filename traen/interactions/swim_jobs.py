@@ -34,12 +34,12 @@ What makes the job survive the process as well as the connection:
   ours to hand back — an anyio cancellation waits for the call to return and
   lands at the pump's next await, inside the region that hands back.
 - **Retries are bounded and the text is never lost.** A transport failure
-  (the provider unreachable) or a reply cut off at the output ceiling re-queues
-  the job for another try — neither is the athlete's wording; ``attempts``
-  counts claims and ``MAX_ATTEMPTS`` ends the loop with a sentence the athlete
-  can act on. A bad parse fails immediately — rewording is the only fix and it
-  is theirs to make. In every ending the athlete's words are on the row and
-  come back into the box.
+  (the provider unreachable), a reply cut off at the output ceiling, or a session
+  that moved weeks under the write re-queues the job for another try — none is
+  the athlete's wording; ``attempts`` counts claims and ``MAX_ATTEMPTS`` ends the
+  loop with a sentence the athlete can act on. A bad parse fails immediately —
+  rewording is the only fix and it is theirs to make. In every ending the
+  athlete's words are on the row and come back into the box.
 
 Single-process by design: ``traen serve`` runs one uvicorn worker in the one
 Scaleway container instance. A second instance running the
@@ -64,10 +64,12 @@ from sqlalchemy.orm import Session
 
 from traen import job_queue
 from traen.analytics.swim_css import resolve_css_seconds_per_100m
-from traen.analytics.swim_fill import fill_report, planned_pool_m
+from traen.analytics.swim_fill import fill_report, planned_pool_m, unfill_report
+from traen.analytics.swim_report_gate import apply_choice, describe_canonical, run_gate
 from traen.db.context import use_athlete
 from traen.db.errors import safe_text
 from traen.db.interactions_models import SwimParseJob
+from traen.db.models import RawActivity
 from traen.db.session import open_session
 from traen.detach import detached_context
 from traen.enums import SportType
@@ -78,8 +80,18 @@ from traen.llm.swim_parse import (
     SwimParseUnavailableError,
     parse_swim_report,
 )
+from traen.schemas.manual_activity import ManualActivityLog
 from traen.schemas.swim_report import SwimReport
-from traen.sync.manual import ManualLogError, NoPlanSession, SessionMoved, materialize_completion
+from traen.sync.manual import (
+    ManualLogError,
+    NoPlanSession,
+    SessionMoved,
+    completion_minutes,
+    completion_rows,
+    find_plan_session,
+    materialize_completion,
+    refuse_a_day_ahead,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -152,23 +164,18 @@ def get_job(s: Session, job_id: str) -> SwimParseJob | None:
     return s.get(SwimParseJob, job_id)
 
 
-def latest_job(s: Session, session_id: str) -> SwimParseJob | None:
-    """The most recent job for a plan session, whatever its state."""
+def latest_job(s: Session, session_id: str, statuses: tuple[str, ...] | None = None) -> SwimParseJob | None:
+    """The most recent job for a plan session: of one of ``statuses``, or whatever its state."""
+    q = select(SwimParseJob).where(SwimParseJob.session_id == session_id)
+    if statuses is not None:
+        q = q.where(SwimParseJob.status.in_(statuses))
     return s.execute(
-        select(SwimParseJob)
-        .where(SwimParseJob.session_id == session_id)
-        .order_by(SwimParseJob.created_at.desc(), SwimParseJob.id.desc())
-        .limit(1)
+        q.order_by(SwimParseJob.created_at.desc(), SwimParseJob.id.desc()).limit(1)
     ).scalar_one_or_none()
 
 
 def active_job(s: Session, session_id: str) -> SwimParseJob | None:
-    return s.execute(
-        select(SwimParseJob)
-        .where(SwimParseJob.session_id == session_id, SwimParseJob.status.in_(ACTIVE))
-        .order_by(SwimParseJob.created_at.desc(), SwimParseJob.id.desc())
-        .limit(1)
-    ).scalar_one_or_none()
+    return latest_job(s, session_id, ACTIVE)
 
 
 def claim(s: Session, job_id: str) -> int | None:
@@ -281,22 +288,12 @@ def job_view(job: SwimParseJob) -> dict:
 
 def settled_view(session_id: str, result: dict) -> dict:
     """A ``written`` view with no row behind it — the answer to re-sending the
-    exact words already recorded, which must not buy a second parse."""
-    return {
-        "id": None,
-        "session_id": session_id,
-        "status": WRITTEN,
-        "text": result["report"]["text"],
-        "attempts": 0,
-        "progress": {"done": 0, "total": 0},
-        "created_at": None,
-        "started_at": None,
-        "finished_at": None,
-        "error": None,
-        "report": result.get("report"),
-        "gate": result.get("gate"),
-        "activity": result.get("activity"),
-    }
+    exact words already recorded, which must not buy a second parse. The row is
+    never added to a session: :func:`job_view` of it is the one shape."""
+    return job_view(SwimParseJob(
+        id=None, session_id=session_id, status=WRITTEN, text=result["report"]["text"], attempts=0,
+        progress_done=0, progress_total=0, result=result,
+    ))
 
 
 # ── the gate view and the write, shared by the pump and the confirm endpoint ──
@@ -311,8 +308,6 @@ def gate_view(report: SwimReport, logged_minutes: float | None = None) -> dict:
     the athlete can actually act on. The read-back already distinguishes stated
     from inferred per field, which is the same information where it is useful.
     """
-    from traen.analytics.swim_report_gate import describe_canonical, run_gate
-
     def _flag(f) -> dict:
         out = f.model_dump(mode="json")
         # The options are canonical shorthand — right for comparing readings,
@@ -338,8 +333,6 @@ def session_gate(athlete_id: uuid.UUID, session_id: str, report: SwimReport) -> 
     the write would book (``sync/manual.py::completion_minutes``), read only then."""
     minutes = None
     if report.total_minutes is None:
-        from traen.sync.manual import completion_minutes
-
         with use_athlete(athlete_id), open_session() as s:
             minutes = completion_minutes(s, session_id)
     return gate_view(report, minutes)
@@ -357,13 +350,6 @@ def _record(s: Session, session_id: str, report: SwimReport, gate: dict) -> dict
     confirmed = report.model_copy(update={"confirmed": True, "dead_time_seconds": gate["dead_time_seconds"]})
     activity = materialize_completion(s, session_id, swim_report=confirmed)
     return {"report": confirmed.model_dump(mode="json"), "gate": gate, "activity": activity.model_dump()}
-
-
-def write_report(athlete_id: uuid.UUID, session_id: str, report: SwimReport, gate: dict) -> dict:
-    """The confirm's write: :func:`_record` in a transaction of its own. Raises ``ManualLogError``
-    when the session cannot take it (the API maps that to a status)."""
-    with use_athlete(athlete_id), open_session() as s:
-        return _record(s, session_id, report, gate)
 
 
 def write_owned(s: Session, job_id: str, attempt: int, session_id: str, report: SwimReport, gate: dict) -> dict:
@@ -436,7 +422,8 @@ class SwimJobRegistry:
 
         view = await anyio.to_thread.run_sync(_cancel)
         if view is not None:
-            self._settled_locally.add(view["id"])
+            if self.is_running(view["id"]):  # cleared by its pump's reap; with no pump here, by none
+                self._settled_locally.add(view["id"])
             self._interrupt(view["id"])
         return view
 
@@ -481,8 +468,11 @@ class SwimJobRegistry:
         job_queue.interrupt(self._tasks.get(job_id), self._scopes.get(job_id))
 
     def _reap(self, job_id: str, task: asyncio.Task) -> None:
-        self._tasks.pop(job_id, None)
-        self._settled_locally.discard(job_id)
+        # A pump for the same job may have been spawned between this one ending and this
+        # callback running (``is_running`` was already False): that one stays tracked.
+        if self._tasks.get(job_id) is task:
+            del self._tasks[job_id]
+            self._settled_locally.discard(job_id)
         if task.cancelled():
             return
         exc = task.exception()
@@ -601,6 +591,15 @@ class SwimJobRegistry:
             status, error, detail = FAILED, MSG_UNREADABLE, str(exc)
         except TimeoutError as exc:
             status, error, detail = FAILED, MSG_TOO_LONG, f"attempt exceeded {ATTEMPT_CEILING_S}s: {exc}"
+        except SessionMoved as exc:
+            # The session moved to another week while the write waited for its week: busy, as the
+            # confirm and the tick answer it, not a refusal. Handed back, the next attempt writes
+            # under the week it is in now, bounded like a transport failure.
+            if attempt < MAX_ATTEMPTS:
+                hand_back = True
+                logger.warning("swim report write met a moved session; re-queued", job_id=job_id, attempt=attempt)
+            else:
+                status, error, detail = FAILED, MSG_GAVE_UP, f"write refused: {exc}"
         except ManualLogError as exc:
             status, error, detail = FAILED, str(exc), f"write refused: {exc}"
         except Exception as exc:  # noqa: BLE001 — a bug around the parse, not in it
@@ -704,8 +703,6 @@ def planned_swim_date(session_id: str) -> dt.date:
     Checked BEFORE the model is called: a parse costs real money, and a session
     that can never accept a report should not buy one. Call inside the athlete's scope.
     """
-    from traen.sync.manual import find_plan_session, refuse_a_day_ahead
-
     with open_session() as s:
         found = find_plan_session(s, session_id)
     if found is None:
@@ -724,8 +721,6 @@ def planned_swim_date(session_id: str) -> dt.date:
 def session_pool_m(session_id: str) -> int | None:
     """The planned swim's pool, in the metres the fill shares in (``swim_fill.planned_pool_m``), or
     None. Call inside the athlete's scope."""
-    from traen.sync.manual import find_plan_session
-
     with open_session() as s:
         found = find_plan_session(s, session_id)
     if found is None:
@@ -744,10 +739,6 @@ def existing_report(session_id: str) -> SwimReport | None:
     """The report already stored against this session, if any: on the self-report a report's write
     lands on, the session's completion (``sync/manual.py::completion_rows``, the first manual row).
     A link may be many-to-one, so a second swim the matcher linked to the session is no reason to fail."""
-    from traen.db.models import RawActivity
-    from traen.schemas.manual_activity import ManualActivityLog
-    from traen.sync.manual import completion_rows
-
     with open_session() as s:
         for activity, provider, _key in s.execute(completion_rows(session_id)).all():
             if provider != "manual":
@@ -797,12 +788,7 @@ def _server_css(athlete_id: uuid.UUID, session_id: str) -> float | None:
     a session of its own, as :func:`resolve_css_seconds_per_100m` asks."""
     with use_athlete(athlete_id):
         with open_session() as s:
-            draft = s.execute(
-                select(SwimParseJob)
-                .where(SwimParseJob.session_id == session_id, SwimParseJob.status == DRAFT)
-                .order_by(SwimParseJob.created_at.desc(), SwimParseJob.id.desc())
-                .limit(1)
-            ).scalar_one_or_none()
+            draft = latest_job(s, session_id, (DRAFT,))
             if draft is not None:
                 return draft.css_seconds_per_100m
         session_date = planned_swim_date(session_id)
@@ -823,16 +809,13 @@ def confirm_report(athlete_id: uuid.UUID, session_id: str, report: SwimReport, a
     is an ``UnreadableAnswerError``), and the fill runs again: an answer that changes a
     set changes what is left for the parts filled in around it, and a number no rule
     produced never reaches the record. A write the session cannot take is a
-    ``SessionRefusedError``; the draft job that produced the read-back is settled after it. A
-    session that moved to another week while the write waited for its week is
-    ``sync.manual.SessionMoved``, busy rather than refused.
+    ``SessionRefusedError``; the draft job that produced the read-back is settled in the write's
+    transaction, so the two land or fail together. A session that moved to another week while the
+    write waited for its week is ``sync.manual.SessionMoved``, busy rather than refused.
 
     Nor with the CSS the report is checked and filled on: it is the server's (:func:`_server_css`),
     whatever the posted report carries, so a threshold enters a report only through the pipeline.
     """
-    from traen.analytics.swim_fill import unfill_report
-    from traen.analytics.swim_report_gate import apply_choice
-
     report = report.model_copy(update={"css_seconds_per_100m": _server_css(athlete_id, session_id)})
     report = unfill_report(report)
     for set_order, option in answers.items():
@@ -846,16 +829,16 @@ def confirm_report(athlete_id: uuid.UUID, session_id: str, report: SwimReport, a
     blocking = [f for f in gate["flags"] if f["severity"] == "blocking"]
     if blocking:
         raise BlockingFlagError(blocking[0]["message"])
-    try:
-        result = write_report(athlete_id, session_id, report, gate)
-    except NoPlanSession as e:
-        raise NoSwimSession(str(e)) from e
-    except SessionMoved:
-        raise  # busy, not a refusal: sent again, it waits for the week the session is in now
-    except ManualLogError as e:
-        raise SessionRefusedError(str(e)) from e
-    # The draft job that produced this read-back is done with: settle it so a
-    # reload does not offer the same questions again.
     with use_athlete(athlete_id), open_session() as s:
+        try:
+            result = _record(s, session_id, report, gate)
+        except NoPlanSession as e:
+            raise NoSwimSession(str(e)) from e
+        except SessionMoved:
+            raise  # busy, not a refusal: sent again, it waits for the week the session is in now
+        except ManualLogError as e:
+            raise SessionRefusedError(str(e)) from e
+        # The draft job that produced this read-back is done with: settle it so a
+        # reload does not offer the same questions again.
         settle_drafts(s, session_id, result)
     return result
