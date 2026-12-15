@@ -88,7 +88,7 @@ jobs:
           echo "$out" >> "$GITHUB_OUTPUT"
       # Only a push or a PR has a diff; a trigger added later needs its own line in the outputs
       # above, or its `gate` renders empty and the run takes the fast tier.
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad  # v3.0.4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         id: filter
         if: github.event_name == 'push' || github.event_name == 'pull_request'
         with:
@@ -111,7 +111,7 @@ jobs:
       # `'**'` plus `!` exclusions matches every file unless `predicate-quantifier: every` makes a
       # file match ALL of them (#170 shipped without it and `gate` was always true). The quantifier
       # is step-wide and `app` must stay OR, hence two steps (gate-filter-polarity holds both).
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad  # v3.0.4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         id: gatefilter
         if: github.event_name == 'push' || github.event_name == 'pull_request'
         with:
