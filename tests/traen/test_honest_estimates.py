@@ -1,7 +1,8 @@
 """Honest estimates (the agent design's G5, card 14).
 
 "Done when": the audit has no ACWR, the running spike check runs, and CTL, ATL,
-TSB and FTP carry their labels. One section per clause.
+TSB and FTP carry their labels. One section per clause here, but the spike's, which is
+``test_audit_ramp.py``'s; the week before as context, never a ratio, is there too.
 """
 
 from __future__ import annotations
@@ -53,9 +54,9 @@ def _base(avg: float, *, longest_30d=None) -> dict[str, SportBaselines]:
     )}
 
 
-def _ramp(week, baselines, prev_week=None):
+def _ramp(week, baselines):
     return build_ramp_section(
-        week=week, prev_week=prev_week or week_before(week), baselines=baselines, estimates=[],
+        week=week, prev_week=week_before(week), baselines=baselines, estimates=[],
     )
 
 
@@ -73,14 +74,6 @@ def test_a_week_far_above_the_28_day_average_draws_no_ratio_flag_and_keeps_the_a
     assert flags == []
     run = next(s for s in section.sports if s.sport == "run")
     assert run.baseline_weekly_minutes_28d == 240.0
-
-
-def test_week_to_week_change_is_descriptive_context_never_an_injury_predictor():
-    prev = _run_week(300, iso="2026-W27", workout_type="easy")
-    section, flags = _ramp(_run_week(360, workout_type="easy"), _base(300.0, longest_30d=400.0), prev_week=prev)
-    assert flags == []
-    run = next(s for s in section.sports if s.sport == "run")
-    assert (run.planned_minutes, run.prev_week_minutes) == (360.0, 300.0)
 
 
 def test_the_harness_check_passes_on_the_audit_and_fails_on_a_planted_ratio(tmp_path):
@@ -282,41 +275,6 @@ def test_an_audit_entry_the_check_cannot_find_fails(scratch_tree):
     (scratch_tree / AUDIT_ENTRY).write_text("def build_dated_audit():\n    return None\n", encoding="utf-8")
     result = domain_rules.check_audit_has_no_acwr()
     assert not result.ok and "teach this check" in result.detail, result.detail
-
-
-# ── the running spike check runs ─────────────────────────────────────────────
-
-
-def test_the_spike_check_runs_on_a_return_from_a_break():
-    """Thin recent history used to silence the spike rule — the one case where a
-    single long run is most likely to be a spike (Frandsen et al. 2025). No minutes line marks it a
-    return from a break and no note says what to do: the 28-day average is the fact (D243, E-S231)."""
-    section, flags = _ramp(_run_week(60), _base(10.0, longest_30d=40.0))
-    (flag,) = [f for f in flags if f.code == "LONG_RUN_SPIKE"]
-    assert flag.severity == "warning" and "1.50x" in flag.message
-    assert next(s for s in section.sports if s.sport == "run").baseline_weekly_minutes_28d == 10.0
-    assert not any("return" in n or "treat" in n for n in section.notes)
-    assert not any("treat" in f.message or "return-from-break" in f.message for f in flags)
-
-
-def test_a_run_with_no_reference_says_the_spike_check_had_nothing_to_compare():
-    """No run in the last 30 days: an info says so instead of a comparison (science pre-review R1
-    item 9), with the last run on record or none (D243); no note repeats it."""
-    section, flags = _ramp(_run_week(60), _base(0.0))
-    (flag,) = [f for f in flags if f.code == "LONG_RUN_SPIKE"]
-    assert flag.severity == "info" and "no run on record in the last 30 days" in flag.message
-    assert flag.message.endswith("; no run on record in the year before.")
-    assert not any("spike check has no reference" in n for n in section.notes)
-
-
-def test_the_spike_check_is_for_running_only():
-    week = parse_week_text(week_yaml("2026-W28", [
-        endurance_session(sport="bike", day="sat", minutes=300, workout_type="endurance", sid="s_honest0002"),
-    ]))
-    baselines = {"bike": SportBaselines(sport="bike", weekly_avg_minutes_28d=100.0, weekly_avg_load_28d=100.0,
-                                        longest_minutes_30d=60.0)}
-    _, flags = _ramp(week, baselines)
-    assert not [f for f in flags if f.code == "LONG_RUN_SPIKE"]
 
 
 # ── CTL, ATL, TSB and FTP carry their labels ─────────────────────────────────
