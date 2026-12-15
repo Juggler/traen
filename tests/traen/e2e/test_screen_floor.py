@@ -480,7 +480,7 @@ def test_tabbing_keeps_every_focused_control_above_the_bottom_nav(page_factory, 
     assert not hidden, f"{route}: focused controls hidden under the bottom navigation:\n" + "\n".join(hidden)
 
 
-#: The API routes the dashboard no longer serves (``tests/traen/app/test_dashboard_routes_gone.py``
+#: The API routes the dashboard no longer serves (``tests/traen/app/test_spa_serving.py``
 #: holds the server to it): a kept screen still calling one would fail quietly for the athlete.
 _GONE_API = re.compile(r"/api/(inbox|coverage|decisions|messages|health-screens|logs|directives|routines|wiki"
                        r"|system-report|illness-episodes)(/|\?|$)")
