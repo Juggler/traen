@@ -20,11 +20,14 @@ Resolution ladder per bout (mirrors the forecast estimator's philosophy):
   4. open                                                 -> IF 0.65, fallback
 
 A bout is timed by the plan write's rule (``forecast.estimator.bout_duration_hours``) at the
-fraction above, a fallback's distance at its band's representative IF. A swim rep on a send-off
-counts its swim, capped at its share of the send-off, and the rest the clock leaves as a rest
-bout in the lowest band (``estimator.send_off_rest_hours``, WORKLOG D178); without a speed
-anchor the whole share is the rep's. An HR fraction says nothing about speed over ground, so a
-distance on an HR anchor is timed by a send-off alone.
+fraction above, a fallback's distance at its band's representative IF, on the sport's own speed
+reference (a legacy target naming another sport's anchor names nothing, as validation's
+TARGET_ANCHOR_WRONG_SPORT says). A swim rep on a send-off counts its swim, capped at its share of
+the send-off, and the rest the clock leaves as a rest bout in the lowest band
+(``estimator.send_off_rest_hours``, WORKLOG D178, E-S256); without a speed anchor nothing splits
+the clock into swim and rest, so the share stays unresolved, as the prescription analysis leaves
+it (the stored minutes still count it whole, E-S138). An HR fraction says nothing about speed
+over ground, so a distance on an HR anchor is unresolved.
 
 The flattener emits recovery segments as their own bouts AND mirrors them onto
 the preceding work bout's recovery_seconds_after — we count the bouts and
@@ -167,7 +170,11 @@ def _timed(bout: PlannedBout, sport: str, profile: dict, zone_sets: dict) -> lis
     # A prescribed fraction times the speed reference; a fallback its band's representative IF.
     if_value = None if res.schema_key[1] == "heart_rate" else (
         res.fraction if res.fraction is not None else _band_representative_if(res.band))
-    hours = bout_duration_hours(bout, if_value, profile, sport)
+    own = bout.model_copy(update={"intensity_of": None})  # the sport's own speed reference
+    if bout.send_off_share_seconds is not None and bout_duration_hours(
+            own.model_copy(update={"send_off_share_seconds": None}), if_value, profile, sport) is None:
+        return []  # no pace splits the send-off's clock into swim and rest (the module docstring)
+    hours = bout_duration_hours(own, if_value, profile, sport)
     if hours is None:
         return []
     timed = [(res, hours * 3600.0)]

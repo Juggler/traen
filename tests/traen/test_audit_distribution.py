@@ -341,32 +341,89 @@ _SEND_OFF_STRUCTURE = (
 )
 
 
-@pytest.mark.parametrize("profile", [{"css": 100 / 90}, {}], ids=["css", "no-css"])
-def test_a_send_off_set_counts_the_minutes_the_write_stored(profile):
-    """The distribution times a send-off set as the write does (WORKLOG D178): with a CSS each
-    rep's swim at its pace and the rest the clock leaves in the lowest band, as the same set with
-    explicit rest steps reads; without one the whole send-off in the rep's zone. It ignored the
-    send-off, so the rest (or, with no CSS, the whole set) read as unresolved minutes."""
+def _send_off_swim(minutes: float, structure: str = _SEND_OFF_STRUCTURE) -> str:
+    return endurance_session(sport="swim", day="wed", minutes=minutes, workout_type="threshold_css",
+                             sid="s_dist000017", structure_yaml=structure)
+
+
+def test_a_send_off_set_counts_the_minutes_the_write_stored():
+    """With a CSS the distribution times a send-off set as the write does (WORKLOG D178, E-S256):
+    each rep's swim at its pace in its zone and the rest the clock leaves in the lowest band. It
+    ignored the send-off, so the rest read as unresolved minutes."""
     from traen.analytics.forecast.estimator import minutes_to_store
 
-    def session(minutes: float) -> str:
-        return endurance_session(sport="swim", day="wed", minutes=minutes, workout_type="threshold_css",
-                                 sid="s_dist000017", structure_yaml=_SEND_OFF_STRUCTURE)
-
-    (planned,) = parse_week_text(week_yaml(_ISO, [session(40)])).sessions
+    profile = {"css": 100 / 90}
+    (planned,) = parse_week_text(week_yaml(_ISO, [_send_off_swim(40)])).sessions
     stored = minutes_to_store(planned, profile, {})
     assert stored == pytest.approx(8 * 205 / 60, abs=0.05)
-    section = _build([session(stored)], profile=profile)
+    section = _build([_send_off_swim(stored)], profile=profile)
     (swim,) = section.sports
     assert swim.unresolved_minutes == 0.0 and swim.fallback_minutes == 0.0
-    assert swim.low_minutes + swim.mid_minutes == pytest.approx(stored, abs=0.1)
-    if profile:
-        # 200 m at Threshold's 0.985 of CSS (1:30/100 m) is 182.7 s a rep; 22.3 s of rest to the send-off.
-        assert swim.mid_minutes == pytest.approx(8 * 200 / (0.985 * 100 / 90) / 60, abs=0.1)
-        assert swim.low_minutes == pytest.approx(stored - swim.mid_minutes, abs=0.1)
-    else:
-        assert [(z.zone, z.minutes) for z in swim.zones] == [("Threshold", pytest.approx(stored, abs=0.1))]
+    # 200 m at Threshold's 0.985 of CSS (1:30/100 m) is 182.7 s a rep; 22.3 s of rest to the send-off.
+    assert swim.mid_minutes == pytest.approx(8 * 200 / (0.985 * 100 / 90) / 60, abs=0.1)
+    assert swim.low_minutes == pytest.approx(stored - swim.mid_minutes, abs=0.1)
     assert section.confidence == "ok"
+
+
+def test_a_send_off_set_reads_as_the_same_set_with_explicit_rest_steps():
+    """E-S138, D178: "8 x 200 on 3:25" whose swim takes 180 s is the same set as 8 x (200 m and
+    25 s rest): the same minutes in every zone."""
+    css = 200 / (0.985 * 180)  # Threshold's 0.985 of CSS swims 200 m in 180 s
+    explicit = (
+        "        - type: repeat\n"
+        "          name: main set\n"
+        "          repeat: {count: 8}\n"
+        "          children:\n"
+        "            - type: segment\n"
+        "              intent: work\n"
+        "              name: '200'\n"
+        "              prescription: {mode: distance, distance_meters: 200}\n"
+        "              targets: {intensity: {zone: Threshold, of: css}}\n"
+        "            - type: segment\n"
+        "              intent: recovery\n"
+        "              name: rest\n"
+        "              prescription: {mode: time, time_seconds: 25.0}\n"
+    )
+    minutes = 8 * 205 / 60
+    send_off = _build([_send_off_swim(minutes)], profile={"css": css})
+    rested = _build([_send_off_swim(minutes, explicit)], profile={"css": css})
+    assert [(z.zone, z.minutes) for z in send_off.sports[0].zones] == [
+        (z.zone, z.minutes) for z in rested.sports[0].zones]
+    assert send_off.sports[0].low_minutes == pytest.approx(8 * 25 / 60, abs=0.05)
+
+
+def test_a_send_off_set_without_css_stays_unresolved():
+    """Without a pace anchor nothing splits a send-off's clock into swim and rest, so the set is
+    untimed here, as the prescription analysis leaves it (E-S256, E-S257: the rest is 9-59 % of the
+    clock by intensity); the stored minutes still count the clock whole (E-S138)."""
+    from traen.analytics.forecast.estimator import minutes_to_store
+
+    (planned,) = parse_week_text(week_yaml(_ISO, [_send_off_swim(40)])).sessions
+    stored = minutes_to_store(planned, {}, {})
+    assert stored == pytest.approx(8 * 205 / 60, abs=0.05)
+    section = _build([_send_off_swim(stored)], profile={})
+    (swim,) = section.sports
+    assert swim.zones == []
+    assert swim.unresolved_minutes == pytest.approx(stored, abs=0.1)
+    assert section.confidence == "low"
+
+
+def test_a_distance_on_another_sports_anchor_is_timed_on_the_sports_own_speed():
+    """A legacy swim target on threshold_pace (new writes refuse it: TARGET_ANCHOR_WRONG_SPORT) is
+    timed on the swim's CSS, never at running speed."""
+    structure = (
+        "        - type: segment\n"
+        "          intent: work\n"
+        "          name: main\n"
+        "          prescription: {mode: distance, distance_meters: 1000}\n"
+        "          targets: {intensity: {zone: Z2, of: threshold_pace}}\n"
+    )
+    session = endurance_session(sport="swim", day="wed", minutes=30, workout_type="aerobic_endurance",
+                                sid="s_dist000018", structure_yaml=structure)
+    section = _build([session], profile={"css": 1.0, "threshold_speed": 4.0})
+    (swim,) = section.sports
+    timed = sum(z.minutes for z in swim.zones)
+    assert timed > 1000 / (1.08 * 1.0) / 60  # never faster than swim Sprint's bound on CSS
 
 
 def test_an_offset_swim_without_css_is_unresolved_not_guessed():

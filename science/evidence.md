@@ -1323,14 +1323,16 @@ The checked claims traen's rules rest on. The rules for this file and the source
   T: the swim and the wall rest the clock leaves. A planned swim's minutes count it whole, the clock E-S107's
   flat rate is charged on (elapsed time, pauses included). Transition time between sets is not counted
   unless a rest step is written, so planned minutes err low. With per-rep times and a stated rest, each rep's
-  clock is its time plus the rest, so there is no single send-off.
+  clock is its time plus the rest, so there is no single send-off. Without a pace anchor the clock has no
+  swim/rest split: the stored minutes count it whole; the zone readers leave it untimed (E-S256).
 - **Source:** the format's definition; no source read. A definition, not evidence.
 - **Strength:** definition
 - **Checked:** 2026-11-27, by sport-science-reviewer, for send-off timing (WORKLOG D178, pre: REVISE, the
   wall rest read as a rest step when CSS is usable)
 - **Used in:** `traen/transformers/plan_flattener.py` (`send_off_shares`),
   `traen/analytics/forecast/estimator.py` (`bout_duration_hours`, `send_off_rest_hours`),
-  `traen/analytics/swim_report_gate.py` (`normalised_timing`); **Status:** current
+  `traen/analytics/swim_report_gate.py` (`normalised_timing`), `traen/analytics/audit/distribution.py`
+  (`_timed`), `traen/analytics/prescription/analysis.py` (`_resolved`); **Status:** current
 
 ### E-S139: A 20-min cycling time trial's test-retest error is about 1.3-2.9 %, a bar of about 3.6-8.0 %
 - **Claim:** 20-min time-trial mean power: typical error 4.6 W at about 343 W (1.3 %, ICC 0.99) in 8 well-trained
@@ -2983,3 +2985,33 @@ The checked claims traen's rules rest on. The rules for this file and the source
   checked against PubMed by the build agent the same day
 - **Used in:** `traen/coach/dose.py` (`DOMAINS`, said at the head of `time_in_zone_28d`), `traen/intensity_domains.py`
   (`DOMAIN_TABLE`), WORKLOG D274; **Status:** current
+
+### E-S256: A planned swim set's zone minutes count its swims; the rest a send-off leaves is wall time, in the lowest band
+- **Claim:** in a planned "N × D on T" with a usable CSS, each rep's swim counts in its zone at its pace time,
+  capped at T, and T less the swim counts as rest in the swim's lowest band: the same minutes as the set written
+  with explicit rest steps (E-S138). This is time in zone on the prescription's own metric (speed is 0 at the
+  wall). Planned swim intensity is counted on the swim bouts (Sixsmith 2023: planned volume at set intensities
+  from each bout's planned distance and intensity), and interval work as the summed work bouts only (Tønnessen
+  2024's accumulated work duration). Time in zone reads high intensity lower than session goal (E-S188), and HR
+  stays raised through a short wall rest, so the low minutes are an external-load reading. Without a pace anchor
+  there is no swim/rest split: the stored minutes count T whole (E-S138) and a zone reader leaves the set untimed.
+- **Source:** [Tønnessen 2024](sources/tonnessen-2024-session-models-endurance.md),
+  [Sixsmith 2023](sources/sixsmith-2023-hr-monitoring-swimmers.md),
+  [Sylta 2014](sources/sylta-2014-tid-quantification-methods.md)
+- **Strength:** practitioner (elite coaches, qualitative); study (10 competitive swimmers, abstract); none for
+  the lowest band itself (convention)
+- **Checked:** 2026-12-15, by sport-science-reviewer, for plan_audit's send-off timing (post review: REVISE, a
+  send-off with no pace anchor counted as clean zone minutes; applied); PMIDs checked against PubMed the same day
+- **Used in:** `traen/analytics/audit/distribution.py` (`_timed`), `traen/analytics/prescription/analysis.py`
+  (`_resolved`), `traen/analytics/forecast/estimator.py` (`send_off_rest_hours`, `implicit_rest`); **Status:** current
+
+### E-S257: The rest share of a triathlon swim set's clock rises with intensity, from about 1/11 at Z2 to over half at Z5
+- **Claim:** coaches of world-class Norwegian triathletes prescribe swim intervals at work:rest 10-5:1 (Z2),
+  5-2.5:1 (Z3), 3-2:1 (Z4) and 1.3-0.7:1 (Z5) on the Norwegian six-zone scale (pool swimmers 50-20:1 at Z1 to
+  2-1:1 at Z5). The rest is then 9-17 %, 17-29 %, 25-33 % and 43-59 % of the clock, so counting a whole send-off
+  in the rep's zone overstates that zone's minutes by 10-20 %, 20-40 %, 33-50 % and 77-143 %.
+- **Source:** [Tønnessen 2024](sources/tonnessen-2024-session-models-endurance.md)
+- **Strength:** practitioner (elite coaches' prescriptions; amateurs not described)
+- **Checked:** 2026-12-15, by sport-science-reviewer, for plan_audit's send-off timing (post review)
+- **Used in:** why `traen/analytics/audit/distribution.py` does not count a send-off with no pace anchor as clean
+  zone minutes; **Status:** current
