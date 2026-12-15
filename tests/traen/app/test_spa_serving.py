@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from urllib.parse import quote
 
+import anyio
 import pytest
 from fastapi.testclient import TestClient
 
@@ -40,14 +41,32 @@ def spa_client(tmp_path, monkeypatch):
 def _raw_get(client: TestClient, path: str) -> tuple[int, str]:
     """GET ``path`` exactly as written. httpx removes dot segments before it sends; a
     raw client (``curl --path-as-is``) does not, and uvicorn hands the path to the
-    app as it came."""
+    app as it came.
+
+    ``receive`` behaves as a server's: the request once, then it waits until the response
+    has ended and reports the disconnect. Starlette's FileResponse reads ``receive`` while
+    it sends the file (to stop on a disconnect), and a ``receive`` that answered the request
+    again at once looped without yielding: the test hung (Starlette 1.10, D285)."""
     messages: list[dict] = []
 
-    async def receive() -> dict:
-        return {"type": "http.request", "body": b"", "more_body": False}
+    async def request() -> None:
+        requested = False
+        ended = anyio.Event()
 
-    async def send(message: dict) -> None:
-        messages.append(message)
+        async def receive() -> dict:
+            nonlocal requested
+            if not requested:
+                requested = True
+                return {"type": "http.request", "body": b"", "more_body": False}
+            await ended.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message: dict) -> None:
+            messages.append(message)
+            if message["type"] == "http.response.body" and not message.get("more_body", False):
+                ended.set()
+
+        await client.app(scope, receive, send)
 
     scope = {
         "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET",
@@ -55,7 +74,7 @@ def _raw_get(client: TestClient, path: str) -> tuple[int, str]:
         "root_path": "", "path": path, "raw_path": path.encode(), "query_string": b"",
         "headers": [(b"host", b"testserver")], "state": {},
     }
-    client.portal.call(client.app, scope, receive, send)
+    client.portal.call(request)
     status = next(m["status"] for m in messages if m["type"] == "http.response.start")
     body = b"".join(m.get("body", b"") for m in messages if m["type"] == "http.response.body")
     return status, body.decode("utf-8", "replace")

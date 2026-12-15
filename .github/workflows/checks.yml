@@ -65,7 +65,7 @@ jobs:
       # step can fetch, and both filters compare with a commit before this one (the last deployed,
       # or the push's `before`). paths-filter fetches a base it lacks and fails without a token
       # (2026-11-27, the first push after #900); a tree diff needs commits and trees only.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -178,15 +178,15 @@ jobs:
       FULL: ${{ needs.changes.outputs.full }}
       HARNESS_REPORT: harness-report-guards.md
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       # For `terraform-valid` (m002): infra/scaleway stays formatted, initialisable and valid before
       # it merges. The guard fails without the binary rather than passing by not running.
-      - uses: hashicorp/setup-terraform@b9cd54a3c349d3f38e8881555d616ced269862dd  # v3.1.2
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e  # v4.0.1
         if: env.FULL == 'true'
         with:
           terraform_version: "~1.16.0"
@@ -202,7 +202,7 @@ jobs:
         run: |
           uv sync --locked --extra dev
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: env.FULL == 'true'
         with:
           node-version: "22"
@@ -221,7 +221,7 @@ jobs:
             echo "Fast tier (no harness-relevant path changed, or the tree was tested on its PR): ruff and the guards."
             python scripts/harness/check_repo.py --fast
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && github.event_name != 'pull_request'
         with:
           name: harness-report-guards
@@ -267,10 +267,10 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       # fsync off: the database is thrown away with the runner, and on a slow-disk runner a
@@ -297,7 +297,7 @@ jobs:
           echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       # The browser smoke (tests/traen/e2e) loads the BUILT SPA, the bundle the image ships, and
       # drives chromium (`--with-deps`: the runner does not promise its shared libraries).
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -329,7 +329,7 @@ jobs:
           done
       - name: Run the suite's shard
         run: python scripts/harness/check_repo.py --only pytest
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && github.event_name != 'pull_request'
         with:
           name: harness-report-pytest-${{ matrix.shard }}
@@ -366,7 +366,7 @@ jobs:
         env:
           TREE: ${{ needs.changes.outputs.tree }}
         run: echo "$TREE" > tested-tree.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'pull_request' && needs.changes.outputs.full == 'true'
         with:
           name: tested-tree
@@ -384,7 +384,7 @@ jobs:
         run: |
           case "$FULL" in true) tier=full ;; false) tier=fast ;; *) tier= ;; esac
           printf 'tier=%s\nbase=%s\nhead=%s\ntree=%s\n' "$tier" "$BASE" "$PR_HEAD" "$TREE" > tested-merge.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'pull_request'
         with:
           name: tested-merge
@@ -428,7 +428,7 @@ jobs:
       IMAGE: rg.fr-par.scw.cloud/traen-8bbfed42/app:${{ github.sha }}
       PYTHONUNBUFFERED: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # First, inside the group: a dispatch whose commit is no longer main's head would roll an
@@ -484,13 +484,13 @@ jobs:
       contents: read
       issues: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: scripts/ci
           persist-credentials: false
       # Each gate job's report; absent when a job never reached its gate (the issue then carries
       # the run link alone).
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
           pattern: harness-report-*
