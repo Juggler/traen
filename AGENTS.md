@@ -9,7 +9,7 @@ commercial product. One core, the `traen/` Python package (also a CLI), serves:
 
 - **The web app** (Today, Calendar, Plan, Session, Activity, Stats, Profile): a Svelte SPA in `web/`,
   served with its REST API by one FastAPI host (`traen serve`) behind Google login.
-- **The Garmin pipeline**: the Scaleway Job `mirror-sync` runs `traen sync --all` every 8 hours,
+- **The Garmin pipeline**: the Scaleway Job `mirror-sync` runs `traen sync --all` every hour,
   then `traen doctor --all`, which fails on a dead feed unless that athlete's alarm is muted.
 - **The traen plugin** (`plugins/traen/`, served at `/mcp` by `traen/app/mcp/`): the athlete's own
   Claude reads the data and writes the plan through it. All coaching happens there.

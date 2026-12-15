@@ -56,7 +56,7 @@ def _run(created_ago: dt.timedelta, start_after: dt.timedelta | None = dt.timede
 
 DEFINITIONS = [
     _definition(MIGRATE_ID, "migrate", None),
-    _definition(SYNC_ID, "mirror-sync", "20 */8 * * *"),
+    _definition(SYNC_ID, "mirror-sync", "20 * * * *"),
     _definition(EVENING_ID, "evening-push", "0 20 * * *", "Europe/Copenhagen"),
 ]
 
@@ -81,9 +81,9 @@ class FakeApi:
 
 
 def _api(sync: list[dict] | None = None, evening: list[dict] | None = None, **kwargs) -> FakeApi:
-    """By default both Jobs on time: the sync started 3 h ago, the evening push 16 h ago."""
+    """By default both Jobs on time: the sync started 1 h ago, the evening push 16 h ago."""
     return FakeApi({
-        SYNC_ID: [_run(dt.timedelta(hours=3))] if sync is None else sync,
+        SYNC_ID: [_run(dt.timedelta(hours=1))] if sync is None else sync,
         EVENING_ID: [_run(dt.timedelta(hours=16))] if evening is None else evening,
     }, **kwargs)
 
@@ -137,6 +137,7 @@ def _verdicts(api: FakeApi) -> dict[str, watch.Verdict]:
 
 
 @pytest.mark.parametrize(("schedule", "longest"), [
+    ("20 * * * *", dt.timedelta(hours=1)),
     ("20 */8 * * *", dt.timedelta(hours=8)),
     ("0 20 * * *", dt.timedelta(hours=24)),
     ("0 6,18 * * *", dt.timedelta(hours=12)),
@@ -164,7 +165,7 @@ def test_on_time_jobs_are_not_overdue_and_each_says_when_it_last_started():
 
     assert [v.overdue for v in verdicts.values()] == [False, False]
     assert verdicts["mirror-sync"].detail == (
-        "mirror-sync last started 2027-03-10 09:01 UTC, 2h 59m ago, within its 8h cadence + 2h grace"
+        "mirror-sync last started 2027-03-10 11:01 UTC, 59m ago, within its 1h cadence + 1h 45m grace"
     )
     assert "within its 24h cadence + 3h grace" in verdicts["evening-push"].detail
     # One listing of the Jobs, one of each watched Job's newest runs; nothing for `migrate`.
@@ -174,7 +175,7 @@ def test_on_time_jobs_are_not_overdue_and_each_says_when_it_last_started():
 
 
 @pytest.mark.parametrize(("name", "late"), [
-    ("mirror-sync", dt.timedelta(hours=9, minutes=59)),  # a fire created 25 min late, queued an hour
+    ("mirror-sync", dt.timedelta(hours=2, minutes=44)),  # the next fire created 25 min late, queued 79 min
     ("evening-push", dt.timedelta(hours=26, minutes=50)),  # the autumn's 25 h gap, and a late start
 ])
 def test_a_job_late_within_its_grace_is_not_overdue(name, late):
@@ -184,7 +185,7 @@ def test_a_job_late_within_its_grace_is_not_overdue(name, late):
 
 
 @pytest.mark.parametrize(("name", "late", "says"), [
-    ("mirror-sync", dt.timedelta(hours=10, minutes=1), "10h 1m ago, past its 8h cadence + 2h grace"),
+    ("mirror-sync", dt.timedelta(hours=2, minutes=46), "2h 46m ago, past its 1h cadence + 1h 45m grace"),
     ("evening-push", dt.timedelta(hours=27, minutes=1), "27h 1m ago, past its 24h cadence + 3h grace"),
 ])
 def test_a_job_past_its_cadence_and_grace_is_overdue(name, late, says):
@@ -196,12 +197,12 @@ def test_a_job_past_its_cadence_and_grace_is_overdue(name, late, says):
 
 def test_a_run_created_but_never_started_counts_for_nothing():
     """A queue that never drains: Scaleway keeps creating runs, none starts, Cockpit sees no failure."""
-    sync = [_run(dt.timedelta(minutes=30), None, "queued"), _run(dt.timedelta(hours=8, minutes=30), None, "queued"),
-            _run(dt.timedelta(hours=16, minutes=30))]
+    sync = [_run(dt.timedelta(minutes=30), None, "queued"), _run(dt.timedelta(hours=1, minutes=30), None, "queued"),
+            _run(dt.timedelta(hours=2, minutes=30), None, "queued"), _run(dt.timedelta(hours=3, minutes=30))]
     verdict = _verdicts(_api(sync=sync))["mirror-sync"]
 
     assert verdict.overdue
-    assert verdict.detail.startswith("mirror-sync last started 2027-03-09 19:31 UTC, 16h 29m ago, past its")
+    assert verdict.detail.startswith("mirror-sync last started 2027-03-10 08:31 UTC, 3h 29m ago, past its")
     assert verdict.detail.endswith("(its newest run, created 2027-03-10 11:30 UTC, is queued)")
 
 
@@ -222,7 +223,7 @@ def test_the_newest_start_counts_whichever_run_was_created_first():
 
 
 def test_none_of_the_newest_runs_started_counts_from_the_job_s_creation():
-    queued = [_run(dt.timedelta(hours=h), None, "queued") for h in (1, 9, 17)]
+    queued = [_run(dt.timedelta(hours=h), None, "queued") for h in (1, 2, 3)]
     verdict = _verdicts(_api(sync=queued))["mirror-sync"]
     assert verdict.overdue
     assert verdict.detail.startswith(
@@ -231,11 +232,11 @@ def test_none_of_the_newest_runs_started_counts_from_the_job_s_creation():
 
 
 def test_a_new_job_is_not_overdue_before_its_first_fire_is_due():
-    fresh = [DEFINITIONS[0], _definition(SYNC_ID, "mirror-sync", "20 */8 * * *", created=NOW - dt.timedelta(hours=3)),
+    fresh = [DEFINITIONS[0], _definition(SYNC_ID, "mirror-sync", "20 * * * *", created=NOW - dt.timedelta(hours=2)),
              DEFINITIONS[2]]
     verdict = _verdicts(_api(sync=[], definitions=fresh))["mirror-sync"]
     assert not verdict.overdue
-    assert verdict.detail.startswith("mirror-sync has no run; the Job was created 2027-03-10 09:00 UTC, 3h ago")
+    assert verdict.detail.startswith("mirror-sync has no run; the Job was created 2027-03-10 10:00 UTC, 2h ago")
 
 
 def test_a_job_gone_from_the_project_is_overdue():
@@ -270,15 +271,15 @@ def test_a_start_later_than_now_counts_only_within_the_clock_skew(ahead, counted
 
 
 def test_a_job_created_later_than_now_does_not_hold_off_its_alarm():
-    future = [DEFINITIONS[0], _definition(SYNC_ID, "mirror-sync", "20 */8 * * *", created=NOW + dt.timedelta(days=30)),
+    future = [DEFINITIONS[0], _definition(SYNC_ID, "mirror-sync", "20 * * * *", created=NOW + dt.timedelta(days=30)),
               DEFINITIONS[2]]
     verdict = _verdicts(_api(sync=[], definitions=future))["mirror-sync"]
-    assert verdict == ("mirror-sync", True, "mirror-sync has no run, past its 8h cadence + 2h grace")
+    assert verdict == ("mirror-sync", True, "mirror-sync has no run, past its 1h cadence + 1h 45m grace")
 
 
 def test_two_jobs_of_one_name_are_refused_not_guessed():
     with pytest.raises(watch.WatchError, match="2 Jobs in the project are named mirror-sync"):
-        _verdicts(_api(definitions=[*DEFINITIONS, _definition("def-other", "mirror-sync", "20 */8 * * *")]))
+        _verdicts(_api(definitions=[*DEFINITIONS, _definition("def-other", "mirror-sync", "20 * * * *")]))
 
 
 @pytest.mark.parametrize("answer", [{}, {"job_definitions": "x"}, {"job_definitions": [1]}, []])

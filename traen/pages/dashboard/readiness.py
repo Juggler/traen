@@ -3,7 +3,7 @@
 The panel reads one day, the DAY READ: the newest day at most :data:`STALE_DAYS` before ``as_of``
 on which all three channels (HRV, resting HR, and sleep by its duration) were observed; when no
 day in that window holds all three, the newest one holding any, the others named as unread. The
-sync runs every 8 hours, so a night arrives in parts, and one metric in early must not move the day
+sync runs every hour, so a night arrives in parts, and one metric in early must not move the day
 forward and leave the others unread. The summary dates the day read when it is not ``as_of``.
 
 Each row is its channel's night on the day read or, when it has none there, its latest within

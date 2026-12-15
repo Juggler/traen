@@ -153,12 +153,16 @@ def test_one_missed_wellness_day_is_not_a_dead_feed(engine):
 
 
 def test_stale_mirror_is_caught(engine):
+    """The detail names the stale mark, not a cadence: it said "expected every 12h" of a sync that ran
+    every 8 h, and runs hourly since D286 (infra/scaleway/jobs.tf holds the cadence)."""
     with session_scope(engine) as session:
         _sync_run(session, hours_ago=STALE_AFTER_HOURS + 6)
 
     with session_scope(engine) as session:
         health = check_sync_health(session)
     assert "MIRROR_STALE" in _codes(health)
+    detail = next(f.detail for f in health.findings if f.code == "MIRROR_STALE")
+    assert f"(stale after {STALE_AFTER_HOURS}h)" in detail and "expected every" not in detail
 
 
 def test_failed_run_is_reported(engine):

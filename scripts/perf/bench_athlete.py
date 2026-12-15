@@ -4,7 +4,7 @@ of history (the code-quality project's speed piece, WORKLOG D179).
 
 Production's athlete has a decade behind it: an imported pre-device log, then years of watch
 recordings with streams, laps and peaks, a plan written week by week and matched to them, the
-body's daily readings, a sync every eight hours. A small fixture hides what a tool costs on that
+body's daily readings, a sync every hour. A small fixture hides what a tool costs on that
 (a scan over 3 000 activities, a pool of streams to decode), so this one is built at that size,
 through the app's own write paths wherever one exists:
 
@@ -23,7 +23,7 @@ through the app's own write paths wherever one exists:
   (the tests' seed path, ``tests/traen/plan_seed.py``) before their recordings are transformed,
   so each recording is matched as a sync matches it;
 - **the body's readings**: every metric, daily, across the device years (a few days not worn),
-  and a sync run every eight hours for the last year.
+  and a sync run every hour for the last year.
 
 Every value is invented; nothing here is an athlete's. The seed day is the board's "today": the
 benchmark reads it back (:func:`seed_day`) and holds its clock there.
@@ -491,12 +491,12 @@ def _seed_sync_runs(aid, today: dt.date) -> int:
 
     now = dt.datetime.combine(today, dt.time(6), tzinfo=dt.UTC)
     with use_athlete(aid), open_session() as s:
-        for n in range(BODY_DAYS_SYNC_RUNS * 3):
-            at = now - dt.timedelta(hours=8 * n)
+        for n in range(BODY_DAYS_SYNC_RUNS * 24):
+            at = now - dt.timedelta(hours=n)
             s.add(SyncRun(window_start=at.date() - dt.timedelta(days=2), window_end=at.date(), completed_at=at,
                           status="ok", listed_activities=2, new_activities=n % 2, transformed=n % 2,
                           transform_failed=0, fit_failures=0, wellness_days_fetched=2, wellness_observed=2))
-    return BODY_DAYS_SYNC_RUNS * 3
+    return BODY_DAYS_SYNC_RUNS * 24
 
 
 def seed(*, device_weeks: int | None = None, import_years: int = IMPORT_YEARS, progress: bool = True) -> dict:

@@ -29,7 +29,7 @@ on:
       - "infra/scaleway/.terraform.lock.hcl"
       - "scripts/infra/plan_guard.py"
       - ".github/workflows/infra.yml"
-  # 05:50 UTC: clear of the syncs (20 */8).
+  # 05:50 UTC: between the hourly syncs (20 * * * *), which start by about :45 and take a minute.
   schedule:
     - cron: "50 5 * * *"
   workflow_dispatch:

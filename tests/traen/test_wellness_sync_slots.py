@@ -18,14 +18,15 @@ rules hold them honest:
   had passed it the day stayed a hole until an explicit `days` re-pull. Now a scheduled run reaches
   back to the oldest gap of the last `WELLNESS_GAP_RETRY_DAYS` days, on either Garmin route.
 
-Each test drives the real `SyncService.sync` at the instants the `mirror-sync` Job fires it
-(`20 */8 * * *` UTC, `infra/scaleway/jobs.tf`), travelling to them as zoned instants on the
-athlete's stored calendar, against a Garmin fake that answers in the shapes the read-only
-production census recorded, synthesized here: user summaries carrying `includesWellnessData`,
-sleep DTOs with `sleepScores` sub-scores, HRV summaries with their `hrvReadings`, weigh-ins in
-grams, and 429s, 5xx and read timeouts from any endpoint (the errors httpx raises for the Personal
-API client, `traen.garmin.personal_api`). That client itself answers through `PersonalApiGarmin`, a
-mock transport on its paths.
+Each test drives the real `SyncService.sync` at instants the `mirror-sync` Job fires it
+(`20 * * * *` UTC, hourly since WORKLOG D286, `infra/scaleway/jobs.tf`): every fire across a clock
+change, and elsewhere a few fires a day, the ones between them missed, which the rules must survive
+too. It travels to them as zoned instants on the athlete's stored calendar, against a Garmin fake
+that answers in the shapes the read-only production census recorded, synthesized here: user
+summaries carrying `includesWellnessData`, sleep DTOs with `sleepScores` sub-scores, HRV summaries
+with their `hrvReadings`, weigh-ins in grams, and 429s, 5xx and read timeouts from any endpoint (the
+errors httpx raises for the Personal API client, `traen.garmin.personal_api`). That client itself
+answers through `PersonalApiGarmin`, a mock transport on its paths.
 """
 
 from __future__ import annotations
@@ -49,7 +50,7 @@ from traen.sync.wellness import WELLNESS_GAP_RETRY_DAYS
 
 D = dt.date(2026, 10, 13)  # a Tuesday, summer time on both calendars below
 
-#: The three mirror-sync fires (00:20, 08:20 and 16:20 UTC) as local wall times, from day D's
+#: Three of each day's mirror-sync fires (00:20, 08:20 and 16:20 UTC) as local wall times, from day D's
 #: evening on: Copenhagen is UTC+2 and New York UTC-4 in October 2026.
 SLOTS = {
     "Europe/Copenhagen": [(0, "18:20"), (1, "02:20"), (1, "10:20"), (1, "18:20"), (2, "02:20")],
@@ -223,16 +224,16 @@ FALL_BACK = {"Europe/Copenhagen": dt.date(2026, 10, 25), "America/New_York": dt.
 
 @pytest.mark.parametrize("zone", sorted(FALL_BACK))
 def test_every_scheduled_run_asks_for_two_days_across_the_clock_change(zone):
-    """The steady-state cost and the settle rule, over a clock change: every mirror-sync fire
-    (00:20, 08:20 and 16:20 UTC) from three days before it to three after asks Garmin for exactly
-    the athlete's yesterday and today, ten calls. The day before yesterday, which the first run
-    after local midnight reaches through the window's overlap, was settled by yesterday's last run
-    and is never asked for again; it keeps that run's answer."""
+    """The steady-state cost and the settle rule, over a clock change: every hourly mirror-sync fire
+    (:20 UTC) from two days before it to two after asks Garmin for exactly the athlete's yesterday
+    and today, ten calls. The day before yesterday, which the first run after local midnight reaches
+    through the window's overlap, was settled by yesterday's last run and is never asked for again;
+    it keeps that run's answer."""
     tz = ZoneInfo(zone)
     athlete = _athlete("wp5-clock-change@example.invalid", zone)
     change = FALL_BACK[zone]
     fires = [dt.datetime.combine(change + dt.timedelta(days=n), dt.time(hour, 20), tzinfo=dt.UTC)
-             for n in range(-3, 4) for hour in (0, 8, 16)]
+             for n in range(-2, 3) for hour in range(24)]
     last_answer: dict[dt.date, int] = {}
     for i, when in enumerate(fires):
         local_today = when.astimezone(tz).date()
@@ -243,7 +244,7 @@ def test_every_scheduled_run_asks_for_two_days_across_the_clock_change(zone):
         last_answer.update(dict.fromkeys(edge, i))
 
     settled = [day for day in last_answer if day + dt.timedelta(days=2) <= fires[-1].astimezone(tz).date()]
-    assert len(settled) >= 5
+    assert len(settled) >= 4
     for day in settled:
         assert _day(athlete, day)[WellnessMetric.BODY_BATTERY_LOW] == (WellnessStatus.OBSERVED, last_answer[day])
 

@@ -1,10 +1,10 @@
 #!/bin/sh
 # One slot of traen's scheduled work, each run by its Scaleway Job (infra/scaleway/jobs.tf):
-# `mirror-sync` runs `sh /app/cron/run.sh sync` every 8 hours, `evening-push` runs
+# `mirror-sync` runs `sh /app/cron/run.sh sync` every hour, `evening-push` runs
 # `sh /app/cron/run.sh evening` at 20:00 Copenhagen time. A slot this script has no case
 # for exits 64.
 #
-#   sync — the 8-hourly mirror pull, then `traen doctor`, whose CRITICAL findings
+#   sync — the hourly mirror pull, then `traen doctor`, whose CRITICAL findings
 #   (a dead feed, a stalled pull) make the slot exit non-zero: a red here always
 #   means something a human must fix.
 #   evening — the push for a check-in on Today still unanswered: `traen notify remind`,
@@ -12,8 +12,8 @@
 #
 # `timeout` stands in for step-level timeouts: SIGTERM at the cap, -k adds a
 # SIGKILL grace so a hung step cannot outlive its slot. The Job's own timeout
-# outlasts the whole slot (every cap and grace summed), and the slot ends well
-# inside its 8-hour cadence; the `job-schedule-lockstep` harness check holds both.
+# outlasts the whole slot (every cap and grace summed), and the slot ends inside
+# its 1-hour cadence; the `job-schedule-lockstep` harness check holds both.
 #
 # A red slot is the Job run's non-zero exit: Cockpit's failed-run alert mails the
 # owner (infra/scaleway/cockpit.tf).
