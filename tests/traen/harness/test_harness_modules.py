@@ -112,14 +112,13 @@ def test_a_harness_module_reads_the_paths_by_attribute():
 
 
 def _emitted_names(fn) -> set[str]:
-    """The first argument of every `CheckResult(...)` (and `_run`/`_run_streamed`, and the model jobs'
-    shared `_model_job_fence`) in the function."""
+    """The first argument of every `CheckResult(...)` (and `_run`/`_run_streamed`) in the function."""
     source = Path(sys.modules[fn.__module__].__file__).read_text(encoding="utf-8")
     node = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == fn.__name__)
     firsts = [
         call.args[0] for call in ast.walk(node)
         if isinstance(call, ast.Call) and call.args
-        and getattr(call.func, "id", None) in ("CheckResult", "_run", "_run_streamed", "_model_job_fence")
+        and getattr(call.func, "id", None) in ("CheckResult", "_run", "_run_streamed")
     ]
     # A check that names itself once (`name = "mcp-tool-budget"`) passes the variable.
     variables = {arg.id for arg in firsts if isinstance(arg, ast.Name)}

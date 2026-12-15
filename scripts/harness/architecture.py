@@ -1853,34 +1853,62 @@ def check_page_cache_reads() -> CheckResult:
 #: The model jobs: the code that sends athlete data to a model (the swim-report parse, the shoe pick)
 #: and the model layer itself. A glob or a file, each under the tree's root.
 MODEL_JOB_ENTRIES = ("traen/llm/**/*.py", "traen/interactions/swim_jobs.py", "traen/shoes/pick_job.py")
-#: The plan store's modules (its write package, and its read, which sits below the analytics in
-#: ``traen.plan``: a move down a layer must not take a module out of the guard that protects it), its
-#: models' module, and the one module allowed to import those models (``register_models`` imports
-#: every models module, so the closure reaches it through any session).
-PLAN_STORE_MODULES = ("traen.coach.items", "traen.plan.items_read")
-PLAN_STORE_MODELS = "traen/db/plan_item_models.py"
 #: The one module a model job's closure may import a fenced models module from.
 MODEL_JOB_MODELS_IMPORTER = "traen/db/session.py"
-PLAN_STORE_SYMBOLS = ("PlanItem", "PlanItemRevision")
 #: A module every model job's closure holds: the walk is broken without it.
 MODEL_JOB_SANITY_MODULE = "traen/llm/accounting.py"
+#: The stored pages' tables.
+PAGE_CACHE_TABLES = ("page_cache", "athlete_data_versions", "page_views")
 
 
-def _model_job_fence(
-    name: str, *, packages: tuple[str, ...], models: str, symbols: tuple[str, ...],
-    sql_tables: tuple[str, ...], named_tables: tuple[str, ...], said: str, kept: str,
-) -> CheckResult:
-    """The walk both model-job fences share (`store-not-in-model-jobs`, `page-cache-not-in-model-jobs`):
-    the first-party import closure of `MODEL_JOB_ENTRIES` (`_import_edges`, package inits included).
-    A module in it fails that imports one of `packages` or below; imports `models` but from
-    `traen/db/session.py` (whose `register_models` imports every models module, so the closure reaches
-    it through any session); names one of `symbols` (imported, by name or as a module attribute)
-    outside `models`; runs SQL
-    (`FROM`/`JOIN`/`INTO`/`UPDATE`) on one of `sql_tables` in a string that is not a docstring; or,
-    outside `models`, holds a string equal to one of `named_tables` (a `Table()`, a reflection). An
-    entry that matches no file fails ("teach the check"), and so does a closure without
-    `MODEL_JOB_SANITY_MODULE` (a broken walk). Module-level: a read assembled at run time is not seen.
+class Fence(NamedTuple):
+    """What ``model-jobs-fenced`` keeps out of the model jobs' closure: packages, a models module and its
+    classes, tables a string may not run SQL on, and tables a string may not name."""
+
+    what: str
+    packages: tuple[str, ...]
+    models: str
+    symbols: tuple[str, ...]
+    sql_tables: tuple[str, ...]
+    named_tables: tuple[str, ...]
+
+
+def _model_job_fences() -> tuple[Fence, ...]:
+    """The two fences. Read at call time: the plan store's tables are the grant step's literal lists."""
+    from traen.db.readonly_grants import COUNT_VIEWS, FENCED_TABLES
+
+    return (
+        # The item store holds what the athlete and his clinician said about his health, kept behind the
+        # read-only role's fence: its write package, its read (in `traen.plan`, below the analytics; a move
+        # down a layer must not take a module out of the guard), its models, its tables and counts views.
+        Fence("the plan store, whose items must never be a model's input",
+              ("traen.coach.items", "traen.plan.items_read"), "traen/db/plan_item_models.py",
+              ("PlanItem", "PlanItemRevision"), (*FENCED_TABLES, *COUNT_VIEWS), tuple(FENCED_TABLES)),
+        # The Plan page (and Today, the Calendar, the Profile) copy item text into `page_cache.payload`: a
+        # stored page is a route around the store's fence.
+        Fence("the stored pages, whose payloads hold the plan store's text",
+              ("traen.pages",), "traen/db/page_cache_models.py", ("PageCacheEntry", "AthleteDataVersion", "PageView"),
+              PAGE_CACHE_TABLES, PAGE_CACHE_TABLES),
+    )
+
+
+def check_model_jobs_fenced(fences: tuple[Fence, ...] | None = None) -> CheckResult:
+    """No model job reaches the plan store or a stored page: neither is ever a model's input.
+
+    Walks the first-party import closure of `MODEL_JOB_ENTRIES` (`_import_edges`, package inits included)
+    once. For each fence (`_model_job_fences`), a module in it fails that imports one of its packages or
+    below; imports its models module, but from `traen/db/session.py` (whose `register_models` imports
+    every models module, so the closure reaches it through any session); names one of its classes
+    (imported, by name or as a module attribute) outside the models module; runs SQL
+    (`FROM`/`JOIN`/`INTO`/`UPDATE`) on one of its tables in a string that is not a docstring; or, outside
+    the models module, holds a string equal to a table's name (a `Table()`, a reflection). An entry that
+    matches no file fails ("teach the check"), and so does a closure without `MODEL_JOB_SANITY_MODULE`
+    (a broken walk). Module-level: a read assembled at run time is not seen.
+    Why: the model calls are detached background jobs over one athlete's record (the swim parse, the
+    shoe pick), and a job's prompt is the one way athlete text could leave the app. Fix: pass the job
+    what it needs from its own tables, never an item or a page. `fences` is for the check's own tests.
     """
+    name = "model-jobs-fenced"
     entries: list[Path] = []
     for entry in MODEL_JOB_ENTRIES:
         found = sorted(_paths.ROOT.glob(entry))
@@ -1890,76 +1918,32 @@ def _model_job_fence(
     seen = _import_edges(entries)[1]
     if MODEL_JOB_SANITY_MODULE not in seen:
         return CheckResult(name, False, f"the model jobs' closure lacks {MODEL_JOB_SANITY_MODULE}: a broken walk")
-    sql = {table: re.compile(_SQL_TABLE_VERBS + re.escape(table) + r"\b", re.IGNORECASE) for table in sql_tables}
-    models_module = models.removesuffix(".py").replace("/", ".")
+    fences = fences if fences is not None else _model_job_fences()
     offenders: list[str] = []
     for rel in sorted(seen):
         path = _paths.ROOT / rel
         tree = parsed(path)
-        for module in _imported_modules(path):
-            if any(module == root or module.startswith(root + ".") for root in packages) or (
-                    module == models_module and rel != MODEL_JOB_MODELS_IMPORTER):
-                offenders.append(f"{rel} imports {module}")
+        imported = _imported_modules(path)
         prose = docstring_nodes(tree)
         strings = [node.value for node in walked(tree)
                    if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose]
-        offenders += [f"{rel} runs SQL on {table}" for table, pattern in sql.items()
-                      if any(pattern.search(s) for s in strings)]
-        if rel != models:
-            offenders += [f"{rel} names {symbol}" for symbol in symbols if _references_symbol(tree, symbol)]
-            offenders += [f"{rel} names the table {table}" for table in named_tables if table in strings]
+        for fence in fences:
+            models_module = fence.models.removesuffix(".py").replace("/", ".")
+            reached = [f"{rel} imports {module}" for module in imported
+                       if any(module == root or module.startswith(root + ".") for root in fence.packages)
+                       or (module == models_module and rel != MODEL_JOB_MODELS_IMPORTER)]
+            reached += [f"{rel} runs SQL on {table}" for table in fence.sql_tables
+                        if any(re.search(_SQL_TABLE_VERBS + re.escape(table) + r"\b", s, re.IGNORECASE)
+                               for s in strings)]
+            if rel != fence.models:
+                reached += [f"{rel} names {symbol}" for symbol in fence.symbols if _references_symbol(tree, symbol)]
+                reached += [f"{rel} names the table {table}" for table in fence.named_tables if table in strings]
+            offenders += [f"{o} ({fence.what})" for o in reached]
     if offenders:
-        return CheckResult(name, False, f"A model job reaches {said}:\n"
+        return CheckResult(name, False, "A model job reaches what must never be a model's input:\n"
                            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)))
     return CheckResult(name, True, f"The model jobs' closure ({len(seen)} modules from {len(entries)} entries) "
-                                   f"reaches neither {kept} nor their tables (module-level; see the docstring).")
-
-
-def check_store_not_in_model_jobs() -> CheckResult:
-    """No model job reaches the plan store: its items are the planner's notes on the athlete's
-    health and plan, never a model's input.
-
-    `_model_job_fence` over the store's write package and its read (`PLAN_STORE_MODULES`), its models
-    (`PlanItem`, `PlanItemRevision` in `traen/db/plan_item_models.py`), SQL on a fenced table
-    (`readonly_grants.FENCED_TABLES`) or a counts view (`COUNT_VIEWS`), and a fenced table's name.
-    Why: the model calls are detached background jobs over one athlete's record (the swim parse, the
-    shoe pick); the item store holds what the athlete and his clinician said about his health, kept
-    behind the read-only role's fence, and a model job's prompt is the one way it could leave the app.
-    Fix: pass the job what it needs from its own tables, or stop the read.
-    """
-    from traen.db.readonly_grants import COUNT_VIEWS, FENCED_TABLES
-
-    return _model_job_fence(
-        "store-not-in-model-jobs", packages=PLAN_STORE_MODULES, models=PLAN_STORE_MODELS,
-        symbols=PLAN_STORE_SYMBOLS, sql_tables=(*FENCED_TABLES, *COUNT_VIEWS), named_tables=tuple(FENCED_TABLES),
-        said="the plan store, whose items must never be a model's input", kept="the plan store",
-    )
-
-
-#: The stored pages' package, their models' module, their models and their tables: what
-#: ``page-cache-not-in-model-jobs`` keeps out of the model jobs.
-PAGES_IMPORT = "traen.pages"
-PAGE_CACHE_MODELS = "traen/db/page_cache_models.py"
-PAGE_CACHE_SYMBOLS = ("PageCacheEntry", "AthleteDataVersion", "PageView")
-PAGE_CACHE_TABLES = ("page_cache", "athlete_data_versions", "page_views")
-
-
-def check_page_cache_not_in_model_jobs() -> CheckResult:
-    """No model job reads a stored page: the Plan page (and Today, the Calendar, the Profile) copy
-    item text into `page_cache.payload`, a route around `store-not-in-model-jobs`.
-
-    `_model_job_fence` over `traen.pages`, `traen/db/page_cache_models.py` and its models
-    (`PageCacheEntry`, `AthleteDataVersion`, `PageView`), and their tables (`page_cache`,
-    `athlete_data_versions`, `page_views`) in SQL or by name.
-    Why: the model calls are detached background jobs whose prompt is the one way athlete text could
-    leave the app; the item store is fenced from them, and a stored page holds the same text.
-    Fix: pass the job what it needs from its own tables, never a page.
-    """
-    return _model_job_fence(
-        "page-cache-not-in-model-jobs", packages=(PAGES_IMPORT,), models=PAGE_CACHE_MODELS,
-        symbols=PAGE_CACHE_SYMBOLS, sql_tables=PAGE_CACHE_TABLES, named_tables=PAGE_CACHE_TABLES,
-        said="the stored pages, whose payloads hold the plan store's text", kept="the stored pages",
-    )
+                                   f"reaches none of {len(fences)} fences (module-level; see the docstring).")
 
 
 #: The model jobs' queues: each module, its job model and that model's table (``job-claim-writes``).
