@@ -88,7 +88,7 @@ jobs:
           echo "$out" >> "$GITHUB_OUTPUT"
       # Only a push or a PR has a diff; a trigger added later needs its own line in the outputs
       # above, or its `gate` renders empty and the run takes the fast tier.
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad  # v3.0.4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         id: filter
         if: github.event_name == 'push' || github.event_name == 'pull_request'
         with:
@@ -111,7 +111,7 @@ jobs:
       # `'**'` plus `!` exclusions matches every file unless `predicate-quantifier: every` makes a
       # file match ALL of them (#170 shipped without it and `gate` was always true). The quantifier
       # is step-wide and `app` must stay OR, hence two steps (gate-filter-polarity holds both).
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad  # v3.0.4
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d  # v4.0.3
         id: gatefilter
         if: github.event_name == 'push' || github.event_name == 'pull_request'
         with:
@@ -443,14 +443,14 @@ jobs:
         run: bash scripts/ci/deploy_current.sh >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/setup-scw
         if: steps.current.outputs.roll == 'true'
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3.12.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069  # v4.4.1
         if: steps.current.outputs.roll == 'true'
       - name: Log in to the Scaleway registry
         if: steps.current.outputs.roll == 'true'
         run: printf '%s' "$SCW_SECRET_KEY" | docker login rg.fr-par.scw.cloud --username nologin --password-stdin
       - name: Build and push the image
         if: steps.current.outputs.roll == 'true'
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: .
           push: true
