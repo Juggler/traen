@@ -86,7 +86,7 @@ class Question(AthleteScopedMixin, Base):
 
     Which days a check-in is asked is ONE rule, ``traen.interactions.schedule``; every
     reader (Today, missing days, the push, the plan measure) calls it, and the harness
-    check ``checkin-schedule`` fails a module outside it and the store that reads
+    check ``confined-names`` fails a module outside it and the store that reads
     ``cadence`` or the ``on_*`` columns.
     """
 

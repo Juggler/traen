@@ -1,6 +1,6 @@
-"""Checks on the dependency direction and the chokepoints of `traen/`: thresholds, streams, effort,
-model calls and their jobs' claims, paths from requests, the page cache, the athlete's calendar, the ISO
-week, database error text and the athlete's text in a log."""
+"""Checks on the dependency direction and the chokepoints of `traen/`: thresholds, the names confined to
+one home, effort, model calls and their jobs' claims, paths from requests, the page cache, the athlete's
+calendar, the ISO week, database error text and the athlete's text in a log."""
 
 from __future__ import annotations
 
@@ -8,7 +8,9 @@ import ast
 import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import NamedTuple
 
+from scripts.harness import data_kept
 from scripts.harness import paths as _paths
 from scripts.harness.common import (
     EXCLUDED_DIRS,
@@ -443,229 +445,187 @@ def check_threshold_pipeline() -> CheckResult:
     )
 
 
-#: Where a stored stream's bytes may be DECODED (#319). `schemas/streams.py` is
-#: the codec; `analytics/streams.py` is `read_stream`, the serving chokepoint
-#: that hands back the arrays TOGETHER with the coverage block saying which
-#: channels the row carries, derived at read, or does not carry. Anchor
-#: extraction (`threshold_state/`) reads one named channel over one window and
-#: serves no stream, so a coverage block would have no reader there — the one
-#: documented exception, and it is a prefix because the three extraction modules
-#: share the rule. Two symbols: the codec's own name, and `decompress` — the
-#: bytes are zlib, so `zlib.decompress(row.payload)` + `model_validate_json`
-#: is the codec re-spelled, and a guard on the name alone would wave it through.
-STREAM_DECODE_SYMBOLS = ("decode_stream", "decompress")
-STREAM_DECODE_ALLOWLIST = frozenset({"traen/schemas/streams.py", "traen/analytics/streams.py"})
-STREAM_DECODE_ALLOWED_PREFIX = "traen/analytics/threshold_state/"
+class Confined(NamedTuple):
+    """One row of ``confined-names``: these names are read only in these files.
 
-
-def check_stream_read_chokepoint(root: Path | None = None) -> CheckResult:
-    """Only the codec, the ``read_stream`` chokepoint and anchor extraction may decode a stored stream.
-
-    Scans ``traen/`` and fails any module that names ``decode_stream`` or ``decompress`` in code (a
-    name, an attribute or an import under any alias, so ``zlib.decompress`` counts; a string literal
-    does not), outside
-    ``STREAM_DECODE_ALLOWLIST`` (``traen/schemas/streams.py``, ``traen/analytics/streams.py``) and
-    ``traen/analytics/threshold_state/``. Limit: a zlib decoder under another name would pass.
-    Why: ``read_stream`` returns the arrays together with the coverage block saying which channels
-    the row carries, so a result can say "not carried" instead of "no power"; a module that decodes
-    the bytes itself serves them bare.
-    Fix: call ``traen.analytics.streams.read_stream``.
-    ``root`` points the check at a scratch tree for its test.
+    ``match`` says what names one: ``code``, a name, an attribute or an import under any alias;
+    ``attribute``, an attribute read; ``key``, an attribute, a subscript key or a ``.get`` key. A string
+    never does, but ``tables``, each named by a string that is not a docstring (raw SQL, a reflection).
+    ``allowed`` holds files, and folders ending in ``/``; ``roots`` the folders scanned (the harness is
+    never); ``only_with`` binds the row only in a module that imports that name.
     """
-    base = root if root is not None else _paths.TRAEN
-    offenders: list[str] = []
-    for path in _iter_py(base):
-        rel = path.relative_to(base).as_posix() if root is not None else _rel(path)
-        key = rel if root is None else f"traen/{rel}"
-        if key in STREAM_DECODE_ALLOWLIST or key.startswith(STREAM_DECODE_ALLOWED_PREFIX):
-            continue
-        tree = parsed(path)
-        named = [symbol for symbol in STREAM_DECODE_SYMBOLS if _references_symbol(tree, symbol)]
-        if named:
-            offenders.append(f"{key} names {', '.join(named)}")
-    if offenders:
-        return CheckResult(
-            "stream-read-chokepoint",
-            False,
-            "A stream decoded outside analytics.streams.read_stream is served without its "
-            "coverage block (use read_stream; anchor extraction under threshold_state/ is the "
-            "one exemption):\n" + "\n".join(f"  - {o}" for o in offenders),
-        )
-    return CheckResult(
-        "stream-read-chokepoint",
-        True,
-        "Served streams are decoded only through read_stream (codec + chokepoint + "
-        f"{STREAM_DECODE_ALLOWED_PREFIX} exempt); symbol-level on {', '.join(STREAM_DECODE_SYMBOLS)}.",
-    )
+
+    rule: str
+    names: tuple[str, ...]
+    match: str
+    allowed: tuple[str, ...]
+    fix: str
+    tables: tuple[str, ...] = ()
+    roots: tuple[str, ...] = ("traen",)
+    only_with: str = ""
 
 
-SUBJECT_SCOPE_SYMBOL = "scope_transaction_to_subject"
-SUBJECT_SCOPE_DEFINED_IN = "traen/db/tenancy.py"
-SUBJECT_SCOPE_CALLERS = frozenset({"traen/app/mcp/calls.py"})
-
-
-def check_subject_scope_callers(root: Path | None = None) -> CheckResult:
-    """Only the call recorder may scope a transaction by subject (package 1, PR E).
-
-    Scans ``traen/`` and fails any module that names ``scope_transaction_to_subject`` in code (a
-    name, an attribute or an import under any alias; a string does not count) outside ``SUBJECT_SCOPE_CALLERS``
-    (``traen/app/mcp/calls.py``); in ``traen/db/tenancy.py``, where it is defined, a call of it
-    fails too.
-    Why: it sets the database's athlete (``app.athlete_id``) without the Python ``use_athlete``
-    scope, so it is for one write in one transaction: a commit starts a new transaction, the engine
-    re-stamps it from the thread's scope, and the subject's athlete is gone. Code that reads the
-    athlete's zone, commits twice or runs a scoped statement before it would act as another
-    athlete, or as none.
-    Fix: resolve the athlete and enter ``use_athlete`` (``athlete_context``); a second one-write
-    caller that truly needs it joins ``SUBJECT_SCOPE_CALLERS`` with its reason.
-    ``root`` points the check at a scratch tree for its test.
-    """
-    name = "subject-scope-callers"
-    base = root if root is not None else _paths.TRAEN
-    offenders: list[str] = []
-    for path in _iter_py(base):
-        key = f"traen/{path.relative_to(base).as_posix()}"
-        if key in SUBJECT_SCOPE_CALLERS:
-            continue
-        tree = parsed(path)
-        if key == SUBJECT_SCOPE_DEFINED_IN:
-            called = any(isinstance(node, ast.Call) and (
-                (isinstance(node.func, ast.Name) and node.func.id == SUBJECT_SCOPE_SYMBOL)
-                or (isinstance(node.func, ast.Attribute) and node.func.attr == SUBJECT_SCOPE_SYMBOL))
-                for node in walked(tree))
-            if called:
-                offenders.append(f"{key} calls {SUBJECT_SCOPE_SYMBOL}")
-        elif _references_symbol(tree, SUBJECT_SCOPE_SYMBOL):
-            offenders.append(f"{key} names {SUBJECT_SCOPE_SYMBOL}")
-    if offenders:
-        return CheckResult(
-            name, False,
-            f"{SUBJECT_SCOPE_SYMBOL} scopes one write without use_athlete; only "
-            f"{sorted(SUBJECT_SCOPE_CALLERS)} may call it (use athlete_context instead):\n"
-            + "\n".join(f"  - {o}" for o in offenders),
-        )
-    return CheckResult(name, True, f"{SUBJECT_SCOPE_SYMBOL} is called only from {sorted(SUBJECT_SCOPE_CALLERS)}.")
-
-
-#: The modules that may read which days a check-in is asked: the rule itself, the store that
-#: writes the schedule (and its duplicate guard), and the model that declares it.
-CHECKIN_SCHEDULE_ALLOWED = frozenset({
+#: The schedule's home: the rule itself, the store that writes a schedule (and its duplicate guard),
+#: and the model that declares it.
+CHECKIN_SCHEDULE_HOME = (
     "traen/interactions/schedule.py", "traen/interactions/store.py", "traen/db/interactions_models.py",
-})
-#: A question's schedule fields. ``cadence`` counts only in a module that imports ``Question``:
-#: a FIT record's step cadence is another attribute of the same name.
-CHECKIN_SCHEDULE_FIELDS = ("on_sport", "on_workout_type")
-CHECKIN_CADENCE_FIELD = "cadence"
+)
+
+#: The confinements, one rule a row; the comment above a row says why.
+CONFINED: tuple[Confined, ...] = (
+    # A stored stream's bytes are decoded by the codec, the `read_stream` chokepoint (which hands back the
+    # arrays with the coverage block saying which channels the row carries, so a result can say "not
+    # carried" instead of "no power") and anchor extraction, which reads one channel over one window and
+    # serves no stream (#319). The bytes are zlib, so `zlib.decompress` + `model_validate_json` is the
+    # codec re-spelled. A zlib decoder under another name passes.
+    Confined(
+        "a stream decoded outside read_stream is served without its coverage block",
+        ("decode_stream", "decompress"), "code",
+        ("traen/schemas/streams.py", "traen/analytics/streams.py", "traen/analytics/threshold_state/"),
+        "call traen.analytics.streams.read_stream",
+    ),
+    # `scope_transaction_to_subject` sets the database's athlete without the Python `use_athlete` scope,
+    # for one write in one transaction: a commit starts a new transaction, the engine re-stamps it from the
+    # thread's scope, and the subject's athlete is gone (package 1, PR E). Its home, `traen/db/tenancy.py`,
+    # defines it and may not call it; a second one-write caller joins the row with its reason.
+    Confined(
+        "a transaction scoped by subject outside the call recorder",
+        ("scope_transaction_to_subject",), "code", ("traen/app/mcp/calls.py",),
+        "resolve the athlete and enter use_athlete (athlete_context)",
+    ),
+    # Which days a check-in is asked is one rule (issue 4 of the read-tool survey, 2026-11-23): Today, the
+    # missing days, the push and the plan measure each kept a copy, and each fix of one left the others
+    # wrong. `cadence` counts only where `Question` is imported, since a FIT record's step cadence is
+    # another attribute of that name. tests/traen/interactions/test_checkin_schedule.py holds the readers
+    # to the rule's days.
+    Confined(
+        "which days a check-in is asked, read past its rule",
+        ("on_sport", "on_workout_type"), "attribute", CHECKIN_SCHEDULE_HOME,
+        "call schedule, asked_today or describe (traen.interactions.schedule)",
+    ),
+    Confined(
+        "which days a check-in is asked, read past its rule",
+        ("cadence",), "attribute", CHECKIN_SCHEDULE_HOME,
+        "call schedule, asked_today or describe (traen.interactions.schedule)", only_with="Question",
+    ),
+    # Which days a recorded illness covers is one rule (WORKLOG D221), with edges each copy would settle
+    # its own way (an open illness through today, an onset in words counting no day, two overlapping
+    # illnesses holding each day once), and the wellness baselines, the week's overreach reading and the
+    # statistics must agree. Allowed: the format and its validator, the reader (which also lists the
+    # Profile's episodes), the write check sealing an undated closing, and the brief and the Profile, which
+    # print an episode as written and count no day. tests/traen/app/test_illness_tool_reads.py holds the
+    # readers to the rule's days.
+    Confined(
+        "which days an illness covers, read past its rule",
+        ("onset", "closed_on"), "key",
+        ("traen/schemas/plan_items.py", "traen/plan/items_read.py", "traen/coach/items/checks.py",
+         "traen/coach/items/brief.py", "traen/pages/dashboard/profile.py"),
+        "call illness_spans, ill_days or illness_window (traen.plan.items_read)",
+    ),
+    # The old season row (`plan_macro`) stays, dormant, as the record (WORKLOG D9, D169): plan-store
+    # package 5 moved every reader to the plan store, and a new reader would show values that go stale
+    # beside the athlete's own facts. Its ORM module and `register_models` name it; the migrations are not
+    # scanned. A drop of the table is the owner's, after a verified export (D4).
+    Confined(
+        "the old season row read",
+        ("PlanMacro",), "code", ("traen/db/coach_models.py", "traen/db/session.py"),
+        "read the plan store (traen.plan.items_read)", tables=("plan_macro",), roots=("traen", "scripts"),
+    ),
+    # Un-ticking deletes the manual activity but keeps its payload verbatim (WORKLOG D23), and a list of
+    # what the athlete logged that took this table in would show a session they took back. Its model, its
+    # finders, the delete path that writes a row and the tick that brings one back name it;
+    # `withdrawn-activity-kept` holds the reads to the finders and refuses every delete.
+    Confined(
+        "a withdrawn activity's payload named past its finders",
+        ("WithdrawnActivity",), "code", ("traen/db/models.py", "traen/db/scoped.py", "traen/sync/manual.py"),
+        "read a kept row through a finder in traen/db/scoped.py", tables=("withdrawn_activities",),
+    ),
+    # The flag on a glitched recording is the athlete's (WORKLOG D31). Its model, its one store and the
+    # reads' one reader of a live flag's reason name it; `activity-flag-kept` refuses every delete and
+    # holds the reader to reading.
+    Confined(
+        "an activity flag named past its store",
+        ("ActivityFlag",), "code",
+        ("traen/db/models.py", "traen/sync/activity_flags.py", *sorted(data_kept.ACTIVITY_FLAG_READERS)),
+        "read and write a flag through traen.sync.activity_flags", tables=("activity_flags",),
+    ),
+)
 
 
-def _imports_question(tree: ast.AST) -> bool:
-    return any(
-        isinstance(node, ast.ImportFrom) and (node.module or "").endswith("interactions_models")
-        and any(alias.name == "Question" for alias in node.names)
-        for node in walked(tree)
-    )
-
-
-def check_checkin_schedule(root: Path | None = None) -> CheckResult:
-    """Which days a check-in is asked is one rule, ``traen/interactions/schedule.py`` (issue 4 of
-    the read-tool survey, 2026-11-23).
-
-    Scans ``traen/`` and fails any module outside ``CHECKIN_SCHEDULE_ALLOWED`` that reads a
-    question's ``on_sport`` or ``on_workout_type`` (as an attribute), or, in a module importing
-    ``Question``, its ``cadence``. Limit: a reader that takes the row under another import, or
-    rebuilds the days from the window alone, passes; the cross-reader test
-    (``tests/traen/interactions/test_checkin_schedule.py``) holds the readers to the rule's days.
-    Why: Today, the missing days, the push and the plan measure each kept a copy of the rule, and
-    each fix of one copy left the others wrong: a check-in Today never showed read as fully
-    answered, with no missing day.
-    Fix: call ``traen.interactions.schedule`` (``schedule``, ``asked_today``, ``describe``).
-    ``root`` points the check at a scratch tree for its test.
-    """
-    name = "checkin-schedule"
-    base = root if root is not None else _paths.TRAEN
-    offenders: list[str] = []
-    for path in _iter_py(base):
-        key = f"traen/{path.relative_to(base).as_posix()}"
-        if key in CHECKIN_SCHEDULE_ALLOWED:
-            continue
-        tree = parsed(path)
-        fields = set(CHECKIN_SCHEDULE_FIELDS)
-        if _imports_question(tree):
-            fields.add(CHECKIN_CADENCE_FIELD)
-        read = sorted({node.attr for node in walked(tree) if isinstance(node, ast.Attribute) and node.attr in fields})
-        if read:
-            offenders.append(f"{key} reads a check-in's {', '.join(read)}")
-    if offenders:
-        return CheckResult(
-            name, False,
-            "Which days a check-in is asked is traen.interactions.schedule's rule alone (call schedule, "
-            "asked_today or describe):\n" + "\n".join(f"  - {o}" for o in offenders),
-        )
-    return CheckResult(name, True, f"A check-in's schedule is read only in {sorted(CHECKIN_SCHEDULE_ALLOWED)}.")
-
-
-#: The modules that may read an episode's dates (``onset``, ``closed_on``), each with its reason: the
-#: format and its validator; the one reader of which days an illness covers (``illness_spans``), which
-#: also lists the Profile's episodes; the write check that seals an undated closing
-#: (``checks.closing_dated``); the brief, which prints an open episode as written; the Profile, which
-#: shows an episode's onset and end as written. None of the last three counts a day.
-ILLNESS_DAYS_ALLOWED = frozenset({
-    "traen/schemas/plan_items.py", "traen/plan/items_read.py", "traen/coach/items/checks.py",
-    "traen/coach/items/brief.py", "traen/pages/dashboard/profile.py",
-})
-#: An episode's two dates.
-EPISODE_DATE_FIELDS = frozenset({"onset", "closed_on"})
-
-
-def _episode_date_reads(tree: ast.AST) -> list[str]:
-    """Each episode date a module reads: as an attribute (``e.onset``), a subscript key
-    (``content["closed_on"]``) or a ``get`` key (``after.get("closed_on")``)."""
-    read: set[str] = set()
+def _named(tree: ast.AST, names: tuple[str, ...], match: str) -> list[tuple[int, str]]:
+    """(line, name) for each of ``names`` ``tree`` names the way ``match`` says (``Confined``)."""
+    found: list[tuple[int, str]] = []
     for node in walked(tree):
-        if isinstance(node, ast.Attribute) and node.attr in EPISODE_DATE_FIELDS:
-            read.add(node.attr)
-        elif (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
-              and node.slice.value in EPISODE_DATE_FIELDS):
-            read.add(node.slice.value)
-        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get"
-              and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value in EPISODE_DATE_FIELDS):
-            read.add(node.args[0].value)
-    return sorted(read)
-
-
-def check_illness_days(root: Path | None = None) -> CheckResult:
-    """Which days a recorded illness covers is one rule, ``traen.plan.items_read.illness_spans``
-    (WORKLOG D221).
-
-    Scans ``traen/`` and fails any module outside ``ILLNESS_DAYS_ALLOWED`` that reads an episode's
-    ``onset`` or ``closed_on``: as an attribute, a subscript key or a ``get`` key. Limit: a reader that
-    takes the dates under another name (a ``getattr`` with a variable, the whole content handed on)
-    passes; ``tests/traen/app/test_illness_tool_reads.py`` holds the readers (the wellness and the
-    week reads, the query snapshot) to the rule's days.
-    Why: the counting rule has edges each copy would settle its own way (an open illness through
-    today, a monitored one stopping at its dated last day, an onset in words counting no day, two
-    overlapping illnesses holding each day once), and the wellness baselines, the week's overreach
-    reading and the statistics must agree on which days were ill.
-    Fix: call ``illness_spans``, ``ill_days`` or ``illness_window`` (``traen.plan.items_read``).
-    ``root`` points the check at a scratch tree for its test.
-    """
-    name = "illness-days"
-    base = root if root is not None else _paths.TRAEN
-    offenders: list[str] = []
-    for path in _iter_py(base):
-        key = f"traen/{path.relative_to(base).as_posix()}"
-        if key in ILLNESS_DAYS_ALLOWED:
+        if isinstance(node, ast.Attribute):
+            name = node.attr
+        elif match == "code" and isinstance(node, ast.Name):
+            name = node.id
+        elif match == "code" and isinstance(node, ast.alias):
+            name = node.name.rsplit(".", 1)[-1]
+        elif match == "key" and isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+            name = node.slice.value
+        elif (match == "key" and isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr == "get" and node.args and isinstance(node.args[0], ast.Constant)):
+            name = node.args[0].value
+        else:
             continue
-        read = _episode_date_reads(parsed(path))
-        if read:
-            offenders.append(f"{key} reads an episode's {', '.join(read)}")
-    if offenders:
+        if name in names:
+            found.append((node.lineno, name))
+    return found
+
+
+def _confined_offences(rule: Confined, base: Path) -> list[str]:
+    offences: list[str] = []
+    for top in rule.roots:
+        for path in _iter_py(base / top):
+            rel = path.relative_to(base).as_posix()
+            if rel.startswith("scripts/harness/") or any(
+                rel == allowed or (allowed.endswith("/") and rel.startswith(allowed)) for allowed in rule.allowed
+            ):
+                continue
+            text = path.read_text(encoding="utf-8")
+            if not any(word in text for word in (*rule.names, *rule.tables)):
+                continue
+            tree = parsed(path, text)
+            if rule.only_with and not any(
+                isinstance(node, ast.alias) and node.name == rule.only_with for node in walked(tree)
+            ):
+                continue
+            offences += [f"{rel}:{line} names {name}" for line, name in _named(tree, rule.names, rule.match)]
+            if rule.tables:
+                prose = docstring_nodes(tree)
+                offences += [
+                    f"{rel}:{node.lineno} names the table {table}"
+                    for node in walked(tree)
+                    if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose
+                    for table in rule.tables if re.search(rf"\b{table}\b", node.value)
+                ]
+    return offences
+
+
+def check_confined_names(root: Path | None = None, rules: tuple[Confined, ...] = CONFINED) -> CheckResult:
+    """Each name in `CONFINED` is read only in the files its row allows.
+
+    A row is one rule: its names, how they count as read (`Confined.match`), the tables a string may not
+    name, the files and folders that may, and what to call instead; the comment above each row says why
+    the rule is one home's. Read by the AST, so a name assembled at run time, or a read under a name no
+    row lists, passes. Why: each of these was a rule with several copies, and every fix of one copy left
+    the others wrong (the stream's coverage, the check-in's days, the illness's days), or a store whose
+    rows must stay where one reader can see them (the subject's scope, the season row, the kept payload
+    and flag). Fix: call the row's home, or, for a reader that truly belongs there, add the file to the
+    row with its reason. `root` and `rules` are for the check's own tests.
+    """
+    base = root if root is not None else _paths.ROOT
+    failed = [(rule, offences) for rule in rules if (offences := _confined_offences(rule, base))]
+    if failed:
         return CheckResult(
-            name, False,
-            "Which days an illness covers is traen.plan.items_read's rule alone (call illness_spans, ill_days "
-            "or illness_window):\n" + "\n".join(f"  - {o}" for o in offenders),
+            "confined-names", False,
+            "A name confined to its home is read outside it:\n" + "\n".join(
+                f"  {rule.rule} ({rule.fix}):\n" + "\n".join(f"    - {o}" for o in offences)
+                for rule, offences in failed
+            ),
         )
-    return CheckResult(name, True, f"An episode's dates are read only in {sorted(ILLNESS_DAYS_ALLOWED)}.")
+    return CheckResult("confined-names", True, f"{len(rules)} confinements hold: each name is read only at home.")
 
 
 #: The packages whose reads publish the athlete's effort rating: the analytics, the dashboard's

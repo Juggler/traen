@@ -8,7 +8,7 @@ lives here, in the data: a week carries numbers only where they exist (done up t
 forecast estimator's load for drafted weeks, nothing past the first undrafted one), so no chart
 can extrapolate past what is drafted. Nothing here reads the season plan: its blocks, races,
 targets and exit criteria are on no chart; the season is the Plan screen's, read from the plan
-store, and the old season row is read by nothing (``season-row-dormant``). The sport closures a
+store, and the old season row is read by nothing (``confined-names``). The sport closures a
 standing fact's window declares suppress a commitment's occurrences for every reader alike
 (``commitment_view``).
 """

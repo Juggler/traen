@@ -16,7 +16,7 @@ in ``list_interactions`` (``traen.interactions.athlete_input``), the push when a
 created or moved (``traen.app.tools.interactions``) and the plan measure of a check-in's answers
 (``traen.analytics.plan_measures.print_checkin_answers``). Before this module each kept its own
 copy of the rule, and each fix of one copy left the others wrong (the window moved forward, the
-UTC "yesterday", the one-offs hidden only in the browser): the harness check ``checkin-schedule``
+UTC "yesterday", the one-offs hidden only in the browser): the harness check ``confined-names``
 fails a module outside this one and the store that reads ``cadence`` or the ``on_*`` columns.
 
 **Each asked day before today has one state** (:class:`DayState`), never folded together (E-S125:

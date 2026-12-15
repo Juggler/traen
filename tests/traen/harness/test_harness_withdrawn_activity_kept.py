@@ -84,15 +84,6 @@ def test_the_legitimate_shapes_pass(tmp_path):
 
 
 @pytest.mark.parametrize("rel, text, says", [
-    # named outside the modules that own it: in an import, as a name, off a module
-    ("analytics/recent.py", "from traen.db.models import WithdrawnActivity\n", "names WithdrawnActivity"),
-    ("analytics/recent.py", "from traen.db import models\ndef r(s):\n    return s.get(models.WithdrawnActivity, 1)\n",
-     "names WithdrawnActivity"),
-    ("analytics/recent.py", "def r(s, WithdrawnActivity):\n    return select(WithdrawnActivity)\n",
-     "names WithdrawnActivity"),
-    # the table by its name, past the model
-    ("analytics/recent.py", "def r(metadata):\n    return metadata.tables['withdrawn_activities']\n",
-     "names the table"),
     # a Python read outside the finders, in a module that may name the model
     ("sync/session_reports.py",
      "def waiting(s):\n    from traen.db.models import WithdrawnActivity\n"

@@ -283,7 +283,7 @@ blocks:
 
 def test_no_payload_carries_the_season_plan(seed_coach_db):
     """With a macro on record, not a word of it reaches Stats, Today or the Calendar (nothing reads
-    the old season row: ``season-row-dormant``)."""
+    the old season row: ``confined-names``)."""
     from traen.memo import analytics_memo
     from traen.pages.dashboard import build_calendar_payload, build_today_payload
 

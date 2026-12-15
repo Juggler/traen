@@ -556,7 +556,7 @@ def illness_spans(
     """The athlete's recorded illnesses, the withdrawn left out, by first day (an onset in words
     last) then id: every one, or with ``start`` and ``end`` those that fall in that range
     (:meth:`IllnessSpan.overlaps`). The one reader of an illness episode's dates
-    (``illness-days``): its ``episode_type``, ``status``, ``onset`` and ``closed_on``.
+    (``confined-names``): its ``episode_type``, ``status``, ``onset`` and ``closed_on``.
 
     The counting rule (applied by :meth:`IllnessSpan.counted`): each day from a dated ``onset``
     through a dated ``closed_on``, the last day with symptoms, both included; with no dated

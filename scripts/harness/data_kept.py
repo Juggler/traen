@@ -168,13 +168,6 @@ def check_session_report_detached(root: Path | None = None) -> CheckResult:
     )
 
 
-#: Who may name the model: where it is declared, its finders, the delete path that writes a row and the tick
-#: that brings one back.
-WITHDRAWN_ACTIVITY_MODULES = frozenset({
-    "traen/db/models.py",
-    "traen/db/scoped.py",
-    "traen/sync/manual.py",
-})
 #: The reads of a kept row: they find a log to bring back, and none is a read of what the athlete did.
 WITHDRAWN_ACTIVITY_FINDERS = frozenset({
     ("traen/db/scoped.py", "newest_withdrawn_log"),
@@ -190,7 +183,6 @@ _WITHDRAWN_SQL_READ = re.compile(
 def _withdrawn_activity_offenders(tree: ast.AST, key: str) -> list[str]:
     """What one module does that ``withdrawn-activity-kept`` refuses."""
     parents = {child: node for node in walked(tree) for child in ast.iter_child_nodes(node)}
-    allowed = key in WITHDRAWN_ACTIVITY_MODULES
 
     def names_the_model(node: ast.AST) -> bool:
         return (isinstance(node, ast.Name) and node.id == "WithdrawnActivity") or (
@@ -221,13 +213,6 @@ def _withdrawn_activity_offenders(tree: ast.AST, key: str) -> list[str]:
                 offenders.append(f"{key}:{node.lineno}: erases withdrawn_activities in SQL")
             if _WITHDRAWN_SQL_READ.search(node.value):
                 offenders.append(f"{key}:{node.lineno}: reads withdrawn_activities in SQL")
-            if not allowed and node.value == "withdrawn_activities":
-                offenders.append(f"{key}:{node.lineno}: names the table, which no read reaches")
-        if not allowed:
-            if isinstance(node, ast.alias) and "WithdrawnActivity" in (node.name, node.asname):
-                offenders.append(f"{key}:{node.lineno}: names WithdrawnActivity, which no read reaches")
-            elif names_the_model(node):
-                offenders.append(f"{key}:{node.lineno}: names WithdrawnActivity, which no read reaches")
         if not isinstance(node, ast.Call):
             continue
         called = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
@@ -257,11 +242,12 @@ def _withdrawn_activity_offenders(tree: ast.AST, key: str) -> list[str]:
 def check_withdrawn_activity_kept(root: Path | None = None) -> CheckResult:
     """No kept payload is deleted, and nothing reads one for what it says.
 
-    Under `traen/`: (1) only `WITHDRAWN_ACTIVITY_MODULES` name `WithdrawnActivity` or the table
-    `withdrawn_activities`; (2) a `select`, `select_from`, `query` or `.get` of it runs only in
-    `WITHDRAWN_ACTIVITY_FINDERS`, and no SQL string reads the table; (3) nothing deletes a row: no
+    Under `traen/`: (1) a `select`, `select_from`, `query` or `.get` of `WithdrawnActivity` runs only in
+    `WITHDRAWN_ACTIVITY_FINDERS`, and no SQL string reads the table `withdrawn_activities`; (2) nothing
+    deletes a row: no
     `delete(WithdrawnActivity)`, no `DELETE FROM` or `TRUNCATE` in SQL, no `.delete(name)` of a name its
-    function bound to such a read or a finder's answer. Read by the AST; `root` is a scratch `traen/` tree.
+    function bound to such a read or a finder's answer. Which modules may name the model at all is
+    `confined-names`' row. Read by the AST; `root` is a scratch `traen/` tree.
     Why: un-ticking deletes the manual activity but keeps its payload verbatim (WORKLOG D23), since athlete
     data is never deleted; a list of what the athlete logged that took this table in would show a session
     they took back. Fix: read a kept row only through a finder, and never delete one.
@@ -281,19 +267,14 @@ def check_withdrawn_activity_kept(root: Path | None = None) -> CheckResult:
     return CheckResult(
         "withdrawn-activity-kept",
         True,
-        f"Only {len(WITHDRAWN_ACTIVITY_MODULES)} modules name WithdrawnActivity, its rows are read by "
-        f"{len(WITHDRAWN_ACTIVITY_FINDERS)} finders alone, and nothing deletes one.",
+        f"WithdrawnActivity's rows are read by {len(WITHDRAWN_ACTIVITY_FINDERS)} finders alone, and nothing "
+        "deletes one.",
     )
 
 
-#: Who may name the flag's model: where it is declared, and the one module that writes the table (and
-#: reads it for the transform and the operator). Neither deletes; (2) holds every module to that.
-ACTIVITY_FLAG_MODULES = frozenset({
-    "traen/db/models.py",
-    "traen/sync/activity_flags.py",
-})
-#: Who may name it to read it alone: the reads' one read of a live flag's reason (``flag_reason``, beside
-#: the words it is said in), which sits below the services (code-quality piece 13). (3) holds it to reads.
+#: Who may name the flag's model to read it alone: the reads' one read of a live flag's reason
+#: (``flag_reason``, beside the words it is said in), which sits below the services (code-quality piece 13).
+#: (2) holds it to reads; `confined-names` lets these, the model and the one store name it.
 ACTIVITY_FLAG_READERS = frozenset({
     "traen/analytics/flagged_recording.py",
 })
@@ -301,14 +282,13 @@ _ACTIVITY_FLAG_ERASE = re.compile(r"\b(?:delete\s+from|truncate(?:\s+table)?)\s+
 
 
 def _kept_offenders(
-    tree: ast.AST, key: str, *, model: str, table: str, modules: frozenset[str], erase: re.Pattern, row: str,
+    tree: ast.AST, key: str, *, model: str, table: str, erase: re.Pattern, row: str,
     readers: frozenset[str] = frozenset(),
 ) -> list[str]:
-    """What one module does that a kept-data check refuses for ``model`` (its table ``table``, named only in
-    ``modules``, and in ``readers`` only to read it): ``activity-flag-kept``."""
+    """What one module does that a kept-data check refuses for ``model`` (its table ``table``, which
+    ``readers`` may only read): ``activity-flag-kept``."""
     parents = {child: node for node in walked(tree) for child in ast.iter_child_nodes(node)}
     reader = key in readers
-    allowed = key in modules or reader
     write_sql = re.compile(rf"\b(?:insert\s+into|update)\s+{re.escape(table)}\b", re.IGNORECASE)
 
     def names_the_model(node: ast.AST) -> bool:
@@ -332,12 +312,6 @@ def _kept_offenders(
                 offenders.append(f"{key}:{node.lineno}: erases {table} in SQL")
             if reader and write_sql.search(node.value):
                 offenders.append(f"{key}:{node.lineno}: writes {table} in SQL, which it may only read")
-            if not allowed and node.value == table:
-                offenders.append(f"{key}:{node.lineno}: names the table outside its module")
-        if not allowed and (
-            (isinstance(node, ast.alias) and model in (node.name, node.asname)) or names_the_model(node)
-        ):
-            offenders.append(f"{key}:{node.lineno}: names {model} outside its module")
         # Core's `delete(ActivityFlag)`, and the ORM's bulk `s.query(ActivityFlag)....delete()`.
         if isinstance(node, ast.Call) and called(node) == "delete" and (
             any(names_the_model(inner) for arg in node.args for inner in ast.walk(arg))
@@ -413,14 +387,14 @@ def _kept_offenders(
 def check_activity_flag_kept(root: Path | None = None) -> CheckResult:
     """No flag on a glitched recording is ever deleted.
 
-    Under `traen/`: (1) only `ACTIVITY_FLAG_MODULES` and `ACTIVITY_FLAG_READERS` name `ActivityFlag` or
-    the table `activity_flags`; (2) nothing deletes a row: no `delete(ActivityFlag)`, no bulk
+    Under `traen/`: (1) nothing deletes a row: no `delete(ActivityFlag)`, no bulk
     `query(ActivityFlag)...delete()`, no `DELETE FROM` or `TRUNCATE` of the table in SQL, and no
     `.delete(name)` of a name its function bound to a flag row (by assignment, by loop, or from a
-    same-module function that returns one); (3) a reader writes nothing: no `ActivityFlag(...)`, no
+    same-module function that returns one); (2) a reader writes nothing: no `ActivityFlag(...)`, no
     `insert(ActivityFlag)` or `update(ActivityFlag)`, no bulk `.update()` off a query of it, no
     `INSERT INTO` or `UPDATE` of the table in SQL, and no assignment to an attribute of a bound flag row,
-    so the one writer stays the one store. Read by the AST; `root` points it at a scratch `traen/` tree.
+    so the one writer stays the one store. Which modules may name the model at all is `confined-names`'
+    row. Read by the AST; `root` points it at a scratch `traen/` tree.
     Limit: a file is read only if its text names the model or the table, or says `delete` or `truncate`
     (`_naming`), so SQL that spells the table in pieces passes unless it erases.
     Why: the flag is athlete-provided data (WORKLOG D31), and a deleted flag would silently put the glitch
@@ -433,21 +407,20 @@ def check_activity_flag_kept(root: Path | None = None) -> CheckResult:
         key = f"traen/{path.relative_to(base).as_posix()}"
         offenders += _kept_offenders(
             parsed(path, text), key, model="ActivityFlag", table="activity_flags",
-            modules=ACTIVITY_FLAG_MODULES, erase=_ACTIVITY_FLAG_ERASE, row="flag", readers=ACTIVITY_FLAG_READERS,
+            erase=_ACTIVITY_FLAG_ERASE, row="flag", readers=ACTIVITY_FLAG_READERS,
         )
     if offenders:
         return CheckResult(
             "activity-flag-kept",
             False,
-            "A flag on a glitched recording is deleted, or the model is named where this check cannot follow it "
-            "(WORKLOG D31): what the athlete provided is never deleted, and unflagging stamps unflagged_at:\n"
+            "A flag on a glitched recording is deleted, or its reader writes one (WORKLOG D31): what the "
+            "athlete provided is never deleted, and unflagging stamps unflagged_at:\n"
             + "\n".join(f"  - {o}" for o in offenders),
         )
     return CheckResult(
         "activity-flag-kept",
         True,
-        f"Only {len(ACTIVITY_FLAG_MODULES)} modules name ActivityFlag and {len(ACTIVITY_FLAG_READERS)} reads it, "
-        "nothing deletes a flag row, and a reader writes none.",
+        f"Nothing deletes a flag row, and its {len(ACTIVITY_FLAG_READERS)} reader writes none.",
     )
 
 

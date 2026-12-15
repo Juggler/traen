@@ -1601,69 +1601,6 @@ def check_overview_measured_only(package: Path | None = None) -> CheckResult:
     )
 
 
-#: The old season row (``plan_macro``) stays, dormant (WORKLOG D9, D169): its ORM class and the
-#: module that registers every model (the one-shot carry-over that read it once, D166, has left).
-#: The migrations are not scanned.
-SEASON_ROW_ALLOWED = frozenset({
-    "traen/db/coach_models.py",
-    "traen/db/session.py",
-})
-SEASON_ROW_CLASS = "PlanMacro"
-SEASON_ROW_TABLE = "plan_macro"
-
-
-def check_season_row_dormant(roots: tuple[Path, ...] | None = None) -> CheckResult:
-    """Nothing reads or writes the old season row (`plan_macro`) but its ORM module and `register_models`.
-
-    Walks every module under `traen/` and `scripts/` (the harness aside) and fails on the class
-    `PlanMacro` imported (also as another name), used by name or read as an attribute, and on a string
-    that is not a docstring and names the table `plan_macro` (a `Table()`, a reflection, raw SQL), in
-    any module outside `SEASON_ROW_ALLOWED` (`traen/db/coach_models.py`, `traen/db/session.py`). A
-    comment or docstring may name it. The migrations are not walked. AST, so a read assembled at run
-    time is not seen.
-    Why: plan-store package 5 moved every reader of the season row to the plan store (the Profile's
-    values and injuries, the commitment filter's windows, the declared weight) and the restore stopped
-    validating against it; the rows stay as the record (D9), and a new reader would show values that go
-    stale beside the athlete's own facts. Fix: read the plan store (`traen.plan.items_read`); a drop of
-    the table is the owner's, after a verified export (D4).
-    `roots` is for its own tests.
-    """
-    name = "season-row-dormant"
-    bases = roots if roots is not None else (_paths.ROOT / "traen", _paths.ROOT / "scripts")
-    offenders: list[str] = []
-    scanned = 0
-    for base in bases:
-        for path in _iter_py(base):
-            rel = _rel(path).replace("\\", "/")
-            if rel in SEASON_ROW_ALLOWED or rel.startswith("scripts/harness/"):
-                continue
-            scanned += 1
-            tree = parsed(path)
-            prose = docstring_nodes(tree)
-            for node in walked(tree):
-                if isinstance(node, ast.ImportFrom) and any(a.name == SEASON_ROW_CLASS for a in node.names):
-                    offenders.append(f"{rel}:{node.lineno} imports {SEASON_ROW_CLASS}")
-                elif isinstance(node, ast.Name) and node.id == SEASON_ROW_CLASS:
-                    offenders.append(f"{rel}:{node.lineno} uses {SEASON_ROW_CLASS}")
-                elif isinstance(node, ast.Attribute) and node.attr == SEASON_ROW_CLASS:
-                    offenders.append(f"{rel}:{node.lineno} reads .{SEASON_ROW_CLASS}")
-                elif (isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose
-                      and re.search(rf"\b{SEASON_ROW_TABLE}\b", node.value)):
-                    offenders.append(f"{rel}:{node.lineno} names the table {SEASON_ROW_TABLE}")
-    if not scanned:
-        return CheckResult(name, False, "no module scanned: the walk is broken; teach the check where traen is")
-    if offenders:
-        return CheckResult(
-            name, False,
-            "the old season row is dormant; read the plan store instead (traen.plan.items_read):\n"
-            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
-        )
-    return CheckResult(
-        name, True,
-        f"{scanned} modules leave the old season row alone; only {len(SEASON_ROW_ALLOWED)} allowed modules name it.",
-    )
-
-
 #: Where the item formats live, imported inside the check (the harness imports only the standard
 #: library at module level).
 ITEM_FORMATS_MODULE = "traen.schemas.plan_items"

@@ -84,12 +84,6 @@ def test_the_legitimate_shapes_pass(tmp_path):
 
 
 @pytest.mark.parametrize("rel, text, says", [
-    # named outside the module that owns it: in an import, as a name, off a module, the table by name
-    ("commands/flag.py", "from traen.db.models import ActivityFlag\n", "names ActivityFlag outside its module"),
-    ("sync/service.py", "from traen.db import models\ndef r(s):\n    return s.get(models.ActivityFlag, 1)\n",
-     "names ActivityFlag outside its module"),
-    ("commands/flag.py", "def r(metadata):\n    return metadata.tables['activity_flags']\n",
-     "names the table outside its module"),
     # SQL, anywhere, whichever way it is spelled
     ("sync/service.py", "def r(s):\n    s.execute(text('DELETE FROM activity_flags'))\n",
      "erases activity_flags in SQL"),
