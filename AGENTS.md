@@ -213,17 +213,15 @@ production as one athlete, on the read-only role unless `--write`.
 Many agents work here in parallel, so every task starts from the latest `origin/main`, ends
 green, and leaves no branch behind. A merged branch is finished; follow-up work is a new branch.
 
-- **Small change: straight to `main`.** Commit, run the gate, push. `.githooks/pre-push` (armed by
-  `git config core.hooksPath .githooks`) refuses a red `main`. Never skip it with `--no-verify`:
-  when it refuses or cannot judge your commit, push to a `claude/*` branch and open a PR, and CI
-  gates it.
-- **Larger or parallel work: a `claude/*` branch and a PR**, in a git worktree when it touches many
-  files. On a green gate `auto-merge.yml` squash-merges it and deletes the branch (never a draft),
-  only at the commit that gate ran on and only when that commit contains `main`, so what lands is
-  the tree the gate tested: a later push waits for its own run, and a green head behind `main` has
-  `main` merged into it and its new run decides (pull before you push again).
-  A red PR stays open as the one signal to fix. A green `main` deploys itself to Scaleway when a
-  deploy-relevant path changed (`checks.yml`; rollback and restore: `infra/scaleway/README.md`).
+- **Every change goes through a `claude/*` branch and a PR**, in a git worktree when it touches
+  many files. `.githooks/pre-push` (armed by `git config core.hooksPath .githooks`) refuses a push
+  to `main`; never skip it with `--no-verify`. CI gates every PR, drafts included. On a green gate
+  `auto-merge.yml` squash-merges it and deletes the branch (never a draft), only at the commit that
+  gate ran on and only when that commit contains `main`, so what lands is the tree the gate tested:
+  a later push waits for its own run, and a green head behind `main` has `main` merged into it and
+  its new run decides (pull before you push again). A red PR stays open as the one signal to fix.
+  A green `main` deploys itself to Scaleway when a deploy-relevant path changed (`checks.yml`;
+  rollback and restore: `infra/scaleway/README.md`).
 - **Protect in-flight work.** Git holds code only; athlete data stays in Postgres. Commit early and
   often; never `git stash`; never `git checkout` / `restore` / `reset` files you did not change,
   since another agent may have uncommitted work there.
