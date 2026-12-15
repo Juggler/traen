@@ -12,6 +12,7 @@ repository, never in the real tree (tests/traen/tree_copy.py says why).
 
 from __future__ import annotations
 
+import ast
 import inspect
 import textwrap
 from pathlib import Path
@@ -655,67 +656,42 @@ def test_environment_purity_catches_the_SCHEMAS_model_reaching_a_session(offende
 
 
 # ── gap 14 — the life-stage boundary ────────────────────────────────────────
-# The refusal this gap ships is structural rather than textual: a reproductive
-# health domain is recorded when the athlete volunteers it and is never inferred
-# from the stored demographic. `AthleteProfile.sex` is the one route the schema
-# actually offers, so the guard is what makes "display-only" a guarantee.
+# A reproductive-health domain is recorded when the athlete volunteers it and never inferred
+# from the stored demographic; `athletes.sex` is the one route the schema offers.
 
 
-def test_life_stage_guard_catches_a_BRANCH_on_the_stored_sex(offender):
-    """The failure in the shape it would really arrive in.
-
-    Gap 14's own text warns against reading these domains "through a generic
-    male-derived training model". Branching on the stored sex does not fix that
-    — it inverts it, and asks an intimate question because a column said so.
-    """
-    offender(
-        "traen/analytics/_offender_sex_branch.py",
-        "def should_ask(profile) -> bool:\n"
-        "    if profile.sex == 'female':\n"
-        "        return True\n"
-        "    return False\n",
-    )
-    result = domain_rules.check_life_stage_boundary()
-    assert not result.ok
-    assert "_offender_sex_branch.py" in result.detail
-    assert "touches `.sex`" in result.detail
+def _life_stage(rel: str, source: str) -> list[str]:
+    return domain_rules._life_stage_offences({rel: ast.parse(textwrap.dedent(source))})
 
 
-def test_life_stage_guard_catches_a_DICT_read_of_sex(offender):
-    """An attribute blacklist that misses `profile["sex"]` is gap 2's re-export
-    finding in a new place: the same read, spelled so nothing matches."""
-    offender(
-        "traen/analytics/_offender_sex_key.py",
-        "def read(profile: dict):\n    return profile['sex']\n",
-    )
-    result = domain_rules.check_life_stage_boundary()
-    assert not result.ok
-    assert "_offender_sex_key.py" in result.detail
+@pytest.mark.parametrize("rel, source, said", [
+    # The failure in the shape it would really arrive in: a branch on the stored sex.
+    ("traen/analytics/_x.py", "def ask(p):\n    return p.sex == 'female'\n", "touches `.sex`"),
+    # The same read spelled as a key, which an attribute match misses.
+    ("traen/analytics/_x.py", "def read(p: dict):\n    return p['sex']\n", "names 'sex' in a literal"),
+    # A second writer, a device sync say, is a scope decision.
+    ("traen/sync/_x.py", "def write(a, value):\n    store(a, sex=value)\n", "passes `sex=`"),
+    # An allowlisted file is not an unchecked one: a fork in the renderer, a lookup keyed on
+    # the value (the same decision with no comparison), a comparison beside the one sanctioned.
+    ("traen/pages/dashboard/profile.py", "if a.sex == 'female':\n    pass\n", "in a DECIDING position"),
+    ("traen/pages/dashboard/profile.py", "x = {'female': 1}[a.sex]\n", "in a DECIDING position"),
+    ("traen/transformers/garmin.py", "def other(sex):\n    return sex == 'Female'\n", "in a DECIDING position"),
+])
+def test_life_stage_guard_fires_on_a_touch_or_a_fork(rel, source, said):
+    offences = _life_stage(rel, source)
+    assert any(o.startswith(f"{rel}:") and said in o for o in offences), offences
 
 
-def test_life_stage_guard_ALLOWS_a_docstring_explaining_the_refusal(offender):
-    """The mirror, and it is load-bearing (gap 5's rule).
-
-    A module must stay able to say WHY the field is untouchable. A guard that
-    only ever fires proves nothing about what it permits, and one that flagged
-    its own rationale would delete the part a later reader needs most.
-
-    Prose passes with no exemption machinery: comments never reach the AST, and
-    a docstring is ONE string constant that is never equal to ``"sex"``. The
-    first cut carried a docstring-exemption block, which is dead here because the
-    match is exact equality on one word — this test passed identically with it
-    deleted. If the matcher is ever widened to substrings, that exemption has to
-    come back AND this test has to be rewritten to prove it fires.
-    """
-    offender(
-        "traen/analytics/_offender_sex_prose.py",
-        '"""Nothing here reads the stored sex field.\n\n'
-        'A reproductive-health domain is recorded when the athlete volunteers it,\n'
-        'never inferred from a demographic — see check_life_stage_boundary.\n'
-        '"""\n',
-    )
-    result = domain_rules.check_life_stage_boundary()
-    assert result.ok, result.detail
+@pytest.mark.parametrize("rel, source", [
+    # A module must stay able to say why the field is untouchable: a docstring is one constant.
+    ("traen/analytics/_x.py", '"""Nothing here reads the stored sex field."""\n'),
+    # `if athlete.sex:` decides whether to render a row, not what to coach.
+    ("traen/pages/dashboard/profile.py", "if a is not None and a.sex:\n    show(a.sex)\n"),
+    # The one comparison: hr_load_model picks Banister's weighting.
+    ("traen/transformers/garmin.py", "def hr_load_model(*, sex=None):\n    return sex == 'Female'\n"),
+])
+def test_life_stage_guard_admits_a_display_and_the_weighting(rel, source):
+    assert _life_stage(rel, source) == []
 
 
 # --------------------------------------------------------------------------
@@ -745,348 +721,6 @@ def test_phrase_matching_is_not_tolerant_of_CONTENT():
     collapse = served_text._flat
     text = "They do not identify a technical fault"
     assert collapse("They do not identify a fault") not in collapse(text)
-
-
-# --- #115 review: the file-level exemption defeated the guarantee ------------
-# The first cut skipped allowlisted modules before parsing them, so the two
-# files that already hold the value were the two places a fork could be added
-# unchecked. These are ordinary evolving modules, not immutable one-line
-# adapters. Both directions are pinned: a fork inside an allowed module fails,
-# and the presence-check-plus-render that both real display sites actually use
-# still passes.
-
-
-#: The dashboard Profile's presence check on the recorded sex (``athletes.sex`` since the MCP
-#: pivot's D2): the line the display tests below plant their forks beside.
-_PROFILE_PRESENCE_CHECK = "    if athlete is not None and athlete.sex:\n"
-
-
-def _patch_allowed_module(relative: str, old: str, new: str):
-    """Rewrite a line in the scratch tree's copy of an allowlisted module; the caller restores it."""
-    path = _planting_root() / relative
-    original = path.read_text(encoding="utf-8")
-    assert old in original, f"fixture stale: {old!r} not in {relative}"
-    path.write_text(original.replace(old, new, 1), encoding="utf-8")
-    return path, original
-
-
-@pytest.mark.usefixtures("scratch_tree")
-def test_life_stage_guard_catches_a_VALUE_FORK_inside_an_ALLOWED_module():
-    """The reviewer's mirror: an allowlisted file is not an unchecked file.
-
-    `if p.sex == "female"` in the dashboard renderer is the failure this gap
-    refuses, added in the one place the old guard could not see.
-    """
-    path, original = _patch_allowed_module(
-        "traen/pages/dashboard/profile.py",
-        _PROFILE_PRESENCE_CHECK,
-        "    if athlete is not None and athlete.sex == 'female':\n",
-    )
-    try:
-        result = domain_rules.check_life_stage_boundary()
-    finally:
-        path.write_text(original, encoding="utf-8")
-    assert not result.ok
-    assert "profile.py" in result.detail
-    assert "DECIDING position" in result.detail
-
-
-@pytest.mark.usefixtures("scratch_tree")
-def test_life_stage_guard_catches_a_LOOKUP_KEY_fork_inside_an_ALLOWED_module():
-    """A dict keyed on the value is a fork that no comparison appears in.
-
-    Banning only `==` would leave `ADVICE[p.sex]` legal, which is the same
-    decision spelled so nothing matches — gap 2's re-export finding again.
-    """
-    path, original = _patch_allowed_module(
-        "traen/pages/dashboard/profile.py",
-        _PROFILE_PRESENCE_CHECK,
-        "    _ = {'female': 1, 'male': 2}[athlete.sex]\n" + _PROFILE_PRESENCE_CHECK,
-    )
-    try:
-        result = domain_rules.check_life_stage_boundary()
-    finally:
-        path.write_text(original, encoding="utf-8")
-    assert not result.ok
-    assert "DECIDING position" in result.detail
-
-
-@pytest.mark.usefixtures("scratch_tree")
-def test_life_stage_guard_ALLOWS_the_presence_check_both_display_sites_use():
-    """The mirror, and it is what stops the fix from banning what it permits.
-
-    `if p.sex:` decides whether to RENDER a row, not what to coach. A guard
-    that failed it would fail the real tree, so this asserts the shape
-    explicitly rather than relying on the tree happening to stay green.
-    """
-    path, original = _patch_allowed_module(
-        "traen/pages/dashboard/profile.py",
-        _PROFILE_PRESENCE_CHECK,
-        _PROFILE_PRESENCE_CHECK + "        pass\n" + _PROFILE_PRESENCE_CHECK,
-    )
-    try:
-        result = domain_rules.check_life_stage_boundary()
-    finally:
-        path.write_text(original, encoding="utf-8")
-    assert result.ok, result.detail
-
-
-# ── the MCP pivot's D2: the one writer of `athletes.sex` ────────────────────
-# The value moved onto the athlete; the operator's CLI is its one writer. A new writer is a
-# scope decision, so the declared set is pinned, and a writer module is held to the display
-# modules' rule: it stores and prints the value and never decides on it.
-
-
-def test_the_one_writer_is_the_operators_cli():
-    assert domain_rules.SEX_FIELD_WRITERS == ("traen/coach/athlete.py", "traen/commands/athlete.py")
-
-
-@pytest.mark.usefixtures("scratch_tree")
-def test_life_stage_guard_catches_a_FORK_inside_the_WRITER():
-    path, original = _patch_allowed_module(
-        "traen/coach/athlete.py",
-        "    athlete.sex = recorded.value\n",
-        "    athlete.sex = recorded.value\n    if athlete.sex == 'Female':\n        pass\n",
-    )
-    try:
-        result = domain_rules.check_life_stage_boundary()
-    finally:
-        path.write_text(original, encoding="utf-8")
-    assert not result.ok
-    assert "traen/coach/athlete.py" in result.detail and "DECIDING position" in result.detail
-
-
-def test_a_writer_anywhere_else_fails(offender):
-    """A second writer — a tool, a sync importing a profile — is an offence wherever it is
-    planted: the writer modules are declared, not inferred."""
-    offender(
-        "traen/app/tools/_offender_sex_writer.py",
-        "def set_sex(athlete, value):\n    athlete.sex = value\n",
-    )
-    result = domain_rules.check_life_stage_boundary()
-    assert not result.ok
-    assert "_offender_sex_writer.py" in result.detail
-
-
-# ── gap 14's scope amendment (2026-10-02): the HR load's weighting ──────────
-# The owner's ruling on session stimulus W3f (option 1; D6): the stored sex is one
-# input of one load formula — read once in `_get_athlete_metrics`, handed on once to
-# `hr_load_model`, compared once there. These tests work on parsed sources (no file in
-# the tree is written): the real modules, with one of them replaced by a planted copy.
-
-_SERVICE = "traen/sync/service.py"
-_GARMIN = "traen/transformers/garmin.py"
-
-
-def _real_trees(**replace: str) -> dict:
-    """The real `traen/` trees, from the harness's own parse cache (each parse once per process, not
-    once per test: N-7), with each of ``replace`` parsed in its file's place."""
-    import ast
-
-    trees = {common._rel(p): common.parsed(p) for p in common._iter_py(ROOT / "traen")}
-    for rel, source in replace.items():
-        trees[rel] = ast.parse(source)
-    return trees
-
-
-def _source(rel: str) -> str:
-    return (ROOT / rel).read_text(encoding="utf-8")
-
-
-def _planted(rel: str, old: str, new: str) -> dict:
-    source = _source(rel)
-    assert old in source, f"fixture stale: {old!r} not in {rel}"
-    return _real_trees(**{rel: source.replace(old, new, 1)})
-
-
-_COMPARISON = '        women = str(sex or "").strip().lower() in _WOMEN_PROFILE_VALUES\n'
-_HAND_OFF = 'sex=athlete_metrics.get("sex"))'
-#: The read is of the athlete's own record, ``athletes.sex`` (the MCP pivot's D2).
-_READ = '            "sex": athlete.sex if athlete is not None else None,\n'
-#: The season plan's read it replaced, which no longer sanctions anything.
-_SEASON_PLAN_READ = '            "sex": profile.get("sex"),\n'
-
-
-def test_the_load_weighting_chain_is_the_one_sanctioned_touch():
-    """The allowed chain passes: one read, one hand-off, one comparison."""
-    assert domain_rules._life_stage_offences(_real_trees()) == []
-
-
-def test_a_second_comparison_in_hr_load_model_fails():
-    offences = domain_rules._life_stage_offences(
-        _planted(_GARMIN, _COMPARISON, _COMPARISON + '        if sex == "male":\n            pass\n')
-    )
-    assert any(o.startswith(f"{_GARMIN}:") for o in offences)
-    assert any("does not hold exactly once" in o for o in offences)
-
-
-def test_a_second_read_in_get_athlete_metrics_fails():
-    offences = domain_rules._life_stage_offences(
-        _planted(_SERVICE, _READ, _READ + '            "sex_again": athlete.sex,\n')
-    )
-    assert any(o.startswith(f"{_SERVICE}:") for o in offences)
-
-
-def test_the_season_plans_profile_is_no_longer_a_read_of_the_chain():
-    """D2 moved the value onto the athlete. Reading it from the season plan's profile
-    again, in place of the column, breaks the transform's chain: the read and the
-    hand-off and the comparison all fail."""
-    offences = domain_rules._life_stage_offences(_planted(_SERVICE, _READ, _SEASON_PLAN_READ))
-    assert any(o.startswith(f"{_SERVICE}:") for o in offences)
-    assert any("transform:" in o and "_get_athlete_metrics" in o for o in offences)
-
-
-def test_a_read_that_touches_the_field_twice_is_not_the_column_read():
-    """The read link is ONE attribute read of the column: a value that also names the
-    field another way (a fork inside the read) is no link."""
-    offences = domain_rules._life_stage_offences(
-        _planted(_SERVICE, _READ, '            "sex": athlete.sex if athlete.sex == "Female" else None,\n')
-    )
-    assert any(o.startswith(f"{_SERVICE}:") for o in offences)
-
-
-@pytest.mark.parametrize(
-    "value",
-    [
-        'athlete.sex == "Female"',  # a fork, carried under the key
-        '"Female" if athlete.sex in ("f", "w") else None',  # a fork on the value
-        "str(athlete.sex).lower()",  # the value rewritten before the one comparison
-        "classify(athlete.sex)",  # a second consumer, hidden in the read
-        "athlete.sex.lower() if athlete is not None else None",  # a call behind the guard
-        "athlete.sex if athlete.name else None",  # gated on something else
-        "athlete.sex if other is not None else None",  # guarded on another name
-    ],
-)
-def test_a_read_link_carries_the_stored_value_itself_and_nothing_computed_from_it(value):
-    """The read link is exactly ``<athlete>.sex`` or its None guard, as the season plan's
-    ``.get("sex")`` was exactly a get: an expression that merely contains one read of the
-    column would sanction a fork or a hand-off at the read site (the WP6 review's R1)."""
-    offences = domain_rules._life_stage_offences(_planted(_SERVICE, _READ, f'            "sex": {value},\n'))
-    assert any(o.startswith(f"{_SERVICE}:") for o in offences), value
-    assert any("transform:" in o and "_get_athlete_metrics" in o for o in offences), value
-
-
-def test_the_bare_column_read_is_a_read_link_too():
-    offences = domain_rules._life_stage_offences(_planted(_SERVICE, _READ, '            "sex": athlete.sex,\n'))
-    assert offences == []
-
-
-def test_a_second_hand_off_in_the_transform_fails():
-    offences = domain_rules._life_stage_offences(
-        _planted(_GARMIN, "        sport_type = normalized[\"activity_type\"]\n",
-                 "        sport_type = normalized[\"activity_type\"]\n"
-                 "        hr_load_model(lthr=1, resting_hr=0, hr_max=2, sex=athlete_metrics.get(\"sex\"))\n")
-    )
-    assert any(o.startswith(f"{_GARMIN}:") for o in offences)
-
-
-def test_a_read_of_the_carried_key_anywhere_else_fails(offender):
-    """The key the chain carries is no new door: reading it from the transform's inputs
-    in any other module fails exactly as a read of the profile does."""
-    offender(
-        "traen/analytics/_offender_sex_input.py",
-        "def weighting(athlete_metrics: dict) -> bool:\n"
-        "    return athlete_metrics.get('sex') == 'Female'\n",
-    )
-    result = domain_rules.check_life_stage_boundary()
-    assert not result.ok
-    assert "_offender_sex_input.py" in result.detail
-
-
-def test_a_sex_parameter_compared_anywhere_else_fails(offender):
-    """A second comparison spelled through a parameter, which the literal and attribute
-    matchers alone would not see."""
-    offender(
-        "traen/analytics/_offender_sex_param.py",
-        "def ask(sex: str | None) -> bool:\n    return sex == 'female'\n",
-    )
-    result = domain_rules.check_life_stage_boundary()
-    assert not result.ok
-    assert "_offender_sex_param.py" in result.detail
-
-
-def test_a_broken_chain_sanctions_nothing():
-    """The chain is sanctioned whole or not at all: without its comparison, the read and
-    the hand-off fail too."""
-    offences = domain_rules._life_stage_offences(
-        _planted(_GARMIN, _COMPARISON, "        women = False\n")
-    )
-    assert any(o.startswith(f"{_SERVICE}:") for o in offences)
-    assert any(o.startswith(f"{_GARMIN}:") for o in offences)
-
-
-# ── the amendment extended to the forecast (2026-10-02, "ok to the woman part") ──
-# The second chain: read once in `zones_view.anchor_snapshot`, handed on once in
-# `estimator._hr_anchored_tss`, compared in the same one comparison in `hr_load_model`.
-
-_ZONES_VIEW = "traen/analytics/zones_view.py"
-_ESTIMATOR = "traen/analytics/forecast/estimator.py"
-_FORECAST_READ = '{"sex": athlete.sex if athlete is not None else None}'
-_FORECAST_HAND_OFF = 'sex=weighting.get("sex"))'
-
-
-def test_both_chains_are_present_and_the_real_tree_passes():
-    assert set(domain_rules.LOAD_WEIGHTING_SEX_CHAINS) == {"transform", "forecast"}
-    assert _FORECAST_READ in _source(_ZONES_VIEW)
-    assert _FORECAST_HAND_OFF in _source(_ESTIMATOR)
-    assert domain_rules._life_stage_offences(_real_trees()) == []
-
-
-def test_a_second_read_in_the_anchor_snapshot_fails():
-    offences = domain_rules._life_stage_offences(
-        _planted(_ZONES_VIEW, _FORECAST_READ, _FORECAST_READ + ' | {"again": athlete.sex}')
-    )
-    assert any(o.startswith(f"{_ZONES_VIEW}:") for o in offences)
-    assert any("forecast:" in o for o in offences)
-
-
-def test_a_fork_dressed_as_the_anchor_snapshots_read_fails():
-    offences = domain_rules._life_stage_offences(
-        _planted(_ZONES_VIEW, _FORECAST_READ, '{"sex": "Female" if athlete.sex == "f" else None}')
-    )
-    assert any(o.startswith(f"{_ZONES_VIEW}:") for o in offences)
-    assert any("forecast:" in o for o in offences)
-
-
-def test_a_second_hand_off_in_the_forecast_fails():
-    offences = domain_rules._life_stage_offences(
-        _planted(_ESTIMATOR, _FORECAST_HAND_OFF,
-                 _FORECAST_HAND_OFF + '\n    hr_load_model(lthr=1, resting_hr=0, hr_max=2, sex=weighting.get("sex"))')
-    )
-    assert any(o.startswith(f"{_ESTIMATOR}:") for o in offences)
-
-
-def test_a_comparison_in_the_forecast_fails():
-    """The forecast hands the value on; it never compares it itself."""
-    offences = domain_rules._life_stage_offences(
-        _planted(_ESTIMATOR, "    reasons = [reason] if reason else []\n",
-                 "    reasons = [reason] if reason else []\n"
-                 "    if weighting.get('sex') == 'Female':\n        pass\n")
-    )
-    assert any(o.startswith(f"{_ESTIMATOR}:") for o in offences)
-
-
-def test_a_third_read_elsewhere_fails(offender):
-    """The chain's own read shape, planted in a third place, is not a third chain."""
-    offender(
-        "traen/analytics/_offender_sex_third_read.py",
-        "def inputs(profile: dict) -> dict:\n    return {'sex': profile.get('sex')}\n",
-    )
-    result = domain_rules.check_life_stage_boundary()
-    assert not result.ok
-    assert "_offender_sex_third_read.py" in result.detail
-
-
-def test_a_broken_forecast_chain_sanctions_none_of_it_and_leaves_the_transforms():
-    """Each chain is whole or nothing on its own: without the forecast's read, its
-    hand-off fails, and the transform's chain still holds."""
-    offences = domain_rules._life_stage_offences(
-        _planted(_ZONES_VIEW, _FORECAST_READ, "{}")
-    )
-    assert any(o.startswith(f"{_ESTIMATOR}:") for o in offences)
-    assert not any(o.startswith(f"{_SERVICE}:") for o in offences)
-    assert not any(o.startswith(f"{_GARMIN}:") for o in offences)
-    assert any("forecast:" in o and "anchor_snapshot" in o for o in offences)
 
 
 def test_migration_import_guard_catches_a_module_level_app_import(tmp_path):

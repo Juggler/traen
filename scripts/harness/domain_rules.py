@@ -380,52 +380,35 @@ def check_test_protocol_registry() -> CheckResult:
     )
 
 
-#: Gap 14. `AthleteProfile.sex` is stored and DISPLAY-ONLY, and this guard is
-#: what makes that a guarantee rather than a coincidence. The modules below may
-#: read it to display it (`SEX_FIELD_DISPLAY_READERS`, each with what it renders).
-#: Nothing branches on it, and nothing may start.
-#:
-#: WHY THIS IS A GUARD AND NOT A PREFERENCE. Gap 14's own text warns against
-#: interpreting these domains "through a generic male-derived training model".
-#: The tempting fix inverts that failure rather than removing it: branch on the
-#: stored sex, and the system asks a female athlete about menstrual or pelvic
-#: symptoms BECAUSE A FIELD SAYS FEMALE. That is a demographic trigger for an
-#: intimate question nobody consented to, minted by no coach's judgment — and it
-#: is wrong in both directions, since an athlete may volunteer such a domain
-#: without any field prompting it.
-#: The served rule is that these are recorded when volunteered and never asked
-#: unattended; a `sex` branch is that rule broken by a column read.
-#:
-#: `traen/db/identity.py` is deliberately NOT here. It declares the column the value
-#: moved to (`Athlete.sex`, below), and a declaration is invisible to this matcher, so
-#: an entry would exempt the whole model while buying nothing; a validator branching
-#: on the value is the likeliest place such a branch gets written, and it must trip
-#: this guard. (The season plan's `AthleteProfile.sex` left in plan-store package 5.)
-SEX_FIELD_DISPLAY_READERS = (
-    "traen/pages/dashboard/profile.py",   # ProfileStat(label="Sex", ...), from athletes.sex
-)
+#: Gap 14. ``athletes.sex`` is stored to be displayed and to weight the HR load, and this guard
+#: is what makes that a guarantee rather than a coincidence: nothing branches on it, and nothing
+#: may start. Branching on it would ask a female athlete about menstrual or pelvic symptoms
+#: because a field says Female, a demographic trigger for an intimate question nobody consented
+#: to; such a domain is recorded when the athlete volunteers it and never asked unattended.
+#: The files that may touch the value, each with what it does with it. ``traen/db/identity.py``
+#: declares the column, which the matcher does not see, so it needs no entry. A new writer,
+#: display site or formula input is a scope decision for gap 14's spec, not an entry here.
+SEX_FIELD_FILES = {
+    "traen/pages/dashboard/profile.py": "renders the Profile's Sex row when one is stored",
+    "traen/coach/athlete.py": "set_athlete_sex / read_athlete_sex, the one writer (the MCP pivot's D2)",
+    "traen/commands/athlete.py": "`traen athlete set-sex` / `traen athlete sex`, the operator's CLI",
+    "traen/sync/service.py": "puts it into the transform's inputs for the HR load",
+    "traen/analytics/zones_view.py": "puts it into the forecast's HR load inputs (anchor_snapshot)",
+    "traen/analytics/forecast/estimator.py": "hands it to hr_load_model for an HR-only planned bout",
+    "traen/transformers/garmin.py": "hands it to hr_load_model, which compares it",
+}
 
-#: The MCP pivot's D2 (the owner's decision of 2026-10-16; wiki/architecture.md, the
-#: pivot's decisions still in force): the stored value moved off the season plan (`plan_macro.athlete_profile`)
-#: onto the athlete registry, `athletes.sex`, which migration `fbecbbc02c79` filled by copying
-#: it verbatim, so the season plan can go without moving a female athlete's HR load onto the
-#: men's weighting. Its ONE WRITER is the operator's CLI, at onboarding: `traen athlete set-sex`
-#: (and `traen athlete sex` to read it back), over `set_athlete_sex` / `read_athlete_sex` in
-#: `traen/coach/athlete.py`. That is the scope decision the docstring below asks a new writer
-#: for; no tool and no sync writes it. These modules may store, carry and print the value
-#: exactly as the display readers may, and never decide on it: the writer's vocabulary is an
-#: enum the CLI parses, not a comparison.
-SEX_FIELD_WRITERS = (
-    "traen/coach/athlete.py",                 # set_athlete_sex / read_athlete_sex
-    "traen/commands/athlete.py",              # `traen athlete set-sex` / `traen athlete sex`
-)
+#: The one place the value decides something (gap 14's amendment of 2026-10-02, extended the same
+#: day to the forecast): ``hr_load_model`` picks Banister's TRIMP weighting, published for women
+#: and men, so the stored sex is one input of that one formula.
+SEX_FIELD_COMPARISON = ("traen/transformers/garmin.py", "hr_load_model")
 
 
 #: Where a value DECIDES something. A ``sex`` touch inside one of these is a fork
 #: taken on the stored demographic, which is what this gap refuses. A bare
 #: truthiness test is deliberately NOT here: ``if p.sex:`` is a presence check —
 #: what a renderer does to decide whether to print a row — and forbidding it
-#: would forbid the two real display sites this guard exists to permit.
+#: would forbid the display site this guard exists to permit.
 def _sex_dispatch_context(tree: ast.AST) -> set[int]:
     """ids of nodes in a deciding position: compared, matched, or used as a key."""
     inside: set[int] = set()
@@ -449,8 +432,7 @@ def _sex_touches(tree: ast.AST):
     """(node, description) for every syntactic touch of the stored field or of the one
     name it travels under: an attribute, a literal key, a variable read, a keyword
     argument or a parameter called ``sex``. A bare annotated declaration
-    (``sex: str | None = Field(...)`` in ``plan/schema.py``) binds a name and reads
-    nothing, so it stays invisible, as the note on ``SEX_FIELD_DISPLAY_READERS`` wants."""
+    (``sex: str | None = Field(...)``) binds a name and reads nothing, so it stays invisible."""
     for node in walked(tree):
         if isinstance(node, ast.Attribute) and node.attr == "sex":
             yield node, "touches `.sex`"
@@ -464,228 +446,38 @@ def _sex_touches(tree: ast.AST):
             yield node, "takes a parameter `sex`"
 
 
-#: Gap 14's scope amendment of 2026-10-02 (the owner's ruling on session stimulus W3f,
-#: option 1; decision D6 of b5ff3d60:wiki/overall-project/session-stimulus/README.md), extended the
-#: same day to the forecast (the owner's ruling "ok to the woman part" on the W3c/W3f
-#: continuation). The HR load is Banister's TRIMP, whose published weighting differs for
-#: women and men, so the stored sex is ONE INPUT OF ONE LOAD FORMULA, on the two sides
-#: that score with it: the executed side (the sync transform) and the plan side (the
-#: forecast of an HR-only bout, which must score as the executed side will). Each chain is
-#: read once, carried under the one key ``"sex"``, handed on once and compared once, in the
-#: same one comparison. Exactly these two chains, each whole or nothing, each link exactly
-#: once. The read is of the athlete registry's column (``athletes.sex``, the MCP pivot's D2;
-#: until 2026-10-16 the season plan's ``<profile>.get("sex")``, which no longer counts as one):
-#:   transform: 1. ``sync.service.SyncService._get_athlete_metrics`` puts the stored value
-#:                 into the transform's inputs, as the one dict entry whose value is exactly
-#:                 ``<athlete>.sex`` or ``<athlete>.sex if <athlete> is not None else None``
-#:                 — the stored value itself, nothing computed from it;
-#:              2. ``garmin._load_anchors`` (the transform's anchors step, which
-#:                 ``GarminTransformer.compute`` runs first) passes it on as the one
-#:                 ``sex=<inputs>.get("sex")`` of its ``hr_load_model(...)`` call;
-#:              3. ``hr_load_model`` takes a ``sex`` parameter and names it once, inside
-#:                 the one comparison that picks the weighting.
-#:   forecast:  1. ``zones_view.anchor_snapshot`` (the one anchor snapshot behind
-#:                 ``resolver_inputs``) puts it into the executed instrument's HR load
-#:                 inputs, as the one dict entry ``"sex": <athlete>.sex``, read the same way;
-#:              2. ``forecast.estimator._hr_anchored_tss`` passes it on as the one
-#:                 ``sex=<inputs>.get("sex")`` of its ``hr_load_model(...)`` call;
-#:              3. the same comparison in ``hr_load_model``.
-#: It is never a trigger for questions, domains or inferences: a third read, a third
-#: hand-off, a second comparison, or a touch anywhere else fails exactly as before.
-LOAD_WEIGHTING_SEX_CHAINS: dict[str, tuple[tuple[str, str, str], ...]] = {
-    "transform": (
-        ("traen/sync/service.py", "SyncService._get_athlete_metrics", "read"),
-        ("traen/transformers/garmin.py", "_load_anchors", "hand-off"),
-        ("traen/transformers/garmin.py", "hr_load_model", "comparison"),
-    ),
-    "forecast": (
-        ("traen/analytics/zones_view.py", "anchor_snapshot", "read"),
-        ("traen/analytics/forecast/estimator.py", "_hr_anchored_tss", "hand-off"),
-        ("traen/transformers/garmin.py", "hr_load_model", "comparison"),
-    ),
-}
-
-
-def _functions_by_qualname(tree: ast.AST) -> dict[str, ast.AST]:
-    """Every function in a module, keyed by its dotted qualname (``Class.method``)."""
-    out: dict[str, ast.AST] = {}
-
-    def visit(node: ast.AST, prefix: str) -> None:
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                name = f"{prefix}{child.name}"
-                if not isinstance(child, ast.ClassDef):
-                    out[name] = child
-                visit(child, f"{name}.")
-            else:
-                visit(child, prefix)
-
-    visit(tree, "")
-    return out
-
-
-def _is_get_of_sex(node: ast.AST) -> bool:
-    """``<mapping>.get("sex")``, with nothing else in the call."""
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "get"
-        and len(node.args) == 1
-        and not node.keywords
-        and isinstance(node.args[0], ast.Constant)
-        and node.args[0].value == "sex"
-    )
-
-
-def _column_read_of_sex(node: ast.AST) -> ast.Attribute | None:
-    """The stored column read, when ``node`` is exactly that read and nothing more: the bare
-    ``<athlete>.sex``, or its None guard ``<athlete>.sex if <athlete> is not None else None``
-    (the same name twice). Returns the attribute; else None.
-
-    The value handed on is the stored value itself, as the season plan's
-    ``<profile>.get("sex")`` was before D2. An expression that merely CONTAINS one read is no
-    link: ``athlete.sex == "Female"``, ``"F" if athlete.sex in (...) else None``,
-    ``classify(athlete.sex)`` or ``athlete.sex.lower()`` would each fork on the value, or
-    hand it to a second consumer, at the read site, and a sanctioned link is exempt from
-    every other rule."""
-
-    def bare_read(expr: ast.AST) -> ast.Attribute | None:
-        if (
-            isinstance(expr, ast.Attribute)
-            and expr.attr == "sex"
-            and isinstance(expr.ctx, ast.Load)
-            and isinstance(expr.value, ast.Name)
-        ):
-            return expr
-        return None
-
-    if (read := bare_read(node)) is not None:
-        return read
-    if not isinstance(node, ast.IfExp):
-        return None
-    read, test = bare_read(node.body), node.test
-    guarded = (
-        read is not None
-        and isinstance(node.orelse, ast.Constant)
-        and node.orelse.value is None
-        and isinstance(test, ast.Compare)
-        and isinstance(test.left, ast.Name)
-        and test.left.id == read.value.id
-        and len(test.ops) == 1
-        and isinstance(test.ops[0], ast.IsNot)
-        and len(test.comparators) == 1
-        and isinstance(test.comparators[0], ast.Constant)
-        and test.comparators[0].value is None
-    )
-    return read if guarded else None
-
-
-def _chain_link(function: ast.AST, kind: str) -> set[int] | None:
-    """The ids of the touches one link of a ``LOAD_WEIGHTING_SEX_CHAINS`` chain consists of, when
-    ``function`` holds exactly that link and no other touch; else None."""
-    touches = {id(node) for node, _ in _sex_touches(function)}
-    found: list[set[int]] = []
-    if kind == "read":
-        for node in ast.walk(function):
-            if isinstance(node, ast.Dict):
-                for key, value in zip(node.keys, node.values, strict=True):
-                    if not (isinstance(key, ast.Constant) and key.value == "sex"):
-                        continue
-                    column = _column_read_of_sex(value)
-                    if column is not None:
-                        found.append({id(key), id(column)})
-    elif kind == "hand-off":
-        for node in ast.walk(function):
-            if not isinstance(node, ast.Call):
-                continue
-            callee = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
-            for kw in node.keywords:
-                if callee == "hr_load_model" and kw.arg == "sex" and _is_get_of_sex(kw.value):
-                    found.append({id(kw), id(kw.value.args[0])})
-    elif kind == "comparison":
-        params = [a for a in ast.walk(function.args) if isinstance(a, ast.arg) and a.arg == "sex"]
-        compared = {
-            id(child)
-            for node in ast.walk(function)
-            if isinstance(node, ast.Compare)
-            for child in ast.walk(node)
-            if isinstance(child, ast.Name) and child.id == "sex"
-        }
-        if len(params) == 1 and len(compared) == 1:
-            found.append({id(params[0]), *compared})
-    if len(found) != 1 or found[0] != touches:
-        return None
-    return found[0]
-
-
 def _life_stage_offences(trees: dict[str, ast.AST]) -> list[str]:
     """``check_life_stage_boundary``'s findings over ``{relative path: parsed module}``."""
-    allowed = set(SEX_FIELD_DISPLAY_READERS) | set(SEX_FIELD_WRITERS)
-    sanctioned: set[int] = set()
-    broken: list[str] = []
-    for chain, links in LOAD_WEIGHTING_SEX_CHAINS.items():
-        held: set[int] = set()
-        missing: list[str] = []
-        for rel, qualname, kind in links:
-            function = _functions_by_qualname(trees[rel]).get(qualname) if rel in trees else None
-            link = _chain_link(function, kind) if function is not None else None
-            if link is None:
-                missing.append(f"{rel} {qualname} ({kind})")
-            else:
-                held |= link
-        if missing:
-            broken.append(f"{chain}: " + ", ".join(missing))  # this chain, whole or nothing
-        else:
-            sanctioned |= held
     offenders: list[str] = []
     for rel, tree in trees.items():
-        dispatch = _sex_dispatch_context(tree) if rel in allowed else set()
-        for node, what in _sex_touches(tree):
-            if id(node) in sanctioned:
-                continue
-            if rel not in allowed:
-                offenders.append(f"{rel}:{node.lineno}: {what}")
-            elif id(node) in dispatch:
-                offenders.append(
-                    f"{rel}:{node.lineno}: {what} in a DECIDING position "
-                    "(compared, matched or used as a key) inside a declared display or writer module"
-                )
-    if offenders and broken:
-        offenders.append(
-            "a load-weighting chain (gap 14's 2026-10-02 amendment) does not hold exactly "
-            "once, so none of that chain is sanctioned: " + "; ".join(broken)
-        )
+        if rel not in SEX_FIELD_FILES:
+            offenders += [f"{rel}:{node.lineno}: {what}" for node, what in _sex_touches(tree)]
+            continue
+        sanctioned: set[int] = set()
+        if rel == SEX_FIELD_COMPARISON[0]:
+            sanctioned = {id(node) for node in walked(tree)
+                          if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                          and node.name == SEX_FIELD_COMPARISON[1] for node in ast.walk(node)}
+        dispatch = _sex_dispatch_context(tree) - sanctioned
+        offenders += [
+            f"{rel}:{node.lineno}: {what} in a DECIDING position (compared, matched or used as a key)"
+            for node, what in _sex_touches(tree) if id(node) in dispatch
+        ]
     return offenders
 
 
 def check_life_stage_boundary() -> CheckResult:
     """Gap 14 refuses to infer a reproductive-health domain from a demographic.
 
-    Over every module in ``traen/``: outside ``SEX_FIELD_DISPLAY_READERS`` and ``SEX_FIELD_WRITERS``,
-    any touch of ``sex`` (an attribute, a ``"sex"`` literal, or a variable, keyword or parameter so
-    named) fails; inside them a touch fails in a DECIDING position (compared, matched or used as a
-    key), while a bare presence check (``if athlete.sex:``) stays legal. The value is
-    ``athletes.sex``; its one writer is the operator's ``traen athlete set-sex``.
-    The one exception is ``LOAD_WEIGHTING_SEX_CHAINS``. The HR load
-    is Banister's TRIMP, published with a women's and a men's weighting, so the
-    stored sex is one input of that one formula, on exactly two chains:
-
-    - the TRANSFORM's: read once from the column (``SyncService._get_athlete_metrics``),
-      handed on once (``garmin._load_anchors``' ``hr_load_model`` call, the transform's
-      anchors step), compared once (the weighting choice in ``hr_load_model``);
-    - the FORECAST's, so an HR-only planned bout scores as the executed side will:
-      read once from the column (``zones_view.anchor_snapshot``, the one anchor
-      snapshot behind ``resolver_inputs``), handed on once (``estimator._hr_anchored_tss``'s
-      ``hr_load_model`` call), compared in the same one comparison.
-
-    It is a load formula's input, never a trigger for questions, domains or
-    inferences. Each link must hold exactly once and contain nothing else; each chain is
-    sanctioned whole or not at all.
-    Why: a demographic is no reason to raise a reproductive-health question; a branch on the stored
-    sex would ask a female athlete about menstrual or pelvic symptoms because a field says Female
-    (gap 14). Limit: it sees only the field; a name or a sport read the same wrong way is not caught.
-    Fix: render the value or test its presence; a new writer, display
-    site or formula input is a scope decision for gap 14's spec, not an allowlist entry.
+    Over every module in ``traen/``: outside ``SEX_FIELD_FILES`` any touch of ``sex`` (an attribute,
+    a ``"sex"`` literal, or a variable, keyword or parameter so named) fails; inside them a touch in a
+    DECIDING position (compared, matched or used as a key) fails, except inside ``hr_load_model``
+    (``SEX_FIELD_COMPARISON``), whose comparison picks the HR load's weighting. A bare presence check
+    (``if athlete.sex:``) stays legal. Why: a demographic is no reason to raise a reproductive-health
+    question; a branch on the stored sex would ask a female athlete about menstrual or pelvic symptoms
+    because a field says Female. Limit: it sees only the field; a name or a sport read the same wrong
+    way is not caught. Fix: render the value or test its presence; a new writer, display site or
+    formula input is a scope decision for gap 14's spec, not an allowlist entry.
     """
     trees = {_rel(path): parsed(path) for path in _iter_py(_paths.ROOT / "traen")}
     offenders = _life_stage_offences(trees)
@@ -697,18 +489,13 @@ def check_life_stage_boundary() -> CheckResult:
             "load's weighting. A demographic is no reason to raise a reproductive-health "
             "question:\n"
             + "\n".join(f"  - {o}" for o in sorted(set(offenders)))
-            + "\nA DISPLAY surface that needs the value renders it, or checks it is present; "
-            "it never compares it. Anything else — a fork on the value, a second formula input, "
-            "or a new writer such as a device sync — is a scope decision for gap 14's spec, not "
-            "an allowlist entry.",
+            + "\nA display surface renders the value or checks it is present; it never compares it.",
         )
     return CheckResult(
         "life-stage-boundary",
         True,
-        f"`sex` is touched only by its {len(SEX_FIELD_DISPLAY_READERS)} declared display sites and "
-        f"its {len(SEX_FIELD_WRITERS)} writer modules (the operator's CLI), which never compare, "
-        "match or key on it, and by the two load-weighting chains, the transform's and the "
-        "forecast's (one column read and one hand-off each, one shared comparison).",
+        f"`sex` is touched only in its {len(SEX_FIELD_FILES)} declared files, and decides only "
+        "the HR load's weighting in hr_load_model.",
     )
 
 

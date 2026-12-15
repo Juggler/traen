@@ -764,7 +764,7 @@ class SyncService:
         Banister's TRIMP is published with a women's and a men's weighting. This is the
         executed side's one read of the field, gap 14's scope amendment of 2026-10-02 (the
         plan side's one read is ``zones_view.anchor_snapshot``), and the harness's
-        ``life-stage-boundary`` guard holds it to this read, one hand-off and the one
+        ``life-stage-boundary`` guard keeps it to its declared files and the one
         comparison. It is a load formula's input, never a trigger for questions, domains or
         inferences. The athlete is read as an entity (identity-mapped after the first day),
         so a census at an older live schema reads the column as not there yet.

@@ -765,8 +765,8 @@ def anchor_snapshot(
     (``ExecutedInstrument.hr_load_inputs``): the forecast of an HR-only bout then takes
     the weighting the transform will score it with. This is the field's one read on the
     plan side, gap 14's scope amendment of 2026-10-02 as the owner extended it to the
-    forecast the same day; the harness's ``life-stage-boundary`` guard holds it to this
-    read, the estimator's one hand-off and ``hr_load_model``'s one comparison. It is a
+    forecast the same day; the harness's ``life-stage-boundary`` guard keeps it to its
+    declared files and ``hr_load_model``'s one comparison. It is a
     load formula's input, never a trigger for questions, domains or inferences, and it is
     never recorded.
 
