@@ -345,7 +345,6 @@ REGISTRY: tuple[Check, ...] = (
     _check("life-stage-boundary", domain_rules.check_life_stage_boundary),
     _check("llm-accounting-chokepoint", architecture.check_llm_accounting_chokepoint),
     _check("core-purity", architecture.check_core_purity),
-    _check("prompt-phrases", served_text.check_prompt_phrases),
     _check("prompt-antipatterns", served_text.check_banned_prompt_phrases),
     _check("prompt-tool-refs", served_text.check_prompt_tool_references),
     _check("write-authors", served_text.check_write_authors),

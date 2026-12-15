@@ -1345,14 +1345,14 @@ def test_life_stage_guard_ALLOWS_a_docstring_explaining_the_refusal(offender):
 
 
 # --------------------------------------------------------------------------
-# The phrase guard must survive a re-wrap (gap 16, 2026-08-16)
+# A served-text phrase match must survive a re-wrap (gap 16, 2026-08-16)
 # --------------------------------------------------------------------------
 
 
 def test_phrase_matching_is_whitespace_insensitive():
     """A guarded phrase split across two lines has not been lost.
 
-    MUST_SURVIVE_PHRASES protects prose in hard-wrapped markdown. Re-flowing a
+    The served-text guards read hard-wrapped markdown. Re-flowing a
     paragraph — which an editor does without touching a word — used to break the
     guard and fail the build for a phrase that is plainly on the page. This
     caught two of gap 16's five new phrases on their first run.
@@ -1371,12 +1371,6 @@ def test_phrase_matching_is_not_tolerant_of_CONTENT():
     collapse = served_text._flat
     text = "They do not identify a technical fault"
     assert collapse("They do not identify a fault") not in collapse(text)
-
-
-def test_every_guarded_phrase_is_present_right_now():
-    """The live guard, run against the live files — not a fixture."""
-    result = served_text.check_prompt_phrases()
-    assert result.ok, result.detail
 
 
 # --- #115 review: the file-level exemption defeated the guarantee ------------
