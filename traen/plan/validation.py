@@ -276,22 +276,6 @@ class Violation(BaseModel):
     )
 
 
-def _session_duration_minutes(session: PlannedSession) -> float:
-    """Planned minutes for a session — tolerant of the now-optional field.
-
-    run/bike/swim/strength carry general_info.estimated_duration_minutes; Other
-    carries a flat duration_minutes; a run/bike/swim whose duration has not yet
-    been derived may be None. Any absence reads as 0.0 (never crashes).
-    """
-    gi = getattr(session.prescription, "general_info", None)
-    value = (
-        getattr(gi, "estimated_duration_minutes", None)
-        if gi is not None
-        else getattr(session.prescription, "duration_minutes", None)
-    )
-    return float(value) if value is not None else 0.0
-
-
 def _session_intensity(session: PlannedSession) -> SessionIntensity:
     """Classify one session as hard / quality / easy from its workout_type."""
     hard_set = _HARD_BY_SPORT.get(session.sport, frozenset())

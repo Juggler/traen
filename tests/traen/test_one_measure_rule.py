@@ -113,6 +113,14 @@ def test_the_rule_leaves_its_allowed_cases_alone(structure, sport):
     assert hr_target_flag(_week(structure, sport=sport).sessions[0], PROFILE, {}) is None
 
 
+def test_a_stored_lowercase_zone_reads_as_that_zone():
+    """The store holds legacy lowercase zone names (``z5b``), which the distribution reads
+    whatever their case; matched exactly here, HR work above threshold went unflagged."""
+    structure = _segment("steady", 20, "{intensity: {zone: z5b, of: lthr_bike}}")
+    flag = hr_target_flag(_week(structure, sport="bike").sessions[0], PROFILE, {})
+    assert flag is not None and "above threshold" in flag.message
+
+
 def test_a_distance_rep_on_hr_is_timed_at_threshold_speed():
     """400 m at 4 m/s is 100 s: a short rep even at threshold speed."""
     structure = (

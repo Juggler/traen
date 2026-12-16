@@ -137,12 +137,9 @@ class SportRamp(BaseModel):
     commitment_minutes: float = 0.0
     authored_session_count: int = 0
     commitment_occurrence_count: int = 0
-    #: The part of `commitment_minutes` the athlete declared CONSUMES training
-    #: time — the only part availability charges the day for. NOT the same
-    #: quantity as `DayAvailability.commitment_minutes`, which is that
-    #: budget-consuming subset for one date; this is the sport's whole week.
-    #: Zero beside a large `commitment_minutes` is the ordinary commute case,
-    #: and it is what says an over-budget day is authored training.
+    #: The part of `commitment_minutes` the athlete declared inside the training-time
+    #: budget (``CommitmentOccurrence.consumes_availability``), over the sport's week.
+    #: Zero beside a large `commitment_minutes` is the ordinary commute case.
     commitment_minutes_on_budget: float = 0.0
     prev_week_minutes: float | None = None
     #: The same split for the previous week. Both weeks carry commitments or neither
@@ -397,8 +394,8 @@ class PlannedDay(BaseModel):
 class RecoverySection(BaseModel):
     """Recovery shape, with the two intensity counts kept apart (issue #227).
 
-    `hard_count_*` is the RECOVERY-COST count: the sessions validate's
-    CONSECUTIVE_HARD_SESSIONS (consecutive days within one week) is about.
+    `hard_count_*` is the RECOVERY-COST count: the sessions hard-day spacing is
+    about (``validation.is_hard_session``).
     `quality_count_*` is the PHASE-STIMULUS count — hard plus the sub-threshold
     quality types (bike sweet spot and tempo, run tempo: ``validation.QUALITY_BY_SPORT``,
     WORKLOG D255(a)) — and is what "did this week train anything"

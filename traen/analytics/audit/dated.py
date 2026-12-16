@@ -7,7 +7,7 @@ put through the checks a write runs:
 
 - **each week's computed numbers**, from the same section builders as the week audit:
   per-sport planned volume beside the previous week and the 28-day executed average, the
-  longest run beside the longest of the last 30 and 90 days, planned time in zone, each run,
+  longest run beside the longest of the last 30 days, planned time in zone, each run,
   bike and swim session's prescription analysis, the hard sessions (the seam included),
   rest and easy days, the hard, quality and VO2max counts, and planned monotony;
 - **the flags** (``FlagCode``, D4): the running spike, a declared ``workout_type`` its
@@ -51,7 +51,7 @@ import datetime as dt
 from collections.abc import Callable, Mapping, Sequence
 
 from traen.analytics.audit.anchors import build_anchor_flags
-from traen.analytics.audit.baselines import PlannedExposure, compute_baselines, previous_week
+from traen.analytics.audit.baselines import PlannedExposure, SportBaselines, compute_baselines, previous_week
 from traen.analytics.audit.common import SessionInputs, row_sport, session_minutes, unresolved_duration
 from traen.analytics.audit.constants import ENDURANCE_SPORTS
 from traen.analytics.audit.distribution import build_distribution_section
@@ -77,7 +77,7 @@ from traen.analytics.prescription.derive import derive_week
 from traen.analytics.threshold_state.status import AnchorUse
 from traen.db.models import ActivityResult
 from traen.plan.commitments import CommitmentOccurrence
-from traen.plan.dates import iso_week_of, iso_weeks_between, session_date, week_monday
+from traen.plan.dates import iso_week_of, iso_weeks_between, session_date, week_monday, week_span
 from traen.plan.overlay import OverlaidSession, PlanOverlay
 from traen.plan.schema import PlannedSession, WeekFile
 from traen.plan.validation import (
@@ -153,34 +153,31 @@ def _week_audit(
     rehab_ids: frozenset[str],
     done: Mapping[str, dt.date],
     planned: Sequence[PlannedExposure] = (),
+    executed_now: dict[str, SportBaselines] | None = None,
     speed_book: SpeedBookReader | None = None,
 ) -> WeekAudit:
     """One week's numbers and flags, from the week audit's own builders, each session read on
     ``inputs_of(session)``. ``planned`` is what a projected baseline counts after ``today``
-    (:func:`planned_exposures`); ``training_days``, ``rehab_ids`` and ``done`` are
-    :func:`assemble_dated_audit`'s."""
-    monday = week_monday(week.iso_week)
-    sunday = monday + dt.timedelta(days=6)
+    (:func:`planned_exposures`); ``executed_now`` is the executed history alone as of ``today``,
+    which a projected week's ramp prints beside the projected 28-day average; ``training_days``,
+    ``rehab_ids`` and ``done`` are :func:`assemble_dated_audit`'s."""
+    monday, sunday = week_span(week.iso_week)
     in_week = [o for o in occurrences if monday <= o.day <= sunday]
     in_prev = [o for o in occurrences if monday - dt.timedelta(days=7) <= o.day < monday]
 
     end = monday - dt.timedelta(days=1)
     baselines = compute_baselines(activities, end_date=end, sports=ENDURANCE_SPORTS, today=today, planned=planned)
-    # The executed history alone as of today: a projected week's executed 28-day average beside the projected one.
-    executed_now = (
-        compute_baselines(activities, end_date=today, sports=ENDURANCE_SPORTS) if today <= end else None
-    )
     daily_tss: dict[dt.date, float] = {}
     for s, est in estimates:
         day = session_date(week.iso_week, s.day)
         daily_tss[day] = daily_tss.get(day, 0.0) + est.tss
 
     run_distances = None if speed_book is None else [
-        (s, _run_distance(s, speed_book, inputs_of)) for s in week.sessions if row_sport(s) == "run"
+        (s, _run_distance(s, speed_book, inputs_of)) for s in week.sessions if s.sport == "run"
     ]
     ramp, ramp_flags = build_ramp_section(
         week=week, prev_week=prev_week, baselines=baselines, estimates=estimates,
-        occurrences=in_week, prev_occurrences=in_prev, executed_now=executed_now,
+        occurrences=in_week, prev_occurrences=in_prev, executed_now=executed_now if today <= end else None,
         prev_done=previous_week(activities, end_date=end, today=today, planned=planned, rehab_ids=rehab_ids),
         run_distances=run_distances,
     )
@@ -293,7 +290,7 @@ def planned_exposures(
     on, done = _on_day(day_inputs, profile, zone_sets), done or {}
 
     def km(o: OverlaidSession) -> float | None:
-        if speed_book is None or row_sport(o.session) != "run":
+        if speed_book is None or o.session.sport != "run":
             return None
         estimate = estimate_distance(o.session, speed_book(), *on(o.date))
         return None if estimate is None or estimate.metres is None else estimate.metres / 1000.0
@@ -366,6 +363,7 @@ def assemble_dated_audit(
     ``evidence_date`` is required, as on the week audit: an anchor's staleness is judged on
     the athlete's today, never on the audited weeks (#226)."""
     first_monday, done = week_monday(weeks[0]), done or {}
+    last_monday, last_sunday = week_span(weeks[-1])
     prev_iso = iso_week_of(first_monday - dt.timedelta(days=7))
     files = {iso: plan.week(iso) for iso in (prev_iso, *weeks)}
     on = _on_day(day_inputs, profile, zone_sets)
@@ -385,7 +383,12 @@ def assemble_dated_audit(
         [o for o in plan.sessions if o.date >= window], [o for o in occurrences if o.day >= window],
         today=evidence_date, profile=profile, zone_sets=zone_sets, done=done, day_inputs=day_inputs,
         speed_book=speed_book,
-    ) if evidence_date < week_monday(weeks[-1]) else []
+    ) if evidence_date < last_monday else []
+    # The executed history alone as of today, which each projected week's ramp prints (``_week_audit``).
+    executed_now = (
+        compute_baselines(activities, end_date=evidence_date, sports=ENDURANCE_SPORTS)
+        if evidence_date < last_monday else None
+    )
     # From today the plan's training days, a done session on its activity's day: today's, or before
     # today and so the recorded side's (``recovery``), never its own date as well.
     authored = {
@@ -395,7 +398,7 @@ def assemble_dated_audit(
     }
     recorded = recorded_training(
         activities, activity_kinds or (lambda _iso: {}), first_monday=first_monday,
-        last_day=week_monday(weeks[-1]) + dt.timedelta(days=6), today=evidence_date, authored=authored,
+        last_day=last_sunday, today=evidence_date, authored=authored,
     )
     training_days = recorded.days | authored
     audits: list[WeekAudit] = []
@@ -411,13 +414,14 @@ def assemble_dated_audit(
             activities=activities, profile=profile, zone_sets=zone_sets,
             anchor_staleness=anchor_staleness or {}, occurrences=occurrences, estimates=estimates,
             analyses=analyses, today=evidence_date, inputs_of=of, planned=planned, training_days=training_days,
-            rehab_ids=recorded.rehab_ids, done=done, speed_book=speed_book,
+            rehab_ids=recorded.rehab_ids, done=done, executed_now=executed_now, speed_book=speed_book,
         ))
 
-    audited = [o for o in plan.sessions if o.iso_week in set(weeks)]
+    in_weeks = set(weeks)
+    audited = [o for o in plan.sessions if o.iso_week in in_weeks]
     # A drafted item the write would answer with a live session is that session, which is
     # checked where it is on record; it is no session of its own.
-    outside = [o for o in plan.drafted if o.iso_week not in set(weeks) and o.existing is None]
+    outside = [o for o in plan.drafted if o.iso_week not in in_weeks and o.existing is None]
     warnings, blockers = _session_findings([*audited, *outside])
 
     # Which anchors the estimates used is `anchors`: each with its one status (item 9).
@@ -437,7 +441,7 @@ def assemble_dated_audit(
     if draft is not None and (draft.items or draft.remove):
         summary = DraftSummary(items=len(draft.items or []), removed=sorted(plan.removed))
     return DatedAudit(
-        start=first_monday, end=week_monday(weeks[-1]) + dt.timedelta(days=6), evidence_date=evidence_date,
+        start=first_monday, end=last_sunday, evidence_date=evidence_date,
         draft=summary, weeks=audits, warnings=warnings, submission_blockers=blockers, anchors=list(anchors),
         notes=notes,
     )

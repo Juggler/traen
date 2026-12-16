@@ -82,15 +82,6 @@ FALLBACK_BUDGET = 0.15
 # too. Bike Z4 stays MID there, sweet spot included (issue #227): 90 % FTP is not
 # above-threshold time.
 
-# intensity_of -> (sport, metric) zone-schema key (matches to_resolver_dict keys).
-METRIC_FOR_OF: dict[str, tuple[str, str]] = {
-    "ftp": ("bike", "power"),
-    "lthr_bike": ("bike", "heart_rate"),
-    "lthr_run": ("run", "heart_rate"),
-    "threshold_pace": ("run", "pace"),
-    "css": ("swim", "pace"),
-}
-
 # Zone schema used to band an RPE/open-derived intensity fraction, per sport.
 DEFAULT_REFERENCE_FOR_SPORT: dict[str, tuple[str, str]] = {
     "run": ("run", "pace"),

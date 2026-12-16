@@ -19,6 +19,16 @@ Resolution ladder per bout (mirrors the forecast estimator's philosophy):
      the sport's default ref                              -> fallback
   4. open                                                 -> IF 0.65, fallback
 
+A bout is timed by the plan write's rule (``forecast.estimator.bout_duration_hours``) at the
+fraction above, a fallback's distance at its band's representative IF, on the sport's own speed
+reference (a legacy target naming another sport's anchor names nothing, as validation's
+TARGET_ANCHOR_WRONG_SPORT says). A swim rep on a send-off counts its swim, capped at its share of
+the send-off, and the rest the clock leaves as a rest bout in the lowest band
+(``estimator.send_off_rest_hours``, WORKLOG D178, E-S256); without a speed anchor nothing splits
+the clock into swim and rest, so the share stays unresolved, as the prescription analysis leaves
+it (the stored minutes still count it whole, E-S138). An HR fraction says nothing about speed
+over ground, so a distance on an HR anchor is unresolved.
+
 The flattener emits recovery segments as their own bouts AND mirrors them onto
 the preceding work bout's recovery_seconds_after — we count the bouts and
 deliberately ignore recovery_seconds_after to avoid double counting.
@@ -30,34 +40,29 @@ drop the section's confidence to "low".
 
 from __future__ import annotations
 
-from traen.analytics.audit.common import SessionInputs, inputs_for, session_minutes
+from traen.analytics.audit.common import SessionInputs, inputs_for, session_bouts, session_minutes
 from traen.analytics.audit.constants import (
     DEFAULT_REFERENCE_FOR_SPORT,
     ENDURANCE_SPORTS,
     FALLBACK_BUDGET,
     LOOSE_INTENTS,
-    METRIC_FOR_OF,
 )
 from traen.analytics.audit.models import (
     DistributionSection,
     SportDistribution,
     ZoneMinutes,
 )
-from traen.analytics.forecast.estimator import DEFAULT_OPEN_IF, rpe_reading
-from traen.enums import SportType
+from traen.analytics.forecast.estimator import (
+    DEFAULT_OPEN_IF,
+    bout_duration_hours,
+    implicit_rest,
+    rpe_reading,
+    send_off_rest_hours,
+)
 from traen.intensity_domains import DomainBand, band_at, base_zone_name, domain_bands
-from traen.intensity_resolver import IntensityTarget, intensity_fraction
+from traen.intensity_resolver import IntensityTarget, anchor_zone_key, intensity_fraction
 from traen.plan.schema import WeekFile
 from traen.schemas.interval_adherence import PlannedBout
-from traen.transformers.plan_flattener import flatten_plan
-
-# Speed-reference profile key for distance->time derivation, per sport.
-_SPEED_KEY = {"run": "threshold_speed", "swim": "css"}
-
-
-def _bands(schema_key: tuple[str, str], zone_sets: dict) -> tuple[DomainBand, ...]:
-    """The served zone system for ``schema_key`` with the table's domain and label."""
-    return domain_bands(schema_key, zone_sets)
 
 
 def _band_representative_if(band: DomainBand) -> float:
@@ -116,32 +121,36 @@ def _offset_fraction(bout: PlannedBout, profile: dict, zone_sets: dict) -> float
 
 def _resolve_zone(bout: PlannedBout, sport: str, zone_sets: dict, profile: dict) -> _Resolution:
     modes = (bout.intensity_zone, bout.intensity_percent, bout.intensity_offset)
+    schema_key = None
     if bout.intensity_of and any(m is not None for m in modes):
-        schema_key = METRIC_FOR_OF.get(bout.intensity_of)
-        if schema_key is not None:
-            bands = _bands(schema_key, zone_sets)
-            if bout.intensity_zone is not None:
-                # A sub-zone (Z2-high) counts in its zone, as the resolver reads it. The name is
-                # matched whatever its case: the store holds legacy lowercase names (``z4``),
-                # which the exact match the resolver uses would read as the easy fallback, hard
-                # work counted as easy (kept until production's are counted, code-quality round 3).
-                wanted = base_zone_name(bout.intensity_zone).lower()
-                for band in bands:
-                    if band.name.lower() == wanted:
-                        return _Resolution(band.name, schema_key, band, False, _zone_fraction(bout, profile, zone_sets))
-            if bout.intensity_percent is not None:
-                # percent is a whole number (106 = 106%); bands are threshold fractions.
-                fraction = float(bout.intensity_percent) / 100.0
+        try:
+            schema_key = anchor_zone_key(bout.intensity_of)
+        except KeyError:
+            pass  # an unknown reference reads the ladder below
+    if schema_key is not None:
+        bands = domain_bands(schema_key, zone_sets)
+        if bout.intensity_zone is not None:
+            # A sub-zone (Z2-high) counts in its zone, as the resolver reads it. The name is
+            # matched whatever its case: the store holds legacy lowercase names (``z4``),
+            # which the exact match the resolver uses would read as the easy fallback, hard
+            # work counted as easy (kept until production's are counted, code-quality round 3).
+            wanted = base_zone_name(bout.intensity_zone).lower()
+            for band in bands:
+                if band.name.lower() == wanted:
+                    return _Resolution(band.name, schema_key, band, False, _zone_fraction(bout, profile, zone_sets))
+        if bout.intensity_percent is not None:
+            # percent is a whole number (106 = 106%); bands are threshold fractions.
+            fraction = float(bout.intensity_percent) / 100.0
+            band = band_at(bands, fraction)
+            return _Resolution(band.name, schema_key, band, False, fraction)
+        if bout.intensity_offset is not None:
+            fraction = _offset_fraction(bout, profile, zone_sets)
+            if fraction is not None:
                 band = band_at(bands, fraction)
                 return _Resolution(band.name, schema_key, band, False, fraction)
-            if bout.intensity_offset is not None:
-                fraction = _offset_fraction(bout, profile, zone_sets)
-                if fraction is not None:
-                    band = band_at(bands, fraction)
-                    return _Resolution(band.name, schema_key, band, False, fraction)
 
     default_key = DEFAULT_REFERENCE_FOR_SPORT[sport]
-    bands = _bands(default_key, zone_sets)
+    bands = domain_bands(default_key, zone_sets)
     if bout.intent in LOOSE_INTENTS and bout.rpe_min is None and bout.rpe_max is None:
         band = bands[0]
         return _Resolution(band.name, default_key, band, False)
@@ -154,23 +163,25 @@ def _resolve_zone(bout: PlannedBout, sport: str, zone_sets: dict, profile: dict)
     return _Resolution(band.name, default_key, band, True)
 
 
-def _bout_seconds(bout: PlannedBout, sport: str, profile: dict, res: _Resolution) -> float | None:
-    if bout.duration_seconds is not None:
-        return float(bout.duration_seconds)
-    if bout.distance_meters is None:
-        return None
-    if res.schema_key[1] == "heart_rate":
-        return None  # an HR fraction says nothing about speed over ground
-    speed_ref = profile.get(_SPEED_KEY.get(sport, ""))
-    if not speed_ref:
-        return None
-    # A prescribed fraction (percent, or an offset against CSS) times the speed
-    # reference; a zone label or fallback uses the band's representative IF.
-    if_value = res.fraction if res.fraction is not None else _band_representative_if(res.band)
-    speed = if_value * float(speed_ref)
-    if speed <= 0:
-        return None
-    return float(bout.distance_meters) / speed
+def _timed(bout: PlannedBout, sport: str, profile: dict, zone_sets: dict) -> list[tuple[_Resolution, float]]:
+    """``bout`` resolved with its seconds, then the rest a swim send-off leaves after its swim as a
+    rest bout of its own (the module docstring); empty when the bout cannot be timed."""
+    res = _resolve_zone(bout, sport, zone_sets, profile)
+    # A prescribed fraction times the speed reference; a fallback its band's representative IF.
+    if_value = None if res.schema_key[1] == "heart_rate" else (
+        res.fraction if res.fraction is not None else _band_representative_if(res.band))
+    own = bout.model_copy(update={"intensity_of": None})  # the sport's own speed reference
+    if bout.send_off_share_seconds is not None and bout_duration_hours(
+            own.model_copy(update={"send_off_share_seconds": None}), if_value, profile, sport) is None:
+        return []  # no pace splits the send-off's clock into swim and rest (the module docstring)
+    hours = bout_duration_hours(own, if_value, profile, sport)
+    if hours is None:
+        return []
+    timed = [(res, hours * 3600.0)]
+    rest = send_off_rest_hours(bout, hours)
+    if rest > 0:
+        timed.append((_resolve_zone(implicit_rest(bout, rest), sport, zone_sets, profile), rest * 3600.0))
+    return timed
 
 
 def build_distribution_section(
@@ -188,14 +199,13 @@ def build_distribution_section(
     notes: list[str] = []
 
     for session in week.sessions:
-        dump = session.prescription.model_dump()
         est_minutes = session_minutes(session)
         if session.sport not in ENDURANCE_SPORTS:
             excluded_minutes += est_minutes
             continue
         endurance_planned += est_minutes
-        structure = dump.get("session_structure")
-        if not structure:
+        bouts = session_bouts(session)
+        if not bouts:
             unresolved_by_sport[session.sport] = unresolved_by_sport.get(session.sport, 0.0) + est_minutes
             approx_minutes += est_minutes
             continue
@@ -203,20 +213,18 @@ def build_distribution_section(
         resolved_minutes = 0.0
         fallback_in_session = 0.0
         session_profile, session_zones = on(session)
-        for bout in flatten_plan(SportType(session.sport), structure):
-            res = _resolve_zone(bout, session.sport, session_zones, session_profile)
-            seconds = _bout_seconds(bout, session.sport, session_profile, res)
-            if seconds is None:
-                continue  # surfaces in the session's unresolved gap below
-            minutes = seconds / 60.0
-            resolved_minutes += minutes
-            if res.fallback:
-                fallback_in_session += minutes
-            zones = zones_by_sport.setdefault(session.sport, {})
-            zones[res.label] = zones.get(res.label, 0.0) + minutes
-            rollup = rollup_by_sport.setdefault(session.sport, {})
-            key = res.band.domain
-            rollup[key] = rollup.get(key, 0.0) + minutes
+        for bout in bouts:
+            # A bout that cannot be timed adds nothing: it surfaces in the session's unresolved gap below.
+            for res, seconds in _timed(bout, session.sport, session_profile, session_zones):
+                minutes = seconds / 60.0
+                resolved_minutes += minutes
+                if res.fallback:
+                    fallback_in_session += minutes
+                zones = zones_by_sport.setdefault(session.sport, {})
+                zones[res.label] = zones.get(res.label, 0.0) + minutes
+                rollup = rollup_by_sport.setdefault(session.sport, {})
+                key = res.band.domain
+                rollup[key] = rollup.get(key, 0.0) + minutes
 
         fallback_by_sport[session.sport] = fallback_by_sport.get(session.sport, 0.0) + fallback_in_session
         gap = max(0.0, est_minutes - resolved_minutes)

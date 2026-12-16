@@ -8,10 +8,10 @@ from traen.analytics.audit.constants import (
     DEFAULT_REFERENCE_FOR_SPORT,
     LONG_RUN_SPIKE_SEVERE,
     LONG_RUN_SPIKE_SMALL,
-    METRIC_FOR_OF,
     VO2_TYPES,
 )
 from traen.intensity_domains import DOMAIN_TABLE
+from traen.intensity_resolver import anchor_zone_key
 from traen.plan.validation import (
     HARD_BY_SPORT,
     QUALITY_BY_SPORT,
@@ -35,10 +35,9 @@ def test_the_domain_table_covers_every_default_zone_name():
         assert set(names) == set(DOMAIN_TABLE[key]), key
 
 
-def test_metric_for_of_targets_valid_schemas():
-    assert set(METRIC_FOR_OF) == {"ftp", "lthr_bike", "lthr_run", "threshold_pace", "css"}
-    for key in METRIC_FOR_OF.values():
-        assert key in DOMAIN_TABLE
+def test_every_prescribable_anchor_targets_a_valid_schema():
+    for of in ("ftp", "lthr_bike", "lthr_run", "threshold_pace", "css"):
+        assert anchor_zone_key(of) in DOMAIN_TABLE
     for key in DEFAULT_REFERENCE_FOR_SPORT.values():
         assert key in DOMAIN_TABLE
 
