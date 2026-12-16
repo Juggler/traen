@@ -158,89 +158,15 @@ def _blanked(text: str, spans: list[tuple[int, int]]) -> str:
     return "".join(parts)
 
 
-#: What the JavaScript reader stops at: a comment opener, a quote, a slash or a brace.
-_JS_TOKEN = re.compile(r"//|/\*|[\"'`/{}]")
-_JS_QUOTED = {quote: re.compile(rf"(?:\\[\s\S]|[^\\\n{quote}])*{quote}?") for quote in "\"'"}
-_JS_TEMPLATE_STOP = re.compile(r"\\[\s\S]|`|\$\{")
-_JS_REGEX_BODY = re.compile(r"(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[A-Za-z]*")
-#: The words after which a ``/`` opens a regular expression instead of dividing.
-_JS_REGEX_KEYWORDS = frozenset(
-    {"return", "typeof", "instanceof", "in", "of", "new", "delete", "void", "throw", "case", "do", "else",
-     "yield", "await"}
-)
+#: A comment in script: a block comment, or the rest of a line after ``//``. A ``//`` inside a string
+#: (a URL) blanks the rest of its line too, which can hide a literal but never invent one.
+_JS_COMMENT = re.compile(r"/\*[\s\S]*?(?:\*/|\Z)|//[^\n]*")
 #: A CSS comment or string: the two things a stylesheet reader steps over.
 _CSS_COMMENT_OR_STRING = re.compile(r"/\*[\s\S]*?(?:\*/|\Z)|\"(?:\\[\s\S]|[^\"\\\n])*\"?|'(?:\\[\s\S]|[^'\\\n])*'?")
 _HTML_COMMENT = re.compile(r"<!--[\s\S]*?(?:-->|\Z)")
 _SVELTE_BLOCK = re.compile(r"<(script|style)\b[^>]*>([\s\S]*?)</\1\s*>", re.IGNORECASE)
 #: Where a CSS selector ends (``{``) or a declaration does (``;``, ``}``).
 _CSS_BOUNDARY = re.compile(r"[{;}]")
-
-
-def _js_template_end(text: str, i: int, open_substitutions: list[int], depth: int) -> int:
-    """Read a template literal's text from ``i``: past its closing backtick, or into a ``${``."""
-    while (stop := _JS_TEMPLATE_STOP.search(text, i)) is not None:
-        if stop.group() == "`":
-            return stop.end()
-        if stop.group() == "${":
-            open_substitutions.append(depth)
-            return stop.end()
-        i = stop.end()
-    return len(text)
-
-
-def _js_slash_opens_regex(text: str, slash: int) -> bool:
-    """Whether the ``/`` at ``slash`` opens a regular expression: it does unless it follows a value."""
-    j = slash - 1
-    while j >= 0 and text[j] in " \t\r\n":
-        j -= 1
-    if j < 0:
-        return True
-    if text[j] in ")]}":
-        return False
-    if text[j].isalnum() or text[j] in "_$":
-        k = j
-        while k >= 0 and (text[k].isalnum() or text[k] in "_$"):
-            k -= 1
-        return text[k + 1:j + 1] in _JS_REGEX_KEYWORDS
-    return True
-
-
-def _js_comment_spans(text: str) -> list[tuple[int, int]]:
-    """The comments in a piece of JavaScript.
-
-    It reads past strings, template literals (with their ``${…}``) and regular-expression
-    literals, so a ``//`` in a URL or a pattern is not taken for a comment, and a quote
-    in a comment is not taken for a string.
-    """
-    spans: list[tuple[int, int]] = []
-    open_substitutions: list[int] = []
-    depth = 0
-    i = 0
-    while (found := _JS_TOKEN.search(text, i)) is not None:
-        token, start, i = found.group(), found.start(), found.end()
-        if token == "//":
-            newline = text.find("\n", i)
-            i = len(text) if newline < 0 else newline
-            spans.append((start, i))
-        elif token == "/*":
-            close = text.find("*/", i)
-            i = len(text) if close < 0 else close + 2
-            spans.append((start, i))
-        elif token in "\"'":
-            i = _JS_QUOTED[token].match(text, i).end()
-        elif token == "`":
-            i = _js_template_end(text, i, open_substitutions, depth)
-        elif token == "{":
-            depth += 1
-        elif token == "}":
-            if open_substitutions and open_substitutions[-1] == depth:
-                open_substitutions.pop()
-                i = _js_template_end(text, i, open_substitutions, depth)
-            elif depth:
-                depth -= 1
-        elif _js_slash_opens_regex(text, start) and (body := _JS_REGEX_BODY.match(text, i)) is not None:
-            i = body.end()
-    return spans
 
 
 def _svelte_regions(text: str) -> list[tuple[str, int, int]]:
@@ -330,10 +256,8 @@ def _colour_literals(rel: str, text: str) -> list[str]:
                 if m.group().lower() in CSS_NAMED_COLOURS and not in_selector(m.end())
             ]
         else:
-            comments = (
-                _js_comment_spans(segment) if kind == "js" else [m.span() for m in _HTML_COMMENT.finditer(segment)]
-            )
-            code = _blanked(segment, comments)
+            comments = (_JS_COMMENT if kind == "js" else _HTML_COMMENT).finditer(segment)
+            code = _blanked(segment, [m.span() for m in comments])
             hits = [*_HEX_COLOUR.finditer(code), *_COLOUR_FUNCTION.finditer(code)]
         hits.sort(key=lambda m: m.start())
         line_base = text.count("\n", 0, start)
