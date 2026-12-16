@@ -21,6 +21,7 @@ import typing
 import uuid
 
 import pytest
+import time_machine
 
 from tests.traen.analytics.overview.test_overview_brief import FORBIDDEN, SUBJECT, _seed
 from tests.traen.candidate_fixtures import add_candidate
@@ -120,7 +121,9 @@ def test_a_tight_budget_shrinks_the_windows_then_cuts_and_says_so(athlete):
 
 def test_only_the_performance_section_reads_the_duration_curves(athlete, monkeypatch):
     """Two curve reads a calendar year, and only ``performance`` prints them (the speed piece,
-    WORKLOG D179): a set without it reads none and says what it said with them read."""
+    WORKLOG D179): a set without it reads none and says what it said with them read. The clock
+    stands still: the two builds compare text that prints the minute it was generated, and a run
+    across a minute's turn read 00:52 in one and 00:53 in the other (CI, 2026-12-16)."""
     from traen.analytics.overview import collect as collect_module
     from traen.analytics.overview.build import fit, select
     from traen.analytics.overview.prepare import prepare
@@ -134,12 +137,13 @@ def test_only_the_performance_section_reads_the_duration_curves(athlete, monkeyp
         return real_curve(session, sport=sport, start=start, **kwargs)
 
     monkeypatch.setattr(collect_module, "get_duration_curve", get_duration_curve)
-    opening = _call()
-    assert windows == []
-    with use_athlete(athlete), analytics_memo(), open_session() as s:
-        data = collect_module.collect(s, subject=SUBJECT)
-        _, read_with_curves = fit(data, prepare(data), overview_tool.DEFAULT_SET_MAX_CHARS,
-                                  composers=select(overview_tool.DEFAULT_SECTIONS))
+    with time_machine.travel(dt.datetime.now(dt.UTC), tick=False):
+        opening = _call()
+        assert windows == []
+        with use_athlete(athlete), analytics_memo(), open_session() as s:
+            data = collect_module.collect(s, subject=SUBJECT)
+            _, read_with_curves = fit(data, prepare(data), overview_tool.DEFAULT_SET_MAX_CHARS,
+                                      composers=select(overview_tool.DEFAULT_SECTIONS))
     assert windows and read_with_curves == opening["text"]
 
     windows.clear()

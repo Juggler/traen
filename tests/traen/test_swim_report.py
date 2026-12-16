@@ -1,7 +1,8 @@
 """The swim-report contract, gate, and artifact builders — no model involved.
 
-The anchor case is the athlete-verified worked example from the design doc
-(CSS 1:20, the 60-minute session in the spec). It is the DEVELOPMENT example, so
+The anchor case is the worked example: a made-up session in the shape and notation
+of the design doc's (CSS 1:20, 60 minutes, a send-off, a Danish "pr", a pull buoy
+spelt by ear). It is the DEVELOPMENT example, so
 it pins the arithmetic; the failure modes below are what actually protect the
 feature, and they are deliberately not variations on it.
 """
@@ -45,12 +46,12 @@ def _stated(*fields: str) -> list[str]:
 
 
 def worked_example() -> SwimReport:
-    """The spec's session, as the athlete confirmed it should parse."""
+    """The made-up session, as it should parse."""
     return SwimReport(
         text=(
             "Total time 60 min\n600m WU\n3x4x25 easy/moderate/hard with finger paddles\n"
-            "50 easy\n7x100m st. 2:00. Avg pace 1:21\n100 easy\n"
-            "3x300 easy with Poul boy. 5:15 pr 300m. 30 sec pause\n150 swim down"
+            "50 easy\n7x100m st. 2:00. Avg pace 1:23\n100 easy\n"
+            "3x300 easy with pul boi. 5:09 pr 300m. 30 sec pause\n150 swim down"
         ),
         pool_length_m=25,
         total_minutes=60,
@@ -79,8 +80,8 @@ def worked_example() -> SwimReport:
                 stated=_stated("rep_distance_m", "intensity"),
             ),
             SwimSet(
-                order=4, label="7x100m st. 2:00. Avg pace 1:21", intent="work",
-                reps=7, rep_distance_m=100, rep_seconds=81, send_off_seconds=120,
+                order=4, label="7x100m st. 2:00. Avg pace 1:23", intent="work",
+                reps=7, rep_distance_m=100, rep_seconds=83, send_off_seconds=120,
                 stated=_stated("rep_distance_m", "rep_seconds", "send_off_seconds"),
             ),
             SwimSet(
@@ -90,8 +91,8 @@ def worked_example() -> SwimReport:
                 stated=_stated("rep_distance_m", "intensity"),
             ),
             SwimSet(
-                order=6, label="3x300 easy with Poul boy. 5:15 pr 300m. 30 sec pause", intent="work",
-                reps=3, rep_distance_m=300, rep_seconds=315, send_off_seconds=345,
+                order=6, label="3x300 easy with pul boi. 5:09 pr 300m. 30 sec pause", intent="work",
+                reps=3, rep_distance_m=300, rep_seconds=309, send_off_seconds=339,
                 equipment=["pull_buoy"],
                 intensity=["easy"], intensity_scope="set",
                 stated=_stated("rep_distance_m", "rep_seconds", "rest_seconds", "equipment"),
@@ -114,10 +115,10 @@ def test_worked_example_distance():
 
 def test_worked_example_timing_and_dead_time():
     result = run_gate(worked_example())
-    # 53:55 of swimming inside a 60:00 envelope; the residual is deck time and is
+    # 53:39 of swimming inside a 60:00 envelope; the residual is deck time and is
     # reported as itself rather than smeared back into the sets.
-    assert result.swum_seconds == pytest.approx(3235, abs=2)
-    assert result.dead_time_seconds == pytest.approx(365, abs=2)
+    assert result.swum_seconds == pytest.approx(3219, abs=2)
+    assert result.dead_time_seconds == pytest.approx(381, abs=2)
 
 
 def test_the_confirm_shows_the_flat_load_on_the_stated_total():
@@ -169,7 +170,7 @@ def test_easy_pace_error_barely_moves_the_answer():
     """A 14 % error on every easy set — 2:00/100 guessed as 1:45 — must stay a
     small share of session load, and land in dead time rather than in the sets.
 
-    Under the cubed speed ratio (2026-09-03) it is about 6.5 % (2.7 of 42.1
+    Under the cubed speed ratio (2026-09-03) it is about 6.7 % (2.8 of 41.8
     TSS); it was under 4 % squared. The exponent raises every pace's leverage
     on load, easy or hard — the premise that the STATED sets carry the session
     (`test_stated_sets_carry_the_session`) is what keeps the inferred easy ones
@@ -187,7 +188,7 @@ def test_easy_pace_error_barely_moves_the_answer():
     )
     base, alt = run_gate(report), run_gate(faster)
     measured, moved = (pace_weighted_measure(r, resolve_report(r)) for r in (report, faster))
-    assert measured == pytest.approx(42.1, abs=1.0)
+    assert measured == pytest.approx(41.8, abs=1.0)
     assert abs(moved - measured) / measured < 0.07
     assert alt.estimated_tss == base.estimated_tss  # the load shown reads the clock alone
     assert alt.dead_time_seconds > base.dead_time_seconds
@@ -207,10 +208,10 @@ def test_splits_cover_every_rep_and_rest():
     assert [s.split_order for s in splits] == list(range(len(splits)))
     assert {s.split_type for s in splits if s.distance_meters is None} == {"recovery"}
     # The threshold set's laps carry the pace the athlete actually read off the clock, in
-    # the column's unit: 1:21 per 100 m is 13:30 per km (BH-13).
-    hundreds = [s for s in work if s.distance_meters == 100 and s.duration_seconds == 81]
+    # the column's unit: 1:23 per 100 m is 13:50 per km (BH-13).
+    hundreds = [s for s in work if s.distance_meters == 100 and s.duration_seconds == 83]
     assert len(hundreds) == 7
-    assert {s.avg_pace for s in hundreds} == {"13:30"}
+    assert {s.avg_pace for s in hundreds} == {"13:50"}
 
 
 def test_interval_analysis_matches_the_adherence_reader():
@@ -222,8 +223,8 @@ def test_interval_analysis_matches_the_adherence_reader():
     assert len(bouts) == 12 + 7 + 3
     hundreds = [b for b in bouts if b.distance_m == 100]
     assert len(hundreds) == 7
-    assert hundreds[0].duration_sec == 81
-    assert hundreds[0].recovery_sec_after == pytest.approx(39)
+    assert hundreds[0].duration_sec == 83
+    assert hundreds[0].recovery_sec_after == pytest.approx(37)
 
 
 def test_summary_pace_counts_swimming_only():
@@ -371,8 +372,8 @@ def test_bout_quality_separates_stated_from_inferred():
         s["set_order"]: {b["quality"]["output_confidence"] for b in s["bouts"]}
         for s in analysis["sets"]
     }
-    assert confidences[2] == {"high"}  # 7x100 @1:21 — stated
-    assert confidences[3] == {"high"}  # 3x300 @5:15 — stated
+    assert confidences[2] == {"high"}  # 7x100 @1:23 — stated
+    assert confidences[3] == {"high"}  # 3x300 @5:09 — stated
     assert confidences[1] == {"low"}   # 25s splits — the parse's estimate
 
 
@@ -465,19 +466,19 @@ def test_canonical_round_trips():
 def test_canonical_is_readable():
     lines = to_canonical(worked_example()).splitlines()
     assert lines[1] == "WORK 4x3x25m @0:23/0:21/0:19 st0:30 +paddles !easy/moderate/hard@rep"
-    assert lines[3] == "WORK 7x100m @1:21 st2:00"
+    assert lines[3] == "WORK 7x100m @1:23 st2:00"
 
 
 def test_rest_and_send_off_are_one_clock_not_two_readings():
-    """"30 seconds rest" and "on 5:45" are the same set. Two samples that
+    """"30 seconds rest" and "on 5:39" are the same set. Two samples that
     happened to write it two ways must not read as a disagreement — nor must a
     correct parse lose fidelity points for picking the other word."""
     said_rest = SwimSet(
-        order=1, label="3x300 on 5:15, 30 sec rest", intent="work",
-        reps=3, rep_distance_m=300, rep_seconds=315, rest_seconds=30,
+        order=1, label="3x300 on 5:09, 30 sec rest", intent="work",
+        reps=3, rep_distance_m=300, rep_seconds=309, rest_seconds=30,
     )
     said_send_off = said_rest.model_copy(
-        update={"rest_seconds": None, "send_off_seconds": 345}
+        update={"rest_seconds": None, "send_off_seconds": 339}
     )
     assert set_to_canonical(said_rest) == set_to_canonical(said_send_off)
 
@@ -572,12 +573,12 @@ def test_agreement_still_sees_a_time_the_athlete_did_give():
     """The licence to ignore a difference comes from the value being a guess. A
     stated pace is the number that reaches load and CSS, so two samples reading
     it differently is exactly the disagreement worth surfacing."""
-    read_1_21 = SwimSet(
-        order=1, label="7x100 avg 1:21", intent="work", reps=7, rep_distance_m=100,
-        rep_seconds=81, stated=_stated("rep_seconds", "rep_distance_m"),
+    read_1_23 = SwimSet(
+        order=1, label="7x100 avg 1:23", intent="work", reps=7, rep_distance_m=100,
+        rep_seconds=83, stated=_stated("rep_seconds", "rep_distance_m"),
     )
-    read_1_41 = read_1_21.model_copy(update={"rep_seconds": 101})
-    assert set_to_agreement_form(read_1_21) != set_to_agreement_form(read_1_41)
+    read_1_43 = read_1_23.model_copy(update={"rep_seconds": 103})
+    assert set_to_agreement_form(read_1_23) != set_to_agreement_form(read_1_43)
 
 
 def _kick() -> SwimSet:
@@ -731,7 +732,7 @@ def test_overrun_blocks_but_a_short_session_does_not():
 
 
 def test_unit_slip_on_a_stated_work_pace_blocks():
-    """`Avg pace 1:21` attached to a 25 instead of a 100 — a 4× error that reads
+    """`Avg pace 1:23` attached to a 25 instead of a 100 — a 4× error that reads
     perfectly fluently and that no model can feel."""
     report = worked_example()
     slipped = report.model_copy(
@@ -913,17 +914,17 @@ def _written_out_with_breaks(minutes: int) -> SwimReport:
 def test_breaks_that_fill_a_large_share_still_ask_about_a_missed_set():
     """D36: a set the athlete never wrote down would vanish into breaks the fill
     sized, so past the share at which dead time is asked about, the breaks are
-    asked about the same way. 53:55 swum in a stated 90 min leaves 36:05."""
+    asked about the same way. 53:39 swum in a stated 90 min leaves 36:21."""
     filled = _written_out_with_breaks(90)
-    assert sum(s.break_after_seconds or 0 for s in filled.sets) == pytest.approx(2165, abs=1)
+    assert sum(s.break_after_seconds or 0 for s in filled.sets) == pytest.approx(2181, abs=1)
     result = run_gate(filled)
     assert result.dead_time_seconds == 0
     (ask,) = [f for f in result.asks if f.code == "LARGE_DEAD_TIME"]
-    assert ask.message == "the breaks fill 36:05 of the session — was there a set you didn't write down?"
+    assert ask.message == "the breaks fill 36:21 of the session — was there a set you didn't write down?"
 
 
 def test_breaks_under_that_share_do_not_ask():
-    result = run_gate(_written_out_with_breaks(60))  # 6:05 of breaks in an hour
+    result = run_gate(_written_out_with_breaks(60))  # 6:21 of breaks in an hour
     assert "LARGE_DEAD_TIME" not in {f.code for f in result.flags}
     assert result.clean
 
@@ -945,14 +946,14 @@ def test_breaks_and_dead_time_count_together_and_are_named_apart():
     report = report.model_copy(update={"sets": [first, *report.sets[1:]]})
     (ask,) = [f for f in run_gate(report).asks if f.code == "LARGE_DEAD_TIME"]
     assert ask.message == (
-        "the breaks fill 10:00 of the session and 26:05 is unaccounted for — was there a set you didn't write down?"
+        "the breaks fill 10:00 of the session and 26:21 is unaccounted for — was there a set you didn't write down?"
     )
 
 
 def test_dead_time_alone_keeps_its_question_word_for_word():
     result = run_gate(worked_example().model_copy(update={"total_minutes": 90}))
     (ask,) = [f for f in result.asks if f.code == "LARGE_DEAD_TIME"]
-    assert ask.message == "36:05 of the session is unaccounted for — was there a set you didn't write down?"
+    assert ask.message == "36:21 of the session is unaccounted for — was there a set you didn't write down?"
 
 
 def test_non_monotone_efforts_are_questioned():
@@ -1106,7 +1107,7 @@ def test_no_css_means_no_invented_load():
 def _contested() -> SwimReport:
     """A report whose second set is the one the samples split on."""
     return SwimReport(
-        text="600 wu\n3x4x25 easy/moderate/hard with paddles\n7x100 st 2:00 avg 1:21",
+        text="600 wu\n3x4x25 easy/moderate/hard with paddles\n7x100 st 2:00 avg 1:23",
         css_seconds_per_100m=CSS_1_20,
         sets=[
             SwimSet(order=1, label="600 wu", intent="warmup",
@@ -1115,8 +1116,8 @@ def _contested() -> SwimReport:
                     rounds=3, reps=4, rep_distance_m=25, rep_seconds=21,
                     equipment=["paddles"], intensity=["easy", "moderate", "hard"],
                     intensity_scope="round", stated=_stated("intensity", "equipment")),
-            SwimSet(order=3, label="7x100 st 2:00 avg 1:21", intent="work",
-                    reps=7, rep_distance_m=100, rep_seconds=81, send_off_seconds=120,
+            SwimSet(order=3, label="7x100 st 2:00 avg 1:23", intent="work",
+                    reps=7, rep_distance_m=100, rep_seconds=83, send_off_seconds=120,
                     stated=_stated("rep_seconds", "send_off_seconds")),
         ],
     )
@@ -1201,7 +1202,7 @@ def test_options_are_described_in_words_not_notation():
     described = describe_canonical("WORK 3x4x25m +paddles !easy/moderate/hard@round")
     assert described == "3 × 4 × 25 m · paddles · easy/moderate/hard each round"
 
-    assert describe_canonical("WORK 7x100m @1:21 st2:00") == "7 × 100 m holding 1:21 on 2:00"
+    assert describe_canonical("WORK 7x100m @1:23 st2:00") == "7 × 100 m holding 1:23 on 2:00"
     assert describe_canonical("WU 600m") == "600 m"
     # An option that will not parse still reaches the athlete as itself.
     assert describe_canonical("not canonical at all") == "not canonical at all"

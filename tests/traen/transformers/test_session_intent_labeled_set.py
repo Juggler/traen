@@ -1,33 +1,29 @@
 """Regression test against the human-labelled run classification fixture.
 
-50 real runs (one athlete: threshold pace 3.922 m/s, LTHR 173) were labelled by
-physiology-aware analysts working from split/zone data only. The FIT streams are
-not checked in — they live in the athlete's production archive — so each run is
-REBUILT from its packet's splits: every split becomes ``duration_seconds`` samples
-at ``distance / duration`` (the ``avg_pace`` string when the split has no
-distance) carrying the split's average HR, and the laps are the splits with their
-own trigger. Lap-quantised, so a stochastic run looks smoother than it was and a
-manual-lap interval session looks exactly as it was: good enough to hold the band
-reader (``domain_classifier.classify_session``, which labels every stream-backed
-session) to a floor, and it runs everywhere with nothing but
-``tests/traen/transformers/fixtures/run_classification/``.
+50 runs of one athlete were labelled by physiology-aware analysts working from
+split/zone data only. The packets hold invented values, not the recorded runs
+(2026-12-16; the repository is public, ``AGENTS.md``): every split keeps its
+duration and its speed's and heart rate's ratio to the athlete's thresholds (an
+invented 3.80 m/s and LTHR 166), within noise that leaves every run's verdict
+(primary, secondary, structure, label source) as the band reader gave it on the
+recorded splits, so the labels still hold. Distances follow the speeds, so a 1-km
+auto lap reads about 970 m; the reasoning keeps the laps' names. A packet holds
+only what the rebuild below reads.
 
-Until 2026-09-02 this test read the streams from a SQLite ``local_dev.db`` that
-exists on no box and in no CI job, so it skipped everywhere and guarded nothing.
+Each run is REBUILT from its packet's splits: every split becomes
+``duration_seconds`` samples at ``distance / duration`` (the ``avg_pace`` string
+when the split has no distance) carrying the split's average HR, and the laps are
+the splits with their own trigger. Lap-quantised, so a stochastic run looks
+smoother than it was and a manual-lap interval session looks exactly as it was:
+good enough to hold the band reader (``domain_classifier.classify_session``, which
+labels every stream-backed session) to a floor, and it runs everywhere with
+nothing but ``tests/traen/transformers/fixtures/run_classification/``.
 
 ``tests/traen/transformers/fixtures/run_classification/fixture.json`` IS the label set — the
 one authoritative copy, and what ``MIN_BANDS_AGREEMENT`` below is measured
 against. Its ``labels`` key holds each run's ``primary``/``secondary``/
-``structure``/``confidence`` and the analyst's ``reasoning``; the two
-``classifier_outputs`` keys beside it are the machine's answers before and
-after the 2026-04-06 trivial-bout fix, kept as the record of what the floor
-was bought with. A re-labelling edits ``labels`` here and nowhere else.
-
-The same labels also existed as 50 per-run ``label_<id>.json`` files plus
-``_classifier_labels.json`` and ``_manifest.json`` — the analysts' working shape,
-read by nothing, deleted 2026-09-06 (#301) once every field in them was verified
-present here. Ground truth in two shapes, one of them unread, is a drift hazard
-with no upside.
+``structure``/``confidence`` and the analyst's ``reasoning``, its numbers those
+of the invented packets. A re-labelling edits ``labels`` here and nowhere else.
 """
 
 from __future__ import annotations
@@ -61,9 +57,12 @@ FIXTURE_PATH = FIXTURE_DIR / "fixture.json"
 # Re-measured 2026-10-03 with the vo2max effort rule (domain_classifier.
 # VO2MAX_MAX_EFFORT_MINUTES, the owner's A2 fix): 44/50, unchanged. This set is the
 # rule's out-of-sample check: the 8-min cut was taken from the physiology, never tuned
-# here. One verdict moved: 33c812bcca0f (labelled vo2max: three back-to-back 1-km auto
+# here. One verdict moved: 33c812bcca0f (labelled vo2max: three back-to-back auto
 # laps at 1.11-1.18 of threshold speed, one unbroken 11-min effort in the rebuilt
 # stream) read mixed and now reads endurance; both miss.
+#
+# Re-measured 2026-12-16 on the invented packets (module docstring): 44/50, the same six
+# misses, every run's verdict as on the recorded splits.
 #
 # The composite's ownership-gate variants measured before W4a are recorded at
 # bout_detector.STRUCTURED_MIN_REST_FRACTION; re-measure here whenever the bout
@@ -144,7 +143,7 @@ def rebuild_fit(packet: dict) -> FitData:
                     hr=split.get("avg_hr"),
                     power=None,
                     speed=round(speed, 3),
-                    cadence=split.get("avg_cadence"),
+                    cadence=None,
                     position=None,
                     altitude=None,
                 )
@@ -157,7 +156,7 @@ def rebuild_fit(packet: dict) -> FitData:
                 avg_hr=split.get("avg_hr"),
                 max_hr=split.get("max_hr"),
                 avg_power=None,
-                avg_cadence=split.get("avg_cadence"),
+                avg_cadence=None,
                 trigger=split.get("lap_trigger") or "unknown",
             )
         )
@@ -275,3 +274,22 @@ def test_no_unclassified_for_runs_with_data(classified):
         if intent.get("primary") == "unclassified"
     ]
     assert not unclassified, "classifier emitted 'unclassified' for runs with full data:\n" + "\n".join(unclassified)
+
+
+#: The invented athlete every packet carries (module docstring). A packet exported again from the
+#: recorded runs would carry the recorded thresholds and the fields the analysts saw beside these.
+_INVENTED_THRESHOLDS = {"threshold_speed_mps": 3.80, "lthr_run": 166, "max_hr": 184, "resting_hr": 40}
+_PACKET_SUMMARY_FIELDS = {"duration_minutes", "distance_km", "avg_hr", "max_hr_seen", "avg_pace_per_km"}
+_PACKET_SPLIT_FIELDS = {
+    "split_order", "duration_seconds", "distance_meters", "avg_hr", "max_hr", "avg_pace", "lap_trigger",
+}
+
+
+def test_packets_hold_the_invented_runs():
+    """The repository is public, so no recorded run ships with it: every packet is the invented
+    athlete's and holds only what the rebuild reads."""
+    for aid in load_labels():
+        packet = load_packet(aid)
+        assert packet["athlete_thresholds"] == _INVENTED_THRESHOLDS, aid
+        assert set(packet["summary"]) == _PACKET_SUMMARY_FIELDS, aid
+        assert all(set(split) == _PACKET_SPLIT_FIELDS for split in packet["splits"]), aid
