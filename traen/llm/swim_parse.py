@@ -12,8 +12,8 @@ strictly more information than a bigger model in the same family.
 
 Two things make this a model rather than a regex:
 
-**Notation is human.** ``st. 2:00`` is a send-off, ``5:15 pr 300m`` is Danish for
-per, and "Poul boy" is a pull buoy written phonetically. Athletes write on
+**Notation is human.** ``st. 2:00`` is a send-off, ``5:09 pr 300m`` is Danish for
+per, and "pul boi" is a pull buoy spelt by ear. Athletes write on
 whiteboards, not in grammars.
 
 **The unstated numbers need coaching judgment.** Most sets carry no time, and

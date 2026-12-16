@@ -141,7 +141,7 @@ def anchors_changed(record: PredictionRecord, sport: str, anchors_then: Mapping[
     """What changed among ``sport``'s anchors between the prediction and the session, as
     one line ("ftp 250 -> 262"), or None. ``anchors_then`` are the usable anchors in force
     on the activity's day (the targeting pass). A score is never adjusted for it. Each anchor
-    is named as every tool names it (``threshold_pace 3.922 -> 4``, not the record's
+    is named as every tool names it (``threshold_pace 3.8 -> 3.85``, not the record's
     ``threshold_speed`` key: ``vocabulary.field_name``)."""
     if record.inputs is None:
         return None

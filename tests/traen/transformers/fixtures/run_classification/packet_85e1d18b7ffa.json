@@ -1,118 +1,72 @@
 {
   "activity_result_id": "85e1d18b7ffa4f52b975f436d10f39d9",
   "athlete_thresholds": {
-    "threshold_speed_mps": 3.922,
-    "threshold_pace_per_km": "4:14",
-    "lthr_run": 173,
-    "max_hr": 192,
-    "resting_hr": 42
+    "threshold_speed_mps": 3.8,
+    "lthr_run": 166,
+    "max_hr": 184,
+    "resting_hr": 40
   },
   "summary": {
     "duration_minutes": 29,
-    "distance_km": 5.81,
-    "avg_hr": 148,
-    "max_hr_seen": 171,
-    "avg_pace_per_km": "4:57",
-    "load_score": 7.5,
-    "intensity_ratio": 0.857,
-    "hr_pace_decoupling_pct": null,
-    "hr_zone_distribution_pct": {
-      "Z1": 1.9,
-      "Z2": 1.2,
-      "Z3": 3.0,
-      "Z4": 1.2,
-      "Z5a": 0.1
-    },
-    "power_zone_distribution_pct": null,
-    "peak_power_5s": null,
-    "peak_power_1min": null,
-    "peak_power_5min": null,
-    "peak_power_20min": null
+    "distance_km": 5.62,
+    "avg_hr": 142,
+    "max_hr_seen": 164,
+    "avg_pace_per_km": "5:07"
   },
   "splits": [
     {
       "split_order": 0,
-      "duration_seconds": 290,
-      "distance_meters": 1000.0,
-      "avg_hr": 117,
-      "max_hr": 133,
-      "avg_power": null,
-      "avg_cadence": 84,
-      "avg_pace": "4:50",
-      "split_type": "warmup",
-      "lap_trigger": "unknown",
-      "max_power": null,
-      "dominant_zone": "Z2"
+      "duration_seconds": 288,
+      "distance_meters": 961.0,
+      "avg_hr": 112,
+      "max_hr": 128,
+      "avg_pace": "5:00",
+      "lap_trigger": "unknown"
     },
     {
       "split_order": 1,
-      "duration_seconds": 287,
-      "distance_meters": 1000.0,
-      "avg_hr": 141,
-      "max_hr": 156,
-      "avg_power": null,
-      "avg_cadence": 83,
-      "avg_pace": "4:47",
-      "split_type": "work",
-      "lap_trigger": "unknown",
-      "max_power": null,
-      "dominant_zone": "Z3"
+      "duration_seconds": 284,
+      "distance_meters": 959.4,
+      "avg_hr": 136,
+      "max_hr": 150,
+      "avg_pace": "4:56",
+      "lap_trigger": "unknown"
     },
     {
       "split_order": 2,
-      "duration_seconds": 299,
-      "distance_meters": 1000.0,
-      "avg_hr": 156,
-      "max_hr": 164,
-      "avg_power": null,
-      "avg_cadence": 85,
-      "avg_pace": "4:59",
-      "split_type": "recovery",
-      "lap_trigger": "unknown",
-      "max_power": null,
-      "dominant_zone": "Z2"
+      "duration_seconds": 300,
+      "distance_meters": 973.2,
+      "avg_hr": 149,
+      "max_hr": 157,
+      "avg_pace": "5:08",
+      "lap_trigger": "unknown"
     },
     {
       "split_order": 3,
-      "duration_seconds": 305,
-      "distance_meters": 1000.0,
-      "avg_hr": 160,
-      "max_hr": 171,
-      "avg_power": null,
-      "avg_cadence": 84,
-      "avg_pace": "5:05",
-      "split_type": "unclassified",
-      "lap_trigger": "unknown",
-      "max_power": null,
-      "dominant_zone": "Z2"
+      "duration_seconds": 303,
+      "distance_meters": 961.2,
+      "avg_hr": 153,
+      "max_hr": 164,
+      "avg_pace": "5:15",
+      "lap_trigger": "unknown"
     },
     {
       "split_order": 4,
-      "duration_seconds": 304,
-      "distance_meters": 1000.0,
-      "avg_hr": 158,
-      "max_hr": 164,
-      "avg_power": null,
-      "avg_cadence": 84,
-      "avg_pace": "5:04",
-      "split_type": "unclassified",
-      "lap_trigger": "unknown",
-      "max_power": null,
-      "dominant_zone": "Z2"
+      "duration_seconds": 306,
+      "distance_meters": 974.6,
+      "avg_hr": 151,
+      "max_hr": 157,
+      "avg_pace": "5:14",
+      "lap_trigger": "unknown"
     },
     {
       "split_order": 5,
-      "duration_seconds": 244,
-      "distance_meters": 814.96,
-      "avg_hr": 155,
-      "max_hr": 164,
-      "avg_power": null,
-      "avg_cadence": 81,
-      "avg_pace": "4:59",
-      "split_type": "cooldown",
-      "lap_trigger": "unknown",
-      "max_power": null,
-      "dominant_zone": "Z2"
+      "duration_seconds": 246,
+      "distance_meters": 794.0,
+      "avg_hr": 149,
+      "max_hr": 158,
+      "avg_pace": "5:10",
+      "lap_trigger": "unknown"
     }
   ]
 }
