@@ -1441,7 +1441,7 @@ def _load_anchors(sport_type: SportType, athlete_metrics: dict) -> _Anchors:
     hr_model = (
         # The athlete's recorded sex (athletes.sex), carried by the inputs for the weighting alone
         # (gap 14's scope amendment of 2026-10-02; the harness's life-stage-boundary
-        # guard holds it to this one hand-off).
+        # guard keeps it to its declared files).
         hr_load_model(lthr=lthr, resting_hr=resting_hr, hr_max=hr_max, sex=athlete_metrics.get("sex"))
         if lthr and resting_hr is not None
         else HrLoadModel.TRIMP_LTHR

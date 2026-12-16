@@ -3,7 +3,7 @@
 Both tables are athlete-scoped (row-level security forced, the tenant policy), carry the page-cache trigger
 (a page will read them; ``traen.pages.cache.page_tables``) and are **fenced** from the read-only role:
 ``__fenced__ = True`` here, and the literal ``traen.db.readonly_grants.FENCED_TABLES`` names both
-(``fenced-tables`` holds the two equal). The operator reads counts and week roles only, through the
+(``test_readonly_grants.py`` holds the two equal). The operator reads counts and week roles only, through the
 views ``plan_item_counts`` and ``plan_item_revision_counts`` (migration ``9d27b4e0a6c1``) and
 ``plan_week_roles`` (each set week's ISO week and role, migration ``c5a19e7f3b20``); their docstrings
 say what each column holds. They are not ORM models, so ``alembic check`` never sees them.

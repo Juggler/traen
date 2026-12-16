@@ -17,6 +17,7 @@ from typing import get_args
 
 import pytest
 import time_machine
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from tests.traen.activity_fixtures import add_activity
@@ -25,7 +26,7 @@ from tests.traen.audit_yaml import endurance_session, week_yaml
 from tests.traen.candidate_fixtures import seed_candidate
 from tests.traen.mcp_calls import ToolError, mcp_call
 from tests.traen.plan_seed import seed_week
-from traen.analytics.audit.models import FlagCode
+from traen.analytics.audit.models import ExposureScope, FlagCode, WeekAudit
 from traen.app import tools
 from traen.app.mcp.toolspec import description_for, schema_for
 from traen.coach.commitments import put_commitment
@@ -114,6 +115,22 @@ def test_the_published_definition_is_dates_and_a_draft():
 
 
 # ── dates, and no season plan ─────────────────────────────────────────────────
+
+
+def test_every_section_served_says_which_exposures_it_counts():
+    """Issue #268: one authored ride became eleven exposures in ``ramp.session_count``, a total that
+    combined two kinds of exposure without saying so. Each section ``plan_audit`` serves carries an
+    ``exposure_scope`` from the closed vocabulary, and the published description points at it; a new
+    kind of exposure changes the vocabulary and the contract together."""
+    assert set(get_args(ExposureScope)) == {"authored_only", "authored_and_commitments", "recorded_then_authored"}
+    sections = [
+        field.annotation for field in WeekAudit.model_fields.values()
+        if isinstance(field.annotation, type) and issubclass(field.annotation, BaseModel)
+    ]
+    assert {model.__name__ for model in sections} >= {"RampSection", "DistributionSection", "SpacingSection",
+                                                       "RecoverySection"}
+    assert [model.__name__ for model in sections if "exposure_scope" not in model.model_fields] == []
+    assert "exposure_scope" in description_for(tools.plan_audit)
 
 
 def test_no_season_plan_is_needed_and_the_default_is_the_athletes_week():

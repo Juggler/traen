@@ -1,8 +1,8 @@
 """The tools that name a recorded illness, held to the one rule (WORKLOG D221): ``wellness`` and
 ``week_review`` list it (also with no reading in the window, and when only their references read its
 days) or list none and say it was not read, and the wellness tool's day rows, the week's list and the
-query snapshot's ``days.illness_id`` name the rule's days (the ``illness-days`` harness check's
-cross-reader test). The rule itself: ``tests/traen/plan_items/test_illness_days.py``. Made-up content
+query snapshot's ``days.illness_id`` name the rule's days (the cross-reader test of ``confined-names``'
+illness row). The rule itself: ``tests/traen/plan_items/test_illness_days.py``. Made-up content
 only; the clock is pinned.
 """
 

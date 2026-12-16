@@ -8,5 +8,5 @@ caller, and its measures stamp and threshold read are injected (``traen.analytic
 ``traen/coach/__init__.py`` does not import this package. The session write (``traen/coach/write/``)
 imports ``checks`` alone, in ``txn``, for the item ids a session write's reason names; the
 ``commitment-authorship`` check follows that closure, so nothing here may reach a commitment writer
-or expander. No model job reaches this package or its read (``store-not-in-model-jobs``).
+or expander. No model job reaches this package or its read (``model-jobs-fenced``).
 """

@@ -14,7 +14,6 @@ from pathlib import Path
 
 import pytest
 
-from scripts.harness import served_text
 from traen.app import tools
 from traen.app.mcp.toolspec import description_for
 from traen.db.tenancy import provision_user, use_subject
@@ -42,14 +41,11 @@ def test_the_tool_serves_the_contract_and_says_what_it_carries():
 
 
 def test_the_contract_carries_no_coaching_doctrine():
-    """The owner removed the safety and referral section on 2026-10-18; the harness guards
-    only the contract's own rule in it."""
+    """The owner removed the safety and referral section on 2026-10-18; the contract's own rule
+    stays, named (whitespace-normalised, so a re-wrap passes)."""
     text = CONTRACT.read_text(encoding="utf-8")
     assert "## Where coaching stops" not in text
-    assert served_text.MUST_SURVIVE_PHRASES["docs/mcp/authoring-contract.md"] == [
-        "STRUCTURE_IN_PROSE", "structured field",
-    ]
-    assert served_text.check_prompt_phrases().ok
+    assert "STRUCTURE_IN_PROSE" in text and "structured field" in _flat(text)
 
 
 @pytest.mark.parametrize("left", [

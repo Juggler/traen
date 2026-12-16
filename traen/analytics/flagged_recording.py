@@ -5,8 +5,8 @@ The words are said once, here: a refusal of one flagged recording (:func:`flagge
 read left out (:func:`flagged_count_sentence`), the mark a table row carries (:data:`FLAGGED_MARK`) and
 the legends that explain it, the note on a read of one recording (:data:`FLAGGED_SUBJECT_NOTE`) and what
 ``activity_detail`` says (:func:`flagged_detail`). :func:`flag_reason` reads the live flag's reason, the
-one read of the table outside its writer (``traen.sync.activity_flags``), which the
-``activity-flag-kept`` check allows here, to read and never to write.
+one read of the table outside its writer (``traen.sync.activity_flags``), which ``confined-names``
+allows here and ``activity-flag-kept`` holds to reading, never writing.
 
 They sit in the analytics, beside the reads that print them, and not in ``traen.sync`` with the flag's
 writes: a read is below the services, and imports none of them.

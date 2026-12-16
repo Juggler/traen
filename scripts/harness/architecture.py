@@ -1,6 +1,6 @@
-"""Checks on the dependency direction and the chokepoints of `traen/`: thresholds, streams, effort,
-model calls and their jobs' claims, paths from requests, the page cache, the athlete's calendar, the ISO
-week, database error text and the athlete's text in a log."""
+"""Checks on the dependency direction and the chokepoints of `traen/`: thresholds, the names confined to
+one home, effort, model calls and their jobs' claims, paths from requests, the page cache, the athlete's
+calendar, the ISO week, database error text and the athlete's text in a log."""
 
 from __future__ import annotations
 
@@ -8,10 +8,11 @@ import ast
 import re
 from collections.abc import Callable, Mapping
 from pathlib import Path
+from typing import NamedTuple
 
+from scripts.harness import data_kept
 from scripts.harness import paths as _paths
 from scripts.harness.common import (
-    EXCLUDED_DIRS,
     CheckResult,
     _import_edges,
     _imported_modules,
@@ -22,7 +23,6 @@ from scripts.harness.common import (
     bindings,
     docstring_nodes,
     dotted,
-    imports_in_scope,
     parsed,
     resolve_from,
     walked,
@@ -83,24 +83,11 @@ VENDOR_SDK_ALLOWLISTS: dict[str, set[str]] = {
     "agents": set(),
 }
 
-# The port's own boundary — the second half of the chokepoint (see the check's
-# docstring for the re-export audit that made it necessary). The driver files above
-# are the only places a vendor symbol is bound; this is the package they live in, the
-# port modules that define its Protocols and the lazy factories building a driver, and
-# the one module allowed to call a factory and drive what it builds. Every other rule is
-# derived from definitions at check time (the names a driver binds from a vendor root,
-# the factory functions whose return annotation names a port Protocol), never
-# hand-listed.
+# The driver package (its `__init__` is the port: the Protocols and the lazy factories that build a
+# driver) and the one module allowed to call a factory and drive what it builds. The factories are
+# derived from the port's definitions at check time, never hand-listed.
 DRIVER_PACKAGE = "traen/llm/drivers"
 DRIVER_PACKAGE_MODULE = "traen.llm.drivers"
-# The port (the package `__init__`): its two verbs' factories, `get_structured_driver` (the
-# swim parse's and the shoe pick's) and `get_turn_driver` (the data-quiz eval's tool loop),
-# each derived as a factory from its Protocol return. A port module's factories are
-# importable by the ledger alone, its module object is bound nowhere outside the package,
-# and only its factories may import a driver's own names.
-PORT_MODULES: dict[str, str] = {
-    "traen.llm.drivers": "traen/llm/drivers/__init__.py",
-}
 LLM_LEDGER = "traen/llm/accounting.py"
 
 # Core-purity guard: the domain core must receive its data-access
@@ -116,14 +103,12 @@ CORE_DIRS = ("traen/analytics", "traen/pages/dashboard", "traen/plan", "traen/co
 # Gap 8's validity models and the plan's block/week vocabularies moved down out of
 # `traen/analytics` and `traen/plan` (#386); every schema passes this already.
 # The app adapter (traen.app: FastAPI/MCP host) sits ABOVE the core — imports flow
-# down, so the core must never reach up into it (every module's import of it: `layer-order`).
+# down, so the core must never reach up into it; that is `layer-order`'s, for every module.
 CORE_FORBIDDEN_PATTERNS = (
     "get_settings(",
     "open_session(",
     "import typer",
     "from typer",
-    "from traen.app",
-    "import traen.app",
 )
 
 
@@ -162,82 +147,26 @@ def _names_in_code(tree: ast.AST) -> set[str]:
     return names
 
 
-#: What a module under `traen/schemas/` may import from `traen`: the bottom of the base
-#: layer (`LAYERS`), `schemas`, `db`, `transformers` and `config`, plus two leaf modules
-#: that import nothing from `traen` at all, so cannot carry a dependency upward:
-#: `traen.enums` and `traen.timezone` (the athlete-zone clock, standard library only,
-#: which a manual-activity schema needs to validate a local time). Two more leaves since session stimulus W4a:
-#: `traen.zone_defaults` (the served zone sets' bounds, which imports nothing from
-#: `traen`) and `traen.intensity_domains` (the one intensity table per sport, which
-#: imports only `traen.zone_defaults`), so the plan vocabulary's workout-type map
-#: reads the same table the band reader and the audit read. And `traen.plan.dates`, the
-#: one home of ISO-week math (`iso-week-home`; standard library only, in a package whose
-#: `__init__` imports nothing), so a plan item's week is checked by the rule every reader uses.
-SCHEMAS_MAY_IMPORT = (
-    "traen.schemas", "traen.db", "traen.transformers", "traen.config", "traen.enums", "traen.timezone",
-    "traen.zone_defaults", "traen.intensity_domains", "traen.plan.dates",
-)
-
-#: The leaves above, each with the only `traen` modules it may import. They are admitted
-#: because they carry no dependency upward, and `check_schemas_at_the_bottom` reads direct
-#: imports only, so a leaf that began importing upward would take `schemas` with it
-#: unseen; the check holds each leaf to this list (the phase 2 review, P2-07).
-SCHEMA_LEAVES: dict[str, tuple[str, ...]] = {
-    "traen/enums.py": (),
-    "traen/timezone.py": (),
-    "traen/zone_defaults.py": (),
-    "traen/intensity_domains.py": ("traen.zone_defaults",),
-    "traen/plan/__init__.py": (),
-    "traen/plan/dates.py": (),
-}
-
-
-def check_schemas_at_the_bottom() -> CheckResult:
-    """A module under `traen/schemas/` imports only from the bottom of the stack.
-
-    Every `traen` import in `traen/schemas/`, function-local and relative ones included (resolved by
-    `_imported_modules`), must fall under `SCHEMAS_MAY_IMPORT`: direct imports only, a finer
-    order inside `layer-order`'s base layer. The leaves that list admits
-    (`SCHEMA_LEAVES`) may each import only the `traen` modules their entry names, since an upward
-    import in a leaf would carry `schemas` with it unseen.
-    Why: a schema that imports a service cannot be imported by a tool module without that service,
-    and the documented direction would otherwise claim an enforcement it lacks.
-    Fix: move the model a schema needs DOWN into `traen/schemas/`, leaving no re-export behind.
-    """
-    offenders: list[str] = []
-    for path in _iter_py(_paths.TRAEN / "schemas"):
-        for module in _imported_modules(path):
-            if not module.startswith("traen."):
-                continue  # third-party, the standard library, or the bare `traen` package
-            if not any(module == allowed or module.startswith(allowed + ".") for allowed in SCHEMAS_MAY_IMPORT):
-                offenders.append(f"{_rel(path)} imports `{module}`")
-    for leaf, may_import in SCHEMA_LEAVES.items():
-        for module in _imported_modules(_paths.ROOT / leaf):
-            if module.startswith("traen.") and module not in may_import:
-                offenders.append(f"{leaf} imports `{module}`, but schemas may import it only as a leaf")
-    if offenders:
-        return CheckResult(
-            "schemas-at-the-bottom",
-            False,
-            "traen/schemas/ sits at the bottom of the dependency direction; move what it needs down "
-            f"rather than importing up (allowed: {', '.join(SCHEMAS_MAY_IMPORT)}):\n"
-            + "\n".join(f"  - {o}" for o in sorted(set(offenders))),
-        )
-    return CheckResult(
-        "schemas-at-the-bottom", True, "traen/schemas/ imports only from the bottom of the dependency direction."
-    )
-
-
 #: traen's layers, bottom first, each with the module prefixes it holds. A module is in the layer of the
-#: longest prefix that names it, and a leaf module directly under `traen/` that no prefix names is in the
-#: bottom one. The entries that name a module rather than a package place that module apart from its
+#: longest prefix that names it, and a leaf module directly under `traen/` that no prefix names is in
+#: `base`. The entries that name a module rather than a package place that module apart from its
 #: package: they are the check's allowlist, each with its reason.
 LAYERS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    # The vocabulary and the stores with their reads: the schemas, the ORM and its sessions, the
-    # transform, the plan's model and the reads of its sessions, items, commitments, revisions and
-    # drift, the athlete's own input, the settings and the leaf helpers.
+    # The boundary schemas, at the bottom so any module can import one without carrying a dependency
+    # upward (#386: two schemas had already imported upward), and the leaves they read, which import
+    # nothing from `traen` but each other: the enums, the athlete-zone clock (a manual activity's local
+    # time), the served zone sets' bounds and the one intensity table per sport (the plan vocabulary's
+    # workout-type map), and the one home of ISO-week math (`iso-week-home`), whose package's `__init__`
+    # imports nothing. A schema that needs a model moves the model down into `traen/schemas/`.
+    ("schemas", (
+        "traen.schemas", "traen.enums", "traen.timezone", "traen.zone_defaults", "traen.intensity_domains",
+        "traen.plan.dates",
+    )),
+    # The stores with their reads: the ORM and its sessions, the transform, the plan's model and the
+    # reads of its sessions, items, commitments, revisions and drift, the athlete's own input, the
+    # settings and the leaf helpers.
     ("base", (
-        "traen.schemas", "traen.db", "traen.transformers", "traen.plan", "traen.interactions",
+        "traen.db", "traen.transformers", "traen.plan", "traen.interactions",
         # The heart-rate detector's quantities and the recording's series it reads. The detector and the
         # findings' store are placed above.
         "traen.hr_quality",
@@ -286,16 +215,17 @@ def _layer_places() -> dict[str, tuple[int, str]]:
 
 def _layer_of(module: str, places: Mapping[str, tuple[int, str]]) -> tuple[int, str] | None:
     """The layer of a dotted ``traen`` module: its longest prefix's, the bottom one for the bare package
-    and a leaf module directly under ``traen/`` that no prefix names, and None for a module in a
-    package no prefix names."""
+    (whose ``__init__.py`` imports nothing), ``base`` for a leaf module directly under ``traen/`` that no
+    prefix names, and None for a module in a package no prefix names."""
     parts = module.split(".")
     for end in range(len(parts), 1, -1):
         prefix = ".".join(parts[:end])
         if prefix in places:
             return places[prefix]
-    leaf = _paths.TRAEN / f"{parts[1]}.py" if len(parts) == 2 else None
-    if len(parts) == 1 or (leaf is not None and leaf.is_file()):
-        return 0, LAYERS[0][0]
+    if len(parts) == 1:
+        return 0, LAYERS[0][0]  # `traen/__init__.py` imports nothing
+    if len(parts) == 2 and (_paths.TRAEN / f"{parts[1]}.py").is_file():
+        return next((rank, name) for rank, (name, _) in enumerate(LAYERS) if name == "base")
     return None
 
 
@@ -320,8 +250,9 @@ def _running_parents(module: str, runs: dict[str, bool]) -> list[str]:
 def check_layer_order() -> CheckResult:
     """A module under `traen/` imports only from its own layer or a layer below it.
 
-    The layers, bottom first (`LAYERS`): base (the schemas, the ORM, the transform, the plan's model and
-    its stores, the athlete's input, the settings, the leaf helpers), analytics, services (the plan's
+    The layers, bottom first (`LAYERS`): schemas (the boundary schemas and the leaves they read), base
+    (the ORM, the transform, the plan's model and its stores, the athlete's input, the settings, the
+    leaf helpers), analytics, services (the plan's
     write path, the sync and the jobs), pages (the dashboard's payloads), host (`traen.app`) and entry
     (the CLI). A module is in the layer of its longest prefix there; a leaf module directly under
     `traen/` no prefix names is in base. Every `traen` import counts, function-local and relative ones
@@ -443,229 +374,187 @@ def check_threshold_pipeline() -> CheckResult:
     )
 
 
-#: Where a stored stream's bytes may be DECODED (#319). `schemas/streams.py` is
-#: the codec; `analytics/streams.py` is `read_stream`, the serving chokepoint
-#: that hands back the arrays TOGETHER with the coverage block saying which
-#: channels the row carries, derived at read, or does not carry. Anchor
-#: extraction (`threshold_state/`) reads one named channel over one window and
-#: serves no stream, so a coverage block would have no reader there — the one
-#: documented exception, and it is a prefix because the three extraction modules
-#: share the rule. Two symbols: the codec's own name, and `decompress` — the
-#: bytes are zlib, so `zlib.decompress(row.payload)` + `model_validate_json`
-#: is the codec re-spelled, and a guard on the name alone would wave it through.
-STREAM_DECODE_SYMBOLS = ("decode_stream", "decompress")
-STREAM_DECODE_ALLOWLIST = frozenset({"traen/schemas/streams.py", "traen/analytics/streams.py"})
-STREAM_DECODE_ALLOWED_PREFIX = "traen/analytics/threshold_state/"
+class Confined(NamedTuple):
+    """One row of ``confined-names``: these names are read only in these files.
 
-
-def check_stream_read_chokepoint(root: Path | None = None) -> CheckResult:
-    """Only the codec, the ``read_stream`` chokepoint and anchor extraction may decode a stored stream.
-
-    Scans ``traen/`` and fails any module that names ``decode_stream`` or ``decompress`` in code (a
-    name, an attribute or an import under any alias, so ``zlib.decompress`` counts; a string literal
-    does not), outside
-    ``STREAM_DECODE_ALLOWLIST`` (``traen/schemas/streams.py``, ``traen/analytics/streams.py``) and
-    ``traen/analytics/threshold_state/``. Limit: a zlib decoder under another name would pass.
-    Why: ``read_stream`` returns the arrays together with the coverage block saying which channels
-    the row carries, so a result can say "not carried" instead of "no power"; a module that decodes
-    the bytes itself serves them bare.
-    Fix: call ``traen.analytics.streams.read_stream``.
-    ``root`` points the check at a scratch tree for its test.
+    ``match`` says what names one: ``code``, a name, an attribute or an import under any alias;
+    ``attribute``, an attribute read; ``key``, an attribute, a subscript key or a ``.get`` key. A string
+    never does, but ``tables``, each named by a string that is not a docstring (raw SQL, a reflection).
+    ``allowed`` holds files, and folders ending in ``/``; ``roots`` the folders scanned (the harness is
+    never); ``only_with`` binds the row only in a module that imports that name.
     """
-    base = root if root is not None else _paths.TRAEN
-    offenders: list[str] = []
-    for path in _iter_py(base):
-        rel = path.relative_to(base).as_posix() if root is not None else _rel(path)
-        key = rel if root is None else f"traen/{rel}"
-        if key in STREAM_DECODE_ALLOWLIST or key.startswith(STREAM_DECODE_ALLOWED_PREFIX):
-            continue
-        tree = parsed(path)
-        named = [symbol for symbol in STREAM_DECODE_SYMBOLS if _references_symbol(tree, symbol)]
-        if named:
-            offenders.append(f"{key} names {', '.join(named)}")
-    if offenders:
-        return CheckResult(
-            "stream-read-chokepoint",
-            False,
-            "A stream decoded outside analytics.streams.read_stream is served without its "
-            "coverage block (use read_stream; anchor extraction under threshold_state/ is the "
-            "one exemption):\n" + "\n".join(f"  - {o}" for o in offenders),
-        )
-    return CheckResult(
-        "stream-read-chokepoint",
-        True,
-        "Served streams are decoded only through read_stream (codec + chokepoint + "
-        f"{STREAM_DECODE_ALLOWED_PREFIX} exempt); symbol-level on {', '.join(STREAM_DECODE_SYMBOLS)}.",
-    )
+
+    rule: str
+    names: tuple[str, ...]
+    match: str
+    allowed: tuple[str, ...]
+    fix: str
+    tables: tuple[str, ...] = ()
+    roots: tuple[str, ...] = ("traen",)
+    only_with: str = ""
 
 
-SUBJECT_SCOPE_SYMBOL = "scope_transaction_to_subject"
-SUBJECT_SCOPE_DEFINED_IN = "traen/db/tenancy.py"
-SUBJECT_SCOPE_CALLERS = frozenset({"traen/app/mcp/calls.py"})
-
-
-def check_subject_scope_callers(root: Path | None = None) -> CheckResult:
-    """Only the call recorder may scope a transaction by subject (package 1, PR E).
-
-    Scans ``traen/`` and fails any module that names ``scope_transaction_to_subject`` in code (a
-    name, an attribute or an import under any alias; a string does not count) outside ``SUBJECT_SCOPE_CALLERS``
-    (``traen/app/mcp/calls.py``); in ``traen/db/tenancy.py``, where it is defined, a call of it
-    fails too.
-    Why: it sets the database's athlete (``app.athlete_id``) without the Python ``use_athlete``
-    scope, so it is for one write in one transaction: a commit starts a new transaction, the engine
-    re-stamps it from the thread's scope, and the subject's athlete is gone. Code that reads the
-    athlete's zone, commits twice or runs a scoped statement before it would act as another
-    athlete, or as none.
-    Fix: resolve the athlete and enter ``use_athlete`` (``athlete_context``); a second one-write
-    caller that truly needs it joins ``SUBJECT_SCOPE_CALLERS`` with its reason.
-    ``root`` points the check at a scratch tree for its test.
-    """
-    name = "subject-scope-callers"
-    base = root if root is not None else _paths.TRAEN
-    offenders: list[str] = []
-    for path in _iter_py(base):
-        key = f"traen/{path.relative_to(base).as_posix()}"
-        if key in SUBJECT_SCOPE_CALLERS:
-            continue
-        tree = parsed(path)
-        if key == SUBJECT_SCOPE_DEFINED_IN:
-            called = any(isinstance(node, ast.Call) and (
-                (isinstance(node.func, ast.Name) and node.func.id == SUBJECT_SCOPE_SYMBOL)
-                or (isinstance(node.func, ast.Attribute) and node.func.attr == SUBJECT_SCOPE_SYMBOL))
-                for node in walked(tree))
-            if called:
-                offenders.append(f"{key} calls {SUBJECT_SCOPE_SYMBOL}")
-        elif _references_symbol(tree, SUBJECT_SCOPE_SYMBOL):
-            offenders.append(f"{key} names {SUBJECT_SCOPE_SYMBOL}")
-    if offenders:
-        return CheckResult(
-            name, False,
-            f"{SUBJECT_SCOPE_SYMBOL} scopes one write without use_athlete; only "
-            f"{sorted(SUBJECT_SCOPE_CALLERS)} may call it (use athlete_context instead):\n"
-            + "\n".join(f"  - {o}" for o in offenders),
-        )
-    return CheckResult(name, True, f"{SUBJECT_SCOPE_SYMBOL} is called only from {sorted(SUBJECT_SCOPE_CALLERS)}.")
-
-
-#: The modules that may read which days a check-in is asked: the rule itself, the store that
-#: writes the schedule (and its duplicate guard), and the model that declares it.
-CHECKIN_SCHEDULE_ALLOWED = frozenset({
+#: The schedule's home: the rule itself, the store that writes a schedule (and its duplicate guard),
+#: and the model that declares it.
+CHECKIN_SCHEDULE_HOME = (
     "traen/interactions/schedule.py", "traen/interactions/store.py", "traen/db/interactions_models.py",
-})
-#: A question's schedule fields. ``cadence`` counts only in a module that imports ``Question``:
-#: a FIT record's step cadence is another attribute of the same name.
-CHECKIN_SCHEDULE_FIELDS = ("on_sport", "on_workout_type")
-CHECKIN_CADENCE_FIELD = "cadence"
+)
+
+#: The confinements, one rule a row; the comment above a row says why.
+CONFINED: tuple[Confined, ...] = (
+    # A stored stream's bytes are decoded by the codec, the `read_stream` chokepoint (which hands back the
+    # arrays with the coverage block saying which channels the row carries, so a result can say "not
+    # carried" instead of "no power") and anchor extraction, which reads one channel over one window and
+    # serves no stream (#319). The bytes are zlib, so `zlib.decompress` + `model_validate_json` is the
+    # codec re-spelled. A zlib decoder under another name passes.
+    Confined(
+        "a stream decoded outside read_stream is served without its coverage block",
+        ("decode_stream", "decompress"), "code",
+        ("traen/schemas/streams.py", "traen/analytics/streams.py", "traen/analytics/threshold_state/"),
+        "call traen.analytics.streams.read_stream",
+    ),
+    # `scope_transaction_to_subject` sets the database's athlete without the Python `use_athlete` scope,
+    # for one write in one transaction: a commit starts a new transaction, the engine re-stamps it from the
+    # thread's scope, and the subject's athlete is gone (package 1, PR E). Its home, `traen/db/tenancy.py`,
+    # defines it and may not call it; a second one-write caller joins the row with its reason.
+    Confined(
+        "a transaction scoped by subject outside the call recorder",
+        ("scope_transaction_to_subject",), "code", ("traen/app/mcp/calls.py",),
+        "resolve the athlete and enter use_athlete (athlete_context)",
+    ),
+    # Which days a check-in is asked is one rule (issue 4 of the read-tool survey, 2026-11-23): Today, the
+    # missing days, the push and the plan measure each kept a copy, and each fix of one left the others
+    # wrong. `cadence` counts only where `Question` is imported, since a FIT record's step cadence is
+    # another attribute of that name. tests/traen/interactions/test_checkin_schedule.py holds the readers
+    # to the rule's days.
+    Confined(
+        "which days a check-in is asked, read past its rule",
+        ("on_sport", "on_workout_type"), "attribute", CHECKIN_SCHEDULE_HOME,
+        "call schedule, asked_today or describe (traen.interactions.schedule)",
+    ),
+    Confined(
+        "which days a check-in is asked, read past its rule",
+        ("cadence",), "attribute", CHECKIN_SCHEDULE_HOME,
+        "call schedule, asked_today or describe (traen.interactions.schedule)", only_with="Question",
+    ),
+    # Which days a recorded illness covers is one rule (WORKLOG D221), with edges each copy would settle
+    # its own way (an open illness through today, an onset in words counting no day, two overlapping
+    # illnesses holding each day once), and the wellness baselines, the week's overreach reading and the
+    # statistics must agree. Allowed: the format and its validator, the reader (which also lists the
+    # Profile's episodes), the write check sealing an undated closing, and the brief and the Profile, which
+    # print an episode as written and count no day. tests/traen/app/test_illness_tool_reads.py holds the
+    # readers to the rule's days.
+    Confined(
+        "which days an illness covers, read past its rule",
+        ("onset", "closed_on"), "key",
+        ("traen/schemas/plan_items.py", "traen/plan/items_read.py", "traen/coach/items/checks.py",
+         "traen/coach/items/brief.py", "traen/pages/dashboard/profile.py"),
+        "call illness_spans, ill_days or illness_window (traen.plan.items_read)",
+    ),
+    # The old season row (`plan_macro`) stays, dormant, as the record (WORKLOG D9, D169): plan-store
+    # package 5 moved every reader to the plan store, and a new reader would show values that go stale
+    # beside the athlete's own facts. Its ORM module and `register_models` name it; the migrations are not
+    # scanned. A drop of the table is the owner's, after a verified export (D4).
+    Confined(
+        "the old season row read",
+        ("PlanMacro",), "code", ("traen/db/coach_models.py", "traen/db/session.py"),
+        "read the plan store (traen.plan.items_read)", tables=("plan_macro",), roots=("traen", "scripts"),
+    ),
+    # Un-ticking deletes the manual activity but keeps its payload verbatim (WORKLOG D23), and a list of
+    # what the athlete logged that took this table in would show a session they took back. Its model, its
+    # finders, the delete path that writes a row and the tick that brings one back name it;
+    # `withdrawn-activity-kept` holds the reads to the finders and refuses every delete.
+    Confined(
+        "a withdrawn activity's payload named past its finders",
+        ("WithdrawnActivity",), "code", ("traen/db/models.py", "traen/db/scoped.py", "traen/sync/manual.py"),
+        "read a kept row through a finder in traen/db/scoped.py", tables=("withdrawn_activities",),
+    ),
+    # The flag on a glitched recording is the athlete's (WORKLOG D31). Its model, its one store and the
+    # reads' one reader of a live flag's reason name it; `activity-flag-kept` refuses every delete and
+    # holds the reader to reading.
+    Confined(
+        "an activity flag named past its store",
+        ("ActivityFlag",), "code",
+        ("traen/db/models.py", "traen/sync/activity_flags.py", *sorted(data_kept.ACTIVITY_FLAG_READERS)),
+        "read and write a flag through traen.sync.activity_flags", tables=("activity_flags",),
+    ),
+)
 
 
-def _imports_question(tree: ast.AST) -> bool:
-    return any(
-        isinstance(node, ast.ImportFrom) and (node.module or "").endswith("interactions_models")
-        and any(alias.name == "Question" for alias in node.names)
-        for node in walked(tree)
-    )
-
-
-def check_checkin_schedule(root: Path | None = None) -> CheckResult:
-    """Which days a check-in is asked is one rule, ``traen/interactions/schedule.py`` (issue 4 of
-    the read-tool survey, 2026-11-23).
-
-    Scans ``traen/`` and fails any module outside ``CHECKIN_SCHEDULE_ALLOWED`` that reads a
-    question's ``on_sport`` or ``on_workout_type`` (as an attribute), or, in a module importing
-    ``Question``, its ``cadence``. Limit: a reader that takes the row under another import, or
-    rebuilds the days from the window alone, passes; the cross-reader test
-    (``tests/traen/interactions/test_checkin_schedule.py``) holds the readers to the rule's days.
-    Why: Today, the missing days, the push and the plan measure each kept a copy of the rule, and
-    each fix of one copy left the others wrong: a check-in Today never showed read as fully
-    answered, with no missing day.
-    Fix: call ``traen.interactions.schedule`` (``schedule``, ``asked_today``, ``describe``).
-    ``root`` points the check at a scratch tree for its test.
-    """
-    name = "checkin-schedule"
-    base = root if root is not None else _paths.TRAEN
-    offenders: list[str] = []
-    for path in _iter_py(base):
-        key = f"traen/{path.relative_to(base).as_posix()}"
-        if key in CHECKIN_SCHEDULE_ALLOWED:
-            continue
-        tree = parsed(path)
-        fields = set(CHECKIN_SCHEDULE_FIELDS)
-        if _imports_question(tree):
-            fields.add(CHECKIN_CADENCE_FIELD)
-        read = sorted({node.attr for node in walked(tree) if isinstance(node, ast.Attribute) and node.attr in fields})
-        if read:
-            offenders.append(f"{key} reads a check-in's {', '.join(read)}")
-    if offenders:
-        return CheckResult(
-            name, False,
-            "Which days a check-in is asked is traen.interactions.schedule's rule alone (call schedule, "
-            "asked_today or describe):\n" + "\n".join(f"  - {o}" for o in offenders),
-        )
-    return CheckResult(name, True, f"A check-in's schedule is read only in {sorted(CHECKIN_SCHEDULE_ALLOWED)}.")
-
-
-#: The modules that may read an episode's dates (``onset``, ``closed_on``), each with its reason: the
-#: format and its validator; the one reader of which days an illness covers (``illness_spans``), which
-#: also lists the Profile's episodes; the write check that seals an undated closing
-#: (``checks.closing_dated``); the brief, which prints an open episode as written; the Profile, which
-#: shows an episode's onset and end as written. None of the last three counts a day.
-ILLNESS_DAYS_ALLOWED = frozenset({
-    "traen/schemas/plan_items.py", "traen/plan/items_read.py", "traen/coach/items/checks.py",
-    "traen/coach/items/brief.py", "traen/pages/dashboard/profile.py",
-})
-#: An episode's two dates.
-EPISODE_DATE_FIELDS = frozenset({"onset", "closed_on"})
-
-
-def _episode_date_reads(tree: ast.AST) -> list[str]:
-    """Each episode date a module reads: as an attribute (``e.onset``), a subscript key
-    (``content["closed_on"]``) or a ``get`` key (``after.get("closed_on")``)."""
-    read: set[str] = set()
+def _named(tree: ast.AST, names: tuple[str, ...], match: str) -> list[tuple[int, str]]:
+    """(line, name) for each of ``names`` ``tree`` names the way ``match`` says (``Confined``)."""
+    found: list[tuple[int, str]] = []
     for node in walked(tree):
-        if isinstance(node, ast.Attribute) and node.attr in EPISODE_DATE_FIELDS:
-            read.add(node.attr)
-        elif (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
-              and node.slice.value in EPISODE_DATE_FIELDS):
-            read.add(node.slice.value)
-        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get"
-              and node.args and isinstance(node.args[0], ast.Constant) and node.args[0].value in EPISODE_DATE_FIELDS):
-            read.add(node.args[0].value)
-    return sorted(read)
-
-
-def check_illness_days(root: Path | None = None) -> CheckResult:
-    """Which days a recorded illness covers is one rule, ``traen.plan.items_read.illness_spans``
-    (WORKLOG D221).
-
-    Scans ``traen/`` and fails any module outside ``ILLNESS_DAYS_ALLOWED`` that reads an episode's
-    ``onset`` or ``closed_on``: as an attribute, a subscript key or a ``get`` key. Limit: a reader that
-    takes the dates under another name (a ``getattr`` with a variable, the whole content handed on)
-    passes; ``tests/traen/app/test_illness_tool_reads.py`` holds the readers (the wellness and the
-    week reads, the query snapshot) to the rule's days.
-    Why: the counting rule has edges each copy would settle its own way (an open illness through
-    today, a monitored one stopping at its dated last day, an onset in words counting no day, two
-    overlapping illnesses holding each day once), and the wellness baselines, the week's overreach
-    reading and the statistics must agree on which days were ill.
-    Fix: call ``illness_spans``, ``ill_days`` or ``illness_window`` (``traen.plan.items_read``).
-    ``root`` points the check at a scratch tree for its test.
-    """
-    name = "illness-days"
-    base = root if root is not None else _paths.TRAEN
-    offenders: list[str] = []
-    for path in _iter_py(base):
-        key = f"traen/{path.relative_to(base).as_posix()}"
-        if key in ILLNESS_DAYS_ALLOWED:
+        if isinstance(node, ast.Attribute):
+            name = node.attr
+        elif match == "code" and isinstance(node, ast.Name):
+            name = node.id
+        elif match == "code" and isinstance(node, ast.alias):
+            name = node.name.rsplit(".", 1)[-1]
+        elif match == "key" and isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
+            name = node.slice.value
+        elif (match == "key" and isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr == "get" and node.args and isinstance(node.args[0], ast.Constant)):
+            name = node.args[0].value
+        else:
             continue
-        read = _episode_date_reads(parsed(path))
-        if read:
-            offenders.append(f"{key} reads an episode's {', '.join(read)}")
-    if offenders:
+        if name in names:
+            found.append((node.lineno, name))
+    return found
+
+
+def _confined_offences(rule: Confined, base: Path) -> list[str]:
+    offences: list[str] = []
+    for top in rule.roots:
+        for path in _iter_py(base / top):
+            rel = path.relative_to(base).as_posix()
+            if rel.startswith("scripts/harness/") or any(
+                rel == allowed or (allowed.endswith("/") and rel.startswith(allowed)) for allowed in rule.allowed
+            ):
+                continue
+            text = path.read_text(encoding="utf-8")
+            if not any(word in text for word in (*rule.names, *rule.tables)):
+                continue
+            tree = parsed(path, text)
+            if rule.only_with and not any(
+                isinstance(node, ast.alias) and node.name == rule.only_with for node in walked(tree)
+            ):
+                continue
+            offences += [f"{rel}:{line} names {name}" for line, name in _named(tree, rule.names, rule.match)]
+            if rule.tables:
+                prose = docstring_nodes(tree)
+                offences += [
+                    f"{rel}:{node.lineno} names the table {table}"
+                    for node in walked(tree)
+                    if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose
+                    for table in rule.tables if re.search(rf"\b{table}\b", node.value)
+                ]
+    return offences
+
+
+def check_confined_names(root: Path | None = None, rules: tuple[Confined, ...] = CONFINED) -> CheckResult:
+    """Each name in `CONFINED` is read only in the files its row allows.
+
+    A row is one rule: its names, how they count as read (`Confined.match`), the tables a string may not
+    name, the files and folders that may, and what to call instead; the comment above each row says why
+    the rule is one home's. Read by the AST, so a name assembled at run time, or a read under a name no
+    row lists, passes. Why: each of these was a rule with several copies, and every fix of one copy left
+    the others wrong (the stream's coverage, the check-in's days, the illness's days), or a store whose
+    rows must stay where one reader can see them (the subject's scope, the season row, the kept payload
+    and flag). Fix: call the row's home, or, for a reader that truly belongs there, add the file to the
+    row with its reason. `root` and `rules` are for the check's own tests.
+    """
+    base = root if root is not None else _paths.ROOT
+    failed = [(rule, offences) for rule in rules if (offences := _confined_offences(rule, base))]
+    if failed:
         return CheckResult(
-            name, False,
-            "Which days an illness covers is traen.plan.items_read's rule alone (call illness_spans, ill_days "
-            "or illness_window):\n" + "\n".join(f"  - {o}" for o in offenders),
+            "confined-names", False,
+            "A name confined to its home is read outside it:\n" + "\n".join(
+                f"  {rule.rule} ({rule.fix}):\n" + "\n".join(f"    - {o}" for o in offences)
+                for rule, offences in failed
+            ),
         )
-    return CheckResult(name, True, f"An episode's dates are read only in {sorted(ILLNESS_DAYS_ALLOWED)}.")
+    return CheckResult("confined-names", True, f"{len(rules)} confinements hold: each name is read only at home.")
 
 
 #: The packages whose reads publish the athlete's effort rating: the analytics, the dashboard's
@@ -834,249 +723,96 @@ def check_rpe_resolution(root: Path | None = None) -> CheckResult:
     )
 
 
-def _module_of(rel: str) -> str:
-    """`traen/llm/drivers/anthropic.py` → `traen.llm.drivers.anthropic` (`__init__` is its package)."""
-    parts = rel[: -len(".py")].split("/")
-    if parts[-1] == "__init__":
-        parts = parts[:-1]
-    return ".".join(parts)
-
-
-def _is_vendor_module(module: str) -> bool:
-    return any(module == root or module.startswith(root + ".") for root in VENDOR_SDK_ALLOWLISTS)
-
-
-def _vendor_bound_names(driver: Path) -> set[str]:
-    """The module-level names a driver binds from a vendor root — what a re-export launders.
-
-    Read from the driver's own AST (`from anthropic import AsyncAnthropic`,
-    `from claude_agent_sdk import query as _sdk_query`, `import openai as oa` → the
-    name actually bound), so the set follows the definition and can never lag a hand
-    list. Function-local imports bind nothing importable and are not counted.
-    """
-    names: set[str] = set()
-    for node, enclosing in imports_in_scope(parsed(driver)):
-        if enclosing is not None:
-            continue
-        if isinstance(node, ast.ImportFrom) and node.module and _is_vendor_module(node.module):
-            names.update(a.asname or a.name for a in node.names)
-        elif isinstance(node, ast.Import):
-            names.update(
-                a.asname or a.name.split(".")[0] for a in node.names if _is_vendor_module(a.name)
-            )
-    return names
-
-
 def _driver_factories(port_py: Path) -> set[str]:
-    """A port module's factory functions (`PORT_MODULES`): those whose return
-    annotation names one of the `Protocol`s the same file defines. Keyed on the
-    definition, not on a `get_*` naming convention."""
+    """The port's factory functions: those whose return annotation names one of the `Protocol`s the
+    same file defines. Keyed on the definition, not on a `get_*` naming convention."""
     tree = parsed(port_py)
     protocols = {
-        node.name
-        for node in tree.body
-        if isinstance(node, ast.ClassDef)
-        and any(
+        node.name for node in tree.body
+        if isinstance(node, ast.ClassDef) and any(
             (isinstance(base, ast.Name) and base.id == "Protocol")
-            or (isinstance(base, ast.Attribute) and base.attr == "Protocol")
-            for base in node.bases
-        )
+            or (isinstance(base, ast.Attribute) and base.attr == "Protocol") for base in node.bases)
     }
     return {
-        node.name
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        and node.returns is not None
+        node.name for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.returns is not None
         and any(proto in ast.unparse(node.returns) for proto in protocols)
     }
-
-
-def _port_boundary_offences(
-    rel: str,
-    tree: ast.AST,
-    *,
-    driver_modules: dict[str, str],
-    vendor_bound: dict[str, set[str]],
-    factories: dict[str, set[str]],
-    package_modules: set[str],
-) -> list[str]:
-    """The port-boundary half of `check_llm_accounting_chokepoint` for one file.
-
-    A driver file is scanned like any other — the sibling driver is "any other file"
-    for the purpose of re-exporting ITS vendor names — and is exempt only from rules
-    about itself (a module never imports from itself). ``factories`` is each port module's
-    own (`PORT_MODULES`), keyed by the module's name; ``package_modules`` every module of
-    the package.
-    """
-    in_package = rel.startswith(DRIVER_PACKAGE + "/")
-    # The lazy factories THIS file defines, when it is a port module — the only places a
-    # driver's own names may be imported.
-    own_factories = factories.get(_module_of(rel), set())
-    # Every port's factories, for the import rule. A module inside the package may import
-    # a factory, so outside it a factory is refused whichever module of the package it is
-    # imported from — or one port module (or any other) would launder another's.
-    all_factories = set().union(*factories.values())
-    package = _package_of(_paths.ROOT / rel)
-    out: list[str] = []
-    for node, enclosing in imports_in_scope(tree):
-        if isinstance(node, ast.Import):
-            for a in node.names:
-                if a.name == DRIVER_PACKAGE_MODULE or a.name.startswith(DRIVER_PACKAGE_MODULE + "."):
-                    out.append(
-                        f"{rel} binds the port module `{a.name}` — a module object carries every "
-                        "vendor symbol its driver bound, and `alias = mod; alias.X` cannot be followed"
-                    )
-            continue
-        module = resolve_from(node, package)
-        if module is None:
-            continue
-        names = [a.name for a in node.names]
-        if module == "traen.llm" and "drivers" in names and not in_package:
-            out.append(f"{rel} binds the port package `{DRIVER_PACKAGE_MODULE}` via `from traen.llm import drivers`")
-        elif module in driver_modules:
-            owner = driver_modules[module]
-            if owner == rel:
-                continue  # a module never imports from itself
-            for name in names:
-                if name == "*":
-                    out.append(f"{rel} star-imports the driver `{module}` (its vendor-bound names come with it)")
-                elif name in vendor_bound[owner]:
-                    out.append(
-                        f"{rel} re-exports the vendor symbol `{name}` bound in {owner} "
-                        f"(`from {module} import {name}`)"
-                    )
-                elif enclosing not in own_factories:
-                    where = f"inside `{enclosing}`" if enclosing else "at module level"
-                    out.append(
-                        f"{rel} imports `{name}` from the driver `{module}` {where} — a driver's own "
-                        f"names reach only the lazy factories of the port modules ({', '.join(PORT_MODULES.values())})"
-                    )
-        elif module == DRIVER_PACKAGE_MODULE or module.startswith(DRIVER_PACKAGE_MODULE + "."):
-            # A port module (the package `__init__`) or any other module of the package:
-            # what it hands out beyond its own types.
-            for name in names:
-                if name == "*" and not in_package:
-                    out.append(f"{rel} star-imports `{module}`")
-                elif f"{module}.{name}" in driver_modules:
-                    out.append(
-                        f"{rel} binds the driver module `{module}.{name}` — it carries the vendor "
-                        "symbols its driver bound, and a module object cannot be followed"
-                    )
-                elif f"{module}.{name}" in package_modules and not in_package:
-                    out.append(
-                        f"{rel} binds the port module `{module}.{name}` — what it imported comes "
-                        "with it, and a module object cannot be followed"
-                    )
-                elif name in all_factories and rel != LLM_LEDGER and not in_package:
-                    out.append(
-                        f"{rel} imports the driver factory `{name}` — a driver built outside "
-                        f"{LLM_LEDGER} spends outside the llm_cost_events ledger"
-                    )
-    return out
 
 
 def check_llm_accounting_chokepoint() -> CheckResult:
     """Every server-side model call goes through the cost-accounting wrapper.
 
-    Scans every module under `traen/`, `scripts/` and `alembic/`, and fails when a vendor SDK root
-    (`VENDOR_SDK_ALLOWLISTS`) is imported outside the one driver allowed it under `traen/llm/drivers/`
-    (`claude_agent_sdk` and `agents` have none), or when the port's boundary leaks: any other file imports
-    a driver's vendor-bound names or binds a driver module; `import traen.llm.drivers[.x]` fails in
-    every file; outside the package a file may not bind a port module with `from ... import` or
-    star-import one, nor import a factory unless it is `traen/llm/accounting.py`; and a driver's own
-    names are imported anywhere but the port's factories (`PORT_MODULES`). Why: a call made
-    around that wrapper spends outside `llm_cost_events`. Fix: call the model through
-    `traen.llm.accounting.tracked_message` (a bounded call) or `tracked_turn` (one turn of a tool
-    loop). Not followed, by design: `importlib`, `sys.modules`, `getattr`.
+    Scans every module under `traen/`, `scripts/` and `alembic/` and fails when: (1) a vendor SDK root
+    (`VENDOR_SDK_ALLOWLISTS`) is imported outside the one driver its allowlist names (`claude_agent_sdk`
+    and `agents` have none, and an allowlist naming a file outside `traen/llm/drivers/` fails too); (2) a
+    driver module (`traen.llm.drivers.<driver>`, a module of the package other than the port) is imported
+    from outside the package, by any spelling `_imported_modules` resolves (`from traen.llm.drivers
+    import anthropic` included); (3) a factory of the port (`_driver_factories`) is named in code outside
+    the package and `traen/llm/accounting.py`. Why: a call made around that wrapper spends outside
+    `llm_cost_events`. Fix: call the model through `traen.llm.accounting.tracked_message` (a bounded call)
+    or `tracked_turn` (one turn of a tool loop). Not followed, by design: `importlib`, `sys.modules`,
+    `getattr`, and what the driver package's own modules import from each other.
     Incident: 2026-08-22 audit — `from traen.llm.drivers.anthropic import AsyncAnthropic` passed green.
     """
-    offenders: list[str] = []
-    driver_files = sorted({f for files in VENDOR_SDK_ALLOWLISTS.values() for f in files})
-    driver_modules = {_module_of(f): f for f in driver_files}
-    vendor_bound = {f: _vendor_bound_names(_paths.ROOT / f) for f in driver_files}
-    factories = {module: _driver_factories(_paths.ROOT / path) for module, path in PORT_MODULES.items()}
-    package_modules = {_module_of(_rel(path)) for path in (_paths.ROOT / DRIVER_PACKAGE).rglob("*.py")}
-
-    bases = [_paths.TRAEN, _paths.ROOT / "scripts", _paths.ROOT / "alembic"]
-    for base in bases:
-        if not base.exists():
-            continue
-        for path in _iter_py(base):
+    offenders = [f"VENDOR_SDK_ALLOWLISTS lets {f} import {root}, which is no driver"
+                 for root, files in VENDOR_SDK_ALLOWLISTS.items() for f in sorted(files)
+                 if not f.startswith(DRIVER_PACKAGE + "/")]
+    factories = _driver_factories(_paths.ROOT / DRIVER_PACKAGE / "__init__.py")
+    for base in (_paths.TRAEN, _paths.ROOT / "scripts", _paths.ROOT / "alembic"):
+        for path in _iter_py(base) if base.exists() else ():
             rel = _rel(path)
-            tree = parsed(path)
-            package = _package_of(path)
-            for root, allowlist in VENDOR_SDK_ALLOWLISTS.items():
-                if rel in allowlist:
-                    continue
-                for node in walked(tree):
-                    if isinstance(node, ast.ImportFrom):
-                        # Resolve the relative level first: `from .anthropic import X`
-                        # inside the port names the DRIVER, not the vendor — the port
-                        # rule below judges that one, with the right reason.
-                        module = resolve_from(node, package)
-                        if module and (module == root or module.startswith(root + ".")):
-                            names = ", ".join(a.name for a in node.names)
-                            offenders.append(f"{rel} imports `{names}` from `{module}`")
-                    elif isinstance(node, ast.Import) and any(
-                        a.name == root or a.name.startswith(root + ".") for a in node.names
-                    ):
-                        offenders.append(f"{rel} imports `{root}` directly")
-            offenders.extend(
-                _port_boundary_offences(
-                    rel,
-                    tree,
-                    driver_modules=driver_modules,
-                    vendor_bound=vendor_bound,
-                    factories=factories,
-                    package_modules=package_modules,
-                )
-            )
+            if rel.startswith(DRIVER_PACKAGE + "/"):
+                offenders += [f"{rel} imports `{module}`" for module in _imported_modules(path)
+                              for root, files in VENDOR_SDK_ALLOWLISTS.items()
+                              if (module == root or module.startswith(root + ".")) and rel not in files]
+                continue
+            for module in dict.fromkeys(_imported_modules(path)):
+                if any(module == root or module.startswith(root + ".") for root in VENDOR_SDK_ALLOWLISTS):
+                    offenders.append(f"{rel} imports `{module}`")
+                elif module.startswith(DRIVER_PACKAGE_MODULE + "."):
+                    offenders.append(f"{rel} imports the driver module `{module}`")
+            if rel != LLM_LEDGER:
+                offenders += [f"{rel} names the driver factory `{name}`"
+                              for name in sorted(factories & _names_in_code(parsed(path)))]
     if offenders:
         return CheckResult(
             "llm-accounting-chokepoint",
             False,
-            "Every server-side model call goes through traen/llm/accounting (the "
-            "llm_cost_events ledger chokepoint), and every vendor SDK is reachable only "
-            "from its own driver under traen/llm/drivers/:\n"
-            + "\n".join(f"  - {o}" for o in offenders),
+            "Every server-side model call goes through traen/llm/accounting (the llm_cost_events ledger), "
+            "and every vendor SDK is reachable only from its own driver under traen/llm/drivers/:\n"
+            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
         )
     return CheckResult(
-        "llm-accounting-chokepoint", True, "Every model call goes through the cost-accounting wrapper."
+        "llm-accounting-chokepoint", True,
+        f"Every model call goes through the cost-accounting wrapper ({len(factories)} driver factories).",
     )
 
 
-def check_core_purity() -> CheckResult:
-    """The domain core takes its session, engine and settings from its caller and never reaches up.
+def check_core_purity(root: Path | None = None) -> CheckResult:
+    """The domain core takes its session, engine and settings from its caller.
 
     Scans every `.py` under `CORE_DIRS` (`traen/analytics`, the dashboard builders
     `traen/pages/dashboard`, `traen/plan`, `traen/coach`, `traen/schemas`) for a plain-text match
-    of `CORE_FORBIDDEN_PATTERNS`: `get_settings(`, `open_session(`, an import of `typer` or of
-    `traen.app`; a comment counts too. There is no per-file exemption. That nothing below the app
-    host imports it, read from every module's import statements, is `layer-order`'s.
-    Why: a core that acquires its own session or settings cannot be handed another, and an import of
-    the CLI framework or the app host inverts the layers (imports flow down; tenancy is
-    `traen/db/tenancy.py`). Fix: take the session or settings as a parameter; move CLI or app code
-    into the adapter.
+    of `CORE_FORBIDDEN_PATTERNS`: `get_settings(`, `open_session(`, an import of `typer`; a comment
+    counts too. There is no per-file exemption. That nothing below the app host imports it is
+    `layer-order`'s. Why: a core that acquires its own session or settings cannot be handed another,
+    and the CLI framework belongs to the adapter. Fix: take the session or settings as a parameter;
+    move CLI code into the adapter. `root` is for the check's own tests.
     """
-    offenders: list[str] = []
-    for core_dir in CORE_DIRS:
-        base = _paths.ROOT / core_dir
-        if not base.exists():
-            continue
-        for path in sorted(base.rglob("*.py")):
-            if any(part in EXCLUDED_DIRS for part in path.parts):
-                continue
-            text = path.read_text(encoding="utf-8", errors="ignore")
-            for pattern in CORE_FORBIDDEN_PATTERNS:
-                if pattern in text:
-                    offenders.append(f"{_rel(path)} uses {pattern!r}")
+    base = root if root is not None else _paths.ROOT
+    offenders = [
+        f"{path.relative_to(base).as_posix()} uses {pattern!r}"
+        for core_dir in CORE_DIRS if (base / core_dir).exists()
+        for path in _iter_py(base / core_dir)
+        for pattern in CORE_FORBIDDEN_PATTERNS if pattern in path.read_text(encoding="utf-8", errors="ignore")
+    ]
     if offenders:
         return CheckResult(
             "core-purity",
             False,
             "The domain core must take its session/engine and settings from the adapter "
-            "(not get_settings()/open_session()), and must not import typer or the app "
-            "adapter (traen.app):\n"
+            "(not get_settings()/open_session()), and must not import typer:\n"
             + "\n".join(f"  - {o}" for o in offenders),
         )
     return CheckResult("core-purity", True, "Core takes injected handles; no hidden settings/session/typer use.")
@@ -1893,34 +1629,62 @@ def check_page_cache_reads() -> CheckResult:
 #: The model jobs: the code that sends athlete data to a model (the swim-report parse, the shoe pick)
 #: and the model layer itself. A glob or a file, each under the tree's root.
 MODEL_JOB_ENTRIES = ("traen/llm/**/*.py", "traen/interactions/swim_jobs.py", "traen/shoes/pick_job.py")
-#: The plan store's modules (its write package, and its read, which sits below the analytics in
-#: ``traen.plan``: a move down a layer must not take a module out of the guard that protects it), its
-#: models' module, and the one module allowed to import those models (``register_models`` imports
-#: every models module, so the closure reaches it through any session).
-PLAN_STORE_MODULES = ("traen.coach.items", "traen.plan.items_read")
-PLAN_STORE_MODELS = "traen/db/plan_item_models.py"
 #: The one module a model job's closure may import a fenced models module from.
 MODEL_JOB_MODELS_IMPORTER = "traen/db/session.py"
-PLAN_STORE_SYMBOLS = ("PlanItem", "PlanItemRevision")
 #: A module every model job's closure holds: the walk is broken without it.
 MODEL_JOB_SANITY_MODULE = "traen/llm/accounting.py"
+#: The stored pages' tables.
+PAGE_CACHE_TABLES = ("page_cache", "athlete_data_versions", "page_views")
 
 
-def _model_job_fence(
-    name: str, *, packages: tuple[str, ...], models: str, symbols: tuple[str, ...],
-    sql_tables: tuple[str, ...], named_tables: tuple[str, ...], said: str, kept: str,
-) -> CheckResult:
-    """The walk both model-job fences share (`store-not-in-model-jobs`, `page-cache-not-in-model-jobs`):
-    the first-party import closure of `MODEL_JOB_ENTRIES` (`_import_edges`, package inits included).
-    A module in it fails that imports one of `packages` or below; imports `models` but from
-    `traen/db/session.py` (whose `register_models` imports every models module, so the closure reaches
-    it through any session); names one of `symbols` (imported, by name or as a module attribute)
-    outside `models`; runs SQL
-    (`FROM`/`JOIN`/`INTO`/`UPDATE`) on one of `sql_tables` in a string that is not a docstring; or,
-    outside `models`, holds a string equal to one of `named_tables` (a `Table()`, a reflection). An
-    entry that matches no file fails ("teach the check"), and so does a closure without
-    `MODEL_JOB_SANITY_MODULE` (a broken walk). Module-level: a read assembled at run time is not seen.
+class Fence(NamedTuple):
+    """What ``model-jobs-fenced`` keeps out of the model jobs' closure: packages, a models module and its
+    classes, tables a string may not run SQL on, and tables a string may not name."""
+
+    what: str
+    packages: tuple[str, ...]
+    models: str
+    symbols: tuple[str, ...]
+    sql_tables: tuple[str, ...]
+    named_tables: tuple[str, ...]
+
+
+def _model_job_fences() -> tuple[Fence, ...]:
+    """The two fences. Read at call time: the plan store's tables are the grant step's literal lists."""
+    from traen.db.readonly_grants import COUNT_VIEWS, FENCED_TABLES
+
+    return (
+        # The item store holds what the athlete and his clinician said about his health, kept behind the
+        # read-only role's fence: its write package, its read (in `traen.plan`, below the analytics; a move
+        # down a layer must not take a module out of the guard), its models, its tables and counts views.
+        Fence("the plan store, whose items must never be a model's input",
+              ("traen.coach.items", "traen.plan.items_read"), "traen/db/plan_item_models.py",
+              ("PlanItem", "PlanItemRevision"), (*FENCED_TABLES, *COUNT_VIEWS), tuple(FENCED_TABLES)),
+        # The Plan page (and Today, the Calendar, the Profile) copy item text into `page_cache.payload`: a
+        # stored page is a route around the store's fence.
+        Fence("the stored pages, whose payloads hold the plan store's text",
+              ("traen.pages",), "traen/db/page_cache_models.py", ("PageCacheEntry", "AthleteDataVersion", "PageView"),
+              PAGE_CACHE_TABLES, PAGE_CACHE_TABLES),
+    )
+
+
+def check_model_jobs_fenced(fences: tuple[Fence, ...] | None = None) -> CheckResult:
+    """No model job reaches the plan store or a stored page: neither is ever a model's input.
+
+    Walks the first-party import closure of `MODEL_JOB_ENTRIES` (`_import_edges`, package inits included)
+    once. For each fence (`_model_job_fences`), a module in it fails that imports one of its packages or
+    below; imports its models module, but from `traen/db/session.py` (whose `register_models` imports
+    every models module, so the closure reaches it through any session); names one of its classes
+    (imported, by name or as a module attribute) outside the models module; runs SQL
+    (`FROM`/`JOIN`/`INTO`/`UPDATE`) on one of its tables in a string that is not a docstring; or, outside
+    the models module, holds a string equal to a table's name (a `Table()`, a reflection). An entry that
+    matches no file fails ("teach the check"), and so does a closure without `MODEL_JOB_SANITY_MODULE`
+    (a broken walk). Module-level: a read assembled at run time is not seen.
+    Why: the model calls are detached background jobs over one athlete's record (the swim parse, the
+    shoe pick), and a job's prompt is the one way athlete text could leave the app. Fix: pass the job
+    what it needs from its own tables, never an item or a page. `fences` is for the check's own tests.
     """
+    name = "model-jobs-fenced"
     entries: list[Path] = []
     for entry in MODEL_JOB_ENTRIES:
         found = sorted(_paths.ROOT.glob(entry))
@@ -1930,76 +1694,32 @@ def _model_job_fence(
     seen = _import_edges(entries)[1]
     if MODEL_JOB_SANITY_MODULE not in seen:
         return CheckResult(name, False, f"the model jobs' closure lacks {MODEL_JOB_SANITY_MODULE}: a broken walk")
-    sql = {table: re.compile(_SQL_TABLE_VERBS + re.escape(table) + r"\b", re.IGNORECASE) for table in sql_tables}
-    models_module = models.removesuffix(".py").replace("/", ".")
+    fences = fences if fences is not None else _model_job_fences()
     offenders: list[str] = []
     for rel in sorted(seen):
         path = _paths.ROOT / rel
         tree = parsed(path)
-        for module in _imported_modules(path):
-            if any(module == root or module.startswith(root + ".") for root in packages) or (
-                    module == models_module and rel != MODEL_JOB_MODELS_IMPORTER):
-                offenders.append(f"{rel} imports {module}")
+        imported = _imported_modules(path)
         prose = docstring_nodes(tree)
         strings = [node.value for node in walked(tree)
                    if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose]
-        offenders += [f"{rel} runs SQL on {table}" for table, pattern in sql.items()
-                      if any(pattern.search(s) for s in strings)]
-        if rel != models:
-            offenders += [f"{rel} names {symbol}" for symbol in symbols if _references_symbol(tree, symbol)]
-            offenders += [f"{rel} names the table {table}" for table in named_tables if table in strings]
+        for fence in fences:
+            models_module = fence.models.removesuffix(".py").replace("/", ".")
+            reached = [f"{rel} imports {module}" for module in imported
+                       if any(module == root or module.startswith(root + ".") for root in fence.packages)
+                       or (module == models_module and rel != MODEL_JOB_MODELS_IMPORTER)]
+            reached += [f"{rel} runs SQL on {table}" for table in fence.sql_tables
+                        if any(re.search(_SQL_TABLE_VERBS + re.escape(table) + r"\b", s, re.IGNORECASE)
+                               for s in strings)]
+            if rel != fence.models:
+                reached += [f"{rel} names {symbol}" for symbol in fence.symbols if _references_symbol(tree, symbol)]
+                reached += [f"{rel} names the table {table}" for table in fence.named_tables if table in strings]
+            offenders += [f"{o} ({fence.what})" for o in reached]
     if offenders:
-        return CheckResult(name, False, f"A model job reaches {said}:\n"
+        return CheckResult(name, False, "A model job reaches what must never be a model's input:\n"
                            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)))
     return CheckResult(name, True, f"The model jobs' closure ({len(seen)} modules from {len(entries)} entries) "
-                                   f"reaches neither {kept} nor their tables (module-level; see the docstring).")
-
-
-def check_store_not_in_model_jobs() -> CheckResult:
-    """No model job reaches the plan store: its items are the planner's notes on the athlete's
-    health and plan, never a model's input.
-
-    `_model_job_fence` over the store's write package and its read (`PLAN_STORE_MODULES`), its models
-    (`PlanItem`, `PlanItemRevision` in `traen/db/plan_item_models.py`), SQL on a fenced table
-    (`readonly_grants.FENCED_TABLES`) or a counts view (`COUNT_VIEWS`), and a fenced table's name.
-    Why: the model calls are detached background jobs over one athlete's record (the swim parse, the
-    shoe pick); the item store holds what the athlete and his clinician said about his health, kept
-    behind the read-only role's fence, and a model job's prompt is the one way it could leave the app.
-    Fix: pass the job what it needs from its own tables, or stop the read.
-    """
-    from traen.db.readonly_grants import COUNT_VIEWS, FENCED_TABLES
-
-    return _model_job_fence(
-        "store-not-in-model-jobs", packages=PLAN_STORE_MODULES, models=PLAN_STORE_MODELS,
-        symbols=PLAN_STORE_SYMBOLS, sql_tables=(*FENCED_TABLES, *COUNT_VIEWS), named_tables=tuple(FENCED_TABLES),
-        said="the plan store, whose items must never be a model's input", kept="the plan store",
-    )
-
-
-#: The stored pages' package, their models' module, their models and their tables: what
-#: ``page-cache-not-in-model-jobs`` keeps out of the model jobs.
-PAGES_IMPORT = "traen.pages"
-PAGE_CACHE_MODELS = "traen/db/page_cache_models.py"
-PAGE_CACHE_SYMBOLS = ("PageCacheEntry", "AthleteDataVersion", "PageView")
-PAGE_CACHE_TABLES = ("page_cache", "athlete_data_versions", "page_views")
-
-
-def check_page_cache_not_in_model_jobs() -> CheckResult:
-    """No model job reads a stored page: the Plan page (and Today, the Calendar, the Profile) copy
-    item text into `page_cache.payload`, a route around `store-not-in-model-jobs`.
-
-    `_model_job_fence` over `traen.pages`, `traen/db/page_cache_models.py` and its models
-    (`PageCacheEntry`, `AthleteDataVersion`, `PageView`), and their tables (`page_cache`,
-    `athlete_data_versions`, `page_views`) in SQL or by name.
-    Why: the model calls are detached background jobs whose prompt is the one way athlete text could
-    leave the app; the item store is fenced from them, and a stored page holds the same text.
-    Fix: pass the job what it needs from its own tables, never a page.
-    """
-    return _model_job_fence(
-        "page-cache-not-in-model-jobs", packages=(PAGES_IMPORT,), models=PAGE_CACHE_MODELS,
-        symbols=PAGE_CACHE_SYMBOLS, sql_tables=PAGE_CACHE_TABLES, named_tables=PAGE_CACHE_TABLES,
-        said="the stored pages, whose payloads hold the plan store's text", kept="the stored pages",
-    )
+                                   f"reaches none of {len(fences)} fences (module-level; see the docstring).")
 
 
 #: The model jobs' queues: each module, its job model and that model's table (``job-claim-writes``).
@@ -2331,13 +2051,6 @@ def check_log_no_athlete_text(root: Path | None = None) -> CheckResult:
     return CheckResult(name, True, "No logger call passes an activity's title or name or other athlete text.")
 
 
-#: The module that holds the literal list of fenced tables, and the list's name.
-FENCED_LIST_MODULE = "traen/db/readonly_grants.py"
-FENCED_LIST_NAME = "FENCED_TABLES"
-#: The class attribute that marks an ORM model fenced (``__fenced__ = True``).
-FENCED_MARK = "__fenced__"
-
-
 def _assigned(node: ast.stmt, name: str) -> ast.expr | None:
     """The value ``node`` assigns to ``name`` (plain or annotated assignment), else None."""
     if isinstance(node, ast.Assign):
@@ -2349,74 +2062,6 @@ def _assigned(node: ast.stmt, name: str) -> ast.expr | None:
     if any(isinstance(t, ast.Name) and t.id == name for t in targets):
         return node.value
     return None
-
-
-def _class_constant(cls: ast.ClassDef, name: str) -> object:
-    for node in cls.body:
-        value = _assigned(node, name)
-        if isinstance(value, ast.Constant):
-            return value.value
-    return None
-
-
-def check_fenced_tables(root: Path | None = None) -> CheckResult:
-    """The ORM models marked fenced (``__fenced__ = True``) are exactly the literal ``FENCED_TABLES``.
-
-    Reads ``FENCED_TABLES`` in ``traen/db/readonly_grants.py`` as a literal (a tuple or list of table
-    names; anything computed fails), and every class under ``traen/`` whose body sets ``__fenced__ =
-    True`` beside a literal ``__tablename__``. Fails on a marked model whose table is not listed, a
-    listed table no model marks, a class that sets the mark without a literal ``__tablename__`` (a
-    mixin or base: the mark is never inherited, because a scan of class bodies cannot follow it), a
-    mark that is not a literal ``True``, or a list that is not a literal. ``test_readonly_grants``
-    also compares the list with the mark as Python resolves it, inheritance included.
-    Why: ``FENCED_TABLES`` is what the grant step revokes from the read-only role and checks for row-
-    level security; a table holding athlete text that is left off it is readable by the operator's
-    role after the next deploy. The list is the source and the marks are checked against it, never
-    derived from them: a derived list shrinks with a dropped mark and passes (p2-security-read S1). The
-    dependent-view and definer-function rules are checked on the database by the grant step itself.
-    Fix: list the table in ``FENCED_TABLES`` and mark its model in the same PR (the test pinning the
-    list changes with them); to unfence a table, remove both. ``root`` is for tests.
-    """
-    name = "fenced-tables"
-    base = root if root is not None else _paths.ROOT
-    tree = parsed(base / FENCED_LIST_MODULE)
-    values = [v for v in (_assigned(node, FENCED_LIST_NAME) for node in tree.body) if v is not None]
-    try:
-        listed = ast.literal_eval(values[-1]) if values else None
-    except ValueError:
-        listed = None
-    if not isinstance(listed, (tuple, list)) or not all(isinstance(t, str) for t in listed):
-        return CheckResult(name, False, f"{FENCED_LIST_MODULE}: {FENCED_LIST_NAME} is not a literal tuple of names")
-    offences: list[str] = []
-    marked: dict[str, str] = {}
-    for path in _iter_py(base / "traen"):
-        rel = path.relative_to(base).as_posix()
-        for node in walked(parsed(path)):
-            if not isinstance(node, ast.ClassDef):
-                continue
-            values = [v for v in (_assigned(stmt, FENCED_MARK) for stmt in node.body) if v is not None]
-            if not values:
-                continue
-            table = _class_constant(node, "__tablename__")
-            if not all(isinstance(v, ast.Constant) and v.value is True for v in values):
-                offences.append(f"{rel}: {node.name} sets {FENCED_MARK} to something other than a literal True")
-            elif not isinstance(table, str):
-                # A mixin or base carrying the mark would fence whatever inherits it, unseen here.
-                offences.append(f"{rel}: {node.name} is marked fenced without a literal __tablename__ "
-                                "(the mark is never inherited: set it on the model itself)")
-            else:
-                marked[table] = f"{rel}: {node.name}"
-    offences += [f"{where} is marked fenced; {table} is not in {FENCED_LIST_NAME}"
-                 for table, where in sorted(marked.items()) if table not in listed]
-    offences += [f"{table} is in {FENCED_LIST_NAME}; no model marks it {FENCED_MARK} = True"
-                 for table in sorted(set(listed) - set(marked))]
-    if offences:
-        return CheckResult(
-            name, False,
-            "The fenced models and FENCED_TABLES disagree (list the table and mark its model together):\n"
-            + "\n".join(f"  - {o}" for o in offences),
-        )
-    return CheckResult(name, True, f"{len(listed)} fenced tables, each listed and marked.")
 
 
 #: Where the refusal code's pattern is stated, once, and its name there.

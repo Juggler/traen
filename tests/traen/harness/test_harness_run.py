@@ -57,28 +57,16 @@ def test_missing_binary_is_a_failed_check_not_an_exception():
     assert "traen-no-such-binary-exists" in result.detail
 
 
-def test_a_real_command_still_runs_and_reports_its_exit_code():
-    """The containment must not swallow ordinary success/failure.
-
-    ``sys.executable`` rather than a bare name on purpose: this assertion is
-    about exit-code plumbing, not about resolution, and the harness itself uses
-    ``sys.executable`` for exactly the reason the next test covers.
-    """
-    ok = gate._run("probe", [sys.executable, "-c", "raise SystemExit(0)"])
-    assert ok.ok is True
-
-    bad = gate._run("probe", [sys.executable, "-c", "raise SystemExit(3)"])
-    assert bad.ok is False
-
-
-def test_output_is_captured_from_both_streams():
-    """A failing check is only useful if it carries the tool's own message."""
-    result = gate._run(
+def test_a_real_command_reports_its_exit_code_and_both_streams():
+    """The containment must not swallow ordinary success or failure, and a failing check is only
+    useful if it carries the tool's own message."""
+    assert gate._run("probe", [sys.executable, "-c", "raise SystemExit(0)"]).ok is True
+    bad = gate._run(
         "probe",
-        [sys.executable, "-c", "import sys; print('on-stdout'); print('on-stderr', file=sys.stderr)"],
+        [sys.executable, "-c", "import sys; print('on-stdout'); print('on-stderr', file=sys.stderr); sys.exit(3)"],
     )
-    assert "on-stdout" in result.detail
-    assert "on-stderr" in result.detail
+    assert bad.ok is False
+    assert "on-stdout" in bad.detail and "on-stderr" in bad.detail
 
 
 def test_undecodable_output_is_reported_not_raised():
@@ -338,7 +326,7 @@ def test_summary_is_appended_to_the_step_summary_and_written_to_the_report(monke
     assert "All checks passed!" not in written  # a green check's detail is not the verdict
 
 
-def test_summary_lists_every_checks_seconds_slowest_first(monkeypatch, tmp_path):
+def test_summary_lists_every_checks_seconds_and_says_a_green_run_passed(monkeypatch, tmp_path):
     report = tmp_path / "harness-report.md"
     monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     monkeypatch.setenv("HARNESS_REPORT", str(report))
@@ -355,14 +343,7 @@ def test_summary_lists_every_checks_seconds_slowest_first(monkeypatch, tmp_path)
     rows = [line for line in written.splitlines() if line.startswith("| `")]
     assert rows == ["| `pytest` | 1250.0 | FAIL |", "| `product-map` | 0.7 | pass |", "| `ruff` | 0.2 | pass |"]
 
-
-def test_summary_of_a_green_run_says_so(monkeypatch, tmp_path):
-    report = tmp_path / "harness-report.md"
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
-    monkeypatch.setenv("HARNESS_REPORT", str(report))
-
     gate._publish_summary([common.CheckResult("ruff", True, "")], "")
-
     assert "**OK** — all 1 checks passed." in report.read_text(encoding="utf-8")
 
 

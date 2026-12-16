@@ -11,7 +11,7 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
-from scripts.harness import architecture, gate
+from scripts.harness import architecture
 
 
 def _check(tmp_path: Path, source: str, rel: str = "traen/planted.py"):
@@ -19,12 +19,6 @@ def _check(tmp_path: Path, source: str, rel: str = "traen/planted.py"):
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(textwrap.dedent(source).lstrip(), encoding="utf-8")
     return architecture.check_log_no_athlete_text(tmp_path)
-
-
-def test_the_shipped_tree_passes_and_the_gate_runs_it():
-    result = architecture.check_log_no_athlete_text()
-    assert result.ok, result.detail
-    assert gate.CHECKS["log-no-athlete-text"].run is architecture.check_log_no_athlete_text
 
 
 def test_the_fetch_warning_as_it_was_fails(tmp_path):

@@ -27,11 +27,6 @@ def _check(tmp_path: Path, source: str, rel: str = "traen/planted.py"):
     return architecture.check_no_db_exception_text(tmp_path)
 
 
-def test_the_shipped_tree_passes():
-    result = architecture.check_no_db_exception_text()
-    assert result.ok, result.detail
-
-
 def test_the_restore_drill_as_it_was_fails(tmp_path):
     result = _check(tmp_path, '''
         import sys
