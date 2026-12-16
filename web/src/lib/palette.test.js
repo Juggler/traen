@@ -2,8 +2,8 @@
 // (D283), and a palette asked for in the address is kept in this browser until it is cleared.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
-import { PALETTES, addressQuery, choosePalette } from "./palette.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { addressQuery, choosePalette, PALETTES, wearPalette } from "./palette.js";
 
 const css = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -52,5 +52,38 @@ describe("the colour palettes", () => {
     expect(choosePalette("?palette=classic", refused)).toBe("classic");
     expect(choosePalette("", refused)).toBe(PALETTES[0]);
     expect(choosePalette("?palette=classic", null)).toBe("classic");
+  });
+});
+
+// Wearing a palette (palette.js, D283): the root takes its name, this browser keeps it, and the theme-color
+// a phone paints its status bar in takes the palette's page colour, read from the --app-bg token.
+describe("wearing a palette", () => {
+  /** A computed style whose --app-bg is `page` once the root wears `palette` (jsdom cascades no custom property). */
+  const styled = (palette, page) => (el) => ({
+    getPropertyValue: (name) => (name === "--app-bg" && el.dataset.palette === palette ? ` ${page}` : ""),
+  });
+
+  afterEach(() => {
+    localStorage.clear();
+    document.head.innerHTML = "";
+    delete document.documentElement.dataset.palette;
+    vi.unstubAllGlobals();
+  });
+
+  it("names the palette on the root, keeps it, and gives theme-color its page colour", () => {
+    document.head.innerHTML = '<meta name="theme-color" content="#FAF6F0">';
+    vi.stubGlobal("getComputedStyle", styled("classic", "#F5F6F7"));
+    expect(wearPalette(document, "?palette=classic")).toBe("classic");
+    expect(document.documentElement.dataset.palette).toBe("classic");
+    expect(document.querySelector('meta[name="theme-color"]').getAttribute("content")).toBe("#F5F6F7");
+    expect(wearPalette(document, "")).toBe("classic");
+  });
+
+  it("wears the default with no ask, and leaves theme-color as written when the page colour is not read", () => {
+    document.head.innerHTML = '<meta name="theme-color" content="#FAF6F0">';
+    vi.stubGlobal("getComputedStyle", styled("none", "#000000"));
+    expect(wearPalette(document, "")).toBe(PALETTES[0]);
+    expect(document.documentElement.dataset.palette).toBe(PALETTES[0]);
+    expect(document.querySelector('meta[name="theme-color"]').getAttribute("content")).toBe("#FAF6F0");
   });
 });

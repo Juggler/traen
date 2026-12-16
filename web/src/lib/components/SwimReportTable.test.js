@@ -1,10 +1,11 @@
-import { describe, test, expect } from "vitest";
-import { render } from "svelte/server";
+import { afterEach, beforeEach, describe, expect, it, test, vi } from "vitest";
+import { markup } from "../testing.js";
 import SwimReportTable from "./SwimReportTable.svelte";
+import { flushSync, mount, unmount } from "svelte";
 
 // A two-set draft where the parser was unsure about BOTH sets — the shape that
 // exposed the original bug, where answering the second question silently threw
-// away the answer to the first (SwimReportComposer.browser.test.js holds both answers).
+// away the answer to the first (SwimReportComposer.test.js holds both answers).
 const REPORT = {
   text: "3x4x50 build\n4x3x100 descending",
   dead_time_seconds: 0,
@@ -28,9 +29,7 @@ const FLAGS = [
 ];
 
 const draft = (selected) =>
-  render(SwimReportTable, {
-    props: { report: REPORT, flags: FLAGS, state: "draft", selected },
-  }).body;
+  markup(SwimReportTable, { report: REPORT, flags: FLAGS, state: "draft", selected },);
 
 // A vague swim the fill completed (WP13): the count came from a word, the easy
 // swimming's distance and time from the stated totals, and a rest and a break
@@ -49,7 +48,7 @@ const FILLED = {
   ],
 };
 
-const settled = (report) => render(SwimReportTable, { props: { report } }).body;
+const settled = (report) => markup(SwimReportTable, { report });
 
 // An element drawn as an estimate: the dotted class, and words a screen reader
 // says after the number. Svelte adds its scoping class beside ours, and its
@@ -118,9 +117,58 @@ describe("SwimReportTable totals", () => {
   // The app's own formats on every phone (units.js, durations.js): a thousands comma whatever the
   // viewer's locale, and a clock that turns to hours at the hour.
   test("say the distance and the time swum as every screen does", () => {
-    const body = render(SwimReportTable, { props: { report: REPORT, state: "draft", swumSeconds: 3900 } }).body
+    const body = markup(SwimReportTable, { report: REPORT, state: "draft", swumSeconds: 3900 })
       .replace(/<!--[^>]*-->/g, "");
     expect(body).toContain("<span>1,800 m</span>");
     expect(body).toContain("<span>1:05:00 swum</span>");
+  });
+});
+
+// Mounted: a keyed list that repeats a key throws, and the draft the athlete waited on is then never
+// drawn. Synthetic report and flags.
+describe("the swim read-back", () => {
+  const REPORT = {
+    text: "400 wu\n4x100 DPS IM-o", dead_time_seconds: 0,
+    sets: [
+      { order: 1, label: "400 wu", intent: "warmup", rounds: 1, reps: 1, rep_distance_m: 400,
+        rep_seconds: 480, equipment: [], intensity: [], stated: [] },
+      { order: 2, label: "4x100 DPS IM-o", intent: "work", rounds: 1, reps: 4, rep_distance_m: 100,
+        rep_seconds: 95, equipment: ["pull_buoy_and_paddles"], intensity: [], stated: [] },
+    ],
+  };
+  // Two unfamiliar words in one line: one code, twice, on one set; a question whose two readings
+  // are written alike; and one report-level code, twice.
+  const FLAGS = [
+    { code: "UNKNOWN_TERM", severity: "ask", set_order: 2, message: "What is DPS?" },
+    { code: "UNKNOWN_TERM", severity: "ask", set_order: 2, message: "What is IM-o?" },
+    { code: "SAMPLES_DISAGREED", severity: "ask", set_order: 2, message: "Two readings",
+      options: ["WORK 4x100m", "WORK 4x100m"], option_labels: ["4 × 100 m", "4 × 100 m, again"] },
+    { code: "LARGE_DEAD_TIME", severity: "ask", set_order: null, message: "Ten minutes unaccounted for" },
+    { code: "LARGE_DEAD_TIME", severity: "ask", set_order: null, message: "And another five" },
+  ];
+
+  let app;
+  let target;
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="draft"></div>';
+    target = document.querySelector("#draft");
+  });
+  afterEach(() => {
+    if (app) unmount(app);
+    app = null;
+  });
+
+  it("draws every flag, even two of one code on one set, and two readings written alike", () => {
+    app = mount(SwimReportTable, { target, props: { report: REPORT, flags: FLAGS, state: "draft", selected: {} } });
+    flushSync();
+    const said = [...target.querySelectorAll(".fmsg")].map((el) => el.textContent);
+    expect(said).toEqual(["What is DPS?", "What is IM-o?", "Two readings", "Ten minutes unaccounted for", "And another five"]);
+    expect([...target.querySelectorAll(".opt")].map((el) => el.textContent)).toEqual(["4 × 100 m", "4 × 100 m, again"]);
+  });
+
+  it("writes a piece of kit with every underscore as a space", () => {
+    app = mount(SwimReportTable, { target, props: { report: REPORT } });
+    flushSync();
+    expect(target.querySelector(".chip").textContent).toBe("pull buoy and paddles");
   });
 });

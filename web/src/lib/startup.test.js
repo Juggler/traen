@@ -10,6 +10,7 @@ import { sync } from "./sync.svelte.js";
 import { isRunning, refreshNow, setRefreshHandler } from "./refresh.svelte.js";
 import { activityStore } from "./activity.svelte.js";
 import { json, navigate } from "./testing.js";
+import { SNAPSHOT_SCHEMA } from "./schemaReload.js";
 
 // Stats is a lazy screen: the first test in a run to open it waits for its chunk, which a cold CI
 // runner's test server transforms on demand in over a second (the default wait); both tests that
@@ -298,6 +299,25 @@ describe("mounted startup routes", () => {
     await vi.waitFor(() => expect(target.querySelector(".stats")).not.toBeNull());
     window.removeEventListener("error", onError);
     expect(errors).toEqual([]);
+  });
+
+  it("reloads the tab once for a snapshot of a newer schema, then draws what it is given", async () => {
+    // A tab that kept its bundle through a deploy (WP24): the reload is asked for once, and marked in the
+    // tab, so a server ahead of a cached bundle never loops it (`reloadForNewerSchema`). jsdom answers the
+    // reload with a "Not implemented: navigation" line and stays on the page.
+    const newer = { ...snapshot, schema_version: SNAPSHOT_SCHEMA + 1 };
+    const key = `traen:schema-reload:${SNAPSHOT_SCHEMA + 1}`;
+    sessionStorage.removeItem(key);
+    navigate("stats");
+    const fallback = fetch;
+    vi.stubGlobal("fetch", vi.fn((url, options) => url === "/api/snapshot" ? Promise.resolve(json(newer))
+      : fallback(url, options)));
+    app = mount(App, { target });
+    await vi.waitFor(() => expect(sessionStorage.getItem(key)).toBe("1"));
+    expect(target.querySelector(".stats")).toBeNull();
+    await refreshNow();
+    await vi.waitFor(() => expect(target.querySelector(".stats")).not.toBeNull(), STATS_CHUNK);
+    sessionStorage.removeItem(key);
   });
 
   it("refreshes visible session detail before a slow auxiliary read", async () => {

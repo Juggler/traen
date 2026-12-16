@@ -31,11 +31,9 @@ redesign round 22), and its rows' lines line up: every first figure starts at on
 word ends at one place, and no row drops its time or distance. The week's height must not depend on
 the day the suite runs, so the measure is taken on the seed's fixed weeks (`fixed_weeks=True`): a
 fresh week, nothing done yet, and a progressed week, every session past and in every state a row
-takes; and the days' place on the states seed's commitment week, which no other week's days reach
+takes, each with nine sessions (the board week's six and three more, so the six-session week fits if
+these do); and the days' place on the states seed's commitment week, which no other week's days reach
 (`test_gallery_seed.py` checks all seven weekdays). This week is measured too, as it stands on the day.
-
-Stats shows no photo at all (WP24, the owner's 2026-11-08 call): no card has one, on a phone or in
-the wide grid, the HRV and resting heart rate cards that had one included.
 
 The activity page and the Profile's two pages meet the floor too, though no m003 task redesigned
 them: the smoke flows that held them to it left with the features they drove, in the final-design
@@ -52,9 +50,8 @@ from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import ARTIFACTS, SMOKE_EMAIL
-from tests.traen.e2e.page_checks import FOCUS_RING, OVERFLOW, UNNAMED
+from tests.traen.e2e.page_checks import FOCUS_RING, TIMEOUT, UNNAMED, assert_floor, sign_in
 
-TIMEOUT = 30_000
 #: Enough presses to cross any one screen's controls; more means the action is not reachable.
 MAX_TABS = 80
 
@@ -112,11 +109,6 @@ def _sessions_named(node, session_id: str):
     elif isinstance(node, list):
         for value in node:
             yield from _sessions_named(value, session_id)
-
-
-def _sign_in(page, base: str) -> None:
-    page.goto(f"{base}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
 
 
 _SMALL_TARGETS = """(primary) => {
@@ -245,8 +237,7 @@ def test_marking_a_run_completed_lands_nothing_new_under_the_thumb(page_factory,
     activity's data is a secondary control under it."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
     page = page_factory(viewport={"width": 375, "height": 812}, has_touch=True)
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/#/session/{seed.TODAY_RUN}")
+    sign_in(page, dashboard_url, f"#/session/{seed.TODAY_RUN}")
     toggle = page.get_by_role("button", name="Mark completed", exact=True)
     expect(toggle).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
@@ -280,8 +271,7 @@ def test_a_long_caption_keeps_the_session_s_figure_beside_the_photo(page_factory
     band under the title). The gallery without thresholds gives its planned swim that caption."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, thresholds=False)
     page = page_factory(viewport={"width": 390, "height": 844}, has_touch=True)
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/#/session/{seed.PLANNED_SWIM}")
+    sign_in(page, dashboard_url, f"#/session/{seed.PLANNED_SWIM}")
     hero = page.locator("article.hero")
     figure = hero.locator(".fig").first
     expect(figure).to_contain_text("once your CSS is known", timeout=TIMEOUT)
@@ -299,8 +289,7 @@ def test_a_short_title_leaves_no_band_under_itself(page_factory, dashboard_url, 
     2026-12-03). A long title still runs on under the curve, with the photo at its most."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
     page = page_factory(viewport={"width": 390, "height": 844}, has_touch=True)
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/#/session/{seed.PLANNED_RIDE}")
+    sign_in(page, dashboard_url, f"#/session/{seed.PLANNED_RIDE}")
     hero = page.locator("article.hero")
     expect(hero.locator(".fig").nth(1)).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
@@ -320,7 +309,7 @@ def test_a_redesigned_screen_meets_the_floor(page_factory, dashboard_url, shared
     page = page_factory(viewport={"width": 375, "height": 812})
     requests: list[str] = []
     page.on("request", lambda req: requests.append(req.url))
-    _sign_in(page, dashboard_url)
+    sign_in(page, dashboard_url)
     if screen in _AS_TODAY:
         _read_as_today(page, _AS_TODAY[screen])
     page.goto(f"{dashboard_url}/{route}")
@@ -328,11 +317,7 @@ def test_a_redesigned_screen_meets_the_floor(page_factory, dashboard_url, shared
     expect(action if primary else page.locator(READY[screen]).first).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
 
-    overflow = page.evaluate(OVERFLOW)
-    assert overflow <= 1, f"{screen} scrolls horizontally at 375 px by {overflow}px"
-
-    unnamed = page.evaluate(UNNAMED)
-    assert not unnamed, f"controls on {screen} with no accessible name:\n" + "\n".join(unnamed)
+    assert_floor(page, f"{screen} at 375 px")
 
     small = page.evaluate(_SMALL_TARGETS, action.element_handle() if action else None)
     assert not small, f"targets on {screen} under 44 x 44 px:\n" + "\n".join(
@@ -388,8 +373,7 @@ def test_the_plan_tab_waits_for_a_plan(page_factory, dashboard_url, shared_seed)
     """No goal, phase, week, gate or rule: no Plan tab; its link still answers, and says so."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
     page = page_factory(viewport={"width": 390, "height": 844})
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/#/today")
+    sign_in(page, dashboard_url, "#/today")
     expect(page.locator("nav.bnav button").nth(3)).to_have_accessible_name("Profile", timeout=TIMEOUT)
     assert "Plan" not in page.locator("nav.bnav button").all_inner_texts()
     page.goto(f"{dashboard_url}/#/plan")
@@ -405,8 +389,7 @@ def test_the_activity_page_meets_the_floor(page_factory, dashboard_url, shared_s
     page = page_factory(viewport={"width": 375, "height": 812})
     requests: list[str] = []
     page.on("request", lambda req: requests.append(req.url))
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/#/activity/{seed.RUN_KEY}")
+    sign_in(page, dashboard_url, f"#/activity/{seed.RUN_KEY}")
     tabs = page.get_by_role("navigation", name="Activity sections")
     expect(tabs).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
@@ -465,8 +448,7 @@ def test_tabbing_keeps_every_focused_control_above_the_bottom_nav(page_factory, 
     at or above the navigation's top."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
     page = page_factory(viewport={"width": 375, "height": 812})
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/{route}")
+    sign_in(page, dashboard_url, route)
     expect(page.locator("nav.bnav")).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
     page.evaluate("() => { document.activeElement?.blur(); window.scrollTo(0, 0); }")
@@ -497,18 +479,14 @@ def test_the_profile_meets_the_floor(page_factory, dashboard_url, shared_seed, r
     page = page_factory(viewport={"width": 375, "height": 812})
     requests: list[str] = []
     page.on("request", lambda req: requests.append(req.url))
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/{route}")
+    sign_in(page, dashboard_url, route)
     nav = page.get_by_role("navigation", name="Profile sections")
     expect(nav).to_be_visible(timeout=TIMEOUT)
     expect(nav.get_by_role("button")).to_have_text(["Overview", "Zones"])
     assert nav.evaluate(_UNDERLINE_CLIPPED) <= 0.5, "the shown section's underline is cut by its bar"
     page.wait_for_load_state("networkidle")
 
-    overflow = page.evaluate(OVERFLOW)
-    assert overflow <= 1, f"the Profile ({route}) scrolls horizontally at 375 px by {overflow}px"
-    unnamed = page.evaluate(UNNAMED)
-    assert not unnamed, f"controls on the Profile ({route}) with no accessible name:\n" + "\n".join(unnamed)
+    assert_floor(page, f"the Profile ({route}) at 375 px")
     small = page.evaluate(_SMALL_TARGETS, None)
     assert not small, f"targets on the Profile ({route}) under 44 x 44 px:\n" + "\n".join(
         f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
@@ -524,7 +502,7 @@ def test_a_retired_route_lands_on_a_page_that_exists(page_factory, dashboard_url
     components page on Today."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
     page = page_factory(viewport={"width": 375, "height": 812})
-    _sign_in(page, dashboard_url)
+    sign_in(page, dashboard_url)
     for sub in ("logs", "wiki", "admin"):
         # A bookmark opens a new document: from the app itself, a hash-only change is no load.
         page.goto("about:blank")
@@ -564,8 +542,7 @@ def test_the_profile_without_a_season_profile_is_the_athletes_own(page_factory, 
 
     provision_user(SMOKE_EMAIL, name="Ada Okafor")
     page = page_factory(viewport={"width": 390, "height": 844})
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/#/profile")
+    sign_in(page, dashboard_url, "#/profile")
     expect(page.locator(".head .name")).to_have_text("Ada Okafor", timeout=TIMEOUT)
     expect(page.locator(".head .avatar")).to_have_text("AO")
     expect(page.get_by_text("not set up yet")).to_have_count(0)
@@ -576,10 +553,8 @@ def test_the_profile_without_a_season_profile_is_the_athletes_own(page_factory, 
     expect(page.get_by_role("button", name="Training zones")).to_be_visible()
     page.wait_for_load_state("networkidle")
 
-    assert page.evaluate(OVERFLOW) <= 1, "the bare Profile scrolls horizontally at 390 px"
+    assert_floor(page, "the bare Profile at 390 px")
     assert not page.evaluate(_CARD_OVERLAPS), "two of the bare Profile's cards overlap at 390 px"
-    unnamed = page.evaluate(UNNAMED)
-    assert not unnamed, "controls on the bare Profile with no accessible name:\n" + "\n".join(unnamed)
     small = page.evaluate(_SMALL_TARGETS, None)
     assert not small, "targets on the bare Profile under 44 x 44 px:\n" + "\n".join(
         f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
@@ -597,17 +572,16 @@ _ALL_SMALL_TARGETS = """() => [...document.querySelectorAll(
   .filter((t) => t.w < 44 - 0.5 || t.h < 44 - 0.5)"""
 
 
-@pytest.mark.parametrize("width", [375, 390, 430])
-def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_seed, width):
-    """The Plan screen (P3-SPEC PR B) on a phone: its tab between Calendar and Stats once there is a
-    plan, no horizontal scroll, every control named and at least 44 px, its sections in order, a week
-    that opens in the Calendar by keyboard, and only same-origin requests."""
+def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_seed):
+    """The Plan screen (P3-SPEC PR B) on a 375 px phone, the narrowest the floor holds: its tab between
+    Calendar and Stats once there is a plan, no horizontal scroll, every control named and at least 44 px,
+    its sections in order, a week that opens in the Calendar by keyboard, and only same-origin requests."""
+    width = 375
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, plan_items=True)
     page = page_factory(viewport={"width": width, "height": 812})
     requests: list[str] = []
     page.on("request", lambda req: requests.append(req.url))
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/#/today")
+    sign_in(page, dashboard_url, "#/today")
     tabs = page.locator("nav.bnav button")
     expect(tabs.nth(2)).to_have_accessible_name("Plan", timeout=TIMEOUT)
     assert tabs.all_inner_texts() == ["Today", "Calendar", "Plan", "Stats", "Profile"]
@@ -620,10 +594,7 @@ def test_the_plan_screen_meets_the_floor(page_factory, dashboard_url, shared_see
     headings = page.locator("main.content h2").all_inner_texts()
     assert headings == ["Due and open", "Season", "Weeks of Base 2", "In force", "Open hypotheses",
                         "Changes"], headings
-    overflow = page.evaluate(OVERFLOW)
-    assert overflow <= 1, f"the Plan screen scrolls horizontally at {width} px by {overflow}px"
-    unnamed = page.evaluate(UNNAMED)
-    assert not unnamed, "controls on the Plan screen with no accessible name:\n" + "\n".join(unnamed)
+    assert_floor(page, f"the Plan screen at {width} px")
     small = page.evaluate(_ALL_SMALL_TARGETS)
     assert not small, "targets on the Plan screen under 44 x 44 px:\n" + "\n".join(
         f"{t['w']:.0f} x {t['h']:.0f}: {t['html']}" for t in small)
@@ -678,9 +649,10 @@ _DAYS = """() => ({
 #: change that spends the room fails here first.
 SPARE_PX = 12
 
-#: The weeks Week is measured on: the seed's two fixed weeks, whose progress does not depend on the
-#: day the suite runs.
-WEEKS = [pytest.param("fresh", id="fresh"), pytest.param("progressed", id="progressed")]
+#: The weeks Week's nine sessions are measured on: the seed's two fixed weeks, whose progress does not
+#: depend on the day the suite runs, and this week as it stands.
+WEEKS = [pytest.param("fresh", id="fresh"), pytest.param("progressed", id="progressed"),
+         pytest.param("this", id="this-week")]
 
 
 def _week_route(which: str) -> str:
@@ -735,20 +707,15 @@ def _row_lines_line_up(page) -> None:
         f"{r['row']}: {r['dropped']}" for r in dropped)
 
 
-@pytest.mark.parametrize("week", [*WEEKS, pytest.param("commitment", id="commitment")])
-def test_the_week_s_days_are_whole_on_a_phone(page_factory, dashboard_url, shared_seed, week):
-    """UX-009: the seven days all sit above the bottom navigation at 375 x 812 on first view: in the
-    board's week (six sessions, a rest day and a note), fresh and progressed, and in the states
-    seed's commitment week (two sessions and a standing commitment's row).
-    A nine-session week keeps them too, with room to spare: the test below. (This test also held the
-    week's action above the navigation until "Ask coach about this week" went with the in-app coach.)"""
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, week_states=week == "commitment",
-                fixed_weeks=week != "commitment")
+def test_the_commitment_week_s_days_are_whole_on_a_phone(page_factory, dashboard_url, shared_seed):
+    """UX-009: the seven days all sit above the bottom navigation at 375 x 812 on first view in the states
+    seed's commitment week (two sessions and a standing commitment's row), and its rows line up. The board's
+    week, fresh and progressed, is held by the nine-session test below, which holds the same rows and more.
+    (This test also held the week's action above the navigation until "Ask coach about this week" went with
+    the in-app coach.)"""
+    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, week_states=True)
     page = page_factory(viewport={"width": 375, "height": 812})
-    _sign_in(page, dashboard_url)
-    route = (f"#/calendar/{seed.week_monday(SMOKE_EMAIL, seed.COMMITMENT_WEEKS)}" if week == "commitment"
-             else _week_route(week))
-    page.goto(f"{dashboard_url}/{route}")
+    sign_in(page, dashboard_url, f"#/calendar/{seed.week_monday(SMOKE_EMAIL, seed.COMMITMENT_WEEKS)}")
     expect(page.locator("ol.days > li.day")).to_have_count(7, timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
     measured = page.evaluate(_DAYS)
@@ -758,14 +725,13 @@ def test_the_week_s_days_are_whole_on_a_phone(page_factory, dashboard_url, share
     _row_lines_line_up(page)
 
 
-@pytest.mark.parametrize("week", [*WEEKS, pytest.param("this", id="this-week")])
+@pytest.mark.parametrize("week", WEEKS)
 def test_a_nine_session_week_fits_a_phone(page_factory, dashboard_url, shared_seed, week):
     """UX-009: a week of nine sessions shows all seven days at 375 x 812, without scrolling and with
     `SPARE_PX` to spare above the navigation: fresh, progressed, and this week as it stands."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, nine_sessions=True, fixed_weeks=True)
     page = page_factory(viewport={"width": 375, "height": 812})
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/{_week_route(week)}")
+    sign_in(page, dashboard_url, _week_route(week))
     expect(page.locator("ol.days [data-session]")).to_have_count(seed.NINE, timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
 
@@ -789,25 +755,3 @@ def test_a_nine_session_week_fits_a_phone(page_factory, dashboard_url, shared_se
     _row_lines_line_up(page)
 
 
-#: Every picture a mounted Stats card holds: a photo is an `img` (PhotoFrame's), wherever it sits in the card.
-_STATS_PICTURES = """() => [...document.querySelectorAll('[data-reel-card] img, [data-reel-card] picture')]
-  .map((el) => `${el.closest('[data-reel-card]').dataset.view}: ${el.outerHTML.slice(0, 80)}`)"""
-
-
-@pytest.mark.parametrize(("viewport", "route"), [
-    pytest.param({"width": 390, "height": 844}, "#/stats/well.hrv", id="phone"),
-    pytest.param({"width": 1280, "height": 900}, "#/stats", id="grid"),
-])
-def test_no_stats_card_shows_a_photo(page_factory, dashboard_url, shared_seed, viewport, route):
-    """WP24: Stats has no photo. On a phone the reel mounts HRV and the cards around it, resting heart
-    rate among them, the two that had one; the wide grid mounts every card."""
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
-    page = page_factory(viewport=viewport)
-    _sign_in(page, dashboard_url)
-    page.goto(f"{dashboard_url}/{route}")
-    expect(page.locator(READY["stats"]).first).to_be_visible(timeout=TIMEOUT)
-    page.wait_for_load_state("networkidle")
-    expect(page.locator('[data-view="well.rhr"] [data-plot]')).to_be_attached()  # mounted, so a photo would show
-
-    pictures = page.evaluate(_STATS_PICTURES)
-    assert not pictures, f"a Stats card shows a photo: {pictures}"

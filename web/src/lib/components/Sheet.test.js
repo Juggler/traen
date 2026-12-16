@@ -1,16 +1,14 @@
-// The generic bottom sheet's markup (m003 TASK-009), server-rendered: what it renders open and
+// The generic bottom sheet's markup (m003 TASK-009): what it renders open and
 // closed, and where each snippet lands. Focus containment is focusTrap.test.js's.
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 import { createRawSnippet } from "svelte";
-import { render } from "svelte/server";
+import { markup } from "../testing.js";
 import Sheet from "./Sheet.svelte";
 
 const snippet = (html) => createRawSnippet(() => ({ render: () => html }));
 const sheet = (props) =>
-  new JSDOM(render(Sheet, { props: { title: "Why this session", children: snippet("<p>The body</p>"), ...props } }).body)
+  new JSDOM(markup(Sheet, { title: "Why this session", children: snippet("<p>The body</p>"), ...props }))
     .window.document;
 
 describe("the sheet", () => {
@@ -44,13 +42,12 @@ describe("the sheet", () => {
     expect(dialog.lastElementChild.textContent).toBe("The composer");
   });
 
-  it("takes the screen's height, less a strip, when full, and is content-high, up to half, otherwise", () => {
+  // The full sheet's height is measured in the browser (test_stats_cards.py, the index).
+  it("is full only when asked, and the half-height sheet otherwise", () => {
     const full = sheet({ open: true, size: "full" }).querySelector("[role='dialog']");
     expect([...full.classList]).toContain("full");
     const half = sheet({ open: true }).querySelector("[role='dialog']");
     expect([...half.classList].filter((c) => c === "full")).toEqual([]);
-    const css = readFileSync(join(import.meta.dirname, "Sheet.svelte"), "utf8");
-    expect(css).toMatch(/\.sheet\.full \{ max-height: calc\(100vh - var\(--space-7\)\);/);
   });
 
   it("leaves the footer out when none is given", () => {

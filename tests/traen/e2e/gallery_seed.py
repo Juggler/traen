@@ -64,8 +64,8 @@ reads relative (FEAT-004's "no threshold" state). Four options shape the Week sc
 - `suggestion=True` stores one suggestion of the athlete's, so Suggest shows its filled list.
 - `busy_day=True` gives today three sessions, as a training camp's day has them: the board's run, a
   strength session already done (`BUSY_STRENGTH`, matched to a recording of today's) whose long title
-  runs past a card's width, and a key swim still to come (`BUSY_SWIM`, a CSS set). The UI review
-  captures this day (`tests/traen/e2e/test_ui_review.py`), so a reviewer sees Today as it is used.
+  runs past a card's width, and a key swim still to come (`BUSY_SWIM`, a CSS set). The gallery's
+  `busy-day` state captures this day for the UI review, so a reviewer sees Today as it is used.
 - `shoes=True` adds the shoe screens' states (WP45): three shoes (`SHOES`: one past the limit set, one retired),
   the job's pick on today's run, the athlete's on a tempo run tomorrow (`SHOE_TEMPO`), a threshold test the day
   after with none (`SHOE_TEST`), and a self-report kept beside a watch run on the board's rest day (`KEPT_KEY`).

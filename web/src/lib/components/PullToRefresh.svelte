@@ -10,7 +10,7 @@
   // stays on the explicit header control.
   import { PULL_THRESHOLD, classifyDrag, pullDistance, refresh, refreshNow, shouldTrigger } from "../refresh.svelte.js";
 
-  // Guarded: tests server-render components in a node env where window doesn't exist.
+  // Guarded for a render with no window; the app and its tests (jsdom) always have one.
   const mq =
     typeof window !== "undefined" ? window.matchMedia("(max-width: 720px)") : { matches: false };
 
