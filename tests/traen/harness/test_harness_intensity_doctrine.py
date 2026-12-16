@@ -1,8 +1,8 @@
 """The zone guard session stimulus W4a landed (decision D4).
 
 ``taught-zones-resolve``: every zone name the served authoring contract teaches resolves
-in a zone set, and a zone table states canonical bounds. Green on the real tree and red on
-the drift it exists for — planted in text, never in the served file.
+in a zone set, and a zone table states canonical bounds. Red on the drift it
+exists for — planted in text, never in the served file.
 
 (The sport skills it also read, and the two guards that held the block-design skill —
 ``no-served-generation-prompts`` and ``block-design-grades-cite-a-study`` — went with the
@@ -16,11 +16,6 @@ from pathlib import Path
 from scripts.harness import served_text
 
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def test_the_guard_is_green_on_the_real_tree():
-    result = served_text.check_taught_zones_resolve()
-    assert result.ok, result.detail
 
 
 class TestTaughtZones:

@@ -13,7 +13,7 @@ import os
 
 import pytest
 
-from scripts.harness import common, domain_rules, paths
+from scripts.harness import common, paths
 
 
 @pytest.fixture(autouse=True)
@@ -25,8 +25,8 @@ def _own_cache(monkeypatch):
 
 
 def test_a_file_is_parsed_once_and_two_files_of_equal_text_twice(tmp_path):
-    """A guard may tell files apart by their nodes (`life-stage-boundary` sanctions node ids of
-    named files), so a copy of a module must not share the original's tree."""
+    """A guard may tell files apart by their nodes, so a copy of a module must not share the
+    original's tree."""
     real, copy = tmp_path / "real.py", tmp_path / "copy.py"
     for path in (real, copy):
         path.write_text("ROW = 1\n", encoding="utf-8")
@@ -108,13 +108,3 @@ def test_walked_walks_afresh_a_tree_the_cache_does_not_keep():
     assert common.walked(tree) is not common.walked(tree)
     assert all(a is b for a, b in zip(common.walked(tree), ast.walk(tree), strict=True))
 
-
-def test_a_copy_of_a_sanctioned_module_is_judged_as_its_own_file(scratch_tree):
-    """`life-stage-boundary` sanctions the touches of the load-weighting chain by node, in named
-    files. A byte-for-byte copy of a chain module elsewhere is no link of any chain: had the copy
-    shared the original's tree, its touches would have passed as sanctioned."""
-    original = scratch_tree / "traen" / "transformers" / "garmin.py"
-    assert domain_rules.check_life_stage_boundary().ok
-    (original.parent / "_copy_of_garmin.py").write_text(original.read_text(encoding="utf-8"), encoding="utf-8")
-    result = domain_rules.check_life_stage_boundary()
-    assert not result.ok and "traen/transformers/_copy_of_garmin.py:" in result.detail, result.detail

@@ -112,3 +112,23 @@ def test_the_bare_battery_ids_are_retained():
     """
     assert "cp_multi_trial" in get_args(BikeTestProtocolId)
     assert "cs_multi_trial" in get_args(RunTestProtocolId)
+
+
+def test_every_protocol_table_names_only_authorable_ids():
+    """An id outside the registry's Literals describes a session plan validation refuses: dead code that
+    reads as a working feature. The stopping-condition set matters most (issue #263): a renamed id there
+    turns a graded ladder's unreached top rungs back into "you missed five stages"."""
+    from traen.analytics.threshold_state.config import PROTOCOL_EXTRACTION_RULES
+    from traen.analytics.threshold_state.measurement import PROTOCOL_TYPICAL_ERROR
+    from traen.plan.test_protocols import BATTERY_TRIALS, CRITERION_TERMINATED_TEST_PROTOCOLS, SwimTestProtocolId
+
+    canonical = {*get_args(BikeTestProtocolId), *get_args(RunTestProtocolId), *get_args(SwimTestProtocolId)}
+    tables = {
+        "DECLARABLE_TEST_PROTOCOLS": set(DECLARABLE_TEST_PROTOCOLS),
+        "PROTOCOL_EXTRACTION_RULES": set(PROTOCOL_EXTRACTION_RULES),
+        "PROTOCOL_TYPICAL_ERROR": {key[0] for key in PROTOCOL_TYPICAL_ERROR},
+        "CRITERION_TERMINATED_TEST_PROTOCOLS": set(CRITERION_TERMINATED_TEST_PROTOCOLS),
+        "BATTERY_TRIALS": {*BATTERY_TRIALS, *(t for trials in BATTERY_TRIALS.values() for t in trials)},
+    }
+    assert all(tables.values())
+    assert {name: sorted(ids - canonical) for name, ids in tables.items() if ids - canonical} == {}

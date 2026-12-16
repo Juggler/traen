@@ -20,7 +20,6 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
 
 from tests.traen.candidate_fixtures import add_candidate
 from traen.analytics.forecast.estimator import estimate_bout_tss, estimate_session_tss
@@ -252,22 +251,9 @@ def test_p6c_with_a_real_resting_hr_of_50_reads_41_6_on_both_sides(db_session):
     assert f"hr_load_{HrLoadModel.TRIMP_LTHR.value}" in _reasons(reason)
 
 
-def _old_transform_resting_hr(db, as_of: date) -> int | None:
-    """``SyncService._resting_hr`` as it stood before the move, verbatim in its query."""
-    observed = select(WellnessObservation.value).where(
-        WellnessObservation.metric == WellnessMetric.RESTING_HR,
-        WellnessObservation.status == WellnessStatus.OBSERVED,
-    )
-    rhr = db.execute(
-        observed.where(WellnessObservation.date <= as_of).order_by(WellnessObservation.date.desc()).limit(1)
-    ).scalar_one_or_none()
-    if rhr is None:
-        rhr = db.execute(observed.order_by(WellnessObservation.date.asc()).limit(1)).scalar_one_or_none()
-    return int(rhr) if rhr is not None else None
-
-
-def test_the_transforms_resting_hr_is_unchanged_by_the_move(db_session):
-    days = [AS_OF - timedelta(days=d) for d in (0, 1, 5, 30, 31, 60, 200)]
+def test_the_transforms_resting_hr_is_the_latest_observed_whole_bpm(db_session):
+    """The transform and the forecast read one resting HR: the latest observed on or before the
+    day (never a non-observed row), else the earliest observed, as a whole bpm."""
     assert SyncService(db_session)._get_athlete_metrics(as_of=AS_OF).get("resting_hr") is None
     assert observed_resting_hr(db_session, AS_OF) is None
 
@@ -276,21 +262,16 @@ def test_the_transforms_resting_hr_is_unchanged_by_the_move(db_session):
     _resting(db_session, AS_OF - timedelta(days=1), 70.0, status=WellnessStatus.MISSING_VENDOR_GAP)
     _resting(db_session, AS_OF + timedelta(days=3), 46.0)
 
-    for day in days:
-        expected = _old_transform_resting_hr(db_session, day)
+    for back, expected in ((0, 48), (1, 48), (5, 48), (30, 52), (31, 52), (60, 52), (200, 52)):
+        day = AS_OF - timedelta(days=back)
         assert SyncService(db_session)._get_athlete_metrics(as_of=day).get("resting_hr") == expected, day
-        shared = observed_resting_hr(db_session, day)
-        assert (shared.value if shared else None) == expected, day
-    # A stored 52.4: the transform has always scored the whole bpm, and the forecast now
-    # reads that same number rather than the stored one (the phase-4 review, P4-03).
+        assert observed_resting_hr(db_session, day).value == expected, day
+    # A stored 52.4: the transform has always scored the whole bpm, and the forecast reads that
+    # same number rather than the stored one (the phase-4 review, P4-03).
     thirty = AS_OF - timedelta(days=30)
-    assert SyncService(db_session)._get_athlete_metrics(as_of=thirty)["resting_hr"] == 52
-    assert observed_resting_hr(db_session, thirty).value == 52.0
     assert resolver_inputs(db_session, as_of=thirty)[0][EXECUTED_INSTRUMENT_KEY].resting_hr == 52.0
-    # The cases the loop walks: the latest observed on or before the day (never a
-    # non-observed row), and the earliest one for a day before every observation.
-    assert observed_resting_hr(db_session, AS_OF).value == 48.0
-    assert observed_resting_hr(db_session, AS_OF - timedelta(days=200)).observed_on == AS_OF - timedelta(days=30)
+    assert observed_resting_hr(db_session, AS_OF - timedelta(days=200)).observed_on == thirty
+    assert observed_resting_hr(db_session, AS_OF + timedelta(days=3)).value == 46.0
 
 
 def test_a_planned_session_reads_resting_hr_as_of_today(db_session, monkeypatch):

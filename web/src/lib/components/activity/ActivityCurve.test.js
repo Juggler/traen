@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { render } from "svelte/server";
+import { markup } from "../../testing.js";
 import ActivityCurve from "./ActivityCurve.svelte";
 
 // A run with a power meter stores both kinds of peak (traen/transformers/garmin.py): power at
@@ -14,7 +14,7 @@ const PACE = [
   { effort_type: "pace", distance_meters: 1000, value: 215 },
   { effort_type: "pace", distance_meters: 5000, value: 1180 },
 ];
-const body = (sport, peaks) => render(ActivityCurve, { props: { payload: { sport, peaks } } }).body;
+const body = (sport, peaks) => markup(ActivityCurve, { payload: { sport, peaks } });
 
 describe("the Curve tab draws one kind of effort, the sport's own", () => {
   it("a run with power and pace peaks draws only its pace curve", () => {

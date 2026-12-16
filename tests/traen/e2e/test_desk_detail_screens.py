@@ -21,16 +21,13 @@ No width scrolls the page sideways. The phone's own floor is `test_screen_floor.
 
 from __future__ import annotations
 
-import re
-
 import pytest
 from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import SMOKE_EMAIL
-from tests.traen.e2e.page_checks import OVERFLOW
+from tests.traen.e2e.page_checks import OVERFLOW, TIMEOUT, sign_in
 
-TIMEOUT = 30_000
 #: The space between a desktop's columns (DESIGN.md, "Desktop": 24 px between columns).
 GAP_PX = 24
 #: A session today whose sheet outruns a desktop window (its swim report, its structure), so it scrolls.
@@ -60,15 +57,9 @@ _SCROLL_TO_END = """() => {
 }"""
 
 
-def _sign_in(page, base: str) -> None:
-    page.goto(f"{base}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-
-
 def _open(page_factory, base: str, route: str, viewport: dict, ready: str):
     page = page_factory(viewport=viewport)
-    _sign_in(page, base)
-    page.goto(f"{base}/{route}")
+    sign_in(page, base, route)
     expect(page.locator(ready).first).to_be_visible(timeout=TIMEOUT)
     page.wait_for_load_state("networkidle")
     page.evaluate("document.fonts.ready")

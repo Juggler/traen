@@ -124,7 +124,7 @@ def scope_transaction_to_subject(session: Session, subject: str) -> None:
     one write in one transaction: a commit starts a new transaction, the engine re-stamps it
     from the thread's scope, and the subject's athlete is gone. Nothing under it may read the
     athlete's zone or call code that expects a scope. Its one caller is the call recorder
-    (``traen.app.mcp.calls``), held there by the harness check ``subject-scope-callers``.
+    (``traen.app.mcp.calls``), held there by the harness check ``confined-names``.
     """
     stamped = session.execute(
         select(func.set_config("app.athlete_id", cast(User.athlete_id, Text), True)).where(User.subject == subject)

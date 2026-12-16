@@ -7,7 +7,8 @@ would have noticed the SPA failing to mount, a route that renders nothing, a
 fetch the shell never fires, or a click that opens no session — the four ways the
 dashboard is broken for an athlete while every unit test in the repo stays green.
 This is the thin end-to-end that closes that gap, and it is deliberately thin:
-one real browser, one real app, one real Postgres, three tests.
+one real browser, one real app, one real Postgres. Each screen's UI floor (no sideways scroll, named
+controls, the primary action by keyboard) is `test_screen_floor.py`'s.
 
 **What the synthetic auth proves, and what it does not.** The flow below hits the
 app's own `/auth/callback`, which stamps the signed session cookie and refuses an
@@ -36,6 +37,7 @@ import re
 from playwright.sync_api import expect
 
 from tests.traen.e2e.conftest import SMOKE_EMAIL, week_yaml_for
+from tests.traen.e2e.page_checks import TIMEOUT, assert_floor, sign_in
 from tests.traen.plan_seed import seed_week
 from traen.db.context import use_athlete
 from traen.db.tenancy import provision_user
@@ -43,11 +45,6 @@ from traen.timezone import athlete_today
 
 SESSION_ID = "s_5c0ffee001"
 SESSION_TITLE = "Smoke Threshold Ride"
-#: Every `expect` gets this rather than the 5 s default: the first paint waits on
-#: a real snapshot computed from Postgres, and a CI runner under load is slower
-#: than a laptop. Generous on the happy path costs nothing; the failure path
-#: pays it once.
-TIMEOUT = 20_000
 
 
 def _seed_athlete_with_todays_session() -> None:
@@ -64,13 +61,6 @@ def _seed_athlete_with_todays_session() -> None:
         today = athlete_today()
         seed_week(week_yaml_for(today, title=SESSION_TITLE, session_id=SESSION_ID),
                   author="smoke", reason="browser smoke seed")
-
-
-def _sign_in(page, base_url):
-    """The app's own callback, in the browser, cookie and all."""
-    page.goto(f"{base_url}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-    return page
 
 
 def test_login_to_today_to_calendar_to_a_session(page_factory, dashboard_url):
@@ -91,7 +81,7 @@ def test_login_to_today_to_calendar_to_a_session(page_factory, dashboard_url):
     """
     _seed_athlete_with_todays_session()
     page = page_factory(viewport={"width": 1280, "height": 900})
-    _sign_in(page, dashboard_url)
+    sign_in(page, dashboard_url)
 
     # ── Today: the shell mounted, the snapshot landed, today's session has its card
     hero = page.locator(f'button.tile[data-session="{SESSION_ID}"]')
@@ -123,64 +113,6 @@ def test_login_to_today_to_calendar_to_a_session(page_factory, dashboard_url):
     expect(structure).to_contain_text("Warm-up", timeout=TIMEOUT)
 
 
-def test_today_on_a_phone_is_operable_by_keyboard(page_factory, dashboard_url):
-    """The UI/UX floor, on the one screen this smoke changes the risk profile of.
-
-    Three of the adopted floor's checks, at the smallest supported viewport
-    (375 px, `DESIGN.md`):
-
-    - **responsive** — the mobile chrome is the one that renders (`BottomNav`,
-      not `SideNav`), and the page does not scroll horizontally, which the floor
-      calls a defect at every supported width;
-    - **keyboard/focus** — the session's card takes focus and ENTER opens the session. That
-      proves the control is in the tab order and keyboard-operable; it does not
-      prove the tab ORDER is sensible, which needs a human;
-    - **labelled** — every visible control on the screen has an accessible name,
-      so an icon-only tab cannot ship unnamed.
-    """
-    _seed_athlete_with_todays_session()
-    page = page_factory(viewport={"width": 375, "height": 812})
-    _sign_in(page, dashboard_url)
-
-    hero = page.locator(f'button.tile[data-session="{SESSION_ID}"]')
-    expect(hero).to_be_visible(timeout=TIMEOUT)
-    expect(page.locator("nav.bnav")).to_be_visible(timeout=TIMEOUT)
-    expect(page.locator("nav.side")).to_be_hidden(timeout=TIMEOUT)
-
-    # The shell itself is `overflow: hidden`, so measuring the document alone would
-    # be vacuous — the scrolling box is `main.content`, and that is where a too-wide
-    # card actually shows up.
-    overflow = page.evaluate(
-        """() => {
-              const main = document.querySelector('main.content');
-              return Math.max(
-                document.documentElement.scrollWidth - window.innerWidth,
-                main ? main.scrollWidth - main.clientWidth : 0,
-              );
-           }"""
-    )
-    assert overflow <= 1, f"Today scrolls horizontally at 375 px by {overflow}px — a defect at every supported width"
-
-    # `getClientRects()`, not `offsetParent`: the bottom nav is position:fixed, so
-    # an offsetParent test would silently exempt the one icon-led control on the
-    # screen — exactly the thing floor item 2 is about.
-    unnamed = page.evaluate(
-        """() => [...document.querySelectorAll('button, a[href]')]
-              .filter((el) => el.getClientRects().length > 0)
-              .filter((el) => !(el.innerText || '').trim()
-                           && !el.getAttribute('aria-label')
-                           && !el.getAttribute('title'))
-              .map((el) => el.outerHTML.slice(0, 120))"""
-    )
-    assert not unnamed, "controls on Today with no accessible name (UI/UX floor 2):\n" + "\n".join(unnamed)
-
-    hero.focus()
-    expect(hero, "the session's card did not take focus — it is not keyboard-reachable").to_be_focused()
-    page.keyboard.press("Enter")
-    expect(page).to_have_url(re.compile(rf"#/session/{SESSION_ID}$"), timeout=TIMEOUT)
-    expect(page.locator("div.detail")).to_contain_text(SESSION_TITLE, timeout=TIMEOUT)
-
-
 def test_the_signed_out_and_empty_states_are_the_documented_ones(page_factory, dashboard_url):
     """The two states that are NOT the happy path, and are what an athlete meets first.
 
@@ -197,7 +129,7 @@ def test_the_signed_out_and_empty_states_are_the_documented_ones(page_factory, d
 
     provision_user(SMOKE_EMAIL)  # provisioned, but no plan written
     empty = page_factory(viewport={"width": 1280, "height": 900})
-    _sign_in(empty, dashboard_url)
+    sign_in(empty, dashboard_url)
     expect(empty.locator("p.empty")).to_contain_text("No training weeks are planned yet", timeout=TIMEOUT)
 
 
@@ -246,13 +178,13 @@ def test_a_check_in_is_answered_by_keyboard_and_reads_back_after_reload(page_fac
     athlete = provision_user(SMOKE_EMAIL)
     question_id = _seed_check_in(athlete)
     page = page_factory(viewport={"width": 375, "height": 812})
-    _sign_in(page, dashboard_url)
+    sign_in(page, dashboard_url)
 
     card = page.locator(f'article[data-inbox-item="{question_id}"]')
     expect(card).to_contain_text(CHECK_IN_PROMPT, timeout=TIMEOUT)
     expect(card).to_contain_text("Check-in")
     expect(card).to_contain_text("the knee swelled after the long run")
-    _floor_checks(page, "Today with a check-in")
+    assert_floor(page, "Today with a check-in")
 
     three = card.get_by_role("button", name="3", exact=True)
     three.focus()
@@ -280,33 +212,6 @@ def test_a_check_in_is_answered_by_keyboard_and_reads_back_after_reload(page_fac
     expect(reopened.locator("button.headbtn")).to_be_focused(timeout=TIMEOUT)
     page.keyboard.press("Enter")
     expect(fold).to_be_focused(timeout=TIMEOUT)
-
-
-# ── the floor every smoke screen meets ──────────────────────────────────────
-
-
-def _floor_checks(page, screen: str) -> None:
-    """The two floor checks every smoke screen makes: no horizontal scroll at
-    375 px, and no visible control without an accessible name."""
-    overflow = page.evaluate(
-        """() => {
-              const main = document.querySelector('main.content');
-              return Math.max(
-                document.documentElement.scrollWidth - window.innerWidth,
-                main ? main.scrollWidth - main.clientWidth : 0,
-              );
-           }"""
-    )
-    assert overflow <= 1, f"{screen} scrolls horizontally at 375 px by {overflow}px"
-    unnamed = page.evaluate(
-        """() => [...document.querySelectorAll('button, a[href]')]
-              .filter((el) => el.getClientRects().length > 0)
-              .filter((el) => !(el.innerText || '').trim()
-                           && !el.getAttribute('aria-label')
-                           && !el.getAttribute('title'))
-              .map((el) => el.outerHTML.slice(0, 120))"""
-    )
-    assert not unnamed, f"controls on {screen} with no accessible name (UI/UX floor 2):\n" + "\n".join(unnamed)
 
 
 # ── the session view's expected line (session stimulus W2b) ─────────────────
@@ -391,8 +296,7 @@ def test_the_session_view_shows_the_expected_line_operable_by_keyboard(page_fact
     _seed_expected_session()
     for scheme in ("light", "dark"):
         page = page_factory(viewport={"width": 375, "height": 812}, color_scheme=scheme)
-        _sign_in(page, dashboard_url)
-        page.goto(f"{dashboard_url}/#/session/{EXPECTED_SESSION_ID}")
+        sign_in(page, dashboard_url, f"#/session/{EXPECTED_SESSION_ID}")
         detail = page.locator("div.detail")
         expect(detail).to_contain_text(EXPECTED_TITLE, timeout=TIMEOUT)
 
@@ -406,7 +310,7 @@ def test_the_session_view_shows_the_expected_line_operable_by_keyboard(page_fact
         for part in (".cap", ".vals"):
             ratio = line.locator(part).evaluate(_CONTRAST_JS)
             assert ratio >= 4.5, f"the expected line's {part} is {ratio:.2f}:1 in {scheme} (floor 4.5:1)"
-        _floor_checks(page, f"the session view ({scheme})")
+        assert_floor(page, f"the session view ({scheme})")
 
         why = line.get_by_role("button", name="What is this?")
         expect(why).to_have_attribute("aria-expanded", "false")
@@ -445,7 +349,7 @@ def test_past_sessions_and_calendar_weeks_load_independently_of_today(page_facto
     page = page_factory(viewport={"width": 1280, "height": 900})
     plan_reads = []
     page.on("request", lambda r: plan_reads.append(r.url) if "/api/plan/" in r.url else None)
-    _sign_in(page, dashboard_url)
+    sign_in(page, dashboard_url)
 
     expect(page.locator(f'button.tile[data-session="{SESSION_ID}"]')).to_contain_text(SESSION_TITLE, timeout=TIMEOUT)
     assert plan_reads == [], "Today fetched full plan detail before the athlete opened it"
@@ -488,7 +392,7 @@ def test_today_draws_before_the_snapshot_answers(page_factory, dashboard_url):
     # does not release a route its handler kept. Once released, a late one goes at once.
     page.route("**/api/snapshot**", lambda r: r.continue_() if released else held.append(r))
     try:
-        _sign_in(page, dashboard_url)
+        sign_in(page, dashboard_url)
         card = page.locator(f'button.tile[data-session="{SESSION_ID}"]')
         expect(card).to_contain_text(SESSION_TITLE, timeout=TIMEOUT)
         assert order[:1] == ["today"], f"the first read was not Today's: {order}"

@@ -1,15 +1,14 @@
-// The redesign's shared components (m003 TASK-009), server-rendered: what each one says and
+// The redesign's shared components (m003 TASK-009), drawn: what each one says and
 // marks. Effects do not run here, so measured contour lines are absent; the gallery shows them.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 import { createRawSnippet } from "svelte";
-import { render } from "svelte/server";
 
 import { EASY_RUN, MOBILITY, OPEN_RUN, SWEET_SPOT, SWIM_WITHOUT_CSS } from "../fixtures/sessions.js";
 import { photoFor } from "../photos.js";
-import { bare } from "../testing.js";
+import { bare, markup } from "../testing.js";
 import FigureBlock from "./FigureBlock.svelte";
 import IntensityProfile from "./IntensityProfile.svelte";
 import Parts from "./Parts.svelte";
@@ -17,7 +16,7 @@ import SegmentedControl from "./SegmentedControl.svelte";
 import SessionHero from "./SessionHero.svelte";
 import SetDots from "./SetDots.svelte";
 
-const html = (Component, props) => render(Component, { props }).body;
+const html = (Component, props) => markup(Component, props);
 const dom = (Component, props) => new JSDOM(html(Component, props)).window.document;
 const text = (markup) => markup.replace(/<!--.*?-->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
@@ -190,17 +189,10 @@ describe("SessionHero, the opened session's card (UX-003, UX-004, TASK-011)", ()
     expect(without).not.toContain("<picture");
     expect(without).toMatch(/class="sweep/);
     // The corner, photo or sweep, comes first and floats, the text flowing round its curve (UI review
-    // 2026-12-02: a long title ran down a narrow column beside the photo).
+    // 2026-12-02: a long title ran down a narrow column beside the photo). The figure beside the curve
+    // is measured in the browser: test_screen_floor.py, a long caption.
     expect(withPhoto.indexOf('class="photo')).toBeLessThan(withPhoto.indexOf('class="text'));
     expect(without.indexOf('class="sweep')).toBeLessThan(without.indexOf('class="text'));
-    for (const corner of [".photo", ".sweep"]) {
-      expect(rule("SessionHero", corner)).toMatch(/float:\s*right/);
-      expect(rule("SessionHero", corner)).toMatch(/shape-outside:\s*ellipse\(100% 100% at 100% 0%\)/);
-    }
-    // The figures run inline, side by side wherever the curve leaves them room.
-    expect(rule("SessionHero", ".figs :global(.fig)")).toMatch(/display:\s*inline-flex/);
-    // At most half the column, so a long caption wraps beside the curve (layout: test_screen_floor.py).
-    expect(rule("SessionHero", ".figs :global(.fig)")).toMatch(/max-width:\s*50%/);
     // A display title's word space is the token's ("Easy run" read as "Easyrun").
     expect(rule("SessionHero", ".title")).toContain("word-spacing: var(--display-word-space)");
   });
@@ -235,8 +227,8 @@ describe("SetDots (the strength log's dots)", () => {
   it("draws each set in its outcome's one tone and names the outcome in words", () => {
     const doc = dom(SetDots, { outcomes: ["on_target", "adjusted", "skipped", "pending", "extra"], label: "3 of 5 sets logged" });
     const dots = [...doc.querySelectorAll(".dots i")];
-    expect(dots.map((d) => d.getAttribute("style"))).toEqual(["background:var(--done)", "background:var(--partial)",
-      "background:var(--missed)", "background:var(--pending-bar)", "background:var(--ink-3)"]);
+    expect(dots.map((d) => d.style.background)).toEqual(["var(--done)", "var(--partial)", "var(--missed)",
+      "var(--pending-bar)", "var(--ink-3)"]);
     expect(dots.map((d) => d.getAttribute("title"))).toEqual(["Set 1: on target", "Set 2: adjusted", "Set 3: skipped",
       "Set 4: pending", "Set 5: extra"]);
     expect(doc.querySelector(".dots").getAttribute("aria-label")).toBe("3 of 5 sets logged");

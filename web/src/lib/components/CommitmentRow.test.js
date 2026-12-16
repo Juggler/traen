@@ -1,12 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { render } from "svelte/server";
 import CommitmentRow from "./CommitmentRow.svelte";
-import { bare } from "../testing.js";
+import { bare, markup } from "../testing.js";
 
 // A standing commitment reads as the plan's rows do (the design audit of 2026-12-03): its figures lead
 // the line under the title, time first, at the place a session's stand; "Standing" is a word at the
 // line's end, where a session says its state, never a dashed chip (the design critic of 2026-12-03).
-const html = (commitment) => bare(render(CommitmentRow, { props: { commitment } }).body);
+const html = (commitment) => bare(markup(CommitmentRow, { commitment }));
 const words = (s) => [...s.matchAll(/>([^<>]+)</g)].map((m) => m[1].trim()).filter(Boolean);
 const figs = (body) => words(body.match(/<span class="figs[^"]*">((?:\s*<span[^>]*>[^<]*<\/span>)*)\s*<\/span>/)?.[1] ?? "");
 

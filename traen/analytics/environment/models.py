@@ -4,7 +4,7 @@
 are published on the dashboard's activity-detail payload, and the dependency
 direction the harness enforces runs analytics -> schemas, never the reverse.
 They are re-exported here so callers keep one import site, and both stay in
-scope for ``check_environment_vocabulary``.
+scope for ``reserved-vocabulary``.
 
 ``SeriesConditions`` stays here: it summarises a comparable-effort series, which
 is an analytics construct with no boundary representation.

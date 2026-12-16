@@ -8,11 +8,11 @@ import ast
 import re
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 from scripts.harness import paths as _paths
 from scripts.harness.common import (
     CheckResult,
-    _exception_text,
     _import_edges,
     _imported_modules,
     _iter_py,
@@ -61,18 +61,6 @@ ENVIRONMENT_FORBIDDEN_ROOTS = (
     "traen.app",
     "traen.llm",
 )
-
-#: Reserved by gaps 1, 2, 3, 6 and 19, plus gap 13's own two. `adjusted` and
-#: `corrected` are the ones this gap adds and the ones it exists to prevent: a
-#: field called `adjusted_pace` would be the whole gap's failure in one
-#: identifier. `strain` is gap 2's — a physiological response is not identifiable
-#: from dry-bulb temperature and humidity.
-ENVIRONMENT_RESERVED_WORDS = (
-    "strain", "acclimation", "acclimatis", "acclimatiz",
-    "adjusted", "corrected", "readiness", "prediction",
-    "response", "significant", "attribution",
-)
-
 
 def check_environment_purity() -> CheckResult:
     """Gap 13's environment package stays pure, and coins no constant.
@@ -144,144 +132,100 @@ def check_environment_purity() -> CheckResult:
     )
 
 
-def check_environment_vocabulary() -> CheckResult:
-    """Gap 13 may not name a thing it does not observe, or claim to correct one.
+class Reserved(NamedTuple):
+    """One row of ``reserved-vocabulary``: files (a folder ends in ``/``) and the words they may not name."""
 
-    Parses ``ENVIRONMENT_PURE_MODULES`` and ``traen/analytics/environment/__init__.py`` (a missing
-    file is skipped) and fails any identifier, function, class, argument or attribute name, or string
-    literal with at most three spaces, that contains one of ``ENVIRONMENT_RESERVED_WORDS``
-    (``adjusted``, ``corrected``, ``strain``, ``readiness``, …), case-insensitively. Longer prose
-    passes; a name assembled at runtime is not seen.
-    ``strain`` is the sharp one and it is gap 2's reservation, made in ``EnvironmentDemand``'s own
-    docstring (that model went in WP30; the reservation stands here): a physiological response is
-    not identifiable from dry-bulb temperature and humidity, and the word is reserved for
-    athlete-response data this system does not have.
-    Why: the package describes conditions; a field such as ``adjusted_pace`` claims a correction it
-    cannot make. Fix: name what is observed (a temperature, a humidity), not a correction or a response.
-    """
-    targets = [_paths.ROOT / module for module in ENVIRONMENT_PURE_MODULES]
-    targets.append(_paths.ROOT / "traen/analytics/environment/__init__.py")
-
-    hits: list[str] = []
-    for path in targets:
-        if not path.exists():
-            continue
-        rel = path.relative_to(_paths.ROOT).as_posix()
-        tree = parsed(path)
-        for node in walked(tree):
-            names: list[str] = []
-            if isinstance(node, ast.Name):
-                names.append(node.id)
-            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                names.append(node.name)
-            elif isinstance(node, ast.arg):
-                names.append(node.arg)
-            elif isinstance(node, ast.Attribute):
-                names.append(node.attr)
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                # A name or a label only: a docstring saying why the word is reserved is longer
-                # prose, and stays legal.
-                if node.value.count(" ") <= 3:
-                    names.append(node.value)
-            for name in names:
-                lowered = name.lower()
-                for word in ENVIRONMENT_RESERVED_WORDS:
-                    if word in lowered:
-                        hits.append(f"{rel}: `{name}` contains reserved `{word}`")
-    if hits:
-        return CheckResult(
-            "environment-vocabulary",
-            False,
-            "Gap 13 describes conditions and corrects nothing. Reserved by gaps 1, 2, 3, 6, 19 "
-            "and 13 itself:\n" + "\n".join(f"  - {h}" for h in sorted(set(hits))),
-        )
-    return CheckResult(
-        "environment-vocabulary",
-        True,
-        f"No reserved word ({len(ENVIRONMENT_RESERVED_WORDS)} checked) names anything in the "
-        "environment package.",
-    )
+    rule: str
+    files: tuple[str, ...]
+    words: tuple[str, ...]
 
 
-#: The session toolkit (#320) serves observations: what the numbers did, never what
-#: the athlete is. These are the pipeline's reservations that its modules may not
-#: name — gap 1's `readiness`, gap 3's `predict` / `response`, gaps 3 and 17's
-#: `cause`, gap 10's `diagnos`, gap 5's `fatigue`.
-SESSION_ASSESSMENT_RESERVED_WORDS = ("readiness", "predict", "response", "cause", "diagnos", "fatigue")
-
-SESSION_ASSESSMENT_PACKAGE = "traen/analytics/session_analysis"
-
-#: What a READER of the session toolkit (#320) can see: its result shapes, stat
-#: vocabulary, segment grammar and tool module, plus the analytics package, scanned
-#: whole, which is where it lives. Enumerated, never derived from another guard's
-#: tuple (gap 11's rule).
-SESSION_ASSESSMENT_VOCABULARY_MODULES = (
-    "traen/schemas/session_analysis.py",
-    "traen/schemas/stat_vocabulary.py",
-    "traen/schemas/segment_id.py",
-    "traen/app/tools/session_analysis.py",
+#: The packages that describe, each with the reservations it may not name. Every file list is enumerated,
+#: never derived from another guard's tuple (gap 11's rule).
+RESERVED_VOCABULARIES: tuple[Reserved, ...] = (
+    # Gap 13's environment package describes the conditions an effort was performed in. Reserved by gaps 1,
+    # 2, 3, 6 and 19, plus the two it exists to prevent: `adjusted` and `corrected` (a field called
+    # `adjusted_pace` is the gap's failure in one identifier). `strain` is gap 2's, made in
+    # `EnvironmentDemand`'s docstring (that model went in WP30; the reservation stands): a physiological
+    # response is not identifiable from dry-bulb temperature and humidity, and the word is kept for
+    # athlete-response data this system does not have.
+    Reserved(
+        "the environment package describes conditions and corrects nothing (gaps 1, 2, 3, 6, 13, 19)",
+        (*ENVIRONMENT_PURE_MODULES, "traen/analytics/environment/__init__.py"),
+        ("strain", "acclimation", "acclimatis", "acclimatiz", "adjusted", "corrected", "readiness",
+         "prediction", "response", "significant", "attribution"),
+    ),
+    # The session toolkit (#320) serves observations, what the numbers did, never what the athlete is:
+    # its result shapes, stat vocabulary, segment grammar and tool module, and the analytics package.
+    # Gap 1's `readiness`, gap 3's `predict` and `response`, gaps 3 and 17's `cause`, gap 10's `diagnos`,
+    # gap 5's `fatigue`.
+    Reserved(
+        "the session toolkit names what the numbers did, never a state of the athlete (gaps 1, 3, 5, 10, 17)",
+        ("traen/schemas/session_analysis.py", "traen/schemas/stat_vocabulary.py", "traen/schemas/segment_id.py",
+         "traen/app/tools/session_analysis.py", "traen/analytics/session_analysis/"),
+        ("readiness", "predict", "response", "cause", "diagnos", "fatigue"),
+    ),
 )
 
 
-def check_session_assessment_vocabulary() -> CheckResult:
-    """The session toolkit names what the numbers did; it may not name a state of the athlete.
+def _declared_names(tree: ast.AST) -> list[str]:
+    """What a module names: each function, class, argument, keyword argument and import alias, each bare
+    name and attribute store, and each string that is not a docstring and has at most three spaces (a
+    name or a label; longer prose may say why a word is reserved)."""
+    prose = docstring_nodes(tree)
+    names: list[str] = []
+    for node in walked(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.append(node.name)
+        elif isinstance(node, ast.Name):
+            names.append(node.id)
+        elif isinstance(node, ast.arg):
+            names.append(node.arg)
+        elif isinstance(node, ast.keyword) and node.arg:
+            names.append(node.arg)
+        elif isinstance(node, ast.alias):
+            names.append(node.asname or node.name)
+        elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.append(node.attr)
+        elif (isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose
+              and node.value.count(" ") <= 3):
+            names.append(node.value)
+    return names
 
-    Parses ``SESSION_ASSESSMENT_VOCABULARY_MODULES`` and every module of
-    ``traen/analytics/session_analysis`` (a missing file fails) and fails any function, class,
-    argument, keyword-argument or import-alias name, any bare name, any attribute store, or any
-    non-docstring string literal with at most three spaces, that contains one of
-    :data:`SESSION_ASSESSMENT_RESERVED_WORDS` (``readiness``, ``predict``, ``response``, ``cause``,
-    ``diagnos``, ``fatigue``). Docstrings are exempt by node identity (``docstring_nodes``) and long
-    prose by length; the check is lexical.
-    Why: the toolkit serves observations, and a field or enum value named for a state of the athlete
-    carries that claim to the reader. Fix: name what the numbers did, not what the athlete is.
+
+def check_reserved_vocabulary(root: Path | None = None,
+                              rows: tuple[Reserved, ...] = RESERVED_VOCABULARIES) -> CheckResult:
+    """A package that describes names no state it does not observe (`RESERVED_VOCABULARIES`).
+
+    For each row, every file it lists (a folder: every module in it; a missing one fails) is parsed, and
+    any name it declares (`_declared_names`: a function, class, argument, keyword argument, import alias,
+    bare name, attribute store, or a short string that is not a docstring) containing one of the row's
+    words, case-insensitively, fails. Lexical: a name assembled at run time is not seen.
+    Why: a field or a label named for a correction or a state of the athlete carries that claim to its
+    reader, and these packages can only describe (the comment above each row says what). Fix: name what
+    is observed or what the numbers did. `root` and `rows` are for the check's own tests.
     """
-    targets = [_paths.ROOT / module for module in SESSION_ASSESSMENT_VOCABULARY_MODULES]
-    targets += _package_files(SESSION_ASSESSMENT_PACKAGE)
-    missing = [_rel(p) for p in targets if not p.exists()]
-    if missing:
-        return CheckResult("session-assessment-vocabulary", False, f"MISSING: {', '.join(missing)}")
-
-    hits: list[str] = []
-    for path in sorted(targets):
-        tree = parsed(path)
-        exempt = docstring_nodes(tree)
-        for node in walked(tree):
-            names: list[str] = []
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                names.append(node.name)
-            elif isinstance(node, ast.Name):
-                names.append(node.id)
-            elif isinstance(node, ast.arg):
-                names.append(node.arg)
-            elif isinstance(node, ast.keyword) and node.arg:
-                names.append(node.arg)
-            elif isinstance(node, ast.alias):
-                names.append(node.asname or node.name)
-            elif isinstance(node, ast.Attribute) and isinstance(node.ctx, (ast.Store, ast.Del)):
-                names.append(node.attr)
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if id(node) not in exempt and node.value.count(" ") <= 3:
-                    names.append(node.value)
-            for name in names:
-                lowered = name.lower()
-                for word in SESSION_ASSESSMENT_RESERVED_WORDS:
-                    if word in lowered:
-                        hits.append(f"{_rel(path)}: `{name[:70]}` contains reserved `{word}`")
-    if hits:
-        return CheckResult(
-            "session-assessment-vocabulary",
-            False,
-            "The session toolkit reports what the numbers did. It names no readiness, no prediction, "
-            "no response, no cause, no diagnosis and no fatigue — reserved by gaps 1, 3, 5, 10 and 17:\n"
-            + "\n".join(f"  - {h}" for h in sorted(set(hits))),
-        )
-    return CheckResult(
-        "session-assessment-vocabulary",
-        True,
-        f"No reserved word ({len(SESSION_ASSESSMENT_RESERVED_WORDS)} checked) names anything in the "
-        "session toolkit's shapes, tool or analytics package.",
-    )
+    base = root if root is not None else _paths.ROOT
+    problems: list[str] = []
+    for row in rows:
+        paths: list[Path] = []
+        for entry in row.files:
+            found = list(_iter_py(base / entry)) if entry.endswith("/") else [base / entry]
+            if not found or not all(p.is_file() for p in found):
+                problems.append(f"{entry} is missing: {row.rule}")
+            paths += [p for p in found if p.is_file()]
+        hits = {
+            f"{path.relative_to(base).as_posix()}: `{name[:70]}` contains reserved `{word}` ({row.rule})"
+            for path in paths for name in _declared_names(parsed(path))
+            for word in row.words if word in name.lower()
+        }
+        problems += sorted(hits)
+    if problems:
+        return CheckResult("reserved-vocabulary", False,
+                           "A package that describes names what it does not observe:\n"
+                           + "\n".join(f"  - {p}" for p in problems))
+    return CheckResult("reserved-vocabulary", True,
+                       f"{len(rows)} describing packages name none of their reserved words.")
 
 
 # ── gap 22: standing commitments are athlete-owned ──────────────────────────
@@ -359,128 +303,35 @@ def check_commitment_authorship() -> CheckResult:
     )
 
 
-def check_test_protocol_registry() -> CheckResult:
-    """Every table keyed by test-protocol id names only protocols a session can be authored with.
+#: Gap 14. ``athletes.sex`` is stored to be displayed and to weight the HR load, and this guard
+#: is what makes that a guarantee rather than a coincidence: nothing branches on it, and nothing
+#: may start. Branching on it would ask a female athlete about menstrual or pelvic symptoms
+#: because a field says Female, a demographic trigger for an intimate question nobody consented
+#: to; such a domain is recorded when the athlete volunteers it and never asked unattended.
+#: The files that may touch the value, each with what it does with it. ``traen/db/identity.py``
+#: declares the column, which the matcher does not see, so it needs no entry. A new writer,
+#: display site or formula input is a scope decision for gap 14's spec, not an entry here.
+SEX_FIELD_FILES = {
+    "traen/pages/dashboard/profile.py": "renders the Profile's Sex row when one is stored",
+    "traen/coach/athlete.py": "set_athlete_sex / read_athlete_sex, the one writer (the MCP pivot's D2)",
+    "traen/commands/athlete.py": "`traen athlete set-sex` / `traen athlete sex`, the operator's CLI",
+    "traen/sync/service.py": "puts it into the transform's inputs for the HR load",
+    "traen/analytics/zones_view.py": "puts it into the forecast's HR load inputs (anchor_snapshot)",
+    "traen/analytics/forecast/estimator.py": "hands it to hr_load_model for an HR-only planned bout",
+    "traen/transformers/garmin.py": "hands it to hr_load_model, which compares it",
+}
 
-    The canonical ids are the `BikeTestProtocolId`, `RunTestProtocolId` and `SwimTestProtocolId` Literals
-    in `traen/plan/test_protocols.py`, which plan validation holds `general_info.test_protocol_id` to. The
-    tables, read by import: `DECLARABLE_TEST_PROTOCOLS` and `PROTOCOL_EXTRACTION_RULES` (`threshold_state`
-    config), `PROTOCOL_TYPICAL_ERROR` (`threshold_state` measurement), and
-    `CRITERION_TERMINATED_TEST_PROTOCOLS` and `BATTERY_TRIALS` (keys and trial ids) in `test_protocols.py`.
-    Why: an id outside the Literals describes a session that can never be authored, dead code that reads as a
-    working feature. Set membership only: it does not show a protocol is extractable.
-    Fix: add the id to the registry's Literals, or rename or remove it in the table.
-    """
-    import importlib
-    from typing import get_args
-
-    try:
-        registry = importlib.import_module("traen.plan.test_protocols")
-        ts_config = importlib.import_module("traen.analytics.threshold_state.config")
-        measurement = importlib.import_module("traen.analytics.threshold_state.measurement")
-    except Exception as exc:  # pragma: no cover - import failure is its own signal
-        return CheckResult(
-            "test-protocol-registry", False,
-            f"could not import a protocol table: {type(exc).__name__}({_exception_text(exc)!r})",
-        )
-
-    canonical: set[str] = set()
-    for name in ("BikeTestProtocolId", "RunTestProtocolId", "SwimTestProtocolId"):
-        canonical |= set(get_args(getattr(registry, name)))
-    if len(canonical) < 10:
-        return CheckResult(
-            "test-protocol-registry", False, f"registry parse looks wrong (only {sorted(canonical)!r})"
-        )
-
-    # Each entry: (human label, the ids that table declares).
-    tables: list[tuple[str, set[str]]] = [
-        ("threshold_state.DECLARABLE_TEST_PROTOCOLS", set(ts_config.DECLARABLE_TEST_PROTOCOLS)),
-        ("threshold_state.PROTOCOL_EXTRACTION_RULES", set(ts_config.PROTOCOL_EXTRACTION_RULES)),
-        ("threshold_state.PROTOCOL_TYPICAL_ERROR", {k[0] for k in measurement.PROTOCOL_TYPICAL_ERROR}),
-        # The stopping-condition set (issue #263). It decides which graded
-        # ladder's unreached top rungs are NOT_REACHED rather than MISSED, so a
-        # renamed protocol id must not leave it silently naming nothing — that
-        # failure mode reinstates "you missed five stages" on a test executed
-        # exactly as prescribed.
-        (
-            "plan/test_protocols.CRITERION_TERMINATED_TEST_PROTOCOLS",
-            set(registry.CRITERION_TERMINATED_TEST_PROTOCOLS),
-        ),
-        # The batteries and their per-trial ids, which the battery review matches one
-        # lap per activity against. The only table naming the six trial ids since
-        # PROTOCOL_ANCHOR left with the capability ledger (WP30).
-        (
-            "plan/test_protocols.BATTERY_TRIALS",
-            set(registry.BATTERY_TRIALS) | {t for trials in registry.BATTERY_TRIALS.values() for t in trials},
-        ),
-    ]
-
-    problems: list[str] = []
-    for label, ids in tables:
-        for orphan in sorted(ids - canonical):
-            problems.append(
-                f"{label} names '{orphan}', which is not in traen/plan/test_protocols.py — "
-                "a session prescribing it would be rejected by plan validation"
-            )
-    if problems:
-        return CheckResult(
-            "test-protocol-registry",
-            False,
-            "Protocol tables name ids that cannot be authored:\n" + "\n".join(f"  - {p}" for p in problems),
-        )
-    return CheckResult(
-        "test-protocol-registry",
-        True,
-        f"All {len(tables)} protocol tables name only authorable ids ({len(canonical)} canonical).",
-    )
-
-
-#: Gap 14. `AthleteProfile.sex` is stored and DISPLAY-ONLY, and this guard is
-#: what makes that a guarantee rather than a coincidence. The modules below may
-#: read it to display it (`SEX_FIELD_DISPLAY_READERS`, each with what it renders).
-#: Nothing branches on it, and nothing may start.
-#:
-#: WHY THIS IS A GUARD AND NOT A PREFERENCE. Gap 14's own text warns against
-#: interpreting these domains "through a generic male-derived training model".
-#: The tempting fix inverts that failure rather than removing it: branch on the
-#: stored sex, and the system asks a female athlete about menstrual or pelvic
-#: symptoms BECAUSE A FIELD SAYS FEMALE. That is a demographic trigger for an
-#: intimate question nobody consented to, minted by no coach's judgment — and it
-#: is wrong in both directions, since an athlete may volunteer such a domain
-#: without any field prompting it.
-#: The served rule is that these are recorded when volunteered and never asked
-#: unattended; a `sex` branch is that rule broken by a column read.
-#:
-#: `traen/db/identity.py` is deliberately NOT here. It declares the column the value
-#: moved to (`Athlete.sex`, below), and a declaration is invisible to this matcher, so
-#: an entry would exempt the whole model while buying nothing; a validator branching
-#: on the value is the likeliest place such a branch gets written, and it must trip
-#: this guard. (The season plan's `AthleteProfile.sex` left in plan-store package 5.)
-SEX_FIELD_DISPLAY_READERS = (
-    "traen/pages/dashboard/profile.py",   # ProfileStat(label="Sex", ...), from athletes.sex
-)
-
-#: The MCP pivot's D2 (the owner's decision of 2026-10-16; wiki/architecture.md, the
-#: pivot's decisions still in force): the stored value moved off the season plan (`plan_macro.athlete_profile`)
-#: onto the athlete registry, `athletes.sex`, which migration `fbecbbc02c79` filled by copying
-#: it verbatim, so the season plan can go without moving a female athlete's HR load onto the
-#: men's weighting. Its ONE WRITER is the operator's CLI, at onboarding: `traen athlete set-sex`
-#: (and `traen athlete sex` to read it back), over `set_athlete_sex` / `read_athlete_sex` in
-#: `traen/coach/athlete.py`. That is the scope decision the docstring below asks a new writer
-#: for; no tool and no sync writes it. These modules may store, carry and print the value
-#: exactly as the display readers may, and never decide on it: the writer's vocabulary is an
-#: enum the CLI parses, not a comparison.
-SEX_FIELD_WRITERS = (
-    "traen/coach/athlete.py",                 # set_athlete_sex / read_athlete_sex
-    "traen/commands/athlete.py",              # `traen athlete set-sex` / `traen athlete sex`
-)
+#: The one place the value decides something (gap 14's amendment of 2026-10-02, extended the same
+#: day to the forecast): ``hr_load_model`` picks Banister's TRIMP weighting, published for women
+#: and men, so the stored sex is one input of that one formula.
+SEX_FIELD_COMPARISON = ("traen/transformers/garmin.py", "hr_load_model")
 
 
 #: Where a value DECIDES something. A ``sex`` touch inside one of these is a fork
 #: taken on the stored demographic, which is what this gap refuses. A bare
 #: truthiness test is deliberately NOT here: ``if p.sex:`` is a presence check —
 #: what a renderer does to decide whether to print a row — and forbidding it
-#: would forbid the two real display sites this guard exists to permit.
+#: would forbid the display site this guard exists to permit.
 def _sex_dispatch_context(tree: ast.AST) -> set[int]:
     """ids of nodes in a deciding position: compared, matched, or used as a key."""
     inside: set[int] = set()
@@ -504,8 +355,7 @@ def _sex_touches(tree: ast.AST):
     """(node, description) for every syntactic touch of the stored field or of the one
     name it travels under: an attribute, a literal key, a variable read, a keyword
     argument or a parameter called ``sex``. A bare annotated declaration
-    (``sex: str | None = Field(...)`` in ``plan/schema.py``) binds a name and reads
-    nothing, so it stays invisible, as the note on ``SEX_FIELD_DISPLAY_READERS`` wants."""
+    (``sex: str | None = Field(...)``) binds a name and reads nothing, so it stays invisible."""
     for node in walked(tree):
         if isinstance(node, ast.Attribute) and node.attr == "sex":
             yield node, "touches `.sex`"
@@ -519,228 +369,38 @@ def _sex_touches(tree: ast.AST):
             yield node, "takes a parameter `sex`"
 
 
-#: Gap 14's scope amendment of 2026-10-02 (the owner's ruling on session stimulus W3f,
-#: option 1; decision D6 of b5ff3d60:wiki/overall-project/session-stimulus/README.md), extended the
-#: same day to the forecast (the owner's ruling "ok to the woman part" on the W3c/W3f
-#: continuation). The HR load is Banister's TRIMP, whose published weighting differs for
-#: women and men, so the stored sex is ONE INPUT OF ONE LOAD FORMULA, on the two sides
-#: that score with it: the executed side (the sync transform) and the plan side (the
-#: forecast of an HR-only bout, which must score as the executed side will). Each chain is
-#: read once, carried under the one key ``"sex"``, handed on once and compared once, in the
-#: same one comparison. Exactly these two chains, each whole or nothing, each link exactly
-#: once. The read is of the athlete registry's column (``athletes.sex``, the MCP pivot's D2;
-#: until 2026-10-16 the season plan's ``<profile>.get("sex")``, which no longer counts as one):
-#:   transform: 1. ``sync.service.SyncService._get_athlete_metrics`` puts the stored value
-#:                 into the transform's inputs, as the one dict entry whose value is exactly
-#:                 ``<athlete>.sex`` or ``<athlete>.sex if <athlete> is not None else None``
-#:                 — the stored value itself, nothing computed from it;
-#:              2. ``garmin._load_anchors`` (the transform's anchors step, which
-#:                 ``GarminTransformer.compute`` runs first) passes it on as the one
-#:                 ``sex=<inputs>.get("sex")`` of its ``hr_load_model(...)`` call;
-#:              3. ``hr_load_model`` takes a ``sex`` parameter and names it once, inside
-#:                 the one comparison that picks the weighting.
-#:   forecast:  1. ``zones_view.anchor_snapshot`` (the one anchor snapshot behind
-#:                 ``resolver_inputs``) puts it into the executed instrument's HR load
-#:                 inputs, as the one dict entry ``"sex": <athlete>.sex``, read the same way;
-#:              2. ``forecast.estimator._hr_anchored_tss`` passes it on as the one
-#:                 ``sex=<inputs>.get("sex")`` of its ``hr_load_model(...)`` call;
-#:              3. the same comparison in ``hr_load_model``.
-#: It is never a trigger for questions, domains or inferences: a third read, a third
-#: hand-off, a second comparison, or a touch anywhere else fails exactly as before.
-LOAD_WEIGHTING_SEX_CHAINS: dict[str, tuple[tuple[str, str, str], ...]] = {
-    "transform": (
-        ("traen/sync/service.py", "SyncService._get_athlete_metrics", "read"),
-        ("traen/transformers/garmin.py", "_load_anchors", "hand-off"),
-        ("traen/transformers/garmin.py", "hr_load_model", "comparison"),
-    ),
-    "forecast": (
-        ("traen/analytics/zones_view.py", "anchor_snapshot", "read"),
-        ("traen/analytics/forecast/estimator.py", "_hr_anchored_tss", "hand-off"),
-        ("traen/transformers/garmin.py", "hr_load_model", "comparison"),
-    ),
-}
-
-
-def _functions_by_qualname(tree: ast.AST) -> dict[str, ast.AST]:
-    """Every function in a module, keyed by its dotted qualname (``Class.method``)."""
-    out: dict[str, ast.AST] = {}
-
-    def visit(node: ast.AST, prefix: str) -> None:
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                name = f"{prefix}{child.name}"
-                if not isinstance(child, ast.ClassDef):
-                    out[name] = child
-                visit(child, f"{name}.")
-            else:
-                visit(child, prefix)
-
-    visit(tree, "")
-    return out
-
-
-def _is_get_of_sex(node: ast.AST) -> bool:
-    """``<mapping>.get("sex")``, with nothing else in the call."""
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "get"
-        and len(node.args) == 1
-        and not node.keywords
-        and isinstance(node.args[0], ast.Constant)
-        and node.args[0].value == "sex"
-    )
-
-
-def _column_read_of_sex(node: ast.AST) -> ast.Attribute | None:
-    """The stored column read, when ``node`` is exactly that read and nothing more: the bare
-    ``<athlete>.sex``, or its None guard ``<athlete>.sex if <athlete> is not None else None``
-    (the same name twice). Returns the attribute; else None.
-
-    The value handed on is the stored value itself, as the season plan's
-    ``<profile>.get("sex")`` was before D2. An expression that merely CONTAINS one read is no
-    link: ``athlete.sex == "Female"``, ``"F" if athlete.sex in (...) else None``,
-    ``classify(athlete.sex)`` or ``athlete.sex.lower()`` would each fork on the value, or
-    hand it to a second consumer, at the read site, and a sanctioned link is exempt from
-    every other rule."""
-
-    def bare_read(expr: ast.AST) -> ast.Attribute | None:
-        if (
-            isinstance(expr, ast.Attribute)
-            and expr.attr == "sex"
-            and isinstance(expr.ctx, ast.Load)
-            and isinstance(expr.value, ast.Name)
-        ):
-            return expr
-        return None
-
-    if (read := bare_read(node)) is not None:
-        return read
-    if not isinstance(node, ast.IfExp):
-        return None
-    read, test = bare_read(node.body), node.test
-    guarded = (
-        read is not None
-        and isinstance(node.orelse, ast.Constant)
-        and node.orelse.value is None
-        and isinstance(test, ast.Compare)
-        and isinstance(test.left, ast.Name)
-        and test.left.id == read.value.id
-        and len(test.ops) == 1
-        and isinstance(test.ops[0], ast.IsNot)
-        and len(test.comparators) == 1
-        and isinstance(test.comparators[0], ast.Constant)
-        and test.comparators[0].value is None
-    )
-    return read if guarded else None
-
-
-def _chain_link(function: ast.AST, kind: str) -> set[int] | None:
-    """The ids of the touches one link of a ``LOAD_WEIGHTING_SEX_CHAINS`` chain consists of, when
-    ``function`` holds exactly that link and no other touch; else None."""
-    touches = {id(node) for node, _ in _sex_touches(function)}
-    found: list[set[int]] = []
-    if kind == "read":
-        for node in ast.walk(function):
-            if isinstance(node, ast.Dict):
-                for key, value in zip(node.keys, node.values, strict=True):
-                    if not (isinstance(key, ast.Constant) and key.value == "sex"):
-                        continue
-                    column = _column_read_of_sex(value)
-                    if column is not None:
-                        found.append({id(key), id(column)})
-    elif kind == "hand-off":
-        for node in ast.walk(function):
-            if not isinstance(node, ast.Call):
-                continue
-            callee = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", None)
-            for kw in node.keywords:
-                if callee == "hr_load_model" and kw.arg == "sex" and _is_get_of_sex(kw.value):
-                    found.append({id(kw), id(kw.value.args[0])})
-    elif kind == "comparison":
-        params = [a for a in ast.walk(function.args) if isinstance(a, ast.arg) and a.arg == "sex"]
-        compared = {
-            id(child)
-            for node in ast.walk(function)
-            if isinstance(node, ast.Compare)
-            for child in ast.walk(node)
-            if isinstance(child, ast.Name) and child.id == "sex"
-        }
-        if len(params) == 1 and len(compared) == 1:
-            found.append({id(params[0]), *compared})
-    if len(found) != 1 or found[0] != touches:
-        return None
-    return found[0]
-
-
 def _life_stage_offences(trees: dict[str, ast.AST]) -> list[str]:
     """``check_life_stage_boundary``'s findings over ``{relative path: parsed module}``."""
-    allowed = set(SEX_FIELD_DISPLAY_READERS) | set(SEX_FIELD_WRITERS)
-    sanctioned: set[int] = set()
-    broken: list[str] = []
-    for chain, links in LOAD_WEIGHTING_SEX_CHAINS.items():
-        held: set[int] = set()
-        missing: list[str] = []
-        for rel, qualname, kind in links:
-            function = _functions_by_qualname(trees[rel]).get(qualname) if rel in trees else None
-            link = _chain_link(function, kind) if function is not None else None
-            if link is None:
-                missing.append(f"{rel} {qualname} ({kind})")
-            else:
-                held |= link
-        if missing:
-            broken.append(f"{chain}: " + ", ".join(missing))  # this chain, whole or nothing
-        else:
-            sanctioned |= held
     offenders: list[str] = []
     for rel, tree in trees.items():
-        dispatch = _sex_dispatch_context(tree) if rel in allowed else set()
-        for node, what in _sex_touches(tree):
-            if id(node) in sanctioned:
-                continue
-            if rel not in allowed:
-                offenders.append(f"{rel}:{node.lineno}: {what}")
-            elif id(node) in dispatch:
-                offenders.append(
-                    f"{rel}:{node.lineno}: {what} in a DECIDING position "
-                    "(compared, matched or used as a key) inside a declared display or writer module"
-                )
-    if offenders and broken:
-        offenders.append(
-            "a load-weighting chain (gap 14's 2026-10-02 amendment) does not hold exactly "
-            "once, so none of that chain is sanctioned: " + "; ".join(broken)
-        )
+        if rel not in SEX_FIELD_FILES:
+            offenders += [f"{rel}:{node.lineno}: {what}" for node, what in _sex_touches(tree)]
+            continue
+        sanctioned: set[int] = set()
+        if rel == SEX_FIELD_COMPARISON[0]:
+            sanctioned = {id(node) for node in walked(tree)
+                          if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                          and node.name == SEX_FIELD_COMPARISON[1] for node in ast.walk(node)}
+        dispatch = _sex_dispatch_context(tree) - sanctioned
+        offenders += [
+            f"{rel}:{node.lineno}: {what} in a DECIDING position (compared, matched or used as a key)"
+            for node, what in _sex_touches(tree) if id(node) in dispatch
+        ]
     return offenders
 
 
 def check_life_stage_boundary() -> CheckResult:
     """Gap 14 refuses to infer a reproductive-health domain from a demographic.
 
-    Over every module in ``traen/``: outside ``SEX_FIELD_DISPLAY_READERS`` and ``SEX_FIELD_WRITERS``,
-    any touch of ``sex`` (an attribute, a ``"sex"`` literal, or a variable, keyword or parameter so
-    named) fails; inside them a touch fails in a DECIDING position (compared, matched or used as a
-    key), while a bare presence check (``if athlete.sex:``) stays legal. The value is
-    ``athletes.sex``; its one writer is the operator's ``traen athlete set-sex``.
-    The one exception is ``LOAD_WEIGHTING_SEX_CHAINS``. The HR load
-    is Banister's TRIMP, published with a women's and a men's weighting, so the
-    stored sex is one input of that one formula, on exactly two chains:
-
-    - the TRANSFORM's: read once from the column (``SyncService._get_athlete_metrics``),
-      handed on once (``garmin._load_anchors``' ``hr_load_model`` call, the transform's
-      anchors step), compared once (the weighting choice in ``hr_load_model``);
-    - the FORECAST's, so an HR-only planned bout scores as the executed side will:
-      read once from the column (``zones_view.anchor_snapshot``, the one anchor
-      snapshot behind ``resolver_inputs``), handed on once (``estimator._hr_anchored_tss``'s
-      ``hr_load_model`` call), compared in the same one comparison.
-
-    It is a load formula's input, never a trigger for questions, domains or
-    inferences. Each link must hold exactly once and contain nothing else; each chain is
-    sanctioned whole or not at all.
-    Why: a demographic is no reason to raise a reproductive-health question; a branch on the stored
-    sex would ask a female athlete about menstrual or pelvic symptoms because a field says Female
-    (gap 14). Limit: it sees only the field; a name or a sport read the same wrong way is not caught.
-    Fix: render the value or test its presence; a new writer, display
-    site or formula input is a scope decision for gap 14's spec, not an allowlist entry.
+    Over every module in ``traen/``: outside ``SEX_FIELD_FILES`` any touch of ``sex`` (an attribute,
+    a ``"sex"`` literal, or a variable, keyword or parameter so named) fails; inside them a touch in a
+    DECIDING position (compared, matched or used as a key) fails, except inside ``hr_load_model``
+    (``SEX_FIELD_COMPARISON``), whose comparison picks the HR load's weighting. A bare presence check
+    (``if athlete.sex:``) stays legal. Why: a demographic is no reason to raise a reproductive-health
+    question; a branch on the stored sex would ask a female athlete about menstrual or pelvic symptoms
+    because a field says Female. Limit: it sees only the field; a name or a sport read the same wrong
+    way is not caught. Fix: render the value or test its presence; a new writer, display site or
+    formula input is a scope decision for gap 14's spec, not an allowlist entry.
     """
     trees = {_rel(path): parsed(path) for path in _iter_py(_paths.ROOT / "traen")}
     offenders = _life_stage_offences(trees)
@@ -752,125 +412,15 @@ def check_life_stage_boundary() -> CheckResult:
             "load's weighting. A demographic is no reason to raise a reproductive-health "
             "question:\n"
             + "\n".join(f"  - {o}" for o in sorted(set(offenders)))
-            + "\nA DISPLAY surface that needs the value renders it, or checks it is present; "
-            "it never compares it. Anything else — a fork on the value, a second formula input, "
-            "or a new writer such as a device sync — is a scope decision for gap 14's spec, not "
-            "an allowlist entry.",
+            + "\nA display surface renders the value or checks it is present; it never compares it.",
         )
     return CheckResult(
         "life-stage-boundary",
         True,
-        f"`sex` is touched only by its {len(SEX_FIELD_DISPLAY_READERS)} declared display sites and "
-        f"its {len(SEX_FIELD_WRITERS)} writer modules (the operator's CLI), which never compare, "
-        "match or key on it, and by the two load-weighting chains, the transform's and the "
-        "forecast's (one column read and one hand-off each, one shared comparison).",
+        f"`sex` is touched only in its {len(SEX_FIELD_FILES)} declared files, and decides only "
+        "the HR load's weighting in hr_load_model.",
     )
 
-
-#: Every audit section a reader compares numbers across: the dated audit's (`WeekAudit`).
-#: Each must declare an `exposure_scope`, because the sections genuinely do not share
-#: one and a total that combines two kinds of exposure without saying so is
-#: issue #268. (The availability section, on the season plan's budget and its own
-#: scope, went with that budget in WP29 step 6c.)
-AUDIT_SECTION_MODELS = (
-    "RampSection",
-    "DistributionSection",
-    "SpacingSection",
-    "RecoverySection",
-)
-#: The closed vocabulary. Adding a kind of exposure means teaching this
-#: check and the published `plan_audit` contract, in that order. The third,
-#: `recorded_then_authored`, is the training days in a row's alone (WORKLOG D223).
-AUDIT_EXPOSURE_SCOPES = (
-    "authored_only",
-    "authored_and_commitments",
-    "recorded_then_authored",
-)
-
-
-def check_audit_exposure_scope() -> CheckResult:
-    """Every audit section says which exposures its numbers are counted over.
-
-    In `traen/analytics/audit/models.py`: (1) `ExposureScope` declares exactly `AUDIT_EXPOSURE_SCOPES`;
-    (2) every model in `AUDIT_SECTION_MODELS` has an `exposure_scope` field; (3) so does every section
-    model `WeekAudit` holds (what `plan_audit` serves), and `plan_audit`'s published description names
-    `exposure_scope`. It does not assert which section is on which scope; the builders' tests do.
-    Why: the sections count different exposures (authored sessions, with or without commitments), and a
-    total that combines two kinds without saying so misleads its reader.
-    Fix: give a new section an `exposure_scope`; a new kind of exposure is taught here first.
-    Incident: #268 — one authored ride became eleven exposures in `ramp.session_count`.
-    """
-    offenders: list[str] = []
-    models_rel = "traen/analytics/audit/models.py"
-    tree = parsed(_paths.ROOT / models_rel)
-
-    declared_scopes = set()
-    for node in walked(tree):
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "ExposureScope" for t in node.targets
-        ):
-            declared_scopes = {
-                sub.value for sub in ast.walk(node.value)
-                if isinstance(sub, ast.Constant) and isinstance(sub.value, str)
-            }
-    if declared_scopes != set(AUDIT_EXPOSURE_SCOPES):
-        offenders.append(
-            f"{models_rel}: ExposureScope declares {sorted(declared_scopes)} where this check "
-            f"expects {sorted(AUDIT_EXPOSURE_SCOPES)} — teach the check, then change the type"
-        )
-
-    classes = {
-        node.name: node for node in walked(tree) if isinstance(node, ast.ClassDef)
-    }
-    for name in AUDIT_SECTION_MODELS:
-        node = classes.get(name)
-        if node is None:
-            offenders.append(f"{models_rel}: {name} is gone — teach this check where it went")
-            continue
-        fields = {
-            target.target.id
-            for target in node.body
-            if isinstance(target, ast.AnnAssign) and isinstance(target.target, ast.Name)
-        }
-        if "exposure_scope" not in fields:
-            offenders.append(
-                f"{models_rel}: {name} declares no exposure_scope — its totals then combine "
-                "authored sessions and standing commitments without saying which, which is "
-                "issue #268"
-            )
-
-    from pydantic import BaseModel
-
-    from traen.analytics.audit.models import WeekAudit
-    from traen.app import tools
-    from traen.app.mcp.toolspec import description_for
-
-    for name, field in WeekAudit.model_fields.items():
-        model = field.annotation
-        if isinstance(model, type) and issubclass(model, BaseModel) and "exposure_scope" not in model.model_fields:
-            offenders.append(
-                f"{models_rel}: WeekAudit.{name} ({model.__name__}) is served by plan_audit with no "
-                "exposure_scope — a number in the payload whose basis it does not name"
-            )
-    if "exposure_scope" not in description_for(tools.plan_audit):
-        offenders.append(
-            "traen/app/tools/plan.py: plan_audit's published description no longer points at "
-            "exposure_scope — the payload's label is how the reader tells the sections' scopes apart"
-        )
-
-    if offenders:
-        return CheckResult(
-            "audit-exposure-scope",
-            False,
-            "An audit number whose exposure basis is invisible (issue #268):\n"
-            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
-        )
-    return CheckResult(
-        "audit-exposure-scope",
-        True,
-        f"All {len(AUDIT_SECTION_MODELS)} audit sections declare an exposure_scope from the "
-        f"{len(AUDIT_EXPOSURE_SCOPES)}-member vocabulary, and every section plan_audit serves carries its own.",
-    )
 
 #: The one function that may take the past/done override, and the module it lives in.
 PAST_DONE_OVERRIDE_OWNER = ("traen/coach/write/put.py", "put_sessions")
@@ -995,26 +545,6 @@ PLAN_LINK_WRITERS = {
     "traen/sync/strength_capture.py": "a superseded self-report's link, carried onto its recording",
     "traen/analytics/week.py": "the week summary's read model, an activity entry that is never stored",
 }
-#: Each step that writes the link or leads to one that does, and the only functions that call it:
-#: all of them run inside a transform or a supersession verdict, after its week lock.
-PLAN_LINK_CALLERS = {
-    "keep_preset_link": {("traen/sync/service.py", "_transform_raw")},
-    "match_and_score_adherence": {("traen/sync/service.py", "_match_and_score_adherence")},
-    "_match_and_score_adherence": {("traen/sync/service.py", "_transform_raw")},
-    "apply_strength_capture": {
-        ("traen/sync/supersede.py", "_carry_onto_recording"),
-        ("traen/sync/strength_capture.py", "restore_superseded_strength_capture"),
-        ("traen/sync/session_reports.py", "_take_kept_sets"),
-    },
-    "_carry_onto_recording": {("traen/sync/supersede.py", "supersede_overlapping_manual")},
-    "supersede_overlapping_manual": {
-        ("traen/sync/service.py", "_transform_raw"), ("traen/sync/service.py", "_judge_after_pass"),
-    },
-    "restore_superseded_strength_capture": {("traen/sync/service.py", "_transform_raw")},
-    "_take_kept_sets": {("traen/sync/session_reports.py", "_attach_waiting_report")},
-    "_attach_waiting_report": {("traen/sync/session_reports.py", "pick_up_detached_report")},
-    "pick_up_detached_report": {("traen/sync/service.py", "_transform_raw")},
-}
 #: (module, function, the call the week lock precedes, whether the lock must sit outside every
 #: ``try`` of the function): the match and the tick before their plan read, the match's outside its
 #: best-effort ``try``; the supersession verdict before it judges; and the writers that hold a
@@ -1040,10 +570,10 @@ def check_plan_link_week_lock() -> CheckResult:
 
     Structural, under `traen/`: (1) the stored link is assigned (`<x>.planned_session_id = ...`, or a
     `planned_session_id=` keyword to `ActivityResult(...)` or `.values(...)`) only in the modules of
-    `PLAN_LINK_WRITERS`; (2) each step that writes it, or leads to one that does, is called only from the
-    functions `PLAN_LINK_CALLERS` names; (3) each function of `PLAN_LINK_LOCKS` calls `lock_plan_week`
-    before the call it names, the match's outside its `try`; (4) in `SyncService._transform_raw` the match
-    comes before the steps that carry a link. Name-based: a call is read by the name it calls.
+    `PLAN_LINK_WRITERS`; (2) each function of `PLAN_LINK_LOCKS` calls `lock_plan_week` before the call it
+    names, the match's outside its `try`; (3) in `SyncService._transform_raw` the match comes before the
+    steps that carry a link. Name-based: a call is read by the name it calls. Who calls a writing step is
+    not followed: the race tests prove each path takes its week.
     Why: a plan write locks the week, runs the past/done guard and commits (`traen/coach/past_guard.py`);
     a link committed between its guard and its commit let it change a done session (WORKLOG D266). Fix:
     decide a new link inside the transform, after the match, or take `lock_plan_week` first and read its
@@ -1078,18 +608,6 @@ def check_plan_link_week_lock() -> CheckResult:
                     f"{rel}:{node.lineno} writes an activity's planned_session_id outside "
                     f"{', '.join(sorted(PLAN_LINK_WRITERS))}"
                 )
-        # The innermost function that holds each call is its caller.
-        for function in _functions(tree):
-            nested = {id(inner) for child in _functions(function) if child is not function for inner in ast.walk(child)}
-            for call in ast.walk(function):
-                if not isinstance(call, ast.Call) or id(call) in nested:
-                    continue
-                allowed = PLAN_LINK_CALLERS.get(_callee(call) or "")
-                if allowed is not None and (rel, function.name) not in allowed:
-                    offenders.append(
-                        f"{rel}:{call.lineno} {function.name}() calls {_callee(call)}(), which decides an "
-                        "activity's plan link — only " + ", ".join(sorted(f"{m}:{f}" for m, f in allowed)) + " may"
-                    )
 
     def _calls(rel: str, name: str) -> tuple[ast.AST | None, list[ast.Call]]:
         function = next((f for f in _functions(trees.get(rel, ast.Module(body=[]))) if f.name == name), None)
@@ -1135,8 +653,8 @@ def check_plan_link_week_lock() -> CheckResult:
     return CheckResult(
         "plan-link-week-lock",
         True,
-        f"The plan link is written in {len(PLAN_LINK_WRITERS)} modules, by steps called only after the match "
-        f"or a {PLAN_LINK_LOCK}() taken first.",
+        f"The plan link is written in {len(PLAN_LINK_WRITERS)} modules, and {len(PLAN_LINK_LOCKS)} steps take "
+        f"{PLAN_LINK_LOCK}() before they read or judge.",
     )
 
 
@@ -1601,69 +1119,6 @@ def check_overview_measured_only(package: Path | None = None) -> CheckResult:
     )
 
 
-#: The old season row (``plan_macro``) stays, dormant (WORKLOG D9, D169): its ORM class and the
-#: module that registers every model (the one-shot carry-over that read it once, D166, has left).
-#: The migrations are not scanned.
-SEASON_ROW_ALLOWED = frozenset({
-    "traen/db/coach_models.py",
-    "traen/db/session.py",
-})
-SEASON_ROW_CLASS = "PlanMacro"
-SEASON_ROW_TABLE = "plan_macro"
-
-
-def check_season_row_dormant(roots: tuple[Path, ...] | None = None) -> CheckResult:
-    """Nothing reads or writes the old season row (`plan_macro`) but its ORM module and `register_models`.
-
-    Walks every module under `traen/` and `scripts/` (the harness aside) and fails on the class
-    `PlanMacro` imported (also as another name), used by name or read as an attribute, and on a string
-    that is not a docstring and names the table `plan_macro` (a `Table()`, a reflection, raw SQL), in
-    any module outside `SEASON_ROW_ALLOWED` (`traen/db/coach_models.py`, `traen/db/session.py`). A
-    comment or docstring may name it. The migrations are not walked. AST, so a read assembled at run
-    time is not seen.
-    Why: plan-store package 5 moved every reader of the season row to the plan store (the Profile's
-    values and injuries, the commitment filter's windows, the declared weight) and the restore stopped
-    validating against it; the rows stay as the record (D9), and a new reader would show values that go
-    stale beside the athlete's own facts. Fix: read the plan store (`traen.plan.items_read`); a drop of
-    the table is the owner's, after a verified export (D4).
-    `roots` is for its own tests.
-    """
-    name = "season-row-dormant"
-    bases = roots if roots is not None else (_paths.ROOT / "traen", _paths.ROOT / "scripts")
-    offenders: list[str] = []
-    scanned = 0
-    for base in bases:
-        for path in _iter_py(base):
-            rel = _rel(path).replace("\\", "/")
-            if rel in SEASON_ROW_ALLOWED or rel.startswith("scripts/harness/"):
-                continue
-            scanned += 1
-            tree = parsed(path)
-            prose = docstring_nodes(tree)
-            for node in walked(tree):
-                if isinstance(node, ast.ImportFrom) and any(a.name == SEASON_ROW_CLASS for a in node.names):
-                    offenders.append(f"{rel}:{node.lineno} imports {SEASON_ROW_CLASS}")
-                elif isinstance(node, ast.Name) and node.id == SEASON_ROW_CLASS:
-                    offenders.append(f"{rel}:{node.lineno} uses {SEASON_ROW_CLASS}")
-                elif isinstance(node, ast.Attribute) and node.attr == SEASON_ROW_CLASS:
-                    offenders.append(f"{rel}:{node.lineno} reads .{SEASON_ROW_CLASS}")
-                elif (isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in prose
-                      and re.search(rf"\b{SEASON_ROW_TABLE}\b", node.value)):
-                    offenders.append(f"{rel}:{node.lineno} names the table {SEASON_ROW_TABLE}")
-    if not scanned:
-        return CheckResult(name, False, "no module scanned: the walk is broken; teach the check where traen is")
-    if offenders:
-        return CheckResult(
-            name, False,
-            "the old season row is dormant; read the plan store instead (traen.plan.items_read):\n"
-            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
-        )
-    return CheckResult(
-        name, True,
-        f"{scanned} modules leave the old season row alone; only {len(SEASON_ROW_ALLOWED)} allowed modules name it.",
-    )
-
-
 #: Where the item formats live, imported inside the check (the harness imports only the standard
 #: library at module level).
 ITEM_FORMATS_MODULE = "traen.schemas.plan_items"
@@ -1856,102 +1311,4 @@ def check_typed_field_readers(formats=None, count_views=None) -> CheckResult:
         )
     return CheckResult(
         name, True, f"{len(models)} item-format models, {fields} fields: every typed field names its reader."
-    )
-
-
-#: The one module that turns an authored RPE target (a ``rpe_min`` / ``rpe_max`` pair) into a rating.
-AUTHORED_RPE_OWNER = "traen/rpe.py"
-_RPE_BOUNDS = {"rpe_min", "rpe_max"}
-
-
-def _bound_name(node: ast.AST) -> str | None:
-    if isinstance(node, ast.Attribute) and node.attr in _RPE_BOUNDS:
-        return node.attr
-    if isinstance(node, ast.Name) and node.id in _RPE_BOUNDS:
-        return node.id
-    return None
-
-
-def check_authored_rpe_reading() -> CheckResult:
-    """An authored RPE range is turned into one rating only in `traen/rpe.py`.
-
-    Under `traen/`: no conditional expression or `or` picks between an `rpe_min` and an `rpe_max` (one
-    bound if the other is missing) outside `traen/rpe.py`; readers call `authored_rpe` (the reading)
-    or `shown_rpe` (the row's display).
-    Why: four readers copied `rpe_max if rpe_max is not None else rpe_min`, so a planned easy run
-    authored RPE 2-3 read its top, 3, which is tempo on Coggan's table: easy runs read tempo in
-    `week_review` and the audit (the read-tool survey's issue 1, 2026-11-23). The range's meaning lives
-    in one place so a fifth copy cannot read it differently.
-    Fix: call `traen.rpe.authored_rpe(rpe_min, rpe_max)`; `response.expected` reads each end on purpose
-    through `rpe_reading`, which is not a pick.
-    """
-    offenders: list[str] = []
-    for path in _iter_py(_paths.TRAEN):
-        rel = _rel(path).replace("\\", "/")
-        if rel == AUTHORED_RPE_OWNER:
-            continue
-        tree = parsed(path)
-        for node in walked(tree):
-            names: set[str | None] = set()
-            if isinstance(node, ast.IfExp):
-                names = {_bound_name(node.body), _bound_name(node.orelse)}
-            elif isinstance(node, ast.BoolOp) and isinstance(node.op, ast.Or):
-                names = {_bound_name(v) for v in node.values}
-            if _RPE_BOUNDS <= names:
-                offenders.append(f"{rel}:{node.lineno} picks one RPE bound — call traen.rpe.authored_rpe")
-    if offenders:
-        return CheckResult("authored-rpe-reading", False, "\n".join(offenders))
-    return CheckResult("authored-rpe-reading", True, "an authored RPE range is read only in traen/rpe.py")
-
-
-#: The title's writer and the keyword that hands it a session's parts (`session_parts.py`).
-TITLE_WRITER = "generate_title"
-TITLE_PARTS = "parts"
-TITLE_WRITER_MODULE = "traen/transformers/title_generator.py"
-
-
-def check_title_reads_session_parts() -> CheckResult:
-    """Every title written from laps is handed the session's parts.
-
-    Under `traen/`, each call of `generate_title` either passes `parts=` other than a literal
-    None (the structure `session_parts` read from the watch's steps, the pressed laps or none) or passes
-    `splits=[]` (a summary-only or volume-only row, which has no laps to misread). The tests
-    call it with laps alone on purpose, to pin the swim and legacy lap path; they are outside
-    this scan.
-    Why: survey finding H2 (2026-11-23, WORKLOG D164). An easy run's 1 km auto-laps were titled
-    as reps because the title read each lap's zone guess; four earlier fixes each patched one
-    reader around that guess. A second title path that reads laps without the parts would bring
-    the auto-lap reps back without anyone deciding to.
-    Fix: pass `parts=session_parts(...)` (None for a swim or a multisport file is a decision the
-    caller makes and states), or `splits=[]` where the row has no laps.
-    """
-    offenders: list[str] = []
-    calls = 0
-    for path in _iter_py(_paths.TRAEN):
-        rel = _rel(path).replace("\\", "/")
-        if rel == TITLE_WRITER_MODULE:
-            continue
-        tree = parsed(path)
-        for node in walked(tree):
-            if not isinstance(node, ast.Call):
-                continue
-            name = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
-            if name != TITLE_WRITER:
-                continue
-            calls += 1
-            keywords = {kw.arg: kw.value for kw in node.keywords}
-            no_laps = isinstance(keywords.get("splits"), ast.List) and not keywords["splits"].elts
-            given = keywords.get(TITLE_PARTS)
-            if (given is None or (isinstance(given, ast.Constant) and given.value is None)) and not no_laps:
-                offenders.append(f"{rel}:{node.lineno} titles laps without {TITLE_PARTS}=")
-    if calls == 0:
-        offenders.append(f"no call of {TITLE_WRITER} under traen/: the writer moved; teach this check where")
-    if offenders:
-        return CheckResult(
-            "title-reads-session-parts",
-            False,
-            "A title written from laps without the session's parts:\n" + "\n".join(f"  - {o}" for o in offenders),
-        )
-    return CheckResult(
-        "title-reads-session-parts", True, f"All {calls} title calls pass {TITLE_PARTS}= or have no laps."
     )

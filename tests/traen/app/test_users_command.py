@@ -23,7 +23,7 @@ from traen.db.tenancy import provision_user, resolve_athlete_id, use_subject
 # whole-plan checks are framed by the plan; the clock-dated judgment
 # (RACE_NO_RESULT, `athlete_today()` since #234) lives in `plan_audit`, which this
 # module never calls. Route this fixture through an audit and it must be pinned
-# with a clock — `check_dated_fixture_clocks` in the harness says so.
+# with a clock (the time-travel canary would name it a week before it rots).
 MACRO_YAML = """\
 goal_races:
   - name: "Test Race"

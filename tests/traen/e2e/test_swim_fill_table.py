@@ -17,6 +17,7 @@ import re
 from playwright.sync_api import expect
 
 from tests.traen.e2e.conftest import SMOKE_EMAIL
+from tests.traen.e2e.page_checks import TIMEOUT, sign_in
 from tests.traen.plan_seed import seed_week
 from traen.analytics.swim_fill import fill_report
 from traen.db.context import use_athlete
@@ -28,7 +29,6 @@ from traen.sync.manual import materialize_completion
 from traen.timezone import athlete_today
 
 #: See ``test_dashboard_smoke.py``: the first paint waits on a real snapshot computed from Postgres.
-TIMEOUT = 20_000
 SWIM_ID = "s_5c0ffee004"
 TEXT = "lots of 25s flat out, roughly 18 sec each, easy swimming for the rest, a few breaks. 1800 m, 60 min total"
 
@@ -111,9 +111,7 @@ def _border(locator) -> str:
 def test_a_filled_swim_marks_every_estimate_on_the_session_screen(page_factory, dashboard_url):
     _seed()
     page = page_factory(viewport={"width": 390, "height": 844})  # the phone the pool is read on
-    page.goto(f"{dashboard_url}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-    page.goto(f"{dashboard_url}/#/session/{SWIM_ID}")
+    sign_in(page, dashboard_url, f"#/session/{SWIM_ID}")
     card = page.locator("div.detail section.card", has_text="How it went")
     expect(card).to_be_visible(timeout=TIMEOUT)
 

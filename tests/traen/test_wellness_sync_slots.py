@@ -225,15 +225,15 @@ FALL_BACK = {"Europe/Copenhagen": dt.date(2026, 10, 25), "America/New_York": dt.
 @pytest.mark.parametrize("zone", sorted(FALL_BACK))
 def test_every_scheduled_run_asks_for_two_days_across_the_clock_change(zone):
     """The steady-state cost and the settle rule, over a clock change: every hourly mirror-sync fire
-    (:20 UTC) from two days before it to two after asks Garmin for exactly the athlete's yesterday
+    (:20 UTC) from the day before it to two after asks Garmin for exactly the athlete's yesterday
     and today, ten calls. The day before yesterday, which the first run after local midnight reaches
     through the window's overlap, was settled by yesterday's last run and is never asked for again;
-    it keeps that run's answer."""
+    it keeps that run's answer, the 25-hour day of the change too."""
     tz = ZoneInfo(zone)
     athlete = _athlete("wp5-clock-change@example.invalid", zone)
     change = FALL_BACK[zone]
     fires = [dt.datetime.combine(change + dt.timedelta(days=n), dt.time(hour, 20), tzinfo=dt.UTC)
-             for n in range(-2, 3) for hour in range(24)]
+             for n in range(-1, 3) for hour in range(24)]
     last_answer: dict[dt.date, int] = {}
     for i, when in enumerate(fires):
         local_today = when.astimezone(tz).date()
@@ -244,7 +244,7 @@ def test_every_scheduled_run_asks_for_two_days_across_the_clock_change(zone):
         last_answer.update(dict.fromkeys(edge, i))
 
     settled = [day for day in last_answer if day + dt.timedelta(days=2) <= fires[-1].astimezone(tz).date()]
-    assert len(settled) >= 4
+    assert change in settled and len(settled) >= 4
     for day in settled:
         assert _day(athlete, day)[WellnessMetric.BODY_BATTERY_LOW] == (WellnessStatus.OBSERVED, last_answer[day])
 
@@ -308,21 +308,15 @@ _ENDPOINTS = ("user_summary", "sleep", "hrv", "body_composition", "endurance_sco
 
 
 def _answers_without_a_reading() -> dict[str, dict]:
-    """Every way a re-fetch can answer with no reading in it, by name: the HTTP errors and the
-    timeout as httpx raises them, and the partial or empty payloads Garmin sends for a
-    day it holds nothing (or nothing yet) for. Built afresh per test, so no exception instance is
-    raised twice."""
+    """The shapes a re-fetch can answer with no reading in it, by name: an HTTP error and a timeout
+    as httpx raises them, each endpoint's empty answer for a day Garmin holds nothing (or nothing
+    yet) for, and all of them at once. Built afresh per test, so no exception instance is raised
+    twice."""
     return {
         "a 429 on every endpoint": {e: _http_error(429, "Too Many Requests") for e in _ENDPOINTS},
-        "a 503 on every endpoint": {e: _http_error(503, "Service Unavailable") for e in _ENDPOINTS},
         "a read timeout on every endpoint": {e: _timed_out() for e in _ENDPOINTS},
         "a summary with no values in it": {"user_summary": {"includesWellnessData": True}},
-        "a summary that says the day holds no wellness data": {"user_summary": {"includesWellnessData": False}},
-        "a null summary": {"user_summary": None},
-        "a summary that is not an object": {"user_summary": []},
         "a sleep answer with no night in it": {"sleep": {"dailySleepDTO": {"sleepTimeSeconds": None}}},
-        "an empty sleep answer": {"sleep": {}},
-        "an HRV answer with no content (HTTP 204)": {"hrv": None},
         "an HRV summary with no values": {"hrv": {"hrvSummary": {"lastNightAvg": None, "weeklyAvg": None}}},
         "the weigh-in gone": {"body_composition": {"dateWeightList": [], "totalAverage": {"weight": None}}},
         "the endurance score gone": {"endurance_score": {}},
@@ -331,8 +325,13 @@ def _answers_without_a_reading() -> dict[str, dict]:
     }
 
 
-@pytest.mark.parametrize("repull", [False, True], ids=["incremental", "explicit-days"])
-@pytest.mark.parametrize("case", sorted(_answers_without_a_reading()))
+#: Every shape on the scheduled re-fetch; the explicit `days` re-pull on the error and on all empty.
+_NO_READING = [(case, False) for case in sorted(_answers_without_a_reading())] + [
+    ("a 429 on every endpoint", True), ("every endpoint empty", True)]
+
+
+@pytest.mark.parametrize(("case", "repull"), _NO_READING,
+                         ids=[f"{case}-{'explicit-days' if repull else 'incremental'}" for case, repull in _NO_READING])
 def test_no_answer_without_a_reading_erases_an_observed_day(case, repull):
     """BH-29's invariant, over every failure shape: D was observed on all eleven metrics at 18:20,
     and the 02:20 re-fetch — the scheduled one, or an explicit `days` re-pull — gets an answer

@@ -35,7 +35,7 @@ body {
    catches the ones that drift below it. A <select> zooms exactly like a text field
    (it was missing here, and every dropdown in the app was 14px). Checkbox/radio/
    range/color/button inputs are excluded: they open no keyboard and are often
-   sized deliberately. ios.test.js keeps this list whole. */
+   sized deliberately. designRules.test.js keeps this list whole. */
 @media (pointer: coarse) {
   textarea,
   select,

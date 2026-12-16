@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { render } from "svelte/server";
 import SessionStructure from "./SessionStructure.svelte";
-import { bare } from "../testing.js";
+import { bare, markup } from "../testing.js";
 
 // A swim drill reads as the drill ("Catch-up", 2 × 50 m, its focus), and a set's kit is a row of
 // chips on that set, not fine print (the authoring contract, "Swim drills and kit").
@@ -17,7 +16,7 @@ describe("swim drills and kit", () => {
   it("titles a drill set by its drill, with the count, the focus and the kit", () => {
     const block = { kind: "group", name: "Drills", intent: "technique", equipment: [],
       children: [drillSet("Catch-up", ["fins", "snorkel"]), drillSet("Fist", ["fins"])] };
-    const body = bare(render(SessionStructure, { props: { steps: [block] } }).body);
+    const body = bare(markup(SessionStructure, { steps: [block] }));
     expect(body).toMatch(/<span class="amt[^"]*">2 × 50 m<\/span> <div class="cell[^"]*"><p class="nm[^"]*">Catch-up<span class="tag[^"]*">Drill<\/span><\/p>/);
     expect(body).toContain("Focus: feel the catch-up");
     expect(body).toMatch(/<ul class="kit[^"]*" aria-label="Kit"><li class="chip[^"]*">Fins<\/li><li class="chip[^"]*">Snorkel<\/li><\/ul>/);
@@ -26,7 +25,7 @@ describe("swim drills and kit", () => {
   });
 
   it("shows a single step's kit and a drill step on its own", () => {
-    const body = bare(render(SessionStructure, { props: { steps: [rep("Scull", ["pull buoy"])] } }).body);
+    const body = bare(markup(SessionStructure, { steps: [rep("Scull", ["pull buoy"])] }));
     expect(body).toMatch(/>Scull<span class="tag[^"]*">Drill<\/span>/);
     expect(body).toMatch(/<p class="sub[^"]*">50 scull<\/p>/);
     expect(body).toMatch(/<li class="chip[^"]*">Pull buoy<\/li>/);
@@ -34,7 +33,7 @@ describe("swim drills and kit", () => {
 
   it("leaves a step without a drill or kit as it was", () => {
     const step = { kind: "work", name: "Steady", intent: "work", measure: "400 m", rpe: "RPE 5", targets: [], equipment: [] };
-    const body = bare(render(SessionStructure, { props: { steps: [step] } }).body);
+    const body = bare(markup(SessionStructure, { steps: [step] }));
     expect(body).not.toContain('class="kit');
     expect(body).not.toContain('class="tag');
     expect(body).toMatch(/<p class="nm[^"]*">Steady<\/p>/);
@@ -57,7 +56,7 @@ describe("the set sheet", () => {
   it("leads each row with its amount, the name beside it, and the main step on a panel", () => {
     const steps = [swim("Warm-up", "400 m"), set("Main set", swim("100 hard", "100 m", { intensity_target: pace("1:45") })),
       swim("Cool-down", "200 m")];
-    const body = bare(render(SessionStructure, { props: { steps, main: 1 } }).body);
+    const body = bare(markup(SessionStructure, { steps, main: 1 }));
     const [warm, main, cool] = rows(body);
     expect(warm).toMatch(/<span class="no[^"]*">1<\/span> <span class="amt[^"]*">400 m<\/span> <div class="cell[^"]*"><p class="nm[^"]*">Warm-up<\/p>/);
     expect(main).toMatch(/^ [^"]*main[^"]*">/);
@@ -74,7 +73,7 @@ describe("the set sheet", () => {
   it("says a send-off once in its row, and once under the table what a send-off is", () => {
     const steps = [set("Main set", swim("100 steady", "100 m"), { send_off: "1:55" }),
       set("Second set", swim("100 @ 1:40, on 1:50", "100 m"), { send_off: "1:50" })];
-    const body = bare(render(SessionStructure, { props: { steps } }).body);
+    const body = bare(markup(SessionStructure, { steps }));
     const [first, second] = rows(body);
     expect(first.match(/On 1:55/g)).toHaveLength(1);
     // The plan's own words already say it: the row says it once, in them.
@@ -83,7 +82,7 @@ describe("the set sheet", () => {
     expect(body.match(/is a send-off/g)).toHaveLength(1);
     expect(body).toMatch(/<\/ol>\s*<p class="note[^"]*">“On” is a send-off/);
     // No send-off, no note.
-    const plain = bare(render(SessionStructure, { props: { steps: [set("Main set", swim("100 steady", "100 m"))] } }).body);
+    const plain = bare(markup(SessionStructure, { steps: [set("Main set", swim("100 steady", "100 m"))] }));
     expect(plain).not.toContain("send-off");
   });
 
@@ -92,8 +91,8 @@ describe("the set sheet", () => {
     const ride = set("Main set", swim("Work", "10 min", { intensity_target: { ...watts, value: "245", relative: "98% FTP" } }),
       { count: 3, children: [swim("Work", "10 min"), { kind: "work", name: "Recovery", intent: "recovery", measure: "5 min",
                                                        intensity_target: watts, targets: [], equipment: [] }] });
-    const body = render(SessionStructure, { props: { steps: [ride] } }).body;
-    expect(body).toContain("5 min recovery between, 130 W (52% FTP)");
+    const sheet = Object.assign(document.createElement("div"), { innerHTML: markup(SessionStructure, { steps: [ride] }) });
+    expect(sheet.textContent).toContain("5 min recovery between, 130 W (52% FTP)");
   });
 });
 
@@ -101,13 +100,13 @@ describe("a set of different drills", () => {
   it("lists each drill rather than folding them into one line", () => {
     const block = { kind: "group", name: "Drills", intent: "technique", equipment: [],
       children: [rep("Catch-up"), rep("Fist")].map((r) => ({ ...r, name: "50 drill" })) };
-    const body = bare(render(SessionStructure, { props: { steps: [block] } }).body);
+    const body = bare(markup(SessionStructure, { steps: [block] }));
     expect(body).toMatch(/>Catch-up<span class="tag/);
     expect(body).toMatch(/>Fist<span class="tag/);
   });
 
   it("shows a repeated kit item once", () => {
-    const body = bare(render(SessionStructure, { props: { steps: [rep("Scull", ["fins", "fins"])] } }).body);
+    const body = bare(markup(SessionStructure, { steps: [rep("Scull", ["fins", "fins"])] }));
     expect(body.match(/<li class="chip[^"]*">Fins<\/li>/g)).toHaveLength(1);
   });
 });

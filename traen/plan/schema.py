@@ -4,7 +4,7 @@
 
 The old season model (``PlanFile``: goal races, blocks, availability, the athlete profile)
 left in plan-store package 5 (WORKLOG D169): its ``plan_macro`` rows stay, dormant
-(``season-row-dormant``), and what the screens read from it is in the plan store.
+(``confined-names``), and what the screens read from it is in the plan store.
 
 DESIGN DECISIONS
 ================

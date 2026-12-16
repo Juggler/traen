@@ -139,8 +139,8 @@ def test_no_command_on_the_read_only_role_reads_the_stored_pages_content():
 
 
 def test_the_item_stores_two_tables_are_fenced_and_their_models_marked():
-    """The literal list (`fenced-tables` holds the marked models to it): the item store's two tables,
-    pinned by name, so dropping one from the list and its mark together still fails here."""
+    """The literal list, and the marked models (inheritance included) equal to it: the item store's two
+    tables, pinned by name, so dropping one from the list and its mark together still fails here."""
     from traen.db.base import Base
     from traen.db.session import register_models
 

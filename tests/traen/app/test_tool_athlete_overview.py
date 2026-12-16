@@ -299,7 +299,7 @@ def test_a_stale_anchor_gives_reference_bounds_labelled_as_stale(athlete):
 # ── the published definition ────────────────────────────────────────────────
 
 
-def test_the_description_lists_every_section_key_within_the_per_tool_cap():
+def test_the_description_lists_every_section_key():
     fn = tools.athlete_overview
     description = description_for(fn)
     for key in SECTION_NAMES:
@@ -312,10 +312,6 @@ def test_the_description_lists_every_section_key_within_the_per_tool_cap():
     assert typing.get_args(overview_tool.SectionChoice) == ("all", *SECTION_NAMES)
     schema = schema_for(fn)
     assert set(schema["properties"]) == {"sections", "max_chars"} and "required" not in schema
-    # The pivot's per-tool exception for this tool, 1,500 characters
-    # (b5ff3d60:wiki/overall-project/mcp-pivot/implementation.md §2).
-    assert len(description) + len(json.dumps(schema, ensure_ascii=False)) <= 1_500
-    assert tools.tool_annotations(fn)["readOnlyHint"] is True
 
 
 def test_the_mcp_handler_validates_its_arguments_and_returns_the_brief(athlete):

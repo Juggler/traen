@@ -113,8 +113,10 @@ athlete's own data (Garmin's terms, D219).
   fine. Fetch current Pydantic docs (context7).
 - **Tenancy is implicit.** Never write `WHERE athlete_id = …`; enter `use_athlete()` (in the app,
   the resolved subject) and let RLS scope every query.
-- **A new invariant earns a harness check** with a docstring. A seam another reader will need (a
-  column, an enum, a guard) is said in that code's docstring.
+- **A new invariant earns a harness check, or a test where a test can state it**, with a
+  docstring. A guard's tests are one failing plant and one passing near-miss, more only for a cited
+  incident. A seam another reader will need (a column, an enum, a guard) is said in that code's
+  docstring.
 - **A design change needs an argument.** A change to the plugin's tools, the authoring contract,
   an analytics, threshold or load rule, or a screen's design rests on agent architecture
   (current primary sources, cited in its decision row) or sports science (`science/`), with verified sources: nothing changes

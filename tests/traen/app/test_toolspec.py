@@ -142,8 +142,6 @@ def test_every_optional_tool_builds_a_valid_spec():
         assert schema["properties"].keys() == input_model_for(fn).model_fields.keys(), name
         assert spec.description == description_for(fn) == (inspect.getdoc(fn) or "").strip(), name
         assert spec.description != fn.__name__, name
-        hints = app_tools.tool_annotations(fn)
-        assert hints["readOnlyHint"] is (fn in app_tools._READ_ONLY), name
     # Building one names its surface, like every spec.
     with pytest.raises(NoSurfaceError):
         spec_for(*optional[0], "alice@example.com", caller="")

@@ -93,10 +93,17 @@ def _seed(engine) -> None:
             seed_item(s, item_id, {**MINIMAL["review"], "what_happened": f"happened {n}"})
 
 
-def _brief(engine, max_chars: int):
-    with time_machine.travel(CLOCK, tick=False), session_scope(engine) as s:
-        return build_brief(s, max_chars=max_chars, today=TODAY, measure_reader=pm.print_measure,
-                           dose_reader=brief_dose, block_reader=brief_block)
+def _brief_on(engine, day: dt.date, max_chars: int = DEFAULT_CHARS, *, stub: bool = False):
+    """The brief on ``day`` at noon; ``stub``: the dose part and the block one line each, so a sweep of sizes is
+    quick (the index's cut reads neither)."""
+    def one_line(session, *, today):
+        return ["made-up part"]
+
+    readers = (one_line, one_line) if stub else (brief_dose, brief_block)
+    with time_machine.travel(dt.datetime.combine(day, dt.time(12), tzinfo=dt.UTC), tick=False), \
+            session_scope(engine) as s:
+        return build_brief(s, max_chars=max_chars, today=day, measure_reader=pm.print_measure,
+                           dose_reader=readers[0], block_reader=readers[1])
 
 
 def _index(brief) -> list[str]:
@@ -136,15 +143,24 @@ def _newest_kept(brief, updated: dict[str, object]) -> None:
         assert min(updated[i] for i in listed) >= max(updated[i] for i in unnamed), (listed, unnamed)
 
 
-def test_every_cut_and_the_fallback_still_name_each_rule_and_window(engine, monkeypatch):
-    """Through every cut and the fallback each rule and window keeps its line, and what the cut index lists beside
-    them is the newest of what it counts (D280); every size in the sweep fits its budget."""
+def test_a_sweep_of_sizes_down_to_the_fallback(engine, monkeypatch):
+    """One sweep from the default size down, each size the next that takes another cut, to the fallback. At each:
+
+    - every size fits its budget, each rule and window keeps its line through every cut and the fallback, and what
+      the cut index lists beside them is the newest of what it counts (D280);
+    - the fallback says in part 1 what it left out;
+    - a cut on the way to the fallback says so in part 1, by its name and in the order made, when it changed the
+      text (D274): a shortened item never reads as the whole of it. One with nothing to shorten is made but not
+      named: here no injury is resolved. Where an item cut down reads whole follows only once a cut shortened items
+      (a hypothesis, a week item, the phase, a goal): the index's count names ``plan_items`` itself, and the last
+      changes and the drift list are no items (D274's review). An uncut brief prints no such line.
+    """
     monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
     _seed(engine)
     updated = _updated(engine)
-    seen, size = [], 24_000
+    seen, notes, fallbacks, size = [], [], 0, 24_000
     while True:
-        brief = _brief(engine, size)
+        brief = _brief_on(engine, TODAY, size, stub=True)
         seen.append(brief)
         assert brief.chars <= size or brief.cut == [FALLBACK], (size, brief.cut)
         lines = brief.text.splitlines()
@@ -160,50 +176,15 @@ def test_every_cut_and_the_fallback_still_name_each_rule_and_window(engine, monk
                 assert "more open items" in count
                 for item_id in COUNTED:
                     assert item_id not in brief.text.split("== index ==")[1], item_id
-        if brief.cut == [FALLBACK]:
-            break
-        size = _tighter(size, brief)
-    made = {step for brief in seen for step in brief.cut}
-    assert made == {*CUT_ORDER, FALLBACK}
-    assert any(brief.cut == [*CUT_ORDER, FALLBACK] for brief in seen), "the fallback after cuts"
-    assert any(_given_back(brief) for brief in seen) and any(
-        INDEX_CUT in brief.cut and not _given_back(brief) for brief in seen)
 
-
-def test_the_fallback_says_in_part_1_what_it_left_out(engine, monkeypatch):
-    monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
-    _seed(engine)
-    size, fallbacks = 24_000, 0
-    while True:
-        brief = _brief(engine, size)
         part_1 = brief.text.split("\n\n")[0]
-        fell_back = "the rest to the index counts" in brief.cut
-        assert (LEFT_OUT in part_1) is fell_back, brief.cut
-        if fell_back:
+        assert (LEFT_OUT in part_1) is (FALLBACK in brief.cut), brief.cut
+        if FALLBACK in brief.cut:
             fallbacks += 1
             for part in ("goals", "phase", "week items' intent", "hypotheses", "drift", "last changes"):
                 assert part in part_1, part
-        if brief.cut == ["the rest to the index counts"]:
-            break
-        size = _tighter(size, brief)
-    assert fallbacks >= 2
 
-
-def test_part_1_names_the_cuts_that_changed_the_text_and_where_an_item_cut_down_reads_whole(engine, monkeypatch):
-    """A cut on the way to the fallback says so in part 1, by its name and in the order made, when it changed the
-    text (D274): a shortened item never reads as the whole of it. One with nothing to shorten is made but not named:
-    here no injury is resolved. Where an item cut down reads whole follows only once a cut shortened items (a
-    hypothesis, a week item, the phase, a goal): the index's count names ``plan_items`` itself, and the last changes
-    and the drift list are no items (D274's review). An uncut brief prints no such line; the fallback says what it
-    left out instead."""
-    monkeypatch.setattr(brief_module, "MIN_CHARS", 1)
-    _seed(engine)
-    size, seen, notes = 24_000, [], []
-    while True:
-        brief = _brief(engine, size)
-        seen.append(brief)
-        part_1 = brief.text.split("\n\n")[0].splitlines()
-        noted = [line for line in part_1 if line.startswith("cut to fit: ")]
+        noted = [line for line in part_1.splitlines() if line.startswith("cut to fit: ")]
         if not brief.cut or FALLBACK in brief.cut:
             assert noted == [], brief.cut
         else:
@@ -215,11 +196,18 @@ def test_part_1_names_the_cuts_that_changed_the_text_and_where_an_item_cut_down_
             assert named == [step for step in brief.cut if step in named], (named, brief.cut)
             assert note == cut_note(printed) and CLOSED_CUT not in named
             assert note.endswith(f"; {CUT_READ}") is bool(ITEM_CUTS.intersection(named)), note
-            assert LEFT_OUT not in brief.text.split("\n\n")[0]
             notes.append((note, brief.cut))
+
         if brief.cut == [FALLBACK]:
             break
         size = _tighter(size, brief)
+
+    made = {step for brief in seen for step in brief.cut}
+    assert made == {*CUT_ORDER, FALLBACK}
+    assert any(brief.cut == [*CUT_ORDER, FALLBACK] for brief in seen), "the fallback after cuts"
+    assert any(_given_back(brief) for brief in seen) and any(
+        INDEX_CUT in brief.cut and not _given_back(brief) for brief in seen)
+    assert fallbacks >= 2
     assert not seen[0].cut, "the first brief is whole"
     assert any(1 <= len(b.cut) < len(CUT_ORDER) for b in seen) and any(b.cut == list(CUT_ORDER) for b in seen)
     assert any(CLOSED_CUT in cut for _, cut in notes), "made, never named"
@@ -246,7 +234,7 @@ def test_at_the_default_budget_a_fallback_is_not_an_empty_plan(engine):
                                    "lifts_when": _words(555, f"lifts {n}")})
         for n, item_id in enumerate(_ids("goal", 6)):
             seed_item(s, item_id, {**MINIMAL["goal"], "on": "2027-03-07", "title": _words(118, f"goal {n}")})
-    brief = _brief(engine, DEFAULT_CHARS)
+    brief = _brief_on(engine, TODAY)
     assert "the rest to the index counts" in brief.cut and not brief.over_budget
     assert LEFT_OUT in brief.text.split("\n\n")[0]
     # Each goal the fallback left out is in its index: by a line given back, the newest first (D280), or counted.
@@ -266,19 +254,6 @@ def test_the_tool_says_which_rules_are_in_full():
 
 
 # ── the index's history and its graded cut (D280) ────────────────────────────
-
-
-def _brief_on(engine, day: dt.date, max_chars: int = DEFAULT_CHARS, *, stub: bool = False):
-    """The brief on ``day`` at noon; ``stub``: the dose part and the block one line each, so a sweep of sizes is
-    quick (the index's cut reads neither)."""
-    def one_line(session, *, today):
-        return ["made-up part"]
-
-    readers = (one_line, one_line) if stub else (brief_dose, brief_block)
-    with time_machine.travel(dt.datetime.combine(day, dt.time(12), tzinfo=dt.UTC), tick=False), \
-            session_scope(engine) as s:
-        return build_brief(s, max_chars=max_chars, today=day, measure_reader=pm.print_measure,
-                           dose_reader=readers[0], block_reader=readers[1])
 
 
 PAST_WEEKS = ("i_histweek0046", "i_histweek0047")

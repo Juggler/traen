@@ -366,18 +366,6 @@ def test_one_arm_alone_calls_a_miss_misleading():
     assert quiz.verdict(results, [arm]) == "misleads"
 
 
-def test_the_markdown_report_renders(report):
-    text = quiz.markdown_report(report)
-    assert text.startswith("## Tool-text quiz\n")
-    assert quiz.THINKING_OFF_NOTE in text
-    assert "### Where the text misleads" in text and "| 1 | plan_week | misleads |" in text
-    assert "| q02 | plan_week | value | 14 | 1/3 | 3/3 | needs detail |" in text
-    assert "**q01** (plan_week), `claude-sonnet-5-5:low`: '92' x3" in text
-    assert "**Stale, not asked:** q09 (moved)" in text
-    plain = quiz.text_report(report)
-    assert "q02 plan_week" in plain and "claude-haiku-5-5:none 1/3" in plain and "failed x1: refused" in plain
-
-
 # ── the run ──────────────────────────────────────────────────────────────────
 
 

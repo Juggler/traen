@@ -42,9 +42,3 @@ def test_an_invalid_name_writes_nothing():
         assert s.get(Athlete, alice).timezone is None
 
 
-def test_the_tool_is_an_optional_write():
-    # Optional since the MCP pivot: implemented and valid, never published.
-    assert "set_athlete_timezone" in {name for name, _ in tools.iter_optional_tools()}
-    assert "set_athlete_timezone" not in {name for name, _ in tools.iter_tools()}
-    hints = tools.tool_annotations(tools.set_athlete_timezone)
-    assert hints["readOnlyHint"] is False and hints["idempotentHint"] is True

@@ -284,7 +284,6 @@ def test_test_review_names_its_anchors_and_sport_the_plans_way(athlete):
 def test_declare_thresholds_schema_enumerates_anchor_and_protocol_and_describes_every_parameter():
     from traen.analytics.threshold_state.config import DECLARABLE_TEST_PROTOCOLS
     from traen.analytics.threshold_state.vocabulary import ANCHOR_NAMES
-    from traen.app.mcp.budget import PARAMETER_CAP_CHARS, tool_cap
 
     schema = schema_for(tools.declare_threshold)
     props = schema["properties"]
@@ -293,9 +292,6 @@ def test_declare_thresholds_schema_enumerates_anchor_and_protocol_and_describes_
     assert set(props["sport"]["enum"]) == {"bike", "run", "swim"}
     for name, prop in props.items():
         assert prop.get("description"), name
-        assert len(prop["description"]) <= PARAMETER_CAP_CHARS, name
-    size = len(description_for(tools.declare_threshold)) + len(json.dumps(schema, ensure_ascii=False))
-    assert size <= tool_cap("declare_threshold"), size
 
 
 def test_the_pairing_is_checked_at_runtime_and_names_the_valid_choices(athlete):

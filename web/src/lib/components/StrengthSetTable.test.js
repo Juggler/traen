@@ -5,7 +5,7 @@ import { interactions, saveStrengthCompletion, toggleCompletion } from "../inter
 
 // The mounted form, and the answer that says a kept log came back (WP9). A plain tick with this form
 // on screen is not something the session's own screen offers today (`sessionActions`: an un-ticked
-// strength session's action is the log), so the browser tests reach it no other way; a save of the
+// strength session's action is the log), so these tests reach it no other way; a save of the
 // form is `tests/traen/e2e/test_unticking_keeps_the_sets.py`.
 
 const row = (setIndex) => ({

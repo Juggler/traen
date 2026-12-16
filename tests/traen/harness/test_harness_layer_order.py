@@ -1,10 +1,10 @@
 """``layer-order`` holds that a module under ``traen/`` imports only its own layer or one below it.
 
-The real tree passes; these plants show the guard catches each way up (a top-level import, a
-function-local one, a package-from alias, a relative one; a read reaching a write, a page builder,
-the app host; a module placed apart from its package reaching back up; a package above a module in
-it that runs imports), that it fails a package in no layer and a placement that has gone stale, and
-that the downward directions pass.
+These plants show the guard catches each way up (a top-level import, a function-local one, a
+package-from alias, a relative one; a schema reaching a store, a read reaching a write, a page
+builder, the app host; a module placed apart from its package reaching back up; a package above a
+module in it that runs imports), that it fails a package in no layer and a placement that has gone
+stale, and that the downward directions pass.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.harness import architecture, gate
+from scripts.harness import architecture
 from scripts.harness import paths as _paths
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -26,16 +26,6 @@ def _plant(scratch_tree: Path, relative: str, source: str) -> None:
     path.write_text(source, encoding="utf-8")
 
 
-def test_the_real_tree_keeps_the_layer_order():
-    result = architecture.check_layer_order()
-    assert result.ok, result.detail
-
-
-def test_the_guard_is_in_the_harness():
-    """A check nothing runs guards nothing."""
-    assert gate.CHECKS["layer-order"].run is architecture.check_layer_order
-
-
 @pytest.mark.parametrize("relative, source, finding", [
     # a read reaching the plan's write path, a page builder, the sync
     ("traen/analytics/_probe_up.py", "from traen.coach.write import put_sessions\n",
@@ -45,6 +35,9 @@ def test_the_guard_is_in_the_harness():
      "traen/analytics/_probe_up.py (analytics) imports traen.pages.dashboard.plan_page (pages)"),
     ("traen/analytics/_probe_up.py", "from ..sync import activity_flags\n",
      "traen/analytics/_probe_up.py (analytics) imports traen.sync.activity_flags (services)"),
+    # a schema reaching the stores, through a deferred relative import (#386)
+    ("traen/schemas/_probe_up.py", "def f():\n    from ..db import models\n    return models\n",
+     "traen/schemas/_probe_up.py (schemas) imports traen.db.models (base)"),
     # the bottom reaching the analytics, a write, the app host
     ("traen/plan/_probe_up.py", "from traen import analytics\n",
      "traen/plan/_probe_up.py (base) imports traen.analytics (analytics)"),
@@ -66,7 +59,8 @@ def test_the_guard_is_in_the_harness():
      "traen/pages/_probe_up.py (pages) imports traen.app.tools (host)"),
     ("traen/app/_probe_up.py", "from traen.commands import tool\n",
      "traen/app/_probe_up.py (host) imports traen.commands.tool (entry)"),
-], ids=["analytics-write", "analytics-page-local", "analytics-sync-relative", "base-analytics-alias",
+], ids=["analytics-write", "analytics-page-local", "analytics-sync-relative", "schema-store-local-relative",
+        "base-analytics-alias",
         "leaf-service", "base-host", "base-host-alias", "service-host", "service-host-local", "service-page",
         "page-host", "host-entry"])
 def test_an_upward_import_fails(scratch_tree, relative, source, finding):
@@ -76,14 +70,20 @@ def test_an_upward_import_fails(scratch_tree, relative, source, finding):
     assert finding in result.detail, result.detail
 
 
-def test_a_module_placed_apart_from_its_package_may_not_reach_back_up(scratch_tree):
-    """The plan's item read sits below the analytics, apart from the item write in ``traen.coach``."""
-    path = scratch_tree / "traen/plan/items_read.py"
-    path.write_text(path.read_text(encoding="utf-8") + "\nfrom traen.coach.items import write  # noqa: E402,F401\n",
-                    encoding="utf-8")
+@pytest.mark.parametrize("relative, source, finding", [
+    # The plan's item read sits below the analytics, apart from the item write in ``traen.coach``.
+    ("traen/plan/items_read.py", "from traen.coach.items import write",
+     "traen/plan/items_read.py (base) imports traen.coach.items.write (services)"),
+    # A leaf the schemas read sits below its neighbours under ``traen/``, so it imports none of them.
+    ("traen/timezone.py", "from traen.db import context",
+     "traen/timezone.py (schemas) imports traen.db.context (base)"),
+], ids=["item-read", "schemas-leaf"])
+def test_a_module_placed_apart_from_its_package_may_not_reach_back_up(scratch_tree, relative, source, finding):
+    path = scratch_tree / relative
+    path.write_text(path.read_text(encoding="utf-8") + f"\n{source}  # noqa: E402,F401\n", encoding="utf-8")
     result = architecture.check_layer_order()
     assert not result.ok
-    assert "traen/plan/items_read.py (base) imports traen.coach.items.write (services)" in result.detail
+    assert finding in result.detail, result.detail
 
 
 @pytest.mark.parametrize("package, init, relative, source, finding", [
@@ -116,6 +116,8 @@ def test_the_downward_directions_pass(scratch_tree):
            "from traen.plan.items_read import set_weeks\nfrom traen.interactions.session_report import report_view\n"
            "from traen.hr_quality import series\n")
     _plant(scratch_tree, "traen/_probe_leaf.py", "from traen.db.context import use_athlete\n")
+    _plant(scratch_tree, "traen/schemas/_probe_ok.py",
+           "from traen.plan.dates import iso_week_of\nfrom traen import enums\n")
     # a module placed below its package, whose __init__.py imports nothing
     _plant(scratch_tree, "traen/db/_probe_ok.py",
            "from traen.sync.supersession import supersedes\nfrom traen.llm.models import resolve_structured\n")
@@ -131,16 +133,16 @@ def test_a_package_in_no_layer_fails(scratch_tree):
 
 
 def test_a_stale_placement_fails(monkeypatch):
-    base, *above = architecture.LAYERS
-    monkeypatch.setattr(architecture, "LAYERS", ((base[0], (*base[1], "traen.interactions.gone")), *above))
+    bottom, *above = architecture.LAYERS
+    monkeypatch.setattr(architecture, "LAYERS", ((bottom[0], (*bottom[1], "traen.interactions.gone")), *above))
     result = architecture.check_layer_order()
     assert not result.ok
     assert "LAYERS places traen.interactions.gone, which names no module: remove it" in result.detail
 
 
 def test_a_prefix_in_two_layers_fails(monkeypatch):
-    base, *above = architecture.LAYERS
-    monkeypatch.setattr(architecture, "LAYERS", ((base[0], (*base[1], "traen.analytics")), *above))
+    bottom, *above = architecture.LAYERS
+    monkeypatch.setattr(architecture, "LAYERS", ((bottom[0], (*bottom[1], "traen.analytics")), *above))
     result = architecture.check_layer_order()
     assert not result.ok
     assert "LAYERS places traen.analytics twice" in result.detail

@@ -103,8 +103,14 @@ def test_a_run_pace_typed_in_seconds_is_refused_with_the_pace_hint(adapter):
     assert isinstance(out, str) and "'4:15/km'" in out and "outside the plausible" in out
 
 
+#: One anchor per unit a band is read in: watts, kJ, bpm, a run's m/s, metres and a swim's m/s.
+_ONE_PER_UNIT = (AnchorId.FTP, AnchorId.W_PRIME, AnchorId.LTHR_RUNNING, AnchorId.THRESHOLD_PACE, AnchorId.D_PRIME,
+                 AnchorId.CSS)
+
+
 def _edges():
-    for anchor_id, (lo, hi) in PLAUSIBLE_BAND.items():
+    for anchor_id in _ONE_PER_UNIT:
+        lo, hi = PLAUSIBLE_BAND[anchor_id]
         yield pytest.param(anchor_id, lo, True, id=f"{anchor_name(anchor_id)}-floor")
         yield pytest.param(anchor_id, lo * (1 - 1e-4), False, id=f"{anchor_name(anchor_id)}-under")
         yield pytest.param(anchor_id, hi, True, id=f"{anchor_name(anchor_id)}-ceiling")
@@ -112,7 +118,7 @@ def _edges():
 
 
 @pytest.mark.parametrize("anchor_id, value, accepted", list(_edges()))
-def test_every_band_edge_is_accepted_and_just_outside_refused(anchor_id, value, accepted):
+def test_a_band_edge_is_accepted_and_just_outside_refused(anchor_id, value, accepted):
     """Through the tool alone: the band is the core's, and the two tests below pin the CLI to print what
     the tool returns, for an acceptance and for a refusal."""
     out = declare("tool", _fresh(), SPORT_OF[anchor_id], anchor_name(anchor_id), value)

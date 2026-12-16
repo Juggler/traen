@@ -14,8 +14,9 @@ audit's traps are the ones a screenshot misses: boxes of SVG text, a card's clip
 that measures under 44 px, and a plot squeezed to nothing by the text around it.
 
 Around that sweep, what can only go wrong at the seams: a deep link on both screens, a link to a card
-that no longer exists, an order saved against an older reel, a snapshot of the old shape or of a newer
-schema, the index, a range the data does not reach, and a phone turned sideways and back.
+that no longer exists, the index, a range the data does not reach, and a phone turned sideways and back.
+An order saved against an older reel is `web/src/lib/statsPrefs.test.js`'s, and a snapshot of the old
+shape or of a newer schema `web/src/lib/startup.test.js`'s.
 """
 
 from __future__ import annotations
@@ -29,12 +30,10 @@ from playwright.sync_api import expect
 
 from tests.traen.e2e import gallery_seed as seed
 from tests.traen.e2e.conftest import ROOT, SMOKE_EMAIL
+from tests.traen.e2e.page_checks import TIMEOUT, sign_in
 from tests.traen.pages.dashboard.stats_card_rows import LABELS, RANGES
 from tests.traen.pages.dashboard.stats_card_rows import ROWS as KEY_ROWS
 from traen.db.tenancy import provision_user
-from traen.schemas.dashboard import DashboardSnapshot
-
-TIMEOUT = 30_000
 
 #: The registry's cards, in reading order, with each one's title.
 CARDS = re.findall(r'\{ id: "([^"]+)", cat: "[^"]+", title: "([^"]+)" \}',
@@ -70,8 +69,6 @@ NAV_GAP_PX = 24
 PHONE = {"viewport": {"width": 390, "height": 844}, "has_touch": True, "is_mobile": True, "device_scale_factor": 2,
          "reduced_motion": "reduce", "service_workers": "block"}
 WIDE = {"viewport": {"width": 1280, "height": 800}, "reduced_motion": "reduce", "service_workers": "block"}
-#: The narrowest window where Small takes three columns (DESIGN.md, "Desktop").
-LAPTOP = {"viewport": {"width": 1600, "height": 1000}, "reduced_motion": "reduce", "service_workers": "block"}
 #: The owner's PC, where the three sizes give three, two and one columns (WP24, D50).
 DESKTOP = {"viewport": {"width": 1920, "height": 1080}, "reduced_motion": "reduce", "service_workers": "block"}
 #: The owner's ultrawide (12-13: use the full width): six, four and two columns.
@@ -137,17 +134,12 @@ _AUDIT = """(card) => {
 }"""
 
 
-def _sign_in(page, base: str) -> None:
-    page.goto(f"{base}/auth/callback")
-    expect(page).to_have_url(re.compile(r"/(#.*)?$"), timeout=TIMEOUT)
-
-
 def _open(page_factory, base: str, route: str, context: dict):
     """A signed-in page on `route`, recording what it throws."""
     page = page_factory(**context)
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    _sign_in(page, base)
+    sign_in(page, base)
     page.goto("about:blank")
     page.goto(f"{base}/{route}")
     return page, errors
@@ -310,14 +302,12 @@ def test_every_card_chip_and_range_fits_a_phone(page_factory, dashboard_url, sha
     assert not errors, f"Stats threw: {errors}"
 
 
-@pytest.mark.parametrize("context", [pytest.param(WIDE, id="1280"), pytest.param(LAPTOP, id="1600"),
-                                     pytest.param(DESKTOP, id="1920")])
-def test_every_card_chip_and_range_holds_in_a_wide_grid(page_factory, dashboard_url, shared_seed, context):
-    """1280, 1600 and 1920 px: the same 19 cards in a grid of at least two columns, under their four chapters,
-    no page scrolling sideways, and no label on another on any chip or range, whether a card sets its chips
-    beside its title or under it."""
+def test_every_card_chip_and_range_holds_in_a_wide_grid(page_factory, dashboard_url, shared_seed):
+    """1280 px, the narrowest grid: the same 19 cards in at least two columns, under their four chapters, no
+    page scrolling sideways, and no label on another on any chip or range, whether a card sets its chips beside
+    its title or under it. A wider window only widens the tracks (the size control's test measures 3440)."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
-    page, errors = _open(page_factory, dashboard_url, "#/stats", context)
+    page, errors = _open(page_factory, dashboard_url, "#/stats", WIDE)
     expect(page.locator("[data-view]")).to_have_count(len(CARDS), timeout=TIMEOUT)
     expect(page.locator(".chapter-title")).to_have_text(CHAPTERS)
     in_order = page.locator("[data-view]").evaluate_all("(cards) => cards.map((c) => c.dataset.view)")
@@ -337,11 +327,10 @@ def test_every_card_chip_and_range_holds_in_a_wide_grid(page_factory, dashboard_
     assert not errors, f"Stats threw: {errors}"
 
 
-#: Each size's columns at each width, and the least height its plots draw at (Reel.svelte).
+#: Each size's columns at the grid's narrowest width and at the owner's ultrawide, and the least height its plots
+#: draw at (Reel.svelte). The tracks are one fluid `auto-fill`, so the widths between follow from the same rule.
 SIZES = {
     "1280": (WIDE, {"Small": (2, 260), "Medium": (2, 360), "Large": (1, 480)}),
-    "1600": (LAPTOP, {"Small": (3, 260), "Medium": (2, 360), "Large": (1, 480)}),
-    "1920": (DESKTOP, {"Small": (3, 260), "Medium": (2, 360), "Large": (1, 480)}),
     "3440": (ULTRAWIDE, {"Small": (6, 260), "Medium": (4, 360), "Large": (2, 480)}),
 }
 
@@ -380,9 +369,8 @@ def _each_card_draws_and_reads(page, where: str) -> None:
 @pytest.mark.parametrize("width", list(SIZES))
 def test_the_size_control_sets_the_columns_and_the_plots_and_the_browser_keeps_it(page_factory, dashboard_url,
                                                                                   shared_seed, width):
-    """1280 x 800, the owner's PC at 1920 x 1080 (WP24) and his ultrawide at 3440 x 1440: Small, Medium and
-    Large give their columns, the
-    plots taller at each size with their labels the same size, and every card still drawing and reading.
+    """1280 x 800 and the owner's ultrawide at 3440 x 1440 (WP24): Small, Medium and Large give their columns,
+    the plots taller at each size with their labels the same size, and every card still drawing and reading.
     The choice survives a reload and leaves the chapters as they were; narrowed to a phone, the reel is the
     phone's, with no control."""
     context, sizes_at = SIZES[width]
@@ -644,7 +632,7 @@ def test_a_chip_with_no_number_or_no_plot_keeps_the_chips_still(page_factory, da
     page = page_factory(**PHONE)
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    _sign_in(page, dashboard_url)
+    sign_in(page, dashboard_url)
 
     def thinned(route) -> None:
         snapshot = route.fetch().json()
@@ -815,7 +803,7 @@ def test_the_running_week_is_named_so_far_only_once_it_has_any_time(page_factory
     page = page_factory(**PHONE)
     errors: list[str] = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    _sign_in(page, dashboard_url)
+    sign_in(page, dashboard_url)
 
     def this_week(route) -> None:
         snapshot = route.fetch().json()
@@ -834,7 +822,8 @@ def test_the_running_week_is_named_so_far_only_once_it_has_any_time(page_factory
 
 
 def test_the_index_lists_the_chapters_and_goes_to_a_card(page_factory, dashboard_url, shared_seed):
-    """The index stays on both screens: every card under its chapter, and a row goes to its card."""
+    """The index stays on both screens: every card under its chapter, in a sheet the window's height less a
+    48 px strip (a list to work through, not the half-height sheet), and a row goes to its card."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL, stats=True)
     page, errors = _open(page_factory, dashboard_url, "#/stats", WIDE)
     page.get_by_role("button", name="Index", exact=True).click()
@@ -842,6 +831,8 @@ def test_the_index_lists_the_chapters_and_goes_to_a_card(page_factory, dashboard
     expect(dialog).to_be_visible(timeout=TIMEOUT)
     expect(dialog.locator("h3")).to_have_text(CHAPTERS)
     expect(dialog.locator(".row")).to_have_count(len(CARDS))
+    height = dialog.bounding_box()["height"]
+    assert abs(height - (WIDE["viewport"]["height"] - 48)) <= 1, f"the index is {height:.0f} px high"
     dialog.get_by_role("button", name="Year by year", exact=True).click()
     expect(page.locator('[data-view="vol.year_by_year"]')).to_be_in_viewport(timeout=TIMEOUT)
     expect(page).to_have_url(re.compile(r"#/stats/vol\.year_by_year$"))
@@ -903,100 +894,13 @@ def test_a_range_the_data_does_not_reach_is_left_out(page_factory, dashboard_url
     assert not errors, f"Stats threw: {errors}"
 
 
-@pytest.mark.parametrize("gone", ["season.map", "vol.weekly"])
-def test_a_link_to_a_card_that_is_gone_lands_on_the_default(page_factory, dashboard_url, shared_seed, gone):
-    """An old bookmark opens the first card and its address follows; it never throws. Weekly hours'
-    (WP24) lands on Weekly volume, which holds its chips."""
+def test_a_link_to_a_card_that_is_gone_lands_on_the_default(page_factory, dashboard_url, shared_seed):
+    """An old bookmark opens the first card and its address follows; it never throws: Weekly hours' (WP24)
+    lands on Weekly volume, which holds its chips."""
     shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
-    page, errors = _open(page_factory, dashboard_url, f"#/stats/{gone}", PHONE)
+    page, errors = _open(page_factory, dashboard_url, "#/stats/vol.weekly", PHONE)
     expect(page.locator('[data-view="load.weekly"][data-focal]')).to_be_visible(timeout=TIMEOUT)
     expect(page).to_have_url(re.compile(r"#/stats/load\.weekly$"))
-    assert not errors, f"Stats threw: {errors}"
-
-
-def test_an_order_saved_against_an_older_reel_is_kept_as_far_as_it_goes(page_factory, dashboard_url, shared_seed):
-    """A phone's stored order from the 40-card reel names cards that are gone: the screen starts on the
-    standard order, every card there, and never throws. An order saved against the 17 cards (WP24's
-    first part) keeps its order and its hidden cards: Weekly hours, merged into Weekly volume, drops out,
-    and the Years cards join at its end."""
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
-    page = page_factory(**PHONE)
-    errors: list[str] = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
-    _sign_in(page, dashboard_url)
-    old = {"version": 1, "order": ["season.map", "well.hrv", "comp.adherence"], "hidden": ["vol.weekly"]}
-    page.evaluate("(saved) => localStorage.setItem('traen.stats.preferences.v2', JSON.stringify(saved))", old)
-    page.goto("about:blank")
-    page.goto(f"{dashboard_url}/#/stats")
-    expect(page.locator('[data-view="load.weekly"][data-focal]')).to_be_visible(timeout=TIMEOUT)
-    expect(page.locator("[data-view]")).to_have_count(len(CARDS))
-
-    saved = {"version": 1, "customized": True, "order": ["well.hrv", "vol.weekly", "load.weekly", "tbl.bests"],
-             "hidden": ["vol.weekly", "tbl.bests"]}
-    page.evaluate("(saved) => localStorage.setItem('traen.stats.preferences.v3', JSON.stringify(saved))", saved)
-    page.goto("about:blank")
-    page.goto(f"{dashboard_url}/#/stats")
-    expect(page.locator("[data-view]")).to_have_count(len(CARDS) - 1, timeout=TIMEOUT)
-    shown = page.locator("[data-view]").evaluate_all("(cards) => cards.map((c) => c.dataset.view)")
-    assert shown[:2] == ["well.hrv", "load.weekly"]
-    assert shown[-3:] == ["vol.year_over_year", "vol.year_by_year", "vol.months_by_year"]
-    assert "tbl.bests" not in shown
-    assert not errors, f"Stats threw: {errors}"
-
-
-def test_a_snapshot_of_the_old_shape_reads_as_not_loaded(page_factory, dashboard_url, shared_seed):
-    """A deploy in progress: the new screen, an old instance's payload. Stats holds its skeleton and
-    throws nothing; the Profile, which reads none of the cards, still draws."""
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
-    page = page_factory(**PHONE)
-    errors: list[str] = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
-    _sign_in(page, dashboard_url)
-    old_view = {"takeaway": "An old view.", "coverage": "", "data": {"kind": "weekly_load", "weeks": []}}
-    old = {
-        "schema_version": 3, "generated_at": "2026-10-01T09:00:00Z", "profile": None,
-        "headline": {"load": {"label": "Chronic load", "value": "49", "view": "season.load"},
-                     "race": {"label": "A race"}},
-        "views": {"season.map": old_view, "load.weekly": old_view},
-    }
-    page.route("**/api/snapshot**",
-               lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps(old)))
-    page.goto("about:blank")
-    page.goto(f"{dashboard_url}/#/stats")
-    expect(page.locator(".skel")).to_be_visible(timeout=TIMEOUT)
-    expect(page.locator("div.stats")).to_have_count(0)
-    page.unroute("**/api/snapshot**")
-    assert not errors, f"Stats threw on the old shape: {errors}"
-
-
-def test_a_snapshot_of_a_newer_schema_reloads_the_page_once(page_factory, dashboard_url, shared_seed):
-    """A tab that kept its bundle through a deploy (WP24): a snapshot of a newer schema than the bundle
-    was built for reloads the page once, so the new bundle draws it, and only once, so a server ahead of
-    the bundle a cache still serves never loops it. Here the server says the next schema on every read,
-    and after its one reload the page draws the cards as it can."""
-    shared_seed(seed.seed_gallery_athlete, SMOKE_EMAIL)
-    page = page_factory(**PHONE)
-    errors: list[str] = []
-    page.on("pageerror", lambda e: errors.append(str(e)))
-    _sign_in(page, dashboard_url)
-    newer = DashboardSnapshot.model_fields["schema_version"].default + 1
-
-    def ahead(route) -> None:
-        snapshot = route.fetch().json()
-        snapshot["schema_version"] = newer
-        route.fulfill(status=200, content_type="application/json", body=json.dumps(snapshot))
-
-    page.route("**/api/snapshot**", ahead)
-    page.goto("about:blank")
-    loads: list[str] = []
-    page.on("load", lambda p: loads.append(p.url))
-    page.goto(f"{dashboard_url}/#/stats")
-    expect(page.locator('[data-view="load.weekly"][data-focal]')).to_be_visible(timeout=TIMEOUT)
-    assert page.evaluate(f"() => sessionStorage.getItem('traen:schema-reload:{newer}')") == "1"
-    page.wait_for_timeout(1500)  # time for a second reload to start, were there one
-    assert len(loads) == 2, f"the page loaded {len(loads)} times: {loads}"
-    expect(page.locator('[data-view="load.weekly"][data-focal]')).to_be_visible()
-    page.unroute("**/api/snapshot**")
     assert not errors, f"Stats threw: {errors}"
 
 

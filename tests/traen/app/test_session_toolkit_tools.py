@@ -5,9 +5,9 @@ Reads with honest annotations — three published (`session_context`,
 exactly what its read returns and no citation (the MCP pivot took the blocks off
 every tool). The tool docstrings carry the semantics; nothing here restates them, it checks the surface:
 the statistics arrive as text and are validated into their spec before the tool
-runs, `session_stats` publishes the grammar of its segments and statistics as
-patterns (the toolkit evaluation's item 5), and each definition fits the pivot's
-budget.
+runs, and `session_stats` publishes the grammar of its segments and statistics as
+patterns (the toolkit evaluation's item 5). Each definition's budget is the
+``mcp-tool-budget`` check's.
 """
 
 from __future__ import annotations
@@ -61,9 +61,6 @@ def test_three_tools_are_published_reads_and_the_series_an_optional_one():
     names = {name for name, _ in tools.iter_tools()}
     assert set(PUBLISHED) <= names and "session_series" not in names
     assert "session_series" in {name for name, _ in tools.iter_optional_tools()}
-    for name in TOOLKIT:
-        assert getattr(tools, name) in tools._READ_ONLY, name
-        assert tools.tool_annotations(getattr(tools, name))["readOnlyHint"] is True, name
     # The published three are built with the schema their signatures declare.
     specs = {s.name: s for s in build_specs("toolkit@example.invalid", caller="mcp", allow=set(TOOLKIT))}
     assert set(specs) == set(PUBLISHED)
@@ -221,35 +218,13 @@ ALL_SEVEN = ("session_context", "session_structure", "session_stats", "session_s
              "session_compare", "session_history")
 
 
-def test_every_toolkit_definition_fits_the_budget_and_names_only_published_tools():
-    """The MCP pivot's description budget (runbook §2), held for every toolkit tool —
-    the optional ones too, so publishing one costs no rework: a description of at most
-    400 characters, each parameter's at most 100, the whole definition (description +
-    schema, as /mcp publishes them) within its cap. And a description that names a tool
-    names one the registry publishes: the athlete's Claude cannot call any other."""
-    import json
-
-    from tests.traen.app.tool_sets import DROPPED_TOOLS, MERGED_AWAY
-    from traen.app.mcp.budget import tool_cap
-    from traen.app.mcp.toolspec import description_for
-
-    published = {name for name, _ in tools.iter_tools()}
-    registered = published | {name for name, _ in tools.iter_optional_tools()}
+def test_every_toolkit_tool_is_registered_and_the_recovery_read_is_merged_away():
+    """The whole toolkit is registered, published or optional; the recovery read was merged away, its
+    adapter gone and not only unregistered. Each definition's budget and the tools it names are the
+    ``mcp-tool-budget`` and ``prompt-tool-refs`` checks'."""
+    registered = {name for name, _ in [*tools.iter_tools(), *tools.iter_optional_tools()]}
     assert set(ALL_SEVEN) <= registered and "session_recovery" not in registered
-    assert not hasattr(tools, "session_recovery")  # merged away: the adapter is gone, not only unregistered
-    # Every tool name the registry has ever held, published or not.
-    tool_names = registered | DROPPED_TOOLS | MERGED_AWAY
-    for name in ALL_SEVEN:
-        fn = getattr(tools, name)
-        description, schema = description_for(fn), schema_for(fn)
-        assert len(description) <= 400, (name, len(description))
-        for param, body in schema["properties"].items():
-            assert len(body.get("description", "")) <= 100, (name, param)
-        size = len(description) + len(json.dumps(schema, ensure_ascii=False))
-        assert size <= tool_cap(name), (name, size)
-        text = " ".join([description, *(b.get("description", "") for b in schema["properties"].values())])
-        named = {word for word in re.findall(r"\b[a-z]+_[a-z_]+\b", text) if word in tool_names}
-        assert named <= published, (name, sorted(named - published))
+    assert not hasattr(tools, "session_recovery")
 
 
 def test_the_stats_description_teaches_only_text_the_parser_takes():

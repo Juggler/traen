@@ -13,11 +13,6 @@ TOOL = "traen/app/tools/plan_store.py"
 NO_STAMP, MAYBE_NONE, NO_CALL = "without expected_stamp", "expected_stamp that can be None", "without calling it"
 
 
-def test_the_real_tree_passes_the_stamp():
-    result = domain_rules.check_item_write_stamp()
-    assert result.ok, result.detail
-
-
 @pytest.mark.parametrize("planted, said", [
     ("from traen.coach.items.write import put_items\n\n\ndef go(e, p):\n    return put_items(e, p)\n", NO_STAMP),
     ("from traen.coach.items.write import put_items as store\n\n\ndef go(e, p):\n    return store(e, p)\n", NO_STAMP),

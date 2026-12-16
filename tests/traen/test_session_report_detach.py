@@ -26,6 +26,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from typer.testing import CliRunner
 
 from tests.traen.activity_fixtures import garmin_listing, sync_listing
+from tests.traen.lock_wait import blocked_on_a_lock
 from tests.traen.plan_seed import seed_week
 from traen.analytics.week import get_week_summary
 from traen.app import tools
@@ -373,8 +374,7 @@ def test_an_untick_waits_out_an_autosave_in_flight(athlete):
     with use_athlete(athlete), open_session() as s:
         put_session_report(s, first.activity_key, SessionReportPatch(session_rpe=8, notes="the save"), source="mcp")
         taking_it_back.start()
-        taking_it_back.join(timeout=2)
-        assert taking_it_back.is_alive(), "the un-tick did not wait for the save"
+        assert blocked_on_a_lock(lambda: not taking_it_back.is_alive()), "the un-tick did not wait for the save"
     taking_it_back.join(timeout=60)
 
     assert not taking_it_back.is_alive() and not isinstance(outcome[0], BaseException), outcome
@@ -624,8 +624,7 @@ def test_a_recording_arriving_while_a_tick_holds_the_row_takes_it_over_as_it_wou
     with use_athlete(athlete), open_session() as s:
         tick = materialize_completion(s, BIKE)  # holds the row and the week until this transaction commits
         recording.start()
-        recording.join(timeout=2)
-        assert recording.is_alive(), "the recording did not wait for the tick"
+        assert blocked_on_a_lock(lambda: not recording.is_alive()), "the recording did not wait for the tick"
     recording.join(timeout=60)
 
     assert not recording.is_alive() and not isinstance(outcome[0], BaseException), outcome

@@ -15,7 +15,7 @@ was rejected at write time, so the multi-trial route the capability profile call
 "built" could not be prescribed. Gap 6 added them, because that route is its only
 path to a measured (rather than literature-derived) measurement error.
 
-``check_test_protocol_registry`` in the harness now fails the build if
+``test_every_protocol_table_names_only_authorable_ids`` now fails the suite if
 ``DECLARABLE_TEST_PROTOCOLS``, ``PROTOCOL_EXTRACTION_RULES`` or the other
 protocol tables it lists name an id that is not here (``PROTOCOL_ANCHOR`` left
 with the capability ledger in WP30).

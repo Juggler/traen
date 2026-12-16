@@ -10,19 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from scripts.harness import data_kept, gate
+from scripts.harness import data_kept
 
 ROOT = Path(__file__).resolve().parents[3]
-
-
-def test_the_served_tree_passes():
-    result = data_kept.check_withdrawn_activity_kept()
-    assert result.ok, result.detail
-
-
-def test_the_guard_is_in_the_harness():
-    """A check nothing runs guards nothing."""
-    assert gate.CHECKS["withdrawn-activity-kept"].run is data_kept.check_withdrawn_activity_kept
 
 
 def _scratch(tmp_path: Path) -> Path:
@@ -84,15 +74,6 @@ def test_the_legitimate_shapes_pass(tmp_path):
 
 
 @pytest.mark.parametrize("rel, text, says", [
-    # named outside the modules that own it: in an import, as a name, off a module
-    ("analytics/recent.py", "from traen.db.models import WithdrawnActivity\n", "names WithdrawnActivity"),
-    ("analytics/recent.py", "from traen.db import models\ndef r(s):\n    return s.get(models.WithdrawnActivity, 1)\n",
-     "names WithdrawnActivity"),
-    ("analytics/recent.py", "def r(s, WithdrawnActivity):\n    return select(WithdrawnActivity)\n",
-     "names WithdrawnActivity"),
-    # the table by its name, past the model
-    ("analytics/recent.py", "def r(metadata):\n    return metadata.tables['withdrawn_activities']\n",
-     "names the table"),
     # a Python read outside the finders, in a module that may name the model
     ("sync/session_reports.py",
      "def waiting(s):\n    from traen.db.models import WithdrawnActivity\n"

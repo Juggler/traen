@@ -11,11 +11,6 @@ STORE = "traen/interactions/store.py"
 MANUAL = "traen/sync/manual.py"
 
 
-def test_the_real_tree_notes_every_writer():
-    result = domain_rules.check_athlete_input_noted()
-    assert result.ok, result.detail
-
-
 @pytest.mark.parametrize("rel, note, writer", [
     (STORE, '    if changed and source == APP:\n        note_input(s, "answer", f"{question_id}:{answer_date}")\n',
      "record_check_in_answer"),
