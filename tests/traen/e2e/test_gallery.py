@@ -245,7 +245,7 @@ def _request_log(requests: list, base: str) -> dict:
     return {"bytes_by_type": totals, "foreign_hosts": foreign, "unknown_sizes": unknown, "requests": rows}
 
 
-def _capture(chromium, base: str, state: str, screens: list[tuple[str, str]], *, sign_in: bool = True,
+def _capture(chromium, base: str, state: str, screens: list[tuple[str, str]], *, signed_in: bool = True,
              fail_snapshot: bool = False, hold_snapshot: bool = False, photos: bool = True) -> None:
     edits: list[int] = []
     for width, height in VIEWPORTS:
@@ -257,7 +257,7 @@ def _capture(chromium, base: str, state: str, screens: list[tuple[str, str]], *,
             page = context.new_page()
             if not photos:
                 _without_photos(page, edits)
-            if sign_in:
+            if signed_in:
                 sign_in(page, base)
             for name, route in screens:
                 _shoot(page, base, route, OUT / state / f"{name}__{width}x{height}", fail_snapshot=fail_snapshot,
@@ -273,7 +273,7 @@ def _capture(chromium, base: str, state: str, screens: list[tuple[str, str]], *,
             page = context.new_page()
             if not photos:
                 _without_photos(page, edits)
-            if sign_in:
+            if signed_in:
                 sign_in(page, base)
             # A cold load for every screen: sign-in already fetched the bundle, and a cached
             # response reports no size. Chromium only, which the gallery is.
@@ -457,7 +457,7 @@ def test_gallery_rest_day_state(chromium, dashboard_url):
 
 def test_gallery_signed_out(chromium, dashboard_url):
     """What a visitor without a session sees."""
-    _capture(chromium, dashboard_url, "signed-out", [("login", "#/today")], sign_in=False)
+    _capture(chromium, dashboard_url, "signed-out", [("login", "#/today")], signed_in=False)
 
 
 def _stats_page(chromium, base: str, viewport: tuple[int, int], *, touch: bool = False):
