@@ -11,7 +11,7 @@ and the shoe pick's are the only surfaces.)
 ``test_preflight_reads_every_model_setting`` pins the field list against the settings
 class itself, so a surface added later cannot skip the gate. (A pytest test rather than
 a harness check on purpose: the suite already imports ``traen.app.server``, while
-``check_repo --fast`` — the ~1 s pre-push gate — does not.)
+``check_repo --fast`` does not.)
 """
 
 from __future__ import annotations

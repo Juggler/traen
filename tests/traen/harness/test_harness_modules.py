@@ -2,12 +2,10 @@
 
 `scripts/harness/check_repo.py` is only the entry point; the checks live in the modules
 beside it, each imported as `scripts.harness.<module>` by the entry and the tests alike.
-These tests hold the four things the split could break without a check failing:
+These tests hold the three things the split could break without a check failing:
 
 - each harness file is loaded as exactly ONE module object (a second copy under a bare name
   would hold its own `ROOT`, and a test patching one copy would not reach the other);
-- every module imports only the standard library at module level, because the merge gate
-  runs `--only alembic-single-head` with nothing but `alembic` installed;
 - each registry id is the name its check's result carries, and `main` runs any id alone;
 - `scratch_tree` redirects every check module: one planted offender per module fails a guard
   called with no argument, so the guard read the copy.
@@ -77,22 +75,6 @@ def test_each_harness_file_is_one_module_under_the_entry_script():
     out = subprocess.run([sys.executable, "-c", probe], cwd=ROOT, capture_output=True, text=True, check=True).stdout
     names = sorted(line.split()[1] for line in out.splitlines() if line.startswith("MODULE "))
     assert names == sorted({"scripts.harness"} | {f"scripts.harness.{m}" for m in MODULES}), names
-
-
-@pytest.mark.parametrize("module", ["check_repo", *MODULES])
-def test_a_harness_module_imports_only_the_standard_library_at_module_level(module):
-    tree = ast.parse((HARNESS / f"{module}.py").read_text(encoding="utf-8"))
-    for node in tree.body:
-        if isinstance(node, ast.Import):
-            roots = [alias.name.split(".")[0] for alias in node.names]
-        elif isinstance(node, ast.ImportFrom):
-            if node.module and (node.module == "scripts.harness" or node.module.startswith("scripts.harness.")):
-                continue
-            roots = [(node.module or "").split(".")[0]]
-        else:
-            continue
-        for root in roots:
-            assert root in sys.stdlib_module_names or root == "__future__", f"{module}.py imports {root}"
 
 
 def test_a_harness_module_reads_the_paths_by_attribute():

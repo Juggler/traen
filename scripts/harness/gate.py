@@ -167,7 +167,7 @@ def check_web_tests() -> CheckResult:
     """The dashboard's own test suite runs in the gate: `npm --prefix web run --silent test`.
 
     Runs when `web/package.json` exists and `web/src` holds a `*.test.js`, and passes with nothing to
-    run otherwise. Full tier only, beside pytest, so `--fast` (the pre-push hook) stays quick. No `npm`
+    run otherwise. Full tier only, beside pytest, so `--fast` stays quick. No `npm`
     on PATH, or no `web/node_modules`, is a FAILURE, not a skip: the same contract pytest has with a
     live Postgres.
     Why: a suite no step invokes stays green while it runs nowhere, and a skip is how one gets
@@ -275,8 +275,7 @@ def _ruff() -> CheckResult:
 
 def _pytest() -> CheckResult:
     # pytest needs a live Postgres and dominates the runtime, so it is full tier only:
-    # --fast skips it so the pre-push hook can gate `main` in seconds; CI always runs
-    # the full suite.
+    # --fast skips it, so ruff and the guards answer in seconds; CI's full tier runs it.
     #
     # PYTEST_TARGETS, not a literal: check_test_discovery reconciles the tracked
     # tree against the same constant, so the suite the gate runs and the suite
