@@ -18,20 +18,18 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from traen.analytics.audit.common import SessionInputs, inputs_for
+from traen.analytics.audit.common import SessionInputs, inputs_for, session_bouts
 from traen.analytics.audit.models import AuditFlag, KeySessionRef, PrescriptionRow, PrescriptionSection
 from traen.analytics.forecast.estimator import bout_duration_hours
 from traen.analytics.forecast.models import SessionEstimate
 from traen.analytics.prescription import PrescriptionAnalysis, WorkSet, analyse_session
 from traen.clock_text import clock_text
-from traen.enums import SportType
 from traen.intensity_domains import band_at, base_zone_name, domain_bands
 from traen.intensity_resolver import anchor_zone_key
 from traen.plan.dates import session_date
 from traen.plan.schema import PlannedSession, WeekFile
 from traen.schemas.interval_adherence import PlannedBout
 from traen.schemas.plan_vocabulary import key_session_reasons
-from traen.transformers.plan_flattener import flatten_plan
 
 _MAX_WORK_CHARS = 70
 
@@ -222,8 +220,10 @@ def _hr_unsuitable(bout: PlannedBout, sport: str, profile: dict, zone_sets: dict
     # 100 of LTHR — at 100 % the work is at threshold, which the rule allows.
     above = False
     if bout.intensity_zone is not None:
-        wanted = base_zone_name(bout.intensity_zone)
-        band = next((b for b in bands if b.name == wanted), None)
+        # Matched whatever its case, as the distribution matches it: the store holds legacy
+        # lowercase names (``z5b``).
+        wanted = base_zone_name(bout.intensity_zone).lower()
+        band = next((b for b in bands if b.name.lower() == wanted), None)
         above = band is not None and band.domain == "high"
     elif bout.intensity_percent is not None:
         fraction = float(bout.intensity_percent) / 100.0
@@ -240,11 +240,10 @@ def hr_target_flag(session: PlannedSession, profile: dict, zone_sets: dict) -> A
     """``HR_TARGET_UNSUITABLE`` (info) for a session whose work bouts target heart rate
     where the authoring contract's one-measure rule keeps it off: reps of about 3 min or
     less, and any work above threshold. None when there is none."""
-    structure = getattr(session.prescription, "session_structure", None)
-    if session.sport not in ("run", "bike") or not structure:
+    if session.sport not in ("run", "bike"):
         return None
     found: dict[str, str] = {}
-    for bout in flatten_plan(SportType(session.sport), [s.model_dump() for s in structure]):
+    for bout in session_bouts(session):
         why = _hr_unsuitable(bout, session.sport, profile, zone_sets)
         if why is not None:
             found.setdefault(bout.name or "(unnamed step)", why)

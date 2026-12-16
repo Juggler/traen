@@ -400,6 +400,23 @@ def test_the_longest_session_read_keeps_the_30th_day_and_drops_the_31st():
     assert longest.by_duration.minutes == 100
 
 
+def test_a_stored_zero_distance_is_no_distance():
+    """A recording that stores 0.0 km (a treadmill with no footpod) has no distance, as the spike's
+    reference reads it (``baselines.recorded_km``): it never wins the longest by distance."""
+    from traen.analytics.audit.baselines import longest_session_30d
+
+    on = dt.date(2026, 10, 20)
+    rows = [
+        ActivityResult(id=f"00000000-0000-0000-0000-00000000001{i}", sport_type=SportType.RUN,
+                       started_at=utc_at(on - dt.timedelta(days=back)), duration_minutes=minutes, distance_km=km)
+        for i, (back, minutes, km) in enumerate(((10, 70, 0.0), (5, 40, 8.0)))
+    ]
+    longest = longest_session_30d(rows, end_date=on, sport="run", zone=_UTC)
+    assert longest.by_distance.distance_km == 8.0 and longest.by_distance.day == on - dt.timedelta(days=5)
+    assert longest.by_duration.minutes == 70 and longest.by_duration.distance_km is None
+    assert longest_session_30d(rows[:1], end_date=on, sport="run", zone=_UTC).by_distance is None
+
+
 def test_the_longest_session_counts_flagged_and_self_reported_sessions(db_session):
     on = dt.date(2026, 10, 20)
     seed_activity(db_session, day=on - dt.timedelta(days=2), minutes=90, distance_km=15.0, provider="manual")

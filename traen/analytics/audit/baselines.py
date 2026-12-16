@@ -38,7 +38,7 @@ before the week, and west of UTC a Sunday-evening run moved into the next week (
 from __future__ import annotations
 
 import datetime as dt
-from typing import Collection, Literal, Sequence
+from typing import Collection, Literal, NamedTuple, Sequence
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -157,63 +157,85 @@ def compute_baselines(
     zone = zone or athlete_zone()
     if today is not None and today <= end_date:
         return _projected(activities, end_date=end_date, sports=sports, zone=zone, today=today, planned=planned)
-    start_28d = end_date - dt.timedelta(days=_28D_DAYS - 1)
-    start_30d = end_date - dt.timedelta(days=_30D_DAYS - 1)
-    # The audited week starts the day after end_date; series buckets are the
-    # 52 ISO weeks immediately before it.
-    anchor_monday = monday_of(end_date + dt.timedelta(days=1))
-    series_start = anchor_monday - dt.timedelta(weeks=_SERIES_WEEKS)
-
+    # The audited week starts the day after end_date; the series is the 52 ISO weeks before it.
+    series_end = monday_of(end_date + dt.timedelta(days=1))
     out: dict[str, SportBaselines] = {}
     for sport in sports:
-        minutes_28d = 0.0
-        load_28d = 0.0
-        longest_30d: float | None = None
-        longest_day: dt.date | None = None
-        last: tuple[dt.date, float] | None = None
-        distance = DistanceReference()
-        buckets = [0.0] * _SERIES_WEEKS
-        any_activity = False
-
-        for a in activities:
-            if a.sport_type.value != sport:
-                continue
-            d = athlete_day(a.started_at, zone)
-            if d > end_date:
-                continue
-            minutes = float(a.duration_minutes or 0)
-            if start_28d <= d:
-                minutes_28d += minutes
-                load_28d += float(a.load_score or 0.0)
-            if start_30d <= d:
-                longest_30d, longest_day = _longer(longest_30d, longest_day, minutes, d)
-                if sport in DISTANCE_SPORTS:
-                    distance = _farther(distance, recorded_km(a), d)
-            if minutes > 0:
-                last = max(last or (d, minutes), (d, minutes))
-            # Whole weeks only: an end_date mid-week (today's) leaves its week out.
-            if series_start <= d < anchor_monday:
-                buckets[(d - series_start).days // 7] += minutes
-                any_activity = True
-
-        series = buckets if any_activity else []
-        # Trim weeks before the first recorded activity — they are pre-history,
-        # not zero-training weeks.
-        while series and series[0] == 0.0:
-            series = series[1:]
-
+        done = _executed(activities, sport, end_date=end_date, through=end_date, zone=zone)
         out[sport] = SportBaselines(
             sport=sport,
-            weekly_avg_minutes_28d=round(minutes_28d / (_28D_DAYS / 7), 1),
-            weekly_avg_load_28d=round(load_28d / (_28D_DAYS / 7), 1),
-            longest_minutes_30d=longest_30d,
-            last_day=last[0] if last else None,
-            last_minutes=last[1] if last else None,
-            longest_executed_day_30d=longest_day,
-            weekly_minutes_52w=series,
-            distance_30d=distance.model_copy(update={"done_km": distance.km, "done_day": distance.day}),
+            weekly_avg_minutes_28d=round(done.minutes_28d / (_28D_DAYS / 7), 1),
+            weekly_avg_load_28d=round(done.load_28d / (_28D_DAYS / 7), 1),
+            longest_minutes_30d=done.longest_30d,
+            last_day=done.last[0] if done.last else None,
+            last_minutes=done.last[1] if done.last else None,
+            longest_executed_day_30d=done.longest_day,
+            weekly_minutes_52w=_weekly_series(activities, sport, before=series_end, zone=zone),
+            distance_30d=done.distance,
         )
     return out
+
+
+class _Executed(NamedTuple):
+    """One sport's executed activities in the windows ending ``end_date``, read through ``through``
+    (:func:`_executed`)."""
+
+    minutes_28d: float
+    load_28d: float
+    longest_30d: float | None
+    longest_day: dt.date | None
+    #: The last session of more than 0 minutes, at any age, and its minutes.
+    last: tuple[dt.date, float] | None
+    distance: DistanceReference
+
+
+def _executed(
+    activities: Sequence[ActivityResult], sport: str, *, end_date: dt.date, through: dt.date, zone: dt.tzinfo,
+) -> _Executed:
+    """``sport``'s activities on or before ``through`` (``end_date``, or today on a projected baseline):
+    the 28-day minutes and load and the 30-day longest of the windows ending ``end_date``, by minutes
+    and, for a :data:`DISTANCE_SPORTS` sport, by distance (its ``done_*`` the same)."""
+    start_28d = end_date - dt.timedelta(days=_28D_DAYS - 1)
+    start_30d = end_date - dt.timedelta(days=_30D_DAYS - 1)
+    minutes_28d = load_28d = 0.0
+    longest_30d: float | None = None
+    longest_day: dt.date | None = None
+    last: tuple[dt.date, float] | None = None
+    distance = DistanceReference()
+    for a in activities:
+        if a.sport_type.value != sport:
+            continue
+        d = athlete_day(a.started_at, zone)
+        if d > through:
+            continue
+        minutes = float(a.duration_minutes or 0)
+        if start_28d <= d:
+            minutes_28d += minutes
+            load_28d += float(a.load_score or 0.0)
+        if start_30d <= d:
+            longest_30d, longest_day = _longer(longest_30d, longest_day, minutes, d)
+            if sport in DISTANCE_SPORTS:
+                distance = _farther(distance, recorded_km(a), d)
+        if minutes > 0:
+            last = max(last or (d, minutes), (d, minutes))
+    distance = distance.model_copy(update={"done_km": distance.km, "done_day": distance.day})
+    return _Executed(minutes_28d, load_28d, longest_30d, longest_day, last, distance)
+
+
+def _weekly_series(
+    activities: Sequence[ActivityResult], sport: str, *, before: dt.date, zone: dt.tzinfo
+) -> list[float]:
+    """``sport``'s ISO Mon-Sun minute totals of the 52 whole weeks before the Monday ``before``,
+    oldest first."""
+    series_start = before - dt.timedelta(weeks=_SERIES_WEEKS)
+    series = [0.0] * _SERIES_WEEKS
+    for a in activities:
+        if a.sport_type.value == sport and series_start <= (d := athlete_day(a.started_at, zone)) < before:
+            series[(d - series_start).days // 7] += float(a.duration_minutes or 0)
+    # Trim weeks before the first recorded activity — they are pre-history, not zero-training weeks.
+    while series and series[0] == 0.0:
+        series = series[1:]
+    return series
 
 
 def _longer(
@@ -258,36 +280,11 @@ def _projected(
     # Every window day after today is planned, a planned rest day too; today is, per sport,
     # when a session of that sport on it is still to be done.
     days_after = (end_date - max(today, start_28d - dt.timedelta(days=1))).days
-    # The 52-week rank reads completed executed weeks only: those before today's ISO week.
-    executed = compute_baselines(
-        activities, end_date=monday_of(today) - dt.timedelta(days=1), sports=sports, zone=zone
-    )
 
     out: dict[str, SportBaselines] = {}
     for sport in sports:
-        minutes_28d = load_28d = 0.0
-        longest_30d: float | None = None
-        longest_day: dt.date | None = None
-        last: tuple[dt.date, float] | None = None
-        distance = DistanceReference()
-        for a in activities:
-            if a.sport_type.value != sport:
-                continue
-            d = athlete_day(a.started_at, zone)
-            if d > today:
-                continue
-            minutes = float(a.duration_minutes or 0)
-            if start_28d <= d:
-                minutes_28d += minutes
-                load_28d += float(a.load_score or 0.0)
-            if start_30d <= d:
-                longest_30d, longest_day = _longer(longest_30d, longest_day, minutes, d)
-                if sport in DISTANCE_SPORTS:
-                    distance = _farther(distance, recorded_km(a), d)
-            if minutes > 0:
-                last = max(last or (d, minutes), (d, minutes))
-        longest_executed = longest_30d
-        distance = distance.model_copy(update={"done_km": distance.km, "done_day": distance.day})
+        done = _executed(activities, sport, end_date=end_date, through=today, zone=zone)
+        minutes_28d, load_28d, longest_30d, distance = done.minutes_28d, done.load_28d, done.longest_30d, done.distance
         longest_planned: PlannedExposure | None = None
         for p in sorted(counted, key=lambda p: p.day):
             if p.sport != sport:
@@ -308,14 +305,15 @@ def _projected(
             weekly_avg_minutes_28d=round(minutes_28d / (_28D_DAYS / 7), 1),
             weekly_avg_load_28d=round(load_28d / (_28D_DAYS / 7), 1),
             longest_minutes_30d=longest_30d,
-            last_day=last[0] if last else None,
-            last_minutes=last[1] if last else None,
-            longest_executed_day_30d=longest_day,
-            weekly_minutes_52w=executed[sport].weekly_minutes_52w,
+            last_day=done.last[0] if done.last else None,
+            last_minutes=done.last[1] if done.last else None,
+            longest_executed_day_30d=done.longest_day,
+            # The 52-week rank reads completed executed weeks only: those before today's ISO week.
+            weekly_minutes_52w=_weekly_series(activities, sport, before=monday_of(today), zone=zone),
             planned_days=days_after + (
                 1 if start_28d <= today and any(p.day == today and p.sport == sport for p in counted) else 0
             ),
-            longest_executed_minutes_30d=longest_executed,
+            longest_executed_minutes_30d=done.longest_30d,
             longest_planned_minutes_30d=longest_planned.minutes if longest_planned else None,
             longest_planned_day_30d=longest_planned.day if longest_planned else None,
             distance_30d=distance,
@@ -419,7 +417,7 @@ def longest_session_30d(
         if not start <= d <= end_date:
             continue
         one = LongestOne(
-            activity_id=str(a.id), day=d, distance_km=a.distance_km, minutes=int(a.duration_minutes or 0)
+            activity_id=str(a.id), day=d, distance_km=recorded_km(a), minutes=int(a.duration_minutes or 0)
         )
         if one.distance_km is not None and (by_distance is None or one.distance_km > by_distance.distance_km):
             by_distance = one
