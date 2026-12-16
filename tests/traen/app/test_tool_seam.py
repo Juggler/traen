@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import pytest
 
-from tests.traen.app.tool_sets import CORE_TOOLS, DROPPED_TOOLS, MERGED_AWAY, OPTIONAL_TOOLS
+from scripts.harness.served_text import RETIRED_TOOL_NAMES
+from tests.traen.app.tool_sets import CORE_TOOLS, OPTIONAL_TOOLS
 from tests.traen.plan_seed import seed_week
 from traen.app import tools
 from traen.db.context import use_athlete
@@ -111,14 +112,14 @@ def test_the_published_and_optional_lists_are_exactly_the_pivots_surface():
     name once: enabling an optional tool is moving it from one list to the other, and
     this test is where that decision is made. No dropped or merged-away name is
     registered in either list."""
-    assert len(DROPPED_TOOLS) == 72 and len(CORE_TOOLS) == 32 and len(OPTIONAL_TOOLS) == 9
+    assert len(CORE_TOOLS) == 32 and len(OPTIONAL_TOOLS) == 9
     published = [name for name, _ in tools.iter_tools()]
     optional = [name for name, _ in tools.iter_optional_tools()]
     assert len(published) == len(set(published)) and len(optional) == len(set(optional))
     assert set(published) == CORE_TOOLS, (sorted(set(published) - CORE_TOOLS), sorted(CORE_TOOLS - set(published)))
     assert set(optional) == OPTIONAL_TOOLS, (sorted(set(optional) - OPTIONAL_TOOLS),
                                              sorted(OPTIONAL_TOOLS - set(optional)))
-    assert not (DROPPED_TOOLS | MERGED_AWAY) & (set(published) | set(optional))
+    assert not RETIRED_TOOL_NAMES & (set(published) | set(optional))
     # The opening reads come first, the brief before the rest: Claude reads tools/list in this order.
     assert published[:2] == ["plan_brief", "athlete_overview"]
 
