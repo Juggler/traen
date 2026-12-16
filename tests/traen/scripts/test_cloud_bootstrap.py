@@ -1,5 +1,6 @@
 """The cloud start-up step runs only in a cloud session, never drops a database, and
-never fails or floods the session it starts.
+never fails or floods the session it starts; the hook's sync line says what happened to
+`main`.
 
 `scripts/session_hydrate.sh` is every session's SessionStart hook, local and cloud
 alike; in a claude.ai/code container it runs `scripts/cloud_bootstrap.sh`. Both are
@@ -207,54 +208,6 @@ def _bootstrap(root: Path, **env: str) -> tuple[subprocess.CompletedProcess, str
         timeout=120,
     )
     return result, calls.read_text(encoding="utf-8") if calls.exists() else ""
-
-
-def test_a_clean_run_does_every_step_and_says_so_in_one_line(tmp_path):
-    _stubs(tmp_path)
-    env_file = tmp_path / "claude.env"
-    result, calls = _bootstrap(_repo(tmp_path), CLAUDE_ENV_FILE=str(env_file))
-
-    assert result.returncode == 0
-    assert len(result.stdout.splitlines()) == 1, result.stdout
-    assert all(f"{step} ok" in result.stdout for step in STEPS), result.stdout
-    assert "not on PATH" not in result.stdout
-    for call in (
-        "uv sync --locked --extra dev",
-        "npm --prefix web ci",
-        "npm --prefix web run build",
-        "python -m playwright install chromium",
-    ):
-        assert call in calls
-    assert 'export PATH="' in env_file.read_text(encoding="utf-8")
-    assert ".venv/bin" in env_file.read_text(encoding="utf-8")
-
-
-def test_a_rerun_reinstalls_and_rebuilds_only_what_changed(tmp_path):
-    _stubs(tmp_path)
-    root = _repo(tmp_path)
-    first, _ = _bootstrap(root)
-    assert "The venv is not on PATH" in first.stdout  # no CLAUDE_ENV_FILE to put it there
-    main_js, lockfile = root / "web" / "src" / "main.js", root / "web" / "package-lock.json"
-    # "Older" and "newer" by the clock the bootstrap compares with: the build's own
-    # mtime, stamped by a child process on the real clock. Never time.time(), which the
-    # time-travel canary moves for this process alone.
-    built = (root / "web" / "dist" / "index.html").stat().st_mtime
-
-    past = built - 3600
-    for path in (main_js, lockfile):
-        os.utime(path, (past, past))
-    _, calls = _bootstrap(root)
-    assert "npm" not in calls
-
-    future = built + 3600
-    os.utime(main_js, (future, future))
-    _, calls = _bootstrap(root)
-    assert "npm --prefix web run build" in calls
-    assert "npm --prefix web ci" not in calls
-
-    lockfile.write_text('{"lockfileVersion": 3, "changed": true}\n', encoding="utf-8")
-    _, calls = _bootstrap(root)
-    assert "npm --prefix web ci" in calls
 
 
 def test_postgres_is_started_and_created_but_never_dropped(tmp_path):

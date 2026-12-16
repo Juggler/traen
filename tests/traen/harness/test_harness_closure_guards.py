@@ -471,10 +471,8 @@ def test_phrase_matching_is_not_tolerant_of_CONTENT():
 
 
 def test_migration_import_guard_catches_a_module_level_app_import(tmp_path):
-    """#130's shape: a data migration importing a Pydantic planner at module level is
-    green in CI and refused by the auto-merge gate, whose environment holds only
-    alembic + sqlalchemy. The same import inside upgrade() is fine — the gate never
-    runs the body."""
+    """#130's shape: a data migration importing a Pydantic planner at module level. The
+    same import inside upgrade() is fine: the check never runs the body."""
     ok_source = textwrap.dedent(
         """
         from __future__ import annotations

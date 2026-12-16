@@ -3,9 +3,7 @@
 `python scripts/harness/check_repo.py --help` prints the flags (`gate._parser`, the one usage text).
 The full tier (CI's `repo harness` job, the only job that runs the suite) adds the pytest
 suite against Postgres, the dashboard's vitest suite (`web-tests`) and `terraform-valid` to
-what `--fast` runs; `.githooks/pre-push` runs `--fast` before a push to `main`. The merge
-gate in `auto-merge.yml` runs `--only alembic-single-head`, with nothing but `alembic`
-installed, so every import at module level in `scripts/harness/` is from the standard library.
+what `--fast` runs.
 
 The cheap checks run first and the full tier last, and each verdict prints as its check
 finishes (`[PASS] id (0.4s)`); the closing summary names the failures again and the slowest

@@ -1,52 +1,46 @@
-"""auto-merge.yml merges a PR only behind the re-check of what merging it NOW would leave.
+"""auto-merge.yml merges a green PR only when what lands is the tree its run tested.
 
-A green `checks` run proves the branch merged cleanly into whatever `main` was when it ran,
-and `main` moves. That gap landed two Alembic heads on 2026-08-12 and broke every branch for 19
-hours (and on 2026-11-28 let #927 call two helpers #928 had removed), so the merge job re-checks
-against the current `main`: the job takes one merge at a time, checks `main` out by name, merges
-the gated commit into it (the step with id `mergeref`, `scripts/ci/merge_into_main.sh`), the head
-check and lint read that tree, and the step that runs `gh pr merge` waits on all three. It is all one
-ordering in one workflow file. A tidy-up could drop a step, ungate the merge or swap two steps,
-and every PR would still merge, green, with nothing red to say so. (`automerge-gate-lockstep`
-holds the job's other gate, the `repo harness` evidence, to checks.yml.)
-
-The merge also waits on the `verdict` step (`scripts/ci/verdict_holds.sh`): a green run tested the
-PR merged into `main` as it was then, and when `main` has since changed what the suite reads, the
-`update` step brings the branch up to date instead of merging, so the new head's own run tests the
-merged code. The two are exact complements behind the head check and lint. The verdict script is
-the merged tree's, so the PR's code: it gets no token. The update holds the PAT, so it is inline.
+A PR run tests GitHub's merge of its head into `main` as `main` was when the run started, so a
+head that already contains the current `main` squashes to exactly that tree. The merge job takes
+one merge at a time; its `head` step asks whether the gated head is still the PR's and how far it
+is behind `main`; the merge step runs only on `act == 'merge'` (behind by 0) and pins the gated
+commit (`--match-head-commit`); the `update` step runs only on `act == 'update'` and has GitHub
+merge `main` into the branch, pinned to the gated head (`expected_head_sha`), so the new head's own
+run decides. Stale greens once landed two Alembic heads (2026-08-12, 19 hours red) and called
+helpers another PR had just removed (#927 after #928, 2026-11-28); a push two seconds after a green
+run once merged the untested new head (#786, 2026-11-16). A head that moves meanwhile ends a step
+quietly: its own run triggers this workflow again.
 
 The job also takes only this repository's own branches (`own_branch_problems`). A fork's PR runs
 `checks` from its own copy of checks.yml, so it can make `repo harness` pass, and its branch can be
-named `claude/...`; the merge job runs as the base repository, so without the rule it would run
-the fork's code there, merge it with AUTOMERGE_TOKEN and deploy it from `main`.
+named `claude/...`; the merge job runs as the base repository, so without the rule it would merge
+the fork's code with AUTOMERGE_TOKEN and deploy it from `main`.
 
-Green on the served workflow, red on each way of breaking it.
+The shape is read from the served workflow, green there and red on each way of breaking it; each
+step's `run:` is executed as CI does (`bash -e`) against a fake `gh` that records each call with
+the token it was given.
 """
 
 from __future__ import annotations
 
+import json
+import os
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 WORKFLOW = Path(__file__).resolve().parents[3] / ".github" / "workflows" / "auto-merge.yml"
-
-#: The one expression that gates on the re-check, exactly: anything wider (`|| always()`) is no gate.
-AFTER_THE_RECHECK = "steps.mergeref.outputs.ok == 'true'"
-#: The merge waits on the re-check AND a verdict that holds; the update on the re-check and anything else.
-MERGE_GATE = f"{AFTER_THE_RECHECK} && steps.verdict.outputs.holds == 'true'"
-UPDATE_GATE = f"{AFTER_THE_RECHECK} && steps.verdict.outputs.holds != 'true'"
-HEAD_CHECK = "check_repo.py --only alembic-single-head"
-LINT = "check_repo.py --only ruff"
-MERGE = "gh pr merge"
-VERDICT = "scripts/ci/verdict_holds.sh"
-UPDATE = "/update-branch"
+GATED, NEWER = "a" * 40, "b" * 40
+MERGE_GATE = "steps.head.outputs.act == 'merge'"
+UPDATE_GATE = "steps.head.outputs.act == 'update'"
 #: The job's condition must hold the run's head to this repository, conjoined, not or-ed.
 OWN_REPOSITORY = "github.event.workflow_run.head_repository.full_name == github.repository"
 #: The PR lookup must drop a fork's PR that shares the branch name.
 OWN_PR_ONLY = ".isCrossRepository==false"
-FIND = "gh pr list"
 
 
 def _served() -> dict:
@@ -57,70 +51,39 @@ def _steps(doc: dict) -> list[dict]:
     return doc["jobs"]["merge"]["steps"]
 
 
-def _named(doc: dict, needle: str) -> dict:
-    return next(step for step in _steps(doc) if needle in str(step.get("run") or ""))
-
-
-def _move_behind(doc: dict, moved: str, anchor: str) -> None:
-    steps = _steps(doc)
-    step = _named(doc, moved)
-    steps.remove(step)
-    steps.insert(steps.index(_named(doc, anchor)) + 1, step)
+def _step(doc: dict, key: str) -> dict:
+    """The merge job's step with this id, or else this name."""
+    return next(step for step in _steps(doc) if key in (step.get("id"), step.get("name")))
 
 
 def merge_problems(doc: dict) -> list[str]:
     job = doc["jobs"]["merge"]
     steps = _steps(doc)
-    positions = {step["id"]: i for i, step in enumerate(steps) if step.get("id")}
-    recheck = positions.get("mergeref")
-    checkouts = [step for step in steps if str(step.get("uses", "")).startswith("actions/checkout")]
+    ids = [step.get("id") for step in steps]
     problems = []
     concurrency = job.get("concurrency") or {}
     if not concurrency.get("group") or concurrency.get("cancel-in-progress") is not False:
         problems.append("the merge job is not one group with cancel-in-progress false: two merges can race")
-    if not checkouts or (checkouts[0].get("with") or {}).get("ref") != "main":
-        problems.append("the first checkout is not `ref: main`: the head check would read the event's old main")
-    for step in checkouts:
-        if (step.get("with") or {}).get("persist-credentials") is not False:
-            problems.append("a checkout leaves its token in .git/config")
-    if recheck is None:
-        problems.append("no step with id `mergeref`: nothing merges the PR into main")
-    elif "scripts/ci/merge_into_main.sh" not in str(steps[recheck].get("run") or ""):
-        problems.append("the `mergeref` step does not merge the PR into main")
-
-    gated = (("the head check", HEAD_CHECK, AFTER_THE_RECHECK), ("the lint check", LINT, AFTER_THE_RECHECK),
-             ("the verdict", VERDICT, AFTER_THE_RECHECK), ("the merge", MERGE, MERGE_GATE),
-             ("the update", UPDATE, UPDATE_GATE))
-    for label, needle, gate in gated:
-        found = [(i, step) for i, step in enumerate(steps) if needle in str(step.get("run") or "")]
-        if not found:
-            problems.append(f"no step runs {label} ({needle!r})")
-        for i, step in found:
-            if " ".join(str(step.get("if") or "").split()) != gate:
-                problems.append(f"{label} does not wait on {gate!r}")
-            if recheck is not None and i < recheck:
-                problems.append(f"{label} runs before `mergeref`, on `main`'s tree")
-            if "continue-on-error" in step:
-                problems.append(f"{label} may fail without stopping the job")
-
-    def at(needle: str) -> list[int]:
-        return [i for i, step in enumerate(steps) if needle in str(step.get("run") or "")]
-
-    for label, needle in (("the head check", HEAD_CHECK), ("the lint check", LINT)):
-        for acting, act in (("the merge", MERGE), ("the update", UPDATE)):
-            if at(needle) and at(act) and max(at(needle)) > min(at(act)):
-                problems.append(f"{label} runs after {acting}, when refusing is too late")
-    if at(VERDICT) and at(MERGE) and max(at(VERDICT)) > min(at(MERGE)):
-        problems.append("the verdict is asked after the merge")
-
-    for step in (steps[i] for i in at(VERDICT)):
-        if "secrets." in str(step.get("env") or "") or "token" in str(step.get("env") or "").lower():
-            problems.append("the verdict step hands a token to the merged tree's code (the PR's)")
-    for step in (steps[i] for i in at(UPDATE)):
-        if "scripts/" in str(step.get("run")):
-            problems.append("the update runs a script from the merged tree with the PAT in reach")
-        if '-f "expected_head_sha=$HEAD_SHA"' not in str(step.get("run")):
-            problems.append("the update is not pinned to the gated head (`expected_head_sha`)")
+    if "head" not in ids:
+        return [*problems, "no step with id `head`: nothing asks whether the head contains main"]
+    for step_id, gate in (("merge", MERGE_GATE), ("update", UPDATE_GATE)):
+        if step_id not in ids:
+            problems.append(f"no step with id `{step_id}`")
+            continue
+        step = steps[ids.index(step_id)]
+        if " ".join(str(step.get("if") or "").split()) != gate:
+            problems.append(f"the {step_id} step does not wait on {gate!r}")
+        if ids.index(step_id) < ids.index("head"):
+            problems.append(f"the {step_id} step runs before the `head` step")
+        if "continue-on-error" in step:
+            problems.append(f"the {step_id} step may fail without stopping the job")
+        if step.get("env", {}).get("HEAD_SHA") != "${{ github.event.workflow_run.head_sha }}":
+            problems.append(f"the {step_id} step does not read the gated head")
+    merges = [line for step in steps for line in str(step.get("run") or "").splitlines() if "gh pr merge" in line]
+    if not merges or not all('--match-head-commit "$HEAD_SHA"' in line for line in merges):
+        problems.append("a merge is not pinned to the gated head (`--match-head-commit`)")
+    if "update" in ids and '-f "expected_head_sha=$HEAD_SHA"' not in str(steps[ids.index("update")].get("run")):
+        problems.append("the update is not pinned to the gated head (`expected_head_sha`)")
     return problems
 
 
@@ -131,7 +94,7 @@ def own_branch_problems(doc: dict) -> list[str]:
         problems.append("the merge job does not require the run's head to be this repository: a fork's PR can merge")
     elif "||" in condition:
         problems.append("the merge job's condition has an `||`: the own-repository rule can be bypassed")
-    finds = [step for step in _steps(doc) if FIND in str(step.get("run") or "")]
+    finds = [step for step in _steps(doc) if "gh pr list" in str(step.get("run") or "")]
     if not finds:
         problems.append("no step looks the PR up")
     for step in finds:
@@ -140,7 +103,7 @@ def own_branch_problems(doc: dict) -> list[str]:
     return problems
 
 
-def test_the_served_workflow_merges_only_behind_the_recheck():
+def test_the_served_workflow_merges_only_a_head_that_contains_main():
     assert merge_problems(_served()) == []
 
 
@@ -148,167 +111,228 @@ def test_the_served_workflow_merges_only_this_repository_s_branches():
     assert own_branch_problems(_served()) == []
 
 
-def test_dropping_the_own_repository_rule_is_caught():
-    doc = _served()
+def _drop_own_repository(doc: dict) -> None:
     job = doc["jobs"]["merge"]
-    job["if"] = " && ".join(
-        part for part in " ".join(job["if"].split()).split(" && ") if "head_repository" not in part
-    )
-    assert any("a fork's PR can merge" in problem for problem in own_branch_problems(doc))
+    job["if"] = " && ".join(part for part in " ".join(job["if"].split()).split(" && ") if "head_repository" not in part)
 
 
-def test_or_ing_around_the_own_repository_rule_is_caught():
-    doc = _served()
-    doc["jobs"]["merge"]["if"] += " || startsWith(github.event.workflow_run.head_branch, 'claude/')"
-    assert any("can be bypassed" in problem for problem in own_branch_problems(doc))
-
-
-def test_a_lookup_that_keeps_fork_prs_is_caught():
-    doc = _served()
-    find = next(step for step in _steps(doc) if FIND in str(step.get("run") or ""))
+def _keep_fork_prs(doc: dict) -> None:
+    find = _step(doc, "find")
     find["run"] = find["run"].replace(" and .isCrossRepository==false", "")
-    assert any("keeps a fork's PR" in problem for problem in own_branch_problems(doc))
 
 
-def test_dropping_the_recheck_is_caught():
+@pytest.mark.parametrize("break_it, says", [
+    (_drop_own_repository, "a fork's PR can merge"),
+    (lambda doc: doc["jobs"]["merge"].update({"if": doc["jobs"]["merge"]["if"] + " || true"}), "can be bypassed"),
+    (_keep_fork_prs, "keeps a fork's PR"),
+], ids=["no-own-repository", "or-ed-around", "fork-prs-kept"])
+def test_letting_a_fork_s_pr_through_is_caught(break_it, says):
     doc = _served()
-    doc["jobs"]["merge"]["steps"] = [step for step in _steps(doc) if step.get("id") != "mergeref"]
-    assert any("no step with id `mergeref`" in problem for problem in merge_problems(doc))
+    break_it(doc)
+    assert any(says in problem for problem in own_branch_problems(doc))
 
 
-def test_a_recheck_that_never_merges_the_pr_is_caught():
-    doc = _served()
-    recheck = next(step for step in _steps(doc) if step.get("id") == "mergeref")
-    recheck["run"] = 'echo "ok=true" >> "$GITHUB_OUTPUT"'
-    assert any("does not merge the PR into main" in problem for problem in merge_problems(doc))
+def _set(key: str, field: str, value=None):
+    """A breakage: the step's ``field`` set to ``value`` (None drops it)."""
+    def apply(doc: dict) -> None:
+        step = _step(doc, key)
+        if value is None:
+            del step[field]
+        else:
+            step[field] = value
+    return apply
 
 
-def test_rechecking_the_event_s_own_main_is_caught():
-    doc = _served()
-    first = next(step for step in _steps(doc) if str(step.get("uses", "")).startswith("actions/checkout"))
-    del first["with"]["ref"]
-    assert any("is not `ref: main`" in problem for problem in merge_problems(doc))
+def _unpin(key: str, flag: str):
+    def apply(doc: dict) -> None:
+        _step(doc, key)["run"] = _step(doc, key)["run"].replace(flag, "")
+    return apply
 
 
-def test_a_checkout_that_keeps_its_token_is_caught():
-    doc = _served()
-    first = next(step for step in _steps(doc) if str(step.get("uses", "")).startswith("actions/checkout"))
-    del first["with"]["persist-credentials"]
-    assert any("leaves its token" in problem for problem in merge_problems(doc))
-
-
-def test_merges_that_may_run_side_by_side_are_caught():
-    doc = _served()
-    del doc["jobs"]["merge"]["concurrency"]
-    assert any("two merges can race" in problem for problem in merge_problems(doc))
-
-
-def test_a_head_check_that_may_fail_is_caught():
-    doc = _served()
-    _named(doc, HEAD_CHECK)["continue-on-error"] = True
-    assert any("the head check may fail" in problem for problem in merge_problems(doc))
-
-
-def test_ungating_the_merge_is_caught():
-    doc = _served()
-    _named(doc, MERGE)["if"] = "steps.gates.outputs.ok == 'true'"
-    assert any("the merge does not wait" in problem for problem in merge_problems(doc))
-
-
-def test_widening_the_merge_gate_is_caught():
-    doc = _served()
-    _named(doc, MERGE)["if"] = f"{MERGE_GATE} || always()"
-    assert any("the merge does not wait" in problem for problem in merge_problems(doc))
-
-
-def test_merging_on_a_verdict_that_does_not_hold_is_caught():
-    """The merge gated on the re-check alone merges a stale green over a `main` it never saw."""
-    doc = _served()
-    _named(doc, MERGE)["if"] = AFTER_THE_RECHECK
-    assert any("the merge does not wait" in problem for problem in merge_problems(doc))
-
-
-def test_dropping_the_verdict_is_caught():
-    doc = _served()
-    doc["jobs"]["merge"]["steps"] = [step for step in _steps(doc) if VERDICT not in str(step.get("run") or "")]
-    assert any("no step runs the verdict" in problem for problem in merge_problems(doc))
-
-
-def test_asking_the_verdict_after_the_merge_is_caught():
-    doc = _served()
-    _move_behind(doc, VERDICT, MERGE)
-    assert any("the verdict is asked after the merge" in problem for problem in merge_problems(doc))
-
-
-def test_a_verdict_step_holding_a_token_is_caught():
-    doc = _served()
-    _named(doc, VERDICT)["env"]["GH_TOKEN"] = "${{ secrets.GITHUB_TOKEN }}"
-    assert any("hands a token" in problem for problem in merge_problems(doc))
-
-
-def test_an_update_that_also_runs_on_a_holding_verdict_is_caught():
-    doc = _served()
-    _named(doc, UPDATE)["if"] = AFTER_THE_RECHECK
-    assert any("the update does not wait" in problem for problem in merge_problems(doc))
-
-
-def test_updating_before_the_head_check_is_caught():
-    """Two heads or a lint failure in the merged tree is said on the PR; an update would hide it."""
-    doc = _served()
+def _merge_first(doc: dict) -> None:
     steps = _steps(doc)
-    update = _named(doc, UPDATE)
-    steps.remove(update)
-    steps.insert(steps.index(_named(doc, HEAD_CHECK)), update)
-    assert any("the head check runs after the update" in problem for problem in merge_problems(doc))
+    steps.insert(1, steps.pop(steps.index(_step(doc, "merge"))))
 
 
-def test_an_update_run_from_the_merged_tree_is_caught():
+@pytest.mark.parametrize("break_it, says", [
+    (lambda doc: doc["jobs"]["merge"].pop("concurrency"), "two merges can race"),
+    (_set("merge", "if"), "the merge step does not wait"),
+    (_set("merge", "if", f"{MERGE_GATE} || always()"), "the merge step does not wait"),
+    (_set("update", "if", "steps.head.outputs.act != 'merge'"), "the update step does not wait"),
+    (lambda doc: _steps(doc).remove(_step(doc, "head")), "no step with id `head`"),
+    (_merge_first, "the merge step runs before"),
+    (_unpin("merge", ' --match-head-commit "$HEAD_SHA"'), "(`--match-head-commit`)"),
+    (_unpin("update", ' -f "expected_head_sha=$HEAD_SHA"'), "(`expected_head_sha`)"),
+], ids=["side-by-side", "ungated", "widened", "update-on-a-doubt", "no-head-step", "merge-first", "merge-unpinned",
+        "update-unpinned"])
+def test_merging_a_tree_no_run_tested_is_caught(break_it, says):
     doc = _served()
-    _named(doc, UPDATE)["run"] += "\nbash scripts/ci/update_branch.sh\n"
-    assert any("runs a script from the merged tree" in problem for problem in merge_problems(doc))
+    break_it(doc)
+    assert any(says in problem for problem in merge_problems(doc)), merge_problems(doc)
 
 
-def test_an_update_not_pinned_to_the_gated_head_is_caught():
-    doc = _served()
-    step = _named(doc, UPDATE)
-    step["run"] = step["run"].replace(' -f "expected_head_sha=$HEAD_SHA"', "")
-    assert any("not pinned to the gated head" in problem for problem in merge_problems(doc))
+# --- each step as CI runs it -------------------------------------------------------------------
+
+needs_bash = pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("bash") is None,
+    reason="bash steps CI runs on Linux; the fake gh is a shebang script",
+)
+
+FAKE_GH = """#!{python}
+import json, os, sys
+args = sys.argv[1:]
+env = os.environ.get
+with open(env("FAKE_GH_LOG"), "a", encoding="utf-8") as log:
+    log.write(json.dumps({{"args": args, "token": env("GH_TOKEN")}}) + "\\n")
+if args[0] == "api" and args[-1].startswith("expected_head_sha="):
+    answer = env("FAKE_UPDATE", "202")
+    if answer != "202":
+        sys.stderr.write(env("FAKE_UPDATE_SAYS", "gh: Validation Failed") + f" (HTTP {{answer}})\\n")
+        sys.exit(1)
+    print('{{"message":"Updating pull request branch."}}')
+elif args[0] == "api" and "/compare/" in args[1]:
+    print(env("FAKE_BEHIND", "0"))
+elif args[0] == "api" or args[:2] == ["pr", "view"]:
+    print(env("FAKE_HEAD_NOW", ""))
+elif args[:2] == ["pr", "merge"]:
+    sys.exit(int(env("FAKE_MERGE_RC", "0")))
+elif args[:2] == ["pr", "comment"]:
+    sys.exit(int(env("FAKE_COMMENT_RC", "0")))
+"""
 
 
-def test_merging_before_the_recheck_is_caught():
-    doc = _served()
-    steps = _steps(doc)
-    merge = _named(doc, MERGE)
-    steps.remove(merge)
-    steps.insert(next(i for i, step in enumerate(steps) if step.get("id") == "mergeref"), merge)
-    assert any("the merge runs before `mergeref`" in problem for problem in merge_problems(doc))
+def _run(tmp_path: Path, key: str, **fake: str):
+    """The step ``key`` as CI runs it. A lower-case keyword sets the fake gh's ``FAKE_<NAME>``; an upper-case
+    one overrides the step's own variable."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text(FAKE_GH.format(python=sys.executable), encoding="utf-8")
+    gh.chmod(0o755)
+    log, out = tmp_path / "gh-calls.jsonl", tmp_path / "output.txt"
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("FAKE_", "GH_", "GITHUB_"))}
+    env.update(PATH=f"{bin_dir}{os.pathsep}{env['PATH']}", GH_TOKEN="the-token", AUTOMERGE_TOKEN="the-pat",
+               DEFAULT_TOKEN="the-default", REPO="o/r", PR="930", BRANCH="claude/x", HEAD_SHA=GATED,
+               RUN="https://example.invalid/run", UPDATE_CONFLICT="", GITHUB_OUTPUT=str(out),
+               FAKE_GH_LOG=str(log), FAKE_HEAD_NOW=GATED)
+    env.update({k.upper() if k[0].isupper() else f"FAKE_{k.upper()}": v for k, v in fake.items()})
+    done = subprocess.run(["bash", "-e", "-c", _step(_served(), key)["run"]], env=env, capture_output=True,
+                          text=True, check=False)
+    calls = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
+    outputs = dict(line.split("=", 1) for line in out.read_text(encoding="utf-8").splitlines()) if out.exists() else {}
+    return done, calls, outputs
 
 
-def test_dropping_the_head_check_is_caught():
-    doc = _served()
-    doc["jobs"]["merge"]["steps"] = [step for step in _steps(doc) if HEAD_CHECK not in str(step.get("run") or "")]
-    assert any("no step runs the head check" in problem for problem in merge_problems(doc))
+def _called(calls, *prefix: str):
+    return [c for c in calls if c["args"][: len(prefix)] == list(prefix)]
 
 
-def test_checking_the_heads_after_the_merge_is_caught():
-    doc = _served()
-    _move_behind(doc, HEAD_CHECK, MERGE)
-    assert any("runs after the merge" in problem for problem in merge_problems(doc))
+def _comments(calls):
+    return [c["args"][c["args"].index("--body") + 1] for c in _called(calls, "pr", "comment")]
 
 
-def test_dropping_the_lint_check_is_caught():
-    doc = _served()
-    doc["jobs"]["merge"]["steps"] = [step for step in _steps(doc) if LINT not in str(step.get("run") or "")]
-    assert any("no step runs the lint check" in problem for problem in merge_problems(doc))
+@needs_bash
+@pytest.mark.parametrize("behind, act", [("0", "merge"), ("3", "update")])
+def test_a_head_that_contains_main_merges_and_one_behind_it_is_updated(tmp_path, behind, act):
+    done, calls, outputs = _run(tmp_path, "head", behind=behind)
+    assert done.returncode == 0, done.stderr
+    assert outputs == {"act": act}
+    (compare,) = [c for c in calls if "/compare/" in c["args"][1]]
+    assert compare["args"][1] == f"repos/o/r/compare/main...{GATED}"
 
 
-def test_a_lint_check_that_may_fail_is_caught():
-    doc = _served()
-    _named(doc, LINT)["continue-on-error"] = True
-    assert any("the lint check may fail" in problem for problem in merge_problems(doc))
+@needs_bash
+def test_a_head_moved_since_the_gate_does_nothing_and_fails_nothing(tmp_path):
+    done, calls, outputs = _run(tmp_path, "head", head_now=NEWER)
+    assert done.returncode == 0, done.stderr
+    assert outputs == {} and "moved on" in done.stdout
+    assert not [c for c in calls if "/compare/" in c["args"][1]]
 
 
-def test_linting_after_the_merge_is_caught():
-    doc = _served()
-    _move_behind(doc, LINT, MERGE)
-    assert any("the lint check runs after the merge" in problem for problem in merge_problems(doc))
+@needs_bash
+def test_a_compare_that_answers_no_count_fails_the_step(tmp_path):
+    done, _calls, outputs = _run(tmp_path, "head", behind="null")
+    assert done.returncode != 0 and outputs == {}
+
+
+@needs_bash
+def test_the_merge_squashes_the_gated_commit(tmp_path):
+    done, calls, _ = _run(tmp_path, "merge")
+    assert done.returncode == 0, done.stderr
+    (merge,) = _called(calls, "pr", "merge")
+    assert merge["args"][-2:] == ["--match-head-commit", GATED] and "--squash" in merge["args"]
+    assert "--delete-branch" in merge["args"]
+
+
+@needs_bash
+@pytest.mark.parametrize("head_now, fails", [(NEWER, False), (GATED, True)], ids=["head-moved", "head-unmoved"])
+def test_a_refused_merge_ends_quietly_only_when_the_head_moved(tmp_path, head_now, fails):
+    done, _calls, _ = _run(tmp_path, "merge", merge_rc="1", head_now=head_now)
+    assert (done.returncode != 0) is fails, done.stdout
+
+
+@needs_bash
+def test_a_head_behind_main_is_updated_with_the_pat_pinned_to_its_gated_head_and_told_once(tmp_path):
+    done, calls, outputs = _run(tmp_path, "update")
+    assert done.returncode == 0, done.stderr
+    assert outputs == {"updated": "true"}
+    (update,) = [c for c in calls if c["args"][-1].startswith("expected_head_sha=")]
+    assert update["args"][:4] == ["api", "-X", "PUT", "repos/o/r/pulls/930/update-branch"]
+    assert update["args"][-2:] == ["-f", f"expected_head_sha={GATED}"]
+    assert update["token"] == "the-pat"  # a push made with the default token starts no run
+    (body,) = _comments(calls)
+    assert "does not contain the current `main`" in body and "into `claude/x`" in body
+    assert "git pull --no-rebase" in body  # the agent fetches before pushing again
+
+
+@needs_bash
+def test_without_the_pat_nothing_is_updated_and_the_pr_is_told_why(tmp_path):
+    done, calls, outputs = _run(tmp_path, "update", AUTOMERGE_TOKEN="")
+    assert done.returncode == 0, done.stderr
+    assert outputs == {"updated": "false"}
+    assert not [c for c in calls if c["args"][-1].startswith("expected_head_sha=")]
+    (body,) = _comments(calls)
+    assert "AUTOMERGE_TOKEN" in body and "Merge the latest `origin/main`" in body
+    assert all(c["token"] == "the-default" for c in calls)
+
+
+@needs_bash
+def test_an_update_refused_because_the_head_moved_ends_quietly(tmp_path):
+    done, calls, outputs = _run(tmp_path, "update", update="422", head_now=NEWER,
+                                update_says="gh: expected head sha didn't match current head ref.")
+    assert done.returncode == 0, done.stderr
+    assert outputs == {"updated": "false"} and _comments(calls) == []
+
+
+@needs_bash
+@pytest.mark.parametrize("update, head_now, conflict", [("422", GATED, True), ("502", GATED, False),
+                                                       ("502", "", False)],
+                         ids=["conflict", "other-failure", "head-unread"])
+def test_any_other_refused_update_fails_the_step_and_only_a_422_is_a_conflict(tmp_path, update, head_now, conflict):
+    done, calls, outputs = _run(tmp_path, "update", update=update, head_now=head_now)
+    assert done.returncode != 0
+    assert outputs == ({"conflict": "true"} if conflict else {})
+    assert _comments(calls) == []  # the refusal step says it, once
+
+
+@needs_bash
+def test_a_failed_comment_after_the_update_fails_nothing(tmp_path):
+    """The branch was updated; a failed step here would post the refusal comment, which is wrong."""
+    done, _calls, outputs = _run(tmp_path, "update", comment_rc="1")
+    assert done.returncode == 0, done.stderr
+    assert outputs == {"updated": "true"} and "::warning::" in done.stdout
+
+
+@needs_bash
+@pytest.mark.parametrize("update_conflict, says, never", [
+    ("true", "conflicts with a commit", "Alembic"),
+    # PR 921: GitHub could not merge it, and the comment blamed two Alembic heads
+    ("", "a step of the merge failed", "conflicts"),
+], ids=["update-conflict", "any-other-step"])
+def test_the_refusal_names_what_refused(tmp_path, update_conflict, says, never):
+    step = _step(_served(), "Say on the PR why it did not merge")
+    assert step["env"]["UPDATE_CONFLICT"] == "${{ steps.update.outputs.conflict }}"
+    done, calls, _ = _run(tmp_path, "Say on the PR why it did not merge", UPDATE_CONFLICT=update_conflict)
+    assert done.returncode == 0, done.stderr
+    (body,) = _comments(calls)
+    assert says in body and never not in body and "https://example.invalid/run" in body, body

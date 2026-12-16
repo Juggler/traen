@@ -2,10 +2,10 @@
 
 checks.yml's dispatch runs in a group of its own beside main's push runs. A merge landing while
 a dispatch's gate ran could deploy first, and the dispatch's older image then rolled over it, with
-every run green (and last_deployed_sha.sh reading the newer run as what production had). So the
-deploy job's first step, inside the `scaleway-deploy` group, asks scripts/ci/deploy_current.sh
-whether to roll, and every later step waits on the answer. A push run is never asked about main:
-re-running an older push run on purpose is how a rollback is done (wiki/operations.md).
+every run green. So the deploy job's first step, inside the `scaleway-deploy` group, asks
+scripts/ci/deploy_current.sh whether to roll, and every later step waits on the answer. A push run
+is never asked about main: re-running an older push run on purpose is how a rollback is done
+(wiki/operations.md).
 """
 
 from __future__ import annotations

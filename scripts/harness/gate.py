@@ -167,7 +167,7 @@ def check_web_tests() -> CheckResult:
     """The dashboard's own test suite runs in the gate: `npm --prefix web run --silent test`.
 
     Runs when `web/package.json` exists and `web/src` holds a `*.test.js`, and passes with nothing to
-    run otherwise. Full tier only, beside pytest, so `--fast` (the pre-push hook) stays quick. No `npm`
+    run otherwise. Full tier only, beside pytest, so `--fast` stays quick. No `npm`
     on PATH, or no `web/node_modules`, is a FAILURE, not a skip: the same contract pytest has with a
     live Postgres.
     Why: a suite no step invokes stays green while it runs nowhere, and a skip is how one gets
@@ -275,8 +275,7 @@ def _ruff() -> CheckResult:
 
 def _pytest() -> CheckResult:
     # pytest needs a live Postgres and dominates the runtime, so it is full tier only:
-    # --fast skips it so the pre-push hook can gate `main` in seconds; CI always runs
-    # the full suite.
+    # --fast skips it, so ruff and the guards answer in seconds; CI's full tier runs it.
     #
     # PYTEST_TARGETS, not a literal: check_test_discovery reconciles the tracked
     # tree against the same constant, so the suite the gate runs and the suite
@@ -324,10 +323,7 @@ REGISTRY: tuple[Check, ...] = (
     _check("ruff", _ruff),
     # Before pytest deliberately: two heads make every test error at setup, so this
     # one line is the answer to a run that would otherwise take ten minutes to
-    # report 3 498 errors that are nobody's fault. The merge gate in
-    # .github/workflows/auto-merge.yml also runs it alone (`--only alembic-single-head`)
-    # against the PR's CURRENT merge ref seconds before merging, the one window
-    # `checks` cannot cover: its green was computed against whatever `main` was then.
+    # report 3 498 errors that are nobody's fault.
     _check("alembic-single-head", ci_infra.check_alembic_single_head),
     _check("migration-imports", ci_infra.check_migration_module_imports),
     _check("migration-role-names", ci_infra.check_migration_role_names),
@@ -362,7 +358,6 @@ REGISTRY: tuple[Check, ...] = (
     _check("ui-page-colours", web_ui.check_ui_page_colours),
     _check("ui-image-budget", web_ui.check_ui_image_budget),
     _check("deploy-filter-lockstep", ci_infra.check_deploy_filter_lockstep),
-    _check("gate-filter-polarity", ci_infra.check_gate_filter_polarity),
     _check("workflows-parse", ci_infra.check_workflows_parse),
     _check("job-schedule-lockstep", ci_infra.check_job_schedule_lockstep),
     _check("runtime-secrets", ci_infra.check_runtime_secrets),
