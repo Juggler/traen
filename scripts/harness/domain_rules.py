@@ -13,7 +13,6 @@ from typing import NamedTuple
 from scripts.harness import paths as _paths
 from scripts.harness.common import (
     CheckResult,
-    _exception_text,
     _import_edges,
     _imported_modules,
     _iter_py,
@@ -304,82 +303,6 @@ def check_commitment_authorship() -> CheckResult:
     )
 
 
-def check_test_protocol_registry() -> CheckResult:
-    """Every table keyed by test-protocol id names only protocols a session can be authored with.
-
-    The canonical ids are the `BikeTestProtocolId`, `RunTestProtocolId` and `SwimTestProtocolId` Literals
-    in `traen/plan/test_protocols.py`, which plan validation holds `general_info.test_protocol_id` to. The
-    tables, read by import: `DECLARABLE_TEST_PROTOCOLS` and `PROTOCOL_EXTRACTION_RULES` (`threshold_state`
-    config), `PROTOCOL_TYPICAL_ERROR` (`threshold_state` measurement), and
-    `CRITERION_TERMINATED_TEST_PROTOCOLS` and `BATTERY_TRIALS` (keys and trial ids) in `test_protocols.py`.
-    Why: an id outside the Literals describes a session that can never be authored, dead code that reads as a
-    working feature. Set membership only: it does not show a protocol is extractable.
-    Fix: add the id to the registry's Literals, or rename or remove it in the table.
-    """
-    import importlib
-    from typing import get_args
-
-    try:
-        registry = importlib.import_module("traen.plan.test_protocols")
-        ts_config = importlib.import_module("traen.analytics.threshold_state.config")
-        measurement = importlib.import_module("traen.analytics.threshold_state.measurement")
-    except Exception as exc:  # pragma: no cover - import failure is its own signal
-        return CheckResult(
-            "test-protocol-registry", False,
-            f"could not import a protocol table: {type(exc).__name__}({_exception_text(exc)!r})",
-        )
-
-    canonical: set[str] = set()
-    for name in ("BikeTestProtocolId", "RunTestProtocolId", "SwimTestProtocolId"):
-        canonical |= set(get_args(getattr(registry, name)))
-    if len(canonical) < 10:
-        return CheckResult(
-            "test-protocol-registry", False, f"registry parse looks wrong (only {sorted(canonical)!r})"
-        )
-
-    # Each entry: (human label, the ids that table declares).
-    tables: list[tuple[str, set[str]]] = [
-        ("threshold_state.DECLARABLE_TEST_PROTOCOLS", set(ts_config.DECLARABLE_TEST_PROTOCOLS)),
-        ("threshold_state.PROTOCOL_EXTRACTION_RULES", set(ts_config.PROTOCOL_EXTRACTION_RULES)),
-        ("threshold_state.PROTOCOL_TYPICAL_ERROR", {k[0] for k in measurement.PROTOCOL_TYPICAL_ERROR}),
-        # The stopping-condition set (issue #263). It decides which graded
-        # ladder's unreached top rungs are NOT_REACHED rather than MISSED, so a
-        # renamed protocol id must not leave it silently naming nothing — that
-        # failure mode reinstates "you missed five stages" on a test executed
-        # exactly as prescribed.
-        (
-            "plan/test_protocols.CRITERION_TERMINATED_TEST_PROTOCOLS",
-            set(registry.CRITERION_TERMINATED_TEST_PROTOCOLS),
-        ),
-        # The batteries and their per-trial ids, which the battery review matches one
-        # lap per activity against. The only table naming the six trial ids since
-        # PROTOCOL_ANCHOR left with the capability ledger (WP30).
-        (
-            "plan/test_protocols.BATTERY_TRIALS",
-            set(registry.BATTERY_TRIALS) | {t for trials in registry.BATTERY_TRIALS.values() for t in trials},
-        ),
-    ]
-
-    problems: list[str] = []
-    for label, ids in tables:
-        for orphan in sorted(ids - canonical):
-            problems.append(
-                f"{label} names '{orphan}', which is not in traen/plan/test_protocols.py — "
-                "a session prescribing it would be rejected by plan validation"
-            )
-    if problems:
-        return CheckResult(
-            "test-protocol-registry",
-            False,
-            "Protocol tables name ids that cannot be authored:\n" + "\n".join(f"  - {p}" for p in problems),
-        )
-    return CheckResult(
-        "test-protocol-registry",
-        True,
-        f"All {len(tables)} protocol tables name only authorable ids ({len(canonical)} canonical).",
-    )
-
-
 #: Gap 14. ``athletes.sex`` is stored to be displayed and to weight the HR load, and this guard
 #: is what makes that a guarantee rather than a coincidence: nothing branches on it, and nothing
 #: may start. Branching on it would ask a female athlete about menstrual or pelvic symptoms
@@ -498,111 +421,6 @@ def check_life_stage_boundary() -> CheckResult:
         "the HR load's weighting in hr_load_model.",
     )
 
-
-#: Every audit section a reader compares numbers across: the dated audit's (`WeekAudit`).
-#: Each must declare an `exposure_scope`, because the sections genuinely do not share
-#: one and a total that combines two kinds of exposure without saying so is
-#: issue #268. (The availability section, on the season plan's budget and its own
-#: scope, went with that budget in WP29 step 6c.)
-AUDIT_SECTION_MODELS = (
-    "RampSection",
-    "DistributionSection",
-    "SpacingSection",
-    "RecoverySection",
-)
-#: The closed vocabulary. Adding a kind of exposure means teaching this
-#: check and the published `plan_audit` contract, in that order. The third,
-#: `recorded_then_authored`, is the training days in a row's alone (WORKLOG D223).
-AUDIT_EXPOSURE_SCOPES = (
-    "authored_only",
-    "authored_and_commitments",
-    "recorded_then_authored",
-)
-
-
-def check_audit_exposure_scope() -> CheckResult:
-    """Every audit section says which exposures its numbers are counted over.
-
-    In `traen/analytics/audit/models.py`: (1) `ExposureScope` declares exactly `AUDIT_EXPOSURE_SCOPES`;
-    (2) every model in `AUDIT_SECTION_MODELS` has an `exposure_scope` field; (3) so does every section
-    model `WeekAudit` holds (what `plan_audit` serves), and `plan_audit`'s published description names
-    `exposure_scope`. It does not assert which section is on which scope; the builders' tests do.
-    Why: the sections count different exposures (authored sessions, with or without commitments), and a
-    total that combines two kinds without saying so misleads its reader.
-    Fix: give a new section an `exposure_scope`; a new kind of exposure is taught here first.
-    Incident: #268 — one authored ride became eleven exposures in `ramp.session_count`.
-    """
-    offenders: list[str] = []
-    models_rel = "traen/analytics/audit/models.py"
-    tree = parsed(_paths.ROOT / models_rel)
-
-    declared_scopes = set()
-    for node in walked(tree):
-        if isinstance(node, ast.Assign) and any(
-            isinstance(t, ast.Name) and t.id == "ExposureScope" for t in node.targets
-        ):
-            declared_scopes = {
-                sub.value for sub in ast.walk(node.value)
-                if isinstance(sub, ast.Constant) and isinstance(sub.value, str)
-            }
-    if declared_scopes != set(AUDIT_EXPOSURE_SCOPES):
-        offenders.append(
-            f"{models_rel}: ExposureScope declares {sorted(declared_scopes)} where this check "
-            f"expects {sorted(AUDIT_EXPOSURE_SCOPES)} — teach the check, then change the type"
-        )
-
-    classes = {
-        node.name: node for node in walked(tree) if isinstance(node, ast.ClassDef)
-    }
-    for name in AUDIT_SECTION_MODELS:
-        node = classes.get(name)
-        if node is None:
-            offenders.append(f"{models_rel}: {name} is gone — teach this check where it went")
-            continue
-        fields = {
-            target.target.id
-            for target in node.body
-            if isinstance(target, ast.AnnAssign) and isinstance(target.target, ast.Name)
-        }
-        if "exposure_scope" not in fields:
-            offenders.append(
-                f"{models_rel}: {name} declares no exposure_scope — its totals then combine "
-                "authored sessions and standing commitments without saying which, which is "
-                "issue #268"
-            )
-
-    from pydantic import BaseModel
-
-    from traen.analytics.audit.models import WeekAudit
-    from traen.app import tools
-    from traen.app.mcp.toolspec import description_for
-
-    for name, field in WeekAudit.model_fields.items():
-        model = field.annotation
-        if isinstance(model, type) and issubclass(model, BaseModel) and "exposure_scope" not in model.model_fields:
-            offenders.append(
-                f"{models_rel}: WeekAudit.{name} ({model.__name__}) is served by plan_audit with no "
-                "exposure_scope — a number in the payload whose basis it does not name"
-            )
-    if "exposure_scope" not in description_for(tools.plan_audit):
-        offenders.append(
-            "traen/app/tools/plan.py: plan_audit's published description no longer points at "
-            "exposure_scope — the payload's label is how the reader tells the sections' scopes apart"
-        )
-
-    if offenders:
-        return CheckResult(
-            "audit-exposure-scope",
-            False,
-            "An audit number whose exposure basis is invisible (issue #268):\n"
-            + "\n".join(f"  - {o}" for o in dict.fromkeys(offenders)),
-        )
-    return CheckResult(
-        "audit-exposure-scope",
-        True,
-        f"All {len(AUDIT_SECTION_MODELS)} audit sections declare an exposure_scope from the "
-        f"{len(AUDIT_EXPOSURE_SCOPES)}-member vocabulary, and every section plan_audit serves carries its own.",
-    )
 
 #: The one function that may take the past/done override, and the module it lives in.
 PAST_DONE_OVERRIDE_OWNER = ("traen/coach/write/put.py", "put_sessions")

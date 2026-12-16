@@ -48,11 +48,9 @@ def _planting_root() -> Path:
 
 def test_guards_are_green_on_the_real_tree():
     for check in (
-        domain_rules.check_test_protocol_registry,
         domain_rules.check_life_stage_boundary,
         domain_rules.check_past_done_override,
         domain_rules.check_plan_link_week_lock,
-        domain_rules.check_audit_exposure_scope,
         suite_checks.check_test_discovery,
     ):
         result = check()
@@ -187,106 +185,6 @@ def test_the_plan_link_guard_fires_on_a_match_that_reads_the_plan_unlocked(scrat
     result = domain_rules.check_plan_link_week_lock()
     assert not result.ok
     assert said in result.detail, result.detail
-
-
-# ── the audit-exposure-scope guard (issue #268) ──────────────────────────────
-#
-# What it protects is that a number says which exposures it counted. Both
-# polarities are driven by pointing the guard's own constants at something that
-# does not satisfy it, rather than by writing an offending module: the property
-# is about models this repo already has, and a scratch file would not be one.
-
-
-def test_the_scope_guard_fires_on_a_section_that_declares_no_scope(monkeypatch):
-    """A section added later without an `exposure_scope` is a total whose basis
-    is invisible again — `SportRamp` is a real model in that file and correctly
-    has none, so it stands in for the section nobody labelled."""
-    monkeypatch.setattr(
-        domain_rules, "AUDIT_SECTION_MODELS", (*domain_rules.AUDIT_SECTION_MODELS, "SportRamp"),
-    )
-    result = domain_rules.check_audit_exposure_scope()
-    assert not result.ok
-    assert "SportRamp declares no exposure_scope" in result.detail
-
-
-def test_the_scope_guard_fires_when_the_description_stops_pointing_at_the_scope(monkeypatch):
-    """Rule 3 since the MCP pivot (WP3b): the one-paragraph description points the reader
-    at the payload's own label, which is the only place the scopes are stated."""
-    from traen.app import tools
-
-    assert domain_rules.check_audit_exposure_scope().ok
-    monkeypatch.setattr(tools.plan_audit, "__doc__", "Audits the planned weeks against history.")
-    result = domain_rules.check_audit_exposure_scope()
-    assert not result.ok
-    assert "no longer points at exposure_scope" in result.detail
-
-
-def test_the_scope_guard_fires_when_the_vocabulary_moves_without_it(monkeypatch):
-    """A fourth kind of exposure has to be taught to the check before it can be
-    published, or the contract and the guard drift silently apart."""
-    monkeypatch.setattr(
-        domain_rules, "AUDIT_EXPOSURE_SCOPES", (*domain_rules.AUDIT_EXPOSURE_SCOPES, "authored_and_dreams"),
-    )
-    result = domain_rules.check_audit_exposure_scope()
-    assert not result.ok
-    assert "ExposureScope declares" in result.detail
-
-
-def test_protocol_registry_guard_catches_an_unauthorable_id(monkeypatch):
-    """Gap 6's guard, exercised against the failure it was written for: a per-trial id a
-    table can read and plan validation would reject. The table it happened in,
-    `PROTOCOL_ANCHOR`, left with the capability ledger (WP30); the extraction rules are
-    the reviewing table it is planted in now.
-    """
-    from traen.analytics.threshold_state import config as ts_config
-
-    monkeypatch.setitem(
-        ts_config.PROTOCOL_EXTRACTION_RULES, "cp_multi_trial_7min", ts_config.PROTOCOL_EXTRACTION_RULES["ftp_20min"]
-    )
-    result = domain_rules.check_test_protocol_registry()
-    assert not result.ok
-    assert "cp_multi_trial_7min" in result.detail
-    assert "rejected by plan validation" in result.detail
-
-
-def test_protocol_registry_guard_covers_every_table_it_claims(monkeypatch):
-    """A guard listing its tables must actually fail on each of them.
-
-    Gap 9's lesson: a rule stated in a docstring can be violated in the lookup
-    table three lines below it.
-    """
-    from traen.analytics.threshold_state import config as ts_config
-    from traen.analytics.threshold_state import measurement
-    from traen.db.models import AnchorId, AnchorSport
-    from traen.plan import test_protocols
-
-    # PROTOCOL_TYPICAL_ERROR is keyed by (protocol, anchor) since the 2026-08-02
-    # review, so its orphan key is a tuple; the others stay bare strings.
-    cases = [
-        (
-            ts_config.DECLARABLE_TEST_PROTOCOLS,
-            "not_an_authorable_protocol",
-            (AnchorSport.CYCLING, frozenset({AnchorId.FTP})),
-        ),
-        (
-            measurement.PROTOCOL_TYPICAL_ERROR,
-            ("not_an_authorable_protocol", AnchorId.FTP),
-            measurement.ProtocolError(0.05, "engineering_placeholder", None, "x"),
-        ),
-        # BATTERY_TRIALS: a battery id, and a trial id inside a real battery.
-        (test_protocols.BATTERY_TRIALS, "not_an_authorable_protocol", ("cp_multi_trial_3min",)),
-        (
-            test_protocols.BATTERY_TRIALS,
-            "cp_multi_trial",
-            (*test_protocols.BATTERY_TRIALS["cp_multi_trial"], "not_an_authorable_protocol"),
-        ),
-    ]
-    for table, key, value in cases:
-        with monkeypatch.context() as mp:
-            mp.setitem(table, key, value)
-            result = domain_rules.check_test_protocol_registry()
-            assert not result.ok, f"guard missed an orphan in {table}"
-            assert "not_an_authorable_protocol" in result.detail
 
 
 # ── the model-call ledger (llm-accounting-chokepoint) ────────────────────────

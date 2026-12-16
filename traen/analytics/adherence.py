@@ -336,8 +336,8 @@ def declares_test(general_info: dict[str, Any] | None) -> bool:
     Read off the prescription's ``general_info`` — ``workout_type: test`` or a
     ``test_protocol_id`` from the registry — never inferred from how hard or
     how long the effort looks. Both markers are enforced at write time
-    (`plan_validate` is fail-closed and `check_test_protocol_registry` guards
-    the registry itself), so a session that reaches here declaring a test is a
+    (`plan_validate` is fail-closed and a test holds every protocol table to
+    the registry), so a session that reaches here declaring a test is a
     session somebody deliberately authored as one.
     """
     gi = general_info or {}

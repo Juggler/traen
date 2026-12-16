@@ -35,7 +35,7 @@ NON_TEST_TEST_NAMES = {
     "traen/plan/test_protocols.py": (
         "the canonical registry of physiological TEST-PROTOCOL ids (ftp_20min, "
         "cp_multi_trial_3min, …) that the plan schema validates against — domain "
-        "vocabulary, not a test module; guarded by check_test_protocol_registry"
+        "vocabulary, not a test module (tests/traen/plan/test_multi_trial_protocol_ids.py holds its tables to it)"
     ),
 }
 
