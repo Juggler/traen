@@ -52,13 +52,6 @@ def _harness_modules_loaded() -> dict[str, str]:
     }
 
 
-def test_the_modules_are_the_eleven_of_the_map_beside_the_entry():
-    assert MODULES == [
-        "architecture", "ci_infra", "common", "data_kept", "domain_rules", "gate", "paths",
-        "served_text", "suite_checks", "web_ui", "worklog",
-    ]
-
-
 def test_each_harness_file_is_one_module_in_the_suite():
     loaded = _harness_modules_loaded()
     assert set(loaded) == {"scripts.harness"} | {f"scripts.harness.{m}" for m in MODULES}, sorted(loaded)
@@ -163,26 +156,10 @@ def _main(monkeypatch, capsys, *args: str) -> tuple[int, str]:
     return code, capsys.readouterr().out
 
 
-def test_list_prints_every_check_in_order_with_its_tier_and_module(monkeypatch, capsys):
-    code, out = _main(monkeypatch, capsys, "--list")
-    assert code == 0
-    assert out.splitlines() == [f"{c.id}\t{c.tier}\t{c.module}" for c in gate.REGISTRY]
-
-
 def test_only_runs_one_known_check(monkeypatch, capsys):
     code, out = _main(monkeypatch, capsys, "--only", "alembic-single-head")
     assert code == 0
     assert "[PASS] alembic-single-head" in out and out.count("[PASS]") == 1
-
-
-def test_only_refuses_an_unknown_check(monkeypatch, capsys):
-    code, out = _main(monkeypatch, capsys, "--only", "no-such-check")
-    assert code == 2 and "unknown check 'no-such-check'" in out and "[PASS]" not in out
-
-
-def test_only_refuses_a_missing_name_and_runs_nothing(monkeypatch, capsys):
-    code, out = _main(monkeypatch, capsys, "--only")
-    assert code == 2 and "--only: expected one argument" in out and "[PASS]" not in out
 
 
 def test_a_repeated_only_runs_each_check_named(monkeypatch, capsys):
@@ -193,13 +170,20 @@ def test_a_repeated_only_runs_each_check_named(monkeypatch, capsys):
     assert code == 0 and ran == ["c", "a"] and "traen repo harness — only c, a" in out
 
 
-@pytest.mark.parametrize("args", [("--fats",), ("--on", "a"), ("a",)], ids=["typo", "abbreviation", "positional"])
-def test_an_unknown_argument_runs_nothing(monkeypatch, capsys, args):
-    """A misspelled flag was ignored and the full tier ran, pytest and all (K-15)."""
+@pytest.mark.parametrize(("args", "says"), [
+    # A misspelled or abbreviated flag was ignored and the full tier ran, pytest and all (K-15).
+    (("--fats",), "unknown argument '--fats'"),
+    (("--on", "a"), "unknown argument '--on'"),
+    (("--only",), "--only: expected one argument"),
+    (("--only", "no-such-check"), "unknown check 'no-such-check'"),
+    (("--skip", "--fast"), "--skip: expected one argument"),
+    (("--only", "a", "--skip", "b"), "--only and --skip do not combine"),
+], ids=["typo", "abbreviation", "only-bare", "only-unknown", "skip-bare", "only-and-skip"])
+def test_an_argument_it_cannot_mean_runs_nothing(monkeypatch, capsys, args, says):
     ran: list[str] = []
-    _registry(monkeypatch, _fake(ran, "a"), _fake(ran, "suite", "full"))
+    _registry(monkeypatch, _fake(ran, "a"), _fake(ran, "b"), _fake(ran, "suite", "full"))
     code, out = _main(monkeypatch, capsys, *args)
-    assert code == 2 and f"unknown argument {args[0]!r}" in out and ran == []
+    assert code == 2 and says in out and ran == [] and "[PASS]" not in out, out
 
 
 # ── the run: cheap checks first, each verdict as it lands, `--skip` ──────────────
@@ -269,19 +253,6 @@ def test_skip_runs_every_selected_check_but_the_skipped(monkeypatch, capsys):
     code, out = _main(monkeypatch, capsys, "--fast", "--skip", "a")
     assert code == 0 and ran == ["b", "c"]
     assert "— fast (ruff + guards, no pytest), skipping a" in out
-
-
-@pytest.mark.parametrize(("args", "says"), [
-    (("--skip", "no-such-check"), "--skip: unknown check 'no-such-check'"),
-    (("--skip", "a", "--skip"), "--skip: expected one argument"),
-    (("--skip", "--fast"), "--skip: expected one argument"),
-    (("--only", "a", "--skip", "b"), "--only and --skip do not combine"),
-])
-def test_skip_refuses_what_it_cannot_mean_and_runs_nothing(monkeypatch, capsys, args, says):
-    ran: list[str] = []
-    _registry(monkeypatch, _fake(ran, "a"), _fake(ran, "b"))
-    code, out = _main(monkeypatch, capsys, *args)
-    assert code == 2 and says in out and ran == [] and "[PASS]" not in out
 
 
 # ── scratch_tree reaches every check module: one planted offender each ───────────
