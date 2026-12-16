@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from sqlalchemy.orm import Session
 
+from traen.interactions.input_log import APP
 from traen.interactions.session_report_write import put_session_report
 from traen.schemas.session_report import SessionReportPatch
 from traen.schemas.strength import StrengthCompletionLog
@@ -56,6 +57,6 @@ def complete_session(s: Session, session_id: str, *, strength: StrengthCompletio
                 )
                 if word in sent and (value is not None or not result.report_reattached)
             }),
-            source="dashboard",
+            source=APP,
         )
     return result

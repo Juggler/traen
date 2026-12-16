@@ -39,8 +39,10 @@ INJURY_TERMS = ("pain", "painful", "hurt", "hurts", "hurting", "injury", "injure
                 "tenderness")
 #: A word just before a term (within :data:`NEGATION_REACH` words) that says the
 #: opposite — "no pain", "not sick", "without a fever" — and the suffix "-free".
-NEGATIONS = ("no", "not", "never", "without", "zero", "nothing", "none")
+NEGATIONS = frozenset({"no", "not", "never", "without", "zero", "nothing", "none"})
 NEGATION_REACH = 3
+#: "-free" or " free" just after a term, as a word of its own: "pain-free", not "pain freestyle".
+_FREE_AFTER_RE = re.compile(r"[- ]free\b", re.IGNORECASE)
 _WORD_RE = re.compile(r"[a-z]+", re.IGNORECASE)
 #: A score the athlete states: "8/10", "8 / 10", "7.5/10", "8 out of 10" ("2-3/10" states
 #: 3). Never a bare number, which the athlete's words use as often for hours, reps or
@@ -81,7 +83,7 @@ def negated(text: str, start: int, end: int) -> bool:
     word is the health words' own reading (:func:`zero_scored`), so it never reaches the
     energy signs."""
     before = [w.lower() for w in _WORD_RE.findall(text[:start])][-NEGATION_REACH:]
-    return bool(set(before) & set(NEGATIONS)) or text[end:end + 5].lower() in ("-free", " free")
+    return not NEGATIONS.isdisjoint(before) or _FREE_AFTER_RE.match(text, end) is not None
 
 
 def _scores(text: str) -> list[re.Match[str]]:

@@ -50,7 +50,7 @@ from traen.interactions.health_words import (
     zero_scored,
 )
 from traen.interactions.session_report import report_view
-from traen.plan.dates import session_date
+from traen.plan.session_read import date_or_none
 from traen.schemas.interactions import (
     CheckIn,
     InteractionAnswer,
@@ -114,8 +114,8 @@ def list_interactions(s: Session, since: dt.date | None = None, *, today: dt.dat
 
     com_q = select(SessionComment)
     if lower is not None:
-        # ``created_at`` is an ISO UTC instant written by ``_now``; the bound is the
-        # athlete-local start of ``since`` in the same form.
+        # ``created_at`` is an ISO UTC instant written by ``traen.timezone.utc_stamp``; the bound
+        # is the athlete-local start of ``since`` in the same form.
         com_q = com_q.where(SessionComment.created_at >= lower.isoformat())
     comment_rows = s.execute(com_q.order_by(SessionComment.created_at.desc(), SessionComment.id.desc())).scalars().all()
     planned = {
@@ -127,9 +127,10 @@ def list_interactions(s: Session, since: dt.date | None = None, *, today: dt.dat
     comments = []
     for c in comment_rows:
         session = planned.get(c.session_id)
+        day = date_or_none(session.iso_week, session.day) if session is not None else None
         comments.append(InteractionComment(
             id=c.id, session_id=c.session_id, body=c.body, created_at=c.created_at,
-            session_date=_planned_date(session.iso_week, session.day) if session is not None else None,
+            session_date=day.isoformat() if day is not None else None,
             session_title=session.title if session is not None else None,
             sport=session.sport if session is not None else None,
         ))
@@ -207,15 +208,6 @@ def _session_reports(s: Session, *, lower: dt.datetime | None) -> list[Interacti
             sport=getattr(row.sport_type, "value", str(row.sport_type)), title=row.title,
         ))
     return reports
-
-
-def _planned_date(iso_week: str, day: str | None) -> str | None:
-    """A planned session's date: its ISO week's weekday, or the ISO date ``day`` holds
-    (a session stores either). None when neither parses."""
-    try:
-        return session_date(iso_week, day or "").isoformat()
-    except ValueError:
-        return None
 
 
 # ── the flags ────────────────────────────────────────────────────────────────
@@ -466,14 +458,16 @@ def _negated(clause: str, start: int, end: int) -> bool:
     return any(pair in _NEGATING_PAIRS for pair in list(zip(before, before[1:]))[-NEGATION_REACH:])
 
 
+_ENGLISH_HEALTH_WORDS = frozenset(ILLNESS_TERMS + INJURY_TERMS)
+
+
 def _health_candidates(text: str) -> list[tuple[int, int]]:
     """Every place ``text`` names a health problem, before negation: the health-report
     vocabulary's English words, the Danish ones (a compound by its ending), and the phrases."""
-    english = ILLNESS_TERMS + INJURY_TERMS
     spans = [m.span() for m in _HEALTH_PHRASE_RE.finditer(text)]
     for m in _LETTERS_RE.finditer(text):
         word = m.group(0).lower()
-        if word in english or word in DANISH_HEALTH_WORDS or word.endswith(DANISH_HEALTH_ENDINGS):
+        if word in _ENGLISH_HEALTH_WORDS or word in DANISH_HEALTH_WORDS or word.endswith(DANISH_HEALTH_ENDINGS):
             spans.append(m.span())
     return spans
 
@@ -494,15 +488,18 @@ def _words(text: str, candidates, *, skip_zero_scored: bool) -> list[str]:
     # Each candidate's clause starts after the last clause end before it; a phrase that
     # spans a clause end ("pins and needles") is read in the clause it starts in.
     ends = [m.end() for m in _CLAUSE_END_RE.finditer(masked)]
+    found = candidates(masked)
+    # A word inside a phrase goes before the negation is read, so a negated phrase takes its
+    # word with it: "no sign of chest pain" reads nothing, not "pain".
+    outer = [(s, e) for s, e in found if not any(o != (s, e) and o[0] <= s and e <= o[1] for o in found)]
     kept: list[tuple[int, int]] = []
-    for start, end in candidates(masked):
+    for start, end in outer:
         i = bisect.bisect_right(ends, start)
         offset = ends[i - 1] if i else 0
         clause, s, e = masked[offset:], start - offset, end - offset
         if _negated(clause, s, e) or (skip_zero_scored and zero_scored(clause, s, e)):
             continue
         kept.append((start, end))
-    kept = [(s, e) for s, e in kept if not any(o != (s, e) and o[0] <= s and e <= o[1] for o in kept)]
     return list(dict.fromkeys(" ".join(masked[s:e].lower().split()) for s, e in sorted(kept)))
 
 

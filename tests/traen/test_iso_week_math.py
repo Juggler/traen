@@ -12,7 +12,6 @@ import datetime as dt
 import pytest
 
 from traen.analytics.week import _checked_iso_week, last_complete_iso_week
-from traen.interactions.athlete_input import _planned_date
 from traen.plan.dates import (
     iso_week_of,
     iso_weeks_back,
@@ -25,6 +24,7 @@ from traen.plan.dates import (
     weekday_code,
     weekday_name,
 )
+from traen.plan.session_read import date_or_none
 
 
 def test_a_year_with_a_week_53():
@@ -47,8 +47,8 @@ def test_a_leap_day():
     leap = dt.date(2028, 2, 29)  # a Tuesday
     assert iso_week_of(leap) == "2028-W09"
     assert week_span("2028-W09") == (dt.date(2028, 2, 28), dt.date(2028, 3, 5))
-    assert _planned_date("2028-W09", "tue") == "2028-02-29"
-    assert _planned_date("2028-W09", "2028-02-29") == "2028-02-29"  # an older row's ISO date
+    assert date_or_none("2028-W09", "tue") == leap
+    assert date_or_none("2028-W09", "2028-02-29") == leap  # an older row's ISO date
 
 
 def test_a_span_across_the_years_edge_and_the_last_complete_week():
@@ -82,4 +82,4 @@ def test_a_week_that_does_not_exist_is_refused(iso_week, message):
     ("2026-W10", "2026-02-30"), ("2026-W10", ""), ("2026-W10", None), ("2026-W10", "monday"),
 ])
 def test_a_planned_date_that_names_no_day_is_none(iso_week, day):
-    assert _planned_date(iso_week, day) is None
+    assert date_or_none(iso_week, day) is None
